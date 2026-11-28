@@ -312,6 +312,7 @@ INVENTORY = {
     'mcaGridCheckBox': ('checkbox', 'Grid', 'MCA > right', 'Grid on the spectrum plot'),
     'mcaLegendCheckBox': ('checkbox', 'Legend', 'MCA > right', 'Legend on the spectrum plot'),
     'mcaLegendLocComboBox': ('combo', '', 'MCA > right', 'Legend position'),
+    'mcaLinesComboBox': ('combo', 'No lines', "MCA > right, after the legend's place", "Marks an element's lines, their Si escapes (E - 1.740 keV) and the elastic and Compton lines on the spectrum; hover over a line for its energies"),
     'mcaExportPushButton': ('button', 'Export Spectrum', 'MCA > right', 'Writes each selected normalised spectrum to <name><S#>_<mS#>_<Qz>_mca.txt'),
     'mcaSpectraSaveWorkbookPushButton': ('button', 'Save', 'MCA > right, beside Export Spectrum', "Saves each selected normalised spectrum (energy, I, dI) into the workbook, kind 'fluorescence', labelled 'spectrum <scan> <frame>'"),
     'mcaFitPushButton': ('button', 'Fit', 'MCA > right', 'Opens the legacy Peak Fit Panel (peakfit.ui) on the one selected spectrum'),

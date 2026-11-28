@@ -524,7 +524,7 @@ FLUORESCENCE = {
         G('Display', 'Display', [
             C('mcaXAxisComboBox', 'Integral against', items=['Qz', 'Frame', 'Energy']),
             ROW(C('mcaLogXCheckBox', 'Log x'), C('mcaLogYCheckBox', 'Log y'), C('mcaGridCheckBox')),
-            ROW(C('mcaLegendCheckBox'), C('mcaLegendLocComboBox', '')),
+            ROW(C('mcaLegendCheckBox'), C('mcaLegendLocComboBox', ''), C('mcaLinesComboBox', '')),   # #170
             ROW(C('mcaOffsetCheckBox', 'Offset ×'), C('mcaOffsetLineEdit', '')),
         ]),
         G('Merge', 'Merge', [
