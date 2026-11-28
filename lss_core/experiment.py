@@ -107,15 +107,19 @@ class ReflectivityResult:
         st = self.settings
         method = method or self.method
         drops, factors = st.get('drops'), st.get('factors')
+        steps = st.get('step_terms') or None
         if method in ('legacy', 'joint'):
-            cd = ce.tracked_chain(self.per_scan, self.order, drops, factors, method).covdata(error_column or 'legacy')
+            cd = ce.tracked_chain(self.per_scan, self.order, drops, factors, method,
+                                  steps if method == 'joint' else None).covdata(error_column or 'legacy')
         elif method == 'corrected':
+            if steps:
+                raise ValueError("the 'corrected' chain has no between-scan step error; use 'joint' or 'stitched'")
             cd = ce.corrected_chain(self.per_scan, self.order, drops, factors).covdata(error_column or 'total')
         elif method == 'stitched':
             if error_column == 'legacy':
                 raise ValueError("the 'stitched' output has no folded error column")
             cd = ce.joint_covdata(self.per_scan, self.order, drops, factors, qc=st.get('qc', 0.0217),
-                                  qoff=st.get('qoff', 0.0))
+                                  qoff=st.get('qoff', 0.0), step_terms=steps)
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
         return ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
@@ -357,7 +361,7 @@ class Experiment:
                      qc=0.0217, qoff=0.0, norm_factor=None, rrf=True,
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
-                     method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None):
+                     method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -380,7 +384,16 @@ class Experiment:
         point of the merged scan (where the window's drops are made);
         ``drops`` then apply to what is left. ``roi_bad_pixel_factor``: a
         bad-pixel pass over each frame's three ROI boxes with this factor
-        (reflectivity.roi_bad_pixel_pass, C62's arithmetic; F95 B3, off by default until rule 12)."""
+        (reflectivity.roi_bad_pixel_pass, C62's arithmetic; F95 B3, off by default until rule 12).
+        ``between_scans``: an extra step error between two joined scans, what
+        changes on the sample or beam between them (DATA_NEEDS 17c): None or
+        False (default) off; True the measured table
+        (``patching.BETWEEN_SCANS_17C``: none below Qz 0.05, 0.8 % at 0.05–0.25
+        once the overlap points are a minute or more apart, 5.6 % above 0.25);
+        or a table of the same form. Each join's X goes into its factor's
+        error, so the curve's error column and ``covariance`` both carry it;
+        the values never change. The joint patch only. ``settings`` keeps the
+        terms used ('step_terms') and each join's minutes ('join_minutes')."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
@@ -415,14 +428,47 @@ class Experiment:
         masked = self._apply_mask(per_scan, pts, alias, mask) if mask else []
         order = refl.order_scans(per_scan)
         notes = []
-        patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes)
+        step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
+        patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms)
         ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
                                    qc, qoff, norm_factor, rrf)
+        extra = dict(between_scans=between_scans, step_terms=step_terms, join_minutes=minutes) if between_scans else {}
         return ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats,
-                                       mask=[list(sp) for sp in masked] if mask else None),
+                                       mask=[list(sp) for sp in masked] if mask else None, **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts)
+
+    def _between_scans(self, per_scan, order, pts, table, method):
+        """({join: X}, {join: minutes}) for ``reflectivity(between_scans=)``; ({}, {}) when off."""
+        from . import patching
+        if not table:
+            return {}, {}
+        if method == 'legacy':
+            raise ValueError('a between-scan step error needs the joint patch (the legacy files never change)')
+        table = patching.BETWEEN_SCANS_17C if table is True else tuple(tuple(r) for r in table)
+        terms, minutes = {}, {}
+        for j in range(len(order) - 1):
+            ka, kb = order[j], order[j + 1]
+            qa, qb = per_scan[ka][:, 0], per_scan[kb][:, 0]
+            mins = None
+            try:
+                ta = np.asarray(self.point_times(ka).start, float)[np.asarray(pts[ka])]
+                tb = np.asarray(self.point_times(kb).start, float)[np.asarray(pts[kb])]
+                ia, ib = qa >= qb.min() - 1e-9, qb <= qa.max() + 1e-9
+                if len(ta) != len(qa) or len(tb) != len(qb):      # rows masked or merged: times not aligned
+                    raise ValueError('point times do not match the rows')
+                if ia.any() and ib.any():
+                    mins = float(np.median(tb[ib]) - np.median(ta[ia])) / 60.0
+                    if not np.isfinite(mins):
+                        mins = None
+            except Exception:                   # no times: the term applies (the conservative side)
+                mins = None
+            minutes[j] = mins
+            x = patching.between_scan_term(float(qb.min()), mins, table)
+            if x:
+                terms[j] = x
+        return terms, minutes
 
     @staticmethod
     def _apply_mask(per_scan, pts, alias, mask):
