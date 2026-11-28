@@ -86,6 +86,7 @@ class BurnResult:
     dose_total: float = None      # to the end of the last frame
     dose_scale: float = 1.0       # dose and dose_total are in units of this many (dose.engineering_scale)
     dose_notes: list = field(default_factory=list)
+    companion: dict = None        # the other GID reading (COMPANION): estimator, values, trends, reference (#143)
     first_frame: dict = field(default_factory=dict)   # #188: {quantity: first_frame_check's dict} when flagged
 
     @property
@@ -107,12 +108,27 @@ class BurnResult:
         within the horizon). On the dose axis, a dose (``x_unit()``)."""
         best = (math.inf, '')
         use = self.limit_quantities if quantities is None else quantities
-        for q, c in self.trends.items():
+        for q, c in self.limit_trends().items():
             if q not in use:
                 continue
             if c.change is not None and np.isfinite(c.change.confident) and c.change.confident < best[0]:
                 best = (c.change.confident, q)
         return best
+
+    def limit_trends(self):
+        """The trends the limit (``safe_time``) comes from: the stretched
+        reading when the headline is a separated one and stretched is beside
+        it (the owner, 2026-11-28: separated's noisier widths let a double
+        exponential chase one frame, NX 15's limit 56 s -> 0.8 s; until the
+        limit's model choice is robust, #219), else the headline's."""
+        c = self.companion
+        if c and c.get('estimator') == LIMIT_FROM and self.reading() in SEPARATED_ESTIMATORS:
+            return c['trends']
+        return self.trends
+
+    def limit_from(self):
+        """The estimator the limit comes from ('' outside GID)."""
+        return LIMIT_FROM if self.limit_trends() is not self.trends else self.reading()
 
     def duration(self):
         """Seconds from the first exposure's start to the last one's end
@@ -136,10 +152,18 @@ class BurnResult:
             lines.append(c.summary())
         t, q = self.safe_time()
         if q:
-            lines.append('limit: %s, %.0f%% change in ≥ %.3g %s (%.0f%% confidence)'
+            lines.append('limit: %s, %.0f%% change in ≥ %.3g %s (%.0f%% confidence)%s'
                          % (LABELS.get(q, q), 100 * self.threshold, t, self.x_unit(),
-                            100 * self.trends[q].change.confidence))
+                            100 * self.limit_trends()[q].change.confidence,
+                            ', from the %s reading' % ESTIMATOR_NAMES.get(self.limit_from(), self.limit_from())
+                            if self.limit_trends() is not self.trends else ''))
+        if self.companion:
+            lines.append(companion_text(self))
         return '\n'.join(lines)
+
+    def reading(self):
+        """The estimator of the headline reading ('' outside GID)."""
+        return (self.reference or {}).get('estimator', '') if isinstance(self.reference, dict) else ''
 
     def table(self):
         """Rows for the workbook's Fits sheet: one per quantity and model."""
@@ -153,14 +177,19 @@ class BurnResult:
                 rows.append(r)
         return rows
 
-    def data(self):
-        """(columns, array): time and each quantity with its error."""
+    def data(self, quantities=('intensity', 'centre', 'fwhm')):
+        """(columns, array): time and each of ``quantities`` it has, with its
+        error. The shoulder's amplitude ('separated', the default since
+        2026-11-28) is left out unless asked for: the workbook holds 8 columns
+        per data vector, and its trend is in the trends table."""
         cols = ['time_s']
         arr = [self.t]
         if self.axis == 'dose':          # the time axis's files are as before
             cols.append('dose_' + self.dose_unit.replace(' ', '_').replace('/', '_per_'))
             arr.append(self.dose)
         for q, (y, s) in self.values.items():
+            if quantities is not None and q not in quantities:
+                continue
             cols += [q, q + '_err']
             arr += [y, s]
         return cols, np.column_stack(arr)
@@ -202,10 +231,17 @@ def is_gid(dth_deg):
     return abs(float(dth_deg)) > GID_BURN_MIN_DTH_DEG
 
 
-ESTIMATORS = ('stretched', 'moments', 'fit')
-# P44 (2026-11-27): the broad shoulder separated from the peak and held
-# unstretched; accepted by measure_gid, not yet offered by the burn dialog
-# (rule 12: a default or a dialog choice changes after its study).
+# The burn dialog's choices. The owner, 2026-11-28 (#143): "Report both, with the best one as default", that is
+# 'separated' as the default reading (it falls back to 'stretched' where no shoulder is kept, #191), with the
+# other reading reported beside it (COMPANION; Experiment.burn). measure_gid's own default stays 'stretched'.
+ESTIMATORS = ('separated', 'stretched', 'moments', 'fit')
+DEFAULT_ESTIMATOR = 'separated'
+COMPANION = {'separated': 'stretched', 'separated_held': 'stretched', 'stretched': 'separated'}
+# The limit (safe time, the timeline's dose scale) comes from this reading when it is beside a separated one
+# (the owner, 2026-11-28; BurnResult.limit_trends).
+LIMIT_FROM = 'stretched'
+# P44 (2026-11-27): the broad shoulder separated from the peak, its amplitude free per frame ('separated') or
+# held at 1 ('separated_held', a check; scripts only).
 SEPARATED_ESTIMATORS = ('separated', 'separated_held')
 SHOULDER_MAX_HEIGHT_ERROR = 0.5   # separate_shoulder: a shoulder whose height is known to worse than ±50 % is refused (#187)
 SEPARATE_CORE = 1.5           # separate_shoulder: the shoulder is fitted outside ±1.5 FWHM of the peak
@@ -643,6 +679,25 @@ def analyse(t, values, models=trends.MODELS, threshold=0.05, confidence=0.95, ov
     return out
 
 
+def verdicts(trends_):
+    """{quantity: 'stable' | 'changing' | 'best <model>'} of a trends dict."""
+    out = {}
+    for q, c in trends_.items():
+        out[q] = ('stable' if c.stable else 'changing') if c.stable is not None else 'best %s' % c.best
+    return out
+
+
+def companion_text(res):
+    """'Beside it, <reading>: intensity stable, FWHM changing' for the other GID reading (#143)."""
+    c = res.companion
+    v = verdicts(c['trends'])
+    parts = ['%s %s' % (LABELS.get(q, q), v[q]) for q in ('intensity', 'centre', 'fwhm') if q in v]
+    head = verdicts(res.trends)
+    differ = [LABELS.get(q, q) for q in ('intensity', 'fwhm') if q in v and q in head and v[q] != head[q]]
+    return ('beside it, %s: %s%s' % (ESTIMATOR_NAMES.get(c['estimator'], c['estimator']), ', '.join(parts),
+                                     ' (differs on %s)' % ', '.join(differ) if differ else ''))
+
+
 # #188 (2026-11-27): a first frame far from the next ones flattens the weighted line (a private GID burn: its
 # first frame 0.50 of the next three, about 30 sigma low; the intensity's linear change -2.9 % with it, -12.9 %
 # without). It is flagged, not left out: leaving it out changes verdicts, which is the owner's decision.
@@ -754,11 +809,14 @@ def summary_text(res):
             out.append('    (%s%s)' % (SHORT[ch.model], ', extrap.' if ch.extrapolated else ''))
         out.append('')
     t, q = res.safe_time()
+    lt = res.limit_trends() if hasattr(res, 'limit_trends') else res.trends
     if q:
         out.append('Limit (%s): %s' % (', '.join(LABELS.get(x, x).lower() for x in res.limit_quantities
                                                if x in res.trends), LABELS.get(q, q).lower()))
         out.append('  %.0f %% in ≥ %.3g %s' % (100 * res.threshold, t, res.x_unit() if hasattr(res, 'x_unit') else 's'))
-        out.append('  (%.0f %% confidence)' % (100 * res.trends[q].change.confidence))
+        out.append('  (%.0f %% confidence)' % (100 * lt[q].change.confidence))
+        if lt is not res.trends:
+            out.append('  (from %s)' % res.limit_from())
     elif res.trends:
         out.append('No %.0f %% change' % (100 * res.threshold))
         out.append('  within the horizon')
@@ -770,6 +828,11 @@ def summary_text(res):
     est = (res.reference or {}).get('estimator') if isinstance(res.reference, dict) else None
     if est:
         out.append('estimator: %s' % est)
+    comp = getattr(res, 'companion', None)
+    if comp:                                    # the other GID reading, reported beside it (#143)
+        out.append('beside it, %s:' % comp['estimator'])
+        for q, v in verdicts(comp['trends']).items():
+            out.append('  %s %s' % (LABELS.get(q, q).lower(), v))
     if getattr(res, 'trend_errors', None):
         out.append('errors: %s' % res.trend_errors)
     if res.window is not None:

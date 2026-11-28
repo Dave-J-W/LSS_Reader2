@@ -36,6 +36,7 @@ Options, with the window's defaults for Pilatus data:
 | `points={7: [0, 1, 3]}` | all points | frames selected in the image list |
 | `mask=[(7, 3), (8, 0)]` | none | dropped points kept in the workbook (F92; `lss_core.masks`) |
 | `roi_bad_pixel_factor=10` | none | the Reflectivity tab's "Bad Pixel Correction fac": a bad-pixel pass over the ROI's three boxes (F95 B3, C62; off by default) |
+| `between_scans=True` | off | an extra step error between two joined scans, for what changes on the sample or beam between them (DATA_NEEDS 17c, `patching.BETWEEN_SCANS_17C`): none below Qz 0.05, 0.8 % at 0.05–0.25 once the overlap points are a minute or more apart, 5.6 % above 0.25; into each factor's error, so the error column and `covariance()` carry it, values unchanged; joint patch only; or a table of the same form; off by default |
 | `bad_pixel_iterations=0`, `bad_pixel_factor=1` | | BPC iterations, factor |
 
 `result` holds the per-scan points (`per_scan`, columns Qz, net signal,
@@ -205,6 +206,9 @@ ref = exp.reflectivity([6, 7, 8, 9],
                        errors={'mode': 'budget', 'kind': 'counting', 'f': 0.0, 'sigma_dark': 0.0, 'g': 10.0})
 ref = exp.reflectivity([6, 7, 8, 9], errors={'mode': 'budget', 'counting_scale': 1.12})
 #   the counting part of each point's error x 1.12 (C63's within-scan scale; C64; 17a): the default with no errors=
+ref = exp.reflectivity([6, 7, 8, 9], between_scans=True)
+#   and the step error between scans (DATA_NEEDS 17c): ref.settings['step_terms'] holds each join's X,
+#   ref.settings['join_minutes'] the minutes between its overlap points; an option, off by default
 ```
 
 Budget applies the monitor's relative uncertainty once to each whole sum
@@ -370,12 +374,14 @@ burn.dose, burn.dose_unit, burn.dose_scale     # the axis: NX 14 in '1e+12 photo
 
 Reflectivity geometry (Det_Th 0): the Ref Patch ROI per Monc (`slit`,
 `bg_offset`, `direction`); GID: the strongest peak's integrated intensity,
-position and FWHM per Monc (`estimator` 'stretched' (default; the names 'template', 'split' and
-'split_fixed' of before 2026-11-27 still work), 'moments'
-(legacy arithmetic) or 'fit' with `fit=FitOptions(...)`; or, P44, not yet in
-the burn dialog, 'separated' and 'separated_held': the stretched reading with the broad
-shoulder split off and held unstretched, its amplitude free per frame
-(then the quantity 'shoulder' as well) or held at 1, and
+position and FWHM per Monc (`estimator` **'separated' (the default since 2026-11-28, the owner)**: the stretched
+reading with the broad shoulder split off and held unstretched, its amplitude free per frame (then the quantity
+'shoulder' as well), falling back to 'stretched' where no shoulder is kept; 'stretched'; 'separated_held'
+(the amplitude held at 1, a check); 'moments' (legacy arithmetic) or 'fit' with `fit=FitOptions(...)`. The
+names 'template', 'split' and 'split_fixed' of before 2026-11-27 still work. For GID, `companion=True`
+(default) measures the other of separated/stretched too: `burn.companion` {'estimator', 'values', 'trends',
+'reference'}, and `burn.summary()` adds its verdicts. A saved recipe without `estimator=` remakes with
+'stretched', its default then), and
 `lss_core.burn.frame_model(burn.reference, burn.frame_fits[k], x)` the
 curve fitted to frame k; `qxy_range` to
 choose the peak; `rows` the pixel rows summed: 'mean', the default since

@@ -1,0 +1,85 @@
+"""The between-scan step error (DATA_NEEDS 17c; lss_core.patching.between_scan_term and
+``Experiment.reflectivity(between_scans=)``): what changes on the sample or the beam between two joined scans,
+which a join's own fit cannot see. Measured on 825 steady real joins (docs/studies/excess_remedy_real/joins/).
+An option, off by default.
+
+Invariants: off (None, False, {}) changes nothing, bit for bit; on, the values and factors never change, only
+the errors grow; each join's step variance grows by exactly X²; the legacy patch refuses it (its files never
+change)."""
+import math
+
+import numpy as np
+import pytest
+
+import synth  # noqa: F401  (puts the synthetic package on the path, as the other tests)
+from lss_core import patching, reflectivity as refl
+from lss_core.experiment import Experiment
+from synthetic import xrr, xrr_images as xi, xrr_scans as xs
+
+
+def test_the_table():
+    t = patching.between_scan_term
+    assert t(0.03) == 0.0 and t(0.03, 30.0) == 0.0                 # below Qz 0.05: none
+    assert t(0.10, 0.5) == 0.0                                    # 0.05-0.25 under a minute apart: none
+    assert t(0.10, 2.0) == 0.008 and t(0.10, None) == 0.008       # a minute or more, or not known: 0.8 %
+    assert t(0.30, 0.1) == 0.056                                  # above 0.25: always 5.6 %
+    assert t(0.30, table=((0.0, math.inf, 0.01, None),)) == 0.01
+
+
+def test_with_step_term_adds_in_quadrature():
+    f, e = refl.with_step_term((2.0, 0.02), 0.05)
+    assert f == 2.0 and math.isclose(e / f, math.hypot(0.01, 0.05))
+    assert refl.with_step_term((2.0, 0.02), 0.0) == (2.0, 0.02)
+
+
+@pytest.fixture(scope='module')
+def run(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp('between')
+    d = xs.measure(xrr.bare_water(), xs.chain_plan([(0.015, 0.06, 0.0025), (0.05, 0.28, 0.005), (0.26, 0.4, 0.01)],
+                                                   overlap=3), seed=5)
+    spec = xi.render(d, tmp, 'xrr')
+    return Experiment(spec), sorted(d.scans)
+
+
+def test_off_changes_nothing(run):
+    exp, scans = run
+    base = exp.reflectivity(scans, errors='budget')
+    for off in (None, False):
+        r = exp.reflectivity(scans, errors='budget', between_scans=off)
+        assert np.array_equal(r.ref, base.ref) and np.array_equal(r.patched, base.patched)
+        assert r.settings == base.settings and 'step_terms' not in r.settings
+
+
+def test_on_values_unchanged_errors_grow(run):
+    exp, scans = run
+    base = exp.reflectivity(scans, errors='budget')
+    on = exp.reflectivity(scans, errors='budget', between_scans=True)
+    terms = on.settings['step_terms']
+    assert terms and set(terms) <= set(range(len(on.order) - 1))
+    assert np.array_equal(on.ref[:, :2], base.ref[:, :2])                  # Qz and R
+    assert np.all(on.ref[:, 2] >= base.ref[:, 2] * (1 - 1e-12)) and np.any(on.ref[:, 2] > base.ref[:, 2] * 1.01)
+    # the replay with W and Σ beside it gives the curve's own numbers, its error column included
+    ref_cd, _ = on.covariance()
+    assert np.allclose(ref_cd.y, on.ref[:, 1], rtol=0, atol=0) and np.allclose(ref_cd.yerr, on.ref[:, 2], rtol=1e-12)
+    # the stitched covariance carries it too
+    b_st, _ = base.covariance('stitched')
+    o_st, _ = on.covariance('stitched')
+    assert np.array_equal(b_st.y, o_st.y) and np.all(o_st.sigma_total() >= b_st.sigma_total() * (1 - 1e-12))
+    assert np.any(o_st.sigma_total() > b_st.sigma_total() * 1.02)
+
+
+def test_chain_adds_exactly_x_squared(run):
+    exp, scans = run
+    r = exp.reflectivity(scans, errors='budget')
+    sc = patching.scans_from_reflectivity(r, r.order)
+    a = patching.chain(sc)
+    b = patching.chain(sc, step_terms={0: 0.05})
+    assert np.array_equal(a.phi, b.phi)
+    assert math.isclose(b.C_steps[0, 0] - a.C_steps[0, 0], 0.05 ** 2, rel_tol=1e-12)
+    assert np.array_equal(a.C_steps[1:, 1:], b.C_steps[1:, 1:])
+
+
+def test_legacy_refuses(run):
+    exp, scans = run
+    with pytest.raises(ValueError, match='joint patch'):
+        exp.reflectivity(scans, errors='budget', method='legacy', between_scans=True)

@@ -412,6 +412,28 @@ def known_steps(foils, settings, overlap_qz=None):
     return mean, C
 
 
+# The step error between two scans that a join's own fit cannot see: what changes on the sample or the beam
+# between them (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins/): on 825 steady real joins (no slit
+# moved, Monc/Monp within 3 %) of 14 later beamtimes, against the calibrated foils or exactly 1 for the same
+# absorber, the extra relative step error that puts 68 % of the joins inside 1σ. Rows: (lowest Qz of the later
+# scan from, to, X, minutes): X applies from ``minutes`` between the two scans' overlap points on (None: always).
+# Its tails are heavier than a Gaussian (95 % inside 2σ needs 5.5 % and 12 %). An option, off by default.
+BETWEEN_SCANS_17C = ((0.0, 0.05, 0.0, None),
+                     (0.05, 0.25, 0.008, 1.0),     # 0.83 % [0.36, 1.14]; none needed under 1 min (169 joins, 1.2 % miss)
+                     (0.25, math.inf, 0.056, None))  # 5.6 % [3.6, 8.5]; every such join was ≥ 2 min apart
+
+
+def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_17C):
+    """The extra relative step error X of a join whose later scan starts at Qz ``q_lo`` and whose overlap points
+    are ``minutes`` apart (None: not known, the term applies), from ``table`` (rows as BETWEEN_SCANS_17C)."""
+    for lo, hi, x, after in table:
+        if lo <= q_lo < hi:
+            if after is not None and minutes is not None and minutes < after:
+                return 0.0
+            return float(x)
+    return 0.0
+
+
 def prior_mask(monitor_ratios, z, tol=0.03, z_max=3.0):
     """Where the prior may be used: Monc/Monp across the join within ``tol``
     of 1 (P29: a monitor that misses a slit change), and |z| ≤ ``z_max``.
@@ -504,14 +526,18 @@ class Stitched:
         return unc.stitched_covariance(self.y, self.sigma_meas, self.W, self.Sigma, space, model)
 
 
-def chain(scans, fitter=None, prior=None, monitor_ratios=None, tol=0.03, z_max=3.0, **kw):
+def chain(scans, fitter=None, prior=None, monitor_ratios=None, tol=0.03, z_max=3.0, step_terms=None, **kw):
     """Join by join, each scan fitted against the one before it (its own
     points), the covariance carried forward (a random walk, hand-off §3.4).
     ``fitter``: ``joint_factor`` (default), ``interp_factor``,
     ``coincident_factor`` or any f(a, b, **kw) → JoinFit; ``prior``: (δ_0,
     C_prior) for the K−1 steps (``known_steps``), combined where
     ``prior_mask(monitor_ratios, z)`` allows (marginalised elsewhere).
-    Returns a ``PatchResult``."""
+    ``step_terms``: {join index (0 for the first join): X}, an extra relative
+    step error between the two scans (``between_scan_term``) added to each
+    step's variance after the fit and any prior (the sample or beam changing
+    between scans moves the data's step whatever the foils say); None or {}
+    changes nothing. Returns a ``PatchResult``."""
     fitter = fitter or joint_factor
     K = len(scans)
     joins = []
@@ -534,6 +560,11 @@ def chain(scans, fitter=None, prior=None, monitor_ratios=None, tol=0.03, z_max=3
             j.prior, j.prior_used, j.z, j.why = (float(m0), float(math.sqrt(v))), bool(u), float(zz), w
         steps, C = steps_post, C_post
         method += '+prior'
+    if step_terms:
+        C = np.array(C, float)
+        for jx, x in step_terms.items():
+            C[jx, jx] += float(x) ** 2
+        method += '+between'
     phi, Sigma = unc.steps_to_phi(steps, C)
     return PatchResult(phi, Sigma, joins, method, steps, C)
 
