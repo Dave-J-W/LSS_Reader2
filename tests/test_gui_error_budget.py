@@ -28,11 +28,19 @@ def _budget(w, qapp, g=None):
     qapp.processEvents()
 
 
-def test_default_is_legacy_and_the_pane_switches(window, qapp, recorder):
+def test_default_is_budget_with_the_counting_scale_and_the_pane_switches(window, qapp, recorder):
+    """Budget errors with the counting part x 1.12 are the default since
+    2026-11-28 (the owner, after DATA_NEEDS 17a, #204); Legacy stays a choice."""
+    from lss_core import errors as errmod
     w = window
     assert w.absfac == ABSFAC_10KEV == 1.4247    # 50 um Al at 10 keV (owner, 2026-11-17)
     assert w.ui.AbsFacLineEdit.text() == '1.4247'
-    assert w.errorModel.mode == 'legacy' and w.pilatus.errors is w.errorModel
+    assert w.errorModel == errmod.DEFAULT and w.errorModel.counting_scale == 1.12 and w.pilatus.errors is w.errorModel
+    assert w.errorModeComboBox.currentIndex() == 1 and w.countingScaleLineEdit.text() == '1.12'
+    w.errorModeComboBox.setCurrentIndex(0)                         # legacy: the scale does not apply
+    w.setErrorModel()
+    assert w.errorModel.mode == 'legacy' and w.errorModel.counting_scale == 1.0
+    assert not w.countingScaleLineEdit.isEnabled()
     assert w.errorFields['sigma'].text() == '0.04'
     assert w.errorModel.monitor.kind == 'gaussian' and w.errorModel.monitor.sigma == U0
     _budget(w, qapp, g=4.0)
@@ -141,7 +149,8 @@ def test_budget_ref_patch_script_reproduces_the_export(loaded, qapp, recorder, t
     gui = str(tmp_path / 'gui')
     _export(w, qapp, recorder, gui)
     text = w.scriptView.toPlainText()
-    assert "errors={'mode': 'budget', 'kind': 'counting', 'f': 0.0, 'sigma_dark': 0.0, 'g': 3.0}" in text
+    assert ("errors={'mode': 'budget', 'kind': 'counting', 'f': 0.0, 'sigma_dark': 0.0, 'g': 3.0, "
+            "'counting_scale': 1.12}") in text                  # the default scale since 2026-11-28
     script = str(tmp_path / 'script')
     _run_script(text.replace(repr(gui), repr(script)), tmp_path)
     _same_files(gui, script)

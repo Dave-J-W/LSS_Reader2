@@ -98,6 +98,7 @@ def test_gid_burn_on_real_scan_matches_reference(mode, window, qapp, recorder,
     window.openSpecFile(fname=NX)
     window.directory = str(tmp_path)
     qapp.processEvents()
+    window.errorModeComboBox.setCurrentIndex(0)    # the reference's legacy errors; the default is budget x 1.12 since 2026-11-28
     sweep._select_scans(window, qapp, [13])
     sweep._select_images(window, qapp)
     recorder.messages.clear()

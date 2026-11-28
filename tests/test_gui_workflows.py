@@ -136,6 +136,7 @@ def test_reflectivity_patch_end_to_end(loaded, qapp, dataset, recorder, method, 
 
 
 def test_mca_frames_are_normalised(loaded, qapp, dataset, recorder):
+    loaded.errorModeComboBox.setCurrentIndex(0)   # the legacy per-channel formula below; budget is the default
     sweep.state_mca_frames(loaded, qapp, dataset)
     assert recorder.exceptions == []
     assert loaded.ui.PlotWidget.currentWidget() is loaded.ui.mcaTab

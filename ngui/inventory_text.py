@@ -362,6 +362,7 @@ INVENTORY = {
     'scriptView': ('pane', '', 'Script pane', "Read-only Python, starting 'from lss_core.experiment import Experiment'"),
     'errorDock': ('pane', 'Errors', 'Bottom dock (tabbed with Messages and Script)', 'Holds the error model: Legacy or Budget, and the monitor model with its parameters'),
     'errorModeComboBox': ('combo', 'Error model', 'Errors pane', 'Legacy (per-pixel monitor term, as before) or Budget (monitor term once per whole sum)'),
+    'countingScaleLineEdit': ('lineedit', 'Counting scale', 'Errors pane', "Budget only: multiplies the counting part of each reflectivity point's error (default 1.12, the within-scan scatter of real data; C63, DATA_NEEDS 17a)"),
     'monitorKindComboBox': ('combo', 'Monitor model', 'Errors pane', 'Gaussian, Student t or Counting model of the monitor uncertainty (used by Budget)'),
     'errorModel_sigma': ('lineedit', 'Monitor sigma (%)', 'Errors pane', 'Relative sd of one Monc reading, percent (Gaussian)'),
     'errorModel_sigma_scan': ('lineedit', 'Scan scatter (%)', 'Errors pane', "The scan's own relative Monc scatter, percent (Student t)"),
