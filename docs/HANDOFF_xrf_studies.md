@@ -10,10 +10,10 @@ pathology tool, the misfit finding and the Larch findings below. Nothing XRF is 
 
 ## Who and where
 
-- **The session:** a local session on the owner's PC (DJW-Ryzen9, Windows 10), working directly on
-  `main` of `C:\Users\Dave\Documents\Claude LSS_Reader2\repo` and pushing to `origin main` when the owner
+- **The session:** a local session on the owner's other PC (Windows 10), working directly on
+  `main` of the clone in that PC's `%USERPROFILE%\Documents\` and pushing to `origin main` when the owner
   says so. Commit identity: `Dave-J-W <248028152+Dave-J-W@users.noreply.github.com>` (already the repo's).
-- **Python:** `C:\Users\Dave\.venvs\xrf\python.exe` (has PyQt5, PyMca, PyXRF, Larch, xraylib). Run with
+- **Python:** `%USERPROFILE%\.venvs\xrf\python.exe` (has PyQt5, PyMca, PyXRF, Larch, xraylib). Run with
   `PYTHONUTF8=1`. The default venv has no PyQt5.
 - **The private bundle** is decrypted under `sample_data/private/` (git-ignored). Never commit anything
   under `sample_data/private/` or `sample_data/bu/`; never write the decryption key anywhere.
@@ -69,7 +69,7 @@ Committed together with this hand-off, after main's 13 commits of the pause were
   C65 row and the release plan say so. The fix also needs data-based starting amplitudes, and even then
   Larch's scatter model cannot follow water's Compton: the release plan's entry has the numbers. Not fixed
   in the committed run (no rerun before the owner resumes the XRF work).
-- **Parked on the owner's PC, not in the repository:** `C:\Users\Dave\Documents\Claude LSS_Reader2\parked\xrf_pathologies\`
+- **Parked on the owner's other PC, not in the repository:** `parked\xrf_pathologies\`
   (beside the clone). The figures of the shootout's bad fits (XeRay winning and failing, six other methods),
   the misfit test on all 39 100 spectra, and `larch_tune.py` (the Larch variants). Its `README.txt` says how
   to run each. The owner wants it as "a proper tool later".
