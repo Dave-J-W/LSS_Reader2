@@ -1484,6 +1484,17 @@ TOOLS = (
                       "the numbers are the CSVs beside the figure.",
          committed=('docs/studies/ref_patch_real',), docs=('docs/studies/ref_patch_real/summary.md',),
          data='private', repo_ok=False),
+    Tool('excess_remedy_real', 'σ × 1.12 on real split tests and foil joins (private data)', 'external', 'external',
+         demonstrates="DATA_NEEDS 17a and 17b: C56's real split tests (1109, two interleaved halves of one scan, "
+                      "the second × 0.8) and the real joins against the calibrated foils, through C64's arms "
+                      "(today, σ × 1.12, + 4σ clipping) and the reader's counting_scale 1.12 option: pull SD with "
+                      "intervals by run, coverage within ±1 and ±2, by period and Qz, and the calibration factor. "
+                      "Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; "
+                      "the numbers are the CSV and JSON beside the figure.",
+         committed=('docs/studies/excess_remedy_real/S1_real_splits.png',
+                    'docs/studies/excess_remedy_real/stats.csv',
+                    'docs/studies/excess_remedy_real/numbers.json'),
+         docs=('docs/studies/excess_remedy_real/summary.md',), data='private', repo_ok=False),
 )
 
 BY_ID = {t.id: t for t in TOOLS}
