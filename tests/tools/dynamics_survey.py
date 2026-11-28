@@ -1,40 +1,40 @@
-"""Interleaved GID/MCA runs: their shape, the MCA blocks' #D, and their dynamics (hand-off 11, #207, F115).
+"""Interleaved GID/MCA runs: their shape, the MCA blocks' #D, and their dynamics (hand-off 11, F115).
 
-For the data sessions on the owner's PC: it finds the runs where GID scans
-(Pilatus frames at Det_Th above 2°) and MCA scans alternate, and reports
-what the Dynamics tab (#206, ``lss_core.dynamics``) needs to know about them,
-with anonymous labels only.
+A **private tool**. The owner (2026-11-28): the example run's details stay
+private **in any form**, so nothing this writes about a private file is
+published or committed, not even its summaries. The data sessions may use
+it on the owner's PC to look at a run as the Dynamics tab (#206,
+``lss_core.dynamics``) would read it. On public data (``--synthetic``, NX)
+it is the check that the runner works. It finds the runs where GID scans
+(Pilatus frames at Det_Th above 2°) and MCA scans alternate.
 
     python tests/tools/dynamics_survey.py --spec FILE... --out sample_data/private/dynamics_run
     python tests/tools/dynamics_survey.py --spec FILE --runs 40-79 --out ...      # a run given by hand
     python tests/tools/dynamics_survey.py --spec FILE... --line auto --out ...     # also each run's dynamics
     python tests/tools/dynamics_survey.py --synthetic --out DIR                    # the public check
 
-Writes into ``--out``:
+Writes into ``--out``, every file **private** when the SPEC files are:
 
-- ``runs.csv`` (public): one row per run, labelled D01, D02, ..., with its
-  **shape only**: scans of each kind, frames and spectra per scan, count and
-  real times, gaps, Det_Th's spread (not its value), MCA elements and
-  channels, the time format, the share of MCA blocks with #D and #Energy, and
-  the scan commands' first word.
-- ``timing.csv`` (public): when an MCA block's #D is written. The first
-  block's #D after its scan's #D is about one real time when #D marks the end
-  of counting (the reader's assumption), and about 0 when it marks the start.
-  The gap from the last block's #D to the next scan's #D gives a second view.
-- ``dynamics.csv`` (public, with ``--line``): per run and quantity, summary
-  values of ``lss_core.dynamics.run``: relative changes over the run, their
-  σ, the median relative error, the trend's rank correlation with time,
-  frames fitted, and the GID area's correlation with the fluorescence line.
-  **No** times, peak positions, line energies, curves or frames.
-- ``runs_key.csv`` (**PRIVATE**): label → SPEC file, first and last scan, the
-  line energy used, and any error. It stays beside the private data and is
-  never committed.
-- ``figures/`` (**PRIVATE**, with ``--figures``): each run's panels as the tab
-  draws them. These are frame-by-frame curves, which are never published
-  (owner, 2026-11-25).
+- ``runs.csv``: one row per run, labelled D01, D02, ..., with its shape:
+  scans of each kind, frames and spectra per scan, count and real times,
+  gaps, Det_Th's spread, MCA elements and channels, the time format, the
+  share of MCA blocks with #D and #Energy, and the commands' first word.
+- ``timing.csv``: when an MCA block's #D is written. The first block's #D
+  after its scan's #D is about one real time when #D marks the end of
+  counting (the owner, 2026-11-28: it does) and about 0 when it marks the
+  start. The gap from the last block's #D to the next scan's #D gives a
+  second view.
+- ``dynamics.csv`` (with ``--line``): per run and quantity, relative changes
+  over the run with their σ, the median relative error, the rank correlation
+  with time, frames fitted, the median frame χ²/dof, and the GID area's
+  correlation with the fluorescence line.
+- ``runs_key.csv``: label → SPEC file, first and last scan, the line energy
+  used, and any error.
+- ``figures/`` (with ``--figures``): each run's panels as the tab draws them.
 
-``--out`` must be under ``sample_data/private/`` or outside the repository,
-unless every file is public (NX school) or ``--synthetic`` is given.
+With private files, ``--out`` must be under ``sample_data/private/`` or
+outside the repository. Only ``--synthetic`` and the NX school file may
+write elsewhere.
 """
 import argparse
 import csv
@@ -107,7 +107,7 @@ def _verb(command):
 
 
 def shape(exp, run):
-    """The run's shape (module docstring), as a dict of public values."""
+    """The run's shape (module docstring), as a dict."""
     kinds = _kinds(exp, run)
     gid = [n for n in run if kinds[n] == 'G']
     mca = [n for n in run if kinds[n] == 'M']
@@ -235,7 +235,7 @@ def _rank_r(t, v):
 
 
 def summary(res):
-    """Public rows of one run's dynamics (module docstring)."""
+    """Rows of one run's dynamics (module docstring)."""
     rows = []
 
     def add(quantity, peak, t, v, e, extra=None):
@@ -270,7 +270,7 @@ def summary(res):
 
 
 def _figure(res, path):
-    """The tab's panels for one run (PRIVATE: frame-by-frame curves)."""
+    """The tab's panels for one run (frame-by-frame curves)."""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -395,7 +395,7 @@ def main(argv=None):
     ap.add_argument('--min-pairs', type=int, default=MIN_PAIRS, help='GID → MCA alternations a run needs '
                     '(default %d)' % MIN_PAIRS)
     ap.add_argument('--max-other', type=int, default=0, help='other scans allowed inside a run (default 0)')
-    ap.add_argument('--figures', action='store_true', help="each run's panels (PRIVATE) in --out/figures")
+    ap.add_argument('--figures', action='store_true', help="each run's panels in --out/figures")
     ap.add_argument('--synthetic', action='store_true', help='survey the synthetic run (tests/synthetic/dynamics.py) '
                     'written into --out/synthetic_run: the public check')
     a = ap.parse_args(argv)
@@ -410,7 +410,8 @@ def main(argv=None):
         ap.error('--runs needs exactly one file')
     guard(a.out, specs, a.synthetic and not a.spec)
     runs, timing_rows, dyn, key = survey(a.out, specs, a.runs, a.line, a.min_pairs, a.max_other, a.figures)
-    print('%d run(s) found; tables in %s (runs_key.csv is PRIVATE)' % (len(runs), a.out))
+    print('%d run(s) found; tables in %s (private when the SPEC files are: nothing is published, owner '
+          '2026-11-28)' % (len(runs), a.out))
     for t in timing_rows:
         print('%s: MCA #D %s' % (t['run'], t['verdict']))
     return 0

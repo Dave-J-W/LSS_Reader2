@@ -21,8 +21,8 @@ and MCA scans of fluorescence spectra. This module puts both on one clock:
 - **Times:** each exposure's middle, in minutes since the first exposure
   began. GID frames use the scan's point times plus half the count
   (``burn.frame_times``' rule). MCA spectra use each block's ``#D``, read as
-  the moment the spectrum was saved after counting (an assumption, recorded
-  in OUTPUT_DECISIONS), less half the real time. Both read their dates with
+  the moment the spectrum was saved after counting (the owner, 2026-11-28),
+  less half the real time. Both read their dates with
   the SPEC file's time zone.
 - **Dose** (optional): the dose received since the run began, at the middle
   of each exposure, summed over GID frames and MCA spectra in time order
@@ -240,7 +240,7 @@ def gid_times(exp, scan, points):
 def mca_times(exp, scan, pars):
     """(start, middle) Unix seconds of an MCA scan's spectra (their ``Par``
     dicts in order), and a note. Each block's #D is read as the moment the
-    spectrum was saved, after counting (assumption): start = #D − real time.
+    spectrum was saved, after counting (the owner, 2026-11-28): start = #D − real time.
     Blocks without #D: the scan's #D plus the real times accumulated."""
     from . import timing
     real = np.array([float(p.get('Time', [0, 0, 0])[1]) if len(p.get('Time', [])) > 1 else 0.0 for p in pars])
@@ -251,7 +251,7 @@ def mca_times(exp, scan, pars):
             end = np.array([timing.parse_date(d) for d in dates], float) - off
             st = end - real
             return st, st + real / 2, ('scan %d: each spectrum\'s #D read as saved after counting, less its real '
-                                       'time (an assumption; 1 s precision)' % scan)
+                                       'time (owner, 2026-11-28; 1 s precision)' % scan)
         except ValueError:
             pass
     d = exp.scans[scan].parameters.get('Date')

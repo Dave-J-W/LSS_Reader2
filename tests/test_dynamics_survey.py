@@ -1,7 +1,8 @@
-"""Hand-off 11 (#207, F115): the runner the data sessions use on private
-interleaved GID/MCA runs. It is checked here on public data: the synthetic
+"""Hand-off 11 (F115): the private tool the data sessions may use on an
+interleaved GID/MCA run (the owner, 2026-11-28: nothing about the example
+run is published, in any form). Checked here on public data: the synthetic
 run, whose truth is known, and the NX school file, which holds no such run.
-Its public tables must name nothing; the key maps the labels."""
+Its tables carry labels only, the key maps them, and --out is guarded."""
 import csv
 import os
 import sys
@@ -70,7 +71,7 @@ def test_dynamics_summary_follows_the_truth(surveyed):
     assert float(key['line_kev']) == pytest.approx(6.4, abs=0.05) and key['error'] == ''
 
 
-def test_public_tables_name_nothing(surveyed):
+def test_tables_carry_labels_only(surveyed):
     for name in ('runs.csv', 'timing.csv', 'dynamics.csv'):
         text = (surveyed / name).read_text()
         assert 'synthetic_run' not in text and 'dyn,' not in text and str(surveyed) not in text

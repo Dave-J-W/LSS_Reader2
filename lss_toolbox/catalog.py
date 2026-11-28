@@ -982,8 +982,8 @@ TOOLS = (
          'Finds the runs where GID scans and MCA scans alternate (F115), and writes their shape, when an MCA '
          "block's #D is written (start or end of counting), and a summary of each run's dynamics "
          '(lss_core.dynamics: changes of the GID peaks and the fluorescence line), all with anonymous labels and '
-         'a private key. By default it surveys the synthetic run, whose truth is known; the data sessions run '
-         'it on the private runs (hand-off 11).',
+         'a key. By default it surveys the synthetic run, whose truth is known. On private files it is a '
+         'private tool: nothing it writes is published (owner, 2026-11-28; hand-off 11).',
          docs=('docs/handoff_out/11-dynamics-run.md', 'docs/notes/2026-11-28-dynamics-tab-owner-answers.md'),
          data='synthetic', defaults={'--out': OUT, '--synthetic': True, '--line': 'auto'},
          variations=(V('Shape and timing only', 'No line fitted: the runs\' shape and the #D verdict, in seconds.',
