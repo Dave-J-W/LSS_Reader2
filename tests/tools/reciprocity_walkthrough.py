@@ -57,7 +57,7 @@ def plt():
 def nx_burns():
     from lss_core.experiment import Experiment
     e = Experiment(NX)
-    return e, e.burn(14), e.burn(15)
+    return e, e.burn(14, estimator='stretched'), e.burn(15, estimator='stretched')   # as the study was made
 
 
 def w1(out, e, r14):

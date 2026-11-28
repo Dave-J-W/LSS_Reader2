@@ -141,6 +141,8 @@ def test_nx_burns_14_and_15_in_the_window(window, qapp, recorder, tmp_path):
     (β 0.85 [0.80, 0.89], all the weight on the dose); with a 10 % strip
     scatter, 'dose' (tools man's measurement, test_reciprocity.py)."""
     w = window
+    w.prefs['burn'] = dict(w.prefs.get('burn') or {}, estimator='stretched')   # the measurement's reading
+    w.prefs['burn_estimator_2026_11_28'] = True
     d = _open(w, qapp, NX, tmp_path, [13, 14])
     assert sorted(w.burnResults) == [14, 15]
     assert d.burnVerdictLabel.text().startswith('No change')                       # the intensity changes in neither
