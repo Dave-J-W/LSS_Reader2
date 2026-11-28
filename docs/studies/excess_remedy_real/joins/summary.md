@@ -9,6 +9,21 @@ digging in your lane of 17 a b c".*
   - or exactly 1, when both scans have the same absorber (279 joins).
 - **What was recorded for each join:** what changed between its two scans, and each overlap point's residual
   by its position.
+**What "a join that misses" means** (figure `C0_what_is_a_miss.png`, made from public data by
+`tests/tools/join_miss_explainer.py`):
+- **A join** puts the next scan on the curve's scale. The joint fit finds the factor that lines up the two
+  scans' overlap points (C0, panel A), and it states an error for that factor.
+- **Scoring needs a known truth.** Here that is the step the calibrated absorber foils give, or exactly 1
+  when both scans have the same absorber.
+- **The step error and the pull:** d = ln(fitted factor) − ln(truth), and the pull z = d / √(σ_fit² + σ_truth²).
+  The second term is the truth's own error (the foils'; 0 for the same absorber).
+- **Hit or miss:** with honest errors, |z| < 1 for 68 % of joins and |z| > 3 for only 0.27 %. A join misses
+  when |z| > 3. Its factor is then further from the truth than its stated error allows.
+- **The example:** the NX join scores z = −0.2, a hit (panel B). The same join with the later scan made 5 %
+  brighter, as a change between the two scans would make it, scores z = −5.8, a miss (panel C). The fit
+  follows the data; the foils have not changed.
+- **On the owner's data:** 10.2 % of the 825 steady real joins miss (panel D, pooled).
+
 - **Privacy:** pooled numbers only. The generator is private
   (`sample_data/private/xr/scripts/split17c.py`, `split17c_all.py`, `split17c_publish.py`), and no default is
   changed.

@@ -1,0 +1,85 @@
+group,z_from,z_to,joins
+steady,-10.5,-10.0,13
+steady,-10.0,-9.5,0
+steady,-9.5,-9.0,2
+steady,-9.0,-8.5,5
+steady,-8.5,-8.0,1
+steady,-8.0,-7.5,3
+steady,-7.5,-7.0,1
+steady,-7.0,-6.5,1
+steady,-6.5,-6.0,3
+steady,-6.0,-5.5,1
+steady,-5.5,-5.0,3
+steady,-5.0,-4.5,2
+steady,-4.5,-4.0,2
+steady,-4.0,-3.5,2
+steady,-3.5,-3.0,4
+steady,-3.0,-2.5,11
+steady,-2.5,-2.0,10
+steady,-2.0,-1.5,16
+steady,-1.5,-1.0,25
+steady,-1.0,-0.5,72
+steady,-0.5,0.0,170
+steady,0.0,0.5,248
+steady,0.5,1.0,103
+steady,1.0,1.5,35
+steady,1.5,2.0,24
+steady,2.0,2.5,15
+steady,2.5,3.0,12
+steady,3.0,3.5,3
+steady,3.5,4.0,2
+steady,4.0,4.5,3
+steady,4.5,5.0,7
+steady,5.0,5.5,1
+steady,5.5,6.0,1
+steady,6.0,6.5,2
+steady,6.5,7.0,3
+steady,7.0,7.5,0
+steady,7.5,8.0,3
+steady,8.0,8.5,2
+steady,8.5,9.0,1
+steady,9.0,9.5,0
+steady,9.5,10.0,0
+steady,10.0,10.5,13
+slit or monitor changed,-10.5,-10.0,141
+slit or monitor changed,-10.0,-9.5,6
+slit or monitor changed,-9.5,-9.0,4
+slit or monitor changed,-9.0,-8.5,3
+slit or monitor changed,-8.5,-8.0,2
+slit or monitor changed,-8.0,-7.5,2
+slit or monitor changed,-7.5,-7.0,7
+slit or monitor changed,-7.0,-6.5,4
+slit or monitor changed,-6.5,-6.0,2
+slit or monitor changed,-6.0,-5.5,6
+slit or monitor changed,-5.5,-5.0,2
+slit or monitor changed,-5.0,-4.5,2
+slit or monitor changed,-4.5,-4.0,3
+slit or monitor changed,-4.0,-3.5,6
+slit or monitor changed,-3.5,-3.0,8
+slit or monitor changed,-3.0,-2.5,14
+slit or monitor changed,-2.5,-2.0,22
+slit or monitor changed,-2.0,-1.5,35
+slit or monitor changed,-1.5,-1.0,66
+slit or monitor changed,-1.0,-0.5,72
+slit or monitor changed,-0.5,0.0,77
+slit or monitor changed,0.0,0.5,46
+slit or monitor changed,0.5,1.0,24
+slit or monitor changed,1.0,1.5,14
+slit or monitor changed,1.5,2.0,8
+slit or monitor changed,2.0,2.5,7
+slit or monitor changed,2.5,3.0,5
+slit or monitor changed,3.0,3.5,3
+slit or monitor changed,3.5,4.0,3
+slit or monitor changed,4.0,4.5,0
+slit or monitor changed,4.5,5.0,0
+slit or monitor changed,5.0,5.5,1
+slit or monitor changed,5.5,6.0,0
+slit or monitor changed,6.0,6.5,0
+slit or monitor changed,6.5,7.0,0
+slit or monitor changed,7.0,7.5,2
+slit or monitor changed,7.5,8.0,0
+slit or monitor changed,8.0,8.5,0
+slit or monitor changed,8.5,9.0,0
+slit or monitor changed,9.0,9.5,2
+slit or monitor changed,9.5,10.0,0
+slit or monitor changed,10.0,10.5,9

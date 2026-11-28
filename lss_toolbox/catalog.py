@@ -1512,7 +1512,17 @@ TOOLS = (
                       "the numbers are the CSVs beside the figure.",
          committed=('docs/studies/ref_patch_real',), docs=('docs/studies/ref_patch_real/summary.md',),
          data='private', repo_ok=False),
-    Tool('excess_remedy_real', 'σ × 1.12 on real split tests and foil joins (private data)', 'external', 'external',
+    Tool('join_miss_explainer', 'What a join that misses is: one real join scored against the foils', 'refl', 'figures',
+         'tests/tools/join_miss_explainer.py',
+         'DATA_NEEDS 17c explained in one figure: a real NX school join (the two scans\' overlap and the factor the '
+         'joint fit finds), that factor with its stated error against the calibrated foils (the pull, a hit), the same '
+         'join with the later scan 5 % brighter as a change between the scans would make it (a miss), and the pulls '
+         'of 825 steady real joins against an honest Gaussian (pooled counts from the private generator).',
+         committed=('docs/studies/excess_remedy_real/joins/C0_what_is_a_miss.png',),
+         docs=('docs/studies/excess_remedy_real/joins/summary.md',),
+         data='public', defaults={'--out': OUT}, repo_out='docs/studies/excess_remedy_real/joins', repo_ok=False,
+         seconds=15.0),
+    Tool('excess_remedy_real','σ × 1.12 on real split tests and foil joins (private data)', 'external', 'external',
          demonstrates="DATA_NEEDS 17a and 17b: C56's real split tests (1109, two interleaved halves of one scan, "
                       "the second × 0.8) and the real joins against the calibrated foils, through C64's arms "
                       "(today, σ × 1.12, + 4σ clipping) and the reader's counting_scale 1.12 option: pull SD with "
@@ -1527,6 +1537,7 @@ TOOLS = (
                     'docs/studies/excess_remedy_real/joins/step_term.csv',
                     'docs/studies/excess_remedy_real/joins/positions.csv',
                     'docs/studies/excess_remedy_real/joins/numbers.json',
+                    'docs/studies/excess_remedy_real/joins/pull_hist.csv',
                     'docs/studies/excess_remedy_real/causes/D1_two_causes.png',
                     'docs/studies/excess_remedy_real/causes/causes.csv',
                     'docs/studies/excess_remedy_real/causes/shifts.csv',
