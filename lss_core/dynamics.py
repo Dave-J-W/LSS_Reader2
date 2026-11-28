@@ -331,6 +331,46 @@ def follow_peaks(profiles, options=None):
     return ref, fits, tracks, np.column_stack([x, mean, smean])
 
 
+LINE_HALF_KEV = 0.8        # the fit window either side of a line found by strongest_line
+
+
+def strongest_line(exp, mca, channels=None):
+    """The strongest fluorescence line of the MCA scans' summed spectra (keV),
+    away from the elastic and Compton lines (below the beam energy less 1 keV,
+    above 1 keV): where "Fit lines" starts when the user gave no line. None
+    when nothing stands out (``peaks.find_peaks``)."""
+    from . import peaks
+    sp = exp.spectra(mca, channels)
+    total, energy, beam = None, None, []
+    for scan, num, data, par in sp:
+        y = np.asarray(data['Vortex'], float)
+        c = par.get('Calib', [0, 1, 0])
+        ch = np.arange(1, len(y) + 1)
+        e = c[0] + c[1] * ch + c[2] * ch ** 2
+        if total is None:
+            total, energy = y.copy(), e
+        elif len(y) == len(total):
+            total += y
+        if par.get('Energy'):
+            beam.append(float(par['Energy']))
+    if total is None:
+        return None
+    top = (np.median(beam) if beam else energy.max()) - 1.0
+    keep = (energy > 1.0) & (energy < top)
+    if np.sum(keep) < 10:
+        return None
+    found = peaks.find_peaks(energy[keep], total[keep], np.sqrt(np.maximum(total[keep], 1.0)), max_peaks=1)
+    return float(found[0]['centre']) if found else None
+
+
+def line_options(energy, half=LINE_HALF_KEV):
+    """Fit lines' options for a line at ``energy`` keV: one peak there, a
+    quadratic background, ± ``half`` keV."""
+    from . import peaks
+    return peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(energy - half, energy + half),
+                            centres=(energy,))
+
+
 def _borrowed(exp, scan, gid_scans):
     """The header an MCA scan's dose uses: its own, filled from the nearest
     GID scan before it (or after, when none is before) for what it lacks."""
