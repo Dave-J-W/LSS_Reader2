@@ -78,6 +78,17 @@
   shown: with errorDock
   tooltip: true
   notes: "Recomputes spectra and background-subtracted images on show; others at the next computation (message says so)."
+- id: countingScaleLineEdit
+  kind: lineedit
+  label: "Counting scale"
+  where: "Errors pane"
+  handler: setErrorModel
+  does: "Budget only: multiplies the counting part of each reflectivity point's error (default 1.12, the within-scan scatter of real data; C63, DATA_NEEDS 17a)"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: with errorDock
+  tooltip: true
+  notes: "Default since 2026-11-28 (the owner). Disabled under Legacy. Saved in and restored from the workbook's settings."
 - id: monitorKindComboBox
   kind: combo
   label: "Monitor model"

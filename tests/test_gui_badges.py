@@ -11,19 +11,20 @@ def _shown(w):
 
 
 def test_badges_show_the_defaults(window, recorder):
-    assert _shown(window) == {'errors': 'legacy errors', 'norm': '/ Monc', 'patch': 'joint patch'}
+    assert _shown(window) == {'errors': 'budget errors', 'norm': '/ Monc', 'patch': 'joint patch'}   # budget x 1.12 since 2026-11-28
     for lab in window.badges.values():
         assert lab.toolTip() and lab.parentWidget() is window.ui.statusBar
     assert recorder.exceptions == []
 
 
 def test_badges_follow_the_settings(window, qapp, recorder):
-    window.errorModeComboBox.setCurrentIndex(1)            # budget
+    window.errorModeComboBox.setCurrentIndex(0)            # legacy (budget is the default since 2026-11-28)
     window.setErrorModel()
     window.spGainCheckBox.setChecked(True)
     window.setPreference('ref_patch_method', 'legacy')
     qapp.processEvents()
-    assert _shown(window) == {'errors': 'budget errors', 'norm': '/ Monc / gain', 'patch': 'legacy patch'}
+    assert _shown(window) == {'errors': 'legacy errors', 'norm': '/ Monc / gain', 'patch': 'legacy patch'}
+    assert 'fff1e0' in window.badges['errors'].styleSheet()   # away from the default: amber
     window.spPhotonCheckBox.setChecked(True)
     assert window.badges['norm'].text() == '/ photon'
     assert 'fff1e0' in window.badges['patch'].styleSheet()    # changed from the default: amber
