@@ -42,7 +42,8 @@ part, and the 1.12 changes nothing here:
   cannot see a 12 % change.
 - **0.05–0.25:** the robust SD is 1.13, but 17 % of the joins lie beyond 3 errors (plain SD 11) under every
   arm. This is the between-scan threat C64 predicted. A wrong foil value would look the same; telling the two
-  apart is DATA_NEEDS 17c (where the misses sit).
+  apart is DATA_NEEDS 17c: done, `joins/summary.md`. The misses are mostly joins across a slit change, where
+  the foils are not the truth; the foil values themselves are right.
 - **≥ 0.25:** robust SD 1.9 [0.9, 6.2], with 28 % of the joins beyond 3 errors (139 joins, 7 runs).
 
 **For the default (the owner's word, MQ-3):**

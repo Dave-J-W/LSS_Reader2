@@ -169,6 +169,8 @@ def remake(recipe, scans, exp, then=None, now=None):
     kw = dict(call.kwargs)
     if call.method in ERRORS_METHODS and 'errors' not in kw:
         kw['errors'] = 'legacy'      # written before 2026-11-28, when no errors= meant legacy (lss_core.errors.DEFAULT)
+    if call.method == 'burn' and 'estimator' not in kw:
+        kw['estimator'] = 'stretched'   # written before 2026-11-28, when it was the default (lss_core.burn.DEFAULT_ESTIMATOR)
     raw = kw.pop('points', None)
     if call.method == 'burn' and isinstance(raw, (list, tuple)):       # a burn's points: one scan's list
         raw = {int(call.args[0]): list(raw)}

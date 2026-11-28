@@ -446,10 +446,13 @@ def _actions(drops, j):
     return acts
 
 
-def _chain(per_scan, order, drops, factors, method):
+def _chain(per_scan, order, drops, factors, method, step_terms=None):
     if method not in ('legacy', 'corrected', 'joint'):
         raise ValueError("method %r: 'legacy', 'joint' or 'corrected'" % method)
-    drops, factors = drops or {}, factors or {}
+    drops, factors, step_terms = drops or {}, factors or {}, step_terms or {}
+    if step_terms and method != 'joint':
+        raise ValueError('a between-scan step error needs the joint patch')
+    from . import reflectivity as refl
     K = len(order)
     labels = ['S%s' % k for k in order]
     first = np.atleast_2d(np.array(per_scan[order[0]], dtype=float))
@@ -481,13 +484,15 @@ def _chain(per_scan, order, drops, factors, method):
             used = given
             if given is None:
                 f_j, e_j, note = refl_join_factor(d1, d2)
-                used = (f_j, e_j)
+                used = refl.with_step_term((f_j, e_j), step_terms.get(j))
                 if note.startswith('joint fit impossible'):      # reflectivity.join_factor fell back to legacy
                     fac, ferr, fcnt, chi, fb = _ratio_counting(x1, d1[:, 1], sm, x2, d2[:, 1], sm2, overlap1, fac=f_j,
                                                                weights=_legacy_weights(d1, d2, overlap1))
                     source = 'legacy fit (joint impossible)'
                 else:
                     fac, ferr, fcnt, chi, a, fb = _joint_counting(d1, d2, sm, sm2, W, f_j)
+            elif step_terms.get(j):
+                used = refl.with_step_term(given, step_terms[j])
             merged = stitching.join(d1.copy(), d2.copy(), mtype='merge', factor=used)
         else:
             fac_l, ferr_l = math.nan, math.nan                # filled from the legacy chain (corrected_chain)
@@ -519,6 +524,9 @@ def _chain(per_scan, order, drops, factors, method):
             data = np.column_stack([xm, ym, sm])
         else:
             data = merged
+        if step_terms.get(j):                 # the step error between the scans (DATA_NEEDS 17c), after the fit
+            ferr = refl.with_step_term((fac, ferr), step_terms[j])[1]
+            source += ' + between-scan %.3g' % step_terms[j]
         joins.append(JoinRecord(key, fac, ferr, fcnt, chi, a, float(fac_l), float(ferr_l), source,
                                 int(len(overlap1)), sorted(set(fb) | set(fb2))))
         a_rows.append(a)
@@ -578,22 +586,24 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
     return fac, fac * e_c * max(1.0, math.sqrt(chi)), fac * e_c, float(chi), a, []
 
 
-def joint_chain(per_scan, order, drops=None, factors=None):
+def joint_chain(per_scan, order, drops=None, factors=None, step_terms=None):
     """The default patch since 2026-11-22 (``reflectivity.patch(method=
     'joint')``: each scan against everything joined so far, the factor from
     the joint fit, the overlap averaged, the factor's error folded into the
     points) with W, σ_meas and Σ carried beside it; ``data`` equals that
     patch bit for bit. Σ from the joint factors' counting spread
     (``_joint_counting``)."""
-    return _chain(per_scan, order, drops, factors, 'joint')
+    return _chain(per_scan, order, drops, factors, 'joint', step_terms)
 
 
-def tracked_chain(per_scan, order, drops=None, factors=None, method='joint'):
+def tracked_chain(per_scan, order, drops=None, factors=None, method='joint', step_terms=None):
     """``joint_chain`` or ``legacy_chain`` by the patch ``method`` used."""
     if method == 'legacy':
+        if step_terms:
+            raise ValueError('a between-scan step error needs the joint patch')
         return legacy_chain(per_scan, order, drops, factors)
     if method == 'joint':
-        return joint_chain(per_scan, order, drops, factors)
+        return joint_chain(per_scan, order, drops, factors, step_terms)
     raise ValueError("patch method %r: 'joint' or 'legacy'" % method)
 
 

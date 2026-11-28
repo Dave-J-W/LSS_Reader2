@@ -37,7 +37,7 @@ from lss_core import burn, trends
 from synthetic import burn_profiles as bp
 
 CHANGES = bp.CHANGES
-ESTIMATORS = burn.ESTIMATORS
+ESTIMATORS = ('stretched', 'moments', 'fit')   # the demonstrator's three (its figures); burn.ESTIMATORS has 'separated' too since 2026-11-28
 DEFAULT_AMOUNTS = {'none': 0.0, 'fade': 0.2, 'broaden': 0.3, 'shift': 0.004, 'shoulder': 0.2, 'background': 0.5}
 CHANGE_LABELS = {'none': 'nothing changes', 'fade': 'peak fades', 'broaden': 'broadens at constant area (P44)',
                  'shift': 'peak shifts', 'shoulder': 'fades under a 3× shoulder', 'background': 'floor rises'}

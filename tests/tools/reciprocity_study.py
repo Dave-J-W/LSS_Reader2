@@ -240,7 +240,7 @@ def nx_check(out, spec=NX):
     plt = _plt()
     from lss_core.experiment import Experiment
     e = Experiment(spec)
-    res = [e.burn(14), e.burn(15)]
+    res = [e.burn(14, estimator='stretched'), e.burn(15, estimator='stretched')]   # as the study was made
     numbers = {}
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.4))
     for ax, q in zip(axes, ('centre', 'fwhm', 'intensity')):
