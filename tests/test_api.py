@@ -43,7 +43,7 @@ def _compare(case, tmp_path, result):
 @pytest.mark.parametrize('case', list(CASES))
 def test_script_reproduces_window_files_synthetic(case, dataset, tmp_path):
     exp = Experiment(dataset)
-    _compare(case, tmp_path, exp.reflectivity([1, 2], method='legacy', **CASES[case]))
+    _compare(case, tmp_path, exp.reflectivity([1, 2], method='legacy', errors='legacy', **CASES[case]))
 
 
 @pytest.mark.slow
@@ -54,7 +54,7 @@ def test_script_reproduces_window_files_synthetic(case, dataset, tmp_path):
 ])
 def test_script_reproduces_window_files_real(case, kw, tmp_path):
     exp = Experiment(NX)
-    _compare(case, tmp_path, exp.reflectivity([6, 7, 8, 9], method='legacy', **kw))
+    _compare(case, tmp_path, exp.reflectivity([6, 7, 8, 9], method='legacy', errors='legacy', **kw))
 
 
 @pytest.mark.gui
@@ -66,7 +66,8 @@ def test_script_reproduces_window_files_under_the_default_method(drops, window, 
     window.openSpecFile(fname=dataset)
     qapp.processEvents()
     window.directory = str(tmp_path)
-    ref, rrf = reduce_and_save(window, qapp, recorder, str(tmp_path / 'win'), [0, 1], drops=drops, method=None)
+    ref, rrf = reduce_and_save(window, qapp, recorder, str(tmp_path / 'win'), [0, 1], drops=drops, method=None,
+                               errors=None)                      # the defaults, both the method and the errors
     assert recorder.exceptions == []
     line = window.reflectivityScript('x')
     assert 'method=' not in line
@@ -78,7 +79,7 @@ def test_script_reproduces_window_files_under_the_default_method(drops, window, 
     for kind, path in (('ref', ref), ('rrf', rrf)):
         with open(path, 'rb') as a, open(out + '_%s.txt' % kind, 'rb') as b:
             assert a.read() == b.read(), kind
-    legacy = Experiment(dataset).reflectivity([1, 2], method='legacy', **kw)
+    legacy = Experiment(dataset).reflectivity([1, 2], method='legacy', **kw)     # the same (default) errors as r
     if drops:     # one point of scan 2 left in the overlap: too few for the joint fit, the legacy one is used
         assert [j for j, _ in r.notes] == [0] and 'legacy fit used' in r.notes[0][1]
         assert (legacy.ref == r.ref).all()
@@ -120,7 +121,7 @@ def test_core_does_not_need_qt(dataset):
 def test_script_reproduces_window_flu_file_synthetic(tmp_path):
     import synth
     spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
-    r = Experiment(spec).fluorescence(range(1, 10), window=(5.6, 7.2))
+    r = Experiment(spec).fluorescence(range(1, 10), window=(5.6, 7.2), errors='legacy')   # the legacy file
     r.save(str(tmp_path / 'out'), x='qz')
     with open(os.path.join(GOLDEN, 'xfntr_flu.txt'), 'rb') as a, \
             open(str(tmp_path / 'out_flu.txt'), 'rb') as b:

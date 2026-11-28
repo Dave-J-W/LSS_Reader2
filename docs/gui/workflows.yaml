@@ -70,10 +70,10 @@ shared_steps:
     issues:
       - "The field shows 'cal' when calibrated foils are used; what is used where (Ref Patch measures the scale, D21) is only in tooltips"
   - id: shared.errors
-    do: Choose the error model (Legacy default, or Budget with a monitor model)
+    do: Choose the error model (Budget default since 2026-11-28, counting part x 1.12; or Legacy)
     where: Errors pane (dock)
-    controls: [errorModeComboBox, monitorKindComboBox, errorModel_sigma]
-    user_decides: Legacy (default, byte-identical files) or Budget
+    controls: [errorModeComboBox, monitorKindComboBox, errorModel_sigma, countingScaleLineEdit]
+    user_decides: Budget (default; its counting scale, 1.12) or Legacy (the byte-identical legacy files)
     automatic: yes
     could_be_automatic: ""
     known_from: owner 2026-11-17 (D20, D22, D26); code

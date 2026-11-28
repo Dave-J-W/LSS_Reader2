@@ -121,6 +121,22 @@ that is above 1. `roughness=3.0` puts a fixed Névot–Croce roughness in R_F (d
 'bootstrap failures'. Nothing applies the value. The study is `docs/studies/qoff_resolution/summary.md`.
 `fresnel_absorbing` and `fresnel_smeared` are its R_F, sharp and smeared.
 
+## A point's error, split into its contributions (2026-11-28, #213)
+
+```python
+from lss_core import error_budget as eb
+b = eb.reflectivity(exp.reflectivity([6, 7, 8, 9]))
+b.qz, b.r, b.sigma_meas, b.sigma_total, b.sigma_file   # per output point (sigma_file: the _ref.txt column)
+b.parts['counting_signal'], b.parts['counting_background'], b.parts['excess'], b.parts['monitor'], b.parts['patch']
+b.relative('patch'), b.shares('excess'), b.table()     # a part / R; a part's share of the total variance
+```
+
+The first four parts are the point's measurement error, split by their shares at the frame(s) behind it
+(`ReflectivityResult.frame_parts`, kept by `Experiment.reflectivity`). They add in quadrature to `sigma_meas`
+exactly. The patch part is y·√(W Σ Wᵀ)ᵢᵢ from the scale factors' covariance (`result.covariance`): correlated
+from point to point, and zero on the reference scan. All five add to `sigma_total` = √(diag C). Not in any
+error bar: misses between scans (DATA_NEEDS 17b/17c), the Qz offset and the Qz resolution.
+
 ## Qz shifts from where the reflection lands (2026-11-27, F42)
 
 ```python
@@ -176,9 +192,10 @@ and real data.
 
 ## Error model
 
-Both `reflectivity` and `fluorescence` take `errors=`: `'legacy'` (the
-default, the window's numbers byte for byte) or `'budget'`, or a dict with
-the monitor model:
+Every reduction takes `errors=`. **With none given, the default since 2026-11-28 is budget errors with
+the counting part × 1.12** (`lss_core.errors.DEFAULT`; the owner, after the real split tests of
+DATA_NEEDS 17a, #204). `'legacy'` gives the legacy numbers byte for byte (the legacy export files), and
+`'budget'` is budget with the counting part unscaled. A dict sets the monitor model:
 
 ```python
 ref = exp.reflectivity([6, 7, 8, 9], errors='budget')    # monitor: Gaussian, 0.04 %
@@ -188,8 +205,8 @@ ref = exp.reflectivity([6, 7, 8, 9],
 ref = exp.reflectivity([6, 7, 8, 9],
                        errors={'mode': 'budget', 'kind': 'counting', 'f': 0.0, 'sigma_dark': 0.0, 'g': 10.0})
 ref = exp.reflectivity([6, 7, 8, 9], errors={'mode': 'budget', 'counting_scale': 1.12})
-#   the counting part of each point's error x 1.12 (C63's within-scan scale; C64): an option, 1 by default
-ref = exp.reflectivity([6, 7, 8, 9], errors={'mode': 'budget', 'counting_scale': 1.12}, between_scans=True)
+#   the counting part of each point's error x 1.12 (C63's within-scan scale; C64; 17a): the default with no errors=
+ref = exp.reflectivity([6, 7, 8, 9], between_scans=True)
 #   and the step error between scans (DATA_NEEDS 17c): ref.settings['step_terms'] holds each join's X,
 #   ref.settings['join_minutes'] the minutes between its overlap points; an option, off by default
 ```
@@ -199,8 +216,9 @@ of a frame (`lss_core/errors.py`, `docs/reports/error_propagation.md`).
 The default, a Gaussian of 0.04 % at every count, and the Student t
 (scale width × σ_scan, ν = 4) describe the present `Monc` electronics
 (SR570 + V2F). The window's
-Errors pane sets the same model, and the Script pane writes the matching
-`errors=`.
+Errors pane sets the same model (Budget, counting scale 1.12, by default), and the Script pane always writes
+the matching `errors=`. A saved recipe without `errors=` was written before 2026-11-28 and remakes with
+legacy errors (`lss_core.live.remake`).
 
 ## The Script pane
 
@@ -581,3 +599,20 @@ answer to a "set sh 0: new sample?".
 data. `ratio` interpolates the second curve in log R against log Qz and adds
 the relative errors in quadrature.
 
+## A run of GID and MCA scans over time (F115, 2026-11-28)
+
+    from lss_core import dynamics, peaks
+    from lss_core.experiment import Experiment
+    exp = Experiment('20260923')
+    line = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2), centres=(6.4,))
+    run = dynamics.run(exp, range(40, 80), mca_options=line, dose='photons')
+    area, err = run.tracks[0].value('area')        # also 'height', 'centre', 'd', 'fwhm', 'coherence'
+    run.t_gid, run.t_mca, run.line                  # minutes since the first exposure; the line's area ± error
+    run.save('dyn')                                 # dyn_dynamics.txt: one row per exposure in time order
+
+`run` sorts the scans into GID scans (Pilatus frames at Det_Th above 2°) and
+MCA scans, and lists the rest in `run.skipped`. Every GID frame's line cut
+is summed over the run's signal rows, and the peaks of the run's mean profile
+are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
+line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives
+the five frames the tab's line-cut panel shows by default.

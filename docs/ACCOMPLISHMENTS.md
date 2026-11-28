@@ -240,6 +240,12 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   new versions and shown in the open plot; live mode stops at the end of a
   series written with series lines.
 - **ORSO export** (2026-11-27, F25, #148): Reflectivity Export writes `<name>.ort` (ORSO v1.2 via orsopy) beside the text files, on by default, with the data source and the reduction steps in its header.
+- **A reflectivity point's error, split into its contributions** (2026-11-28, #213): counting in the signal and
+  background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
+  (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window.
+- **Budget errors with the counting part × 1.12 are the default** (2026-11-28, the owner, after DATA_NEEDS 17a):
+  `errors.DEFAULT`, the Errors pane's Counting scale, recipes that always say their model, old recipes remade
+  with legacy (`tests/test_error_default.py`).
 - **Qz shifts from where the reflection lands** (2026-11-27, F42's relative route, #148, C72): each frame's
   reflected row against a sample-height scan's plateau row, read as a surface tilt
   (`lss_core.detector_qoff`; `tests/test_detector_qoff.py`). Reports only.

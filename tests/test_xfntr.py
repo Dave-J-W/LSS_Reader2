@@ -27,11 +27,13 @@ WINDOW = '5.6:7.2'                            # keV, +-6.7 sigma about 6.40
 
 
 @pytest.fixture
-def xf(window, qapp, tmp_path):
+def xf(window, qapp, tmp_path, recorder):
     spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
     window.openSpecFile(fname=spec)
     window.directory = str(tmp_path)
+    window.errorModeComboBox.setCurrentIndex(0)  # the legacy files and formulae; the default is budget x 1.12 since 2026-11-28
     qapp.processEvents()
+    recorder.messages.clear()                    # its 'Error model: legacy' note
     sweep._select_scans(window, qapp, None)
     sweep._select_images(window, qapp, None)
     return window, truth
