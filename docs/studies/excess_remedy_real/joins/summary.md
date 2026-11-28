@@ -66,6 +66,17 @@ digging in your lane of 17 a b c".*
 - **Across a slit change:** the free joint fit is the right tool, and the foil prior must not be used there.
   The reader already refuses it.
 
+**The option built from this (2026-11-28, off by default).**
+- **How to turn it on:** `Experiment.reflectivity(..., between_scans=True)` uses the table above
+  (`patching.BETWEEN_SCANS_17C`; `tests/test_between_scans.py`).
+- **Check on the same 825 steady joins,** with the table refitted without each run (`numbers.json`,
+  `option_check`):
+  - inside ±1: 72 → 83 %; inside ±2: 84 → 94 %; beyond 3: 10.2 → 3.3 %;
+  - above Qz 0.25: 31 → 69 %, 54 → 88 %, 31 → 4.8 %;
+  - 0.05–0.25: beyond 3, 8.5 → 4.9 %;
+  - below 0.05: unchanged.
+- **The tails stay heavier than a Gaussian.**
+
 **Not known.**
 - **What changes between scans above 0.25:** the sample, the beam on it, or the background under the ROI.
   The times between scans and the flat residual pattern can't tell which.

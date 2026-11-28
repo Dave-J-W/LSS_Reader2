@@ -311,7 +311,15 @@ def join_fit_residuals(old, new, points=200):
                 order=j.order, n_ext=j.n_ext)
 
 
-def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD, notes=None):
+def with_step_term(factor, x):
+    """(factor, error) with the relative step error ``x`` added in quadrature (``patching.between_scan_term``)."""
+    f, e = float(factor[0]), float(factor[1])
+    if not x:
+        return (f, e)
+    return (f, abs(f) * math.sqrt((e / f) ** 2 + float(x) ** 2) if f else e)
+
+
+def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD, notes=None, step_terms=None):
     """Join the scans in ``order`` (legacy chain: each scan against
     everything joined so far, the overlap averaged, the factor's error
     folded into the points, P4). ``drops`` maps the join number (0 for the
@@ -321,9 +329,16 @@ def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD
     absorber ratio, see ``patch_choice``). ``method``: how the factor is
     fitted where ``factors`` gives none (``join_factor``; 'legacy'
     reproduces the window's files before 2026-11-22 byte for byte).
-    ``notes``: a list that receives (join, note) where the fit left one."""
+    ``notes``: a list that receives (join, note) where the fit left one.
+    ``step_terms``: {join number: X}, an extra relative error between the two
+    scans added in quadrature to the factor's error before it is folded into
+    the points (DATA_NEEDS 17c; ``patching.between_scan_term``); None or {}
+    changes nothing. Not with the 'legacy' method (its files never change)."""
     drops = drops or {}
     factors = factors or {}
+    step_terms = step_terms or {}
+    if step_terms and method == 'legacy':
+        raise ValueError('a between-scan step error needs the joint patch (the legacy files never change)')
     data = np.array(per_scan[order[0]], dtype=float)
     for j, key in enumerate(order[1:]):
         new = np.array(per_scan[key], dtype=float)
@@ -339,6 +354,8 @@ def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD
             factor = (f, e)
             if note and notes is not None:
                 notes.append((j, note))
+        if step_terms.get(j):
+            factor = with_step_term(factor, step_terms[j])
         data = stitching.join(data, new, mtype='merge', factor=factor)
     return data
 
