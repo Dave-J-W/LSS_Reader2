@@ -85,6 +85,8 @@ class ReflectivityResult:
     settings: dict = field(default_factory=dict)       # qc, qoff, norm_factor, rrf, drops, factors, method, mask
     points: dict = field(default_factory=dict)         # scan -> the point number of each row of per_scan (F92)
     masked: list = field(default_factory=list)         # (scan, point) left out by the mask
+    frame_parts: dict = field(default_factory=dict)    # (scan, point) -> (qz, counting signal, counting background,
+    #                                                    excess, monitor): each frame's error split (#213, error_budget)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -364,8 +366,9 @@ class Experiment:
         and monitors summed point by point, ΣN/ΣM) or 'mean' (the legacy
         average of the normalised repeats). ``points``: {scan: [point numbers]} to use only
         some points of a scan (as when only some frames are selected).
-        ``errors``: error model, 'legacy' (default: the window's numbers) or
-        'budget' or an lss_core.errors.ErrorModel. ``factors``: {join number:
+        ``errors``: error model; None (default since 2026-11-28): budget with
+        the counting part x 1.12 (lss_core.errors.DEFAULT); 'legacy' (the
+        legacy files), 'budget' or an lss_core.errors.ErrorModel. ``factors``: {join number:
         (factor, error)} used instead of the fitted patch factor there, as
         when the window uses the known absorber ratio. ``method``: how the
         patch factors are fitted, 'joint' (default since 2026-11-22) or
@@ -380,7 +383,7 @@ class Experiment:
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
-        per_scan, offsets, mons, pts = {}, [], {}, {}
+        per_scan, offsets, mons, pts, parts = {}, [], {}, {}, {}
         for f in self.frames(scans):
             if points is not None and f.scan in points and f.index not in points[f.scan]:
                 continue
@@ -394,6 +397,7 @@ class Experiment:
             per_scan[f.scan] = row if first else np.vstack((per_scan[f.scan], row))
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)
+            parts[(f.scan, f.index)] = (f.qz,) + tuple(info['parts'])      # #213: the error's parts (error_budget)
             off = info['offset']
             if abs(off[0]) > 2 or abs(off[1]) > 2:
                 offsets.append((f.scan, f.index, off[0], off[1]))
@@ -417,7 +421,7 @@ class Experiment:
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats,
                                        mask=[list(sp) for sp in masked] if mask else None),
-                                  {k: list(pts[k]) for k in per_scan}, masked)
+                                  {k: list(pts[k]) for k in per_scan}, masked, parts)
 
     @staticmethod
     def _apply_mask(per_scan, pts, alias, mask):
