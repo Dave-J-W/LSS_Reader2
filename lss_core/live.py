@@ -33,6 +33,8 @@ import numpy as np
 METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve')
 KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 'gid map', 'burn': 'burn test',
          'cut': 'line cut', 'curve': 'scan'}
+# methods that take errors=; since 2026-11-28 a recipe always says which, so one without it is older (legacy)
+ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
 
 
@@ -165,6 +167,8 @@ def remake(recipe, scans, exp, then=None, now=None):
     now). Returns (Call, result, scans used, points used)."""
     call = parse(recipe)
     kw = dict(call.kwargs)
+    if call.method in ERRORS_METHODS and 'errors' not in kw:
+        kw['errors'] = 'legacy'      # written before 2026-11-28, when no errors= meant legacy (lss_core.errors.DEFAULT)
     raw = kw.pop('points', None)
     if call.method == 'burn' and isinstance(raw, (list, tuple)):       # a burn's points: one scan's list
         raw = {int(call.args[0]): list(raw)}

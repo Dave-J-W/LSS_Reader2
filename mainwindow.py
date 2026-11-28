@@ -53,6 +53,7 @@ from lss_core.absorbers import ABSFAC_10KEV
 from lss_core.monitor import gain_factor, scan_rate
 from lss_core.experiment import monitor_factor, absorber_setting
 from lss_core.errors import ErrorModel, MonitorModel, MonitorTerms, script_kw, ELECTRONICS
+from lss_core import errors as errmod
 #from TwoD_Integrate import integrate_2d
 
 
@@ -2525,13 +2526,15 @@ class MainWindow (QMainWindow):
     def badgeStates(self):
         """badge -> (text, is the default, tooltip)."""
         budget=self.errorModeComboBox.currentIndex()==1
+        default_errors=self.errorModel==errmod.DEFAULT
         mode=self.monitorMode()
         patch=str(self.prefs.get('ref_patch_method',reflectivity.DEFAULT_PATCH_METHOD))
         return {
-            'errors':('budget errors' if budget else 'legacy errors',not budget,
-                      'Error model: %s. Budget adds the monitor\'s scatter to the counting errors; legacy gives the '
-                      'numbers the program always gave. Applies to what is computed from now on. Default: legacy '
-                      '(the owner decides, TODO B2). Click: the Errors pane.' % ('budget' if budget else 'legacy')),
+            'errors':('budget errors' if budget else 'legacy errors',default_errors,
+                      'Error model: %s. Budget applies the monitor\'s scatter once to each sum and scales the counting '
+                      'part (1.12 by default: the within-scan scatter of real data); legacy gives the numbers the '
+                      'program always gave. Applies to what is computed from now on. Default: budget, counting x 1.12 '
+                      '(the owner, 2026-11-28). Click: the Errors pane.' % self.errorModel.describe()),
             'norm':({'photons':'/ photon','gain':'/ Monc / gain'}.get(mode,'/ Monc'),mode is False,
                     'Monitor normalisation: %s. Default: Monc counts. Set with "/ gain" and "/ photon" on the SpecPlot '
                     'and MCA tabs (one setting). Click: the SpecPlot tab.'
@@ -3355,7 +3358,7 @@ class MainWindow (QMainWindow):
         uncertainty once to each whole sum. The monitor model: a Gaussian of
         fixed relative sigma (default 0.04 %, owner 2026-11-17), a Student t,
         or the counting form f^2 + (dark/M)^2 + 1/(g M)."""
-        self.errorModel=ErrorModel('legacy')
+        self.errorModel=errmod.DEFAULT       # budget, counting part x 1.12, since 2026-11-28 (the owner; #204)
         self.pilatus.errors=self.errorModel
         self.errorDock=QDockWidget('Errors',self)
         self.errorDock.setObjectName('errorDock')
@@ -3364,9 +3367,24 @@ class MainWindow (QMainWindow):
         self.errorModeComboBox=QComboBox(w)
         self.errorModeComboBox.setObjectName('errorModeComboBox')
         self.errorModeComboBox.addItems(['Legacy','Budget'])
-        self.errorModeComboBox.setToolTip('Legacy: per-pixel monitor term summed in quadrature (as before).\n'
-                                          'Budget: the monitor term is applied once to each whole sum.')
+        self.errorModeComboBox.setCurrentIndex(1 if self.errorModel.budget else 0)
+        self.errorModeComboBox.setToolTip('Budget (the default since 2026-11-28): the monitor term is applied once to each '
+                                          'whole sum, and the counting part is scaled (below).\nLegacy: per-pixel monitor '
+                                          'term summed in quadrature, the numbers the program always gave (the legacy '
+                                          'export files).')
         form.addRow('Error model',self.errorModeComboBox)
+        self.countingScaleLineEdit=QLineEdit(repr(self.errorModel.counting_scale),w)
+        self.countingScaleLineEdit.setObjectName('countingScaleLineEdit')
+        self.countingScaleLineEdit.setValidator(QDoubleValidator(0.01,100.0,6,self.countingScaleLineEdit))
+        self.countingScaleLineEdit.setToolTip('Budget only: the counting part of each reflectivity point\'s error is '
+                                              'multiplied by this (1 leaves it as Poisson). Default 1.12: real points '
+                                              'scatter 1.12 x their counting errors within a scan (C63), and with it '
+                                              'the real split tests come out honest (robust pull SD 0.98 on 1100 '
+                                              'splits; DATA_NEEDS 17a). It does not touch the monitor term, any value, '
+                                              'or the misses between scans. The owner made it the default, 2026-11-28.')
+        self.countingScaleLineEdit.editingFinished.connect(self.setErrorModel)
+        self.countingScaleLabel=QLabel('Counting scale',w)
+        form.addRow(self.countingScaleLabel,self.countingScaleLineEdit)
         self.monitorKindComboBox=QComboBox(w)
         self.monitorKindComboBox.setObjectName('monitorKindComboBox')
         self.monitorKindComboBox.addItems(['Gaussian','Student t','Counting'])
@@ -3444,6 +3462,8 @@ class MainWindow (QMainWindow):
         for name,e in self.errorFields.items():
             e.setEnabled(name in used)
             self.errorFieldLabels[name].setEnabled(name in used)
+        for wdg in (self.countingScaleLineEdit,self.countingScaleLabel):
+            wdg.setEnabled(self.errorModeComboBox.currentIndex()==1)
         text=self.errorModel.describe()
         if not self.errorModel.budget:
             text+='. The monitor model below is used when Budget is chosen.'
@@ -3472,7 +3492,14 @@ class MainWindow (QMainWindow):
                         title='Errors',level='info')
         vals['kind']=('gaussian','student_t','counting')[self.monitorKindComboBox.currentIndex()]
         mode='budget' if self.errorModeComboBox.currentIndex()==1 else 'legacy'
-        new=ErrorModel(mode,MonitorModel(**vals))
+        try:
+            scale=float(self.countingScaleLineEdit.text())
+        except ValueError:
+            scale=errmod.DEFAULT_COUNTING_SCALE
+        if not scale>0:
+            scale=errmod.DEFAULT_COUNTING_SCALE
+        self.countingScaleLineEdit.setText(repr(scale))
+        new=ErrorModel(mode,MonitorModel(**vals),scale if mode=='budget' else 1.0)
         if new==self.errorModel:
             self.showErrorModel()
             return
@@ -10907,6 +10934,7 @@ class MainWindow (QMainWindow):
         out['monitor_gain']=bool(getattr(self,'monitorGain',False))
         out['per_photon']=bool(getattr(self,'monitorPhotons',False))
         out['error_model']=str(getattr(self.errorModel,'budget',False) and 'budget' or 'legacy')
+        out['counting_scale']=float(getattr(self.errorModel,'counting_scale',1.0))
         try:                                  # #145: the monitor model too, so a reopened file gets it back
             from dataclasses import asdict as _asdict
             out['monitor_model']=_asdict(self.errorModel.monitor)
@@ -10935,7 +10963,7 @@ class MainWindow (QMainWindow):
                 'reflectivity':self.reflectivityFieldSettings()}
 
     RESTORED_SECTIONS=('peak_fit','mca_fit','reduction','reflectivity')
-    RESTORE_LABELS={'error_model':'error model','monitor_gain':'Monc gain','per_photon':'per photon',
+    RESTORE_LABELS={'error_model':'error model','counting_scale':'counting scale','monitor_gain':'Monc gain','per_photon':'per photon',
                     'absorber':'absorber factor','bg_offset':'background offset','slit':'ROI size','qc':'Qc',
                     'qoff':'Qoff','norm_factor_on':'norm factor on','norm_factor':'norm factor'}
 
@@ -11009,7 +11037,7 @@ class MainWindow (QMainWindow):
             photons=bool(section.get('per_photon',self.monitorPhotons))
             self.setMonitorMode(gain or photons,photons)
             return True
-        if key=='error_model' or key.startswith('monitor_model.'):
+        if key in ('error_model','counting_scale') or key.startswith('monitor_model.'):
             mm=dict(section.get('monitor_model') or {})
             if mm.get('kind') in ('gaussian','student_t','counting'):
                 self.monitorKindComboBox.setCurrentIndex(('gaussian','student_t','counting').index(mm['kind']))
@@ -11017,6 +11045,8 @@ class MainWindow (QMainWindow):
                 if name in mm:
                     v=float(mm[name])*(100 if name in ('sigma','sigma_scan') else 1)
                     e.setText(repr(v))
+            # a workbook saved before 2026-11-28 has no counting scale: its budget errors were not scaled
+            self.countingScaleLineEdit.setText(repr(float(section.get('counting_scale',1.0))))
             self.errorModeComboBox.setCurrentIndex(1 if section.get('error_model')=='budget' else 0)
             self.setErrorModel()
             return True

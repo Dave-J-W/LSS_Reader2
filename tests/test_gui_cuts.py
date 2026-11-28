@@ -39,6 +39,8 @@ def test_cut_types_offered(frame):
 
 
 def test_pixel_horizontal_cut_sums_rows(frame, qapp, recorder):
+    frame.errorModeComboBox.setCurrentIndex(0)  # the legacy formula below; the default is budget x 1.12 since 2026-11-28
+    recorder.messages.clear()                   # its 'Error model: legacy' note
     cut = _cut(frame, qapp, 2, '90:110')
     assert recorder.exceptions == [] and recorder.messages == []
     assert frame.ui.PlotWidget.currentWidget() is frame.ui.cutAreaTab

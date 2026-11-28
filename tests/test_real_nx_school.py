@@ -63,6 +63,7 @@ def test_reflectivity_scans_6_to_9_match_reference(nx, qapp, recorder):
     """The legacy patch reproduces the reference made with it (the default
     is the joint fit since 2026-11-22, C36; test_patching pins that one)."""
     nx.setPreference('ref_patch_method', 'legacy')
+    nx.errorModeComboBox.setCurrentIndex(0)    # the reference's legacy errors; the default is budget x 1.12 since 2026-11-28
     sweep._select_scans(nx, qapp, [5, 6, 7, 8])
     sweep._select_images(nx, qapp)
     assert len(nx.selectedPilFramesNums) == 96

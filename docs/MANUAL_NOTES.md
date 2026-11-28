@@ -95,8 +95,13 @@ Each line: feature — where — default — script — notes entry (date).
 - "/ gain" and "/ photon" beside the monitor choice (MCA, SpecPlot; reach
   cuts, background, GID) — off — `monitor_gain=True`, `per_photon=True`
   — Notes 2026-11-17 and 2026-11-19.
-- Errors pane: Legacy / Budget, monitor model — `errors=` — Notes
-  2026-11-17 "The error budget, built".
+- Errors pane: Legacy / Budget, monitor model, **Counting scale** (Budget only) — `errors=` — Notes
+  2026-11-17 "The error budget, built". **Since 2026-11-28 the default is Budget with the counting scale
+  1.12** (the owner): every reflectivity error bar is about 11 % larger than the legacy numbers on NX, the
+  values unchanged. Why 1.12: real points scatter 1.12 × their counting errors within a scan, and with it
+  the real split tests come out honest (DATA_NEEDS 17a). When to choose Legacy: to reproduce files made
+  before, or the legacy export byte for byte. Caveat: it does not touch misses between scans. A workbook
+  saved earlier restores its own model when the file is reopened.
 
 ### Burn tests
 - A burn test is analysed as a GID burn when Det_Th > 2°, otherwise as a
