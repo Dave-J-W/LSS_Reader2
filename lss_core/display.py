@@ -720,13 +720,43 @@ def _beam_cues(boxes, shape, beam):
     return out
 
 
-def roi_numbers_text(sums):
+def roi_numbers_text(sums, unit=''):
     """The panel's numbers (R4), short: signal ± σ, the two backgrounds,
     net ± σ and σ in per cent, as sumROI and netROI give them (``sums`` as
-    in roi_cues)."""
+    in roi_cues). ``unit`` follows each group of values (' /s' for the
+    per-second view, #192)."""
     sig, sigerr, b1, _, b2, _, net, neterr = [float(v) for v in sums]
     pct = '%.2g %%' % (100.0 * neterr / net) if net != 0 and np.isfinite(net) else '–'
-    return 'S %.3e ± %.1e   B %.2e | %.2e\nnet %.4e ± %.2e (%s)' % (sig, sigerr, b1, b2, net, neterr, pct)
+    return 'S %.3e ± %.1e%s   B %.2e | %.2e%s\nnet %.4e ± %.2e%s (%s)' % (sig, sigerr, unit, b1, b2, unit, net,
+                                                                       neterr, unit, pct)
+
+
+def roi_rates(images, errors, seconds, boxes):
+    """#192 (F20): the ROI's raw counts per second, the panel's numbers in
+    the per-second view. The raw counts in each box (the signal box and the
+    two background boxes of ``roi_boxes``, which are sumROI's) summed over
+    the frames ``images``, with errors from ``errors`` in quadrature, all
+    divided by the frames' total counting time ``seconds`` (SPEC Seconds).
+    No monitor and no absorber factor: this is what saturation and absorber
+    choices are judged by. net = S − (B1 + B2)/2 with netROI's error
+    √(σS² + (σB1² + σB2²)/4). The relative errors are the raw counts' own.
+    Returns 8 values ordered as ``roi_numbers_text`` takes them, or None
+    when a frame's time is unknown or not positive."""
+    vals, var, t = np.zeros(3), np.zeros(3), 0.0
+    if not len(images):
+        return None
+    for img, err, s in zip(images, errors, seconds):
+        if s is None or not np.isfinite(float(s)) or float(s) <= 0:
+            return None
+        t += float(s)
+        img, err = np.asarray(img, dtype=float), np.asarray(err, dtype=float)
+        for k, (_, (r0, r1, c0, c1)) in enumerate(list(boxes)[:3]):
+            vals[k] += float(np.sum(img[r0:r1, c0:c1]))
+            var[k] += float(np.sum(err[r0:r1, c0:c1] ** 2))
+    sd = np.sqrt(var)
+    net = vals[0] - (vals[1] + vals[2]) / 2.0
+    neterr = np.sqrt(var[0] + (var[1] + var[2]) / 4.0)
+    return tuple(float(v) / t for v in (vals[0], sd[0], vals[1], sd[1], vals[2], sd[2], net, neterr))
 
 
 def roi_cues_text(cues):

@@ -146,6 +146,13 @@ Each line: feature — where — default — script — notes entry (date).
 - Plot any column against any other, normalised (by Monc when the scan has
   it, since 2026-11-23; the column before the last otherwise); "Point #" labels (on) —
   Notes F55; export writes `<name>_<scan>_<x>_<y>[_<monitor>].txt`.
+- **per s** (after "/ photon"; F20, #192, 2026-11-28): the Y columns as counts per second, each point's
+  counts divided by its Seconds, with the error √N / t (the same relative error as the counts). Use it to
+  judge saturation and absorber choices. With "/ photon" on, Monc is shown as the incident flux in photons/s
+  (F54's route, the same relative error; scans with an unknown gain or energy stay in counts/s, with a
+  message). The y label gives the unit. Ticking it unticks Norm and the reverse: per monitor count stays the
+  default. **Caveats:** for counter columns; a scan without Seconds stays in counts (a message says so);
+  Export still writes the columns as before.
 
 ### Reflectivity (Ref Patch)
 - Timeline, Environment lane (F83 phase 2, 2026-11-25): "Environment: …" in
@@ -332,6 +339,20 @@ Each line: feature — where — default — script — notes entry (date).
 - Merge (MCA tab): default window 0.1 × the Qz grid step, Qz jitter in the
   error bars; tooltip on the window field; `flu.merge` in scripts. The user
   chooses which scans to merge (one run, wavelength, sample, signal shape).
+
+- **Lines** (MCA tab, beside the legend's place; #170, 2026-11-28): marks where lines fall on the spectrum,
+  to read it by eye before choosing the window or Fit lines' energies. "No lines" by default.
+  - **An element** (Ca K … Y K, La L … Pb L): its Kα and Kβ lines (Lα, Lβ1, Lβ2, Lγ1 for the L family), in
+    purple, and their Si escape peaks 1.740 keV lower, dotted.
+  - **"Scatter only", and with any element once the beam energy is known:** the elastic line at the beam
+    energy and the Compton line at 90°, dash-dot, with their escapes. The beam energy is the MCA file's
+    `#Energy`, else the scan's wavelength.
+  - **Hover over a line** for its energies and their source (xraylib 4.3.0), whether the beam excites the
+    family, and the escape's expected size.
+  - Labels that would overlap are hidden, element lines keeping theirs first; zoom in to see the others.
+  - **Caveats:** display only, no number changes. The energies assume the axis is calibrated in keV. The
+    Compton angle of 90° is an assumption about where the detector sits. Only the 22 elements of the XRF
+    tables are offered; more need xraylib (`tests/tools/xrf_tables.py`).
 
 ### Pilatus images, cuts
 - "Fit peaks" and "Fit options..." beside the cut plot (D52): every plotted cut
@@ -684,6 +705,11 @@ Each line: feature — where — default — script — notes entry (date).
   beam in a box. Each check's reason is in its tooltip.
 - **Log** (one box for both tabs, on by default) switches the close-up's
   colour scale and profiles; the frame's own Log Int is not changed.
+- **per s** (one box for both tabs, off by default; F20, #192, 2026-11-28) shows the numbers (S, B, net) as
+  raw counts per second: the counts in each box divided by the counting time (SPEC Seconds), the frames at
+  one Qz pooled on the Reflectivity tab. No monitor and no absorber factor, with the raw counts' own errors:
+  the rate that saturation and absorber choices are judged by. The close-up and its colour bar stay per
+  Monc. Without a counting time the numbers stay per Monc (the tooltip says so).
 
 ### Saturation cue on the frames (F97, 2026-11-24, Q-IMG-10)
 - On the Pilatus tab, pixels counting faster than **1e5 counts per second**

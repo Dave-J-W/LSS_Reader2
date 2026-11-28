@@ -1,0 +1,35 @@
+kind,quantity,count
+pilatus_1m,scans,253
+pilatus_1m,points (frames),8541
+pilatus_200k,scans,6522
+pilatus_200k,points (frames),189469
+vortex,scans with #V,939
+vortex,points,45155
+pilatus_and_vortex,scans,3
+mca_files,files,1043
+mca_files,blocks (point x element),188725
+mca_files,blocks with #@CHANNEL (readout B),180177
+mca_files,files with 1 element(s),713
+mca_files,files with 7 element(s),330
+mca_files,spectra of 2048 channels,4104
+mca_files,spectra of 4096 channels,184621
+mca_files,7-element files from SPEC command a2scan,27
+mca_files,7-element files from SPEC command ascan,37
+mca_files,7-element files from SPEC command escan,180
+mca_files,7-element files from SPEC command getandsave_mca,86
+mca_files,spectra of 4096 channels in 1-element files,6296
+mca_files,spectra of 2048 channels in 1-element files,4104
+mca_files,spectra of 4096 channels in 7-element files,178325
+mca_files,7-element files with elements 1-7 all present,330
+mca_files,points per 7-element file (min / median / max),1 / 27 / 201
+spec_v_line,#V lines of form '#V <n>_<n>_mca',908
+spec_v_line,#V lines of form '#V vortex data:./vortex/<n>_<n>_mca',167
+hdf5,HDF5 files (Dante MCA; other station),100
+hdf5,top-level group 'entry' only,100
+hdf5,entry/data/data of shape 1 x 4096 uint16,100
+bluesky_jsonl,JSONL files,309
+bluesky_jsonl,start documents,307
+bluesky_jsonl,descriptor documents,303
+bluesky_jsonl,event_page documents,7652
+bluesky_jsonl,stop documents,306
+bluesky_jsonl,non-scalar data keys in descriptors,0

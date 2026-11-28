@@ -89,6 +89,17 @@
   shown: always
   tooltip: true
   notes: "Code-built (F54). Same placement issue as / gain."
+- id: spPerSecondCheckBox
+  kind: checkbox
+  label: "per s"
+  where: "SpecPlot, after / photon"
+  handler: specPerSecondToggled
+  does: "Plots the Y columns as counts per second (N / Seconds, error sqrt(N) / t); Monc in photons/s with / photon; excludes Norm"
+  workflows: [alignment, xfntr, general]
+  needs: "a Seconds column; photons/s needs a known Monc gain and energy (5-30 keV)"
+  shown: always
+  tooltip: true
+  notes: "Code-built, 2026-11-28 (F20, #192). Display only: Export unchanged. Off by default (per monitor count stays the default, owner)."
 - id: specPlotMplWidget
   kind: plot
   label: ""

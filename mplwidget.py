@@ -489,6 +489,91 @@ def declutter_index_labels(fig, show=True):
 					grid.setdefault((gx, gy), []).append(n)
 
 
+MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.xrf_lines.KINDS)
+	'line': dict(color='#7b3294', linestyle='-'),
+	'elastic': dict(color='0.25', linestyle='-.'),
+	'compton': dict(color='0.25', linestyle='-.'),
+	'escape': dict(color='#7b3294', linestyle=':'),
+}
+
+
+def line_markers(ax, markers):
+	"""#170: a labelled vertical line at each of ``markers`` (dicts with
+	energy, label, kind and tip; ``lss_core.xrf_lines.markers``) across the
+	whole height of ``ax``. They are added as artists, so they never change
+	the autoscaled limits, the legend or Plot options' curves. Each label
+	stands at the top of its line, turned upright, and
+	``declutter_line_markers`` hides the labels that would overlap at each
+	draw; the line keeps its tooltip (``MplCanvas`` shows ``_lss_tip`` on
+	hover). Returns the artists, for removal."""
+	import matplotlib
+	from matplotlib import patheffects
+	from matplotlib.lines import Line2D
+	size = INDEX_SCALE * float(matplotlib.rcParams['font.size'])
+	halo = [patheffects.withStroke(linewidth=2.2, foreground='white')]
+	order = {k: i for i, k in enumerate(MARKER_STYLE)}
+	out = []
+	for m in markers:
+		st = MARKER_STYLE.get(m['kind'], MARKER_STYLE['line'])
+		line = Line2D([m['energy'], m['energy']], [0.0, 1.0], transform=ax.get_xaxis_transform(),
+		              linewidth=0.9, alpha=0.85, zorder=1.5, **st)
+		line._lss_tip = m['tip']
+		ax.add_artist(line)
+		t = ax.annotate(m['label'], (m['energy'], 1.0), xycoords=('data', 'axes fraction'), xytext=(2.0, -3.0),
+		                textcoords='offset points', rotation=90, ha='left', va='top', fontsize=size,
+		                color=st['color'], path_effects=halo, annotation_clip=False)
+		t._lss_marker = order.get(m['kind'], 0)
+		t._lss_tip = m['tip']
+		out += [line, t]
+	return out
+
+
+def declutter_line_markers(fig):
+	"""#170: in every axes of ``fig``, the line markers' labels that fit are
+	shown and the others hidden: element lines first, then the elastic and
+	Compton lines, then the escapes, each kind in drawing order. A label is
+	hidden when its line is out of view or when the label would overlap one
+	already placed. The lines stay. This runs at every draw, so zooming in
+	shows the hidden labels again."""
+	k = fig.dpi / 72.0
+	for ax in fig.axes:
+		texts = [t for t in ax.texts if getattr(t, '_lss_marker', None) is not None]
+		if not texts:
+			continue
+		ax.get_xlim()
+		bb = ax.bbox
+		with np.errstate(all='ignore'):
+			px = ax.transData.transform(np.column_stack([[t.xy[0] for t in texts], np.ones(len(texts))]))[:, 0]
+		placed = []
+		for i in sorted(range(len(texts)), key=lambda i: (texts[i]._lss_marker, i)):
+			t = texts[i]
+			w = 1.1 * float(t.get_fontsize()) * k                 # an upright label's width: one line of text
+			x0 = px[i] + 2.0 * k
+			ok = (np.isfinite(px[i]) and bb.x0 - 0.5 <= px[i] <= bb.x1 + 0.5 and x0 + w <= bb.x1 + 1
+			      and all(x0 + w <= a or b <= x0 for a, b in placed))
+			t.set_visible(bool(ok))
+			if ok:
+				placed.append((x0, x0 + w))
+
+
+def marker_tip_at(fig, event):
+	"""The tooltip (``_lss_tip``) of the line marker or marker label under
+	the mouse ``event``, or ''."""
+	ax = getattr(event, 'inaxes', None)
+	if ax is None:
+		return ''
+	for a in list(ax.texts) + list(ax.artists) + list(ax.lines):
+		tip = getattr(a, '_lss_tip', None)
+		if tip and a.get_visible():
+			try:
+				hit = a.contains(event)[0]
+			except Exception:
+				hit = False
+			if hit:
+				return tip
+	return ''
+
+
 def reset_plot_options(fig):
 	"""Undo what ``apply_plot_options`` set that ``Axes.clear()`` keeps (tick
 	label size, direction, top and right ticks; matplotlib keeps them in the
@@ -528,6 +613,21 @@ class MplCanvas(FigureCanvas):
 		FigureCanvas.__init__(self, self.fig)
 		FigureCanvas.setSizePolicy(self, Qt.QSizePolicy.Expanding, Qt.QSizePolicy.Expanding)
 		FigureCanvas.updateGeometry(self)
+		self._lss_shown_tip = ''
+		self.mpl_connect('motion_notify_event', self.show_marker_tip)
+
+	def show_marker_tip(self, event):
+		"""#170: the tooltip of a line marker under the mouse (``line_markers``)."""
+		tip = marker_tip_at(self.figure, event)
+		if tip == self._lss_shown_tip:
+			return
+		self._lss_shown_tip = tip
+		from PyQt5.QtWidgets import QToolTip
+		from PyQt5.QtGui import QCursor
+		if tip:
+			QToolTip.showText(QCursor.pos(), tip, self)
+		else:
+			QToolTip.hideText()
 
 	def plot_name(self):
 		"""This canvas's name in the plots' keys (its widget's object name)."""
@@ -546,6 +646,7 @@ class MplCanvas(FigureCanvas):
 					apply_plot_options(self.figure, opts or {}, self.plot_name())
 			# F113: the index numbers that fit at this zoom, every draw (any canvas, the Ref Patch window's too)
 			declutter_index_labels(self.figure, show=(opts or {}).get('index', True))
+			declutter_line_markers(self.figure)       # #170: the MCA tab's line markers
 		except Exception:                        # a style must never stop a plot: logged, drawn as it is
 			import logging
 			logging.getLogger('lss_reader').exception('plot options not applied')

@@ -163,6 +163,17 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-24 (F71)."
+- id: refRoiPerSecondCheckBox
+  kind: checkbox
+  label: "per s"
+  where: "Reflectivity > ROI close-up, after Log"
+  handler: roiPerSecondChanged
+  does: "The close-up's numbers as raw counts per second (the frames at this Qz pooled: counts / total Seconds); the same setting as the Pilatus tab's"
+  workflows: [reflectivity]
+  needs: "the frames' Seconds"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-28 (F20, #192)."
 - id: refRoiCuesLabel
   kind: label
   label: "off centre 30 % · clipped 2 %"
