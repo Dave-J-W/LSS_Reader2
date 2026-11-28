@@ -114,8 +114,44 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     net, neterr = detector.netROI()     # legacy: sqrt(sigerr² + (lbgerr² + rbgerr²)/4)
     row = np.array([qz, net, neterr, sig, sigerr, lbg, rbg])
     info = {'centre': (cenx, ceny), 'expected': tuple(scen), 'slit': use, 'bg': bg,
-            'offset': (cenx - scen[0], ceny - scen[1]), 'roi_corrected': corrected}
+            'offset': (cenx - scen[0], ceny - scen[1]), 'roi_corrected': corrected,
+            'parts': error_parts(detector, monitor)}
     return row, info
+
+
+def error_parts(detector, monitor):
+    """The net signal's error of the last ``sumROI``/``netROI`` of
+    ``detector``, split into its parts (#213; lss_core.error_budget), in the
+    same units: (counting in the signal box, counting in the background
+    boxes, the counting scale's excess, the monitor). Their squares add to
+    netROI's error squared. Budget: the counting parts unscaled, the excess
+    sqrt(s² - 1) times their sum, the monitor amplitudes on the net signal.
+    Legacy: each pixel's I/M² is counting and its I²/M³ is the monitor, in
+    each box as netROI combines them; no excess."""
+    p = detector.roiParts
+    if p['budget']:
+        cS, cL, cR = p['counting']
+        s = float(detector.errors.counting_scale)
+        amps = dict(p['monitor'][0])
+        for k in (1, 2):
+            for key, a in p['monitor'][k].items():
+                amps[key] = amps.get(key, 0.0) - a / 2.0
+        mon = float(np.sum([a * a for a in amps.values()])) if amps else 0.0
+    else:
+        img, err = detector.imageData, detector.errorData
+        cnt, mvar = [], []
+        for b in p.get('boxes', [])[:3]:
+            m = float(np.sum(img[b] ** 2)) / float(monitor)          # sum of I²/M³ over the box, as R = I/M
+            cnt.append(math.sqrt(max(float(np.sum(err[b] ** 2)) - m, 0.0)))
+            mvar.append(m)
+        cnt += [0.0] * (3 - len(cnt))
+        mvar += [0.0] * (3 - len(mvar))
+        cS, cL, cR = cnt
+        s = 1.0
+        mon = mvar[0] + (mvar[1] + mvar[2]) / 4.0
+    bgc = math.sqrt((cL ** 2 + cR ** 2) / 4.0)
+    excess = math.sqrt(max(s * s - 1.0, 0.0)) * math.sqrt(cS ** 2 + bgc ** 2)
+    return (float(cS), float(bgc), float(excess), math.sqrt(mon))
 
 
 def order_scans(per_scan):

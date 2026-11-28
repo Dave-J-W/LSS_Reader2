@@ -680,7 +680,8 @@ class TwoDDetector:
             values+= [v, e]
         self.roiParts={'values': values if len(values)==6 else values+[0.0, 0.0, 0.0, 0.0],
                        'counting': counting+[0.0]*(3-len(counting)),
-                       'monitor': monitor+[{}]*(3-len(monitor)), 'budget': budget}
+                       'monitor': monitor+[{}]*(3-len(monitor)), 'budget': budget,
+                       'boxes': boxes}   # the signal box, then the two background boxes (lss_core.error_budget)
         return tuple(values)
 
     def plotROIImage(self, data,errordata,  det='Pilatus',  slit=[10, 10],  cen=[10, 10],  min=0, max=None, cmap='gray', view='closer', bg=None, dir='h',mon=None,show=1):

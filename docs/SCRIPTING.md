@@ -120,6 +120,22 @@ that is above 1. `roughness=3.0` puts a fixed Névot–Croce roughness in R_F (d
 'bootstrap failures'. Nothing applies the value. The study is `docs/studies/qoff_resolution/summary.md`.
 `fresnel_absorbing` and `fresnel_smeared` are its R_F, sharp and smeared.
 
+## A point's error, split into its contributions (2026-11-28, #213)
+
+```python
+from lss_core import error_budget as eb
+b = eb.reflectivity(exp.reflectivity([6, 7, 8, 9]))
+b.qz, b.r, b.sigma_meas, b.sigma_total, b.sigma_file   # per output point (sigma_file: the _ref.txt column)
+b.parts['counting_signal'], b.parts['counting_background'], b.parts['excess'], b.parts['monitor'], b.parts['patch']
+b.relative('patch'), b.shares('excess'), b.table()     # a part / R; a part's share of the total variance
+```
+
+The first four parts are the point's measurement error, split by their shares at the frame(s) behind it
+(`ReflectivityResult.frame_parts`, kept by `Experiment.reflectivity`). They add in quadrature to `sigma_meas`
+exactly. The patch part is y·√(W Σ Wᵀ)ᵢᵢ from the scale factors' covariance (`result.covariance`): correlated
+from point to point, and zero on the reference scan. All five add to `sigma_total` = √(diag C). Not in any
+error bar: misses between scans (DATA_NEEDS 17b/17c), the Qz offset and the Qz resolution.
+
 ## Qz shifts from where the reflection lands (2026-11-27, F42)
 
 ```python

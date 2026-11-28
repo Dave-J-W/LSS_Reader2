@@ -1,0 +1,74 @@
+"""#213: a reflectivity point's error split into its contributions (counting
+in the signal and background boxes, the counting scale's excess, the
+monitor, the patch's scale factors), for the error-contributions window.
+The parts come from the reduction's own arithmetic and add up exactly."""
+import numpy as np
+import pytest
+
+from lss_core import error_budget as eb, errors as errmod
+from lss_core.experiment import Experiment
+
+SPEC = 'sample_data/NX_school/2026sep/20260923'
+
+
+@pytest.fixture(scope='module')
+def nx():
+    exp = Experiment(SPEC)
+    return {e: exp.reflectivity([6, 7, 8, 9], errors=e) for e in (None, 'legacy', 'budget')}
+
+
+@pytest.mark.parametrize('errors', [None, 'legacy', 'budget'])
+def test_each_frames_parts_add_to_its_error(nx, errors):
+    r = nx[errors]
+    for scan, rows in r.per_scan.items():
+        for k, row in enumerate(rows):
+            p = np.array(r.frame_parts[(scan, r.points[scan][k])][1:])
+            assert np.sqrt(np.sum(p ** 2)) == pytest.approx(row[2], rel=1e-12)
+
+
+@pytest.mark.parametrize('errors', [None, 'legacy'])
+def test_the_parts_add_to_the_points_errors(nx, errors):
+    b = eb.reflectivity(nx[errors])
+    assert b.notes == [] and len(b.qz) == len(nx[errors].ref)
+    meas = np.sqrt(sum(b.parts[p] ** 2 for p in eb.MEASUREMENT))
+    tot = np.sqrt(sum(b.parts[p] ** 2 for p in eb.PARTS))
+    assert np.allclose(meas, b.sigma_meas, rtol=1e-12) and np.allclose(tot, b.sigma_total, rtol=1e-12)
+    assert np.allclose(sum(b.shares(p) for p in eb.PARTS), 1.0)
+    assert np.allclose(b.qz, nx[errors].ref[:, 0]) and np.allclose(b.r, nx[errors].ref[:, 1])
+    assert b.table().shape == (len(b.qz), 5 + len(eb.PARTS))
+
+
+def test_the_excess_is_the_counting_scale_and_only_under_budget(nx):
+    s = errmod.DEFAULT_COUNTING_SCALE
+    for (scan, point), p in nx[None].frame_parts.items():         # the default: budget, counting x 1.12
+        counting2 = p[1] ** 2 + p[2] ** 2
+        assert p[3] ** 2 == pytest.approx((s * s - 1) * counting2, rel=1e-12)
+    assert all(p[3] == 0 for p in nx['legacy'].frame_parts.values())
+    assert all(p[3] == 0 for p in nx['budget'].frame_parts.values())   # 'budget' alone: scale 1
+    d, b = eb.reflectivity(nx[None]), eb.reflectivity(nx['budget'])
+    # the excess is extra: the counting part is the same (to the patch factors, which the weights move by ~3e-5)
+    assert np.allclose(d.parts['counting_signal'], b.parts['counting_signal'], rtol=1e-4)
+
+
+def test_the_monitor_part_follows_the_model(nx):
+    b = eb.reflectivity(nx[None])
+    one = np.isclose(b.relative('monitor'), errmod.DEFAULT.monitor.sigma, rtol=1e-6)
+    assert one.mean() > 0.8                     # 0.04 % of R on every point made of one frame
+    leg = eb.reflectivity(nx['legacy'])
+    assert np.median(leg.relative('monitor')) != pytest.approx(errmod.DEFAULT.monitor.sigma, rel=0.05)
+
+
+def test_the_patch_part_is_zero_on_the_reference_scan_only(nx):
+    r = nx[None]
+    b = eb.reflectivity(r)
+    first = r.order[0]
+    q_first = r.per_scan[first][:, 0]
+    on_first = np.isin(np.round(b.qz, 9), np.round(q_first, 9)) & (b.qz < np.min(r.per_scan[r.order[1]][:, 0]))
+    assert on_first.any() and np.all(b.parts['patch'][on_first] == 0)
+    assert np.all(b.parts['patch'][b.qz > 0.05] > 0)
+
+
+def test_a_result_without_frame_parts_is_refused(nx):
+    import dataclasses
+    with pytest.raises(ValueError):
+        eb.reflectivity(dataclasses.replace(nx[None], frame_parts={}))
