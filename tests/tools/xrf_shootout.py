@@ -485,11 +485,16 @@ def _larch_pad(energy, y):
     return np.concatenate([pad, energy]), np.concatenate([np.zeros(n0), np.asarray(y, float)]), n0
 
 
-def _larch_model(cond, e_first=None):
+def _larch_model(cond, e_first=None, energy=None, y=None):
+    """Larch's model of ``cond``. The beam is given in keV, the unit of Larch's ``xrf_model`` ("energies are in
+    keV"); until 2026-11-28 it was given in eV, so Larch saw a 10 MeV beam, counted every edge as excited and
+    modelled lines the beam cannot excite (#144). With ``energy`` and ``y``, each element's amplitude starts
+    from the counts within ±2 FWHM of its main line, not Larch's default 1e6, which is about 10⁵ times too
+    large in keV and leaves the fit in bad minima (#144)."""
     from larch.xrf.xrf_model import xrf_model
     lo, hi = cond.fit_range()
     a, b, _ = cond.calib
-    m = xrf_model(xray_energy=1000.0 * cond.beam.energy, count_time=1.0, energy_min=lo, energy_max=hi)
+    m = xrf_model(xray_energy=cond.beam.energy, count_time=1.0, energy_min=lo, energy_max=hi)
     m.set_detector(thickness=0.45, material='Si', cal_offset=a + b if e_first is None else e_first, cal_slope=b, vary_cal_offset=False,
                    vary_cal_slope=False, peak_step=1e-3, vary_peak_step=True, peak_tail=0.01, vary_peak_tail=True,
                    noise=cond.detector.noise / (2 * math.sqrt(2 * math.log(2))), vary_noise=False)
@@ -497,14 +502,19 @@ def _larch_model(cond, e_first=None):
                        vary_center=False)
     m.add_scatter_peak(name='compton1', center=cond.beam.compton, amplitude=1e5, step=0.01, tail=0.5, sigmax=1.5)
     for k in cond.elements:
-        m.add_element(k.split()[0])
+        amp = 1.0e6
+        if energy is not None:
+            e0 = mm.main_line(k, cond.beam.energy)[0]
+            w = 2 * cond.detector.fwhm(e0)
+            amp = max(1.0, float(np.sum(np.asarray(y, float)[(energy >= e0 - w) & (energy <= e0 + w)])))
+        m.add_element(k.split()[0], amplitude=amp)
     m.add_escape(scale=1.0, vary=True)
     return m
 
 
 def _larch_fit(cond, energy, y):
     energy, y, n0 = _larch_pad(energy, y)
-    m = _larch_model(cond, energy[0] if n0 else None)
+    m = _larch_model(cond, energy[0] if n0 else None, energy, y)
     lo, hi = cond.fit_range()
     res = m.fit_spectrum(SimpleNamespace(energy=energy, counts=y), energy_min=lo, energy_max=hi, max_nfev=3000)
     return m, res
