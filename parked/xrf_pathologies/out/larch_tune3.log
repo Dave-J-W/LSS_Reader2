@@ -1,0 +1,106 @@
+1/90 clean init 42 s
+2/90 clean c2 50 s
+3/90 clean bg 40 s
+4/90 clean c2bg 52 s
+5/90 clean narrow 27 s
+6/90 clean narrow_wt 25 s
+7/90 counts_30 init 39 s
+8/90 counts_30 c2 51 s
+9/90 counts_30 bg 41 s
+10/90 counts_30 c2bg 48 s
+11/90 counts_30 narrow 29 s
+12/90 counts_30 narrow_wt 30 s
+13/90 counts_100 init 45 s
+14/90 counts_100 c2 52 s
+15/90 counts_100 bg 42 s
+16/90 counts_100 c2bg 44 s
+17/90 counts_100 narrow 23 s
+18/90 counts_100 narrow_wt 23 s
+19/90 counts_1000 init 40 s
+20/90 counts_1000 c2 49 s
+21/90 counts_1000 bg 39 s
+22/90 counts_1000 c2bg 48 s
+23/90 counts_1000 narrow 26 s
+24/90 counts_1000 narrow_wt 26 s
+25/90 smooth init 47 s
+26/90 smooth c2 51 s
+27/90 smooth bg 54 s
+28/90 smooth c2bg 52 s
+29/90 smooth narrow 21 s
+30/90 smooth narrow_wt 20 s
+31/90 hard init 59 s
+32/90 hard c2 62 s
+33/90 hard bg 100 s
+34/90 hard c2bg 95 s
+35/90 hard narrow 21 s
+36/90 hard narrow_wt 22 s
+37/90 hard_12keV init 50 s
+38/90 hard_12keV c2 120 s
+39/90 hard_12keV bg 95 s
+40/90 hard_12keV c2bg 135 s
+41/90 hard_12keV narrow 25 s
+42/90 hard_12keV narrow_wt 25 s
+43/90 hard_14keV init 49 s
+44/90 hard_14keV c2 106 s
+45/90 hard_14keV bg 48 s
+46/90 hard_14keV c2bg 63 s
+47/90 hard_14keV narrow 28 s
+48/90 hard_14keV narrow_wt 27 s
+49/90 fe_easy init 44 s
+50/90 fe_easy c2 78 s
+51/90 fe_easy bg 67 s
+52/90 fe_easy c2bg 80 s
+53/90 fe_easy narrow 21 s
+54/90 fe_easy narrow_wt 21 s
+55/90 co_by_fe init 65 s
+56/90 co_by_fe c2 137 s
+57/90 co_by_fe bg 136 s
+58/90 co_by_fe c2bg 130 s
+59/90 co_by_fe narrow 30 s
+60/90 co_by_fe narrow_wt 31 s
+61/90 zn_cu_1 init 94 s
+62/90 zn_cu_1 c2 128 s
+63/90 zn_cu_1 bg 194 s
+64/90 zn_cu_1 c2bg 308 s
+65/90 zn_cu_1 narrow 32 s
+66/90 zn_cu_1 narrow_wt 33 s
+67/90 er_L_10keV init 75 s
+68/90 er_L_10keV c2 120 s
+69/90 er_L_10keV bg 78 s
+70/90 er_L_10keV c2bg 144 s
+71/90 er_L_10keV narrow 28 s
+72/90 er_L_10keV narrow_wt 27 s
+73/90 lu_L_10keV init 51 s
+74/90 lu_L_10keV c2 57 s
+75/90 lu_L_10keV bg 51 s
+76/90 lu_L_10keV c2bg 143 s
+77/90 lu_L_10keV narrow 22 s
+78/90 lu_L_10keV narrow_wt 22 s
+79/90 br_14keV init 63 s
+80/90 br_14keV c2 75 s
+81/90 br_14keV bg 49 s
+82/90 br_14keV c2bg 69 s
+83/90 br_14keV narrow 21 s
+84/90 br_14keV narrow_wt 23 s
+85/90 as_by_pb init 188 s
+86/90 as_by_pb c2 97 s
+87/90 as_by_pb bg 66 s
+88/90 as_by_pb c2bg 93 s
+89/90 as_by_pb narrow 36 s
+90/90 as_by_pb narrow_wt 37 s
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+done in 500 s

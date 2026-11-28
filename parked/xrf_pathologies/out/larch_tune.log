@@ -1,0 +1,91 @@
+1/75 clean base 33 s
+2/75 clean kev 47 s
+3/75 clean pin 51 s
+4/75 clean wt 46 s
+5/75 clean ml 39 s
+6/75 counts_30 base 34 s
+7/75 counts_30 kev 34 s
+8/75 counts_30 pin 36 s
+9/75 counts_30 wt 33 s
+10/75 counts_30 ml 37 s
+11/75 counts_100 base 33 s
+12/75 counts_100 kev 41 s
+13/75 counts_100 pin 39 s
+14/75 counts_100 wt 36 s
+15/75 counts_100 ml 41 s
+16/75 counts_1000 base 32 s
+17/75 counts_1000 kev 36 s
+18/75 counts_1000 pin 33 s
+19/75 counts_1000 wt 31 s
+20/75 counts_1000 ml 31 s
+21/75 smooth base 51 s
+22/75 smooth kev 23 s
+23/75 smooth pin 23 s
+24/75 smooth wt 24 s
+25/75 smooth ml 24 s
+26/75 hard base 57 s
+27/75 hard kev 21 s
+28/75 hard pin 20 s
+29/75 hard wt 22 s
+30/75 hard ml 23 s
+31/75 hard_12keV base 103 s
+32/75 hard_12keV kev 32 s
+33/75 hard_12keV pin 30 s
+34/75 hard_12keV wt 30 s
+35/75 hard_12keV ml 31 s
+36/75 hard_14keV base 49 s
+37/75 hard_14keV kev 30 s
+38/75 hard_14keV pin 32 s
+39/75 hard_14keV wt 27 s
+40/75 hard_14keV ml 28 s
+41/75 fe_easy base 49 s
+42/75 fe_easy kev 23 s
+43/75 fe_easy pin 23 s
+44/75 fe_easy wt 24 s
+45/75 fe_easy ml 25 s
+46/75 co_by_fe base 105 s
+47/75 co_by_fe kev 31 s
+48/75 co_by_fe pin 30 s
+49/75 co_by_fe wt 33 s
+50/75 co_by_fe ml 33 s
+51/75 zn_cu_1 base 90 s
+52/75 zn_cu_1 kev 30 s
+53/75 zn_cu_1 pin 28 s
+54/75 zn_cu_1 wt 31 s
+55/75 zn_cu_1 ml 32 s
+56/75 er_L_10keV base 70 s
+57/75 er_L_10keV kev 37 s
+58/75 er_L_10keV pin 36 s
+59/75 er_L_10keV wt 38 s
+60/75 er_L_10keV ml 39 s
+61/75 lu_L_10keV base 88 s
+62/75 lu_L_10keV kev 24 s
+63/75 lu_L_10keV pin 24 s
+64/75 lu_L_10keV wt 24 s
+65/75 lu_L_10keV ml 24 s
+66/75 br_14keV base 42 s
+67/75 br_14keV kev 34 s
+68/75 br_14keV pin 43 s
+69/75 br_14keV wt 34 s
+70/75 br_14keV ml 35 s
+71/75 as_by_pb base 93 s
+72/75 as_by_pb kev 55 s
+73/75 as_by_pb pin 50 s
+74/75 as_by_pb wt 40 s
+75/75 as_by_pb ml 41 s
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+done in 252 s

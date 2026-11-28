@@ -1,0 +1,106 @@
+1/90 clean base 32 s
+2/90 clean kev 41 s
+3/90 clean init 38 s
+4/90 clean pin 40 s
+5/90 clean wt 37 s
+6/90 clean ml 40 s
+7/90 counts_30 base 33 s
+8/90 counts_30 kev 37 s
+9/90 counts_30 init 43 s
+10/90 counts_30 pin 40 s
+11/90 counts_30 wt 41 s
+12/90 counts_30 ml 45 s
+13/90 counts_100 base 34 s
+14/90 counts_100 kev 36 s
+15/90 counts_100 init 40 s
+16/90 counts_100 pin 38 s
+17/90 counts_100 wt 41 s
+18/90 counts_100 ml 41 s
+19/90 counts_1000 base 32 s
+20/90 counts_1000 kev 36 s
+21/90 counts_1000 init 39 s
+22/90 counts_1000 pin 40 s
+23/90 counts_1000 wt 39 s
+24/90 counts_1000 ml 39 s
+25/90 smooth base 52 s
+26/90 smooth kev 23 s
+27/90 smooth init 45 s
+28/90 smooth pin 52 s
+29/90 smooth wt 48 s
+30/90 smooth ml 48 s
+31/90 hard base 57 s
+32/90 hard kev 21 s
+33/90 hard init 56 s
+34/90 hard pin 59 s
+35/90 hard wt 47 s
+36/90 hard ml 47 s
+37/90 hard_12keV base 102 s
+38/90 hard_12keV kev 31 s
+39/90 hard_12keV init 48 s
+40/90 hard_12keV pin 47 s
+41/90 hard_12keV wt 54 s
+42/90 hard_12keV ml 54 s
+43/90 hard_14keV base 49 s
+44/90 hard_14keV kev 30 s
+45/90 hard_14keV init 47 s
+46/90 hard_14keV pin 48 s
+47/90 hard_14keV wt 41 s
+48/90 hard_14keV ml 41 s
+49/90 fe_easy base 49 s
+50/90 fe_easy kev 23 s
+51/90 fe_easy init 43 s
+52/90 fe_easy pin 41 s
+53/90 fe_easy wt 40 s
+54/90 fe_easy ml 40 s
+55/90 co_by_fe base 107 s
+56/90 co_by_fe kev 32 s
+57/90 co_by_fe init 62 s
+58/90 co_by_fe pin 65 s
+59/90 co_by_fe wt 69 s
+60/90 co_by_fe ml 69 s
+61/90 zn_cu_1 base 93 s
+62/90 zn_cu_1 kev 30 s
+63/90 zn_cu_1 init 92 s
+64/90 zn_cu_1 pin 90 s
+65/90 zn_cu_1 wt 152 s
+66/90 zn_cu_1 ml 152 s
+67/90 er_L_10keV base 71 s
+68/90 er_L_10keV kev 37 s
+69/90 er_L_10keV init 75 s
+70/90 er_L_10keV pin 78 s
+71/90 er_L_10keV wt 73 s
+72/90 er_L_10keV ml 73 s
+73/90 lu_L_10keV base 90 s
+74/90 lu_L_10keV kev 24 s
+75/90 lu_L_10keV init 49 s
+76/90 lu_L_10keV pin 45 s
+77/90 lu_L_10keV wt 44 s
+78/90 lu_L_10keV ml 44 s
+79/90 br_14keV base 42 s
+80/90 br_14keV kev 34 s
+81/90 br_14keV init 61 s
+82/90 br_14keV pin 81 s
+83/90 br_14keV wt 61 s
+84/90 br_14keV ml 61 s
+85/90 as_by_pb base 95 s
+86/90 as_by_pb kev 56 s
+87/90 as_by_pb init 187 s
+88/90 as_by_pb pin 208 s
+89/90 as_by_pb wt 149 s
+90/90 as_by_pb ml 149 s
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+No conda env active, defaulting to base
+done in 490 s
