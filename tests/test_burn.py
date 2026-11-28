@@ -99,6 +99,8 @@ def test_gid_burn_on_real_scan_matches_reference(mode, window, qapp, recorder,
     window.directory = str(tmp_path)
     qapp.processEvents()
     window.errorModeComboBox.setCurrentIndex(0)    # the reference's legacy errors; the default is budget x 1.12 since 2026-11-28
+    window.prefs['burn'] = dict(window.prefs.get('burn') or {}, estimator='stretched')   # the reference's reading
+    window.prefs['burn_estimator_2026_11_28'] = True
     sweep._select_scans(window, qapp, [13])
     sweep._select_images(window, qapp)
     recorder.messages.clear()

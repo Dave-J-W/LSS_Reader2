@@ -76,7 +76,7 @@ def test_nx_school_burns_14_and_15():
     dose. The intensity changes in neither burn. Measured 2026-11-25."""
     from lss_core.experiment import Experiment
     e = Experiment(NX)
-    r14, r15 = e.burn(14), e.burn(15)
+    r14, r15 = e.burn(14, estimator='stretched'), e.burn(15, estimator='stretched')  # the stretched reading, as measured (the default is separated since 2026-11-28)
     c = R.dose_or_time([R.from_result(r, 'centre') for r in (r14, r15)])
     assert c.verdict == 'neither' and c.beta == pytest.approx(0.85, abs=0.03) and c.weight_dose > 0.99
     assert c.rates[1][1] / c.rates[0][1] == pytest.approx(4.68, rel=0.01)

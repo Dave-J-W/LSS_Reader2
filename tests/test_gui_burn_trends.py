@@ -47,7 +47,7 @@ def test_dialog_opens_on_the_analysed_trends(burn, qapp, recorder):
     assert axes[0].child_axes and '% of t = 0' in axes[0].child_axes[0].get_ylabel()   # normalised, right axis
     side = ''.join(t.get_text() for a in d.burnTrendPlotWidget.canvas.fig.axes for t in a.texts)
     assert 'Intensity' in side and 'best: exp' in side and '5 % in ≥ 20.5 s' in side     # summary beside
-    assert 'exp.burn(1, beam_mm=(1.0, 0.04), errors=' in burn.burnScript        # the prefilled 1 mm beam (owner, 2026-11-25)
+    assert "exp.burn(1, estimator='separated', beam_mm=(1.0, 0.04), errors=" in burn.burnScript   # the estimator always (#143)        # the prefilled 1 mm beam (owner, 2026-11-25)
     d.refPushButton.click()                                    # the legacy plot: its own tab
     assert d.burnTabWidget.currentIndex() == 1
 
@@ -89,7 +89,7 @@ def test_save_puts_values_and_trends_in_the_workbook(burn, qapp, recorder):
     best = [x for x in rows if x['best']]
     assert len(best) == 1 and best[0]['model'] == 'exponential'
     assert best[0]['change_time_confident'] == pytest.approx(20.5, abs=0.2) and best[0]['time_axis'] == 'exposure'
-    assert any('exp.burn(1, beam_mm=(1.0, 0.04), errors=' in l for l in burn.scriptView.toPlainText().splitlines())
+    assert any("exp.burn(1, estimator='separated', beam_mm=(1.0, 0.04), errors=" in l for l in burn.scriptView.toPlainText().splitlines())
 
 
 @pytest.mark.slow
@@ -111,14 +111,16 @@ def test_gid_burn_shows_three_quantities_on_two_panels(window, qapp, recorder, t
     assert right == ['% of t = 0', 'shift, % of FWHM', '% of t = 0']
     assert not fig._suptitle.get_text().count('stable')        # the results beside the panels, not in the title
     res = window.burnResult
-    assert res.scan == 15 and set(res.trends) == {'intensity', 'centre', 'fwhm'}
+    # the default since 2026-11-28 (the owner, #143): the shoulder separated, its own amplitude a fourth trend
+    assert res.scan == 15 and set(res.trends) == {'intensity', 'centre', 'fwhm', 'shoulder'}
     text = d.burnResultLabel.text()
-    assert 'Intensity: stable' in text and 'Position: changing' in text and 'FWHM: changing' in text
+    assert 'Intensity: changing' in text and 'Position: changing' in text and 'FWHM: changing' in text
+    assert 'shoulder stretched with the peak reads intensity stable' in text      # the other reading, beside it
     d.burnAutoPeakCheckBox.setChecked(False)                   # the typed range instead
     d.rangeLineEdit.setText('1.40:1.53')
     d.burnAnalysePushButton.click()
     assert window.burnResult.window == (1.40, 1.53)
-    assert window.burnResult.reference['estimator'] == 'stretched'         # the default
+    assert window.burnResult.reference['estimator'] == 'separated'         # the default since 2026-11-28
     d.burnEstimatorComboBox.setCurrentIndex(d.burnEstimatorComboBox.findData('moments'))   # the legacy arithmetic
     assert window.burnResult.reference['estimator'] == 'moments'
     d.burnErrorsComboBox.setCurrentText('counting')
