@@ -1504,13 +1504,19 @@ TOOLS = (
          demonstrates="DATA_NEEDS 17a and 17b: C56's real split tests (1109, two interleaved halves of one scan, "
                       "the second × 0.8) and the real joins against the calibrated foils, through C64's arms "
                       "(today, σ × 1.12, + 4σ clipping) and the reader's counting_scale 1.12 option: pull SD with "
-                      "intervals by run, coverage within ±1 and ±2, by period and Qz, and the calibration factor. "
+                      "intervals by run, coverage within ±1 and ±2, by period and Qz, and the calibration factor. 17c: where the real joins miss (slit changes, monitor ratio, minutes between scans, Qz, overlap position), the foil values tested run by run, and the extra step error between scans that would make steady joins honest. "
                       "Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; "
                       "the numbers are the CSV and JSON beside the figure.",
          committed=('docs/studies/excess_remedy_real/S1_real_splits.png',
                     'docs/studies/excess_remedy_real/stats.csv',
-                    'docs/studies/excess_remedy_real/numbers.json'),
-         docs=('docs/studies/excess_remedy_real/summary.md',), data='private', repo_ok=False),
+                    'docs/studies/excess_remedy_real/numbers.json',
+                    'docs/studies/excess_remedy_real/joins/C1_where_joins_miss.png',
+                    'docs/studies/excess_remedy_real/joins/covariates.csv',
+                    'docs/studies/excess_remedy_real/joins/step_term.csv',
+                    'docs/studies/excess_remedy_real/joins/positions.csv',
+                    'docs/studies/excess_remedy_real/joins/numbers.json'),
+         docs=('docs/studies/excess_remedy_real/summary.md', 'docs/studies/excess_remedy_real/joins/summary.md'),
+         data='private', repo_ok=False),
 )
 
 BY_ID = {t.id: t for t in TOOLS}
