@@ -2826,7 +2826,8 @@ class MainWindow (QMainWindow):
 
 
         self.ui.mcaPlotMplWidget.canvas.ax.grid(visible=False)
-        mcalines=self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
+        mcalines=[l for l in self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
+                  if getattr(l,'_lss_tip',None) is None]                 # (the line markers, #170, are not data)
         if self.mcaLogX!=0 and any(np.any(np.asarray(l.get_xdata(),dtype=float)>0) for l in mcalines):
             self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('log')
         if self.mcaLogY!=0 and any(np.any(np.asarray(l.get_ydata(),dtype=float)>0) for l in mcalines):
@@ -2848,6 +2849,7 @@ class MainWindow (QMainWindow):
              self.ui.mcaPlotMplWidget.canvas.ax.set_ylim(np.min(fit[:,1])-0.2*yran,np.max(fit[:,1])+0.2*yran)
         self.drawPeakFitResiduals(self.ui.mcaPlotMplWidget.canvas.ax,self.mcafitplotstatus==1)   # F74
         self.ui.mcaPlotMplWidget.canvas.ax.autoscale(tight=True)
+        self.drawMcaLineMarkers()       # #170, after the limits: markers never change them
         self.ui.mcaPlotMplWidget.canvas.draw()
             
     def saveMcaData(self):
@@ -9418,6 +9420,80 @@ class MainWindow (QMainWindow):
                                     ('plot',self.ui.savegraPushButton,self.savePlotToWorkbook)):
             self.saveButtons[name]=self.addSaveButton(export,handler,name)
         self.setupRefCovarianceBox()
+        self.setupMcaLineMarkers()
+
+    def setupMcaLineMarkers(self):
+        """#170: the MCA tab's "Lines" choice, after the legend's place:
+        where an element's lines, their Si escapes and the elastic and Compton
+        lines fall on the spectrum. Display only, none by default."""
+        from PyQt5.QtWidgets import QComboBox
+        from lss_core import xrf_lines
+        box=QComboBox(self)
+        box.setObjectName('mcaLinesComboBox')
+        box.addItem('No lines','')
+        box.addItem('Scatter only','scatter')
+        for name in xrf_lines.elements():
+            box.addItem(name,name)
+        box.setToolTip('Mark where lines fall on the spectrum, to read it by eye before choosing a window '
+                       'or Fit lines\' energies. Display only: no number changes.<br>'
+                       '- <b>An element</b>: its Kα and Kβ lines (or Lα, Lβ1, Lβ2 and Lγ1), with their Si escape '
+                       'peaks 1.740 keV lower (dotted).<br>'
+                       '- <b>Always, once the beam energy is known</b> (the MCA file\'s #Energy, else the scan\'s '
+                       'wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), '
+                       'with their escapes. Below 10 keV the elastic\'s escape lies under Zn Kα.<br>'
+                       'Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF '
+                       'studies). Labels that would overlap are hidden and come back when you zoom in. The energies '
+                       'assume the axis is calibrated in keV.')
+        self.ui.horizontalLayout_34.insertWidget(2,box)
+        box.currentIndexChanged.connect(lambda _i: self.redrawMcaLineMarkers())
+        self.mcaLinesComboBox=box
+        self.mcaMarkerArtists=[]
+
+    def mcaBeamEnergy(self):
+        """The beam energy (keV) for the MCA line markers, and where it was
+        read: the first selected spectrum's #Energy, else its scan's
+        wavelength; (None, '') when neither is known."""
+        sel=list(getattr(self,'selectedMcaScanNums',[]) or [])
+        par=getattr(self,'mcaPar',{})
+        energies=[]
+        for i in sel:
+            e=par.get(i,{}).get('Energy') if isinstance(par.get(i),dict) else None
+            if isinstance(e,(int,float)) and e>0:
+                energies.append(float(e))
+        if energies:
+            spread=(', the selection spans %.3f-%.3f keV' % (min(energies),max(energies))
+                    if max(energies)-min(energies)>1e-3 else '')
+            return energies[0],'#Energy of the first selected spectrum'+spread
+        for i in sel:
+            wl=self.specPar.get(getattr(self,'mcaScanOf',{}).get(i),{}).get('Wavelength')
+            if isinstance(wl,(int,float)) and wl>0:
+                return absorbers.energy_kev(wl),'from the wavelength of scan %s' % self.mcaScanOf.get(i)
+        return None,''
+
+    def drawMcaLineMarkers(self):
+        """#170: the markers the Lines choice asks for, on the MCA plot (not drawn
+        here; the caller draws). The previous ones are removed first, since the
+        plot settings are applied again without clearing the plot."""
+        import mplwidget
+        from lss_core import xrf_lines
+        for a in getattr(self,'mcaMarkerArtists',[]):
+            try:
+                a.remove()
+            except (ValueError,NotImplementedError,AttributeError):
+                pass               # gone with the plot's clear()
+        self.mcaMarkerArtists=[]
+        box=getattr(self,'mcaLinesComboBox',None)
+        choice=box.currentData() if box is not None else ''
+        if not choice:
+            return []
+        beam,src=self.mcaBeamEnergy()
+        marks=xrf_lines.markers(None if choice=='scatter' else choice,beam,beam_from=src)
+        self.mcaMarkerArtists=mplwidget.line_markers(self.ui.mcaPlotMplWidget.canvas.ax,marks)
+        return marks
+
+    def redrawMcaLineMarkers(self):
+        self.drawMcaLineMarkers()
+        self.ui.mcaPlotMplWidget.canvas.draw()
 
     def cutCurves(self):
         """The plotted cuts as (label, x, y, sigma, scale): scale is the

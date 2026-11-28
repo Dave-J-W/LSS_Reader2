@@ -333,6 +333,20 @@ Each line: feature — where — default — script — notes entry (date).
   error bars; tooltip on the window field; `flu.merge` in scripts. The user
   chooses which scans to merge (one run, wavelength, sample, signal shape).
 
+- **Lines** (MCA tab, beside the legend's place; #170, 2026-11-28): marks where lines fall on the spectrum,
+  to read it by eye before choosing the window or Fit lines' energies. "No lines" by default.
+  - **An element** (Ca K … Y K, La L … Pb L): its Kα and Kβ lines (Lα, Lβ1, Lβ2, Lγ1 for the L family), in
+    purple, and their Si escape peaks 1.740 keV lower, dotted.
+  - **"Scatter only", and with any element once the beam energy is known:** the elastic line at the beam
+    energy and the Compton line at 90°, dash-dot, with their escapes. The beam energy is the MCA file's
+    `#Energy`, else the scan's wavelength.
+  - **Hover over a line** for its energies and their source (xraylib 4.3.0), whether the beam excites the
+    family, and the escape's expected size.
+  - Labels that would overlap are hidden, element lines keeping theirs first; zoom in to see the others.
+  - **Caveats:** display only, no number changes. The energies assume the axis is calibrated in keV. The
+    Compton angle of 90° is an assumption about where the detector sits. Only the 22 elements of the XRF
+    tables are offered; more need xraylib (`tests/tools/xrf_tables.py`).
+
 ### Pilatus images, cuts
 - "Fit peaks" and "Fit options..." beside the cut plot (D52): every plotted cut
   fitted at once (peaks found by significance over a running-median background,
