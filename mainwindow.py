@@ -5396,11 +5396,14 @@ class MainWindow (QMainWindow):
     # ---- burn tests: trends over time (owner, 2026-11-21; F22a 3-4, P30) ----
 
     def burnOptions(self):
-        o=dict(models=list(trendmod.MODELS),estimator='stretched',time='clock',threshold=5.0,auto_peak=True,position_limit=False,
+        o=dict(models=list(trendmod.MODELS),estimator=burnmod.DEFAULT_ESTIMATOR,time='clock',threshold=5.0,auto_peak=True,position_limit=False,
                errors='auto',rows_auto=True,axis='time',dose_unit='photons',beam_width='',fast=False,
                verdict_quantity='intensity',strip_relative=0.0)
-        o.update({k:v for k,v in (self.prefs.get('burn') or {}).items() if k in o})
+        saved=self.prefs.get('burn') or {}
+        o.update({k:v for k,v in saved.items() if k in o})
         o['estimator']=burnmod.canonical(o['estimator'])     # a name saved before 2026-11-27 ('template')
+        if o['estimator']=='stretched' and not self.prefs.get('burn_estimator_2026_11_28'):
+            o['estimator']=burnmod.DEFAULT_ESTIMATOR          # the old default, saved with other options: the new one (#143)
         return o
 
     def setupBurnTrends(self):
@@ -5439,8 +5442,12 @@ class MainWindow (QMainWindow):
             est.addItem(burnmod.ESTIMATOR_NAMES.get(k,k),k)
         est.setCurrentIndex(max(0,est.findData(o['estimator'])))
         est.setToolTip('GID: how each frame\'s peak is measured, in the peak window (constrained as the legacy test '
-                       'needed). Shoulder stretched with the peak (default; "template" until 2026-11-27, script name '
-                       '\'stretched\'): the mean of the frames, less the legacy straight background, is the '
+                       'needed). Shoulder separated (the default since 2026-11-28, the owner; script name '
+                       '\'separated\'): a broad shoulder under the peak is fitted apart and the peak measured alone; '
+                       'with no shoulder found it is the next reading. The other of these two is measured too and '
+                       'reported beside it (the summary says where the verdicts differ). Shoulder stretched with the '
+                       'peak ("template" until 2026-11-27, script name \'stretched\'): the mean of the frames, less '
+                       'the legacy straight background, is the '
                        'peak\'s shape; each frame is fitted as that shape scaled, shifted and stretched, i.e. measured '
                        'relative to the others. A broad shoulder under the peak is stretched with it, so a broadening '
                        'peak can hide a fade (P44). moments (legacy arithmetic): straight line through the window\'s first '
@@ -5575,6 +5582,7 @@ class MainWindow (QMainWindow):
                strip_relative=float(u.burnStripSpinBox.value()))
         u.burnRowsLineEdit.setEnabled(not o['rows_auto'])
         self.setPreference('burn',o)
+        self.setPreference('burn_estimator_2026_11_28',True)   # from now on a saved 'stretched' is the user's choice
         self.burnTrends()
 
     def burnExperiment(self):
@@ -5702,7 +5710,7 @@ class MainWindow (QMainWindow):
         self.burnShowDose(scan,kw)
         args=dict(kw)
         args.pop('models') if tuple(args.get('models',()))==trendmod.MODELS else None
-        for k,v in (('time','clock'),('threshold',0.05),('estimator','stretched'),('slit',(21,11)),
+        for k,v in (('time','clock'),('threshold',0.05),('slit',(21,11)),     # the estimator always (#143)
                     ('bg_offset',0.5),('direction','H')):
             if args.get(k)==v:
                 args.pop(k)
@@ -5998,12 +6006,20 @@ class MainWindow (QMainWindow):
                 parts.append('%s: best %s' % (burnmod.LABELS[q],c.best))
             else:
                 parts.append('%s: %s' % (burnmod.LABELS[q],'stable' if c.stable else 'changing'))
+        comp=getattr(res,'companion',None)
+        if comp:          # #143: the other reading, when its verdict differs
+            head,other=burnmod.verdicts(res.trends),burnmod.verdicts(comp['trends'])
+            differ=[q for q in ('intensity','fwhm') if q in head and q in other and head[q]!=other[q]]
+            if differ:
+                parts.append('%s reads %s' % (burnmod.ESTIMATOR_NAMES.get(comp['estimator'],comp['estimator']),
+                             ', '.join('%s %s' % (burnmod.LABELS[q].lower(),other[q]) for q in differ)))
         t,q=res.safe_time()
         if q:
-            ch=res.trends[q].change
-            parts.append('%.0f %% change in ≥ %.3g %s (%s, %.0f %% confidence%s)' % (
+            ch=res.limit_trends()[q].change
+            parts.append('%.0f %% change in ≥ %.3g %s (%s, %.0f %% confidence%s%s)' % (
                 100*res.threshold,t,res.x_unit(),burnmod.LABELS[q].lower(),100*ch.confidence,
-                ', extrapolated' if ch.extrapolated else ''))
+                ', extrapolated' if ch.extrapolated else '',
+                ', %s reading' % res.limit_from() if res.limit_trends() is not res.trends else ''))
         elif res.trends:
             parts.append('no %.0f %% change within the horizon' % (100*res.threshold))
         return '; '.join(parts)
