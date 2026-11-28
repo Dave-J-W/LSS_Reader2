@@ -1504,7 +1504,7 @@ TOOLS = (
          demonstrates="DATA_NEEDS 17a and 17b: C56's real split tests (1109, two interleaved halves of one scan, "
                       "the second × 0.8) and the real joins against the calibrated foils, through C64's arms "
                       "(today, σ × 1.12, + 4σ clipping) and the reader's counting_scale 1.12 option: pull SD with "
-                      "intervals by run, coverage within ±1 and ±2, by period and Qz, and the calibration factor. 17c: where the real joins miss (slit changes, monitor ratio, minutes between scans, Qz, overlap position), the foil values tested run by run, and the extra step error between scans that would make steady joins honest. "
+                      "intervals by run, coverage within ±1 and ±2, by period and Qz, and the calibration factor. 17c: where the real joins miss (slit changes, monitor ratio, minutes between scans, Qz, overlap position), the foil values tested run by run, and the extra step error between scans that would make steady joins honest. The owner's two causes of the steady joins' misses: weak signal on the earlier scan (S/B, counts) and a shift of the later scan (the reflected row and column, the reader's reflection_row). "
                       "Made by the owner's PC's private generator (sample_data/private/xr/); not regenerable here; "
                       "the numbers are the CSV and JSON beside the figure.",
          committed=('docs/studies/excess_remedy_real/S1_real_splits.png',
@@ -1514,8 +1514,13 @@ TOOLS = (
                     'docs/studies/excess_remedy_real/joins/covariates.csv',
                     'docs/studies/excess_remedy_real/joins/step_term.csv',
                     'docs/studies/excess_remedy_real/joins/positions.csv',
-                    'docs/studies/excess_remedy_real/joins/numbers.json'),
-         docs=('docs/studies/excess_remedy_real/summary.md', 'docs/studies/excess_remedy_real/joins/summary.md'),
+                    'docs/studies/excess_remedy_real/joins/numbers.json',
+                    'docs/studies/excess_remedy_real/causes/D1_two_causes.png',
+                    'docs/studies/excess_remedy_real/causes/causes.csv',
+                    'docs/studies/excess_remedy_real/causes/shifts.csv',
+                    'docs/studies/excess_remedy_real/causes/numbers.json'),
+         docs=('docs/studies/excess_remedy_real/summary.md', 'docs/studies/excess_remedy_real/joins/summary.md',
+               'docs/studies/excess_remedy_real/causes/summary.md'),
          data='private', repo_ok=False),
 )
 
