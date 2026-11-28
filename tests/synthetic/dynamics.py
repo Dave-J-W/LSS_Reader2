@@ -82,12 +82,14 @@ def _spectrum(counts, rng):
     return rng.poisson(y) if rng is not None else np.round(y)
 
 
-def make_run(root, name='dyn', steps=6, frames=3, spectra=2, seed=None, mca_dates=True):
+def make_run(root, name='dyn', steps=6, frames=3, spectra=2, seed=None, mca_dates=True, date_at='end'):
     """Write the run (module docstring) into ``root``: ``steps`` pairs of a GID
     scan (``frames`` frames) and an MCA scan (``spectra`` spectra), numbered
     1, 2, 3, ... in time order. ``mca_dates`` False leaves ``#D`` out of the MCA
     blocks (the reader then spaces the spectra by their real times from the
-    scan's ``#D``). Returns (spec path, truth): truth['gid'] and truth['mca'],
+    scan's ``#D``); ``date_at`` 'start' writes each block's ``#D`` when its
+    counting began instead of when it was saved (the other reading of the
+    real files' field, for hand-off 11's timing question). Returns (spec path, truth): truth['gid'] and truth['mca'],
     lists of dicts per exposure in time order, and truth['t_first'] (Unix s)."""
     root = str(root)
     os.makedirs(os.path.join(root, 'pilatus'), exist_ok=True)
@@ -130,7 +132,7 @@ def make_run(root, name='dyn', steps=6, frames=3, spectra=2, seed=None, mca_date
                 y = [int(v) for v in _spectrum(counts, rng)]
                 f.write('#S %d mca_save_point Point:%d Scan:%d Datafile:%s\n' % (j + 1, j, num, name))
                 if mca_dates:
-                    f.write('#D %s\n' % _date(s0 + REAL))
+                    f.write('#D %s\n' % _date(s0 + (REAL if date_at == 'end' else 0.0)))
                 f.write('#@CTIME %g %g %g\n' % (REAL, REAL, REAL * 0.9))
                 f.write('#Monc %g\n#Q 0 0 0.02\n' % MCA_MONITOR)
                 f.write('#@CALIB %g %g %g\n#Energy 10.0\n' % synth.XF_CALIB)

@@ -21,8 +21,8 @@ and MCA scans of fluorescence spectra. This module puts both on one clock:
 - **Times:** each exposure's middle, in minutes since the first exposure
   began. GID frames use the scan's point times plus half the count
   (``burn.frame_times``' rule). MCA spectra use each block's ``#D``, read as
-  the moment the spectrum was saved after counting (an assumption, recorded
-  in OUTPUT_DECISIONS), less half the real time. Both read their dates with
+  the moment the spectrum was saved after counting (the owner, 2026-11-28),
+  less half the real time. Both read their dates with
   the SPEC file's time zone.
 - **Dose** (optional): the dose received since the run began, at the middle
   of each exposure, summed over GID frames and MCA spectra in time order
@@ -240,7 +240,7 @@ def gid_times(exp, scan, points):
 def mca_times(exp, scan, pars):
     """(start, middle) Unix seconds of an MCA scan's spectra (their ``Par``
     dicts in order), and a note. Each block's #D is read as the moment the
-    spectrum was saved, after counting (assumption): start = #D − real time.
+    spectrum was saved, after counting (the owner, 2026-11-28): start = #D − real time.
     Blocks without #D: the scan's #D plus the real times accumulated."""
     from . import timing
     real = np.array([float(p.get('Time', [0, 0, 0])[1]) if len(p.get('Time', [])) > 1 else 0.0 for p in pars])
@@ -251,7 +251,7 @@ def mca_times(exp, scan, pars):
             end = np.array([timing.parse_date(d) for d in dates], float) - off
             st = end - real
             return st, st + real / 2, ('scan %d: each spectrum\'s #D read as saved after counting, less its real '
-                                       'time (an assumption; 1 s precision)' % scan)
+                                       'time (owner, 2026-11-28; 1 s precision)' % scan)
         except ValueError:
             pass
     d = exp.scans[scan].parameters.get('Date')
@@ -329,6 +329,46 @@ def follow_peaks(profiles, options=None):
                 getattr(tr, name)[i] = getattr(p, name)
                 getattr(tr, name + '_err')[i] = getattr(p, name + '_err')
     return ref, fits, tracks, np.column_stack([x, mean, smean])
+
+
+LINE_HALF_KEV = 0.8        # the fit window either side of a line found by strongest_line
+
+
+def strongest_line(exp, mca, channels=None):
+    """The strongest fluorescence line of the MCA scans' summed spectra (keV),
+    away from the elastic and Compton lines (below the beam energy less 1 keV,
+    above 1 keV): where "Fit lines" starts when the user gave no line. None
+    when nothing stands out (``peaks.find_peaks``)."""
+    from . import peaks
+    sp = exp.spectra(mca, channels)
+    total, energy, beam = None, None, []
+    for scan, num, data, par in sp:
+        y = np.asarray(data['Vortex'], float)
+        c = par.get('Calib', [0, 1, 0])
+        ch = np.arange(1, len(y) + 1)
+        e = c[0] + c[1] * ch + c[2] * ch ** 2
+        if total is None:
+            total, energy = y.copy(), e
+        elif len(y) == len(total):
+            total += y
+        if par.get('Energy'):
+            beam.append(float(par['Energy']))
+    if total is None:
+        return None
+    top = (np.median(beam) if beam else energy.max()) - 1.0
+    keep = (energy > 1.0) & (energy < top)
+    if np.sum(keep) < 10:
+        return None
+    found = peaks.find_peaks(energy[keep], total[keep], np.sqrt(np.maximum(total[keep], 1.0)), max_peaks=1)
+    return float(found[0]['centre']) if found else None
+
+
+def line_options(energy, half=LINE_HALF_KEV):
+    """Fit lines' options for a line at ``energy`` keV: one peak there, a
+    quadratic background, ± ``half`` keV."""
+    from . import peaks
+    return peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(energy - half, energy + half),
+                            centres=(energy,))
 
 
 def _borrowed(exp, scan, gid_scans):
