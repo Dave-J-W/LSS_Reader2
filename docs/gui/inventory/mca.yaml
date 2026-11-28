@@ -180,6 +180,17 @@
   shown: always
   tooltip: false
   notes: "Same 'lower right' twice / no 'lower left' defect as the Reflectivity tab."
+- id: mcaLinesComboBox
+  kind: combo
+  label: "No lines"
+  where: "MCA > right, after the legend's place"
+  handler: redrawMcaLineMarkers
+  does: "Marks an element's lines, their Si escapes (E - 1.740 keV) and the elastic and Compton lines on the spectrum; hover over a line for its energies"
+  workflows: [mca-look]
+  needs: "a spectrum; the elastic and Compton lines need the beam energy (#Energy, else the scan's wavelength)"
+  shown: always
+  tooltip: true
+  notes: "#170 (F47, I14), 2026-11-28. Display only, none by default. Energies: xraylib 4.3.0 via lss_core.xrf_lines (the XRF tables' 22 elements). The Compton angle of 90 degrees is an assumption."
 - id: mcaExportPushButton
   kind: button
   label: "Export Spectrum"

@@ -290,6 +290,7 @@ class MainWindow (QMainWindow):
         self.initCompareTab()
         self.initPlotOptions()          # F112: after the last tab is added
         self.initSpecPointLabels()
+        self.initSpecPerSecond()
         self.specFileName=None
         #self.openSpecFile(fname='C:/Users/bu/Desktop/sample_data/sample')
         self.initValidator()
@@ -1692,6 +1693,7 @@ class MainWindow (QMainWindow):
         self.ui.PlotWidget.setCurrentWidget(self.ui.specPlotTab)
         self.specData['YCol']=str(self.ui.spYComboBox.currentText())
         self.specData['NCol']=str(self.ui.spNComboBox.currentText())
+        self.specRateUnits={}           # F20: the unit of each Y column drawn per second
         title='File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums))
         if self.checkSameScans()==False:
             self.ui.statusBar.showMessage('Error:: The scans are not identical or some scans have no data!!')
@@ -1705,17 +1707,22 @@ class MainWindow (QMainWindow):
                 y=tempy
                 n=self.specData[i][str(self.ui.spNComboBox.currentText())]
                 g=self.monitorGainFactor(i,self.ui.spNComboBox.currentText()) if self.ui.spNCheckBox.checkState()!=0 else 1.0
-                if str(self.ui.spY2ComboBox.currentText())=='None':
+                ycol,y2col=str(self.ui.spYComboBox.currentText()),str(self.ui.spY2ComboBox.currentText())
+                if y2col=='None':
                     self.label='S '+str(i)
-                    self.specPlot(x,y,n,g)
+                    self.specPlot(x,y,n,g,i,ycol)
                 else: 
-                    self.label='S '+str(i)+str(self.ui.spYComboBox.currentText())
-                    self.specPlot(x,y,n,g)
-                    y2=self.specData[i][str(self.ui.spY2ComboBox.currentText())]
-                    self.label='S '+str(i)+str(self.ui.spY2ComboBox.currentText())
-                    self.specPlot(x,y2,n,g)
+                    self.label='S '+str(i)+ycol
+                    self.specPlot(x,y,n,g,i,ycol)
+                    y2=self.specData[i][y2col]
+                    self.label='S '+str(i)+y2col
+                    self.specPlot(x,y2,n,g,i,y2col)
                 yerr=pl.sqrt(np.abs(y))
-                if self.ui.spNCheckBox.checkState()!=0:
+                rate=(self.specRate(i,ycol,y) if self.specPerSecond() and self.ui.spNCheckBox.checkState()==0
+                      else None)
+                if rate is not None:            # F20: the fit is made on what is drawn
+                    y,yerr=rate[0],rate[1]
+                elif self.ui.spNCheckBox.checkState()!=0:
                     yerr=pl.sqrt(y/n**2+y**2/n**3)*g
                     y=y/n*g
             try:
@@ -1824,10 +1831,12 @@ class MainWindow (QMainWindow):
         self.ui.specPlotMplWidget.canvas.ax.set_yscale('linear')
         self.ui.specPlotMplWidget.canvas.ax.set_xlabel(str(self.ui.spXComboBox.currentText()))
         self.ui.specPlotMplWidget.canvas.ax.set_ylabel(str(self.ui.spYComboBox.currentText()))
-        if str(self.ui.spY2ComboBox.currentText())=='None':
-            self.ui.specPlotMplWidget.canvas.ax.set_ylabel(str(self.ui.spYComboBox.currentText()))
-        else:
-            self.ui.specPlotMplWidget.canvas.ax.set_ylabel(str(self.ui.spYComboBox.currentText())+' and '+str(self.ui.spY2ComboBox.currentText()))
+        cols=[str(self.ui.spYComboBox.currentText())]
+        if str(self.ui.spY2ComboBox.currentText())!='None':
+            cols.append(str(self.ui.spY2ComboBox.currentText()))
+        units=getattr(self,'specRateUnits',{}) if self.specPerSecond() else {}
+        self.ui.specPlotMplWidget.canvas.ax.set_ylabel(' and '.join(c+(' (%s)' % units[c] if c in units else '')
+                                                                     for c in cols))
         self.ui.specPlotMplWidget.canvas.ax.grid(visible=False)
         # a log axis needs a finite positive value to show: without one (all <= 0,
         # or inf after dividing by a zero monitor) matplotlib's log locator raised
@@ -1865,11 +1874,8 @@ class MainWindow (QMainWindow):
         self.ui.specPlotMplWidget.canvas.draw()
             
         
-    def specPlot(self,x,y,n,g=1.0):
-        yerr=pl.sqrt(y)
-        if self.ui.spNCheckBox.checkState()!=0:
-            yerr=pl.sqrt(y/n**2+y**2/n**3)*g
-            y=y/n*g
+    def specPlot(self,x,y,n,g=1.0,scannum=None,column=None):
+        y,yerr=self.specYValues(y,n,g,scannum,column)
         self.ui.specPlotMplWidget.canvas.ax.errorbar(x,y,yerr,label=self.label,fmt='o-')
         if not self.spPointLabelsCheckBox.isChecked():
             return
@@ -2012,6 +2018,89 @@ class MainWindow (QMainWindow):
         layout.insertWidget(layout.indexOf(self.ui.spLegendCheckBox)+1,box)
         self.spPointLabelsCheckBox=box
         box.stateChanged.connect(self.updateSpecPlotData)
+
+    def initSpecPerSecond(self):
+        """F20 (#192): "per s" on the SPEC plot: the Y columns as counts per second, N/t with t the point's
+        Seconds and the counts' Poisson error. With "/ photon" on, Monc is the incident flux in photons/s
+        (F54). Off by default; it and Norm exclude each other, since per monitor and per second are two views of
+        the same counts. Exports are unchanged."""
+        from PyQt5.QtWidgets import QCheckBox
+        box=QCheckBox('per s')
+        box.setObjectName('spPerSecondCheckBox')
+        box.setToolTip('Plot the Y columns as counts per second: each point\'s counts N divided by its counting time '
+                       '(the Seconds column), with the error √N / t, the same relative error as the counts. That is '
+                       'what saturation and absorber choices are judged by. With "/ photon" on, Monc is shown as the '
+                       'incident flux in photons/s (the per-photon route of F54, the same relative error) instead of '
+                       'counts/s. For counter columns. Ticking it unticks Norm, and ticking Norm unticks it: per '
+                       'monitor count stays the default (owner). Export still writes the columns as before (F20, #192)')
+        layout=self.ui.horizontalLayout_10
+        layout.insertWidget(layout.indexOf(self.spPhotonCheckBox)+1,box)
+        self.spPerSecondCheckBox=box
+        self.specRateUnits={}
+        box.stateChanged.connect(lambda _s: self.specPerSecondToggled(box))
+        self.ui.spNCheckBox.stateChanged.connect(lambda _s: self.specPerSecondToggled(self.ui.spNCheckBox))
+
+    def specPerSecondToggled(self,which):
+        """Norm and per s exclude each other: ticking one unticks the other (one redraw, by Norm's own
+        connection or here)."""
+        other=self.ui.spNCheckBox if which is self.spPerSecondCheckBox else self.spPerSecondCheckBox
+        if which.isChecked() and other.isChecked():
+            other.blockSignals(True)
+            other.setChecked(False)
+            other.blockSignals(False)
+        if which is self.spPerSecondCheckBox:
+            self.updateSpecPlotData()
+
+    def specPerSecond(self):
+        box=getattr(self,'spPerSecondCheckBox',None)
+        return box is not None and box.isChecked()
+
+    def specRate(self,scannum,column,y):
+        """(values, errors, unit) of column ``column`` of scan ``scannum`` (values ``y``) per second (F20,
+        lss_core.rates), or None without a Seconds column (said once)."""
+        from lss_core import rates
+        data=self.specData.get(scannum,{}) if isinstance(self.specData,dict) else {}
+        t=data.get('Seconds')
+        if t is None:
+            seen=getattr(self,'rateUnknownNoted',set())
+            if (self.specFileName,scannum) not in seen:
+                seen.add((self.specFileName,scannum))
+                self.rateUnknownNoted=seen
+                self.notify('Scan %s: no Seconds column, so no per-second values; plotted as counts.' % scannum,
+                            title='Per second',level='warning')
+            return None
+        if str(column).lower()=='monc' and self.monitorPhotons:
+            spar=self.specPar.get(scannum,{})
+            wl=spar.get('Wavelength')
+            e=absorbers.energy_kev(wl) if isinstance(wl,(int,float)) and wl>0 else None
+            ph=rates.monitor_photons_per_second(y,t,e,spar.get('MoncGain'))
+            if ph is not None:
+                return ph[0],ph[1],'photons/s'
+            seen=getattr(self,'photonRateUnknownNoted',set())
+            if (self.specFileName,scannum) not in seen:
+                seen.add((self.specFileName,scannum))
+                self.photonRateUnknownNoted=seen
+                self.notify('Scan %s: photons/s not known (%s); Monc shown in counts/s.'
+                            % (scannum,'no Monc gain' if spar.get('MoncGain') is None else
+                               'energy unknown' if e is None else 'energy %.3g keV outside 5-30 keV' % e),
+                            title='Per second',level='warning')
+        r,err=rates.per_second(y,t)
+        return r,err,'counts/s'
+
+    def specYValues(self,y,n,g=1.0,scannum=None,column=None):
+        """(values, errors) the SPEC plot draws for a Y column: per second (F20) when "per s" is ticked,
+        per monitor with Norm, else the counts with √counts. Norm wins while both are ticked (the moment
+        before one unticks the other)."""
+        if self.specPerSecond() and self.ui.spNCheckBox.checkState()==0 and scannum is not None:
+            r=self.specRate(scannum,column,y)
+            if r is not None:
+                self.specRateUnits[str(column)]=r[2]
+                return r[0],r[1]
+        yerr=pl.sqrt(y)
+        if self.ui.spNCheckBox.checkState()!=0:
+            yerr=pl.sqrt(y/n**2+y**2/n**3)*g
+            y=y/n*g
+        return y,yerr
 
     def initAbsFacFromEnergy(self):
         """Option (F49), on by default: the Absorber factor field follows
@@ -2826,7 +2915,8 @@ class MainWindow (QMainWindow):
 
 
         self.ui.mcaPlotMplWidget.canvas.ax.grid(visible=False)
-        mcalines=self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
+        mcalines=[l for l in self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
+                  if getattr(l,'_lss_tip',None) is None]                 # (the line markers, #170, are not data)
         if self.mcaLogX!=0 and any(np.any(np.asarray(l.get_xdata(),dtype=float)>0) for l in mcalines):
             self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('log')
         if self.mcaLogY!=0 and any(np.any(np.asarray(l.get_ydata(),dtype=float)>0) for l in mcalines):
@@ -2848,6 +2938,7 @@ class MainWindow (QMainWindow):
              self.ui.mcaPlotMplWidget.canvas.ax.set_ylim(np.min(fit[:,1])-0.2*yran,np.max(fit[:,1])+0.2*yran)
         self.drawPeakFitResiduals(self.ui.mcaPlotMplWidget.canvas.ax,self.mcafitplotstatus==1)   # F74
         self.ui.mcaPlotMplWidget.canvas.ax.autoscale(tight=True)
+        self.drawMcaLineMarkers()       # #170, after the limits: markers never change them
         self.ui.mcaPlotMplWidget.canvas.draw()
             
     def saveMcaData(self):
@@ -4791,14 +4882,21 @@ class MainWindow (QMainWindow):
             cursor=QLabel('',host)
             cursor.setToolTip('The pixel under the cursor on the close-up (column, row: value, in the units of its '
                               'colour bar), or the profile value under it')
+            pers=QCheckBox('per s',host)
+            pers.setToolTip('Show the numbers (signal S, backgrounds B, net) as raw counts per second: the counts in '
+                            'each box divided by the counting time (SPEC Seconds; summed over the frames when there '
+                            'are several). No monitor and no absorber factor, with the raw counts\' own relative '
+                            'errors. That is what saturation and absorber choices are judged by (F20, #192). The '
+                            'close-up and its colour bar stay per Monc, and nothing exported changes. One setting '
+                            'for both tabs')
             for name,w in (('RoiLogCheckBox',log),('RoiNumbersLabel',numbers),('RoiCuesLabel',cues),
-                           ('RoiCursorLabel',cursor)):
+                           ('RoiCursorLabel',cursor),('RoiPerSecondCheckBox',pers)):
                 w.setObjectName(prefix+name)
                 setattr(self.ui,prefix+name,w)
             for w in (numbers,cues,cursor):
                 w.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
                 w.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            return log,numbers,cues,cursor
+            return log,numbers,cues,cursor,pers
 
         # the Pilatus tab: a panel beside the frame, in a splitter (either side can be widened)
         host=self.ui.pilMplWidget
@@ -4810,12 +4908,13 @@ class MainWindow (QMainWindow):
         canvas.setObjectName('pilRoiCanvas')
         canvas.setToolTip(self.ROI_PANEL_TIP)
         canvas.setMinimumSize(180,240)
-        log,numbers,cues,cursor=parts('pil',panel)
+        log,numbers,cues,cursor,pers=parts('pil',panel)
         v=QVBoxLayout(panel)
         v.setContentsMargins(0,0,0,0)
         v.addWidget(canvas,1)
         row=QHBoxLayout()
         row.addWidget(log)
+        row.addWidget(pers)
         row.addWidget(cursor,1)
         v.addLayout(row)
         numbers.setWordWrap(True)
@@ -4842,15 +4941,17 @@ class MainWindow (QMainWindow):
         # the Reflectivity tab: the same panel in its close-up canvas, with its labels on one row
         rhost=self.ui.refADDataPlotWidget
         rhost.canvas.setToolTip(self.ROI_PANEL_TIP)
-        rlog,rnumbers,rcues,rcursor=parts('ref',rhost)
+        rlog,rnumbers,rcues,rcursor,rpers=parts('ref',rhost)
         row=QHBoxLayout()
-        for w,stretch in ((rlog,0),(rnumbers,2),(rcues,3),(rcursor,1)):
+        for w,stretch in ((rlog,0),(rpers,0),(rnumbers,2),(rcues,3),(rcursor,1)):
             row.addWidget(w,stretch)
         rhost.vbl.insertLayout(1,row)
         self.refRoi=RoiPanel(rhost.canvas,rnumbers,rcues,rcursor,rlog,wide=True)
         self.roiApplySettings()
         for box in (log,rlog):
             box.stateChanged.connect(self.roiLogChanged)
+        for box in (pers,rpers):
+            box.stateChanged.connect(self.roiPerSecondChanged)
         for sig in (self.ui.refSlitLineEdit.returnPressed,self.ui.refBGOffLineEdit.returnPressed,
                     self.ui.refBGDirComboBox.currentIndexChanged,self.ui.pilLowQzCorCheckBox.stateChanged):
             sig.connect(self.pilRoiSettingsChanged)
@@ -4873,12 +4974,27 @@ class MainWindow (QMainWindow):
         return walk(parent.layout()) if parent is not None else None
 
     def roiApplySettings(self):
-        """The close-ups' Log box from the display settings (log by default, owner F71)."""
+        """The close-ups' Log box from the display settings (log by default, owner F71), and their per s box
+        (off by default, #192)."""
         on=bool(self.pilDisplay.get('roi_log',True))
-        for box in (self.ui.pilRoiLogCheckBox,self.ui.refRoiLogCheckBox):
+        pers=bool(self.pilDisplay.get('roi_per_s',False))
+        for box,value in ((self.ui.pilRoiLogCheckBox,on),(self.ui.refRoiLogCheckBox,on),
+                          (self.ui.pilRoiPerSecondCheckBox,pers),(self.ui.refRoiPerSecondCheckBox,pers)):
             box.blockSignals(True)
-            box.setChecked(on)
+            box.setChecked(value)
             box.blockSignals(False)
+        for panel in (getattr(self,'pilRoi',None),getattr(self,'refRoi',None)):
+            if panel is not None:
+                panel.per_s=pers
+
+    def roiPerSecondChanged(self,state):
+        """#192: both close-ups' numbers per second (raw counts / Seconds), or back to per Monc."""
+        self.pilDisplay['roi_per_s']=bool(state)
+        self.roiApplySettings()
+        self.pilSaveDisplay()
+        for panel in (self.pilRoi,self.refRoi):
+            if panel.view is not None:
+                panel.show(panel.view)
 
     def roiClearPanels(self):
         """Both close-ups empty (another SPEC file)."""
@@ -4960,8 +5076,9 @@ class MainWindow (QMainWindow):
                 ', height 5 at 0.02 < Qz < 0.03 (low-Qz slit, as Ref Patch)' if list(info['slit'])!=list(slit) else '',
                 sb[3]-sb[2],sb[1]-sb[0],bg_deg,
                 info['bg']*(slit[0] if direction=='H' else slit[1]),centres or 'none'))
+        rates=display.roi_rates([self.pilData[i]],[self.pilErrorData[i]],[self.pilSeconds(i)],boxes)   # #192
         return {'image':image,'error':error,'region':region,'boxes':boxes,'old':old,'direction':direction,
-                'sums':sums,'cues':cues,'saturated':saturated,'beam':beam,'kind':kind,
+                'sums':sums,'rates':rates,'cues':cues,'saturated':saturated,'beam':beam,'kind':kind,
                 'title':'%s · Qz %.4f' % (self.pilTitle(i),qz),'units':'counts / Monc (as Ref Patch sums)',
                 'tip':tip,'cmap':getattr(self,'pilCmap',None),'frame':i}
 
@@ -5082,8 +5199,13 @@ class MainWindow (QMainWindow):
              % ('s' if len(frames)>1 else '',what,cen[0],cen[1],self.slit[0],self.slit[1],sb[3]-sb[2],sb[1]-sb[0]))
         title='Qz %.4f · %s' % (float(self.refQzSelected),self.pilTitle(frames[0]) if len(frames)==1 else
                                  'mean of %d frames' % len(frames))
+        try:            # #192: the raw counts per second of the frames at this Qz, pooled
+            rates=display.roi_rates([self.pilData[i] for i in frames],[self.pilErrorData[i] for i in frames],
+                                    [self.pilSeconds(i) for i in frames],boxes)
+        except (IndexError,TypeError,ValueError):
+            rates=None
         panel.show({'image':image,'error':error,'region':region,'boxes':boxes,'old':oldboxes,'direction':self.dir,
-                    'sums':sums,'cues':cues,'saturated':None if soft is None else (soft,hard),'beam':beam,
+                    'sums':sums,'rates':rates,'cues':cues,'saturated':None if soft is None else (soft,hard),'beam':beam,
                     'kind':kind,'title':title,'units':'counts / Monc, absorber-corrected','tip':tip,
                     'cmap':cm.with_extremes(bad=cm(0.0))})
 
@@ -9418,6 +9540,80 @@ class MainWindow (QMainWindow):
                                     ('plot',self.ui.savegraPushButton,self.savePlotToWorkbook)):
             self.saveButtons[name]=self.addSaveButton(export,handler,name)
         self.setupRefCovarianceBox()
+        self.setupMcaLineMarkers()
+
+    def setupMcaLineMarkers(self):
+        """#170: the MCA tab's "Lines" choice, after the legend's place:
+        where an element's lines, their Si escapes and the elastic and Compton
+        lines fall on the spectrum. Display only, none by default."""
+        from PyQt5.QtWidgets import QComboBox
+        from lss_core import xrf_lines
+        box=QComboBox(self)
+        box.setObjectName('mcaLinesComboBox')
+        box.addItem('No lines','')
+        box.addItem('Scatter only','scatter')
+        for name in xrf_lines.elements():
+            box.addItem(name,name)
+        box.setToolTip('Mark where lines fall on the spectrum, to read it by eye before choosing a window '
+                       'or Fit lines\' energies. Display only: no number changes.<br>'
+                       '- <b>An element</b>: its Kα and Kβ lines (or Lα, Lβ1, Lβ2 and Lγ1), with their Si escape '
+                       'peaks 1.740 keV lower (dotted).<br>'
+                       '- <b>Always, once the beam energy is known</b> (the MCA file\'s #Energy, else the scan\'s '
+                       'wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), '
+                       'with their escapes. Below 10 keV the elastic\'s escape lies under Zn Kα.<br>'
+                       'Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF '
+                       'studies). Labels that would overlap are hidden and come back when you zoom in. The energies '
+                       'assume the axis is calibrated in keV.')
+        self.ui.horizontalLayout_34.insertWidget(2,box)
+        box.currentIndexChanged.connect(lambda _i: self.redrawMcaLineMarkers())
+        self.mcaLinesComboBox=box
+        self.mcaMarkerArtists=[]
+
+    def mcaBeamEnergy(self):
+        """The beam energy (keV) for the MCA line markers, and where it was
+        read: the first selected spectrum's #Energy, else its scan's
+        wavelength; (None, '') when neither is known."""
+        sel=list(getattr(self,'selectedMcaScanNums',[]) or [])
+        par=getattr(self,'mcaPar',{})
+        energies=[]
+        for i in sel:
+            e=par.get(i,{}).get('Energy') if isinstance(par.get(i),dict) else None
+            if isinstance(e,(int,float)) and e>0:
+                energies.append(float(e))
+        if energies:
+            spread=(', the selection spans %.3f-%.3f keV' % (min(energies),max(energies))
+                    if max(energies)-min(energies)>1e-3 else '')
+            return energies[0],'#Energy of the first selected spectrum'+spread
+        for i in sel:
+            wl=self.specPar.get(getattr(self,'mcaScanOf',{}).get(i),{}).get('Wavelength')
+            if isinstance(wl,(int,float)) and wl>0:
+                return absorbers.energy_kev(wl),'from the wavelength of scan %s' % self.mcaScanOf.get(i)
+        return None,''
+
+    def drawMcaLineMarkers(self):
+        """#170: the markers the Lines choice asks for, on the MCA plot (not drawn
+        here; the caller draws). The previous ones are removed first, since the
+        plot settings are applied again without clearing the plot."""
+        import mplwidget
+        from lss_core import xrf_lines
+        for a in getattr(self,'mcaMarkerArtists',[]):
+            try:
+                a.remove()
+            except (ValueError,NotImplementedError,AttributeError):
+                pass               # gone with the plot's clear()
+        self.mcaMarkerArtists=[]
+        box=getattr(self,'mcaLinesComboBox',None)
+        choice=box.currentData() if box is not None else ''
+        if not choice:
+            return []
+        beam,src=self.mcaBeamEnergy()
+        marks=xrf_lines.markers(None if choice=='scatter' else choice,beam,beam_from=src)
+        self.mcaMarkerArtists=mplwidget.line_markers(self.ui.mcaPlotMplWidget.canvas.ax,marks)
+        return marks
+
+    def redrawMcaLineMarkers(self):
+        self.drawMcaLineMarkers()
+        self.ui.mcaPlotMplWidget.canvas.draw()
 
     def cutCurves(self):
         """The plotted cuts as (label, x, y, sigma, scale): scale is the

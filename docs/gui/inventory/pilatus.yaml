@@ -135,6 +135,17 @@
   shown: "with the close-up"
   tooltip: true
   notes: "Added 2026-11-24 (F71: log by default). Kept until another SPEC file (pil_display['roi_log'])."
+- id: pilRoiPerSecondCheckBox
+  kind: checkbox
+  label: "per s"
+  where: "Pilatus > ROI close-up, after Log"
+  handler: roiPerSecondChanged
+  does: "The close-up's numbers as raw counts per second (box counts / Seconds, no monitor or absorber); one setting for both tabs"
+  workflows: [reflectivity, burn-ref]
+  needs: "the frame's Seconds"
+  shown: "with the close-up"
+  tooltip: true
+  notes: "Added 2026-11-28 (F20, #192). Off by default; kept like Log (pil_display['roi_per_s']). The close-up and colour bar stay per Monc."
 - id: pilRoiCuesLabel
   kind: label
   label: "off centre 30 % · clipped 2 %"

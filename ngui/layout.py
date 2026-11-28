@@ -148,7 +148,7 @@ SCANS = {
         ], replaces=['scanInfoDialog']),
         G('Reduce', 'Reduce', [
             ROW(C('spNCheckBox', 'Normalise by'), C('spNComboBox', '', items=['Monc', 'Monb', 'None'])),
-            ROW(C('spGainCheckBox'), C('spPhotonCheckBox')),
+            ROW(C('spGainCheckBox'), C('spPhotonCheckBox'), C('spPerSecondCheckBox', 'per s')),   # F20, #192
         ]),
         G('Display', 'Display', [
             C('spXComboBox', 'X', items=['sh', 'Det_Th', 'Qz']),
@@ -398,7 +398,7 @@ REFLECTIVITY = {
             ('ROI close-up', [PLOT('refADDataPlotWidget', 'ROI movie (log)', 'roi',
                   note='Opens on log scale, zoomed to a box holding the ROI and both background zones with a margin of '
                        'diffuse scattering around them: a healthy zoom, not too close (owner 2026-11-23; F71)'),
-                  C('refRoiLogCheckBox', 'Log'),
+                  ROW(C('refRoiLogCheckBox', 'Log'), C('refRoiPerSecondCheckBox', 'per s')),   # F20, #192
                   C('refRoiCuesLabel', 'off centre 30 % · clipped 2 %', kind='label',
                     note='The checks of the boxes (Q-IMG-7), the reasons in the tooltip')]),
             ('Checks', [NEW('ref_centreChecks', 'Beam centre off', 'list',
@@ -524,7 +524,7 @@ FLUORESCENCE = {
         G('Display', 'Display', [
             C('mcaXAxisComboBox', 'Integral against', items=['Qz', 'Frame', 'Energy']),
             ROW(C('mcaLogXCheckBox', 'Log x'), C('mcaLogYCheckBox', 'Log y'), C('mcaGridCheckBox')),
-            ROW(C('mcaLegendCheckBox'), C('mcaLegendLocComboBox', '')),
+            ROW(C('mcaLegendCheckBox'), C('mcaLegendLocComboBox', ''), C('mcaLinesComboBox', '')),   # #170
             ROW(C('mcaOffsetCheckBox', 'Offset ×'), C('mcaOffsetLineEdit', '')),
         ]),
         G('Merge', 'Merge', [
@@ -826,6 +826,7 @@ RETIRED = {
     'timelineInfoLabel': 'Part of the main window\'s Timeline tab (F83)',
     'pilRoiPanel': 'One ROI close-up in this layout (Reflectivity > ROI close-up); the main window also has it beside the frame',
     'pilRoiLogCheckBox': 'One ROI close-up in this layout: its Log box is Reflectivity > ROI close-up > Log',
+    'pilRoiPerSecondCheckBox': 'One ROI close-up in this layout: its per s box is Reflectivity > ROI close-up > per s',
     'pilRoiCuesLabel': 'One ROI close-up in this layout: its checks are under Reflectivity > ROI close-up',
     'pilPeakCenDialog.peakCenTextBrowser': 'Removed 2026-11-24 (F95, Q-UI-B6): a message and marks instead of a modal box',
     'pilBadPixDialog.peakCenTextBrowser': 'Removed 2026-11-24 (F95, Q-UI-B6): the Bad Pixels list (Checks) instead of a modal box',
