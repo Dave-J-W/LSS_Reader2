@@ -1556,9 +1556,15 @@ TOOLS = (
                     'docs/studies/excess_remedy_real/causes/D2_two_causes_foil_joins.png',
                     'docs/studies/excess_remedy_real/causes/causes_foils.csv',
                     'docs/studies/excess_remedy_real/causes/shifts_foils.csv',
-                    'docs/studies/excess_remedy_real/causes/numbers_foils.json'),
+                    'docs/studies/excess_remedy_real/causes/numbers_foils.json',
+                    'docs/studies/excess_remedy_real/slopes/E1_slope_giveaway.png',
+                    'docs/studies/excess_remedy_real/slopes/E2_slope_giveaway_foil_joins.png',
+                    'docs/studies/excess_remedy_real/slopes/slopes.csv',
+                    'docs/studies/excess_remedy_real/slopes/slopes_foils.csv',
+                    'docs/studies/excess_remedy_real/slopes/numbers.json',
+                    'docs/studies/excess_remedy_real/slopes/numbers_foils.json'),
          docs=('docs/studies/excess_remedy_real/summary.md', 'docs/studies/excess_remedy_real/joins/summary.md',
-               'docs/studies/excess_remedy_real/causes/summary.md'),
+               'docs/studies/excess_remedy_real/causes/summary.md', 'docs/studies/excess_remedy_real/slopes/summary.md'),
          data='private', repo_ok=False),
 )
 
