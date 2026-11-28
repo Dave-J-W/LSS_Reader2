@@ -1,4 +1,9 @@
-"""A synthetic interleaved GID / MCA run with known kinetics, for the Dynamics tab (F115, #206).
+"""A synthetic interleaved GID / MCA run in the real file layout, with known kinetics, for the Dynamics tab
+(F115, #206).
+
+`synthetic.dynamics` (GUI manager) is the small core-test run: one rod, one line, `getandsave_mca` scans
+with a bare header. This one is the fuller run: alignment scans, MCA steps as `ascan` with full headers,
+Det_Th maps and XFNTR blocks, and presets with other elements and peaks.
 
 The experiment the tab is for alternates detectors on one spot: a GID step (Pilatus 200K frames, several
 at a fixed Det_Th), then an MCA step (Vortex spectra, a per-point MCA file beside the SPEC file), then GID,
@@ -6,7 +11,8 @@ MCA and so on, with alignment scans between them. At intervals the cycles stop f
 GID map) and XFNTR scans; such a block also ends the run.
 
 **Format.** The file layout copies real 15-ID-C files: the SPEC header lines (`#O`/`#P` motor names, then the
-values on the bare `#` line after each; `#W #M #A #B0 #B1 #V #N #L`), each point's `Epoch` and `Seconds`, the
+values on the bare `#` line after each; `#W #M #A #B0 #B1 #V #N #L`), each point's `Epoch` (seconds since the
+file's `#E`, as in real files) and `Seconds`, the
 last `#L` column being the scan's own detector (`Pilatus` or `Vortex`), and the per-point MCA files
 `vortex/<spec>_<scan>_mca`. Those hold one `mca_save_point` block per point, with
 `#T #Q #Energy #Monc #@MCA #@CHANN #@CTIME #@CALIB #N #L` and `@A` lines continued with `\\`. A real
@@ -14,8 +20,8 @@ file can hold fewer blocks than its scan has points, and `drop_spectra` reproduc
 here is invented: the protocol's sizes, times, energies, elements, peaks and kinetics. They copy no
 measurement.
 
-    from synthetic import dynamics
-    spec, truth = dynamics.make_run(tmp_path, preset='ordering', seed=1)
+    from synthetic import interleaved
+    spec, truth = interleaved.make_run(tmp_path, preset='ordering', seed=1)
     truth.gid      # one row per GID-step frame: time (s), scan, point, and per peak area, centre, fwhm, height
     truth.mca      # one row per MCA-step spectrum: time (s), scan, point, and per element its K photons
     truth.scans    # (scan, kind) in file order: 'align', 'gid', 'mca', 'map', 'xfntr'
@@ -286,7 +292,7 @@ def make_run(root, preset='ordering', name='dyn', seed=None, protocol=None):
         rows = []
         for k, e in enumerate(epochs):
             pos = moving(k) if moving else None
-            vals = {'K': 0.0, 'L': qz, 'Epoch': e, 'Seconds': ctime, 'Monc': MONITOR,
+            vals = {'K': 0.0, 'L': qz, 'Epoch': e - T0_EPOCH, 'Seconds': ctime, 'Monc': MONITOR,
                     'Monb': MONITOR * 1.1, 'Pilatus': 0.0, 'Vortex': 0.0}
             vals[first] = pos if pos is not None else motors.get(first, vals.get(first, 0.0))
             dth = vals[first] if first == 'Det_Th' else motors['Det_Th']

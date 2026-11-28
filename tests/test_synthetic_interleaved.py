@@ -1,4 +1,4 @@
-"""The synthetic interleaved GID / MCA run (tests/synthetic/dynamics.py, F115, #206): the reader opens it
+"""The synthetic interleaved GID / MCA run (tests/synthetic/interleaved.py, F115, #206): the reader opens it
 as it opens a real one, and its known truth is where the reader finds it."""
 import os
 
@@ -7,7 +7,7 @@ import pytest
 
 from lss_core.experiment import Experiment
 from lss_core.mcafiles import read_mca
-from synthetic import dynamics
+from synthetic import interleaved as dynamics
 
 
 @pytest.fixture(scope='module', params=sorted(dynamics.PRESETS))
@@ -109,12 +109,12 @@ def test_gid_peak_where_the_truth_puts_it(run):
 
 
 def test_truth_times_are_the_files_times(run):
-    """truth.gid and truth.mca times are each point's Epoch minus the run's start."""
+    """truth.gid and truth.mca times are each point's Epoch, seconds since the file's #E (= the run's start)."""
     _, truth, e = run
     for rows in (truth.gid, truth.mca):
         for r in rows[:3] + rows[-3:]:
-            ep = float(e.scans[r['scan']].columns['Epoch'][r['point']])
-            assert ep - truth.t0_epoch == pytest.approx(r['time'], abs=1e-3)
+            ep = float(e.scans[r['scan']].columns['Epoch'][r['point']])     # s since the file's #E
+            assert ep == pytest.approx(r['time'], abs=1e-3)
 
 
 def test_presets_differ():
