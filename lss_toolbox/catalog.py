@@ -1512,13 +1512,14 @@ TOOLS = (
                       "the numbers are the CSVs beside the figure.",
          committed=('docs/studies/ref_patch_real',), docs=('docs/studies/ref_patch_real/summary.md',),
          data='private', repo_ok=False),
-    Tool('join_miss_explainer', 'What a join that misses is: one real join scored against the foils', 'refl', 'figures',
+    Tool('join_miss_explainer', 'What a join that misses is: same-absorber joins first, then the foils', 'refl', 'figures',
          'tests/tools/join_miss_explainer.py',
-         'DATA_NEEDS 17c explained in one figure: a real NX school join (the two scans\' overlap and the factor the '
-         'joint fit finds), that factor with its stated error against the calibrated foils (the pull, a hit), the same '
-         'join with the later scan 5 % brighter as a change between the scans would make it (a miss), and the pulls '
-         'of 825 steady real joins against an honest Gaussian (pooled counts from the private generator).',
-         committed=('docs/studies/excess_remedy_real/joins/C0_what_is_a_miss.png',),
+         'DATA_NEEDS 17c explained in two figures. C0, the clean test: a released same-absorber join from before 2019 '
+         '(truth exactly 1), its fitted factor scored (a hit), the same join with the later scan 5 % brighter (a miss), '
+         'and the pulls of the steady same-absorber real joins (pooled counts). C0b, the weaker test: a public NX school '
+         'join scored against the calibrated foils, how certain the foils are, and like for like the extra error both '
+         'tests need.',
+         committed=('docs/studies/excess_remedy_real/joins/C0_what_is_a_miss.png', 'docs/studies/excess_remedy_real/joins/C0b_scored_against_the_foils.png'),
          docs=('docs/studies/excess_remedy_real/joins/summary.md',),
          data='public', defaults={'--out': OUT}, repo_out='docs/studies/excess_remedy_real/joins', repo_ok=False,
          seconds=15.0),
@@ -1532,7 +1533,17 @@ TOOLS = (
          committed=('docs/studies/excess_remedy_real/S1_real_splits.png',
                     'docs/studies/excess_remedy_real/stats.csv',
                     'docs/studies/excess_remedy_real/numbers.json',
-                    'docs/studies/excess_remedy_real/joins/C1_where_joins_miss.png',
+                    'docs/studies/excess_remedy_real/joins/C1_same_absorber_joins.png',
+                    'docs/studies/excess_remedy_real/joins/C2_foil_joins.png',
+                    'docs/studies/excess_remedy_real/joins/released_join.csv',
+                    'docs/studies/excess_remedy_real/joins/covariates_same.csv',
+                    'docs/studies/excess_remedy_real/joins/covariates_foils.csv',
+                    'docs/studies/excess_remedy_real/joins/step_term_same.csv',
+                    'docs/studies/excess_remedy_real/joins/step_term_foils.csv',
+                    'docs/studies/excess_remedy_real/joins/positions_same.csv',
+                    'docs/studies/excess_remedy_real/joins/positions_foils.csv',
+                    'docs/studies/excess_remedy_real/joins/numbers_same.json',
+                    'docs/studies/excess_remedy_real/joins/numbers_foils.json',
                     'docs/studies/excess_remedy_real/joins/covariates.csv',
                     'docs/studies/excess_remedy_real/joins/step_term.csv',
                     'docs/studies/excess_remedy_real/joins/positions.csv',
@@ -1541,7 +1552,11 @@ TOOLS = (
                     'docs/studies/excess_remedy_real/causes/D1_two_causes.png',
                     'docs/studies/excess_remedy_real/causes/causes.csv',
                     'docs/studies/excess_remedy_real/causes/shifts.csv',
-                    'docs/studies/excess_remedy_real/causes/numbers.json'),
+                    'docs/studies/excess_remedy_real/causes/numbers.json',
+                    'docs/studies/excess_remedy_real/causes/D2_two_causes_foil_joins.png',
+                    'docs/studies/excess_remedy_real/causes/causes_foils.csv',
+                    'docs/studies/excess_remedy_real/causes/shifts_foils.csv',
+                    'docs/studies/excess_remedy_real/causes/numbers_foils.json'),
          docs=('docs/studies/excess_remedy_real/summary.md', 'docs/studies/excess_remedy_real/joins/summary.md',
                'docs/studies/excess_remedy_real/causes/summary.md'),
          data='private', repo_ok=False),
