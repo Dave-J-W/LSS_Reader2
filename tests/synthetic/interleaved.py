@@ -196,8 +196,10 @@ def scan_text(num, command, epoch, ctime, motors, columns, rows, image=None, mca
     return '\n'.join(lines) + '\n\n'
 
 
-def mca_file(path, spec_name, scan, epochs, spectra, ctime, monitor, qz=0.0):
-    """One per-point MCA file in the real layout: a short file header, then one block per spectrum."""
+def mca_file(path, spec_name, scan, epochs, spectra, ctime, monitor, qz=0.0, date='end'):
+    """One per-point MCA file in the real layout: a short file header, then one block per spectrum. ``epochs``:
+    each spectrum's start; ``date``: a block's #D is the end of its counting ('end', what ``lss_core.dynamics``
+    assumes) or its start ('start'). Which one real files write is still open (#207's question 3)."""
     with open(path, 'w', newline='\n') as f:
         f.write('#F ./vortex/%s\n#E %d\n#D %s\n#C synthetic  User = user\n\n' % (os.path.basename(path), int(epochs[0]),
                                                                                  _date(epochs[0])))
@@ -205,7 +207,8 @@ def mca_file(path, spec_name, scan, epochs, spectra, ctime, monitor, qz=0.0):
         for k, (e, y) in enumerate(zip(epochs, spectra)):
             y = [int(v) for v in y]
             f.write('#S %d mca_save_point Point:%d Scan:%d Datafile:%s\n' % (k + 1, k, scan, spec_name))
-            f.write('#D %s\n#U Epics mca: synth:mca1\n#T %g  (Seconds)\n#Q 0 0 %g\n' % (_date(e), ctime, qz))
+            f.write('#D %s\n#U Epics mca: synth:mca1\n#T %g  (Seconds)\n#Q 0 0 %g\n'
+                    % (_date(e + ctime if date == 'end' else e), ctime, qz))
             f.write('#Energy %g\n#Monc %d %d\n#@MCA %%32C\n#@CHANN %d 0 %d 1\n' % (ENERGY_KEV, monitor, monitor // 4,
                                                                                len(y), len(y) - 1))
             f.write('#@CTIME %g %g %g\n#@CALIB %g %g %g\n#N 1\n#L Epics MCA\n' % ((ctime, ctime, 0.95 * ctime) + CALIB))
@@ -240,6 +243,7 @@ class Protocol:
     point_overhead_s: float = 2.0
     pause_s: float = 600.0       # an extra wait after each block (realignment, a coffee)
     drop_spectra: int = 1        # blocks missing from the end of every MCA step's file (0: one per point)
+    mca_date: str = 'end'        # a block's #D: 'end' of its counting or 'start' (mca_file)
     channels: int = CHANNELS
     time_unit: float = 1200.0    # s: the presets' kinetics run in this unit (a long run: 3600 or more)
 
@@ -314,7 +318,8 @@ def make_run(root, preset='ordering', name='dyn', seed=None, protocol=None):
                 y = draw(spectrum(e - T0_EPOCH, k))
                 specs.append(y)
                 rows[k][columns.index('Vortex')] = float(y.sum())
-            mca_file(os.path.join(root, 'vortex', mcaname), name, n, epochs[:keep], specs, ctime, int(MONITOR), qz)
+            mca_file(os.path.join(root, 'vortex', mcaname), name, n, epochs[:keep], specs, ctime, int(MONITOR), qz,
+                     date=pr.mca_date)
         texts.append(scan_text(n, command, e0, ctime, motors, columns, rows, image=image,
                                mca=mcaname, qz=qz))
         truth.scans.append((n, kind))

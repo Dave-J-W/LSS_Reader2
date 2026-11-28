@@ -117,6 +117,23 @@ def test_truth_times_are_the_files_times(run):
             assert ep == pytest.approx(r['time'], abs=1e-3)
 
 
+def test_the_dynamics_core_reads_it(run):
+    """lss_core.dynamics on the GID and MCA steps (the tab's selection): every frame and every spectrum, one
+    peak track per true peak, and the time axis on the truth's: a GID frame's middle and an MCA spectrum's
+    middle (each block's #D read as the end of counting, ``mca_date='end'``) within 1 s, #D's precision."""
+    from lss_core import dynamics as core
+    _, truth, e = run
+    pr = truth.protocol
+    steps = [n for n, k in truth.scans if k in ('gid', 'mca')]
+    r = core.run(e, steps)
+    assert len(r.frames) == len(truth.gid) and len(r.spectra) == len(truth.mca)
+    assert len(r.tracks) == len(dynamics.PRESETS[truth.preset].peaks)
+    tg = r.t0 + np.asarray(r.t_gid, float) * 60 - truth.t0_epoch - pr.gid_ctime / 2
+    assert np.allclose(tg, [row['time'] for row in truth.gid], atol=1e-3)
+    tm = r.t0 + np.asarray(r.t_mca, float) * 60 - truth.t0_epoch - pr.mca_ctime / 2
+    assert np.allclose(tm, [row['time'] for row in truth.mca], atol=1.0)
+
+
 def test_presets_differ():
     """Different elements and different peaks in every preset."""
     els = [frozenset(p.lines) for p in dynamics.PRESETS.values()]
