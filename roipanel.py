@@ -57,6 +57,7 @@ class RoiPanel:
         self.art = None
         self.view = None
         self.cmap = None
+        self.per_s = False         # #192: the numbers in raw counts per second (the view's 'rates')
         canvas.mpl_connect('motion_notify_event', self._moved)
         canvas.mpl_connect('resize_event', self._resized)
 
@@ -214,7 +215,11 @@ class RoiPanel:
         self._marks(view, shape)
         self._profiles(view, img, region, log)
         sums = view.get('sums')
-        self.numbers.setText(display.roi_numbers_text(sums) if sums is not None else '')
+        rates = view.get('rates')
+        if self.per_s and rates is not None:
+            self.numbers.setText(display.roi_numbers_text(rates, ' /s'))
+        else:
+            self.numbers.setText(display.roi_numbers_text(sums) if sums is not None else '')
         self.numbers.setToolTip(self.numbers_tip(view))
         cues = view.get('cues') or []
         level = 'stop' if any(c['level'] == 'stop' for c in cues) else 'warn' if cues else None
@@ -310,6 +315,13 @@ class RoiPanel:
                'error in per cent.')
         if view is not None and view.get('tip'):
             tip += ' ' + view['tip']
+        if self.per_s:
+            tip += (' Per s (#192): the raw counts in each box divided by the counting time (SPEC Seconds; '
+                    'summed over the frames when several), with no monitor and no absorber factor, and the raw '
+                    'counts\' own relative errors. That is what saturation and absorber choices are judged by. '
+                    'The close-up and its colour bar stay per Monc.')
+            if view is not None and view.get('rates') is None:
+                tip += ' No counting time is known for this frame, so the numbers stay per Monc.'
         return tip
 
     # ---- the cursor readout (R6)

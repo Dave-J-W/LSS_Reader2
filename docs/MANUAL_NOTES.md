@@ -146,6 +146,13 @@ Each line: feature — where — default — script — notes entry (date).
 - Plot any column against any other, normalised (by Monc when the scan has
   it, since 2026-11-23; the column before the last otherwise); "Point #" labels (on) —
   Notes F55; export writes `<name>_<scan>_<x>_<y>[_<monitor>].txt`.
+- **per s** (after "/ photon"; F20, #192, 2026-11-28): the Y columns as counts per second, each point's
+  counts divided by its Seconds, with the error √N / t (the same relative error as the counts). Use it to
+  judge saturation and absorber choices. With "/ photon" on, Monc is shown as the incident flux in photons/s
+  (F54's route, the same relative error; scans with an unknown gain or energy stay in counts/s, with a
+  message). The y label gives the unit. Ticking it unticks Norm and the reverse: per monitor count stays the
+  default. **Caveats:** for counter columns; a scan without Seconds stays in counts (a message says so);
+  Export still writes the columns as before.
 
 ### Reflectivity (Ref Patch)
 - Timeline, Environment lane (F83 phase 2, 2026-11-25): "Environment: …" in
@@ -698,6 +705,11 @@ Each line: feature — where — default — script — notes entry (date).
   beam in a box. Each check's reason is in its tooltip.
 - **Log** (one box for both tabs, on by default) switches the close-up's
   colour scale and profiles; the frame's own Log Int is not changed.
+- **per s** (one box for both tabs, off by default; F20, #192, 2026-11-28) shows the numbers (S, B, net) as
+  raw counts per second: the counts in each box divided by the counting time (SPEC Seconds), the frames at
+  one Qz pooled on the Reflectivity tab. No monitor and no absorber factor, with the raw counts' own errors:
+  the rate that saturation and absorber choices are judged by. The close-up and its colour bar stay per
+  Monc. Without a counting time the numbers stay per Monc (the tooltip says so).
 
 ### Saturation cue on the frames (F97, 2026-11-24, Q-IMG-10)
 - On the Pilatus tab, pixels counting faster than **1e5 counts per second**
