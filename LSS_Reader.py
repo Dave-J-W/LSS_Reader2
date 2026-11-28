@@ -50,7 +50,7 @@ def self_test(specfile, reference_prefix):
     from lss_core.experiment import Experiment
     out = os.path.join(tempfile.mkdtemp(prefix='lss_selftest_'), 'nx')
     exp = Experiment(specfile)
-    res = exp.reflectivity([6, 7, 8, 9], method='legacy')
+    res = exp.reflectivity([6, 7, 8, 9], method='legacy', errors='legacy')   # the legacy files (default: budget x 1.12)
     res.save(out)
     ok = True
     for kind in ('_ref.txt', '_rrf.txt'):

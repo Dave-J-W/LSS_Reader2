@@ -239,9 +239,9 @@ def test_the_line_under_the_plot_says_how_the_result_was_made(patch, qapp, recor
     _click(qapp, d.dropPushButton)
     _click(qapp, d.nextPushButton)
     text, tip = lab.text(), lab.toolTip()
-    for part in ('joint patch', 'legacy errors', 'scans 1, 2', '1 point dropped'):
+    for part in ('joint patch', 'budget errors', 'scans 1, 2', '1 point dropped'):   # budget x 1.12 since 2026-11-28
         assert part in text, (part, text)
-    assert 'join 1, scans 1 → 2' in tip and 'dropped 0' in tip and 'Errors: legacy' in tip
+    assert 'join 1, scans 1 → 2' in tip and 'dropped 0' in tip and 'Errors: budget' in tip
     assert text.endswith('not saved')                      # the drop's mask opened the workbook (F92): checked
     patch.saveButtons['ref'].click()
     qapp.processEvents()

@@ -175,9 +175,10 @@ and real data.
 
 ## Error model
 
-Both `reflectivity` and `fluorescence` take `errors=`: `'legacy'` (the
-default, the window's numbers byte for byte) or `'budget'`, or a dict with
-the monitor model:
+Every reduction takes `errors=`. **With none given, the default since 2026-11-28 is budget errors with
+the counting part × 1.12** (`lss_core.errors.DEFAULT`; the owner, after the real split tests of
+DATA_NEEDS 17a, #204). `'legacy'` gives the legacy numbers byte for byte (the legacy export files), and
+`'budget'` is budget with the counting part unscaled. A dict sets the monitor model:
 
 ```python
 ref = exp.reflectivity([6, 7, 8, 9], errors='budget')    # monitor: Gaussian, 0.04 %
@@ -187,7 +188,7 @@ ref = exp.reflectivity([6, 7, 8, 9],
 ref = exp.reflectivity([6, 7, 8, 9],
                        errors={'mode': 'budget', 'kind': 'counting', 'f': 0.0, 'sigma_dark': 0.0, 'g': 10.0})
 ref = exp.reflectivity([6, 7, 8, 9], errors={'mode': 'budget', 'counting_scale': 1.12})
-#   the counting part of each point's error x 1.12 (C63's within-scan scale; C64): an option, 1 by default
+#   the counting part of each point's error x 1.12 (C63's within-scan scale; C64; 17a): the default with no errors=
 ```
 
 Budget applies the monitor's relative uncertainty once to each whole sum
@@ -195,8 +196,9 @@ of a frame (`lss_core/errors.py`, `docs/reports/error_propagation.md`).
 The default, a Gaussian of 0.04 % at every count, and the Student t
 (scale width × σ_scan, ν = 4) describe the present `Monc` electronics
 (SR570 + V2F). The window's
-Errors pane sets the same model, and the Script pane writes the matching
-`errors=`.
+Errors pane sets the same model (Budget, counting scale 1.12, by default), and the Script pane always writes
+the matching `errors=`. A saved recipe without `errors=` was written before 2026-11-28 and remakes with
+legacy errors (`lss_core.live.remake`).
 
 ## The Script pane
 

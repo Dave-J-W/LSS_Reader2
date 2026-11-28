@@ -79,7 +79,8 @@ def test_model_from_script_keyword_round_trips(monitor):
     m = ErrorModel('budget', monitor)
     kw = script_kw(m)
     assert as_model(eval(kw.split('=', 1)[1])) == m
-    assert script_kw(ErrorModel('legacy')) == ''
+    assert script_kw(ErrorModel('legacy')) == "errors='legacy'"      # since 2026-11-28 a script always says which
+    assert as_model(eval(script_kw(ErrorModel('legacy')).split('=', 1)[1])) == ErrorModel('legacy')
     with pytest.raises(ValueError):
         ErrorModel('poisson')
 
@@ -247,3 +248,17 @@ def test_nx_reflectivity_budget_changes_only_errors():
         # counting part = (S + (L+R)/4)/M^2 in counts
         S, L, R = b[:, 3] * monc, b[:, 5] * monc, b[:, 6] * monc
         assert cnt == pytest.approx((S + (L + R) / 4) / monc ** 2, rel=1e-6)
+
+
+def test_the_default_is_budget_with_the_counting_part_scaled():
+    """The owner, 2026-11-28 (after DATA_NEEDS 17a, #204): with no errors= a
+    reduction uses budget errors with the counting part x 1.12; 'budget' and
+    a dict without 'counting_scale' keep scale 1, and 'legacy' stays legacy."""
+    from lss_core import errors as errmod
+    d = as_model(None)
+    assert d is errmod.DEFAULT and d.budget and d.counting_scale == 1.12 == errmod.DEFAULT_COUNTING_SCALE
+    assert d.monitor == MonitorModel()
+    assert as_model('budget').counting_scale == 1.0 and as_model({'mode': 'budget'}).counting_scale == 1.0
+    assert not as_model('legacy').budget
+    assert as_model(eval(script_kw(d).split('=', 1)[1])) == d               # the default round-trips too
+

@@ -653,6 +653,7 @@ PANES = [
     {'title': 'Script', 'replaces': ['scriptDock'], 'items': [C('scriptView', '', kind='pane')]},
     {'title': 'Errors', 'replaces': ['errorDock'], 'items': [
         ROW(C('errorModeComboBox', 'Error model', items=['Budget', 'Legacy']),
+            C('countingScaleLineEdit', 'Counting scale', note='Budget: counting part x 1.12 by default (2026-11-28)'),
             C('monitorKindComboBox', 'Monitor', items=['Gaussian', 'Student t', 'Counting'])),
         ROW(C('errorModel_sigma', 'Monitor σ (%)'), C('errorModel_sigma_scan', 'Scan scatter (%)'),
             C('errorModel_width', 't width'), C('errorModel_nu', 't ν')),
