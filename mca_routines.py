@@ -54,6 +54,8 @@ class mcaread:
                     if line[:7]=='#@CTIME':
                         tmppar=line[7:].split()
                         self.Par[i]['Time']=spec_numbers(tmppar)
+                    if line[:3]=='#D ':              # when the spectrum was saved (F115: the spectra's times)
+                        self.Par[i]['Date']=line[3:].strip()
                     if line[:5]=='#Monc':
                         tmppar=line[5:].split()
                         self.Data[i]['Monc']=spec_number(tmppar[0])

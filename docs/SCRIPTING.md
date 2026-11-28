@@ -577,3 +577,20 @@ answer to a "set sh 0: new sample?".
 data. `ratio` interpolates the second curve in log R against log Qz and adds
 the relative errors in quadrature.
 
+## A run of GID and MCA scans over time (F115, 2026-11-28)
+
+    from lss_core import dynamics, peaks
+    from lss_core.experiment import Experiment
+    exp = Experiment('20260923')
+    line = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2), centres=(6.4,))
+    run = dynamics.run(exp, range(40, 80), mca_options=line, dose='photons')
+    area, err = run.tracks[0].value('area')        # also 'height', 'centre', 'd', 'fwhm', 'coherence'
+    run.t_gid, run.t_mca, run.line                  # minutes since the first exposure; the line's area ± error
+    run.save('dyn')                                 # dyn_dynamics.txt: one row per exposure in time order
+
+`run` sorts the scans into GID scans (Pilatus frames at Det_Th above 2°) and
+MCA scans, and lists the rest in `run.skipped`. Every GID frame's line cut
+is summed over the run's signal rows, and the peaks of the run's mean profile
+are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
+line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives
+the five frames the tab's line-cut panel shows by default.
