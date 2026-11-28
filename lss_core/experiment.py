@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import burn as burnmod
 from . import cuts as cutmod
 from . import fluorescence as fluo
 from . import normalise as norm
@@ -628,8 +629,8 @@ class Experiment:
     def burn(self, scan, points=None, time='clock', qxy_range=None, rows='mean', fit=None,
              models=None, threshold=0.05, confidence=0.95, slit=(21, 11), bg_offset=0.5, direction='H',
              errors=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1, overdispersion=True,
-             estimator='stretched', trend_errors=None, limit=('intensity', 'fwhm'), axis='time',
-             dose_unit='photons', beam_mm=None, shutter='closed'):
+             estimator=burnmod.DEFAULT_ESTIMATOR, trend_errors=None, limit=('intensity', 'fwhm'), axis='time',
+             dose_unit='photons', beam_mm=None, shutter='closed', companion=True):
         """Burn test of one Pilatus scan (lss_core.burn): per frame the
         reflected intensity (Det_Th 0; ``slit``, ``bg_offset``,
         ``direction`` as Ref Patch) or the strongest GID peak's intensity,
@@ -638,10 +639,11 @@ class Experiment:
         2026-11-24, Q-BURN-6) the rows where the mean frame's signal is,
         lss_core.burn.signal_rows, all rows when no peak stands out; None
         all rows (before); ``fit``: a
-        peaks.FitOptions, for ``estimator`` 'fit'; ``estimator``: 'stretched'
-        (default; 'template' until 2026-11-27, still accepted), 'moments' (the legacy arithmetic), 'fit', or
-        'separated' and 'separated_held' ('split', 'split_fixed' until 2026-11-27; P44: the
-        shoulder held unstretched; not yet in the dialog), lss_core.burn.measure_gid),
+        peaks.FitOptions, for ``estimator`` 'fit'; ``estimator``: 'separated' (the default since 2026-11-28,
+        the owner: the shoulder separated from the peak, falling back to 'stretched' where none is kept; 'split'
+        until 2026-11-27), 'stretched' ('template' until 2026-11-27), 'separated_held', 'moments' (the legacy
+        arithmetic) or 'fit' (lss_core.burn.measure_gid); ``companion`` (GID, default True): the other reading
+        of lss_core.burn.COMPANION is measured too and reported beside it (``result.companion``),
         all per monitor count; then each quantity over
         ``time`` ('clock', default, the wall time; or 'exposure') compared by AICc over ``models``
         (lss_core.trends.MODELS), with the time until a ``threshold``
@@ -733,6 +735,12 @@ class Experiment:
                                      errors=te)
         res.notes += burnmod.first_frame_notes(res, models=models or trends.MODELS, overdispersion=overdispersion,
                                                errors=te)      # #188: flagged, not left out
+        other = burnmod.COMPANION.get(burnmod.canonical(estimator)) if companion and kind == 'gid' else None
+        if other:                                        # #143: report both readings
+            vals, ref2, _w, _fits = burnmod.measure_gid(res.profiles, qxy_range, fit, other)
+            res.companion = dict(estimator=other, values=vals, reference=ref2,
+                                 trends=burnmod.analyse(res.x, vals, models or trends.MODELS, threshold, confidence,
+                                                        overdispersion, errors=te))
         return res
 
     def beam_height(self, scans=None, near=None, counter='Pilatus', monitor='Monc'):

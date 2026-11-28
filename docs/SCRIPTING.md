@@ -370,12 +370,14 @@ burn.dose, burn.dose_unit, burn.dose_scale     # the axis: NX 14 in '1e+12 photo
 
 Reflectivity geometry (Det_Th 0): the Ref Patch ROI per Monc (`slit`,
 `bg_offset`, `direction`); GID: the strongest peak's integrated intensity,
-position and FWHM per Monc (`estimator` 'stretched' (default; the names 'template', 'split' and
-'split_fixed' of before 2026-11-27 still work), 'moments'
-(legacy arithmetic) or 'fit' with `fit=FitOptions(...)`; or, P44, not yet in
-the burn dialog, 'separated' and 'separated_held': the stretched reading with the broad
-shoulder split off and held unstretched, its amplitude free per frame
-(then the quantity 'shoulder' as well) or held at 1, and
+position and FWHM per Monc (`estimator` **'separated' (the default since 2026-11-28, the owner)**: the stretched
+reading with the broad shoulder split off and held unstretched, its amplitude free per frame (then the quantity
+'shoulder' as well), falling back to 'stretched' where no shoulder is kept; 'stretched'; 'separated_held'
+(the amplitude held at 1, a check); 'moments' (legacy arithmetic) or 'fit' with `fit=FitOptions(...)`. The
+names 'template', 'split' and 'split_fixed' of before 2026-11-27 still work. For GID, `companion=True`
+(default) measures the other of separated/stretched too: `burn.companion` {'estimator', 'values', 'trends',
+'reference'}, and `burn.summary()` adds its verdicts. A saved recipe without `estimator=` remakes with
+'stretched', its default then), and
 `lss_core.burn.frame_model(burn.reference, burn.frame_fits[k], x)` the
 curve fitted to frame k; `qxy_range` to
 choose the peak; `rows` the pixel rows summed: 'mean', the default since

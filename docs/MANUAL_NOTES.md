@@ -602,9 +602,17 @@ Each line: feature — where — default — script — notes entry (date).
   of the FWHM; grey dashed lines at ± the threshold. The summary (verdict,
   const − lin, best model, each model's Δ, the 5 % time, the limit, the
   settings) is beside the panels, not in the title. "Auto peak": the strongest peak of the mean frame; off: the
-  typed Qxy range. Estimator: "shoulder stretched with the peak" (default; script name 'stretched', called
-  'template' until 2026-11-27, renamed by the owner as too opaque), "moments (legacy)", "one-Gaussian fit". The box shows
-  the readable names; a preference or workbook saved with an old name still loads.
+  typed Qxy range. Estimator: **"shoulder separated" (the default since 2026-11-28, the owner: "report both, with
+  the best one as default")**: a broad shoulder under the peak is fitted apart and the peak measured alone; with no
+  shoulder found it is the stretched reading. **The other reading is measured too and reported beside it**: the
+  summary beside the panels lists its verdicts, and the result line says where they differ (NX burn 15: the peak
+  fades −13 % separated, "stable" stretched). "Shoulder stretched with the peak" (script name 'stretched', called
+  'template' until 2026-11-27, renamed by the owner as too opaque), "moments (legacy)", "one-Gaussian fit". The box
+  shows the readable names; a preference or workbook saved with an old name still loads, and a preference that only
+  held the old default moves to the new one. When to choose stretched: to compare with results made before.
+  **The limit (the safe time, and the timeline's dose scale) still comes from the stretched reading** (the owner,
+  2026-11-28): the separated widths are noisier, and a double exponential can chase one frame (NX 15: 0.8 s
+  instead of 56 s). The limit line says "from the shoulder stretched with the peak reading" (#219).
   Errors: auto (scatter for GID, counting for reflectivity). Time: clock
   (default, wall time; the owner: the shutter closes between exposures) or
   exposure. Change: the threshold (5 %). "Position in limit": off by default
