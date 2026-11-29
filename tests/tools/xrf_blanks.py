@@ -196,6 +196,22 @@ def design(blanks=CLEAN, folder=BLANKS, shape='elastic'):
     return out
 
 
+_ORDER = {}
+
+
+def condition_index(name, folder=BLANKS, blanks=CLEAN):
+    """The condition's place in the full design: the ten clean blanks' design
+    first, then the conditions of any other blank in ``blanks``, in its order.
+    It seeds the condition's random draws, so a run of a few blanks draws the
+    same spectra for them as the full run does. The names do not depend on the
+    line shape, so the order is the same for every shape."""
+    extra = tuple(b for b in dict.fromkeys(blanks) if b not in CLEAN)
+    key = (folder, extra)
+    if key not in _ORDER:
+        _ORDER[key] = list(design(CLEAN + extra, folder))
+    return _ORDER[key].index(name)
+
+
 def run_blank(args):
     xs._quiet()
     name, bc, methods, reps, ci = args
@@ -250,6 +266,8 @@ def main(argv=None):
     ap.add_argument('--methods', default='all', help="'all' (every method but larch_each) or a,b")
     ap.add_argument('--blanks', default=None, help='comma-separated blank ids (default: the ten clean ones)')
     ap.add_argument('--chunk', type=int, default=10)
+    ap.add_argument('--seed-index', default='full', choices=('full', 'filtered'),
+                    help="'full' (default): seed each condition by its place in the full design, so a slice reproduces the full run; 'filtered': by its place in the asked-for list, as the tool did before 2026-11-29 (to remake a committed run that was itself a subset)")
     ap.add_argument('--blank-dir', default=BLANKS,
                     help='folder of the blank files (default: the committed blanks; tests/tools/xrf_models.py writes '
                          'model twins of them, with the same ids, so the measured detector is the same)')
@@ -259,7 +277,8 @@ def main(argv=None):
     os.makedirs(a.out, exist_ok=True)
     methods = list(DEFAULT_METHODS) if a.methods == 'all' else a.methods.split(',')
     methods, notes = xs.available(methods)
-    conds = design(tuple(a.blanks.split(',')) if a.blanks else CLEAN, a.blank_dir, a.line_shape)
+    blanks = tuple(a.blanks.split(',')) if a.blanks else CLEAN
+    conds = design(blanks, a.blank_dir, a.line_shape)
     log = open(os.path.join(a.out, 'log.txt'), 'w', encoding='utf-8', newline='\n')
 
     def say(s):
@@ -287,7 +306,10 @@ def main(argv=None):
             ks[name] = got[twins[name.rsplit('|', 2)[0]][0]]
         say('calibrated %d blank × line twins in %.0f s' % (len(twins), time.time() - t0))
         futs = []
-        for ci, (name, bc) in enumerate(conds.items()):
+        # each condition is seeded by its place in the full design, not in the asked-for one,
+        # so a run of a few blanks draws the same spectra as the full run
+        for fi, (name, bc) in enumerate(conds.items()):
+            ci = condition_index(name, a.blank_dir, blanks) if a.seed_index == 'full' else fi
             for start in range(0, a.replicates, a.chunk):
                 futs.append(ex.submit(run_blank, (name, bc, methods, range(start, min(start + a.chunk, a.replicates)),
                                                   ci)))

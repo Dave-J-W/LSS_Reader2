@@ -117,3 +117,110 @@ what to change. Take them up at the start of the phase they belong to.
     - Where: catalog page.
     - The synthetic source says "43 conditions": say "40, plus 3 on the measured detector".
     - The ids `scatter_models`, `scatter_energy` and `scatter_proximity` show bare "scatter".
+
+## From phase 2 (the runner and the results table), second review, 2026-11-29
+
+Phase 2 took up phase 1's items 1, 4, 8, 10, 13, 15, 16 and 18 (resolved). Two are only partly done:
+- item 7: conditions now have levels, but the gaps still have no conditions dimension;
+- item 20: `ALL_OPTIONS` is fixed; the phase-1 plan's gap order was not updated.
+
+### Important
+
+1. **"Explained" hides large changes in the reader's own fits.**
+   - Where: `runner.explained()`, `reproduction.md`.
+   - Examples:
+     - blanks_run, the reader's Poisson fit on `E10-k|Zn K|1000|0.1`: bias −2.09 → 8.78, sd 11.9 → 51.2;
+     - the generator excitation-scatter model, `E10-k|Zn K|3000|0.1`: pull SD 0.69 → 20.8;
+     - blanks_options_run, fixed width: failed 250 → 260.
+   - A change this large could be a real fault in the reader.
+   - Change:
+     - show the largest relative change per run;
+     - flag explained differences above a threshold;
+     - look at the reader's Poisson fit on these conditions.
+2. **The quick slice tests the changed methods and nothing else.**
+   - Where: `runner.QUICK_METHODS`.
+   - It prefers window and the reader's Poisson fit, exactly the methods the reader change explains away. In the ten older runs only XeRay was really compared; in blanks_options_run, nothing.
+   - The explanation itself was never tested.
+   - Change:
+     - in a changed run, take the quick methods from engines that did not change;
+     - confirm the explanation once by rerunning a slice at the commit before 2026-11-26.
+3. **Larch changed after two runs, and the entries don't say so.**
+   - Where: `runs.READER_CHANGED`; the shootout and blanks runs.
+   - Larch changed on 2026-11-28 (the beam in keV, the starting amplitudes), after those runs. Their entries name only the reader, so the page's "the other libraries are" is false for Larch.
+   - Change:
+     - `changed_since` as several (engine, reason, change commit) entries;
+     - a test that each run's log date comes before the commit it cites.
+4. **The reproduction is not "number for number" yet.**
+   - Where: `reproduction.md`, and the phase 2 task 6 title.
+   - Never compared:
+     - the XFNTR curves (the slice "first two conditions" never includes a curve);
+     - 8 runs (7 that take no slice, plus the private real series);
+     - any whole run.
+   - Change:
+     - state these limits on the page;
+     - add a curve to each quick slice;
+     - run the 7 real-blank tuning runs whole once, or give xrf_tune's blanks bench a `--blanks` slice.
+5. **No-line conditions are counted as low signal.**
+   - Where: `levels._blank()`, results rows from zero.csv.
+   - 576 rows in blanks_run pool false-signal rows with weak real lines.
+   - Change: a signal level `none` (no line).
+6. **The results table can't mark stale rows or carry uncertainty.** (Phase 6 design.)
+   - Where: `results.KEYS`.
+   - No column says a committed number is stale (the reader in 10 runs, Larch in 2), so the recommender would learn from it.
+   - No n, standard error or unit.
+   - Change: `stale`/`changed_since` and n/se columns, and each score's unit.
+7. **The cache key misses inputs.**
+   - Where: `runner.TOOL_SOURCES` and `cache_folder`.
+   - Not hashed: `lss_core/absorbers.py` and `errors.py`, `tests/synthetic/xfntr.py`, `xrf_real_series.py`, the input data (blanks, twin folders, line-shape table, picks files) and the libraries' versions.
+   - The key holds the interpreter's absolute path, so caches can't be shared.
+   - Change:
+     - hash each tool's imports and inputs, plus library versions;
+     - key by an environment fingerprint;
+     - test that a source change gives a new folder.
+8. **A missing row is counted as explained.**
+   - Where: `runner.explained()`.
+   - Rows of a changed engine that vanish don't fail the check.
+   - Change: a missing row is never explained by a code change.
+9. **The runner only replays committed runs.** (Phases 3, 4 and 7 design.)
+   - Nothing turns a registry Method (its choices) into a command line.
+   - Tool details are hard-coded in the runner: slice flags, score files and keys, private needs, sources, quick methods.
+   - levels.py reads levels out of describe text with regexes.
+   - Change:
+     - a per-tool adapter or manifest (slice flags, score files and keys, sources to hash, method-id grammar, choices → id);
+     - the tools write levels into conditions.csv.
+
+### Minor
+
+10. **The seed-index change is barely exercised.**
+    - Leading slices give the same seeds under both numberings. Only one test uses a non-leading slice, and `series_index` is untested.
+    - A slice of the second extra blank of a multi-extra run shifts its index, with no guard.
+11. **`_check_slice` misjudges filtered slices.**
+    - Its filtered rule compares against the literal `--conditions` string (curves mixed in), so it refuses `['xfntr_measured']`, which would reproduce.
+    - Change: work out the index as the tool does.
+12. **The args of 8 runs were never executed.**
+    - Their args are never parsed. shootout_pymca_run says `--chunk 5`, but its log shows 10 (harmless).
+    - Change: a test that parses every run's args with its tool's argparse.
+13. **`xrf_tune --seed-index` does nothing on the synthetic bench.**
+    - It is accepted there but not passed on.
+    - Change: pass it on, or say "blanks bench only".
+14. **The exit codes ignore some differences.**
+    - Last-digit and explained differences exit 0.
+    - A last-digit difference in an unchanged engine would mean results are not deterministic, and is not flagged.
+15. **Two gaps in `reproduction_page`.**
+    - The failing branch's wording ("every other run …") is untested.
+    - A tool error aborts check-quick with no page.
+16. **Untested.**
+    - `explained()`;
+    - the CLI;
+    - code-hash invalidation;
+    - `missing_private`;
+    - the filtered refusal;
+    - the picks copy and `output_folder`;
+    - `_environment`'s seeds.
+17. **`scatter_proximity` misses more than the Compton width.**
+    - It ignores the elastic peak and the family's other lines: Br Kβ sits about 1.7 FWHM from the 14 keV Compton peak, but br_14keV comes out "far".
+    - Blank calibration is `unknown`, although `calib_residual_kev` is given.
+18. **Phase 1's items 7 and 20 are only partly done** (see above).
+19. **Bare "scatter" in a run note.**
+    - Where: runs.py line 162.
+    - The note shows `scatter` as a subcommand name; quote it as code.

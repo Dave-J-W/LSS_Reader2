@@ -543,6 +543,7 @@ def blanks(a):
         xb.SEED = TUNE_SEED
         xb.main(['--out', os.path.join(a.out, 'blanks_tune'), '--replicates', str(a.blank_tune_replicates),
                  '--chunk', '1', '--jobs', str(a.jobs), '--blanks', ','.join(TUNE_BLANKS),
+                 '--seed-index', a.seed_index,
                  '--methods', ','.join(methods)])
         picks, table = pick(read_csv(os.path.join(a.out, 'blanks_tune', 'scores.csv')))
         xs.write_csv(os.path.join(a.out, 'blanks_tune', 'variants.csv'), table)
@@ -588,6 +589,8 @@ def main(argv=None):
     ap.add_argument('--series-replicates', type=int, default=40)
     ap.add_argument('--libraries', default=','.join(VARIANTS))
     ap.add_argument('--conditions', default=None)
+    ap.add_argument('--seed-index', default='full', choices=('full', 'filtered'),
+                    help="passed to the tools; 'filtered' remakes the committed real-blank tuning draw")
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
     ap.add_argument('--blank-tune-replicates', type=int, default=20)

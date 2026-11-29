@@ -18,3 +18,8 @@ docs/comparisons_data/*_map.csv
 # subagents' git worktrees (Claude Code)
 .claude/worktrees/
 docs/studies/xrf_shootout/pathologies/chi2_rows.csv
+
+# fitbench reruns (python -m fitbench check)
+.fitbench_cache/
+# fitbench: the full results table is made locally (python -m fitbench.render), about 24 MB
+docs/studies/fitbench/results.csv

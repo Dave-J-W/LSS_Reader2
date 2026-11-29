@@ -59,7 +59,7 @@ STUDIES = (
         results=(SHOOTOUT + 'run_measured',),
         docs=(SHOOTOUT + 'summary.md', SHOOTOUT + 'README.md'),
         sources=('synthetic',),
-        experiments=('single_spectrum',),
+        experiments=('single_spectrum', 'xfntr'),
         conditions=('signal', 'scatter_proximity', 'detector'),
         methods=SHOOTOUT_METHODS,
         scores=SCORE_TABLE + SERIES_TABLE,
@@ -121,13 +121,13 @@ STUDIES = (
         experiments=('time_series',),
         conditions=('signal', 'series'),
         methods=BLANKS_METHODS,
-        scores=('bias', 'pull_sd', 'failure_rate', 'time'),
+        scores=('self_bias', 'pull_sd', 'failure_rate', 'time'),
         note='Real lines in real excitation scatter: the private burn series, where the truth is not known. Each '
              'method\'s answers are checked against its own fit of the series\' sum, the spread of successive '
              'differences against its error bars, and Poisson twins resampled from the sum. Summary values '
              'per series only; the spectra stay private. Its table is series_scores.csv in a different form '
-             'from the synthetic runs\' (no worst point or curve shape), so only bias, pull SD, failures and '
-             'time are listed; the methods are those that table holds.',
+             'from the synthetic runs\' (no worst point or curve shape), so only the bias against its own sum, '
+             'pull SD, failures and time are listed; the methods are those that table holds.',
     ),
     Study(
         id='scatter_models',
@@ -151,7 +151,7 @@ STUDIES = (
         tools=('tests/tools/xrf_lineshape.py', 'tests/tools/xrf_blanks.py'),
         results=(MODELS + 'shape', MODELS + 'lines'),
         docs=(MODELS + 'README.md', MODELS + 'walkthrough.md'),
-        sources=('blank_real_line_shape',),
+        sources=('blank_real_line_shape', 'blank_synthetic_line'),
         experiments=('single_spectrum',),
         conditions=('signal', 'scatter_proximity', 'detector'),
         methods=MODELS_METHODS,

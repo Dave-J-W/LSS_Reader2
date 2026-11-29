@@ -42,10 +42,10 @@ _READER_NOTE = ('A Gaussian on a quadratic over the main line ± 2 FWHM; centre 
 _READER_FITS = (
     ('fit_data', "The reader's line fit with data weights, the default until 2026-11-24",
      dict(statistics='data_weights')),
-    ('p1', "The reader's line fit by Poisson likelihood, the default since 2026-11-24", {}),
+    ('p1', "The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26", {}),
     ('p1p2', "The reader's Poisson fit, width fixed at the detector's resolution",
      dict(width='fixed_resolution')),
-    ('p1p3', "The reader's Poisson fit, Si escape peaks stripped", dict(escape='strip')),
+    ('p1p3', "The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26", dict(escape='strip')),
     ('p1p2p3', "The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped",
      dict(width='fixed_resolution', escape='strip')),
 )
@@ -70,7 +70,8 @@ _READER_BY_ID = {m.id: m for m in _reader_methods()}
 def _reader_each(id_):
     """``readereach:m=X``: the reader's method X with each spectrum a series of one (fairness probe)."""
     base = _READER_BY_ID[_settings(id_)['m']]
-    return _method(id_, 'reader', base.label + ', each spectrum alone',
+    label = base.label.split(', the default')[0]     # the probe is not the default, whatever its base is
+    return _method(id_, 'reader', label + ', each spectrum alone',
                    dict(base.choices, series='each'), base.params,
                    'Fairness probe: the reader\'s fit with each spectrum alone, as XeRay, PyMca and Larch fit, '
                    'instead of the centre and width from the series\' sum.')

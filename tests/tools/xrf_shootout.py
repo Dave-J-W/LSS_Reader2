@@ -306,6 +306,19 @@ def series_conditions():
     }
 
 
+def condition_index(name):
+    """The condition's place in the full list of conditions. It seeds the
+    condition's random draws, so a run of a few conditions draws the same
+    spectra for them as the full run does."""
+    return list(conditions()).index(name)
+
+
+def series_index(name):
+    """The series' place in the full list of series: its draws' seed, as for
+    condition_index."""
+    return list(series_conditions()).index(name)
+
+
 # ---- the reader's methods ------------------------------------------------------------
 
 def _normalise(counts, cal):
@@ -782,6 +795,8 @@ def main(argv=None):
     ap.add_argument('--methods', default='all')
     ap.add_argument('--conditions', default=None, help='comma-separated names (default: all)')
     ap.add_argument('--chunk', type=int, default=10, help='replicates per task')
+    ap.add_argument('--seed-index', default='full', choices=('full', 'filtered'),
+                    help="'full' (default): seed each condition by its place in the full design, so a slice reproduces the full run; 'filtered': by its place in the asked-for list, as the tool did before 2026-11-29 (to remake a committed run that was itself a subset)")
     ap.add_argument('--rows', action='store_true', help='also write estimates.csv: every estimate (tens of MB)')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
@@ -817,10 +832,14 @@ def main(argv=None):
             ks[name] = k
         say('calibrated %d conditions in %.0f s' % (len(ks), time.time() - t0))
         futs = []
-        for ci, (name, c) in enumerate(conds.items()):
+        # each condition is seeded by its place in the full list, not in the asked-for one,
+        # so a run of a few conditions draws the same spectra as the full run
+        for fi, (name, c) in enumerate(conds.items()):
+            ci = condition_index(name) if a.seed_index == 'full' else fi
             for start in range(0, a.replicates, a.chunk):
                 futs.append(ex.submit(run_block, (name, c, methods, range(start, min(start + a.chunk, a.replicates)), ci)))
-        for ci, (name, sc) in enumerate(sconds.items()):
+        for fi, (name, sc) in enumerate(sconds.items()):
+            ci = series_index(name) if a.seed_index == 'full' else fi
             for start in range(0, a.series_replicates, max(1, a.chunk // 2)):
                 futs.append(ex.submit(run_series, (name, sc, methods,
                                                    range(start, min(start + max(1, a.chunk // 2), a.series_replicates)), ci)))

@@ -8,9 +8,21 @@ REASONS = ('no data yet', 'engine planned', 'not run', 'never tested')
 
 
 def covered(reg):
-    """The (source, experiment, method) cells some study covers."""
+    """The (source, experiment, method) cells some study covers.
+
+    A study with runs covers, for each run, the run's (source, experiment) pairs with the run's methods. A study
+    without runs (no committed score files) covers its own pairs with all its methods."""
     out = set()
+    runs_of = {}
+    for r in getattr(reg, 'runs', ()):
+        runs_of.setdefault(r.study, []).append(r)
     for st in reg.studies:
+        if st.id in runs_of:
+            for r in runs_of[st.id]:
+                for s, x in r.pairs():
+                    for m in r.methods:
+                        out.add((s, x, m))
+            continue
         pairs = st.cells or tuple((s, x) for s in st.sources for x in st.experiments)
         for s, x in pairs:
             for m in st.methods:

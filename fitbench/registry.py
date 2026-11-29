@@ -1,12 +1,19 @@
 """The registry's entry types and its cross-reference check. Entries are plain data: the modules sources,
-conditions, experiments, choices, engines, methods and studies each hold one tuple of them."""
+conditions, experiments, choices, engines, methods, studies and runs each hold one tuple of them."""
+import types
 from dataclasses import dataclass, field
 
-SCORES = ('bias', 'precision', 'pull_sd', 'coverage', 'worst_point', 'shape_chi2', 'false_signal',
+SCORES = ('bias', 'self_bias', 'precision', 'pull_sd', 'coverage', 'worst_point', 'shape_chi2', 'false_signal',
           'detection_power', 'failure_rate', 'time')
 SOURCE_STATUS = ('in_repo', 'contributions')
 ENGINE_STATUS = ('in_repo', 'planned')
-KINDS = ('sources', 'axes', 'experiments', 'choices', 'engines', 'methods', 'studies')
+KINDS = ('sources', 'axes', 'experiments', 'choices', 'engines', 'methods', 'studies', 'runs')
+
+
+def _read_only(entry, *names):
+    """Replace each named dict field of a frozen entry by a read-only copy."""
+    for n in names:
+        object.__setattr__(entry, n, types.MappingProxyType(dict(getattr(entry, n))))
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,12 @@ class ExperimentType:
     scores: tuple
     note: str = ''
 
+    def __post_init__(self):
+        _read_only(self, 'appropriate')
+
+    def __hash__(self):
+        return hash(self.id)
+
 
 @dataclass(frozen=True)
 class Engine:
@@ -68,6 +81,12 @@ class Engine:
     supports: dict
     note: str = ''
 
+    def __post_init__(self):
+        _read_only(self, 'supports')
+
+    def __hash__(self):
+        return hash(self.id)
+
 
 @dataclass(frozen=True)
 class Method:
@@ -77,6 +96,16 @@ class Method:
     choices: dict
     params: dict = field(default_factory=dict)
     note: str = ''
+
+    def __post_init__(self):
+        _read_only(self, 'choices', 'params')
+
+    def __hash__(self):
+        return hash(self.id)
+
+    def key(self) -> tuple:
+        """The method's cache key for results."""
+        return (self.id,)
 
 
 @dataclass(frozen=True)
@@ -95,11 +124,34 @@ class Study:
     cells: tuple = ()      # (source, experiment) pairs actually run; empty: every pair of sources x experiments
 
 
+@dataclass(frozen=True)
+class Run:
+    """One committed results folder and what made it: the tool, its arguments and seed, and what it covers."""
+    id: str                 # e.g. 'shootout_run', 'tuning_blanks_test'
+    study: str              # a Study id
+    folder: str             # the committed results folder, repository-relative
+    tool: str               # repository-relative script, e.g. 'tests/tools/xrf_shootout.py'
+    args: tuple             # the arguments that made it, without --out and --jobs
+    seed: int               # the draws' seed (20261125 for the committed runs, 20261129 for tuning draws)
+    sources: tuple          # source ids
+    experiments: tuple      # experiment ids
+    cells: tuple = ()       # (source, experiment) pairs; empty: every pair
+    methods: tuple = ()     # exactly the distinct 'method' values of the folder's score files
+    private: bool = False   # needs private files that are not in the repository
+    changed_since: tuple = ()   # (engine ids, reason): engines whose code changed after the run was made
+    note: str = ''
+
+    def pairs(self):
+        """The (source, experiment) pairs the run covers."""
+        return self.cells or tuple((s, x) for s in self.sources for x in self.experiments)
+
+
 class Registry:
-    def __init__(self, sources, axes, experiments, choices, engines, methods, studies):
+    def __init__(self, sources, axes, experiments, choices, engines, methods, studies, runs=()):
         self.sources, self.axes, self.experiments = tuple(sources), tuple(axes), tuple(experiments)
         self.choices, self.engines, self.methods, self.studies = (tuple(choices), tuple(engines), tuple(methods),
                                                                   tuple(studies))
+        self.runs = tuple(runs)
 
     def by_id(self, kind, id_):
         if kind not in KINDS:
@@ -168,10 +220,35 @@ class Registry:
             for cell in st.cells:
                 if len(cell) != 2 or cell[0] not in st.sources or cell[1] not in st.experiments:
                     p.append('study %r: cell %r is not a (source, experiment) pair of its own lists' % (st.id, cell))
+        from fitbench import ROOT
+        study = {st.id: st for st in self.studies}
+        for r in self.runs:
+            where = 'run %r' % r.id
+            for name, path in (('folder', r.folder), ('tool', r.tool)):
+                if not path or path.startswith(('/', '\\')) or path[1:2] == ':' or not (ROOT / path).exists():
+                    p.append('%s: %s %r is not a repository-relative path that exists' % (where, name, path))
+            for kind, refs in (('sources', r.sources), ('experiments', r.experiments), ('methods', r.methods)):
+                for ref in refs:
+                    if ref not in ids[kind]:
+                        p.append('%s: unknown %s entry %r' % (where, kind, ref))
+            for cell in r.cells:
+                if len(cell) != 2 or cell[0] not in r.sources or cell[1] not in r.experiments:
+                    p.append('%s: cell %r is not a (source, experiment) pair of its own lists' % (where, cell))
+            if not all(isinstance(a, str) for a in r.args):
+                p.append('%s: every argument must be a string' % where)
+            if '--out' in r.args or '--jobs' in r.args:
+                p.append('%s: the arguments leave out --out and --jobs' % where)
+            st = study.get(r.study)
+            if st is None:
+                p.append('%s: unknown study %r' % (where, r.study))
+                continue
+            for m in r.methods:
+                if m not in st.methods:
+                    p.append('%s: method %r is not one of the methods of study %r' % (where, m, r.study))
         return p
 
 
 def default_registry():
-    from fitbench import sources, conditions, experiments, choices, engines, methods, studies
+    from fitbench import sources, conditions, experiments, choices, engines, methods, studies, runs
     return Registry(sources.SOURCES, conditions.AXES, experiments.EXPERIMENTS, choices.CHOICES, engines.ENGINES,
-                    methods.METHODS, studies.STUDIES)
+                    methods.METHODS, studies.STUDIES, runs.RUNS)
