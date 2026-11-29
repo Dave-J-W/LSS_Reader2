@@ -912,7 +912,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
             continue
         for m, f in c.fits.items():
             if f.ok:
-                best = m == c.best
+                best = m == (getattr(c, 'chosen', '') or c.best)    # the user's model when chosen (#219)
                 ax.plot(tt, f(tt), STYLES[m], color=col, lw=2 if best else 1, alpha=1.0 if best else 0.45)
         if residuals and c.best in c.fits and c.fits[c.best].ok:
             _residual_panel(ax, c, col, fs)
