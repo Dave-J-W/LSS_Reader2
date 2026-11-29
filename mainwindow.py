@@ -2475,6 +2475,13 @@ class MainWindow (QMainWindow):
                  'conditions each), better with real line shapes and at 6.1 keV, worse at 10 keV (0 of 16), and '
                  'its error bars are up to about 1.4x too small; on synthetic spectra the reader\'s fit leads. '
                  'Needs PyMca5 installed. Owner, 2026-11-29: an option only.'),
+                ('mca_pymca_each','prefMcaPymcaEachCheckBox','PyMca beside: each spectrum alone',
+                 'Off (default): PyMca beside fits with the series step, as the reader does: its fit of the series\' '
+                 'sum fixes the line shapes and the continuum, and each spectrum gets the amplitudes (the '
+                 'like-for-like shootout, C83: on real scatter 30 of 96 conditions accurate, honest error bars). '
+                 'On: each spectrum fitted alone (C78: 25 of 96). Use it for series where the line changes a lot, '
+                 'as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone '
+                 '(owner, 2026-11-29: both offered, the series step the default).'),
                 ('burn_legacy_tab','prefBurnLegacyCheckBox','Burn test: show the Legacy tab',
                  'Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots '
                  '(owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.')):
@@ -3251,7 +3258,9 @@ class MainWindow (QMainWindow):
             pm=self.mcaPymcaAligned()
             lines='flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s)\n' % (
                 lf['options'],lf['poisson'],lf['detector_width'],lf['noise_kev'],lf['strip_escapes'],
-                ', pymca=True, pymca_group=%r' % self.mcaPymca['group'] if pm is not None else '')
+                ', pymca=True, pymca_group=%r%s' % (self.mcaPymca['group'],
+                                                    ", pymca_mode='each'" if self.mcaPymca.get('mode')=='each' else '')
+                if pm is not None else '')
         merges=''.join('flu.merge(%r, x=%r)\n' % m for m in getattr(self,'mcaMerges',[]))
         return head+'flu = exp.fluorescence(%r, %s)\n%s%sflu.save(%r, x=%r)' % (scans,', '.join(kw),lines,merges,name,x)
 
@@ -11886,7 +11895,8 @@ class MainWindow (QMainWindow):
             return None
         centre=o.centres[0] if o.centres else expmod.ref_centre(both)
         try:
-            res=xrf_pymca.fit_spectra(data,[r[2] for r in self.mcaIntData],centre_kev=centre)
+            res=xrf_pymca.fit_spectra(data,[r[2] for r in self.mcaIntData],centre_kev=centre,
+                                      mode='each' if self.prefs.get('mca_pymca_each',False) else 'series')
         except Exception as e:       # PyMca's own failure: said, the reader's fit stands
             self.log.info('PyMca beside failed',exc_info=True)
             self.notify('Fit lines: PyMca beside failed (%s); the reader\'s fit stands.' % e,title='Fit lines')

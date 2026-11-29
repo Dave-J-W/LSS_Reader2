@@ -94,6 +94,13 @@ Each line: feature — where — default — script — notes entry (date).
   - When to look at it: low-energy lines on real scatter (6 keV). There the tuned shootout found it as good as
     the reader's fit or better.
   - Caveats: it fails at 10 keV, and its error bars are up to about 1.4× too small. It needs PyMca5 installed.
+  - **How it fits** (2026-11-29, the owner: both offered, the series step the default): by default with the
+    series step, as the reader does. PyMca's fit of the series' sum fixes the line shapes and the continuum, and
+    each spectrum gets the amplitudes. On real scatter that is the most accurate of any method (30 of 96), with
+    honest error bars and less false signal, and at 10 keV it reads 7 of 16 instead of 0.
+  - **"PyMca beside: each spectrum alone"** (Reduction options) fits each spectrum on its own instead. Use it
+    for series where the line changes a lot, as an XFNTR curve: there the series step reads the worst point up
+    to 27 % off (9 % alone; the reader's fit 1.4 %).
 - Fit options are kept between sessions (preferences) and in the workbook.
 
 ### Monitor and absorbers (affect every tab)

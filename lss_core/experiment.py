@@ -211,7 +211,7 @@ class FluorescenceResult:
             fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
-                  pymca=False, pymca_group=None):
+                  pymca=False, pymca_group=None, pymca_mode='series'):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -219,7 +219,8 @@ class FluorescenceResult:
         (``fit_line_series``' dict, also kept as ``lines``). ``pymca``: also PyMca's area with a SNIP of 15
         channels (lss_core.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
         _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
-        nearest the line fitted)."""
+        nearest the line fitted); ``pymca_mode``: 'series' (the default: shapes from the series' sum) or 'each'
+        (each spectrum alone; for series where the line changes a lot), lss_core.xrf_pymca."""
         from . import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
@@ -240,7 +241,7 @@ class FluorescenceResult:
             from . import xrf_pymca
             centre = o.centres[0] if o.centres else (ref_centre(both))
             self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra], [r[2] for r in rows],
-                                               centre_kev=centre, group=pymca_group)
+                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
         return both
 
     def merge(self, window=None, x='qz', jitter=fluo.QZ_JITTER):

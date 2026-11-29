@@ -250,7 +250,7 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
   (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window. Since 2026-11-29 the between-scan step error (#218, when on) is its own part, split off the patch part exactly. GID too (`error_budget.gid`, #245): counting and the Qz-level joins per bin, and the integrals with the join part added linearly.
 - **PyMca beside the reader's line fit** (2026-11-29, the owner's option, off by default; #144, C78, C81):
-  `lss_core.xrf_pymca`, the tuned shootout's SNIP 15 setting, in Fit lines and scripts (`tests/test_xrf_pymca.py`).
+  `lss_core.xrf_pymca`, the tuned shootout's SNIP 15 setting, in Fit lines and scripts (`tests/test_xrf_pymca.py`). Its fit is the series step by default (C83, C84), each spectrum alone beside it.
 - **Absorbers, audited** (2026-11-29, the owner's question):
   - scripts take each scan's absorber factor from its energy, as the window does;
   - GID Patch gains a Normalise choice (per monitor, the default; absorbers out; per incident photon), with a
