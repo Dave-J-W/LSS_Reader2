@@ -1,0 +1,426 @@
+"""XRF shootout, tuned (#144): each library given a small grid of settings, the best chosen on a
+separate draw of spectra, and the choice scored on the committed run's own seeds.
+
+    python tests/tools/xrf_tune.py --out docs/studies/xrf_shootout/tune [--stage tune,test] [--jobs 28]
+
+Run from the repository root in the shootout's environment (``docs/studies/xrf_shootout/README.md``:
+PyMca5, scikit-beam, xraylarch). The owner (2026-11-26): "I don't believe each library/method was
+optimized enough." So each library gets the settings its own documentation offers, and one fixed setting
+per library is picked the same way for all.
+
+**The variants** are method names ``library:key=value/...`` added to ``xrf_shootout``'s methods (the
+committed ones are untouched):
+
+- ``xeray:win=W/wt=0|1``: XeRay's Gaussian on a straight line over the main line ± W FWHM (XeRay's own
+  box is 2); ``wt=1`` refits with Poisson weights from the first fit's curve. The error is the fit's own
+  (from its covariance, scaled by the misfit when unweighted) instead of √(all counts in the window).
+- ``pymca:tails=0|1/bg=B``: PyMca with Gaussian or Hypermet peaks; ``bg`` is ``sN`` (SNIP strip of
+  N channels) or ``cN`` (no strip, PyMca's continuum N: 2 linear, 3 parabolic, 4 linear polynomial).
+- ``pyxrf:bgw=W/wt=data|model``: PyXRF's SNIP width W (its parameter ``background_width``; 0.5 is its
+  default) and weights from the data (as PyXRF) or from the first fit's curve; errors from the weighted
+  linear step's covariance.
+- ``larch:scatter=full|c2|narrow/each=0|1``: Larch's model as the shootout builds it (beam in keV,
+  amplitudes started from the data), with the GUI's second Compton peak, or the narrow fit (the target's
+  lines ± 1 keV, Larch's background, no scatter peaks); the series path or each spectrum alone.
+- the reader's own options (``window``, ``fit_data``, ``p1``, ``p1p2``, ``p1p3``, ``p1p2p3``).
+
+**Tune.** Every variant on every condition, 100 spectra each, drawn with seed 20261129 (the committed
+run's is 20261125). Per library the pick is the variant accurate (|bias| < 2 %) in the most conditions,
+ties broken by the median |bias|. **Test.** The picks, and the committed methods for reference, on
+the committed seeds: 1000 spectra per condition and the XFNTR series, as ``run/``.
+
+**On real scatter** (``--bench blanks``; the owner, 2026-11-29: "Use the real scatter examples we have and
+combine with synthetic fluorescence lines to test fitting"): the same grid on ``xrf_blanks``' design, synthetic
+lines of known photons in the ten clean real blanks (C66: three beam energies, two detectors). Tuned on half
+the blanks, one or two per energy (``TUNE_BLANKS``), 200 spectra per condition, thinning seed 20261129; the
+pick by the same rule. Tested on all ten blanks with the committed seeds (as ``run_blanks/``): the picks
+from both benches and the untuned settings, scored on the blanks the tuning never saw (``HELD_OUT``) and
+on all ten, with the false signal on the bare blanks. Stage ``line`` reruns that test with C69's real line
+shapes (``--line-shape line``; Larch each spectrum left out); stage ``cross`` (synthetic bench) scores the
+real-scatter picks on the synthetic test.
+
+Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``; with
+``--bench blanks`` ``blanks_tune/``, ``picks_blanks.json``, ``blanks_test/`` (``scores.csv``, ``zero.csv``);
+``log.txt`` in each. Synthetic lines; the blanks are the committed public ones.
+"""
+import os
+
+for _v in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ.setdefault(_v, '1')
+
+import argparse
+import json
+import math
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.getcwd(), 'tests', 'tools'))
+import xrf_shootout as xs        # noqa: E402
+
+TUNE_SEED = 20261129
+ACCURATE = 0.02
+
+VARIANTS = {
+    'reader': ['window', 'fit_data', 'p1', 'p1p2', 'p1p3', 'p1p2p3'],
+    'xeray': ['xeray:win=%s/wt=%d' % (w, t) for w in ('1.5', '2', '3') for t in (0, 1)],
+    'pymca': ['pymca:tails=%d/bg=%s' % (t, b) for t in (0, 1) for b in ('s15', 's30', 's60', 's100', 'c2', 'c4')],
+    'pyxrf': ['pyxrf:bgw=%s/wt=%s' % (w, t) for w in ('0.5', '1', '2', '4') for t in ('data', 'model')],
+    'larch': ['larch:scatter=%s/each=%d' % (s, e) for s in ('full', 'c2', 'narrow') for e in (0, 1)],
+}
+REFERENCE = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
+TUNE_BLANKS = ('E10-k', 'E9.2-a', 'E9.2-b', 'E6.1-a', 'E6.1-b')
+HELD_OUT = ('E10-f', 'E9.2-c', 'E9.2-d', 'E6.1-c', 'E6.1-d')
+REFERENCE_BLANKS = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
+
+
+def parse(method):
+    lib, _, rest = method.partition(':')
+    o = {}
+    for kv in filter(None, rest.split('/')):
+        k, v = kv.split('=')
+        o[k] = v
+    return lib, o
+
+
+# ---- XeRay -----------------------------------------------------------------------------
+
+def xeray_t(cond, spectra, counts, win='2', wt='0'):
+    from scipy.optimize import least_squares
+    e = spectra[0].energy
+    half = float(win) * cond.fwhm
+    box = (e >= cond.line - half) & (e <= cond.line + half)
+    x = e[box]
+    step = float(np.median(np.diff(e)))
+    out = []
+    for c in counts:
+        y = np.asarray(c[box], float)
+        peak = cond.line
+        base = np.mean([np.mean(y[:5]), np.mean(y[-5:])])
+        rng = float(np.ptp(y))
+        lb = np.array([0.0, peak - 0.2, 0.0, -np.inf, float(np.min(y))])
+        ub = np.array([max(rng * 3, 1e-9), peak + 0.2, float(np.ptp(x)) / 2, np.inf,
+                       max(float(np.mean(y)), float(np.min(y)) + 1e-9)])
+        a0 = np.array([rng, peak, float(np.ptp(x)) / 6, 0.0, base])
+        span = np.where(np.isfinite(ub - lb), ub - lb, 1.0)
+        a0 = np.clip(a0, lb + 1e-9 * span, ub - 1e-9 * span)
+
+        def curve(a):
+            return a[0] * np.exp(-((x - a[1]) / a[2]) ** 2 / 2) + a[3] * x + a[4]
+        try:
+            r = least_squares(lambda a: curve(a) - y, a0, bounds=(lb, ub), method='trf')
+            w = np.ones_like(y)
+            if wt == '1':
+                w = 1.0 / np.sqrt(np.maximum(curve(r.x), 1.0))
+                a1 = np.clip(r.x, lb + 1e-9 * span, ub - 1e-9 * span)
+                r = least_squares(lambda a: (curve(a) - y) * w, a1, bounds=(lb, ub), method='trf')
+            a = r.x
+            area = a[0] * a[2] * math.sqrt(2 * math.pi) / step
+            J = r.jac
+            cov = np.linalg.pinv(J.T @ J)
+            if wt != '1':                                   # unweighted: scale by the misfit
+                cov *= float(np.sum(r.fun ** 2)) / max(len(y) - len(a), 1)
+            g = np.array([a[2], 0.0, a[0], 0.0, 0.0]) * math.sqrt(2 * math.pi) / step
+            out.append((float(area), float(math.sqrt(max(g @ cov @ g, 0.0)))))
+        except Exception:
+            out.append(None)
+    return out
+
+
+# ---- PyMca -----------------------------------------------------------------------------
+
+def pymca_t(cond, spectra, counts, tails='0', bg='s30'):
+    if bg.startswith('s'):
+        background = (1, int(bg[1:]), 0)
+    else:
+        background = (0, 30, int(bg[1:]))
+    return xs.pymca(cond, spectra, counts, tails=tails == '1', background=background)
+
+
+# ---- PyXRF -----------------------------------------------------------------------------
+
+def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data'):
+    from skbeam.core.fitting import xrf_model as xm
+    from skbeam.core.fitting.background import snip_method
+    e = spectra[0].energy
+    lo, hi = cond.fit_range()
+    sel = (e >= lo) & (e <= hi)
+    ch = np.arange(1, len(e) + 1, dtype=float)[sel]
+    names = [k.replace(' ', '_') for k in cond.elements]
+    target = cond.target.replace(' ', '_')
+    p = xs._sk_params(cond)
+    p['non_fitting_values']['background_width'] = float(bgw)
+    xm.set_parameter_bound(p, 'fit_with_tail')
+    for k in ('e_offset', 'e_linear', 'e_quadratic', 'fwhm_offset', 'fwhm_fanoprime', 'coherent_sct_energy'):
+        p[k]['bound_type'] = 'fixed'
+    tot = np.sum(counts, axis=0)[sel]
+    try:
+        ms = xm.ModelSpectrum(p, names)
+        ms.assemble_models()
+        bg = snip_method(tot, p['e_offset']['value'], p['e_linear']['value'], 0.0, width=float(bgw))
+        r = ms.model_fit(ch, tot - bg, weights=1 / np.sqrt(np.maximum(tot, 1)))
+        xm.update_parameter_dict(p, r)
+        lines, matv, element_area = xm.construct_linear_model(ch, p, names)
+    except Exception:
+        return [None] * len(counts)
+    j = lines.index(target) if target in lines else None
+    out = []
+    for y in counts:
+        try:
+            yy = np.asarray(y[sel], float)
+            b = snip_method(yy, p['e_offset']['value'], p['e_linear']['value'], 0.0, width=float(bgw))
+            net = yy - b
+            w = 1 / np.maximum(yy, 1)
+            coef, _ = xm.nnls_fit(net, matv, weights=w)
+            if wt == 'model':
+                w = 1 / np.maximum(matv @ coef + b, 1)
+                coef, _ = xm.nnls_fit(net, matv, weights=w)
+            if j is None:
+                out.append((0.0, math.nan))
+                continue
+            A = matv * np.sqrt(w)[:, None]
+            cov = np.linalg.pinv(A.T @ A)
+            scale = element_area.get(target, 1.0) if isinstance(element_area, dict) else 1.0
+            out.append((float(coef[j] * scale), float(math.sqrt(max(cov[j, j], 0.0)) * scale)))
+        except Exception:
+            out.append(None)
+    return out
+
+
+# ---- Larch -----------------------------------------------------------------------------
+
+def _larch_range(cond, narrow):
+    lo, hi = cond.fit_range()
+    if not narrow:
+        return lo, hi
+    ls = [en for _, en, w in xs.mm.family_lines(cond.target, cond.beam.energy) if w > 0.02]
+    return max(lo, min(ls) - 1.0), min(max(ls) + 1.0, cond.beam.energy - 0.3)
+
+
+def _larch_fit_t(cond, energy, y, scatter):
+    from larch.xrf.xrf_model import xrf_model
+    energy, y, n0 = xs._larch_pad(energy, y)
+    narrow = scatter == 'narrow'
+    lo, hi = _larch_range(cond, narrow)
+    a, b, _ = cond.calib
+    m = xrf_model(xray_energy=cond.beam.energy, count_time=1.0, energy_min=lo, energy_max=hi)
+    m.set_detector(thickness=0.45, material='Si', cal_offset=energy[0] if n0 else a + b, cal_slope=b,
+                   vary_cal_offset=False, vary_cal_slope=False, peak_step=1e-3, vary_peak_step=True, peak_tail=0.01,
+                   vary_peak_tail=True, noise=cond.detector.noise / (2 * math.sqrt(2 * math.log(2))), vary_noise=False)
+    if not narrow:
+        m.add_scatter_peak(name='elastic', center=cond.beam.energy, amplitude=1e5, step=0.01, tail=0.5, sigmax=1.0,
+                           vary_center=False)
+        m.add_scatter_peak(name='compton1', center=cond.beam.compton, amplitude=1e5, step=0.01, tail=0.5, sigmax=1.5)
+    if scatter == 'c2':
+        m.add_scatter_peak(name='compton2', center=0.95 * cond.beam.energy, amplitude=1e5, step=0.025, tail=0.25,
+                           beta=2.5, sigmax=2.0, vary_center=True, vary_step=False, vary_tail=False,
+                           vary_sigmax=False, vary_beta=False)
+    for k in cond.elements:
+        m.add_element(k.split()[0])
+    m.add_escape(scale=1.0, vary=True)
+    if narrow:
+        from larch.xrf import xrf_background
+        w = (energy >= lo) & (energy <= hi)
+        bgr = np.zeros(len(energy))
+        bgr[w] = xrf_background(energy[w], np.asarray(y, float)[w])
+        m.add_background(bgr, vary=True)
+    xs._larch_start(cond, m, energy, np.asarray(y, float))
+    m.fit_spectrum(SimpleNamespace(energy=energy, counts=y), energy_min=lo, energy_max=hi, max_nfev=3000)
+    return m
+
+
+def larch_t(cond, spectra, counts, scatter='full', each='0'):
+    e = spectra[0].energy
+    sym = 'amp_' + cond.target.split()[0].lower()
+    if each == '1':
+        out = []
+        for y in counts:
+            try:
+                m = _larch_fit_t(cond, e, y, scatter)
+                p = m.result.params[sym]
+                out.append((float(p.value), float(p.stderr) if p.stderr else math.nan))
+            except Exception:
+                out.append(None)
+        return out
+    try:
+        m = _larch_fit_t(cond, e, np.sum(counts, axis=0), scatter)
+    except Exception:
+        return [None] * len(counts)
+    j = list(m.eigenvalues.keys()).index(cond.target.split()[0])
+    lo, hi = _larch_range(cond, scatter == 'narrow')
+    ee = xs._larch_pad(e, e)[0]
+    sel = (ee >= lo) & (ee <= hi)
+    T = np.asarray(m.transfer_matrix, float)[sel]
+    out = []
+    for y in counts:
+        try:
+            yy = np.asarray(xs._larch_pad(e, y)[1], float)[sel]
+            w = 1.0 / np.sqrt(np.maximum(yy, 1.0))
+            A = T * w[:, None]
+            coef = np.linalg.lstsq(A, yy * w, rcond=None)[0]
+            cov = np.linalg.pinv(A.T @ A)
+            out.append((float(coef[j]), float(math.sqrt(max(cov[j, j], 0.0)))))
+        except Exception:
+            out.append(None)
+    return out
+
+
+# ---- dispatch --------------------------------------------------------------------------
+
+_ORIGINAL = xs.run_method
+TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t}
+
+
+def run_method(method, cond, spectra, counts):
+    if ':' not in method:
+        return _ORIGINAL(method, cond, spectra, counts)
+    lib, o = parse(method)
+    return TUNED[lib](cond, spectra, counts, **o)
+
+
+xs.run_method = run_method       # xs.calibrate and xs.run_block look it up by name: workers re-import this module
+_available = xs.available
+
+
+def available(methods):
+    plain = [m if ':' not in m else {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch'}[parse(m)[0]]
+             for m in methods]
+    ok, notes = _available(sorted(set(plain)))
+    return [m for m, p in zip(methods, plain) if p in ok], notes
+
+
+xs.available = available
+
+
+def library(method):
+    if ':' in method:
+        return parse(method)[0]
+    if method in VARIANTS['reader']:
+        return 'reader'
+    return method.split('_')[0]
+
+
+def pick(rows):
+    """Per library: the variant accurate in the most conditions, ties by the median |bias|."""
+    by = {}
+    for r in rows:
+        try:
+            b = float(r['bias'])
+        except (KeyError, TypeError, ValueError):
+            b = math.nan
+        by.setdefault(r['method'], []).append(b)
+    table, picks = [], {}
+    for lib, vs in VARIANTS.items():
+        best = None
+        for v in vs:
+            b = np.array(by.get(v, []), float)
+            if not len(b):
+                continue
+            ok = np.isfinite(b)
+            n_acc = int(np.sum(np.abs(b[ok]) < ACCURATE))
+            med = float(np.median(np.abs(np.where(ok, b, 10.0))))       # a failed condition counts as 1000 %
+            table.append(dict(library=lib, variant=v, accurate=n_acc, conditions=len(b), median_abs_bias=med))
+            if best is None or (n_acc, -med) > (best[1], -best[2]):
+                best = (v, n_acc, med)
+        if best:
+            picks[lib] = dict(variant=best[0], accurate=best[1], median_abs_bias=best[2])
+    return picks, table
+
+
+def read_csv(path):
+    import csv
+    with open(path, encoding='utf-8') as f:
+        return list(csv.DictReader(f))
+
+
+def blanks(a):
+    import xrf_blanks as xb
+    os.makedirs(a.out, exist_ok=True)
+    libs = a.libraries.split(',')
+    stages = a.stage.split(',')
+    if 'tune' in stages:
+        methods = [v for lib in libs for v in VARIANTS[lib]]
+        os.environ['XRF_BLANKS_SEED'] = str(TUNE_SEED)
+        xb.SEED = TUNE_SEED
+        xb.main(['--out', os.path.join(a.out, 'blanks_tune'), '--replicates', str(a.blank_tune_replicates),
+                 '--chunk', '1', '--jobs', str(a.jobs), '--blanks', ','.join(TUNE_BLANKS),
+                 '--methods', ','.join(methods)])
+        picks, table = pick(read_csv(os.path.join(a.out, 'blanks_tune', 'scores.csv')))
+        xs.write_csv(os.path.join(a.out, 'blanks_tune', 'variants.csv'), table)
+        with open(os.path.join(a.out, 'picks_blanks.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(dict(seed=TUNE_SEED, accurate=ACCURATE, blanks=TUNE_BLANKS, picks=picks), f, indent=1)
+            f.write('\n')
+    methods = []
+    if 'test' in stages or 'line' in stages:
+        for fn in ('picks.json', 'picks_blanks.json'):
+            with open(os.path.join(a.out, fn), encoding='utf-8') as f:
+                methods += [p['variant'] for p in json.load(f)['picks'].values()]
+        methods = list(dict.fromkeys(methods + REFERENCE_BLANKS))
+        os.environ['XRF_BLANKS_SEED'] = '20261125'
+        xb.SEED = 20261125
+    if 'test' in stages:
+        xb.main(['--out', os.path.join(a.out, 'blanks_test'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--methods', ','.join(methods)])
+    if 'line' in stages:            # C69's real line shapes injected instead of the elastic's; Larch each spectrum left out (hours)
+        quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
+        xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--stage', default='tune,test')
+    ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    ap.add_argument('--tune-replicates', type=int, default=10, help='series of 10 spectra per condition')
+    ap.add_argument('--replicates', type=int, default=100)
+    ap.add_argument('--series-replicates', type=int, default=40)
+    ap.add_argument('--libraries', default=','.join(VARIANTS))
+    ap.add_argument('--conditions', default=None)
+    ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
+    ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
+    ap.add_argument('--blank-tune-replicates', type=int, default=20)
+    a = ap.parse_args(argv)
+    if a.bench == 'blanks':
+        return blanks(a)
+    os.makedirs(a.out, exist_ok=True)
+    libs = a.libraries.split(',')
+    stages = a.stage.split(',')
+    cond = ['--conditions', a.conditions] if a.conditions else []
+    if 'tune' in stages:
+        methods = [v for lib in libs for v in VARIANTS[lib]]
+        os.environ['XRF_SHOOTOUT_SEED'] = str(TUNE_SEED)
+        xs.SEED = TUNE_SEED
+        xs.main(['--out', os.path.join(a.out, 'tune'), '--design', 'conditions', '--replicates',
+                 str(a.tune_replicates), '--jobs', str(a.jobs), '--chunk', '1', '--methods', ','.join(methods)] + cond)
+        picks, table = pick(read_csv(os.path.join(a.out, 'tune', 'scores.csv')))
+        xs.write_csv(os.path.join(a.out, 'tune', 'variants.csv'), table)
+        with open(os.path.join(a.out, 'picks.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(dict(seed=TUNE_SEED, accurate=ACCURATE, picks=picks), f, indent=1)
+            f.write('\n')
+    if 'test' in stages:
+        with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
+            picks = json.load(f)['picks']
+        methods = []
+        for m in [p['variant'] for p in picks.values()] + REFERENCE:
+            if m not in methods:
+                methods.append(m)
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'test'), '--replicates', str(a.replicates), '--series-replicates',
+                 str(a.series_replicates), '--jobs', str(a.jobs), '--methods', ','.join(methods)] + cond)
+    if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
+        with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
+            done = {p['variant'] for p in json.load(f)['picks'].values()} | set(REFERENCE)
+        with open(os.path.join(a.out, 'picks_blanks.json'), encoding='utf-8') as f:
+            methods = [p['variant'] for p in json.load(f)['picks'].values() if p['variant'] not in done]
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'test_blank_picks'), '--replicates', str(a.replicates),
+                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
+                 '--methods', ','.join(methods)] + cond)
+
+
+if __name__ == '__main__':
+    main()

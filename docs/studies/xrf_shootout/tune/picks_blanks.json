@@ -1,0 +1,38 @@
+{
+ "seed": 20261129,
+ "accurate": 0.02,
+ "blanks": [
+  "E10-k",
+  "E9.2-a",
+  "E9.2-b",
+  "E6.1-a",
+  "E6.1-b"
+ ],
+ "picks": {
+  "reader": {
+   "variant": "p1p2p3",
+   "accurate": 26,
+   "median_abs_bias": 0.047251299999999996
+  },
+  "xeray": {
+   "variant": "xeray:win=1.5/wt=0",
+   "accurate": 10,
+   "median_abs_bias": 0.279244
+  },
+  "pymca": {
+   "variant": "pymca:tails=0/bg=s15",
+   "accurate": 28,
+   "median_abs_bias": 0.041875499999999996
+  },
+  "pyxrf": {
+   "variant": "pyxrf:bgw=2/wt=model",
+   "accurate": 8,
+   "median_abs_bias": 0.35288949999999997
+  },
+  "larch": {
+   "variant": "larch:scatter=c2/each=0",
+   "accurate": 3,
+   "median_abs_bias": 0.340088
+  }
+ }
+}
