@@ -12,6 +12,7 @@ Frames are matched to image files by the frame number in the file name,
 and images are read through the shared cache (lss_core.images).
 """
 import glob
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -447,7 +448,17 @@ class Experiment:
         if method == 'legacy':
             raise ValueError('a between-scan step error needs the joint patch (the legacy files never change)')
         table = patching.BETWEEN_SCANS_17C if table is True else tuple(tuple(r) for r in table)
-        terms, minutes = {}, {}
+        minutes = self._join_minutes(per_scan, order, pts)
+        terms = {}
+        for j in range(len(order) - 1):
+            x = patching.between_scan_term(float(per_scan[order[j + 1]][:, 0].min()), minutes[j], table)
+            if x:
+                terms[j] = x
+        return terms, minutes
+
+    def _join_minutes(self, per_scan, order, pts):
+        """{join: minutes from the earlier scan's overlap points to the later's (medians), or None}."""
+        minutes = {}
         for j in range(len(order) - 1):
             ka, kb = order[j], order[j + 1]
             qa, qb = per_scan[ka][:, 0], per_scan[kb][:, 0]
@@ -462,13 +473,71 @@ class Experiment:
                     mins = float(np.median(tb[ib]) - np.median(ta[ia])) / 60.0
                     if not np.isfinite(mins):
                         mins = None
-            except Exception:                   # no times: the term applies (the conservative side)
+            except Exception:                   # no times
                 mins = None
             minutes[j] = mins
-            x = patching.between_scan_term(float(qb.min()), mins, table)
-            if x:
-                terms[j] = x
-        return terms, minutes
+        return minutes
+
+    def join_checks(self, scans, result=None, **kw):
+        """Each join of the reflectivity ``scans`` checked (``lss_core.joinchecks``; reports, changes nothing):
+        the joint fit of each scan against the one before it (as ``patching.chain``), the truth where it is known
+        (the calibrated foils' step, or 1 when both scans have the same absorber), the slit blades that moved,
+        Monc/Monp across the join, the minutes between the overlap points, the slope change across the join and the
+        P29 verdict. ``result``: a ``reflectivity`` result of these scans to reuse; ``kw`` go to ``reflectivity``.
+        Returns a list of ``joinchecks.JoinCheck``."""
+        from . import absorbers, joinchecks as jc, patching
+        r = result if result is not None else self.reflectivity(scans, **kw)
+        order = list(r.order)
+        sc = patching.scans_from_reflectivity(r, order)
+        minutes = self._join_minutes(r.per_scan, order, r.points) if r.points else {}
+        p0 = self.scans[order[0]].parameters
+        energy = absorbers.energy_kev(p0['Wavelength']) if p0.get('Wavelength') else None
+        foils = absorbers.calibrated(energy) if energy else None
+        out = []
+        for m in range(1, len(order)):
+            a, b = sc[m - 1], sc[m]
+            na, nb = order[m - 1], order[m]
+            pa, pb = self.scans[na].parameters, self.scans[nb].parameters
+            try:
+                f = patching.joint_factor(a, b)
+            except (ValueError, np.linalg.LinAlgError):
+                continue
+            c = jc.JoinCheck(m, na, nb, float(np.min(b.q)), float(np.max(a.q)), float(f.delta), float(f.err),
+                             pa.get('Absorber'), pb.get('Absorber'))
+            if c.absorber_a is not None and c.absorber_b is not None:
+                if c.absorber_a == c.absorber_b:
+                    c.truth, c.known, c.known_err = 'same absorber', 0.0, 0.0
+                elif foils is not None:
+                    ratio, rel = foils.step(c.absorber_a, c.absorber_b, qz=c.q_lo)
+                    c.truth, c.known, c.known_err = 'foils', math.log(ratio), rel
+            if c.truth is not None:
+                c.step = c.delta - c.known
+                c.z = c.step / math.hypot(c.err, c.known_err)
+            c.slits = jc.slit_changes(pa, pb)
+            ca, cb = self.scans[na].columns, self.scans[nb].columns
+            if all(k in ca and k in cb for k in ('L', 'Monc', 'Monp')):
+                c.mon_ratio = refl.monitor_change(ca['L'], ca['Monc'], ca['Monp'], cb['L'], cb['Monc'], cb['Monp'])
+            c.minutes = minutes.get(m - 1)
+            c.slope = jc.slope_change(a, b)
+            c.p29 = jc.p29_join(c.step, c.mon_ratio, c.slits)
+            c.flags = jc.flags_of(c)
+            out.append(c)
+        return out
+
+    def p29_check(self, **kw):
+        """``joinchecks.RunCheck`` over every reflectivity series of the file (``lss_core.series``): did Monc follow
+        the slit changes in this run (P29)? Returns (RunCheck, the JoinChecks used). ``kw`` go to ``reflectivity``."""
+        from . import joinchecks as jc
+        from . import series as sermod
+        checks = []
+        for s in sermod.all_series(sermod.scan_info(self._data, self._par)):
+            if s.kind != 'reflectivity' or len(s.data_scans) < 2:
+                continue
+            try:
+                checks += self.join_checks(list(s.data_scans), **kw)
+            except Exception:                   # a series that cannot be reduced is left out
+                continue
+        return jc.p29_run(checks), checks
 
     @staticmethod
     def _apply_mask(per_scan, pts, alias, mask):
