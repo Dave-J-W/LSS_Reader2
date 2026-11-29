@@ -1562,9 +1562,13 @@ TOOLS = (
                     'docs/studies/excess_remedy_real/slopes/slopes.csv',
                     'docs/studies/excess_remedy_real/slopes/slopes_foils.csv',
                     'docs/studies/excess_remedy_real/slopes/numbers.json',
-                    'docs/studies/excess_remedy_real/slopes/numbers_foils.json'),
+                    'docs/studies/excess_remedy_real/slopes/numbers_foils.json',
+                    'docs/studies/excess_remedy_real/slits/F1_slit_partition.png',
+                    'docs/studies/excess_remedy_real/slits/slits.csv',
+                    'docs/studies/excess_remedy_real/slits/numbers.json'),
          docs=('docs/studies/excess_remedy_real/summary.md', 'docs/studies/excess_remedy_real/joins/summary.md',
-               'docs/studies/excess_remedy_real/causes/summary.md', 'docs/studies/excess_remedy_real/slopes/summary.md'),
+               'docs/studies/excess_remedy_real/causes/summary.md', 'docs/studies/excess_remedy_real/slopes/summary.md',
+               'docs/studies/excess_remedy_real/slits/summary.md'),
          data='private', repo_ok=False),
 )
 
