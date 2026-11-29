@@ -1,0 +1,23 @@
+xrf_blanks 2026-11-29 09:57:14: 240 conditions on 10 blanks, methods xeray:series=1,xeray:win=1.5/series=1,pymca:tails=0/bg=s30/series=1,pymca:tails=0/bg=s30/series=1/cont=free,pymca:tails=0/bg=s15/series=1,pymca:tails=0/bg=s15/series=1/cont=free,pymca:tails=0/bg=s15/width=free/series=1,pymca:tails=0/bg=s15/width=free/series=1/cont=free, 50 replicates of 10, 28 jobs
+calibrated 24 blank × line twins in 3 s
+60/1200 tasks, 8 s
+120/1200 tasks, 12 s
+180/1200 tasks, 16 s
+240/1200 tasks, 19 s
+300/1200 tasks, 22 s
+360/1200 tasks, 26 s
+420/1200 tasks, 29 s
+480/1200 tasks, 32 s
+540/1200 tasks, 35 s
+600/1200 tasks, 38 s
+660/1200 tasks, 42 s
+720/1200 tasks, 46 s
+780/1200 tasks, 50 s
+840/1200 tasks, 55 s
+900/1200 tasks, 59 s
+960/1200 tasks, 62 s
+1020/1200 tasks, 67 s
+1080/1200 tasks, 71 s
+1140/1200 tasks, 74 s
+1200/1200 tasks, 79 s
+done in 80 s

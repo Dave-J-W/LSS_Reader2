@@ -79,6 +79,14 @@ PROBES = ['readereach:m=p1p3', 'readereach:m=p1p2p3',
 # Found in the replicate figures (xrf_replicates.py): the shootout's Larch model has no continuum, so its curve
 # drops to zero past its last line; this probe gives it Larch's own background (stage 'probe2')
 PROBES2 = ['larch:scatter=full/each=0/bg=1']
+# Every library with the series step (the owner, 2026-11-29: "why not compare all libraries on the same
+# conditions? That is, summing the multiple spectra to get constraints before struggling to fit the low signal
+# ones"): XeRay and PyMca fitted each spectrum alone; the reader, PyXRF and Larch already took the shape from the
+# sum. Stage 'series' (and 'series_line' on the blanks), both benches.
+SERIES = ['xeray:series=1', 'xeray:win=1.5/series=1',
+          'pymca:tails=0/bg=s30/series=1', 'pymca:tails=0/bg=s30/series=1/cont=free',
+          'pymca:tails=0/bg=s15/series=1', 'pymca:tails=0/bg=s15/series=1/cont=free',
+          'pymca:tails=0/bg=s15/width=free/series=1', 'pymca:tails=0/bg=s15/width=free/series=1/cont=free']
 TUNE_BLANKS = ('E10-k', 'E9.2-a', 'E9.2-b', 'E6.1-a', 'E6.1-b')
 HELD_OUT = ('E10-f', 'E9.2-c', 'E9.2-d', 'E6.1-c', 'E6.1-d')
 REFERENCE_BLANKS = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
@@ -95,7 +103,62 @@ def parse(method):
 
 # ---- XeRay -----------------------------------------------------------------------------
 
-def xeray_t(cond, spectra, counts, win='2', wt='0'):
+def _linear_step(A, y, w):
+    """Weighted least squares of y on the columns of A (weights w = 1/sigma): coefficients and covariance."""
+    Aw = A * w[:, None]
+    coef = np.linalg.lstsq(Aw, y * w, rcond=None)[0]
+    return coef, np.linalg.pinv(Aw.T @ Aw)
+
+
+def xeray_series(cond, spectra, counts, win='2'):
+    """XeRay with the series step every series method gets (the owner, 2026-11-29: "summing the multiple spectra
+    to get constraints before struggling to fit the low signal ones"): XeRay's own fit (Gaussian on a straight
+    line, unweighted, its bounds) of the series' sum fixes the centre and width; each spectrum is then the
+    Gaussian's height and the straight line, unweighted, as XeRay fits. Error from that fit's covariance, scaled
+    by its misfit."""
+    from scipy.optimize import least_squares
+    e = spectra[0].energy
+    half = float(win) * cond.fwhm
+    box = (e >= cond.line - half) & (e <= cond.line + half)
+    x = e[box]
+    step = float(np.median(np.diff(e)))
+    tot = np.sum(np.asarray(counts, float), axis=0)[box]
+    peak, base, rng = cond.line, np.mean([np.mean(tot[:5]), np.mean(tot[-5:])]), float(np.ptp(tot))
+    lb = np.array([0.0, peak - 0.2, 0.0, -np.inf, float(np.min(tot))])
+    ub = np.array([max(rng * 3, 1e-9), peak + 0.2, float(np.ptp(x)) / 2, np.inf,
+                   max(float(np.mean(tot)), float(np.min(tot)) + 1e-9)])
+    span = np.where(np.isfinite(ub - lb), ub - lb, 1.0)
+    a0 = np.clip(np.array([rng, peak, float(np.ptp(x)) / 6, 0.0, base]), lb + 1e-9 * span, ub - 1e-9 * span)
+    try:
+        a = least_squares(lambda p: p[0] * np.exp(-((x - p[1]) / p[2]) ** 2 / 2) + p[3] * x + p[4] - tot, a0,
+                          bounds=(lb, ub), method='trf').x
+    except Exception:
+        return [None] * len(counts)
+    from scipy.optimize import lsq_linear
+    g = np.exp(-((x - a[1]) / a[2]) ** 2 / 2)
+    A = np.column_stack([g, x, np.ones_like(x)])
+    unit = a[2] * math.sqrt(2 * math.pi) / step
+    out = []
+    for c in counts:
+        y = np.asarray(c[box], float)
+        try:
+            # XeRay's own bounds, as it applies them to each spectrum: height >= 0, intercept between the
+            # spectrum's minimum and its mean (its lsqnonlin bounds), slope free
+            lo_b = np.array([0.0, -np.inf, float(np.min(y))])
+            hi_b = np.array([np.inf, np.inf, max(float(np.mean(y)), float(np.min(y)) + 1e-9)])
+            r = lsq_linear(A, y, bounds=(lo_b, hi_b))
+            coef = r.x
+            cov = np.linalg.pinv(A.T @ A)
+            s2 = float(np.sum((y - A @ coef) ** 2)) / max(len(y) - 3, 1)
+            out.append((float(coef[0] * unit), float(math.sqrt(max(cov[0, 0] * s2, 0.0)) * unit)))
+        except Exception:
+            out.append(None)
+    return out
+
+
+def xeray_t(cond, spectra, counts, win='2', wt='0', series='0'):
+    if series == '1':
+        return xeray_series(cond, spectra, counts, win)
     from scipy.optimize import least_squares
     e = spectra[0].energy
     half = float(win) * cond.fwhm
@@ -181,11 +244,65 @@ def _pymca_theory_t(cond, tails, background, width, rng):
     return _PYMCA_T[key]
 
 
-def pymca_t(cond, spectra, counts, tails='0', bg='s30', width='fixed', range='full'):
+def pymca_series(cond, spectra, counts, tails, background, width, rng, cont='fixed'):
+    """PyMca with the series step, as its batch tools fit a map with the shapes fixed: PyMca's full fit of the
+    series' sum gives every component's curve (each element's lines at their ratios, the Rayleigh and Compton
+    peaks) and its continuum; each spectrum is then their amplitudes, by least squares weighted with Poisson
+    weights from the sum's model scaled to that spectrum (two passes). The continuum, which PyMca
+    subtracts rather than fits, is the sum's, scaled by the spectrum's share of the series' counts and held fixed
+    (``cont`` 'fixed'); or its amplitude is fitted with the components' (``cont`` 'free'). Measured: on sparse
+    spectra PyMca's own fit of the sum reads the line high (SNIP strips too little of a near-flat background of
+    a few counts: +13 % at 100 photons, +38 % at 30), and a fixed continuum carries that into every spectrum."""
+    m, xmin, xmax = _pymca_theory_t(cond, tails, background, width, rng)
+    group = '%s %s' % tuple(cond.target.split())
+    a, b, _ = cond.calib
+    n = len(counts)
+    tot = np.sum(np.asarray(counts, float), axis=0)
+    try:
+        m.setData(np.arange(1, len(tot) + 1, dtype=float), tot, xmin=xmin, xmax=xmax, calibration=[a, b, 0.0])
+        m.estimate()
+        m.startfit(digest=0)
+        r = m.digestresult()
+        groups = list(r['groups'])
+        j = groups.index(group)
+        comps = [np.asarray(r['y' + g], float) for g in groups]
+        cont_shape = np.asarray(r['continuum'], float)
+        rest = np.asarray(r['yfit'], float) - np.sum(comps, axis=0) - cont_shape
+        if np.max(np.abs(rest)) > 1e-6 * np.max(np.asarray(r['yfit'], float)):
+            comps.append(rest)
+        A = np.column_stack(comps)
+        idx = np.asarray(r['xdata'], int) - 1
+        area = float(r[group]['fitarea'])
+        total = float(np.sum(tot[idx]))
+    except Exception:
+        return [None] * n
+    out = []
+    for c in counts:
+        y = np.asarray(c, float)[idx]
+        try:
+            # PyMca subtracts its continuum (the SNIP strip), it does not fit it: the sum's continuum, scaled by
+            # this spectrum's share of the series' counts, is held fixed; the components' amplitudes are fitted
+            share = float(np.sum(y)) / total if total > 0 else 1.0 / n
+            mu0 = np.asarray(r['yfit'], float) * share
+            if cont == 'free':
+                b, Am = 0.0, np.column_stack([A, cont_shape])
+            else:
+                b, Am = cont_shape * share, A
+            coef, cov = _linear_step(Am, y - b, 1 / np.sqrt(np.maximum(mu0, 0.5)))
+            coef, cov = _linear_step(Am, y - b, 1 / np.sqrt(np.maximum(Am @ coef + b, 0.5)))
+            out.append((float(coef[j] * area), float(math.sqrt(max(cov[j, j], 0.0)) * area)))
+        except Exception:
+            out.append(None)
+    return out
+
+
+def pymca_t(cond, spectra, counts, tails='0', bg='s30', width='fixed', range='full', series='0', cont='fixed'):
     if bg.startswith('s'):
         background = (1, int(bg[1:]), 0)
     else:
         background = (0, 30, int(bg[1:]))
+    if series == '1':
+        return pymca_series(cond, spectra, counts, tails == '1', background, width, range, cont)
     if width == 'fixed' and range == 'full':
         return xs.pymca(cond, spectra, counts, tails=tails == '1', background=background)
     m, xmin, xmax = _pymca_theory_t(cond, tails == '1', background, width, range)
@@ -449,6 +566,12 @@ def blanks(a):
     if 'probe2' in stages:
         xb.main(['--out', os.path.join(a.out, 'probe2_blanks'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--methods', ','.join(PROBES2)])
+    if 'series' in stages:
+        xb.main(['--out', os.path.join(a.out, 'series_blanks'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--methods', ','.join(SERIES)])
+    if 'series_line' in stages:
+        xb.main(['--out', os.path.join(a.out, 'series_blanks_line'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(SERIES)])
     if 'line' in stages:            # C69's real line shapes injected instead of the elastic's; Larch each spectrum left out (hours)
         quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
         xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
@@ -503,6 +626,12 @@ def main(argv=None):
         xs.main(['--out', os.path.join(a.out, 'probe_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
                  '--methods', ','.join(PROBES)] + cond)
+    if 'series' in stages:
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'series_synthetic'), '--replicates', str(a.replicates),
+                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
+                 '--methods', ','.join(SERIES)] + cond)
     if 'probe2' in stages:
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED

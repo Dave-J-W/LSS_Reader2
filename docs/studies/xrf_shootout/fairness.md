@@ -125,5 +125,6 @@ The spectra, the fits and every number in the titles: `replicates/numbers.json`.
   saw (30 of 96).
   - The owner's decision (2026-11-29, #248): PyMca SNIP 15 as an option only. This adds that its width
     should be free for real data.
+- **Like for like:** `series.md` gives XeRay and PyMca the series step too (the owner, 2026-11-29).
 - **The reader's default leans on its series step.** For a single spectrum, the fixed width is the better
   reader fit.
