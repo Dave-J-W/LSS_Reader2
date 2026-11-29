@@ -676,7 +676,7 @@ class Experiment:
              models=None, threshold=0.05, confidence=0.95, slit=(21, 11), bg_offset=0.5, direction='H',
              errors=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1, overdispersion=True,
              estimator=burnmod.DEFAULT_ESTIMATOR, trend_errors=None, limit=('intensity', 'fwhm'), axis='time',
-             dose_unit='photons', beam_mm=None, shutter='closed', companion=True):
+             dose_unit='photons', beam_mm=None, shutter='closed', companion=True, choose=None):
         """Burn test of one Pilatus scan (lss_core.burn): per frame the
         reflected intensity (Det_Th 0; ``slit``, ``bg_offset``,
         ``direction`` as Ref Patch) or the strongest GID peak's intensity,
@@ -689,7 +689,8 @@ class Experiment:
         the owner: the shoulder separated from the peak, falling back to 'stretched' where none is kept; 'split'
         until 2026-11-27), 'stretched' ('template' until 2026-11-27), 'separated_held', 'moments' (the legacy
         arithmetic) or 'fit' (lss_core.burn.measure_gid); ``companion`` (GID, default True): the other reading
-        of lss_core.burn.COMPANION is measured too and reported beside it (``result.companion``),
+        of lss_core.burn.COMPANION is measured too and reported beside it (``result.companion``); ``choose``:
+        {quantity: model} the user picked for its change time (the owner, 2026-11-28),
         all per monitor count; then each quantity over
         ``time`` ('clock', default, the wall time; or 'exposure') compared by AICc over ``models``
         (lss_core.trends.MODELS), with the time until a ``threshold``
@@ -781,6 +782,9 @@ class Experiment:
                                      errors=te)
         res.notes += burnmod.first_frame_notes(res, models=models or trends.MODELS, overdispersion=overdispersion,
                                                errors=te)      # #188: flagged, not left out
+        for q, m in (choose or {}).items():                # the user's models (#219)
+            if q in res.trends:
+                res.choose(q, m)
         other = burnmod.COMPANION.get(burnmod.canonical(estimator)) if companion and kind == 'gid' else None
         if other:                                        # #143: report both readings
             vals, ref2, _w, _fits = burnmod.measure_gid(res.profiles, qxy_range, fit, other)

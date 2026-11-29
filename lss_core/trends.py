@@ -37,6 +37,19 @@ best of the others, which then says how large a change the data still
 allow). A time beyond the measured duration is an extrapolation of that
 model and is marked as such.
 
+**No timescale that only fits the noise** (the owner, 2026-11-28: "default
+fits should not be allowed timescales that overfit noise"). An exponential's
+or double exponential's time constant must be at least ``MIN_TAU_FRAMES``
+spacings of the points (``min_tau``; 0 lifts the bound): a component faster
+than that rests on one or two points. A fit pressed against the bound
+(``TrendFit.at_bound``: the data want a faster, noise-sized component) is
+kept and drawn but cannot be the default: the best model, the most general
+model for the scatter, and the model behind the change time are taken from
+the fits within the bound. **The user decides** ("display multiple fits of
+dynamic data and let the user decide which is correct"): every model's fit
+is kept, and ``TrendComparison.choose(model)`` takes the change time from
+the model the user picks instead of the criterion's.
+
 References: K. P. Burnham & D. R. Anderson, *Model Selection and
 Multimodel Inference*, 2nd ed., Springer 2002
 (https://doi.org/10.1007/b97636); C. M. Hurvich & C.-L. Tsai, Biometrika 76,
@@ -51,6 +64,7 @@ from scipy.optimize import curve_fit
 MODELS = ('constant', 'linear', 'exponential', 'double exponential')
 NPARAMS = {'constant': 1, 'linear': 2, 'exponential': 2, 'double exponential': 4}
 STABLE_DELTA = 2.0        # AICc(constant) − AICc(linear) at or below this: no change detected
+MIN_TAU_FRAMES = 3.0      # an exponential's time constant: at least this many point spacings (the owner, 2026-11-28)
 DRAWS = 2000
 SEED = 20261121
 
@@ -93,6 +107,7 @@ class TrendFit:
     bic: float = math.nan
     delta: float = math.nan
     weight: float = 0.0
+    at_bound: bool = False        # a time constant at its lower bound (min_tau): the data want faster, the noise
 
     @property
     def k(self):
@@ -129,7 +144,8 @@ class TrendFit:
                 parts.append('τ%s = %.3g ± %.2g' % (nm[1:], -1 / v, e / v ** 2))
             else:
                 parts.append('%s = %.4g ± %.2g' % (nm, v, e))
-        return '%s: %s; χ²/dof %.2f' % (self.model, ', '.join(parts), self.chi2_dof)
+        return '%s: %s; χ²/dof %.2f%s' % (self.model, ', '.join(parts), self.chi2_dof,
+                                           '; τ at its lower bound' if self.at_bound else '')
 
 
 @dataclass
@@ -175,6 +191,27 @@ class TrendComparison:
     change: ChangeTime = None
     label: str = ''
     notes: list = field(default_factory=list)
+    min_tau: float = 0.0          # the exponentials' lower bound on τ (0: none)
+    chosen: str = ''              # the model the user chose for the change time ('' : the criterion's)
+    change_args: dict = field(default_factory=dict)
+
+    def choose(self, model):
+        """Take the change time from ``model`` (the user's choice; None or ''
+        goes back to the criterion's), as compare computed it."""
+        if not model:
+            self.chosen = ''
+            if self.change_args.get('auto') is not None:
+                self.change = self.change_args['auto']
+            return self.change
+        f = self.fits.get(model)
+        if f is None or not f.ok:
+            raise ValueError('model %r was not fitted here' % model)
+        a = self.change_args
+        self.change_args.setdefault('auto', self.change)
+        self.chosen = model
+        self.change = change_time(f, a['threshold'], a['scale'], a['confidence'], a['horizon'], a['duration'],
+                                  t0=a['t0'])
+        return self.change
 
     def ranked(self):
         return sorted((f for f in self.fits.values() if f.ok), key=lambda f: f.criterion)
@@ -250,25 +287,37 @@ def _fit_linear(t, y, s):
     return p * d, cov * np.outer(d, d), chi2
 
 
-def _rates(T, n=81):
-    """Trial rates k for the exponentials: ±1/τ with τ from T/50 to 100 T."""
-    r = np.geomspace(1 / (100 * T), 50 / T, n // 2)
+def _rates(T, n=81, kmax=math.inf):
+    """Trial rates k for the exponentials: ±1/τ with τ from T/50 (or
+    1/kmax, the lower bound, if longer) to 100 T."""
+    hi = min(50 / T, kmax)
+    lo = min(1 / (100 * T), hi / 10)
+    r = np.geomspace(lo, hi, n // 2)
     return np.concatenate([-r[::-1], [0.0], r])
 
 
-def _fit_exponential(t, y, s):
+def _min_spacing_tau(t, frames=MIN_TAU_FRAMES):
+    """``frames`` × the median spacing of the sorted points (0 for fewer than 2)."""
+    d = np.diff(np.sort(np.asarray(t, float)))
+    d = d[d > 0]
+    return float(frames * np.median(d)) if d.size else 0.0
+
+
+def _fit_exponential(t, y, s, kmax=math.inf):
     """a·exp(k t): k on a grid with a by linear least squares (variable
-    projection), then refined with curve_fit from the best grid point."""
+    projection), then refined with curve_fit from the best grid point;
+    |k| ≤ kmax (1/min_tau)."""
     T = max(t.max() - t.min(), 1e-12)
     w = 1 / s
     best = None
-    for k in _rates(T):
+    for k in _rates(T, kmax=kmax):
         p, _, chi2 = _wls(np.exp(k * t)[:, None], y, w)
         if best is None or chi2 < best[0]:
             best = (chi2, p[0], k)
     p0 = [best[1], best[2]]
+    kw = {} if not np.isfinite(kmax) else dict(bounds=([-np.inf, -kmax], [np.inf, kmax]))
     try:
-        p, cov = curve_fit(_f('exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=20000)
+        p, cov = curve_fit(_f('exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=20000, **kw)
     except (RuntimeError, ValueError):
         p, cov = np.array(p0), None
     chi2 = float(np.sum(((y - model_value('exponential', p, t)) / s) ** 2))
@@ -281,12 +330,13 @@ def _fit_exponential(t, y, s):
     return np.asarray(p, float), cov, chi2
 
 
-def _fit_double(t, y, s):
+def _fit_double(t, y, s, kmax=math.inf):
     """a1·exp(k1 t) + a2·exp(k2 t): (k1, k2) on a grid with the amplitudes
-    by linear least squares, then refined; k1 is the faster (|k1| ≥ |k2|)."""
+    by linear least squares, then refined; k1 is the faster (|k1| ≥ |k2|);
+    |k| ≤ kmax (1/min_tau)."""
     T = max(t.max() - t.min(), 1e-12)
     w = 1 / s
-    ks = _rates(T, 41)
+    ks = _rates(T, 41, kmax)
     best = None
     for i, k1 in enumerate(ks):
         for k2 in ks[i + 1:]:
@@ -299,8 +349,9 @@ def _fit_double(t, y, s):
     if best is None:
         raise RuntimeError('no usable pair of rates')
     p0 = list(best[1:])
+    kw = {} if not np.isfinite(kmax) else dict(bounds=([-np.inf, -kmax, -np.inf, -kmax], [np.inf, kmax, np.inf, kmax]))
     try:
-        p, cov = curve_fit(_f('double exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=40000)
+        p, cov = curve_fit(_f('double exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=40000, **kw)
     except (RuntimeError, ValueError):
         p, cov = np.array(p0), None
     chi2 = float(np.sum(((y - model_value('double exponential', p, t)) / s) ** 2))
@@ -332,8 +383,25 @@ def _numeric_cov(model, p, t, s):
         return np.linalg.pinv(J.T @ J)
 
 
-FITTERS = {'constant': _fit_constant, 'linear': _fit_linear, 'exponential': _fit_exponential,
-           'double exponential': _fit_double}
+def _rescaled(fitter):
+    """An exponential fitter run on t / 2**k when |t| exceeds
+    LINEAR_RESCALE_ABOVE (a dose in photons, ~1e12: the bounded fit loses
+    precision there), its rates and their covariance transformed back. Axes
+    below it (seconds) are fitted as they are."""
+    def fit(t, y, s, kmax=math.inf):
+        T = float(np.max(np.abs(t))) if t.size else 0.0
+        if not T > LINEAR_RESCALE_ABOVE or not np.isfinite(T):
+            return fitter(t, y, s, kmax)
+        c = 2.0 ** -math.floor(math.log2(T))
+        p, cov, chi2 = fitter(t * c, y, s, kmax / c if np.isfinite(kmax) else math.inf)
+        d = np.ones(len(p))
+        d[1::2] = c                       # (amplitude, rate) pairs: a rate in 1/(t c) is c × a rate in 1/t
+        return p * d, cov * np.outer(d, d), chi2
+    return fit
+
+
+FITTERS = {'constant': _fit_constant, 'linear': _fit_linear, 'exponential': _rescaled(_fit_exponential),
+           'double exponential': _rescaled(_fit_double)}
 
 
 def _criterion(chi2, k, n, c_hat):
@@ -345,7 +413,7 @@ def _criterion(chi2, k, n, c_hat):
 
 
 def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confidence=0.95,
-            horizon=None, label='', overdispersion=True, t0=None, errors='given'):
+            horizon=None, label='', overdispersion=True, t0=None, errors='given', min_tau=None):
     """Fit ``models`` to (t, y ± sigma) and compare them (module docstring).
 
     ``scale``: what the change is measured against (default |f(0)| of the
@@ -358,7 +426,9 @@ def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confide
     relative weights between points, their scale taken from the scatter
     about the most general model: for relative changes, where the
     absolute σ of a derived quantity is not trusted; owner, 2026-11-21).
-    Points with a non-finite value or error, or error ≤ 0, are dropped (noted)."""
+    Points with a non-finite value or error, or error ≤ 0, are dropped (noted).
+    ``min_tau``: the exponentials' shortest time constant, in t's units
+    (default MIN_TAU_FRAMES × the median spacing of the points; 0: none)."""
     t = np.asarray(t, float)
     y = np.asarray(y, float)
     models = [m for m in MODELS if m in models]
@@ -380,6 +450,8 @@ def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confide
     if s is not None:
         s = s[good][order]
     out = TrendComparison(t, y, s, label=label, notes=notes)
+    out.min_tau = _min_spacing_tau(t) if min_tau is None else float(min_tau)
+    kmax = 1.0 / out.min_tau if out.min_tau > 0 else math.inf
     n = t.size
     if n < 3:
         out.notes.append('fewer than 3 points: nothing fitted')
@@ -393,8 +465,12 @@ def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confide
             f.message = 'needs more than %d points' % f.k
         else:
             try:
-                f.params, f.cov, f.chi2 = FITTERS[m](t, y, s)
+                f.params, f.cov, f.chi2 = (FITTERS[m](t, y, s, kmax) if m in ('exponential', 'double exponential')
+                                           else FITTERS[m](t, y, s))
                 f.ok = bool(np.all(np.isfinite(f.params)) and np.isfinite(f.chi2))
+                if f.ok and np.isfinite(kmax) and m in ('exponential', 'double exponential'):
+                    rates = f.params[1::2]
+                    f.at_bound = bool(np.any(np.abs(rates) >= kmax * (1 - 1e-6)))
                 if not f.ok:
                     f.message = 'did not converge'
             except (RuntimeError, ValueError, np.linalg.LinAlgError) as e:
@@ -403,7 +479,11 @@ def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confide
     fitted = [f for f in out.fits.values() if f.ok]
     if not fitted:
         return out
-    general = max(fitted, key=lambda f: (f.k, -f.chi2))
+    allowed = [f for f in fitted if not f.at_bound] or fitted     # a fit at the τ bound cannot be the default
+    if len(allowed) < len(fitted):
+        out.notes.append('%s at the shortest time constant allowed (%.3g): shown, not used by default'
+                         % (', '.join(f.model for f in fitted if f.at_bound), out.min_tau))
+    general = max(allowed, key=lambda f: (f.k, -f.chi2))
     if errors not in ('given', 'scatter'):
         raise ValueError("errors %r: 'given' or 'scatter'" % errors)
     if estimate_sigma or errors == 'scatter':
@@ -433,12 +513,12 @@ def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confide
         tot += f.weight
     for f in fitted:
         f.weight /= tot
-    out.best = min(fitted, key=lambda f: f.criterion).model
+    out.best = min(allowed, key=lambda f: f.criterion).model
     c, l = out.fits.get('constant'), out.fits.get('linear')
     if c is not None and l is not None and c.ok and l.ok:
         out.delta_constant_linear = c.criterion - l.criterion
         out.stable = out.delta_constant_linear <= STABLE_DELTA
-    changing = [f for f in fitted if f.model != 'constant']
+    changing = [f for f in allowed if f.model != 'constant']
     if changing:
         use = min(changing, key=lambda f: f.criterion)
         const = out.fits.get('constant')
@@ -449,9 +529,10 @@ def compare(t, y, sigma=None, models=MODELS, threshold=0.05, scale=None, confide
             use = lin
         start = float(t.min()) if t0 is None else float(t0)
         duration = float(t.max() - start)
-        out.change = change_time(use, threshold, scale, confidence,
-                                 horizon if horizon is not None else 100 * max(duration, 1e-12), duration,
-                                 t0=start)
+        hz = horizon if horizon is not None else 100 * max(duration, 1e-12)
+        out.change = change_time(use, threshold, scale, confidence, hz, duration, t0=start)
+        out.change_args = dict(threshold=threshold, scale=scale, confidence=confidence, horizon=hz,
+                               duration=duration, t0=start)
     return out
 
 
