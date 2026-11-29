@@ -53,11 +53,19 @@ def test_an_exponential_decay_is_preferred_and_tau_recovered():
 
 
 def test_two_time_constants_need_the_double_exponential():
+    """A fast constant of 15 s on 10 s frames rests on 1.5 frames. Since
+    2026-11-28 (the owner: "default fits should not be allowed timescales that
+    overfit noise") the default bound is 3 frames: the double exponential is
+    fitted and shown, at the bound, but not used by default; with the bound
+    lifted it recovers the 15 s."""
     mu = 60 * np.exp(-T / 15.0) + 100 * np.exp(-T / 2000.0)
     y, s = _noisy(mu, 0.003, 4)
     c = trends.compare(T, y, s)
-    assert c.best == 'double exponential'
-    f = c.fits['double exponential']
+    assert c.min_tau == pytest.approx(30.0) and c.fits['double exponential'].at_bound
+    assert c.best != 'double exponential' and 'not used by default' in ' '.join(c.notes)
+    free = trends.compare(T, y, s, min_tau=0)
+    assert free.best == 'double exponential'
+    f = free.fits['double exponential']
     assert -1 / f.params[1] == pytest.approx(15.0, rel=0.3)      # the fast one first
 
 

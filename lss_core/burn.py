@@ -115,6 +115,16 @@ class BurnResult:
                 best = (c.change.confident, q)
         return best
 
+    def choose(self, quantity, model):
+        """The user's model for ``quantity``'s change time (the owner,
+        2026-11-28: "let the user decide which is correct"); None goes back
+        to the criterion's. The limit follows (safe_time)."""
+        return self.trends[quantity].choose(model)
+
+    def choices(self):
+        """{quantity: model} the user chose."""
+        return {q: c.chosen for q, c in self.trends.items() if getattr(c, 'chosen', '')}
+
     def limit_trends(self):
         """The trends the limit (``safe_time``) comes from: the stretched
         reading when the headline is a separated one and stretched is beside
