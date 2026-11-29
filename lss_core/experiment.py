@@ -317,6 +317,24 @@ class Experiment:
         return timing.point_times(self.scans[scan].columns, p.get('Date'), offset,
                                   series_t0=p.get('SeriesT0'), series_first_date=first_date)
 
+    def absorber_model(self, scan, calibrated_foils=True):
+        """The absorber factor model of scan ``scan``, from its energy (SPEC ``#W``), as the window's "from E"
+        (``absorbers.for_energy``; the owner, 2026-11-29: scripts follow the energy as the window does): the
+        calibrated foils at 9.70-10.30 keV, else 50 µm Al per unit at the energy. A scan with no absorber in
+        needs none (1.0); one with absorbers in at an energy whose foils are not known raises ValueError (give
+        ``absfac=``)."""
+        from . import absorbers as absmod
+        p = self.scans[scan].parameters
+        wl = p.get('Wavelength')
+        e = energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
+        model, why = absmod.for_energy(e, calibrated_foils)
+        if model is not None:
+            return model
+        if not absorber_setting(p):
+            return 1.0
+        raise ValueError('scan %d has absorber %s in, and its factor is not known (%s): give absfac='
+                         % (scan, absorber_setting(p), why))
+
     def image_folder(self, scan):
         """Where scan ``scan``'s frames are: the folder its header names (a Pilatus 1M scan's ``#B5``:
         ``pilatus1m/``, F17) beside the SPEC file, else the Experiment's image folder (``pilatus/``)."""
@@ -584,7 +602,7 @@ class Experiment:
         return sorted(masked)
 
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
-            absfac=ABSFAC_10KEV, errors=None, monitor_gain=False, distance=None, db_pos=None,
+            absfac=None, errors=None, monitor_gain=False, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
@@ -595,7 +613,8 @@ class Experiment:
         'Qxy' for horizontal ones); ``summed``: cut the mean of the frames (the window's
         "Sum"). Frames are divided by their monitor and multiplied by the
         absorber factor ``absfac`` (a number per unit, or
-        lss_core.absorbers.Foils) first. ``points``: {scan: [point numbers]}
+        lss_core.absorbers.Foils; None, the default since 2026-11-29: each scan's
+        own, from its energy as the window's "from E", ``absorber_model``) first. ``points``: {scan: [point numbers]}
         to use only some frames. Geometry from the SPEC header, unless
         ``distance`` (mm) and ``db_pos`` (column, row of the direct beam) are
         given, as when the window's "use SPEC values" box is unticked;
@@ -622,7 +641,7 @@ class Experiment:
             raise ValueError('no frames with images in scans %s' % list(scans))
         if reject and not (summed and sum_mode == 'monitors'):
             raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
-        data, errs, terms, geoms, labels, norms, counts = [], [], [], [], [], [], []
+        data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             if reject:
@@ -631,11 +650,13 @@ class Experiment:
             cols = self.scans[f.scan].columns
             g = monitor_factor(p, monitor_gain, per_photon,
                                scan_rate(cols) if per_photon else None)[0]
-            d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, absfac, f.absorber,
+            af = absfac if absfac is not None else self.absorber_model(f.scan)
+            afs.append(af)
+            d, e = norm.normalise_frame(det.imageData, det.errorData, f.monitor, af, f.absorber,
                                         model=model, gain=g)
             data.append(d)
             errs.append(e)
-            norms.append(cutmod.frame_normaliser(f.monitor, absfac, f.absorber, g))
+            norms.append(cutmod.frame_normaliser(f.monitor, af, f.absorber, g))
             terms.append(norm.frame_terms(('', k), d, f.monitor, model) if model.budget else None)
             wl = p['Wavelength']
             alpha = np.arcsin(f.qz * wl / 4.0 / np.pi)
@@ -671,11 +692,11 @@ class Experiment:
             else:
                 d, e = (cutmod.mean_frame(data, errs) if sum_mode == 'mean'
                         else cutmod.sum_frames(data, errs, norms))
-            out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=absfac,
+            out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=afs[0],
                                    absnum=frames[0].absorber, terms=t)
             return CutResult([out], labels, 'S# %d' % min(scans), rej)
-        out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=absfac, absnum=f.absorber, terms=t)
-               for d, e, g, f, t in zip(data, errs, geoms, frames, terms)]
+        out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=af, absnum=f.absorber, terms=t)
+               for d, e, g, f, t, af in zip(data, errs, geoms, frames, terms, afs)]
         return CutResult(out, labels)
 
     def gid_frames(self, scans, points=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1,
@@ -1013,7 +1034,7 @@ class Experiment:
         return out
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
-                     calibration=None, errors=None, absfac=ABSFAC_10KEV, monitor_gain=False,
+                     calibration=None, errors=None, absfac=None, monitor_gain=False,
                      per_photon=False, channels=None):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
@@ -1040,7 +1061,7 @@ class Experiment:
             cal = calibration if calibration is not None else par['Calib']
             mon = None if monitor is None else data[monitor]
             p = self.scans[scan].parameters
-            a = fluo.absorber_factor(absfac, p.get('Absorber'))
+            a = fluo.absorber_factor(absfac if absfac is not None else self.absorber_model(scan), p.get('Absorber'))
             g = 1.0
             if (monitor_gain or per_photon) and monitor == 'Monc':
                 rate = None

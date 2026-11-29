@@ -3212,9 +3212,8 @@ class MainWindow (QMainWindow):
             kw.append('calibration=(%r, %r, %r)' % (float(self.ui.mcaCalibConLineEdit.text()),float(self.ui.mcaCalibLinLineEdit.text()),float(self.ui.mcaCalibQuaLineEdit.text())))
         if script_kw(self.errorModel):
             kw.append(script_kw(self.errorModel))
-        if mon!='None' and getattr(self,'mcaAbsfacUsed',ABSFAC_10KEV)!=ABSFAC_10KEV and any(
-                self.mcaAbsorber.get(i) for i in self.selectedMcaScanNums):
-            kw.append('absfac=%r' % self.mcaAbsfacUsed)
+        if mon!='None' and any(self.mcaAbsorber.get(i) for i in self.selectedMcaScanNums):
+            kw.append('absfac=%r' % getattr(self,'mcaAbsfacUsed',ABSFAC_10KEV))   # always: the script default follows the energy (2026-11-29)
         if getattr(self,'mcaGainUsed',False):
             kw.append('per_photon=True' if self.mcaGainUsed=='photons' else 'monitor_gain=True')
         if self.mcaChannels() and any('Channels' in self.mcaPar[i] for i in self.selectedMcaScanNums):

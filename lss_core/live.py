@@ -169,6 +169,9 @@ def remake(recipe, scans, exp, then=None, now=None):
     kw = dict(call.kwargs)
     if call.method in ERRORS_METHODS and 'errors' not in kw:
         kw['errors'] = 'legacy'      # written before 2026-11-28, when no errors= meant legacy (lss_core.errors.DEFAULT)
+    if call.method in ('cut', 'fluorescence') and 'absfac' not in kw:
+        from .absorbers import ABSFAC_10KEV
+        kw['absfac'] = ABSFAC_10KEV  # written before 2026-11-29, when no absfac= meant 50 um Al at 10 keV (absorber_model)
     if call.method == 'burn' and 'estimator' not in kw:
         kw['estimator'] = 'stretched'   # written before 2026-11-28, when it was the default (lss_core.burn.DEFAULT_ESTIMATOR)
     raw = kw.pop('points', None)
