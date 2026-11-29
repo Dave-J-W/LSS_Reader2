@@ -689,3 +689,199 @@ def test_cli_check_exit_codes(tmp_path, monkeypatch):
     cli = _cli(monkeypatch, tmp_path, ('shootout_run',), change=('shootout_run', drop))
     assert cli.main(['check', 'shootout_run', '--conditions', 'clean', '--methods', 'window,xeray']) == 1
 
+
+# ---- post-change baselines -------------------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _no_committed_baselines(tmp_path, monkeypatch):
+    """Every test sees an empty baselines folder unless it makes one, so that baselines committed later do not
+    change what these tests compare against."""
+    monkeypatch.setattr(runner, 'BASELINES', (tmp_path / 'baselines').as_posix())
+
+
+FINGERPRINT = ('python 3.11.5 (main, Sep 11 2023) [MSC v.1916 64 bit (AMD64)]; platform Windows-10-10.0.26200-SP0; '
+               'numpy-build 0123456789abcdef; numpy 1.26.4; scipy 1.11.4; lmfit 1.3.2; xraylib 4.1.4; '
+               'PyMca5 5.9.3; skbeam 0.0.26; larch 0.9.80')
+
+
+def _fake_baseline_rerun(monkeypatch, tmp_path, calls):
+    """cached_rerun replaced by a copy of the committed score files (every method, as a whole rerun of the run's
+    own list would give); records what it was asked for."""
+    def fake(run, conditions=None, methods=None, jobs=None):
+        calls.append(dict(run=run.id, conditions=conditions, methods=methods, jobs=jobs))
+        return _copy_scores(run, tmp_path / 'rerun' / run.id), False
+    monkeypatch.setattr(runner, 'cached_rerun', fake)
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: FINGERPRINT)
+    monkeypatch.setattr(runner, 'head_commit', lambda: 'abc1234')
+
+
+def _methods_in(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return {r['method'] for r in csv.DictReader(f)}
+
+
+def _header(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return next(csv.reader(f))
+
+
+def test_baseline_methods_are_the_changed_engines_methods():
+    assert runner.baseline_methods(RUN['shootout_run']) == ['window', 'fit_data', 'p1', 'p1p2p3', 'larch',
+                                                            'larch_each']
+    assert runner.baseline_methods(RUN['blanks_options_run']) == ['p1p2', 'p1p3']
+
+
+def test_baseline_writes_only_the_changed_engines_methods(tmp_path, monkeypatch):
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    run = RUN['shootout_run']
+    folder = runner.make_baseline(run, jobs=3)
+    assert folder == runner.baseline_folder(run)
+    want = ['window', 'fit_data', 'p1', 'p1p2p3', 'larch', 'larch_each']
+    # the run whole (every condition), only the changed engines' methods
+    assert calls == [dict(run=run.id, conditions=None, methods=want, jobs=3)]
+    names = sorted(p.name for p in folder.iterdir())
+    assert names == ['baseline.json', 'scores.csv', 'series_scores.csv']
+    for name in ('scores.csv', 'series_scores.csv'):
+        assert _methods_in(folder / name) == set(want)
+        assert _header(folder / name) == _header(ROOT / run.folder / name)
+        assert b'\r\n' not in (folder / name).read_bytes()
+    meta = runner.read_baseline(run)
+    assert meta['run'] == run.id and meta['commit'] == 'abc1234'
+    assert meta['engines'] == ['larch', 'reader'] and meta['methods'] == want
+    assert meta['environment']['numpy'] == '1.26.4' and meta['environment']['larch'] == '0.9.80'
+    assert 'numpy-build' not in meta['environment']
+
+
+def test_baseline_of_a_blanks_run_writes_its_false_signal(tmp_path, monkeypatch):
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    run = RUN['blanks_options_run']
+    folder = runner.make_baseline(run)
+    assert sorted(p.name for p in folder.iterdir()) == ['baseline.json', 'scores.csv', 'zero.csv']
+    assert _methods_in(folder / 'zero.csv') == {'p1p2', 'p1p3'}
+
+
+def test_baseline_json_holds_no_path(tmp_path, monkeypatch):
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    # a fingerprint part that would carry a path is left out
+    monkeypatch.setattr(runner, 'environment_fingerprint',
+                        lambda: FINGERPRINT + '; extra C:\\Users\\someone\\env\\python.exe')
+    run = RUN['blanks_options_run']
+    text = (runner.make_baseline(run) / 'baseline.json').read_text(encoding='utf-8')
+    for word in (str(ROOT), ROOT.as_posix(), sys.executable, runner.python(), str(tmp_path), 'Users', '\\'):
+        assert word not in text, word
+    import json
+    meta = json.loads(text)
+    assert set(meta) == {'run', 'commit', 'engines', 'methods', 'environment'}
+    for v in meta['environment'].values():
+        assert not any(_is_absolute(w) for w in v.split()), v
+
+
+def test_baseline_refuses_a_run_without_changed_since_or_without_a_method_list(tmp_path, monkeypatch):
+    import dataclasses
+    from fitbench.runs import READER_CHANGED
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    with pytest.raises(ValueError, match='changed_since'):
+        runner.make_baseline(RUN['shootout_pymca_run'])
+    tune = dataclasses.replace(RUN['tuning_test'], changed_since=READER_CHANGED)
+    with pytest.raises(ValueError, match='method list'):
+        runner.make_baseline(tune)
+    assert calls == []
+    assert not (tmp_path / 'baselines').exists()
+
+
+def _write_baseline(run, change=None):
+    """A baseline of ``run`` made from its committed files (the changed engines' methods), optionally with one
+    field changed: change = (file, condition, method, field, value)."""
+    folder = runner.baseline_folder(run)
+    folder.mkdir(parents=True)
+    methods = runner.baseline_methods(run)
+    for name in runner.SCORE_FILES:
+        p = ROOT / run.folder / name
+        if not p.exists():
+            continue
+        with open(p, encoding='utf-8', newline='') as f:
+            rows = list(csv.DictReader(f))
+        with open(folder / name, 'w', encoding='utf-8', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator='\n')
+            w.writeheader()
+            w.writerows(r for r in rows if r['method'] in methods)
+    if change:
+        _change(folder / change[0], *change[1:])
+    import json
+    with open(folder / 'baseline.json', 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(dict(run=run.id, commit='abc1234', engines=sorted(runner.changed_engines(run)), methods=methods,
+                       environment={}), f)
+    return folder
+
+
+def test_compare_uses_a_baseline_and_fails_on_a_difference_there(tmp_path):
+    run = RUN['shootout_run']
+    new = _copy_scores(run, tmp_path / 'new')
+    # the new numbers equal the baseline: nothing differs, nothing is "explained"
+    _write_baseline(run, change=('scores.csv', 'clean', 'p1', 'bias', '777'))
+    _change(new / 'scores.csv', 'clean', 'p1', 'bias', '777')
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
+    assert res['baseline'] == dict(commit='abc1234', engines=['larch', 'reader'])
+    assert res['differ'] == [] and res['missing'] == []
+    v = runner.verdict(run, res)
+    assert v['failures'] == 0 and v['explained'] == []
+    # a difference from the baseline in a changed engine is unexplained
+    _change(new / 'scores.csv', 'clean', 'larch', 'bias', '12345')
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
+    assert [(d['method'], d['field'], d['against']) for d in res['differ']] == [('larch', 'bias', 'baseline')]
+    v = runner.verdict(run, res)
+    assert v['failures'] == 1 and v['explained'] == []
+    # an unchanged engine is still compared with the committed files
+    _change(new / 'scores.csv', 'clean', 'xeray', 'bias', '12345')
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
+    xe = next(d for d in res['differ'] if d['method'] == 'xeray')
+    assert 'against' not in xe
+    assert runner.verdict(run, res)['failures'] == 2
+
+
+def test_without_a_baseline_a_changed_engine_stays_explained(tmp_path):
+    run = RUN['shootout_run']
+    new = _copy_scores(run, tmp_path / 'new')
+    _change(new / 'scores.csv', 'clean', 'p1', 'bias', '777')
+    res = runner.compare(run, new, ['clean'], ['p1'])
+    assert not res.get('baseline')
+    v = runner.verdict(run, res)
+    assert v['failures'] == 0 and len(v['explained']) == 1
+
+
+def test_the_page_says_which_engines_were_compared_against_a_baseline(tmp_path):
+    run = RUN['shootout_run']
+    new = _copy_scores(run, tmp_path / 'new')
+    _write_baseline(run, change=('scores.csv', 'clean', 'p1', 'bias', '777'))
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray'])
+    row = _row(run, res, ['clean'], ['p1', 'xeray'])
+    other = RUN['blanks_options_run']
+    row2 = _row(other, runner.compare(other, _copy_scores(other, tmp_path / 'n2'), ['E10-k'], ['p1p3']),
+                ['E10-k'], ['p1p3'])
+    page = runner.reproduction_page([row, row2])
+    assert 'Not reproduced: shootout_run.' in page
+    sec = page[page.index('## Baselines'):]
+    line = next(l for l in sec.splitlines() if l.startswith('- shootout_run'))
+    assert 'larch, reader' in line and 'abc1234' in line
+    line2 = next(l for l in sec.splitlines() if l.startswith('- blanks_options_run'))
+    assert 'no baseline' in line2 and 'reader' in line2
+    why = page[page.index('## Why a run fails'):]
+    assert 'baseline' in next(l for l in why.splitlines() if l.startswith('| shootout_run |'))
+    assert str(tmp_path) not in page and str(ROOT) not in page
+
+
+def test_cli_baseline(tmp_path, monkeypatch, capsys):
+    import fitbench.__main__ as cli
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    monkeypatch.setattr(runner, 'missing_private', lambda r: '')
+    assert cli.main(['baseline', 'blanks_options_run', '--jobs', '2']) == 0
+    assert calls[0]['methods'] == ['p1p2', 'p1p3'] and calls[0]['jobs'] == 2
+    out = capsys.readouterr().out
+    assert 'p1p2, p1p3' in out and 'abc1234' in out
+    assert runner.python() not in out and str(ROOT) not in out
+    with pytest.raises(SystemExit, match='changed_since'):
+        cli.main(['baseline', 'shootout_pymca_run'])
+
