@@ -1225,7 +1225,15 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     """Pinhole map of one Qz level: every usable column at its own 2θ,
     binned as ΣN/ΣW; scans of the level joined by one factor each (fitted on
     the rows-summed profiles over their common bins, as the window's
-    horizontal join), applied to W. Returns (two_theta_deg (bins),
+    horizontal join), applied to W. σ holds the counting error and, since
+    2026-11-29 (#245), the scans' factor errors: a chain (each scan fitted
+    against those joined before it, ``chain_sensitivity``,
+    ``uncertainty.chain_covariance``), spread to each bin by the scans'
+    shares of its weight (``factor_rel``); info['scan_join_rel'] (relative,
+    in the all-bins layout of ``all_counts``) and info['scan_cov'] (scans,
+    covariance in log units) keep it apart, and info['scan_chain'] (scans,
+    a_rows, steps, each scan's binned weights) lets ``join_levels`` carry
+    it through the level joins. Returns (two_theta_deg (bins),
     beta_deg (rows), I (bins, rows), σ (bins, rows), info). I is per monitor
     count times the level's mean monitor, like the window's GID map. Bins
     seen by fewer than ``min_frames`` frames (the edges, through the weakest
@@ -1327,6 +1335,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         w = w * r[None, None, :]
     scans = sorted(set(f.scan for f in frames))
     factors = {scans[0]: (1.0, 0.0)}
+    joined, a_rows, steps, ref_parts = [scans[0]], [], [], []     # the chain of scan joins, for their errors (#245)
     if len(scans) > 1:
         # P41 fix (2026-11-22): each scan is joined against everything joined so far (the rows-summed
         # profile of the joined scans, their factors applied), taking next the scan that overlaps it
@@ -1338,6 +1347,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
             _, _, sn_, sw_ = bin_counts_2d(theta[sel[sc]], beta_px[sel[sc]], n[sel[sc]], w[sel[sc]], edges, bedges)
             prof[sc] = (sn_.sum(axis=1), sw_.sum(axis=1))
         ref_n, ref_w = prof[scans[0]][0].copy(), prof[scans[0]][1].copy()
+        ref_parts = [ref_w.copy()]
         left = list(scans[1:])
         while left:
             def overlap(sc):
@@ -1372,9 +1382,25 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                                 scan=sc))
             if apply_joins:
                 w[sel[sc]] = w[sel[sc]] / fac
+                a_rows.append(chain_sensitivity(ref_parts, ref_w, ref_n, a, ok))
+                steps.append(ferr / fac if np.isfinite(ferr) and fac > 0 else 0.0)
+                joined.append(sc)
+                ref_parts.append(b / fac)
             ref_n = ref_n + a                       # the joined scan joins the reference, on its scale
             ref_w = ref_w + b / fac
     i, s, sn, sw = bin_counts_2d(theta, beta_px, n, w, edges, bedges)
+    scan_cov, scan_rel, shares = None, np.zeros_like(sw), None
+    if len(joined) > 1:
+        # #245 (from #244): the scan joins' factor errors, a chain (each scan fitted against those joined before
+        # it), propagated to each bin by the scans' shares of its weight
+        from .uncertainty import chain_covariance
+        K = len(joined)
+        scan_cov = chain_covariance([np.r_[r, np.zeros(K - len(r))] for r in a_rows], steps)
+        ssel = {sc: np.array([f.scan == sc for f in frames]) for sc in joined}
+        shares = [bin_counts_2d(theta[ssel[sc]], beta_px[ssel[sc]], n[ssel[sc]], w[ssel[sc]], edges, bedges)[3]
+                  for sc in joined]
+        scan_rel = factor_rel(shares, scan_cov) * np.where(sw > 0, sum(shares) / np.where(sw > 0, sw, 1.0), 0.0)
+        s = np.sqrt(s ** 2 + (i * scan_rel) ** 2)
     consistency = frame_consistency(theta, n, w, edges)
     bidx = np.digitize(theta, edges) - 1
     nframes = np.array([int((bidx == k).any(axis=(1, 2)).sum()) for k in range(len(edges) - 1)])
@@ -1415,12 +1441,41 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                 two_theta_resolution_deg=res_deg, two_theta_resolution_columns=res_deg / step, s4_mm=s4,
                 beam=beam, physical=phys, joins_applied=bool(apply_joins), consistency_chi2=consistency, narrow_bins_dropped=narrow_dropped,
                 sum_counts=sn_k[keep], sum_weights=sw_k[keep], frames_per_bin=nframes[keep],
+                scan_join_rel=scan_rel[:, bkeep], scan_cov=None if scan_cov is None else dict(scans=list(joined), cov=scan_cov),
+                scan_chain=None if shares is None else dict(scans=list(joined), a_rows=[np.asarray(r, float) for r in a_rows],
+                                                            steps=list(steps), weights=[sh[:, bkeep] for sh in shares]),
                 edges=edges, keep=keep, all_counts=sn_k, all_weights=sw_k, beta=bcentres[bkeep],
                 beta_edges=bedges, beta_step_deg=bstep, mean_monitor=mean_m, geometry='exact (IMG_COO_CONV)',
                 columns=[(int(np.flatnonzero(np.isfinite(t).any(axis=0))[0]) if np.isfinite(t).any() else -1,
                           int(np.flatnonzero(np.isfinite(t).any(axis=0))[-1]) if np.isfinite(t).any() else -1)
                          for t in theta])
     return centres[keep], bcentres[bkeep], i[keep][:, bkeep] * mean_m, s[keep][:, bkeep] * mean_m, info
+
+
+def chain_sensitivity(parts, total, n_ref, n_new, use):
+    """The sensitivity of a join's fitted factor to the log scales of what it was fitted against (#245): each
+    earlier part's share of the reference's weight, averaged over the cells used (``use``) with each cell's
+    information about the ratio, 1/(1/N_ref + 1/N_new) counts. ``parts``: the earlier parts' weights (on the
+    reference's scale), ``total`` their sum. A row of ``uncertainty.chain_covariance``."""
+    with np.errstate(invalid='ignore', divide='ignore'):
+        info = np.where(use & (n_ref > 0) & (n_new > 0), 1.0 / (1.0 / n_ref + 1.0 / n_new), 0.0)
+        tot = info.sum()
+        if not tot > 0:
+            return np.zeros(len(parts))
+        return np.array([float(np.sum(info * np.where(total > 0, p / total, 0.0)) / tot) for p in parts])
+
+
+def factor_rel(shares, cov):
+    """√(gᵀ Σ g) per bin: the relative error a bin's value takes from the factors of the parts it mixes,
+    g_k = the part's share of the bin's weight (``shares``: K arrays, already scaled), Σ (K × K, log units)
+    their covariance (``uncertainty.chain_covariance``). One part: its factor's error; independent parts in
+    quadrature; correlated ones (a chain) with their covariance (#245)."""
+    G = np.asarray(shares, float)
+    tot = G.sum(axis=0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        G = np.where(tot > 0, G / np.where(tot > 0, tot, 1.0), 0.0)
+    v = np.einsum('i...,ij,j...->...', G, np.asarray(cov, float), G)
+    return np.sqrt(np.clip(v, 0.0, None))
 
 
 def ratio_ml(Na, Wa, Nb, Wb):
@@ -1504,11 +1559,24 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
       instead would weight a 2θ feature differently in each level and bias
       the factor — and the weighted mean of their ratios is applied to the
       level's weights;
-    - the map is ΣN/ΣW over all levels; σ adds, to the counting error, each
-      factor's relative error times its level's share of the weight. The two
-      parts are kept in the info (``counting_err``, ``join_err``, same layout
-      as the map): the join part is common to every cell of a level, so a sum
-      over cells adds it linearly (``gid.summed_error``, #245);
+    - the map is ΣN/ΣW over all levels; σ adds, to the counting error, the
+      factors' part (#245, 2026-11-29). Every (level, scan) unit's log scale
+      is a linear sum of independent noises, each scan join's and each level
+      join's own fit error: a scan's within its level's chain (``level_map``'s
+      info['scan_chain']); a level's factor λ_k = its fit's noise + the
+      reference units' scales by their shares of the reference in the cells
+      fitted − its own scans' by their shares of the level there
+      (``chain_sensitivity``). A bin takes √(hᵀ C h), h the units' shares of
+      its weight, C their covariance, split by the noises' kind into the
+      level and the scan part (independent, in quadrature). One unit: its
+      scale's error; units sharing a bin in quadrature with their covariance.
+      Until 2026-11-29 the bin took the levels' shares times each level
+      factor's own error, added linearly, and the scan joins not at all.
+      info['level_cov'] (the level factors') and info['unit_cov'] keep the
+      covariances; ``counting_err``, ``level_join_err``, ``scan_join_err``
+      and the factors' ``join_err`` = √(level² + scan²) the parts (same layout
+      as the map). The factors' part is common to many cells, so a sum over
+      cells adds it linearly (``gid.summed_error``, #245);
     - ``transverse``: 'intersection' (IDL) keeps the 2θ bins every level
       has; 'union' keeps all, NaN where no level has data at that β.
     - ``unmatched``: what to do with a level that shares 2θ bins with the
@@ -1532,10 +1600,13 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         with np.errstate(invalid='ignore', divide='ignore'):
             i = lv['all_counts'][k] / lv['all_weights'][k]
             s = np.sqrt(lv['all_counts'][k]) / lv['all_weights'][k]
+        rel = lv.get('scan_join_rel')
+        sj = i * np.asarray(rel, float)[k] if rel is not None else np.zeros_like(s)
         c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
-        return c, lv['beta'], i * m, s * m, dict(factors={}, transverse=transverse,
-                                                  sum_counts=lv['all_counts'][k], sum_weights=lv['all_weights'][k],
-                                                  counting_err=s * m, join_err=np.zeros_like(s))
+        return c, lv['beta'], i * m, np.sqrt(s ** 2 + sj ** 2) * m, dict(
+            factors={}, transverse=transverse, sum_counts=lv['all_counts'][k], sum_weights=lv['all_weights'][k],
+            counting_err=s * m, join_err=sj * m, level_join_err=np.zeros_like(s), scan_join_err=sj * m,
+            level_cov=dict(levels=list(labels or ['level 1'])[:1], cov=np.zeros((1, 1))))
     edges = levels[0]['edges']
     for lv in levels[1:]:
         if len(lv['edges']) != len(edges) or not np.allclose(lv['edges'], edges):
@@ -1553,22 +1624,55 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     nbeta = len(bedges) - 1
     order = sorted(range(len(levels)), key=lambda k: float(levels[k]['beta'].min()))
     labels = labels or ['level %d' % (k + 1) for k in range(len(levels))]
-    rebinned = []
+    rebinned, unit_w = [], []
     for lv in levels:
         j = np.clip(np.digitize(lv['beta'], bedges) - 1, 0, nbeta - 1)
-        n = np.zeros((nb, nbeta))
-        w = np.zeros((nb, nbeta))
         kept = lv['keep']
+        chain = lv.get('scan_chain')
+        srcs = [lv['all_counts'], lv['all_weights']] + (list(chain['weights']) if chain else [])
+        out = [np.zeros((nb, nbeta)) for _ in srcs]
         for r in range(len(j)):
-            n[kept, j[r]] += lv['all_counts'][kept, r]
-            w[kept, j[r]] += lv['all_weights'][kept, r]
-        rebinned.append((n, w, kept))
+            for o, a in zip(out, srcs):
+                o[kept, j[r]] += np.asarray(a, float)[kept, r]
+        rebinned.append((out[0], out[1], kept))
+        unit_w.append(out[2:] if chain else [out[1]])      # each joined scan's weight (one unit: the level)
+    # #245: the factors' errors as independent noises: each scan join's (within its level) and each level join's;
+    # every (level, scan) unit's log scale is a linear sum of them, built as the joins are made
+    noise_var, noise_kind, sig = [], [], []
+    for lv in levels:
+        chain = lv.get('scan_chain')
+        sig.append((len(noise_var), chain['a_rows']) if chain else None)
+        if chain:
+            noise_var += [float(e) ** 2 for e in chain['steps']]
+            noise_kind += ['scan'] * len(chain['steps'])
+    lev_noise = {}
+    for k in order[1:]:
+        lev_noise[k] = len(noise_var)
+        noise_var.append(0.0)
+        noise_kind.append('level')
+    NN = len(noise_var)
+
+    def scan_rows(k):                                  # σ_ks: each scan's log scale within level k, over the noises
+        if sig[k] is None:
+            return [np.zeros(NN)]
+        first, a_rows_k = sig[k]
+        rows_ = [np.zeros(NN)]
+        for m, a in enumerate(a_rows_k):
+            r = np.zeros(NN)
+            r[first + m] = 1.0
+            for t, at in enumerate(np.asarray(a, float)):
+                r = r + at * rows_[t]
+            rows_.append(r)
+        return rows_
+    sigma_rows = [scan_rows(k) for k in range(len(levels))]
     k0 = order[0]
     nc, wc = rebinned[k0][0].copy(), rebinned[k0][1].copy()
     have = rebinned[k0][2].copy()
     every = rebinned[k0][2].copy()
     factors = {labels[k0]: (1.0, 0.0)}
     shares = [(wc.copy(), 0.0)]
+    lam = {k0: np.zeros(NN)}                # each level's log factor over the noises (the anchor: none)
+    units = [(k0, uw, r) for uw, r in zip(unit_w[k0], sigma_rows[k0])]     # (level, weight as joined, ψ row)
     seams = []
     bcentres = 0.5 * (bedges[:-1] + bedges[1:])
     for k in order[1:]:
@@ -1594,6 +1698,8 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
                                 x_to=seam['beta_above_deg'], points=0, factor=1.0, error=float('nan'),
                                 chi2=float('nan'), applied=False, unscaled=True, edge_ratio=ratio))
             shares.append((w.copy(), 0.0))
+            lam[k] = np.zeros(NN)                          # its scale is not tied to the levels below: no error
+            units += [(k, uw, r) for uw, r in zip(unit_w[k], sigma_rows[k])]
             nc += n
             wc += w
             have |= kept
@@ -1626,10 +1732,23 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
                             kind='vertical (beta)', x_from=float(x.min()), x_to=float(x.max()),
                             points=int(ok.sum()), factor=fac, error=ferr, chi2=chi2, applied=bool(apply)))
         if apply:
+            # λ_k = its fit's own noise + the reference's units' log scales (their shares of the reference in the
+            # cells fitted) − its own scans' (their shares of the level there): a scan scaled too high makes the
+            # level read high there, and the level's factor low
+            noise_var[lev_noise[k]] = (ferr / fac) ** 2 if np.isfinite(ferr) and fac > 0 else 0.0
+            a_ref = chain_sensitivity([uw for _, uw, _ in units], wc, nc, n, cells)
+            b_own = chain_sensitivity(unit_w[k], w, nc, n, cells)
+            row = np.zeros(NN)
+            row[lev_noise[k]] = 1.0
+            row = row + sum(a * r for a, (_, _, r) in zip(a_ref, units)) - sum(b * r for b, r in zip(b_own, sigma_rows[k]))
+            lam[k] = row
             w = w / fac
             shares.append((w.copy(), ferr / fac))
+            units += [(k, uw / fac, row + r) for uw, r in zip(unit_w[k], sigma_rows[k])]
         else:                                      # as collected: the factor is reported, not applied
             shares.append((w.copy(), 0.0))
+            lam[k] = np.zeros(NN)
+            units += [(k, uw, r) for uw, r in zip(unit_w[k], sigma_rows[k])]
         nc += n
         wc += w
         have |= kept
@@ -1638,9 +1757,27 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     with np.errstate(invalid='ignore', divide='ignore'):
         i = np.where(wc > 0, nc / wc, np.nan)
         s = np.where(wc > 0, np.sqrt(nc) / wc, np.nan)
-        frac = sum(np.where(wc > 0, w_k / np.where(wc > 0, wc, 1), 0.0) * rel for w_k, rel in shares)
-    s_counting, s_join = s, i * frac                # #245: kept apart for the integrals (the join part is common)
-    s = np.sqrt(s ** 2 + (i * frac) ** 2)
+    # #245: a bin's relative error from the factors is √(hᵀ C h), h the units' shares of its weight and C the
+    # covariance of their log scales: C = M V Mᵀ over the independent noises, split by kind (level fits, scan
+    # fits), which add in quadrature. One unit: its scale's error; units sharing a bin in quadrature with their
+    # covariance (until 2026-11-29: the levels' shares times each level factor's own error, added linearly; the
+    # scan joins not at all).
+    M = np.array([r for _, _, r in units]) if units else np.zeros((0, NN))
+    V = np.asarray(noise_var, float)
+    kinds = np.array(noise_kind)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        H = np.array([uw for _, uw, _ in units])
+        H = np.where(wc > 0, H / np.where(wc > 0, wc, 1.0), 0.0)
+    rel_part = {}
+    for kind in ('level', 'scan'):
+        Ck = (M * np.where(kinds == kind, V, 0.0)) @ M.T if NN else np.zeros((len(units), len(units)))
+        rel_part[kind] = np.sqrt(np.clip(np.einsum('i...,ij,j...->...', H, Ck, H), 0.0, None))
+    L = np.array([lam[k] for k in order])
+    level_cov = (L * V) @ L.T if NN else np.zeros((len(order), len(order)))
+    unit_cov = (M * V) @ M.T if NN else np.zeros((len(units), len(units)))
+    s_counting, s_level, s_scan = s, i * rel_part['level'], i * rel_part['scan']
+    s_join = np.sqrt(s_level ** 2 + s_scan ** 2)     # kept apart for the integrals: common to many cells
+    s = np.sqrt(s ** 2 + s_join ** 2)
     sel = every if transverse == 'intersection' else have
     if not sel.any():
         raise ValueError('the levels have no 2theta range in common')
@@ -1649,6 +1786,20 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     bcent = 0.5 * (bedges[:-1] + bedges[1:])
     info = dict(factors=factors, beta_step_deg=bstep, transverse=transverse,
                 sum_counts=nc[sel][:, rows], sum_weights=wc[sel][:, rows], unscaled_seams=seams,
-                counting_err=s_counting[sel][:, rows] * mean_m, join_err=s_join[sel][:, rows] * mean_m)
+                counting_err=s_counting[sel][:, rows] * mean_m, join_err=s_join[sel][:, rows] * mean_m,
+                level_join_err=s_level[sel][:, rows] * mean_m, scan_join_err=s_scan[sel][:, rows] * mean_m,
+                level_cov=dict(levels=[labels[k] for k in order], cov=level_cov),
+                unit_cov=dict(units=[(labels[k], (levels[k].get('scan_chain') or {}).get('scans', [None])[u]
+                                      if levels[k].get('scan_chain') else None)
+                                     for k, u in _unit_index(units)], cov=unit_cov))
     return centres[sel], bcent[rows], i[sel][:, rows] * mean_m, s[sel][:, rows] * mean_m, info
+
+
+def _unit_index(units):
+    """(level, scan position within the level) of each unit, in the order of ``units``."""
+    seen, out = {}, []
+    for k, _, _ in units:
+        out.append((k, seen.get(k, 0)))
+        seen[k] = seen.get(k, 0) + 1
+    return out
 

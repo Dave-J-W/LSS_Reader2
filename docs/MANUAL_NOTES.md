@@ -738,6 +738,10 @@ Each line: feature — where — default — script — notes entry (date).
   - **On NX:** the join 1.0878 ± 0.0136; per bin σ/I median 0.577; integrated, counting 2.3 % of I and the level
     joins 0.69 % (0.044 % in quadrature).
   - XFNTR/MCA (waits on the fit comparison, #144) and Burns (empirical errors, no budget) stay greyed out.
+  - **Since 2026-11-29 (#245 items 2, 3)** the scan joins along 2θ are in σ too: the table's "Scan-join factors" row
+    says "yes", with its integrated share; the level joins carry the chain (each level fitted against those below
+    it, on cells whose scans were themselves joined). On NX 11 + 12 (one scan a level) nothing changes. Caveat: in a
+    known-truth check σ still falls 11 % short of the scatter of a whole-map sum (#263).
 - **Caveats:**
   - The numbers are lss_core.error_budget's, which add up exactly to the reported errors.
   - A patch made with Analyze (not Ref Patch) cannot be rebuilt, and the window then says so.

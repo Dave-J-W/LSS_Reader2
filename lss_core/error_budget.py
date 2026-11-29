@@ -149,8 +149,8 @@ def reflectivity(result):
 
 # ---- GID (#245 item 4; Reflection guy's specification, docs/notes/2026-11-29-error-contributions-gid-tab.md) ----
 
-GID_PARTS = ('counting', 'level_joins')
-GID_LABELS = {'counting': 'counting', 'level_joins': 'Qz-level join factors'}
+GID_PARTS = ('counting', 'level_joins', 'scan_joins')
+GID_LABELS = {'counting': 'counting', 'level_joins': 'Qz-level join factors', 'scan_joins': 'scan join factors (along 2θ)'}
 
 
 @dataclass
@@ -158,9 +158,11 @@ class GIDBreakdown:
     """A pinhole GID map's error by contribution (``gid``). ``x``, ``y``: the grid (2θ and β in degrees, or Qxy
     and Qz); ``data``, ``err``: the map and its σ; ``parts`` {name: map}, which add in quadrature to ``err`` in
     every bin. ``h`` and ``v``: the integrals over the vertical (h, against x) and horizontal (v, against y) axis,
-    each a dict of ``x``, ``sum``, ``counting`` (in quadrature over the cells), ``level_joins`` (added linearly
-    over the cells: common to a level), ``level_joins_quadrature`` (what the integral's σ held before 2026-11-29,
-    #245) and ``total`` = √(counting² + level_joins²), the integral's σ. ``notes``: what σ does not hold."""
+    each a dict of ``x``, ``sum``, ``counting`` (in quadrature over the cells), ``level_joins`` and ``scan_joins``
+    (each added linearly over the cells: common to a level, a scan), ``joins`` (the factors' part of each bin,
+    √(level² + scan²), added linearly: what the integral's σ holds), ``level_joins_quadrature`` (what the
+    integral's σ held before 2026-11-29, #245) and ``total`` = √(counting² + joins²), the integral's σ.
+    ``notes``: what σ does not hold."""
     axes: str
     x: np.ndarray
     y: np.ndarray
@@ -178,25 +180,48 @@ class GIDBreakdown:
             return np.where(tot > 0, np.square(self.parts[name]) / tot, np.nan)
 
 
-GID_NOT_IN_SIGMA = ('the scan-join factors along 2θ (fitted and applied; their error is logged, not propagated)',
-                    'the monitor (0.04 %, negligible against the counting)',
+GID_NOT_IN_SIGMA = ('the monitor (0.04 %, negligible against the counting)',
                     'the absorber factor (not applied per monitor; GIDParams.normalise)',
                     'the S4 distance (a shift and blur of 2θ)', 'stray light (not subtracted)',
                     'the background (the error of subtracted frames is not propagated)',
                     'a within-scan excess (no counting scale for GID)', 'drift between repeated levels')
 
 
-def _integral(xc, d, c, j, axis):
+def _integral(xc, d, c, lv, sc, axis):
+    j = np.sqrt(np.square(lv) + np.square(sc))
     jl = np.sum(j, axis=axis)
     cq = np.sqrt(np.sum(np.square(c), axis=axis))
-    return dict(x=xc, sum=np.sum(d, axis=axis), counting=cq, level_joins=jl,
-                level_joins_quadrature=np.sqrt(np.sum(np.square(j), axis=axis)), total=np.sqrt(cq ** 2 + jl ** 2))
+    return dict(x=xc, sum=np.sum(d, axis=axis), counting=cq, level_joins=np.sum(lv, axis=axis),
+                scan_joins=np.sum(sc, axis=axis), joins=jl,
+                level_joins_quadrature=np.sqrt(np.sum(np.square(lv), axis=axis)), total=np.sqrt(cq ** 2 + jl ** 2))
+
+
+def _join_split(result, axes, j):
+    """(level, scan): the factors' part ``j`` of each bin split as the join info's level and scan parts, which
+    add in quadrature to it; on the Q grid regridded as ``products`` regrids σ. All level when the info holds no
+    split (a map made before 2026-11-29)."""
+    info = (result.info or {}).get('join') or {}
+    if info.get('scan_join_err') is None or info.get('level_join_err') is None:
+        return j, np.zeros_like(j)
+    from . import gid as gidmod
+    lv, sc = (np.asarray(info[k], float).T for k in ('level_join_err', 'scan_join_err'))
+    if axes == 'Q':
+        p = gidmod.products(result.x, result.y, result.data, result.err, 'Q', result.alpha, result.wavelength,
+                            result.relax, parts=(lv, sc))['err_parts']
+        lv, sc = np.asarray(p['counting'], float), np.asarray(p['join'], float)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        tot = np.sqrt(np.square(lv) + np.square(sc))
+        f = np.where(tot > 0, sc / np.where(tot > 0, tot, 1.0), 0.0)       # the scan part's share, rebuilt on j
+    f = np.clip(np.nan_to_num(f), 0.0, 1.0)
+    return j * np.sqrt(1 - f ** 2), j * f
 
 
 def gid(result, axes='Angles'):
     """The GIDBreakdown of ``result`` (an ``Experiment.gid`` result of the pinhole patch, which keeps its error's
     parts) on its ``axes`` grid ('Angles' or 'Q', as ``result.products``). In every bin
-    σ² = counting² + level_joins² exactly; the integrals add the join part linearly (``gid.summed_error``)."""
+    σ² = counting² + level_joins² + scan_joins² exactly (on Angles); the integrals add the factors' part
+    linearly (``gid.summed_error``). The scan-join part is propagated since 2026-11-29 (#245 item 2); a map made
+    before then has none (zero)."""
     p = result.products(axes)
     ep = p.get('err_parts')
     if ep is None:
@@ -204,8 +229,10 @@ def gid(result, axes='Angles'):
     x, y = np.asarray(p['x'], float), np.asarray(p['y'], float)
     d, e = np.asarray(p['data'], float), np.asarray(p['err'], float)
     c, j = np.asarray(ep['counting'], float), np.asarray(ep['join'], float)
-    out = GIDBreakdown(axes, x, y, d, e, {'counting': c, 'level_joins': j},
-                       _integral(x[0, :], d, c, j, 0), _integral(y[:, 0], d, c, j, 1), list(GID_NOT_IN_SIGMA))
+    lv, sc = _join_split(result, axes, j)
+    out = GIDBreakdown(axes, x, y, d, e, {'counting': c, 'level_joins': lv, 'scan_joins': sc},
+                       _integral(x[0, :], d, c, lv, sc, 0), _integral(y[:, 0], d, c, lv, sc, 1),
+                       list(GID_NOT_IN_SIGMA))
     if axes == 'Q':
         out.notes.insert(0, 'on the Q grid the parts are regridded linearly like σ, so they rebuild it only '
                             'approximately; on Angles exactly')
