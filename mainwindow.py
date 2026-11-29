@@ -9931,15 +9931,18 @@ class MainWindow (QMainWindow):
         from errorwindow import ErrorContributionsWindow
         w=getattr(self,'errorWindow',None)
         if w is None:
-            w=ErrorContributionsWindow(self,loaded=self.loadedReflectivityForErrors)
+            w=ErrorContributionsWindow(self,loaded=self.loadedReflectivityForErrors,loaded_gid=self.loadedGidForErrors)
             self.errorWindow=w
-        if self.loadedReflectivityForErrors() is not None:
-            w.reflectivity.exampleComboBox.blockSignals(True)
-            w.reflectivity.exampleComboBox.setCurrentIndex(1)       # the loaded file's own result when one is on show
-            w.reflectivity.exampleComboBox.blockSignals(False)
+        for page,got in ((w.reflectivity,self.loadedReflectivityForErrors),(w.gid,self.loadedGidForErrors)):
+            if got() is not None:                     # the loaded file's own result when one is on show
+                page.exampleComboBox.blockSignals(True)
+                page.exampleComboBox.setCurrentIndex(1)
+                page.exampleComboBox.blockSignals(False)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             w.reflectivity.refresh()
+            if w.gidShown:
+                w.gid.refresh()
         finally:
             QApplication.restoreOverrideCursor()
         w.show()
@@ -9966,6 +9969,30 @@ class MainWindow (QMainWindow):
             return None
         got=(exp,res,'%s, scans %s (the Ref Patch on show)' % (os.path.basename(self.specFileName),listText(used)))
         self._errorsLoaded=(key,got)
+        return got
+
+    def loadedGidForErrors(self):
+        """(exp, result, label) of the GID map on show, rebuilt from its recipe with lss_core (the window's own map
+        keeps no error parts); None when there is none or it cannot be rebuilt."""
+        from lss_core import live
+        if not getattr(self,'specFileName',None) or getattr(self,'pilGIDData',None) is None \
+                or not getattr(self,'gidLevels',None):
+            return None
+        recipe=self.recipe(lambda name:self.gidScript(name,'Q'))
+        if not recipe:
+            return None
+        key=(recipe,os.path.abspath(self.specFileName),os.path.getmtime(self.specFileName))
+        if getattr(self,'_errorsGid',(None,None))[0]==key:
+            return self._errorsGid[1]
+        try:
+            call=live.parse(recipe)
+            exp=self.burnExperiment()
+            _,res,used,_=live.remake(recipe,[int(s) for s in call.args[0]],exp)
+        except Exception as e:                  # never a crash: the window says it is not available
+            self.log.info('error contributions: the GID map could not be rebuilt (%s)',e)
+            return None
+        got=(exp,res,'%s, scans %s (the GID map on show)' % (os.path.basename(self.specFileName),listText(used)))
+        self._errorsGid=(key,got)
         return got
 
     def initDynamicsTab(self):
