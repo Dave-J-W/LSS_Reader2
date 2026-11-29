@@ -44,7 +44,10 @@ def check(a):
     print('  ' + runner.summary(res))
     for line in runner.details(res):
         print(line)
-    return 1 if res['differ'] or res['missing'] else 0
+    ex, un = runner.explained(run, res)
+    if ex:
+        print('  %d of the differences are explained: %s.' % (len(ex), run.changed_since[1]))
+    return 1 if un else 0
 
 
 def check_quick(a):
@@ -67,15 +70,17 @@ def check_quick(a):
         print('%s (%s)%s: %s' % (run.id, words, ', reused' if reused else '', runner.summary(res)))
         for line in runner.details(res, limit=10):
             print(line)
+        ex, un = runner.explained(run, res)
         results.append(dict(run=run.id, slice=words, rows=res['rows'], fields=res['fields'], equal=res['equal'],
                             last_digit=len(res['last_digit']), differ=len(res['differ']),
-                            missing=len(res['missing'])))
+                            missing=len(res['missing']), explained=len([d for d in ex if 'field' in d]),
+                            unexplained=len(un), why=run.changed_since[1] if run.changed_since else ''))
     page = ROOT / REPRODUCTION
     page.parent.mkdir(parents=True, exist_ok=True)
     with open(page, 'w', encoding='utf-8', newline='\n') as f:
         f.write(runner.reproduction_page(results))
     print('wrote %s' % REPRODUCTION)
-    return 1 if any(r.get('differ') or r.get('missing') for r in results) else 0
+    return 1 if any(r.get('unexplained') for r in results) else 0
 
 
 def main(argv=None):

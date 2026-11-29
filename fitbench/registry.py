@@ -138,6 +138,7 @@ class Run:
     cells: tuple = ()       # (source, experiment) pairs; empty: every pair
     methods: tuple = ()     # exactly the distinct 'method' values of the folder's score files
     private: bool = False   # needs private files that are not in the repository
+    changed_since: tuple = ()   # (engine ids, reason): engines whose code changed after the run was made
     note: str = ''
 
     def pairs(self):

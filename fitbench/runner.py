@@ -316,6 +316,25 @@ def describe_slice(run, conditions, methods):
     return '%s; %s' % (c, m)
 
 
+def explained(run, res):
+    """The differences (and rows missing) of ``res`` split by whether ``run.changed_since`` explains them: a
+    difference in a method of an engine whose code changed after the run is expected. Returns (explained,
+    unexplained) lists of differ/missing entries."""
+    from fitbench.registry import default_registry
+    engines = set(run.changed_since[0]) if run.changed_since else set()
+    reg = default_registry()
+
+    def engine(m):
+        try:
+            return reg.by_id('methods', m).engine
+        except KeyError:
+            return None
+    ex, un = [], []
+    for d in res['differ'] + res['missing']:
+        (ex if engine(d['method']) in engines else un).append(d)
+    return ex, un
+
+
 def summary(res):
     """A plain line of counts."""
     return ('%d rows, %d fields: %d equal, %d apart by one in the last digit, %d differ; %d rows missing'
@@ -351,30 +370,39 @@ def reproduction_page(results):
            'every other field that is not the same. A run whose tool takes no slice of conditions is rerun whole '
            'and is left out of the quick check; a run whose tool takes no method list is rerun with every '
            'method, and all of them are compared.', '',
-           '| run | slice | rows | fields | equal | last digit | differ | rows missing |',
-           '|---|---|---|---|---|---|---|---|']
+           'A run made before a change to one engine\'s code says so in its entry (`changed_since`): its '
+           'differences in that engine\'s methods are expected and counted apart ("explained"), and only the '
+           'others count against the check.', '',
+           '| run | slice | rows | fields | equal | last digit | differ (explained) | differ (unexplained) | '
+           'rows missing |',
+           '|---|---|---|---|---|---|---|---|---|']
     skipped = []
     for r in results:
         if r.get('skipped'):
             skipped.append(r)
             continue
-        out.append('| %s | %s | %d | %d | %d | %d | %d | %d |' % (r['run'], r['slice'], r['rows'], r['fields'],
-                                                                   r['equal'], r['last_digit'], r['differ'],
-                                                                   r['missing']))
+        out.append('| %s | %s | %d | %d | %d | %d | %d | %d | %d |'
+                   % (r['run'], r['slice'], r['rows'], r['fields'], r['equal'], r['last_digit'],
+                      r.get('explained', 0), r['differ'] - r.get('explained', 0), r['missing']))
     if skipped:
         out += ['', 'Not checked here:', '']
         out += ['- %s: %s.' % (r['run'], r['skipped']) for r in skipped]
     checked = [r for r in results if not r.get('skipped')]
-    bad = [r['run'] for r in checked if r['differ'] or r['missing']]
+    bad = [r['run'] for r in checked if r.get('unexplained', r['differ'] + r['missing'])]
+    why = sorted({r['why'] for r in checked if r.get('explained') and r.get('why')})
     near = [r['run'] for r in checked if r['last_digit'] and not (r['differ'] or r['missing'])]
     out.append('')
     if bad:
         out.append('Not reproduced: %s. Every other run checked gave the committed numbers%s.'
                    % (', '.join(bad), ' (some one unit apart in the last digit)' if near else ''))
     elif checked:
-        out.append('Every run checked gave the committed numbers%s.'
-                   % (', apart from fields one unit apart in the last digit in %s' % ', '.join(near) if near
-                      else ''))
+        exact = [r['run'] for r in checked if not (r['differ'] or r['missing'] or r['last_digit'])]
+        with_ex = [r['run'] for r in checked if r.get('explained')]
+        out.append('No unexplained difference. Exactly the committed numbers: %s. Explained differences (and '
+                   'fields one unit apart in the last digit) only: %s.'
+                   % (', '.join(exact) or 'none', ', '.join(sorted(set(with_ex) | set(near))) or 'none'))
     else:
         out.append('No run was checked.')
+    if why:
+        out += ['', 'Explained differences: %s.' % '; '.join(why)]
     return '\n'.join(out) + '\n'

@@ -87,6 +87,10 @@ def _tune_note(sub, what):
             'of --out (the committed --out is %s). %s' % (sub, T.rstrip('/'), what))
 
 
+READER_CHANGED = (('reader',), "the reader's own fits (the window sum and the line fits) changed "
+                  'after this run was made (the MCA fit changes of 2026-11-26 and 27), so their '
+                  'numbers are not expected to be remade; the other libraries are')
+
 RUNS = (
     # the shootout and its companions (xrf_shootout.py)
     Run(id='shootout_run', study='shootout', folder=S + 'run', tool=SHOOTOUT,
@@ -94,14 +98,14 @@ RUNS = (
         seed=COMMITTED_SEED, sources=SYN, experiments=SYN_X, methods=SHOOTOUT_METHODS,
         note='The first shootout run: 40 conditions and 7 XFNTR curves, 100 series each (40 per curve). The tool '
              'has gained conditions since, so the run names its own; its methods are named too, because the '
-             'tool\'s default list has grown.'),
+             'tool\'s default list has grown.', changed_since=READER_CHANGED),
     Run(id='shootout_measured_run', study='shootout_measured', folder=S + 'run_measured', tool=SHOOTOUT,
         args=_shootout('--conditions', 'measured,measured_strong,measured_12keV,xfntr_measured',
                        '--seed-index', 'filtered', methods=SHOOTOUT_METHODS),
         seed=COMMITTED_SEED, sources=SYN, experiments=SYN_X, methods=SHOOTOUT_METHODS,
         note='The measured-detector conditions, added after the first run: three conditions and one XFNTR '
              'curve. It was made when a condition\'s draws were numbered by its place in the filtered list '
-             '(here 0 to 2, and 0 for the curve), not in the full design: --seed-index filtered remakes it.'),
+             '(here 0 to 2, and 0 for the curve), not in the full design: --seed-index filtered remakes it.', changed_since=READER_CHANGED),
     Run(id='shootout_pymca_run', study='shootout_pymca_settings', folder=S + 'run_pymca', tool=SHOOTOUT,
         args=_shootout(methods=PYMCA_SETTINGS),
         seed=COMMITTED_SEED, sources=SYN, experiments=SYN_X, methods=PYMCA_SETTINGS,
@@ -116,11 +120,12 @@ RUNS = (
     Run(id='blanks_run', study='blanks', folder=S + 'run_blanks', tool=BLANKS,
         args=_blanks(methods=BLANKS_METHODS),
         seed=COMMITTED_SEED, sources=BLANK, experiments=BLANK_X, methods=BLANKS_METHODS,
-        note='240 conditions on the ten clean blanks, 50 series of 10 each.'),
+        note='240 conditions on the ten clean blanks, 50 series of 10 each.', changed_since=READER_CHANGED),
     Run(id='blanks_options_run', study='blanks', folder=S + 'run_blanks_options', tool=BLANKS,
         args=_blanks(methods=('p1p2', 'p1p3')),
         seed=COMMITTED_SEED, sources=BLANK, experiments=BLANK_X, methods=('p1p2', 'p1p3'),
-        note='The reader\'s single options (fixed width; escapes removed) on the same spectra as the blanks run.'),
+        note='The reader\'s single options (fixed width; escapes removed) on the same spectra as the blanks run.',
+        changed_since=READER_CHANGED),
 
     # the private burn series (xrf_real_series.py)
     Run(id='real_series_run', study='real_series', folder=S + 'run_real', tool=REAL,
@@ -137,37 +142,38 @@ RUNS = (
         seed=COMMITTED_SEED, sources=('modelled_scatter',), experiments=('single_spectrum',),
         methods=MODELS_METHODS,
         note='The blanks bench on twins of the blanks drawn from the generator\'s default model of the '
-             'excitation scatter (committed beside it, made by xrf_models.py scatter).'),
+             'excitation scatter (committed beside it, made by xrf_models.py scatter).', changed_since=READER_CHANGED),
     Run(id='scatter_models_gaussian', study='scatter_models', folder=M + 'scatter/run_gaussian', tool=BLANKS,
         args=_blanks('--blank-dir', M + 'scatter/twins_gaussian', methods=MODELS_METHODS, chunk=False),
         seed=COMMITTED_SEED, sources=('modelled_scatter',), experiments=('single_spectrum',),
         methods=MODELS_METHODS,
-        note='The blanks bench on twins drawn from a model of Gaussian peaks only (committed beside it).'),
+        note='The blanks bench on twins drawn from a model of Gaussian peaks only (committed beside it).', changed_since=READER_CHANGED),
     Run(id='scatter_models_full', study='scatter_models', folder=M + 'scatter/run_full', tool=BLANKS,
         args=_blanks('--blank-dir', M + 'scatter/twins_full', methods=MODELS_METHODS, chunk=False),
         seed=COMMITTED_SEED, sources=('modelled_scatter',), experiments=('single_spectrum',),
         methods=MODELS_METHODS,
         note='The blanks bench on twins drawn from the full model of the excitation scatter (committed beside '
-             'it).'),
+             'it).', changed_since=READER_CHANGED),
     Run(id='scatter_models_full_redraw', study='scatter_models', folder=M + 'scatter/run_full_redraw',
         tool=BLANKS,
         args=_blanks('--blank-dir', M + 'scatter/twins_full_redraw', methods=MODELS_METHODS, chunk=False),
         seed=COMMITTED_SEED, sources=('modelled_scatter',), experiments=('single_spectrum',),
         methods=MODELS_METHODS,
         note='The same full model with fresh twins (xrf_models.py scatter --models full --redraw): the floor '
-             'of the comparison.'),
+             'of the comparison.', changed_since=READER_CHANGED),
 
     # line shapes (xrf_blanks.py --line-shape)
     Run(id='line_shapes_gaussian', study='line_shapes', folder=M + 'shape/run_gaussian', tool=BLANKS,
         args=_blanks('--line-shape', 'gaussian', methods=MODELS_METHODS, chunk=False),
         seed=COMMITTED_SEED, sources=BLANK, experiments=('single_spectrum',), methods=MODELS_METHODS,
         note='Gaussian lines (no tail, no shelf) in the real blanks, beside the measured shape: a synthetic '
-             'line, so its data source is the real blank with a synthetic line.'),
+             'line, so its data source is the real blank with a synthetic line.', changed_since=READER_CHANGED),
     Run(id='line_shapes_line', study='line_shapes', folder=M + 'shape/run_line', tool=BLANKS,
         args=_blanks('--line-shape', 'line', methods=MODELS_METHODS, chunk=False),
         seed=COMMITTED_SEED, sources=('blank_real_line_shape',), experiments=('single_spectrum',),
         methods=MODELS_METHODS,
-        note='Lines of the shape measured on both detectors (the line shape table) in the real blanks.'),
+        note='Lines of the shape measured on both detectors (the line shape table) in the real blanks.',
+        changed_since=READER_CHANGED),
 
     # each library tuned on synthetic spectra (xrf_tune.py, synthetic bench)
     Run(id='tuning_tune', study='tuning_synthetic', folder=T + 'tune', tool=TUNE_TOOL,
