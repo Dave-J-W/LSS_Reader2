@@ -389,7 +389,11 @@ choose the peak; `rows` the pixel rows summed: 'mean', the default since
 ('exposure' default, or 'clock') is compared over `models`
 (`lss_core.trends.MODELS`) by AICc; `trend_errors` 'scatter' (GID default)
 or 'given'. `lss_core.trends.compare(t, y, sigma)` does the comparison for
-any series.
+any series. **An exponential's time constant must span at least three point spacings** (`min_tau`, in the
+axis's units; `min_tau=0` lifts it; the owner, 2026-11-28): a fit pressed against the bound
+(`fit.at_bound`) is kept but is not the default. **The user's model:** `comparison.choose('linear')`,
+`burn.choose('fwhm', 'linear')` or `exp.burn(15, choose={'fwhm': 'linear'})` takes the change time (and the
+limit) from that model; `choose(None)` goes back to the criterion's.
 
 A first frame more than 5 σ and 20 % from the median of the next three (intensity, FWHM) is
 flagged, not left out (#188): `burn.first_frame` holds `{quantity: {'ratio', 'z', 'with', 'without'}}`,

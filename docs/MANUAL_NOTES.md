@@ -595,7 +595,12 @@ Each line: feature — where — default — script — notes entry (date).
 - Models (check boxes): constant, linear, exponential, double exponential,
   compared by AICc; "stable" when a constant fits as well as a line (the
   owner's good regime); the best model drawn thick, the others faint; a
-  dotted vertical line at the confident 5 % time.
+  dotted vertical line at the confident 5 % time. **Since 2026-11-28 (the owner): no default timescale shorter
+  than three frame spacings.** An exponential or double exponential whose time constant is pressed against that
+  bound is still fitted and drawn, but is not the best model, nor the one behind the 5 % time; the summary says
+  so. Why: a faster component rests on one or two frames and fits the noise (NX burn 15, separated: a 0.8 s
+  "safe time" from one high first frame; 39 s now). The user can pick the model behind the 5 % time (#219; the
+  dialog's choice is to come, `choose=` in scripts).
 - GID: one panel per quantity (intensity, position, FWHM; owner,
   2026-11-21), each with a right-hand axis in percent: intensity and FWHM
   as % of the best model's value at t = 0, the position as its shift in %
