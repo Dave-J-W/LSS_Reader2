@@ -460,7 +460,7 @@ Each line: feature — where — default — script — notes entry (date).
   addendum `docs/manual/gid_patching.md` 3b; Notes 2026-11-20.
 - Worksheet: "Join levels without overlap (unscaled)" (off; a stopgap, owner,
   2026-11-26): a Qz level whose rows share no β with the level below is added
-  as collected (monitor and absorbers only, no join factor) instead of the
+  as collected (normalised as Normalise says, no join factor) instead of the
   patch stopping. The seam shows "UNSCALED" in the joins table with the
   intensity ratio across it, a message says so, and Save GID writes a '#'
   line at the top of each file — `GIDParams(unmatched_levels='unscaled')`,
@@ -857,6 +857,22 @@ Each line: feature — where — default — script — notes entry (date).
   run's verdict is said once per SPEC file.
 - The truth needs the calibrated foils (Preferences) unless both scans have the same absorber. The checks are
   kept with the join table in the workbook. Scripts: `exp.join_checks(scans)`, `exp.p29_check()`.
+
+### GID patching worksheet: Normalise (2026-11-29, the owner)
+- **Normalise** says how each frame is normalised before the patch:
+  - **per monitor** (the default, as always): counts per Monc count, with no absorber factor. A map has the
+    right shape when every frame shares one absorber setting, but its scale is low by that setting's factor
+    A(n). A map mixing settings gets a warning in Messages, once.
+  - **absorbers out:** each frame times A(n), from the Absorber factor ("from E": the calibrated foils at 10 keV).
+  - **per incident photon:** photons out per photon onto the sample. That is A(n) times the monitor's
+    counts-to-photons factor, from the Monc gain and the energy (the flux hand-off's route; ±3.6 % as a common
+    scale).
+- The label beside it says whether the absorber factor is applied.
+- When to use which:
+  - per monitor, to compare with maps made before;
+  - absorbers out, to compare maps taken at different absorber settings;
+  - per incident photon, to compare across gains and energies, or with a model in absolute units.
+- Scripts: `GIDParams(normalise='absorbers')`.
 
 ### The line under the Reflectivity plot (F96, 2026-11-24, Q-UI-B5)
 - One short line says how the curve on show was made: patch method, error
