@@ -1122,6 +1122,20 @@ TOOLS = (
          ),
          committed_with={'--replicates': '100', '--series-replicates': '40', '--methods': 'all'},
          repo_out='docs/studies/xrf_shootout/run', repo_ok=False, seconds=None),
+    Tool('xrf_tune', 'XRF shootout, tuned: each library\'s best setting, chosen on a separate draw', 'fluo', 'data',
+         'tests/tools/xrf_tune.py',
+         "The owner (2026-11-26): each library was not optimised enough (#144). Each library gets a small grid "
+         "of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and "
+         "weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed "
+         "setting per library is picked on a draw the scores never see (seed 20261129), then scored on the "
+         "committed run's seeds beside the committed methods. Needs the shootout's environment.",
+         committed=('docs/studies/xrf_shootout/tune',),
+         docs=('docs/studies/xrf_shootout/tuning.md',),
+         defaults={'--out': OUT, '--stage': 'tune', '--tune-replicates': '1', '--libraries': 'reader,xeray',
+                   '--conditions': 'clean,hard'},
+         committed_with={'--stage': 'tune,test', '--tune-replicates': '10', '--replicates': '100',
+                         '--series-replicates': '40', '--libraries': 'reader,xeray,pymca,pyxrf,larch'},
+         repo_out='docs/studies/xrf_shootout/tune', repo_ok=False, seconds=None),
     Tool('xrf_blanks', 'XRF shootout on real blanks: synthetic lines in measured scatter', 'fluo', 'data',
          'tests/tools/xrf_blanks.py',
          'Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean '
