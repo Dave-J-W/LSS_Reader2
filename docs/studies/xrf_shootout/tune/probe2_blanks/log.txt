@@ -1,0 +1,23 @@
+xrf_blanks 2026-11-29 08:37:20: 240 conditions on 10 blanks, methods larch:scatter=full/each=0/bg=1, 50 replicates of 10, 28 jobs
+calibrated 24 blank × line twins in 6 s
+60/1200 tasks, 29 s
+120/1200 tasks, 44 s
+180/1200 tasks, 61 s
+240/1200 tasks, 70 s
+300/1200 tasks, 79 s
+360/1200 tasks, 88 s
+420/1200 tasks, 97 s
+480/1200 tasks, 106 s
+540/1200 tasks, 115 s
+600/1200 tasks, 122 s
+660/1200 tasks, 129 s
+720/1200 tasks, 137 s
+780/1200 tasks, 143 s
+840/1200 tasks, 150 s
+900/1200 tasks, 158 s
+960/1200 tasks, 164 s
+1020/1200 tasks, 172 s
+1080/1200 tasks, 180 s
+1140/1200 tasks, 188 s
+1200/1200 tasks, 196 s
+done in 197 s
