@@ -363,8 +363,9 @@ A summed cut that leaves out the pixels of a frame that Poisson cannot explain f
 
 Pilatus 1M scans (F17, 2026-11-29): a scan whose header has `#B5 x y distance 0` takes its frames from
 `pilatus1m/` beside the SPEC file and its beam pixel and distance from `#B5`; `exp.image_folder(scan)` says where.
-`exp.frames`, and what is built on it, then read them as the 100K's (whether every reduction suits a 1M frame is
-F18).
+`exp.frames`, and what is built on it, then read them as the 100K's. The beam pixel is right (#236). But on the 1M
+the reflection moves along columns, not rows, so reductions that assume rows (`detector_qoff`, the reflectivity
+boxes' direction) do not suit 1M frames yet (F18).
 
 Det_Th positions for a patched GID scan (F32, 2026-11-29): a frame of an earlier scan is the template (its slits,
 distances, incidence), and each 2θ bin of the range is seen at least `looks` times (24, NX 11's):

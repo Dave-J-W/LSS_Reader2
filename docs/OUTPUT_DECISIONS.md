@@ -185,10 +185,6 @@ Each is also in `physics_notes.md` under its date.
 ## Open assumptions (A) to confirm with the owner
 
 
-- Pilatus 1M (2026-11-29, F17, #147): `#B5 x y D 0`'s x and y are read into the same slot as `#B1`'s pair,
-  the raw TIFF's column and row (with the reader's rotation, that is where `#B1`'s pair lands on the 100K).
-  Not yet checked on a real 1M frame: a direct-beam or specular frame against `#B5` decides it
-  (`tests/test_pilatus_1m.py`; a task for the data session).
 - SpecPlot flat-scan threshold `FLAT_P` = 0.05 (2026-11-23): a feature
   needs only weak (5 %) evidence against the background alone to be
   fitted. 0.01 would skip 99 % of flat scans but more weak peaks.

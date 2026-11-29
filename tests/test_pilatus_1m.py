@@ -6,9 +6,10 @@ pixels (width × height); the reader presents it rotated, 981 rows and 1043
 columns, as it does the 100K.
 
 ``#B5``'s x and y are read as ``#B1``'s are on the 100K, the raw TIFF's column
-and row: with the reader's rotation, ``#B1``'s pair lands on the beam that way
-(synth.py's 100K frames). That this holds for the 1M's ``#B5`` is an assumption
-until a real 1M frame confirms it (the data session's task)."""
+and row. Confirmed on real 1M frames (#236, 2026-11-29): on direct-beam scans of
+two beamtimes the expected pixel is the beam's to 0 px (centroid within 0.8 px);
+the other readings miss by 2 to 102 px
+(docs/notes/2026-11-29-pilatus-1m-orientation.md)."""
 import os
 
 import numpy as np
