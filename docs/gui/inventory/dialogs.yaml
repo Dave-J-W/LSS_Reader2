@@ -283,6 +283,17 @@
   shown: always
   tooltip: true
   notes: "Owner, 2026-11-29 (#144, the tuned shootout C78): an option only; the reader's fit stays the value plotted, merged and exported."
+- id: prefMcaPymcaEachCheckBox
+  kind: checkbox
+  label: "PyMca beside: each spectrum alone"
+  where: "Preferences > Reduction options"
+  handler: setPreference
+  does: "Off (default): PyMca beside fits with the series step (shapes from the series' sum); on: each spectrum alone"
+  workflows: [general]
+  needs: "PyMca5 installed; PyMca beside on"
+  shown: always
+  tooltip: true
+  notes: "Owner, 2026-11-29, after the like-for-like shootout (#251, C83): both offered, the series step the default."
 - id: prefBurnLegacyCheckBox
   kind: checkbox
   label: "Burn test: show the Legacy tab"

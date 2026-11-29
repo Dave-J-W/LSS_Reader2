@@ -422,7 +422,9 @@ this line to the Script pane):
 
 With `flu.fit_lines(..., pymca=True)` (2026-11-29, the owner's option; needs PyMca5) PyMca's area (SNIP 15) is
 kept beside the reader's in `flu.pymca` (`fits`, `group`, `notes`), and `save` adds zinc_flu_pymca.txt. The element
-is named from the line fitted (`pymca_group='Zn K'` names it).
+is named from the line fitted (`pymca_group='Zn K'` names it). `pymca_mode='series'` (the default: shapes and
+continuum from the series' sum, amplitudes per spectrum) or `'each'` (each spectrum alone, for series where the
+line changes a lot).
 
 ## Burn tests (2026-11-21)
 

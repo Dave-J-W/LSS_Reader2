@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tests', 'tools'))
 
 
 def test_the_port_is_the_shootouts_setting():
-    """On the shootout's 'hard' condition (Zn 1e3 on 1e6 elastic, 10 keV),
+    """Mode 'each'. On the shootout's 'hard' condition (Zn 1e3 on 1e6 elastic, 10 keV),
     four spectra of its committed seed: PyMca SNIP 15 as the shootout calls
     it on raw counts, and the port on the reader's normalised spectra with
     the same noise and Fano, agree to 0.5 % (3 of 4 exactly; measured
@@ -30,10 +30,34 @@ def test_the_port_is_the_shootouts_setting():
     ref = X.pymca(cond, [spec] * 4, counts, background=(1, 15, 0))
     data = [X._normalise(c, spec.calib) for c in counts]
     mine, notes = P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target,
-                               noise_kev=cond.detector.noise, fano=cond.detector.fano)
+                               noise_kev=cond.detector.noise, fano=cond.detector.fano, mode='each')
     for r, m in zip(ref, mine):
         assert m[0] * X.SCALE == pytest.approx(r[0], rel=5e-3) and m[1] * X.SCALE == pytest.approx(r[1], rel=5e-3)
-    assert 'SNIP 15' in notes[0] and P.SNIP == 15
+    assert 'SNIP 15' in notes[0] and 'each spectrum alone' in notes[0] and P.SNIP == 15
+
+
+def test_the_series_step_is_the_studys():
+    """The default mode (the owner, 2026-11-29, after #251): PyMca's fit of the
+    series' sum fixes the shapes and the continuum, each spectrum its
+    amplitudes. On the 'hard' and 'smooth' conditions, six spectra of the
+    committed seed, the port gives xrf_tune.pymca_series's areas and errors
+    (measured: identical to 0.1)."""
+    import xrf_shootout as X
+    import xrf_tune as T
+    for name in ('hard', 'smooth'):
+        cond = X.conditions()[name]
+        spec = cond.spectrum()
+        rng = np.random.default_rng([20261125, 0, 0])
+        counts = [spec.draw(rng) for _ in range(6)]
+        ref = T.pymca_series(cond, [spec] * 6, counts, False, (1, 15, 0), 'fixed', 'full', 'fixed')
+        data = [X._normalise(c, spec.calib) for c in counts]
+        mine, notes = P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target,
+                                   noise_kev=cond.detector.noise, fano=cond.detector.fano)
+        assert 'series' in notes[0]
+        for r, m in zip(ref, mine):
+            assert m[0] * X.SCALE == pytest.approx(r[0], rel=1e-6) and m[1] * X.SCALE == pytest.approx(r[1], rel=1e-6)
+    with pytest.raises(ValueError):
+        P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target, mode='sum')
 
 
 def test_the_element_is_named_from_the_line():
@@ -55,7 +79,10 @@ def test_fit_lines_reports_it_beside_and_saves_it(tmp_path):
     flu = exp.fluorescence(scans, window=(5.6, 7.2))
     flu.fit_lines(opts, pymca=True)
     assert np.allclose(np.asarray(flu.rows, float), np.asarray(plain.rows, float), equal_nan=True)   # nothing else moves
-    assert plain.pymca is None and flu.pymca['group'] is not None
+    assert plain.pymca is None and flu.pymca['group'] is not None and flu.pymca['mode'] == 'series'
+    each = exp.fluorescence(scans, window=(5.6, 7.2))
+    each.fit_lines(opts, pymca=True, pymca_mode='each')
+    assert each.pymca['mode'] == 'each' and len(each.pymca['fits']) == len(flu.pymca['fits'])
     assert len(flu.pymca['fits']) == len(flu.rows) and any(f is not None for f in flu.pymca['fits'])
     flu.save(str(tmp_path / 'run'))
     plain.save(str(tmp_path / 'plain'))
@@ -79,7 +106,13 @@ def test_the_window_option_is_off_by_default_and_shows_pymca_when_on(loaded, qap
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     fits = w.mcaPymcaAligned()
-    assert fits is not None and len(fits) == len(w.mcaIntData)
+    assert fits is not None and len(fits) == len(w.mcaIntData) and w.mcaPymca['mode'] == 'series'
+    w.prefs['mca_pymca_each'] = True
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert w.mcaPymca['mode'] == 'each' and "pymca_mode='each'" in w.recipe(w.fluorescenceScript)
+    w.prefs['mca_pymca_each'] = False
+    fits = w.mcaPymcaAligned()
     if any(f is not None for f in fits):
         assert any('PyMca' in w.ui.mcaDataListWidget.item(i).text() for i in range(w.ui.mcaDataListWidget.count()))
         assert 'pymca=True' in w.recipe(w.fluorescenceScript)
