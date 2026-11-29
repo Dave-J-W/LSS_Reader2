@@ -24,7 +24,11 @@ from .errors import as_model
 
 def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, absorber=1.0, gain=1.0):
     """(N, 3) energy, normalised counts, error, as ``updateMcaPlotData``.
-    ``errors``: error model (None or 'legacy': as the window always did).
+    ``errors``: error model (``errors.as_model``; None: the default, the
+    budget model; 'legacy': as the window always did). The default's counting
+    scale (× 1.12) is not applied here: it was measured on reflectivity ROI
+    counts, not on MCA channels (#264), so a channel's counting error stays
+    √N/M·tc and the default adds only the monitor term.
     ``absorber``: the nominal absorber factor absfac**n of the scan, applied
     to normalised spectra (value and error); the foils are before the sample
     and the monitor upstream of them (owner, 2026-11-17). ``gain``: the
