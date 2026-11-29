@@ -615,9 +615,9 @@ Each line: feature — where — default — script — notes entry (date).
   'template' until 2026-11-27, renamed by the owner as too opaque), "moments (legacy)", "one-Gaussian fit". The box
   shows the readable names; a preference or workbook saved with an old name still loads, and a preference that only
   held the old default moves to the new one. When to choose stretched: to compare with results made before.
-  **The limit (the safe time, and the timeline's dose scale) still comes from the stretched reading** (the owner,
-  2026-11-28): the separated widths are noisier, and a double exponential can chase one frame (NX 15: 0.8 s
-  instead of 56 s). The limit line says "from the shoulder stretched with the peak reading" (#219).
+  **The limit (the safe time, and the timeline's dose scale) follows the separated reading too** since 2026-11-29
+  (the owner). From 2026-11-28 to then it came from the stretched reading, because a double exponential could chase
+  one frame (NX 15: 0.8 s); the timescale bound (#224) ended that, and NX 15's limit is 39 s.
   Errors: auto (scatter for GID, counting for reflectivity). Time: clock
   (default, wall time; the owner: the shutter closes between exposures) or
   exposure. Change: the threshold (5 %). "Position in limit": off by default
