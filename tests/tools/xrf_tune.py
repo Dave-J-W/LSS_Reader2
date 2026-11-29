@@ -29,8 +29,17 @@ run's is 20261125). Per library the pick is the variant accurate (|bias| < 2 %) 
 ties broken by the median |bias|. **Test.** The picks, and the committed methods for reference, on
 the committed seeds: 1000 spectra per condition and the XFNTR series, as ``run/``.
 
-Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``, ``log.txt``.
-Synthetic spectra only.
+**On real scatter** (``--bench blanks``; the owner, 2026-11-29: "Use the real scatter examples we have and
+combine with synthetic fluorescence lines to test fitting"): the same grid on ``xrf_blanks``' design, synthetic
+lines of known photons in the ten clean real blanks (C66: three beam energies, two detectors). Tuned on half
+the blanks, one or two per energy (``TUNE_BLANKS``), 200 spectra per condition, thinning seed 20261129; the
+pick by the same rule. Tested on all ten blanks with the committed seeds (as ``run_blanks/``): the picks
+from both benches and the untuned settings, scored on the blanks the tuning never saw (``HELD_OUT``) and
+on all ten, with the false signal on the bare blanks.
+
+Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``; with
+``--bench blanks`` ``blanks_tune/``, ``picks_blanks.json``, ``blanks_test/`` (``scores.csv``, ``zero.csv``);
+``log.txt`` in each. Synthetic lines; the blanks are the committed public ones.
 """
 import os
 
@@ -59,6 +68,9 @@ VARIANTS = {
     'larch': ['larch:scatter=%s/each=%d' % (s, e) for s in ('full', 'c2', 'narrow') for e in (0, 1)],
 }
 REFERENCE = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
+TUNE_BLANKS = ('E10-k', 'E9.2-a', 'E9.2-b', 'E6.1-a', 'E6.1-b')
+HELD_OUT = ('E10-f', 'E9.2-c', 'E9.2-d', 'E6.1-c', 'E6.1-d')
+REFERENCE_BLANKS = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
 
 
 def parse(method):
@@ -320,6 +332,35 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 
+def blanks(a):
+    import xrf_blanks as xb
+    os.makedirs(a.out, exist_ok=True)
+    libs = a.libraries.split(',')
+    stages = a.stage.split(',')
+    if 'tune' in stages:
+        methods = [v for lib in libs for v in VARIANTS[lib]]
+        os.environ['XRF_BLANKS_SEED'] = str(TUNE_SEED)
+        xb.SEED = TUNE_SEED
+        xb.main(['--out', os.path.join(a.out, 'blanks_tune'), '--replicates', str(a.blank_tune_replicates),
+                 '--chunk', '1', '--jobs', str(a.jobs), '--blanks', ','.join(TUNE_BLANKS),
+                 '--methods', ','.join(methods)])
+        picks, table = pick(read_csv(os.path.join(a.out, 'blanks_tune', 'scores.csv')))
+        xs.write_csv(os.path.join(a.out, 'blanks_tune', 'variants.csv'), table)
+        with open(os.path.join(a.out, 'picks_blanks.json'), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(dict(seed=TUNE_SEED, accurate=ACCURATE, blanks=TUNE_BLANKS, picks=picks), f, indent=1)
+            f.write('\n')
+    if 'test' in stages:
+        methods = []
+        for fn in ('picks.json', 'picks_blanks.json'):
+            with open(os.path.join(a.out, fn), encoding='utf-8') as f:
+                methods += [p['variant'] for p in json.load(f)['picks'].values()]
+        methods = list(dict.fromkeys(methods + REFERENCE_BLANKS))
+        os.environ['XRF_BLANKS_SEED'] = '20261125'
+        xb.SEED = 20261125
+        xb.main(['--out', os.path.join(a.out, 'blanks_test'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--methods', ','.join(methods)])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', required=True)
@@ -330,7 +371,12 @@ def main(argv=None):
     ap.add_argument('--series-replicates', type=int, default=40)
     ap.add_argument('--libraries', default=','.join(VARIANTS))
     ap.add_argument('--conditions', default=None)
+    ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
+    ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
+    ap.add_argument('--blank-tune-replicates', type=int, default=20)
     a = ap.parse_args(argv)
+    if a.bench == 'blanks':
+        return blanks(a)
     os.makedirs(a.out, exist_ok=True)
     libs = a.libraries.split(',')
     stages = a.stage.split(',')

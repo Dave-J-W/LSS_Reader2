@@ -99,6 +99,8 @@ LINE_SHAPES = {
 }
 # larch_each is left out by default: 1.2 s a spectrum (the shootout's X8), 60 CPU hours here
 DEFAULT_METHODS = tuple(m for m in xs.METHODS if m != 'larch_each')
+# the thinning draws; xrf_tune.py sets another for its tuning draw (in the environment, so workers see it)
+SEED = int(os.environ.get('XRF_BLANKS_SEED', 20261125))
 
 
 def load_blank(path):
@@ -202,7 +204,7 @@ def run_blank(args):
     n = bc.cond.series
     rows = []
     for rep in reps:
-        rng = np.random.default_rng([20261125, 13, ci, rep])
+        rng = np.random.default_rng([SEED, 13, ci, rep])
         counts = [bc.draw(spec, rng) for _ in range(n)]
         for m in methods:
             t0 = time.time()
