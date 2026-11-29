@@ -548,7 +548,8 @@ Each line: feature — where — default — script — notes entry (date).
   The status bar says what was saved; the Messages pane stays quiet.
 - The Save buttons still save a version with a note ('user').
 - Preferences > Saving > "Save every reduction automatically" turns it off.
-- **ORSO export** (2026-11-27, F25, #148): "+ ORSO" beside "+ covariance" on the Reflectivity tab, on by default. Export then also writes `<name>.ort`, the ORSO reflectivity format readable by any ORSO-aware fitter. Its header records the data source and every reduction step. The owner's name and affiliation are typed once in Preferences > ORSO header. The manual should say: the columns are Qz, R, sR as in `_ref.txt`; there is no sQz column until the reader records a Qz resolution; untick the box to write only the text files.
+- **ORSO export** (2026-11-27, F25, #148): "+ ORSO" beside "+ covariance" on the Reflectivity tab, on by default. Export then also writes `<name>.ort`, the ORSO reflectivity format readable by any ORSO-aware fitter. Its header records the data source and every reduction step. The owner's name and affiliation are typed once in Preferences > ORSO header. The manual should say: the columns are Qz, R, sR as in `_ref.txt`, and sQz (since 2026-11-29, #168) where the curve's critical edge gives a Qz resolution; untick the box to write only the text files.
+  - **sQz** (2026-11-29, #168, the owner's "From each curve's edge fit"): one σ_Q per curve, fitted at the critical edge with the Qc on the Reflectivity tab (set the subphase's Qc first: its β is used too). It is constant in Qz and leaves out the wavelength spread's part, which grows with Qz. Where the edge fit is flagged (σ_Q at its bound, too few points on either side of the edge) the file has no sQz column, and its header says why; NX school's curve is one such. Caveat: σ_Q on real edges is fragile (it rests on the few points beside the edge); the header gives its error and χ²/dof.
 - **Reopening a file restores its settings** (2026-11-27, #145). Opening a SPEC file applies what its workbook recorded at the last save, and one message lists what changed, old -> new. That covers:
   - the Reflectivity fields: background offset, ROI size, Qc, Qoff, norm factor;
   - the typed absorber factor;
@@ -615,9 +616,9 @@ Each line: feature — where — default — script — notes entry (date).
   'template' until 2026-11-27, renamed by the owner as too opaque), "moments (legacy)", "one-Gaussian fit". The box
   shows the readable names; a preference or workbook saved with an old name still loads, and a preference that only
   held the old default moves to the new one. When to choose stretched: to compare with results made before.
-  **The limit (the safe time, and the timeline's dose scale) still comes from the stretched reading** (the owner,
-  2026-11-28): the separated widths are noisier, and a double exponential can chase one frame (NX 15: 0.8 s
-  instead of 56 s). The limit line says "from the shoulder stretched with the peak reading" (#219).
+  **The limit (the safe time, and the timeline's dose scale) follows the separated reading too** since 2026-11-29
+  (the owner). From 2026-11-28 to then it came from the stretched reading, because a double exponential could chase
+  one frame (NX 15: 0.8 s); the timescale bound (#224) ended that, and NX 15's limit is 39 s.
   Errors: auto (scatter for GID, counting for reflectivity). Time: clock
   (default, wall time; the owner: the shutter closes between exposures) or
   exposure. Change: the threshold (5 %). "Position in limit": off by default
@@ -838,6 +839,24 @@ Each line: feature — where — default — script — notes entry (date).
   itself is the Pilatus tab's (iterations, factor); the tab's own "Bad
   Pixel Correction fac" field is still unused (a separate ROI threshold is
   planned).
+
+### Ref Patch join checks: P29 and slope changes (2026-11-29, #231; the core is #230)
+- Each join is checked as it is shown; nothing is changed. The Note column of the patch window's join table
+  gets a short tag, and its tooltip says why:
+  - **"P29: the monitor's step"**: a slit moved between the two scans, Monc/Monp changed, and the fitted step
+    is about −ln(Monc/Monp) off the truth (the calibrated foils, or the same absorber). Monc missed part of
+    the beam the slits added (PHYSICS_ISSUES P29). The free factor absorbs it, so the curve is right; the
+    foils are not to be trusted across that join, nor curves compared across those slit settings without a
+    join.
+  - **"step … off the foils"**: the step is more than 3 errors from the truth and is not the monitor's.
+  - **"slope changes (z …)"**: the overlap points need different slopes in ln R; something changed between
+    the scans that no factor can absorb. These overlap points are marked on the Reflectivity plot (open
+    purple diamonds).
+- When the patch finishes, one message lists the flagged joins (shown as a warning unless every flag is P29,
+  which is harmless to the curve). When three or more slit-change joins with a known truth show P29, the
+  run's verdict is said once per SPEC file.
+- The truth needs the calibrated foils (Preferences) unless both scans have the same absorber. The checks are
+  kept with the join table in the workbook. Scripts: `exp.join_checks(scans)`, `exp.p29_check()`.
 
 ### The line under the Reflectivity plot (F96, 2026-11-24, Q-UI-B5)
 - One short line says how the curve on show was made: patch method, error

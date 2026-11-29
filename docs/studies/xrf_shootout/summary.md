@@ -16,6 +16,8 @@ summary values only). No default of the reader was changed by this study.
 - **New to this study? `walkthrough.md`** follows one test from the raw spectrum to the verdict:
   the fit over its data with residuals, 500 spectra turned into a bias, pulls and the "accurate"
   rule, each statistic in plain words
+- **What a bad fit looks like: `pathologies.md`** (#144). One spectrum per failure (XeRay winning with error
+  bars 20 % too small, XeRay failing, six other methods), and whether a misfit test catches them
 - Questions and short answers: `QUESTIONS.md`
 - Survey of other packages: `survey.md`
 - How to reproduce: `README.md`
@@ -509,84 +511,90 @@ in keV ("energies are in keV", its source), so it saw a 10 MeV beam and counted 
 10 keV beam got 19 lines from its K, L1, L2, L3 and M5 edges instead of the 6 from L3 and M5. Two changes:
 
 - the beam is now passed in keV;
-- each element's amplitude starts from the counts within ±2 FWHM of its main line. Larch's default start,
-  1e6, is about 10⁵ times too large in keV (#144).
+- each element's amplitude starts from the data (`_larch_start`): the net counts within ±2 FWHM of its main
+  line, over its model's counts there at amplitude 1. Larch's default start, 1e6, is about 10⁵ times too
+  large in keV, and the fits then stop in bad minima.
 
-Nothing else changed. **Run** (measured): Larch alone, both modes, every condition and series, 100 replicates
-(40 per series), in `run_larch_kev/`. The run of the sections above, in `run/`, is left as it was.
+The start is the XRF session's `init` variant (`parked/xrf_pathologies/larch_tune.py`, on the branch
+`claude/local-data-xrf-pathologies`). This run reproduces that session's numbers: the hard case at 14 keV
+reads −46 % here and −46.1 % there, and Lu L −78 % and −75 %. A first version of this section (#223) started
+from the raw counts, without the division. It made the series path collapse under scatter, and is replaced.
+
+**Run** (measured): Larch alone, both modes, every condition and series, 100 replicates (40 per series), in
+`run_larch_kev/`. The run of the sections above, in `run/`, is left as it was.
 `python tests/tools/xrf_shootout.py --out docs/studies/xrf_shootout/run_larch_kev --methods larch,larch_each`
 regenerates it, in the environment of `README.md`.
 
-**What it shows.**
+**What it shows** (34 conditions with scatter, neighbours or detector faults; the count series and the
+clean condition are unchanged):
 
-- **The unit bug's artefacts are gone where Larch fits each spectrum:**
-  - Lu L at 10 keV: +8676 % → −62 %;
-  - As beside Pb: −90 % → +14 %;
-  - Br at 13.6 keV: +43 % → −9 %;
-  - Zn with Cu: +81 to +154 % → +44 to +60 %.
-- **The series path now collapses under scatter.** The series path is one fit of the summed spectra, then
-  each spectrum stepped linearly. In 25 of the 34 conditions other than the clean one and the count series,
-  it now reads −79 to −1376 %. The other nine scatter both ways, from −57 to +834 %. Before the fix, the
-  same conditions read −680 to +7890 %, mostly between −50 and +310 %. Without scatter (the count series,
-  clean) it is unchanged.
-- **Neighbour lines got noisier in both paths.** Ga by Zn and Co by Fe reach rms errors of 500–1800 %.
-- **#144's prediction was that the keV model cannot follow water's Compton** (misfit 30–50 per point), so
-  scattered conditions read −10 to −75 % even after both fixes. The each-spectrum path stays within ±75 % in
-  31 of the 34, though not always below zero. The series path is worse than predicted. Its decomposition step (least squares on the summed
-  fit's components) may amplify the Compton misfit, but that is not verified.
-- **Open:** the Larch tuning of #144 (`larch_tune.py`, a narrow fit of the line ± 1 keV with Larch's
-  background) waits on the hand-off asked on #55. **Until then, these keV scores are the honest ones for
-  this configuration, and Larch is still not tuned.** The verdict above doesn't rest on Larch's numbers, so
-  it stands.
+- **The unit bug's artefacts are gone:**
+  - Lu L at 10 keV: +7890 % (series) and +8676 % (each) → −78 % and −75 %;
+  - Sr at 16.2 keV: +254 % → −27 % (series);
+  - the calibration, tail, shelf and escape conditions: +100 to +230 % → within ±50 % (series).
+- **Larch (series)**, a fit of the summed spectra then each spectrum stepped linearly, is within ±25 % in 14
+  of the 34 and within ±75 % in 26. Where it misses most:
+  - As beside Pb: −472 %;
+  - Br at 13.6 keV: +197 %;
+  - Zn beside Cu: +109 to +192 %;
+  - one measured-blank condition: +273 %.
+- **Larch (each)**, every spectrum fitted alone, is within ±75 % in 30 of the 34, but mostly low (−30 to
+  −80 %). This is the Compton misfit #144 measured (30–50 per point): the line amplitude trades against
+  the Compton peak's tail. As beside Pb reads −100 %: the line is lost.
+- **Not tried here:** the narrow fit (the target's lines ± 1 keV with Larch's background, no scatter peaks).
+  In the XRF session's runs it took the hard case at 14 keV to −2 % and Fe to −3.5 %, but failed under hard
+  scatter (−333 %). It would be a third Larch method, not a fix.
+- The verdict above doesn't rest on Larch's numbers, so it stands. Larch is still the method this study
+  configured least well.
 
 Bias and rms error (% of the true line photons) of both Larch modes, before → after the fix. The last three
 conditions are newer than the first run.
 
 | Condition | Larch (series) bias, eV → keV | rms | Larch (each) bias, eV → keV | rms |
 |---|---|---|---|---|
-| clean | -1 → -1 | 2 → 1 | +0 → +1 | 2 → 2 |
-| smooth | -14 → -324 | 33 → 509 | -27 → -74 | 50 → 77 |
-| hard | +34 → -209 | 97 → 348 | +66 → +41 | 122 → 136 |
-| hard_strong | +3 → -91 | 10 → 105 | -7 → -42 | 40 → 62 |
-| hard_low | +29 → -314 | 96 → 547 | -38 → -4 | 85 → 101 |
-| hard_11keV | -33 → +15 | 45 → 35 | -23 → -35 | 41 → 207 |
-| hard_12keV | -11 → -79 | 15 → 124 | -0 → -23 | 6 → 186 |
-| hard_14keV | -42 → -284 | 42 → 344 | -53 → -35 | 57 → 52 |
-| fe_easy | -10 → -315 | 21 → 442 | -15 → -19 | 25 → 134 |
-| counts_30 | +48 → +46 | 59 → 57 | +48 → +59 | 92 → 106 |
-| counts_60 | +12 → +12 | 26 → 21 | +23 → +27 | 51 → 67 |
-| counts_100 | -1 → -4 | 16 → 15 | +14 → +15 | 34 → 34 |
-| counts_200 | -9 → -12 | 15 → 15 | +8 → +6 | 21 → 20 |
-| counts_400 | -8 → -9 | 13 → 11 | +5 → +3 | 13 → 12 |
-| counts_1000 | -5 → -6 | 7 → 8 | +3 → +2 | 8 → 6 |
-| counts_3000 | -3 → -3 | 4 → 3 | +1 → +1 | 4 → 3 |
-| counts_10000 | -2 → -1 | 5 → 2 | +1 → +1 | 2 → 2 |
-| zn_cu_0.3 | +150 → -226 | 150 → 470 | +81 → +47 | 134 → 197 |
-| zn_cu_1 | +175 → -146 | 176 → 292 | +108 → +44 | 156 → 154 |
-| zn_cu_3 | +190 → -361 | 190 → 601 | +154 → +60 | 181 → 170 |
-| ga_by_zn | +42 → -119 | 49 → 583 | +6 → +152 | 27 → 954 |
-| co_by_fe | -50 → -1376 | 55 → 1836 | -26 → +81 | 91 → 495 |
-| fe_by_mn | -4 → -207 | 6 → 274 | -4 → -2 | 17 → 162 |
-| as_by_pb | -680 → +834 | 681 → 955 | -90 → +14 | 90 → 159 |
-| br_13.6keV | +308 → +157 | 308 → 353 | +43 → -9 | 137 → 160 |
-| br_14keV | -10 → -57 | 11 → 291 | -18 → -15 | 36 → 307 |
-| sr_16.2keV | +254 → -283 | 254 → 599 | +97 → +69 | 164 → 153 |
-| er_L_10keV | -17 → -446 | 18 → 623 | -13 → -38 | 25 → 108 |
-| lu_L_10keV | +7890 → -196 | 7903 → 291 | +8676 → -62 | 8788 → 133 |
-| offset_-0.02 | +54 → -138 | 95 → 396 | +2 → -23 | 80 → 80 |
-| offset_+0.02 | +112 → -52 | 112 → 221 | +5 → -28 | 89 → 107 |
-| gain_-0.003 | +135 → +110 | 148 → 124 | +39 → -25 | 107 → 64 |
-| gain_+0.003 | +101 → +90 | 101 → 225 | -32 → -46 | 81 → 81 |
-| tail_3pc | +102 → -258 | 142 → 481 | +46 → +60 | 120 → 181 |
-| shelf_0.5pc | +154 → -247 | 154 → 394 | +45 → +24 | 113 → 136 |
-| escape_x3 | +111 → -324 | 126 → 557 | +66 → +30 | 129 → 129 |
-| fwhm_250 | +231 → -86 | 243 → 394 | +44 → +231 | 135 → 271 |
-| hard_shells | -4 → -260 | 50 → 422 | +89 → +45 | 128 → 150 |
-| hard_wing0.5 | +90 → -323 | 91 → 534 | -8 → -10 | 74 → 74 |
-| single | +39 → -362 | 113 → 610 | +53 → +44 | 118 → 126 |
-| measured | — → +372 | — → 598 | — → -1 | — → 128 |
-| measured_strong | — → +53 | — → 96 | — → -51 | — → 69 |
-| measured_12keV | — → -112 | — → 125 | — → -12 | — → 52 |
+| clean | -1 → -2 | 2 → 5 | +0 → +1 | 2 → 2 |
+| smooth | -14 → -55 | 33 → 61 | -27 → -62 | 50 → 72 |
+| hard | +34 → -9 | 97 → 20 | +66 → -28 | 122 → 114 |
+| hard_strong | +3 → +5 | 10 → 11 | -7 → -65 | 40 → 74 |
+| hard_low | +29 → -21 | 96 → 40 | -38 → -53 | 85 → 82 |
+| hard_11keV | -33 → -54 | 45 → 55 | -23 → -79 | 41 → 83 |
+| hard_12keV | -11 → -14 | 15 → 18 | -0 → -43 | 6 → 48 |
+| hard_14keV | -42 → -46 | 42 → 48 | -53 → -70 | 57 → 72 |
+| fe_easy | -10 → -15 | 21 → 18 | -15 → -26 | 25 → 34 |
+| counts_30 | +48 → +46 | 59 → 58 | +48 → +49 | 92 → 94 |
+| counts_60 | +12 → +10 | 26 → 24 | +23 → +23 | 51 → 51 |
+| counts_100 | -1 → -1 | 16 → 15 | +14 → +15 | 34 → 34 |
+| counts_200 | -9 → -8 | 15 → 14 | +8 → +8 | 21 → 21 |
+| counts_400 | -8 → -8 | 13 → 11 | +5 → +5 | 13 → 13 |
+| counts_1000 | -5 → -5 | 7 → 7 | +3 → +3 | 8 → 8 |
+| counts_3000 | -3 → -5 | 4 → 11 | +1 → +1 | 4 → 4 |
+| counts_10000 | -2 → -2 | 5 → 6 | +1 → +1 | 2 → 2 |
+| zn_cu_0.3 | +150 → +153 | 150 → 153 | +81 → -52 | 134 → 83 |
+| zn_cu_1 | +175 → +109 | 176 → 135 | +108 → -49 | 156 → 106 |
+| zn_cu_3 | +190 → +192 | 190 → 192 | +154 → -56 | 181 → 73 |
+| ga_by_zn | +42 → +22 | 49 → 37 | +6 → -65 | 27 → 88 |
+| co_by_fe | -50 → -63 | 55 → 66 | -26 → -69 | 91 → 319 |
+| fe_by_mn | -4 → -9 | 6 → 11 | -4 → -20 | 17 → 28 |
+| as_by_pb | -680 → -472 | 681 → 474 | -90 → -100 | 90 → 100 |
+| br_13.6keV | +308 → +197 | 308 → 202 | +43 → +2 | 137 → 119 |
+| br_14keV | -10 → -33 | 11 → 36 | -18 → -57 | 36 → 79 |
+| sr_16.2keV | +254 → -27 | 254 → 27 | +97 → -10 | 164 → 111 |
+| er_L_10keV | -17 → -67 | 18 → 71 | -13 → -73 | 25 → 78 |
+| lu_L_10keV | +7890 → -78 | 7903 → 78 | +8676 → -75 | 8788 → 163 |
+| offset_-0.02 | +54 → +4 | 95 → 29 | +2 → -48 | 80 → 82 |
+| offset_+0.02 | +112 → +7 | 112 → 24 | +5 → -30 | 89 → 119 |
+| gain_-0.003 | +135 → -13 | 148 → 31 | +39 → -48 | 107 → 75 |
+| gain_+0.003 | +101 → +31 | 101 → 34 | -32 → -30 | 81 → 171 |
+| tail_3pc | +102 → -6 | 142 → 25 | +46 → -27 | 120 → 116 |
+| shelf_0.5pc | +154 → -36 | 154 → 39 | +45 → -27 | 113 → 155 |
+| escape_x3 | +111 → -34 | 126 → 40 | +66 → -37 | 129 → 103 |
+| fwhm_250 | +231 → +90 | 243 → 104 | +44 → +8 | 135 → 118 |
+| hard_shells | -4 → -25 | 50 → 31 | +89 → -30 | 128 → 232 |
+| hard_wing0.5 | +90 → -47 | 91 → 52 | -8 → -67 | 74 → 83 |
+| single | +39 → -67 | 113 → 90 | +53 → -41 | 118 → 80 |
+| measured | — → +273 | — → 299 | — → +4 | — → 126 |
+| measured_strong | — → -18 | — → 25 | — → -72 | — → 77 |
+| measured_12keV | — → -22 | — → 26 | — → -82 | — → 84 |
 
 ## Figures
 

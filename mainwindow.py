@@ -7832,6 +7832,15 @@ class MainWindow (QMainWindow):
         no mark."""
         self.refFlagMarks={}         # check -> the marked rows of the curve
         flags=getattr(self,'refFlags',[]) if getattr(self,'refpatchindex',0)==1 else []
+        joins=getattr(self,'refResultJoins',[]) if getattr(self,'refpatchindex',0)==1 else []
+        if len(qz0) and any((r.get('checks') or {}).get('slope_flagged') for r in joins):
+            q=np.asarray(qz0,dtype=float)
+            idx=sorted({int(k) for r in joins if (r.get('checks') or {}).get('slope_flagged') and r['checks'].get('q')
+                        for k in np.nonzero((q>=r['checks']['q'][0]-1e-9)&(q<=r['checks']['q'][1]+1e-9))[0]})
+            if idx:       # #231: the overlap of a join whose slope changes
+                ax.plot(np.asarray(x)[idx],np.asarray(y)[idx],marker='D',ms=10,mfc='none',mec='tab:purple',mew=1.3,
+                        ls='none',label='slope changes across the join')
+                self.refFlagMarks['slope']=idx
         if not flags or len(qz0)==0:
             return
         qz0=np.asarray(qz0,dtype=float)
@@ -8036,12 +8045,14 @@ class MainWindow (QMainWindow):
         fe=factor if factor is not None else info.get('patch')
         f,e=(None,None) if fe is None else (float(fe[0]),float(fe[1]))
         return dict(join=j+1,scans=[int(info['a']),int(info['b'])],factor=f,error=e,source=source,
-                    dropped=[int(d) for ds in self.refDrops.get(j,[]) for d in ds],note=note)
+                    dropped=[int(d) for ds in self.refDrops.get(j,[]) for d in ds],note=note,
+                    checks=dict(info.get('checks') or {}))
 
     def refJoinCells(self,r):
         rel='' if not r['factor'] or r['error'] is None else '%.2f' % (100*abs(r['error']/r['factor']))
+        note='; '.join([r['note']]*bool(r['note'])+[t for t,_ in self.refCheckTags(r.get('checks'))])
         return [str(r['join']),'%d → %d' % tuple(r['scans']),'' if r['factor'] is None else '%.5g' % r['factor'],rel,
-                r['source'],', '.join(str(d) for d in r['dropped']),r['note']]
+                r['source'],', '.join(str(d) for d in r['dropped']),note]
 
     def refJoinsText(self,joins=None):
         """The join table as text (log, tooltips)."""
@@ -8052,7 +8063,7 @@ class MainWindow (QMainWindow):
             line='join %s, scans %s: factor %s ± %s %% (%s)' % (join,scans,f,rel,source)
             if r['dropped']:
                 line+=', dropped %s' % dropped
-            if r['note']:
+            if note!='-':
                 line+='; %s' % note
             lines.append(line)
         return '\n'.join(lines)
@@ -8078,13 +8089,42 @@ class MainWindow (QMainWindow):
             for k,text in enumerate(self.refJoinCells(r)):
                 item=QTableWidgetItem(text)
                 if k==len(self.REF_JOIN_COLUMNS)-1 and text:
-                    item.setToolTip(text)          # the note in full (the column elides it)
+                    why=[w for _,w in self.refCheckTags(r.get('checks'))]
+                    item.setToolTip('\n\n'.join([text]+why))   # the note in full (the column elides it), the checks' why
                 if pending:
                     f=item.font()
                     f.setItalic(True)
                     item.setFont(f)
                 table.setItem(i,k,item)
         self.uirefpatch.backPushButton.setEnabled(bool(self.refHistory))
+
+    def refJoinCheckReport(self):
+        """One message for the finished patch's join checks (#231): the joins
+        whose step is the monitor's (P29), whose step is far off the truth, or
+        whose slope changes; and, once per SPEC file, the run's verdict when
+        three or more slit-change joins with a known truth show P29
+        (lss_core.joinchecks.p29_run). The why is in the join table's tooltips."""
+        from lss_core import joinchecks as jc
+        rows=getattr(self,'refResultJoins',[]) or []
+        found=[]
+        for r in rows:
+            tags=[t for t,_ in self.refCheckTags(r.get('checks'))]
+            if tags:
+                found.append('join %d (%d→%d): %s' % (r['join'],r['scans'][0],r['scans'][1],', '.join(tags)))
+        if found:
+            only_p29=all('P29' in f and 'off the' not in f and 'slope' not in f for f in found)
+            self.notify('Ref Patch checks: %s. The why is in the join table\'s tooltips; nothing was changed.'
+                        % '; '.join(found),title='Ref Patch',level='info' if only_p29 else 'warning')
+        judged=[jc.JoinCheck(r['join'],r['scans'][0],r['scans'][1],0.0,0.0,0.0,0.0,step=r['checks'].get('step'),
+                             mon_ratio=r['checks'].get('monitor'),p29=r['checks'].get('p29'))
+                for r in rows if (r.get('checks') or {}).get('p29') is not None]
+        run=jc.p29_run(judged)
+        told=getattr(self,'refP29Told',set())
+        key=os.path.abspath(getattr(self,'specFileName','') or '')
+        if run.affected_run and key not in told:
+            told.add(key)
+            self.refP29Told=told
+            self.notify('Ref Patch: %s' % run.verdict,title='Ref Patch',level='warning')
 
     def refMonitorChange(self,a,b):
         """Monc/Monp of scan b over scan a at their overlap (P29), or None."""
@@ -8131,7 +8171,72 @@ class MainWindow (QMainWindow):
         choice=None if patch is None else reflectivity.patch_choice(
             patch,known,mon,auto=self.prefs['patch_auto_known_ratio'],
             threshold=self.prefs['patch_threshold_percent']/100.0)
-        return dict(join=j,a=a,b=b,patch=patch,known=known,monitor=mon,choice=choice,note=note)
+        checks=self.refJoinChecks(a,b,patch,known,mon,pa,pb)
+        return dict(join=j,a=a,b=b,patch=patch,known=known,monitor=mon,choice=choice,note=note,checks=checks)
+
+    def refJoinChecks(self,a,b,patch,known,mon,pa,pb):
+        """#231 (the core is lss_core.joinchecks, #230): checks of the join of
+        scans a and b that report and change nothing. The slope change across
+        the join (both scans' overlap in ln R, a slope change for the later
+        scan); the slit blades that moved; and, where the truth is known (the
+        calibrated foils, or the same absorber), the step error ln(fitted /
+        truth), its pull, and whether it is about -ln(Monc/Monp) (P29).
+        A dict of plain numbers, kept with the join's row."""
+        import math
+        from lss_core import joinchecks as jc, patching
+        out=dict(q=None,slits=[],monitor=None if mon is None else float(mon),truth=None,step=None,z=None,
+                 p29=None,slope_z=None,slope_flagged=False)
+        try:
+            da,db=np.atleast_2d(self.scanqzframe[a]),np.atleast_2d(self.scanqzframe[b])
+            out['q']=[float(db[:,0].min()),float(da[:,0].max())]
+            sl=jc.slope_change(patching.Scan(da[:,0],da[:,1],da[:,2]),patching.Scan(db[:,0],db[:,1],db[:,2]))
+            if sl is not None and np.isfinite(sl.z):
+                out['slope_z'],out['slope_flagged']=float(sl.z),bool(sl.flagged)
+            slits=jc.slit_changes(pa,pb)
+            out['slits']=sorted({k[:2] for k in slits})
+            truth,trel=None,0.0
+            if known is not None:
+                truth,trel,out['truth']=float(known[0]),float(known[1]),'foils'
+            elif pa.get('Absorber') is not None and pa.get('Absorber')==pb.get('Absorber'):
+                truth,out['truth']=float(self.refScale.get(a,1.0)),'same absorber'
+            if patch is not None and truth and patch[0]>0 and truth>0:
+                out['step']=float(math.log(patch[0]/truth))
+                err=math.hypot(abs(patch[1]/patch[0]),trel)
+                out['z']=float(out['step']/err) if err>0 else None
+            p29=jc.p29_join(out['step'],mon,slits)
+            out['p29']=None if p29 is None else bool(p29)
+        except Exception:                      # a check never stops the patch
+            self.log.info('Ref Patch join checks of scans %s and %s failed',a,b,exc_info=True)
+        return out
+
+    @staticmethod
+    def refCheckTags(ck):
+        """[(short tag, why)] of a join's checks (refJoinChecks): the tag goes in
+        the join table's Note, the why in its tooltip (rule 9)."""
+        out=[]
+        if not ck:
+            return out
+        if ck.get('p29'):
+            out.append(('P29: the monitor\'s step',
+                        'Slits %s moved between the scans and Monc/Monp changed x%.2f; the fitted step is %+.0f %% '
+                        'off the %s, about -ln(Monc/Monp): Monc missed part of the beam the slits added '
+                        '(PHYSICS_ISSUES P29). The free factor absorbs it, so the curve is right; do not trust the '
+                        'foils across this join, nor compare across these slit settings without a join.'
+                        % (', '.join(ck.get('slits') or []) or '?',ck['monitor'],100*ck['step'],ck['truth'])))
+        elif ck.get('z') is not None and abs(ck['z'])>3:
+            out.append(('step %+.0f %% off the %s' % (100*ck['step'],ck['truth']),
+                        'The fitted step is %+.1f errors from the %s (%+.1f %%) and is not the monitor\'s (P29: '
+                        'Monc/Monp %s). Something changed between the scans that the %s do not know: look at the '
+                        'join.' % (ck['z'],ck['truth'],100*ck['step'],
+                                   'x%.2f' % ck['monitor'] if ck.get('monitor') else 'unknown',
+                                   'foils' if ck['truth']=='foils' else 'absorbers')))
+        if ck.get('slope_flagged'):
+            out.append(('slope changes (z %+.1f)' % ck['slope_z'],
+                        'The two scans\' overlap points need different slopes in ln R (z %+.1f; flagged from |z| 3, '
+                        'lss_core.joinchecks.slope_change): the sample, the beam on it or the background changed '
+                        'between the scans, which no factor can absorb. On the owner\'s later beamtimes such joins '
+                        'carried the misses (DATA_NEEDS 17c). Marked on the Reflectivity plot.' % ck['slope_z']))
+        return out
 
     def refPreviewFactor(self):
         """The factor the join on show will use when it is fitted (None: the
@@ -8278,6 +8383,7 @@ class MainWindow (QMainWindow):
         if self.pilreforder==len(self.pilrefsort)-1:
             self.refPatchEnd()
             self.refResultJoins=list(self.refJoins)   # the join table, kept with the result (F96)
+            self.refJoinCheckReport()                 # #231: P29 and slope checks, one message
             self.refRecordMask()                      # F92: the drops kept as the mask
             self.refData=list(self.pilrefdata)
             self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
@@ -9045,8 +9151,11 @@ class MainWindow (QMainWindow):
                         '(Preferences > ORSO header), the sample (from the series macro), the beamline, the date of '
                         'the first scan, the incident-angle range, the wavelength, the SPEC file and scans, and the '
                         'reduction: the corrections in words and the lss_core script that reproduces the curve. '
-                        'Its columns are Qz, R, sR as in _ref.txt, and sQz when the reduction records a Qz '
-                        'resolution (none does yet). The text files do not change.')
+                        'Its columns are Qz, R, sR as in _ref.txt, and sQz: the Qz resolution fitted at the curve\'s '
+                        'own critical edge with the Qc above (owner, 2026-11-28, #168), one value for the curve; '
+                        'the wavelength spread\'s part, which grows with Qz, is not in it. Where that fit is '
+                        'flagged (resolution at its bound, too few points beside the edge) there is no sQz column '
+                        'and the header says why. The text files do not change.')
         orso.toggled.connect(lambda on:self.setPreference('export_orso',bool(on)))
         if found:
             found[0].insertWidget(found[1]+2,orso)
@@ -9094,12 +9203,30 @@ class MainWindow (QMainWindow):
         except Exception:
             pass
         call=self.reflectivityScript(os.path.basename(path)[:-4])
+        qc,beta=self.refEdgeSubphase(float(wl))
         orso.write_ort(path,np.asarray(self.normRefData,float),self.specFileName,scans,float(wl),start_date=start,
+                       sqz='edge',qc=qc,beta=beta,
                        owner_name=self.prefs.get('orso_owner_name',''),
                        owner_affiliation=self.prefs.get('orso_owner_affiliation',''),
                        sample_name=self.exportSample(),corrections=self.refCorrections(),
                        call='' if call.lstrip().startswith('#') else call,version=lss_core.__version__)
         return path
+
+    def refEdgeSubphase(self,wavelength):
+        """(Qc, beta) for the edge fit behind the .ort's sQz (#168): Qc from the
+        Reflectivity tab; beta of the subphase whose Qc that is (the Qc menu's
+        list), else water's at the energy of ``wavelength``."""
+        from lss_core import absorbers, fresnel
+        try:
+            qc=float(self.ui.refQcLineEdit.text())
+        except ValueError:
+            qc=fresnel.QC_WATER
+        energy=absorbers.energy_kev(wavelength)
+        sub=next((s for s in fresnel.SUBPHASES if abs(s.qc-qc)<5e-6),fresnel.subphase('water'))
+        try:
+            return qc,fresnel.subphase_beta(sub,energy)
+        except ValueError:          # an energy outside the absorption table: water's default inside the fit
+            return qc,None
 
     def saveRefCovariance(self,name):
         """Write <name>_ref.cov.json (and _rrf.cov.json) for the files just

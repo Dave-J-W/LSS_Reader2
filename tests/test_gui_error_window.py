@@ -34,9 +34,10 @@ def test_nx_example(window, qapp, recorder):
     labels = [l.get_label() for l in ax.lines]
     assert 'total error bar' in labels and eb.LABELS['patch'] in labels
     styles = {(l.get_linestyle(), l.get_marker()) for l in ax.lines if l.get_label() in eb.LABELS.values()}
-    assert len(styles) == len(eb.PARTS)                  # each part its own line style and marker, not colour alone
+    present = [n for n in eb.PARTS if np.any(b.parts[n] > 0)]       # between_scans is zero unless asked for (#218)
+    assert len(styles) == len(present) >= 5              # each part its own line style and marker, not colour alone
     legend = [t.get_text() for t in fig.legends[0].get_texts()]
-    assert all(eb.LABELS[n] in legend for n in eb.PARTS) and 'total error bar (√diag C)' in legend
+    assert all(eb.LABELS[n] in legend for n in present) and 'total error bar (√diag C)' in legend
     assert [t.get_text() for t in ax.texts if t.get_text().startswith('S')] == ['S6', 'S7', 'S8', 'S9']
     # hover: every part's value at the Qz under the mouse
     from matplotlib.backend_bases import MouseEvent

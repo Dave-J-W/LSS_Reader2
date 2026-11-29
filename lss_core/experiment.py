@@ -12,6 +12,7 @@ Frames are matched to image files by the frame number in the file name,
 and images are read through the shared cache (lss_core.images).
 """
 import glob
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -157,6 +158,7 @@ class CutResult:
     cuts: list            # (N, 3) x, I, sigma per frame, or one for the summed frames
     labels: list          # 'S# 1_F# 0' per frame, as the window's file names
     summed_label: str = None   # 'S# 1' when the frames were summed
+    rejection: object = None   # lss_core.stack.Rejection when outliers were looked for (F40, reject=)
 
     def save(self, name):
         return cutmod.save(name, self.cuts, self.labels, self.summed_label)
@@ -315,8 +317,15 @@ class Experiment:
         return timing.point_times(self.scans[scan].columns, p.get('Date'), offset,
                                   series_t0=p.get('SeriesT0'), series_first_date=first_date)
 
+    def image_folder(self, scan):
+        """Where scan ``scan``'s frames are: the folder its header names (a Pilatus 1M scan's ``#B5``:
+        ``pilatus1m/``, F17) beside the SPEC file, else the Experiment's image folder (``pilatus/``)."""
+        sub = self.scans[scan].parameters.get('ImageFolder')
+        return os.path.join(os.path.dirname(self.specfile), sub) if sub else self.folder
+
     def frames(self, scans):
-        """Frame records of the Pilatus scans ``scans`` that have an image."""
+        """Frame records of the Pilatus scans ``scans`` that have an image (100K frames in ``pilatus/``, 1M
+        frames in ``pilatus1m/``, by the scan's header)."""
         out = []
         name = os.path.basename(self.specfile)
         for n in sorted(scans):
@@ -324,7 +333,8 @@ class Experiment:
             if scan.detector != 'Pilatus':
                 raise ValueError('scan %d is not a Pilatus scan' % n)
             files = {}
-            for path in glob.glob(os.path.join(self.folder, '%s_SCAN-%d_*' % (name, n))):
+            folder = self.image_folder(n)
+            for path in glob.glob(os.path.join(folder, '%s_SCAN-%d_*' % (name, n))):
                 try:
                     files[int(path.split('_')[-1].split('.')[0])] = path
                 except ValueError:
@@ -404,10 +414,15 @@ class Experiment:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             image, error = det.imageData, det.errorData
             first = f.scan not in per_scan
+            sp = self.scans[f.scan].parameters
+            geo = {}
+            if sp.get('DetectorModel') == 'Pilatus 1M':      # #238: the spot moves along the row, off the beam
+                geo = dict(axis='columns', search=refl.SEARCH_1M,
+                           shift=refl.spot_shift(f.qz, sp['Wavelength'], f.distance))
             row, info = refl.frame_row(det, image, error, f.monitor, f.beam_xy, f.qz,
                                       slit, bg_offset, direction, f.distance,
                                       low_qz_slit=(first or low_qz_slit),
-                                      roi_bad_pixel_factor=roi_bad_pixel_factor)
+                                      roi_bad_pixel_factor=roi_bad_pixel_factor, **geo)
             per_scan[f.scan] = row if first else np.vstack((per_scan[f.scan], row))
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)
@@ -447,7 +462,17 @@ class Experiment:
         if method == 'legacy':
             raise ValueError('a between-scan step error needs the joint patch (the legacy files never change)')
         table = patching.BETWEEN_SCANS_17C if table is True else tuple(tuple(r) for r in table)
-        terms, minutes = {}, {}
+        minutes = self._join_minutes(per_scan, order, pts)
+        terms = {}
+        for j in range(len(order) - 1):
+            x = patching.between_scan_term(float(per_scan[order[j + 1]][:, 0].min()), minutes[j], table)
+            if x:
+                terms[j] = x
+        return terms, minutes
+
+    def _join_minutes(self, per_scan, order, pts):
+        """{join: minutes from the earlier scan's overlap points to the later's (medians), or None}."""
+        minutes = {}
         for j in range(len(order) - 1):
             ka, kb = order[j], order[j + 1]
             qa, qb = per_scan[ka][:, 0], per_scan[kb][:, 0]
@@ -462,13 +487,71 @@ class Experiment:
                     mins = float(np.median(tb[ib]) - np.median(ta[ia])) / 60.0
                     if not np.isfinite(mins):
                         mins = None
-            except Exception:                   # no times: the term applies (the conservative side)
+            except Exception:                   # no times
                 mins = None
             minutes[j] = mins
-            x = patching.between_scan_term(float(qb.min()), mins, table)
-            if x:
-                terms[j] = x
-        return terms, minutes
+        return minutes
+
+    def join_checks(self, scans, result=None, **kw):
+        """Each join of the reflectivity ``scans`` checked (``lss_core.joinchecks``; reports, changes nothing):
+        the joint fit of each scan against the one before it (as ``patching.chain``), the truth where it is known
+        (the calibrated foils' step, or 1 when both scans have the same absorber), the slit blades that moved,
+        Monc/Monp across the join, the minutes between the overlap points, the slope change across the join and the
+        P29 verdict. ``result``: a ``reflectivity`` result of these scans to reuse; ``kw`` go to ``reflectivity``.
+        Returns a list of ``joinchecks.JoinCheck``."""
+        from . import absorbers, joinchecks as jc, patching
+        r = result if result is not None else self.reflectivity(scans, **kw)
+        order = list(r.order)
+        sc = patching.scans_from_reflectivity(r, order)
+        minutes = self._join_minutes(r.per_scan, order, r.points) if r.points else {}
+        p0 = self.scans[order[0]].parameters
+        energy = absorbers.energy_kev(p0['Wavelength']) if p0.get('Wavelength') else None
+        foils = absorbers.calibrated(energy) if energy else None
+        out = []
+        for m in range(1, len(order)):
+            a, b = sc[m - 1], sc[m]
+            na, nb = order[m - 1], order[m]
+            pa, pb = self.scans[na].parameters, self.scans[nb].parameters
+            try:
+                f = patching.joint_factor(a, b)
+            except (ValueError, np.linalg.LinAlgError):
+                continue
+            c = jc.JoinCheck(m, na, nb, float(np.min(b.q)), float(np.max(a.q)), float(f.delta), float(f.err),
+                             pa.get('Absorber'), pb.get('Absorber'))
+            if c.absorber_a is not None and c.absorber_b is not None:
+                if c.absorber_a == c.absorber_b:
+                    c.truth, c.known, c.known_err = 'same absorber', 0.0, 0.0
+                elif foils is not None:
+                    ratio, rel = foils.step(c.absorber_a, c.absorber_b, qz=c.q_lo)
+                    c.truth, c.known, c.known_err = 'foils', math.log(ratio), rel
+            if c.truth is not None:
+                c.step = c.delta - c.known
+                c.z = c.step / math.hypot(c.err, c.known_err)
+            c.slits = jc.slit_changes(pa, pb)
+            ca, cb = self.scans[na].columns, self.scans[nb].columns
+            if all(k in ca and k in cb for k in ('L', 'Monc', 'Monp')):
+                c.mon_ratio = refl.monitor_change(ca['L'], ca['Monc'], ca['Monp'], cb['L'], cb['Monc'], cb['Monp'])
+            c.minutes = minutes.get(m - 1)
+            c.slope = jc.slope_change(a, b)
+            c.p29 = jc.p29_join(c.step, c.mon_ratio, c.slits)
+            c.flags = jc.flags_of(c)
+            out.append(c)
+        return out
+
+    def p29_check(self, **kw):
+        """``joinchecks.RunCheck`` over every reflectivity series of the file (``lss_core.series``): did Monc follow
+        the slit changes in this run (P29)? Returns (RunCheck, the JoinChecks used). ``kw`` go to ``reflectivity``."""
+        from . import joinchecks as jc
+        from . import series as sermod
+        checks = []
+        for s in sermod.all_series(sermod.scan_info(self._data, self._par)):
+            if s.kind != 'reflectivity' or len(s.data_scans) < 2:
+                continue
+            try:
+                checks += self.join_checks(list(s.data_scans), **kw)
+            except Exception:                   # a series that cannot be reduced is left out
+                continue
+        return jc.p29_run(checks), checks
 
     @staticmethod
     def _apply_mask(per_scan, pts, alias, mask):
@@ -502,7 +585,7 @@ class Experiment:
 
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=ABSFAC_10KEV, errors=None, monitor_gain=False, distance=None, db_pos=None,
-            pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False):
+            pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -522,7 +605,12 @@ class Experiment:
         monitor rate for the dark term is the scan's median Monc/Seconds).
         ``sum_mode`` (with ``summed``): 'monitors', the frames summed and
         normalised once, ΣN/ΣM (F91, the default since 2026-11-23); 'mean', the
-        legacy mean of the normalised frames."""
+        legacy mean of the normalised frames. ``reject`` (with ``summed`` and
+        'monitors'; F40): False (default) every pixel of every frame; True, or
+        a false-alarm budget p (True: lss_core.stack.P_FALSE), leave out each
+        pixel of a frame that Poisson cannot explain from the other frames
+        (lss_core.stack.find) before summing; the result's ``rejection`` says
+        what was left out."""
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
@@ -532,9 +620,13 @@ class Experiment:
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not frames:
             raise ValueError('no frames with images in scans %s' % list(scans))
-        data, errs, terms, geoms, labels, norms = [], [], [], [], [], []
+        if reject and not (summed and sum_mode == 'monitors'):
+            raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
+        data, errs, terms, geoms, labels, norms, counts = [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
+            if reject:
+                counts.append(np.array(det.imageData, float))
             p = self.scans[f.scan].parameters
             cols = self.scans[f.scan].columns
             g = monitor_factor(p, monitor_gain, per_photon,
@@ -571,11 +663,17 @@ class Experiment:
                 for x, wk in zip(terms, share):
                     if x is not None:
                         t.extend(x, wk)
-            d, e = (cutmod.mean_frame(data, errs) if sum_mode == 'mean'
-                    else cutmod.sum_frames(data, errs, norms))
+            rej = None
+            if reject:
+                from . import stack
+                rej = stack.find(counts, norms, p_false=stack.P_FALSE if reject is True else float(reject))
+                d, e = stack.masked_sum(data, errs, norms, rej.mask)
+            else:
+                d, e = (cutmod.mean_frame(data, errs) if sum_mode == 'mean'
+                        else cutmod.sum_frames(data, errs, norms))
             out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=absfac,
                                    absnum=frames[0].absorber, terms=t)
-            return CutResult([out], labels, 'S# %d' % min(scans))
+            return CutResult([out], labels, 'S# %d' % min(scans), rej)
         out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=absfac, absnum=f.absorber, terms=t)
                for d, e, g, f, t in zip(data, errs, geoms, frames, terms)]
         return CutResult(out, labels)

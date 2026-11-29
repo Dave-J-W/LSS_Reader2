@@ -126,13 +126,12 @@ class BurnResult:
         return {q: c.chosen for q, c in self.trends.items() if getattr(c, 'chosen', '')}
 
     def limit_trends(self):
-        """The trends the limit (``safe_time``) comes from: the stretched
-        reading when the headline is a separated one and stretched is beside
-        it (the owner, 2026-11-28: separated's noisier widths let a double
-        exponential chase one frame, NX 15's limit 56 s -> 0.8 s; until the
-        limit's model choice is robust, #219), else the headline's."""
+        """The trends the limit (``safe_time``) comes from: the headline's
+        (since 2026-11-29, the owner); with LIMIT_FROM set, that reading's
+        when it is beside a separated headline (the interim rule of
+        2026-11-28, before the timescale bound of #219/#224)."""
         c = self.companion
-        if c and c.get('estimator') == LIMIT_FROM and self.reading() in SEPARATED_ESTIMATORS:
+        if LIMIT_FROM and c and c.get('estimator') == LIMIT_FROM and self.reading() in SEPARATED_ESTIMATORS:
             return c['trends']
         return self.trends
 
@@ -247,9 +246,10 @@ def is_gid(dth_deg):
 ESTIMATORS = ('separated', 'stretched', 'moments', 'fit')
 DEFAULT_ESTIMATOR = 'separated'
 COMPANION = {'separated': 'stretched', 'separated_held': 'stretched', 'stretched': 'separated'}
-# The limit (safe time, the timeline's dose scale) comes from this reading when it is beside a separated one
-# (the owner, 2026-11-28; BurnResult.limit_trends).
-LIMIT_FROM = 'stretched'
+# The limit (safe time, the timeline's dose scale) came from the stretched reading beside a separated one from
+# 2026-11-28 until the trend fits' timescale bound (#224); since 2026-11-29 (the owner: "Follow separated now") it
+# follows the headline reading like the verdicts. '' : the headline's; a reading's name: that reading when beside.
+LIMIT_FROM = ''
 # P44 (2026-11-27): the broad shoulder separated from the peak, its amplitude free per frame ('separated') or
 # held at 1 ('separated_held', a check; scripts only).
 SEPARATED_ESTIMATORS = ('separated', 'separated_held')

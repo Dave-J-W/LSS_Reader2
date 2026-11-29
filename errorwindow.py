@@ -31,7 +31,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
 NX_SCANS = (6, 7, 8, 9)
 # One style per part, used by both panels and the legend: a colour from a colourblind-checked categorical palette
-# (the dataviz skill's first five slots, validated 2026-11-29: CVD ΔE ≥ 11.8 between neighbours), plus a line style,
+# (the dataviz skill's first six slots, validated 2026-11-29: CVD ΔE ≥ 11.8 between neighbours), plus a line style,
 # a marker and a texture, so no part is told apart by colour alone (the owner, 2026-11-29: the lines were hard to
 # tell apart and the colours of the filled panel unexplained).
 STYLE = {
@@ -40,6 +40,7 @@ STYLE = {
     'excess': dict(colour='#00b894', ls='--', marker='^', hatch='\\\\'),
     'monitor': dict(colour='#f2a600', ls=':', marker='v', hatch='..'),
     'patch': dict(colour='#ee7fac', ls='-', marker='D', hatch='xx'),
+    'between_scans': dict(colour='#008a17', ls=(0, (6, 2, 1, 2, 1, 2)), marker='P', hatch='++'),   # #218 (main man)
 }
 COLOURS = {k: v['colour'] for k, v in STYLE.items()}
 TOTAL_COLOUR, FILE_COLOUR = '#1a1a1a', '#808080'
@@ -279,6 +280,8 @@ class ReflectivityPage(QWidget):
         with np.errstate(all='ignore'):
             rel = {n: b.relative(n) for n in eb.PARTS}
             for n in eb.PARTS:
+                if not np.any(np.nan_to_num(b.parts[n]) > 0):
+                    continue                         # a part that is zero everywhere (between scans, when off) is left out
                 st = STYLE[n]
                 y = np.where(rel[n] > 0, rel[n], np.nan)
                 line, = ax.semilogy(b.qz, y, ls=st['ls'], color=st['colour'], lw=2.0, marker=st['marker'], ms=5,

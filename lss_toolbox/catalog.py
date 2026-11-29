@@ -1237,6 +1237,20 @@ TOOLS = (
          variations=(V('Leave one energy out only', 'The validation table from fits already made.',
                        'docs/studies/xrf_models/scatter_energy.md', stage='loo'),),
          repo_ok=False, seconds=None),
+    Tool('xrf_pathologies', 'XRF shootout pathologies: the bad fits, and whether a misfit test catches them',
+         'fluo', 'figures', 'tests/tools/xrf_pathologies.py',
+         "One spectrum per bad fit from the committed shootout run, redrawn from its seeds: XeRay accurate but "
+         "with error bars 20 % too small (PX1), XeRay failing at +529 % and +1032 % (PX2), six other methods' "
+         "failures (PX3), and whether the Poisson misfit of XeRay's fit gives it away (PX4: every scatter "
+         "failure caught, no neighbouring line). The 'check' part only reproduces the committed scores. Needs "
+         "the shootout's environment (PyMca5, scikit-beam, xraylarch; #144).",
+         committed=('docs/studies/xrf_shootout/pathologies',),
+         docs=('docs/studies/xrf_shootout/pathologies.md',),
+         defaults={'--out': OUT, '--parts': 'check'},
+         committed_with={'--parts': 'all'},
+         inputs=('docs/studies/xrf_shootout/run', 'docs/studies/xrf_shootout/run_larch_kev',
+                 'docs/studies/xrf_shootout/wins.csv'),
+         repo_out='docs/studies/xrf_shootout/pathologies', repo_ok=False, seconds=12.0),
     Tool('xrf_walkthrough', 'Walkthrough: an XRF test from the raw spectrum to the verdict (ELI5)', 'fluo', 'figures',
          'tests/tools/xrf_walkthrough.py',
          "The whole chain on public data, for the owner's standing order (2026-11-25): a real blank as it comes in, "

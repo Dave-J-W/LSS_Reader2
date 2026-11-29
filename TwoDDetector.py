@@ -338,7 +338,7 @@ class TwoDDetector:
                 self.tbgerr=np.sqrt(self.tbgerr)
                 self.bbgerr=np.sqrt(self.bbgerr)
 
-    def peakLocate(self,data, errordata, cen=[10,10],mon=None):  #for pilatus patch
+    def peakLocate(self,data, errordata, cen=[10,10],mon=None,window=3):  #for pilatus patch; window: the search half-width (#238: wider on the 1M)
         self.imageData=data/mon
         if self.errors.budget:
             self.errorData=np.sqrt(errordata**2/mon**2)
@@ -347,7 +347,7 @@ class TwoDDetector:
         else:
             self.errorData=np.sqrt(errordata**2/mon**2+data**2/mon**3)
             self.monitorTerms=MonitorTerms()
-        maxserwin=3
+        maxserwin=int(window)
         locwin=2
         maxserdata=self.imageData[cen[1]-maxserwin:cen[1]+maxserwin+1,cen[0]-maxserwin:cen[0]+maxserwin+1]
         maxpos=np.where(maxserdata==np.max(maxserdata))

@@ -57,16 +57,18 @@ def test_the_window_defaults_to_separated_and_moves_an_old_saved_default(window,
     assert recorder.exceptions == []
 
 
-def test_the_limit_comes_from_the_stretched_reading(nx15):
-    """The owner, 2026-11-28: separated's noisier widths let a double
-    exponential chase one frame (NX 15: 56 s -> 0.8 s); until #219 the limit
-    and the timeline's dose scale come from the stretched reading beside it."""
+def test_the_limit_follows_the_separated_reading(nx15):
+    """2026-11-28 the limit came from the stretched reading (a double
+    exponential chased NX 15's first frame under separated: 0.8 s); with the
+    timescale bound (#224) the owner chose, 2026-11-29: "Follow separated
+    now". NX 15: 39 s (stretched beside it: 56 s)."""
+    assert burn.LIMIT_FROM == ''
+    assert nx15.limit_from() == 'separated' and nx15.limit_trends() is nx15.trends
+    t, q = nx15.safe_time()
+    assert 30 < t < 50 and q == 'fwhm'
     stretched = Experiment(SPEC).burn(15, estimator='stretched', companion=False)
-    assert nx15.limit_from() == 'stretched' and nx15.limit_trends() is nx15.companion['trends']
-    assert nx15.safe_time() == pytest.approx(stretched.safe_time())
-    assert nx15.safe_time()[0] > 30                              # 56 s, not the 0.8 s of the separated widths
-    assert 'from the shoulder stretched with the peak reading' in nx15.summary()
-    assert stretched.limit_from() == 'stretched' and stretched.limit_trends() is stretched.trends
+    assert stretched.safe_time()[0] > t                          # 56 s
+    assert 'from the shoulder stretched' not in nx15.summary()
 
 
 def test_the_saved_data_vector_fits_the_workbook(nx15):

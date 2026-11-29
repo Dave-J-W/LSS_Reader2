@@ -239,7 +239,7 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   (parsed, never executed), with the user's frame selection kept, saved as
   new versions and shown in the open plot; live mode stops at the end of a
   series written with series lines.
-- **ORSO export** (2026-11-27, F25, #148): Reflectivity Export writes `<name>.ort` (ORSO v1.2 via orsopy) beside the text files, on by default, with the data source and the reduction steps in its header.
+- **ORSO export** (2026-11-27, F25, #148): Reflectivity Export writes `<name>.ort` (ORSO v1.2 via orsopy) beside the text files, on by default, with the data source and the reduction steps in its header. Since 2026-11-29 (#168) it carries sQz, the Qz resolution fitted at each curve's own critical edge, or says in the header why not.
 - **No default timescale that fits the noise; the user's model** (2026-11-29, the owner, #219): exponentials
   need at least 3 point spacings, fits at the bound are shown but not default, `choose` takes the user's
   model (`tests/test_trends_timescale.py`, C74).
@@ -248,7 +248,19 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   (`tests/test_burn_default.py`).
 - **A reflectivity point's error, split into its contributions** (2026-11-28, #213): counting in the signal and
   background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
-  (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window.
+  (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window. Since 2026-11-29 the between-scan step error (#218, when on) is its own part, split off the patch part exactly.
+- **Pilatus 1M scans are read** (2026-11-29, F17, #147): `#B5` gives the beam pixel and distance, and the frames come
+  from `pilatus1m/` (`spec_routines`, `Experiment.image_folder`; `tests/test_pilatus_1m.py` on synthetic files from
+  the owner's header skeletons). The window's own folder and the 1M's orientation are next.
+- **A GID scan designer** (2026-11-29, F32, #150): Det_Th positions that see every 2θ bin of a range a chosen
+  number of times, from a template frame's pinhole geometry (`lss_core.gid_design`). It reproduces NX scan 11's own
+  `ascan dth 14 18 40` from that scan's coverage (`tests/test_gid_design.py`).
+- **Outliers in a stack of frames** (2026-11-29, F40, #150): a summed cut can leave out each pixel of a frame that
+  Poisson cannot explain from the other frames (`lss_core.stack`, `exp.cut(..., summed=True, reject=True)`; an exact
+  binomial test, false-alarm budget 1e-3 per stack; `tests/test_stack_outliers.py`). Core only; the window's Sum next.
+- **Ref Patch join checks** (2026-11-29, #231 on #230's `lss_core.joinchecks`): each join's Note says when its
+  step is the monitor's (P29), far off the foils, or its slope changes, with the why in the tooltip; one message
+  at the end; a slope change is marked on the Reflectivity plot (`tests/test_gui_ref_join_checks.py`).
 - **Budget errors with the counting part × 1.12 are the default** (2026-11-28, the owner, after DATA_NEEDS 17a):
   `errors.DEFAULT`, the Errors pane's Counting scale, recipes that always say their model, old recipes remade
   with legacy (`tests/test_error_default.py`).

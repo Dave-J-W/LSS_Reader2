@@ -485,12 +485,11 @@ def _larch_pad(energy, y):
     return np.concatenate([pad, energy]), np.concatenate([np.zeros(n0), np.asarray(y, float)]), n0
 
 
-def _larch_model(cond, e_first=None, energy=None, y=None):
+def _larch_model(cond, e_first=None):
     """Larch's model of ``cond``. The beam is given in keV, the unit of Larch's ``xrf_model`` ("energies are in
     keV"); until 2026-11-28 it was given in eV, so Larch saw a 10 MeV beam, counted every edge as excited and
-    modelled lines the beam cannot excite (#144). With ``energy`` and ``y``, each element's amplitude starts
-    from the counts within ±2 FWHM of its main line, not Larch's default 1e6, which is about 10⁵ times too
-    large in keV and leaves the fit in bad minima (#144)."""
+    modelled lines the beam cannot excite (#144). The elements' starting amplitudes are set from the data by
+    ``_larch_start``."""
     from larch.xrf.xrf_model import xrf_model
     lo, hi = cond.fit_range()
     a, b, _ = cond.calib
@@ -502,19 +501,39 @@ def _larch_model(cond, e_first=None, energy=None, y=None):
                        vary_center=False)
     m.add_scatter_peak(name='compton1', center=cond.beam.compton, amplitude=1e5, step=0.01, tail=0.5, sigmax=1.5)
     for k in cond.elements:
-        amp = 1.0e6
-        if energy is not None:
-            e0 = mm.main_line(k, cond.beam.energy)[0]
-            w = 2 * cond.detector.fwhm(e0)
-            amp = max(1.0, float(np.sum(np.asarray(y, float)[(energy >= e0 - w) & (energy <= e0 + w)])))
-        m.add_element(k.split()[0], amplitude=amp)
+        m.add_element(k.split()[0])
     m.add_escape(scale=1.0, vary=True)
     return m
 
 
+def _larch_start(cond, m, energy, y):
+    """Each element's starting amplitude from the data: the net counts within ±2 FWHM of its main line (a
+    straight line between the window's edges taken off) over its model's counts there at amplitude 1. Larch
+    starts every element at 1e6, about 10⁵ times too much with the beam in keV, and the fits then stop in bad
+    minima. From the XRF session's ``parked/xrf_pathologies/larch_tune.py`` (``init``, #144)."""
+    for k in cond.elements:
+        m.params['amp_%s' % k.split()[0].lower()].value = 1.0
+    m.fit_in_progress = False
+    m.calc_spectrum(energy, params=m.params)
+    for k in cond.elements:
+        sym = k.split()[0]
+        line = mm.main_line(k, cond.beam.energy)[0]
+        fw = cond.detector.fwhm(line)
+        w = (energy >= line - 2 * fw) & (energy <= line + 2 * fw)
+        if w.sum() < 3:
+            continue
+        yy = y[w]
+        edge = np.linspace(np.mean(yy[:3]), np.mean(yy[-3:]), len(yy))
+        net = max(float(np.sum(yy - edge)), 0.05 * float(np.sum(yy)), 1.0)
+        unit = float(np.sum(m.comps[sym][w]))
+        if unit > 0:
+            m.params['amp_%s' % sym.lower()].value = net / unit
+
+
 def _larch_fit(cond, energy, y):
     energy, y, n0 = _larch_pad(energy, y)
-    m = _larch_model(cond, energy[0] if n0 else None, energy, y)
+    m = _larch_model(cond, energy[0] if n0 else None)
+    _larch_start(cond, m, energy, np.asarray(y, float))
     lo, hi = cond.fit_range()
     res = m.fit_spectrum(SimpleNamespace(energy=energy, counts=y), energy_min=lo, energy_max=hi, max_nfev=3000)
     return m, res

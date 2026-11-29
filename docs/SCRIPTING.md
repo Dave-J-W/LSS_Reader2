@@ -127,15 +127,44 @@ that is above 1. `roughness=3.0` puts a fixed Névot–Croce roughness in R_F (d
 from lss_core import error_budget as eb
 b = eb.reflectivity(exp.reflectivity([6, 7, 8, 9]))
 b.qz, b.r, b.sigma_meas, b.sigma_total, b.sigma_file   # per output point (sigma_file: the _ref.txt column)
-b.parts['counting_signal'], b.parts['counting_background'], b.parts['excess'], b.parts['monitor'], b.parts['patch']
+b.parts['counting_signal'], b.parts['counting_background'], b.parts['excess'], b.parts['monitor'], b.parts['patch'],
+b.parts['between_scans']
 b.relative('patch'), b.shares('excess'), b.table()     # a part / R; a part's share of the total variance
 ```
 
 The first four parts are the point's measurement error, split by their shares at the frame(s) behind it
 (`ReflectivityResult.frame_parts`, kept by `Experiment.reflectivity`). They add in quadrature to `sigma_meas`
 exactly. The patch part is y·√(W Σ Wᵀ)ᵢᵢ from the scale factors' covariance (`result.covariance`): correlated
-from point to point, and zero on the reference scan. All five add to `sigma_total` = √(diag C). Not in any
-error bar: misses between scans (DATA_NEEDS 17b/17c), the Qz offset and the Qz resolution.
+from point to point, and zero on the reference scan. With `exp.reflectivity(..., between_scans=True)` (#218)
+`b.parts['between_scans']` is the joins' step errors, split off the patch part exactly (Σ = Σ_fit + Σ_step,
+2026-11-29); zero when the option is off, the default. All six add to `sigma_total` = √(diag C). Not in any
+error bar: misses between scans (DATA_NEEDS 17b/17c) unless `between_scans` is on, the Qz offset and the Qz
+resolution.
+
+## Checking the joins (2026-11-28, DATA_NEEDS 17c)
+
+```python
+for c in exp.join_checks([6, 7, 8, 9]):        # reports only; no number of the curve changes
+    print(c.summary())                         # factor, step against the truth where known, and the flags
+run, checks = exp.p29_check()                  # every reflectivity series of the file
+print(run.verdict)                             # did Monc follow the slit changes in this run (P29)?
+```
+
+Each `joinchecks.JoinCheck` has:
+- the join's scans, its overlap and the fitted factor (ln) with its error;
+- **the truth where it is known:** the calibrated foils' step, or 1 when both scans have the same absorber.
+  With it come the step error `step` = ln(fitted) − ln(truth) and its pull `z`;
+- the slit blades that moved (`slits`), Monc/Monp across the join (`mon_ratio`), and the minutes between the
+  overlap points;
+- **`slope`**, a slope change across the join (`joinchecks.slope_change`): both scans' overlap fitted together,
+  with a shared curvature and a slope change for the later scan. It is flagged at |z| ≥ 3: the sample, the beam
+  on it or the background changed between the scans, which no factor can absorb;
+- **`p29`:** True where a slit moved and the step is about −ln(Monc/Monp), so Monc missed part of the added
+  beam (PHYSICS_ISSUES P29).
+
+`p29_check` flags the run when at least 3 slit-change joins with a known truth have a median d / ln(ratio)
+between −1.5 and −0.5 and a median |d| of 10 % or more. A free join absorbs that step, so a stitched curve is
+right. The flag says not to compare across slit settings without a join, and not to use a foil prior there.
 
 ## Qz shifts from where the reflection lands (2026-11-27, F42)
 
@@ -317,6 +346,34 @@ An ORSO file (the format v1.2, via orsopy; 2026-11-27, F25), as Export writes it
     from lss_core import orso
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, owner_name='...', owner_affiliation='...',
                    sample_name='dppc', corrections=['...'], call='ref = exp.reflectivity([6, 7, 8, 9], ...)')
+
+With `sqz='edge'` (as Export since 2026-11-29, #168) it adds sQz, the Qz resolution fitted at the curve's own
+critical edge, or leaves it out where that fit is flagged, saying why in the header; `qc=` and `beta=` (default
+water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)` gives (σ_Q, text) alone, or
+(None, the reason).
+
+    orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
+
+A summed cut that leaves out the pixels of a frame that Poisson cannot explain from the other frames (F40,
+2026-11-29; frames at the same conditions; `reject=` a false-alarm budget, True for `stack.P_FALSE` = 1e-3):
+
+    c = exp.cut([14], 'Pix H', (40, 60), summed=True, reject=True)
+    c.rejection.summary(), c.rejection.mask      # lss_core.stack.Rejection: what was left out, per frame
+    # on frames of your own: stack.find(counts, monitors) and stack.masked_sum(data, errors, monitors, mask)
+
+Pilatus 1M scans (F17, 2026-11-29): a scan whose header has `#B5 x y distance 0` takes its frames from
+`pilatus1m/` beside the SPEC file and its beam pixel and distance from `#B5`; `exp.image_folder(scan)` says where.
+`exp.frames`, and what is built on it, then read them as the 100K's. The beam pixel is right (#236). On the 1M the
+reflection moves along columns, off the beam: `exp.reflectivity` follows it there (#238; `reflectivity.spot_shift`,
+`frame_row(axis='columns')`), while `detector_qoff` and the window's own reflectivity still assume rows (F18).
+
+Det_Th positions for a patched GID scan (F32, 2026-11-29): a frame of an earlier scan is the template (its slits,
+distances, incidence), and each 2θ bin of the range is seen at least `looks` times (24, NX 11's):
+
+    from lss_core import gid_design
+    t = gid_design.from_experiment(exp, 11)
+    d = gid_design.design(t, (15.0, 19.0), looks=24)        # ends='inside': the looks ramp up at the ends
+    d.summary(), d.spec_line('5'), d.table()                # 'ascan dth start finish intervals 5'; Det_Th, 2θ and Qxy ranges
 
 A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
 
