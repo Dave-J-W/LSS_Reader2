@@ -1,0 +1,23 @@
+xrf_shootout 2026-11-29 08:31:13: 43 conditions, 8 series, methods larch:scatter=full/each=0/bg=1, 100 replicates (40 for series), 28 jobs
+calibrated 51 conditions in 6 s
+24/494 tasks, 21 s
+48/494 tasks, 29 s
+72/494 tasks, 40 s
+96/494 tasks, 48 s
+120/494 tasks, 53 s
+144/494 tasks, 59 s
+168/494 tasks, 64 s
+192/494 tasks, 120 s
+216/494 tasks, 141 s
+240/494 tasks, 150 s
+264/494 tasks, 157 s
+288/494 tasks, 168 s
+312/494 tasks, 184 s
+336/494 tasks, 204 s
+360/494 tasks, 220 s
+384/494 tasks, 235 s
+408/494 tasks, 247 s
+432/494 tasks, 257 s
+456/494 tasks, 315 s
+480/494 tasks, 357 s
+done in 365 s

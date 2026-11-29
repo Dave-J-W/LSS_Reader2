@@ -1,0 +1,25 @@
+condition,method,k,seconds
+E10-k|Zn K|1000|0,larch:scatter=full/each=0/bg=1,4.65174e-05,4.97799
+E10-k|Cu K|1000|0,larch:scatter=full/each=0/bg=1,4.48737e-05,4.79889
+E10-f|Zn K|1000|0,larch:scatter=full/each=0/bg=1,4.87102e-05,4.80023
+E10-f|Cu K|1000|0,larch:scatter=full/each=0/bg=1,4.62251e-05,4.84217
+E9.2-a|Cu K|1000|0,larch:scatter=full/each=0/bg=1,8.64737e-05,4.47888
+E9.2-a|Ni K|1000|0,larch:scatter=full/each=0/bg=1,9.86373e-05,4.41598
+E9.2-b|Cu K|1000|0,larch:scatter=full/each=0/bg=1,8.64746e-05,4.45438
+E9.2-b|Ni K|1000|0,larch:scatter=full/each=0/bg=1,9.22456e-05,4.4984
+E9.2-c|Cu K|1000|0,larch:scatter=full/each=0/bg=1,9.37255e-05,4.6276
+E9.2-c|Ni K|1000|0,larch:scatter=full/each=0/bg=1,9.14036e-05,4.4467
+E9.2-d|Cu K|1000|0,larch:scatter=full/each=0/bg=1,8.37003e-05,4.50129
+E9.2-d|Ni K|1000|0,larch:scatter=full/each=0/bg=1,8.2358e-05,4.534
+E6.1-a|Cr K|1000|0,larch:scatter=full/each=0/bg=1,-7.38257e-05,4.487
+E6.1-a|Ti K|1000|0,larch:scatter=full/each=0/bg=1,0.000118665,4.48798
+E6.1-a|La L|1000|0,larch:scatter=full/each=0/bg=1,0.000191891,4.44436
+E6.1-b|Cr K|1000|0,larch:scatter=full/each=0/bg=1,1.70046e-05,4.25453
+E6.1-b|Ti K|1000|0,larch:scatter=full/each=0/bg=1,0.000118834,4.405
+E6.1-b|La L|1000|0,larch:scatter=full/each=0/bg=1,0.000196608,4.64106
+E6.1-c|Cr K|1000|0,larch:scatter=full/each=0/bg=1,3.14349e-05,4.22287
+E6.1-c|Ti K|1000|0,larch:scatter=full/each=0/bg=1,0.000117798,4.40045
+E6.1-c|La L|1000|0,larch:scatter=full/each=0/bg=1,0.000193284,4.56611
+E6.1-d|Cr K|1000|0,larch:scatter=full/each=0/bg=1,2.45272e-05,4.31677
+E6.1-d|Ti K|1000|0,larch:scatter=full/each=0/bg=1,0.000116589,4.42027
+E6.1-d|La L|1000|0,larch:scatter=full/each=0/bg=1,0.000174793,4.67117
