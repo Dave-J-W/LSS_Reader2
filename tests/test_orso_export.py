@@ -5,11 +5,15 @@ name and affiliation from Preferences, the sample's from the series macro.
 The file is read back with orsopy, the format's reference implementation."""
 import datetime
 import os
+import sys
 
 import numpy as np
 import pytest
 
-from lss_core import orso
+from lss_core import fresnel, orso
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tests', 'tools'))
 
 orsopy = pytest.importorskip('orsopy')
 from orsopy import fileio as fo  # noqa: E402
@@ -50,6 +54,54 @@ def test_sqz_when_the_reduction_has_it(tmp_path):
         orso.write_ort(str(tmp_path / 'z.ort'), np.ones((3, 2)), 'f', [1], 1.24)
 
 
+def _edge(**kw):
+    import qoff_resolution_study as S
+    q, r, s = S.edge_scan(**kw)
+    return np.column_stack([q, r, s]), S
+
+
+def test_sqz_from_the_edge_recovers_a_known_resolution(tmp_path):
+    """#168 (the owner, 2026-11-28: "From each curve's edge fit"): a synthetic
+    edge of water smeared by σ_Q 3.8e-4 (the beamline's median, DATA_NEEDS
+    row 13). Noiseless: sQz within 1 % (the fit's model has no roughness,
+    test_qoff_resolution); noisy: within 3 of its errors, on every row."""
+    d, S = _edge(qoff=-2e-4, sigma_q=3.8e-4, expected=True)
+    wl = fresnel.wavelength(10.0)
+    ds = fo.load_orso(orso.write_ort(str(tmp_path / 'e.ort'), d, 'f', [1], wl, sqz='edge', qc=S.QC, beta=S.BETA))
+    col = ds[0].data[:, 3]
+    assert ds[0].data.shape == (len(d), 4) and np.all(col == col[0])
+    assert col[0] == pytest.approx(3.8e-4, rel=0.01)
+    assert ds[0].info.columns[3].error_of == 'Qz' and ds[0].info.columns[3].error_type == 'resolution'
+    text = ds[0].info.comment
+    assert 'critical edge' in text and 'chi2/dof' in text and 'not included' in text
+    for seed in range(3):
+        d, S = _edge(seed=[5, seed])
+        sig, text = orso.edge_sqz(d, qc=S.QC, beta=S.BETA, energy_kev=10.0, seed=seed)
+        f = fresnel.fit_edge_resolution(d[:, 0], d[:, 1], d[:, 2], qc=S.QC, beta=S.BETA, bootstrap=orso.SQZ_BOOTSTRAP,
+                                        seed=seed)
+        assert sig == f.sigma_q and abs(sig - 3.8e-4) < 3 * f.sigma_q_err and '± ' in text
+
+
+def test_no_sqz_where_the_edge_fit_is_flagged_or_not_made(tmp_path):
+    """NX school scans 6-9: σ_Q runs to its bound (as measured 2026-11-28:
+    5e-8, χ²/dof 82), so no sQz column, and the header says why. An edge
+    with no point below it is not fitted at all."""
+    from lss_core.experiment import Experiment
+    exp = Experiment('sample_data/NX_school/2026sep/20260923')
+    ref = exp.reflectivity([6, 7, 8, 9]).ref
+    ds = fo.load_orso(orso.write_ort(str(tmp_path / 'nx.ort'), ref, 'f', [6, 7, 8, 9], 1.23984, sqz='edge'))
+    assert ds[0].data.shape == (len(ref), 3) and 'sigma_q at its bound' in ds[0].info.comment
+    assert ds[0].info.comment.startswith('No sQz column')
+    d, S = _edge(expected=True, start=0.023)
+    sig, text = orso.edge_sqz(d, qc=S.QC, beta=S.BETA)
+    assert sig is None and 'not fitted' in text
+    ds = fo.load_orso(orso.write_ort(str(tmp_path / 'n.ort'), _curve(), 'f', [1], 1.24, sqz=3e-4))
+    assert np.all(ds[0].data[:, 3] == 3e-4)
+    for bad in ('slits', -1.0, float('nan')):
+        with pytest.raises(ValueError):
+            orso.write_ort(str(tmp_path / 'b.ort'), _curve(), 'f', [1], 1.24, sqz=bad)
+
+
 @pytest.mark.gui
 def test_the_window_writes_it_by_default(loaded, qapp, recorder, tmp_path):
     import sweep
@@ -74,6 +126,8 @@ def test_the_window_writes_it_by_default(loaded, qapp, recorder, tmp_path):
     info = ds[0].info
     assert info.data_source.owner.name == 'A B' and info.data_source.owner.affiliation == 'Uni'
     assert info.reduction.call.startswith('ref = exp.reflectivity(') and info.reduction.corrections
+    # sQz from the curve's edge (#168): a fourth column, or none and the header says why
+    assert ('critical edge' in info.comment) == (ds[0].data.shape[1] == 4) and 'sQz' in info.comment
     assert any('run.ort' in m for m in recorder.messages if m.startswith('Exported'))
     w.refOrsoCheckBox.setChecked(False)                                 # off: no .ort
     recorder.save_name = str(tmp_path / 'plain')

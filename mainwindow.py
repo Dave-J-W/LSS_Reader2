@@ -9045,8 +9045,11 @@ class MainWindow (QMainWindow):
                         '(Preferences > ORSO header), the sample (from the series macro), the beamline, the date of '
                         'the first scan, the incident-angle range, the wavelength, the SPEC file and scans, and the '
                         'reduction: the corrections in words and the lss_core script that reproduces the curve. '
-                        'Its columns are Qz, R, sR as in _ref.txt, and sQz when the reduction records a Qz '
-                        'resolution (none does yet). The text files do not change.')
+                        'Its columns are Qz, R, sR as in _ref.txt, and sQz: the Qz resolution fitted at the curve\'s '
+                        'own critical edge with the Qc above (owner, 2026-11-28, #168), one value for the curve; '
+                        'the wavelength spread\'s part, which grows with Qz, is not in it. Where that fit is '
+                        'flagged (resolution at its bound, too few points beside the edge) there is no sQz column '
+                        'and the header says why. The text files do not change.')
         orso.toggled.connect(lambda on:self.setPreference('export_orso',bool(on)))
         if found:
             found[0].insertWidget(found[1]+2,orso)
@@ -9094,12 +9097,30 @@ class MainWindow (QMainWindow):
         except Exception:
             pass
         call=self.reflectivityScript(os.path.basename(path)[:-4])
+        qc,beta=self.refEdgeSubphase(float(wl))
         orso.write_ort(path,np.asarray(self.normRefData,float),self.specFileName,scans,float(wl),start_date=start,
+                       sqz='edge',qc=qc,beta=beta,
                        owner_name=self.prefs.get('orso_owner_name',''),
                        owner_affiliation=self.prefs.get('orso_owner_affiliation',''),
                        sample_name=self.exportSample(),corrections=self.refCorrections(),
                        call='' if call.lstrip().startswith('#') else call,version=lss_core.__version__)
         return path
+
+    def refEdgeSubphase(self,wavelength):
+        """(Qc, beta) for the edge fit behind the .ort's sQz (#168): Qc from the
+        Reflectivity tab; beta of the subphase whose Qc that is (the Qc menu's
+        list), else water's at the energy of ``wavelength``."""
+        from lss_core import absorbers, fresnel
+        try:
+            qc=float(self.ui.refQcLineEdit.text())
+        except ValueError:
+            qc=fresnel.QC_WATER
+        energy=absorbers.energy_kev(wavelength)
+        sub=next((s for s in fresnel.SUBPHASES if abs(s.qc-qc)<5e-6),fresnel.subphase('water'))
+        try:
+            return qc,fresnel.subphase_beta(sub,energy)
+        except ValueError:          # an energy outside the absorption table: water's default inside the fit
+            return qc,None
 
     def saveRefCovariance(self,name):
         """Write <name>_ref.cov.json (and _rrf.cov.json) for the files just

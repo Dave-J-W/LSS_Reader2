@@ -19,7 +19,22 @@ and https://orsopy.readthedocs.io/). Its YAML header records:
   curve;
 - ``columns``: Qz (1/angstrom), R, sR (one standard deviation of R, the error
   model in use, as in ``_ref.txt``), and sQz (the Qz resolution, one
-  standard deviation) only when the reduction carries one.
+  standard deviation) when it is known.
+
+**sQz from the curve's own critical edge** (``sqz='edge'``; the owner,
+2026-11-28, #168: "From each curve's edge fit"). ``edge_sqz`` fits Qoff and
+σ_Q together at the edge (``fresnel.fit_edge_resolution``: the subphase's
+Fresnel curve with absorption, smeared by a Gaussian of σ_Q, over 0.6 Qc to
+0.030 Å⁻¹) and writes that σ_Q on every row: one number per curve. Constant
+in Qz because the angular divergence it measures gives δQ = (4π/λ) cos α δα,
+and cos α > 0.997 up to Qz 0.7 Å⁻¹ at 10 keV; the wavelength spread's part,
+Qz δλ/λ, which grows with Qz, is not in it (the header says so; with
+Si(111)'s 1.3 × 10⁻⁴ it is a tenth of a typical σ_Q at Qz 0.7). Where the
+fit is flagged (σ_Q at its bound, too few points on a side of the edge,
+ill-conditioned) or fails, the file has no sQz column and the header says
+why. σ_Q on a real edge is fragile: it rests on the few points beside the
+edge, and the assumed edge shape moves it by up to a third (#162), so the
+header gives the fit's χ²/dof and error beside it.
 
 R and sR are written as in ``_ref.txt``; the legacy text files do not change.
 """
@@ -31,6 +46,8 @@ import numpy as np
 
 INSTRUMENT = '15-ID-C ChemMatCARS liquid surface spectrometer'
 FACILITY = 'Advanced Photon Source'
+SQZ_REFUSED_BY = ('sigma_q at its bound', 'few points below the edge', 'few points above the edge', 'ill-conditioned')
+SQZ_BOOTSTRAP = 100      # replicates for σ_Q's error in the header (under a second)
 
 
 def available():
@@ -87,16 +104,62 @@ def header(data, spec_file, scans, wavelength, start_date=None, owner_name='', o
     return fo.Orso(data_source=source, reduction=reduction, columns=columns, comment=comment)
 
 
-def write_ort(path, data, spec_file, scans, wavelength, **kw):
-    """Write ``path`` (.ort): the header (``header``; its keywords) and the columns, Qz R sR [sQz] (sQz only
-    when ``data`` has a fourth column with finite values). Returns the path."""
+def edge_sqz(data, qc=None, energy_kev=10.0, beta=None, bootstrap=SQZ_BOOTSTRAP, seed=0):
+    """sQz of a reflectivity curve from its critical edge: ``(sigma_q, text)``
+    with σ_Q in Å⁻¹ from ``fresnel.fit_edge_resolution`` on ``data``'s
+    columns Qz, R, sR (any scale of R), or ``(None, text)`` when the fit is
+    not made or is flagged (``SQZ_REFUSED_BY``). ``qc``: the subphase's
+    critical Qz (None: water's); ``beta``: its absorption at ``energy_kev``
+    (None: water's). ``text`` says how σ_Q was found, or why there is none."""
+    from lss_core import fresnel
+    d = np.asarray(data, float)
+    qc = fresnel.QC_WATER if qc is None else float(qc)
+    try:
+        f = fresnel.fit_edge_resolution(d[:, 0], d[:, 1], d[:, 2], qc=qc, beta=beta, energy_kev=energy_kev,
+                                        bootstrap=bootstrap, seed=seed)
+    except (ValueError, np.linalg.LinAlgError) as err:
+        return None, 'No sQz column: the edge fit failed (%s).' % err
+    if not f.ok:
+        return None, 'No sQz column: %s.' % f.note
+    bad = [x for x in f.flags if x in SQZ_REFUSED_BY]
+    if bad or not (np.isfinite(f.sigma_q) and f.sigma_q > 0):
+        return None, ('No sQz column: the edge fit is flagged (%s): %s.'
+                      % (', '.join(bad) or 'sigma_q not positive', f.note))
+    err = (' ± %.1e' % f.sigma_q_err) if np.isfinite(f.sigma_q_err) else ''
+    return f.sigma_q, ('sQz is the Qz resolution fitted at this curve\'s critical edge (lss_core.fresnel.'
+                       'fit_edge_resolution): sigma_Q %.3e%s 1/angstrom, chi2/dof %.2f, %d points %.4g-%.4g at '
+                       'Qc %.5f, beta %.2e, %.2f keV%s. One value for the curve: the angular divergence it '
+                       'measures gives a constant sigma_Q in Qz; the wavelength spread\'s part (Qz dlambda/lambda) '
+                       'is not included.' % (f.sigma_q, err, f.chi2_dof, f.n_points, f.points[0], f.points[-1],
+                                             qc, f.beta, f.energy_kev,
+                                             ('; flags: ' + ', '.join(f.flags)) if f.flags else ''))
+
+
+def write_ort(path, data, spec_file, scans, wavelength, sqz=None, qc=None, beta=None, **kw):
+    """Write ``path`` (.ort): the header (``header``; its keywords) and the columns Qz R sR [sQz]. ``sqz``:
+    None, sQz from ``data``'s fourth column when it has one with finite values; 'edge', σ_Q from the curve's
+    own critical edge (``edge_sqz`` at ``qc`` and ``beta``, the energy from ``wavelength``), or no sQz
+    column with the reason in the header where that fit is flagged; a number, that σ_Q on every row.
+    Returns the path."""
     from orsopy import fileio as fo
     d = np.asarray(data, float)
     if d.ndim != 2 or d.shape[1] < 3:
         raise ValueError('ORSO export: the data need columns Qz, R, sR')
-    has_dq = d.shape[1] >= 4 and np.all(np.isfinite(d[:, 3]))
-    d = d[:, :4] if has_dq else d[:, :3]
-    comment = None if has_dq else 'No Qz resolution is recorded by this reduction, so there is no sQz column.'
+    if sqz is None:
+        has_dq = d.shape[1] >= 4 and np.all(np.isfinite(d[:, 3]))
+        d = d[:, :4] if has_dq else d[:, :3]
+        comment = None if has_dq else 'No Qz resolution is recorded by this reduction, so there is no sQz column.'
+    else:
+        if isinstance(sqz, str):
+            if sqz != 'edge':
+                raise ValueError("ORSO export: sqz is None, 'edge' or a number")
+            from lss_core import absorbers
+            sigma, comment = edge_sqz(d, qc=qc, energy_kev=absorbers.energy_kev(float(wavelength)), beta=beta)
+        else:
+            sigma, comment = float(sqz), None
+            if not (math.isfinite(sigma) and sigma > 0):
+                raise ValueError('ORSO export: sQz must be a positive number')
+        d = d[:, :3] if sigma is None else np.column_stack([d[:, :3], np.full(len(d), sigma)])
     info = header(d, spec_file, scans, wavelength, comment=comment, **kw)
     fo.save_orso([fo.OrsoDataset(info, d)], path)
     return path
