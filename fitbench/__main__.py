@@ -34,6 +34,8 @@ def check(a):
         print('%s needs private files that are not here (%s): not checked.' % (run.id, need))
         return 0
     _, methods_ok = runner.can_slice(run)
+    if not runner.caching():
+        print(runner.NOT_CACHED[0].upper() + runner.NOT_CACHED[1:] + '.')
     try:        # a tool that takes no method list reruns every method; the comparison keeps the asked-for ones
         folder, reused = runner.cached_rerun(run, conditions, methods if methods_ok else None, a.jobs)
     except ValueError as e:
@@ -58,10 +60,14 @@ def check(a):
 
 def check_quick(a):
     results = []
+    cached = runner.caching()
+    if not cached:
+        print(runner.NOT_CACHED[0].upper() + runner.NOT_CACHED[1:] + '.')
     for run in RUNS:
-        if run.private:
-            print('%s: needs private files that are not in the repository: skipped.' % run.id)
-            results.append(dict(run=run.id, skipped='needs private files that are not in the repository'))
+        need = runner.missing_private(run)          # a private run is checked where its files are present
+        if need:
+            print('%s: needs private files that are not here (%s): skipped.' % (run.id, need))
+            results.append(dict(run=run.id, skipped='needs private files that are not here'))
             continue
         conditions, methods = runner.quick_slice(run)
         if conditions is None:
@@ -86,7 +92,7 @@ def check_quick(a):
     page = ROOT / REPRODUCTION
     page.parent.mkdir(parents=True, exist_ok=True)
     with open(page, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(runner.reproduction_page(results))
+        f.write(runner.reproduction_page(results, cached=cached))
     print('wrote %s' % REPRODUCTION)
     return 1 if any(r.get('error') or r.get('failures') for r in results) else 0
 
