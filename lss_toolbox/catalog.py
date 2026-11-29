@@ -1142,6 +1142,10 @@ TOOLS = (
                "blank's elastic and the real line shapes, and the false signal (about 3 hours on 28 CPUs).",
                'docs/studies/xrf_shootout/tuning.md#On real scatter, a tuned PyMca matches the reader',
                bench='blanks', stage='tune,test,line'),
+             V('Fairness probes', 'Each probe takes away one asymmetry of the setup (the reader on each spectrum '
+               "alone, PyMca's width free, a narrow window for PyMca and PyXRF, Larch with a background); run with "
+               "--bench blanks as well.", 'docs/studies/xrf_shootout/fairness.md#Do some have an unfair advantage? (measured: probes)',
+               stage='probe,probe2'),
          ),
          repo_out='docs/studies/xrf_shootout/tune', repo_ok=False, seconds=None),
     Tool('xrf_blanks', 'XRF shootout on real blanks: synthetic lines in measured scatter', 'fluo', 'data',
@@ -1273,6 +1277,18 @@ TOOLS = (
          inputs=('docs/studies/xrf_shootout/run', 'docs/studies/xrf_shootout/run_larch_kev',
                  'docs/studies/xrf_shootout/wins.csv'),
          repo_out='docs/studies/xrf_shootout/pathologies', repo_ok=False, seconds=12.0),
+    Tool('xrf_replicates', 'XRF shootout: replicates with every method\'s fit', 'fluo', 'figures',
+         'tests/tools/xrf_replicates.py',
+         "The owner (2026-11-29): pictures of replicates with fits. Three replicates (the committed seeds) of four "
+         "cases, two synthetic and two real blanks with a synthetic line, each fitted by the reader's default and "
+         "fixed width, XeRay, PyMca (SNIP 30 and 15), PyXRF and Larch: the counts, the truth, each fit and its "
+         "line, and the misses in noise units (R1-R4). Needs the shootout's environment (#144).",
+         committed=('docs/studies/xrf_shootout/replicates',),
+         docs=('docs/studies/xrf_shootout/fairness.md',),
+         defaults={'--out': OUT, '--cases': 'counts_100'},
+         committed_with={'--cases': 'hard,counts_100,blank_LaL_6keV,blank_Zn_10keV'},
+         inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv'),
+         repo_out='docs/studies/xrf_shootout/replicates', repo_ok=False, seconds=None),
     Tool('xrf_walkthrough', 'Walkthrough: an XRF test from the raw spectrum to the verdict (ELI5)', 'fluo', 'figures',
          'tests/tools/xrf_walkthrough.py',
          "The whole chain on public data, for the owner's standing order (2026-11-25): a real blank as it comes in, "

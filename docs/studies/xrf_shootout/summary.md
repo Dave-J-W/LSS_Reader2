@@ -22,6 +22,10 @@ summary values only). No default of the reader was changed by this study.
   scores never see, on synthetic spectra and on the real blanks with synthetic lines. On synthetic spectra
   the reader's default leads (16 of 43, the best other 12). On real scatter, PyMca with a SNIP of 15
   channels ties it on unseen blanks (25 of 96 each) and leads with real line shapes (22 against 19)
+- **Is it fair? `fairness.md`** (#144). What each method is told and assumes, probes that take away one
+  asymmetry at a time, and replicates with every method's fit (R1-R4). The reader's series step is worth 5
+  conditions to its default; PyMca's fixed width cost it on real lines (SNIP 15 with the width free: 30 of 96
+  unseen real conditions, the most of any method)
 - Questions and short answers: `QUESTIONS.md`
 - Survey of other packages: `survey.md`
 - How to reproduce: `README.md`

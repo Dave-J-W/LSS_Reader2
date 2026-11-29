@@ -70,6 +70,15 @@ VARIANTS = {
     'larch': ['larch:scatter=%s/each=%d' % (s, e) for s in ('full', 'c2', 'narrow') for e in (0, 1)],
 }
 REFERENCE = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
+# Fairness probes (2026-11-29, the owner: "Are we using the same constraints or assumptions with every fit
+# library? Do some have an unfair advantage?"): each takes away one asymmetry of the shootout's setup; run on
+# both benches' test seeds with stage 'probe', beside the picks.
+PROBES = ['readereach:m=p1p3', 'readereach:m=p1p2p3',
+          'pymca:tails=0/bg=s15/width=free', 'pymca:tails=0/bg=s30/width=free',
+          'pymca:tails=0/bg=s15/range=narrow', 'pyxrf:bgw=0.5/wt=data/range=narrow']
+# Found in the replicate figures (xrf_replicates.py): the shootout's Larch model has no continuum, so its curve
+# drops to zero past its last line; this probe gives it Larch's own background (stage 'probe2')
+PROBES2 = ['larch:scatter=full/each=0/bg=1']
 TUNE_BLANKS = ('E10-k', 'E9.2-a', 'E9.2-b', 'E6.1-a', 'E6.1-b')
 HELD_OUT = ('E10-f', 'E9.2-c', 'E9.2-d', 'E6.1-c', 'E6.1-d')
 REFERENCE_BLANKS = ['p1', 'p1p3', 'p1p2p3', 'xeray', 'pymca', 'pyxrf', 'larch', 'larch_each']
@@ -130,26 +139,98 @@ def xeray_t(cond, spectra, counts, win='2', wt='0'):
 
 # ---- PyMca -----------------------------------------------------------------------------
 
-def pymca_t(cond, spectra, counts, tails='0', bg='s30'):
+def narrow_range(cond):
+    """The target's lines (weight > 2 %) ± 1 keV, kept 0.3 keV below the beam and inside the shootout's range:
+    the window Larch's narrow fit uses, offered to every full-spectrum library (fairness probe)."""
+    lo, hi = cond.fit_range()
+    ls = [en for _, en, w in xs.mm.family_lines(cond.target, cond.beam.energy) if w > 0.02]
+    return max(lo, min(ls) - 1.0), min(max(ls) + 1.0, cond.beam.energy - 0.3)
+
+
+_PYMCA_T = {}
+
+
+def _pymca_theory_t(cond, tails, background, width, rng):
+    """xrf_shootout._pymca_theory with two fairness options: ``width`` 'free' lets PyMca refine the detector's
+    noise and Fano factor (the shootout holds them at the stated detector's), ``rng`` 'narrow' fits only
+    ``narrow_range``."""
+    if width == 'fixed' and rng == 'full':
+        return xs._pymca_theory(cond, tails, background)
+    from PyMca5.PyMcaPhysics.xrf import ClassMcaTheory
+    key = (tuple(sorted(cond.elements)), cond.beam.energy, cond.detector.noise, cond.detector.fano, tails,
+           cond.fit_range(), background, tuple(cond.calib), width, rng)
+    if key in _PYMCA_T:
+        return _PYMCA_T[key]
+    m = ClassMcaTheory.McaTheory()
+    c = m.configure()
+    c['peaks'] = {k.split()[0]: k.split()[1] for k in cond.elements}
+    lo, hi = cond.fit_range() if rng == 'full' else narrow_range(cond)
+    a, b, _ = cond.calib
+    xmin, xmax = int(round((lo - a) / b)), int(round((hi - a) / b))
+    c['fit'].update(energy=[cond.beam.energy], energyweight=[1.0], energyflag=[1], energyscatter=[1], scatterflag=1,
+                    escapeflag=1, sumflag=0, stripflag=background[0], stripalgorithm=1, snipwidth=background[1],
+                    continuum=background[2], linpolorder=5,
+                    hypermetflag=15 if tails else 1, fitweight=1, xmin=xmin, xmax=xmax)
+    for k in c['attenuators']:
+        c['attenuators'][k][0] = 0
+    free = 0 if width == 'free' else 1
+    c['detector'].update(zero=a, gain=b, noise=cond.detector.noise, fano=cond.detector.fano, fixednoise=free,
+                         fixedfano=free, fixedzero=0, fixedgain=0)
+    m.configure(c)
+    _PYMCA_T[key] = (m, xmin, xmax)
+    return _PYMCA_T[key]
+
+
+def pymca_t(cond, spectra, counts, tails='0', bg='s30', width='fixed', range='full'):
     if bg.startswith('s'):
         background = (1, int(bg[1:]), 0)
     else:
         background = (0, 30, int(bg[1:]))
-    return xs.pymca(cond, spectra, counts, tails=tails == '1', background=background)
+    if width == 'fixed' and range == 'full':
+        return xs.pymca(cond, spectra, counts, tails=tails == '1', background=background)
+    m, xmin, xmax = _pymca_theory_t(cond, tails == '1', background, width, range)
+    group = '%s %s' % tuple(cond.target.split())
+    a, b, _ = cond.calib
+    x = np.arange(1, len(counts[0]) + 1, dtype=float)
+    out = []
+    for y in counts:
+        try:
+            m.setData(x, y, xmin=xmin, xmax=xmax, calibration=[a, b, 0.0])
+            m.estimate()
+            m.startfit(digest=0)
+            r = m.digestresult()
+            out.append((float(r[group]['fitarea']), float(r[group]['sigmaarea'])))
+        except Exception:
+            out.append(None)
+    return out
+
+
+def reader_each(cond, spectra, counts, m='p1p3'):
+    """Fairness probe: the reader's fit with each spectrum alone (a series of one), as XeRay, PyMca and Larch
+    each fit, instead of the width and centre from the series' sum."""
+    out = []
+    for s, c in zip(spectra, counts):
+        try:
+            out += xs.reader(m, cond, [s], [c])
+        except Exception:
+            out.append(None)
+    return out
 
 
 # ---- PyXRF -----------------------------------------------------------------------------
 
-def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data'):
+def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full'):
     from skbeam.core.fitting import xrf_model as xm
     from skbeam.core.fitting.background import snip_method
     e = spectra[0].energy
-    lo, hi = cond.fit_range()
+    lo, hi = cond.fit_range() if range == 'full' else narrow_range(cond)
     sel = (e >= lo) & (e <= hi)
     ch = np.arange(1, len(e) + 1, dtype=float)[sel]
     names = [k.replace(' ', '_') for k in cond.elements]
     target = cond.target.replace(' ', '_')
     p = xs._sk_params(cond)
+    p['non_fitting_values']['energy_bound_low']['value'] = lo
+    p['non_fitting_values']['energy_bound_high']['value'] = hi
     p['non_fitting_values']['background_width'] = float(bgw)
     xm.set_parameter_bound(p, 'fit_with_tail')
     for k in ('e_offset', 'e_linear', 'e_quadratic', 'fwhm_offset', 'fwhm_fanoprime', 'coherent_sct_energy'):
@@ -198,7 +279,7 @@ def _larch_range(cond, narrow):
     return max(lo, min(ls) - 1.0), min(max(ls) + 1.0, cond.beam.energy - 0.3)
 
 
-def _larch_fit_t(cond, energy, y, scatter):
+def _larch_fit_t(cond, energy, y, scatter, bg='0'):
     from larch.xrf.xrf_model import xrf_model
     energy, y, n0 = xs._larch_pad(energy, y)
     narrow = scatter == 'narrow'
@@ -219,7 +300,7 @@ def _larch_fit_t(cond, energy, y, scatter):
     for k in cond.elements:
         m.add_element(k.split()[0])
     m.add_escape(scale=1.0, vary=True)
-    if narrow:
+    if narrow or bg == '1':             # bg: Larch's own continuum (xrf_background) in the full model too
         from larch.xrf import xrf_background
         w = (energy >= lo) & (energy <= hi)
         bgr = np.zeros(len(energy))
@@ -230,21 +311,21 @@ def _larch_fit_t(cond, energy, y, scatter):
     return m
 
 
-def larch_t(cond, spectra, counts, scatter='full', each='0'):
+def larch_t(cond, spectra, counts, scatter='full', each='0', bg='0'):
     e = spectra[0].energy
     sym = 'amp_' + cond.target.split()[0].lower()
     if each == '1':
         out = []
         for y in counts:
             try:
-                m = _larch_fit_t(cond, e, y, scatter)
+                m = _larch_fit_t(cond, e, y, scatter, bg)
                 p = m.result.params[sym]
                 out.append((float(p.value), float(p.stderr) if p.stderr else math.nan))
             except Exception:
                 out.append(None)
         return out
     try:
-        m = _larch_fit_t(cond, e, np.sum(counts, axis=0), scatter)
+        m = _larch_fit_t(cond, e, np.sum(counts, axis=0), scatter, bg)
     except Exception:
         return [None] * len(counts)
     j = list(m.eigenvalues.keys()).index(cond.target.split()[0])
@@ -269,7 +350,7 @@ def larch_t(cond, spectra, counts, scatter='full', each='0'):
 # ---- dispatch --------------------------------------------------------------------------
 
 _ORIGINAL = xs.run_method
-TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t}
+TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t, 'readereach': reader_each}
 
 
 def run_method(method, cond, spectra, counts):
@@ -284,7 +365,7 @@ _available = xs.available
 
 
 def available(methods):
-    plain = [m if ':' not in m else {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch'}[parse(m)[0]]
+    plain = [m if ':' not in m else {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch', 'readereach': 'p1'}[parse(m)[0]]
              for m in methods]
     ok, notes = _available(sorted(set(plain)))
     return [m for m, p in zip(methods, plain) if p in ok], notes
@@ -362,6 +443,12 @@ def blanks(a):
     if 'test' in stages:
         xb.main(['--out', os.path.join(a.out, 'blanks_test'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--methods', ','.join(methods)])
+    if 'probe' in stages:
+        xb.main(['--out', os.path.join(a.out, 'probe_blanks'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES)])
+    if 'probe2' in stages:
+        xb.main(['--out', os.path.join(a.out, 'probe2_blanks'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES2)])
     if 'line' in stages:            # C69's real line shapes injected instead of the elastic's; Larch each spectrum left out (hours)
         quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
         xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
@@ -410,6 +497,18 @@ def main(argv=None):
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'test'), '--replicates', str(a.replicates), '--series-replicates',
                  str(a.series_replicates), '--jobs', str(a.jobs), '--methods', ','.join(methods)] + cond)
+    if 'probe' in stages:
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'probe_synthetic'), '--replicates', str(a.replicates),
+                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
+                 '--methods', ','.join(PROBES)] + cond)
+    if 'probe2' in stages:
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'probe2_synthetic'), '--replicates', str(a.replicates),
+                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
+                 '--methods', ','.join(PROBES2)] + cond)
     if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
         with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
             done = {p['variant'] for p in json.load(f)['picks'].values()} | set(REFERENCE)

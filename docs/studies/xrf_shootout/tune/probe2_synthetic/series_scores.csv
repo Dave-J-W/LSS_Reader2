@@ -1,0 +1,9 @@
+series,method,failed,scale,worst,chi2_dof,reps
+xfntr_smooth,larch:scatter=full/each=0/bg=1,0,0.000100941,0.107439,727.225,40
+xfntr_smooth_weak,larch:scatter=full/each=0/bg=1,0,5.00148e-05,1.09033,696.707,40
+xfntr_hard,larch:scatter=full/each=0/bg=1,0,8.81351e-05,0.566401,11566.6,40
+xfntr_hard_12keV,larch:scatter=full/each=0/bg=1,0,0.000153815,0.183624,2532.49,40
+xfntr_hard_cu,larch:scatter=full/each=0/bg=1,0,8.6438e-05,0.570444,9871.06,40
+xfntr_br_14keV,larch:scatter=full/each=0/bg=1,0,0.00011944,0.278211,1144.02,40
+xfntr_er_L,larch:scatter=full/each=0/bg=1,0,0.000189232,0.509973,11007.2,40
+xfntr_measured,larch:scatter=full/each=0/bg=1,0,7.88828e-05,0.882312,14209.5,40
