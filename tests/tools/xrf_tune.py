@@ -349,16 +349,21 @@ def blanks(a):
         with open(os.path.join(a.out, 'picks_blanks.json'), 'w', encoding='utf-8', newline='\n') as f:
             json.dump(dict(seed=TUNE_SEED, accurate=ACCURATE, blanks=TUNE_BLANKS, picks=picks), f, indent=1)
             f.write('\n')
-    if 'test' in stages:
-        methods = []
+    methods = []
+    if 'test' in stages or 'line' in stages:
         for fn in ('picks.json', 'picks_blanks.json'):
             with open(os.path.join(a.out, fn), encoding='utf-8') as f:
                 methods += [p['variant'] for p in json.load(f)['picks'].values()]
         methods = list(dict.fromkeys(methods + REFERENCE_BLANKS))
         os.environ['XRF_BLANKS_SEED'] = '20261125'
         xb.SEED = 20261125
+    if 'test' in stages:
         xb.main(['--out', os.path.join(a.out, 'blanks_test'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--methods', ','.join(methods)])
+    if 'line' in stages:            # C69's real line shapes injected instead of the elastic's; Larch each spectrum left out (hours)
+        quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
+        xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)])
 
 
 def main(argv=None):
@@ -403,6 +408,16 @@ def main(argv=None):
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'test'), '--replicates', str(a.replicates), '--series-replicates',
                  str(a.series_replicates), '--jobs', str(a.jobs), '--methods', ','.join(methods)] + cond)
+    if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
+        with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
+            done = {p['variant'] for p in json.load(f)['picks'].values()} | set(REFERENCE)
+        with open(os.path.join(a.out, 'picks_blanks.json'), encoding='utf-8') as f:
+            methods = [p['variant'] for p in json.load(f)['picks'].values() if p['variant'] not in done]
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'test_blank_picks'), '--replicates', str(a.replicates),
+                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
+                 '--methods', ','.join(methods)] + cond)
 
 
 if __name__ == '__main__':
