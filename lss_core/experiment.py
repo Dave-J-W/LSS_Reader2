@@ -251,21 +251,28 @@ class GIDResult:
     def products(self, axes='Q'):
         """The window's plotted and saved arrays in 'Angles' or 'Q'."""
         from . import gid as gidmod
-        return gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength, self.relax)
+        parts = gidmod.error_parts(((self.info or {}).get('join')), np.shape(self.data))
+        return gidmod.products(self.x, self.y, self.data, self.err, axes, self.alpha, self.wavelength, self.relax,
+                               parts=parts)
 
     def cut(self, direction, range):
         """A cut of the map in Q, as the window's GID cut (#145): ``direction`` 'Q H' (or 'H') sums the Qz
         rows within ``range`` (1/Å) along Qxy, 'Q V' (or 'V') sums the Qxy columns within it along Qz. The
         window's arithmetic exactly: from the first row (column) at or above range[0] up to, but not
-        including, the last one at or below range[1]. Returns (N, 3): x, the sum, its error √Σσ²."""
+        including, the last one at or below range[1]. Returns (N, 3): x, the sum, its error: √Σσ², or for a
+        pinhole map with level joins √(Σ counting² + (Σ join)²), the join part common to a level (#245)."""
+        from . import gid as gidmod
         p = self.products('Q')
         x, y, d, e = (np.asarray(p[k], float) for k in ('x', 'y', 'data', 'err'))
+        ep = p.get('err_parts')
         lo, hi = float(range[0]), float(range[1])
         if str(direction).split()[-1].upper().startswith('H'):
             ini, fin = np.where(y[:, 0] >= lo)[0][0], np.where(y[:, 0] <= hi)[0][-1]
-            return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), np.sqrt(np.sum(e[ini:fin, :] ** 2, axis=0)))).T
+            blk = None if ep is None else (ep['counting'][ini:fin, :], ep['join'][ini:fin, :])
+            return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), gidmod.summed_error(e[ini:fin, :], blk, 0))).T
         ini, fin = np.where(x[0, :] >= lo)[0][0], np.where(x[0, :] <= hi)[0][-1]
-        return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), np.sqrt(np.sum(e[:, ini:fin] ** 2, axis=1)))).T
+        blk = None if ep is None else (ep['counting'][:, ini:fin], ep['join'][:, ini:fin])
+        return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
 
     def save(self, name, axes=None):
         """The window's "Save GID" files; ``axes`` defaults to the one given

@@ -394,6 +394,9 @@ A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
     gid = exp.gid([11], axes='Q')
     cut = gid.cut('Q H', (0.05, 0.10))     # (N, 3): Qxy, the sum over the Qz rows in the range, its error; 'Q V' along Qz
 
+The error of a cut or an integral of a pinhole map (2026-11-29, #245) adds the level-join part linearly over the
+cells it is common to: √(Σ counting² + (Σ join)²). `gid.products('Q')['err_parts']` holds the two parts.
+
 One scan's column against another, as the SpecPlot saves it (2026-11-27, #145; the recipe of a saved
 SpecPlot curve, remade live when the scan gains points):
 

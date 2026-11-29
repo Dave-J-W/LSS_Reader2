@@ -601,14 +601,44 @@ def map_arrays(patch):
     return X, Y, D, E
 
 
-def products(X, Y, D, E, axes, alpha, wavelength, relax=False):
+def error_parts(join_info, shape=None):
+    """(counting, join): the two parts of a pinhole map's error in the map's layout (β rows × 2θ columns, as
+    ``map_arrays``), from ``pinhole.join_levels``' info; None when the info does not hold them (the legacy
+    patch, an older map) or ``shape`` differs. σ² = counting² + join² per bin; the join part is common to every
+    cell of a level (#245, from #244)."""
+    if not join_info or join_info.get('counting_err') is None or join_info.get('join_err') is None:
+        return None
+    c, j = np.asarray(join_info['counting_err'], float).T, np.asarray(join_info['join_err'], float).T
+    if shape is not None and (c.shape != tuple(shape) or j.shape != tuple(shape)):
+        return None
+    return c, j
+
+
+def summed_error(err, parts=None, axis=0):
+    """The error of a sum of map cells along ``axis`` (arrays already cut to the block summed): √Σσ² over the
+    cells, or, with ``parts`` = (counting, join), √(Σ counting² + (Σ join)²): the level-join part is common to a
+    level's cells, so it adds linearly (#245; Reflection guy's #244: on NX 11+12 the β-integrated error was 4 %
+    too small, up to 6 %). Linear over the cells of different levels too, as the map's own σ adds them."""
+    if parts is None:
+        return np.sqrt(np.sum(np.asarray(err) ** 2, axis=axis))
+    c, j = parts
+    return np.sqrt(np.sum(np.asarray(c) ** 2, axis=axis) + np.sum(np.asarray(j), axis=axis) ** 2)
+
+
+def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
     """What the window plots and saves for a map: for axes 'Angles' the map
     itself, for 'Q' the map regridded on (Qxy, Qz) (``relax``: the largest
     rectangle, filled with 1e-10, as "GID Patch Relax"); with h (integrated
     over the vertical axis), v (over the horizontal one) and four vertical
-    slices vc. ``alpha``: true incidence angle (rad) of the first frame."""
+    slices vc. ``alpha``: true incidence angle (rad) of the first frame.
+    ``parts``: the error's (counting, join) parts (``error_parts``); then the
+    integrals add the join part linearly (``summed_error``, #245) and the
+    result holds ``err_parts`` on its grid."""
+    pc = pj = None
     if axes == 'Angles':
         x, y, d, e = X, Y, D, E
+        if parts is not None:
+            pc, pj = parts
     elif axes == 'Q':
         k0 = 2 * np.pi / wavelength
         xq = k0 * np.sqrt(np.cos(alpha) ** 2 + np.cos(Y / 180 * np.pi) ** 2
@@ -624,6 +654,9 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False):
             qxy, qz = np.meshgrid(xq[0][r], yq[:, 0])
             d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear')
             e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear')
+            if parts is not None:
+                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear')
+                          for a in parts)
         else:
             # as many bins as the first row has columns, scaled by the whole map's Qxy span over that row's:
             # its last − first, in size (it can run backwards), its full span when that is zero, the column
@@ -638,19 +671,27 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False):
             qxy, qz = np.meshgrid(r, yq[:, 0])
             d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
             e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
+            if parts is not None:
+                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
+                                   fill_value=f) for a, f in zip(parts, (1e-10, 0.0)))
         x, y = qxy, qz
     else:
         raise ValueError("axes must be 'Angles' or 'Q'")
-    h = np.vstack((x[0, :], np.sum(d, axis=0), np.sqrt(np.sum(e ** 2, axis=0)))).transpose()
-    v = np.vstack((y[:, 0], np.sum(d, axis=1), np.sqrt(np.sum(e ** 2, axis=1)))).transpose()
+    pp = None if pc is None else (pc, pj)
+    h = np.vstack((x[0, :], np.sum(d, axis=0), summed_error(e, pp, 0))).transpose()
+    v = np.vstack((y[:, 0], np.sum(d, axis=1), summed_error(e, pp, 1))).transpose()
     vc_ran = np.linspace(np.where(y[:, 0] > 0)[0][0], np.where(y[:, 0] > 0)[0][-1], 5)
     if axes == 'Angles':
         vc_ran = list(map(int, vc_ran))
     vc = {}
     for i in range(4):
         a, b = int(vc_ran[i]), int(vc_ran[i + 1])
-        vc[i] = np.vstack((x[0, :], np.sum(d[a:b, :], axis=0), np.sqrt(np.sum(e[a:b, :] ** 2, axis=0)))).transpose()
-    return dict(axes=axes, x=x, y=y, data=d, err=e, h=h, v=v, vc=vc)
+        blk = None if pp is None else (pc[a:b, :], pj[a:b, :])
+        vc[i] = np.vstack((x[0, :], np.sum(d[a:b, :], axis=0), summed_error(e[a:b, :], blk, 0))).transpose()
+    out = dict(axes=axes, x=x, y=y, data=d, err=e, h=h, v=v, vc=vc)
+    if pp is not None:
+        out['err_parts'] = dict(counting=pc, join=pj)
+    return out
 
 
 def seam_note(join_info):

@@ -6914,6 +6914,7 @@ class MainWindow (QMainWindow):
             self.gidPatchRefused(before)      # the callers say why (gidPatch, gidWorksheetPatch)
             raise
         self.pilPatchData=patch
+        self.gidPinholeMap=bool(gp.pinhole)        # the map's error parts are the pinhole joins' (#245)
         note=gidmod.seam_note(self.gidJoinInfo) if gp.pinhole else ''
         if note:
             self.notify('GID Patch: '+note+'. The scale across these seams is not checked.',title='GID Patch')
@@ -7001,6 +7002,15 @@ class MainWindow (QMainWindow):
         if self.gidWorksheet is not None and self.gidWorksheet.isVisible():
             self.gidWorksheetResults()
 
+    def gidErrorParts(self):
+        """The (counting, join) parts of the map's error (lss_core.gid.error_parts), for a pinhole map whose
+        joins are known and match the map on show; None otherwise (the legacy patch, a background-subtracted
+        map), and then the integrals add sigma in quadrature as before."""
+        if not getattr(self,'gidPinholeMap',False):
+            return None
+        data=getattr(self,'pilGIDData',None)
+        return gidmod.error_parts(getattr(self,'gidJoinInfo',None),None if data is None else np.shape(data))
+
     def gidProducts(self,axes):
         """What is plotted and saved for the current map in ``axes``
         (lss_core.gid.products).
@@ -7015,10 +7025,11 @@ class MainWindow (QMainWindow):
         import hashlib
         args=(self.pilGIDXAxs,self.pilGIDYAxs,self.pilGIDData,self.pilGIDDataErr)
         relax=getattr(self,'pilGIDRelax',0)!=0
+        parts=self.gidErrorParts()                 # #245: the level-join part adds linearly in the integrals
         if axes!='Q':
-            return gidmod.products(*args,axes,self.truealpha[0],self.wavelength[0],relax=relax)
+            return gidmod.products(*args,axes,self.truealpha[0],self.wavelength[0],relax=relax,parts=parts)
         h=hashlib.blake2b(digest_size=16)
-        for a in args:
+        for a in args+(tuple(parts) if parts is not None else ()):
             a=np.ascontiguousarray(a)
             h.update(repr((a.shape,a.dtype.str)).encode())
             h.update(a.data)
@@ -7026,8 +7037,8 @@ class MainWindow (QMainWindow):
         kept=getattr(self,'gidProductsKept',None)
         if kept is not None and kept[0]==key:
             return kept[1]
-        prod=gidmod.products(*args,axes,self.truealpha[0],self.wavelength[0],relax=relax)
-        for v in list(prod.values())+list(prod['vc'].values()):
+        prod=gidmod.products(*args,axes,self.truealpha[0],self.wavelength[0],relax=relax,parts=parts)
+        for v in list(prod.values())+list(prod['vc'].values())+list(prod.get('err_parts',{}).values()):
             if isinstance(v,np.ndarray):
                 v.setflags(write=False)
         self.gidProductsKept=(key,prod)
@@ -7097,6 +7108,7 @@ class MainWindow (QMainWindow):
             self.pilGIDylabel=r'$Q_z$'+' '+r'$[\AA^{-1}]$'
             prod=self.gidProducts('Q')
             self.pilGIDXAxs_Q,self.pilGIDYAxs_Q,self.pilGIDData_Q,self.pilGIDDataErr_Q=prod['x'],prod['y'],prod['data'],prod['err']
+            self.pilGIDErrParts_Q=prod.get('err_parts')
             self.gid_h,self.gid_v,self.gid_vc=prod['h'],prod['v'],prod['vc']
             fint=interp1d(self.pilGIDXAxs_Q[0], self.pilGIDData_Q, kind='linear')   # interpolate the data along x-axis
             newpilGIDXAxis=np.linspace(self.pilGIDXAxs_Q[0][0],self.pilGIDXAxs_Q[0][-1],len(self.pilGIDXAxs_Q[0])*10)
@@ -7296,6 +7308,7 @@ class MainWindow (QMainWindow):
         
     def pilGIDData(self):
         #print 'I am missing'
+        self.gidPinholeMap=False                   # this view is not a pinhole map: no error parts (#245)
         if self.pilGIDshow==0:
             # self.disconnect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
@@ -9667,12 +9680,16 @@ class MainWindow (QMainWindow):
                 ini=np.where(self.pilGIDYAxs_Q[:,0]>=start)[0][0]
                 fin=np.where(self.pilGIDYAxs_Q[:,0]<=end)[0][-1]
                 xaxis=self.pilGIDXAxs_Q[0,:]
-                self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[ini:fin,:],axis=0),np.sqrt(np.sum(self.pilGIDDataErr_Q[ini:fin,:]**2,axis=0)))).transpose()
+                ep=getattr(self,'pilGIDErrParts_Q',None)       # #245: the level-join part adds linearly
+                blk=None if ep is None else (ep['counting'][ini:fin,:],ep['join'][ini:fin,:])
+                self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[ini:fin,:],axis=0),gidmod.summed_error(self.pilGIDDataErr_Q[ini:fin,:],blk,0))).transpose()
             elif self.ui.pilCutDirComboBox.currentIndex()==1:
                 ini=np.where(self.pilGIDXAxs_Q[0,:]>=start)[0][0]
                 fin=np.where(self.pilGIDXAxs_Q[0,:]<=end)[0][-1]
                 xaxis=self.pilGIDYAxs_Q[:,0]
-                self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),np.sqrt(np.sum(self.pilGIDDataErr_Q[:,ini:fin]**2,axis=1)))).transpose()
+                ep=getattr(self,'pilGIDErrParts_Q',None)
+                blk=None if ep is None else (ep['counting'][:,ini:fin],ep['join'][:,ini:fin])
+                self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
         else:
             if self.ui.pilCutDirComboBox.currentIndex()==0:
                 ini=np.where(self.pilYbin[:,0]>=start)[0][0]

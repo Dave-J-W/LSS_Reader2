@@ -1505,7 +1505,10 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
       the factor — and the weighted mean of their ratios is applied to the
       level's weights;
     - the map is ΣN/ΣW over all levels; σ adds, to the counting error, each
-      factor's relative error times its level's share of the weight;
+      factor's relative error times its level's share of the weight. The two
+      parts are kept in the info (``counting_err``, ``join_err``, same layout
+      as the map): the join part is common to every cell of a level, so a sum
+      over cells adds it linearly (``gid.summed_error``, #245);
     - ``transverse``: 'intersection' (IDL) keeps the 2θ bins every level
       has; 'union' keeps all, NaN where no level has data at that β.
     - ``unmatched``: what to do with a level that shares 2θ bins with the
@@ -1531,7 +1534,8 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
             s = np.sqrt(lv['all_counts'][k]) / lv['all_weights'][k]
         c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
         return c, lv['beta'], i * m, s * m, dict(factors={}, transverse=transverse,
-                                                  sum_counts=lv['all_counts'][k], sum_weights=lv['all_weights'][k])
+                                                  sum_counts=lv['all_counts'][k], sum_weights=lv['all_weights'][k],
+                                                  counting_err=s * m, join_err=np.zeros_like(s))
     edges = levels[0]['edges']
     for lv in levels[1:]:
         if len(lv['edges']) != len(edges) or not np.allclose(lv['edges'], edges):
@@ -1635,6 +1639,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         i = np.where(wc > 0, nc / wc, np.nan)
         s = np.where(wc > 0, np.sqrt(nc) / wc, np.nan)
         frac = sum(np.where(wc > 0, w_k / np.where(wc > 0, wc, 1), 0.0) * rel for w_k, rel in shares)
+    s_counting, s_join = s, i * frac                # #245: kept apart for the integrals (the join part is common)
     s = np.sqrt(s ** 2 + (i * frac) ** 2)
     sel = every if transverse == 'intersection' else have
     if not sel.any():
@@ -1643,6 +1648,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     centres = 0.5 * (edges[:-1] + edges[1:])
     bcent = 0.5 * (bedges[:-1] + bedges[1:])
     info = dict(factors=factors, beta_step_deg=bstep, transverse=transverse,
-                sum_counts=nc[sel][:, rows], sum_weights=wc[sel][:, rows], unscaled_seams=seams)
+                sum_counts=nc[sel][:, rows], sum_weights=wc[sel][:, rows], unscaled_seams=seams,
+                counting_err=s_counting[sel][:, rows] * mean_m, join_err=s_join[sel][:, rows] * mean_m)
     return centres[sel], bcent[rows], i[sel][:, rows] * mean_m, s[sel][:, rows] * mean_m, info
 
