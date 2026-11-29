@@ -267,6 +267,10 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **Ref Patch join checks** (2026-11-29, #231 on #230's `lss_core.joinchecks`): each join's Note says when its
   step is the monitor's (P29), far off the foils, or its slope changes, with the why in the tooltip; one message
   at the end; a slope change is marked on the Reflectivity plot (`tests/test_gui_ref_join_checks.py`).
+- **Fit lines refuses a line that cannot be the element's** (2026-11-29, #259, found by fitbench): near the
+  detection limit the sum's fit could lock onto noise and every spectrum read low with tiny errors; now no number,
+  with the reason, when the sum's line is outside 0.5–2.5 × the detector's width or off the asked energy
+  (`fluorescence.credible_line`; C85; `tests/test_fluorescence_credible.py`).
 - **Budget errors with the counting part × 1.12 are the default** (2026-11-28, the owner, after DATA_NEEDS 17a):
   `errors.DEFAULT`, the Errors pane's Counting scale, recipes that always say their model, old recipes remade
   with legacy (`tests/test_error_default.py`).

@@ -578,3 +578,76 @@ def change_time(fit, threshold=0.05, scale=None, confidence=0.95, horizon=None, 
     conf = float(np.quantile(times, 1 - confidence)) if times.size else math.nan
     return ChangeTime(threshold, scale if scale is not None else abs(float(fit(np.array([t0]))[0])), fit.model,
                       best, conf, confidence, horizon, duration if duration is not None else 0.0)
+
+
+# ---- comparing the models (#219; the owner, 2026-11-29: "make it easy to compare fit models rather than stressing
+#      about which to trust") ----------------------------------------------------------------------------------------
+
+PLAUSIBLE = 0.05      # a model with at least this Akaike weight counts as plausible in ``agreement`` (an assumption)
+
+
+@dataclass
+class ModelRow:
+    """One model of a comparison, side by side with the others: its ``support`` (Akaike weight), χ²/dof, the
+    change time it gives (``change``, a ChangeTime, or None), whether its time constant sits at the lower bound,
+    whether it is the criterion's best and whether the user chose it."""
+    model: str
+    ok: bool
+    support: float
+    chi2_dof: float
+    change: object
+    at_bound: bool
+    best: bool
+    chosen: bool
+    describe: str
+
+
+def model_rows(comparison):
+    """A ModelRow per fitted model of ``comparison`` (a TrendComparison), in ``MODELS`` order, each with the change
+    time computed from that model alone (as ``choose`` would)."""
+    a = comparison.change_args or {}
+    rows = []
+    for m in MODELS:
+        f = comparison.fits.get(m)
+        if f is None:
+            continue
+        ch = None
+        if f.ok and a:
+            try:
+                ch = change_time(f, a['threshold'], a['scale'], a['confidence'], a['horizon'], a['duration'],
+                                 t0=a.get('t0', 0.0))
+            except (KeyError, ValueError, np.linalg.LinAlgError):
+                ch = None
+            if ch is not None and m == 'constant':      # a constant never changes: no change within any horizon
+                ch.best = ch.confident = math.inf
+        rows.append(ModelRow(m, f.ok, float(f.weight) if f.ok else 0.0, f.chi2_dof, ch, bool(f.at_bound),
+                             m == comparison.best, m == comparison.chosen, f.describe()))
+    return rows
+
+
+def agreement(rows, min_support=PLAUSIBLE):
+    """How much the choice of model matters: (low, high, models) of the confident change times of the plausible
+    models (support ≥ ``min_support``, not at the τ bound), math.inf for one that reaches no change within its
+    horizon; None when no model is plausible."""
+    use = [r for r in rows if r.ok and r.support >= min_support and not r.at_bound and r.change is not None]
+    if not use:
+        return None
+    times = [r.change.confident for r in use]
+    return min(times), max(times), [r.model for r in use]
+
+
+def agreement_text(rows, unit='s', min_support=PLAUSIBLE):
+    """One sentence: how far the plausible models' change times are apart."""
+    ag = agreement(rows, min_support)
+    if ag is None:
+        return 'no model has %d %% support' % round(100 * min_support)
+    lo, hi, models = ag
+    fmt = lambda v: 'beyond the horizon' if math.isinf(v) else '%.3g %s' % (v, unit)
+    if len(models) == 1:
+        return 'one plausible model (%s): ≥ %s' % (models[0], fmt(lo))
+    if math.isinf(lo):
+        return '%d plausible models; none reaches the change within the horizon' % len(models)
+    if math.isinf(hi):
+        return '%d plausible models: from ≥ %s to beyond the horizon' % (len(models), fmt(lo))
+    return '%d plausible models: ≥ %s to ≥ %s, within ×%.2g of each other' % (len(models), fmt(lo), fmt(hi),
+                                                                          hi / lo if lo > 0 else math.inf)

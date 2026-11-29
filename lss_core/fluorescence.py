@@ -282,7 +282,35 @@ def xeray_fit(energy, y, sigma=None, x_range=None, centre=None):
                     (lo, hi), True, '', step)
 
 
-def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True):
+WIDTH_RANGE = (0.5, 2.5)    # × the detector model's FWHM at the line: the sum's line outside it is not credible (#259)
+CENTRE_TOLERANCE = 0.5      # × that FWHM: the sum's line farther than this from the line asked for is not credible
+
+
+def credible_line(ref, j, centre, noise_kev=0.12):
+    """'' when line ``j`` of the sum's fit ``ref`` can be the element's line, else why not (#259). Near the
+    detection limit the fit of the sum can lock onto noise: a "line" far narrower or wider than the detector
+    makes, or away from the energy asked for. Every spectrum then inherits that shape, and the few that survive
+    read the area low with error bars far too small (pulls of −3 to −12 on a public real blank with a synthetic
+    Zn line at 10 % of the background; the credible fits there sit within 0.07 FWHM of the line, widths
+    0.76–1.10 × the model's). The test uses the detector model (``detector_fwhm`` at ``noise_kev``) and the
+    energy asked for, never a truth: the width within ``WIDTH_RANGE`` × the model's (real lines run to about
+    1.65 ×, C69), the centre within ``CENTRE_TOLERANCE`` × that width of ``centre`` when one is given."""
+    p = ref.peaks[j]
+    expect = detector_fwhm(centre if centre is not None else p.centre, noise_kev)
+    ratio = p.fwhm / expect if expect > 0 else float('nan')
+    if not (WIDTH_RANGE[0] <= ratio <= WIDTH_RANGE[1]):
+        return ('the line found in the sum is %.3g keV wide, %.2f × the detector\'s %.3g keV at %.3g keV (credible: '
+                '%.1f to %.1f ×): it is not the element\'s line; below the detection limit, or the line is absent'
+                % (p.fwhm, ratio, expect, centre if centre is not None else p.centre, WIDTH_RANGE[0], WIDTH_RANGE[1]))
+    if centre is not None and abs(p.centre - centre) > CENTRE_TOLERANCE * expect:
+        return ('the line found in the sum is at %.3f keV, %.3f keV from the %.3f keV asked for (credible: within '
+                '%.2f keV): it is not the element\'s line; below the detection limit, or the line is absent'
+                % (p.centre, abs(p.centre - centre), centre, CENTRE_TOLERANCE * expect))
+    return ''
+
+
+def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
+                    credible=True):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -306,9 +334,13 @@ def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev
     - **XeRay** (``xeray_fit``) on each spectrum as it is, in the window
       ``options.x_range`` around the element's line ``options.centres[0]``.
 
+    ``credible`` (default): refuse the reader's fit when the line found in the
+    sum cannot be the element's (``credible_line``, #259): no number, the
+    reason in ``refused`` and ``ref.message``; XeRay is reported either way.
+
     Returns dict(xeray=[XeRayFit], ref, each, j (the element's line in each
     reader fit), step, options (as used by the reader's fit), width_at
-    (keV; None when the width was left free))."""
+    (keV; None when the width was left free), refused ('' or why))."""
     import dataclasses
     from . import peaks
     x = np.asarray(data[0], float)[:, 0]
@@ -325,7 +357,12 @@ def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev
     ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                  weights='poisson' if poisson else 'data')
     j = peaks.line_index(ref, o.centres) if each else None
-    return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at)
+    refused = ''
+    if credible and each and j is not None:
+        refused = credible_line(ref, j, centre, noise_kev)
+        if refused:                                   # no number rather than a wrong one (#259)
+            ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
+    return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused)
 
 
 # ---- multi-element detectors (owner, 2026-11-19) ------------------------------------

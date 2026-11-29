@@ -343,11 +343,15 @@ decision of 2026-11-26, revised the same day), and so can a script:
     both['xeray']                         # one XeRayFit per spectrum, beside it (_flu_xeray.txt)
     r = fl.xeray_fit(energy, y, sigma, x_range=(8.3, 8.9), centre=8.64)   # XeRay on one spectrum
     r.area, r.area_err, r.centre, r.fwhm, r.ok, r.message
+    both['refused']                       # '' or why the sum's line is not the element's (#259): then no reader number
 
 The reader's fit is Poisson, with the Si escapes stripped
 (`strip_escapes=True`) and the line's position and width from the sum of
 the series; `detector_width=True` (with `noise_kev`) fixes the width at the
-detector model's instead, which needs the detector's own noise. XeRay is one
+detector model's instead, which needs the detector's own noise. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
+line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
+reader's fit gives no number: `both['each']` is empty and `both['refused']` says why (`credible=False` keeps the
+old behaviour). XeRay is one
 Gaussian on a straight line by unweighted least squares, with the error
 √(counts in the window): too small where the background is large (the XRF
 shootout's pull SD 1.92). `fl.merge_rows` merges every (I, σ) pair of a row.

@@ -85,6 +85,14 @@ Each line: feature — where — default — script — notes entry (date).
   weighting by the data read them low by about 19 counts. Preferences >
   Reduction options > "Fit lines: data weights (legacy)" gives the old
   weighting; the result and the saved command say which was used.
+- **Fit lines refuses a line that cannot be the element's** (2026-11-29, #259). When the line found in the sum
+  of the selected spectra is far narrower or wider than the detector makes (outside 0.5–2.5 × its FWHM at the
+  line, from "Detector noise") or more than half that width from the line asked for, the reader's fit gives no
+  number (blank in the list, NaN in `_flu.txt`) and the Messages pane says why. XeRay is still shown beside it.
+  - When: near the detection limit, or when the element is absent; the old fit then read low with error bars far
+    too small.
+  - Caveat: a blank series that used to read "consistent with zero" now reads nothing; no upper limit is given.
+    A wrong "Detector noise" moves the limits.
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 15)", off by default. With it on, Fit lines also fits each spectrum with PyMca
   and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt` on
@@ -677,6 +685,25 @@ Each line: feature — where — default — script — notes entry (date).
 - **The folder** is the one the last Export went to, kept between
   sessions, so exports go straight to your XModFit folder. If that folder
   is gone, it falls back to the output folder.
+
+### Burn test: Compare models (#219, 2026-11-29)
+- **What it is for:** seeing every trend model side by side instead of worrying about which to trust (the owner,
+  2026-11-29). It is a tab of the burn dialog.
+- **One line per quantity** says how far apart the plausible models' change times are (support ≥ 5 %, time
+  constant not at its noise-sized bound). Close together means any model will do.
+- **The plot:** left, the data with every model (one colour and line style per model, the same in every row; its
+  support in the legend); right, each model's residuals in units of the errors. Scatter about 0 is a good fit, a
+  wave is a model that misses.
+- **The table:** support (Akaike weight), χ²/dof, the change time each model gives (confident and best), its
+  parameters, and notes: best supported, used for the limit, time constant at its bound.
+- **Support** is each model's share of the evidence, adding to 100 % per quantity. It says how strongly the data
+  prefer one model over the others, not whether a model fits well. With small error bars a model can look right
+  on the data and still get 0 %: its residuals show a wave of a few σ (NX 15's position).
+- **A legend under the residual panels** gives each model's line and the ±1 σ band (where counting noise puts
+  68 % of the points).
+- **Choosing is optional.** The best-supported model is used. Double-click a row to use that model for its
+  quantity's limit; the Trends tab then draws it thick and the recipe remembers it. Double-click again to go back.
+- **Caveat:** "plausible" (5 % support) is an assumption, and is used only for the summary line.
 
 ### Help > Error contributions (#213, 2026-11-29)
 - **What it is for:** every contribution to the error bars, with example figures, one tab per experiment type

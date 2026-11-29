@@ -5611,6 +5611,14 @@ class MainWindow (QMainWindow):
         tabs.setTabToolTip(2,'Several burns of one kind of sample at different absorbers: does the change follow the '
                              'dose (beam damage) or the clock (the sample changing by itself)? F76; '
                              'lss_core.reciprocity')
+        from burncompare import ModelComparePage      # #219 (owner, 2026-11-29: compare the models, no stress)
+        cmp=ModelComparePage(tabs)
+        cmp.chooseRequested=self.burnChooseModel
+        k=tabs.addTab(cmp,'Compare models')
+        tabs.setTabToolTip(k,'Every model fitted to each quantity side by side: the curves, their residuals, support, '
+                             'chi2/dof and the change time each gives, and how far apart the plausible ones are. The '
+                             'best supported is used unless you double-click another (#219).')
+        u.burnComparePage=cmp
         self.burnResult=None
         self.burnResults={}
 
@@ -5743,6 +5751,8 @@ class MainWindow (QMainWindow):
         kw=self.burnKeywords[scan]
         self.burnResult,self.burnShownScan=res,scan
         self.plotBurnTrends(res)
+        if getattr(u,'burnComparePage',None) is not None:
+            u.burnComparePage.show_result(res)
         if 'rows' not in kw and res.rows is not None:      # the rows found in the mean frame (Q-BURN-6)
             u.burnRowsLineEdit.setText('%d:%d' % tuple(res.rows))
         u.Label.setText('Burn test for Scan #%d' % scan if len(self.burnResults)==1 else
@@ -5763,10 +5773,27 @@ class MainWindow (QMainWindow):
                 args.pop(k)
         if args.get('points')==[f.index for f in self.burnExperiment().frames([scan])]:
             args.pop('points')
+        if res.choices():                                 # the user's models (#219), remade with the recipe
+            args['choose']=res.choices()
         extra=script_kw(self.errorModel)
         head='from lss_core.peaks import FitOptions\n' if 'fit' in args else ''
         self.burnScript=head+'burn = exp.burn(%d%s%s)\nprint(burn.summary())' % (
             scan,''.join(', %s=%r' % (k,v) for k,v in args.items()),', '+extra if extra else '')
+
+    def burnChooseModel(self,quantity,model):
+        """#219: use ``model`` for ``quantity``'s change time and limit ('' : back to the best supported), then
+        redraw the burn on show (the Trends tab draws that model thick)."""
+        res=getattr(self,'burnResult',None)
+        if res is None:
+            return
+        try:
+            res.choose(quantity,model or None)
+        except ValueError as e:
+            self.notify('Burn test: %s' % e,title='Burn test')
+            return
+        self.notify('Burn test S# %d: %s now uses %s.' % (res.scan,quantity,model or 'the best-supported model'),
+                    title='Burn test',level='info')
+        self.burnShowScan(res.scan)
 
     # ---- F98 (owner Q-BURN-2, Q-BURN-5; cores lss_core.dose and lss_core.reciprocity) ----
 
