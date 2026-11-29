@@ -289,6 +289,7 @@ class MainWindow (QMainWindow):
         self.initCutAxis()
         self.initTimelineTab()
         self.initCompareTab()
+        self.initDynamicsTab()
         self.initPlotOptions()          # F112: after the last tab is added
         self.initSpecPointLabels()
         self.initSpecPerSecond()
@@ -9703,6 +9704,120 @@ class MainWindow (QMainWindow):
         tab.rrfChanged=lambda: self.refreshCompare(force=True)
         self.ui.PlotWidget.currentChanged.connect(self.compareTabShown)
         tab.show_entries([],'Open a SPEC file: the reflectivities saved in its workbook are compared here.')
+
+    def initDynamicsTab(self):
+        """F115 (#206): the Dynamics tab, just left of Compare: an interleaved run of GID and MCA steps on one
+        time axis (lss_core.dynamics)."""
+        from dynamicstab import DynamicsTab
+        tab=DynamicsTab(self.ui.PlotWidget)
+        self.dynamicsTab=tab
+        self.dynamicsResult=None
+        k=self.ui.PlotWidget.indexOf(getattr(self,'compareTab',None)) if getattr(self,'compareTab',None) else -1
+        if k>=0:
+            self.ui.PlotWidget.insertTab(k,tab,'Dynamics')
+        else:
+            self.ui.PlotWidget.addTab(tab,'Dynamics')
+        self.ui.PlotWidget.setTabToolTip(self.ui.PlotWidget.indexOf(tab),
+            'An interleaved run of GID and MCA steps on one time axis: the GID line cuts, each peak\'s area, height, '
+            'centre and width, and the fluorescence line (F115)')
+        tab.runRequested=self.dynamicsRun
+        tab.exportRequested=self.dynamicsExport
+        self.dynamicsSaveButton=self.addSaveButton(tab.exportPushButton,self.saveDynamicsToWorkbook,'dynamics')
+
+    def dynamicsLineOptions(self):
+        """Fit lines' options for the Dynamics tab: the MCA tab's Fit options when they name a line (a centre,
+        or an energy window under 3 keV wide), else None, and lss_core.dynamics fits the strongest line."""
+        o=self.mcaFitOptions
+        if o.centres or (o.x_range is not None and abs(o.x_range[1]-o.x_range[0])<3.0):
+            return o
+        return None
+
+    def dynamicsRun(self):
+        """Reduce the selected scans as one run (F115) and show it in the Dynamics tab."""
+        from lss_core import dynamics as dynmod
+        tab=self.dynamicsTab
+        scans=sorted(int(n) for n in getattr(self,'selectedScanNums',[]) or [])
+        if not getattr(self,'specFileName',None) or not scans:
+            self.notify('Select the scans of a run in the scan list first (its GID and MCA steps together).',
+                        title='Dynamics')
+            return
+        lopt=self.mcaLineOptions()
+        fit=peaks.FitOptions(shape=tab.shape())
+        line=self.dynamicsLineOptions()
+        kw=dict(poisson=self.mcaFitPoisson(),detector_width=lopt['detector_width'],noise_kev=lopt['noise_kev'],
+                strip_escapes=lopt['strip_escape'])
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            res=dynmod.run(self.burnExperiment(),scans,fit=fit,mca_options=line,channels=self.mcaChannels() or None,
+                           errors=self.errorModel,dose='photons',line_kw=kw)
+        except (ValueError,KeyError,IndexError,OSError) as e:
+            self.notify('Dynamics: %s' % e,title='Dynamics')
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.dynamicsResult=res
+        tab.show_result(res)
+        self.ui.PlotWidget.setCurrentWidget(tab)
+        self.notify('Dynamics: %s' % tab.infoLabel.text(),title='Dynamics',level='info')
+        self.scriptLine('from lss_core import dynamics, peaks\nrun = dynamics.run(exp, %r, fit=peaks.FitOptions(shape=%r), '
+                        'mca_options=%s, dose=%r)' % (scans,tab.shape(),
+                                                      'peaks.%r' % (res.line_options,) if res.line_options is not None
+                                                      else None,'photons'))
+
+    def dynamicsExport(self):
+        res=getattr(self,'dynamicsResult',None)
+        if res is None:
+            self.messageBox('Reduce a run first (Use selected scans).')
+            return
+        name=QFileDialog.getSaveFileName(caption='Export the run (the name gets _dynamics.txt)',
+                                         directory=self.directory)[0]
+        if name=='':
+            return
+        stem=self.exportStem(name,('_dynamics.txt',))
+        existed=[p for p in (stem+'_dynamics.txt',) if os.path.exists(p)]
+        try:
+            path=res.save(stem)
+        except OSError as e:
+            self.notify('Dynamics: not written (%s)' % e,title='Export')
+            return
+        self.exportNotice([path],existed)
+        self.scriptLine('run.save(%r)' % stem)
+
+    def saveDynamicsToWorkbook(self):
+        """The run in the workbook (F115), which keeps at most 8 columns per result: per peak, its area and
+        height, and its centre and FWHM (d and the coherence length follow from them); and the line's areas.
+        Each with the time, the dose, the scan and the point."""
+        res=getattr(self,'dynamicsResult',None)
+        if res is None:
+            self.saveNotice('Reduce a run first (Use selected scans).')
+            return
+        nan=np.nan
+        dg=res.dose_gid if res.dose_gid is not None else np.full(len(res.frames),nan)
+        dm=res.dose_mca if res.dose_mca is not None else np.full(len(res.spectra),nan)
+        head=['t_min','dose','scan','point']
+        settings=dict(shape=self.dynamicsTab.shape(),rows=list(res.rows) if res.rows else [],
+                      line=(list(res.line_options.centres) if res.line_options is not None and res.line_options.centres
+                            else []),notes='; '.join(res.notes)[:900])
+        items=[]
+        sc=np.array([f[0] for f in res.frames],float)
+        pt=np.array([f[1] for f in res.frames],float)
+        gscans=sorted(res.gid_scans)
+        for k,tr in enumerate(res.tracks):
+            for a,b in (('area','height'),('centre','fwhm')):
+                va,ea=tr.value(a)
+                vb,eb=tr.value(b)
+                items.append(dict(scans=gscans,data=np.column_stack([res.t_gid,dg,sc,pt,va,ea,vb,eb]),
+                                  columns=head+[a,a+'_err',b,b+'_err'],settings=settings,
+                                  label='Dynamics (F115), peak %d at %.4g 1/A: %s and %s over time'
+                                        % (k+1,tr.ref,a,b)))
+        if res.line is not None and len(res.spectra):
+            ms=np.array([s_[0] for s_ in res.spectra],float)
+            mp=np.array([s_[1] for s_ in res.spectra],float)
+            items.append(dict(scans=sorted(res.mca_scans),data=np.column_stack([res.t_mca,dm,ms,mp,res.line[0],res.line[1],
+                                                                              res.line_xeray[0],res.line_xeray[1]]),
+                              columns=head+['line','line_err','line_xeray','line_xeray_err'],settings=settings,
+                              label='Dynamics (F115): the fluorescence line over time'))
+        self.saveToWorkbook('other',items,auto=False)
 
     def compareTabShown(self,*args):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'compareTab',None):

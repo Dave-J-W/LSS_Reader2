@@ -1,0 +1,112 @@
+"""F115 (#206): the Dynamics tab in the window, on the synthetic runs:
+tests/synthetic/dynamics.py (the core's) and tests/synthetic/interleaved.py
+(GID guy's, in the real file layout, with alignment scans, Det_Th maps and
+XFNTR scans around the steps)."""
+import os
+import warnings
+
+import numpy as np
+import pytest
+
+import sweep
+from synthetic import dynamics as sd
+from synthetic import interleaved as il
+
+pytestmark = pytest.mark.gui
+
+
+def _open(w, qapp, spec, tmp_path):
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.prefs['auto_save'] = False
+    qapp.processEvents()
+
+
+def _run(w, qapp, rows=None):
+    sweep._select_scans(w, qapp, rows)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        w.dynamicsTab.usePushButton.click()
+    qapp.processEvents()
+    return w.dynamicsTab
+
+
+def test_the_tab_shows_the_run(window, qapp, recorder, tmp_path):
+    spec, truth = sd.make_run(tmp_path / 'run')
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    tab = _run(w, qapp)
+    res = w.dynamicsResult
+    assert res is not None and w.ui.PlotWidget.currentWidget() is tab
+    assert len(res.frames) == len(truth['gid']) and len(res.spectra) == len(truth['mca'])
+    assert '6 GID steps (18 frames), 6 MCA steps (12 spectra); 1 peak; line 6.4' in tab.infoLabel.text()
+    # the line cuts: 5 spread by default, all, or a selection
+    cuts = tab.cutsWidget.canvas.ax
+    assert len(cuts.lines) == 5 and tab.selected_frames() == res.spread(5)
+    tab.allCheckBox.setChecked(True)
+    qapp.processEvents()
+    assert len(tab.cutsWidget.canvas.ax.lines) == 18
+    tab.allCheckBox.setChecked(False)
+    tab.frameListWidget.clearSelection()
+    tab.frameListWidget.item(0).setSelected(True)
+    tab.frameListWidget.item(17).setSelected(True)
+    qapp.processEvents()
+    ax = tab.cutsWidget.canvas.ax
+    assert len(ax.lines) == 2 and np.array_equal(ax.lines[1].get_ydata(), res.profiles[17][:, 1])
+    # the panels on one time axis: the map, area/height, centre, FWHM, the line
+    axes = tab.plotWidget.canvas.figure.axes
+    assert len(axes) == 6                                    # five panels, then the height's twin
+    area = axes[1].lines[0]
+    assert np.allclose(area.get_xdata(), res.t_gid) and np.allclose(area.get_ydata(), res.tracks[0].area)
+    assert np.allclose(axes[5].lines[0].get_ydata(), res.tracks[0].height)
+    assert np.allclose(axes[2].lines[0].get_ydata(), res.tracks[0].centre)
+    assert np.allclose(axes[3].lines[0].get_ydata(), res.tracks[0].fwhm)
+    assert np.allclose(axes[4].lines[0].get_xdata(), res.t_mca)
+    assert np.allclose(axes[4].lines[0].get_ydata(), res.line[0])
+    mesh = axes[0].collections[0]
+    assert np.isnan(mesh.get_array().filled(np.nan)).any()   # the gaps between steps stay empty
+    # dose
+    tab.axisComboBox.setCurrentIndex(tab.axisComboBox.findData('dose'))
+    qapp.processEvents()
+    axes = tab.plotWidget.canvas.figure.axes
+    assert np.allclose(axes[1].lines[0].get_xdata(), res.dose_gid) and 'dose' in axes[4].get_xlabel()
+    # export and save
+    recorder.save_name = str(tmp_path / 'run_out')
+    tab.exportPushButton.click()
+    qapp.processEvents()
+    assert os.path.exists(str(tmp_path / 'run_out_dynamics.txt'))
+    w.prefs['save_asks_note'] = False                       # Save asks for a note; the recorder would cancel it
+    w.dynamicsSaveButton.click()
+    qapp.processEvents()
+    assert os.path.exists(w.workbookPath())
+    assert any('dynamics.run' in l for l in w.scriptView.toPlainText().split('\n'))
+    assert recorder.exceptions == []
+
+
+def test_on_the_interleaved_run_with_maps_and_xfntr(window, qapp, recorder, tmp_path):
+    """Every scan selected: only the steps enter the run (#216), and the line is found by itself (#217)."""
+    spec, truth = il.make_run(tmp_path / 'il', preset='two_phase', seed=2)
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    tab = _run(w, qapp)
+    res = w.dynamicsResult
+    assert res.gid_scans == [n for n, k in truth.scans if k == 'gid']
+    assert res.mca_scans == [n for n, k in truth.scans if k == 'mca']
+    assert len(res.tracks) == 2                               # 'two_phase': two peaks
+    assert 'scans left out' in tab.infoLabel.text() and 'moves' in tab.infoLabel.toolTip()
+    assert np.isfinite(res.line[0]).all()
+    tab.shapeComboBox.setCurrentIndex(tab.shapeComboBox.findData('lorentzian'))   # reduces the run again
+    qapp.processEvents()
+    assert w.dynamicsResult is not res and w.dynamicsResult.reference.peaks[0].shape == 'lorentzian'
+    assert recorder.exceptions == []
+
+
+def test_nothing_selected_says_so(window, qapp, recorder, tmp_path):
+    spec, _ = sd.make_run(tmp_path / 'run', steps=2)
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    sweep._select_scans(w, qapp, [])
+    w.dynamicsTab.usePushButton.click()
+    assert any('Select the scans of a run' in m for m in recorder.messages)
+    w.dynamicsTab.exportPushButton.click()
+    assert w.dynamicsResult is None and recorder.exceptions == []

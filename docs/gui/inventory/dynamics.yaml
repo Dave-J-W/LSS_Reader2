@@ -1,0 +1,123 @@
+# Inventory: the Dynamics tab (F115, #206; 2026-11-29). Schema: docs/gui/README.md.
+# Code-built in MainWindow.initDynamicsTab (dynamicstab.py), fed by lss_core.dynamics.
+- id: dynamicsTab
+  kind: tab
+  label: "Dynamics"
+  where: "Main window tabs, just left of Compare"
+  handler: dynamicsRun
+  does: "An interleaved run of GID and MCA steps on one time axis: the GID line cuts, a Qxy x time map, each peak's area, height, centre (d) and FWHM (coherence length), and the fluorescence line"
+  workflows: [gid, xfntr]
+  needs: "the scans of a run selected in the scan list"
+  shown: always
+  tooltip: true
+  notes: "Owner 2026-11-28 (docs/notes/2026-11-28-dynamics-tab-owner-answers.md): a Dynamics tab, one GID step = several frames at one angle, per fitted peak area/height, centre/d, FWHM/coherence, the cuts as a time map; 5 cuts spread by default with All or Selection; clock time, dose as an option."
+- id: dynamicsUsePushButton
+  kind: button
+  label: "Use selected scans"
+  where: "Dynamics > top"
+  handler: dynamicsRun
+  does: "Reduces the selected scans as one run (lss_core.dynamics.run): GID steps, MCA steps, the rest left out and listed"
+  workflows: [gid, xfntr]
+  needs: "a SPEC file and selected scans"
+  shown: always
+  tooltip: true
+  notes: "Maps and XFNTR scans are left out (#216); the MCA tab's Fit options are used when they name a line, else the strongest line (#217)."
+- id: dynamicsAxisComboBox
+  kind: combo
+  label: "clock (min)"
+  where: "Dynamics > top, after x"
+  handler: redraw
+  does: "The shared axis: clock time since the first exposure, or the dose received"
+  workflows: [gid, xfntr]
+  needs: "dose: known for every scan"
+  shown: always
+  tooltip: true
+  notes: "Dose is greyed out when not known."
+- id: dynamicsShapeComboBox
+  kind: combo
+  label: "Gaussian"
+  where: "Dynamics > top, after Peak"
+  handler: dynamicsRun
+  does: "The shape fitted to each GID peak; changing it reduces the run again"
+  workflows: [gid]
+  needs: "a run reduced"
+  shown: always
+  tooltip: true
+  notes: ""
+- id: dynamicsAllCutsCheckBox
+  kind: checkbox
+  label: "All cuts"
+  where: "Dynamics > top"
+  handler: draw_cuts
+  does: "Shows every frame's line cut; unticked, the frames selected in the list (5 spread at first)"
+  workflows: [gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Owner: a checkbox for plot all or plot selection."
+- id: dynamicsExportPushButton
+  kind: button
+  label: "Export"
+  where: "Dynamics > top"
+  handler: dynamicsExport
+  does: "Writes <name>_dynamics.txt, one row per exposure in time order"
+  workflows: [gid, xfntr]
+  needs: "a run reduced"
+  shown: always
+  tooltip: true
+  notes: ""
+- id: dynamicsSaveWorkbookPushButton
+  kind: button
+  label: "Save"
+  where: "Dynamics > top, after Export"
+  handler: saveDynamicsToWorkbook
+  does: "Saves the run into the workbook: per peak area/height and centre/FWHM, and the line, each with time, dose, scan and point"
+  workflows: [gid, xfntr]
+  needs: "a run reduced"
+  shown: always
+  tooltip: true
+  notes: "The workbook keeps at most 8 columns per result, hence several results."
+- id: dynamicsInfoLabel
+  kind: label
+  label: "5 GID steps (30 frames), 4 MCA steps (16 spectra); 2 peaks; line 6.405 keV"
+  where: "Dynamics > top, right"
+  handler: show_result
+  does: "What the run holds; the notes (scans left out, times, line) in its tooltip"
+  workflows: [gid, xfntr]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: ""
+- id: dynamicsCutsPlotWidget
+  kind: plot
+  label: ""
+  where: "Dynamics > left"
+  handler: draw_cuts
+  does: "The GID line cuts against Qxy, coloured by time"
+  workflows: [gid]
+  needs: "a run reduced"
+  shown: always
+  tooltip: true
+  notes: ""
+- id: dynamicsFrameListWidget
+  kind: list
+  label: "S# 9 pt 0 · 0.17 min"
+  where: "Dynamics > left, under the cuts"
+  handler: draw_cuts
+  does: "The GID frames in time order; the cuts show the selected ones"
+  workflows: [gid]
+  needs: "a run reduced"
+  shown: always
+  tooltip: true
+  notes: "Starts with 5 spread across the run (DynamicsResult.spread)."
+- id: dynamicsPlotWidget
+  kind: plot
+  label: ""
+  where: "Dynamics > right"
+  handler: draw_panels
+  does: "Five panels on one axis: the Qxy x time map, area and height, centre with d, FWHM with coherence length, the fluorescence line"
+  workflows: [gid, xfntr]
+  needs: "a run reduced"
+  shown: always
+  tooltip: true
+  notes: ""

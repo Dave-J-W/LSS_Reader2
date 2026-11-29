@@ -656,6 +656,34 @@ Each line: feature — where — default — script — notes entry (date).
   sessions, so exports go straight to your XModFit folder. If that folder
   is gone, it falls back to the output folder.
 
+### The Dynamics tab (F115, 2026-11-29, #206)
+- **What it is for:** a run where GID steps (several frames at one detector angle) and MCA steps alternate
+  until the dynamics are complete. It shows the GID data over time, as line cuts and as fitted quantities,
+  beside the fitted fluorescence line (the owner, 2026-11-28).
+- **How:** select the run's scans in the scan list (all of them is fine) and press **Use selected scans**. The
+  steps are found by themselves:
+  - GID steps are Pilatus scans at Det_Th above 2°; MCA steps are scans with spectra.
+  - Det_Th maps and XFNTR scans (they move the geometry), alignment scans and the rest are left out. The
+    tooltip of the line on the right says which.
+- **Left:** the line cuts against Qxy, coloured by time. 5 frames spread across the run are shown by default.
+  Pick others in the list below, or tick **All cuts**.
+- **Right, on one axis:**
+  - the cuts as a Qxy × time map (the gaps between steps stay empty);
+  - each peak's area (filled) and height (open, right axis);
+  - its centre, with the d-spacing 2π/Qxy on the right;
+  - its FWHM, with the coherence length 0.9 × 2π/FWHM on the right;
+  - the fluorescence line's area (the reader's fit and XeRay's).
+- **x:** clock time (minutes since the first exposure) or the dose received. **Peak:** the shape fitted;
+  changing it reduces the run again.
+- **The line:** the MCA tab's Fit options when they name a line (a centre, or a window under 3 keV), else the
+  strongest line of the summed spectra ± 0.8 keV. A line the fit cannot find shows as missing, with the
+  reason in the tooltip (widen the window).
+- **Export** writes `<name>_dynamics.txt`, one row per exposure. **Save** keeps it in the workbook.
+- **Caveats:**
+  - The coherence length is the apparent one: the instrument's resolution is not taken out.
+  - An MCA spectrum's time is its block's `#D` (written after counting, owner) less half its real time.
+  - An MCA scan's dose uses the GID scan before it for the wavelength and gain.
+
 ### The Compare tab (F80, F105, 2026-11-24)
 - Just left of Timeline, the **Compare** tab lists every reflectivity
   saved in the SPEC file's workbook, whether saved automatically or with
