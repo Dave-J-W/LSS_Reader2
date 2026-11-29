@@ -17,3 +17,4 @@ docs/comparisons_data/*_map.csv
 
 # subagents' git worktrees (Claude Code)
 .claude/worktrees/
+docs/studies/xrf_shootout/pathologies/chi2_rows.csv
