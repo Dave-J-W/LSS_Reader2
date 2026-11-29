@@ -141,6 +141,17 @@ from point to point, and zero on the reference scan. With `exp.reflectivity(...,
 error bar: misses between scans (DATA_NEEDS 17b/17c) unless `between_scans` is on, the Qz offset and the Qz
 resolution.
 
+A pinhole GID map's error split (2026-11-29, #245; for the error-contributions window's GID tab):
+
+```python
+b = eb.gid(exp.gid([11, 12]))            # axes='Angles' (exact) or 'Q'
+b.parts['counting'], b.parts['level_joins'], b.shares('level_joins')   # per bin; they add in quadrature to b.err
+b.h['counting'], b.h['level_joins'], b.h['level_joins_quadrature'], b.h['total']   # integrated over beta (h), also b.v
+```
+
+The level-join part is common to a level's cells, so an integral adds it linearly. `level_joins_quadrature` is
+what the integral's σ held before 2026-11-29. `eb.GID_NOT_IN_SIGMA` lists what σ does not hold.
+
 ## Checking the joins (2026-11-28, DATA_NEEDS 17c)
 
 ```python

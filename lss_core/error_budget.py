@@ -30,6 +30,13 @@ exactly. With the patch and between-scan parts they add to ``sigma_total`` = √
 covariance's total. ``sigma_file`` is the error column written to the
 ``_ref.txt`` file (the patch's folded column), shown beside them.
 
+**GID** (``gid``, #245; Reflection guy's specification in
+docs/notes/2026-11-29-error-contributions-gid-tab.md): a pinhole map's σ has
+two parts, counting and the Qz-level join factors, which add in quadrature in
+every bin; an integral adds the join part linearly over the cells of a level
+(``lss_core.gid.summed_error``). ``GID_NOT_IN_SIGMA`` lists what it does not
+hold.
+
 What a point's error bar does not hold, and the window must say so: the
 misses between scans (DATA_NEEDS 17b/17c) unless ``between_scans`` is on,
 the Qz offset and the Qz resolution (shifts and blurs of Qz, not errors of
@@ -138,3 +145,68 @@ def reflectivity(result):
         notes.append('%d point(s) matched no frame by Qz (Qz²?); their measurement parts are not split' % unmatched)
     sigma_file = np.asarray(result.ref[:, 2], float) if len(result.ref) == len(qz) else np.full(len(qz), np.nan)
     return Breakdown(np.asarray(qz, float), np.asarray(y, float), sigma_file, meas, total, parts, notes)
+
+
+# ---- GID (#245 item 4; Reflection guy's specification, docs/notes/2026-11-29-error-contributions-gid-tab.md) ----
+
+GID_PARTS = ('counting', 'level_joins')
+GID_LABELS = {'counting': 'counting', 'level_joins': 'Qz-level join factors'}
+
+
+@dataclass
+class GIDBreakdown:
+    """A pinhole GID map's error by contribution (``gid``). ``x``, ``y``: the grid (2θ and β in degrees, or Qxy
+    and Qz); ``data``, ``err``: the map and its σ; ``parts`` {name: map}, which add in quadrature to ``err`` in
+    every bin. ``h`` and ``v``: the integrals over the vertical (h, against x) and horizontal (v, against y) axis,
+    each a dict of ``x``, ``sum``, ``counting`` (in quadrature over the cells), ``level_joins`` (added linearly
+    over the cells: common to a level), ``level_joins_quadrature`` (what the integral's σ held before 2026-11-29,
+    #245) and ``total`` = √(counting² + level_joins²), the integral's σ. ``notes``: what σ does not hold."""
+    axes: str
+    x: np.ndarray
+    y: np.ndarray
+    data: np.ndarray
+    err: np.ndarray
+    parts: dict
+    h: dict
+    v: dict
+    notes: list = field(default_factory=list)
+
+    def shares(self, name):
+        """The part's share of each bin's variance."""
+        tot = np.square(self.err)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            return np.where(tot > 0, np.square(self.parts[name]) / tot, np.nan)
+
+
+GID_NOT_IN_SIGMA = ('the scan-join factors along 2θ (fitted and applied; their error is logged, not propagated)',
+                    'the monitor (0.04 %, negligible against the counting)',
+                    'the absorber factor (not applied per monitor; GIDParams.normalise)',
+                    'the S4 distance (a shift and blur of 2θ)', 'stray light (not subtracted)',
+                    'the background (the error of subtracted frames is not propagated)',
+                    'a within-scan excess (no counting scale for GID)', 'drift between repeated levels')
+
+
+def _integral(xc, d, c, j, axis):
+    jl = np.sum(j, axis=axis)
+    cq = np.sqrt(np.sum(np.square(c), axis=axis))
+    return dict(x=xc, sum=np.sum(d, axis=axis), counting=cq, level_joins=jl,
+                level_joins_quadrature=np.sqrt(np.sum(np.square(j), axis=axis)), total=np.sqrt(cq ** 2 + jl ** 2))
+
+
+def gid(result, axes='Angles'):
+    """The GIDBreakdown of ``result`` (an ``Experiment.gid`` result of the pinhole patch, which keeps its error's
+    parts) on its ``axes`` grid ('Angles' or 'Q', as ``result.products``). In every bin
+    σ² = counting² + level_joins² exactly; the integrals add the join part linearly (``gid.summed_error``)."""
+    p = result.products(axes)
+    ep = p.get('err_parts')
+    if ep is None:
+        raise ValueError('the map keeps no error parts (the legacy patch, or made before #245)')
+    x, y = np.asarray(p['x'], float), np.asarray(p['y'], float)
+    d, e = np.asarray(p['data'], float), np.asarray(p['err'], float)
+    c, j = np.asarray(ep['counting'], float), np.asarray(ep['join'], float)
+    out = GIDBreakdown(axes, x, y, d, e, {'counting': c, 'level_joins': j},
+                       _integral(x[0, :], d, c, j, 0), _integral(y[:, 0], d, c, j, 1), list(GID_NOT_IN_SIGMA))
+    if axes == 'Q':
+        out.notes.insert(0, 'on the Q grid the parts are regridded linearly like σ, so they rebuild it only '
+                            'approximately; on Angles exactly')
+    return out
