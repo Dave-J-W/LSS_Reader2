@@ -696,6 +696,21 @@ Each line: feature — where — default — script — notes entry (date).
     scans, the Qz offset, the Qz resolution.
 - **The example** is the NX school file (scans 6–9, the default patch) unless the loaded file has a Ref Patch on
   show. The window then opens on that patch, rebuilt from its recipe with its own settings.
+  - A third choice shows a real run released for figures: Reflection guy's series A (before 2019, anonymous;
+    its published breakdown only, no frame).
+  - The table now has a row for the between-scans step error (an option, off by default), the foils' certainty
+    (±0.6 % below Qz 0.25, ±3 % above), and the join checks (report only).
+- **GID (2026-11-29, #241, #247):** the default pinhole patch, on NX school scans 11 + 12 (two Qz levels, one join)
+  or the loaded file's GID map. It is reduced when the tab is first shown.
+  - **Left:** the map integrated over β against 2θ (Qxy on top); each part as a % of it (counting, the Qz-level join
+    factors added linearly as they should be, and in quadrature as σ held before #245); each part's share.
+  - **Right:** per bin, the counting error and the joins' share, with the levels' overlap outlined.
+  - **The table:** Reflection guy's twelve contributions. Only counting and the level joins are in σ; the rest
+    (scan joins, monitor, absorber, corrections, S4 distance, unscaled seams, stray light, background, an excess,
+    repeat drift) are not, and the table says why.
+  - **On NX:** the join 1.0878 ± 0.0136; per bin σ/I median 0.577; integrated, counting 2.3 % of I and the level
+    joins 0.69 % (0.044 % in quadrature).
+  - XFNTR/MCA (waits on the fit comparison, #144) and Burns (empirical errors, no budget) stay greyed out.
 - **Caveats:**
   - The numbers are lss_core.error_budget's, which add up exactly to the reported errors.
   - A patch made with Analyze (not Ref Patch) cannot be rebuilt, and the window then says so.

@@ -61,17 +61,40 @@ ROWS = (
      'y · √(W Σ Wᵀ)ᵢᵢ (Σ: the factors\' covariance)', 'Ref Patch (joint fit); Export "+ covariance"',
      ('docs/reports/downstream_covariance.md', 'docs/reports/ref_patch_joint_fit.md')),
     ('absorbers', 'Absorbers', 'yes, through the patch', 'the scale between scans is measured by the joint fit; '
-     'calibrated foils are a prior', 'Absorber factor, "cal" (calibrated foils)', ('docs/reports/ref_patch_joint_fit.md',)),
+     'calibrated foils are a prior, a step known to ±0.6 % (68 %) below Qz 0.25 and ±3 % above',
+     'Absorber factor, "cal" (calibrated foils)', ('docs/reports/ref_patch_joint_fit.md', 'docs/studies/excess_remedy_real')),
     ('bad_pixels', 'Bad pixels in the ROI', 'an option', 'a pixel above factor × its neighbours\' median is replaced',
      'Reflectivity tab: Bad Pixel Correction fac (10 suggested)', ('docs/studies/roi_bad_pixels',)),
-    ('misses', 'Misses between scans', 'no (open, DATA_NEEDS 17c)', '17 % of real foil joins beyond 3σ at Qz 0.05–0.25',
-     '—', ('docs/studies/excess_remedy_real',)),
+    ('between_scans', 'Between scans (step error, 17c)', 'an option, off by default',
+     'X per join into the factors\' covariance: 0 below Qz 0.05; 0.8 % at 0.05–0.25 (joins ≥ 1 min apart); 5.6 % '
+     'above 0.25. Real misses: steady joins miss 38 % above 0.25, with slope changes (dynamics), dose (damage) and S1 '
+     'openings (−18 %)', 'Experiment.reflectivity(between_scans=True), scripting only',
+     ('docs/studies/excess_remedy_real',)),
+    ('join_checks', 'Join checks (report only)', 'no: they flag a doubtful join, no σ changes',
+     'the slope change across each join; the P29 run flag', 'Experiment.join_checks, p29_check (C75)',
+     ('docs/notes/2026-11-28-join-checks.md',)),
     ('qoff', 'Qz offset (Qoff)', 'no: a shift of Qz', 'Qz − Qoff', 'Reflectivity tab: Qoff, Propose',
      ('docs/studies/qoff', 'docs/studies/qoff_resolution_real')),
     ('resolution', 'Qz resolution σ_Q', 'no: a blur of Qz (sQz of the .ort, #168)',
      'beam focused at S1: core 11 µrad, tail 71 µrad', 'the .ort export',
      ('docs/studies/qz_resolution', 'docs/studies/focus_and_resolution')),
 )
+
+
+REAL_A = os.path.join(ROOT, 'docs', 'studies', 'error_contributions_real', 'breakdown_A.csv')
+
+
+def real_breakdown(path):
+    """The Breakdown of a released real run from its published CSV (Reflection guy, #241: qz, R, the errors and
+    each part as error_budget writes them)."""
+    from lss_core import error_budget as eb
+    if not os.path.exists(path):
+        raise ValueError('the released run\'s table is not here (%s)' % path)
+    d = np.genfromtxt(path, delimiter=',', names=True)
+    parts = {n: np.asarray(d[n], float) if n in d.dtype.names else np.zeros(len(d)) for n in eb.PARTS}
+    return eb.Breakdown(np.asarray(d['qz'], float), np.asarray(d['R'], float), np.asarray(d['sigma_file'], float),
+                        np.asarray(d['sigma_meas'], float), np.asarray(d['sigma_total'], float), parts,
+                        ['a real run released for figures (before 2019, anonymous), defaults'])
 
 
 def example_frame(exp, scans):
@@ -107,10 +130,13 @@ class ReflectivityPage(QWidget):
         self.exampleComboBox.setObjectName('errExampleComboBox')
         self.exampleComboBox.addItem('NX school, scans 6–9 (default patch)', 'nx')
         self.exampleComboBox.addItem('This file: the Ref Patch on show', 'loaded')
+        self.exampleComboBox.addItem('A real run, released (before 2019, series A)', 'real_a')
         self.exampleComboBox.setToolTip('The data the figures and the table\'s sizes come from: the public NX school '
                                         'file (scans 6–9 with the default patch and errors: budget, counting × 1.12), '
                                         'or the loaded file\'s Ref Patch, rebuilt from its recipe '
-                                        '(lss_core.live.remake) with the settings it was made with.')
+                                        '(lss_core.live.remake) with the settings it was made with, or a real run '
+                                        'released for figures (before 2019, anonymous: Reflection guy\'s series A, '
+                                        'docs/studies/error_contributions_real/breakdown_A.csv; no frame is shown).')
         top.addWidget(self.exampleComboBox)
         self.summaryLabel = QLabel('', self)
         self.summaryLabel.setObjectName('errSummaryLabel')
@@ -168,8 +194,11 @@ class ReflectivityPage(QWidget):
 
     # ---- data
     def example(self):
-        """(exp, result, label) for the choice in the combo box; ValueError with the reason when unavailable."""
+        """(exp, result, label) for the choice in the combo box; ValueError with the reason when unavailable.
+        The released real run has no experiment: (None, its Breakdown, label)."""
         from lss_core.experiment import Experiment
+        if self.exampleComboBox.currentData() == 'real_a':
+            return None, real_breakdown(REAL_A), 'a real run, series A (released, before 2019)'
         if self.exampleComboBox.currentData() == 'loaded':
             got = self.loaded() if callable(self.loaded) else None
             if got is None:
@@ -184,7 +213,7 @@ class ReflectivityPage(QWidget):
         from lss_core import error_budget as eb
         try:
             exp, res, label = self.example()
-            b = eb.reflectivity(res)
+            b = res if isinstance(res, eb.Breakdown) else eb.reflectivity(res)
         except (ValueError, KeyError, IndexError, OSError) as e:
             self.breakdown = None
             self.summaryLabel.setText('Not shown: %s' % e)
@@ -200,6 +229,8 @@ class ReflectivityPage(QWidget):
         scans = [int(s) for s in (getattr(res, 'order', None) or sorted(getattr(res, 'per_scan', {}) or {}))] \
             or list(NX_SCANS)
         try:
+            if exp is None:
+                raise ValueError('a released run: only its breakdown is published, never a frame')
             self.draw_frame(exp, scans)
         except (ValueError, KeyError, IndexError, OSError) as e:
             self.frameWidget.canvas.figure.clf()
@@ -229,18 +260,22 @@ class ReflectivityPage(QWidget):
         with np.errstate(all='ignore'):
             for i, row in enumerate(ROWS):
                 key = row[0]
-                if key in eb.PARTS:
+                if key in eb.PARTS and not np.any(np.nan_to_num(b.parts[key]) > 0):
+                    text = 'off in the example (0)'
+                elif key in eb.PARTS:
                     rel = b.relative(key)
                     sh = b.shares(key)
                     text = 'σ/R median %.2g %% (max %.2g %%); %.0f %% of the variance (median)' % (
                         100 * np.nanmedian(rel), 100 * np.nanmax(rel), 100 * np.nanmedian(sh))
+                elif key == 'absorbers' and not hasattr(res, 'per_scan'):
+                    text = 'measured by the patch'
                 elif key == 'absorbers':
                     n = max(len(getattr(res, 'per_scan', {}) or {}) - 1, 0)
                     text = '%d join%s between scans, measured by the patch' % (n, '' if n == 1 else 's')
                 elif key == 'bad_pixels':
                     text = 'off in the example'
-                elif key == 'misses':
-                    text = 'not in σ; the real joins\' study'
+                elif key == 'join_checks':
+                    text = 'report only'
                 else:
                     text = 'not in σ'
                 self.table.item(i, 3).setText(text)
@@ -415,10 +450,296 @@ class ReflectivityPage(QWidget):
                                      QUrl('https://github.com/Dave-J-W/LSS_Reader2/blob/main/' + path))
 
 
+NX_GID_SCANS = (11, 12)
+GID_STYLE = {
+    'counting': dict(colour='#257de0', ls='-', marker='o', hatch=''),
+    'level_joins': dict(colour='#ee7fac', ls='--', marker='D', hatch='xx'),
+}
+# Reflection guy's table (docs/notes/2026-11-29-error-contributions-gid-tab.md, #241): the default pinhole patch.
+GID_ROWS = (
+    ('counting', 'Counting, per (2θ, β) bin', 'yes', 'σ = √ΣN / ΣW × the mean monitor (N raw counts, W = M·A·P·R)',
+     'GID worksheet: rows, bins', ('docs/COMPARISONS.md',)),
+    ('level_joins', 'Qz-level join factors', 'yes; common to a level, so added linearly in integrals and cuts',
+     'σ² = σ_c² + (I·frac)², frac = Σ_k (W_k/ΣW)·(δf_k/f_k); level 0 the reference',
+     'GID worksheet: join estimator (ml), apply joins', ('docs/PHYSICS_ISSUES.md', 'docs/studies/gid_method_survey')),
+    ('scan_joins', 'Scan-join factors along 2θ', 'no: fitted and applied, the error only logged',
+     'f, δf by ratio_ml', 'GID worksheet: join estimator', ('docs/studies/gid_method_survey',)),
+    ('monitor', 'Monitor', 'no (pinhole path)', 'W carries no monitor error; 0.04 % per frame, negligible here', '—',
+     ('docs/reports/monitor_noise.md',)),
+    ('absorber', 'Absorber', 'not applied in the pinhole path', 'the level factor takes up a level\'s absorber',
+     '—', ('docs/PHYSICS_ISSUES.md',)),
+    ('corrections', 'Footprint, polarisation, column response', 'no: exact corrections',
+     'W includes A(2θ), P = 1 − (sin 2θ cos β)², R (fit, beam, physical)',
+     'GID worksheet: area, polarisation, response', ('docs/studies/gid_unscaled_seams',)),
+    ('s4', 'S4 distance', 'no: a shift and blur of 2θ', 'header 271 mm against a calibrated median 267.2 mm',
+     'GID worksheet: distance', ('docs/PHYSICS_ISSUES.md', 'docs/studies/gid_method_survey')),
+    ('unscaled', 'Unscaled seam', 'no: factor 1, no error', 'unmatched = \'unscaled\'', 'GID worksheet: unmatched',
+     ('docs/studies/gid_unscaled_seams',)),
+    ('stray', 'Stray light, beam path', 'no: not subtracted', '10–14 % of an off-specular frame near the horizon '
+     '(a bound)', '—', ('docs/studies/gid_stray_light',)),
+    ('background', 'Background', 'no: subtracted frames\' error not propagated', '—', 'GID worksheet: background '
+     'frames', ('docs/notes/2026-11-29-error-contributions-gid-tab.md',)),
+    ('excess', 'Within-scan excess', 'no (no counting scale for GID)', 'not measured for GID; the burn pulls '
+     '(SD 1.00–1.25) hint at one', '—', ('docs/notes/2026-11-29-error-contributions-gid-tab.md',)),
+    ('repeat', 'Repeat drift (a level measured twice)', 'no', '4.7 % between repeats', '—',
+     ('docs/studies/gid_method_survey',)),
+)
+
+
+class GidPage(QWidget):
+    """The GID tab (#213, #241): the default pinhole patch's error. The core is ``lss_core.error_budget.gid``
+    (main man, #247): per bin σ² = counting² + level joins² exactly; in an integral the level part, common to a
+    level, adds linearly. Example: NX school scans 11 + 12 (two Qz levels, one join), or the loaded file's GID
+    patch on show."""
+
+    def __init__(self, parent=None, loaded=None):
+        super().__init__(parent)
+        self.setObjectName('errGidPage')
+        self.loaded = loaded
+        self.breakdown = None
+        v = QVBoxLayout(self)
+        top = QHBoxLayout()
+        top.addWidget(QLabel('Example', self))
+        self.exampleComboBox = QComboBox(self)
+        self.exampleComboBox.setObjectName('errGidExampleComboBox')
+        self.exampleComboBox.addItem('NX school, scans 11 + 12 (pinhole patch)', 'nx')
+        self.exampleComboBox.addItem('This file: the GID map on show', 'loaded')
+        self.exampleComboBox.setToolTip('The public NX school GID scans 11 and 12: two Qz levels and one join, made '
+                                        'with the default pinhole patch. Or the loaded file\'s GID map, rebuilt '
+                                        'from its recipe. No private GID image is ever shown (owner).')
+        top.addWidget(self.exampleComboBox)
+        self.summaryLabel = QLabel('', self)
+        self.summaryLabel.setObjectName('errGidSummaryLabel')
+        self.summaryLabel.setWordWrap(True)
+        top.addWidget(self.summaryLabel, 1)
+        v.addLayout(top)
+        split = QSplitter(Qt.Vertical, self)
+        figs = QSplitter(Qt.Horizontal, split)
+        self.partsWidget = MplWidget(figs)
+        self.partsWidget.setObjectName('errGidPartsPlotWidget')
+        self.partsWidget.canvas.setToolTip(
+            'The map integrated over β at each 2θ (Qxy on the top axis). Top: the integral, with its error bar '
+            'shaded. Middle: each part of the error as a % of the integral: counting (blue, solid), the Qz-level join '
+            'factors added linearly as they should be (pink, dashed; common to a level), and the same added in '
+            'quadrature (grey dotted, what the integral\'s σ held before #245). Bottom: each part\'s share of the '
+            'integral\'s variance. The levels\' overlap (in β) is outlined on the maps beside.')
+        self.mapWidget = MplWidget(figs)
+        self.mapWidget.setObjectName('errGidMapPlotWidget')
+        self.mapWidget.canvas.setToolTip(
+            'Per bin of the (2θ, β) map: left, the counting error as a % of the bin\'s intensity (log colour); right, '
+            'the Qz-level joins\' share of the bin\'s variance. The dashed box is the levels\' overlap in β, where the '
+            'join factor was measured. Per bin the counting dominates; the join error matters once bins are summed, '
+            'because it is common to a whole level.')
+        figs.addWidget(self.partsWidget)
+        figs.addWidget(self.mapWidget)
+        figs.setStretchFactor(0, 3)
+        figs.setStretchFactor(1, 2)
+        self.table = contributions_table(split, GID_ROWS, 'errGidContributionsTable',
+                                         'Every contribution to a GID map bin\'s uncertainty, those not in its σ '
+                                         'too (Reflection guy, docs/notes/2026-11-29-error-contributions-gid-tab.md). '
+                                         'The legacy patch (pinhole off) has its own: counting N/M², the monitor, the '
+                                         'h/v join factors. Double-click a study to open it.')
+        split.addWidget(figs)
+        split.addWidget(self.table)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 2)
+        v.addWidget(split, 1)
+        self.exampleComboBox.currentIndexChanged.connect(lambda _i: self.refresh())
+
+    def example(self):
+        from lss_core.experiment import Experiment
+        if self.exampleComboBox.currentData() == 'loaded':
+            got = self.loaded() if callable(self.loaded) else None
+            if got is None:
+                raise ValueError('no GID map on show in the loaded file (patch a GID map first)')
+            return got
+        if not os.path.exists(NX):
+            raise ValueError('the NX school file is not here (%s)' % NX)
+        exp = Experiment(NX)
+        return exp, exp.gid(list(NX_GID_SCANS)), 'NX school, scans 11 + 12'
+
+    def refresh(self):
+        from lss_core import error_budget as eb
+        try:
+            exp, res, label = self.example()
+            b = eb.gid(res)
+        except (ValueError, KeyError, IndexError, OSError) as e:
+            self.breakdown = None
+            self.summaryLabel.setText('Not shown: %s' % e)
+            for w in (self.partsWidget, self.mapWidget):
+                w.canvas.figure.clf()
+                w.canvas.draw()
+            for i in range(len(GID_ROWS)):
+                self.table.item(i, 3).setText('')
+            return
+        self.breakdown = b
+        self.result = res
+        self.draw_parts(b, res, label)
+        self.draw_maps(b, res)
+        self.fill(b, res)
+
+    def numbers(self, b):
+        """(median σ/I per bin, the β-integrated counting / I, the level term / I added linearly, and in
+        quadrature), medians where the intensity is positive."""
+        with np.errstate(all='ignore'):
+            ok = np.isfinite(b.data) & (b.data > 0) & np.isfinite(b.err)
+            per_bin = float(np.nanmedian(b.err[ok] / b.data[ok])) if np.any(ok) else np.nan
+            h = b.h
+            good = np.abs(h['sum']) > 0
+            f = lambda k: float(np.nanmedian(h[k][good] / np.abs(h['sum'][good])))
+            return per_bin, f('counting'), f('level_joins'), f('level_joins_quadrature')
+
+    def fill(self, b, res):
+        per_bin, cnt, lin, quad = self.numbers(b)
+        joins = [j for j in (getattr(res, 'joins', None) or []) if j.get('applied', True)]
+        jtext = ', '.join('%s %.4f ± %.4f' % (j.get('label', 'join'), j['factor'], j['error']) for j in joins)
+        self.summaryLabel.setText('Level join%s: %s · per bin σ/I median %.3g · integrated over β: counting %.2g %%, '
+                                  'level joins %.2g %% added linearly (%.2g %% in quadrature)'
+                                  % ('' if len(joins) == 1 else 's', jtext or 'none', per_bin, 100 * cnt, 100 * lin,
+                                     100 * quad))
+        self.summaryLabel.setToolTip('lss_core.error_budget.gid. Not in σ: ' + '; '.join(b.notes))
+        with np.errstate(all='ignore'):
+            for i, row in enumerate(GID_ROWS):
+                key = row[0]
+                if key == 'counting':
+                    text = 'per bin σ/I median %.3g; integrated %.2g %% of I' % (per_bin, 100 * cnt)
+                elif key == 'level_joins':
+                    share = float(np.nanmedian(b.shares('level_joins')[np.isfinite(b.shares('level_joins'))]))
+                    text = ('%s; integrated %.2g %% of I (linear), %.2g %% (quadrature); per bin share %.1e'
+                            % (jtext or 'no join', 100 * lin, 100 * quad, share))
+                else:
+                    text = 'not in σ'
+                self.table.item(i, 3).setText(text)
+
+    def draw_parts(self, b, res, label):
+        from lss_core import error_budget as eb
+        canvas = self.partsWidget.canvas
+        fig = canvas.figure
+        fig.clf()
+        fig.set_layout_engine('constrained')
+        ax0, ax, ax2 = fig.subplots(3, 1, sharex=True, gridspec_kw=dict(height_ratios=[2, 2, 1.4]))
+        canvas.ax = ax0
+        h = b.h
+        x = np.asarray(h['x'], float)
+        I = np.asarray(h['sum'], float)
+        with np.errstate(all='ignore'):
+            ax0.plot(x, I, '-', color='#1a1a1a', lw=1.6, label='integral over β')
+            ax0.fill_between(x, I - h['total'], I + h['total'], color='#1a1a1a', alpha=0.15, lw=0,
+                             label='± its error bar')
+            ax0.set_ylabel('integrated I')
+            ax0.set_title('GID map integrated over β: %s' % label, fontsize='medium')
+            ax0.legend(fontsize='small', frameon=False)
+            rel = {k: h[k] / np.abs(I) for k in ('counting', 'level_joins', 'level_joins_quadrature', 'total')}
+            for k in ('counting', 'level_joins'):
+                st = GID_STYLE[k]
+                ax.semilogy(x, np.where(rel[k] > 0, rel[k], np.nan), ls=st['ls'], marker=st['marker'], ms=4,
+                            markevery=max(len(x) // 12, 1), color=st['colour'], lw=2.0,
+                            label=eb.GID_LABELS[k] + (' (added linearly)' if k == 'level_joins' else ''))
+            ax.semilogy(x, np.where(rel['level_joins_quadrature'] > 0, rel['level_joins_quadrature'], np.nan), ':',
+                        color='#808080', lw=1.4, label='Qz-level joins in quadrature (σ before #245)')
+            ax.semilogy(x, rel['total'], '-', color='#1a1a1a', lw=2.4, label='total error bar')
+            from matplotlib.ticker import FuncFormatter, PercentFormatter
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: ('%g %%' % (100 * v)) if v > 0 else ''))
+            ax.set_ylabel('error, % of I (log)')
+            ax.set_title('What each contribution adds', fontsize='medium')
+            ax.legend(fontsize='small', frameon=False)
+            sh = np.array([np.nan_to_num(h[k] ** 2 / h['total'] ** 2) for k in ('counting', 'level_joins')])
+        polys = ax2.stackplot(x, sh, colors=[GID_STYLE[k]['colour'] for k in ('counting', 'level_joins')],
+                              edgecolor='white', linewidth=0.8, alpha=0.85,
+                              labels=[eb.GID_LABELS[k] for k in ('counting', 'level_joins')])
+        for poly, k in zip(polys, ('counting', 'level_joins')):
+            poly.set_hatch(GID_STYLE[k]['hatch'])
+        ax2.set_ylim(0, 1)
+        ax2.yaxis.set_major_formatter(PercentFormatter(1.0))
+        ax2.set_ylabel('share of the variance')
+        ax2.set_title('Which contribution dominates (the bands add up to 100 %)', fontsize='medium')
+        ax2.legend(fontsize='small', frameon=False, loc='lower right')
+        ax2.set_xlabel('2θ (degrees)')
+        for j in (getattr(res, 'joins', None) or []):      # a join along 2θ (horizontal) shows here; one in β on the maps
+            if 'beta' not in str(j.get('kind', '')) and j.get('x_from') is not None and j.get('x_to') is not None:
+                for a in (ax0, ax, ax2):
+                    a.axvspan(j['x_from'], j['x_to'], color='0.5', alpha=0.08, lw=0, zorder=0)
+        wl = float(getattr(res, 'wavelength', 0) or 0)
+        if wl > 0:
+            q = lambda t: 4 * np.pi * np.sin(np.radians(np.asarray(t, float)) / 2) / wl
+            t = lambda qq: 2 * np.degrees(np.arcsin(np.clip(np.asarray(qq, float) * wl / (4 * np.pi), -1, 1)))
+            ax0.secondary_xaxis('top', functions=(q, t)).set_xlabel('Qxy (Å⁻¹)')
+        canvas.draw()
+
+    def draw_maps(self, b, res=None):
+        from matplotlib.colors import LogNorm
+        canvas = self.mapWidget.canvas
+        fig = canvas.figure
+        fig.clf()
+        fig.set_layout_engine('constrained')
+        a1, a2 = fig.subplots(1, 2, sharey=True)
+        canvas.ax = a1
+        with np.errstate(all='ignore'):
+            ok = np.isfinite(b.data) & (b.data > 0)
+            rel = np.where(ok, b.parts['counting'] / b.data, np.nan)
+            share = np.where(ok, b.shares('level_joins'), np.nan)
+        pos = rel[np.isfinite(rel) & (rel > 0)]
+        m1 = a1.pcolormesh(b.x, b.y, np.ma.masked_invalid(rel), shading='auto', cmap='viridis',
+                           norm=LogNorm(vmin=float(np.percentile(pos, 2)), vmax=float(np.percentile(pos, 98)))
+                           if pos.size else None)
+        fig.colorbar(m1, ax=a1, label='counting σ / I')
+        m2 = a2.pcolormesh(b.x, b.y, np.ma.masked_invalid(share), shading='auto', cmap='magma', vmin=0,
+                           vmax=max(float(np.nanmax(share)) if np.any(np.isfinite(share)) else 1e-6, 1e-6))
+        fig.colorbar(m2, ax=a2, label='level joins\' share of the variance')
+        for j in (getattr(res, 'joins', None) or []):      # the Qz levels' overlap in β, where the join was measured
+            if 'beta' in str(j.get('kind', '')) and j.get('x_from') is not None and j.get('x_to') is not None:
+                for a in (a1, a2):
+                    a.axhspan(j['x_from'], j['x_to'], fill=False, ec='white', ls='--', lw=1.0)
+                a2.annotate('levels joined (%.4f)' % j['factor'], (b.x.max(), j['x_to']), xytext=(-3, 3),
+                            textcoords='offset points', ha='right', va='bottom', fontsize='x-small', color='white',
+                            path_effects=__import__('roipanel').STROKE)
+        a1.set_title('Per bin: counting error', fontsize='small')
+        a2.set_title('Per bin: the joins\' share', fontsize='small')
+        a1.set_xlabel('2θ (degrees)')
+        a2.set_xlabel('2θ (degrees)')
+        a1.set_ylabel('β (degrees)')
+        canvas.draw()
+
+    def open_evidence(self, row, col):
+        open_evidence(self.table, row, col)
+
+
+def contributions_table(parent, rows, name, tip):
+    """The table of contributions (rows: key, name, in the error bar?, formula, where set, evidence paths)."""
+    table = QTableWidget(len(rows), 6, parent)
+    table.setObjectName(name)
+    table.setHorizontalHeaderLabels(['Contribution', 'In the error bar?', 'Formula', 'On the example',
+                                     'Set in the reader', 'Study (double-click)'])
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+    table.horizontalHeader().setStretchLastSection(True)
+    table.verticalHeader().setVisible(False)
+    table.setEditTriggers(QTableWidget.NoEditTriggers)
+    table.setToolTip(tip)
+    for i, (key, cname, inbar, formula, where, evidence) in enumerate(rows):
+        for j, text in enumerate((cname, inbar, formula, '', where, ', '.join(evidence))):
+            it = QTableWidgetItem(text)
+            if j == 5:
+                it.setData(EVIDENCE_ROLE, evidence[0])
+                it.setToolTip('Opens %s' % evidence[0])
+            table.setItem(i, j, it)
+    table.cellDoubleClicked.connect(lambda r, c: open_evidence(table, r, c))
+    return table
+
+
+def open_evidence(table, row, col):
+    path = table.item(row, 5).data(EVIDENCE_ROLE) if col == 5 else None
+    if path:
+        full = os.path.join(ROOT, path)
+        if os.path.isdir(full) and os.path.exists(os.path.join(full, 'summary.md')):
+            full = os.path.join(full, 'summary.md')
+        QDesktopServices.openUrl(QUrl.fromLocalFile(full) if os.path.exists(full) else
+                                 QUrl('https://github.com/Dave-J-W/LSS_Reader2/blob/main/' + path))
+
+
 class ErrorContributionsWindow(QMainWindow):
     """The window (module docstring): one tab per experiment type, Reflectivity first."""
 
-    def __init__(self, parent=None, loaded=None):
+    def __init__(self, parent=None, loaded=None, loaded_gid=None):
         super().__init__(parent)
         self.setObjectName('errorContributionsWindow')
         self.setWindowTitle('Error contributions')
@@ -427,9 +748,22 @@ class ErrorContributionsWindow(QMainWindow):
         self.reflectivity = ReflectivityPage(self.tabs, loaded)
         self.tabs.addTab(self.reflectivity, 'Reflectivity')
         self.tabs.setTabToolTip(0, 'Reflectivity: every contribution to a point\'s error, on NX or the loaded file')
-        for name in ('GID', 'XFNTR / MCA', 'Burns'):
-            k = self.tabs.addTab(QLabel('To come (#213: reflectivity first).', self.tabs), name)
+        self.gid = GidPage(self.tabs, loaded_gid)
+        self.tabs.addTab(self.gid, 'GID')
+        self.tabs.setTabToolTip(1, 'GID: the pinhole patch\'s error, per bin and integrated, on NX or the loaded file '
+                                   '(#241, #247)')
+        self.gidShown = False
+        self.tabs.currentChanged.connect(self.tabShown)
+        for name, why in (('XFNTR / MCA', 'waits on the fit comparison (#144)'),
+                          ('Burns', 'burns report empirical (rescaled) errors: no budget to split')):
+            k = self.tabs.addTab(QLabel('To come: %s.' % why, self.tabs), name)
             self.tabs.setTabEnabled(k, False)
-            self.tabs.setTabToolTip(k, '%s: to come after reflectivity (#213)' % name)
+            self.tabs.setTabToolTip(k, '%s: %s (Reflection guy, #241)' % (name, why))
         self.setCentralWidget(self.tabs)
         self.resize(1300, 900)
+
+    def tabShown(self, k):
+        """The GID tab is reduced when first shown (a patched map takes a few seconds)."""
+        if self.tabs.widget(k) is self.gid and not self.gidShown:
+            self.gidShown = True
+            self.gid.refresh()
