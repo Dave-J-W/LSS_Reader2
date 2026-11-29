@@ -905,3 +905,24 @@ The first 40 rows, in the order of `gaps.csv`:
 | cell | Modelled excitation scatter | Detection limit | XeRay |  |  | not run |
 
 All 248 rows, with the registry's ids, are in `gaps.csv` beside this page.
+
+## Results table
+
+`results.csv` (made beside this page by `python -m fitbench.render`, about 24 MB, so not committed: git ignores it) holds every committed score of every run: one row per run, condition, method and score, with the data source, the experiment type and the condition's level on each condition axis. A level the condition's row cannot tell is `unknown`, never guessed. A run whose files are not in the repository is left out. Rows by study and score (149315 in all):
+
+| Study | bias | bias against the series' own sum (no absolute truth) | precision | pull SD (are the error bars honest?) | worst point | chi-squared of the shape | false signal on blanks | failure rate | time |
+|---|---|---|---|---|---|---|---|---|---|
+| `shootout` | 397 |  | 397 | 299 | 70 | 70 |  | 400 | 400 |
+| `shootout_measured` | 30 |  | 30 | 24 | 10 | 10 |  | 30 | 30 |
+| `shootout_pymca_settings` | 129 |  | 129 | 129 | 24 | 24 |  | 129 | 129 |
+| `larch_kev` | 86 |  | 86 | 29 | 16 | 16 |  | 86 | 86 |
+| `blanks` | 2678 |  | 2678 | 2294 |  |  | 667 | 2688 | 2688 |
+| `real_series` |  | 266 |  | 228 |  |  |  | 266 | 266 |
+| `scatter_models` | 6126 |  | 6126 | 5358 |  |  | 1516 | 6144 | 6144 |
+| `line_shapes` | 3058 |  | 3058 | 2674 |  |  | 758 | 3072 | 3072 |
+| `tuning_synthetic` | 2247 |  | 2247 | 2102 | 120 | 120 |  | 2279 | 2279 |
+| `tuning_real` | 8945 |  | 8945 | 8031 |  |  | 2232 | 9024 | 9024 |
+| `fairness_probes` | 1637 |  | 1637 | 1637 | 56 | 56 | 334 | 1645 | 1645 |
+| `series_step` | 3416 |  | 3416 | 3393 | 64 | 64 | 768 | 3416 | 3416 |
+
+Rows with an unknown level, by axis: signal (the line's counts) 2942; closeness to the excitation scatter 1746; several fluorescence lines of the target 148495; lines of other elements 133078; detector resolution and line shape 10686; energy calibration error 131882; series 1026.
