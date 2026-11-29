@@ -72,6 +72,7 @@ INVENTORY = {
     'prefGisaxsRawCheckBox': ('checkbox', 'GISAXS: raw counts (legacy)', 'Preferences > Reduction options', 'Off: GISAXS per Monc (F91); on: raw counts as before'),
     'prefMcaFitLegacyCheckBox': ('checkbox', 'Fluorescence fit: legacy Fit dialog', 'Preferences > Reduction options', 'Off: the MCA Fit lines button runs the line fit and the legacy Fit/Fit All/Accept are hidden; on: it runs the legacy fit and they show'),
     'prefMcaFitDataWeightsCheckBox': ('checkbox', 'Fit lines: data weights (legacy)', 'Preferences > Reduction options', "On: the MCA tab's Fit lines weights each spectrum's line heights by its error bars, as before 2026-11-24; off (default): Poisson maximum likelihood (F90 P1, MainWindow.mcaFitPoisson)"),
+    'prefMcaPymcaCheckBox': ('checkbox', 'Fit lines: PyMca beside (SNIP 15)', 'Preferences > Reduction options', "On: the MCA tab's Fit lines also fits each spectrum with PyMca (SNIP 15) and shows its area beside the reader's fit (list, plot, _flu_pymca.txt); off (default): nothing"),
     'prefBurnLegacyCheckBox': ('checkbox', 'Burn test: show the Legacy tab', 'Preferences > Reduction options', 'Off: the burn dialog shows Trends only; on: also its Legacy tab (the REF button and GID list still open it)'),
     'prefBadgesComboBox': ('combo', 'State badges: on / when not default / off', 'Preferences > Layout', 'Chooses whether the status-bar state badges are shown always, only when a setting differs from its default, or never'),
     'prefClosePushButton': ('button', 'Close', 'Preferences', 'Closes the dialog'),

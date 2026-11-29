@@ -95,6 +95,18 @@ def save_flu_xeray(name, rows, command, x='qz'):
                 f.write(str(r[col]) + '\t' + str(r[5]) + '\t' + str(r[6]) + '\n')
 
 
+def save_flu_pymca(name, rows, pymca, command, x='qz'):
+    """Write <name>_flu_pymca.txt (the PyMca option, lss_core.xrf_pymca): PyMca's area and error per row, the
+    rows where PyMca has no value left out."""
+    col = {'frame': 0, 'qz': 1, 'energy': 2}[x]
+    with open(name + '_flu_pymca.txt', 'w') as f:
+        f.write('#' + str(command) + ' -- PyMca\'s fit, %s, SNIP 15 (the _flu.txt beside it holds the reader\'s)\n'
+                % pymca.get('group'))
+        for r, v in zip(rows, pymca['fits']):
+            if v is not None:
+                f.write(str(r[col]) + '\t' + str(v[0]) + '\t' + str(v[1]) + '\n')
+
+
 # ---- Merge (the window's MCA "Merge"; owner's XFNTR rule, 2026-11-19) ------------
 
 QZ_JITTER = 3e-5        # 1/Å: Qz jitter, added to merged errors on the Qz axis (owner, F65 step 5)

@@ -22,6 +22,11 @@ hidden += ['ngui', 'ngui.window', 'ngui.layout', 'ngui.theme', 'ngui.inventory_t
 hidden += ['plotoptions']
 # the ORSO export (F25, #148), imported inside lss_core.orso's functions only
 hidden += ['orsopy', 'orsopy.fileio', 'yaml']
+# PyMca beside the line fit (the owner's option, 2026-11-29, #144), imported inside lss_core.xrf_pymca only; its
+# element and cross-section tables are data files
+from PyInstaller.utils.hooks import collect_data_files     # noqa: E402
+hidden += ['PyMca5.PyMcaPhysics.xrf.ClassMcaTheory', 'PyMca5.PyMcaPhysics.Elements', 'fisx']
+datas += collect_data_files('PyMca5', subdir='PyMcaData') + collect_data_files('PyMca5', subdir='EPDL97')
 
 a = Analysis([os.path.join(ROOT, 'LSS_Reader.py')],
              pathex=[ROOT],
