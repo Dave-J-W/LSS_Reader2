@@ -1,0 +1,23 @@
+covariate,median_abs_d_pct,n,robust_sd,runs,sd,wild
+truth: same absorber (known exactly),6.9402,279,5.4828,10,23.1487,0.5054
+truth: calibrated foils,,0,,,,
+monitor ratio steady (< 3 %),3.2299,153,3.18,10,9.5504,0.3791
+monitor ratio changed (≥ 3 %),14.1829,126,16.8708,8,28.1663,0.6587
+no slit blade moved,3.228,154,3.1773,10,9.5327,0.3831
+a slit blade moved,14.3857,125,17.9872,8,28.2403,0.656
+monitor gain changed,,0,,,,
+no height scan between,6.9402,279,5.4828,10,23.1487,0.5054
+a height scan between,,0,,,,
+other scans between,,0,,,,
+overlap < 2 min apart,7.2523,71,13.0458,6,35.4442,0.7465
+overlap 2–10 min apart,6.8886,208,3.7474,10,15.8193,0.4231
+overlap ≥ 10 min apart,,0,,,,
+Qz < 0.05,,0,,,,
+Qz 0.05–0.25,0.7997,44,4.0686,4,13.6693,0.4545
+Qz ≥ 0.25,9.0668,235,5.9363,10,23.8875,0.5149
+slit S1,14.3857,125,17.9872,8,28.2403,0.656
+"same absorber, a slit moved",14.3857,125,17.9872,8,28.2403,0.656
+"same absorber, no slit moved",3.228,154,3.1773,10,9.5327,0.3831
+"foils, a slit moved",,0,,,,
+"foils, no slit moved",,0,,,,
+"a slit moved, monitor ratio steady",,0,,,,

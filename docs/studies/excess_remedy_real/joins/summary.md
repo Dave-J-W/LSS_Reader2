@@ -1,116 +1,116 @@
 # Where real joins miss (DATA_NEEDS 17c): summary
 
-*Reflection guy (data session on the owner's PC), 2026-11-28, continuing 17a and 17b at the owner's word: "Keep
-digging in your lane of 17 a b c".*
+*Reflection guy (data session on the owner's PC), 2026-11-28. The owner asked to "keep digging in your lane of
+17 a b c", then: "What is a 'join that misses'? Explain with a figure", and "In the figures show me patches without
+absorber changes first, then make your weaker absorber argument in another figure."*
 
-- **Data:** 1433 real joins at 10 keV from 14 later beamtimes, fitted with today's joint fit (guard p 0.7).
-- **Truth for each join:**
-  - the calibrated foils (1154 joins);
-  - or exactly 1, when both scans have the same absorber (279 joins).
-- **What was recorded for each join:** what changed between its two scans, and each overlap point's residual
-  by its position.
-**What "a join that misses" means** (figure `C0_what_is_a_miss.png`, made from public data by
-`tests/tools/join_miss_explainer.py`):
+- **Data:** real joins at 10 keV from the later beamtimes, fitted with today's joint fit (guard p 0.7).
+- **Two kinds of truth**, kept apart:
+  - **the same absorber on both scans** (279 joins): the true factor is exactly 1. This is the clean test, and it
+    comes first.
+  - **across an absorber change** (1154 joins): the truth is the step the calibrated foils predict. This is
+    the weaker test (below).
+- **Privacy:** pooled numbers only. The generator is private (`sample_data/private/xr/scripts/split17c.py`,
+  `split17c_all.py`, `split17c_publish.py`; `TRUTH=same` or `TRUTH=foils`). No default is changed.
+
+## What "a join that misses" means (C0)
+
+`C0_what_is_a_miss.png`, made from public data by `tests/tools/join_miss_explainer.py`.
 - **A join** puts the next scan on the curve's scale. The joint fit finds the factor that lines up the two
-  scans' overlap points (C0, panel A), and it states an error for that factor.
-- **Scoring needs a known truth.** Here that is the step the calibrated absorber foils give, or exactly 1
-  when both scans have the same absorber.
-- **The step error and the pull:** d = ln(fitted factor) − ln(truth), and the pull z = d / √(σ_fit² + σ_truth²).
-  The second term is the truth's own error (the foils'; 0 for the same absorber).
+  scans' overlap points, and it states an error for that factor (C0, panel A: a released join from before
+  2019, `released_join.csv`).
+- **With the same absorber on both scans nothing should change the scale,** so the true factor is 1.
+- **The step error and the pull:** d = ln(fitted factor), and the pull z = d / σ_fit.
 - **Hit or miss:** with honest errors, |z| < 1 for 68 % of joins and |z| > 3 for only 0.27 %. A join misses
-  when |z| > 3. Its factor is then further from the truth than its stated error allows.
-- **The example:** the NX join scores z = −0.2, a hit (panel B). The same join with the later scan made 5 %
-  brighter, as a change between the two scans would make it, scores z = −5.8, a miss (panel C). The fit
-  follows the data; the foils have not changed.
-- **On the owner's data:** 10.2 % of the 825 steady real joins miss (panel D, pooled).
+  when |z| > 3.
+- **The example:**
+  - the released join scores z = +0.8, a hit (B);
+  - the same join with the later scan made 5 % brighter, as a change between the two scans would make it,
+    scores z = −4.4, a miss (C).
+- **On the owner's data:** 38 % of the 153 steady same-absorber joins miss (D).
 
-- **Privacy:** pooled numbers only. The generator is private
-  (`sample_data/private/xr/scripts/split17c.py`, `split17c_all.py`, `split17c_publish.py`), and no default is
-  changed.
+## The clean test: the same absorber on both scans (C1)
 
-**Answer.**
-1. **Most misses are joins across a slit change.**
-   - S1 moved in all 594 such joins (S4 also in 280). Across a slit move, 36 % of the joins miss by more than
-     3 errors; with no slit move, 10 %.
-   - A slit move is not a step the foils can predict: the beam itself changed. With the same absorber on both
-     sides and a slit moved, the median step is 14 %.
-   - So here the foil "truth" is wrong, not the join. The join measures a real step, as it should.
-   - **The reader already guards this.** Its foil prior is used only where the monitor ratio Monc/Monp is
-     within 3 % (`patching.prior_mask`). Every one of the 594 slit moves broke that test, so none would have
-     been given the foil prior. The 14 joins where the ratio changed without a slit move miss 21 % of the
-     time, so the test does the right thing there too.
-2. **The foil values are right.** On the steady foil joins, each run was predicted with foil corrections
-   fitted on the other runs. The misses went from 3.9 % to 4.9 %, so correcting the foils does not help. One
-   run is off on its own: its steady foil joins sit +14 % from the foils (5 joins). That points to that
-   run's absorber setting, not to the foil values.
-3. **On steady joins** (no slit move, monitor ratio within 3 %, same gain), misses depend on Qz and on the
-   minutes between the two scans' overlap points:
+`C1_same_absorber_joins.png`: 279 joins, 10 beamtimes.
+- **Across a slit change, 66 % miss.** All 125 of those joins also broke the monitor-ratio test. The beam
+  itself changed, and the join measures that step, as it should; truth 1 is not the truth there.
+- **When steady (no slit moved, Monc/Monp within 3 %), 38 % miss** [20, 64 % by runs] (153 joins):
 
-   | steady joins | joins | miss | stated join error (median) | extra step error needed: 68 % / 95 % level |
-   |---|---|---|---|---|
-   | Qz < 0.05 | 293 | 0.3 % | 0.28 % | 0 / 0 |
-   | 0.05–0.25, overlap < 1 min apart | 169 | 1.2 % | 0.22 % | 0 / 0 |
-   | 0.05–0.25, ≥ 1 min apart | 195 | 15 % | 0.28 % | 0.8 % [0.4, 1.1] / 5.5 % |
-   | Qz ≥ 0.25 (all ≥ 2 min apart) | 168 | 31 % | 1.8 % | 5.6 % [3.6, 8.5] / 12 % |
+  | steady, same absorber | joins (runs) | miss | stated join error | extra step error needed: 68 % / 95 % level |
+  |---|---|---|---|---|
+  | Qz 0.05–0.25, ≥ 1 min apart | 29 (3) | 48 % | 0.27 % | 0.84 % [0.47, 3.1] / 8.7 % |
+  | Qz ≥ 0.25 (all ≥ 2 min apart) | 124 (9) | 35 % | 1.8 % | 5.8 % [3.4, 8.6] / 12 % |
 
-   - **This is a change between scans, not a fitting problem.**
-     - Above Qz 0.25, 124 of the 168 steady joins have the same absorber on both sides, so their truth is
-       exactly 1 with no foil error. They still differ by a median of 4.8 %, with either sign (57 % negative).
-     - Within a scan the same Qz range was honest (17a: robust pull SD 0.93).
-     - The misses do not fall with more overlap points (35 % with 6 or more).
-   - In the 0.05–0.25 class, time decides: under 1 minute apart is honest; 1 minute or more is not. Above
-     0.25 every join is 2 or more minutes apart, so time and Qz cannot be separated there.
-   - The tails are heavy: the 95 % level needs about 2–7 times the 68 % level.
-4. **The first point after the scan boundary is not off.** In steady joins the median residual is within
-   ±0.05σ at every overlap position. About 1 % of the later scan's points lie beyond 4σ at each position, and
-   1–4 % of the earlier scan's.
-5. **Height scans between the two scans** occur in only 9 joins (none missed), so the owner's question about
-   re-alignment cannot be answered from joins. Other scans between the two never happen in these series.
-6. **The vibration months** (3 runs, 397 joins) miss more overall (33 %), but on steady joins about as often as
-   the later ones (12 % against 10 %).
+- **No same-absorber join falls below Qz 0.05, or under a minute apart.** Those classes can only be scored
+  against the foils.
+- **The between-scan option on these joins** (`between_scans=True`, table refitted without each run; numbers
+  in `numbers_same.json`, `option_check`):
+  - inside ±1: 27 → 67 %;
+  - inside ±2: 47 → 87 %;
+  - beyond 3: 38 → 7.8 % (above 0.25: 35 → 5.6 %).
+- **The first point after the scan boundary is not off** (panel C).
 
-**What this means for the error bars.**
-- **Within a scan:** σ × 1.12 (17a).
-- **Between scans:**
-  - **No term below Qz 0.05, or when the overlap is under a minute apart.**
-  - **A join-level step error:** about 1 % at 0.05–0.25 once the two scans are a minute or more apart, and
-    about 6 % above 0.25, against today's 1.8 %. This belongs to the step, not to each point (C64), and it is
-    not Gaussian.
-- **Above Qz 0.25, today's stitched curves understate the scale error between scans about 3 times.** A
-    per-point scale cannot fix this.
-- **Across a slit change:** the free joint fit is the right tool, and the foil prior must not be used there.
-  The reader already refuses it.
+## The weaker test: across an absorber change, against the foils (C0b, C2)
 
-**The option built from this (2026-11-28, off by default).**
-- **How to turn it on:** `Experiment.reflectivity(..., between_scans=True)` uses the table above
-  (`patching.BETWEEN_SCANS_17C`; `tests/test_between_scans.py`).
-- **Check on the same 825 steady joins,** with the table refitted without each run (`numbers.json`,
-  `option_check`):
-  - inside ±1: 72 → 83 %; inside ±2: 84 → 94 %; beyond 3: 10.2 → 3.3 %;
-  - above Qz 0.25: 31 → 69 %, 54 → 88 %, 31 → 4.8 %;
-  - 0.05–0.25: beyond 3, 8.5 → 4.9 %;
-  - below 0.05: unchanged.
-- **The tails stay heavier than a Gaussian.**
+**How certain are the foils?** `C0b_scored_against_the_foils.png`, panel C.
+- **Where the numbers come from:** six foil thicknesses fitted to the steps at shared Qz of the owner's own
+  joins (409 clean joins of one year at 10 keV; `docs/handoff_out/03-answer/ABSORBER_RATIOS.md`,
+  `lss_core.absorbers`).
+- **Each foil** is known to 0.1–0.5 µm from the fit, and its run-to-run spread is 0.5–1.3 µm. One µm of Al is
+  0.71 % in transmission, so that is 0.4–0.9 %.
+- **A step between two settings** is stated as the run-to-run spreads of the foils that differ, ⊕ 0.5 % for
+  the scatter of one step: about 0.6–1.2 %. Above Qz 0.25 that is × 3.2.
+- **Tested by predicting runs left out:** ±0.6 % (68 %) and ±1.6 % (95 %) below Qz 0.25, and ±3.0 % (68 %)
+  above it.
+- **So "calibrated" means fitted on the same kind of joins they now score.** That is not an independent
+  test, and the × 3.2 above 0.25 was set from the same scatter this study measures.
 
-**Not known.**
+**Results** (`C2_foil_joins.png`, 1154 joins, 14 beamtimes):
+- **Across a slit change, 28 % miss; when steady, 3.9 %.**
+- **That looks much better than the same-absorber test (38 %), but the comparison is not like for like:**
+  - most steady foil joins sit below Qz 0.25, where joins are honest;
+  - above it, the foils' error is scaled × 3.2.
+- **Like for like** (C0b, panel D), the extra step error needed is the same with or without an absorber
+  change: 0.82 against 0.84 % (0.05–0.25, a minute or more apart), and 5.6 against 5.8 % (above 0.25).
+  - So the foils are not the cause.
+  - Fewer foil joins miss above 0.25 (18 % against 35 %) only because the foils' error absorbs part of the
+    step.
+- **The foil values themselves are right:** leave-one-run-out corrections do not reduce the misses (3.9 →
+  4.9 %). One run's steady foil joins sit +14 % off (5 joins).
+- **Only the foil joins cover low Qz and short gaps:**
+  - honest below Qz 0.05 (0.3 % miss, 293 joins);
+  - honest at 0.05–0.25 under a minute apart (1.2 %, 169 joins).
+- **The between-scan option on the foil joins:** beyond 3 errors, 3.9 → 2.2 %; above 0.25, 18 → 2.3 %.
+
+## Where the table of `between_scans=True` comes from
+
+`patching.BETWEEN_SCANS_17C` was fitted on all 825 steady joins, both kinds together:
+- none below 0.05;
+- 0.8 % at 0.05–0.25 from a minute apart;
+- 5.6 % above 0.25.
+
+The clean test alone gives the same values (0.84 % and 5.8 %), so the table stands. Its 0.05–0.25 entry rests
+mostly on foil joins (166 against 29 same-absorber joins, 3 runs).
+
+## Not known
 - **What changes between scans above 0.25:** the sample, the beam on it, or the background under the ROI.
-  The times between scans and the flat residual pattern can't tell which.
-- **Whether time or Qz drives it above 0.25:** it would take a repeat of one high-Qz scan, both soon after and
-  several minutes later.
+  The weak-signal part is in `../causes/`.
+- **Whether time or Qz drives it above 0.25:** every join there is 2 or more minutes apart.
 
 | file | what |
 |---|---|
-| `C1_where_joins_miss.png` | A: miss share by what changed; B: steady joins, the extra step error by Qz and minutes; C: misses by overlap position |
-| `covariates.csv` | the miss share, robust SD, plain SD and median \|step error\| for every covariate, slit and cross-tab |
-| `step_term.csv` | the table above |
-| `positions.csv` | residuals by overlap position, both scans |
-| `numbers.json` | all of it, with the foil test and the vibration months |
+| `C0_what_is_a_miss.png` | the definition, on a released same-absorber join, and the pulls of the steady same-absorber joins |
+| `C0b_scored_against_the_foils.png` | the weaker test: a public NX join scored against the foils, how certain the foils are, and like for like against the same-absorber joins |
+| `C1_same_absorber_joins.png` | the clean test: which same-absorber joins miss, the extra error needed, misses by overlap position |
+| `C2_foil_joins.png` | the same panels for the joins across an absorber change |
+| `released_join.csv` | the released join's two scans (Qz, R, σ), released for figures (owner, 2026-11-25) |
+| `pull_hist.csv` | pooled pull counts: steady same absorber, steady foils, steady all, slit or monitor changed |
+| `*_same.*`, `*_foils.*` | covariates, step terms, positions and numbers for each kind of truth; unsuffixed: all joins together (and `option_check`) |
 
 **Definitions.**
-- **Miss:** |fitted ln factor − truth| > 3 × √(σ² + σ_truth²). σ_truth is the foil error (with its 0.5 %
-  scatter, × 3.2 above 0.25), or 0 for the same absorber.
-- **Minutes:** from the median time of the earlier scan's overlap points to the median time of the later
-  scan's.
-- **Extra step error X:** the value for which |miss| < k √(σ² + σ_truth² + X²) holds for 68.3 % (k = 1) or
-  95.4 % (k = 2) of the joins. Its interval comes from 500 resamples of whole runs; the other intervals from
-  2000.
+- **Steady:** no S0–S4 slit blade moved between the two scans' headers, Monc/Monp across the join within 3 %,
+  and the same monitor gain.
+- **Minutes:** from the median time of the earlier scan's overlap points to that of the later scan's.
+- **Extra step error X:** the value for which |d| < k √(σ² + σ_truth² + X²) for 68.3 % (k = 1) or 95.4 % (k = 2)
+  of the joins.
+- **Intervals:** 2000 resamples of whole runs (X: 500).

@@ -1,4 +1,88 @@
 group,z_from,z_to,joins
+"steady, same absorber",-10.5,-10.0,12
+"steady, same absorber",-10.0,-9.5,0
+"steady, same absorber",-9.5,-9.0,2
+"steady, same absorber",-9.0,-8.5,5
+"steady, same absorber",-8.5,-8.0,1
+"steady, same absorber",-8.0,-7.5,2
+"steady, same absorber",-7.5,-7.0,1
+"steady, same absorber",-7.0,-6.5,1
+"steady, same absorber",-6.5,-6.0,3
+"steady, same absorber",-6.0,-5.5,0
+"steady, same absorber",-5.5,-5.0,3
+"steady, same absorber",-5.0,-4.5,1
+"steady, same absorber",-4.5,-4.0,1
+"steady, same absorber",-4.0,-3.5,0
+"steady, same absorber",-3.5,-3.0,3
+"steady, same absorber",-3.0,-2.5,7
+"steady, same absorber",-2.5,-2.0,7
+"steady, same absorber",-2.0,-1.5,10
+"steady, same absorber",-1.5,-1.0,8
+"steady, same absorber",-1.0,-0.5,10
+"steady, same absorber",-0.5,0.0,11
+"steady, same absorber",0.0,0.5,16
+"steady, same absorber",0.5,1.0,5
+"steady, same absorber",1.0,1.5,5
+"steady, same absorber",1.5,2.0,7
+"steady, same absorber",2.0,2.5,4
+"steady, same absorber",2.5,3.0,5
+"steady, same absorber",3.0,3.5,1
+"steady, same absorber",3.5,4.0,0
+"steady, same absorber",4.0,4.5,2
+"steady, same absorber",4.5,5.0,4
+"steady, same absorber",5.0,5.5,1
+"steady, same absorber",5.5,6.0,0
+"steady, same absorber",6.0,6.5,0
+"steady, same absorber",6.5,7.0,2
+"steady, same absorber",7.0,7.5,0
+"steady, same absorber",7.5,8.0,1
+"steady, same absorber",8.0,8.5,1
+"steady, same absorber",8.5,9.0,1
+"steady, same absorber",9.0,9.5,0
+"steady, same absorber",9.5,10.0,0
+"steady, same absorber",10.0,10.5,10
+"steady, foils",-10.5,-10.0,1
+"steady, foils",-10.0,-9.5,0
+"steady, foils",-9.5,-9.0,0
+"steady, foils",-9.0,-8.5,0
+"steady, foils",-8.5,-8.0,0
+"steady, foils",-8.0,-7.5,1
+"steady, foils",-7.5,-7.0,0
+"steady, foils",-7.0,-6.5,0
+"steady, foils",-6.5,-6.0,0
+"steady, foils",-6.0,-5.5,1
+"steady, foils",-5.5,-5.0,0
+"steady, foils",-5.0,-4.5,1
+"steady, foils",-4.5,-4.0,1
+"steady, foils",-4.0,-3.5,2
+"steady, foils",-3.5,-3.0,1
+"steady, foils",-3.0,-2.5,4
+"steady, foils",-2.5,-2.0,3
+"steady, foils",-2.0,-1.5,6
+"steady, foils",-1.5,-1.0,17
+"steady, foils",-1.0,-0.5,62
+"steady, foils",-0.5,0.0,159
+"steady, foils",0.0,0.5,232
+"steady, foils",0.5,1.0,98
+"steady, foils",1.0,1.5,30
+"steady, foils",1.5,2.0,17
+"steady, foils",2.0,2.5,11
+"steady, foils",2.5,3.0,7
+"steady, foils",3.0,3.5,2
+"steady, foils",3.5,4.0,2
+"steady, foils",4.0,4.5,1
+"steady, foils",4.5,5.0,3
+"steady, foils",5.0,5.5,0
+"steady, foils",5.5,6.0,1
+"steady, foils",6.0,6.5,2
+"steady, foils",6.5,7.0,1
+"steady, foils",7.0,7.5,0
+"steady, foils",7.5,8.0,2
+"steady, foils",8.0,8.5,1
+"steady, foils",8.5,9.0,0
+"steady, foils",9.0,9.5,0
+"steady, foils",9.5,10.0,0
+"steady, foils",10.0,10.5,3
 steady,-10.5,-10.0,13
 steady,-10.0,-9.5,0
 steady,-9.5,-9.0,2

@@ -1,0 +1,77 @@
+# A different slope across the join: dynamics and beam damage (DATA_NEEDS 17c, part 3)
+
+*Reflection guy (data session on the owner's PC), 2026-11-28. The owner: "Some slow joins are probably influenced
+by sample dynamics and higher Qz joins by sample beam-induced damage. The giveaway is a markedly different slope
+across the join."*
+
+- **Data:** the steady joins of `../joins/` (no slit moved, Monc/Monp within 3 %) at 10 keV from the later
+  beamtimes, with at least 3 overlap points on each side.
+- **Two kinds of truth, kept apart:**
+  - **E1**, the clean test: the same absorber on both scans, truth exactly 1 (132 joins, 10 beamtimes);
+  - **E2**, the weaker test: across an absorber change, truth the foils' step (637 joins, 14 beamtimes).
+- **Privacy:** pooled numbers only. The generator is private (`sample_data/private/xr/scripts/split17e.py`,
+  `split17e_all.py`, `split17e_publish.py`; `TRUTH=same` or `foils`).
+
+**The giveaway, measured.**
+- **The fit:** both scans' overlap points are fitted together in ln R, with one shared curvature, a level for
+  each scan, and a slope change Δs for the later scan.
+- **The score:** z_slope = Δs / its error (inflated by √max(1, χ²/dof) of that fit). A change of the curve's
+  shape between the two scans shows as a large |z_slope|. A scale change alone cannot.
+- **Flagged** means |z_slope| ≥ 3.
+- **The fit describes the overlaps:** median χ²/dof is 0.9–1.4.
+
+## Higher-Qz joins: a changed sample, and damage with dose
+
+On the clean test (E1), above Qz 0.25 (103 joins):
+- **The slope change marks the biggest steps.** The 16 flagged joins (16 %) have a median step error of
+  14 %, against 3.5 % unflagged. The 8 with |z_slope| ≥ 5 have a median of 19 %.
+- **The reader's joint fit already notices them.** Its χ²/dof is 9–12 on flagged joins against about 1
+  unflagged, and its guard inflates their stated error (2.8 % against 1.0 %). That is why flagged joins do
+  not miss more often (44 % against 43 %), although their steps are four times larger.
+- **More photon dose before the join, more misses.**
+  - **The dose:** the series' earlier scans' counting time × their foils' transmission, in open-beam
+    seconds.
+  - **By tercile:** the miss share goes 20 → 52 → 56 %, the extra error needed 5.5 → 6.9 → 8.5 %, and the
+    slope-change share 3 → 24 → 21 %.
+  - **It is not the Qz:** dose and Qz are nearly independent here (Spearman −0.10), and |z| still grows with
+    dose given Qz (partial r 0.26, p 0.009) and given the minutes (0.22, p 0.03).
+  - **It also holds within runs,** in 4 of the 5 runs with enough joins (Spearman 0.12–0.65; the fifth −0.02).
+  - That is what beam-induced damage would do.
+- **The sign is not simple roughening.**
+  - 13 of the 16 flagged slope changes are flatter in the later scan (p 0.02). A rougher film would fall off
+    faster.
+  - On the foil joins above 0.25 the opposite holds: 18 of 20 are steeper (p 0.0004), on 44 joins.
+  - The sign follows whether the absorber changed. So part of it may come from the beam, not the sample.
+    These data cannot say which.
+- **But most of the step error above 0.25 has no slope giveaway.** The 87 unflagged joins still miss 43 %
+  and need 5.5 % more error. Their steps change the level, not the shape.
+
+## Slow joins at Qz 0.05–0.25: dynamics, caught by the slope test
+
+On the foil joins (E2), the only ones with enough joins here (335). The clean test has 29 joins from 3 runs:
+- **Slope changes go with time.** They appear in 2 % of joins under a minute apart, 22 % at 1–2 minutes, and
+  4 % at 2–5 minutes.
+- **Their sign is balanced:** 18 of 30 steeper (p 0.36), as dynamics would be, against damage's one
+  direction.
+- **The slope test catches the joins that miss.** The 30 flagged joins miss 23 %; the 305 unflagged miss 3 %
+  and need no extra error at all.
+  - A minute or more apart: flagged 27 joins, 26 % miss, needing 1.9 %; unflagged 139 joins, 6 % miss,
+    needing 0.49 % (against 0.82 % for all).
+- **The clean test points the same way,** too small to judge alone: flagged 6 joins miss 67 % against 43 %.
+
+## What this means
+
+- **At Qz 0.05–0.25 the slope test is a usable flag** for a join where the sample moved on between the scans.
+  Without the flagged joins, the rest need little or no between-scan error.
+- **Above Qz 0.25** the slope test finds the joins with the biggest steps, and the reader's joint fit
+  already inflates their errors. The bulk of the extra error there is a level change with no slope
+  giveaway, and it grows with the photon dose. `between_scans=True` stays the tool there.
+- **Possible later** (not built; the owner's call):
+  - a slope-change flag in the patch dialog's join report;
+  - a between-scan term that grows with the photon dose instead of a fixed 5.6 %.
+
+| file | what |
+|---|---|
+| `E1_slope_giveaway.png` | the clean test: A step error by slope change; B slope changes by minutes; C misses, slope changes and needed extra by photon dose (above 0.25); D the extra error needed for flagged and unflagged joins |
+| `E2_slope_giveaway_foil_joins.png` | the same for the joins across an absorber change |
+| `slopes.csv`, `numbers.json` | E1's numbers (with the partial correlations); `*_foils.*` E2's |

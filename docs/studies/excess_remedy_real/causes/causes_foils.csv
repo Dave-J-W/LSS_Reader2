@@ -1,0 +1,29 @@
+cause,qz,bin,n,miss,median_abs_d_pct,median_d_pct
+signal/background of the earlier scan's overlap points,0.05–0.25,< 1,0,nan,nan,nan
+signal/background of the earlier scan's overlap points,0.05–0.25,1–3,0,nan,nan,nan
+signal/background of the earlier scan's overlap points,0.05–0.25,3–10,2,0.0,0.8232,0.8232
+signal/background of the earlier scan's overlap points,0.05–0.25,≥ 10,328,0.0518,0.6358,0.4147
+signal/background of the earlier scan's overlap points,≥ 0.25,< 1,9,0.2222,6.1148,1.4631
+signal/background of the earlier scan's overlap points,≥ 0.25,1–3,35,0.1714,4.3244,0.6178
+signal/background of the earlier scan's overlap points,≥ 0.25,3–10,0,nan,nan,nan
+signal/background of the earlier scan's overlap points,≥ 0.25,≥ 10,0,nan,nan,nan
+lowest net counts of the earlier scan's overlap points,0.05–0.25,< 300,3,0.0,1.1773,1.1773
+lowest net counts of the earlier scan's overlap points,0.05–0.25,300–1000,1,0.0,2.8239,-2.8239
+lowest net counts of the earlier scan's overlap points,0.05–0.25,1000–3000,2,1.0,9.3735,9.3735
+lowest net counts of the earlier scan's overlap points,0.05–0.25,≥ 3000,329,0.0456,0.6305,0.4063
+lowest net counts of the earlier scan's overlap points,≥ 0.25,< 300,1,1.0,23.905,23.905
+lowest net counts of the earlier scan's overlap points,≥ 0.25,300–1000,2,0.0,4.6176,-1.4972
+lowest net counts of the earlier scan's overlap points,≥ 0.25,1000–3000,14,0.0714,2.8166,0.7331
+lowest net counts of the earlier scan's overlap points,≥ 0.25,≥ 3000,27,0.2222,4.9873,0.6178
+reflected row shift between the scans (px),0.05–0.25,< 0.005,107,0.0187,0.538,0.3629
+reflected row shift between the scans (px),0.05–0.25,0.005–0.02,117,0.0342,0.6163,0.4474
+reflected row shift between the scans (px),0.05–0.25,≥ 0.02,111,0.0991,0.8932,0.3918
+reflected row shift between the scans (px),≥ 0.25,< 0.005,5,0.0,2.8465,-2.8465
+reflected row shift between the scans (px),≥ 0.25,0.005–0.02,19,0.2105,5.4211,0.2367
+reflected row shift between the scans (px),≥ 0.25,≥ 0.02,20,0.2,4.8527,2.5838
+reflected column shift between the scans (px),0.05–0.25,< 0.05,275,0.0291,0.6163,0.439
+reflected column shift between the scans (px),0.05–0.25,0.05–0.15,45,0.1556,1.0289,0.1044
+reflected column shift between the scans (px),0.05–0.25,≥ 0.15,15,0.1333,0.6932,0.5198
+reflected column shift between the scans (px),≥ 0.25,< 0.05,6,0.1667,5.9182,-0.9271
+reflected column shift between the scans (px),≥ 0.25,0.05–0.15,28,0.1429,3.0411,1.1305
+reflected column shift between the scans (px),≥ 0.25,≥ 0.15,10,0.3,9.8649,0.4471
