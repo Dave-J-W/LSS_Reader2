@@ -455,6 +455,7 @@ GID = {
             ROW(C('gidPinholeDistSpinBox', 'S4–detector (mm)'), C('gidFitDistancePushButton', 'Fit')),
             C('gidFitLabel', 'fitted: —'),
             C('gidDistanceLabel', 'Sample–detector: 650 mm'),
+            C('gidNormaliseComboBox', 'Normalise', items=['per monitor', 'absorbers out', 'per incident photon']),
             C('gidAbsorberLabel', 'Absorber: not applied'),
         ]),
         G('Response', 'Reduce', [

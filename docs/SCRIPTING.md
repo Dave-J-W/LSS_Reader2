@@ -380,6 +380,15 @@ distances, incidence), and each 2θ bin of the range is seen at least `looks` ti
     d = gid_design.design(t, (15.0, 19.0), looks=24)        # ends='inside': the looks ramp up at the ends
     d.summary(), d.spec_line('5'), d.table()                # 'ascan dth start finish intervals 5'; Det_Th, 2θ and Qxy ranges
 
+How a GID map's frames are normalised (2026-11-29, the owner): `GIDParams(normalise=...)`:
+- `'monitor'` (the default): per Monc count, with no absorber factor, as always;
+- `'absorbers'`: × A(n) per frame, from each scan's energy, or `absfac=`;
+- `'photons'`: photons out per photon in.
+
+`exp.gid(...).warnings` says when a per-monitor map mixes absorber settings.
+
+    m = exp.gid([11], params=gid.GIDParams(normalise='absorbers'))
+
 A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
 
     gid = exp.gid([11], axes='Q')

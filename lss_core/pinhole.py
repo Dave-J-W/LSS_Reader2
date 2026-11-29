@@ -938,7 +938,7 @@ def strongest_peak(level, rows, half_deg=0.4, min_frames=6, all_candidates=False
         tt, _ = pixel_angles(f.geom, np.arange(rows[0], rows[1] + 1), cols)
         ts.append(np.degrees(tt).ravel())
         ns.append(np.clip(np.asarray(f.counts, float)[rows[0]:rows[1] + 1][:, cols], 0, None).ravel())
-        ws.append(np.full(tt.size, f.monitor))
+        ws.append(np.full(tt.size, f.monitor / f.scale))
     t, n, w = np.concatenate(ts), np.concatenate(ns), np.concatenate(ws)
     edges = np.arange(t.min(), t.max() + step, step)
     sn = np.histogram(t, edges, weights=n)[0]
@@ -1140,6 +1140,8 @@ class PinholeFrame:
     s1_to_sample_mm: float
     scan: int
     footprint: str = 'exact'   # footprint window: 'exact' (P39, D51) or 'idl' (usable_columns)
+    scale: float = 1.0         # what the frame per monitor is multiplied by (gid.frame_scale: A(n), per photon);
+    #                            it divides the weights, while the map's "back to counts" keeps the raw monitor
 
 
 def frame_range(f, ncols):
@@ -1267,7 +1269,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         theta.append(np.where(use[None, :], np.degrees(tt), np.nan))
         beta_px.append(np.degrees(bb))
         n.append(np.asarray(f.counts, float)[row_lo:row_hi + 1])
-        w.append(frame_weights(f.geom, nrows, ncols, f.monitor, f.areainfo, row_lo, row_hi,
+        w.append(frame_weights(f.geom, nrows, ncols, f.monitor / f.scale, f.areainfo, row_lo, row_hi,
                                area and not response.startswith('physical'), pol, angles=(tt, bb)))
     theta, beta_px, n, w = np.array(theta), np.array(beta_px), np.array(n), np.array(w)
     n = np.where(np.isfinite(theta), np.clip(n, 0, None), 0.0)          # masked pixels (< 0) count nothing

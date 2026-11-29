@@ -46,7 +46,7 @@ the GID worksheet (F61). Where each one acts:
   ``unmatched_levels``: a Qz level whose rows share no β with the levels
   below it cannot be joined (nothing to fit its factor on); 'refuse' (the
   default) stops the patch, 'unscaled' (a stopgap, owner, 2026-11-26) adds
-  it as collected, normalised by monitor and absorber only, and marks the
+  it as collected, normalised as GIDParams.normalise says (per monitor by default), and marks the
   seam (``seam_note``; the joins table; a comment line in saved files).
 """
 from dataclasses import dataclass, fields
@@ -81,6 +81,9 @@ class GIDParams:
     angles: str = 'exact'             # pinhole map binning: 'exact' per pixel, or 'per_axis' (before 2026-11-19; C21)
     join_estimator: str = 'ml'        # scan and level factors: 'ml' (likelihood, P46, 2026-11-23) or 'ivw' (before)
     unmatched_levels: str = 'refuse'  # a level with no β overlap: 'refuse', or 'unscaled' (stopgap, seam marked)
+    normalise: str = 'monitor'        # each frame per monitor ('monitor', as collected), × A(n) ('absorbers') or per
+    #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
+    absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
 
     @classmethod
     def for_detector(cls, shape, **settings):
@@ -117,6 +120,59 @@ NO_OVERLAP = 'Warning: no overlap area between two scans!'
 
 class GIDError(Exception):
     """The patch stopped; the message is the one the window shows."""
+
+
+# ---- normalisation of each frame (the owner, 2026-11-29; docs/notes/2026-11-29-owner-absorber-decisions.md) ----
+# 'monitor': counts per monitor count, as the patch has always made them: no absorber factor (an audit found
+#   it applied nowhere in GID Patch, docs/notes/2026-11-29-absorber-estimates-audit.md), so a map at one
+#   setting has the right shape but its scale is low by A(n), and frames at different settings are combined
+#   without it (absorber_note warns). The default, for now (owner).
+# 'absorbers': × A(n) per frame, the absorbers taken out (lss_core.absorbers: the calibrated foils at
+#   9.70–10.30 keV, else 50 µm Al per unit, or GIDParams.absfac).
+# 'photons': photons out per photon in: × A(n) × M/N, N the photons through the Monc chamber in the same time
+#   (lss_core.flux.photon_factor, route D; its ±3.6 % bounds below 13 keV are a common scale, not in the error
+#   bars). The monitor's dark rate is not subtracted (the frame's counting time is not carried; Monc's dark
+#   rate is far below a beam's).
+NORMALISE = ('monitor', 'absorbers', 'photons')
+NORMALISE_LABELS = {'monitor': 'per monitor', 'absorbers': 'absorbers out', 'photons': 'per incident photon'}
+
+
+def frame_scale(f, normalise='monitor', absfac=None):
+    """(scale, note): what frame ``f`` (GIDFrame) per monitor is multiplied by for ``normalise``. Raises GIDError
+    when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons')."""
+    if normalise not in NORMALISE:
+        raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
+    if normalise == 'monitor':
+        return 1.0, ''
+    from . import absorbers as absmod, flux
+    e = absmod.energy_kev(float(f.wavelength)) if f.wavelength else None
+    n = int(f.absorber or 0)
+    if n:
+        model, how = (absfac, 'factor %s given' % (absfac,)) if absfac is not None else absmod.for_energy(e)
+        if model is None:
+            raise GIDError('scan %s: absorber %d in, and its factor is not known (%s); give the absorber factor'
+                           % (f.scan, n, how))
+        a = float(absmod.attenuation(model, n))
+    else:
+        a, how = 1.0, 'no absorber'
+    if normalise == 'absorbers':
+        return a, 'absorber %d: ×%.4g (%s)' % (n, a, how)
+    pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, None)
+    if pf is None:
+        raise GIDError('scan %s: per incident photon is not possible: %s' % (f.scan, '; '.join(flags)))
+    return a * pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, dark not subtracted)' % (
+        n, a, how, pf, e)
+
+
+def absorber_note(frames, normalise='monitor'):
+    """A warning when ``frames`` mix absorber settings and are combined per monitor, without the absorber
+    factor (the owner, 2026-11-29: "for now only warn on mixed settings"); '' otherwise."""
+    n = sorted({int(f.absorber or 0) for f in frames})
+    if normalise != 'monitor' or len(n) < 2:
+        return ''
+    return ('frames at absorber settings %s are combined per monitor, without the absorber factor (A(n) differs '
+            'between them): choose "absorbers out" or "per incident photon" to take it out'
+            % ', '.join(str(k) for k in n))
 
 
 @dataclass
@@ -391,9 +447,11 @@ def legacy_patch(frames, params, det, log=None, warn=None):
     for f in frames:
         xc, yc = f.centre
         left, right = xc - (hslit - 1) / 2, xc + (hslit - 1) / 2
+        scale = frame_scale(f, gp.normalise, gp.absfac)[0]
         det.plotHint({0: f.data}, {0: f.error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
                      vroi=[gp.row_min, gp.row_max], ax_type='Angles', wavelength=[f.wavelength], s2d_dist=[f.s2d],
-                     sh=[f.sh], alpha=f.alpha, truealpha=f.true_alpha, mon=[f.monitor])
+                     sh=[f.sh], alpha=f.alpha, truealpha=f.true_alpha, mon=[f.monitor],
+                     gain=None if scale == 1.0 else [scale])
         h = det.hintData
         ckey = f.scan
         if ckey not in areainfo:
@@ -473,9 +531,10 @@ def pinhole_frames(frames, params):
                                       wavelength=float(f.wavelength))
             areainfo = (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], float(f.true_alpha),
                         float(f.s2d), dp)
+            scale = frame_scale(f, gp.normalise, gp.absfac)[0]       # 1 per monitor (the default)
             level.append(pinhole.PinholeFrame(np.asarray(f.data, float), float(f.monitor), g, areainfo,
                                               (p['S5L'], p['S5R']), p.get('g_l2', 0.0) - p.get('g_l1', 0.0), int(f.scan),
-                                              footprint=gp.footprint))
+                                              footprint=gp.footprint, scale=scale))
         out.append(level)
     return out
 
@@ -604,7 +663,7 @@ def seam_note(join_info):
     parts = ['%s on %s at beta %.2f-%.2f deg (edge ratio %.3g)' % (s['level'], s['below'], s['beta_below_deg'],
                                                                   s['beta_above_deg'], s['edge_ratio'])
              for s in seams]
-    return ('UNSCALED ACROSS %d SEAM%s: no beta overlap, levels added as collected (monitor and absorber only, '
+    return ('UNSCALED ACROSS %d SEAM%s: no beta overlap, levels added as collected (normalisation only, '
             'no join factor, sigma counting only): %s' % (len(seams), '' if len(seams) == 1 else 'S', '; '.join(parts)))
 
 

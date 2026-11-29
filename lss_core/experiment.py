@@ -749,6 +749,9 @@ class Experiment:
         gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data)) if params is None else params   # the frames' last row
         log, warnings = [], []
         info = None
+        note = gidmod.absorber_note(frames, gp.normalise)
+        if note:
+            warnings.append(note)
         if gp.pinhole:
             patch, levels, level_info, jinfo = gidmod.pinhole_patch(frames, gp, log=log)
             info = dict(levels=level_info, join=jinfo)
