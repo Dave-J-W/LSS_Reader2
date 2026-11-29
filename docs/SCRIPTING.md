@@ -361,6 +361,11 @@ A summed cut that leaves out the pixels of a frame that Poisson cannot explain f
     c.rejection.summary(), c.rejection.mask      # lss_core.stack.Rejection: what was left out, per frame
     # on frames of your own: stack.find(counts, monitors) and stack.masked_sum(data, errors, monitors, mask)
 
+Pilatus 1M scans (F17, 2026-11-29): a scan whose header has `#B5 x y distance 0` takes its frames from
+`pilatus1m/` beside the SPEC file and its beam pixel and distance from `#B5`; `exp.image_folder(scan)` says where.
+`exp.frames`, and what is built on it, then read them as the 100K's (whether every reduction suits a 1M frame is
+F18).
+
 Det_Th positions for a patched GID scan (F32, 2026-11-29): a frame of an earlier scan is the template (its slits,
 distances, incidence), and each 2θ bin of the range is seen at least `looks` times (24, NX 11's):
 

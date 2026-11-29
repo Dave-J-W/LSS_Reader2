@@ -249,6 +249,9 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **A reflectivity point's error, split into its contributions** (2026-11-28, #213): counting in the signal and
   background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
   (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window. Since 2026-11-29 the between-scan step error (#218, when on) is its own part, split off the patch part exactly.
+- **Pilatus 1M scans are read** (2026-11-29, F17, #147): `#B5` gives the beam pixel and distance, and the frames come
+  from `pilatus1m/` (`spec_routines`, `Experiment.image_folder`; `tests/test_pilatus_1m.py` on synthetic files from
+  the owner's header skeletons). The window's own folder and the 1M's orientation are next.
 - **A GID scan designer** (2026-11-29, F32, #150): Det_Th positions that see every 2θ bin of a range a chosen
   number of times, from a template frame's pinhole geometry (`lss_core.gid_design`). It reproduces NX scan 11's own
   `ascan dth 14 18 40` from that scan's coverage (`tests/test_gid_design.py`).

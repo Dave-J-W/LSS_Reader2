@@ -317,8 +317,15 @@ class Experiment:
         return timing.point_times(self.scans[scan].columns, p.get('Date'), offset,
                                   series_t0=p.get('SeriesT0'), series_first_date=first_date)
 
+    def image_folder(self, scan):
+        """Where scan ``scan``'s frames are: the folder its header names (a Pilatus 1M scan's ``#B5``:
+        ``pilatus1m/``, F17) beside the SPEC file, else the Experiment's image folder (``pilatus/``)."""
+        sub = self.scans[scan].parameters.get('ImageFolder')
+        return os.path.join(os.path.dirname(self.specfile), sub) if sub else self.folder
+
     def frames(self, scans):
-        """Frame records of the Pilatus scans ``scans`` that have an image."""
+        """Frame records of the Pilatus scans ``scans`` that have an image (100K frames in ``pilatus/``, 1M
+        frames in ``pilatus1m/``, by the scan's header)."""
         out = []
         name = os.path.basename(self.specfile)
         for n in sorted(scans):
@@ -326,7 +333,8 @@ class Experiment:
             if scan.detector != 'Pilatus':
                 raise ValueError('scan %d is not a Pilatus scan' % n)
             files = {}
-            for path in glob.glob(os.path.join(self.folder, '%s_SCAN-%d_*' % (name, n))):
+            folder = self.image_folder(n)
+            for path in glob.glob(os.path.join(folder, '%s_SCAN-%d_*' % (name, n))):
                 try:
                     files[int(path.split('_')[-1].split('.')[0])] = path
                 except ValueError:
