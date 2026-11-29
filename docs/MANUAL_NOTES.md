@@ -836,6 +836,24 @@ Each line: feature — where — default — script — notes entry (date).
   Pixel Correction fac" field is still unused (a separate ROI threshold is
   planned).
 
+### Ref Patch join checks: P29 and slope changes (2026-11-29, #231; the core is #230)
+- Each join is checked as it is shown; nothing is changed. The Note column of the patch window's join table
+  gets a short tag, and its tooltip says why:
+  - **"P29: the monitor's step"**: a slit moved between the two scans, Monc/Monp changed, and the fitted step
+    is about −ln(Monc/Monp) off the truth (the calibrated foils, or the same absorber). Monc missed part of
+    the beam the slits added (PHYSICS_ISSUES P29). The free factor absorbs it, so the curve is right; the
+    foils are not to be trusted across that join, nor curves compared across those slit settings without a
+    join.
+  - **"step … off the foils"**: the step is more than 3 errors from the truth and is not the monitor's.
+  - **"slope changes (z …)"**: the overlap points need different slopes in ln R; something changed between
+    the scans that no factor can absorb. These overlap points are marked on the Reflectivity plot (open
+    purple diamonds).
+- When the patch finishes, one message lists the flagged joins (shown as a warning unless every flag is P29,
+  which is harmless to the curve). When three or more slit-change joins with a known truth show P29, the
+  run's verdict is said once per SPEC file.
+- The truth needs the calibrated foils (Preferences) unless both scans have the same absorber. The checks are
+  kept with the join table in the workbook. Scripts: `exp.join_checks(scans)`, `exp.p29_check()`.
+
 ### The line under the Reflectivity plot (F96, 2026-11-24, Q-UI-B5)
 - One short line says how the curve on show was made: patch method, error
   model, absorber model, scans, points dropped, and "saved vN" once it is in
