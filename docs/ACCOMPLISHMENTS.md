@@ -248,7 +248,7 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   (`tests/test_burn_default.py`).
 - **A reflectivity point's error, split into its contributions** (2026-11-28, #213): counting in the signal and
   background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
-  (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window.
+  (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window. Since 2026-11-29 the between-scan step error (#218, when on) is its own part, split off the patch part exactly.
 - **Budget errors with the counting part × 1.12 are the default** (2026-11-28, the owner, after DATA_NEEDS 17a):
   `errors.DEFAULT`, the Errors pane's Counting scale, recipes that always say their model, old recipes remade
   with legacy (`tests/test_error_default.py`).

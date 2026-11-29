@@ -30,7 +30,8 @@ from mplwidget import MplWidget
 ROOT = os.path.dirname(os.path.abspath(__file__))
 NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
 NX_SCANS = (6, 7, 8, 9)
-COLOURS = {'counting_signal': 'C0', 'counting_background': 'C9', 'excess': 'C1', 'monitor': 'C2', 'patch': 'C3'}
+COLOURS = {'counting_signal': 'C0', 'counting_background': 'C9', 'excess': 'C1', 'monitor': 'C2', 'patch': 'C3',
+           'between_scans': 'C4'}
 EVIDENCE_ROLE = Qt.UserRole + 40
 
 # (name, in the error bar?, formula, where it is set, evidence (repository paths))

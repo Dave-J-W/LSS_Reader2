@@ -14,27 +14,35 @@ Per output point of a ``ReflectivityResult`` (the curve as exported,
   whole net signal; legacy: each pixel's I²/M³, as the legacy files);
 - **patch**: the scale factors that join the scans, from their covariance
   (``ReflectivityResult.covariance``: y · √(W Σ Wᵀ)ᵢᵢ). Correlated from
-  point to point; the first scan, the reference, carries none.
+  point to point; the first scan, the reference, carries none;
+- **between scans**: with ``reflectivity(between_scans=...)`` (#218,
+  DATA_NEEDS 17c), each join's step error X, which is folded into its
+  factor's error and so into Σ. Σ is linear in the joins' variances
+  (``uncertainty.chain_covariance``), so Σ = Σ_fit + Σ_step exactly, with
+  Σ_step the chain of the X alone: this part is y · √(W Σ_step Wᵀ)ᵢᵢ and
+  **patch** keeps the rest. Zero when the option is off (the default).
 
 The first four make the point's **measurement** error (``sigma_meas``, the
 covariance's counting-and-monitor error). Each is that error times the
 part's share at the frame(s) behind the point (frames at the same Qz,
 merged, are combined by inverse variance), so they add in quadrature to it
-exactly. With the patch they add to ``sigma_total`` = √(diag C), the
+exactly. With the patch and between-scan parts they add to ``sigma_total`` = √(diag C), the
 covariance's total. ``sigma_file`` is the error column written to the
 ``_ref.txt`` file (the patch's folded column), shown beside them.
 
 What a point's error bar does not hold, and the window must say so: the
-misses between scans (DATA_NEEDS 17b/17c), the Qz offset and the Qz
-resolution (shifts and blurs of Qz, not errors of R).
+misses between scans (DATA_NEEDS 17b/17c) unless ``between_scans`` is on,
+the Qz offset and the Qz resolution (shifts and blurs of Qz, not errors of
+R).
 """
 from dataclasses import dataclass, field
 
 import numpy as np
 
-PARTS = ('counting_signal', 'counting_background', 'excess', 'monitor', 'patch')
+PARTS = ('counting_signal', 'counting_background', 'excess', 'monitor', 'patch', 'between_scans')
 LABELS = {'counting_signal': 'counting, signal box', 'counting_background': 'counting, background boxes',
-          'excess': 'within-scan excess (counting scale)', 'monitor': 'monitor', 'patch': 'patch scale factors'}
+          'excess': 'within-scan excess (counting scale)', 'monitor': 'monitor', 'patch': 'patch scale factors',
+          'between_scans': 'between scans (step error, 17c)'}
 MEASUREMENT = PARTS[:4]
 QZ_TOL = 1e-9          # frames and output points share Qz exactly; this only absorbs float noise
 
@@ -80,6 +88,21 @@ def _frame_shares(result):
     return rows
 
 
+def _step_sigma(result, sigma):
+    """Σ_step (K × K, log units): the chain covariance of the between-scan
+    step errors alone (zeros when ``between_scans`` was off), on the joins'
+    own sensitivities a_m from the replayed chain."""
+    steps = (result.settings or {}).get('step_terms') or {}
+    if not steps:
+        return np.zeros_like(sigma)
+    from . import covariance_export as ce, uncertainty as unc
+    st = result.settings
+    chain = ce.tracked_chain(result.per_scan, result.order, st.get('drops'), st.get('factors'), 'joint', steps)
+    if not np.allclose(chain.Sigma, sigma, rtol=1e-12, atol=0):
+        raise ValueError('the replayed chain does not give the covariance of the result')
+    return unc.chain_covariance([j.a for j in chain.joins], [steps.get(j, 0.0) for j in range(len(chain.joins))])
+
+
 def reflectivity(result):
     """The Breakdown of ``result`` (a ReflectivityResult made by
     Experiment.reflectivity, which keeps each frame's parts)."""
@@ -88,9 +111,12 @@ def reflectivity(result):
     cd = result.covariance(error_column='total')[0]
     qz, y = cd.x, cd.y
     meas = np.asarray(cd.sigma_meas, float)
-    log_var = np.einsum('ik,kl,il->i', cd.W, cd.Sigma, cd.W)          # var of the point's log scale
+    sigma_step = _step_sigma(result, cd.Sigma)
+    log_var = np.einsum('ik,kl,il->i', cd.W, cd.Sigma - sigma_step, cd.W)     # var of the point's log scale
+    step_var = np.einsum('ik,kl,il->i', cd.W, sigma_step, cd.W)
     patch = np.abs(y) * np.sqrt(np.clip(log_var, 0.0, None))
-    total = np.sqrt(meas ** 2 + patch ** 2)
+    between = np.abs(y) * np.sqrt(np.clip(step_var, 0.0, None))
+    total = np.sqrt(meas ** 2 + patch ** 2 + between ** 2)
     frames = _frame_shares(result)
     fq = np.array([f[0] for f in frames])
     shares = np.zeros((len(qz), 4))
@@ -106,6 +132,7 @@ def reflectivity(result):
         shares[i] /= np.sum(shares[i])
     parts = {name: meas * np.sqrt(shares[:, j]) for j, name in enumerate(MEASUREMENT)}
     parts['patch'] = patch
+    parts['between_scans'] = between
     notes = []
     if unmatched:
         notes.append('%d point(s) matched no frame by Qz (Qz²?); their measurement parts are not split' % unmatched)

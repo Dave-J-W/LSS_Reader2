@@ -127,15 +127,19 @@ that is above 1. `roughness=3.0` puts a fixed Névot–Croce roughness in R_F (d
 from lss_core import error_budget as eb
 b = eb.reflectivity(exp.reflectivity([6, 7, 8, 9]))
 b.qz, b.r, b.sigma_meas, b.sigma_total, b.sigma_file   # per output point (sigma_file: the _ref.txt column)
-b.parts['counting_signal'], b.parts['counting_background'], b.parts['excess'], b.parts['monitor'], b.parts['patch']
+b.parts['counting_signal'], b.parts['counting_background'], b.parts['excess'], b.parts['monitor'], b.parts['patch'],
+b.parts['between_scans']
 b.relative('patch'), b.shares('excess'), b.table()     # a part / R; a part's share of the total variance
 ```
 
 The first four parts are the point's measurement error, split by their shares at the frame(s) behind it
 (`ReflectivityResult.frame_parts`, kept by `Experiment.reflectivity`). They add in quadrature to `sigma_meas`
 exactly. The patch part is y·√(W Σ Wᵀ)ᵢᵢ from the scale factors' covariance (`result.covariance`): correlated
-from point to point, and zero on the reference scan. All five add to `sigma_total` = √(diag C). Not in any
-error bar: misses between scans (DATA_NEEDS 17b/17c), the Qz offset and the Qz resolution.
+from point to point, and zero on the reference scan. With `exp.reflectivity(..., between_scans=True)` (#218)
+`b.parts['between_scans']` is the joins' step errors, split off the patch part exactly (Σ = Σ_fit + Σ_step,
+2026-11-29); zero when the option is off, the default. All six add to `sigma_total` = √(diag C). Not in any
+error bar: misses between scans (DATA_NEEDS 17b/17c) unless `between_scans` is on, the Qz offset and the Qz
+resolution.
 
 ## Checking the joins (2026-11-28, DATA_NEEDS 17c)
 

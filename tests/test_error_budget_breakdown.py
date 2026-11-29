@@ -72,3 +72,32 @@ def test_a_result_without_frame_parts_is_refused(nx):
     import dataclasses
     with pytest.raises(ValueError):
         eb.reflectivity(dataclasses.replace(nx[None], frame_parts={}))
+
+
+def test_the_between_scan_step_error_is_its_own_part():
+    """#218's step error (reflectivity(between_scans=...)): Σ is linear in the
+    joins' variances, so the step terms' own chain splits off exactly. NX's
+    joins are under a minute apart, so the measured 17c table adds nothing
+    there (all zero); a flat 2 % table on every join: a point measured only
+    in the second scan carries exactly 2 %, the parts still add to the total,
+    and the fit's share is the chain of the fit errors alone."""
+    from lss_core import covariance_export as ce, uncertainty as unc
+    exp = Experiment(SPEC)
+    measured = exp.reflectivity([6, 7, 8, 9], between_scans=True)
+    assert measured.settings['step_terms'] == {}
+    assert np.all(eb.reflectivity(measured).parts['between_scans'] == 0)
+    x = 0.02
+    r = exp.reflectivity([6, 7, 8, 9], between_scans=((0.0, np.inf, x, None),))
+    assert r.settings['step_terms'] == {0: x, 1: x, 2: x}
+    b = eb.reflectivity(r)
+    tot = np.sqrt(sum(b.parts[p] ** 2 for p in eb.PARTS))
+    assert np.allclose(tot, b.sigma_total, rtol=1e-12) and b.notes == []
+    cd = r.covariance(error_column='total')[0]
+    only_second = np.all(cd.W == np.eye(cd.W.shape[1])[1], axis=1)
+    assert only_second.any() and np.allclose(b.relative('between_scans')[only_second], x, rtol=1e-9)
+    chain = ce.tracked_chain(r.per_scan, r.order, None, None, 'joint', r.settings['step_terms'])
+    fit = [np.sqrt((j.facerr / j.fac) ** 2 - x ** 2) for j in chain.joins]
+    sigma_fit = unc.chain_covariance([j.a for j in chain.joins], fit)
+    patch = np.abs(b.r) * np.sqrt(np.einsum('ik,kl,il->i', cd.W, sigma_fit, cd.W))
+    assert np.allclose(patch, b.parts['patch'], rtol=1e-9, atol=1e-30)
+    assert np.all(b.parts['between_scans'][b.qz > 0.05] > 0)
