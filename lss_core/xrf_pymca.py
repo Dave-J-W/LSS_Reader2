@@ -13,7 +13,10 @@ the beam energy, Si escapes, SNIP strip of ``SNIP`` channels, Poisson weights. T
 does not know what the shootout's known truth gave it:
 
 - the detector's noise and Fano factor are fitted (``noise_kev``, ``fano`` hold them fixed when given, as the
-  shootout did with the true values);
+  shootout did with the true values). The shootout's fairness probe found this better on real blanks (C82,
+  ``docs/studies/xrf_shootout/fairness.md``): 30 of 96 unseen conditions accurate with the width free, against 25
+  fixed, the most of any method; 10 keV from 0 to 5 of 16; pull SD 0.83–1.43. On synthetic spectra, where the
+  stated width is exact, freeing it costs 2 of 43;
 - the reader's spectra are normalised (counts × absorber / monitor, with dead time), so each spectrum is turned
   into effective counts (y/σ)² for PyMca's Poisson weights and the area and its error are scaled back by the
   spectrum's σ²/y. That is exact for Poisson counts times one factor per spectrum.
