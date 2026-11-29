@@ -532,23 +532,33 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 
+def tuned_blanks(asked):
+    """The tuning blanks a run uses: all of TUNE_BLANKS, or those of them asked for, in TUNE_BLANKS' order."""
+    if not asked:
+        return TUNE_BLANKS
+    asked = set(asked.split(','))
+    return tuple(b for b in TUNE_BLANKS if b in asked)
+
+
 def blanks(a):
     import xrf_blanks as xb
     os.makedirs(a.out, exist_ok=True)
     libs = a.libraries.split(',')
     stages = a.stage.split(',')
+    only = ['--blanks', a.blanks] if a.blanks else []      # a slice: the draws follow the full ten-blank design
+    tune_blanks = tuned_blanks(a.blanks)
     if 'tune' in stages:
         methods = [v for lib in libs for v in VARIANTS[lib]]
         os.environ['XRF_BLANKS_SEED'] = str(TUNE_SEED)
         xb.SEED = TUNE_SEED
         xb.main(['--out', os.path.join(a.out, 'blanks_tune'), '--replicates', str(a.blank_tune_replicates),
-                 '--chunk', '1', '--jobs', str(a.jobs), '--blanks', ','.join(TUNE_BLANKS),
+                 '--chunk', '1', '--jobs', str(a.jobs), '--blanks', ','.join(tune_blanks),
                  '--seed-index', a.seed_index,
                  '--methods', ','.join(methods)])
         picks, table = pick(read_csv(os.path.join(a.out, 'blanks_tune', 'scores.csv')))
         xs.write_csv(os.path.join(a.out, 'blanks_tune', 'variants.csv'), table)
         with open(os.path.join(a.out, 'picks_blanks.json'), 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(dict(seed=TUNE_SEED, accurate=ACCURATE, blanks=TUNE_BLANKS, picks=picks), f, indent=1)
+            json.dump(dict(seed=TUNE_SEED, accurate=ACCURATE, blanks=tune_blanks, picks=picks), f, indent=1)
             f.write('\n')
     methods = []
     if 'test' in stages or 'line' in stages:
@@ -560,23 +570,23 @@ def blanks(a):
         xb.SEED = 20261125
     if 'test' in stages:
         xb.main(['--out', os.path.join(a.out, 'blanks_test'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(methods)])
+                 '--jobs', str(a.jobs), '--methods', ','.join(methods)] + only)
     if 'probe' in stages:
         xb.main(['--out', os.path.join(a.out, 'probe_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES)])
+                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES)] + only)
     if 'probe2' in stages:
         xb.main(['--out', os.path.join(a.out, 'probe2_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES2)])
+                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES2)] + only)
     if 'series' in stages:
         xb.main(['--out', os.path.join(a.out, 'series_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(SERIES)])
+                 '--jobs', str(a.jobs), '--methods', ','.join(SERIES)] + only)
     if 'series_line' in stages:
         xb.main(['--out', os.path.join(a.out, 'series_blanks_line'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(SERIES)])
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(SERIES)] + only)
     if 'line' in stages:            # C69's real line shapes injected instead of the elastic's; Larch each spectrum left out (hours)
         quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
         xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)])
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)] + only)
 
 
 def main(argv=None):
@@ -594,7 +604,17 @@ def main(argv=None):
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
     ap.add_argument('--blank-tune-replicates', type=int, default=20)
+    ap.add_argument('--blanks', default=None,
+                    help='blanks bench only: run just these blanks (blank ids, comma separated, e.g. E10-k). '
+                         'Their draws are the same as in the full run. The tune stage uses those of them it '
+                         'tunes on (%s); its draws match the committed run only with --seed-index filtered and '
+                         'a leading part of that list' % ', '.join(TUNE_BLANKS))
     a = ap.parse_args(argv)
+    if a.blanks and a.bench != 'blanks':
+        ap.error('--blanks is for the blanks bench only (--bench blanks)')
+    if a.blanks and 'tune' in a.stage.split(',') and not tuned_blanks(a.blanks):
+        ap.error('the tune stage tunes only on %s; none of %s is one of them'
+                 % (', '.join(TUNE_BLANKS), a.blanks))
     if a.bench == 'blanks':
         return blanks(a)
     os.makedirs(a.out, exist_ok=True)
