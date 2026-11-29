@@ -665,9 +665,13 @@ Each line: feature — where — default — script — notes entry (date).
 - **What it is for:** every contribution to the error bars, with example figures, one tab per experiment type
   (the owner, 2026-11-28). Reflectivity is there now; GID, XFNTR/MCA and burns are greyed out until built.
 - **Reflectivity:**
-  - **Figure 1:** each part of σ_R/R against Qz, and each part's share of the point's variance. The parts are
-    counting in the signal box, counting in the background boxes, the within-scan excess (counting × 1.12),
-    the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+  - **Figure 1:** each part of σ_R/R (in % of R) against Qz, and each part's share of the point's variance. The
+    parts are counting in the signal box, counting in the background boxes, the within-scan excess (counting
+    × 1.12), the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+    - Each part has its own colour, line style and marker, and its own texture in the lower panel. One legend
+      on the right explains both panels (the owner, 2026-11-29: the lines were hard to tell apart).
+    - The shaded bands with S6, S7, … show which scan each point comes from; a dotted line marks each join.
+    - Hover over either panel for every part's value at that Qz.
   - **Figure 2:** where the counting error comes from: one frame with its signal box and two background boxes,
     and the counts in each.
   - **The table:** every contribution with its formula, its size on the example, where it is set and the study

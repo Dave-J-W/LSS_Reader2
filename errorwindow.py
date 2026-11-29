@@ -30,7 +30,19 @@ from mplwidget import MplWidget
 ROOT = os.path.dirname(os.path.abspath(__file__))
 NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
 NX_SCANS = (6, 7, 8, 9)
-COLOURS = {'counting_signal': 'C0', 'counting_background': 'C9', 'excess': 'C1', 'monitor': 'C2', 'patch': 'C3'}
+# One style per part, used by both panels and the legend: a colour from a colourblind-checked categorical palette
+# (the dataviz skill's first five slots, validated 2026-11-29: CVD ΔE ≥ 11.8 between neighbours), plus a line style,
+# a marker and a texture, so no part is told apart by colour alone (the owner, 2026-11-29: the lines were hard to
+# tell apart and the colours of the filled panel unexplained).
+STYLE = {
+    'counting_signal': dict(colour='#257de0', ls='-', marker='o', hatch=''),
+    'counting_background': dict(colour='#f47230', ls='-.', marker='s', hatch='//'),
+    'excess': dict(colour='#00b894', ls='--', marker='^', hatch='\\\\'),
+    'monitor': dict(colour='#f2a600', ls=':', marker='v', hatch='..'),
+    'patch': dict(colour='#ee7fac', ls='-', marker='D', hatch='xx'),
+}
+COLOURS = {k: v['colour'] for k, v in STYLE.items()}
+TOTAL_COLOUR, FILE_COLOUR = '#1a1a1a', '#808080'
 EVIDENCE_ROLE = Qt.UserRole + 40
 
 # (name, in the error bar?, formula, where it is set, evidence (repository paths))
@@ -109,10 +121,14 @@ class ReflectivityPage(QWidget):
         self.partsWidget = MplWidget(figs)
         self.partsWidget.setObjectName('errPartsPlotWidget')
         self.partsWidget.canvas.setToolTip(
-            'Above: each part of the error bar as a fraction of R against Qz (lss_core.error_budget). The black line is '
-            'the total (√diag C); the dashed line is the _ref.txt error column (the patch\'s folded column). Below: '
-            'each part\'s share of the point\'s total variance. The measurement parts add in quadrature to the '
-            'measurement error exactly; with the patch they add to the total.')
+            'Above: each part of the error bar as a % of R against Qz (lss_core.error_budget), each with its own colour, '
+            'line style and marker (the legend on the right). The thick black line is the total (√diag C); the dashed '
+            'grey line is the _ref.txt error column (the patch\'s folded column). Below: each part\'s share of the '
+            'point\'s total variance, in the same colours with a texture each; the bands add up to 100 %. The '
+            'shaded bands and S6, S7, ... mark which scan each point comes from; a dotted line marks a join, where '
+            'the next scan\'s scale factor (and so the patch\'s error) begins. Hover over either panel for every '
+            'part\'s value at that Qz. The measurement parts add in quadrature to the measurement error exactly; '
+            'with the patch they add to the total.')
         self.frameWidget = MplWidget(figs)
         self.frameWidget.setObjectName('errFramePlotWidget')
         self.frameWidget.canvas.setToolTip(
@@ -179,7 +195,7 @@ class ReflectivityPage(QWidget):
                 self.table.item(i, 3).setText('')
             return
         self.breakdown = b
-        self.draw_parts(b, label)
+        self.draw_parts(b, label, self.scan_spans(res))
         scans = [int(s) for s in (getattr(res, 'order', None) or sorted(getattr(res, 'per_scan', {}) or {}))] \
             or list(NX_SCANS)
         try:
@@ -229,28 +245,123 @@ class ReflectivityPage(QWidget):
                 self.table.item(i, 3).setText(text)
 
     # ---- figures
-    def draw_parts(self, b, label):
+    @staticmethod
+    def scan_spans(res):
+        """[(scan, first Qz, last Qz)] of the patched scans in their order: the figure marks which points come
+        from which scan, and where the joins (and so the patch's scale factors) begin."""
+        out = []
+        for n in (getattr(res, 'order', None) or sorted(getattr(res, 'per_scan', {}) or {})):
+            rows = np.asarray((getattr(res, 'per_scan', {}) or {}).get(n, []), float)
+            if rows.ndim == 2 and len(rows):
+                out.append((int(n), float(np.nanmin(rows[:, 0])), float(np.nanmax(rows[:, 0]))))
+        return out
+
+    def draw_parts(self, b, label, spans=()):
+        """Figure 1 (module docstring). Above: each part of σ_R/R on a log scale, each with its own colour, line
+        style and marker, the total in black, the file's column dashed grey, the biggest parts labelled at their
+        right end. Below: each part's share of the point's variance, stacked in the same colours with a texture
+        each, labelled inside where a band is wide enough. Both: the scans as shaded bands with their numbers, a
+        dotted line where each join (and so a patch factor) begins. One legend at the right explains both
+        panels. Hovering over the figure gives every part's value at that Qz."""
         from lss_core import error_budget as eb
-        fig = self.partsWidget.canvas.figure
+        from matplotlib.lines import Line2D
+        from matplotlib.patches import Patch
+        from matplotlib.legend_handler import HandlerTuple
+        canvas = self.partsWidget.canvas
+        fig = canvas.figure
         fig.clf()
+        fig.set_layout_engine('constrained')
         ax, ax2 = fig.subplots(2, 1, sharex=True, gridspec_kw=dict(height_ratios=[3, 2]))
-        self.partsWidget.canvas.ax = ax
+        canvas.ax = ax
+        self._hover = (b, ax, ax2)
+        every = max(len(b.qz) // 12, 1)
+        handles = []
         with np.errstate(all='ignore'):
-            for name in eb.PARTS:
-                rel = b.relative(name)
-                if np.any(rel > 0):
-                    ax.semilogy(b.qz, rel, '-', color=COLOURS[name], label=eb.LABELS[name])
-            ax.semilogy(b.qz, b.sigma_total / np.abs(b.r), 'k-', lw=1.6, label='total (√diag C)')
-            ax.semilogy(b.qz, b.sigma_file / np.abs(b.r), 'k--', lw=1.0, label='the file\'s column')
+            rel = {n: b.relative(n) for n in eb.PARTS}
+            for n in eb.PARTS:
+                st = STYLE[n]
+                y = np.where(rel[n] > 0, rel[n], np.nan)
+                line, = ax.semilogy(b.qz, y, ls=st['ls'], color=st['colour'], lw=2.0, marker=st['marker'], ms=5,
+                                    markevery=every, label=eb.LABELS[n])
+                patch = Patch(facecolor=st['colour'], edgecolor='white', hatch=st['hatch'], alpha=0.85)
+                handles.append(((line, patch), eb.LABELS[n]))
+            tot = b.sigma_total / np.abs(b.r)
+            fil = b.sigma_file / np.abs(b.r)
+            lt, = ax.semilogy(b.qz, tot, '-', color=TOTAL_COLOUR, lw=2.6, label='total error bar')
+            lf, = ax.semilogy(b.qz, fil, '--', color=FILE_COLOUR, lw=1.4, label='the _ref.txt error column')
             shares = np.array([np.nan_to_num(b.shares(n)) for n in eb.PARTS])
-        ax.set_ylabel('σ / R')
-        ax.set_title('Error bar by contribution: %s' % label)
-        ax.legend(fontsize='x-small', frameon=False, ncol=2)
-        ax2.stackplot(b.qz, shares, colors=[COLOURS[n] for n in eb.PARTS], labels=[eb.LABELS[n] for n in eb.PARTS])
+        handles += [(lt, 'total error bar (√diag C)'), (lf, 'the _ref.txt error column')]
+        # direct labels at the right end: the total and the two biggest parts there
+        end = len(b.qz) - 1
+        ends = sorted(((rel[n][end], n) for n in eb.PARTS if np.isfinite(rel[n][end]) and rel[n][end] > 0),
+                      reverse=True)[:2]
+        texts = [(tot[end], 'total', TOTAL_COLOUR)] + [(v, eb.LABELS[n].split(' (')[0], STYLE[n]['colour'])
+                                                      for v, n in ends]
+        placed = []                                  # at least 0.13 decade apart, top down, so the names never overlap
+        for v, name, colour in sorted(texts, key=lambda t: -t[0]):
+            y = np.log10(v)
+            if placed and y > placed[-1] - 0.13:
+                y = placed[-1] - 0.13
+            placed.append(y)
+            ax.annotate(name, (b.qz[end], 10 ** y), xytext=(4, 0), textcoords='offset points', va='center',
+                        fontsize='small', color='0.15', annotation_clip=False)
+        from matplotlib.ticker import FuncFormatter
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: ('%g %%' % (100 * v)) if v > 0 else ''))
+        ax.set_ylabel('error, % of R (log scale)')
+        ax.set_title('What each contribution adds to the error bar: %s' % label, fontsize='medium')
+        ax.grid(True, which='major', axis='y', color='0.9', lw=0.6)
+        # the stacked shares, a white gap between bands, a texture each
+        polys = ax2.stackplot(b.qz, shares, colors=[STYLE[n]['colour'] for n in eb.PARTS], edgecolor='white',
+                              linewidth=0.8, alpha=0.85)
+        for poly, n in zip(polys, eb.PARTS):
+            poly.set_hatch(STYLE[n]['hatch'])
+        cum = np.cumsum(shares, axis=0)
+        for k, n in enumerate(eb.PARTS):
+            width = shares[k]
+            j = int(np.argmax(width))
+            if width[j] >= 0.15:                     # inside the band where it is wide enough to hold the name
+                mid = cum[k][j] - width[j] / 2.0
+                ax2.text(b.qz[j], mid, eb.LABELS[n].split(' (')[0], ha='center', va='center', fontsize='small',
+                         color='black', bbox=dict(boxstyle='round,pad=0.15', fc='white', ec='none', alpha=0.75))
         ax2.set_ylim(0, 1)
+        from matplotlib.ticker import PercentFormatter
+        ax2.yaxis.set_major_formatter(PercentFormatter(1.0))
         ax2.set_ylabel('share of the variance')
+        ax2.set_title('Which contribution dominates each point (the bands add up to 100 %)', fontsize='medium')
         ax2.set_xlabel('Qz (Å⁻¹)')
-        self.partsWidget.canvas.draw()
+        # the scans and the joins
+        for k, (scan, q0, q1) in enumerate(spans):
+            for a in (ax, ax2):
+                if k % 2:
+                    a.axvspan(q0, q1, color='0.5', alpha=0.07, lw=0, zorder=0)
+                if k:
+                    a.axvline(q0, color='0.35', ls=':', lw=1.0, zorder=1)
+            ax.text((q0 + q1) / 2.0, 0.98, 'S%d' % scan, transform=ax.get_xaxis_transform(), ha='center',
+                    va='top', fontsize='small', color='0.3')
+        if len(spans) > 1:
+            handles.append((Line2D([], [], color='0.35', ls=':', lw=1.0), 'a join: the next scan\'s factor begins'))
+        fig.legend([h for h, _ in handles], [t for _, t in handles], loc='outside right center', fontsize='small',
+                   frameon=False, handler_map={tuple: HandlerTuple(ndivide=None, pad=0.6)})
+        if not getattr(self, '_hover_cid', None):
+            self._hover_cid = canvas.mpl_connect('motion_notify_event', self.hover)
+        canvas.draw()
+
+    def hover(self, event):
+        """The values at the Qz under the mouse, as a tooltip: the total, and each part with its share."""
+        from lss_core import error_budget as eb
+        from PyQt5.QtWidgets import QToolTip
+        from PyQt5.QtGui import QCursor
+        hv = getattr(self, '_hover', None)
+        if hv is None or event.inaxes not in hv[1:] or event.xdata is None:
+            return
+        b = hv[0]
+        i = int(np.argmin(np.abs(b.qz - event.xdata)))
+        with np.errstate(all='ignore'):
+            lines = ['Qz %.4f Å⁻¹: total %.3g %% of R' % (b.qz[i], 100 * b.sigma_total[i] / abs(b.r[i]))]
+            for n in eb.PARTS:
+                lines.append('%s: %.3g %% of R, %.0f %% of the variance'
+                             % (eb.LABELS[n], 100 * b.relative(n)[i], 100 * b.shares(n)[i]))
+        QToolTip.showText(QCursor.pos(), '\n'.join(lines), self.partsWidget.canvas)
 
     def draw_frame(self, exp, scans):
         from lss_core import display

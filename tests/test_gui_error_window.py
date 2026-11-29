@@ -29,9 +29,22 @@ def test_nx_example(window, qapp, recorder):
     assert ex == pytest.approx((1.12 ** 2 - 1) / 1.12 ** 2, abs=0.01)
     assert mon == pytest.approx(4e-4, rel=0.3)
     assert 'Patch factors' in page.summaryLabel.text()
-    ax = page.partsWidget.canvas.figure.axes[0]
+    fig = page.partsWidget.canvas.figure
+    ax = fig.axes[0]
     labels = [l.get_label() for l in ax.lines]
-    assert 'total (√diag C)' in labels and eb.LABELS['patch'] in labels
+    assert 'total error bar' in labels and eb.LABELS['patch'] in labels
+    styles = {(l.get_linestyle(), l.get_marker()) for l in ax.lines if l.get_label() in eb.LABELS.values()}
+    assert len(styles) == len(eb.PARTS)                  # each part its own line style and marker, not colour alone
+    legend = [t.get_text() for t in fig.legends[0].get_texts()]
+    assert all(eb.LABELS[n] in legend for n in eb.PARTS) and 'total error bar (√diag C)' in legend
+    assert [t.get_text() for t in ax.texts if t.get_text().startswith('S')] == ['S6', 'S7', 'S8', 'S9']
+    # hover: every part's value at the Qz under the mouse
+    from matplotlib.backend_bases import MouseEvent
+    canvas = page.partsWidget.canvas
+    px, py = ax.transData.transform((0.1, 1e-3))
+    page.hover(MouseEvent('motion_notify_event', canvas, px, py))
+    from PyQt5.QtWidgets import QToolTip
+    assert 'Qz 0.1' in QToolTip.text() and eb.LABELS['monitor'] in QToolTip.text()
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))
     fax = page.frameWidget.canvas.figure.axes[0]
     assert len(fax.patches) == 3 and 'net' in fax.get_title()
