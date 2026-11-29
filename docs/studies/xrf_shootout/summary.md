@@ -16,6 +16,8 @@ summary values only). No default of the reader was changed by this study.
 - **New to this study? `walkthrough.md`** follows one test from the raw spectrum to the verdict:
   the fit over its data with residuals, 500 spectra turned into a bias, pulls and the "accurate"
   rule, each statistic in plain words
+- **What a bad fit looks like: `pathologies.md`** (#144). One spectrum per failure (XeRay winning with error
+  bars 20 % too small, XeRay failing, six other methods), and whether a misfit test catches them
 - Questions and short answers: `QUESTIONS.md`
 - Survey of other packages: `survey.md`
 - How to reproduce: `README.md`
