@@ -272,6 +272,17 @@
   shown: always
   tooltip: true
   notes: "Was prefMcaFitPoissonCheckBox (preference mca_fit_poisson, on = Poisson, off by default) until 2026-11-24, when P1 became the default (rule 12, study B, C47); a legacy switch now, off by default like the others here. The old key is ignored, so a stored mca_fit_poisson False does not keep data weights."
+- id: prefMcaPymcaCheckBox
+  kind: checkbox
+  label: "Fit lines: PyMca beside (SNIP 15)"
+  where: "Preferences > Reduction options"
+  handler: setPreference
+  does: "On: the MCA tab's Fit lines also fits each spectrum with PyMca (SNIP 15) and shows its area beside the reader's fit (list, plot, _flu_pymca.txt); off (default): nothing"
+  workflows: [general]
+  needs: "PyMca5 installed"
+  shown: always
+  tooltip: true
+  notes: "Owner, 2026-11-29 (#144, the tuned shootout C78): an option only; the reader's fit stays the value plotted, merged and exported."
 - id: prefBurnLegacyCheckBox
   kind: checkbox
   label: "Burn test: show the Legacy tab"

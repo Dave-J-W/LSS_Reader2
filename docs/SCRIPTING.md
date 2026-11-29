@@ -420,6 +420,10 @@ this line to the Script pane):
     flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2)))   # rows: the reader's fit, then XeRay's
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
 
+With `flu.fit_lines(..., pymca=True)` (2026-11-29, the owner's option; needs PyMca5) PyMca's area (SNIP 15) is
+kept beside the reader's in `flu.pymca` (`fits`, `group`, `notes`), and `save` adds zinc_flu_pymca.txt. The element
+is named from the line fitted (`pymca_group='Zn K'` names it).
+
 ## Burn tests (2026-11-21)
 
 ```python

@@ -742,6 +742,7 @@ PREFERENCES = [
         C('prefGisaxsRawCheckBox', 'GISAXS: raw counts (legacy)'),
         C('prefMcaFitLegacyCheckBox', 'Fluorescence fit: legacy dialog'),
         C('prefMcaFitDataWeightsCheckBox', 'Fit lines: data weights (legacy)', note='F90: P1 (Poisson) the default since 2026-11-24'),
+        C('prefMcaPymcaCheckBox', 'Fit lines: PyMca beside (SNIP 15)', note='Owner, 2026-11-29: an option only (C78)'),
         C('prefBurnLegacyCheckBox', 'Burn: Legacy tab'),
         C('prefClosePushButton', 'Close'),
     ]),

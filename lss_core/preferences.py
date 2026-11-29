@@ -65,6 +65,8 @@ DEFAULTS = {
     'state_badges': 'on',
     # Reduction options (F86, owner 2026-11-23): legacy paths, off by default
     'mca_fit_legacy': False,
+    # Fit lines: PyMca (SNIP 15) beside the reader's fit (the owner, 2026-11-29, #144: "as an option only")
+    'mca_pymca_beside': False,
     'burn_legacy_tab': False,
     # the Pilatus frames display (F88, owner 2026-11-23, Q9): colour map, aspect, Axes, log per kind of
     # frame, typed limits per kind, the zoom and the Home zoom, and (F69) the movie's view, speed and

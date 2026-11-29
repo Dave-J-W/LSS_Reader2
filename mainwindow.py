@@ -2466,6 +2466,15 @@ class MainWindow (QMainWindow):
                  'counts, within 0.2 % of the old weighting at 10^4). On: least squares weighted by each spectrum\'s '
                  'error bars, as before; that reads a weak line low by about 19 counts (-23 % at 100 counts, -5 % '
                  'at 400; docs/reports/mca_fit_demo.md).'),
+                ('mca_pymca_beside','prefMcaPymcaCheckBox','Fit lines: PyMca beside (SNIP 15)',
+                 'Off (default). On: Fit lines also fits each spectrum with PyMca (SNIP background of 15 channels, '
+                 'the whole line family at PyMca\'s ratios, scatter and escapes; the element named from the line '
+                 'fitted) and shows its area beside the reader\'s fit (triangles, "PyMca" in the list, '
+                 '_flu_pymca.txt). The reader\'s fit stays the value plotted, merged and exported. Why (the tuned '
+                 'shootout, C78): on real scatter PyMca SNIP 15 is as accurate as the reader\'s fit (25 of 96 '
+                 'conditions each), better with real line shapes and at 6.1 keV, worse at 10 keV (0 of 16), and '
+                 'its error bars are up to about 1.4x too small; on synthetic spectra the reader\'s fit leads. '
+                 'Needs PyMca5 installed. Owner, 2026-11-29: an option only.'),
                 ('burn_legacy_tab','prefBurnLegacyCheckBox','Burn test: show the Legacy tab',
                  'Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots '
                  '(owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.')):
@@ -3087,6 +3096,13 @@ class MainWindow (QMainWindow):
             if two:
                 self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(x,data[:,5],data[:,6],fmt='s',mfc='none',
                                                                label='#0 XeRay')
+            pm=self.mcaPymcaAligned()
+            if pm is not None and len(pm)==len(x):       # the PyMca option (owner, 2026-11-29)
+                k=[i for i,v in enumerate(pm) if v is not None]
+                if k:
+                    self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(np.asarray(x)[k],[pm[i][0] for i in k],
+                                                                   [pm[i][1] for i in k],fmt='^',mfc='none',
+                                                                   label='#0 PyMca (SNIP 15)')
         except:
             self.messageBox('no mca integral data to process.')
         if len(self.selectedmcafiles_rows)!=0: #plot the loaded mca int data
@@ -3108,6 +3124,9 @@ class MainWindow (QMainWindow):
                     string='%.4f'%self.mcaIntData[i][2]+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4]
                 if len(self.mcaIntData[i])>=7:     # F110: XeRay beside the reader's fit
                     string+='\tXeRay %.4e\t%.4e' % (self.mcaIntData[i][5],self.mcaIntData[i][6])
+                pm=self.mcaPymcaAligned()
+                if pm is not None and pm[i] is not None:     # the PyMca option (owner, 2026-11-29)
+                    string+='\tPyMca %.4e\t%.4e' % pm[i]
                 self.ui.mcaDataListWidget.addItem(string)
             self.updateMcaIntPlot()
         except:
@@ -3190,6 +3209,11 @@ class MainWindow (QMainWindow):
                     for r in self.mcaIntData:
                         if np.isfinite(r[5]):                 # an accepted single fit has no XeRay fit
                             f2.write(str(r[col])+'\t'+str(r[5])+'\t'+str(r[6])+'\n')
+                pm=self.mcaPymcaAligned()
+                if pm is not None:                                 # the PyMca option (owner, 2026-11-29)
+                    fluorescence.save_flu_pymca(self.saveFileName,self.mcaIntData,self.mcaPymca,self.command,
+                                                x=('frame','qz','energy')[col])
+                    files.append(self.saveFileName+'_flu_pymca.txt')
                 self.exportNotice(files,existed)
             else:
                 self.exportNotice(files[:1],existed)
@@ -3224,8 +3248,10 @@ class MainWindow (QMainWindow):
         lines=''
         if lf:                  # after Fit lines (#145): the same fit, the reader's first and XeRay's beside
             head+='from lss_core import peaks\n'
-            lines='flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r)\n' % (
-                lf['options'],lf['poisson'],lf['detector_width'],lf['noise_kev'],lf['strip_escapes'])
+            pm=self.mcaPymcaAligned()
+            lines='flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s)\n' % (
+                lf['options'],lf['poisson'],lf['detector_width'],lf['noise_kev'],lf['strip_escapes'],
+                ', pymca=True, pymca_group=%r' % self.mcaPymca['group'] if pm is not None else '')
         merges=''.join('flu.merge(%r, x=%r)\n' % m for m in getattr(self,'mcaMerges',[]))
         return head+'flu = exp.fluorescence(%r, %s)\n%s%sflu.save(%r, x=%r)' % (scans,', '.join(kw),lines,merges,name,x)
 
@@ -11815,6 +11841,7 @@ class MainWindow (QMainWindow):
         self.mcaMerges=[]
         self.mcaLineFits=(ref,each,nums) if each else None
         self.mcaXeRayFits=(xr,nums)
+        self.mcaPymca=self.mcaPymcaFit(data,both,o)
         self.updateMcaInt()
         try:
             ax=self.ui.mcaPlotMplWidget.canvas.ax
@@ -11846,6 +11873,42 @@ class MainWindow (QMainWindow):
                     title='Fit lines',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.findChild(QLabel,'mcaFitResultLabel').setText(self.mcaFitSummary())
+
+    def mcaPymcaFit(self,data,both,o):
+        """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;
+        lss_core.xrf_pymca): dict(fits, group, notes, frames) for the rows just made, or None."""
+        if not self.prefs.get('mca_pymca_beside',False):
+            return None
+        from lss_core import experiment as expmod, xrf_pymca
+        if not xrf_pymca.available():
+            self.notify('Fit lines: PyMca beside is on, but PyMca5 is not installed (pip install PyMca5).',
+                        title='Fit lines')
+            return None
+        centre=o.centres[0] if o.centres else expmod.ref_centre(both)
+        try:
+            res=xrf_pymca.fit_spectra(data,[r[2] for r in self.mcaIntData],centre_kev=centre)
+        except Exception as e:       # PyMca's own failure: said, the reader's fit stands
+            self.log.info('PyMca beside failed',exc_info=True)
+            self.notify('Fit lines: PyMca beside failed (%s); the reader\'s fit stands.' % e,title='Fit lines')
+            return None
+        res['frames']=[r[0] for r in self.mcaIntData]
+        n=sum(f is not None for f in res['fits'])
+        self.notify('Fit lines: PyMca beside, %s, %d of %d spectra (%s). Its error bars run up to about 1.4x too '
+                    'small (C78).' % (res['group'] or 'no element found',n,len(res['fits']),'; '.join(res['notes'])),
+                    title='Fit lines',level='info')
+        return res
+
+    def mcaPymcaAligned(self):
+        """PyMca's fits when the rows on show are still the ones they were made for (a merge or a removed row
+        hides them), else None."""
+        p=getattr(self,'mcaPymca',None)
+        if not p or not p.get('group'):
+            return None
+        try:
+            frames=[r[0] for r in self.mcaIntData]
+        except (TypeError,IndexError):
+            return None
+        return p['fits'] if frames==p['frames'] else None
 
     def mcaFitSummary(self):
         if self.mcaLineFits is None:

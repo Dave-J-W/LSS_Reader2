@@ -185,6 +185,15 @@ class CurveResult:
     fit_label: str = ''
 
 
+def ref_centre(lines):
+    """The line's centre in a fit_line_series result: the reader's fit of the sum, else XeRay's median."""
+    ref, j = lines.get('ref'), lines.get('j')
+    if ref is not None and j is not None and getattr(ref, 'peaks', None):
+        return float(ref.peaks[j].centre)
+    found = [f.centre for f in lines.get('xeray') or [] if getattr(f, 'ok', False)]
+    return float(np.median(found)) if found else None
+
+
 @dataclass
 class FluorescenceResult:
     spectra: list         # (N, 3) energy, normalised counts, error, per spectrum
@@ -192,17 +201,25 @@ class FluorescenceResult:
     command: str
     unknown_gain: list = field(default_factory=list)   # scans with no known Monc gain
 
+    pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.xrf_pymca)
+
     def save(self, name, x='qz'):
         fluo.save_flu(name, self.rows, self.command, x=x)
         if self.rows and len(self.rows[0]) >= 7:          # after fit_lines: XeRay's beside (F110), as the window
             fluo.save_flu_xeray(name, self.rows, self.command, x=x)
+        if self.pymca and len(self.pymca['fits']) == len(self.rows):
+            fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
 
-    def fit_lines(self, options=None, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True):
+    def fit_lines(self, options=None, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
+                  pymca=False, pymca_group=None):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
         lss_core.peaks.FitOptions, its ``x_range`` the line's window. Changes ``rows`` and returns the fits
-        (``fit_line_series``' dict, also kept as ``lines``)."""
+        (``fit_line_series``' dict, also kept as ``lines``). ``pymca``: also PyMca's area with a SNIP of 15
+        channels (lss_core.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
+        _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
+        nearest the line fitted)."""
         from . import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
@@ -218,6 +235,12 @@ class FluorescenceResult:
             rows.append([r0[0], r0[1], r0[2], fi, fe, xi, xe])
         self.rows = rows
         self.lines = both
+        self.pymca = None
+        if pymca:
+            from . import xrf_pymca
+            centre = o.centres[0] if o.centres else (ref_centre(both))
+            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra], [r[2] for r in rows],
+                                               centre_kev=centre, group=pymca_group)
         return both
 
     def merge(self, window=None, x='qz', jitter=fluo.QZ_JITTER):

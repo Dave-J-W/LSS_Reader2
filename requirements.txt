@@ -7,3 +7,4 @@ sympy
 pillow
 openpyxl
 orsopy
+PyMca5

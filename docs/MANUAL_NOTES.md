@@ -85,6 +85,15 @@ Each line: feature — where — default — script — notes entry (date).
   weighting by the data read them low by about 19 counts. Preferences >
   Reduction options > "Fit lines: data weights (legacy)" gives the old
   weighting; the result and the saved command say which was used.
+- **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
+  "Fit lines: PyMca beside (SNIP 15)", off by default. With it on, Fit lines also fits each spectrum with PyMca
+  and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt` on
+  export. PyMca uses a SNIP background of 15 channels, the whole line family at its own ratios, scatter and
+  escapes; the element is named from the line fitted. The reader's fit stays the value plotted, merged and
+  exported.
+  - When to look at it: low-energy lines on real scatter (6 keV). There the tuned shootout found it as good as
+    the reader's fit or better.
+  - Caveats: it fails at 10 keV, and its error bars are up to about 1.4× too small. It needs PyMca5 installed.
 - Fit options are kept between sessions (preferences) and in the workbook.
 
 ### Monitor and absorbers (affect every tab)

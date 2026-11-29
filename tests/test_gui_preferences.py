@@ -58,6 +58,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'panes_shown': [],                                    # D59: no pane shown by default (2026-11-23)
                       'state_badges': 'on',                                 # F85 badges shown (2026-11-23)
                       'mca_fit_legacy': False, 'burn_legacy_tab': False,    # F86 Reduction options (2026-11-23)
+                      'mca_pymca_beside': False,                            # PyMca beside Fit lines, off (owner, 2026-11-29)
                       'pil_display': {},                                    # F88 sticky frames display (2026-11-24)
                       'mca_fit_data_weights': False,                        # F90 P1 the default; data weights legacy (2026-11-24)
                       'mca_line_options': {'detector_width': False, 'noise_kev': 0.12, 'strip_escape': True},   # F90 P2, P3; F110
