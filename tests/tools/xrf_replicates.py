@@ -29,7 +29,8 @@ Each is set up exactly as in the shootout (``xrf_shootout.py``, ``xrf_tune.py``)
 **The cases:** two synthetic (the hard case; Zn at 100 photons) and two real blanks the tuning never saw (La L
 on the 6.1 keV blank c, where PyMca wins; Zn K on the 10 keV blank f, where the reader wins), each with a line
 of as many photons as background counts in the box (1000). Synthetic lines only; the blanks are the
-committed public ones. Outputs: ``R1_<case>.png``…, ``numbers.json``.
+committed public ones. Outputs: ``R1_<case>.png``…, ``numbers.json``; with every library taking its
+shapes from the series' sum (``--mode series``), ``S1_<case>.png``…, ``numbers_series.json``.
 """
 import os
 
@@ -70,6 +71,15 @@ METHODS = [('p1p3', "reader: Poisson fit + escapes removed (the default)", F.COL
            ('pymca:tails=0/bg=s15', 'PyMca, SNIP 15 (the real-scatter pick)', '#a33d10'),
            ('pyxrf', 'PyXRF (series, as for a map)', F.COLOR['pyxrf']),
            ('larch', 'Larch (series path, beam in keV)', F.COLOR['larch'])]
+# Every library with the series step (the owner, 2026-11-29: "why not compare all libraries on the same
+# conditions? That is, summing the multiple spectra to get constraints before struggling to fit the low signal
+# ones"): figures S1-S4, the same cases, XeRay and PyMca now taking their shapes from the series' sum as the
+# reader, PyXRF and Larch already do (xrf_tune.xeray_series, pymca_series).
+METHODS_SERIES = [METHODS[0], METHODS[1],
+                  ('xeray:series=1', 'XeRay, shape from the sum', F.COLOR['xeray']),
+                  ('pymca:tails=0/bg=s30/series=1', 'PyMca SNIP 30, shapes from the sum', F.COLOR['pymca']),
+                  ('pymca:tails=0/bg=s15/series=1', 'PyMca SNIP 15, shapes from the sum', '#a33d10'),
+                  METHODS[5], METHODS[6]]
 CASES = {
     'hard': ('synthetic', 'hard', 'Synthetic: the hard case (Zn K under a 10 keV beam, hard scatter)'),
     'counts_100': ('synthetic', 'counts_100', 'Synthetic: Zn K alone, 100 line photons'),
@@ -201,8 +211,64 @@ def fit_larch(c, spec, counts):
     return dict(x=ee[sel], fit=Tm @ coef, line=Tm[:, j] * coef[j], y=yy, raw=(float(coef[j]), math.nan))
 
 
+def fit_xeray_series(c, spec, counts):
+    """xrf_tune.xeray_series for spectrum 0, kept for its curve."""
+    from scipy.optimize import least_squares, lsq_linear
+    e = spec.energy
+    lo, hi = c.box_range()
+    box = (e >= lo) & (e <= hi)
+    x = e[box]
+    tot = np.sum(np.asarray(counts, float), axis=0)[box]
+    peak, base, rng = c.line, np.mean([np.mean(tot[:5]), np.mean(tot[-5:])]), float(np.ptp(tot))
+    lb = np.array([0.0, peak - 0.2, 0.0, -np.inf, float(np.min(tot))])
+    ub = np.array([max(rng * 3, 1e-9), peak + 0.2, float(np.ptp(x)) / 2, np.inf, max(float(np.mean(tot)), float(np.min(tot)) + 1e-9)])
+    span = np.where(np.isfinite(ub - lb), ub - lb, 1.0)
+    a0 = np.clip(np.array([rng, peak, float(np.ptp(x)) / 6, 0.0, base]), lb + 1e-9 * span, ub - 1e-9 * span)
+    a = least_squares(lambda q: q[0] * np.exp(-((x - q[1]) / q[2]) ** 2 / 2) + q[3] * x + q[4] - tot, a0,
+                      bounds=(lb, ub), method='trf').x
+    g = np.exp(-((x - a[1]) / a[2]) ** 2 / 2)
+    A = np.column_stack([g, x, np.ones_like(x)])
+    y = counts[0][box].astype(float)
+    coef = lsq_linear(A, y, bounds=(np.array([0.0, -np.inf, float(np.min(y))]),
+                                    np.array([np.inf, np.inf, max(float(np.mean(y)), float(np.min(y)) + 1e-9)]))).x
+    return dict(x=x, fit=A @ coef, line=coef[0] * g, y=y, raw=T.xeray_series(c, [spec] * len(counts), counts)[0])
+
+
+def fit_pymca_series(m_name, c, spec, counts):
+    """xrf_tune.pymca_series (continuum fixed) for spectrum 0, kept for its curve."""
+    o = T.parse(m_name)[1]
+    m, xmin, xmax = T._pymca_theory_t(c, o.get('tails', '0') == '1', (1, int(o.get('bg', 's30')[1:]), 0), 'fixed', 'full')
+    a, b, _ = c.calib
+    tot = np.sum(np.asarray(counts, float), axis=0)
+    m.setData(np.arange(1, len(tot) + 1, dtype=float), tot, xmin=xmin, xmax=xmax, calibration=[a, b, 0.0])
+    m.estimate()
+    m.startfit(digest=0)
+    r = m.digestresult()
+    group = '%s %s' % tuple(c.target.split())
+    groups = list(r['groups'])
+    j = groups.index(group)
+    comps = [np.asarray(r['y' + g], float) for g in groups]
+    cont = np.asarray(r['continuum'], float)
+    rest = np.asarray(r['yfit'], float) - np.sum(comps, axis=0) - cont
+    if np.max(np.abs(rest)) > 1e-6 * np.max(np.asarray(r['yfit'], float)):
+        comps.append(rest)
+    A = np.column_stack(comps)
+    idx = np.asarray(r['xdata'], int) - 1
+    y = counts[0].astype(float)[idx]
+    share = float(np.sum(y)) / float(np.sum(tot[idx]))
+    bb = cont * share
+    coef, _ = T._linear_step(A, y - bb, 1 / np.sqrt(np.maximum(np.asarray(r['yfit'], float) * share, 0.5)))
+    coef, _ = T._linear_step(A, y - bb, 1 / np.sqrt(np.maximum(A @ coef + bb, 0.5)))
+    return dict(x=np.asarray(r['energy']), fit=A @ coef + bb, line=coef[j] * A[:, j], y=y,
+                raw=T.pymca_t(c, [spec] * len(counts), counts, **o)[0])
+
+
 def fit_one(m, c, spec, counts):
     try:
+        if m == 'xeray:series=1':
+            return fit_xeray_series(c, spec, counts)
+        if m.startswith('pymca') and 'series=1' in m:
+            return fit_pymca_series(m, c, spec, counts)
         if m in ('p1p3', 'p1p2p3'):
             return fit_reader(m, c, spec, counts)
         if m == 'xeray':
@@ -218,19 +284,19 @@ def fit_one(m, c, spec, counts):
     raise ValueError(m)
 
 
-def figure(key, out):
+def figure(key, out, methods=METHODS, prefix='R'):
     c, spec, bgr, line, truth, series = case(key)
-    _, ks = xs.calibrate(key, c, [m for m, _, _ in METHODS])
+    _, ks = xs.calibrate(key, c, [m for m, _, _ in methods])
     e = spec.energy
     lo, hi = c.box_range()
     zlo, zhi = lo - 0.4, hi + 0.4
     z = (e >= zlo) & (e <= zhi)
-    nm, nr = len(METHODS), len(REPS)
+    nm, nr = len(methods), len(REPS)
     fig = plt.figure(figsize=(4.6 * nr, 2.55 * nm + 1.2))
     gs = fig.add_gridspec(2 * nm, nr, height_ratios=[3, 1] * nm, hspace=0.55, wspace=0.18,
                           left=0.06, right=0.99, top=1 - 1.0 / (2.55 * nm + 1.2), bottom=0.03)
     nums = {}
-    for i, (m, label, col) in enumerate(METHODS):
+    for i, (m, label, col) in enumerate(methods):
         k = ks[m][0]
         for jr, counts in enumerate(series):
             ax = fig.add_subplot(gs[2 * i, jr])
@@ -278,29 +344,35 @@ def figure(key, out):
         fig.text(0.06 + (0.93 / nr) * (jr + 0.5), 1 - 0.55 / (2.55 * nm + 1.2), 'replicate %d (spectrum 1 of its series)'
                  % rep, ha='center', fontsize=9, color=F.INK2)
     fig.suptitle(CASES[key][2], x=0.06, ha='left', y=1 - 0.12 / (2.55 * nm + 1.2), fontsize=11, fontweight='bold')
-    path = os.path.join(out, 'R%d_%s.png' % (list(CASES).index(key) + 1, key))
+    path = os.path.join(out, '%s%d_%s.png' % (prefix, list(CASES).index(key) + 1, key))
     fig.savefig(path, dpi=110)
     plt.close(fig)
-    return dict(truth=truth, estimates=nums, k={m: ks[m][0] for m, _, _ in METHODS})
+    return dict(truth=truth, estimates=nums, k={m: ks[m][0] for m, _, _ in methods})
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', default=OUT)
     ap.add_argument('--cases', default=','.join(CASES))
+    ap.add_argument('--mode', default='each,series',
+                    help="'each' (R1-R4: XeRay and PyMca each spectrum alone, as in the shootout), 'series' (S1-S4)")
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     xs._quiet()
     warnings.filterwarnings('ignore')
     F.style()
-    nums = {}
-    for key in a.cases.split(','):
-        nums[key] = figure(key, a.out)
-        print(key, {m: [None if v is None else round(v) for v in vs] for m, vs in nums[key]['estimates'].items()},
-              'truth %.0f' % nums[key]['truth'], flush=True)
-    with open(os.path.join(a.out, 'numbers.json'), 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(nums, f, indent=1, default=float)
-        f.write('\n')
+    for mode, methods, prefix, fn in (('each', METHODS, 'R', 'numbers.json'),
+                                      ('series', METHODS_SERIES, 'S', 'numbers_series.json')):
+        if mode not in a.mode.split(','):
+            continue
+        nums = {}
+        for key in a.cases.split(','):
+            nums[key] = figure(key, a.out, methods, prefix)
+            print(prefix, key, {m: [None if v is None else round(v) for v in vs]
+                                for m, vs in nums[key]['estimates'].items()}, 'truth %.0f' % nums[key]['truth'], flush=True)
+        with open(os.path.join(a.out, fn), 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(nums, f, indent=1, default=float)
+            f.write('\n')
 
 
 if __name__ == '__main__':

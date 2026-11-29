@@ -26,6 +26,10 @@ summary values only). No default of the reader was changed by this study.
   asymmetry at a time, and replicates with every method's fit (R1-R4). The reader's series step is worth 5
   conditions to its default; PyMca's fixed width cost it on real lines (SNIP 15 with the width free: 30 of 96
   unseen real conditions, the most of any method)
+- **Every library with the series step: `series.md`** (#144). XeRay and PyMca also take their shapes from
+  the series' sum, as the reader, PyXRF and Larch do. On unseen real blanks PyMca SNIP 15 then leads (30 of
+  96 against the reader's 25, honest error bars, half the false signal); the reader leads on synthetic
+  spectra (16 of 43 against 10) and XFNTR curves
 - Questions and short answers: `QUESTIONS.md`
 - Survey of other packages: `survey.md`
 - How to reproduce: `README.md`

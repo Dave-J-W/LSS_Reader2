@@ -1146,6 +1146,9 @@ TOOLS = (
                "alone, PyMca's width free, a narrow window for PyMca and PyXRF, Larch with a background); run with "
                "--bench blanks as well.", 'docs/studies/xrf_shootout/fairness.md#Do some have an unfair advantage? (measured: probes)',
                stage='probe,probe2'),
+             V('Every library with the series step', "XeRay and PyMca also take their shapes from the series' sum, "
+               'as the reader, PyXRF and Larch do; run with --bench blanks and stage series,series_line as well.',
+               "docs/studies/xrf_shootout/series.md#The series step for XeRay and PyMca", stage='series'),
          ),
          repo_out='docs/studies/xrf_shootout/tune', repo_ok=False, seconds=None),
     Tool('xrf_blanks', 'XRF shootout on real blanks: synthetic lines in measured scatter', 'fluo', 'data',
@@ -1282,11 +1285,12 @@ TOOLS = (
          "The owner (2026-11-29): pictures of replicates with fits. Three replicates (the committed seeds) of four "
          "cases, two synthetic and two real blanks with a synthetic line, each fitted by the reader's default and "
          "fixed width, XeRay, PyMca (SNIP 30 and 15), PyXRF and Larch: the counts, the truth, each fit and its "
-         "line, and the misses in noise units (R1-R4). Needs the shootout's environment (#144).",
+         "line, and the misses in noise units (R1-R4); with --mode series, every library taking its shapes from the "
+         "series' sum (S1-S4). Needs the shootout's environment (#144).",
          committed=('docs/studies/xrf_shootout/replicates',),
          docs=('docs/studies/xrf_shootout/fairness.md',),
-         defaults={'--out': OUT, '--cases': 'counts_100'},
-         committed_with={'--cases': 'hard,counts_100,blank_LaL_6keV,blank_Zn_10keV'},
+         defaults={'--out': OUT, '--cases': 'counts_100', '--mode': 'each'},
+         committed_with={'--cases': 'hard,counts_100,blank_LaL_6keV,blank_Zn_10keV', '--mode': 'each,series'},
          inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv'),
          repo_out='docs/studies/xrf_shootout/replicates', repo_ok=False, seconds=None),
     Tool('xrf_walkthrough', 'Walkthrough: an XRF test from the raw spectrum to the verdict (ELI5)', 'fluo', 'figures',

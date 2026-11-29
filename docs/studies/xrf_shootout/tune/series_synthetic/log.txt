@@ -1,0 +1,23 @@
+xrf_shootout 2026-11-29 09:54:54: 43 conditions, 8 series, methods xeray:series=1,xeray:win=1.5/series=1,pymca:tails=0/bg=s30/series=1,pymca:tails=0/bg=s30/series=1/cont=free,pymca:tails=0/bg=s15/series=1,pymca:tails=0/bg=s15/series=1/cont=free,pymca:tails=0/bg=s15/width=free/series=1,pymca:tails=0/bg=s15/width=free/series=1/cont=free, 100 replicates (40 for series), 28 jobs
+calibrated 51 conditions in 2 s
+24/494 tasks, 5 s
+48/494 tasks, 7 s
+72/494 tasks, 10 s
+96/494 tasks, 11 s
+120/494 tasks, 12 s
+144/494 tasks, 12 s
+168/494 tasks, 13 s
+192/494 tasks, 17 s
+216/494 tasks, 20 s
+240/494 tasks, 23 s
+264/494 tasks, 26 s
+288/494 tasks, 29 s
+312/494 tasks, 31 s
+336/494 tasks, 33 s
+360/494 tasks, 37 s
+384/494 tasks, 40 s
+408/494 tasks, 42 s
+432/494 tasks, 45 s
+456/494 tasks, 98 s
+480/494 tasks, 136 s
+done in 139 s
