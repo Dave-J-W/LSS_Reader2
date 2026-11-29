@@ -1,0 +1,23 @@
+xrf_shootout 2026-11-28 21:12:42: 43 conditions, 0 series, methods window,fit_data,p1,p1p2,p1p3,p1p2p3,xeray:win=1.5/wt=0,xeray:win=1.5/wt=1,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:win=3/wt=0,xeray:win=3/wt=1,pymca:tails=0/bg=s15,pymca:tails=0/bg=s30,pymca:tails=0/bg=s60,pymca:tails=0/bg=s100,pymca:tails=0/bg=c2,pymca:tails=0/bg=c4,pymca:tails=1/bg=s15,pymca:tails=1/bg=s30,pymca:tails=1/bg=s60,pymca:tails=1/bg=s100,pymca:tails=1/bg=c2,pymca:tails=1/bg=c4,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=model,pyxrf:bgw=1/wt=data,pyxrf:bgw=1/wt=model,pyxrf:bgw=2/wt=data,pyxrf:bgw=2/wt=model,pyxrf:bgw=4/wt=data,pyxrf:bgw=4/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=1,larch:scatter=c2/each=0,larch:scatter=c2/each=1,larch:scatter=narrow/each=0,larch:scatter=narrow/each=1, 10 replicates (40 for series), 28 jobs
+calibrated 43 conditions in 31 s
+21/430 tasks, 79 s
+42/430 tasks, 113 s
+63/430 tasks, 143 s
+84/430 tasks, 167 s
+105/430 tasks, 183 s
+126/430 tasks, 203 s
+147/430 tasks, 223 s
+168/430 tasks, 241 s
+189/430 tasks, 395 s
+210/430 tasks, 440 s
+231/430 tasks, 491 s
+252/430 tasks, 516 s
+273/430 tasks, 552 s
+294/430 tasks, 611 s
+315/430 tasks, 670 s
+336/430 tasks, 746 s
+357/430 tasks, 802 s
+378/430 tasks, 852 s
+399/430 tasks, 912 s
+420/430 tasks, 932 s
+done in 958 s

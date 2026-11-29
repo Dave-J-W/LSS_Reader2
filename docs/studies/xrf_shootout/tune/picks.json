@@ -1,0 +1,31 @@
+{
+ "seed": 20261129,
+ "accurate": 0.02,
+ "picks": {
+  "reader": {
+   "variant": "p1p3",
+   "accurate": 18,
+   "median_abs_bias": 0.0920426
+  },
+  "xeray": {
+   "variant": "xeray:win=1.5/wt=0",
+   "accurate": 12,
+   "median_abs_bias": 2.22204
+  },
+  "pymca": {
+   "variant": "pymca:tails=0/bg=s30",
+   "accurate": 6,
+   "median_abs_bias": 0.156842
+  },
+  "pyxrf": {
+   "variant": "pyxrf:bgw=4/wt=data",
+   "accurate": 4,
+   "median_abs_bias": 0.619725
+  },
+  "larch": {
+   "variant": "larch:scatter=narrow/each=1",
+   "accurate": 5,
+   "median_abs_bias": 0.86729
+  }
+ }
+}

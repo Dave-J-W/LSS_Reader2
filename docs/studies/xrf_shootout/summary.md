@@ -18,6 +18,10 @@ summary values only). No default of the reader was changed by this study.
   rule, each statistic in plain words
 - **What a bad fit looks like: `pathologies.md`** (#144). One spectrum per failure (XeRay winning with error
   bars 20 % too small, XeRay failing, six other methods), and whether a misfit test catches them
+- **Each library tuned: `tuning.md`** (#144). Each library's best fixed setting, picked on spectra the
+  scores never see, on synthetic spectra and on the real blanks with synthetic lines. On synthetic spectra
+  the reader's default leads (16 of 43, the best other 12). On real scatter, PyMca with a SNIP of 15
+  channels ties it on unseen blanks (25 of 96 each) and leads with real line shapes (22 against 19)
 - Questions and short answers: `QUESTIONS.md`
 - Survey of other packages: `survey.md`
 - How to reproduce: `README.md`

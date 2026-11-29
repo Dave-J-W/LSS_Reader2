@@ -113,6 +113,9 @@ METHODS = READER + OTHERS
 MONITOR = 1e7
 TIME = (10.0, 10.0)
 TWIN_PHOTONS = 1e5
+COMMITTED_SEED = 20261125
+# the conditions' draws; xrf_tune.py sets another for its tuning draw (in the environment, so workers see it)
+SEED = int(os.environ.get('XRF_SHOOTOUT_SEED', COMMITTED_SEED))
 
 SMOOTH_BEAM = mca.Beam(energy=10.0, angle=90.0, compton_ratio=1.0, core_scale=0.0)
 HARD_BEAM = mca.Beam(energy=10.0, angle=90.0, compton_ratio=1.0, core_scale=1.0)
@@ -652,7 +655,7 @@ def run_block(args):
     truth = mm.family_photons(spec, cond.target)
     rows = []
     for rep in reps:
-        rng = np.random.default_rng([20261125, ci, rep])
+        rng = np.random.default_rng([SEED, ci, rep])
         counts = [spec.draw(rng) for _ in range(cond.series)]
         for m in methods:
             t0 = time.time()
