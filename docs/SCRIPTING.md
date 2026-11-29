@@ -137,6 +137,31 @@ exactly. The patch part is y·√(W Σ Wᵀ)ᵢᵢ from the scale factors' covar
 from point to point, and zero on the reference scan. All five add to `sigma_total` = √(diag C). Not in any
 error bar: misses between scans (DATA_NEEDS 17b/17c), the Qz offset and the Qz resolution.
 
+## Checking the joins (2026-11-28, DATA_NEEDS 17c)
+
+```python
+for c in exp.join_checks([6, 7, 8, 9]):        # reports only; no number of the curve changes
+    print(c.summary())                         # factor, step against the truth where known, and the flags
+run, checks = exp.p29_check()                  # every reflectivity series of the file
+print(run.verdict)                             # did Monc follow the slit changes in this run (P29)?
+```
+
+Each `joinchecks.JoinCheck` has:
+- the join's scans, its overlap and the fitted factor (ln) with its error;
+- **the truth where it is known:** the calibrated foils' step, or 1 when both scans have the same absorber.
+  With it come the step error `step` = ln(fitted) − ln(truth) and its pull `z`;
+- the slit blades that moved (`slits`), Monc/Monp across the join (`mon_ratio`), and the minutes between the
+  overlap points;
+- **`slope`**, a slope change across the join (`joinchecks.slope_change`): both scans' overlap fitted together,
+  with a shared curvature and a slope change for the later scan. It is flagged at |z| ≥ 3: the sample, the beam
+  on it or the background changed between the scans, which no factor can absorb;
+- **`p29`:** True where a slit moved and the step is about −ln(Monc/Monp), so Monc missed part of the added
+  beam (PHYSICS_ISSUES P29).
+
+`p29_check` flags the run when at least 3 slit-change joins with a known truth have a median d / ln(ratio)
+between −1.5 and −0.5 and a median |d| of 10 % or more. A free join absorbs that step, so a stitched curve is
+right. The flag says not to compare across slit settings without a join, and not to use a foil prior there.
+
 ## Qz shifts from where the reflection lands (2026-11-27, F42)
 
 ```python
