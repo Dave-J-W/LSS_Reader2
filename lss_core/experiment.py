@@ -414,10 +414,15 @@ class Experiment:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             image, error = det.imageData, det.errorData
             first = f.scan not in per_scan
+            sp = self.scans[f.scan].parameters
+            geo = {}
+            if sp.get('DetectorModel') == 'Pilatus 1M':      # #238: the spot moves along the row, off the beam
+                geo = dict(axis='columns', search=refl.SEARCH_1M,
+                           shift=refl.spot_shift(f.qz, sp['Wavelength'], f.distance))
             row, info = refl.frame_row(det, image, error, f.monitor, f.beam_xy, f.qz,
                                       slit, bg_offset, direction, f.distance,
                                       low_qz_slit=(first or low_qz_slit),
-                                      roi_bad_pixel_factor=roi_bad_pixel_factor)
+                                      roi_bad_pixel_factor=roi_bad_pixel_factor, **geo)
             per_scan[f.scan] = row if first else np.vstack((per_scan[f.scan], row))
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)

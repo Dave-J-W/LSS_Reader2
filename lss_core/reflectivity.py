@@ -20,6 +20,13 @@ Per frame (the window's ``pilRefPatchData``):
    σ = √(σ_S² + (σ_B1² + σ_B2²)/4) in the legacy error model; in the budget
    model (``detector.errors``, lss_core.errors) σ² = counting part
    + (net · u_M)², the monitor term applied once to the net signal.
+
+**The Pilatus 1M** (#238, measured on real frames in #236): its frames are turned 90° from the 100K's in the
+reader, and its detector does not follow the reflection. The specular spot stays on the beam's row and sits
+D tan 2α / p columns from the direct beam, at smaller column index (``spot_shift``; within 1 px up to 55 px,
+3–13 px short of it further out). ``frame_row(axis='columns', shift=…)`` looks for it there, within
+``SEARCH_1M`` pixels, and turns the slit and the background direction with the frame. The slit is given as
+for the 100K (across the reflection, then along it), and 'H' still means beside the spot.
 """
 import math
 
@@ -80,8 +87,20 @@ def roi_bad_pixel_pass(image, centre, slit, bg, direction, factor, iterations=1)
     return data, [(int(c), int(r)) for r, c in zip(rows, cols)]
 
 
+AXES = ('rows', 'columns')
+SEARCH_1M = 15        # pixels searched about the predicted spot on a 1M frame (it fell up to 13 px short, #236)
+SPOT_SIGN_1M = -1     # the 1M's spot sits at smaller column index than the direct beam (#236, beamtime B)
+
+
+def spot_shift(qz, wavelength, distance, sign=SPOT_SIGN_1M):
+    """Pixels from the direct beam to the specular spot on a detector that does not follow the reflection (the
+    Pilatus 1M, #238): sign · D tan 2α / p, α = asin(Qz λ / 4π), D the sample–detector distance (mm)."""
+    alpha = math.asin(min(max(float(qz) * float(wavelength) / (4 * math.pi), -1.0), 1.0))
+    return sign * float(distance) * math.tan(2 * alpha) / PIXEL_MM
+
+
 def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
-              direction, distance, low_qz_slit, roi_bad_pixel_factor=None):
+              direction, distance, low_qz_slit, roi_bad_pixel_factor=None, axis='rows', shift=0.0, search=3):
     """One reflectivity point from one frame (see module docstring).
 
     Returns (row, info); info holds the beam centre found, the expected
@@ -90,17 +109,28 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     ``detector`` is a TwoDDetector('Pilatus'); its peakLocate and sumROI do
     the arithmetic, as in the window. ``beam_xy`` is (X, Y) from the SPEC
     header. ``low_qz_slit``: use a slit height of 5 pixels for
-    0.02 < Qz < 0.03.
+    0.02 < Qz < 0.03. ``axis``: the image axis the reflection moves along,
+    'rows' (the 100K, whose arm follows it: the spot at the beam pixel) or
+    'columns' (the Pilatus 1M, #238: the spot ``shift`` pixels from the beam
+    along the row, ``spot_shift``; the slit and direction turned with the
+    frame); ``search``: the half-width searched for the spot.
     """
+    if axis not in AXES:
+        raise ValueError('axis: %s' % ', '.join(AXES))
     ncols = image.shape[1]
     scen = [ncols - beam_xy[0] - 1, beam_xy[1]]
-    cenx, ceny = detector.peakLocate(image, error, cen=scen, mon=monitor)
+    if axis == 'columns':
+        scen = [int(round(scen[0] + shift)), scen[1]]
+        slit = (slit[1], slit[0])
+        direction = 'V' if direction == 'H' else 'H'
+    cenx, ceny = detector.peakLocate(image, error, cen=scen, mon=monitor, window=search)
     slitx, slity = slit
     if direction == 'H':
         bg = bg_offset_deg * distance * np.pi / 180 / PIXEL_MM / slitx
     else:
         bg = bg_offset_deg * distance * np.pi / 180 / PIXEL_MM / slity
-    use = [slitx, 5] if (low_qz_slit and 0.02 < qz < 0.03) else [slitx, slity]
+    low = low_qz_slit and 0.02 < qz < 0.03
+    use = ([5, slity] if axis == 'columns' else [slitx, 5]) if low else [slitx, slity]
     corrected = []
     if roi_bad_pixel_factor:                # F95 B3: the frame's counts corrected in the three boxes, then the sums
         image, corrected = roi_bad_pixel_pass(image, (cenx, ceny), use, bg, direction, roi_bad_pixel_factor)
@@ -108,7 +138,7 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
             error = np.array(error, float, copy=True)
             for c, r in corrected:
                 error[r, c] = np.sqrt(max(image[r, c], 0.0))
-            cenx, ceny = detector.peakLocate(image, error, cen=scen, mon=monitor)   # detector's arrays from the corrected frame
+            cenx, ceny = detector.peakLocate(image, error, cen=scen, mon=monitor, window=search)   # detector's arrays from the corrected frame
     sig, sigerr, lbg, lbgerr, rbg, rbgerr = detector.sumROI(slit=use, cen=[cenx, ceny],
                                                            dir=direction, bg=bg)
     net, neterr = detector.netROI()     # legacy: sqrt(sigerr² + (lbgerr² + rbgerr²)/4)
