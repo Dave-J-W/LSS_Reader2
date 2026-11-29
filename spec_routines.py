@@ -213,6 +213,15 @@ class specread:
                         self.Par[num]['DBPos']=tmppar[:2]
                         self.Par[num]['S2D_Dist']=tmppar[2]
                         self.Par[num]['S7D_Dist']=tmppar[3]
+                    if line[:3]=='#B5':      # Pilatus 1M (F17): '#B5 x y distance 0', frames in pilatus1m/
+                        try:
+                            tmppar=spec_numbers(line[3:].split())
+                            self.Par[num]['DBPos']=tmppar[:2]
+                            self.Par[num]['S2D_Dist']=tmppar[2]
+                        except (IndexError,ValueError,TypeError,SyntaxError):
+                            pass
+                        self.Par[num]['ImageFolder']='pilatus1m'
+                        self.Par[num]['DetectorModel']='Pilatus 1M'
                     if line[:3]=='#B2':
                         tmppar=spec_numbers(line[3:].split())
                         self.Par[num]['DBPos']=tmppar[:2]
