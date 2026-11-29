@@ -661,6 +661,24 @@ Each line: feature — where — default — script — notes entry (date).
   sessions, so exports go straight to your XModFit folder. If that folder
   is gone, it falls back to the output folder.
 
+### Help > Error contributions (#213, 2026-11-29)
+- **What it is for:** every contribution to the error bars, with example figures, one tab per experiment type
+  (the owner, 2026-11-28). Reflectivity is there now; GID, XFNTR/MCA and burns are greyed out until built.
+- **Reflectivity:**
+  - **Figure 1:** each part of σ_R/R against Qz, and each part's share of the point's variance. The parts are
+    counting in the signal box, counting in the background boxes, the within-scan excess (counting × 1.12),
+    the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+  - **Figure 2:** where the counting error comes from: one frame with its signal box and two background boxes,
+    and the counts in each.
+  - **The table:** every contribution with its formula, its size on the example, where it is set and the study
+    behind it (double-click to open). The contributions no error bar holds are in it too: misses between
+    scans, the Qz offset, the Qz resolution.
+- **The example** is the NX school file (scans 6–9, the default patch) unless the loaded file has a Ref Patch on
+  show. The window then opens on that patch, rebuilt from its recipe with its own settings.
+- **Caveats:**
+  - The numbers are lss_core.error_budget's, which add up exactly to the reported errors.
+  - A patch made with Analyze (not Ref Patch) cannot be rebuilt, and the window then says so.
+
 ### The Dynamics tab (F115, 2026-11-29, #206)
 - **What it is for:** a run where GID steps (several frames at one detector angle) and MCA steps alternate
   until the dynamics are complete. It shows the GID data over time, as line cuts and as fitted quantities,

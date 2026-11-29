@@ -314,6 +314,18 @@ class MainWindow (QMainWindow):
                                                'export; it links the scripting guide and the list of every control); '
                                                'from a packaged build without the docs folder, its page on GitHub.')
         self.ui.actionDocumentation.triggered.connect(self.showDocumentation)
+        # #213 (owner, 2026-11-28): every error contribution, with example figures, per experiment type
+        from PyQt5.QtWidgets import QAction
+        act=QAction('Error contributions...',self)
+        act.setObjectName('actionErrorContributions')
+        act.setToolTip('A window with every contribution to the error bars and example figures, one tab per '
+                       'experiment type (reflectivity first): counting in the signal and background boxes, the '
+                       'within-scan excess, the monitor, the patch\'s scale factors, and what no error bar holds (misses '
+                       'between scans, the Qz offset and resolution), each with its formula, its size on the example '
+                       '(NX school, or the loaded file\'s Ref Patch), where it is set and the study behind it.')
+        self.ui.menuHelp.insertAction(self.ui.actionDocumentation,act)
+        act.triggered.connect(self.showErrorContributions)
+        self.actionErrorContributions=act
         # self.connect(self.ui.actionOpen_Spec_File, SIGNAL('triggered()'),self.openSpecFile)
         self.ui.actionOpen_Spec_File.triggered.connect(lambda x:self.openSpecFile(fname=None))
         # self.connect(self.ui.speUpSpeFilePushButton, SIGNAL('clicked()'),self.readSpecFile)
@@ -9704,6 +9716,48 @@ class MainWindow (QMainWindow):
         tab.rrfChanged=lambda: self.refreshCompare(force=True)
         self.ui.PlotWidget.currentChanged.connect(self.compareTabShown)
         tab.show_entries([],'Open a SPEC file: the reflectivities saved in its workbook are compared here.')
+
+    def showErrorContributions(self):
+        """Help > Error contributions (#213): the window, kept once made, refreshed each time it is opened."""
+        from errorwindow import ErrorContributionsWindow
+        w=getattr(self,'errorWindow',None)
+        if w is None:
+            w=ErrorContributionsWindow(self,loaded=self.loadedReflectivityForErrors)
+            self.errorWindow=w
+        if self.loadedReflectivityForErrors() is not None:
+            w.reflectivity.exampleComboBox.blockSignals(True)
+            w.reflectivity.exampleComboBox.setCurrentIndex(1)       # the loaded file's own result when one is on show
+            w.reflectivity.exampleComboBox.blockSignals(False)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            w.reflectivity.refresh()
+        finally:
+            QApplication.restoreOverrideCursor()
+        w.show()
+        w.raise_()
+
+    def loadedReflectivityForErrors(self):
+        """(exp, result, label) of the Ref Patch on show, rebuilt from its recipe with lss_core (the window's own
+        result keeps no per-frame error parts); None when there is none or it cannot be rebuilt."""
+        from lss_core import live
+        if not getattr(self,'specFileName',None) or not getattr(self,'refScanList',None):
+            return None
+        recipe=self.recipe(self.reflectivityScript)
+        if not recipe:
+            return None
+        key=(recipe,os.path.abspath(self.specFileName),os.path.getmtime(self.specFileName))
+        if getattr(self,'_errorsLoaded',(None,None))[0]==key:
+            return self._errorsLoaded[1]
+        try:
+            call=live.parse(recipe)
+            exp=self.burnExperiment()
+            _,res,used,_=live.remake(recipe,[int(s) for s in call.args[0]],exp)
+        except Exception as e:                  # never a crash: the window says it is not available
+            self.log.info('error contributions: the Ref Patch could not be rebuilt (%s)',e)
+            return None
+        got=(exp,res,'%s, scans %s (the Ref Patch on show)' % (os.path.basename(self.specFileName),listText(used)))
+        self._errorsLoaded=(key,got)
+        return got
 
     def initDynamicsTab(self):
         """F115 (#206): the Dynamics tab, just left of Compare: an interleaved run of GID and MCA steps on one
