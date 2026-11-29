@@ -354,6 +354,13 @@ water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)
 
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
 
+A summed cut that leaves out the pixels of a frame that Poisson cannot explain from the other frames (F40,
+2026-11-29; frames at the same conditions; `reject=` a false-alarm budget, True for `stack.P_FALSE` = 1e-3):
+
+    c = exp.cut([14], 'Pix H', (40, 60), summed=True, reject=True)
+    c.rejection.summary(), c.rejection.mask      # lss_core.stack.Rejection: what was left out, per frame
+    # on frames of your own: stack.find(counts, monitors) and stack.masked_sum(data, errors, monitors, mask)
+
 A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
 
     gid = exp.gid([11], axes='Q')

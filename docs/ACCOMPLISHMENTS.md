@@ -249,6 +249,9 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **A reflectivity point's error, split into its contributions** (2026-11-28, #213): counting in the signal and
   background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
   (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window. Since 2026-11-29 the between-scan step error (#218, when on) is its own part, split off the patch part exactly.
+- **Outliers in a stack of frames** (2026-11-29, F40, #150): a summed cut can leave out each pixel of a frame that
+  Poisson cannot explain from the other frames (`lss_core.stack`, `exp.cut(..., summed=True, reject=True)`; an exact
+  binomial test, false-alarm budget 1e-3 per stack; `tests/test_stack_outliers.py`). Core only; the window's Sum next.
 - **Ref Patch join checks** (2026-11-29, #231 on #230's `lss_core.joinchecks`): each join's Note says when its
   step is the monitor's (P29), far off the foils, or its slope changes, with the why in the tooltip; one message
   at the end; a slope change is marked on the Reflectivity plot (`tests/test_gui_ref_join_checks.py`).

@@ -158,6 +158,7 @@ class CutResult:
     cuts: list            # (N, 3) x, I, sigma per frame, or one for the summed frames
     labels: list          # 'S# 1_F# 0' per frame, as the window's file names
     summed_label: str = None   # 'S# 1' when the frames were summed
+    rejection: object = None   # lss_core.stack.Rejection when outliers were looked for (F40, reject=)
 
     def save(self, name):
         return cutmod.save(name, self.cuts, self.labels, self.summed_label)
@@ -571,7 +572,7 @@ class Experiment:
 
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=ABSFAC_10KEV, errors=None, monitor_gain=False, distance=None, db_pos=None,
-            pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False):
+            pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -591,7 +592,12 @@ class Experiment:
         monitor rate for the dark term is the scan's median Monc/Seconds).
         ``sum_mode`` (with ``summed``): 'monitors', the frames summed and
         normalised once, ΣN/ΣM (F91, the default since 2026-11-23); 'mean', the
-        legacy mean of the normalised frames."""
+        legacy mean of the normalised frames. ``reject`` (with ``summed`` and
+        'monitors'; F40): False (default) every pixel of every frame; True, or
+        a false-alarm budget p (True: lss_core.stack.P_FALSE), leave out each
+        pixel of a frame that Poisson cannot explain from the other frames
+        (lss_core.stack.find) before summing; the result's ``rejection`` says
+        what was left out."""
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
@@ -601,9 +607,13 @@ class Experiment:
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         if not frames:
             raise ValueError('no frames with images in scans %s' % list(scans))
-        data, errs, terms, geoms, labels, norms = [], [], [], [], [], []
+        if reject and not (summed and sum_mode == 'monitors'):
+            raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
+        data, errs, terms, geoms, labels, norms, counts = [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
+            if reject:
+                counts.append(np.array(det.imageData, float))
             p = self.scans[f.scan].parameters
             cols = self.scans[f.scan].columns
             g = monitor_factor(p, monitor_gain, per_photon,
@@ -640,11 +650,17 @@ class Experiment:
                 for x, wk in zip(terms, share):
                     if x is not None:
                         t.extend(x, wk)
-            d, e = (cutmod.mean_frame(data, errs) if sum_mode == 'mean'
-                    else cutmod.sum_frames(data, errs, norms))
+            rej = None
+            if reject:
+                from . import stack
+                rej = stack.find(counts, norms, p_false=stack.P_FALSE if reject is True else float(reject))
+                d, e = stack.masked_sum(data, errs, norms, rej.mask)
+            else:
+                d, e = (cutmod.mean_frame(data, errs) if sum_mode == 'mean'
+                        else cutmod.sum_frames(data, errs, norms))
             out = cutmod.frame_cut(det, d, e, direction, lo, hi, geoms[0], axes, absfac=absfac,
                                    absnum=frames[0].absorber, terms=t)
-            return CutResult([out], labels, 'S# %d' % min(scans))
+            return CutResult([out], labels, 'S# %d' % min(scans), rej)
         out = [cutmod.frame_cut(det, d, e, direction, lo, hi, g, axes, absfac=absfac, absnum=f.absorber, terms=t)
                for d, e, g, f, t in zip(data, errs, geoms, frames, terms)]
         return CutResult(out, labels)
