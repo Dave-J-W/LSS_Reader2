@@ -137,6 +137,73 @@ def test_covered_credits_curves_only_to_runs_with_curve_scores():
     assert len(on_curves) < len(st.methods) == 43
 
 
+def _with_run(reg, run):
+    return R.Registry(reg.sources, reg.axes, reg.experiments, reg.choices, reg.engines, reg.methods, reg.studies,
+                      runs=reg.runs + (run,))
+
+
+def test_changed_since_problems_are_reported():
+    import dataclasses
+    reg = _registry()
+    good = reg.by_id('runs', 'shootout_run')
+    for entries, word in (((('nosuchengine', 'f3012bf', 'x'),), 'nosuchengine'),
+                          ((('reader', 'not-a-hash', 'x'),), 'not-a-hash'),
+                          ((('reader', 'f3012b', 'x'),), 'f3012b'),
+                          ((('reader', 'f3012bf'),), 'changed_since'),
+                          ((('reader', 'f3012bf', ''),), 'reason'),
+                          ((('reader',), 'old form'), 'changed_since')):
+        bad = dataclasses.replace(good, id='x', changed_since=entries)
+        problems = [p for p in _with_run(reg, bad).validate() if "run 'x'" in p]
+        assert problems and any(word in p for p in problems), (entries, problems)
+
+
+def test_changed_since_names_the_reader_and_larch():
+    reg = _registry()
+    for r in reg.runs:
+        for e in r.changed_since:
+            assert len(e) == 3 and all(isinstance(x, str) and x for x in e), r.id
+    larch = {r.id for r in reg.runs if any(e[0] == 'larch' for e in r.changed_since)}
+    # every run made before 2026-11-28 that holds a Larch method
+    assert larch == {'shootout_run', 'shootout_measured_run', 'blanks_run'}
+    for rid in larch:
+        assert {e[1] for e in reg.by_id('runs', rid).changed_since if e[0] == 'larch'} == {'78338b3', 'c57e74b'}
+    reader = {r.id for r in reg.runs if any(e[0] == 'reader' for e in r.changed_since)}
+    assert 'blanks_options_run' in reader and 'shootout_pymca_run' not in reader and 'tuning_test' not in reader
+    for r in reg.runs:      # a run's changed engines are engines of its methods
+        engines = {reg.by_id('methods', m).engine for m in r.methods}
+        assert {e[0] for e in r.changed_since} <= engines, r.id
+
+
+def _git(*args):
+    import shutil
+    import subprocess
+    if not shutil.which('git'):
+        return None
+    try:
+        out = subprocess.run(['git'] + list(args), cwd=str(ROOT), capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return out.stdout.strip()
+
+
+def test_each_cited_commit_comes_after_its_run_was_committed():
+    import pytest
+    if _git('rev-parse', '--git-dir') is None:
+        pytest.skip('git is not available')
+    for r in _registry().runs:
+        if not r.changed_since:
+            continue
+        first = _git('log', '--format=%at', '--', r.folder)
+        if not first:
+            pytest.skip('the history of %s is not here' % r.folder)
+        made = int(first.split()[-1])           # the commit that first added the folder
+        for engine, commit, _ in r.changed_since:
+            when = _git('log', '-1', '--format=%at', commit)
+            if when is None:
+                pytest.skip('commit %s is not in this clone' % commit)
+            assert int(when) > made, (r.id, engine, commit)
+
+
 def test_covered_keeps_the_study_rule_without_runs():
     reg = _registry()
     st = reg.by_id('studies', 'pathologies')

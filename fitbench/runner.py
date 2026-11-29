@@ -2,22 +2,27 @@
 folder, and compare the new score files with the committed ones, field by field.
 
 The fitting environment is the interpreter named by the environment variable FITBENCH_PYTHON (unset: the current
-one). It is never written into a committed file. Reruns are kept under .fitbench_cache/<run>/<hash of the
-command> (git-ignored), and a second identical check reuses the folder.
+one). Its path is never written into a committed file nor into a cache key. Reruns are kept under
+.fitbench_cache/<run>/<hash> (git-ignored), and a second identical check reuses the folder. The hash covers what
+a rerun depends on: its command (without --out, --jobs and the interpreter), the tool's source and the repository
+modules it imports, its input data, and the fitting environment's versions.
 
 How each tool takes a slice:
-- xrf_shootout.py: --conditions and --methods replace the run's own lists;
+- xrf_shootout.py: --conditions (conditions and XFNTR curves by name) and --methods replace the run's own lists;
 - xrf_blanks.py: a slice of conditions is a list of blank ids (--blanks), since its conditions are named
   blank|line|background|ratio; --methods replaces the run's list;
 - xrf_tune.py, synthetic bench: --conditions is passed on to the shootout; its stages take no method list, so
   every method of the stage is rerun;
-- xrf_tune.py, blanks bench: its stages take no slice at all, only the whole run;
+- xrf_tune.py, blanks bench: --blanks (blank ids) is passed on to xrf_blanks.py; no method list. Its stage
+  'tune' tunes on the blanks of TUNE_BLANKS among those asked for;
 - xrf_real_series.py: --methods; no slice of series.
 """
 import csv
+import functools
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,12 +35,20 @@ from fitbench import runs as R
 SCORE_FILES = ('scores.csv', 'series_scores.csv', 'zero.csv')
 KEYS = {'scores.csv': ('condition', 'method'), 'series_scores.csv': ('series', 'method'),
         'zero.csv': ('condition', 'method')}
+FILE_LABELS = {'scores.csv': 'scores', 'series_scores.csv': 'XFNTR curves', 'zero.csv': 'false signal'}
 TIMING = ('sec_per_spectrum', 'seconds')        # wall-clock fields: never compared
 CACHE = '.fitbench_cache'
 DONE = 'fitbench_done.json'                     # written into a cache folder once its rerun has finished
 QUICK_METHODS = ('window', 'p1', 'xeray')       # the cheapest methods, preferred by the quick check
+QUICK_ENGINES = ('xeray', 'pymca', 'pyxrf', 'larch')    # unchanged engines, cheapest first
+LARGE = 0.5                                     # an explained change above 50 % is listed as large
 # what a private run needs (repository-relative), so the runner can say it is not here
 PRIVATE_NEEDS = {R.REAL: os.path.join('sample_data', 'private', 'mca_scatter_cloud', 'mca_spectra')}
+# the data the blanks tool reads besides its code: the blanks, their fits and quantities, the line-shape table
+BLANK_DATA = ('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv',
+              'docs/studies/mca_scatter/quantities.csv', 'docs/studies/xrf_models/lines/line_shapes.csv')
+# where the tools find the modules they import (each puts these on sys.path)
+IMPORT_ROOTS = ('', 'tests', 'tests/tools')
 
 
 def python():
@@ -59,12 +72,21 @@ def _set(args, flag, value):
     return args
 
 
+def _blank_sliced(run):
+    """True when the run's slice of conditions is a list of blank ids (--blanks)."""
+    return run.tool == R.BLANKS or (run.tool == R.TUNE_TOOL and _arg(run.args, '--bench') == 'blanks')
+
+
+def _filtered(run):
+    return _arg(run.args, '--seed-index') == 'filtered'
+
+
 def can_slice(run):
     """(conditions, methods): whether the run's tool takes a slice of each."""
     if run.tool == R.SHOOTOUT or run.tool == R.BLANKS:
         return True, True
     if run.tool == R.TUNE_TOOL:
-        return _arg(run.args, '--bench') != 'blanks', False
+        return True, False
     if run.tool == R.REAL:
         return False, True
     return False, False
@@ -81,18 +103,52 @@ def _rel(path):
     return p.as_posix()
 
 
+def _read(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def curves(run):
+    """The XFNTR curves of the run's committed series_scores.csv, in its order (empty: none)."""
+    p = ROOT / run.folder / 'series_scores.csv'
+    out = []
+    if p.exists():
+        for r in _read(p):
+            if r['series'] not in out:
+                out.append(r['series'])
+    return out
+
+
+def _own_list(run):
+    """The list a run with --seed-index filtered numbers its draws by: its own --conditions or --blanks, or for
+    the stage 'tune' of the blanks bench, TUNE_BLANKS. None when the run names none."""
+    own = _arg(run.args, '--conditions') or _arg(run.args, '--blanks')
+    if own:
+        return own.split(',')
+    if run.tool == R.TUNE_TOOL and _blank_sliced(run) and 'tune' in (_arg(run.args, '--stage') or '').split(','):
+        return list(R.TUNE_BLANKS)
+    return None
+
+
 def _check_slice(run, conditions, methods):
     conds_ok, methods_ok = can_slice(run)
     if conditions and not conds_ok:
         raise ValueError('%s: its tool takes no slice of conditions; rerun it whole' % run.id)
     if methods and not methods_ok:
         raise ValueError('%s: its tool takes no method list; rerun every method' % run.id)
-    if conditions and _arg(run.args, '--seed-index') == 'filtered':
-        # the draws are numbered by a condition's place in the asked-for list: only a leading slice keeps them
-        own = (_arg(run.args, '--conditions') or '').split(',')
-        if list(conditions) != own[:len(conditions)]:
-            raise ValueError('%s numbers its draws by place in its own list of conditions: only a leading slice '
-                             'of that list reproduces it' % run.id)
+    if conditions and _filtered(run):
+        # the draws are numbered by a condition's place among the asked-for conditions (and a curve's among the
+        # asked-for curves): only a leading slice of each keeps them
+        own = _own_list(run)
+        if own is None:
+            raise ValueError('%s numbers its draws by place in its own list, which its arguments do not name: '
+                             'rerun it whole' % run.id)
+        cv = set(curves(run))
+        for part in (lambda x: x not in cv, lambda x: x in cv):
+            mine, asked = [x for x in own if part(x)], [x for x in conditions if part(x)]
+            if asked != mine[:len(asked)]:
+                raise ValueError('%s numbers its draws by place in its own list of conditions: only a leading '
+                                 'slice of that list reproduces it' % run.id)
 
 
 def command(run, out, conditions=None, methods=None, jobs=None):
@@ -101,7 +157,7 @@ def command(run, out, conditions=None, methods=None, jobs=None):
     _check_slice(run, conditions, methods)
     args = list(run.args)
     if conditions:
-        flag = '--blanks' if run.tool == R.BLANKS else '--conditions'
+        flag = '--blanks' if _blank_sliced(run) else '--conditions'
         args = _set(args, flag, ','.join(conditions))
     if methods:
         args = _set(args, '--methods', ','.join(methods))
@@ -112,31 +168,164 @@ def command(run, out, conditions=None, methods=None, jobs=None):
 
 
 def _key_command(run, conditions=None, methods=None):
-    """The command that identifies a rerun: --out and --jobs left out (they do not change the numbers)."""
+    """The command that identifies a rerun: the interpreter, --out and --jobs left out (they do not change the
+    numbers; the environment's versions are in the key apart)."""
     cmd = command(run, CACHE, conditions, methods)
     i = cmd.index('--out')
-    return cmd[:i] + cmd[i + 2:]
+    return cmd[1:i] + cmd[i + 2:]
 
 
-TOOL_SOURCES = ('tests/tools/xrf_shootout.py', 'tests/tools/xrf_blanks.py', 'tests/tools/xrf_tune.py',
-                'tests/synthetic/mca.py', 'tests/synthetic/mca_more.py', 'lss_core/fluorescence.py',
-                'lss_core/peaks.py')
+# ---- what a rerun depends on --------------------------------------------------------------------------------
+
+_IMPORT = re.compile(r'^\s*(?:from\s+(\.*)([\w.]*)\s+import\s+(.+)|import\s+(.+))$')
 
 
-def _code_hash():
-    """A hash of the code a rerun depends on, so a changed tool never reuses an old rerun."""
+def _module_files(base, dotted):
+    """The files of module ``dotted`` under ``base`` (with its packages' __init__.py), or []."""
+    parts = [p for p in dotted.split('.') if p]
+    out = [base.joinpath(*parts[:i]) / '__init__.py' for i in range(1, len(parts))]
+    out = [f for f in out if f.is_file()]
+    if parts and (base.joinpath(*parts[:-1]) / (parts[-1] + '.py')).is_file():
+        return out + [base.joinpath(*parts[:-1]) / (parts[-1] + '.py')]
+    if (base.joinpath(*parts) / '__init__.py').is_file():
+        return out + [base.joinpath(*parts) / '__init__.py']
+    return []
+
+
+def _names(text):
+    """The imported names of an import list: 'a as b, (c, d)' -> ['a', 'c', 'd']."""
+    text = text.split('#')[0].replace('(', ' ').replace(')', ' ').replace('\\', ' ')
+    return [n.split()[0] for n in text.split(',') if n.split()]
+
+
+def _imports_of(path):
+    """The repository files that ``path`` imports, by its import lines (also those inside functions)."""
+    lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+    roots = [ROOT / r for r in IMPORT_ROOTS]
+    found = []
+    i = 0
+    while i < len(lines):
+        m = _IMPORT.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        dots, mod, names, plain = m.groups()
+        if names is not None and '(' in names and ')' not in names:     # a list over several lines
+            while i < len(lines) and ')' not in names:
+                names += ' ' + lines[i]
+                i += 1
+        if plain is not None:
+            for n in _names(plain):
+                for b in roots:
+                    got = _module_files(b, n)
+                    if got:
+                        found += got
+                        break
+            continue
+        if dots:
+            base = path.parent
+            for _ in range(len(dots) - 1):
+                base = base.parent
+            bases = [base]
+        else:
+            bases = roots
+        for b in bases:
+            got = _module_files(b, mod) if mod else []
+            subs = [f for n in _names(names) for f in _module_files(b, (mod + '.' if mod else '') + n)]
+            if got or subs:
+                found += got + subs
+                break
+    return found
+
+
+def _source_files(tool):
+    """The tool and every repository module it imports, transitively."""
+    todo, seen = [ROOT / tool], set()
+    while todo:
+        f = todo.pop()
+        try:
+            key = f.resolve().relative_to(ROOT.resolve())
+        except ValueError:
+            continue
+        if key in seen or not f.is_file():
+            continue
+        seen.add(key)
+        todo += _imports_of(f)
+    return {k.as_posix() for k in seen}
+
+
+def _files_under(rel):
+    p = ROOT / rel
+    if p.is_file():
+        return [Path(rel).as_posix()]
+    if p.is_dir():
+        return sorted(f.relative_to(ROOT).as_posix() for f in p.rglob('*') if f.is_file())
+    return []
+
+
+def hash_inputs(run):
+    """The repository files a rerun depends on (repository-relative, sorted): the tool's source and the modules
+    it imports, and its input data (the blanks, the run's --blank-dir, the line-shape table, the picks files of a
+    stage of xrf_tune.py)."""
+    out = _source_files(run.tool)
+    data = []
+    if _blank_sliced(run):
+        data += BLANK_DATA
+    if _arg(run.args, '--blank-dir'):
+        data.append(_arg(run.args, '--blank-dir'))
+    if '--stage' in run.args:
+        parent = (ROOT / run.folder).parent
+        data += sorted(p.relative_to(ROOT).as_posix() for p in parent.glob('picks*.json'))
+    for d in data:
+        out.update(_files_under(d))
+    return sorted(out)
+
+
+def _inputs_hash(run):
     h = hashlib.sha256()
-    for p in TOOL_SOURCES:
-        f = ROOT / p
-        if f.exists():
-            h.update(f.read_bytes().replace(b'\r\n', b'\n'))
+    for p in hash_inputs(run):
+        h.update(p.encode('utf-8') + b'\0')
+        h.update((ROOT / p).read_bytes().replace(b'\r\n', b'\n') + b'\0')
     return h.hexdigest()
 
 
+FINGERPRINT_SCRIPT = (
+    "import platform\n"
+    "from importlib import metadata\n"
+    "out = ['python ' + platform.python_version()]\n"
+    "for name, dist in (('numpy', 'numpy'), ('scipy', 'scipy'), ('PyMca5', 'PyMca5'), ('skbeam', 'scikit-beam'),"
+    " ('larch', 'xraylarch')):\n"
+    "    try:\n"
+    "        v = metadata.version(dist)\n"
+    "    except Exception:\n"
+    "        v = 'absent'\n"
+    "    out.append(name + ' ' + v)\n"
+    "print('; '.join(out))\n")
+_FINGERPRINT = {}       # per interpreter, for this process only (never written anywhere)
+
+
+def environment_fingerprint():
+    """The fitting environment's versions: Python, numpy, scipy, PyMca5, skbeam and larch ('absent' when not
+    installed), asked of the fitting interpreter once per process. Holds no path."""
+    exe = python()
+    if exe not in _FINGERPRINT:
+        try:
+            done = subprocess.run([exe, '-c', FINGERPRINT_SCRIPT], capture_output=True, text=True, timeout=300)
+            fp = done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else 'unknown'
+        except (OSError, subprocess.SubprocessError):
+            fp = 'unknown'
+        _FINGERPRINT[exe] = fp
+    return _FINGERPRINT[exe]
+
+
+def cache_key(run, conditions=None, methods=None):
+    """What identifies a rerun, as text: its command, the hash of its inputs and the environment's versions."""
+    return json.dumps([_key_command(run, conditions, methods), _inputs_hash(run), environment_fingerprint()])
+
+
 def cache_folder(run, conditions=None, methods=None):
-    """The cache folder of a rerun: .fitbench_cache/<run>/<short hash of its command and of the tools' code>."""
-    key = json.dumps([_key_command(run, conditions, methods), _code_hash()])
-    h = hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]
+    """The cache folder of a rerun: .fitbench_cache/<run>/<short hash of its cache key>."""
+    h = hashlib.sha256(cache_key(run, conditions, methods).encode('utf-8')).hexdigest()[:12]
     return ROOT / CACHE / run.id / h
 
 
@@ -190,15 +379,22 @@ def cached_rerun(run, conditions=None, methods=None, jobs=None):
         shutil.rmtree(out)
     folder = rerun(run, out, conditions, methods, jobs)
     with open(out / DONE, 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(dict(run=run.id, command=_key_command(run, conditions, methods)[1:]), f, indent=1)
+        json.dump(dict(run=run.id, command=_key_command(run, conditions, methods)), f, indent=1)
         f.write('\n')
     return folder, False
 
 
-def _read(path):
-    with open(path, encoding='utf-8', newline='') as f:
-        return list(csv.DictReader(f))
+def error_line(e):
+    """A failed rerun in one plain line, without the interpreter's or the repository's path."""
+    if isinstance(e, subprocess.CalledProcessError):
+        return 'the tool stopped with exit status %d' % e.returncode
+    text = (str(e).strip().splitlines() or [type(e).__name__])[0]
+    for path in (python(), str(ROOT)):
+        text = text.replace(path, '<%s>' % ('interpreter' if path == python() else 'repository'))
+    return text
 
+
+# ---- the comparison --------------------------------------------------------------------------------------------
 
 def _in_slice(row, key, conditions, methods):
     if methods is not None and row.get('method') not in methods:
@@ -240,17 +436,19 @@ def last_digit_apart(a, b):
 def compare(run, new_folder, conditions=None, methods=None):
     """Compare the new score files with the committed ones, row by row on (condition or series, method), every
     field but the timing ones. ``equal``, ``last_digit`` and ``differ`` count fields; ``rows`` the rows found
-    on both sides. A slice of conditions may name blank ids (the first part of a blanks condition)."""
+    on both sides; ``files`` the committed score files with rows in the slice, ``left_out`` those without. A
+    slice of conditions may name blank ids (the first part of a blanks condition)."""
     conditions = set(conditions) if conditions else None
     methods = set(methods) if methods else None
     new_folder = Path(new_folder)
-    res = dict(rows=0, fields=0, equal=0, last_digit=[], differ=[], missing=[])
+    res = dict(rows=0, fields=0, equal=0, last_digit=[], differ=[], missing=[], files=[], left_out=[])
     for name in SCORE_FILES:
         old_path = ROOT / run.folder / name
         if not old_path.exists():
             continue
         keys = KEYS[name]
         old = _keyed([r for r in _read(old_path) if _in_slice(r, keys[0], conditions, methods)], keys)
+        res['files' if old else 'left_out'].append(name)
         new_path = new_folder / name
         new = _keyed([r for r in _read(new_path) if _in_slice(r, keys[0], conditions, methods)]
                      if new_path.exists() else [], keys)
@@ -274,20 +472,40 @@ def compare(run, new_folder, conditions=None, methods=None):
     return res
 
 
+# ---- the quick slice -------------------------------------------------------------------------------------------
+
+@functools.lru_cache(maxsize=None)
+def _engines_of_methods():
+    from fitbench.methods import METHODS
+    return {m.id: m.engine for m in METHODS}
+
+
+def _engine(method):
+    """The engine id of a method id, or None."""
+    return _engines_of_methods().get(method)
+
+
+def changed_engines(run):
+    """The engines the run's ``changed_since`` lists."""
+    return {e[0] for e in run.changed_since}
+
+
 def _first_conditions(run, n=2):
-    """The run's first ``n`` conditions: those of its own list, else the committed score files' in order (blank
-    ids for the blanks tool)."""
-    own = _arg(run.args, '--conditions')
+    """The run's first ``n`` conditions, XFNTR curves left out: those of its own list, else the committed score
+    files' in order (blank ids for a run sliced by blank)."""
+    cv = set(curves(run))
+    own = _arg(run.args, '--conditions') or _arg(run.args, '--blanks')
     if own:
-        return own.split(',')[:n]
+        return [c for c in own.split(',') if c not in cv][:n]
+    if _filtered(run) and _own_list(run):
+        return _own_list(run)[:n]
     out = []
-    for name in SCORE_FILES:
+    for name in ('scores.csv', 'zero.csv'):
         p = ROOT / run.folder / name
         if not p.exists():
             continue
-        key = KEYS[name][0]
         for r in _read(p):
-            c = r[key].split('|')[0] if run.tool == R.BLANKS else r[key]
+            c = r['condition'].split('|')[0] if _blank_sliced(run) else r['condition']
             if c not in out:
                 out.append(c)
                 if len(out) == n:
@@ -295,44 +513,113 @@ def _first_conditions(run, n=2):
     return out
 
 
+def _quick_methods(run):
+    changed = changed_engines(run)
+    if not changed:
+        return [m for m in QUICK_METHODS if m in run.methods][:3] or list(run.methods[:1])
+    out = []
+    for eng in QUICK_ENGINES + tuple(sorted({_engine(m) for m in run.methods} - set(QUICK_ENGINES) - {None})):
+        if eng in changed:
+            continue
+        m = next((m for m in run.methods if _engine(m) == eng), None)
+        if m:
+            out.append(m)
+    out = out[:2]
+    one = ([m for m in QUICK_METHODS if m in run.methods and _engine(m) in changed]
+           or [m for m in run.methods if _engine(m) in changed])
+    return out + one[:1]
+
+
 def quick_slice(run):
-    """The quick check's slice of a run: (conditions, methods). Its first two conditions and at most three of
-    its methods, preferring the cheapest (window, p1, xeray), else its first one. None where the tool takes no
-    slice of that kind (the whole of it is rerun)."""
+    """The quick check's slice of a run: (conditions, methods), None where the tool takes no slice of that kind.
+
+    Conditions: the run's first and third (a condition not at the head of the list, so that seeding by place in
+    the full design is exercised), and its first XFNTR curve where it has curves. A run with --seed-index filtered
+    numbers its draws by place in the asked-for list, so it keeps a leading slice (its first two). A blanks-bench
+    stage of xrf_tune.py reruns every method, so it takes one blank: the third (tuning_blanks_tune, filtered: the
+    first of TUNE_BLANKS).
+
+    Methods: in a run with ``changed_since``, up to two from engines that did not change (XeRay, PyMca, ...), then
+    at most one changed method; otherwise up to three of the cheapest (window, p1, xeray), else the first."""
     conds_ok, methods_ok = can_slice(run)
-    conds = _first_conditions(run) if conds_ok else None
-    methods = None
-    if methods_ok:
-        methods = [m for m in QUICK_METHODS if m in run.methods][:3] or list(run.methods[:1])
+    conds = None
+    if conds_ok:
+        filtered = _filtered(run)
+        first = _first_conditions(run, 3)
+        if run.tool == R.TUNE_TOOL and _blank_sliced(run):
+            conds = first[:1] if filtered else first[2:3]
+        else:
+            conds = first[:2] if filtered else first[:1] + first[2:3]
+        cv = curves(run)
+        if cv:
+            if filtered:
+                cv = [c for c in (_own_list(run) or cv) if c in cv] or cv
+            conds.append(cv[0])
+    methods = _quick_methods(run) if methods_ok else None
     return conds, methods
 
 
 def describe_slice(run, conditions, methods):
     """The slice in words."""
-    blanks = run.tool == R.BLANKS
+    blanks = _blank_sliced(run)
     c = ('%s %s' % ('blanks' if blanks else 'conditions', ', '.join(conditions)) if conditions
          else 'every condition')
     m = 'methods %s' % ', '.join(methods) if methods else 'every method'
     return '%s; %s' % (c, m)
 
 
-def explained(run, res):
-    """The differences (and rows missing) of ``res`` split by whether ``run.changed_since`` explains them: a
-    difference in a method of an engine whose code changed after the run is expected. Returns (explained,
-    unexplained) lists of differ/missing entries."""
-    from fitbench.registry import default_registry
-    engines = set(run.changed_since[0]) if run.changed_since else set()
-    reg = default_registry()
+# ---- what explains a difference, and the exit rule -------------------------------------------------------------
 
-    def engine(m):
-        try:
-            return reg.by_id('methods', m).engine
-        except KeyError:
-            return None
+def explained(run, res):
+    """The differences and rows missing of ``res`` split by whether ``run.changed_since`` explains them: a
+    difference in a method of an engine whose code changed after the run is expected. A missing row is never
+    explained. Returns (explained, unexplained) lists of differ/missing entries."""
+    changed = changed_engines(run)
     ex, un = [], []
-    for d in res['differ'] + res['missing']:
-        (ex if engine(d['method']) in engines else un).append(d)
-    return ex, un
+    for d in res['differ']:
+        (ex if _engine(d['method']) in changed else un).append(d)
+    return ex, un + list(res['missing'])
+
+
+def verdict(run, res):
+    """The exit rule: the check fails on any unexplained difference, any missing row, and any field one unit
+    apart in the last digit in an engine ``changed_since`` does not list (the same code and draws should print
+    the same text: such a field is a result that is not deterministic). Returns a dict of explained,
+    unexplained and nondeterministic entries, and failures (their count)."""
+    ex, un = explained(run, res)
+    changed = changed_engines(run)
+    nondet = [d for d in res['last_digit'] if _engine(d['method']) not in changed]
+    return dict(explained=ex, unexplained=un, nondeterministic=nondet, failures=len(un) + len(nondet))
+
+
+def relative_change(d):
+    """|new - committed| / |committed| of a field, inf from zero; None when either is not a finite number."""
+    try:
+        a, b = Decimal(d['committed']), Decimal(d['new'])
+    except (InvalidOperation, KeyError):
+        return None
+    if not (a.is_finite() and b.is_finite()):
+        return None
+    if a == 0:
+        return None if b == 0 else float('inf')
+    return float(abs(b - a) / abs(a))
+
+
+def result_row(run, res, words):
+    """One run's row of the quick check (for the page and the exit code), from its comparison."""
+    v = verdict(run, res)
+    changes = [(relative_change(d), d) for d in v['explained']]
+    changes = sorted(((r, d) for r, d in changes if r is not None),
+                     key=lambda t: (-t[0], t[1]['file'], t[1]['condition'], t[1]['method'], t[1]['field']))
+    hit = {_engine(d['method']) for d in v['explained']}
+    return dict(run=run.id, slice=words, files=[FILE_LABELS[n] for n in res.get('files', ())],
+                left_out=[FILE_LABELS[n] for n in res.get('left_out', ())], rows=res['rows'], fields=res['fields'],
+                equal=res['equal'], last_digit=len(res['last_digit']), differ=len(res['differ']),
+                missing=len(res['missing']), explained=len(v['explained']), unexplained=len(v['unexplained']),
+                nondeterministic=len(v['nondeterministic']), failures=v['failures'],
+                largest=dict(changes[0][1], rel=changes[0][0]) if changes else None,
+                large=[dict(d, rel=r) for r, d in changes if r > LARGE],
+                why=['%s (%s): %s' % e for e in run.changed_since if e[0] in hit])
 
 
 def summary(res):
@@ -357,44 +644,71 @@ def details(res, limit=40):
     return lines
 
 
-def reproduction_page(results):
-    """docs/studies/fitbench/reproduction.md from the quick check's results: one dict per run with run, slice,
-    rows, fields, equal, last_digit, differ, missing (counts), or run and skipped (the reason)."""
+# ---- the page --------------------------------------------------------------------------------------------------
+
+def _percent(rel):
+    return 'from zero' if rel == float('inf') else '{:,.0f} %'.format(100 * rel)
+
+
+def _change_words(d):
+    return ('%s of %s, %s (%s): committed %s, new %s, a change of %s'
+            % (d['field'], d['condition'], d['method'], FILE_LABELS.get(d['file'], d['file']), d['committed'],
+               d['new'], _percent(d['rel'])))
+
+
+EXIT_RULE = ('`python -m fitbench check-quick` (and `check`) exits with 1 when it finds any of these, and with 0 '
+             'otherwise: a difference that no `changed_since` entry explains; a row missing on either side (a '
+             'missing row is never explained); a field one unit apart in the last digit in an engine that '
+             '`changed_since` does not list (the same code and the same draws should print the same text, so '
+             'this would be a result that is not deterministic); a tool that fails to run.')
+
+
+def reproduction_page(results, large_limit=20):
+    """docs/studies/fitbench/reproduction.md from the quick check's results: one dict per run, from
+    ``result_row``, or run and skipped (the reason), or run and error (the error's first line)."""
     out = ['# Fitbench: the quick reproduction check', '',
-           'Written by `python -m fitbench check-quick`. Each public run was remade on a small slice (its first '
-           'two conditions and at most three of its cheapest methods, with every replicate of those conditions) '
-           'through the tool and arguments recorded in its run entry, and the new score files were compared with '
-           'the committed ones, row by row and field by field. Timing fields are left out. "Equal" counts fields '
-           'that are the same text; "last digit" counts fields one unit apart in the last printed digit (the '
-           'tools print six significant digits), which are reported but not counted as equal; "differ" counts '
-           'every other field that is not the same. A run whose tool takes no slice of conditions is rerun whole '
-           'and is left out of the quick check; a run whose tool takes no method list is rerun with every '
-           'method, and all of them are compared.', '',
-           'A run made before a change to one engine\'s code says so in its entry (`changed_since`): its '
-           'differences in that engine\'s methods are expected and counted apart ("explained"), and only the '
-           'others count against the check.', '',
-           '| run | slice | rows | fields | equal | last digit | differ (explained) | differ (unexplained) | '
-           'rows missing |',
-           '|---|---|---|---|---|---|---|---|---|']
-    skipped = []
+           'Written by `python -m fitbench check-quick`. Each public run was remade on a small slice through the '
+           'tool and arguments recorded in its run entry, and the new score files were compared with the '
+           'committed ones, row by row and field by field. The slice: the run\'s first and third conditions '
+           '(the third, not at the head of the list, checks that a condition\'s draws are seeded by its place '
+           'in the full design), and its first XFNTR curve where it has curves; with every replicate of those. '
+           'A run that numbers its draws by place in the asked-for list (`--seed-index filtered`) keeps a '
+           'leading slice. A stage of xrf_tune.py takes no method list, so all its methods are rerun; on the '
+           'real blanks it is remade on one blank. Methods: in a run made before a change to some engines\' '
+           'code, up to two methods of engines that did not change, then at most one changed method; '
+           'otherwise up to three of the cheapest.', '',
+           'Timing fields are left out. "Equal" counts fields that are the same text; "last digit" counts '
+           'fields one unit apart in the last printed digit (the tools print six significant digits); "differ" '
+           'counts every other field that is not the same. A run made before a change to an engine\'s code '
+           'says so in its entry (`changed_since`: the engine, the commit and why): its differences in that '
+           'engine\'s methods are expected and counted apart ("explained").', '',
+           'The exit rule: ' + EXIT_RULE, '',
+           '| run | slice | files compared | rows | fields | equal | last digit | differ (explained) | '
+           'differ (unexplained) | rows missing |',
+           '|---|---|---|---|---|---|---|---|---|---|']
+    skipped = [r for r in results if r.get('skipped')]
+    errors = [r for r in results if r.get('error')]
+    checked = [r for r in results if not r.get('skipped') and not r.get('error')]
     for r in results:
         if r.get('skipped'):
-            skipped.append(r)
             continue
-        out.append('| %s | %s | %d | %d | %d | %d | %d | %d | %d |'
-                   % (r['run'], r['slice'], r['rows'], r['fields'], r['equal'], r['last_digit'],
-                      r.get('explained', 0), r['differ'] - r.get('explained', 0), r['missing']))
-    if skipped:
-        out += ['', 'Not checked here:', '']
-        out += ['- %s: %s.' % (r['run'], r['skipped']) for r in skipped]
-    checked = [r for r in results if not r.get('skipped')]
-    bad = [r['run'] for r in checked if r.get('unexplained', r['differ'] + r['missing'])]
-    why = sorted({r['why'] for r in checked if r.get('explained') and r.get('why')})
+        if r.get('error'):
+            out.append('| %s | not compared: %s | | | | | | | | |' % (r['run'], r['error']))
+            continue
+        out.append('| %s | %s | %s | %d | %d | %d | %d | %d | %d | %d |'
+                   % (r['run'], r['slice'], ', '.join(r.get('files') or ()) or 'none', r['rows'], r['fields'],
+                      r['equal'], r['last_digit'], r.get('explained', 0), r['differ'] - r.get('explained', 0),
+                      r['missing']))
+
+    def fails(r):
+        return r.get('failures', r.get('unexplained', r['differ'] + r['missing']))
+    bad = [r['run'] for r in checked if fails(r)]
     near = [r['run'] for r in checked if r['last_digit'] and not (r['differ'] or r['missing'])]
     out.append('')
     if bad:
-        out.append('Not reproduced: %s. Every other run checked gave the committed numbers%s.'
-                   % (', '.join(bad), ' (some one unit apart in the last digit)' if near else ''))
+        out.append('Not reproduced: %s. Every other run checked gave the committed numbers, or differs only where '
+                   'its `changed_since` explains it%s.'
+                   % (', '.join(bad), ' (some fields one unit apart in the last digit)' if near else ''))
     elif checked:
         exact = [r['run'] for r in checked if not (r['differ'] or r['missing'] or r['last_digit'])]
         with_ex = [r['run'] for r in checked if r.get('explained')]
@@ -403,6 +717,45 @@ def reproduction_page(results):
                    % (', '.join(exact) or 'none', ', '.join(sorted(set(with_ex) | set(near))) or 'none'))
     else:
         out.append('No run was checked.')
+    if errors:
+        out += ['', 'A tool failed to run: %s.' % ', '.join(r['run'] for r in errors)]
+
+    with_largest = [r for r in checked if r.get('largest')]
+    if with_largest:
+        out += ['', '## The largest explained changes', '',
+                'Per run, the largest relative change among its explained differences, |new - committed| / '
+                '|committed|. An explained change above %d %% may still be a fault, not only the code change '
+                'named; each one is listed by name below the largest, marked large, to look at.'
+                % round(100 * LARGE), '']
+        out += ['- %s: %s.' % (r['run'], _change_words(r['largest'])) for r in with_largest]
+        large = [(r['run'], d) for r in with_largest for d in r.get('large', ())]
+        out.append('')
+        if large:
+            for r in with_largest:
+                ds = r.get('large', ())
+                out += ['- large: to look at: %s, %s.' % (r['run'], _change_words(d)) for d in ds[:large_limit]]
+                if len(ds) > large_limit:
+                    out.append('- large: to look at: %s, and %d more.' % (r['run'], len(ds) - large_limit))
+        else:
+            out.append('No explained change is above %d %%.' % round(100 * LARGE))
+    why = list(dict.fromkeys(w for r in checked if r.get('explained') for w in (r.get('why') or ())))
     if why:
-        out += ['', 'Explained differences: %s.' % '; '.join(why)]
+        out += ['', '## What explains them', '']
+        out += ['- %s' % w for w in why]
+
+    out += ['', '## Not compared', '']
+    if skipped or errors:
+        out.append('Runs not checked:')
+        out.append('')
+        out += ['- %s: %s.' % (r['run'], r['skipped'].rstrip('.')) for r in skipped]
+        out += ['- %s: the tool failed (%s).' % (r['run'], r['error'].rstrip('.')) for r in errors]
+        out.append('')
+    left = [r for r in checked if r.get('left_out')]
+    if left:
+        out.append('Score files the slice left out:')
+        out.append('')
+        out += ['- %s: %s.' % (r['run'], ', '.join(r['left_out'])) for r in left]
+        out.append('')
+    out.append('Only each run\'s slice was compared: its other conditions, curves and methods were not. No whole '
+               'run has been checked.')
     return '\n'.join(out) + '\n'

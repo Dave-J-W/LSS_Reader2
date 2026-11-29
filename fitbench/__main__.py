@@ -44,10 +44,16 @@ def check(a):
     print('  ' + runner.summary(res))
     for line in runner.details(res):
         print(line)
-    ex, un = runner.explained(run, res)
-    if ex:
-        print('  %d of the differences are explained: %s.' % (len(ex), run.changed_since[1]))
-    return 1 if un else 0
+    v = runner.verdict(run, res)
+    if v['explained']:
+        print('  %d of the differences are explained by changes after the run:' % len(v['explained']))
+        for engine, commit, reason in run.changed_since:
+            print('    %s (%s): %s' % (engine, commit, reason))
+    if v['nondeterministic']:
+        print('  %d fields one unit apart in the last digit in engines that did not change: not deterministic.'
+              % len(v['nondeterministic']))
+    print('  ' + ('fails the check: %d unexplained' % v['failures'] if v['failures'] else 'passes the check'))
+    return 1 if v['failures'] else 0
 
 
 def check_quick(a):
@@ -64,23 +70,25 @@ def check_quick(a):
             results.append(dict(run=run.id, skipped='its tool takes no slice of conditions, so it can only be '
                                                     'checked whole (`python -m fitbench check %s`)' % run.id))
             continue
-        folder, reused = runner.cached_rerun(run, conditions, methods, a.jobs)
-        res = runner.compare(run, folder, conditions, methods)
         words = runner.describe_slice(run, conditions, methods)
+        try:
+            folder, reused = runner.cached_rerun(run, conditions, methods, a.jobs)
+        except Exception as e:          # a tool that fails is a row; the check goes on to the next run
+            err = runner.error_line(e)
+            print('%s (%s): not compared: %s' % (run.id, words, err))
+            results.append(dict(run=run.id, slice=words, error=err))
+            continue
+        res = runner.compare(run, folder, conditions, methods)
         print('%s (%s)%s: %s' % (run.id, words, ', reused' if reused else '', runner.summary(res)))
         for line in runner.details(res, limit=10):
             print(line)
-        ex, un = runner.explained(run, res)
-        results.append(dict(run=run.id, slice=words, rows=res['rows'], fields=res['fields'], equal=res['equal'],
-                            last_digit=len(res['last_digit']), differ=len(res['differ']),
-                            missing=len(res['missing']), explained=len([d for d in ex if 'field' in d]),
-                            unexplained=len(un), why=run.changed_since[1] if run.changed_since else ''))
+        results.append(runner.result_row(run, res, words))
     page = ROOT / REPRODUCTION
     page.parent.mkdir(parents=True, exist_ok=True)
     with open(page, 'w', encoding='utf-8', newline='\n') as f:
         f.write(runner.reproduction_page(results))
     print('wrote %s' % REPRODUCTION)
-    return 1 if any(r.get('unexplained') for r in results) else 0
+    return 1 if any(r.get('error') or r.get('failures') for r in results) else 0
 
 
 def main(argv=None):
