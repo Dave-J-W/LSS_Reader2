@@ -75,3 +75,62 @@ def test_a_100k_file_is_unchanged(tmp_path):
         assert 'ImageFolder' not in exp.scans[n].parameters
         if exp.scans[n].detector == 'Pilatus':
             assert exp.image_folder(n) == exp.folder
+
+
+def _write_1m_reflectivity(root, name='r1', short=(0, 0, 5, 0)):
+    """A 1M reflectivity scan as #236 measured it: the spot on the beam's row, D tan 2α / p columns from the
+    beam at smaller column index (in the reader's frame), each point ``short`` pixels nearer the beam than
+    that (the measured shortfall far out), amplitudes known."""
+    from lss_core import reflectivity as refl
+    os.makedirs(os.path.join(root, 'pilatus1m'))
+    yy, xx = np.mgrid[:H, :W]
+    qz = np.array([0.02, 0.03, 0.04, 0.05])
+    amp = np.array([5000.0, 2000.0, 800.0, 300.0])
+    col_beam = H - BEAM_RAW[1] - 1                       # the beam's column in the reader's frame (442)
+    rows = []
+    for j, q in enumerate(qz):
+        shift = refl.spot_shift(q, synth.WAVELENGTH, D_1M) + short[j]
+        c = col_beam + shift                              # reader's column of the spot
+        y_raw, x_raw = H - 1 - c, BEAM_RAW[0]             # back to the raw TIFF (reader: rot90 by 3)
+        raw = 3 + amp[j] * np.exp(-((xx - x_raw) ** 2 + (yy - y_raw) ** 2) / (2 * 1.5 ** 2))
+        raw[BEAM_RAW[1] - 2:BEAM_RAW[1] + 3, BEAM_RAW[0] - 2:BEAM_RAW[0] + 3] += 50   # a little direct beam
+        Image.fromarray(np.round(raw).astype(np.int32)).save(
+            os.path.join(root, 'pilatus1m', '%s_SCAN-%d_%04d.tif' % (name, 1, j)))
+        rows.append([0, 0, q, 1.0, synth.MONITOR, 1.0e4])
+    head = synth._header(1, 'hklscan 0 0 0 0 0.02 0.05 3 1', name, qz[0], image=False)
+    head += ['#B0 %s_SCAN-1_0000.tif' % name, '#B5 %d %d %g 0' % (BEAM_RAW[0], BEAM_RAW[1], D_1M)]
+    cols = ['H', 'K', 'L', 'Seconds', 'Monc', 'Pilatus1M']
+    text = '\n'.join(head + ['#N %d' % len(cols), '#L ' + '  '.join(cols)]
+                     + [' '.join('%.6g' % v for v in r) for r in rows]) + '\n\n'
+    path = os.path.join(root, name)
+    synth.write_spec(path, text)
+    return path, qz, amp
+
+
+def test_1m_reflectivity_finds_the_spot_along_the_row(tmp_path):
+    """#238: the box follows the spot (D tan 2α / p along the row, 28–69 px
+    here), found within SEARCH_1M even 5 px short of the prediction; the
+    curve's shape is the spots' amplitudes. The 100K's rule (the box at the
+    beam pixel) finds nothing there."""
+    from lss_core import reflectivity as refl
+    from TwoDDetector import TwoDDetector
+    path, qz, amp = _write_1m_reflectivity(str(tmp_path))
+    exp = Experiment(path)
+    r = exp.reflectivity([1], errors='legacy', rrf=False, low_qz_slit=False)
+    net = r.per_scan[1][:, 1]
+    assert np.allclose(net / net[0], amp / amp[0], rtol=0.01)
+    assert len(r.beam_offsets) == 1 and r.beam_offsets[0][:2] == (1, 2)   # the 5 px short spot is reported (> 2 px)
+    f = exp.frames([1])[0]
+    det = TwoDDetector('Pilatus')
+    img = np.asarray(images.read_pilatus(f.path), float)
+    row, info = refl.frame_row(det, img, np.sqrt(img), f.monitor, f.beam_xy, f.qz, (21, 11), 0.5, 'H', f.distance,
+                               False)
+    assert abs(row[1]) < 0.02 * net[0]                               # the beam-pixel box misses the spot
+    row, info = refl.frame_row(det, img, np.sqrt(img), f.monitor, f.beam_xy, f.qz, (21, 11), 0.5, 'H', f.distance,
+                               False, axis='columns', shift=refl.spot_shift(f.qz, synth.WAVELENGTH, D_1M),
+                               search=refl.SEARCH_1M)
+    assert info['slit'] == [11, 21] and row[1] == pytest.approx(net[0])
+    assert refl.spot_shift(0.02, synth.WAVELENGTH, D_1M) == pytest.approx(-27.5, abs=0.1)
+    with pytest.raises(ValueError):
+        refl.frame_row(det, img, np.sqrt(img), f.monitor, f.beam_xy, f.qz, (21, 11), 0.5, 'H', f.distance, False,
+                       axis='diagonal')
