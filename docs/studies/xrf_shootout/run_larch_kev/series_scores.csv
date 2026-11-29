@@ -1,0 +1,17 @@
+series,method,failed,scale,worst,chi2_dof,reps
+xfntr_smooth,larch,0,3.98582e-05,4.36999,11.2059,40
+xfntr_smooth,larch_each,0,0.000105835,0.654805,41.702,40
+xfntr_smooth_weak,larch,0,2.15866e-05,10.3588,6.02277,40
+xfntr_smooth_weak,larch_each,0,0.000100779,0.689766,121.139,40
+xfntr_hard,larch,0,4.44635e-05,1.50212,4.46848,40
+xfntr_hard,larch_each,0,9.98851e-05,0.422802,14.7711,40
+xfntr_hard_12keV,larch,0,0.000118848,0.144515,5.33226,40
+xfntr_hard_12keV,larch_each,0,0.000165524,0.356385,16.9886,40
+xfntr_hard_cu,larch,0,4.3271e-05,1.50805,4.02141,40
+xfntr_hard_cu,larch_each,0,9.98836e-05,0.537358,41.1433,40
+xfntr_br_14keV,larch,0,0.000191763,0.207739,65.9424,40
+xfntr_br_14keV,larch_each,0,0.000136282,0.657827,57.5136,40
+xfntr_er_L,larch,0,0.000151495,0.675279,14.7011,40
+xfntr_er_L,larch_each,0,0.000229663,0.520508,20.4415,40
+xfntr_measured,larch,0,0.000101526,0.552811,15.2526,40
+xfntr_measured,larch_each,0,3.02932e-05,1.79197,149.643,40
