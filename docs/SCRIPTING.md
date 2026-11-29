@@ -361,6 +361,14 @@ A summed cut that leaves out the pixels of a frame that Poisson cannot explain f
     c.rejection.summary(), c.rejection.mask      # lss_core.stack.Rejection: what was left out, per frame
     # on frames of your own: stack.find(counts, monitors) and stack.masked_sum(data, errors, monitors, mask)
 
+Det_Th positions for a patched GID scan (F32, 2026-11-29): a frame of an earlier scan is the template (its slits,
+distances, incidence), and each 2θ bin of the range is seen at least `looks` times (24, NX 11's):
+
+    from lss_core import gid_design
+    t = gid_design.from_experiment(exp, 11)
+    d = gid_design.design(t, (15.0, 19.0), looks=24)        # ends='inside': the looks ramp up at the ends
+    d.summary(), d.spec_line('5'), d.table()                # 'ascan dth start finish intervals 5'; Det_Th, 2θ and Qxy ranges
+
 A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
 
     gid = exp.gid([11], axes='Q')

@@ -249,6 +249,9 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **A reflectivity point's error, split into its contributions** (2026-11-28, #213): counting in the signal and
   background boxes, the counting scale's excess, the monitor, the patch's scale factors; they add up exactly
   (`lss_core.error_budget`; `tests/test_error_budget_breakdown.py`). The core of the error-contributions window. Since 2026-11-29 the between-scan step error (#218, when on) is its own part, split off the patch part exactly.
+- **A GID scan designer** (2026-11-29, F32, #150): Det_Th positions that see every 2θ bin of a range a chosen
+  number of times, from a template frame's pinhole geometry (`lss_core.gid_design`). It reproduces NX scan 11's own
+  `ascan dth 14 18 40` from that scan's coverage (`tests/test_gid_design.py`).
 - **Outliers in a stack of frames** (2026-11-29, F40, #150): a summed cut can leave out each pixel of a frame that
   Poisson cannot explain from the other frames (`lss_core.stack`, `exp.cut(..., summed=True, reject=True)`; an exact
   binomial test, false-alarm budget 1e-3 per stack; `tests/test_stack_outliers.py`). Core only; the window's Sum next.
