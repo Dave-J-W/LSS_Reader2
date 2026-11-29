@@ -1,12 +1,19 @@
 """The registry's entry types and its cross-reference check. Entries are plain data: the modules sources,
 conditions, experiments, choices, engines, methods and studies each hold one tuple of them."""
+import types
 from dataclasses import dataclass, field
 
-SCORES = ('bias', 'precision', 'pull_sd', 'coverage', 'worst_point', 'shape_chi2', 'false_signal',
+SCORES = ('bias', 'self_bias', 'precision', 'pull_sd', 'coverage', 'worst_point', 'shape_chi2', 'false_signal',
           'detection_power', 'failure_rate', 'time')
 SOURCE_STATUS = ('in_repo', 'contributions')
 ENGINE_STATUS = ('in_repo', 'planned')
 KINDS = ('sources', 'axes', 'experiments', 'choices', 'engines', 'methods', 'studies')
+
+
+def _read_only(entry, *names):
+    """Replace each named dict field of a frozen entry by a read-only copy."""
+    for n in names:
+        object.__setattr__(entry, n, types.MappingProxyType(dict(getattr(entry, n))))
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,12 @@ class ExperimentType:
     scores: tuple
     note: str = ''
 
+    def __post_init__(self):
+        _read_only(self, 'appropriate')
+
+    def __hash__(self):
+        return hash(self.id)
+
 
 @dataclass(frozen=True)
 class Engine:
@@ -68,6 +81,12 @@ class Engine:
     supports: dict
     note: str = ''
 
+    def __post_init__(self):
+        _read_only(self, 'supports')
+
+    def __hash__(self):
+        return hash(self.id)
+
 
 @dataclass(frozen=True)
 class Method:
@@ -77,6 +96,16 @@ class Method:
     choices: dict
     params: dict = field(default_factory=dict)
     note: str = ''
+
+    def __post_init__(self):
+        _read_only(self, 'choices', 'params')
+
+    def __hash__(self):
+        return hash(self.id)
+
+    def key(self) -> tuple:
+        """The method's cache key for results."""
+        return (self.id,)
 
 
 @dataclass(frozen=True)

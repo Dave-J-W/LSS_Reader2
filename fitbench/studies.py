@@ -121,13 +121,13 @@ STUDIES = (
         experiments=('time_series',),
         conditions=('signal', 'series'),
         methods=BLANKS_METHODS,
-        scores=('bias', 'pull_sd', 'failure_rate', 'time'),
+        scores=('self_bias', 'pull_sd', 'failure_rate', 'time'),
         note='Real lines in real excitation scatter: the private burn series, where the truth is not known. Each '
              'method\'s answers are checked against its own fit of the series\' sum, the spread of successive '
              'differences against its error bars, and Poisson twins resampled from the sum. Summary values '
              'per series only; the spectra stay private. Its table is series_scores.csv in a different form '
-             'from the synthetic runs\' (no worst point or curve shape), so only bias, pull SD, failures and '
-             'time are listed; the methods are those that table holds.',
+             'from the synthetic runs\' (no worst point or curve shape), so only the bias against its own sum, '
+             'pull SD, failures and time are listed; the methods are those that table holds.',
     ),
     Study(
         id='scatter_models',

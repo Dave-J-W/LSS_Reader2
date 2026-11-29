@@ -10,7 +10,7 @@ CHOICES = (
         options=(
             Option('box', 'the main line plus or minus a few FWHM'),
             Option('lines_1kev', "the target's lines plus or minus 1 keV"),
-            Option('full', 'the whole spectrum'),
+            Option('full', 'the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam'),
         )),
     Choice(
         id='background',

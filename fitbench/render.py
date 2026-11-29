@@ -10,15 +10,15 @@ import io
 from collections import Counter
 from pathlib import Path
 
-from fitbench import matrix
+from fitbench import ROOT, matrix
 from fitbench.registry import default_registry
 
-ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = 'docs/studies/fitbench'
 GAP_ROWS_SHOWN = 40
 
 SCORE_LABELS = {
     'bias': 'bias',
+    'self_bias': "bias against the series' own sum (no absolute truth)",
     'precision': 'precision',
     'pull_sd': 'pull SD (are the error bars honest?)',
     'coverage': 'coverage of the stated interval',

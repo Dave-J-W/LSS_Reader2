@@ -94,3 +94,82 @@ def test_render_is_deterministic(tmp_path):
     for heading in ('## Data sources', '## Conditions', '## Experiment types', '## Choices', '## Engines',
                     '## Methods', '## Studies', '## Coverage', '## Gaps'):
         assert heading in text
+
+
+# ---- phase 2, task 1: registry hardening ------------------------------------------------------------------
+
+def test_dict_fields_are_read_only():
+    from fitbench.methods import METHODS
+    from fitbench.engines import ENGINES
+    from fitbench.experiments import EXPERIMENTS
+    with pytest.raises(TypeError):
+        METHODS[0].choices['width'] = 'x'
+    with pytest.raises(TypeError):
+        METHODS[0].params['half_width_fwhm'] = 3
+    with pytest.raises(TypeError):
+        ENGINES[0].supports['width'] = ()
+    with pytest.raises(TypeError):
+        EXPERIMENTS[0].appropriate['width'] = ()
+
+
+def test_a_read_only_field_is_a_copy():
+    d = {'width': 'free'}
+    m = R.Method('p1', 'reader', 'Poisson fit', d)
+    d['width'] = 'fixed_resolution'
+    assert m.choices['width'] == 'free'
+
+
+def test_entries_with_dict_fields_hash_by_id():
+    m = R.Method('p1', 'reader', 'Poisson fit', {'width': 'free'}, {'half_width_fwhm': 2})
+    assert hash(m) == hash('p1')
+    assert {m: 1}[m] == 1
+    g = R.Engine('reader', 'the reader', 'in_repo', 'lss_core', {'width': ('free',)})
+    assert hash(g) == hash('reader')
+    x = R.ExperimentType('xfntr', 'XFNTR curve', 'shape', 'worst point', 'a Qz curve', {'width': ('free',)},
+                         ('worst_point',))
+    assert hash(x) == hash('xfntr')
+    from fitbench.methods import METHODS
+    assert len({hash(m) for m in METHODS}) == len(METHODS)
+
+
+def test_method_key_is_its_id():
+    m = R.Method('p1', 'reader', 'Poisson fit', {'width': 'free'})
+    assert m.key() == ('p1',)
+
+
+def test_the_reader_defaults_carry_their_dates():
+    from fitbench.methods import METHODS
+    label = {m.id: m.label for m in METHODS}
+    assert '2026-11-24' in label['p1'] and '2026-11-26' in label['p1']
+    assert 'since 2026-11-24' not in label['p1']
+    assert 'since 2026-11-26' in label['p1p3']
+
+
+def test_the_full_window_is_labelled_as_its_range():
+    from fitbench.choices import CHOICES
+    full = {o.id: o for c in CHOICES if c.id == 'window' for o in c.options}['full']
+    assert '1.5 keV' in full.label and '0.6 keV' in full.label
+    assert 'whole spectrum' not in full.label
+
+
+def test_self_consistency_bias_is_its_own_score():
+    from fitbench import render
+    from fitbench.studies import STUDIES
+    assert 'self_bias' in R.SCORES
+    assert 'self_bias' in render.SCORE_LABELS
+    real = {s.id: s for s in STUDIES}['real_series']
+    assert 'self_bias' in real.scores and 'bias' not in real.scores
+
+
+def test_all_options_come_from_the_choices():
+    from fitbench.choices import CHOICES
+    from fitbench.engines import ALL_OPTIONS
+    assert ALL_OPTIONS == {c.id: tuple(o.id for o in c.options) for c in CHOICES}
+
+
+def test_root_is_the_repository_root():
+    from pathlib import Path
+    import fitbench
+    assert isinstance(fitbench.ROOT, Path)
+    assert (fitbench.ROOT / 'fitbench' / 'registry.py').is_file()
+    assert (fitbench.ROOT / 'tests' / 'tools' / 'xrf_shootout.py').is_file()

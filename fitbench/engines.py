@@ -4,22 +4,11 @@
 ``supports`` maps a choice id (fitbench.choices) to the options the engine can do. For an engine in the
 repository it is the union of what its methods in fitbench.methods use, plus what its library offers that no
 run has used yet (said in its note). For a planned engine it is what it is expected to do."""
+from fitbench.choices import CHOICES
 from fitbench.registry import Engine
 
 # Every option of every choice (the ids of fitbench.choices), for the recommenders, which delegate.
-ALL_OPTIONS = {
-    'window': ('box', 'lines_1kev', 'full'),
-    'background': ('polynomial', 'snip', 'template', 'none', 'free_continuum'),
-    'lines': ('main', 'family', 'all_elements'),
-    'shape': ('gaussian', 'tails', 'measured'),
-    'width': ('free', 'fixed_resolution'),
-    'calibration': ('free_centre', 'fixed', 'refined'),
-    'escape': ('ignore', 'strip', 'model'),
-    'statistics': ('unweighted', 'data_weights', 'poisson', 'model_weights', 'wstat'),
-    'series': ('each', 'from_sum', 'joint'),
-    'error': ('fit', 'sqrt_counts', 'profile', 'posterior', 'bootstrap', 'none'),
-    'refusal': ('never', 'refuse'),
-}
+ALL_OPTIONS = {c.id: tuple(o.id for o in c.options) for c in CHOICES}
 
 ENGINES = (
     Engine('reader', "The reader's line fit and window sum", 'in_repo', 'lss_core', {

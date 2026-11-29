@@ -126,7 +126,7 @@ The assumptions and constraints a method makes. A method is an engine plus one o
 |---|---|---|
 | `box` | the main line plus or minus a few FWHM |  |
 | `lines_1kev` | the target's lines plus or minus 1 keV |  |
-| `full` | the whole spectrum |  |
+| `full` | the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam |  |
 
 ### Background (`background`)
 
@@ -275,7 +275,7 @@ PyMca's ClassMcaTheory (V. A. Solé et al., Spectrochim. Acta B 62, 63 (2007)): 
 
 | Choice | Options it supports |
 |---|---|
-| Fit window | the target's lines plus or minus 1 keV or the whole spectrum |
+| Fit window | the target's lines plus or minus 1 keV or the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam |
 | Background | a polynomial, a SNIP strip or a continuum whose amplitude is fitted |
 | Lines modelled | every element present |
 | Line shape | Gaussian or Gaussian with tails |
@@ -293,7 +293,7 @@ scikit-beam's xrf_model, which PyXRF (NSLS-II) calls: a nonlinear fit of the ser
 
 | Choice | Options it supports |
 |---|---|
-| Fit window | the target's lines plus or minus 1 keV or the whole spectrum |
+| Fit window | the target's lines plus or minus 1 keV or the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam |
 | Background | a SNIP strip |
 | Lines modelled | every element present |
 | Line shape | Gaussian with tails |
@@ -311,7 +311,7 @@ larch.xrf.xrf_model (M. Newville): Hypermet peaks for the lines and the excitati
 
 | Choice | Options it supports |
 |---|---|
-| Fit window | the target's lines plus or minus 1 keV or the whole spectrum |
+| Fit window | the target's lines plus or minus 1 keV or the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam |
 | Background | no background or a continuum whose amplitude is fitted |
 | Lines modelled | every element present |
 | Line shape | Gaussian with tails |
@@ -379,9 +379,9 @@ Most common setting: Fit window: the main line plus or minus a few FWHM; Backgro
 |---|---|---|---|
 | `window` | Sum over the box of the main line ± 2 FWHM, no fit | Background: no background; Line shape: does not apply; Line width: does not apply; Centre and energy scale: does not apply; Statistics: does not apply; Series: each spectrum fitted alone; Error on the line area: the square root of the counts; Refusal: never refuse | box half width (FWHM) 2 |
 | `fit_data` | The reader's line fit with data weights, the default until 2026-11-24 | Statistics: least squares with weights from the data | box half width (FWHM) 2, polynomial order 2 |
-| `p1` | The reader's line fit by Poisson likelihood, the default since 2026-11-24 | as the common setting | box half width (FWHM) 2, polynomial order 2 |
+| `p1` | The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 | as the common setting | box half width (FWHM) 2, polynomial order 2 |
 | `p1p2` | The reader's Poisson fit, width fixed at the detector's resolution | Line width: fixed at the stated resolution | box half width (FWHM) 2, polynomial order 2 |
-| `p1p3` | The reader's Poisson fit, Si escape peaks stripped | Escape peaks: stripped from the spectrum before the fit | box half width (FWHM) 2, polynomial order 2 |
+| `p1p3` | The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 | Escape peaks: stripped from the spectrum before the fit | box half width (FWHM) 2, polynomial order 2 |
 | `p1p2p3` | The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped | Line width: fixed at the stated resolution; Escape peaks: stripped from the spectrum before the fit | box half width (FWHM) 2, polynomial order 2 |
 | `readereach:m=p1p3` | The reader's Poisson fit, Si escape peaks stripped, each spectrum alone | Escape peaks: stripped from the spectrum before the fit; Series: each spectrum fitted alone | box half width (FWHM) 2, polynomial order 2 |
 | `readereach:m=p1p2p3` | The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone | Line width: fixed at the stated resolution; Escape peaks: stripped from the spectrum before the fit; Series: each spectrum fitted alone | box half width (FWHM) 2, polynomial order 2 |
@@ -404,7 +404,7 @@ Most common setting: Fit window: the main line plus or minus a few FWHM; Backgro
 
 ### PyMca (26 methods)
 
-Most common setting: Fit window: the whole spectrum; Background: a SNIP strip; Lines modelled: every element present; Line shape: Gaussian; Line width: fixed at the stated resolution; Centre and energy scale: the energy scale (offset and gain) refined in the fit; Escape peaks: modelled in the fit; Statistics: least squares with weights from the data; Series: each spectrum fitted alone; Error on the line area: from the fit; Refusal: never refuse.
+Most common setting: Fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam; Background: a SNIP strip; Lines modelled: every element present; Line shape: Gaussian; Line width: fixed at the stated resolution; Centre and energy scale: the energy scale (offset and gain) refined in the fit; Escape peaks: modelled in the fit; Statistics: least squares with weights from the data; Series: each spectrum fitted alone; Error on the line area: from the fit; Refusal: never refuse.
 
 | Id | Method | Differs from the common setting | Parameters |
 |---|---|---|---|
@@ -437,7 +437,7 @@ Most common setting: Fit window: the whole spectrum; Background: a SNIP strip; L
 
 ### PyXRF (10 methods)
 
-Most common setting: Fit window: the whole spectrum; Background: a SNIP strip; Lines modelled: every element present; Line shape: Gaussian with tails; Line width: fixed at the stated resolution; Centre and energy scale: centre and energy scale fixed at the stated calibration; Escape peaks: ignored; Statistics: least squares with weights from the data; Series: the series step; Error on the line area: from the fit; Refusal: never refuse.
+Most common setting: Fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam; Background: a SNIP strip; Lines modelled: every element present; Line shape: Gaussian with tails; Line width: fixed at the stated resolution; Centre and energy scale: centre and energy scale fixed at the stated calibration; Escape peaks: ignored; Statistics: least squares with weights from the data; Series: the series step; Error on the line area: from the fit; Refusal: never refuse.
 
 | Id | Method | Differs from the common setting | Parameters |
 |---|---|---|---|
@@ -454,7 +454,7 @@ Most common setting: Fit window: the whole spectrum; Background: a SNIP strip; L
 
 ### Larch (9 methods)
 
-Most common setting: Fit window: the whole spectrum; Background: no background; Lines modelled: every element present; Line shape: Gaussian with tails; Line width: fixed at the stated resolution; Centre and energy scale: centre and energy scale fixed at the stated calibration; Escape peaks: modelled in the fit; Statistics: least squares with weights from the data; Series: the series step; Error on the line area: from the fit; Refusal: never refuse.
+Most common setting: Fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam; Background: no background; Lines modelled: every element present; Line shape: Gaussian with tails; Line width: fixed at the stated resolution; Centre and energy scale: centre and energy scale fixed at the stated calibration; Escape peaks: modelled in the fit; Statistics: least squares with weights from the data; Series: the series step; Error on the line area: from the fit; Refusal: never refuse.
 
 | Id | Method | Differs from the common setting | Parameters |
 |---|---|---|---|
@@ -539,12 +539,12 @@ Synthetic lines of known photons added to the ten clean committed blanks (three 
 
 ### Real burn series checked against themselves (`real_series`)
 
-Real lines in real excitation scatter: the private burn series, where the truth is not known. Each method's answers are checked against its own fit of the series' sum, the spread of successive differences against its error bars, and Poisson twins resampled from the sum. Summary values per series only; the spectra stay private. Its table is series_scores.csv in a different form from the synthetic runs' (no worst point or curve shape), so only bias, pull SD, failures and time are listed; the methods are those that table holds.
+Real lines in real excitation scatter: the private burn series, where the truth is not known. Each method's answers are checked against its own fit of the series' sum, the spread of successive differences against its error bars, and Poisson twins resampled from the sum. Summary values per series only; the spectra stay private. Its table is series_scores.csv in a different form from the synthetic runs' (no worst point or curve shape), so only the bias against its own sum, pull SD, failures and time are listed; the methods are those that table holds.
 
 - **Tools:** `tests/tools/xrf_real_series.py`
 - **Pages:** `docs/studies/xrf_shootout/summary.md`, `docs/studies/xrf_shootout/real_tables.md`
 - **Conditions varied:** Signal (the line's counts) and Series
-- **Scores:** bias, pull SD (are the error bars honest?), failure rate and time
+- **Scores:** bias against the series' own sum (no absolute truth), pull SD (are the error bars honest?), failure rate and time
 
 ### Modelled excitation scatter against the real blanks (`scatter_models`)
 

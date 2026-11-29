@@ -1,24 +1,17 @@
-import os
-import sys
-
-import pytest
-
-from fitbench import engines, methods
-
-sys.path.insert(0, os.path.join(os.getcwd(), 'tests', 'tools'))
+from fitbench import ROOT, engines, methods
 
 
 def _run_ids():
     import ast
     ids = set()
-    src = open('tests/tools/xrf_shootout.py', encoding='utf-8').read()
+    src = (ROOT / 'tests' / 'tools' / 'xrf_shootout.py').read_text(encoding='utf-8')
     tree = ast.parse(src)
     for node in tree.body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') in ('READER', 'SINGLE_OPTIONS', 'OTHERS'):
             ids |= set(ast.literal_eval(node.value))
     # xrf_tune's lists, evaluated without importing the fitting libraries
     ns = {}
-    tune = open('tests/tools/xrf_tune.py', encoding='utf-8').read()
+    tune = (ROOT / 'tests' / 'tools' / 'xrf_tune.py').read_text(encoding='utf-8')
     for name in ('VARIANTS', 'PROBES', 'PROBES2', 'SERIES'):
         start = tune.index('\n%s = ' % name) + 1
         end = tune.index('\n\n', start)
@@ -47,7 +40,6 @@ def test_methods_have_plain_labels_and_known_engines():
         assert m.engine in eng and m.label and ':' not in m.label, m.id
 
 
-@pytest.mark.skipif(not os.path.exists('fitbench/choices.py'), reason='task 2')
 def test_engines_and_methods_validate_with_the_choices():
     from fitbench import choices, registry as R
     reg = R.Registry((), (), (), choices.CHOICES, engines.ENGINES, methods.METHODS, ())
