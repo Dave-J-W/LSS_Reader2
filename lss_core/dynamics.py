@@ -409,6 +409,9 @@ def line_not_found(both):
     against 0.19 keV)."""
     from .fluorescence import detector_fwhm
     ref, j = both.get('ref'), both.get('j')
+    if both.get('refused'):            # Fit lines' own check of the sum's line (#259) caught it first
+        return 'no line found: %s. Widen the window (± %g keV or more) if the line is there' % (
+            both['refused'], LINE_HALF_KEV)
     if ref is None or not getattr(ref, 'ok', False) or not ref.peaks or j is None:
         return 'no line found (%s)' % (getattr(ref, 'message', '') or 'no peak in the window')
     p = ref.peaks[j]

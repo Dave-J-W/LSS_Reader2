@@ -85,6 +85,14 @@ Each line: feature — where — default — script — notes entry (date).
   weighting by the data read them low by about 19 counts. Preferences >
   Reduction options > "Fit lines: data weights (legacy)" gives the old
   weighting; the result and the saved command say which was used.
+- **Fit lines refuses a line that cannot be the element's** (2026-11-29, #259). When the line found in the sum
+  of the selected spectra is far narrower or wider than the detector makes (outside 0.5–2.5 × its FWHM at the
+  line, from "Detector noise") or more than half that width from the line asked for, the reader's fit gives no
+  number (blank in the list, NaN in `_flu.txt`) and the Messages pane says why. XeRay is still shown beside it.
+  - When: near the detection limit, or when the element is absent; the old fit then read low with error bars far
+    too small.
+  - Caveat: a blank series that used to read "consistent with zero" now reads nothing; no upper limit is given.
+    A wrong "Detector noise" moves the limits.
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 15)", off by default. With it on, Fit lines also fits each spectrum with PyMca
   and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt` on
