@@ -167,7 +167,7 @@ def frame_scale(f, normalise='monitor', absfac=None):
 def absorber_note(frames, normalise='monitor'):
     """A warning when ``frames`` mix absorber settings and are combined per monitor, without the absorber
     factor (the owner, 2026-11-29: "for now only warn on mixed settings"); '' otherwise."""
-    n = sorted({int(f.absorber or 0) for f in frames})
+    n = sorted({int(getattr(f, 'absorber', 0) or 0) for f in frames})   # a frame without one: no absorber
     if normalise != 'monitor' or len(n) < 2:
         return ''
     return ('frames at absorber settings %s are combined per monitor, without the absorber factor (A(n) differs '
