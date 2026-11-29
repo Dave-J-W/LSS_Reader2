@@ -460,10 +460,12 @@ GID_ROWS = (
     ('counting', 'Counting, per (2θ, β) bin', 'yes', 'σ = √ΣN / ΣW × the mean monitor (N raw counts, W = M·A·P·R)',
      'GID worksheet: rows, bins', ('docs/COMPARISONS.md',)),
     ('level_joins', 'Qz-level join factors', 'yes; common to a level, so added linearly in integrals and cuts',
-     'σ² = σ_c² + (I·frac)², frac = Σ_k (W_k/ΣW)·(δf_k/f_k); level 0 the reference',
+     'σ² = σ_c² + σ_level² + σ_scan²; σ_level/I = √(hᵀ C h), h the (level, scan) units\' shares of the bin, C from '
+     'the chain of level fits (each against the levels below it; #245, 2026-11-29); level 0 the reference',
      'GID worksheet: join estimator (ml), apply joins', ('docs/PHYSICS_ISSUES.md', 'docs/studies/gid_method_survey')),
-    ('scan_joins', 'Scan-join factors along 2θ', 'no: fitted and applied, the error only logged',
-     'f, δf by ratio_ml', 'GID worksheet: join estimator', ('docs/studies/gid_method_survey',)),
+    ('scan_joins', 'Scan-join factors along 2θ', 'yes (since 2026-11-29, #245); common to a scan, so added linearly '
+     'in integrals and cuts', 'f, δf by ratio_ml, chained within the level and carried into the level joins',
+     'GID worksheet: join estimator', ('docs/studies/gid_method_survey',)),
     ('monitor', 'Monitor', 'no (pinhole path)', 'W carries no monitor error; 0.04 % per frame, negligible here', '—',
      ('docs/reports/monitor_noise.md',)),
     ('absorber', 'Absorber', 'not applied in the pinhole path', 'the level factor takes up a level\'s absorber',
@@ -607,6 +609,11 @@ class GidPage(QWidget):
                     share = float(np.nanmedian(b.shares('level_joins')[np.isfinite(b.shares('level_joins'))]))
                     text = ('%s; integrated %.2g %% of I (linear), %.2g %% (quadrature); per bin share %.1e'
                             % (jtext or 'no join', 100 * lin, 100 * quad, share))
+                elif key == 'scan_joins':
+                    good = np.abs(b.h['sum']) > 0
+                    sj = float(np.nanmedian(b.h['scan_joins'][good] / np.abs(b.h['sum'][good]))) if good.any() else 0.0
+                    text = ('integrated %.2g %% of I (linear)' % (100 * sj) if sj > 0
+                            else 'none: one scan per level')
                 else:
                     text = 'not in σ'
                 self.table.item(i, 3).setText(text)

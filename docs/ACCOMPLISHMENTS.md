@@ -271,6 +271,10 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   detection limit the sum's fit could lock onto noise and every spectrum read low with tiny errors; now no number,
   with the reason, when the sum's line is outside 0.5–2.5 × the detector's width or off the asked energy
   (`fluorescence.credible_line`; C85; `tests/test_fluorescence_credible.py`).
+- **GID factor errors, all of them** (2026-11-29, #245 items 2, 3): the scan joins' errors reach the map, and each
+  (level, scan) unit's scale carries the chain of joins it hangs on (one covariance from the joins' own fit errors);
+  against known-truth replicates the whole map's σ went from 0.62 to 0.89 of the scatter (C86;
+  `tests/test_gid_factor_errors.py`).
 - **Budget errors with the counting part × 1.12 are the default** (2026-11-28, the owner, after DATA_NEEDS 17a):
   `errors.DEFAULT`, the Errors pane's Counting scale, recipes that always say their model, old recipes remade
   with legacy (`tests/test_error_default.py`).

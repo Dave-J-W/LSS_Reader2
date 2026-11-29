@@ -27,6 +27,8 @@ def test_the_parts_add_in_every_bin_and_in_the_integrals(nx):
         i = getattr(b, k)
         assert np.allclose(i['total'], p[k][:, 2], equal_nan=True) and np.allclose(i['sum'], p[k][:, 1], equal_nan=True)
         assert np.allclose(i['total'], np.sqrt(i['counting'] ** 2 + i['level_joins'] ** 2), equal_nan=True)
+        assert np.allclose(i['total'], np.sqrt(i['counting'] ** 2 + i['joins'] ** 2), equal_nan=True)
+        assert np.allclose(i['joins'], i['level_joins'], equal_nan=True)          # NX: no scan joins
 
 
 def test_nx_numbers_as_reflection_guy_measured(nx):
@@ -42,7 +44,9 @@ def test_nx_numbers_as_reflection_guy_measured(nx):
 
 def test_q_grid_and_refusal(nx):
     b = eb.gid(nx, 'Q')
-    assert b.axes == 'Q' and 'regridded' in b.notes[0] and any('scan-join' in n for n in b.notes)
+    assert b.axes == 'Q' and 'regridded' in b.notes[0]
+    assert not any('scan-join' in n for n in b.notes)          # propagated since 2026-11-29 (#245 item 2): a part
+    assert set(b.parts) == set(eb.GID_PARTS) and not np.nanmax(b.parts['scan_joins']) > 0   # NX: one scan a level
     legacy = Experiment(SPEC).gid([11], params=dataclasses.replace(gidmod.GIDParams.for_detector((487, 195)),
                                                                     pinhole=False))
     with pytest.raises(ValueError):
