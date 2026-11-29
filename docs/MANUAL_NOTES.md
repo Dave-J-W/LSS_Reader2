@@ -686,6 +686,20 @@ Each line: feature — where — default — script — notes entry (date).
   sessions, so exports go straight to your XModFit folder. If that folder
   is gone, it falls back to the output folder.
 
+### Burn test: Compare models (#219, 2026-11-29)
+- **What it is for:** seeing every trend model side by side instead of worrying about which to trust (the owner,
+  2026-11-29). It is a tab of the burn dialog.
+- **One line per quantity** says how far apart the plausible models' change times are (support ≥ 5 %, time
+  constant not at its noise-sized bound). Close together means any model will do.
+- **The plot:** left, the data with every model (one colour and line style per model, the same in every row; its
+  support in the legend); right, each model's residuals in units of the errors. Scatter about 0 is a good fit, a
+  wave is a model that misses.
+- **The table:** support (Akaike weight), χ²/dof, the change time each model gives (confident and best), its
+  parameters, and notes: best supported, used for the limit, time constant at its bound.
+- **Choosing is optional.** The best-supported model is used. Double-click a row to use that model for its
+  quantity's limit; the Trends tab then draws it thick and the recipe remembers it. Double-click again to go back.
+- **Caveat:** "plausible" (5 % support) is an assumption, and is used only for the summary line.
+
 ### Help > Error contributions (#213, 2026-11-29)
 - **What it is for:** every contribution to the error bars, with example figures, one tab per experiment type
   (the owner, 2026-11-28). Reflectivity is there now; GID, XFNTR/MCA and burns are greyed out until built.
