@@ -56,6 +56,7 @@ class ExperimentType:
     structure: str
     appropriate: dict
     scores: tuple
+    note: str = ''
 
 
 @dataclass(frozen=True)

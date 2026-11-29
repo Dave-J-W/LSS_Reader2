@@ -406,7 +406,8 @@ git commit -m "fitbench: the registry core and its cross-reference check (phase 
     - `width`: `free`, `fixed_resolution`;
     - `calibration`: `free_centre`, `fixed`, `refined`;
     - `escape`: `ignore`, `strip`, `model`;
-    - `statistics`: `unweighted`, `data_weights`, `poisson`, `wstat`;
+    - `statistics`: `unweighted`, `data_weights`, `poisson`, `model_weights`, `wstat` (`model_weights` added
+      in the first review: least squares weighted by a first fit's model is not a Poisson likelihood);
     - `series`: `each`, `from_sum`, `joint`;
     - `error`: `fit`, `sqrt_counts`, `profile`, `posterior`, `bootstrap`, `none`;
     - `refusal`: `never`, `refuse`.
