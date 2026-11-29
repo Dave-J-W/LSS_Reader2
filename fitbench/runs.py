@@ -90,12 +90,14 @@ def _tune_note(sub, what):
 # What changed after a run was made: (engine id, the commit that changed it, plain reason). A run's differences in
 # that engine's methods are expected; the other engines' numbers must be remade exactly.
 READER_CHANGED = (
-    # found by bisecting (phase 2b): the F110 commits of 2026-11-26 change nothing on these conditions; this one
-    # does. The old code at 45d82d4 remakes the committed numbers exactly in the fitting environment.
+    # found by bisecting (phase 2b): the MCA fit changes of 2026-11-26 change nothing on these conditions; this
+    # one does. The old code at 45d82d4 remakes the committed numbers exactly in the fitting environment.
     ('reader', '15dd29c', "the reduction's default error model became the budget model (2026-11-28), which moves "
                           "each channel's error by a few parts in 1e5. The window sum moves in the sixth digit; "
                           "the line fits move a lot only below the detection limit, where most fits fail and a "
-                          "condition's mean rests on a few surviving fits (issue 259)"),
+                          "condition's mean rests on a few surviving fits. Those degenerate fits are issue 259, "
+                          "fixed for the app's fit on 2026-11-29 (#260); fitbench's plain ids keep the old "
+                          "behaviour, its '+credible' ids have the new one"),
 )
 LARCH_CHANGED = (
     ('larch', '78338b3', "Larch: the beam in keV (it had been given in eV, so it modelled a 10 MeV beam) and "

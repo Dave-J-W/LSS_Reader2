@@ -9,15 +9,21 @@
 ## Finding
 
 1. **The old code remakes the committed numbers exactly.**
+   - The fields are counted as the reproduction check counts them (`fitbench.runner.compare`): every field of
+     every row in the slice, except the row's keys (condition or series, method) and the timing fields
+     (`sec_per_spectrum`, `seconds`).
    - At 45d82d4 (2026-11-25), in the fitting environment, the shootout run's slice (clean, smooth, hard × window
-     sum and Poisson fit) equals the committed rows in all 84 fields.
-   - The blanks run's slice (blank E10-k × the same methods) equals them in all 608 fields, and in all 80 of its
-     false-signal fields.
+     sum and Poisson fit) equals the committed rows in all 72 fields (6 rows of 12).
+   - The blanks run's slice (blank E10-k × the same methods) equals them in all 608 fields (40 rows): 544 in its
+     scores and 64 in its false-signal file.
+   - The first count of this note (84; 608 and 80) left out only the timing fields, so it also counted the two
+     keys of each row. The comparison was the same; the counts above were recounted on the committed rows with
+     `fitbench.runner.compare`, without rerunning the old code.
    - In the reader's environment (same numpy and scipy versions, a different build) a few fields differ, all of
      them in conditions below the detection limit; see point 3.
 2. **One commit makes the reader's numbers move: 15dd29c** (2026-11-28, "Budget errors … are the reduction's
    default").
-   - The F110 commits of 2026-11-26 change nothing on these conditions.
+   - The MCA fit changes of 2026-11-26 change nothing on these conditions.
    - 15dd29c made the budget error model the default. The shootout tools call `normalise_spectrum` without an
      error model, so each channel's error moved from √(N + N²/M) to √(N + N²u²) (times the time over the
      monitor), with M = 10⁷ and u = 4·10⁻⁴: a change of a few parts in 10⁵.
@@ -36,8 +42,16 @@
    | the same blank as modelled excitation scatter (generator model), line 0.1 × 3000 | pull SD 0.69 (10 surviving estimates) | pull SD 20.8 (a second, degenerate series survives) |
 
 4. **The weakness this exposes is older, and it is the reader's: issue #259.** Near the detection limit the
-   reader's line fit accepts degenerate fits, and its survivors are biased low with pull SD about 3. This has
+   reader's line fit accepted degenerate fits, and its survivors were biased low with pull SD about 3. This had
    been so since at least 45d82d4.
+   - **Fixed for the app's fit on 2026-11-29 (#260):** `fit_line_series` now refuses the whole series when the
+     line found in the sum cannot be the element's (`fluorescence.credible_line`).
+   - **Fitbench keeps both.** Its plain ids (`p1`, `p1p2`, `p1p3`, `p1p2p3`) call the fit without the check and
+     keep the old behaviour, so the committed runs stay comparable. The `+credible` ids (`p1p3+credible` and the
+     others, `tests/tools/xrf_shootout.py`) have the new one.
+   - On the first condition of the table (50 series of 10, the committed draws), the sum of 26 series cannot be
+     fitted at all; the check refuses 11 more, and the other 13 give the same numbers as `p1p3`
+     (`tests/test_fitbench_credible.py`, in the reader's environment).
 
 ## What follows
 

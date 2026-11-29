@@ -22,7 +22,7 @@ ENGINES = (
         'statistics': ('data_weights', 'poisson'),
         'series': ('each', 'from_sum'),
         'error': ('fit', 'sqrt_counts'),
-        'refusal': ('never', 'refuse'),
+        'refusal': ('never', 'refuse', 'refuse_not_credible'),
     }, note='"Fit lines" (lss_core.peaks.fit_series): a Gaussian on a quadratic over the main line ± 2 FWHM, '
             'centre and width from the series\' sum, then each spectrum; and Sum All over the same box '
             '(lss_core.fluorescence.window_sum).'),

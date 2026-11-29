@@ -103,5 +103,8 @@ CHOICES = (
         options=(
             Option('never', 'never refuse'),
             Option('refuse', 'refuse a fit that cannot be made', 'refusals are also scored as wrong answers'),
+            Option('refuse_not_credible', "refuse the whole series when the sum's line cannot be the element's",
+                   "its width outside 0.5 to 2.5 times the detector's, or its centre off by more than half a FWHM; "
+                   'also refuses a fit that cannot be made'),
         )),
 )

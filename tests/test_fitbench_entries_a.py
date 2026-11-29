@@ -17,7 +17,7 @@ CHOICE_OPTIONS = {
     'statistics': ('unweighted', 'data_weights', 'poisson', 'model_weights', 'wstat'),
     'series': ('each', 'from_sum', 'joint'),
     'error': ('fit', 'sqrt_counts', 'profile', 'posterior', 'bootstrap', 'none'),
-    'refusal': ('never', 'refuse'),
+    'refusal': ('never', 'refuse', 'refuse_not_credible'),
 }
 
 

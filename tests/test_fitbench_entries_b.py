@@ -1,5 +1,8 @@
 from fitbench import ROOT, engines, methods
 
+# xrf_shootout's method lists; CREDIBLE (the line fits with the app's check, #260) is in no committed run yet
+SHOOTOUT_LISTS = ('READER', 'SINGLE_OPTIONS', 'CREDIBLE', 'OTHERS')
+
 
 def _run_ids():
     import ast
@@ -7,7 +10,7 @@ def _run_ids():
     src = (ROOT / 'tests' / 'tools' / 'xrf_shootout.py').read_text(encoding='utf-8')
     tree = ast.parse(src)
     for node in tree.body:
-        if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') in ('READER', 'SINGLE_OPTIONS', 'OTHERS'):
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') in SHOOTOUT_LISTS:
             ids |= set(ast.literal_eval(node.value))
     # xrf_tune's lists, evaluated without importing the fitting libraries
     ns = {}

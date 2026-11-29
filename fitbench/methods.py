@@ -61,7 +61,24 @@ def _reader_methods():
     for id_, label, change in _READER_FITS:
         out.append(_method(id_, 'reader', label, _choices(**dict(_READER_FIT, **change)), _READER_PARAMS,
                            _READER_NOTE))
+    for id_, label, change in _READER_FITS:
+        if id_ == 'fit_data':
+            continue
+        if id_ == 'p1p3':
+            label = ("The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since "
+                     "2026-11-29")
+        else:
+            label = label.split(', the default')[0] + ', with the check of the sum\'s line'
+        out.append(_method(id_ + '+credible', 'reader', label,
+                           _choices(**dict(_READER_FIT, **dict(change, refusal='refuse_not_credible'))),
+                           _READER_PARAMS, _READER_NOTE + _CREDIBLE_NOTE))
     return out
+
+
+_CREDIBLE_NOTE = (' Then the check the app\'s fit makes since 2026-11-29 (lss_core.fluorescence.credible_line, #260): '
+                  'when the line found in the sum is narrower than 0.5 or wider than 2.5 × the detector\'s width at '
+                  'the line, or its centre is more than half that width from the line, the whole series gets no '
+                  'number.')
 
 
 _READER_BY_ID = {m.id: m for m in _reader_methods()}
