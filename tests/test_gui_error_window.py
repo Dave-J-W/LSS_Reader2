@@ -49,7 +49,8 @@ def test_nx_example(window, qapp, recorder):
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))
     fax = page.frameWidget.canvas.figure.axes[0]
     assert len(fax.patches) == 3 and 'net' in fax.get_title()
-    assert w.errorWindow.tabs.count() == 4 and not w.errorWindow.tabs.isTabEnabled(1)
+    tabs = w.errorWindow.tabs
+    assert tabs.count() == 4 and tabs.isTabEnabled(1) and not tabs.isTabEnabled(2) and not tabs.isTabEnabled(3)
     assert recorder.exceptions == []
 
 
@@ -76,4 +77,54 @@ def test_loaded_ref_patch_and_none(loaded, qapp, recorder):
     qapp.processEvents()
     assert page.exampleComboBox.currentData() == 'loaded' and page.breakdown is not None
     assert 'Ref Patch on show' in page.partsWidget.canvas.figure.axes[0].get_title()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.skipif(not os.path.exists(errorwindow.REAL_A), reason='the released run\'s table is not here')
+def test_real_released_run_example(window, qapp, recorder):
+    """Reflection guy's series A (released, before 2019): the breakdown from its CSV; no frame is shown."""
+    w = window
+    w.actionErrorContributions.trigger()
+    qapp.processEvents()
+    page = w.errorWindow.reflectivity
+    page.exampleComboBox.setCurrentIndex(page.exampleComboBox.findData('real_a'))
+    qapp.processEvents()
+    b = page.breakdown
+    assert b is not None and 'series A' in page.partsWidget.canvas.figure.axes[0].get_title()
+    from lss_core import error_budget as eb
+    assert np.allclose(np.sqrt(sum(b.parts[n] ** 2 for n in eb.PARTS)), b.sigma_total, rtol=1e-6)
+    assert 'never a frame' in page.frameWidget.canvas.figure.texts[0].get_text()
+    rows = {page.table.item(i, 0).text(): page.table.item(i, 3).text() for i in range(page.table.rowCount())}
+    assert rows['Between scans (step error, 17c)'] == 'off in the example (0)'
+    assert recorder.exceptions == []
+
+
+@pytest.mark.skipif(not os.path.exists(errorwindow.NX), reason='NX_school data not present')
+def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
+    """NX school 11 + 12, the default pinhole patch (docs/notes/2026-11-29-error-contributions-gid-tab.md,
+    section 5): the join 1.0878 ± 0.0136, per bin median σ/I 0.577, integrated over β the counting 2.3 % of I and
+    the level term 0.04 % in quadrature against 0.7 % added linearly."""
+    w = window
+    w.actionErrorContributions.trigger()
+    qapp.processEvents()
+    win = w.errorWindow
+    assert not win.gidShown
+    win.tabs.setCurrentIndex(1)                              # reduced when first shown
+    qapp.processEvents()
+    page = win.gid
+    b = page.breakdown
+    assert b is not None and win.gidShown
+    j = [x for x in page.result.joins if x.get('applied', True)][0]
+    assert j['factor'] == pytest.approx(1.0878, abs=1e-4) and j['error'] == pytest.approx(0.0136, abs=1e-4)
+    per_bin, cnt, lin, quad = page.numbers(b)
+    assert per_bin == pytest.approx(0.577, rel=0.01)
+    assert cnt == pytest.approx(0.023, abs=0.001)
+    assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
+    assert np.allclose(np.sqrt(b.parts['counting'] ** 2 + b.parts['level_joins'] ** 2)[np.isfinite(b.err)],
+                       b.err[np.isfinite(b.err)], rtol=1e-9)      # the parts add up per bin
+    assert '1.0878' in page.summaryLabel.text()
+    axes = page.partsWidget.canvas.figure.axes
+    assert any('Qxy' in a.get_xlabel() for a in axes for a in [a] + list(getattr(a, 'child_axes', [])))
+    assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))
+    assert len(page.mapWidget.canvas.figure.axes) >= 2
     assert recorder.exceptions == []
