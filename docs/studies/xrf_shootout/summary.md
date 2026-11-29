@@ -18,6 +18,9 @@ summary values only). No default of the reader was changed by this study.
   rule, each statistic in plain words
 - **What a bad fit looks like: `pathologies.md`** (#144). One spectrum per failure (XeRay winning with error
   bars 20 % too small, XeRay failing, six other methods), and whether a misfit test catches them
+- **Each library tuned: `tuning.md`** (#144). Each library's best fixed setting, picked on a separate
+  draw and scored on this run's seeds: tuning moves each library by 0 to 3 conditions, and the reader's
+  present default (*Poisson fit + escapes removed*) is the blind pick and still leads (16 of 43 against 12)
 - Questions and short answers: `QUESTIONS.md`
 - Survey of other packages: `survey.md`
 - How to reproduce: `README.md`
