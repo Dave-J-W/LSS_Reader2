@@ -1526,6 +1526,15 @@ TOOLS = (
                       "the numbers are the CSVs beside the figure.",
          committed=('docs/studies/ref_patch_real',), docs=('docs/studies/ref_patch_real/summary.md',),
          data='private', repo_ok=False),
+    Tool('error_contributions_real', 'The error contributions of real reflectivity runs (released, before 2019)', 'refl',
+         'figures', 'tests/tools/error_contributions_real.py',
+         'The Reflectivity tab\'s split of each point\'s error (lss_core.error_budget) on four released real series: '
+         'each part of σ/R against Qz for series A, under the defaults and with the 17c between-scan step error on, '
+         'and the median share of the total variance of each part by series and Qz band.',
+         committed=('docs/studies/error_contributions_real/G1_real_error_contributions.png',),
+         docs=('docs/studies/error_contributions_real/summary.md',),
+         data='public', defaults={'--out': 'docs/studies/error_contributions_real'},
+         repo_out='docs/studies/error_contributions_real', repo_ok=True, seconds=5.0),
     Tool('join_miss_explainer', 'What a join that misses is: same-absorber joins first, then the foils', 'refl', 'figures',
          'tests/tools/join_miss_explainer.py',
          'DATA_NEEDS 17c explained in two figures. C0, the clean test: a released same-absorber join from before 2019 '
