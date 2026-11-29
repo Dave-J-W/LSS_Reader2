@@ -65,7 +65,8 @@ class ModelComparePage(QWidget):
             'a model far off that scale is named at the bottom left.')
         self.table = QTableWidget(0, 8, split)
         self.table.setObjectName('burnCompareTable')
-        self.table.setHorizontalHeaderLabels(['Quantity', 'Model', 'Support', 'χ²/dof', 'Change time (confident)',
+        self.table.setHorizontalHeaderLabels(['Quantity', 'Model', 'Support (share of evidence)', 'χ²/dof',
+                                              'Change time (confident)',
                                               'Best estimate', 'Parameters', 'Note'])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
@@ -105,7 +106,10 @@ class ModelComparePage(QWidget):
         self.summaryLabel.setText('<br>'.join('<b>%s</b>: %s; the limit uses %s' % (
             NAMES.get(q, q), trends.agreement_text(r, unit), res.trends[q].chosen or
             '%s (best supported)' % res.trends[q].best) for q, r in rows.items())
-            + '<br><i>Double-click a row to use that model for its quantity.</i>')
+            + '<br><i>Support = each model\'s share of the evidence (its Akaike weight, adding to 100 % per '
+              'quantity): how strongly the data prefer it over the others, not whether it fits well. With small '
+              'error bars a few-σ wave in the residuals is enough to move it to 0 %. '
+              'Double-click a row to use that model for its quantity.</i>')
         self.fill_table(rows, unit)
         self.draw(rows)
 
@@ -169,7 +173,7 @@ class ModelComparePage(QWidget):
                 ls = burnmod.STYLES.get(r.model, '-')
                 lw = 2.6 if r.model == used else 1.4
                 ax.plot(tt, f(tt), ls=ls, color=col, lw=lw, alpha=0.6 if r.at_bound else 1.0,
-                        label='%s %.0f %%%s' % (r.model, 100 * r.support, ', τ at bound' if r.at_bound else ''))
+                        label='%s %.0f %%%s' % (r.model, 100 * r.support, ', τ bound' if r.at_bound else ''))
                 with np.errstate(all='ignore'):
                     z = (y - f(t)) / s
                 rax.plot(t, z, ls=ls, marker='o', ms=2.5, color=col, lw=1.0, alpha=0.6 if r.at_bound else 1.0)
@@ -187,12 +191,22 @@ class ModelComparePage(QWidget):
             rax.axhline(0, color='0.5', lw=0.8)
             ax.set_ylabel(NAMES.get(q, q))
             rax.set_ylabel('residual / σ')
-            ax.legend(fontsize='x-small', frameon=False, ncol=2, title='model, support', title_fontsize='x-small')
+            ax.legend(fontsize='x-small', frameon=False, ncol=2, title='model: share of evidence',
+                      title_fontsize='x-small')
             if k == 0:
                 ax.set_title('Data and every model', fontsize='medium')
                 rax.set_title('Each model\'s residuals', fontsize='medium')
         axes[-1][0].set_xlabel(x_label)
         axes[-1][1].set_xlabel(x_label)
+        from matplotlib.lines import Line2D
+        from matplotlib.patches import Patch
+        handles = [Line2D([], [], ls=burnmod.STYLES.get(m, '-'), marker='o', ms=3, color=MODEL_COLOURS[m], lw=1.2,
+                          label=m) for m in trends.MODELS if any(r.model == m for rs in rows.values() for r in rs)]
+        handles += [Patch(color='0.85', label='±1 σ: where counting noise puts 68 % of points'),
+                    Line2D([], [], color='0.5', lw=0.8, label='0: the model through the point')]
+        fig.legend(handles=handles, loc='outside lower center', ncol=3, fontsize='x-small', frameon=False,
+                   title='Residuals (right panels): (data − model) / error. Scatter = a good fit; a wave = a miss',
+                   title_fontsize='x-small')
         canvas.draw()
 
     def rowChosen(self, row, col):

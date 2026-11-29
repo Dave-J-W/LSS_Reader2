@@ -688,6 +688,11 @@ Each line: feature — where — default — script — notes entry (date).
   wave is a model that misses.
 - **The table:** support (Akaike weight), χ²/dof, the change time each model gives (confident and best), its
   parameters, and notes: best supported, used for the limit, time constant at its bound.
+- **Support** is each model's share of the evidence, adding to 100 % per quantity. It says how strongly the data
+  prefer one model over the others, not whether a model fits well. With small error bars a model can look right
+  on the data and still get 0 %: its residuals show a wave of a few σ (NX 15's position).
+- **A legend under the residual panels** gives each model's line and the ±1 σ band (where counting noise puts
+  68 % of the points).
 - **Choosing is optional.** The best-supported model is used. Double-click a row to use that model for its
   quantity's limit; the Trends tab then draws it thick and the recipe remembers it. Double-click again to go back.
 - **Caveat:** "plausible" (5 % support) is an assumption, and is used only for the summary line.

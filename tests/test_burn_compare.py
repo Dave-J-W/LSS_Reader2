@@ -74,6 +74,10 @@ def test_compare_tab_shows_every_model_and_a_choice_is_optional(gidburn, qapp, r
     assert len(axes) == 2 * len(qs)                                 # data + residuals per quantity
     legend = [t.get_text() for t in axes[0].get_legend().get_texts()]
     assert any(t.startswith('exponential') and '%' in t for t in legend)
+    assert axes[0].get_legend().get_title().get_text() == 'model: share of evidence'
+    assert 'share of the evidence' in page.summaryLabel.text() and '%%' not in page.summaryLabel.text()
+    resid = [t.get_text() for t in page.plotWidget.canvas.figure.legends[0].get_texts()]   # the residuals' legend
+    assert 'exponential' in resid and any(t.startswith('±1 σ') for t in resid)
     # nothing chosen: the best supported is used, in bold
     q = 'intensity'
     c = res.trends[q]
