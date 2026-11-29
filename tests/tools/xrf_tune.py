@@ -35,7 +35,9 @@ lines of known photons in the ten clean real blanks (C66: three beam energies, t
 the blanks, one or two per energy (``TUNE_BLANKS``), 200 spectra per condition, thinning seed 20261129; the
 pick by the same rule. Tested on all ten blanks with the committed seeds (as ``run_blanks/``): the picks
 from both benches and the untuned settings, scored on the blanks the tuning never saw (``HELD_OUT``) and
-on all ten, with the false signal on the bare blanks.
+on all ten, with the false signal on the bare blanks. Stage ``line`` reruns that test with C69's real line
+shapes (``--line-shape line``; Larch each spectrum left out); stage ``cross`` (synthetic bench) scores the
+real-scatter picks on the synthetic test.
 
 Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``; with
 ``--bench blanks`` ``blanks_tune/``, ``picks_blanks.json``, ``blanks_test/`` (``scores.csv``, ``zero.csv``);

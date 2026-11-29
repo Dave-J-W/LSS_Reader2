@@ -1,0 +1,24 @@
+xrf_blanks 2026-11-29 00:53:04: 240 conditions on 10 blanks, methods p1p3,xeray:win=1.5/wt=0,pymca:tails=0/bg=s30,pyxrf:bgw=4/wt=data,p1p2p3,pymca:tails=0/bg=s15,pyxrf:bgw=2/wt=model,larch:scatter=c2/each=0,p1,xeray,pymca,pyxrf,larch, 50 replicates of 10, 28 jobs
+line shape: line {'A': {'tail': 0.034, 'tail_slope': 0.056, 'shelf': 0.126}, 'B': {'tail': 0.458, 'tail_slope': 0.058, 'shelf': 0.0}}
+calibrated 24 blank × line twins in 8 s
+60/1200 tasks, 125 s
+120/1200 tasks, 344 s
+180/1200 tasks, 545 s
+240/1200 tasks, 721 s
+300/1200 tasks, 797 s
+360/1200 tasks, 990 s
+420/1200 tasks, 1288 s
+480/1200 tasks, 1429 s
+540/1200 tasks, 1637 s
+600/1200 tasks, 1745 s
+660/1200 tasks, 1800 s
+720/1200 tasks, 1878 s
+780/1200 tasks, 1956 s
+840/1200 tasks, 2014 s
+900/1200 tasks, 2107 s
+960/1200 tasks, 2174 s
+1020/1200 tasks, 2256 s
+1080/1200 tasks, 2335 s
+1140/1200 tasks, 2390 s
+1200/1200 tasks, 2481 s
+done in 2483 s

@@ -1128,13 +1128,21 @@ TOOLS = (
          "of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and "
          "weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed "
          "setting per library is picked on a draw the scores never see (seed 20261129), then scored on the "
-         "committed run's seeds beside the committed methods. Needs the shootout's environment.",
+         "committed run's seeds beside the committed methods; with --bench blanks the same on the real blanks with "
+         "synthetic lines (tuned on five, scored on the five unseen, also with real line shapes and the false "
+         "signal). Needs the shootout's environment.",
          committed=('docs/studies/xrf_shootout/tune',),
          docs=('docs/studies/xrf_shootout/tuning.md',),
          defaults={'--out': OUT, '--stage': 'tune', '--tune-replicates': '1', '--libraries': 'reader,xeray',
                    '--conditions': 'clean,hard'},
          committed_with={'--stage': 'tune,test', '--tune-replicates': '10', '--replicates': '100',
                          '--series-replicates': '40', '--libraries': 'reader,xeray,pymca,pyxrf,larch'},
+         variations=(
+             V('On real scatter', 'The grid tuned on five real blanks and scored on the five unseen, with the '
+               "blank's elastic and the real line shapes, and the false signal (about 3 hours on 28 CPUs).",
+               'docs/studies/xrf_shootout/tuning.md#On real scatter, a tuned PyMca matches the reader',
+               bench='blanks', stage='tune,test,line'),
+         ),
          repo_out='docs/studies/xrf_shootout/tune', repo_ok=False, seconds=None),
     Tool('xrf_blanks', 'XRF shootout on real blanks: synthetic lines in measured scatter', 'fluo', 'data',
          'tests/tools/xrf_blanks.py',

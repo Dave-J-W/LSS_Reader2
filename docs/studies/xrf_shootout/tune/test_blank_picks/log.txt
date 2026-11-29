@@ -1,0 +1,23 @@
+xrf_shootout 2026-11-29 01:34:33: 43 conditions, 8 series, methods pymca:tails=0/bg=s15,pyxrf:bgw=2/wt=model,larch:scatter=c2/each=0, 100 replicates (40 for series), 28 jobs
+calibrated 51 conditions in 9 s
+24/494 tasks, 46 s
+48/494 tasks, 89 s
+72/494 tasks, 111 s
+96/494 tasks, 123 s
+120/494 tasks, 135 s
+144/494 tasks, 146 s
+168/494 tasks, 158 s
+192/494 tasks, 333 s
+216/494 tasks, 364 s
+240/494 tasks, 388 s
+264/494 tasks, 402 s
+288/494 tasks, 437 s
+312/494 tasks, 529 s
+336/494 tasks, 613 s
+360/494 tasks, 692 s
+384/494 tasks, 747 s
+408/494 tasks, 804 s
+432/494 tasks, 842 s
+456/494 tasks, 886 s
+480/494 tasks, 946 s
+done in 958 s
