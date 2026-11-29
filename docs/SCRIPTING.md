@@ -616,8 +616,11 @@ the relative errors in quadrature.
     run.t_gid, run.t_mca, run.line                  # minutes since the first exposure; the line's area ± error
     run.save('dyn')                                 # dyn_dynamics.txt: one row per exposure in time order
 
-`run` sorts the scans into GID scans (Pilatus frames at Det_Th above 2°) and
-MCA scans, and lists the rest in `run.skipped`. Every GID frame's line cut
+`run` sorts the scans into GID steps (Pilatus frames at Det_Th above 2°) and
+MCA steps, and lists the rest in `run.skipped`, Det_Th maps and XFNTR scans
+among them (they move the geometry). Without `mca_options` it fits the
+strongest line of the summed spectra, and a line it cannot find is NaN with
+a note in `run.notes`. Every GID frame's line cut
 is summed over the run's signal rows, and the peaks of the run's mean profile
 are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
 line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives

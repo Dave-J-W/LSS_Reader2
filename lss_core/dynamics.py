@@ -185,10 +185,31 @@ def _dth(scan):
         return 0.0
 
 
+# a step holds the geometry still; a scan that moves one of these is a map or a Qz scan (#216)
+STEP_STILL = {'Det_Th': 1e-3, 'Two_Thet': 1e-3, 'H': 1e-4, 'K': 1e-4, 'L': 1e-4}   # degrees or 1/Å
+
+
+def moving(scan):
+    """The geometry columns ``scan`` moves (``STEP_STILL``): a Det_Th map
+    moves Det_Th (and H), an XFNTR scan moves L. A step of the dynamics moves
+    none of them (``ascan ih`` over zero range, or ``getandsave_mca``)."""
+    out = []
+    for name, tol in STEP_STILL.items():
+        v = scan.columns.get(name)
+        if v is None:
+            continue
+        v = np.asarray(v, float)
+        if v.size > 1 and np.all(np.isfinite(v)) and float(np.ptp(v)) > tol:
+            out.append(name)
+    return out
+
+
 def classify(exp, scans):
     """(gid, mca, skipped) of ``scans``: Pilatus scans in GID geometry
     (Det_Th above ``burn.GID_BURN_MIN_DTH_DEG``), MCA scans (``#V``, or an MCA
-    file beside the SPEC file), and the others with the reason."""
+    file beside the SPEC file), and the others with the reason. A scan that
+    moves the geometry (``moving``: a Det_Th map, an XFNTR scan in L) is left
+    out: the time series takes only steps at a fixed geometry (#216)."""
     from . import burn as burnmod
     gid, mca, skipped = [], [], []
     name = os.path.basename(exp.specfile)
@@ -196,6 +217,10 @@ def classify(exp, scans):
         sc = exp.scans.get(n)
         if sc is None:
             skipped.append((n, 'not in the file'))
+            continue
+        moved = moving(sc)
+        if moved:
+            skipped.append((n, 'moves %s (a map or a Qz scan, not a step at one geometry)' % ', '.join(moved)))
         elif sc.detector == 'Pilatus':
             if burnmod.is_gid(_dth(sc)):
                 gid.append(n)
@@ -371,6 +396,30 @@ def line_options(energy, half=LINE_HALF_KEV):
                             centres=(energy,))
 
 
+NARROWEST_LINE = 0.5       # a line narrower than this × the detector's resolution is a noise spike (#217)
+
+
+def line_not_found(both):
+    """Why Fit lines' reference (the summed spectra) holds no real line, or
+    '' when it does: no peak, a failed fit, or a peak narrower than
+    ``NARROWEST_LINE`` × the silicon detector's FWHM at its energy
+    (``fluorescence.detector_fwhm``). A window only about 2.5 line widths wide
+    lets the background take the line's wings and the search find a spike
+    of a few channels (#217: Zn Kα in (8.4, 8.9) keV fitted 0.028 keV wide,
+    against 0.19 keV)."""
+    from .fluorescence import detector_fwhm
+    ref, j = both.get('ref'), both.get('j')
+    if ref is None or not getattr(ref, 'ok', False) or not ref.peaks or j is None:
+        return 'no line found (%s)' % (getattr(ref, 'message', '') or 'no peak in the window')
+    p = ref.peaks[j]
+    need = NARROWEST_LINE * detector_fwhm(p.centre)
+    if not p.fwhm >= need:
+        return ('no line found: the peak of the summed spectra at %.3f keV is %.3f keV wide, under half the '
+                'detector\'s resolution there (%.3f keV), a spike rather than a line. Widen the window (± %g keV '
+                'or more)' % (p.centre, p.fwhm, 2 * need, LINE_HALF_KEV))
+    return ''
+
+
 def _borrowed(exp, scan, gid_scans):
     """The header an MCA scan's dose uses: its own, filled from the nearest
     GID scan before it (or after, when none is before) for what it lacks."""
@@ -452,12 +501,25 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
     spectra, s_mid, mca_dose = [], [], []
     line = xr = None
     if mca:
-        from . import peaks
         flu = exp.fluorescence(mca, monitor=monitor, errors=errors, channels=channels)
-        flu.fit_lines(mca_options if mca_options is not None else peaks.FitOptions(background='quadratic',
-                                                                                    n_peaks=1),
-                      **(line_kw or {}))
-        res.line_options = mca_options
+        opts = mca_options
+        if opts is None:                   # #217: the strongest line, not the whole spectrum (which gave a flat 0.13)
+            e = strongest_line(exp, mca, channels)
+            opts = line_options(e) if e is not None else None
+            res.notes.append('MCA: no line given; %s' % ('the strongest line, %.3f keV, fitted ± %g keV'
+                                                          % (e, LINE_HALF_KEV) if e is not None else
+                                                          'no line stands out in the summed spectra, none fitted'))
+        if opts is not None:
+            both = flu.fit_lines(opts, **(line_kw or {}))
+            why = line_not_found(both)
+            if why:                        # the reader's fit says so instead of a near-zero area (#217)
+                res.notes.append('MCA, the reader\'s fit: %s' % why)
+                for r in flu.rows:
+                    r[3] = r[4] = float('nan')
+        else:
+            for r in flu.rows:
+                r[3:] = [float('nan')] * 4
+        res.line_options = opts
         sp = exp.spectra(mca, channels)
         by = {}
         for (scan, num, data, par) in sp:
@@ -487,7 +549,7 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
                 except (ValueError, KeyError) as e:
                     mca_dose.append(None)
                     res.notes.append('scan %d: dose not known (%s)' % (n, e))
-        rows_ = flu.rows
+        rows_ = [list(r) + [float('nan')] * (7 - len(r)) for r in flu.rows]
         line = (np.array([r[3] for r in rows_], float), np.array([r[4] for r in rows_], float))
         xr = (np.array([r[5] for r in rows_], float), np.array([r[6] for r in rows_], float))
     res.t0 = min(starts) if starts else 0.0
