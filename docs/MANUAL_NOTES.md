@@ -460,7 +460,7 @@ Each line: feature — where — default — script — notes entry (date).
   addendum `docs/manual/gid_patching.md` 3b; Notes 2026-11-20.
 - Worksheet: "Join levels without overlap (unscaled)" (off; a stopgap, owner,
   2026-11-26): a Qz level whose rows share no β with the level below is added
-  as collected (monitor and absorbers only, no join factor) instead of the
+  as collected (normalised as Normalise says, no join factor) instead of the
   patch stopping. The seam shows "UNSCALED" in the joins table with the
   intensity ratio across it, a message says so, and Save GID writes a '#'
   line at the top of each file — `GIDParams(unmatched_levels='unscaled')`,
@@ -666,9 +666,13 @@ Each line: feature — where — default — script — notes entry (date).
 - **What it is for:** every contribution to the error bars, with example figures, one tab per experiment type
   (the owner, 2026-11-28). Reflectivity is there now; GID, XFNTR/MCA and burns are greyed out until built.
 - **Reflectivity:**
-  - **Figure 1:** each part of σ_R/R against Qz, and each part's share of the point's variance. The parts are
-    counting in the signal box, counting in the background boxes, the within-scan excess (counting × 1.12),
-    the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+  - **Figure 1:** each part of σ_R/R (in % of R) against Qz, and each part's share of the point's variance. The
+    parts are counting in the signal box, counting in the background boxes, the within-scan excess (counting
+    × 1.12), the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+    - Each part has its own colour, line style and marker, and its own texture in the lower panel. One legend
+      on the right explains both panels (the owner, 2026-11-29: the lines were hard to tell apart).
+    - The shaded bands with S6, S7, … show which scan each point comes from; a dotted line marks each join.
+    - Hover over either panel for every part's value at that Qz.
   - **Figure 2:** where the counting error comes from: one frame with its signal box and two background boxes,
     and the counts in each.
   - **The table:** every contribution with its formula, its size on the example, where it is set and the study
@@ -853,6 +857,22 @@ Each line: feature — where — default — script — notes entry (date).
   run's verdict is said once per SPEC file.
 - The truth needs the calibrated foils (Preferences) unless both scans have the same absorber. The checks are
   kept with the join table in the workbook. Scripts: `exp.join_checks(scans)`, `exp.p29_check()`.
+
+### GID patching worksheet: Normalise (2026-11-29, the owner)
+- **Normalise** says how each frame is normalised before the patch:
+  - **per monitor** (the default, as always): counts per Monc count, with no absorber factor. A map has the
+    right shape when every frame shares one absorber setting, but its scale is low by that setting's factor
+    A(n). A map mixing settings gets a warning in Messages, once.
+  - **absorbers out:** each frame times A(n), from the Absorber factor ("from E": the calibrated foils at 10 keV).
+  - **per incident photon:** photons out per photon onto the sample. That is A(n) times the monitor's
+    counts-to-photons factor, from the Monc gain and the energy (the flux hand-off's route; ±3.6 % as a common
+    scale).
+- The label beside it says whether the absorber factor is applied.
+- When to use which:
+  - per monitor, to compare with maps made before;
+  - absorbers out, to compare maps taken at different absorber settings;
+  - per incident photon, to compare across gains and energies, or with a model in absolute units.
+- Scripts: `GIDParams(normalise='absorbers')`.
 
 ### The line under the Reflectivity plot (F96, 2026-11-24, Q-UI-B5)
 - One short line says how the curve on show was made: patch method, error

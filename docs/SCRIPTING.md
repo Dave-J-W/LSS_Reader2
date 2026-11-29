@@ -141,6 +141,17 @@ from point to point, and zero on the reference scan. With `exp.reflectivity(...,
 error bar: misses between scans (DATA_NEEDS 17b/17c) unless `between_scans` is on, the Qz offset and the Qz
 resolution.
 
+A pinhole GID map's error split (2026-11-29, #245; for the error-contributions window's GID tab):
+
+```python
+b = eb.gid(exp.gid([11, 12]))            # axes='Angles' (exact) or 'Q'
+b.parts['counting'], b.parts['level_joins'], b.shares('level_joins')   # per bin; they add in quadrature to b.err
+b.h['counting'], b.h['level_joins'], b.h['level_joins_quadrature'], b.h['total']   # integrated over beta (h), also b.v
+```
+
+The level-join part is common to a level's cells, so an integral adds it linearly. `level_joins_quadrature` is
+what the integral's σ held before 2026-11-29. `eb.GID_NOT_IN_SIGMA` lists what σ does not hold.
+
 ## Checking the joins (2026-11-28, DATA_NEEDS 17c)
 
 ```python
@@ -354,6 +365,11 @@ water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)
 
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
 
+The absorber factor (2026-11-29): `exp.cut` and `exp.fluorescence` take each scan's from its energy, as the window's
+"from E" does: the calibrated foils at 9.70–10.30 keV, else 50 µm Al per unit at the energy
+(`exp.absorber_model(scan)`; `absfac=` overrides it, a number per unit or `absorbers.calibrated(10.0)`). Before
+2026-11-29 the default was 1.4247 per unit at any energy; a recipe without `absfac=` written then remakes that way.
+
 A summed cut that leaves out the pixels of a frame that Poisson cannot explain from the other frames (F40,
 2026-11-29; frames at the same conditions; `reject=` a false-alarm budget, True for `stack.P_FALSE` = 1e-3):
 
@@ -375,10 +391,22 @@ distances, incidence), and each 2θ bin of the range is seen at least `looks` ti
     d = gid_design.design(t, (15.0, 19.0), looks=24)        # ends='inside': the looks ramp up at the ends
     d.summary(), d.spec_line('5'), d.table()                # 'ascan dth start finish intervals 5'; Det_Th, 2θ and Qxy ranges
 
+How a GID map's frames are normalised (2026-11-29, the owner): `GIDParams(normalise=...)`:
+- `'monitor'` (the default): per Monc count, with no absorber factor, as always;
+- `'absorbers'`: × A(n) per frame, from each scan's energy, or `absfac=`;
+- `'photons'`: photons out per photon in.
+
+`exp.gid(...).warnings` says when a per-monitor map mixes absorber settings.
+
+    m = exp.gid([11], params=gid.GIDParams(normalise='absorbers'))
+
 A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
 
     gid = exp.gid([11], axes='Q')
     cut = gid.cut('Q H', (0.05, 0.10))     # (N, 3): Qxy, the sum over the Qz rows in the range, its error; 'Q V' along Qz
+
+The error of a cut or an integral of a pinhole map (2026-11-29, #245) adds the level-join part linearly over the
+cells it is common to: √(Σ counting² + (Σ join)²). `gid.products('Q')['err_parts']` holds the two parts.
 
 One scan's column against another, as the SpecPlot saves it (2026-11-27, #145; the recipe of a saved
 SpecPlot curve, remade live when the scan gains points):

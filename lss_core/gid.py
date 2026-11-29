@@ -46,7 +46,7 @@ the GID worksheet (F61). Where each one acts:
   ``unmatched_levels``: a Qz level whose rows share no β with the levels
   below it cannot be joined (nothing to fit its factor on); 'refuse' (the
   default) stops the patch, 'unscaled' (a stopgap, owner, 2026-11-26) adds
-  it as collected, normalised by monitor and absorber only, and marks the
+  it as collected, normalised as GIDParams.normalise says (per monitor by default), and marks the
   seam (``seam_note``; the joins table; a comment line in saved files).
 """
 from dataclasses import dataclass, fields
@@ -81,6 +81,9 @@ class GIDParams:
     angles: str = 'exact'             # pinhole map binning: 'exact' per pixel, or 'per_axis' (before 2026-11-19; C21)
     join_estimator: str = 'ml'        # scan and level factors: 'ml' (likelihood, P46, 2026-11-23) or 'ivw' (before)
     unmatched_levels: str = 'refuse'  # a level with no β overlap: 'refuse', or 'unscaled' (stopgap, seam marked)
+    normalise: str = 'monitor'        # each frame per monitor ('monitor', as collected), × A(n) ('absorbers') or per
+    #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
+    absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
 
     @classmethod
     def for_detector(cls, shape, **settings):
@@ -117,6 +120,59 @@ NO_OVERLAP = 'Warning: no overlap area between two scans!'
 
 class GIDError(Exception):
     """The patch stopped; the message is the one the window shows."""
+
+
+# ---- normalisation of each frame (the owner, 2026-11-29; docs/notes/2026-11-29-owner-absorber-decisions.md) ----
+# 'monitor': counts per monitor count, as the patch has always made them: no absorber factor (an audit found
+#   it applied nowhere in GID Patch, docs/notes/2026-11-29-absorber-estimates-audit.md), so a map at one
+#   setting has the right shape but its scale is low by A(n), and frames at different settings are combined
+#   without it (absorber_note warns). The default, for now (owner).
+# 'absorbers': × A(n) per frame, the absorbers taken out (lss_core.absorbers: the calibrated foils at
+#   9.70–10.30 keV, else 50 µm Al per unit, or GIDParams.absfac).
+# 'photons': photons out per photon in: × A(n) × M/N, N the photons through the Monc chamber in the same time
+#   (lss_core.flux.photon_factor, route D; its ±3.6 % bounds below 13 keV are a common scale, not in the error
+#   bars). The monitor's dark rate is not subtracted (the frame's counting time is not carried; Monc's dark
+#   rate is far below a beam's).
+NORMALISE = ('monitor', 'absorbers', 'photons')
+NORMALISE_LABELS = {'monitor': 'per monitor', 'absorbers': 'absorbers out', 'photons': 'per incident photon'}
+
+
+def frame_scale(f, normalise='monitor', absfac=None):
+    """(scale, note): what frame ``f`` (GIDFrame) per monitor is multiplied by for ``normalise``. Raises GIDError
+    when the factor needed is not known (the absorbers at that energy, or the Monc gain for 'photons')."""
+    if normalise not in NORMALISE:
+        raise GIDError('normalise %r: one of %s' % (normalise, ', '.join(NORMALISE)))
+    if normalise == 'monitor':
+        return 1.0, ''
+    from . import absorbers as absmod, flux
+    e = absmod.energy_kev(float(f.wavelength)) if f.wavelength else None
+    n = int(f.absorber or 0)
+    if n:
+        model, how = (absfac, 'factor %s given' % (absfac,)) if absfac is not None else absmod.for_energy(e)
+        if model is None:
+            raise GIDError('scan %s: absorber %d in, and its factor is not known (%s); give the absorber factor'
+                           % (f.scan, n, how))
+        a = float(absmod.attenuation(model, n))
+    else:
+        a, how = 1.0, 'no absorber'
+    if normalise == 'absorbers':
+        return a, 'absorber %d: ×%.4g (%s)' % (n, a, how)
+    pf, flags = flux.photon_factor((f.params or {}).get('MoncGain'), e, None)
+    if pf is None:
+        raise GIDError('scan %s: per incident photon is not possible: %s' % (f.scan, '; '.join(flags)))
+    return a * pf, 'absorber %d: ×%.4g (%s); per photon ×%.4g (Monc at %.2f keV, dark not subtracted)' % (
+        n, a, how, pf, e)
+
+
+def absorber_note(frames, normalise='monitor'):
+    """A warning when ``frames`` mix absorber settings and are combined per monitor, without the absorber
+    factor (the owner, 2026-11-29: "for now only warn on mixed settings"); '' otherwise."""
+    n = sorted({int(getattr(f, 'absorber', 0) or 0) for f in frames})   # a frame without one: no absorber
+    if normalise != 'monitor' or len(n) < 2:
+        return ''
+    return ('frames at absorber settings %s are combined per monitor, without the absorber factor (A(n) differs '
+            'between them): choose "absorbers out" or "per incident photon" to take it out'
+            % ', '.join(str(k) for k in n))
 
 
 @dataclass
@@ -391,9 +447,11 @@ def legacy_patch(frames, params, det, log=None, warn=None):
     for f in frames:
         xc, yc = f.centre
         left, right = xc - (hslit - 1) / 2, xc + (hslit - 1) / 2
+        scale = frame_scale(f, gp.normalise, gp.absfac)[0]
         det.plotHint({0: f.data}, {0: f.error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
                      vroi=[gp.row_min, gp.row_max], ax_type='Angles', wavelength=[f.wavelength], s2d_dist=[f.s2d],
-                     sh=[f.sh], alpha=f.alpha, truealpha=f.true_alpha, mon=[f.monitor])
+                     sh=[f.sh], alpha=f.alpha, truealpha=f.true_alpha, mon=[f.monitor],
+                     gain=None if scale == 1.0 else [scale])
         h = det.hintData
         ckey = f.scan
         if ckey not in areainfo:
@@ -473,9 +531,10 @@ def pinhole_frames(frames, params):
                                       wavelength=float(f.wavelength))
             areainfo = (p['S1L'] + p['S1R'], p['S1T'] + p['S1B'], p['S4L'] + p['S4R'], float(f.true_alpha),
                         float(f.s2d), dp)
+            scale = frame_scale(f, gp.normalise, gp.absfac)[0]       # 1 per monitor (the default)
             level.append(pinhole.PinholeFrame(np.asarray(f.data, float), float(f.monitor), g, areainfo,
                                               (p['S5L'], p['S5R']), p.get('g_l2', 0.0) - p.get('g_l1', 0.0), int(f.scan),
-                                              footprint=gp.footprint))
+                                              footprint=gp.footprint, scale=scale))
         out.append(level)
     return out
 
@@ -542,14 +601,44 @@ def map_arrays(patch):
     return X, Y, D, E
 
 
-def products(X, Y, D, E, axes, alpha, wavelength, relax=False):
+def error_parts(join_info, shape=None):
+    """(counting, join): the two parts of a pinhole map's error in the map's layout (β rows × 2θ columns, as
+    ``map_arrays``), from ``pinhole.join_levels``' info; None when the info does not hold them (the legacy
+    patch, an older map) or ``shape`` differs. σ² = counting² + join² per bin; the join part is common to every
+    cell of a level (#245, from #244)."""
+    if not join_info or join_info.get('counting_err') is None or join_info.get('join_err') is None:
+        return None
+    c, j = np.asarray(join_info['counting_err'], float).T, np.asarray(join_info['join_err'], float).T
+    if shape is not None and (c.shape != tuple(shape) or j.shape != tuple(shape)):
+        return None
+    return c, j
+
+
+def summed_error(err, parts=None, axis=0):
+    """The error of a sum of map cells along ``axis`` (arrays already cut to the block summed): √Σσ² over the
+    cells, or, with ``parts`` = (counting, join), √(Σ counting² + (Σ join)²): the level-join part is common to a
+    level's cells, so it adds linearly (#245; Reflection guy's #244: on NX 11+12 the β-integrated error was 4 %
+    too small, up to 6 %). Linear over the cells of different levels too, as the map's own σ adds them."""
+    if parts is None:
+        return np.sqrt(np.sum(np.asarray(err) ** 2, axis=axis))
+    c, j = parts
+    return np.sqrt(np.sum(np.asarray(c) ** 2, axis=axis) + np.sum(np.asarray(j), axis=axis) ** 2)
+
+
+def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
     """What the window plots and saves for a map: for axes 'Angles' the map
     itself, for 'Q' the map regridded on (Qxy, Qz) (``relax``: the largest
     rectangle, filled with 1e-10, as "GID Patch Relax"); with h (integrated
     over the vertical axis), v (over the horizontal one) and four vertical
-    slices vc. ``alpha``: true incidence angle (rad) of the first frame."""
+    slices vc. ``alpha``: true incidence angle (rad) of the first frame.
+    ``parts``: the error's (counting, join) parts (``error_parts``); then the
+    integrals add the join part linearly (``summed_error``, #245) and the
+    result holds ``err_parts`` on its grid."""
+    pc = pj = None
     if axes == 'Angles':
         x, y, d, e = X, Y, D, E
+        if parts is not None:
+            pc, pj = parts
     elif axes == 'Q':
         k0 = 2 * np.pi / wavelength
         xq = k0 * np.sqrt(np.cos(alpha) ** 2 + np.cos(Y / 180 * np.pi) ** 2
@@ -565,6 +654,9 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False):
             qxy, qz = np.meshgrid(xq[0][r], yq[:, 0])
             d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear')
             e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear')
+            if parts is not None:
+                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear')
+                          for a in parts)
         else:
             # as many bins as the first row has columns, scaled by the whole map's Qxy span over that row's:
             # its last − first, in size (it can run backwards), its full span when that is zero, the column
@@ -579,19 +671,27 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False):
             qxy, qz = np.meshgrid(r, yq[:, 0])
             d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
             e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
+            if parts is not None:
+                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
+                                   fill_value=f) for a, f in zip(parts, (1e-10, 0.0)))
         x, y = qxy, qz
     else:
         raise ValueError("axes must be 'Angles' or 'Q'")
-    h = np.vstack((x[0, :], np.sum(d, axis=0), np.sqrt(np.sum(e ** 2, axis=0)))).transpose()
-    v = np.vstack((y[:, 0], np.sum(d, axis=1), np.sqrt(np.sum(e ** 2, axis=1)))).transpose()
+    pp = None if pc is None else (pc, pj)
+    h = np.vstack((x[0, :], np.sum(d, axis=0), summed_error(e, pp, 0))).transpose()
+    v = np.vstack((y[:, 0], np.sum(d, axis=1), summed_error(e, pp, 1))).transpose()
     vc_ran = np.linspace(np.where(y[:, 0] > 0)[0][0], np.where(y[:, 0] > 0)[0][-1], 5)
     if axes == 'Angles':
         vc_ran = list(map(int, vc_ran))
     vc = {}
     for i in range(4):
         a, b = int(vc_ran[i]), int(vc_ran[i + 1])
-        vc[i] = np.vstack((x[0, :], np.sum(d[a:b, :], axis=0), np.sqrt(np.sum(e[a:b, :] ** 2, axis=0)))).transpose()
-    return dict(axes=axes, x=x, y=y, data=d, err=e, h=h, v=v, vc=vc)
+        blk = None if pp is None else (pc[a:b, :], pj[a:b, :])
+        vc[i] = np.vstack((x[0, :], np.sum(d[a:b, :], axis=0), summed_error(e[a:b, :], blk, 0))).transpose()
+    out = dict(axes=axes, x=x, y=y, data=d, err=e, h=h, v=v, vc=vc)
+    if pp is not None:
+        out['err_parts'] = dict(counting=pc, join=pj)
+    return out
 
 
 def seam_note(join_info):
@@ -604,7 +704,7 @@ def seam_note(join_info):
     parts = ['%s on %s at beta %.2f-%.2f deg (edge ratio %.3g)' % (s['level'], s['below'], s['beta_below_deg'],
                                                                   s['beta_above_deg'], s['edge_ratio'])
              for s in seams]
-    return ('UNSCALED ACROSS %d SEAM%s: no beta overlap, levels added as collected (monitor and absorber only, '
+    return ('UNSCALED ACROSS %d SEAM%s: no beta overlap, levels added as collected (normalisation only, '
             'no join factor, sigma counting only): %s' % (len(seams), '' if len(seams) == 1 else 'S', '; '.join(parts)))
 
 

@@ -198,6 +198,16 @@ def calibrated(energy):
     return Foils(energy_kev=e)
 
 
+def for_energy(energy, calibrated_foils=True):
+    """(absfac, note): the reader's best factor model at ``energy`` (keV), as the window's "from E" (F49): the
+    calibrated foils at 9.70-10.30 keV (``calibrated_foils``, the preference, on by default), else 50 µm Al per
+    unit at the energy (``factor_at``). ``(None, reason)`` where the foils at that energy are not known."""
+    cal = calibrated(energy) if calibrated_foils else None
+    if cal is not None:
+        return cal, 'calibrated foils at %.2f keV' % cal.energy_kev
+    return factor_at(energy)
+
+
 def attenuation(absfac, n, power=1):
     """The factor for setting n: absfac.factor(n)**power for Foils, else
     absfac**n (power 1) or absfac**(power*n), the legacy arithmetic exactly."""

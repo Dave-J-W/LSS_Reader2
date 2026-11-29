@@ -1064,12 +1064,23 @@
   shown: always
   tooltip: true
   notes: ""
+- id: gidNormaliseComboBox
+  kind: combo
+  label: "Normalise"
+  where: "GID patching worksheet > Settings"
+  handler: apply
+  does: "How each frame is normalised before patching: per monitor (default), absorbers out (x A(n)), per incident photon"
+  workflows: [gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Owner, 2026-11-29. A map mixing absorber settings per monitor gets a warning in Messages."
 - id: gidAbsorberLabel
   kind: label
   label: "not applied"
   where: "GID patching worksheet > Settings"
   handler: ""
-  does: "States that the absorber factor is not applied to GID frames"
+  does: "States whether the absorber factor is applied to GID frames (follows Normalise)"
   workflows: [gid]
   needs: ""
   shown: always
