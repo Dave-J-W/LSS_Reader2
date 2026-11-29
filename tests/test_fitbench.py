@@ -62,3 +62,35 @@ def test_by_id_finds_an_entry():
     assert _tiny().by_id('methods', 'p1').engine == 'reader'
     with pytest.raises(KeyError):
         _tiny().by_id('methods', 'nope')
+
+
+def test_the_default_registry_validates():
+    from fitbench.registry import default_registry
+    assert default_registry().validate() == []
+
+
+def test_gaps_name_the_untested_cells():
+    from fitbench import matrix
+    from fitbench.registry import default_registry
+    reg = default_registry()
+    g = matrix.gaps(reg)
+    cells = {(r['source'], r['experiment'], r['engine']) for r in g if r['kind'] == 'cell'}
+    assert ('synthetic', 'exafs', 'reader') in cells               # no EXAFS study yet
+    assert ('synthetic', 'xfntr', 'reader') not in cells           # the shootout's XFNTR curves
+    assert ('blank_synthetic_line', 'xfntr', 'reader') in cells    # no study ran XFNTR curves on real blanks
+    assert ('synthetic', 'detection_limit', 'reader') in cells     # nor false signal on synthetic spectra
+    assert [r['reason'] for r in g][0] == 'not run'                # the gaps to act on come first
+    assert all(r['reason'] == 'no data yet' for r in g if r['source'] == 'reference_standard')
+    assert all(r['reason'] == 'engine planned' for r in g if r['engine'] == 'sherpa')
+
+
+def test_render_is_deterministic(tmp_path):
+    from fitbench import render
+    render.main(['--out', str(tmp_path / 'a')])
+    render.main(['--out', str(tmp_path / 'b')])
+    for f in ('catalog.md', 'gaps.csv'):
+        assert (tmp_path / 'a' / f).read_bytes() == (tmp_path / 'b' / f).read_bytes()
+    text = (tmp_path / 'a' / 'catalog.md').read_text(encoding='utf-8')
+    for heading in ('## Data sources', '## Conditions', '## Experiment types', '## Choices', '## Engines',
+                    '## Methods', '## Studies', '## Coverage', '## Gaps'):
+        assert heading in text

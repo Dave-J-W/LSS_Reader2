@@ -92,6 +92,7 @@ class Study:
     methods: tuple
     scores: tuple
     note: str = ''
+    cells: tuple = ()      # (source, experiment) pairs actually run; empty: every pair of sources x experiments
 
 
 class Registry:
@@ -164,6 +165,9 @@ class Registry:
             for sc in st.scores:
                 if sc not in SCORES:
                     p.append('study %r: unknown score %r' % (st.id, sc))
+            for cell in st.cells:
+                if len(cell) != 2 or cell[0] not in st.sources or cell[1] not in st.experiments:
+                    p.append('study %r: cell %r is not a (source, experiment) pair of its own lists' % (st.id, cell))
         return p
 
 
