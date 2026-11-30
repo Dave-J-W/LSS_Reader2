@@ -160,7 +160,9 @@ TYPES_TOOLS = {
 # their replicates: trend series of 10 points, detection-limit replicates of 10 spectra, EXAFS scans of 80 points
 TYPES_ARGS = ('--trend-replicates', '20', '--trend-points', '10', '--detect-replicates', '20')
 TYPES_EXAFS_ARGS = ('--exafs-replicates', '20')
-TYPES_XFNTR_ARGS = ('--series-replicates', '10')      # the grid's curves' repeats (BENCH_ARGS)
+# the grid's curves' repeats, taken from the synthetic grid's own arguments, so the rerun draws what the grid drew
+TYPES_XFNTR_ARGS = ('--series-replicates',
+                    BENCH_ARGS['synthetic'][BENCH_ARGS['synthetic'].index('--series-replicates') + 1])
 
 Variant = namedtuple('Variant', 'engine choice option base method')
 

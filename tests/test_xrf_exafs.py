@@ -173,9 +173,54 @@ def test_the_truth_has_no_fluorescence_below_the_edge_and_the_pre_edge_falls_bac
     y2 = y.copy()
     y2[d < 0] = np.nan                                  # no numbers below the edge (a narrow range)
     b = xe.normalise(d, y2)
-    assert b['ok'] and b['pre_edge'] == xe.PRE_ZERO == 'zero, no numbers below the edge'
+    assert b['ok'] and b['pre_edge'] == xe.PRE_ZERO == 'zero, no numbers below the edge: the step is not scored'
     assert b['step'] == pytest.approx(a['step'], rel=0.01)
     assert np.allclose(a['chi'], b['chi'], equal_nan=True, rtol=0.02, atol=0.02)
+
+
+def _narrow(cond, below_kev):
+    """Rows of a method that gives the truth (k = 1) except no number below ``below_kev`` (a narrow range: none
+    below the tables' first beam), noise-free (rep -1) and two scans."""
+    n = cond.photons()
+    rows = []
+    for rep in (-1, 0, 1):
+        for p, e in enumerate(cond.energies):
+            rows.append(('c', rep, p, 'm', None if e < below_kev else float(n[p]), 1.0, 0.0))
+    return rows
+
+
+def test_a_zero_pre_edge_leaves_the_step_unscored_and_a_short_k_range_leaves_chi_unscored():
+    """The review's case: a narrow range has no numbers below 9.0 keV (Cu: 20 of 80 points) or 9.8 keV (Zn: 40 of
+    80). Its pre-edge is taken as 0, so its step is not scored (blank, the reason in pre_edge and not_scored);
+    on Zn its χ starts at k 6.1, so χ's scores are blank too, with the reason in chi_range and not_scored. Cu's
+    χ still covers k 3-10 and is scored."""
+    cu = xe.conditions()['cu_300']
+    zn = xe.conditions()['zn_300']
+    one = {'c': {'m': (1.0, 0.0)}}
+    (r,) = xe.score(_narrow(cu, 9.0), one, {'c': cu}, ['m'])
+    assert r['failed_points'] == 2 * 20 and r['pre_edge'] == xe.PRE_ZERO
+    for col in xe.STEP_COLS + ('step_bias_nf',):
+        assert col not in r, col
+    assert r['not_scored'].startswith('step_bias, step_bias_se, step_sd: ')
+    assert r['chi_range'] == xe.CHI_FULL and r['chi_rms'] == pytest.approx(r['chi_rms_nf'])
+    (z,) = xe.score(_narrow(zn, 9.8), one, {'c': zn}, ['m'])
+    assert z['failed_points'] == 2 * 40
+    for col in xe.STEP_COLS + xe.CHI_COLS + ('step_bias_nf', 'chi_rms_nf'):
+        assert col not in z, col
+    assert z['chi_range'].startswith('k 6.') and 'not scored (needs all of k 3-10)' in z['chi_range']
+    assert 'chi_rms, chi_rms_se, chi_bias_rms, chi_noise: ' in z['not_scored']
+    (w,) = xe.score(_narrow(zn, 0.0), one, {'c': zn}, ['m'])          # every point: everything scored
+    assert w['not_scored'] == '' and w['chi_range'] == xe.CHI_FULL and w['step_bias'] == pytest.approx(0, abs=0.01)
+    # fitbench.paired reads not_scored: such a score is not scored here, not worse
+    from fitbench import paired
+    assert paired.not_scored_here('edge_step_bias', z) and paired.not_scored_here('chi_rms', z)
+    assert paired.not_scored_here('chi_noise', r) is None and paired.not_scored_here('edge_step_bias', w) is None
+    a = {k: str(v) for k, v in w.items()}
+    b = {k: str(v) for k, v in z.items()}
+    for name in ('edge_step_bias', 'chi_rms', 'chi_noise'):
+        got = paired.compare(name, dict(a, run='r', method='base'), dict(b, run='r', method='narrow'))
+        assert got['verdict'] == 'not scored' and got['missing'] == 'variant', name
+        assert got['note'].startswith('not scored here: the variant'), got['note']
 
 
 def test_a_per_point_engines_k_is_a_function_of_the_beam():
@@ -207,7 +252,8 @@ def _engines():
 
 @pytest.fixture(scope='module')
 def per_point_scores():
-    """The PER_POINT engines on the noise-free cu_3000, each with its k(E) (the fitting environment only)."""
+    """The PER_POINT engines on the noise-free cu_3000, each with its k(E) at every point's beam (the fitting
+    environment only)."""
     ms = _engines()
     if len(ms) < 3:
         pytest.skip('needs PyMca5, scikit-beam and larch (the fitting environment)')
@@ -219,21 +265,48 @@ def per_point_scores():
 
 @pytest.mark.parametrize('method', ['pymca', 'pyxrf', 'larch'])
 def test_each_per_point_engine_gives_a_usable_normalised_scan_with_its_k_of_e(per_point_scores, method):
-    """Each PER_POINT engine, k(E) from the twin at 9 beams applied, gives a scan the normaliser takes: a positive
-    step, χ over k 3-10, every point a number. Measured 2026-11-30: PyMca's noise-free step +0.4 %, χ RMS 0.31;
-    PyXRF's -3.4 %, 0.041 (k²χ's RMS is 1.08)."""
+    """Each PER_POINT engine, k(E) from the twin at every point's own beam applied, gives a scan the normaliser
+    takes, each within its own measured bounds (2026-11-30, noise-free cu_3000; k²χ's RMS is 1.08): PyMca's step
+    +0.4 %, χ RMS 0.32; PyXRF gives no number below the edge, so its step is not scored, χ RMS 0.040; Larch's step
+    -83 %, χ RMS 105 (the Compton peak crossing Cu Kβ: the strict xfail below)."""
     rows, ks = per_point_scores
     r = rows[method]
     assert r['per_point'] == 1 and r['failed_points'] == 0
     assert len(ks[method]) == 4 and np.all(np.isfinite(ks[method][2])) and ks[method][3] >= 1
-    assert math.isfinite(r['step_bias_nf']) and math.isfinite(r['chi_rms_nf'])
-    assert r['step_bias_nf'] > -1                        # a positive step
-    if method != 'larch':
-        assert abs(r['step_bias_nf']) < 0.05 and r['chi_rms_nf'] < 0.5 * r['chi_truth_rms']
+    assert r['chi_range'] == xe.CHI_FULL and math.isfinite(r['chi_rms_nf'])
+    if method == 'pymca':
+        assert abs(r['step_bias_nf']) < 0.02 and r['chi_rms_nf'] < 0.5 * r['chi_truth_rms']
+    elif method == 'pyxrf':
+        assert 'step_bias_nf' not in r and r['chi_rms_nf'] < 0.1 * r['chi_truth_rms']
+    else:
+        assert -0.95 < r['step_bias_nf'] < -0.7 and r['chi_rms_nf'] > 10 * r['chi_truth_rms']
 
 
-@pytest.mark.xfail(strict=True, reason="Larch's per-point estimates scatter from 0.2 to 1.0 of the truth above the "
-                                       "edge (the Compton peak crossing Cu Kβ): not a scale, so k(E) cannot undo it")
-def test_larchs_noise_free_step_is_within_5_percent(per_point_scores):
+@pytest.fixture(scope='module')
+def larch_without_scatter():
+    """Larch on the noise-free cu_3000 with the excitation scatter's elastic and Compton set to 0 (no scatter),
+    calibrated by k(E) at every point (the fitting environment only; about 90 s)."""
+    if 'larch' not in _engines():
+        pytest.skip('needs larch (the fitting environment)')
+    from dataclasses import replace
+    base = xe.conditions()['cu_3000']
+    c = replace(base, elastic=0.0, beam=replace(base.beam, compton_ratio=0.0))
+    ks = xe.calibrate('noscatter', c, ['larch'])[1]
+    rows = xe.run_scans(('noscatter', c, ['larch'], None, xe.condition_index('cu_3000')))
+    return xe.score(rows, {'noscatter': ks}, {'noscatter': c}, ['larch'])[0]
+
+
+def test_larchs_noise_free_step_is_within_5_percent_without_the_excitation_scatter(larch_without_scatter):
+    """The xfail's reason, its first half: with no excitation scatter (elastic and Compton 0) Larch's noise-free
+    step is within 5 % (measured +3.9 %), so the calibration and the normalisation are not what fails."""
+    r = larch_without_scatter
+    assert r['pre_edge'] == xe.PRE_FITTED and abs(r['step_bias_nf']) < 0.05
+
+
+@pytest.mark.xfail(strict=True, reason="with the excitation scatter, Larch's per-point estimates scatter from -0.3 to "
+                                       "1.05 of the truth above the edge (the Compton peak crossing Cu Kβ): not a "
+                                       "scale, so k(E) cannot undo it; without the scatter the step is within 5 % "
+                                       "(the test above)")
+def test_larchs_noise_free_step_is_within_5_percent_with_the_excitation_scatter(per_point_scores):
     rows, _ = per_point_scores
     assert abs(rows['larch']['step_bias_nf']) < 0.05

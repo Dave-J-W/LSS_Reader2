@@ -461,3 +461,27 @@ All to be fixed before phase 4's grid runs.
 7. "exposure x data" on the catalog: plain words.
 8. Sherpa's W can never appear in "All engines side by side". Fix: show Sherpa's second base and its W beside
    the first.
+
+## From phase 5 (experiment types), second review, 2026-11-30
+
+All to be fixed before the types grid runs.
+
+1. **Important.** A method that states no error failed every trend point. Fix: a failure is only a missing
+   number; such series are fitted with equal weights for bias and precision, and only the pull is blank.
+2. **Important.** The EXAFS pre-edge-zero fallback gave a narrow-range variant the truth's pre-edge on one side of
+   a pair, and its χ over a shorter k range. Fix: the step is not scored for such a scan; χ only where the row
+   covers k 3–10.
+3. **Important.** The KS standard error (0.5/√replicates) was 2–6× too large, so calibration was never judged.
+   Fix: bootstrap over replicates in xrf_detect (`ks_distance_se`).
+4. **Important.** The Larch strict xfail passed for any cause. Fix: it checks the reason (within 5 % with no
+   excitation scatter, not with it); the ratio range corrected.
+5. k(E) interpolated between 9 beams leaves ±1.6 % for Larch, amplified by k². Fix: calibrate at every point's
+   own beam.
+6. `fit_exponential` returned an unconverged fit as valid. Fix: None unless converged; warnings silenced.
+7. "The weights do not depend on the estimate" holds only where the stated error does not. Fix: the wording.
+8. The XFNTR rerun's repeats were a copy of the grid's. Fix: taken from the grid's arguments, with a test that
+   the rerun equals the committed grid rows.
+9. The types runs are not reachable from `check`. Fix: say so plainly (they are made by `grid.types_command`).
+10. The synthetic types runs feed XFNTR's pulls: say so in their experiments.
+11. A per-point EXAFS assertion could not fail: replaced.
+12. Plain words: the missing pulls message, the −inf threshold, the rate sections' side-by-side titles.

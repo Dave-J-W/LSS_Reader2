@@ -27,11 +27,12 @@ def _read(path):
 
 def test_the_scorer_by_hand():
     """Exact N(t) with Poisson errors: the true rate, pull 0, the straight line on the exponential's. A missing
-    point and a point without a finite, positive error are left out and counted; an estimate <= 0 is kept."""
+    point is left out and counted; an estimate <= 0 is kept. A series whose points do not all state a finite,
+    positive error is fitted with equal weights: a rate, its SE from the residuals, no chi^2."""
     t = np.arange(10.0)
     n = 500 * np.exp(-t / 7.0)
     f = tr.fit_series(t, list(n), list(np.sqrt(n)))
-    assert f['failed'] == 0 and f['used'] == 10
+    assert f['failed'] == 0 and f['used'] == 10 and f['weighted'] is True
     assert f['rate'] == pytest.approx(1 / 7.0, rel=1e-9)
     assert f['chi2_dof'] == pytest.approx(0.0, abs=1e-12)
     se = math.sqrt(1 / np.sum(n * (t - np.sum(n * t) / np.sum(n)) ** 2))     # 1 / sum w (t - t_w)^2, w = N
@@ -39,21 +40,58 @@ def test_the_scorer_by_hand():
     assert np.sign(f['line_slope']) == np.sign(f['exp_line_slope']) == -1
     assert f['line_slope'] == pytest.approx(f['exp_line_slope'], rel=1e-6)
     est, err = list(n), list(np.sqrt(n))
-    est[2], err[5], err[7] = None, 0.0, None
+    est[2] = None
     g = tr.fit_series(t, est, err)
-    assert g['failed'] == 3 and g['used'] == 7 and g['rate'] == pytest.approx(1 / 7.0, rel=1e-9)
+    assert g['failed'] == 1 and g['used'] == 9 and g['weighted'] and g['rate'] == pytest.approx(1 / 7.0, rel=1e-9)
+    err[5], err[7] = 0.0, None                          # no stated error at two points: the series is unweighted
+    g = tr.fit_series(t, est, err)
+    assert g['failed'] == 1 and g['used'] == 9 and g['weighted'] is False and g['chi2_dof'] is None
+    assert g['rate'] == pytest.approx(1 / 7.0, rel=1e-9)
     est, err = list(n), list(np.sqrt(n))
     est[9], est[8] = -3.0, 0.0                          # kept: no cut at 0
     h = tr.fit_series(t, est, err)
     assert h['failed'] == 0 and h['used'] == 10 and h['chi2_dof'] > 0
     assert tr.fit_series(t, [1.0, 2.0] + [None] * 8, [1.0] * 10) == dict(used=2, failed=8)
-    assert tr.fit_series(t, list(n), [None] * 10) == dict(used=0, failed=10)       # no errors: no rate
+    noerr = tr.fit_series(t, list(n), [None] * 10)      # no errors: a rate, unweighted
+    assert noerr['failed'] == 0 and noerr['weighted'] is False and noerr['rate'] == pytest.approx(1 / 7.0, rel=1e-9)
+
+
+def test_an_unweighted_series_se_is_from_its_residuals():
+    """Equal weights: the rate's SE is the covariance of the unit-weight fit scaled by the residuals' mean
+    square, so over many series it matches the rates' own spread (Gaussian noise of SD 10 on 500 exp(-t/7))."""
+    rng = np.random.default_rng(3)
+    t = np.arange(10.0)
+    n = 500 * np.exp(-t / 7.0)
+    rates, ses = [], []
+    for _ in range(1000):
+        f = tr.fit_series(t, list(n + rng.normal(0, 10, 10)), [None] * 10)
+        assert f['weighted'] is False
+        rates.append(f['rate'])
+        ses.append(f['se'])
+    assert np.mean(ses) == pytest.approx(np.std(rates), rel=0.1)
+
+
+def test_an_unconverged_fit_is_no_fit():
+    """fit_exponential gives None unless its convergence test was met: one Levenberg-Marquardt step on a series
+    with an outlier does not meet it. A step that overflows warns nothing."""
+    import warnings
+    t = np.arange(10.0)
+    n = 500 * np.exp(-t / 7.0)
+    e = n.copy()
+    e[3] = 1e6
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert tr.fit_exponential(t, e, np.sqrt(n), iterations=1) is None
+        e[3] = 1e4
+        assert tr.fit_exponential(t, e, np.sqrt(n), iterations=1) is None
+        assert tr.fit_exponential(t, e, np.sqrt(n)) is not None
 
 
 def test_the_rate_is_unbiased_for_an_unbiased_estimate_with_exact_errors():
     """The review's case (hard|tau1x's counts: 880 line photons on 7231 background in the box): Gaussian
     estimates about N(t) with their exact errors. The log fit weighted by (estimate / error)^2 gave -5.9 %; the
-    nonlinear fit's weights do not depend on the estimate (+0.1 % +- 0.3 % on 4000 series)."""
+    nonlinear fit's weights do not depend on the estimate where the stated error does not, as here (+0.1 % +-
+    0.3 % on 4000 series). With the error √(observed counts) they do: +4.4 % at N0 = 30 (xrf_trend's docstring)."""
     rng = np.random.default_rng(5)
     t = np.arange(10.0)
     n = 880 * np.exp(-t / 10)
@@ -84,8 +122,11 @@ def test_score_counts_failures_and_leaves_blank_what_it_cannot_say():
     assert m['n_series'] == 3 and m['failed_points'] == 0 and m['failed_series'] == 0
     assert m['rate_bias'] == pytest.approx(0.0, abs=1e-9) and m['rate_pull_sd'] == pytest.approx(0.0, abs=1e-5)
     assert m['line_sign_agree'] == 1.0
-    no = got['noerr']                     # no stated error: every point fails, no rate
-    assert no['failed_points'] == 3 * tc.points and no['failed_series'] == 3 and no['rate_bias'] is None
+    no = got['noerr']                     # no stated error: fitted unweighted, a rate but no pull
+    assert no['failed_points'] == 0 and no['failed_series'] == 0 and no['unweighted_series'] == 3
+    assert no['rate_bias'] == pytest.approx(0.0, abs=1e-9) and no['rate_sd'] == pytest.approx(0.0, abs=1e-9)
+    assert no['n_pull'] == 0 and no['rate_pull_sd'] is None and no['chi2_dof_median'] is None
+    assert m['unweighted_series'] == 0
     d = got['dead']
     assert d['failed_points'] == 3 * (tc.points - 2) and d['failed_series'] == 3 and d['rate_bias'] is None
 

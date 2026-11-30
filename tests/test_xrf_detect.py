@@ -159,3 +159,27 @@ def test_the_standard_error_is_over_replicates():
     f0, se0 = xd._frac(hits)
     assert f == f0 == 0.5
     assert se / se0 == pytest.approx(math.sqrt(10), rel=0.05)
+
+
+def test_the_ks_distances_standard_error_is_a_bootstrap_over_replicates():
+    """ks_distance_se: 200 resamples of whole series, with replacement, from the tool's own seed. On 200 runs of
+    20 calibrated series of 10 (each series with a shared offset of SD 0.3, as a shared fit gives), the mean
+    bootstrap SE is near the KS distance's own spread over the runs (measured: 0.028 against 0.022; the old
+    bound 0.5 / sqrt(20) = 0.11 was 4 to 5 times too large). Deterministic, and NaN with one replicate."""
+    rng = np.random.default_rng(7)
+    reps = list(np.repeat(np.arange(20), 10))
+    ks, se = [], []
+    for _ in range(200):
+        z = (rng.normal(0, 0.3, (20, 1)) + rng.normal(0, 1, (20, 10))).ravel()
+        p = [xd.p_value(v) for v in z]
+        ks.append(xd.ks_uniform(p))
+        se.append(xd.ks_bootstrap_se(p, reps))
+    assert 0.7 < np.mean(se) / np.std(ks) < 1.6
+    assert np.mean(se) < 0.5 * 0.5 / math.sqrt(20)
+    assert xd.ks_bootstrap_se(p, reps) == xd.ks_bootstrap_se(p, reps)
+    assert math.isnan(xd.ks_bootstrap_se(p, [0] * len(p))) and math.isnan(xd.ks_bootstrap_se(p, None))
+    last = z
+    rows = [('c', 0, r, i % 10, 'm', v, 1.0, 0.0) for i, (r, v) in enumerate(zip(reps, last))]
+    rows += [('c', n, r, i % 10, 'm', v, 1.0, 0.0) for n in xd.PHOTONS for i, (r, v) in enumerate(zip(reps, last))]
+    got = _score(rows)
+    assert got['replicates'] == 20 and math.isfinite(got['ks_distance_se'])

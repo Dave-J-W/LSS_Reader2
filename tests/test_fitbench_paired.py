@@ -567,7 +567,7 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     assert ' scatter' not in main.replace('excitation scatter', '')
     assert 'does not apply' in main
     assert '√(max(p (1 − p), 1/n) / n)' in main and 'independent' in main
-    assert 'variant gives no' in main and '0.5 / √n' in main
+    assert 'variant gives no' in main and '0.5 / √n' not in main
     xf = main.split('## XFNTR')[1].split('## Burn test')[0]
     assert 'number of curves' in xf and 'level columns are empty' in xf and 'after the curve' in xf
     assert 'pymca:tails=1/bg=s30' in text.split('## Appendix')[1]
@@ -920,7 +920,7 @@ def test_the_side_by_side_leaves_out_a_condition_where_a_row_is_not_run(tmp_path
 TREND = dict(points='10', n_series='20', failed_points='0', failed_series='0', rate_bias='0.01',
              rate_bias_se='0.01', rate_sd='0.1', n_pull='20', rate_pull_sd='1.0')
 DETECT = dict(n='200', failed='0', replicates='20', false_alarm_05='0.05', false_alarm_05_se='0.01', ks_distance='0.05',
-              power_empirical_100='0.8', power_empirical_100_se='0.02', z_threshold='1.7',
+              ks_distance_se='0.025', power_empirical_100='0.8', power_empirical_100_se='0.02', z_threshold='1.7',
               n_10='200', failed_10='0', n_30='200', failed_30='0', n_100='200', failed_100='0', n_300='200',
               failed_300='0')
 EXAFS = dict(status='ok', per_point='0', scans='10', points='80', failed_points='0', failed_scans='0',
@@ -995,13 +995,18 @@ def test_the_detection_scores_directions_and_standard_errors():
     assert paired.POWER_PHOTONS == 100 and '100 photons' in paired.SCORE_WORDS['detection_power']
     assert _tcmp('detect', dict(power_empirical_100='0.5'), {}, 'detection_power')['verdict'] == 'helps'
     assert _tcmp('detect', {}, dict(power_empirical_100='0.78'), 'detection_power')['verdict'] == 'no clear change'
-    # calibration: the KS distance itself, SE 0.5 / sqrt(replicates): the series of 10 bare spectra share their
-    # fit, so the replicates are the independent draws, not the 200 spectra
-    v, d, se, _ = paired.score('calibration', _typed('detect', ks_distance='0.3'))
-    assert (v, d) == (0.3, 0.3) and se == pytest.approx(0.5 / 20 ** 0.5)
-    assert paired.score('calibration', _typed('detect', ks_distance='0.3', replicates=''))[2] is None
-    assert _tcmp('detect', dict(ks_distance='0.5'), {}, 'calibration')['verdict'] == 'helps'
-    assert _tcmp('detect', dict(ks_distance='0.3'), {}, 'calibration')['verdict'] == 'no clear change'
+    # calibration: the KS distance itself, SE the file's ks_distance_se (xrf_detect's bootstrap over the
+    # replicates: the series of 10 bare spectra share their fit, so whole series are resampled)
+    v, d, se, _ = paired.score('calibration', _typed('detect', ks_distance='0.3', ks_distance_se='0.03'))
+    assert (v, d, se) == (0.3, 0.3, 0.03)
+    assert paired.score('calibration', _typed('detect', ks_distance='0.3', ks_distance_se=''))[2] is None
+    assert not hasattr(paired, 'KS_SE')                  # no 0.5 / sqrt(replicates) bound any more
+    # 0.30 -> 0.05 with SEs 0.025: a change of 0.25 against 2 x sqrt(2) x 0.025 = 0.071, clear (with the old bound
+    # 0.5 / sqrt(20) = 0.11 it was not: 0.32)
+    assert _tcmp('detect', dict(ks_distance='0.3'), {}, 'calibration')['verdict'] == 'helps'
+    assert _tcmp('detect', dict(ks_distance='0.1'), {}, 'calibration')['verdict'] == 'no clear change'
+    assert _tcmp('detect', dict(ks_distance='0.3', ks_distance_se='0.2'), {}, 'calibration')['verdict'] == \
+        'no clear change'                                # the file's SE is what decides
     # the failure rate: the spectra with a line only (a refusal on a bare blank is right); the bare counts apart
     r = _typed('detect', failed='200', failed_10='200')
     assert (r['n'], r['failed'], r['n_bare'], r['failed_bare']) == ('800.0', '200.0', '200', '200')
@@ -1010,7 +1015,7 @@ def test_the_detection_scores_directions_and_standard_errors():
     assert _tcmp('detect', {}, dict(failed_10='200', failed_30='200'), 'failure_rate')['verdict'] == 'hinders'
     # a method that refuses at least 95 % of the blanks: its threshold -inf, said in words
     note = paired.score('detection_power', _typed('detect', z_threshold='-inf'))[3]
-    assert note == 'z threshold −inf (refuses ≥ 95 % of blanks: any number it gives counts as a detection)'
+    assert note == 'no threshold: it refuses ≥ 95 % of blanks, so any number it gives counts as a detection'
 
 
 def test_the_exafs_scores_directions_and_standard_errors():
@@ -1161,7 +1166,8 @@ def test_the_page_renders_the_types_from_fixtures(tmp_path):
     assert '|edge-step bias|' in ex and 'χ(k) RMS' in ex and 'not in the table: `template:' in ex
     dl = side.split('### Detection limit, synthetic spectra')[1].split('###')[0]
     assert '1 − detection power' in dl and '|false alarms − 0.05|' in dl and 'KS distance' in dl
-    assert 'detection power at 100 photons' in main and '0.5 / √n' in main
+    assert 'detection power at 100 photons' in main and '0.5 / √n' not in main
+    assert 'bootstrap of 200 resamples of whole series' in main
     app = text.split('## Appendix')[1]
     t3 = next(t for t in app.splitlines() if t.startswith('- `types_synthetic_3`'))
     assert '--stage types' in t3 and '--exafs-replicates 20' in t3 and 'the fitting environment' in t3
@@ -1201,11 +1207,17 @@ def test_the_types_runs_run_each_parts_methods_by_the_stage_types():
             if bench == 'synthetic':
                 assert cmd[cmd.index('--exafs-replicates') + 1] == '20'
                 assert cmd[cmd.index('--series-replicates') + 1] == '10'
-                assert set(r.experiments) == {'time_series', 'detection_limit', 'exafs'}
+                # xfntr: the pulls per point only (the grid run's curves give the other scores)
+                assert set(r.experiments) == {'time_series', 'detection_limit', 'exafs', 'xfntr'}
+                assert 'for XFNTR this run supplies the pulls only' in r.note
             else:
                 assert '--exafs-replicates' not in cmd and 'exafs' not in r.experiments
+                assert 'xfntr' not in r.experiments
                 assert '--series-replicates' not in cmd
             assert '--robust' not in cmd
+    # the curves' repeats are the synthetic grid's own argument, not a copy of it
+    syn = grid.BENCH_ARGS['synthetic']
+    assert grid.TYPES_XFNTR_ARGS == ('--series-replicates', syn[syn.index('--series-replicates') + 1])
     assert grid.types_tools('synthetic') == ['trend', 'detect', 'exafs', 'xfntr'] and grid.types_tools(
         'blanks') == ['trend', 'detect']
     assert runs['types_synthetic_4'].env == runs['types_blanks_4'].env == 'xrf-sherpa'
@@ -1309,3 +1321,59 @@ def test_a_slice_of_a_types_run_runs_only_its_conditions(tmp_path):
     assert runner.KEYS['xfntr/series_robust.csv'] == ('series', 'method')
     assert runner.KEYS['trend/trend_scores.csv'] == runner.KEYS['detect/detect_scores.csv'] == ('condition',
                                                                                                 'method')
+
+
+def test_the_grid_and_types_runs_are_not_reachable_from_check():
+    """What runner's docstring says: check and check-quick take fitbench.runs.RUNS only, and no grid or types run
+    is among them, so `python -m fitbench check types_synthetic` refuses it (the types runs are made by
+    grid.types_command, by hand)."""
+    from fitbench import __main__ as cli, runner
+    ids = {r.id for r in RUNS}
+    assert not ids & {r.id for r in GRID_RUNS}
+    assert {grid.types_folder(b, p) for b in grid.BENCHES for p in grid.PARTS} <= {r.id for r in GRID_RUNS}
+    with pytest.raises(SystemExit, match="no run 'types_synthetic'"):
+        cli._run('types_synthetic')
+    assert 'not checked here' in runner.__doc__.replace('\n', ' ').lower() or \
+        'neither ``check`` nor' in runner.__doc__.replace('\n', ' ')
+    assert 'grid.types_command' in runner.__doc__.replace('\n', ' ')
+
+
+def _fitting_env():
+    for lib in ('PyMca5', 'skbeam', 'larch'):
+        try:
+            __import__(lib)
+        except Exception:
+            return False
+    return True
+
+
+@pytest.mark.skipif(not _fitting_env(), reason='needs the fitting environment (PyMca5, scikit-beam, larch), where '
+                                               'the committed grid ran')
+def test_the_types_xfntr_rerun_equals_the_committed_grid_rows(tmp_path):
+    """The types stage's XFNTR rerun (the curves again, the series design with --robust, the grid's repeats) of
+    one curve and one cheap method, as grid.types_args gives it, writes the committed grid run's row of that curve
+    and method: the same draws, the same fit (about 15 s)."""
+    import os
+    import sys
+    tools = str(paired.ROOT / 'tests' / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import xrf_tune as xt
+    args = list(grid.types_args('synthetic', 1))
+    args[args.index('--methods') + 1] = 'p1p3'
+    assert xt.types_slice('xfntr_smooth') == dict(trend=[], detect=[], exafs=[], xfntr=['xfntr_smooth'])
+    cwd = os.getcwd()
+    try:
+        os.chdir(paired.ROOT)
+        xt.main(['--out', str(tmp_path), '--jobs', '2', '--conditions', 'xfntr_smooth'] + args)
+    finally:
+        os.chdir(cwd)
+
+    def rows(path):
+        with open(path, encoding='utf-8', newline='') as f:
+            return {(r['series'], r['method']): r for r in csv.DictReader(f)}
+    new = rows(tmp_path / grid.types_folder('synthetic', 1) / 'xfntr' / 'series_scores.csv')
+    old = rows(paired.ROOT / 'docs' / 'studies' / 'fitbench' / 'equal_terms' / grid.folder('synthetic', 1)
+               / 'series_scores.csv')
+    key = ('xfntr_smooth', 'p1p3')
+    assert list(new) == [key] and new[key] == old[key]

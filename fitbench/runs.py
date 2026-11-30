@@ -321,7 +321,8 @@ def _types_run(bench, sources, experiments, part=1):
              'detect': 'xrf_detect.py (20 replicates of 10 spectra per condition and level)',
              'exafs': 'xrf_exafs.py (20 scans of 80 points per condition; its own seed, 20261203)',
              'xfntr': 'xrf_shootout.py (the XFNTR curves again, the series design alone with --robust, 10 repeats: '
-                      'their pulls per point, series_robust.csv)'}
+                      'their pulls per point, series_robust.csv; for XFNTR this run supplies the pulls only, its '
+                      'other scores are the grid run\'s)'}
     env = _grid.environment(part)
     return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.types_args(bench, part),
                seed=COMMITTED_SEED, sources=sources, experiments=experiments,
@@ -336,7 +337,9 @@ def _types_run(bench, sources, experiments, part=1):
 
 _SYN_GRID_X = ('time_series', 'single_spectrum', 'xfntr')
 _BLANK_GRID_X = ('time_series', 'single_spectrum', 'detection_limit')
-_SYN_TYPES_X = ('time_series', 'detection_limit', 'exafs')
+# 'xfntr': the synthetic types runs supply XFNTR's pulls per point only (xfntr/series_robust.csv); its other
+# scores are the grid runs' (fitbench.paired.with_pulls)
+_SYN_TYPES_X = ('time_series', 'detection_limit', 'exafs', 'xfntr')
 _BLANK_TYPES_X = ('time_series', 'detection_limit')
 GRID_RUNS = (
     _grid_run('synthetic', SYN, _SYN_GRID_X),

@@ -49,7 +49,7 @@ for every type, each in its own direction, as how far from ideal it is (lower fo
   and robust pull SD are those of its strong points after the free scale (the types run's
   xfntr/series_robust.csv, joined by ``with_pulls``, which sets ``robust_file`` where that run wrote it), their
   standard errors from its ``n_pull`` pulls. Where the types run of the part has no such file, the page says
-  the pull SD per point is "not judged yet (no series_robust.csv in this run)";
+  the pull SD per point is "not judged yet: the experiment types' run of this part has no pulls yet";
 - coverage: |coverage_68 - 0.68| (robust.csv);
 - worst point: the worst point;
 - chi-squared of the shape: |chi2/dof - nu / (nu - 2)|. Each term of the shootout's chi-squared is a t^2 with
@@ -71,17 +71,18 @@ for every type, each in its own direction, as how far from ideal it is (lower fo
   clear rise in failures is "hinders";
 - the time series (trend_scores.csv): rate bias |rate_bias| (fitted rate / true rate - 1, the mean over series),
   its SE ``rate_bias_se``; rate precision ``rate_sd`` (the SD of that over series), SE from the series fitted
-  (n_series - failed_series); rate pull SD |rate_pull_sd - 1|, SE from its ``n_pull`` series;
+  (n_series - failed_series); rate pull SD |rate_pull_sd - 1|, SE from its ``n_pull`` series (the weighted ones:
+  a series whose points do not all state an error is fitted with equal weights, giving a rate but no pull);
 - the detection limit (detect_scores.csv): false alarms |false_alarm_05 - 0.05| (the stated 5 %), SE
   ``false_alarm_05_se``; detection power 1 - ``power_empirical_100`` (100 photons, at the threshold that gives at
   most 5 % false alarms on the condition's bare spectra), SE its ``_se``, conditional on that threshold (its
   own noise is not in it); calibration, the KS distance ``ks_distance`` of the stated p-values from uniform, SE
-  0.5 / sqrt(replicates): the error of an empirical distribution function's value at its worst (p = 1/2), which
-  bounds the KS distance's own spread (about 0.26 / sqrt(n) for calibrated p-values), with n the replicates
-  (``replicates``, the series of 10 bare spectra), not the spectra, since a series' spectra share their fit. The
+  ``ks_distance_se``, the tool's bootstrap over the replicates (whole series of 10 bare spectra resampled, since
+  a series' spectra share their fit); a row without it has no SE, and the 10 % rule stands alone. The
   false alarms and the KS distance read each estimate as unbounded with Gaussian errors, so a posterior bounded
   at >= 0 (the Bayesian fit) loses them by construction; the power at the empirical threshold is fair to it.
-  A method that refuses at least 95 % of the bare spectra has the threshold -inf (``REFUSES_BLANKS``);
+  A method that refuses at least 95 % of the bare spectra has no threshold (the file's -inf; ``REFUSES_BLANKS``:
+  any number it gives counts as a detection);
 - EXAFS (exafs_scores.csv): edge-step bias |step_bias|, SE ``step_bias_se``; the chi(k) RMS ``chi_rms`` (of k^2
   chi against the truth over k 3-10, the mean over scans; the noise-free run's in the note), SE ``chi_rms_se``;
   the chi noise ``chi_noise`` (k^2 chi's SD over scans, RMS over k), SE as an SD's over the scans normalised
@@ -89,14 +90,13 @@ for every type, each in its own direction, as how far from ideal it is (lower fo
 
 **A change counts only if it is clear.** For a bias (bias, rate bias, edge-step bias, ``BIAS_SCORES``): the
 change in |bias| is more than 2 x sqrt(se1^2 + se2^2), from the file's SEs. For the others (the false alarms,
-the detection power and the chi(k) RMS with the file's SEs; the rest with SEs from counts, below): the change is
+the detection power, the KS distance and the chi(k) RMS with the file's SEs; the rest with SEs from counts, below): the change is
 more than 10 % of the larger of the two values, and more than the score's own spread between the two halves of
 the series, taken as 2 x sqrt(se1^2 + se2^2) with each standard error from the row's counts (the score files give
 no halves; for two halves of n fits the expected difference of a score is twice its standard error):
 
 - an SD (precision, pull SD, rate precision, rate pull SD, chi noise): SD / sqrt(2 (n_fit - 1)); a robust pull SD
   (1.4826 x MAD) SD / sqrt(2 x 0.37 (n_fit - 1)), 0.37 being the median absolute deviation's efficiency;
-- the KS distance (calibration): 0.5 / sqrt(replicates);
 - a fraction p of n (coverage, failure rate): sqrt(max(p (1 - p), 1/n) / n);
 - the detection threshold: as above;
 - chi2/dof: sqrt(2 nu^2 (nu - 1) / ((nu - 2)^2 (nu - 4)) / dof) for nu > 4, dof = the curve's strong points
@@ -108,8 +108,17 @@ no halves; for two halves of n fits the expected difference of a score is twice 
   point alone is marked indicative.
 
 **A score one side gives and the other cannot:** if the base gives it and the variant cannot, the variant is
-worse in it; the other way round, better. Both missing: "not scored". (The pull SD in robust mode on a run
-without robust.csv is the exception above.)
+worse in it; the other way round, better. Both missing: "not scored". Two exceptions: the pull SD in robust mode
+on a run without robust.csv (above), and **a score not scored here**: the side that lacks it names it in its
+row's ``not_scored`` column ("column, column: reason; ..."; ``not_scored_here``, the file's column of each score
+in ``SCORE_COLUMNS``), because its input is missing on that row's points, not because the method failed. That is
+a missing input, as "not run here" is for a whole pair, so the score is "not scored" for the pair, with the
+reason in its note, and the other scores are judged as usual. Today that is EXAFS (exafs_scores.csv): the step
+of a scan whose pre-edge had no numbers (its level taken as 0, so the step would be the post-edge line against a
+truth fitted on both sides), and χ where the row's points do not cover all of k 3-10 (the narrow ranges, which
+give no numbers below the tables' first beam). Why this way: the tool knows, row by row, which input is
+missing, and says so in the file it writes; paired reads that rather than guessing from other columns, and a
+missing number without such a reason keeps the one-sided rule.
 
 A score that improves clearly while none worsens clearly "helps"; one that worsens clearly while none improves
 "hinders"; both: "mixed"; none clear: "no clear change". A pair none of whose scores can be given is "not scored".
@@ -197,10 +206,11 @@ TYPE_KINDS = tuple(TYPE_FILES)
 PULLS = '%s/%s' % (grid.TYPES_TOOLS['xfntr'][1], grid.TYPES_TOOLS['xfntr'][2])   # a types run's xfntr/series_robust.csv
 POWER_PHOTONS = 100          # detection power is scored at this line (photons), at the empirical 5 % threshold
 STATED_ALARM = 0.05          # the stated false-alarm rate the false alarms are judged against
-KS_SE = 0.5                  # the KS distance's standard error, KS_SE / sqrt(replicates) (module docstring)
 BIAS_SCORES = ('bias', 'rate_bias', 'edge_step_bias')    # judged by the 2-sigma rule alone
-NO_PULLS = 'not judged yet (no series_robust.csv in this run)'
-REFUSES_BLANKS = '−inf (refuses ≥ 95 % of blanks: any number it gives counts as a detection)'
+# a types file's column of each score that a row may leave blank for a missing input, naming it in ``not_scored``
+SCORE_COLUMNS = {'edge_step_bias': 'step_bias', 'chi_rms': 'chi_rms', 'chi_noise': 'chi_noise'}
+NO_PULLS = "not judged yet: the experiment types' run of this part has no pulls yet"
+REFUSES_BLANKS = 'no threshold: it refuses ≥ 95 % of blanks, so any number it gives counts as a detection'
 
 # experiment type -> bench -> the rows that score it
 DATA = {
@@ -282,8 +292,14 @@ TYPE_NOTES = {
     'time_series': 'Each method fits each spectrum of a series in which the line decays as N0 exp(−t/τ); the rate '
                    'is r of estimate = A exp(−r t), fitted by nonlinear least squares weighted by 1 / the stated '
                    'error², its error from that fit (not the slope of ln(estimate), whose weights use the noisy '
-                   'estimate and bias the rate low). The failure rate is the points with no number or no finite, '
-                   'positive stated error out of all the series\' points; an estimate ≤ 0 is kept.',
+                   'estimate and bias the rate low). The weights do not depend on the estimate where the stated '
+                   'error does not; where the error is drawn from the data they do: with the error √(observed '
+                   'counts) the rate comes out +4.4 % high at N0 = 30 (measured on 2000 series). A series whose '
+                   'points do not all state an error (PyXRF\'s and Larch\'s plain ids state none) is fitted by the '
+                   'same fit with equal weights: it gives a rate bias and a rate precision, its error from the '
+                   'residuals, but no rate pull SD (trend_scores.csv\'s unweighted_series counts such series). The '
+                   'failure rate is the points with no number out of all the series\' points; an estimate ≤ 0 is '
+                   'kept.',
     'xfntr': 'The pull SD is of every strong point (at least 100 photons) of every repeat, after the curve\'s one '
              'free scale: the same curves fitted again by the experiment types\' run of the same grid part, with '
              'the same draws (xfntr/series_robust.csv), since the grid\'s committed curves have no pulls. Where that '
@@ -294,19 +310,22 @@ TYPE_NOTES = {
                        'estimate as unbounded with Gaussian errors (z = estimate / error, p = 1 − Φ(z)), so a '
                        'method whose estimate is bounded at 0 (the Bayesian fit\'s posterior) has few false alarms '
                        'and far-from-uniform p-values by construction; the detection power at the empirical '
-                       'threshold is fair to it. Where a method refuses at least 95 %% of the bare spectra, its '
-                       'empirical threshold is %s. The standard error of the power is conditional on the empirical '
+                       'threshold is fair to it. Where a method refuses at least 95 %% of the bare spectra, it has '
+                       '%s. The standard error of the power is conditional on the empirical '
                        'threshold (the threshold\'s own noise is not in it).' % REFUSES_BLANKS,
     'exafs': 'The truth is plainly synthetic. The target\'s fluorescence below its edge is 0, so the pre-edge level '
              'of N(E) is 0 (only the edge\'s arctangent tail is left). Where a method gives fewer than 3 numbers '
-             'below the edge, its pre-edge level is taken as 0 (exafs_scores.csv\'s pre_edge says which). '
+             'below the edge (the narrow ranges, which give none below the tables\' first beam), its pre-edge level '
+             'is taken as 0 so that χ can be made, and its step is not scored (exafs_scores.csv\'s pre_edge says '
+             'which); χ is scored only where the row\'s points cover all of k 3–10 (chi_range says why not). '
+             'Either is "not scored here" in a pair, never worse for the side that lacks it. '
              'PyMca, PyXRF and Larch fit each point of the scan alone, with its own beam energy; the other engines '
              'fit the scan as one series (exafs_scores.csv\'s per_point). PyMca\'s, PyXRF\'s and Larch\'s models hold '
              'the excitation scatter at the beam energy, which moves along the scan, and one condition cannot hold '
              '80 beam energies; the others read only the line, which does not move. So their changes in the series '
              'step change nothing here. Each of the three is calibrated at each point\'s beam energy: k(E) on the '
-             'noise-free twin at 9 beams across the scan, interpolated in E, so a scale that moves with the beam '
-             'distorts neither the step nor χ; the others have one k. Larch\'s estimates still jump from point '
+             'noise-free twin at every point\'s own beam, so a scale that moves with the beam distorts neither '
+             'the step nor χ; the others have one k. Larch\'s estimates still jump from point '
              'to point above the edge, where the Compton peak crosses Cu Kβ, which no calibration undoes. The '
              'template fit and Sherpa on the measured blank are not run here: no blank is made for each point of a '
              'scan. The failure rate is the points with no number out of all the scans\' points.',
@@ -786,10 +805,12 @@ def _type_score(name, row):
         d = _f(row, 'power_empirical_%d' % POWER_PHOTONS)
         if d is None:
             return None
-        return d, 1 - d, _f(row, 'power_empirical_%d_se' % POWER_PHOTONS), 'z threshold %s' % threshold_words(row)
+        words = threshold_words(row)
+        return d, 1 - d, _f(row, 'power_empirical_%d_se' % POWER_PHOTONS), (
+            words if words == REFUSES_BLANKS else 'z threshold %s' % words)
     if name == 'calibration':
-        d, n = _f(row, 'ks_distance'), _f(row, 'replicates')
-        return None if d is None else (d, d, KS_SE / math.sqrt(n) if n else None, '')
+        d = _f(row, 'ks_distance')
+        return None if d is None else (d, d, _f(row, 'ks_distance_se'), '')
     if name == 'edge_step_bias':
         b = _f(row, 'step_bias')
         return None if b is None else (b, abs(b), _f(row, 'step_bias_se'), '')
@@ -803,6 +824,19 @@ def _type_score(name, row):
         good = n - (_f(row, 'failed_scans') or 0) if n is not None else None
         return None if c is None else (c, c, _sd_se(c, good), '')
     return False
+
+
+def not_scored_here(name, row):
+    """Why ``row`` leaves the score ``name`` blank for a missing input (its ``not_scored`` column names the score's
+    file column, ``SCORE_COLUMNS``: "column, column: reason; ..."), or None."""
+    col = SCORE_COLUMNS.get(name)
+    if col is None:
+        return None
+    for part in (row.get('not_scored') or '').split('; '):
+        cols, _, why = part.partition(': ')
+        if col in [c.strip() for c in cols.split(',')]:
+            return why.strip() or NOT_RUN_HERE
+    return None
 
 
 def threshold_words(row):
@@ -849,6 +883,11 @@ def compare(name, a, b):
         return out
     if sa is None or sb is None:
         side = 'variant' if sb is None else 'base'
+        why = not_scored_here(name, b if side == 'variant' else a)
+        if why is not None:                 # a missing input on that side, not a failure: not scored here
+            out.update(missing=side, note='not scored here: the %s\'s %s (%s)' % (
+                side, SCORE_WORDS[name].split(' (')[0], why))
+            return out
         out.update(missing=side, verdict=HINDERS if side == 'variant' else HELPS,
                    note='the %s gives no %s%s' % (side, 'robust ' if robust else '',
                                                   SCORE_WORDS[name].split(' (')[0]))
@@ -1270,9 +1309,15 @@ def _sides(sides, base_choices):
     if not any(sb for *_, sb in sides):
         return out + ['Not run yet: no grid run has results.', '']
     for x, bench, kind, sb in sides:
-        sec = SECTION_TITLES.get((x.id, kind)) if (x.id, kind) in KIND_SCORES else None
-        out += ['### %s%s, %s' % (_short(x), ', ' + sec[:1].lower() + sec[1:] if sec else '', BENCH_LABEL[bench]),
-                '']
+        sec = SECTION_TITLES.get((x.id, kind))
+        if sec and (x.id, kind) in KIND_SCORES:          # a grid runs' section: "Burn test, each spectrum's ..."
+            title = '%s, %s, %s' % (_short(x), sec[:1].lower() + sec[1:], BENCH_LABEL[bench])
+        elif sec:                                        # the types runs' section beside it: "..., synthetic spectra:
+            what = sec.split(' (the experiment types')[0]    # the rate over the series"
+            title = '%s, %s: %s' % (_short(x), BENCH_LABEL[bench], what[:1].lower() + what[1:])
+        else:
+            title = '%s, %s' % (_short(x), BENCH_LABEL[bench])
+        out += ['### ' + title, '']
         if sb is None:
             out += ['No engine\'s base has results here yet.', '']
             continue
@@ -1643,7 +1688,7 @@ def page(data):
               'here, with its reason. The false alarms and the KS distance assume an unbounded estimate with '
               'Gaussian errors; a posterior bounded at ≥ 0 (the Bayesian fit) loses them by construction, while the '
               'power at the empirical threshold is fair to it. A method that refuses at least 95 %% of the bare '
-              'spectra has an empirical threshold of −inf: any number it gives counts as a detection.'
+              'spectra has no empirical threshold: any number it gives counts as a detection.'
               % POWER_PHOTONS, '',
               'The detection threshold (the grid runs\' false signal) is |M| + 3 S, where M and S are the mean and SD '
               'of the estimates on the bare blanks over all n spectra, refusals and failures counted as estimates '
@@ -1671,14 +1716,14 @@ def page(data):
               'edge step): more than 2 × √(se₁² + se₂²), from the two rows\' standard errors of the bias. For the '
               'other scores: more than 10 % of the larger of the two values, and more than the score\'s own spread '
               'between two halves of the series, taken as 2 × √(se₁² + se₂²). The standard errors of the false '
-              'alarms, the detection power and the χ(k) RMS are the files\' own (over the replicates; the power\'s '
-              'is conditional on the empirical threshold); the others '
+              'alarms, the detection power, the KS distance and the χ(k) RMS are the files\' own (over the '
+              'replicates; the power\'s is conditional on the empirical threshold; the KS distance\'s is a '
+              'bootstrap of 200 resamples of whole series, since the 10 bare spectra of a series share their fit); '
+              'the others '
               'come from the row\'s counts: an SD (the precision, the rate\'s SD and pull SD, the χ noise), '
               'SD / √(2 (n − 1)) with n the fits, series or scans it is over; a robust one with the median absolute '
               'deviation\'s efficiency 0.37; a fraction p of n, √(max(p (1 − p), 1/n) / n), so that a fraction of '
-              '0 or 1 still has an error; the KS distance, 0.5 / √n with n the replicates (the series of 10 '
-              'bare spectra, which share their fit, so the replicates and not the spectra are the independent '
-              'draws; the error of a fraction at its worst); the detection threshold, as above; chi-squared per '
+              '0 or 1 still has an error; the detection threshold, as above; chi-squared per '
               'degree of freedom, √(2 ν² (ν − 1) / ((ν − 2)² (ν − 4)) / '
               'dof), for ν > 4. With ν ≤ 4, or where the curve\'s points are not in the results, chi-squared has '
               'no standard error and a change must exceed 50 % instead of 10 %; with ν ≤ 2 its ideal is infinite '
@@ -1688,7 +1733,10 @@ def page(data):
               'A score one side gives and the other cannot (all its fits failed, say) counts against the side that '
               'cannot: worse for the variant if only the base gives it, better if only the variant does. The page '
               'says so in the notes ("the variant gives no pull SD"). A score neither side gives is "not scored", '
-              'never guessed.', '',
+              'never guessed. The exception is a score whose input is missing on one side\'s points, which that '
+              'row says itself (EXAFS: the step of a scan with no numbers below the edge, and χ where the points do '
+              'not cover all of k 3–10, as with the narrow ranges): it is "not scored here" for the pair, like a '
+              'pair not run here, and the note gives the reason.', '',
               'Then the pair helps if some score improved clearly and none worsened clearly, hinders if the other '
               'way round, is mixed if both, and makes no clear change if no score moved clearly. A change whose '
               'variant makes a choice outside the type\'s appropriate choices is marked "not recommended for this '

@@ -22,7 +22,10 @@ line, and power compares the levels on the same scatter.
 
 - **under no line**, the stated p-value is 1 - Phi(z), one-sided. ``false_alarm_05`` and ``false_alarm_01``:
   the fraction of bare spectra with p < 0.05 and p < 0.01 (honest p-values give 0.05 and 0.01).
-  ``ks_distance``: the Kolmogorov-Smirnov distance of the p-values from uniform. ``z_mean`` and ``z_sd``: of
+  ``ks_distance``: the Kolmogorov-Smirnov distance of the p-values from uniform, and ``ks_distance_se`` its
+  standard error by the bootstrap over the replicates (``ks_bootstrap_se``: ``BOOTSTRAP`` (200) resamples of the
+  whole series, drawn with replacement, from the tool's own seed ``BOOT_SEED``; a series' spectra share their
+  fit, so the series is the unit drawn). ``z_mean`` and ``z_sd``: of
   the finite z (0 and 1 for an unbiased estimate with honest Gaussian errors). These read each estimate as
   unbounded with Gaussian errors: a method whose estimate is bounded at 0 (the Bayesian fit's posterior) has few
   false alarms and p-values far from uniform by construction, so they do not judge it fairly; the power at the
@@ -41,7 +44,8 @@ z is the same before and after the calibration on the clean twin (estimate and e
 no twin is fitted here. Each fraction has its standard error (``_se``) over the replicates' own fractions:
 the spectra of one series share their fit, so they are not independent draws. The empirical power's error is
 conditional on the empirical threshold (the threshold's own noise, from the same bare spectra, is not in it).
-``replicates``: the replicates behind the bare spectra (the independent draws, for the KS distance's error).
+``replicates``: the replicates behind the bare spectra (the independent draws the KS distance's bootstrap
+resamples).
 
 **Seeds.** The committed seed rules: each condition is seeded by its place ci in the full design (so a slice
 draws what the full run draws): on the synthetic bench the shootout's (``xrf_shootout.condition_index``), on the
@@ -89,6 +93,8 @@ STREAM = {'synthetic': 5200, 'blanks': 5201}
 STATED_Z = 1.6448536269514722               # 1 - Phi(z) = 0.05
 DEFAULT_METHODS = ('p1', 'p1p3', 'p1p2p3', 'p1p3+credible')
 SERIES = 10                                 # spectra per replicate (the benches' series)
+BOOTSTRAP = 200                             # resamples of the replicates for the KS distance's standard error
+BOOT_SEED = 5202                            # their seed: default_rng([BOOT_SEED]), the same for every row
 
 
 class Group:
@@ -242,6 +248,25 @@ def ks_uniform(p):
     return float(max(np.max(i / n - p), np.max(p - (i - 1) / n)))
 
 
+def ks_bootstrap_se(p, reps, resamples=BOOTSTRAP, seed=BOOT_SEED):
+    """The KS distance's standard error over the replicates: ``resamples`` draws, with replacement, of as many
+    whole replicates (each its series' p-values) as there are, the SD (ddof 1) of their KS distances; NaN with
+    fewer than 2 replicates. Its own generator, ``default_rng([seed])``, so every row and run draws the same
+    resamples of the replicates' order (sorted ids)."""
+    if reps is None:
+        return math.nan
+    per = {}
+    for r, v in zip(reps, p):
+        per.setdefault(r, []).append(v)
+    if len(per) < 2:
+        return math.nan
+    groups = [np.asarray(per[r], float) for r in sorted(per)]
+    rng = np.random.default_rng([seed])
+    ks = [ks_uniform(np.concatenate([groups[i] for i in rng.integers(0, len(groups), len(groups))]))
+          for _ in range(resamples)]
+    return float(np.std(ks, ddof=1))
+
+
 def threshold(z0, alarm=0.05):
     """The empirical threshold: the ceil((1 - alarm) n)-th smallest bare z (failures at -inf), so that z above
     it is at most ``alarm`` of the bare spectra."""
@@ -282,6 +307,7 @@ def score_one(z0, zs, reps0=None, reps=None):
         f, se = _frac([v < a for v in p], reps0)
         r[key], r[key + '_se'] = f, se
     r['ks_distance'] = ks_uniform(p)
+    r['ks_distance_se'] = ks_bootstrap_se(p, reps0)
     r['z_mean'] = float(fin.mean()) if len(fin) else math.nan
     r['z_sd'] = float(fin.std(ddof=1)) if len(fin) > 1 else math.nan
     thr = threshold(z0)

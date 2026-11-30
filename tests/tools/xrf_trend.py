@@ -43,18 +43,23 @@ rep]``, so a trend series is never one of their draws. Each series is fitted ins
 
 **The scorer** (``score``), per series: estimate = A exp(-r t) fitted by nonlinear weighted least squares, the
 weights 1 / error^2 from each point's stated error (Levenberg-Marquardt steps from the start that a fit of
-ln(estimate) against t gives; ``fit_exponential``). A point fails only where it has no number or no finite,
-positive stated error, and is left out and counted; an estimate <= 0 is kept (cutting it would bias the rate).
-So a method that states no error (PyXRF's and Larch's plain ids) fails every point and has no rate. A series
-with fewer than 3 points left, or whose fit does not converge, has no rate (a failed series). The rate is r (a
-decay is positive); its stated SE is from the fit's covariance, the stated errors alone (not scaled by the
-misfit, whose chi^2 / dof is reported apart). Why not the log fit itself: its weights (estimate / error)^2 use the
-noisy estimate, so a point drawn low weighs less, and the rate comes out low even for an unbiased estimate with
-exact errors (-5.9 % on ``hard|tau1x``'s counts, growing with the noise); the nonlinear fit's weights do not
-depend on the estimate. The rate needs no calibration on the clean twin: a constant scale k of the estimates
+ln(estimate) against t gives; ``fit_exponential``, which gives no fit unless its convergence test is met). A
+point fails only where it has no number, and is left out and counted; an estimate <= 0 is kept (cutting it would
+bias the rate). A series whose points do not all state a finite, positive error (PyXRF's and Larch's plain ids
+state none) is fitted by the same nonlinear fit with equal weights: it gives a rate, so a bias and a precision,
+its SE from the residuals (sum res^2 / (n - 2)); it gives no pull, and ``unweighted_series`` counts such series.
+A series with fewer than 3 points left, or whose fit does not converge, has no rate (a failed series). The rate
+is r (a decay is positive); a weighted series' stated SE is from the fit's covariance, the stated errors alone
+(not scaled by the misfit, whose chi^2 / dof is reported apart). Why not the log fit itself: its weights
+(estimate / error)^2 use the noisy estimate, so a point drawn low weighs less, and the rate comes out low even for
+an unbiased estimate with exact errors (-5.9 % on ``hard|tau1x``'s counts, growing with the noise). The nonlinear
+fit's weights do not depend on the estimate where the stated error does not; where the error is itself drawn
+from the data, it does: with the error √(observed counts), a point drawn low weighs more, and the rate comes out
+high (measured: +4.4 % +- 0.6 % at N0 = 30, tau = the series length, no background, on 2000 series; +0.5 % at
+N0 = 300). The rate needs no calibration on the clean twin: a constant scale k of the estimates
 (and of their errors) only scales A. **The straight line in t**, a model-free check: the
-estimates against t by weighted least squares (the same weights, 1 / error^2), its slope compared with the
-slope of the same weighted line through the exponential fit's own curve at the same t.
+estimates against t by weighted least squares (the same weights, 1 / error^2, or equal ones), its slope compared
+with the slope of the same weighted line through the exponential fit's own curve at the same t.
 
 Outputs, in ``--out``: ``trend_scores.csv`` (one row per condition x method, ``COLUMNS``), ``conditions.csv``
 and ``log.txt`` (with each method's seconds a spectrum). Nothing else is written. All synthetic lines; the
@@ -96,8 +101,8 @@ N0_RATIO = 3.0                              # the blanks: N0 / those counts
 DEFAULT_METHODS = ('window', 'p1', 'p1p3', 'p1p2p3')
 MIN_POINTS = 3
 COLUMNS = ('condition', 'bench', 'method', 'points', 'tau', 'rate_true', 'n_series', 'failed_points',
-           'failed_series', 'rate_bias', 'rate_bias_se', 'rate_sd', 'n_pull', 'rate_pull_mean',
-           'rate_pull_sd', 'chi2_dof_median', 'line_sign_agree', 'line_ratio_median')
+           'failed_series', 'unweighted_series', 'rate_bias', 'rate_bias_se', 'rate_sd', 'n_pull',
+           'rate_pull_mean', 'rate_pull_sd', 'chi2_dof_median', 'line_sign_agree', 'line_ratio_median')
 
 
 @dataclass
@@ -245,8 +250,10 @@ def _start(t, e, s):
 
 def fit_exponential(t, e, s, iterations=100):
     """est = A exp(-r t) by nonlinear least squares with weights 1 / s^2 (Levenberg-Marquardt steps from the
-    log-fit start, ``_start``): (A, r, covariance of (A, r) from the stated errors alone, unscaled by the misfit,
-    chi^2 / dof), or None where it does not converge to a finite fit."""
+    log-fit start, ``_start``): (A, r, covariance of (A, r) from the weights alone, unscaled by the misfit,
+    chi^2 / dof), or None unless the convergence test was met (chi^2 and every parameter steady to 1e-12 and
+    1e-10 relative) within ``iterations`` steps and the fit is finite. The trial steps may overflow (a rate far
+    off sends exp(-r t) to inf): such a step is refused, and numpy's warnings for it are silenced."""
     w = 1.0 / s ** 2
     p = np.array(_start(t, e, s), float)
 
@@ -256,72 +263,91 @@ def fit_exponential(t, e, s, iterations=100):
     def jac(p):
         x = np.exp(-p[1] * t)
         return np.column_stack([x, -p[0] * t * x])
-    chi = float(np.sum(w * resid(p) ** 2))
-    lam = 1e-3
-    for _ in range(iterations):
-        J = jac(p)
-        A = J.T @ (J * w[:, None])
-        g = J.T @ (w * resid(p))
-        step = None
-        for _ in range(30):
-            try:
-                step = np.linalg.solve(A + lam * np.diag(np.diag(A)), g)
-            except np.linalg.LinAlgError:
-                step = None
-                break
-            q = p + step
-            cq = float(np.sum(w * resid(q) ** 2)) if np.all(np.isfinite(q)) else math.inf
-            if cq <= chi:
-                break
-            lam *= 10.0
-        else:
+    converged = False
+    with np.errstate(over='ignore', invalid='ignore'):
+        chi = float(np.sum(w * resid(p) ** 2))
+        lam = 1e-3
+        for _ in range(iterations):
+            J = jac(p)
+            A = J.T @ (J * w[:, None])
+            g = J.T @ (w * resid(p))
             step = None
-        if step is None:
-            break
-        done = abs(chi - cq) <= 1e-12 * max(chi, 1e-300) and np.all(np.abs(step) <= 1e-10 * (np.abs(p) + 1e-12))
-        p, chi, lam = q, cq, max(lam / 10.0, 1e-12)
-        if done:
-            break
-    J = jac(p)
-    try:
-        cov = np.linalg.inv(J.T @ (J * w[:, None]))
-    except np.linalg.LinAlgError:
-        return None
+            for _ in range(30):
+                try:
+                    step = np.linalg.solve(A + lam * np.diag(np.diag(A)), g)
+                except np.linalg.LinAlgError:
+                    step = None
+                    break
+                q = p + step
+                cq = float(np.sum(w * resid(q) ** 2)) if np.all(np.isfinite(q)) else math.inf
+                if cq <= chi:
+                    break
+                lam *= 10.0
+            else:
+                step = None
+            if step is None or not math.isfinite(cq):
+                break
+            done = abs(chi - cq) <= 1e-12 * max(chi, 1e-300) and np.all(np.abs(step) <= 1e-10 * (np.abs(p) + 1e-12))
+            p, chi, lam = q, cq, max(lam / 10.0, 1e-12)
+            if done:
+                converged = True
+                break
+        if not converged:
+            return None
+        J = jac(p)
+        try:
+            cov = np.linalg.inv(J.T @ (J * w[:, None]))
+        except np.linalg.LinAlgError:
+            return None
     if not (np.all(np.isfinite(p)) and np.all(np.isfinite(cov)) and cov[1, 1] > 0):
         return None
     return float(p[0]), float(p[1]), cov, chi / max(len(t) - 2, 1)
 
 
 def fit_series(t, est, err):
-    """One series: dict(used, failed, rate, se, chi2_dof, line_slope, exp_line_slope), or dict(used, failed)
-    alone where fewer than MIN_POINTS points can be used or the fit does not converge. A point is used where it has
-    a finite estimate (of any sign: no cut at 0, which would bias the rate) and a finite, positive stated error;
-    else it failed. The rate is r of est = A exp(-r t) fitted by nonlinear weighted least squares with weights 1 /
-    error^2 (``fit_exponential``); ``se`` is from its covariance, the stated errors alone."""
+    """One series: dict(used, failed, weighted, rate, se, chi2_dof, line_slope, exp_line_slope), or dict(used,
+    failed) alone where fewer than MIN_POINTS points have a number or the fit does not converge. A point is used
+    where it has a finite estimate (of any sign: no cut at 0, which would bias the rate); else it failed. The rate
+    is r of est = A exp(-r t) fitted by nonlinear least squares (``fit_exponential``).
+
+    - Where every used point has a finite, positive stated error (``weighted`` True): weights 1 / error^2, and
+      ``se`` from the fit's covariance, the stated errors alone; ``chi2_dof`` the misfit.
+    - Else (``weighted`` False: the method states no error, or not at every point): the same fit with equal
+      weights, and ``se`` from the residuals (the covariance scaled by their mean square, sum res^2 / (n - 2));
+      ``chi2_dof`` None, since there is no stated error to judge the misfit by. Such a series gives a bias and a
+      precision but no pull."""
     t = np.asarray(t, float)
     e = np.array([np.nan if v is None else v for v in est], float)
     s = np.array([np.nan if v is None else v for v in err], float)
-    ok = np.isfinite(e) & np.isfinite(s) & (s > 0)
+    ok = np.isfinite(e)
     failed = int(len(e) - ok.sum())
     if ok.sum() < MIN_POINTS:
         return dict(used=int(ok.sum()), failed=failed)
     t, e, s = t[ok], e[ok], s[ok]
+    weighted = bool(np.all(np.isfinite(s) & (s > 0)))
+    if not weighted:
+        s = np.ones_like(e)
     got = fit_exponential(t, e, s)
     if got is None:
         return dict(used=int(ok.sum()), failed=failed)
     amp, rate, cov, chi2 = got
+    var = cov[1, 1] if weighted else cov[1, 1] * chi2      # unweighted: chi2 / dof is the residuals' mean square
+    if not (math.isfinite(var) and var >= 0):
+        return dict(used=int(ok.sum()), failed=failed)
     w_lin = 1.0 / s ** 2
     lin = _wls(t, e, w_lin)[1]
     curve = amp * np.exp(-rate * t)
     exp_lin = _wls(t, curve, w_lin)[1]
-    return dict(used=int(ok.sum()), failed=failed, rate=rate, se=math.sqrt(cov[1, 1]), chi2_dof=chi2,
-                line_slope=lin, exp_line_slope=exp_lin)
+    return dict(used=int(ok.sum()), failed=failed, weighted=weighted, rate=rate, se=math.sqrt(var),
+                chi2_dof=chi2 if weighted else None, line_slope=lin, exp_line_slope=exp_lin)
 
 
 def score(rows, conds, methods):
     """One row per condition x method (``COLUMNS``; what cannot be said is blank). ``rate_bias``: the mean over
-    series of fitted rate / true rate - 1, ``rate_sd`` its SD over series; ``rate_pull_*``: (fitted - true) /
-    stated SE over the series fitted; ``line_sign_agree``: the fraction of series where the straight line's
+    series of fitted rate / true rate - 1, ``rate_sd`` its SD over series (every series fitted, weighted or
+    not); ``unweighted_series``: how many of them were fitted with equal weights (``fit_series``: no stated
+    error at every point); ``rate_pull_*``: (fitted - true) / stated SE over the weighted series only (an
+    unweighted series' SE is from its residuals, not a stated error), ``n_pull`` of them; ``line_sign_agree``: the fraction of series where the straight line's
     slope has the exponential's sign; ``line_ratio_median``: the median of the straight line's slope over the
     slope of the same line through the exponential fit."""
     by = {}
@@ -343,7 +369,8 @@ def score(rows, conds, methods):
                 err = [pts.get(k, (None, None))[1] for k in range(tc.points)]
                 fits.append(fit_series(tc.times, est, err))
             good = [f for f in fits if 'rate' in f]
-            r.update(failed_points=sum(f['failed'] for f in fits), failed_series=len(fits) - len(good))
+            r.update(failed_points=sum(f['failed'] for f in fits), failed_series=len(fits) - len(good),
+                     unweighted_series=sum(not f['weighted'] for f in good))
             if len(good) >= 2:
                 rel = np.array([f['rate'] for f in good]) / tc.rate - 1
                 r.update(rate_bias=float(rel.mean()), rate_bias_se=float(rel.std(ddof=1) / math.sqrt(len(rel))),
@@ -352,7 +379,7 @@ def score(rows, conds, methods):
                 ratio = [f['line_slope'] / f['exp_line_slope'] for f in good if f['exp_line_slope'] != 0]
                 r.update(line_sign_agree=float(np.mean(sign)),
                          line_ratio_median=float(np.median(ratio)) if ratio else None)
-                wt = [f for f in good if f['se'] > 0]
+                wt = [f for f in good if f['weighted']]
                 r['n_pull'] = len(wt)
                 if len(wt) >= 2:
                     pull = np.array([(f['rate'] - tc.rate) / f['se'] for f in wt])

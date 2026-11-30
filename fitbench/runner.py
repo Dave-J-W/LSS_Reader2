@@ -27,6 +27,14 @@ How each tool takes a slice:
 - xrf_tune.py, blanks bench: --blanks (blank ids) is passed on to xrf_blanks.py; no method list. Its stage
   'tune' tunes on the blanks of TUNE_BLANKS among those asked for;
 - xrf_real_series.py: --methods; no slice of series.
+
+**What is not checked here.** ``check`` and ``check-quick`` (python -m fitbench) take the runs of
+fitbench.runs.RUNS only. The equal-terms grid's runs and the experiment types' runs (fitbench.runs.GRID_RUNS) are
+not among them: the grid runs are made by ``fitbench.grid.command`` and the types runs by
+``fitbench.grid.types_command`` (xrf_tune.py's stage 'types'), each run by hand, and neither ``check`` nor
+``check-quick`` remakes or compares them. ``command`` and ``can_slice`` still take such a run, and the types
+runs' score files (one sub-folder per tool) are in ``SCORE_FILES`` with their keys, so a rerun of one could be
+compared by ``compare`` if asked; nothing asks today.
 """
 import csv
 import functools
