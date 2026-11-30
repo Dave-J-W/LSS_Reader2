@@ -520,7 +520,7 @@ def frame_model(reference, detail, xx):
     return peak + sh + back, (peak, sh, back)
 
 
-def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched'):
+def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched', progress=None):
     """Per-frame intensity, position and FWHM of the strongest peak of the
     profiles ((N, 3) arrays x, I, σ on one x grid).
 
@@ -570,7 +570,9 @@ def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched'):
     shoulder (height, centre, σ, or None when none was found and separated
     is then stretched), and the peak's profile, area, centroid and FWHM.
     An old name (``ALIASES``) is accepted; ``reference['estimator']`` holds
-    the new one."""
+    the new one. ``progress`` (#302, the window's live burn test): called as
+    ``progress('fit', k, n, values_so_far, reference, detail)`` after frame k of n
+    is fitted; it may raise to stop the measurement."""
     estimator = canonical(estimator)
     if estimator not in ESTIMATORS + SEPARATED_ESTIMATORS:
         raise ValueError('estimator %r: one of %s' % (estimator, ', '.join(ESTIMATORS + SEPARATED_ESTIMATORS)))
@@ -611,7 +613,10 @@ def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched'):
             if k in vals:
                 vals[k][0].append(v)
                 vals[k][1].append(e)
-    for prof in profiles:
+    for k_frame, prof in enumerate(profiles):
+        if progress is not None and k_frame > 0:       # a copy: the caller may keep it (another thread)
+            progress('fit', k_frame - 1, len(profiles), {q: (list(a), list(b)) for q, (a, b) in vals.items()},
+                     reference, details[-1])
         y, s = prof[sel, 1], prof[sel, 2]
         s = np.where(s > 0, s, np.nan)
         s = np.where(np.isfinite(s), s, np.nanmax(s) if np.any(np.isfinite(s)) else 1.0)
@@ -666,14 +671,19 @@ def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched'):
             put(tot * step, math.sqrt(float(np.sum(var))) * step, cen, cen_e,
                 g * math.sqrt(m2) if ok else math.nan, g * m2_e / (2 * math.sqrt(m2)) if ok else math.nan)
             details.append(dict(ok=ok))
+    if progress is not None and details:
+        progress('fit', len(profiles) - 1, len(profiles), {q: (list(a), list(b)) for q, (a, b) in vals.items()},
+                 reference, details[-1])
     values = {k: (np.array(a, float), np.array(b, float)) for k, (a, b) in vals.items()}
     return values, reference, window, details
 
 
 def analyse(t, values, models=trends.MODELS, threshold=0.05, confidence=0.95, overdispersion=True,
-            errors='given'):
+            errors='given', progress=None):
     """trends.compare for each quantity; the position against the mean
-    FWHM; ``errors`` as trends.compare ('scatter' for GID burns)."""
+    FWHM; ``errors`` as trends.compare ('scatter' for GID burns).
+    ``progress`` (#302): called as ``progress('trend', quantity, comparison)``
+    as each quantity's trends are done; it may raise to stop."""
     out = {}
     width = None
     if 'fwhm' in values:
@@ -686,6 +696,8 @@ def analyse(t, values, models=trends.MODELS, threshold=0.05, confidence=0.95, ov
         out[q] = trends.compare(t, y, s, models=models, threshold=threshold, scale=scale,
                                 confidence=confidence, label=LABELS.get(q, q), overdispersion=overdispersion,
                                 t0=0.0, errors=errors)
+        if progress is not None:
+            progress('trend', q, out[q])
     return out
 
 

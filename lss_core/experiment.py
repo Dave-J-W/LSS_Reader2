@@ -829,7 +829,7 @@ class Experiment:
              models=None, threshold=0.05, confidence=0.95, slit=(21, 11), bg_offset=0.5, direction='H',
              errors=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1, overdispersion=True,
              estimator=burnmod.DEFAULT_ESTIMATOR, trend_errors=None, limit=('intensity', 'fwhm'), axis='time',
-             dose_unit='photons', beam_mm=None, shutter='closed', companion=True, choose=None):
+             dose_unit='photons', beam_mm=None, shutter='closed', companion=True, choose=None, progress=None):
         """Burn test of one Pilatus scan (lss_core.burn): per frame the
         reflected intensity (Det_Th 0; ``slit``, ``bg_offset``,
         ``direction`` as Ref Patch) or the strongest GID peak's intensity,
@@ -859,7 +859,14 @@ class Experiment:
         lss_core.dose; ``dose_unit`` 'photons' or 'monitor', ``beam_mm``
         (width, height) for photons/mm², ``shutter`` 'open' for fast mode);
         the limit is then a dose. The dose
-        is worked out whenever it can be (``res.dose``), whatever the axis."""
+        is worked out whenever it can be (``res.dose``), whatever the axis.
+        ``progress`` (#302, the window draws the burn as it is measured): called
+        as ``progress('start', res)`` once the frames' times are known,
+        ``progress('profiles', res)`` (GID) once each frame's line cut is read,
+        ``progress('values', res)`` (reflectivity) once the intensities are,
+        then as lss_core.burn.measure_gid and analyse call it ('fit', 'trend')
+        for the reading asked for (not its companion). It may raise to stop the
+        burn test; without it the result is the same, bit for bit."""
         from . import burn as burnmod
         from . import trends
         sc = self.scans[scan]
@@ -896,12 +903,16 @@ class Experiment:
             if axis == 'dose':
                 raise
         res.axis = axis
+        if progress is not None:
+            progress('start', res)
         if kind == 'reflectivity':
             r = self.reflectivity([scan], slit=slit, bg_offset=bg_offset, direction=direction,
                                   points={scan: idx}, errors=errors, rrf=False,
                                   bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor)
             rows_ = r.per_scan[scan]
             res.values['intensity'] = (rows_[:, 1].astype(float), rows_[:, 2].astype(float))
+            if progress is not None:
+                progress('values', res)
         else:
             from . import cuts as cutmod
             from .images import read_pilatus
@@ -924,15 +935,17 @@ class Experiment:
             c = self.cut([scan], 'Pix H', (lo, hi), axes='Q', points={scan: idx}, errors=errors, db_pos=db_pos,
                          bad_pixel_iterations=bad_pixel_iterations, bad_pixel_factor=bad_pixel_factor)
             res.profiles = [np.asarray(p, float) for p in c.cuts]
+            if progress is not None:
+                progress('profiles', res)
             res.values, res.reference, res.window, res.frame_fits = burnmod.measure_gid(res.profiles, qxy_range, fit,
-                                                                                         estimator)
+                                                                                         estimator, progress=progress)
             bad = sum(1 for f in res.frame_fits if not f['ok'])
             if bad:
                 res.notes.append('%d frame(s) whose peak fit failed are left out' % bad)
         te = trend_errors or ('scatter' if kind == 'gid' else 'given')
         res.trend_errors = te
         res.trends = burnmod.analyse(res.x, res.values, models or trends.MODELS, threshold, confidence, overdispersion,
-                                     errors=te)
+                                     errors=te, progress=progress)
         res.notes += burnmod.first_frame_notes(res, models=models or trends.MODELS, overdispersion=overdispersion,
                                                errors=te)      # #188: flagged, not left out
         for q, m in (choose or {}).items():                # the user's models (#219)
