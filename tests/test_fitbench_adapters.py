@@ -192,7 +192,7 @@ def test_no_knob_is_named_after_a_truth_field():
 PLAIN_ERROR_VARIANTS = {('xeray', 'error', 'sqrt_counts'), ('larch', 'error', 'none')}
 
 
-def test_every_grid_change_turns_at_most_one_knob():
+def test_every_grid_change_turns_exactly_one_knob():
     from fitbench import grid
     found = set()
     for bench in grid.BENCHES:
@@ -205,8 +205,43 @@ def test_every_grid_change_turns_at_most_one_knob():
                 found.add(key)
                 assert form and not turned, v               # the same knobs: only the function differs
             else:
-                assert not form and len(turned) <= 1, (v, turned)
+                assert not form and len(turned) == 1, (v, turned)
     assert found == PLAIN_ERROR_VARIANTS
+
+
+# What would hand a fit the truth: on a condition (xrf_shootout.XCond) its ``lines`` ({family: photons}) and the
+# synthetic spectra it makes (``spectrum``, ``twin``); on a synthetic spectrum (tests/synthetic/mca.Spectrum) its
+# ``photons``, ``lines``, ``parts``, ``expected``, ``part`` and ``energy_true``; on a result row its ``truth``,
+# ``ratio`` and ``area``. The fits may read ``energy``, the condition's ``elements``, ``target``, ``line``,
+# ``fwhm``, ``beam``, ``detector``, ``calib`` and ranges: what a user tells a fit.
+TRUTH_ATTRIBUTES = {'photons', 'line_photons', 'lines', 'parts', 'expected', 'part', 'energy_true', 'spectrum',
+                    'twin', 'truth', 'true', 'ratio', 'area', 'family_photons'}
+
+
+def test_the_tuned_fits_read_no_truth():
+    tree = ast.parse((TOOLS / 'xrf_tune.py').read_text(encoding='utf-8'))
+    defs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    todo, seen = list(TUNED_FUNCTIONS.values()), set()
+    while todo:                                     # the tuned functions and every helper of the file they call
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for node in ast.walk(defs[name]):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in defs:
+                todo.append(node.func.id)
+    assert {'xeray_series', 'pymca_series', '_pymca_theory_t', 'narrow_range', '_sk_escape', '_larch_range',
+            '_larch_fit_t'} <= seen
+    for name in seen:
+        for node in ast.walk(defs[name]):
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in TRUTH_ATTRIBUTES, (name, node.attr, node.lineno)
+            if isinstance(node, ast.Name):
+                assert node.id != 'family_photons', (name, node.lineno)
+            if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+                assert node.slice.value not in TRUTH_ATTRIBUTES, (name, node.slice.value, node.lineno)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'getattr':
+                raise AssertionError('%s reads an attribute by name (line %d)' % (name, node.lineno))
 
 
 def test_the_default_realises_the_reference_id():

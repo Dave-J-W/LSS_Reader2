@@ -8,6 +8,7 @@ from fitbench import adapters, grid, paired
 from fitbench.runs import GRID_RUNS, RUNS
 
 V = grid.Variant('pymca', 'shape', 'tails', 'pymca:tails=0/bg=s30', 'pymca:tails=1/bg=s30')
+XERAY_SERIES = grid.Variant('xeray', 'series', 'from_sum', 'xeray:win=2/wt=0', 'xeray:series=1')
 
 
 def _row(method, condition='c1', run='r', **kw):
@@ -145,11 +146,24 @@ def test_robust_or_plain_pull_sd_is_decided_once_per_pair():
     # the same with the base mostly failed
     s = _score('time_series', b, a, 'pull_sd')
     assert s['a'][0] == 1.02 and s['b'][0] == 1.0
-    # robust mode with the robust pull SD missing on either side: not scored, not counted as worse
+    # robust mode with the robust pull SD missing on one side, on a run without robust scores: not scored
     s = _score('time_series', dict(pull_sd='3.0'), b, 'pull_sd')
-    assert s['verdict'] == 'not scored' and 'missing' in s['note']
+    assert s['verdict'] == 'not scored' and 'missing' in s['note'] and 'no robust scores' in s['note']
     s = _score('time_series', a, dict(failed='600', pull_sd='5.0'), 'pull_sd')
     assert s['verdict'] == 'not scored'
+    # ... on a run with robust scores: the one-sided rule (the side without it is worse)
+    rf = dict(robust_file='1')
+    s = _score('time_series', dict(rf, pull_sd='3.0'), dict(rf, **b), 'pull_sd')
+    assert s['verdict'] == 'helps' and s['missing'] == 'base' and s['note'] == 'the base gives no robust pull SD'
+    s = _score('time_series', dict(rf, **a), dict(rf, failed='600', pull_sd='5.0'), 'pull_sd')
+    assert s['verdict'] == 'hinders' and s['missing'] == 'variant'
+    # missing on both sides: not scored even so
+    s = _score('time_series', dict(rf, failed='600'), dict(rf, failed='600'), 'pull_sd')
+    assert s['verdict'] == 'not scored' and 'both sides' in s['note']
+    # robust_file comes from robust.csv having rows of the run
+    rows = paired.merged([_row(V.base, run='r1'), _row(V.base, run='r2')],
+                         [dict(run='r1', condition='other', method=V.base, robust_pull_sd='1')])
+    assert [r.get('robust_file') for r in rows] == ['1', None]
     # neither mostly failed: the plain pull SD for both, even where robust.csv is joined
     s = _score('time_series', dict(failed='499', pull_sd='1.5', robust_pull_sd='1.0'),
                dict(pull_sd='1.0', robust_pull_sd='1.5'), 'pull_sd')
@@ -204,10 +218,28 @@ def test_the_detection_threshold_folds_failures_in_as_zeros():
     assert se == pytest.approx(((sd / 10 ** 0.5) ** 2 + 9 * (sd / (2 * 9) ** 0.5) ** 2) ** 0.5)
     # every blank refused: all zeros, a threshold of 0
     assert paired.threshold(dict(n='10', failed='10'))[:2] == (0.0, 0.0)
-    # too few fitted for the file to give a mean: not scored
-    assert paired.threshold(dict(n='10', failed='8')) is None
+    # fewer than 3 fitted (the file gives no mean then): taken as none fitted, a threshold of 0
+    assert paired.threshold(dict(n='10', failed='8'))[:2] == (0.0, 0.0)
+    assert paired.threshold(dict(n='10', failed='9', false_per100='5', false_sd='1'))[:2] == (0.0, 0.0)
+    # 3 fitted with no mean in the file: not scored
+    assert paired.threshold(dict(n='10', failed='7')) is None
     # refusing half the blanks lowers the threshold against the same fitted estimates
     assert paired.threshold(row)[0] < paired.threshold(dict(row, failed='0'))[0]
+
+
+def test_the_false_signal_falls_steadily_as_refusals_rise():
+    # base: 0 of 200 failed, fitted mean 1, SD 1. The variant refuses more and more: the threshold never rises
+    # (no jump at 3 fitted), and against the base every one of 197..200 failed helps
+    x = 'detection_limit'
+    base = dict(n='200', failed='0', false_per100='1', false_sd='1')
+
+    def var(f):
+        return dict(n='200', failed=str(f), **({} if 200 - f < 3 else dict(false_per100='1', false_sd='1')))
+    ts = [paired.threshold(var(f))[0] for f in range(190, 201)]
+    assert all(b <= a for a, b in zip(ts, ts[1:])), ts
+    assert ts[-3:] == [0.0, 0.0, 0.0] and ts[-4] > 0                          # 198..200 at 0, 197 above
+    verdicts = [_score(x, base, var(f), 'false_signal')['verdict'] for f in (197, 198, 199, 200)]
+    assert verdicts == ['helps'] * 4
 
 
 def test_xfntr_chi2_has_a_standard_error_from_its_points(tmp_path):
@@ -215,16 +247,44 @@ def test_xfntr_chi2_has_a_standard_error_from_its_points(tmp_path):
     d = paired.load(syn, 'grid_synthetic')
     r = d['series_scores.csv'][0]
     assert (r['n'], r['points'], r['dof']) == ('40', '4', '2')      # 10 repeats x 4 points; 3 strong - 1
-    a = dict(worst='0.05', chi2_dof='3', dof='100')
-    b = dict(worst='0.05', chi2_dof='1', dof='100')
+    assert float(r['chi2_dof']) == pytest.approx(3)                  # all strong points finite: unchanged
+    # t^2 terms with nu = 10 - 1 = 9: ideal 9/7, variance 2 nu^2 (nu - 1) / ((nu - 2)^2 (nu - 4)) per term
+    nu = 9
+    ideal, var = nu / (nu - 2), 2 * nu ** 2 * (nu - 1) / ((nu - 2) ** 2 * (nu - 4))
+    assert paired.chi2_ideal(nu) == (pytest.approx(ideal), pytest.approx(var))
+    a = dict(worst='0.05', chi2_dof='3', dof='100', reps='10')
+    b = dict(worst='0.05', chi2_dof='1.3', dof='100', reps='10')
     s = _score('xfntr', a, b, 'shape_chi2')
-    assert s['a'][2] == pytest.approx(3 * (2 / 100) ** 0.5) and s['threshold'] is not None
+    assert s['a'][2] == pytest.approx((var / 100) ** 0.5) and s['threshold'] is not None
+    assert s['a'][1] == pytest.approx(3 - ideal) and s['b'][1] == pytest.approx(1.3 - ideal)
     assert s['verdict'] == 'helps'
+    # 1.0 is further from 9/7 than 1.3 is: with repeats, a chi-squared of 1 is not ideal
+    s = _score('xfntr', dict(a, chi2_dof='1.3'), dict(a, chi2_dof='1.0'), 'shape_chi2')
+    assert s['change'] > 0
+    # nu <= 4: no standard error, the 50 % rule; nu <= 2: not given (both sides: not scored)
+    s = _score('xfntr', dict(a, reps='5'), dict(b, reps='5'), 'shape_chi2')
+    assert s['threshold'] is None and s['fraction'] == 0.5
+    assert _score('xfntr', dict(a, reps='3'), dict(b, reps='3'), 'shape_chi2')['verdict'] == 'not scored'
     # without the curve's points: no standard error, and 50 % instead of 10 %
-    s = _score('xfntr', dict(chi2_dof='1.0'), dict(chi2_dof='1.3'), 'shape_chi2')
+    s = _score('xfntr', dict(chi2_dof='1.0', reps='10'), dict(chi2_dof='1.3', reps='10'), 'shape_chi2')
     assert s['threshold'] is None and s['relative'] == pytest.approx(0.65) and s['verdict'] == 'no clear change'
-    s = _score('xfntr', dict(chi2_dof='3'), dict(chi2_dof='1'), 'shape_chi2')
+    s = _score('xfntr', dict(chi2_dof='4', reps='10'), dict(chi2_dof='1.3', reps='10'), 'shape_chi2')   # > 50 % of 4
     assert s['verdict'] == 'helps'
+
+
+def test_xfntr_chi2_is_rescaled_to_the_finite_strong_points(tmp_path):
+    # 4 strong points, one failed on every repeat (ratio nan): the tool divided by 4 - 1, the finite give 3 - 1
+    _write(tmp_path / 'series_scores.csv', [dict(series='s', method=m, failed=10, scale=1, worst=0.1, chi2_dof=2,
+                                                 reps=10) for m in ('A', 'B')])
+    pts = [(150, 1, 0.01), (300, 'nan', 'nan'), (600, 1, 0.01), (900, 1, 0.01), (50, 1, 0.01)]
+    rows = [dict(series='s', method='A', qz=0, truth=t, ratio=r, se=e) for t, r, e in pts]
+    # B: only one strong point finite, so its chi-squared is missing
+    rows += [dict(series='s', method='B', qz=0, truth=t, ratio=r if t == 150 else 'nan', se=e) for t, r, e in pts]
+    _write(tmp_path / 'series.csv', rows)
+    a, b = paired.load(tmp_path, 'r')['series_scores.csv']
+    assert (a['strong'], a['strong_finite'], a['dof']) == ('4', '3', '2')
+    assert float(a['chi2_dof']) == pytest.approx(2 * 3 / 2) and a['chi2_dof_file'] == '2'
+    assert b['chi2_dof'] == '' and b['dof'] == '' and paired.score('shape_chi2', b) is None
 
 
 def test_an_xfntr_verdict_on_the_worst_point_alone_is_indicative():
@@ -283,6 +343,10 @@ def test_inappropriate_choices_are_marked_not_recommended():
     v = grid.Variant('reader', 'refusal', 'refuse_not_credible', 'p1p3', 'p1p3+credible')
     p = paired.pairs([_row(v.base), _row(v.method)], variants=[v])[0]
     assert not paired.judge('detection_limit', p)['recommended']
+    # decided by the variant alone: a change away from an inappropriate base is not marked
+    v = grid.Variant('xeray', 'series', 'each', 'xeray:series=1', 'xeray:win=2/wt=0')
+    p = paired.pairs([_row(v.base), _row(v.method)], variants=[v])[0]
+    assert paired.judge('single_spectrum', p)['recommended']
 
 
 def test_pairs_only_on_the_same_run_and_condition():
@@ -317,7 +381,10 @@ def _fixture(tmp_path):
         ('counts_100', 'counts', base, 200, 0, 0.05, 0.01, 0.2, 1.4),
         ('counts_100', 'counts', var, 200, 0, 0.0, 0.01, 0.2, 1.0),
         ('clean', 'core', base, 200, 0, 0.0, 0.001, 0.01, 1.0),
-        ('clean', 'core', var, 200, 0, 0.0, 0.001, 0.01, 1.0))])
+        ('clean', 'core', var, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        # XeRay with the series step: inappropriate for single spectra
+        ('clean', 'core', XERAY_SERIES.base, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', XERAY_SERIES.method, 200, 0, 0.0, 0.001, 0.01, 1.0))])
     _write(syn / 'robust.csv', [dict(condition='clean', method=m, n=200, failed=0, median_rel=0, median_pull=0,
                                      robust_pull_sd=1, coverage_68=0.68) for m in (base, var)])
     _write(syn / 'series_scores.csv', [dict(series='xfntr_smooth', method=m, failed=0, scale=1, worst=w,
@@ -363,6 +430,31 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     assert 'takes hours there' in text
     assert '## How a verdict is made' in text and '**A worked pair.**' in text
     assert 'not recommended for this type' not in text.split('## Single spectrum')[0].split('## Burn test')[1]
+    # the inappropriate variant is marked under single spectrum, on its row with results
+    single = main.split('## Single spectrum')[1].split('## Detection limit')[0]
+    synth_single = single.split('### Synthetic')[1].split('###')[0]
+    xrow = next(t for t in synth_single.splitlines() if t.startswith('| XeRay, series:'))
+    assert 'not recommended for this type' in xrow and 'no results in the run' not in xrow
+    assert 'series step' in single and 'next grid run' in single
+    # a grid change with no pairs is listed, not dropped
+    prow = next(t for t in synth_single.splitlines() if t.startswith('| PyXRF,'))
+    assert 'no results in the run' in prow
+    assert 'catalog.md' in main and 'only they declare' in main
+    # what each type judges, and what not
+    burn = main.split('## Burn test')[1].split('## Single spectrum')[0]
+    assert 'Judged here:' in burn and 'no trend' in burn
+    det = main.split('## Detection limit')[1].split('## EXAFS')[0]
+    assert 'calibrated p-values and detection power' in det and 'weakest line' in det
+    # plain words: the glossary before the first type, settings not knobs, relative units
+    assert main.index('## Words used here') < main.index('## XFNTR')
+    for word in ('**Pull**', '**The series step**', '**Base**', '**Variant**', '**One factor**', '**Setting**',
+                 '**XFNTR and Qz**', '**SNIP strip**', '**se₁, se₂**'):
+        assert word in main, word
+    assert 'knob' not in main
+    assert 'SD of estimate/truth − 1' in main and 'the SD of the estimates;' not in main
+    assert 'fraction of the truth' in main and 'except the series-length conditions' in main
+    assert 'except the error, which comes from the fit' in main
+    assert 'ν/(ν − 2)' in main
     assert 'No data yet' in text.split('## EXAFS')[1]
     for word in ('C:\\', '/Users/', 'python.exe', '.venvs'):
         assert word not in text

@@ -405,3 +405,28 @@ Items 1–13 of the first review were fixed in its one fix round.
 14. **PyXRF `esc=1` refits the sum even when the fitted escape ratio clamps to 0**, so the nonlinear parameters
     can move a little for a reason other than the escape. Fix: keep the first fit when the ratio is 0. Not done
     in the fix round because the grid was running on that code; do it before the next grid run.
+
+## From phase 3 (equal terms), second review, 2026-11-30
+
+Fixed in fitbench's own code (the tools stay as the grid ran them):
+1. The false-signal threshold jumped as refusals rose (k = 0 fitted gave the best score, k = 1–2 the worst).
+   Fixed in paired.py: fewer than 3 fitted are treated as none fitted, and the page says that refusing every
+   blank scores well on false signal while detection power is not scored yet.
+2. A grid variant with no results vanished from the page. Fixed: listed as "no results in the run"; the
+   recommender-only options point to the catalog.
+3. "Not recommended" marked a change when only its base was inappropriate. Fixed: marked by the variant.
+4. XFNTR χ² ignored failed points. Fixed in paired.py: rescaled by the strong points with a finite result
+   (series.csv); missing when none.
+5. χ²'s SE assumed known errors. Fixed: the t² form with ν = repeats − 1, ideal ν/(ν − 2).
+6. Robust pull SD missing on one side was "not scored". Fixed: the one-sided rule applies.
+7–9, 11. Page wording: the bases' error, what each type actually judges, the series-length conditions, a
+   glossary, relative units.
+10. Tests that could not fail: the not-recommended mark, a variant turning no knob, an AST scan of the tuned
+    tool functions for truth fields, the false-signal test.
+
+Left for the next grid run (they change the grid's methods or the tools):
+- 3b. Single spectrum is judged only against bases fitted with the series step: add one-factor changes from an
+  each-spectrum base (`readereach:m=p1p3`, Larch `each=1`).
+- 1b. `xrf_blanks.zero_score` should write the mean for k ≥ 1 and the SD for k ≥ 2.
+- 4b. `xrf_shootout.series_score` should divide χ² by the finite strong points.
+- First review item 14 (PyXRF esc=1 refit).

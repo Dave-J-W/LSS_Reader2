@@ -14,18 +14,26 @@ A row's run is its ``run`` key (``load`` sets it to the run's id).
 **A verdict** compares each score of the experiment type (fitbench.experiments: ``scores``), and the failure rate
 for every type, each in its own direction, as how far from ideal it is (lower for the better method):
 
-- bias: |bias|;
-- precision: the SD of the estimates (``sd``);
+- bias: |bias|, the bias being the mean of estimate/truth - 1;
+- precision: the SD of estimate/truth - 1 (``sd``);
 - pull SD: |pull SD - 1|. Plain or robust is decided once per pair: the robust pull SD (robust.csv) for both
   rows if either has failed / n >= 0.5, else the plain one for both. If the robust pull SD is then missing on
-  either side, the pull SD is "not scored";
+  one side, the one-sided rule below applies; on both sides, or where the run has no robust.csv at all (no row
+  of the run carries ``robust_file``, set by ``merged``), the pull SD is "not scored";
 - coverage: |coverage_68 - 0.68| (robust.csv);
-- worst point: the worst point; chi-squared of the shape: |chi2/dof - 1|;
+- worst point: the worst point;
+- chi-squared of the shape: |chi2/dof - nu / (nu - 2)|. Each term of the shootout's chi-squared is a t^2 with
+  nu = repeats - 1 degrees of freedom (the curve's ``reps``: its error is the SD of the repeats), whose mean is
+  nu / (nu - 2) and variance 2 nu^2 (nu - 1) / ((nu - 2)^2 (nu - 4)). With nu <= 2 the mean is infinite and the
+  score is not given; without ``reps`` the errors are taken as known (ideal 1, variance 2);
 - false signal (detection limit): the detection threshold |mean| + 3 SD of the estimates on the bare blanks,
   with refusals and failures folded in as zero estimates (zero.csv's n, failed, false_per100 and false_sd):
   with k = n - failed fitted, mean m and SD s of the fitted, the mean over all n is M = m k / n and the SD
   S = sqrt(((k - 1) s^2 + k m^2 - n M^2) / (n - 1)); its standard error sqrt(SE(M)^2 + 9 SE(S)^2) with
-  SE(M) = S / sqrt(n) and SE(S) = S / sqrt(2 (n - 1));
+  SE(M) = S / sqrt(n) and SE(S) = S / sqrt(2 (n - 1)). The blanks tool writes m and s only when at least 3 are
+  fitted, so k < 3 is treated as k = 0 throughout (every estimate 0, a threshold of 0): the threshold then never
+  rises as refusals rise. Refusing every blank therefore scores well on false signal; detection power, which
+  would push back, is not scored yet (the failure rate on the weakest line does);
 - failure rate: failed / n, refusals counted as failures, for every type whose rows carry n and failed (time
   series, single spectrum; the detection limit on the weakest line; XFNTR curves with n = repeats x points from
   series.csv). A clear rise in failures is "hinders";
@@ -41,14 +49,17 @@ a score is twice its standard error):
   (n_fit - 1)), 0.37 being the median absolute deviation's efficiency;
 - a fraction p of n (coverage, failure rate): sqrt(max(p (1 - p), 1/n) / n);
 - the detection threshold: as above;
-- chi2/dof: chi2_dof x sqrt(2 / dof), dof = the curve's strong points (truth >= 100 photons, series.csv) - 1 for
-  the one free scale; without series.csv, no standard error and a relative rule of 50 % instead of 10 %;
+- chi2/dof: sqrt(2 nu^2 (nu - 1) / ((nu - 2)^2 (nu - 4)) / dof) for nu > 4, dof = the curve's strong points
+  (truth >= 100 photons, series.csv) with a finite ratio and se, less 1 for the one free scale; ``load`` rescales
+  the file's chi2_dof to that dof (the tool divided by all the strong points less 1), and leaves it missing
+  where at most one strong point is finite. With nu <= 4, or without series.csv, no standard error and a
+  relative rule of 50 % instead of 10 %;
 - the worst point: no standard error in the file, so the 10 % rule alone; an XFNTR verdict resting on the worst
   point alone is marked indicative.
 
 **A score one side gives and the other cannot:** if the base gives it and the variant cannot, the variant is
-worse in it; the other way round, better. Both missing: "not scored". (The pull SD in robust mode is the
-exception above.)
+worse in it; the other way round, better. Both missing: "not scored". (The pull SD in robust mode on a run
+without robust.csv is the exception above.)
 
 A score that improves clearly while none worsens clearly "helps"; one that worsens clearly while none improves
 "hinders"; both: "mixed"; none clear: "no clear change". A pair none of whose scores can be given is "not scored".
@@ -56,8 +67,9 @@ A score that improves clearly while none worsens clearly "helps"; one that worse
 **Which data scores which type:** the synthetic bench's scores.csv scores the time series and the single
 spectrum, its series_scores.csv the XFNTR curves; the blanks bench's scores.csv scores the time series and the
 single spectrum, and its zero.csv with the weakest line of each blank, target and background (the smallest
-nonzero ratio in scores.csv) the detection limit. EXAFS has no data yet. A pair whose variant or base makes a
-choice outside the type's ``appropriate`` is marked "not recommended for this type", and still shown."""
+nonzero ratio in scores.csv) the detection limit. EXAFS has no data yet. A pair whose variant makes a choice
+outside the type's ``appropriate`` is marked "not recommended for this type", and still shown (decided by the
+variant's choices alone: a change from an inappropriate base to an appropriate choice is not marked)."""
 import argparse
 import csv
 import math
@@ -75,6 +87,7 @@ HELPS, HINDERS, MIXED, NO_CHANGE, NOT_SCORED = 'helps', 'hinders', 'mixed', 'no 
 VERDICTS = (HELPS, HINDERS, MIXED, NO_CHANGE, NOT_SCORED)
 NOT_RECOMMENDED = 'not recommended for this type'
 INDICATIVE = 'indicative'
+NO_RESULTS = 'no results in the run'
 
 CLEAR_SIGMAS = 2.0           # a clear change: more than 2 x the combined standard error
 CLEAR_RELATIVE = 0.10        # ... and (except bias) more than 10 % of the larger value
@@ -83,6 +96,7 @@ COVERAGE_TARGET = 0.68
 MAD_EFFICIENCY = 0.37        # the variance of 1.4826 x MAD is that of the SD / 0.37 for normal data
 ROBUST_WHEN_FAILED = 0.5     # the robust pull SD for both rows where either has at least half its fits failed
 THRESHOLD_SDS = 3.0          # the detection threshold: |mean| + 3 SD on the bare blanks
+MIN_FITTED = 3               # the blanks tool writes the fitted mean and SD only from 3 fitted on
 STRONG_PHOTONS = 100         # a curve's strong points, as the shootout's series_score takes them
 
 ROBUST_FIELDS = ('median_rel', 'median_pull', 'robust_pull_sd', 'coverage_68')
@@ -108,6 +122,27 @@ SCORE_WORDS = {'bias': 'bias', 'precision': 'precision (SD)', 'pull_sd': 'pull S
                'worst_point': 'worst point', 'shape_chi2': 'chi-squared of the shape',
                'false_signal': 'false signal (detection threshold |mean| + 3 SD)',
                'detection_power': 'detection power', 'failure_rate': 'failure rate'}
+SCORE_UNITS = {'bias': 'fraction of the truth', 'precision': 'fraction of the truth', 'pull_sd': 'no unit',
+               'coverage': 'fraction of spectra', 'worst_point': 'fraction of the truth',
+               'shape_chi2': 'per degree of freedom', 'false_signal': 'photons per 100 background counts in the box',
+               'detection_power': 'fraction of spectra', 'failure_rate': 'fraction of spectra'}
+# what each score judges, in the type sections' "judged here" line
+JUDGED_WORDS = {'bias': 'the relative bias (the mean of estimate/truth − 1)',
+                'precision': 'the SD of estimate/truth − 1', 'pull_sd': 'the pull SD',
+                'coverage': 'the 68 % coverage', 'worst_point': 'the worst point of the curve',
+                'shape_chi2': 'the chi-squared of its shape', 'false_signal': 'the false signal on the bare blanks',
+                'failure_rate': 'the failure rate'}
+# what a type's win condition asks for that is not judged yet
+NOT_JUDGED = {
+    'time_series': 'the trend (the rate over the series); no trend is scored yet, each spectrum\'s estimate is '
+                   'judged on its own.',
+    'single_spectrum': '',
+    'xfntr': 'honest errors per point (the curve file has no pull column, so the pull SD is "not scored" for every '
+             'curve).',
+    'detection_limit': 'calibrated p-values and detection power (no score file gives them yet). Refusing every '
+                       'blank therefore scores well on false signal; only the failure rate on the weakest line '
+                       'pushes back.',
+}
 ENGINE_WORDS = {'reader': 'reader', 'xeray': 'XeRay', 'pymca': 'PyMca', 'pyxrf': 'PyXRF', 'larch': 'Larch'}
 
 _EXPERIMENT = {x.id: x for x in EXPERIMENTS}
@@ -126,23 +161,26 @@ def _read(path):
 
 
 def _curve_counts(series_points):
-    """{(series, method): (points, strong points)} from series.csv's rows."""
+    """{(series, method): (points, strong points, strong points with a finite ratio and se)} from series.csv."""
     out = {}
     for p in series_points or ():
         k = (p.get('series', ''), p.get('method', ''))
-        pts, strong = out.get(k, (0, 0))
-        try:
-            s = float(p.get('truth', '')) >= STRONG_PHOTONS
-        except ValueError:
-            s = False
-        out[k] = (pts + 1, strong + s)
+        pts, strong, finite = out.get(k, (0, 0, 0))
+        t = _f(p, 'truth')
+        s = t is not None and t >= STRONG_PHOTONS
+        fin = s and _f(p, 'ratio') is not None and _f(p, 'se') is not None
+        out[k] = (pts + 1, strong + s, finite + fin)
     return out
 
 
 def load(folder, run_id):
     """A run folder's files as row lists (None where a file is absent), each row with its ``run``. The curves'
     rows (series_scores.csv) get their series as ``condition`` and, where series.csv gives the curve's points,
-    ``n`` (repeats x points, the spectra behind ``failed``), ``points`` and ``dof`` (strong points - 1)."""
+    ``n`` (repeats x points, the spectra behind ``failed``), ``points``, ``strong`` and ``strong_finite`` (the
+    strong points, and those with a finite ratio and se), ``dof`` (strong_finite - 1), and ``chi2_dof`` rescaled
+    to that dof: the tool summed the finite strong points' terms but divided by all the strong points less 1, so
+    its value (kept as ``chi2_dof_file``) is multiplied by (strong - 1) / (strong_finite - 1); with at most one
+    finite strong point chi2_dof and dof are left empty (missing)."""
     out = {}
     for name in FILES:
         rows = _read(Path(folder) / name)
@@ -155,11 +193,22 @@ def load(folder, run_id):
     counts = _curve_counts(out.get('series.csv'))
     for r in out.get('series_scores.csv') or ():
         c = counts.get((r.get('series', ''), r.get('method', '')))
+        if not c:
+            continue
+        pts, strong, finite = c
         reps = _f(r, 'reps')
-        if c and reps:
-            r.setdefault('n', str(int(reps) * c[0]))
-            r.setdefault('points', str(c[0]))
-            r.setdefault('dof', str(max(c[1] - 1, 1)))
+        if reps:
+            r.setdefault('n', str(int(reps) * pts))
+        r.setdefault('points', str(pts))
+        r['strong'], r['strong_finite'] = str(strong), str(finite)
+        chi = _f(r, 'chi2_dof')
+        r['chi2_dof_file'] = r.get('chi2_dof', '')
+        if finite <= 1:
+            r['chi2_dof'] = r['dof'] = ''
+        else:
+            r['dof'] = str(finite - 1)
+            if chi is not None:
+                r['chi2_dof'] = repr(chi * max(strong - 1, 1) / (finite - 1))
     return out
 
 
@@ -176,11 +225,15 @@ def _key(row):
 
 
 def merged(scores_rows, robust_rows=()):
-    """The score rows, each with its robust.csv fields (same run, condition and method) added."""
+    """The score rows, each with its robust.csv fields (same run, condition and method) added, and
+    ``robust_file`` '1' where robust.csv has rows of the row's run (the run was scored robustly)."""
     robust = {_key(r): r for r in robust_rows or ()}
+    runs = {r.get('run', '') for r in robust_rows or ()}
     out = []
     for r in scores_rows:
         m = dict(r)
+        if m.get('run', '') in runs:
+            m['robust_file'] = '1'
         extra = robust.get(_key(r))
         if extra:
             for k in ROBUST_FIELDS:
@@ -280,13 +333,12 @@ def threshold(row):
     if n is None:
         return None
     k = n - failed
-    if k <= 0:
+    if k < MIN_FITTED:              # the file gives no mean below 3 fitted: all taken as 0, the same for 0, 1, 2
         mean_all = sd_all = 0.0
     else:
         m, s = _f(row, 'false_per100'), _f(row, 'false_sd')
-        if m is None or (s is None and k > 1):
+        if m is None or s is None:
             return None
-        s = s or 0.0
         mean_all = m * k / n
         var = ((k - 1) * s * s + k * m * m - n * mean_all * mean_all) / (n - 1) if n > 1 else 0.0
         sd_all = math.sqrt(max(var, 0.0))
@@ -294,6 +346,31 @@ def threshold(row):
     se_sd = sd_all / math.sqrt(2 * (n - 1)) if n > 1 else 0.0
     t = abs(mean_all) + THRESHOLD_SDS * sd_all
     return t, math.sqrt(se_mean ** 2 + (THRESHOLD_SDS * se_sd) ** 2), mean_all, sd_all, n, failed
+
+
+def chi2_ideal(nu):
+    """``(ideal chi2/dof, variance of one term | None)`` for t^2 terms with ``nu`` degrees of freedom (None: the
+    errors known, ideal 1 and variance 2); None where nu <= 2 (the mean is infinite). The variance is finite only
+    for nu > 4."""
+    if nu is None:
+        return 1.0, 2.0
+    if nu <= 2:
+        return None
+    return nu / (nu - 2), (2 * nu * nu * (nu - 1) / ((nu - 2) ** 2 * (nu - 4)) if nu > 4 else None)
+
+
+def _chi2(c, dof, reps):
+    nu = reps - 1 if reps else None
+    got = chi2_ideal(nu)
+    if got is None:
+        return None
+    ideal, var = got
+    se = math.sqrt(var / dof) if var is not None and dof else None
+    note = ('t² terms with %d degrees of freedom (%d repeats), ideal %s' % (nu, reps, _g(ideal))
+            if nu is not None else 'errors taken as known, ideal 1')
+    if dof:
+        note += ', %d degrees of freedom of the curve' % dof
+    return c, abs(c - ideal), se, note
 
 
 def score(name, row, robust=None):
@@ -328,9 +405,7 @@ def score(name, row, robust=None):
         c = _f(row, 'chi2_dof')
         if c is None:
             return None
-        dof = _f(row, 'dof')
-        return c, abs(c - 1), (c * math.sqrt(2 / dof) if dof else None), ('%d degrees of freedom' % dof
-                                                                         if dof else '')
+        return _chi2(c, _f(row, 'dof'), _f(row, 'reps'))
     if name == 'false_signal':
         t = threshold(row)
         if t is None:
@@ -374,8 +449,11 @@ def compare(name, a, b):
         nb, fb = _counts(b)
         note = 'robust pull SD for both: %d of %d fits failed on the base, %d of %d on the variant' % (
             fa or 0, na or 0, fb or 0, nb or 0)
-        if sa is None or sb is None:
-            return _blank(name, a=sa, b=sb, note=note + '; the robust pull SD is missing, so not scored')
+        if sa is None and sb is None:
+            return _blank(name, note=note + '; the robust pull SD is missing on both sides, so not scored')
+        if (sa is None or sb is None) and not (a.get('robust_file') and b.get('robust_file')):
+            return _blank(name, a=sa, b=sb, note=note + '; the robust pull SD is missing and the run has no '
+                                                        'robust scores at all, so not scored')
     else:
         note = ''
     out = _blank(name, a=sa, b=sb, note=note)
@@ -384,7 +462,8 @@ def compare(name, a, b):
     if sa is None or sb is None:
         side = 'variant' if sb is None else 'base'
         out.update(missing=side, verdict=HINDERS if side == 'variant' else HELPS,
-                   note='the %s gives no %s' % (side, SCORE_WORDS[name].split(' (')[0]))
+                   note='the %s gives no %s%s' % (side, 'robust ' if robust else '',
+                                                  SCORE_WORDS[name].split(' (')[0]))
         return out
     d = sb[1] - sa[1]
     spread = (CLEAR_SIGMAS * math.sqrt(sa[2] ** 2 + sb[2] ** 2)
@@ -443,7 +522,7 @@ def judge(experiment, pair):
     else:
         v = NO_CHANGE
     clear = {s['score'] for s in scores if s['verdict'] in (HELPS, HINDERS)}
-    ok = recommended(x, pair['method']) and recommended(x, pair['base'])
+    ok = recommended(x, pair['method'])          # the variant's choices alone (an inappropriate base is not marked)
     return dict(verdict=v, scores=scores, recommended=ok,
                 indicative=x.id == 'xfntr' and clear == {'worst_point'})
 
@@ -495,9 +574,9 @@ def _why(bench, e, ch, o, base_choices):
     asked = dict(base_choices[e], **{ch: o})
     _, nearest, diff = adapters.gap(e, asked)
     if nearest is None:
-        return 'the tool has no knob for it yet: nothing it runs has %s with the base\'s other choices' % (
+        return 'the tool has no setting for it yet: nothing it runs has %s with the base\'s other choices' % (
             _setting(ch, o)), None
-    return ('the tool has no knob for it yet: the nearest it can run with %s also has %s' % (
+    return ('the tool has no setting for it yet: the nearest it can run with %s also has %s' % (
         _setting(ch, o), '; '.join('%s instead of %s' % (_setting(c, has), _option(c, want))
                                    for c, has, want in diff))), nearest
 
@@ -536,7 +615,9 @@ def _judged(x, kind, d):
     return out
 
 
-def _type_table(x, judged, base_choices):
+def _type_table(x, judged, base_choices, bench):
+    """The type's table on a bench: one row per change with pairs, and one per grid change of the bench with
+    none ("no results in the run": its library did not import, say, or the run stopped partway)."""
     groups = {}
     for p, j, lv in judged:
         k = (p['engine'], p['choice'], p['option'], p['base'], p['method'])
@@ -557,6 +638,11 @@ def _type_table(x, judged, base_choices):
         notes = ([] if g['ok'] else [NOT_RECOMMENDED]) + ['%s (%d)' % (t, n) for t, n in sorted(g['notes'].items())]
         rows.append((_change_label(g['pair'], base_choices), c[HELPS], c[HINDERS], c[MIXED], c[NO_CHANGE],
                      c[NOT_SCORED], _where(g[HELPS]), _where(g[HINDERS]), '; '.join(notes)))
+    for v in grid.variants(bench):
+        if (v.engine, v.choice, v.option, v.base, v.method) in groups:
+            continue
+        notes = ([] if recommended(x, v.method) else [NOT_RECOMMENDED]) + [NO_RESULTS]
+        rows.append((_change_label(v, base_choices), '', '', '', '', '', '', '', '; '.join(notes)))
     return _table(('Choice change', 'helps', 'hinders', 'mixed', 'no clear change', 'not scored',
                    'where it helps (count by level)', 'where it hinders', 'notes'), rows)
 
@@ -591,14 +677,18 @@ def _worked(examples, base_choices):
     for s in j['scores']:
         a, b = s['a'], s['b']
         notes = '; '.join(t for t in ((a[3] if a else ''), (b[3] if b else ''), s['note']) if t)
+        unit = SCORE_UNITS[s['score']]
         if a is None or b is None:
-            rows.append((SCORE_WORDS[s['score']], _g(a and a[0]), _g(b and b[0]), '', '', notes, s['verdict']))
+            rows.append((SCORE_WORDS[s['score']], unit, _g(a and a[0]), _g(b and b[0]), '', '', notes,
+                         s['verdict']))
             continue
-        rows.append((SCORE_WORDS[s['score']], '%s (%s from ideal)' % (_g(a[0]), _g(a[1])),
+        rows.append((SCORE_WORDS[s['score']], unit, '%s (%s from ideal)' % (_g(a[0]), _g(a[1])),
                      '%s (%s from ideal)' % (_g(b[0]), _g(b[1])), '%+.3g' % s['change'], _rule(s), notes,
                      s['verdict']))
-    out += _table(('Score', 'base', 'variant', 'change in how far from ideal', 'clear if the change is', 'note',
-                   'verdict'), rows)
+    out += ['Bias and precision are relative to the truth: the bias is the mean of estimate/truth − 1 and the '
+            'precision the SD of estimate/truth − 1, so 0.01 is 1 % of the true photons.', '']
+    out += _table(('Score', 'unit', 'base', 'variant', 'change in how far from ideal', 'clear if the change is',
+                   'note', 'verdict'), rows)
     out += ['', 'So the pair %s for this type%s%s.' % (
         {HELPS: 'helps', HINDERS: 'hinders', MIXED: 'is mixed (one score better, another worse)',
          NO_CHANGE: 'makes no clear change', NOT_SCORED: 'is not scored'}[j['verdict']],
@@ -615,6 +705,62 @@ def _bench_of(run):
     return 'blanks' if 'blanks' in run.args else 'synthetic'
 
 
+def _glossary():
+    return ['## Words used here', '',
+            '- **Base**: an engine\'s starting method; every change is scored against it.',
+            '- **Variant**: the base with one choice changed.',
+            '- **One factor**: a change that alters one choice and leaves every other setting as the base has it.',
+            '- **Setting**: a value the tuned fit lets one set (a window width, a background, the weights); a '
+            'choice is made by its settings.',
+            '- **The series step**: fit the sum of a series\' spectra first and take the line\'s width and centre '
+            '(and, for some engines, more of the shape) from it, then fit each spectrum with those held. Its '
+            'opposite is each spectrum fitted alone.',
+            '- **Pull**: (estimate − truth) / the error the fit reports. If the errors are honest the pulls have '
+            'an SD of 1 (the pull SD).',
+            '- **XFNTR and Qz**: X-ray fluorescence near total reflection, a curve of the line\'s intensity against '
+            'Qz, the momentum transfer normal to the surface (set by the incidence angle); one spectrum per point.',
+            '- **SNIP strip**: a background estimate that clips the peaks away step by step over a given number of '
+            'channels, subtracted before the fit.',
+            '- **se₁, se₂**: the standard errors of a score on the base (1) and on the variant (2).',
+            '']
+
+
+def _judged_here(x):
+    """The type's "judged here / not judged yet" lines under its win condition."""
+    parts = [JUDGED_WORDS[s] for s in scored(x) if s in JUDGED_WORDS and not (x.id == 'xfntr' and s == 'pull_sd')]
+    each = ' of each spectrum\'s estimate' if x.id in ('time_series', 'single_spectrum') else ''
+    if x.id == 'detection_limit':
+        parts = [p + (' (on the weakest line)' if p == JUDGED_WORDS['failure_rate'] else '') for p in parts]
+    out = ['Judged here: %s%s.' % (', '.join(parts), each)] if DATA.get(x.id) else [
+        'Judged here: nothing yet (no data of this type).']
+    if NOT_JUDGED.get(x.id):
+        out.append('Not judged yet: %s' % NOT_JUDGED[x.id])
+    return [' '.join(out)]
+
+
+def _single_spectrum_note(base_choices):
+    def named(how):
+        return [('the ' if e == 'reader' else '') + ENGINE_WORDS[e] for e in grid.GRID_BASE
+                if base_choices[e].get('series') == how]
+    series, alone = named('from_sum'), named('each')
+
+    def words(names):
+        return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+    out = ('The bases of %s are fitted with the series step, so their single-spectrum changes are judged against '
+           'a base this type does not recommend' % words(series)) if series else ''
+    if alone:
+        out += '%s%s fit each spectrum alone' % ('; the bases of ' if out else 'The bases of ', words(alone))
+    return out + ('. One-factor changes from a base fitted each spectrum alone, for the engines whose base uses '
+                  'the series step, come with the next grid run.')
+
+
+def _recommender_only():
+    """[(choice, option)] declared only by the recommenders (no other engine has it)."""
+    other = {(c, o) for e in ENGINES if e.id not in ('recommender', 'ml_recommender')
+             for c, opts in e.supports.items() for o in opts}
+    return [(c.id, o.id) for c in CHOICES for o in c.options if (c.id, o.id) not in other]
+
+
 def page(data):
     """The page's Markdown. ``data``: {bench: ``load(folder, run_id)`` or None (not run yet)}; the runs' folders
     and commands come from fitbench.runs.GRID_RUNS."""
@@ -627,9 +773,10 @@ def page(data):
              'same spectra, condition by condition, by the experiment type\'s own win condition. How a verdict is '
              'made is at the end, with a worked pair.', '',
              '## The bases', '',
-             'Each engine\'s base makes the same choices as its reference method, run through the tuned version '
-             'of its fit, which has a setting for every knob. Starting from it, each change keeps every other knob '
-             'setting the same. For PyMca the untuned fit is the same computation as the base. For XeRay and '
+             'Each engine\'s base makes the same choices as its reference method, except the error, which comes '
+             'from the fit (for XeRay, Larch and PyXRF). It is run through the tuned version of the engine\'s fit, '
+             'which has a setting for every choice, so each change keeps every other setting the same. For PyMca '
+             'the untuned fit is the same computation as the base. For XeRay and '
              'Larch the untuned fit differs from the base only in the error it reports, so it appears below as '
              'that change. For PyXRF the untuned fit is a different computation, so its one different choice (no '
              'error reported) cannot be made as one factor and is listed as not runnable.', '']
@@ -642,17 +789,21 @@ def page(data):
         bench = _bench_of(r)
         state = 'scored below' if data.get(bench) and data[bench].get('scores.csv') is not None else 'not run yet'
         lines += ['- %s: %s.' % (BENCH_LABEL[bench][:1].upper() + BENCH_LABEL[bench][1:], state)]
-    lines += ['', 'The synthetic bench runs every condition and XFNTR curve, 20 series of 10 spectra each (10 '
-                  'repeats per curve); the blanks bench the five held-out blanks, 20 series of 10 per condition. On '
-                  'the blanks bench Larch fitting each spectrum alone is left out: it takes hours there.', '']
+    lines += ['', 'The synthetic bench runs every condition, 20 series per condition (10 spectra each, except the '
+                  'series-length conditions), and every XFNTR curve with 10 repeats; the blanks bench the five '
+                  'held-out blanks, 20 series of 10 spectra per condition. On the blanks bench Larch fitting each '
+                  'spectrum alone is left out: it takes hours there.', '']
+    lines += _glossary()
     examples = []
     for x in EXPERIMENTS:
         words = [SCORE_WORDS[s] for s in scored(x)]
-        lines += ['## %s' % x.label, '', 'Scores: %s. %s' % (', '.join(words), x.win_condition), '']
+        lines += ['## %s' % x.label, '', 'Win condition: %s' % x.win_condition, '',
+                  'Scores: %s.' % ', '.join(words)]
+        lines += _judged_here(x) + ['']
         if x.id == 'xfntr':
-            lines += ['Honest errors per point are not judged yet: the curve file has no pull column, so the pull '
-                      'SD is "not scored" for every curve. A verdict that rests on the worst point alone is marked '
-                      'indicative.', '']
+            lines += ['A verdict that rests on the worst point alone is marked indicative.', '']
+        if x.id == 'single_spectrum':
+            lines += [_single_spectrum_note(base_choices), '']
         kinds = DATA[x.id]
         if not kinds:
             lines += ['No data yet: neither bench has spectra of this type.', '']
@@ -673,7 +824,7 @@ def page(data):
                 lines += ['The level columns are empty: a curve carries only the series level (its conditions '
                           'change along the curve), not the condition levels the other types are broken down by.',
                           '']
-            lines += _type_table(x, judged, base_choices) + ['']
+            lines += _type_table(x, judged, base_choices, bench) + ['']
             examples += [(x, p, j, bench) for p, j, _ in judged]
     lines += ['## Not runnable one-factor changes', '',
               'The changes from the bases that the tools cannot make, or cannot make as one factor, with why. Nothing '
@@ -695,32 +846,53 @@ def page(data):
     lines += ['', 'The planned engines have no tool yet, so none of their options runs:', '']
     lines += _table(('Engine', 'Options it declares', 'Why'),
                     [(labels.get(e, e), '; '.join(opts), why) for (e, why), opts in planned.items()])
+    only = _recommender_only()
+    lines += ['', 'The two recommenders, also planned, declare every option, since they hand each fit to an '
+                  'engine; %s; the catalog lists them all ([catalog.md](catalog.md)).' % (
+                      'the options only they declare are ' + '; '.join(_setting(c, o) for c, o in only)
+                      if only else 'no option is declared by them alone')]
     lines += ['', '## How a verdict is made', '',
               'For each condition (or XFNTR curve), the variant and its base fitted the same spectra. Each score of '
-              'the type is turned into how far it is from ideal, lower for the better method: |bias|; the SD of '
-              'the estimates; |pull SD − 1|; |coverage − 0.68|; the worst point; |chi-squared − 1|; for the '
-              'detection limit the detection threshold; and, for every type whose rows carry the number of spectra '
+              'the type is turned into how far it is from ideal, lower for the better method: |bias|, the bias '
+              'being the mean of estimate/truth − 1 (a fraction of the truth); the SD of estimate/truth − 1; '
+              '|pull SD − 1|; |coverage − 0.68|; the worst point; |χ²/dof − ν/(ν − 2)| for the chi-squared of '
+              'the shape (below); for the detection limit the detection threshold; and, for every type whose rows '
+              'carry the number of spectra '
               'and of failures, the failure rate, refusals counted as failures (on the weakest line for the '
               'detection limit; for an XFNTR curve out of repeats × points). A clear rise in failures hinders. '
               'Detection power is not in any score file yet, so it is not scored.', '',
               'The pull SD is plain or robust for both rows of a pair, decided once: the robust pull SD (1.4826 × '
               'the median absolute deviation of the pulls) for both if either row has at least half its fits '
-              'failed, else the plain pull SD for both. If the robust pull SD is then missing on either side, the '
-              'pull SD is not scored.', '',
+              'failed, else the plain pull SD for both. If the robust pull SD is then missing on one side only, '
+              'the rule for a score one side cannot give applies (below). It is not scored when both sides lack '
+              'it, or when the run has no robust scores at all.', '',
               'The detection threshold is |M| + 3 S, where M and S are the mean and SD of the estimates on the '
               'bare blanks over all n spectra, refusals and failures counted as estimates of 0: with k = n − '
               'failed fitted spectra of mean m and SD s, M = m k / n and S = √(((k − 1) s² + k m² − n M²) / '
               '(n − 1)). Its standard error is √(SE(M)² + 9 SE(S)²), with SE(M) = S / √n and SE(S) = S / '
-              '√(2 (n − 1)).', '',
+              '√(2 (n − 1)). The results give m and s only where at least 3 spectra were fitted, so with fewer '
+              'than 3 fitted every estimate is taken as 0 (a threshold of 0), the same for 0, 1 or 2 fitted; so '
+              'the threshold never rises as refusals rise. Refusing every blank therefore scores well on false '
+              'signal. Detection power, which would push back, is not scored yet; the failure rate on the weakest '
+              'line does push back.', '',
+              'The chi-squared of an XFNTR curve sums, over its strong points (at least 100 photons), the squared '
+              'distance of the mean ratio from 1 in units of its error; the error is the SD of the repeats, so '
+              'each term is a t² with ν = repeats − 1 degrees of freedom, not a χ². Its ideal per degree of '
+              'freedom is therefore ν/(ν − 2) (9/7 for 10 repeats), not 1, and one term\'s variance is '
+              '2 ν² (ν − 1) / ((ν − 2)² (ν − 4)). The degrees of freedom are the strong points with a finite '
+              'result, less one for the free scale; the results divided by all the strong points less one, so '
+              'the value is rescaled to the finite ones, and with at most one finite strong point it is missing.',
+              '',
               'A change in a score counts only if it is clear. For bias: more than 2 × √(se₁² + se₂²), from the two '
               'rows\' standard errors of the bias. For the other scores: more than 10 % of the larger of the two '
               'values, and more than the score\'s own spread between two halves of the series, taken as '
               '2 × √(se₁² + se₂²) with each standard error from the row\'s counts: an SD, SD / √(2 (n − 1)), a '
               'robust one with the median absolute deviation\'s efficiency 0.37; a fraction p of n, '
               '√(max(p (1 − p), 1/n) / n), so that a fraction of 0 or 1 still has an error; the detection '
-              'threshold, as above; chi-squared per degree of freedom, χ²/dof × √(2 / dof), with dof the curve\'s '
-              'strong points (at least 100 photons) less one for the free scale. Where the curve\'s points are not '
-              'in the results, chi-squared has no standard error and a change must exceed 50 % instead of 10 %. '
+              'threshold, as above; chi-squared per degree of freedom, √(2 ν² (ν − 1) / ((ν − 2)² (ν − 4)) / '
+              'dof), for ν > 4. With ν ≤ 4, or where the curve\'s points are not in the results, chi-squared has '
+              'no standard error and a change must exceed 50 % instead of 10 %; with ν ≤ 2 its ideal is infinite '
+              'and it is not given. '
               'The worst point has no standard error, so for it the 10 % rule stands alone. The score files give '
               'no halves, hence the counts.', '',
               'A score one side gives and the other cannot (all its fits failed, say) counts against the side that '
@@ -728,8 +900,11 @@ def page(data):
               'says so in the notes ("the variant gives no pull SD"). A score neither side gives is "not scored", '
               'never guessed.', '',
               'Then the pair helps if some score improved clearly and none worsened clearly, hinders if the other '
-              'way round, is mixed if both, and makes no clear change if no score moved clearly. A change outside '
-              'the type\'s appropriate choices is marked "not recommended for this type" and still counted.', '',
+              'way round, is mixed if both, and makes no clear change if no score moved clearly. A change whose '
+              'variant makes a choice outside the type\'s appropriate choices is marked "not recommended for this '
+              'type" and still counted; the mark looks at the variant\'s choices only, so a change away from a base '
+              'that is itself inappropriate is not marked. A grid change with no results in a run (its library '
+              'did not import, say, or the run stopped partway) is listed as "no results in the run".', '',
               '**Caveat on the standard errors.** They treat the spectra as independent. For the engines with the '
               'series step, the ten spectra of a series share the fit of their sum, so the standard errors may be '
               'too small and a change may look clear when it is not. Pairing the two methods on the same draws '
