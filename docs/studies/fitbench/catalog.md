@@ -87,10 +87,10 @@ What each kind of measurement needs from a fit and what winning means for it. A 
 ### Burn test / time series (`time_series`)
 
 - **What matters:** How the line changes over time.
-- **Win condition:** Bias and precision of the trend (the rate); honest pulls.
+- **Win condition:** Bias and precision of the trend (the rate of the line's change over the series); honest pulls of the rate. Scored on a line that decays over a series (tests/tools/xrf_trend.py).
 - **Structure:** A time series: spectra measured one after another. Conditions are stable, so the series step is allowed and is a large gain.
 - **Appropriate choices:** no restriction.
-- **Scores:** bias, precision and pull SD (are the error bars honest?).
+- **Scores:** bias of the rate (the line's decay over the series), precision of the rate (its SD over series), pull SD of the rate (is its error bar honest?) and failure rate.
 
 ### Single spectrum / quantification (`single_spectrum`)
 
@@ -103,18 +103,18 @@ What each kind of measurement needs from a fit and what winning means for it. A 
 ### Detection limit (`detection_limit`)
 
 - **What matters:** Whether a line is present at all.
-- **Win condition:** False signal on blanks; detection power at low counts; calibrated p-values. Refusals are scored as non-detections, not as dropped spectra.
+- **Win condition:** False alarms on blanks at the stated 5 %; detection power at low counts (100 photons, at the threshold that gives 5 % false alarms on the blanks); calibrated p-values. Refusals are scored as non-detections, not as dropped spectra (tests/tools/xrf_detect.py).
 - **Structure:** Blanks with no line, and spectra with a weak line at low counts.
 - **Appropriate choices:** refusal: never refuse, refuse a fit that cannot be made or refuse the whole series when the sum's line cannot be the element's.
-- **Scores:** false signal on blanks, detection power and failure rate.
+- **Scores:** false alarms at the stated 5 %, detection power, calibration of the stated p-values (Kolmogorov-Smirnov distance from uniform) and failure rate.
 
 ### EXAFS in fluorescence (the line against incident energy across an absorption edge) (`exafs`)
 
 - **What matters:** mu(E) and chi(k) after normalisation.
-- **Win condition:** Fidelity of the edge step and of chi(k); the noise in chi(k).
+- **Win condition:** Fidelity of the edge step and of chi(k); the noise in chi(k). Scored on a synthetic scan across a K edge (tests/tools/xrf_exafs.py).
 - **Structure:** An energy scan across an edge: one spectrum per incident energy. The excitation scatter moves with the incident energy, so the background is fitted at every point as for XFNTR; the line's width stays the same, so the series step ('from_sum') fixes only the line's width and centre.
 - **Appropriate choices:** series: each spectrum fitted alone or the series step; background: a polynomial, a SNIP strip, a measured blank as template or no background.
-- **Scores:** worst point, chi-squared of the shape and precision.
+- **Scores:** bias of the edge step, RMS of k² χ(k) against the truth, noise in k² χ(k) and failure rate.
 
 ## Choices and options
 

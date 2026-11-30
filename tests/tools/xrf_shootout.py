@@ -77,7 +77,10 @@ Outputs (all synthetic, so public): ``conditions.csv``, ``estimates.csv``
 (every estimate), ``scores.csv`` (condition × method), ``series.csv``
 (XFNTR curves), ``timing.csv``, ``log.txt``; with ``--robust``, also
 ``robust.csv`` (medians, robust pull spread and 68 % coverage per condition
-× method, ``robust_score``; the series designs are not in it).
+× method, ``robust_score``; the series designs are not in it) and
+``series_robust.csv`` (the pull SD of each XFNTR curve's strong points after
+its free scale, plain and robust, per curve × method, ``series_robust``).
+Every other file is the same with or without it.
 """
 import os
 
@@ -809,6 +812,28 @@ def robust_score(est_rows, ks, conds, methods, truth_known=True):
     return out
 
 
+def _series_curve(r, npts):
+    """One series x method's rows ``r``: the replicates, the ratios R = estimate / truth and their stated
+    errors E = error / truth (replicate x point; NaN where none), the truth per point, the mean curve, its SE,
+    the strong points (truth >= 100 photons) and the one free scale (the mean curve's weighted mean over the
+    strong points)."""
+    reps = sorted(set(x[1] for x in r))
+    R = np.full((len(reps), npts), np.nan)
+    E = np.full((len(reps), npts), np.nan)
+    T = np.zeros(npts)
+    for rep, k, est, err, tru in ((x[1], x[2], x[4], x[5], x[6]) for x in r):
+        T[k] = tru
+        if est is not None and np.isfinite(est):
+            R[reps.index(rep), k] = est / tru
+            E[reps.index(rep), k] = (err / tru) if err is not None and np.isfinite(err) else np.nan
+    mean = np.nanmean(R, axis=0)
+    se = np.nanstd(R, axis=0, ddof=1) / np.sqrt(np.sum(np.isfinite(R), axis=0))
+    strong = T >= 100
+    w = np.where(strong & np.isfinite(mean) & (se > 0), 1 / np.maximum(se, 1e-12) ** 2, 0)
+    scale = float(np.sum(w * mean) / np.sum(w)) if np.sum(w) > 0 else math.nan
+    return reps, R, E, T, mean, se, strong, scale
+
+
 def series_score(rows, ks, sconds, methods):
     """Per series × method: the mean curve over replicates divided by the
     truth, normalised by one free scale (weighted to the strong points);
@@ -820,21 +845,8 @@ def series_score(rows, ks, sconds, methods):
             if not r:
                 continue
             npts = len(sc.qz)
-            reps = sorted(set(x[1] for x in r))
-            R = np.full((len(reps), npts), np.nan)
-            E = np.full((len(reps), npts), np.nan)
-            T = np.zeros(npts)
-            for rep, k, est, err, tru in ((x[1], x[2], x[4], x[5], x[6]) for x in r):
-                T[k] = tru
-                if est is not None and np.isfinite(est):
-                    R[reps.index(rep), k] = est / tru
-                    E[reps.index(rep), k] = (err / tru) if err is not None and np.isfinite(err) else np.nan
+            reps, R, E, T, mean, se, strong, scale = _series_curve(r, npts)
             fails = int(np.isnan(R).sum())
-            mean = np.nanmean(R, axis=0)
-            se = np.nanstd(R, axis=0, ddof=1) / np.sqrt(np.sum(np.isfinite(R), axis=0))
-            strong = T >= 100
-            w = np.where(strong & np.isfinite(mean) & (se > 0), 1 / np.maximum(se, 1e-12) ** 2, 0)
-            scale = float(np.sum(w * mean) / np.sum(w)) if np.sum(w) > 0 else math.nan
             ratio = mean / scale
             worst = float(np.nanmax(np.abs(ratio[strong] - 1))) if strong.any() else math.nan
             chi = (ratio - 1) / (se / scale)
@@ -844,6 +856,49 @@ def series_score(rows, ks, sconds, methods):
             for k in range(npts):
                 curves.append(dict(series=name, method=m, qz=sc.qz[k], truth=T[k], ratio=ratio[k], se=se[k] / scale))
     return out, curves
+
+
+SERIES_ROBUST_COLUMNS = ('series', 'method', 'reps', 'n_pull', 'pull_mean', 'pull_sd', 'median_pull',
+                         'robust_pull_sd')
+
+
+def series_robust(rows, sconds, methods):
+    """Honest errors per point of each XFNTR curve (``--robust``, written to
+    ``series_robust.csv``; series_scores.csv is not changed by it). Per
+    series x method, the pulls of every replicate's strong points (truth >=
+    100 photons, as ``series_score``) after the same free scale s:
+    (estimate / truth - s) / (error / truth), that is the point's ratio
+    after the scale less 1 over its stated error after the scale.
+
+    - ``n_pull``: the pulls (replicates x strong points with a number);
+    - ``pull_mean``, ``pull_sd``: their mean and SD;
+    - ``median_pull``, ``robust_pull_sd``: their median and 1.4826 x their
+      median absolute deviation (the SD for normal pulls, without the
+      outliers' pull).
+
+    Only where every strong point with a number has a finite, positive
+    error, at least 3 of them and a finite scale; else those columns are
+    blank. Every row has every column."""
+    out = []
+    for name, sc in sconds.items():
+        for m in methods:
+            r = [x for x in rows if x[0] == name and x[3] == m]
+            if not r:
+                continue
+            reps, R, E, T, mean, se, strong, scale = _series_curve(r, len(sc.qz))
+            row = dict.fromkeys(SERIES_ROBUST_COLUMNS)
+            row.update(series=name, method=m, reps=len(reps))
+            Rs, Es = R[:, strong], E[:, strong]
+            have = np.isfinite(Rs)
+            ok = np.isfinite(Es[have]) & (Es[have] > 0)
+            row['n_pull'] = int(have.sum()) if ok.all() else 0
+            if np.isfinite(scale) and scale > 0 and ok.all() and have.sum() >= 3:
+                pull = (Rs[have] - scale) / Es[have]
+                med = float(np.median(pull))
+                row.update(pull_mean=float(pull.mean()), pull_sd=float(pull.std(ddof=1)), median_pull=med,
+                           robust_pull_sd=float(1.4826 * np.median(np.abs(pull - med))))
+            out.append(row)
+    return out
 
 
 def write_csv(path, rows):
@@ -875,8 +930,9 @@ def main(argv=None):
                     help="'full' (default): seed each condition by its place in the full design, so a slice reproduces the full run; 'filtered': by its place in the asked-for list, as the tool did before 2026-11-29 (to remake a committed run that was itself a subset)")
     ap.add_argument('--rows', action='store_true', help='also write estimates.csv: every estimate (tens of MB)')
     ap.add_argument('--robust', action='store_true',
-                    help='also write robust.csv: medians, robust pull spread and 68 %% coverage per condition x method '
-                         '(scores.csv and the other files are the same with or without it)')
+                    help='also write robust.csv: medians, robust pull spread and 68 %% coverage per condition x method, '
+                         'and series_robust.csv: the pull SD per XFNTR curve x method, plain and robust '
+                         '(scores.csv, series_scores.csv and the other files are the same with or without it)')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     methods = list(METHODS) if a.methods == 'all' else a.methods.split(',')
@@ -951,6 +1007,8 @@ def main(argv=None):
         sv, curves = series_score(ser, ks, sconds, methods)
         write_csv(os.path.join(a.out, 'series_scores.csv'), sv)
         write_csv(os.path.join(a.out, 'series.csv'), curves)
+        if a.robust:
+            write_csv(os.path.join(a.out, 'series_robust.csv'), series_robust(ser, sconds, methods))
     say('done in %.0f s' % (time.time() - t0))
     log.close()
 

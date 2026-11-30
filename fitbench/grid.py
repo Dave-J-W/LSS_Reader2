@@ -6,6 +6,9 @@
     not_runnable(bench, part=1) -> [(engine, choice, option, reason)]
     args(bench, part=1), command(bench, out, part=1)   the xrf_tune.py stage 'grid' that runs them
     folder(bench, part=1) -> 'grid_<bench>' or 'grid_<bench>_<part>'
+    types_args(bench, part=1), types_command(bench, out, part=1)   the stage 'types' (phase 5) for the same methods
+    types_folder(bench, part=1) -> 'types_<bench>' or 'types_<bench>_<part>'
+    types_tools(bench) -> the experiment-type tools the stage runs on the bench
     input_missing(bench, method, condition, row=None) -> None | str   why the method's input cannot be made there
 
 **Four grid runs per bench.** Part 1 (the first grid, committed as it ran) changes one choice from each engine's
@@ -45,7 +48,17 @@ hours there.
 Both benches run through tests/tools/xrf_tune.py (the shootout alone cannot run tuned ids), stage 'grid': the
 synthetic spectra with the committed seed (20 series of 10 per condition, 10 per XFNTR curve), and the held-out
 real blanks with a synthetic line (20 series of 10 per condition), with ``--robust``. Each bench is given only
-the arguments that act on it (``BENCH_ARGS``)."""
+the arguments that act on it (``BENCH_ARGS``).
+
+**The experiment types' runs** (phase 5, xrf_tune.py stage 'types'): the same methods of each part
+(``methods(bench, part)``: the bases and their one-factor changes) on the series each type needs, by its own tool
+(``TYPES_TOOLS``): a line that decays over a series (tests/tools/xrf_trend.py: 20 series of 10 points per
+condition), the detection limit (tests/tools/xrf_detect.py: 20 replicates of 10 spectra per condition and level)
+and, on the synthetic bench only, an EXAFS scan across a K edge (tests/tools/xrf_exafs.py: 10 scans of 80 points
+per condition). On the real blanks the trend and the detection limit run on the held-out blanks, as the grid
+does. Each tool writes into its own sub-folder (``trend``, ``detect``, ``exafs``) of ``types_folder(bench,
+part)``, and each draws from its own seed stream, so these runs fit spectra of their own, not the grid's. Part 4
+runs in Sherpa's environment, as the grid's part 4 does."""
 import contextlib
 import os
 import sys
@@ -131,6 +144,17 @@ BENCH_ARGS = {
     'synthetic': ('--replicates', '20', '--series-replicates', '10', '--robust'),
     'blanks': ('--blank-replicates', '20', '--robust'),
 }
+
+# the experiment types' runs (phase 5): tool id -> (script, the sub-folder of the types folder it writes, its
+# file of scores, the benches it runs on)
+TYPES_TOOLS = {
+    'trend': ('tests/tools/xrf_trend.py', 'trend', 'trend_scores.csv', BENCHES),
+    'detect': ('tests/tools/xrf_detect.py', 'detect', 'detect_scores.csv', BENCHES),
+    'exafs': ('tests/tools/xrf_exafs.py', 'exafs', 'exafs_scores.csv', ('synthetic',)),
+}
+# their replicates: trend series of 10 points, detection-limit replicates of 10 spectra, EXAFS scans of 80 points
+TYPES_ARGS = ('--trend-replicates', '20', '--trend-points', '10', '--detect-replicates', '20')
+TYPES_EXAFS_ARGS = ('--exafs-replicates', '10')
 
 Variant = namedtuple('Variant', 'engine choice option base method')
 
@@ -303,7 +327,8 @@ def _tools():
 def _condition(bench, condition, row):
     """The tool's condition object of ``condition`` (a name of the bench's conditions.csv), or None where the name
     is not one of the bench's. On the real blanks it is rebuilt from the name (blank|line|background|ratio) with
-    the thinning p of its conditions.csv row (``row``), where the row gives it."""
+    the thinning p of its conditions.csv row (``row``), where the row gives it; phase 5's names too: the detection
+    limit's blank|line|background (its bare blank, ratio 0) and the trend's blank|line|background|N0 ratio|tau."""
     key = (bench, condition, None if row is None else row.get('p'))
     if key in _CONDS:
         return _CONDS[key]
@@ -312,6 +337,10 @@ def _condition(bench, condition, row):
     with _at_root():
         if bench == 'blanks':
             parts = str(condition).split('|')
+            if len(parts) == 3:
+                parts.append('0')
+            elif len(parts) == 5:
+                parts = parts[:4]
             path = os.path.join(xb.BLANKS, parts[0] + '.csv')
             if len(parts) == 4 and os.path.isfile(path):
                 try:
@@ -362,3 +391,32 @@ def command(bench, out, part=1):
     """The tool command that runs the bench's grid part (from the repository root, with the interpreter of the
     part's environment, ``environment(part)``); it writes into ``out``/``folder(bench, part)``."""
     return [TOOL, '--out', str(out)] + list(args(bench, part))
+
+
+def types_tools(bench):
+    """The experiment-type tools (``TYPES_TOOLS`` ids) the stage 'types' runs on the bench: EXAFS on the synthetic
+    bench only (there are no real scans across an edge)."""
+    _check(bench)
+    return [t for t, (_, _, _, benches) in TYPES_TOOLS.items() if bench in benches]
+
+
+def types_folder(bench, part=1):
+    """The types run's sub-folder of --out: types_<bench> for part 1, types_<bench>_<part> after."""
+    _check(bench, part)
+    return 'types_' + bench + ('' if part == 1 else '_%d' % part)
+
+
+def types_args(bench, part=1):
+    """xrf_tune.py's arguments for the stage 'types' of the bench's grid part (the same methods as the part's
+    grid run), without --out and --jobs."""
+    _check(bench, part)
+    return (('--bench', bench, '--stage', 'types', '--types-name', types_folder(bench, part)) + TYPES_ARGS
+            + (TYPES_EXAFS_ARGS if 'exafs' in types_tools(bench) else ())
+            + ('--methods', ','.join(methods(bench, part))))
+
+
+def types_command(bench, out, part=1):
+    """The tool command that runs the types of the bench's grid part (from the repository root, with the
+    interpreter of the part's environment, ``environment(part)``); it writes into ``out``/``types_folder(bench,
+    part)``/{trend,detect,exafs}."""
+    return [TOOL, '--out', str(out)] + list(types_args(bench, part))

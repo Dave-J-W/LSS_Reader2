@@ -106,3 +106,66 @@ def test_blanks_robust_adds_a_file_and_changes_nothing_else(tmp_path):
     for r in rows:
         if r not in zero:
             assert r['median_rel'] != '' and r['coverage_68'] != ''
+
+
+def _series_rows(name, method, ratios, errors, truth):
+    """XFNTR rows as run_series makes them: (name, rep, point, method, estimate, error, truth, qz)."""
+    out = []
+    for rep, (rr, ee) in enumerate(zip(ratios, errors)):
+        for k, (q, e, t) in enumerate(zip(rr, ee, truth)):
+            out.append((name, rep, k, method, None if q is None else q * t, None if e is None else e * t, t, 0.01 * k))
+    return out
+
+
+class _Curve:
+    def __init__(self, n):
+        self.qz = [0.01 * k for k in range(n)]
+
+
+def test_series_robust_by_hand():
+    # two strong points (truth 200, 400) and a weak one (50, left out); the scale is 2 (both strong points'
+    # mean ratio 2, equal weights), so each pull is (ratio - 2) / error
+    truth = [50.0, 200.0, 400.0]
+    ratios = [[9.0, 2.2, 1.8], [9.0, 1.8, 2.2], [9.0, 2.0, 2.0], [9.0, 2.0, 2.0]]
+    errors = [[0.1, 0.2, 0.2]] * 4
+    (r,) = xs.series_robust(_series_rows('s', 'm', ratios, errors, truth), {'s': _Curve(3)}, ['m'])
+    assert tuple(r) == xs.SERIES_ROBUST_COLUMNS
+    pulls = [1.0, -1.0, -1.0, 1.0, 0.0, 0.0, 0.0, 0.0]
+    assert (r['reps'], r['n_pull']) == (4, 8)
+    assert r['pull_mean'] == pytest.approx(0.0, abs=1e-12)
+    m = sum(pulls) / 8
+    assert r['pull_sd'] == pytest.approx(math.sqrt(sum((p - m) ** 2 for p in pulls) / 7))
+    assert r['median_pull'] == pytest.approx(0.0, abs=1e-12)
+    assert r['robust_pull_sd'] == pytest.approx(1.4826 * 0.5)    # |pull|: four 0 and four 1, median 0.5
+    # a point with a number but no error: no pulls (as robust.csv); a failed point is left out of them
+    errors_none = [[0.1, 0.2, 0.2]] * 3 + [[0.1, None, 0.2]]
+    (r,) = xs.series_robust(_series_rows('s', 'm', ratios, errors_none, truth), {'s': _Curve(3)}, ['m'])
+    assert r['n_pull'] == 0 and r['pull_sd'] is None and r['robust_pull_sd'] is None
+    failed = [rr[:] for rr in ratios]
+    failed[0][1] = None
+    (r,) = xs.series_robust(_series_rows('s', 'm', failed, errors, truth), {'s': _Curve(3)}, ['m'])
+    assert r['n_pull'] == 7 and r['pull_sd'] is not None
+
+
+def test_shootout_robust_writes_the_curves_pulls_and_leaves_the_curves_files_byte_identical(tmp_path):
+    base = ['--conditions', 'xfntr_smooth', '--methods', 'window,p1', '--series-replicates', '3', '--jobs', '2',
+            '--design', 'series']
+    plain, rob = str(tmp_path / 'plain'), str(tmp_path / 'robust')
+    xs.main(['--out', plain] + base)
+    xs.main(['--out', rob] + base + ['--robust'])
+    assert not os.path.exists(os.path.join(plain, 'series_robust.csv'))
+    for name in ('series_scores.csv', 'series.csv'):     # no wall clock in them: every byte
+        with open(os.path.join(plain, name), 'rb') as f:
+            a = f.read()
+        with open(os.path.join(rob, name), 'rb') as f:
+            assert f.read() == a, name
+    _same(plain, rob, 'calibration.csv')                # the same but its seconds
+    assert sorted(os.listdir(rob)) == sorted(os.listdir(plain) + ['series_robust.csv'])
+    cols, rows = _read(os.path.join(rob, 'series_robust.csv'))
+    assert tuple(cols) == xs.SERIES_ROBUST_COLUMNS
+    assert [(r['series'], r['method']) for r in rows] == [('xfntr_smooth', 'window'), ('xfntr_smooth', 'p1')]
+    _, curve = _read(os.path.join(rob, 'series.csv'))
+    strong = sum(float(p['truth']) >= 100 for p in curve if p['method'] == 'window')
+    for r in rows:
+        assert r['reps'] == '3' and 0 < int(r['n_pull']) <= 3 * strong
+        assert float(r['pull_sd']) > 0 and float(r['robust_pull_sd']) >= 0

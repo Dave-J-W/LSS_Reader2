@@ -1157,6 +1157,64 @@ TOOLS = (
                "docs/studies/xrf_shootout/series.md#The series step for XeRay and PyMca", stage='series'),
          ),
          repo_out='docs/studies/xrf_shootout/tune', repo_ok=False, seconds=None),
+    Tool('xrf_trend', 'XRF burn test: a line that decays over a series, and how well each method finds its rate',
+         'fluo', 'data', 'tests/tools/xrf_trend.py',
+         "Fitbench phase 5 (task 1): a series of spectra in time order whose line's photons follow N0 exp(-t/tau), "
+         "the excitation scatter the same along it, on the shootout's smooth, hard and counts_300 conditions or on "
+         "the ten clean real blanks (a fresh thinning a point), tau the series length and 3 x it. Each method's "
+         "estimates are fitted as ln(estimate) against t by weighted least squares: the rate's relative bias and "
+         "its spread over series, the pull of the rate against the fit's stated error, and a straight line in t "
+         "as a model-free check. Every grid id of xrf_tune works; the libraries need the shootout's environment.",
+         docs=('docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 1: The time series (burn test)',),
+         data='public',
+         defaults={'--out': OUT, '--replicates': '4', '--conditions': 'smooth,counts_300',
+                   '--methods': 'window,p1p3'},
+         variations=(
+             V('On real scatter', 'The same series on the real blanks: each point a fresh thinning of the blank '
+               'with the line injected at N(t).',
+               'docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#**Real blanks:** each time point',
+               bench='blanks', blanks='E10-k,E9.2-a', conditions='', replicates='20'),
+         ),
+         inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv',
+                 'docs/studies/mca_scatter/quantities.csv', 'tests/synthetic/data/xrf_tables.json'),
+         repo_ok=False, seconds=None),
+    Tool('xrf_detect', 'The detection limit: false alarms, calibrated p-values and detection power', 'fluo', 'data',
+         'tests/tools/xrf_detect.py',
+         'Each method on spectra with no line and with 10, 30, 100 and 300 photons of one (the shootout\'s scatter, '
+         'or the clean real blanks thinned to 1000 or 3000 box counts): the false alarm of its stated p-values '
+         '(1 - Phi(estimate / error)) at 5 % and 1 %, their Kolmogorov-Smirnov distance from uniform, and its '
+         'detection power at the stated threshold and at the one that gives 5 % false alarms on the bare spectra. '
+         'Refusals count as non-detections. Every grid id runs (xrf_tune.run_method); the libraries need the '
+         'shootout environment (fitbench phase 5, task 2).',
+         docs=('docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 2: The detection limit',),
+         data='public',
+         defaults={'--out': OUT, '--bench': 'synthetic', '--replicates': '2', '--conditions': 'hard_low',
+                   '--methods': 'p1p3,p1p3+credible', '--jobs': '1'},
+         variations=(
+             V('On the real blanks', 'Synthetic lines in two clean real blanks, both backgrounds.',
+               'docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#**Under no line** (the blanks bench',
+               bench='blanks', blanks='E10-k,E6.1-a', conditions='', replicates='20', jobs='2',
+               methods='p1p3,p1p3+credible,template:win=2/series=1,bayes:win=2/series=1/width=detector'),
+         ),
+         inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv',
+                 'docs/studies/mca_scatter/quantities.csv', 'tests/synthetic/data/xrf_tables.json'),
+         repo_ok=False, seconds=None),
+    Tool('xrf_exafs', 'EXAFS in fluorescence: the edge step and chi(k) from an energy scan across a K edge', 'fluo',
+         'data', 'tests/tools/xrf_exafs.py',
+         "Fitbench phase 5 (task 3): a synthetic energy scan of 80 points across the Cu or Zn K edge (150 eV below "
+         "to 600 eV above), the line's photons following a plainly synthetic mu(E) (a pre-edge line, an arctangent "
+         "step and a two-shell chi(k)), the excitation scatter at each point's beam energy. Every method's line "
+         "photons per point are normalised the same way and scored by the edge step's bias and spread, k^2 chi(k)'s "
+         "RMS against the truth over k 3-10 beside a noise-free run, chi's noise and the failed points. PyMca, PyXRF "
+         "and Larch, whose models hold the scatter at the beam energy, fit each point alone with its own beam; the "
+         "other engines fit the scan as one series. The template fit and Sherpa on the measured blank are not run "
+         "here. Synthetic only; building a target's scan takes about 48 s in each worker.",
+         docs=('docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 3: EXAFS in fluorescence',),
+         data='synthetic',
+         defaults={'--out': OUT, '--methods': 'window,p1p3', '--replicates': '3', '--jobs': '2',
+                   '--conditions': 'cu_300'},
+         inputs=('tests/synthetic/data/xrf_tables.json',),
+         repo_ok=False, seconds=None),
     Tool('xrf_blanks', 'XRF shootout on real blanks: synthetic lines in measured scatter', 'fluo', 'data',
          'tests/tools/xrf_blanks.py',
          'Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean '

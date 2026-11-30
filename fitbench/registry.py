@@ -5,7 +5,10 @@ import types
 from dataclasses import dataclass, field
 
 SCORES = ('bias', 'self_bias', 'precision', 'pull_sd', 'coverage', 'worst_point', 'shape_chi2', 'false_signal',
-          'detection_power', 'failure_rate', 'time')
+          'detection_power', 'failure_rate', 'time',
+          # phase 5: the experiment types' own scores (fitbench.paired reads them from the types runs)
+          'rate_bias', 'rate_precision', 'rate_pull_sd', 'false_alarm', 'calibration', 'edge_step_bias', 'chi_rms',
+          'chi_noise')
 SOURCE_STATUS = ('in_repo', 'contributions')
 ENGINE_STATUS = ('in_repo', 'planned')
 KINDS = ('sources', 'axes', 'experiments', 'choices', 'engines', 'methods', 'studies', 'runs')

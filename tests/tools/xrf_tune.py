@@ -44,6 +44,15 @@ the picks from both benches and the untuned settings, scored on the blanks the t
 the line-shape study's real line shapes (``--line-shape line``; Larch each spectrum left out); stage ``cross``
 (synthetic bench) scores the real-scatter picks on the synthetic test.
 
+**Stage ``types``** (fitbench phase 5; ``fitbench.grid.types_command``): the given methods (``--methods``, a grid
+part's bases and one-factor changes, ``fitbench.grid.methods``) on each experiment type's own series, by its own
+tool: ``xrf_trend.py`` (a line that decays over a series: ``--trend-replicates`` series of ``--trend-points``),
+``xrf_detect.py`` (the detection limit: ``--detect-replicates`` replicates of 10 spectra per condition and level)
+and, on the synthetic bench only, ``xrf_exafs.py`` (``--exafs-replicates`` scans of 80 points across a K edge).
+On the real blanks the trend and the detection limit run on the held-out blanks (``HELD_OUT``, or ``--blanks``).
+Each tool writes into its own sub-folder ``trend``, ``detect``, ``exafs`` of ``--types-name``; each keeps its
+own seed stream (the committed seed, 20261125, for the trend and the detection limit; xrf_exafs' own).
+
 Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``; with
 ``--bench blanks`` ``blanks_tune/``, ``picks_blanks.json``, ``blanks_test/`` (``scores.csv``, ``zero.csv``);
 ``log.txt`` in each. Synthetic lines; the blanks are the committed public ones.
@@ -730,6 +739,32 @@ def blanks(a):
         xb.main(['--out', os.path.join(a.out, a.grid_name or 'grid_blanks'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--methods', a.methods]
                 + (only or ['--blanks', ','.join(HELD_OUT)]) + ROBUST_ARGS)
+    if 'types' in stages:
+        types(a, 'blanks')
+
+
+def types(a, bench):
+    """The stage 'types' (module docstring): the trend, the detection limit and (synthetic bench) EXAFS tools on
+    ``a.methods``, each into its own sub-folder of ``a.out``/``a.types_name``, with the committed seed."""
+    import xrf_trend
+    import xrf_detect
+    out = os.path.join(a.out, a.types_name or 'types_' + bench)
+    jobs = ['--jobs', str(a.jobs)]
+    os.environ['XRF_SHOOTOUT_SEED'] = os.environ['XRF_BLANKS_SEED'] = str(xs.COMMITTED_SEED)
+    xs.SEED = xs.COMMITTED_SEED
+    only = []
+    if bench == 'blanks':
+        import xrf_blanks as xb
+        xb.SEED = xs.COMMITTED_SEED
+        only = ['--blanks', a.blanks or ','.join(HELD_OUT)]
+    xrf_trend.main(['--out', os.path.join(out, 'trend'), '--bench', bench, '--methods', a.methods,
+                    '--replicates', str(a.trend_replicates), '--points', str(a.trend_points)] + jobs + only)
+    xrf_detect.main(['--out', os.path.join(out, 'detect'), '--bench', bench, '--methods', a.methods,
+                     '--replicates', str(a.detect_replicates)] + jobs + only)
+    if bench == 'synthetic':
+        import xrf_exafs
+        xrf_exafs.main(['--out', os.path.join(out, 'exafs'), '--methods', a.methods,
+                        '--replicates', str(a.exafs_replicates)] + jobs)
 
 
 def main(argv=None):
@@ -750,6 +785,15 @@ def main(argv=None):
     ap.add_argument('--grid-name', default=None,
                     help="stage 'grid' only: the sub-folder of --out it writes (default grid_synthetic or "
                          "grid_blanks), e.g. fitbench.grid.folder(bench, part=2)")
+    ap.add_argument('--types-name', default=None,
+                    help="stage 'types' only: the sub-folder of --out it writes (default types_synthetic or "
+                         "types_blanks), e.g. fitbench.grid.types_folder(bench, part=2)")
+    ap.add_argument('--trend-replicates', type=int, default=20, help="stage 'types': trend series per condition")
+    ap.add_argument('--trend-points', type=int, default=10, help="stage 'types': spectra per trend series")
+    ap.add_argument('--detect-replicates', type=int, default=20,
+                    help="stage 'types': detection-limit replicates of 10 spectra per condition and level")
+    ap.add_argument('--exafs-replicates', type=int, default=10,
+                    help="stage 'types', synthetic bench: EXAFS scans of 80 points per condition")
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
     ap.add_argument('--blank-tune-replicates', type=int, default=20)
@@ -765,8 +809,9 @@ def main(argv=None):
     if a.blanks and 'tune' in a.stage.split(',') and not tuned_blanks(a.blanks):
         ap.error('the tune stage tunes only on %s; none of %s is one of them'
                  % (', '.join(TUNE_BLANKS), a.blanks))
-    if 'grid' in a.stage.split(',') and not a.methods:
-        ap.error("the stage 'grid' needs --methods")
+    for st in ('grid', 'types'):
+        if st in a.stage.split(',') and not a.methods:
+            ap.error("the stage '%s' needs --methods" % st)
     if a.bench == 'blanks':
         return blanks(a)
     os.makedirs(a.out, exist_ok=True)
@@ -819,6 +864,8 @@ def main(argv=None):
         xs.main(['--out', os.path.join(a.out, a.grid_name or 'grid_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
                  '--methods', a.methods] + cond + ROBUST_ARGS)
+    if 'types' in stages:           # the experiment types' own series (fitbench.grid.types_command)
+        types(a, 'synthetic')
     if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
         with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
             done = {p['variant'] for p in json.load(f)['picks'].values()} | set(REFERENCE)
