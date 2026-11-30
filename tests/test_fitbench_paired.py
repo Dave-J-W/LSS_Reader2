@@ -1176,6 +1176,52 @@ def test_the_page_renders_the_types_from_fixtures(tmp_path):
     assert "Sherpa's environment (xrf-sherpa)" in t4 and '--exafs-replicates' not in t4
 
 
+NO_STEP = ("step_bias, step_bias_se, step_sd: every scan's pre-edge taken as 0 (no numbers below the edge), so no "
+           "step to score")
+
+
+def test_a_row_not_scored_here_is_left_out_of_its_side_by_side_column_only(tmp_path):
+    """Plain PyXRF gives no edge step (no numbers below the edge, marked "not scored here"): it is left out of the
+    edge-step column, which keeps the other rows' conditions, and is counted in the header and named under the
+    table; a missing step not so marked (XeRay on cu_300) still drops that condition for every row."""
+    syn = tmp_path / 'types_synthetic'
+    (syn / 'exafs').mkdir(parents=True)
+    ex = []
+    for cond, steps in (('cu_300', ('0.01', '0.03', '')), ('cu_1000', ('0.02', '0.01', '0.05')),
+                        ('zn_300', ('0.04', '0.02', '0.03'))):
+        # PyMca's tails, level with its base (so no best variant), to give the page a pair to judge
+        for m, step in zip(('p1p3', V.base, 'xeray:win=2/wt=0', V.method), steps + (steps[1],)):
+            ex.append(dict(EXAFS, condition=cond, target='Cu K', n0=300, method=m, step_bias=step, not_scored=''))
+        ex.append(dict(EXAFS, condition=cond, target='Cu K', n0=300, method='pyxrf:bgw=0.5/wt=data', step_bias='',
+                       step_bias_se='', not_scored=NO_STEP, chi_rms='0.5'))
+    _write(syn / 'exafs' / 'exafs_scores.csv', ex)
+    data = {'types_synthetic': paired.load(syn, 'types_synthetic')}
+    runs = [('types_synthetic', 1, data['types_synthetic'])]
+    sb = paired.side_by_side('exafs', 'exafs', runs, paired._judged('exafs', 'exafs', runs))
+    ms = [m for _, _, m, _ in sb['entries']]
+    assert ms == ['p1p3', 'xeray:win=2/wt=0', 'pymca:tails=0/bg=s30', 'pyxrf:bgw=0.5/wt=data']
+    by = {n: (k, c) for n, k, c in sb['scores']}
+    # the edge step: over cu_1000 and zn_300 (cu_300 lost to XeRay's unmarked blank), PyXRF out of the column
+    k, cells = by['edge_step_bias']
+    assert k == 2
+    assert cells[0] == (0.03, 0) and cells[1] == (0.04, 0) and cells[2] == (0.015, 2) and cells[3] == (None, 0)
+    assert sb['not_scored'] == {'edge_step_bias': {3: "every scan's pre-edge taken as 0 (no numbers below the "
+                                                      "edge), so no step to score"}}
+    # the χ(k) RMS: every row on all three conditions, PyXRF the best on each
+    k, cells = by['chi_rms']
+    assert k == 3 and cells[3] == (0.5, 3) and cells[0] == (1.0, 0)
+    side = paired.page(data).split('## All engines side by side')[1].split('## Not runnable')[0]
+    table = side.split('### EXAFS in fluorescence, synthetic spectra')[1].split('###')[0]
+    lines = [t for t in table.splitlines() if t.startswith('|')]
+    assert '|edge-step bias| (fraction of the true step; 2 scan conditions, 1 row not scored here)' in lines[0]
+    assert 'χ(k) RMS (k² χ, Å⁻²; 3 scan conditions)' in lines[0]
+    pyxrf = next(t for t in lines if t.startswith('| PyXRF | base'))
+    assert [c.strip() for c in pyxrf.split('|')[3:5]] == ['not scored here: no numbers below the edge', '0.5 (3)']
+    assert ('Left out of the |edge-step bias| column, not scored here (a missing input, not a failure): PyXRF, '
+            "base (every scan's pre-edge taken as 0 (no numbers below the edge), so no step to score).") in table
+    assert 'Left out of the χ(k) RMS' not in table
+
+
 def test_the_command_reads_any_run_by_its_id(tmp_path):
     from fitbench.__main__ import main
     _types_fixture(tmp_path)
