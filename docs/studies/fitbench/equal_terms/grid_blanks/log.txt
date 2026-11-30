@@ -1,0 +1,23 @@
+xrf_blanks 2026-11-29 23:17:05: 120 conditions on 5 blanks, methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch, 20 replicates of 10, 4 jobs
+calibrated 12 blank × line twins in 18 s
+12/240 tasks, 457 s
+24/240 tasks, 597 s
+36/240 tasks, 689 s
+48/240 tasks, 931 s
+60/240 tasks, 1037 s
+72/240 tasks, 1197 s
+84/240 tasks, 1346 s
+96/240 tasks, 1537 s
+108/240 tasks, 1710 s
+120/240 tasks, 1809 s
+132/240 tasks, 1861 s
+144/240 tasks, 1917 s
+156/240 tasks, 1980 s
+168/240 tasks, 2081 s
+180/240 tasks, 2187 s
+192/240 tasks, 2269 s
+204/240 tasks, 2327 s
+216/240 tasks, 2381 s
+228/240 tasks, 2472 s
+240/240 tasks, 2571 s
+done in 2572 s

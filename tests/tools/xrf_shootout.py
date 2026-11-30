@@ -75,7 +75,9 @@ counts and the calibration errors do. Uncalibrated numbers are kept as
 
 Outputs (all synthetic, so public): ``conditions.csv``, ``estimates.csv``
 (every estimate), ``scores.csv`` (condition × method), ``series.csv``
-(XFNTR curves), ``timing.csv``, ``log.txt``.
+(XFNTR curves), ``timing.csv``, ``log.txt``; with ``--robust``, also
+``robust.csv`` (medians, robust pull spread and 68 % coverage per condition
+× method, ``robust_score``; the series designs are not in it).
 """
 import os
 
@@ -755,6 +757,54 @@ def score(est_rows, ks, conds, methods):
     return out
 
 
+ROBUST_COLUMNS = ('condition', 'method', 'n', 'failed', 'median_rel', 'median_pull', 'robust_pull_sd', 'coverage_68')
+
+
+def robust_score(est_rows, ks, conds, methods, truth_known=True):
+    """Robust scores per condition x method (``--robust``, written to
+    ``robust.csv``; scores.csv is not changed by it). From the calibrated
+    per-spectrum estimates (estimate / k, error / k):
+
+    - ``n``: spectra; ``failed``: refusals and failures (no finite estimate),
+      counted here and left out of everything below;
+    - ``median_rel``: the median of (estimate - truth) / truth;
+    - ``median_pull``: the median of the pulls (estimate - truth) / error;
+    - ``robust_pull_sd``: 1.4826 x the median absolute deviation of the pulls
+      (the standard deviation, for normal pulls, without the outliers' pull);
+    - ``coverage_68``: the fraction of fitted spectra with |pull| <= 1.
+
+    As in ``score``: nothing past ``failed`` with fewer than 3 fitted spectra
+    or no usable k, and the pull columns only when every fitted spectrum has
+    a finite, positive error. ``truth_known=False`` (no line injected, as in
+    ``xrf_blanks``' zero conditions) writes ``n`` and ``failed`` only. Every
+    row has every column; what cannot be said is blank."""
+    by = {}
+    for name, rep, k, m, est, err, truth, _ in est_rows:
+        by.setdefault((name, m), []).append((est, err, truth))
+    out = []
+    for name in conds:
+        for m in methods:
+            rows = by.get((name, m), [])
+            if not rows:
+                continue
+            good = [(e, s, t) for e, s, t in rows if e is not None and np.isfinite(e)]
+            r = dict.fromkeys(ROBUST_COLUMNS)
+            r.update(condition=name, method=m, n=len(rows), failed=len(rows) - len(good))
+            kk = ks[name][m][0]
+            if truth_known and len(good) >= 3 and np.isfinite(kk) and kk > 0:
+                est = np.array([g[0] for g in good], float) / kk
+                err = np.array([np.nan if g[1] is None else g[1] for g in good], float) / kk
+                tru = np.array([g[2] for g in good], float)
+                r['median_rel'] = float(np.median((est - tru) / tru))
+                if np.all(np.isfinite(err)) and np.all(err > 0):
+                    pull = (est - tru) / err
+                    med = float(np.median(pull))
+                    r.update(median_pull=med, robust_pull_sd=float(1.4826 * np.median(np.abs(pull - med))),
+                             coverage_68=float(np.mean(np.abs(pull) <= 1)))
+            out.append(r)
+    return out
+
+
 def series_score(rows, ks, sconds, methods):
     """Per series × method: the mean curve over replicates divided by the
     truth, normalised by one free scale (weighted to the strong points);
@@ -820,6 +870,9 @@ def main(argv=None):
     ap.add_argument('--seed-index', default='full', choices=('full', 'filtered'),
                     help="'full' (default): seed each condition by its place in the full design, so a slice reproduces the full run; 'filtered': by its place in the asked-for list, as the tool did before 2026-11-29 (to remake a committed run that was itself a subset)")
     ap.add_argument('--rows', action='store_true', help='also write estimates.csv: every estimate (tens of MB)')
+    ap.add_argument('--robust', action='store_true',
+                    help='also write robust.csv: medians, robust pull spread and 68 %% coverage per condition x method '
+                         '(scores.csv and the other files are the same with or without it)')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     methods = list(METHODS) if a.methods == 'all' else a.methods.split(',')
@@ -888,6 +941,8 @@ def main(argv=None):
                         sec=r[7]) for r in est])
     sc = score(est, ks, conds, methods)
     write_csv(os.path.join(a.out, 'scores.csv'), sc)
+    if a.robust:
+        write_csv(os.path.join(a.out, 'robust.csv'), robust_score(est, ks, conds, methods))
     if sconds:
         sv, curves = series_score(ser, ks, sconds, methods)
         write_csv(os.path.join(a.out, 'series_scores.csv'), sv)

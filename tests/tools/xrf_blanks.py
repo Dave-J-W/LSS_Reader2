@@ -56,7 +56,13 @@ pure scatter.
 
 Outputs: ``conditions.csv``, ``calibration.csv``, ``scores.csv`` (as the
 shootout's, one row per condition × method), ``zero.csv`` (the false
-signal), ``log.txt``.
+signal), ``log.txt``. With ``--robust``, also ``robust.csv``
+(``xrf_shootout.robust_score``: one row per condition × method, the
+injected conditions and the zero ones). The zero conditions have no line,
+so no truth to measure a relative error or a pull against: their rows give
+``n`` and ``failed`` only, and leave ``median_rel``, ``median_pull``,
+``robust_pull_sd`` and ``coverage_68`` blank (their false signal is in
+``zero.csv``).
 """
 import os
 
@@ -273,6 +279,8 @@ def main(argv=None):
                          'model twins of them, with the same ids, so the measured detector is the same)')
     ap.add_argument('--line-shape', default='elastic', choices=('elastic',) + tuple(LINE_SHAPES),
                     help="the injected line's shape: the blank's elastic (default), 'gaussian' or 'line' (LINE_SHAPES)")
+    ap.add_argument('--robust', action='store_true',
+                    help='also write robust.csv (xrf_shootout.robust_score; the zero conditions: n and failed only)')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     methods = list(DEFAULT_METHODS) if a.methods == 'all' else a.methods.split(',')
@@ -341,6 +349,14 @@ def main(argv=None):
                  ratio=c.ratio)
     xs.write_csv(os.path.join(a.out, 'scores.csv'), sc)
     xs.write_csv(os.path.join(a.out, 'zero.csv'), zero_score([r for r in rows if r[0] in zero], ks, zero, methods))
+    if a.robust:
+        rob = {}
+        for r in xs.robust_score([r for r in rows if r[0] in inj], ks, inj, methods):
+            rob[r['condition'], r['method']] = r
+        for r in xs.robust_score([r for r in rows if r[0] in zero], ks, zero, methods, truth_known=False):
+            rob[r['condition'], r['method']] = r
+        xs.write_csv(os.path.join(a.out, 'robust.csv'),
+                     [rob[n, m] for n in conds for m in methods if (n, m) in rob])     # the design's order
     say('done in %.0f s' % (time.time() - t0))
     log.close()
 

@@ -41,7 +41,7 @@ EXPERIMENTS = (
         win_condition='False signal on blanks; detection power at low counts; calibrated p-values. Refusals are '
                       'scored as non-detections, not as dropped spectra.',
         structure='Blanks with no line, and spectra with a weak line at low counts.',
-        appropriate={'refusal': ('never', 'refuse')},
+        appropriate={'refusal': ('never', 'refuse', 'refuse_not_credible')},
         scores=('false_signal', 'detection_power', 'failure_rate')),
     ExperimentType(
         id='exafs',

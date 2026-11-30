@@ -105,7 +105,7 @@ What each kind of measurement needs from a fit and what winning means for it. A 
 - **What matters:** Whether a line is present at all.
 - **Win condition:** False signal on blanks; detection power at low counts; calibrated p-values. Refusals are scored as non-detections, not as dropped spectra.
 - **Structure:** Blanks with no line, and spectra with a weak line at low counts.
-- **Appropriate choices:** refusal: never refuse or refuse a fit that cannot be made.
+- **Appropriate choices:** refusal: never refuse, refuse a fit that cannot be made or refuse the whole series when the sum's line cannot be the element's.
 - **Scores:** false signal on blanks, detection power and failure rate.
 
 ### EXAFS in fluorescence (the line against incident energy across an absorption edge) (`exafs`)
