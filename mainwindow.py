@@ -4546,9 +4546,9 @@ class MainWindow (QMainWindow):
         self.ui.pilAxesComboBox.addItem(self.REAL_AXES)
         self.ui.pilAxesComboBox.setToolTip('The frames\' axes: Pixels (Pixel X, Pixel Y), Angles (2θ, β), Q (Qxy, '
                                            'Qz), or Real space: millimetres on the detector from the direct beam, '
-                                           'the pixels times the pixel size (0.172 mm). The GID map and GISAXS '
+                                           'the pixels times the pixel size (%g mm). The GID map and GISAXS '
                                            'use Angles or Q; line cuts take pixels when the frames are in '
-                                           'millimetres')
+                                           'millimetres' % float(self.pilatus.pix_size))
         self.ui.pilLogIntCheckBox.setToolTip(
             'Log scale. The default depends on the kind of frame: log for reflectivity, GID and GISAXS frames, '
             'linear for the direct beam and dark frames (owner, 2026-11-23, Q8). Your choice is kept per kind, '
@@ -4564,6 +4564,18 @@ class MainWindow (QMainWindow):
         self.pilApplyDisplay()
 
     REAL_AXES='Real space (mm)'
+
+    def pilFigureReset(self):
+        """The Pilatus figure cleared for another view (the GID map, GISAXS), its layout engine dropped: the frames'
+        constrained layout (#300) and those views' tight layout or colour bars cannot be mixed (matplotlib refuses
+        a new engine once a colour bar exists)."""
+        fig=self.ui.pilMplWidget.canvas.fig
+        fig.clf()
+        try:
+            fig.set_layout_engine(None)
+        except Exception:
+            pass
+        self.pilView=None                 # the frames' view is rebuilt when it comes back
 
     def pilApplyDisplay(self):
         """The remembered colour map, aspect and Axes into their boxes (no redraw)."""
@@ -6870,7 +6882,7 @@ class MainWindow (QMainWindow):
                     self.distance = np.array(self.pilSelected_Dist)
                     self.xcenter = np.array(self.pilatus.NCOLS - self.pilSelectedX)
                     self.ycenter = np.array(self.pilSelectedY)
-            self.ui.pilMplWidget.canvas.fig.clf()
+            self.pilFigureReset()
             cmap = str(self.ui.pilCMapComboBox.currentText())
             vmax = float(self.ui.pilMaxLineEdit.text())
             vmin = float(self.ui.pilMinLineEdit.text())
@@ -7470,7 +7482,7 @@ class MainWindow (QMainWindow):
             self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.pilGIDshow=1
         self.pilGISAXSshow=0
-        self.ui.pilMplWidget.canvas.fig.clf()
+        self.pilFigureReset()
         gp=self.gidEffectiveParams()
         self.gidJoinLog=[]
         self.gidLevels=[]
@@ -7645,7 +7657,7 @@ class MainWindow (QMainWindow):
         return gidmod.cal_area(areainfo,dth,float(self.ui.pilHSlitLineEdit.text()),self.gidParams.hard_slit_offset_mm)
 
     def pilGIDPlot(self):
-        self.ui.pilMplWidget.canvas.fig.clf()
+        self.pilFigureReset()
         aspect=str(self.ui.pilAspectComboBox.currentText())
         vmax=float(self.ui.pilMaxLineEdit.text())
         vmin=float(self.ui.pilMinLineEdit.text())
@@ -7901,7 +7913,7 @@ class MainWindow (QMainWindow):
         aspect=str(self.ui.pilAspectComboBox.currentText())
         vmax=float(self.ui.pilMaxLineEdit.text())
         vmin=float(self.ui.pilMinLineEdit.text())
-        self.ui.pilMplWidget.canvas.fig.clf()
+        self.pilFigureReset()
         self.pilxleft=self.xcenter-(float(self.ui.pilHSlitLineEdit.text())-1)/2
         self.pilxright=self.xcenter+(float(self.ui.pilHSlitLineEdit.text())-1)/2
         self.pilhintDatadic={}
