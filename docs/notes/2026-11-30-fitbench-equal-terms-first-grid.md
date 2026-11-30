@@ -41,11 +41,12 @@ from the time-series table.
 
 - **These are one-factor answers around one base per engine.** They say nothing yet about combinations of
   choices.
-- **Single spectra are judged against bases that use the series step.** The changes from a base that fits each
-  spectrum alone come with the next grid run.
+- **Single spectra, from a base that fits each spectrum alone** (the second grid run, measured the same day):
+  fixing the reader's width at the detector's stated resolution helps in the single-spectrum table on 84 / 0 /
+  12 / 0 of the real-blank conditions and 21 / 0 / 19 / 3 of the synthetic ones. It never hinders. For a single
+  spectrum, the fixed width is the reader's clearest gain.
 - **Not judged yet:** detection power, calibrated p-values, trends over time, and honest errors per XFNTR point.
   The page lists what each type does and does not judge.
-- **Left for the next grid run:**
-  - the pull SD and coverage standard errors treat the spectra as independent;
-  - PyXRF's escape setting refits the sum even when the escape ratio is 0;
-  - both are listed in `docs/superpowers/backlog/fitbench.md`.
+- **PyXRF's escape setting** was rerun in the second grid after its fix (no refit when the escape ratio is 0);
+  the page takes its pairs from that run.
+- **Still open:** the pull SD and coverage standard errors treat the spectra as independent (the page says so).
