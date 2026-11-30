@@ -54,11 +54,14 @@ the arguments that act on it (``BENCH_ARGS``).
 (``methods(bench, part)``: the bases and their one-factor changes) on the series each type needs, by its own tool
 (``TYPES_TOOLS``): a line that decays over a series (tests/tools/xrf_trend.py: 20 series of 10 points per
 condition), the detection limit (tests/tools/xrf_detect.py: 20 replicates of 10 spectra per condition and level)
-and, on the synthetic bench only, an EXAFS scan across a K edge (tests/tools/xrf_exafs.py: 10 scans of 80 points
-per condition). On the real blanks the trend and the detection limit run on the held-out blanks, as the grid
-does. Each tool writes into its own sub-folder (``trend``, ``detect``, ``exafs``) of ``types_folder(bench,
-part)``, and each draws from its own seed stream, so these runs fit spectra of their own, not the grid's. Part 4
-runs in Sherpa's environment, as the grid's part 4 does."""
+and, on the synthetic bench only, an EXAFS scan across a K edge (tests/tools/xrf_exafs.py: 20 scans of 80 points
+per condition) and the XFNTR curves again (tests/tools/xrf_shootout.py, the series design alone, 10 repeats,
+``--robust``: the pulls per point, series_robust.csv, which the grid's committed curves lack; the shootout's own
+seed, so the same draws as the grid's curves). On the real blanks the trend and the detection limit run on the
+held-out blanks, as the grid does. Each tool writes into its own sub-folder (``trend``, ``detect``, ``exafs``,
+``xfntr``) of ``types_folder(bench, part)``; the trend, the detection limit and EXAFS draw from their own seed
+streams, so they fit spectra of their own, not the grid's. Part 4 runs in Sherpa's environment, as the grid's
+part 4 does."""
 import contextlib
 import os
 import sys
@@ -151,10 +154,13 @@ TYPES_TOOLS = {
     'trend': ('tests/tools/xrf_trend.py', 'trend', 'trend_scores.csv', BENCHES),
     'detect': ('tests/tools/xrf_detect.py', 'detect', 'detect_scores.csv', BENCHES),
     'exafs': ('tests/tools/xrf_exafs.py', 'exafs', 'exafs_scores.csv', ('synthetic',)),
+    # the XFNTR curves again, the series design alone with --robust: their pulls per point (series_robust.csv)
+    'xfntr': ('tests/tools/xrf_shootout.py', 'xfntr', 'series_robust.csv', ('synthetic',)),
 }
 # their replicates: trend series of 10 points, detection-limit replicates of 10 spectra, EXAFS scans of 80 points
 TYPES_ARGS = ('--trend-replicates', '20', '--trend-points', '10', '--detect-replicates', '20')
-TYPES_EXAFS_ARGS = ('--exafs-replicates', '10')
+TYPES_EXAFS_ARGS = ('--exafs-replicates', '20')
+TYPES_XFNTR_ARGS = ('--series-replicates', '10')      # the grid's curves' repeats (BENCH_ARGS)
 
 Variant = namedtuple('Variant', 'engine choice option base method')
 
@@ -412,6 +418,7 @@ def types_args(bench, part=1):
     _check(bench, part)
     return (('--bench', bench, '--stage', 'types', '--types-name', types_folder(bench, part)) + TYPES_ARGS
             + (TYPES_EXAFS_ARGS if 'exafs' in types_tools(bench) else ())
+            + (TYPES_XFNTR_ARGS if 'xfntr' in types_tools(bench) else ())
             + ('--methods', ','.join(methods(bench, part))))
 
 

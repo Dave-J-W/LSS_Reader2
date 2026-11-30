@@ -158,3 +158,82 @@ def test_the_bench_is_deterministic(cu_scan, tmp_path):
     import xrf_tune
     got = xrf_tune.run_method('window', COND.xcond(), spectra, want)
     assert [r[4] for r in rows] == [g[0] for g in got]
+
+
+def test_the_truth_has_no_fluorescence_below_the_edge_and_the_pre_edge_falls_back_to_zero():
+    """The target's fluorescence below its edge is 0: the pre-edge line is 0, only the arctangent's tail is left
+    (under 2 % of the step at -10 eV). A method with fewer than 3 numbers in the pre-edge range has its pre-edge
+    level taken as 0, and says so."""
+    assert xe.TRUTH['pre'] == 0 and xe.TRUTH['pre_slope'] == 0
+    d = COND.offsets
+    y = COND.photons()
+    assert np.all(y[d <= -10] < 0.02 * COND.n0)
+    a = xe.normalise(d, y)
+    assert a['pre_edge'] == xe.PRE_FITTED
+    y2 = y.copy()
+    y2[d < 0] = np.nan                                  # no numbers below the edge (a narrow range)
+    b = xe.normalise(d, y2)
+    assert b['ok'] and b['pre_edge'] == xe.PRE_ZERO == 'zero, no numbers below the edge'
+    assert b['step'] == pytest.approx(a['step'], rel=0.01)
+    assert np.allclose(a['chi'], b['chi'], equal_nan=True, rtol=0.02, atol=0.02)
+
+
+def test_a_per_point_engines_k_is_a_function_of_the_beam():
+    """score divides each point by its own k(E) where the calibration gives one: a scale that moves with the beam
+    leaves the step and χ as they are."""
+    d = COND.offsets
+    n = COND.photons()
+    drift = np.linspace(0.5, 4.5, len(d))                    # a scale 9 times larger at the top than at the start
+    rows = [('cu_300', -1, p, 'm', float(n[p] * drift[p]), 1.0, 0.0) for p in range(len(d))]
+    rows += [('cu_300', 0, p, 'm', float(n[p] * drift[p]), 1.0, 0.0) for p in range(len(d))]
+    (one,) = xe.score(rows, {'cu_300': {'m': (4.5, 0.0)}}, {'cu_300': COND}, ['m'])
+    (per,) = xe.score(rows, {'cu_300': {'m': (4.5, 0.0, drift, 9.0)}}, {'cu_300': COND}, ['m'])
+    assert abs(one['step_bias_nf']) > 0.1 and one['chi_rms_nf'] > 0.1
+    floor = xe.chi_rms(xe.k_of(d), xe.normalise(d, n)['chi'])      # the truth's own 0.5 %
+    assert per['step_bias_nf'] == pytest.approx(0.0, abs=1e-9) and per['chi_rms_nf'] == pytest.approx(floor, rel=1e-6)
+    assert per['k_spread'] == 9.0 and one['k_spread'] == 1.0 and per['pre_edge'] == xe.PRE_FITTED
+
+
+def _engines():
+    out = []
+    for lib, m in (('PyMca5', 'pymca'), ('skbeam', 'pyxrf'), ('larch', 'larch')):
+        try:
+            __import__(lib)
+        except Exception:
+            continue
+        out.append(m)
+    return out
+
+
+@pytest.fixture(scope='module')
+def per_point_scores():
+    """The PER_POINT engines on the noise-free cu_3000, each with its k(E) (the fitting environment only)."""
+    ms = _engines()
+    if len(ms) < 3:
+        pytest.skip('needs PyMca5, scikit-beam and larch (the fitting environment)')
+    c = xe.conditions()['cu_3000']
+    ks = xe.calibrate('cu_3000', c, ms)[1]
+    rows = xe.run_scans(('cu_3000', c, ms, None, xe.condition_index('cu_3000')))
+    return {r['method']: r for r in xe.score(rows, {'cu_3000': ks}, {'cu_3000': c}, ms)}, ks
+
+
+@pytest.mark.parametrize('method', ['pymca', 'pyxrf', 'larch'])
+def test_each_per_point_engine_gives_a_usable_normalised_scan_with_its_k_of_e(per_point_scores, method):
+    """Each PER_POINT engine, k(E) from the twin at 9 beams applied, gives a scan the normaliser takes: a positive
+    step, χ over k 3-10, every point a number. Measured 2026-11-30: PyMca's noise-free step +0.4 %, χ RMS 0.31;
+    PyXRF's -3.4 %, 0.041 (k²χ's RMS is 1.08)."""
+    rows, ks = per_point_scores
+    r = rows[method]
+    assert r['per_point'] == 1 and r['failed_points'] == 0
+    assert len(ks[method]) == 4 and np.all(np.isfinite(ks[method][2])) and ks[method][3] >= 1
+    assert math.isfinite(r['step_bias_nf']) and math.isfinite(r['chi_rms_nf'])
+    assert r['step_bias_nf'] > -1                        # a positive step
+    if method != 'larch':
+        assert abs(r['step_bias_nf']) < 0.05 and r['chi_rms_nf'] < 0.5 * r['chi_truth_rms']
+
+
+@pytest.mark.xfail(strict=True, reason="Larch's per-point estimates scatter from 0.2 to 1.0 of the truth above the "
+                                       "edge (the Compton peak crossing Cu Kβ): not a scale, so k(E) cannot undo it")
+def test_larchs_noise_free_step_is_within_5_percent(per_point_scores):
+    rows, _ = per_point_scores
+    assert abs(rows['larch']['step_bias_nf']) < 0.05

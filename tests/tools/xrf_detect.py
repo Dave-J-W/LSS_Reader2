@@ -23,7 +23,10 @@ line, and power compares the levels on the same scatter.
 - **under no line**, the stated p-value is 1 - Phi(z), one-sided. ``false_alarm_05`` and ``false_alarm_01``:
   the fraction of bare spectra with p < 0.05 and p < 0.01 (honest p-values give 0.05 and 0.01).
   ``ks_distance``: the Kolmogorov-Smirnov distance of the p-values from uniform. ``z_mean`` and ``z_sd``: of
-  the finite z (0 and 1 for an unbiased estimate with honest Gaussian errors);
+  the finite z (0 and 1 for an unbiased estimate with honest Gaussian errors). These read each estimate as
+  unbounded with Gaussian errors: a method whose estimate is bounded at 0 (the Bayesian fit's posterior) has few
+  false alarms and p-values far from uniform by construction, so they do not judge it fairly; the power at the
+  empirical threshold (below) does;
 - **detection power** at each level, two ways: ``power_stated_N``, z > 1.645 (the stated 5 % threshold);
   ``power_empirical_N``, z above the threshold at which that condition's bare spectra give at most 5 % false
   alarms (``z_threshold``: the ceil(0.95 n)-th smallest bare z). The second is the fair comparison when a
@@ -36,7 +39,9 @@ line, and power compares the levels on the same scatter.
 
 z is the same before and after the calibration on the clean twin (estimate and error are both divided by k), so
 no twin is fitted here. Each fraction has its standard error (``_se``) over the replicates' own fractions:
-the spectra of one series share their fit, so they are not independent draws.
+the spectra of one series share their fit, so they are not independent draws. The empirical power's error is
+conditional on the empirical threshold (the threshold's own noise, from the same bare spectra, is not in it).
+``replicates``: the replicates behind the bare spectra (the independent draws, for the KS distance's error).
 
 **Seeds.** The committed seed rules: each condition is seeded by its place ci in the full design (so a slice
 draws what the full run draws): on the synthetic bench the shootout's (``xrf_shootout.condition_index``), on the
@@ -272,7 +277,7 @@ def score_one(z0, zs, reps0=None, reps=None):
     n0 = len(z0)
     p = [p_value(z) for z in z0]
     fin = np.array([z for z in z0 if z is not None], float)
-    r = dict(n=n0, failed=n0 - len(fin))
+    r = dict(n=n0, failed=n0 - len(fin), replicates=len(set(reps0)) if reps0 is not None else None)
     for a, key in ((0.05, 'false_alarm_05'), (0.01, 'false_alarm_01')):
         f, se = _frac([v < a for v in p], reps0)
         r[key], r[key + '_se'] = f, se

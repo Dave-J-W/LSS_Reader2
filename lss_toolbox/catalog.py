@@ -1162,9 +1162,9 @@ TOOLS = (
          "Fitbench phase 5 (task 1): a series of spectra in time order whose line's photons follow N0 exp(-t/tau), "
          "the excitation scatter the same along it, on the shootout's smooth, hard and counts_300 conditions or on "
          "the ten clean real blanks (a fresh thinning a point), tau the series length and 3 x it. Each method's "
-         "estimates are fitted as ln(estimate) against t by weighted least squares: the rate's relative bias and "
-         "its spread over series, the pull of the rate against the fit's stated error, and a straight line in t "
-         "as a model-free check. Every grid id of xrf_tune works; the libraries need the shootout's environment.",
+         "estimates are fitted as A exp(-r t) by nonlinear least squares weighted by 1 / error^2: the rate's "
+         "relative bias and its spread over series, the pull of the rate against the fit's stated error, and a "
+         "straight line in t as a model-free check. Every grid id of xrf_tune works; the libraries need the shootout's environment.",
          docs=('docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 1: The time series (burn test)',),
          data='public',
          defaults={'--out': OUT, '--replicates': '4', '--conditions': 'smooth,counts_300',
@@ -1202,12 +1202,14 @@ TOOLS = (
     Tool('xrf_exafs', 'EXAFS in fluorescence: the edge step and chi(k) from an energy scan across a K edge', 'fluo',
          'data', 'tests/tools/xrf_exafs.py',
          "Fitbench phase 5 (task 3): a synthetic energy scan of 80 points across the Cu or Zn K edge (150 eV below "
-         "to 600 eV above), the line's photons following a plainly synthetic mu(E) (a pre-edge line, an arctangent "
-         "step and a two-shell chi(k)), the excitation scatter at each point's beam energy. Every method's line "
+         "to 600 eV above), the line's photons following a plainly synthetic mu(E) (an arctangent step and a "
+         "two-shell chi(k), with no fluorescence below the edge), the excitation scatter at each point's "
+         "beam energy. Every method's line "
          "photons per point are normalised the same way and scored by the edge step's bias and spread, k^2 chi(k)'s "
          "RMS against the truth over k 3-10 beside a noise-free run, chi's noise and the failed points. PyMca, PyXRF "
-         "and Larch, whose models hold the scatter at the beam energy, fit each point alone with its own beam; the "
-         "other engines fit the scan as one series. The template fit and Sherpa on the measured blank are not run "
+         "and Larch, whose models hold the scatter at the beam energy, fit each point alone with its own beam and are "
+         "calibrated at it (k(E) on the noise-free twin at 9 beams); the other engines fit the scan as one series. "
+         "The template fit and Sherpa on the measured blank are not run "
          "here. Synthetic only; building a target's scan takes about 48 s in each worker.",
          docs=('docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 3: EXAFS in fluorescence',),
          data='synthetic',

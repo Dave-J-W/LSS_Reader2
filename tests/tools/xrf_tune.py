@@ -48,10 +48,13 @@ the line-shape study's real line shapes (``--line-shape line``; Larch each spect
 part's bases and one-factor changes, ``fitbench.grid.methods``) on each experiment type's own series, by its own
 tool: ``xrf_trend.py`` (a line that decays over a series: ``--trend-replicates`` series of ``--trend-points``),
 ``xrf_detect.py`` (the detection limit: ``--detect-replicates`` replicates of 10 spectra per condition and level)
-and, on the synthetic bench only, ``xrf_exafs.py`` (``--exafs-replicates`` scans of 80 points across a K edge).
-On the real blanks the trend and the detection limit run on the held-out blanks (``HELD_OUT``, or ``--blanks``).
-Each tool writes into its own sub-folder ``trend``, ``detect``, ``exafs`` of ``--types-name``; each keeps its
-own seed stream (the committed seed, 20261125, for the trend and the detection limit; xrf_exafs' own).
+and, on the synthetic bench only, ``xrf_exafs.py`` (``--exafs-replicates`` scans of 80 points across a K edge)
+and the XFNTR curves again (``xrf_shootout.py``, the series design alone, ``--series-replicates`` repeats, with
+``--robust``: their pulls per point, series_robust.csv; the same draws as the grid's curves). On the real blanks
+the trend and the detection limit run on the held-out blanks (``HELD_OUT``, or ``--blanks``). A slice of the
+synthetic bench (``--conditions``) is passed on, each tool getting the names it knows (``types_slice``). Each tool
+writes into its own sub-folder ``trend``, ``detect``, ``exafs``, ``xfntr`` of ``--types-name``; each keeps its own
+seed stream (the committed seed, 20261125, for the trend, the detection limit and the curves; xrf_exafs' own).
 
 Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``; with
 ``--bench blanks`` ``blanks_tune/``, ``picks_blanks.json``, ``blanks_test/`` (``scores.csv``, ``zero.csv``);
@@ -743,9 +746,31 @@ def blanks(a):
         types(a, 'blanks')
 
 
+def types_slice(conditions):
+    """{tool: [names] or None} of a synthetic slice ``conditions`` (comma separated, as --conditions; None: the
+    whole design, every tool's None). Each tool gets the names it knows: the trend a trend name or its first
+    field (smooth, smooth|tau1x), the detection limit its own conditions (xrf_detect.CONDITIONS), EXAFS its scans
+    (cu_300, ...), the XFNTR curves the shootout's series (xfntr_smooth, ...). A tool that knows none is not run
+    (an empty list)."""
+    if not conditions:
+        return dict(trend=None, detect=None, exafs=None, xfntr=None)
+    import xrf_trend
+    import xrf_detect
+    import xrf_exafs
+    want = [w for w in conditions.split(',') if w]
+    trend = list(xrf_trend.synthetic_design())
+    trend_ok = set(trend) | {n.split('|')[0] for n in trend}
+    return dict(trend=[w for w in want if w in trend_ok], detect=[w for w in want if w in xrf_detect.CONDITIONS],
+                exafs=[w for w in want if w in xrf_exafs.conditions()],
+                xfntr=[w for w in want if w in xs.series_conditions()])
+
+
 def types(a, bench):
     """The stage 'types' (module docstring): the trend, the detection limit and (synthetic bench) EXAFS tools on
-    ``a.methods``, each into its own sub-folder of ``a.out``/``a.types_name``, with the committed seed."""
+    ``a.methods``, each into its own sub-folder of ``a.out``/``a.types_name``, with the committed seed; on the
+    synthetic bench also the XFNTR curves again (the shootout's series design alone, with ``--robust``) into the
+    sub-folder ``xfntr``, for their pulls per point (series_robust.csv). A slice (``--conditions`` on the synthetic
+    bench, ``--blanks`` on the blanks) is passed on, each tool getting only the names it knows (``types_slice``)."""
     import xrf_trend
     import xrf_detect
     out = os.path.join(a.out, a.types_name or 'types_' + bench)
@@ -753,18 +778,32 @@ def types(a, bench):
     os.environ['XRF_SHOOTOUT_SEED'] = os.environ['XRF_BLANKS_SEED'] = str(xs.COMMITTED_SEED)
     xs.SEED = xs.COMMITTED_SEED
     only = []
+    sl = dict(trend=None, detect=None, exafs=None, xfntr=None)
     if bench == 'blanks':
         import xrf_blanks as xb
         xb.SEED = xs.COMMITTED_SEED
         only = ['--blanks', a.blanks or ','.join(HELD_OUT)]
-    xrf_trend.main(['--out', os.path.join(out, 'trend'), '--bench', bench, '--methods', a.methods,
-                    '--replicates', str(a.trend_replicates), '--points', str(a.trend_points)] + jobs + only)
-    xrf_detect.main(['--out', os.path.join(out, 'detect'), '--bench', bench, '--methods', a.methods,
-                     '--replicates', str(a.detect_replicates)] + jobs + only)
+    else:
+        sl = types_slice(a.conditions)
+
+    def cond(tool):
+        names = sl[tool]
+        return [] if names is None else ['--conditions', ','.join(names)]
+    if sl['trend'] != []:
+        xrf_trend.main(['--out', os.path.join(out, 'trend'), '--bench', bench, '--methods', a.methods,
+                        '--replicates', str(a.trend_replicates), '--points', str(a.trend_points)] + jobs + only
+                       + cond('trend'))
+    if sl['detect'] != []:
+        xrf_detect.main(['--out', os.path.join(out, 'detect'), '--bench', bench, '--methods', a.methods,
+                         '--replicates', str(a.detect_replicates)] + jobs + only + cond('detect'))
     if bench == 'synthetic':
         import xrf_exafs
-        xrf_exafs.main(['--out', os.path.join(out, 'exafs'), '--methods', a.methods,
-                        '--replicates', str(a.exafs_replicates)] + jobs)
+        if sl['exafs'] != []:
+            xrf_exafs.main(['--out', os.path.join(out, 'exafs'), '--methods', a.methods,
+                            '--replicates', str(a.exafs_replicates)] + jobs + cond('exafs'))
+        if sl['xfntr'] != []:
+            xs.main(['--out', os.path.join(out, 'xfntr'), '--design', 'series', '--series-replicates',
+                     str(a.series_replicates), '--methods', a.methods, '--robust'] + jobs + cond('xfntr'))
 
 
 def main(argv=None):
@@ -792,7 +831,7 @@ def main(argv=None):
     ap.add_argument('--trend-points', type=int, default=10, help="stage 'types': spectra per trend series")
     ap.add_argument('--detect-replicates', type=int, default=20,
                     help="stage 'types': detection-limit replicates of 10 spectra per condition and level")
-    ap.add_argument('--exafs-replicates', type=int, default=10,
+    ap.add_argument('--exafs-replicates', type=int, default=20,
                     help="stage 'types', synthetic bench: EXAFS scans of 80 points per condition")
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')

@@ -16,16 +16,15 @@ never the fit. The synthetic bench only: there are no real scans across an edge.
   eV (k = 12.55 /Å), as EXAFS scans are taken (``scan_offsets``).
 - k = √(2m(E − E0))/ħ, that is k = √((E − E0) / 3.80998 eV Å²) (``K2E``, ħ²/2m of the electron).
 - μ(E) = pre(E) + J (1 + s d) a(d) + J χ(k) [d > 0], with d = E − E0 in eV and the parameters of ``TRUTH``:
-  - the pre-edge line pre(E) = 0.05 − 0.03 d/keV;
+  - the pre-edge line pre(E) = 0: the target's K fluorescence below its edge is 0, so N(E) has a pre-edge level
+    of 0 and only the arctangent's tail below the edge (1.6 % of the step at −10 eV, 0.1 % at −150 eV);
   - the edge step J = 1 with the arctangent a(d) = ½ + atan(2d/Γ)/π, Γ = 1 eV (its full width), and a post-edge
     slope s = −0.1 /keV;
   - χ(k) = Σ A_j exp(−2σ_j² k²) sin(2kR_j)/k, two shells: A = 0.5 and 0.25 /Å, R = 2.55 and 3.61 Å, σ² = 0.0085
     and 0.012 Å² (Cu metal's first two distances, no phase shifts, no amplitude function: k²χ has an RMS of
     1.08 /Å² over k 3-10).
 - The line's photons reaching the detector at each point: N(E) = N0 μ(E)/μ_above, with μ_above = pre(E0) + J the
-  smooth μ just above the edge. The pre-edge level puts 5 % of N0 into the line below the edge; in a real scan
-  there is no K fluorescence of the target there, and the level stands for whatever adds smoothly to the line's
-  counts. The family's lines keep the relative intensities tabulated for the scan's highest beam energy (Cu at 9.5
+  smooth μ just above the edge. The family's lines keep the relative intensities tabulated for the scan's highest beam energy (Cu at 9.5
   keV, Zn at 10 keV) at every point, so the line's shape does not change across the scan; only its photons do.
 - The excitation scatter moves with E: each point's spectrum is ``mca_more.spectrum`` at that point's beam energy
   (elastic at E, Compton below it, Biggs' water profiles), with readout A's measured detector and scatter
@@ -59,14 +58,32 @@ a condition that is not one of them has no template (``template_reason``). The i
 "not run here" and no numbers. Each scan is still fitted inside ``xrf_template_source.replicate(rep)``, so a
 per-point blank, once ``xrf_template_source`` can make one, needs no change here but dropping the refusal.
 
-**The calibration** (scorer's side): every method is calibrated on its clean twin, as in the shootout
-(``xrf_shootout.calibrate``: the target alone, 1e5 photons, no scatter, noise-free); estimate / k is then in photons
-of the family. χ(k) is free of k; the edge step is not.
+**The calibration** (scorer's side): every method is calibrated on its clean twin, as in the shootout (the target
+alone, 1e5 photons, no scatter, noise-free; ``calibrate``); estimate / k is then in photons of the family.
+
+- The engines that read only the line get one k, from the twin of the scan's one condition
+  (``xrf_shootout.calibrate``). A constant k leaves χ(k) unchanged.
+- The ``PER_POINT`` engines (PyMca, PyXRF, Larch) get k(E), a function of the beam energy: their model holds the
+  excitation scatter and the line's cross-section at the point's beam, and their scale can move with it, so one
+  k would turn that drift into a false step and a false χ. k(E) is measured on the twin told each of
+  ``CAL_BEAMS`` (9) beam energies spread evenly over the scan, each fitted alone as the scan's points are, and
+  interpolated linearly in E to every point (held at the end values outside the beams where the twin gave a
+  number). Each point's estimate is divided by its own k(E), so a scale that moves smoothly with the beam distorts
+  neither the step nor χ. Measured on cu_3000 (2026-11-30): the twin's k(E) moves by 0.1 % across the scan for
+  PyMca and PyXRF and by 17 % for Larch. What k(E) cannot undo: Larch's estimates on the scan itself (noise-free)
+  scatter from 0.2 to 1.0 of k(E) x the truth from point to point above the edge, where the Compton peak (0.15 keV
+  below the beam at 91°) crosses Cu Kβ; that is Larch's fit with the scatter, not a scale, so Larch's EXAFS scores
+  here are poor (its noise-free step about −84 %), and say so.
+- ``exafs_scores.csv``'s ``k_cal`` is k at the scan's top beam and ``k_spread`` the largest k(E) of the beams over
+  the smallest (1 for one k).
 
 **The normalisation** (``normalise``), the same for the truth and for every method's estimates, from the points
 that gave a number:
 
-- the pre-edge line, fitted over d = −150 to −30 eV, and the post-edge line over d = +150 to +600 eV;
+- the pre-edge line, fitted over d = −150 to −30 eV, and the post-edge line over d = +150 to +600 eV. Where a
+  method gives fewer than 3 numbers in the pre-edge range (the narrow ranges, which give none below the tables'
+  first beam), the pre-edge level is taken as 0, as the truth's is, and the row says so (``pre_edge``: 'fitted',
+  or 'zero, no numbers below the edge'; where the scans differ, in how many it was taken as 0);
 - the edge step: the post-edge line minus the pre-edge line at E0;
 - χ(E) = (y − b(E)) / step for d >= 30 eV, where b is a smooth background: a cubic in k (Chebyshev) whose k²-weighted
   difference from the data has no Fourier content below R = 1 Å (least squares on that content: AUTOBK's idea, M.
@@ -85,8 +102,9 @@ that gave a number:
 - ``chi_bias_rms``: the RMS of the mean k²χ over scans minus the truth (the part the noise does not average away);
 - ``chi_noise``: the RMS over k 3-10 of k²χ's SD over the scans;
 - failed points (no number) and failed scans (too few points to normalise);
-- ``per_point``: 1 where the method fitted each point alone (the engines that read the beam), 0 where it fitted
-  the scan as one series.
+- ``per_point``: 1 where the method fitted each point alone (the engines that read the beam, calibrated by
+  k(E)), 0 where it fitted the scan as one series (one k);
+- ``pre_edge``: how the pre-edge level was taken (above).
 
 **The seed stream:** scan ``rep`` of condition ``ci`` (its place in ``conditions()``, so a slice draws what the
 full run draws) is ``numpy.random.default_rng([SEED, ci, rep])``, SEED = 20261203, the 80 spectra drawn in scan
@@ -124,7 +142,7 @@ SEED = 20261203
 K2E = 3.80998                    # ħ²/2m of the electron, eV Å²: k (/Å) = √(ΔE (eV) / K2E)
 # the truth's μ(E), in units of the edge step (module docstring): pre-edge level and slope (/keV), step J,
 # post-edge slope (/keV), arctangent full width (eV), and the shells (A /Å, R Å, σ² Å²)
-TRUTH = dict(pre=0.05, pre_slope=-0.03, step=1.0, post_slope=-0.1, gamma_ev=1.0,
+TRUTH = dict(pre=0.0, pre_slope=0.0, step=1.0, post_slope=-0.1, gamma_ev=1.0,
              shells=((0.5, 2.55, 0.0085), (0.25, 3.61, 0.012)))
 N0S = (300, 1000, 3000)
 TARGETS = (('cu', 'Cu K'), ('zn', 'Zn K'))
@@ -215,6 +233,13 @@ class ExafsCond:
         """The truth: the family's photons reaching the detector at each point, N0 μ(E)/μ_above."""
         return self.n0 * mu(self.offsets, self.truth) / mu_above(self.truth)
 
+    def xcond_at(self, energy):
+        """What a PER_POINT engine is told at a beam of ``energy`` keV, a series of one: ``xcond(point)``'s for a
+        beam that need not be a point of the scan (the calibration's beams)."""
+        return PointCond(self.describe, 'exafs', target=self.target, lines={self.target: float(self.n0)},
+                         elastic=self.elastic, beam=replace(self.beam, energy=float(energy)), detector=self.detector,
+                         background=self.background, series=1, line_beam=float(self.energies[-1]))
+
     def xcond(self, point=None):
         """What a method is told (module docstring): a ``PointCond`` with the beam at point ``point``'s energy, a
         series of one; ``point`` None: the one condition of the whole scan (the beam at the scan's top), for the
@@ -237,6 +262,23 @@ class PointCond(xs.XCond):
 
     def _lb(self):
         return self.beam.energy if self.line_beam is None else self.line_beam
+
+    def spectrum_line(self, scan):
+        """The expected spectrum of this condition's lines with the line shape of ``scan`` (an ``ExafsCond``: the
+        family's tabulated ratios at the scan's top beam, ``_unit_line``, whatever this condition's beam), plus its
+        elastic scatter and flat background at its own beam. For the twin (no scatter) that is the line and the
+        flat count: the spectrum a PER_POINT engine is calibrated on at this beam."""
+        unit = _unit_line(scan)
+        bg = mm.spectrum({}, self.elastic, self.beam, self.detector, self.background)
+        n = float(self.lines[self.target])
+        parts = dict(bg.parts)
+        photons = dict(bg.photons)
+        for key, v in unit.parts.items():
+            parts[key] = parts.get(key, 0.0) + v * n
+        for src, v in unit.photons.items():
+            photons[src] = photons.get(src, 0.0) + v * n
+        return xs.mca.Spectrum(bg.energy, bg.energy_true, bg.calib, parts, photons, bg.beam, bg.detector,
+                               {self.target: n})
 
     @property
     def line(self):
@@ -328,23 +370,32 @@ def _background(k, y, degree, rbkg, kweight):
     return B @ c
 
 
+PRE_FITTED = 'fitted'
+PRE_ZERO = 'zero, no numbers below the edge'
+
+
 def normalise(d_ev, y):
     """The normalisation of a scan's values ``y`` (NaN where a point gave no number) at E − E0 = ``d_ev``:
-    dict(ok, step, k, chi) with ``chi`` NaN below CHI_FROM and at failed points (module docstring)."""
+    dict(ok, step, k, chi, pre_edge) with ``chi`` NaN below CHI_FROM and at failed points (module docstring).
+    ``pre_edge``: PRE_FITTED, or PRE_ZERO where fewer than 3 points of the pre-edge range have a number (the
+    level is then taken as 0)."""
     d = np.asarray(d_ev, float)
     y = np.asarray(y, float)
     chi = np.full(len(d), np.nan)
     pre, post = _line(d, y, PRE_RANGE), _line(d, y, POST_RANGE)
+    how = PRE_FITTED
+    if pre is None:
+        pre, how = np.zeros(2), PRE_ZERO
     use = (d >= CHI_FROM) & np.isfinite(y)
-    if pre is None or post is None or use.sum() < BKG['degree'] + 4:
-        return dict(ok=False, step=math.nan, k=k_of(d), chi=chi)
+    if post is None or use.sum() < BKG['degree'] + 4:
+        return dict(ok=False, step=math.nan, k=k_of(d), chi=chi, pre_edge=how)
     step = float(np.polyval(post, 0.0) - np.polyval(pre, 0.0))
     k = k_of(d)
     if not step > 0:
-        return dict(ok=False, step=step, k=k, chi=chi)
+        return dict(ok=False, step=step, k=k, chi=chi, pre_edge=how)
     b = _background(k[use], y[use], BKG['degree'], BKG['rbkg'], BKG['kweight'])
     chi[use] = (y[use] - b) / step
-    return dict(ok=True, step=step, k=k, chi=chi)
+    return dict(ok=True, step=step, k=k, chi=chi, pre_edge=how)
 
 
 def score_points(k):
@@ -420,8 +471,45 @@ def run_scans(args):
     return rows
 
 
+CAL_BEAMS = 9                    # the beam energies k(E) is measured at for the PER_POINT engines
+
+
+def cal_energies(cond):
+    """The beams of k(E): CAL_BEAMS energies evenly spaced from the scan's first to its last (keV)."""
+    return np.linspace(cond.energies[0], cond.energies[-1], CAL_BEAMS)
+
+
 def calibrate(name, cond, methods):
-    return xs.calibrate(name, cond.xcond(), methods)
+    """(name, {method: (k at the scan's top beam, seconds, k per point or None)}). The engines that read only the
+    line: one k, ``xrf_shootout.calibrate`` on the twin of the scan's one condition (k per point None). The
+    ``PER_POINT`` engines: k(E) on the twin told each beam of ``cal_energies`` (one spectrum, as each point is
+    fitted), interpolated linearly in E to each point and held at the end values outside the beams that gave a
+    number; NaN where none did (module docstring)."""
+    xs._quiet()
+    one = [m for m in methods if not per_point(m)]
+    out = {m: tuple(v) + (None,) for m, v in (xs.calibrate(name, cond.xcond(), one)[1].items() if one else ())}
+    beams = cal_energies(cond)
+    for m in methods:
+        if not per_point(m):
+            continue
+        t0 = time.time()
+        ks = np.full(len(beams), np.nan)
+        for i, e in enumerate(beams):
+            tw = cond.xcond_at(float(e)).twin()
+            s = tw.spectrum_line(cond)
+            try:
+                r = xrf_tune.run_method(m, tw, [s], [s.expected.copy()])
+                if r and r[0] is not None and np.isfinite(r[0][0]):
+                    ks[i] = float(r[0][0]) / xs.TWIN_PHOTONS
+            except Exception:
+                pass
+        good = np.isfinite(ks) & (ks > 0)
+        if good.any():
+            kp = np.interp(cond.energies, beams[good], ks[good])
+            out[m] = (float(kp[-1]), time.time() - t0, kp, float(ks[good].max() / ks[good].min()))
+        else:
+            out[m] = (math.nan, time.time() - t0, np.full(len(cond.energies), np.nan))
+    return name, out
 
 
 def _values(rows, npts):
@@ -453,19 +541,28 @@ def score(rows, ks, conds, methods, skipped=()):
             rr = by.get((name, m), [])
             if not rr:
                 continue
-            kk = ks.get(name, {}).get(m, (math.nan, 0.0))[0]
+            got = ks.get(name, {}).get(m, (math.nan, 0.0))
+            kk = got[0]
+            kp = got[2] if len(got) > 2 and got[2] is not None else np.full(len(d), kk)
+            cal = bool(np.all(np.isfinite(kp) & (kp > 0)))
             vals = _values(rr, len(d))
+            if cal:                                      # each point's own k: k(E), or the one k
+                vals = {r: v / kp for r, v in vals.items()}
             nf = vals.pop(-1, None)
             reps = sorted(vals)
             res = [normalise(d, vals[r]) for r in reps]
             ok = [x for x in res if x['ok']]
+            zero = sum(x['pre_edge'] == PRE_ZERO for x in res)
             row = dict(base, method=m, status='ok', per_point=int(per_point(m)), scans=len(reps), points=len(d),
                        failed_points=int(sum(np.sum(~np.isfinite(vals[r])) for r in reps)),
                        failed_scans=len(res) - len(ok), step_truth=truth['step'], k_cal=kk,
+                       k_spread=got[3] if len(got) > 3 else (1.0 if cal else math.nan),
+                       pre_edge=(PRE_FITTED if not zero else PRE_ZERO if zero == len(res)
+                                 else 'zero in %d of %d scans (no numbers below the edge), else fitted'
+                                 % (zero, len(res))),
                        sec_per_spectrum=float(np.mean([x[6] for x in rr])), chi_truth_rms=float(np.sqrt(np.mean(tchi ** 2))))
-            cal = np.isfinite(kk) and kk > 0
             if ok and cal:
-                st = np.array([x['step'] for x in ok]) / kk / truth['step']
+                st = np.array([x['step'] for x in ok]) / truth['step']
                 row.update(step_bias=float(st.mean() - 1))
                 if len(st) > 1:
                     row.update(step_bias_se=float(st.std(ddof=1) / math.sqrt(len(st))), step_sd=float(st.std(ddof=1)))
@@ -473,7 +570,7 @@ def score(rows, ks, conds, methods, skipped=()):
                 n = normalise(d, nf)
                 if n['ok']:
                     if cal:
-                        row.update(step_bias_nf=float(n['step'] / kk / truth['step'] - 1))
+                        row.update(step_bias_nf=float(n['step'] / truth['step'] - 1))
                     row.update(chi_rms_nf=chi_rms(k, n['chi'], c.truth))
             if ok:
                 rms = np.array([chi_rms(k, x['chi'], c.truth) for x in ok])
@@ -499,7 +596,7 @@ def score(rows, ks, conds, methods, skipped=()):
 
 COLUMNS = ('condition', 'target', 'n0', 'method', 'status', 'per_point', 'scans', 'points', 'failed_points', 'failed_scans',
            'step_truth', 'step_bias', 'step_bias_se', 'step_sd', 'step_bias_nf', 'chi_rms', 'chi_rms_se', 'chi_rms_nf',
-           'chi_bias_rms', 'chi_noise', 'chi_truth_rms', 'k_cal', 'sec_per_spectrum')
+           'chi_bias_rms', 'chi_noise', 'chi_truth_rms', 'k_cal', 'k_spread', 'pre_edge', 'sec_per_spectrum')
 
 
 def write_scores(path, rows):
@@ -568,7 +665,10 @@ def main(argv=None):
     rows.sort(key=lambda r: (r[0], r[1], r[3], r[2]))
     for name in conds:
         for m in methods:
-            say('calibration %s %s: k = %.6g (%.1f s)' % (name, m, ks[name][m][0], ks[name][m][1]))
+            v = ks[name][m]
+            say('calibration %s %s: k = %.6g%s (%.1f s)' % (
+                name, m, v[0], ' at the top beam, k(E) over %d beams, largest / smallest %.3g' % (CAL_BEAMS, v[3])
+                if len(v) > 3 else '', v[1]))
     crow = []
     for n, c in conds.items():
         xc = c.xcond()

@@ -21,7 +21,9 @@ How each tool takes a slice:
 - xrf_blanks.py: a slice of conditions is a list of blank ids (--blanks), since its conditions are named
   blank|line|background|ratio; --methods replaces the run's list;
 - xrf_tune.py, synthetic bench: --conditions is passed on to the shootout; its stages take no method list, so
-  every method of the stage is rerun;
+  every method of the stage is rerun. Its stage 'types' passes the slice on to each of its tools, each getting the
+  names it knows (xrf_tune.types_slice: smooth or smooth|tau1x for the trend, cu_300 for EXAFS, xfntr_smooth
+  for the curves), and does not run a tool that knows none;
 - xrf_tune.py, blanks bench: --blanks (blank ids) is passed on to xrf_blanks.py; no method list. Its stage
   'tune' tunes on the blanks of TUNE_BLANKS among those asked for;
 - xrf_real_series.py: --methods; no slice of series.
@@ -42,10 +44,17 @@ from pathlib import Path
 from fitbench import ROOT
 from fitbench import runs as R
 
-SCORE_FILES = ('scores.csv', 'series_scores.csv', 'zero.csv')
+# the score files, relative to a run's folder: the grid's and the other runs' at its top, the experiment types'
+# runs' (xrf_tune.py stage 'types', fitbench.grid.TYPES_TOOLS) in one sub-folder per tool
+SCORE_FILES = ('scores.csv', 'series_scores.csv', 'zero.csv', 'trend/trend_scores.csv', 'detect/detect_scores.csv',
+               'exafs/exafs_scores.csv', 'xfntr/series_robust.csv')
 KEYS = {'scores.csv': ('condition', 'method'), 'series_scores.csv': ('series', 'method'),
-        'zero.csv': ('condition', 'method')}
-FILE_LABELS = {'scores.csv': 'scores', 'series_scores.csv': 'XFNTR curves', 'zero.csv': 'false signal'}
+        'zero.csv': ('condition', 'method'), 'trend/trend_scores.csv': ('condition', 'method'),
+        'detect/detect_scores.csv': ('condition', 'method'), 'exafs/exafs_scores.csv': ('condition', 'method'),
+        'xfntr/series_robust.csv': ('series', 'method')}
+FILE_LABELS = {'scores.csv': 'scores', 'series_scores.csv': 'XFNTR curves', 'zero.csv': 'false signal',
+               'trend/trend_scores.csv': 'time series (the rate)', 'detect/detect_scores.csv': 'detection limit',
+               'exafs/exafs_scores.csv': 'EXAFS', 'xfntr/series_robust.csv': 'XFNTR pulls per point'}
 TIMING = ('sec_per_spectrum', 'seconds')        # wall-clock fields: never compared
 CACHE = '.fitbench_cache'
 BASELINES = 'docs/studies/fitbench/baselines'   # post-change baselines, one folder per run (make_baseline)
@@ -810,6 +819,7 @@ def _number_flip(d):
 
 
 def _write_csv(path, columns, rows):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)      # a types run's files are in sub-folders
     with open(path, 'w', encoding='utf-8', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(columns), lineterminator='\n', extrasaction='ignore', restval='')
         w.writeheader()

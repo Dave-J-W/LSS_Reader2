@@ -319,7 +319,9 @@ def _types_run(bench, sources, experiments, part=1):
     sub = _grid.types_folder(bench, part)
     tools = {'trend': 'xrf_trend.py (20 series of 10 points per condition)',
              'detect': 'xrf_detect.py (20 replicates of 10 spectra per condition and level)',
-             'exafs': 'xrf_exafs.py (10 scans of 80 points per condition; its own seed, 20261203)'}
+             'exafs': 'xrf_exafs.py (20 scans of 80 points per condition; its own seed, 20261203)',
+             'xfntr': 'xrf_shootout.py (the XFNTR curves again, the series design alone with --robust, 10 repeats: '
+                      'their pulls per point, series_robust.csv)'}
     env = _grid.environment(part)
     return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.types_args(bench, part),
                seed=COMMITTED_SEED, sources=sources, experiments=experiments,

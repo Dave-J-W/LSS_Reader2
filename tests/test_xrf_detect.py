@@ -145,7 +145,7 @@ def test_outputs_are_deterministic(tmp_path, monkeypatch):
     with open(tmp_path / 'a' / 'detect_scores.csv', encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
     assert [r['method'] for r in rows] == ['p1p3', 'p1p3+credible']
-    assert all(int(r['n']) == 20 and int(r['n_300']) == 20 for r in rows)
+    assert all(int(r['n']) == 20 and int(r['n_300']) == 20 and int(r['replicates']) == 2 for r in rows)
     p1p3 = rows[0]
     assert float(p1p3['power_stated_300']) > float(p1p3['power_stated_10'])     # a real fit: more photons, more found
 

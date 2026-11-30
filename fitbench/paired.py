@@ -28,7 +28,14 @@ each part's methods on the series each type needs, by its own tool, into one sub
 (``trend/trend_scores.csv``), the detection limit (``detect/detect_scores.csv``) and, on the synthetic bench, EXAFS
 (``exafs/exafs_scores.csv``). They are read and paired as the grid runs are (``types_runs``), each pair within one
 types run and condition; their parts supersede as the grid's do. ``load`` gives their rows the ``n`` and
-``failed`` the failure rate reads (``_type_counts``).
+``failed`` the failure rate reads (``_type_counts``). On the synthetic bench they also fit the XFNTR curves again
+(``xfntr/series_robust.csv``, ``PULLS``: the same draws as the grid's, with --robust): ``with_pulls`` joins those
+pulls per point onto the curves of the grid run of the same part, whose committed files have none.
+
+**Two types keep the grid runs' judging as a section of its own** (``GRID_SECTIONS``, ``KIND_SCORES``), beside
+the types runs' section: the time series, each spectrum's estimate from the grid runs' scores.csv (bias,
+precision, pull SD); the detection limit, the false signal from the real blanks grid runs' zero.csv. The page
+says in each section what it is judged from.
 
 **A verdict** compares each score of the experiment type (fitbench.experiments: ``scores``), and the failure rate
 for every type, each in its own direction, as how far from ideal it is (lower for the better method):
@@ -39,16 +46,18 @@ for every type, each in its own direction, as how far from ideal it is (lower fo
   rows if either has failed / n >= 0.5, else the plain one for both. If the robust pull SD is then missing on
   one side, the one-sided rule below applies; on both sides, or where the run has no robust.csv at all (no row
   of the run carries ``robust_file``, set by ``merged``), the pull SD is "not scored". An XFNTR curve's pull SD
-  and robust pull SD are those of its strong points after the free scale (series_robust.csv, joined by ``load``,
-  which sets ``robust_file`` where the run wrote it), their standard errors from its ``n_pull`` pulls;
+  and robust pull SD are those of its strong points after the free scale (the types run's
+  xfntr/series_robust.csv, joined by ``with_pulls``, which sets ``robust_file`` where that run wrote it), their
+  standard errors from its ``n_pull`` pulls. Where the types run of the part has no such file, the page says
+  the pull SD per point is "not judged yet (no series_robust.csv in this run)";
 - coverage: |coverage_68 - 0.68| (robust.csv);
 - worst point: the worst point;
 - chi-squared of the shape: |chi2/dof - nu / (nu - 2)|. Each term of the shootout's chi-squared is a t^2 with
   nu = repeats - 1 degrees of freedom (the curve's ``reps``: its error is the SD of the repeats), whose mean is
   nu / (nu - 2) and variance 2 nu^2 (nu - 1) / ((nu - 2)^2 (nu - 4)). With nu <= 2 the mean is infinite and the
   score is not given; without ``reps`` the errors are taken as known (ideal 1, variance 2);
-- false signal (no type scores it since phase 5; kept for zero.csv's rows): the detection threshold |mean| + 3
-  SD of the estimates on the bare blanks,
+- false signal (the detection limit's grid runs' section, zero.csv): the detection threshold |mean| + 3 SD of the
+  estimates on the bare blanks,
   with refusals and failures folded in as zero estimates (zero.csv's n, failed, false_per100 and false_sd):
   with k = n - failed fitted, mean m and SD s of the fitted, the mean over all n is M = m k / n and the SD
   S = sqrt(((k - 1) s^2 + k m^2 - n M^2) / (n - 1)); its standard error sqrt(SE(M)^2 + 9 SE(S)^2) with
@@ -57,17 +66,22 @@ for every type, each in its own direction, as how far from ideal it is (lower fo
   rises as refusals rise;
 - failure rate: failed / n, refusals counted as failures, for every type whose rows carry n and failed (single
   spectrum; XFNTR curves with n = repeats x points from series.csv; the time series, every point of every series;
-  the detection limit, every spectrum, bare and at each line; EXAFS, every point of every scan). A clear rise in
-  failures is "hinders";
+  the detection limit, every spectrum with a line (10 to 300 photons; a refusal on a bare blank is the right
+  answer, not a failure), and in the grid runs' section the weakest line; EXAFS, every point of every scan). A
+  clear rise in failures is "hinders";
 - the time series (trend_scores.csv): rate bias |rate_bias| (fitted rate / true rate - 1, the mean over series),
   its SE ``rate_bias_se``; rate precision ``rate_sd`` (the SD of that over series), SE from the series fitted
   (n_series - failed_series); rate pull SD |rate_pull_sd - 1|, SE from its ``n_pull`` series;
 - the detection limit (detect_scores.csv): false alarms |false_alarm_05 - 0.05| (the stated 5 %), SE
   ``false_alarm_05_se``; detection power 1 - ``power_empirical_100`` (100 photons, at the threshold that gives at
-  most 5 % false alarms on the condition's bare spectra), SE its ``_se``; calibration, the KS distance
-  ``ks_distance`` of the stated p-values from uniform, SE 0.5 / sqrt(n bare spectra): the error of an empirical
-  distribution function's value at its worst (p = 1/2), which bounds the KS distance's own spread (about 0.26 /
-  sqrt(n) for calibrated p-values);
+  most 5 % false alarms on the condition's bare spectra), SE its ``_se``, conditional on that threshold (its
+  own noise is not in it); calibration, the KS distance ``ks_distance`` of the stated p-values from uniform, SE
+  0.5 / sqrt(replicates): the error of an empirical distribution function's value at its worst (p = 1/2), which
+  bounds the KS distance's own spread (about 0.26 / sqrt(n) for calibrated p-values), with n the replicates
+  (``replicates``, the series of 10 bare spectra), not the spectra, since a series' spectra share their fit. The
+  false alarms and the KS distance read each estimate as unbounded with Gaussian errors, so a posterior bounded
+  at >= 0 (the Bayesian fit) loses them by construction; the power at the empirical threshold is fair to it.
+  A method that refuses at least 95 % of the bare spectra has the threshold -inf (``REFUSES_BLANKS``);
 - EXAFS (exafs_scores.csv): edge-step bias |step_bias|, SE ``step_bias_se``; the chi(k) RMS ``chi_rms`` (of k^2
   chi against the truth over k 3-10, the mean over scans; the noise-free run's in the note), SE ``chi_rms_se``;
   the chi noise ``chi_noise`` (k^2 chi's SD over scans, RMS over k), SE as an SD's over the scans normalised
@@ -82,7 +96,7 @@ no halves; for two halves of n fits the expected difference of a score is twice 
 
 - an SD (precision, pull SD, rate precision, rate pull SD, chi noise): SD / sqrt(2 (n_fit - 1)); a robust pull SD
   (1.4826 x MAD) SD / sqrt(2 x 0.37 (n_fit - 1)), 0.37 being the median absolute deviation's efficiency;
-- the KS distance (calibration): 0.5 / sqrt(n bare spectra);
+- the KS distance (calibration): 0.5 / sqrt(replicates);
 - a fraction p of n (coverage, failure rate): sqrt(max(p (1 - p), 1/n) / n);
 - the detection threshold: as above;
 - chi2/dof: sqrt(2 nu^2 (nu - 1) / ((nu - 2)^2 (nu - 4)) / dof) for nu > 4, dof = the curve's strong points
@@ -100,12 +114,15 @@ without robust.csv is the exception above.)
 A score that improves clearly while none worsens clearly "helps"; one that worsens clearly while none improves
 "hinders"; both: "mixed"; none clear: "no clear change". A pair none of whose scores can be given is "not scored".
 
-**Which data scores which type** (``DATA``): the grid runs' scores.csv the single spectrum on both benches, the
-synthetic grid runs' series_scores.csv (with series.csv and series_robust.csv) the XFNTR curves; the types runs'
-trend_scores.csv the time series and detect_scores.csv the detection limit on both benches, and exafs_scores.csv
-EXAFS on the synthetic bench. A pair whose variant makes a choice
-outside the type's ``appropriate`` is marked "not recommended for this type", and still shown (decided by the
-variant's choices alone: a change from an inappropriate base to an appropriate choice is not marked).
+**Which data scores which type** (``DATA``, then ``GRID_SECTIONS``): the grid runs' scores.csv the single spectrum
+on both benches, the synthetic grid runs' series_scores.csv (with series.csv, and the types runs'
+xfntr/series_robust.csv) the XFNTR curves; the types runs' trend_scores.csv the time series and detect_scores.csv
+the detection limit on both benches, and exafs_scores.csv EXAFS on the synthetic bench; and, in sections of their
+own, the grid runs' scores.csv the time series (each spectrum's estimate) on both benches and the real blanks'
+zero.csv with the weakest line of each blank, target and background the detection limit (the false signal).
+A pair whose variant makes a choice outside the type's ``appropriate`` is marked "not recommended for this
+type", and still shown (decided by the variant's choices alone: a change from an inappropriate base to an
+appropriate choice is not marked).
 
 **Settings that are not choices** (fitbench.grid.SETTING_VARIANTS: the template fit's longer blank, smoothed blank
 and the blank's noise in the error, the Bayesian fit's Jeffreys prior) are paired and judged as the one-factor
@@ -172,16 +189,18 @@ STRONG_PHOTONS = 100         # a curve's strong points, as the shootout's series
 
 ROBUST_FIELDS = ('median_rel', 'median_pull', 'robust_pull_sd', 'coverage_68')
 SERIES_ROBUST_FIELDS = ('n_pull', 'pull_sd', 'robust_pull_sd')     # series_robust.csv, joined to its curve's row
-FILES = ('scores.csv', 'robust.csv', 'series_scores.csv', 'series.csv', 'series_robust.csv', 'zero.csv',
-         'conditions.csv')
+FILES = ('scores.csv', 'robust.csv', 'series_scores.csv', 'series.csv', 'zero.csv', 'conditions.csv')
 # phase 5: the experiment types' score files, each in its tool's sub-folder of a types run (grid.TYPES_TOOLS);
-# kind -> file
-TYPE_FILES = {t: f for t, (_, _, f, _) in grid.TYPES_TOOLS.items()}
+# kind -> file. The XFNTR curves rerun there (sub-folder xfntr) give only the grid curves' pulls per point.
+TYPE_FILES = {t: f for t, (_, _, f, _) in grid.TYPES_TOOLS.items() if t != 'xfntr'}
 TYPE_KINDS = tuple(TYPE_FILES)
+PULLS = '%s/%s' % (grid.TYPES_TOOLS['xfntr'][1], grid.TYPES_TOOLS['xfntr'][2])   # a types run's xfntr/series_robust.csv
 POWER_PHOTONS = 100          # detection power is scored at this line (photons), at the empirical 5 % threshold
 STATED_ALARM = 0.05          # the stated false-alarm rate the false alarms are judged against
-KS_SE = 0.5                  # the KS distance's standard error, KS_SE / sqrt(n) (module docstring)
+KS_SE = 0.5                  # the KS distance's standard error, KS_SE / sqrt(replicates) (module docstring)
 BIAS_SCORES = ('bias', 'rate_bias', 'edge_step_bias')    # judged by the 2-sigma rule alone
+NO_PULLS = 'not judged yet (no series_robust.csv in this run)'
+REFUSES_BLANKS = '−inf (refuses ≥ 95 % of blanks: any number it gives counts as a detection)'
 
 # experiment type -> bench -> the rows that score it
 DATA = {
@@ -191,6 +210,29 @@ DATA = {
     'detection_limit': {'synthetic': 'detect', 'blanks': 'detect'},
     'exafs': {'synthetic': 'exafs'},
 }
+# the grid runs' judging of two types, kept as sections of their own beside the types runs' (type -> bench -> kind),
+# with the scores they judge (the failure rate added, as for every type)
+GRID_SECTIONS = {'time_series': {'synthetic': 'scores', 'blanks': 'scores'}, 'detection_limit': {'blanks': 'detection'}}
+KIND_SCORES = {('time_series', 'scores'): ('bias', 'precision', 'pull_sd'), ('detection_limit', 'detection'): (
+    'false_signal',)}
+# the sections' titles, and what each is judged from, in words
+SECTION_TITLES = {
+    ('time_series', 'trend'): "The rate over the series (the experiment types' runs)",
+    ('time_series', 'scores'): "Each spectrum's estimate (the grid runs)",
+    ('detection_limit', 'detect'): "False alarms, detection power and calibrated p-values (the experiment types' "
+                                   "runs)",
+    ('detection_limit', 'detection'): 'The false signal (the grid runs)'}
+SECTION_FROM = {
+    ('time_series', 'trend'): "Judged from the experiment types' runs (trend/trend_scores.csv): one rate per series "
+                              "of a line that decays, the series' own spectra.",
+    ('time_series', 'scores'): "Judged from the grid runs (scores.csv, with robust.csv): each spectrum's estimate on "
+                               "its own, its bias, precision and pull SD over the series of each condition, with "
+                               "the series step allowed. This is not the trend: the section above judges that.",
+    ('detection_limit', 'detect'): "Judged from the experiment types' runs (detect/detect_scores.csv): every "
+                                   "condition bare and with 10, 30, 100 and 300 photons of the line, on both benches.",
+    ('detection_limit', 'detection'): "Judged from the grid runs on the real blanks (zero.csv, the bare blanks; the "
+                                      "failures from scores.csv's weakest line): the false signal, the detection "
+                                      "threshold |M| + 3 S of the estimates on the bare blanks (below)."}
 DATA_WORDS = {'scores': 'the condition scores (with the robust scores)',
               'series': 'the curve scores (with the curves\' points and their pulls)',
               'detection': 'the bare-blank scores with the weakest line of each blank',
@@ -238,19 +280,36 @@ NOT_JUDGED = {}
 # a type's own note under its "judged here" line
 TYPE_NOTES = {
     'time_series': 'Each method fits each spectrum of a series in which the line decays as N0 exp(−t/τ); the rate '
-                   'is the slope of ln(estimate) against t, weighted by the stated errors. The failure rate is the '
-                   'points with no number (or an estimate ≤ 0) out of all the series\' points.',
+                   'is r of estimate = A exp(−r t), fitted by nonlinear least squares weighted by 1 / the stated '
+                   'error², its error from that fit (not the slope of ln(estimate), whose weights use the noisy '
+                   'estimate and bias the rate low). The failure rate is the points with no number or no finite, '
+                   'positive stated error out of all the series\' points; an estimate ≤ 0 is kept.',
     'xfntr': 'The pull SD is of every strong point (at least 100 photons) of every repeat, after the curve\'s one '
-             'free scale (series_robust.csv).',
+             'free scale: the same curves fitted again by the experiment types\' run of the same grid part, with '
+             'the same draws (xfntr/series_robust.csv), since the grid\'s committed curves have no pulls. Where that '
+             'run has no such file, the pull SD is not judged, and the line under each bench\'s table says so.',
     'detection_limit': 'A refusal or a failure is a non-detection (p = 1), never dropped. The failure rate is out '
-                       'of every spectrum, bare and with each line.',
-    'exafs': 'PyMca, PyXRF and Larch fit each point of the scan alone, with its own beam energy; the other engines '
+                       'of the spectra with a line (10 to 300 photons): a refusal on a bare spectrum is the right '
+                       'answer, not a failure. The false alarms and the Kolmogorov–Smirnov distance read each '
+                       'estimate as unbounded with Gaussian errors (z = estimate / error, p = 1 − Φ(z)), so a '
+                       'method whose estimate is bounded at 0 (the Bayesian fit\'s posterior) has few false alarms '
+                       'and far-from-uniform p-values by construction; the detection power at the empirical '
+                       'threshold is fair to it. Where a method refuses at least 95 %% of the bare spectra, its '
+                       'empirical threshold is %s. The standard error of the power is conditional on the empirical '
+                       'threshold (the threshold\'s own noise is not in it).' % REFUSES_BLANKS,
+    'exafs': 'The truth is plainly synthetic. The target\'s fluorescence below its edge is 0, so the pre-edge level '
+             'of N(E) is 0 (only the edge\'s arctangent tail is left). Where a method gives fewer than 3 numbers '
+             'below the edge, its pre-edge level is taken as 0 (exafs_scores.csv\'s pre_edge says which). '
+             'PyMca, PyXRF and Larch fit each point of the scan alone, with its own beam energy; the other engines '
              'fit the scan as one series (exafs_scores.csv\'s per_point). PyMca\'s, PyXRF\'s and Larch\'s models hold '
              'the excitation scatter at the beam energy, which moves along the scan, and one condition cannot hold '
              '80 beam energies; the others read only the line, which does not move. So their changes in the series '
-             'step change nothing here. The template fit and Sherpa on the measured blank are not run here: no blank '
-             'is made for each point of a scan. The failure rate is the points with no number out of all the scans\' '
-             'points.',
+             'step change nothing here. Each of the three is calibrated at each point\'s beam energy: k(E) on the '
+             'noise-free twin at 9 beams across the scan, interpolated in E, so a scale that moves with the beam '
+             'distorts neither the step nor χ; the others have one k. Larch\'s estimates still jump from point '
+             'to point above the edge, where the Compton peak crosses Cu Kβ, which no calibration undoes. The '
+             'template fit and Sherpa on the measured blank are not run here: no blank is made for each point of a '
+             'scan. The failure rate is the points with no number out of all the scans\' points.',
 }
 ENGINE_WORDS = {'reader': 'reader', 'xeray': 'XeRay', 'pymca': 'PyMca', 'pyxrf': 'PyXRF', 'larch': 'Larch',
                 'template': 'template fit', 'sherpa': 'Sherpa', 'bayes': 'Bayesian fit'}
@@ -327,7 +386,6 @@ def load(folder, run_id):
             r['dof'] = str(finite - 1)
             if chi is not None:
                 r['chi2_dof'] = repr(chi * max(strong - 1, 1) / (finite - 1))
-    _join_series_robust(out.get('series_scores.csv'), out.get('series_robust.csv'))
     conds = list(out.get('conditions.csv') or [])
     for kind, name in TYPE_FILES.items():
         sub = Path(folder) / grid.TYPES_TOOLS[kind][1]
@@ -340,14 +398,41 @@ def load(folder, run_id):
             r['run'] = run_id
             _type_counts(kind, r)
         out[name] = rows
+    out[PULLS] = _read(Path(folder) / PULLS)
     if conds and out.get('conditions.csv') is None:
         out['conditions.csv'] = conds
     return out
 
 
+def with_pulls(data):
+    """``data`` (run id -> loaded data) with each grid run's XFNTR curves given their pulls per point from the
+    experiment types' run of the same bench and part (its xfntr/series_robust.csv, ``PULLS``: the same curves and
+    draws fitted again with --robust), and ``pulls_from`` set to that run's id on the grid run's data; a grid run
+    whose types run has no such file is left as it is (its curves give no pull SD). The rows are copied."""
+    out = dict(data)
+    for run_id, d in data.items():
+        if not d or not d.get('series_scores.csv'):
+            continue
+        try:
+            bench, part = _place(run_id)
+        except StopIteration:
+            continue
+        if run_id != grid.folder(bench, part):
+            continue
+        t = data.get(grid.types_folder(bench, part)) or {}
+        if t.get(PULLS) is None:
+            continue
+        d = dict(d)
+        d['series_scores.csv'] = [dict(r) for r in d['series_scores.csv']]
+        _join_series_robust(d['series_scores.csv'], t[PULLS])
+        d['pulls_from'] = grid.types_folder(bench, part)
+        out[run_id] = d
+    return out
+
+
 def _join_series_robust(series_rows, robust_rows):
     """series_robust.csv's pulls (``SERIES_ROBUST_FIELDS``) onto their curve's row (same series and method), and
-    ``robust_file`` '1' on every curve row where the run wrote series_robust.csv."""
+    ``robust_file`` '1' on every curve row where the pulls' run wrote series_robust.csv."""
     if robust_rows is None:
         return
     by = {(r.get('series', ''), r.get('method', '')): r for r in robust_rows}
@@ -366,17 +451,18 @@ def _sum(row, keys):
 
 def _type_counts(kind, r):
     """The ``n`` and ``failed`` the failure rate reads, from a types file's own counts: the trend, every point of
-    every series (n_series x points, failed_points); the detection limit, every spectrum, bare and at each line
-    (the file's bare n and failed kept as ``n_bare`` and ``failed_bare``); EXAFS, every point of every scan (scans x
-    points, failed_points). Left out where the file does not give them (an EXAFS row not run here)."""
+    every series (n_series x points, failed_points); the detection limit, every spectrum with a line (the levels
+    10 to 300 photons: a refusal on a bare blank is the right answer, not a failure; the file's bare n and failed
+    are kept as ``n_bare`` and ``failed_bare``); EXAFS, every point of every scan (scans x points, failed_points).
+    Left out where the file does not give them (an EXAFS row not run here)."""
     if kind == 'trend':
         n, p, f = _f(r, 'n_series'), _f(r, 'points'), _f(r, 'failed_points')
         if None not in (n, p, f):
             r['n'], r['failed'] = repr(n * p), repr(f)
     elif kind == 'detect':
         from_levels = ['%d' % k for k in _detect_levels(r)]
-        n = _sum(r, ['n'] + ['n_' + k for k in from_levels])
-        f = _sum(r, ['failed'] + ['failed_' + k for k in from_levels])
+        n = _sum(r, ['n_' + k for k in from_levels]) if from_levels else None
+        f = _sum(r, ['failed_' + k for k in from_levels]) if from_levels else None
         r['n_bare'], r['failed_bare'] = r.get('n', ''), r.get('failed', '')
         r['n'], r['failed'] = ('', '') if n is None or f is None else (repr(n), repr(f))
     elif kind == 'exafs':
@@ -700,10 +786,9 @@ def _type_score(name, row):
         d = _f(row, 'power_empirical_%d' % POWER_PHOTONS)
         if d is None:
             return None
-        return d, 1 - d, _f(row, 'power_empirical_%d_se' % POWER_PHOTONS), 'z threshold %s' % _g(
-            _f(row, 'z_threshold'))
+        return d, 1 - d, _f(row, 'power_empirical_%d_se' % POWER_PHOTONS), 'z threshold %s' % threshold_words(row)
     if name == 'calibration':
-        d, n = _f(row, 'ks_distance'), _f(row, 'n_bare') or _f(row, 'n')
+        d, n = _f(row, 'ks_distance'), _f(row, 'replicates')
         return None if d is None else (d, d, KS_SE / math.sqrt(n) if n else None, '')
     if name == 'edge_step_bias':
         b = _f(row, 'step_bias')
@@ -718,6 +803,18 @@ def _type_score(name, row):
         good = n - (_f(row, 'failed_scans') or 0) if n is not None else None
         return None if c is None else (c, c, _sd_se(c, good), '')
     return False
+
+
+def threshold_words(row):
+    """A detect_scores.csv row's empirical z threshold in words: the number, or for -inf (the method refuses at
+    least 95 % of the bare spectra) ``REFUSES_BLANKS``."""
+    try:
+        z = float(row.get('z_threshold'))
+    except (TypeError, ValueError):
+        return ''
+    if z == -math.inf:
+        return REFUSES_BLANKS
+    return _g(z) if math.isfinite(z) else ''
 
 
 def _blank(name, **kw):
@@ -786,21 +883,32 @@ def recommended(experiment, method_id):
     return all(c.get(ch) in opts for ch, opts in x.appropriate.items() if c.get(ch) is not None)
 
 
-def scored(experiment):
-    """The scores a type is judged on: its own, and the failure rate for every type with data."""
+def scored(experiment, kind=None):
+    """The scores a type is judged on: its own (or, for a grid runs' section of a type, ``kind`` 'scores' or
+    'detection', that section's: ``KIND_SCORES``), and the failure rate for every type with data."""
     x = _experiment(experiment)
-    s = tuple(x.scores)
+    s = tuple(KIND_SCORES.get((x.id, kind), x.scores))
     return s if 'failure_rate' in s or not DATA.get(x.id) else s + ('failure_rate',)
 
 
-def judge(experiment, pair):
-    """The pair's verdict for the type, with each score's comparison, whether it is recommended, and whether it
-    is indicative (an XFNTR verdict resting on the worst point alone)."""
+def sections(experiment):
+    """[(kinds by bench, kind of the section's first bench)] of a type: the types runs' (``DATA``), then the grid
+    runs' kept beside them (``GRID_SECTIONS``)."""
     x = _experiment(experiment)
-    if not DATA.get(x.id):          # no bench has data of the type (EXAFS): rows of another type cannot score it
+    out = [DATA.get(x.id) or {}]
+    if x.id in GRID_SECTIONS:
+        out.append(GRID_SECTIONS[x.id])
+    return out
+
+
+def judge(experiment, pair, kind=None):
+    """The pair's verdict for the type (on the section of ``kind``, ``scored``), with each score's comparison,
+    whether it is recommended, and whether it is indicative (an XFNTR verdict resting on the worst point alone)."""
+    x = _experiment(experiment)
+    if not DATA.get(x.id):          # no bench has data of the type: rows of another type cannot score it
         scores = [_blank(s) for s in x.scores]
     else:
-        scores = [compare(s, pair['a'], pair['b']) for s in scored(x)]
+        scores = [compare(s, pair['a'], pair['b']) for s in scored(x, kind)]
     seen = {s['verdict'] for s in scores}
     if seen <= {NOT_SCORED}:
         v = NOT_SCORED
@@ -978,7 +1086,7 @@ def _judged(x, kind, runs):
             j = dict(verdict=NOT_RUN_HERE, scores=[], recommended=recommended(x, p['method']), indicative=False,
                      reason=why)
         else:
-            j = judge(x, p)
+            j = judge(x, p, kind)
         out.append((p, j, _levels(kind, data.get(p['run']), p)))
     return out
 
@@ -1105,7 +1213,7 @@ def side_by_side(experiment, kind, runs, judged):
     ran = [c for c in conds if not any(row_not_run(bench, m, rows_of[m][c], cond_rows) for _, _, m, _ in entries)]
     left_out, conds = len(conds) - len(ran), ran
     scores = []
-    for name in scored(x):
+    for name in scored(x, kind):
         dist = {}
         for c in conds:
             got = [score(name, rows_of[m][c]) for _, _, m, _ in entries]
@@ -1162,7 +1270,9 @@ def _sides(sides, base_choices):
     if not any(sb for *_, sb in sides):
         return out + ['Not run yet: no grid run has results.', '']
     for x, bench, kind, sb in sides:
-        out += ['### %s, %s' % (_short(x), BENCH_LABEL[bench]), '']
+        sec = SECTION_TITLES.get((x.id, kind)) if (x.id, kind) in KIND_SCORES else None
+        out += ['### %s%s, %s' % (_short(x), ', ' + sec[:1].lower() + sec[1:] if sec else '', BENCH_LABEL[bench]),
+                '']
         if sb is None:
             out += ['No engine\'s base has results here yet.', '']
             continue
@@ -1270,15 +1380,37 @@ def _glossary():
             '']
 
 
-def _judged_here(x):
-    """The type's "judged here / not judged yet" lines under its win condition."""
-    parts = [JUDGED_WORDS[s] for s in scored(x) if s in JUDGED_WORDS]
-    each = ' of each spectrum\'s estimate' if x.id == 'single_spectrum' else ''
+def _judged_here(x, kind=None, pulls=None):
+    """The type's (or its section's, ``kind``) "judged here / not judged yet" lines under its win condition.
+    ``pulls`` (XFNTR): the grid runs whose curves have their pulls per point (``with_pulls``); none: the pull SD is
+    "not judged yet", never "judged"."""
+    names = scored(x, kind)
+    missing = x.id == 'xfntr' and not pulls
+    parts = [JUDGED_WORDS[s] for s in names if s in JUDGED_WORDS and not (missing and s == 'pull_sd')]
+    each = ' of each spectrum\'s estimate' if x.id == 'single_spectrum' or (x.id, kind) == (
+        'time_series', 'scores') else ''
+    if (x.id, kind) == ('detection_limit', 'detection'):
+        parts = [p + (' (on the weakest line)' if p == JUDGED_WORDS['failure_rate'] else '') for p in parts]
     out = ['Judged here: %s%s.' % (', '.join(parts), each)] if DATA.get(x.id) else [
         'Judged here: nothing yet (no data of this type).']
+    if missing:
+        out.append('Not judged yet: the pull SD per point, honest errors per point (no series_robust.csv in any '
+                   'run here).')
     if NOT_JUDGED.get(x.id):
         out.append('Not judged yet: %s' % NOT_JUDGED[x.id])
-    return [' '.join(out)] + (['', TYPE_NOTES[x.id]] if TYPE_NOTES.get(x.id) else [])
+    note = TYPE_NOTES.get(x.id) if (x.id, kind) not in KIND_SCORES else GRID_NOTES.get((x.id, kind))
+    return [' '.join(out)] + (['', note] if note else [])
+
+
+# the grid runs' sections' own notes
+GRID_NOTES = {
+    ('time_series', 'scores'): 'The failure rate is the spectra with no number out of all of them.',
+    ('detection_limit', 'detection'): 'The false signal is the detection threshold |M| + 3 S on the bare blanks, '
+                                      'refusals and failures counted as estimates of 0 (how, below under "How a '
+                                      'verdict is made"). Refusing every blank therefore scores well on false '
+                                      'signal: only the failure rate on the weakest line pushes back here, and the '
+                                      'detection power of the section above.',
+}
 
 
 def _single_spectrum_note(base_choices):
@@ -1322,7 +1454,7 @@ def page(data):
     """The page's Markdown. ``data``: {bench: ``load(folder, run_id)`` or None (not run yet)}; the runs' folders
     and commands come from fitbench.runs.GRID_RUNS."""
     from fitbench.runs import GRID_RUNS
-    data = _by_run(data)
+    data = with_pulls(_by_run(data))
     base_choices = {e: adapters.choices_of(m) for e, m in grid.ENGINE_BASE.items()}
     lines = ['# Equal terms: does each choice help or hinder?', '',
              'Written by the fitbench program from the equal-terms grid\'s results; not edited by hand (the '
@@ -1384,7 +1516,8 @@ def page(data):
     for r in GRID_RUNS:
         bench, part = _bench_of(r), _part_of(r)
         d = data.get(r.id)
-        files = [TYPE_FILES[t] for t in grid.types_tools(bench)] if _is_types(r) else ['scores.csv']
+        files = ([TYPE_FILES[t] for t in grid.types_tools(bench) if t in TYPE_FILES] + [PULLS]
+                 if _is_types(r) else ['scores.csv'])
         state = 'scored below' if d and any(d.get(f) is not None for f in files) else 'not run yet'
         what = ('the experiment types\' series, with the methods of the %s' % PART_WORDS[part].split(' (')[0]
                 if _is_types(r) else PART_WORDS[part])
@@ -1400,47 +1533,66 @@ def page(data):
     lines += ['The experiment types\' runs fit the same methods as each grid run on series of their own, each '
               'type by its own tool and seed stream: the time series, a line that decays over 20 series of 10 '
               'spectra per condition; the detection limit, 20 replicates of 10 spectra per condition, bare and at '
-              '10, 30, 100 and 300 photons of the line; EXAFS, 10 scans of 80 spectra across a K edge per '
-              'condition, on the synthetic spectra only. On the real blanks they use the five held-out blanks. '
-              'Their pairs are made within one types run, as the grid\'s are within one grid run.', '']
+              '10, 30, 100 and 300 photons of the line; EXAFS, 20 scans of 80 spectra across a K edge per '
+              'condition, on the synthetic spectra only. On the synthetic spectra they also fit the XFNTR curves '
+              'again, with the same draws as the grid run, for the pulls of each point the grid\'s curves lack. '
+              'On the real blanks they use the five held-out blanks. Their pairs are made within one types run, as '
+              'the grid\'s are within one grid run. The time series and the detection limit are judged twice, in '
+              'sections of their own: from the types runs (the rate; false alarms, power and calibrated p-values), '
+              'and from the grid runs as before (each spectrum\'s estimate; the false signal).', '']
     lines += _glossary()
     examples, sides = [], []
+    pulls = {r: d['pulls_from'] for r, d in data.items() if d and d.get('pulls_from')}
     for x in EXPERIMENTS:
-        words = [SCORE_WORDS[s] for s in scored(x)]
-        lines += ['## %s' % x.label, '', 'Win condition: %s' % x.win_condition, '',
-                  'Scores: %s.' % ', '.join(words)]
-        lines += _judged_here(x) + ['']
-        if x.id == 'xfntr':
-            lines += ['A verdict that rests on the worst point alone is marked indicative.', '']
-        if x.id == 'single_spectrum':
-            lines += [_single_spectrum_note(base_choices), '']
-        kinds = DATA[x.id]
-        if not kinds:
-            lines += ['No data yet: neither bench has spectra of this type.', '']
-            continue
-        for bench in grid.BENCHES:
-            lines += ['### %s' % BENCH_LABEL[bench][:1].upper() + BENCH_LABEL[bench][1:], '']
-            kind = kinds.get(bench)
-            if kind is None:
-                lines += ['This bench has no data of this type.', '']
+        secs = sections(x)
+        lines += ['## %s' % x.label, '', 'Win condition: %s' % x.win_condition, '']
+        if len(secs) > 1:
+            lines += ['This type is judged in %d sections, each from its own data: %s.' % (len(secs), '; '.join(
+                SECTION_TITLES[(x.id, next(iter(k.values())))].lower() for k in secs)), '']
+        for kinds in secs:
+            first = next(iter(kinds.values()), None)
+            head = '###'
+            if len(secs) > 1:
+                lines += ['### %s' % SECTION_TITLES[(x.id, first)], '', SECTION_FROM[(x.id, first)], '']
+                head = '####'
+            words = [SCORE_WORDS[n] for n in scored(x, first)]
+            lines += ['Scores: %s.' % ', '.join(words)]
+            lines += _judged_here(x, first, pulls) + ['']
+            if x.id == 'xfntr':
+                lines += ['A verdict that rests on the worst point alone is marked indicative.', '']
+            if x.id == 'single_spectrum':
+                lines += [_single_spectrum_note(base_choices), '']
+            if not kinds:
+                lines += ['No data yet: neither bench has spectra of this type.', '']
                 continue
-            runs = [(r.id, part, data.get(r.id)) for r, part in runs_for(kind, bench)]
-            judged = _judged(x, kind, runs)
-            if not judged:
-                lines += ['Not run yet: no pairs in %s.' % DATA_WORDS[kind], '']
-                continue
-            lines += ['From %s; each count is a number of %s.' % (DATA_WORDS[kind], UNIT_WORDS[kind]), '']
-            if kind == 'series':
-                lines += ['The level columns are empty: a curve carries only the series level (its conditions '
-                          'change along the curve), not the condition levels the other types are broken down by.',
-                          '']
-            if kind in TYPE_KINDS:
-                lines += ['The level columns are empty: this type\'s conditions are not broken down by the '
-                          'condition levels.', '']
-            made = [part for _, part, d in runs if d]
-            lines += _type_table(x, judged, base_choices, bench, made) + ['']
-            examples += [(x, p, j, bench) for p, j, _ in judged if j['verdict'] != NOT_RUN_HERE]
-            sides.append((x, bench, kind, side_by_side(x, kind, runs, judged)))
+            for bench in grid.BENCHES:
+                lines += ['%s %s' % (head, BENCH_LABEL[bench][:1].upper() + BENCH_LABEL[bench][1:]), '']
+                kind = kinds.get(bench)
+                if kind is None:
+                    lines += ['This bench has no data of this type%s.' % (
+                        ' in this section' if len(secs) > 1 else ''), '']
+                    continue
+                runs = [(r.id, part, data.get(r.id)) for r, part in runs_for(kind, bench)]
+                judged = _judged(x, kind, runs)
+                if not judged:
+                    lines += ['Not run yet: no pairs in %s.' % DATA_WORDS[kind], '']
+                    continue
+                lines += ['From %s; each count is a number of %s.' % (DATA_WORDS[kind], UNIT_WORDS[kind]), '']
+                if kind == 'series':
+                    lines += ['The level columns are empty: a curve carries only the series level (its conditions '
+                              'change along the curve), not the condition levels the other types are broken down '
+                              'by.', '']
+                    lines += ['The pull SD per point, by grid run: %s.' % '; '.join(
+                        '%s, %s' % (PART_WORDS[part].split(' (')[0], 'judged from the pulls of the experiment '
+                                    'types\' run of the same part' if run_id in pulls else NO_PULLS)
+                        for run_id, part, d in runs if d), '']
+                if kind in TYPE_KINDS:
+                    lines += ['The level columns are empty: this type\'s conditions are not broken down by the '
+                              'condition levels.', '']
+                made = [part for _, part, d in runs if d]
+                lines += _type_table(x, judged, base_choices, bench, made) + ['']
+                examples += [(x, p, j, bench) for p, j, _ in judged if j['verdict'] != NOT_RUN_HERE]
+                sides.append((x, bench, kind, side_by_side(x, kind, runs, judged)))
     lines += _sides(sides, base_choices)
     lines += ['## Not runnable one-factor changes', '',
               'The changes from the bases that the tools cannot make, or cannot make as one factor, with why. Nothing '
@@ -1476,9 +1628,10 @@ def page(data):
               'the type is turned into how far it is from ideal, lower for the better method: |bias|, the bias '
               'being the mean of estimate/truth − 1 (a fraction of the truth); the SD of estimate/truth − 1; '
               '|pull SD − 1|; |coverage − 0.68|; the worst point; |χ²/dof − ν/(ν − 2)| for the chi-squared of '
-              'the shape (below); and, for every type whose rows carry the number of spectra and of failures, the '
-              'failure rate, refusals counted as failures (for an XFNTR curve out of repeats × points). A clear '
-              'rise in failures hinders.', '',
+              'the shape (below); for the detection limit\'s grid runs\' section the detection threshold '
+              '(below); and, for every type whose rows carry the number of spectra and of failures, the failure '
+              'rate, refusals counted as failures (for an XFNTR curve out of repeats × points; on the weakest line '
+              'for the false signal). A clear rise in failures hinders.', '',
               'The experiment types\' own scores, in the same way: for the time series |rate bias| (fitted rate / '
               'true rate − 1, averaged over series), the rate\'s SD over series, and |rate pull SD − 1|; for the '
               'detection limit |false alarms − 0.05| (the fraction of bare spectra whose stated p-value is below '
@@ -1487,7 +1640,20 @@ def page(data):
               'Kolmogorov–Smirnov distance of the stated p-values from uniform (0 for calibrated p-values, apart '
               'from its own noise); for EXAFS |edge-step bias|, the RMS of k² χ(k) against the truth over k 3–10 '
               'Å⁻¹, and the noise in k² χ(k) (its SD over scans). A row with a status other than ok is not run '
-              'here, with its reason.' % POWER_PHOTONS, '',
+              'here, with its reason. The false alarms and the KS distance assume an unbounded estimate with '
+              'Gaussian errors; a posterior bounded at ≥ 0 (the Bayesian fit) loses them by construction, while the '
+              'power at the empirical threshold is fair to it. A method that refuses at least 95 %% of the bare '
+              'spectra has an empirical threshold of −inf: any number it gives counts as a detection.'
+              % POWER_PHOTONS, '',
+              'The detection threshold (the grid runs\' false signal) is |M| + 3 S, where M and S are the mean and SD '
+              'of the estimates on the bare blanks over all n spectra, refusals and failures counted as estimates '
+              'of 0: with k = n − failed fitted spectra of mean m and SD s, M = m k / n and S = √(((k − 1) s² + '
+              'k m² − n M²) / (n − 1)). Its standard error is √(SE(M)² + 9 SE(S)²), with SE(M) = S / √n and '
+              'SE(S) = S / √(2 (n − 1)). The results give m and s only where at least 3 spectra were fitted, so '
+              'with fewer than 3 fitted every estimate is taken as 0 (a threshold of 0), the same for 0, 1 or 2 '
+              'fitted; so the threshold never rises as refusals rise. Refusing every blank therefore scores well on '
+              'false signal; the failure rate on the weakest line pushes back, and so does the detection power of '
+              'the types runs\' section.', '',
               'The pull SD is plain or robust for both rows of a pair, decided once: the robust pull SD (1.4826 × '
               'the median absolute deviation of the pulls) for both if either row has at least half its fits '
               'failed, else the plain pull SD for both. If the robust pull SD is then missing on one side only, '
@@ -1505,12 +1671,15 @@ def page(data):
               'edge step): more than 2 × √(se₁² + se₂²), from the two rows\' standard errors of the bias. For the '
               'other scores: more than 10 % of the larger of the two values, and more than the score\'s own spread '
               'between two halves of the series, taken as 2 × √(se₁² + se₂²). The standard errors of the false '
-              'alarms, the detection power and the χ(k) RMS are the files\' own (over the replicates); the others '
+              'alarms, the detection power and the χ(k) RMS are the files\' own (over the replicates; the power\'s '
+              'is conditional on the empirical threshold); the others '
               'come from the row\'s counts: an SD (the precision, the rate\'s SD and pull SD, the χ noise), '
               'SD / √(2 (n − 1)) with n the fits, series or scans it is over; a robust one with the median absolute '
               'deviation\'s efficiency 0.37; a fraction p of n, √(max(p (1 − p), 1/n) / n), so that a fraction of '
-              '0 or 1 still has an error; the KS distance, 0.5 / √n over the n bare spectra (the error of a '
-              'fraction at its worst); chi-squared per degree of freedom, √(2 ν² (ν − 1) / ((ν − 2)² (ν − 4)) / '
+              '0 or 1 still has an error; the KS distance, 0.5 / √n with n the replicates (the series of 10 '
+              'bare spectra, which share their fit, so the replicates and not the spectra are the independent '
+              'draws; the error of a fraction at its worst); the detection threshold, as above; chi-squared per '
+              'degree of freedom, √(2 ν² (ν − 1) / ((ν − 2)² (ν − 4)) / '
               'dof), for ν > 4. With ν ≤ 4, or where the curve\'s points are not in the results, chi-squared has '
               'no standard error and a change must exceed 50 % instead of 10 %; with ν ≤ 2 its ideal is infinite '
               'and it is not given. '
