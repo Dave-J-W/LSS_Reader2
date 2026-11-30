@@ -23,6 +23,11 @@ committed ones are untouched):
   amplitudes started from the data), with the GUI's second Compton peak, or the narrow fit (the target's
   lines ± 1 keV, Larch's background, no scatter peaks); the series path or each spectrum alone.
 - the reader's own options (``window``, ``fit_data``, ``p1``, ``p1p2``, ``p1p3``, ``p1p2p3``).
+- phase 4's engines, each in its own module: ``template:win=W/series=0|1/exp=E/smooth=S/terr=0|1``
+  (``xrf_template.template_t``: a measured blank as the excitation scatter's shape), ``sherpa:stat=cash|wstat/
+  bkg=poly|template/win=W/series=0|1`` (``xrf_sherpa.sherpa_t``; Sherpa runs in its own environment, and its ids
+  are skipped where it does not import) and ``bayes:win=W/series=0|1/prior=flat|jeffreys/width=sum|detector/
+  esc=0|1`` (``xrf_bayes.bayes_t``: the posterior of the line's photons).
 
 **Tune.** Every variant on every condition, 100 spectra each, drawn with seed 20261129 (the committed
 run's is 20261125). Per library the pick is the variant accurate (|bias| < 2 %) in the most conditions,
@@ -58,6 +63,12 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.getcwd(), 'tests', 'tools'))
 import xrf_shootout as xs        # noqa: E402
+# phase 4's engines, at module level since the workers re-import this module. None of them needs Sherpa to
+# import: xrf_sherpa imports it inside sherpa_t (sherpa_modules), so this module loads without it.
+import xrf_bayes                 # noqa: E402
+import xrf_sherpa                # noqa: E402
+import xrf_template              # noqa: E402
+import xrf_template_source         # noqa: E402
 
 TUNE_SEED = 20261129
 ROBUST_ARGS = []                 # ['--robust'] when asked: passed on to every xs.main / xb.main call
@@ -505,7 +516,8 @@ def larch_t(cond, spectra, counts, scatter='full', each='0', bg='0', width='fixe
 # ---- dispatch --------------------------------------------------------------------------
 
 _ORIGINAL = xs.run_method
-TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t, 'readereach': reader_each}
+TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t, 'readereach': reader_each,
+         'template': xrf_template.template_t, 'sherpa': xrf_sherpa.sherpa_t, 'bayes': xrf_bayes.bayes_t}
 
 
 def run_method(method, cond, spectra, counts):
@@ -519,14 +531,96 @@ xs.run_method = run_method       # xs.calibrate and xs.run_block look it up by n
 _available = xs.available
 
 
+# a tuned library's packages are checked through the plain id that needs the same ones; the template fit and the
+# Bayesian fit need only numpy and scipy (as the reader's p1)
+_PLAIN_OF = {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch', 'readereach': 'p1',
+             'template': 'p1', 'bayes': 'p1'}
+
+
+def _sherpa_imports():
+    try:
+        xrf_sherpa.sherpa_modules()
+    except Exception as exc:          # pragma: no cover - depends on the environment
+        return exc
+    return None
+
+
 def available(methods):
-    plain = [m if ':' not in m else {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch', 'readereach': 'p1'}[parse(m)[0]]
-             for m in methods]
-    ok, notes = _available(sorted(set(plain)))
-    return [m for m, p in zip(methods, plain) if p in ok], notes
+    """The methods whose packages import, and a note for each library that does not. Sherpa runs in its own
+    environment (docs/notes/2026-11-30-sherpa-environment.md): its ids are dropped where it does not import. A
+    tuned id of a library this function does not know (not in ``_PLAIN_OF``, nor Sherpa) raises ValueError
+    rather than being dropped or run unchecked."""
+    tuned = [parse(m)[0] if ':' in m else None for m in methods]
+    unknown = sorted({lib for lib in tuned if lib is not None and lib != 'sherpa' and lib not in _PLAIN_OF})
+    if unknown:
+        raise ValueError('available: no package check for the tuned librar%s %s (add %s to _PLAIN_OF)'
+                         % ('y' if len(unknown) == 1 else 'ies', ', '.join(unknown),
+                            'it' if len(unknown) == 1 else 'them'))
+    plain = [m if lib is None else _PLAIN_OF.get(lib) for m, lib in zip(methods, tuned)]
+    ok, notes = _available(sorted({p for p in plain if p}))
+    sherpa_ok = True
+    if 'sherpa' in tuned:
+        exc = _sherpa_imports()
+        if exc is not None:
+            sherpa_ok = False
+            notes.append('%s skipped: sherpa does not import (%s)'
+                         % (', '.join(m for m, lib in zip(methods, tuned) if lib == 'sherpa'), exc))
+    return [m for m, p, lib in zip(methods, plain, tuned) if (p in ok if lib != 'sherpa' else sherpa_ok)], notes
 
 
 xs.available = available
+
+
+# ---- the replicate, for the measured blank -------------------------------------------------------------------
+# The tuned functions are told only the condition, but the template fit's and Sherpa's measured blank is one per
+# replicate series (xrf_template_source: its seed stream is [SEED, TEMPLATE_OFFSET + ci, rep]). So the benches'
+# workers are wrapped: each replicate is run alone, inside xrf_template_source.replicate(rep). The draws are seeded
+# per replicate ([SEED, ci, rep]), so running them one at a time draws the same spectra: no committed number moves.
+_ORIGINAL_BLOCK = xs.run_block
+_ORIGINAL_SERIES = xs.run_series
+_ORIGINAL_BLANK = []             # xrf_blanks.run_blank, once blanks() has wrapped it
+# the tuned libraries whose fits read the replicate (the measured blank's); a call with none of them runs whole
+_BY_REPLICATE = ('template:', 'sherpa:')
+
+
+def _each_replicate(run, args):
+    """``run(args)`` one replicate at a time, each inside ``replicate(rep)``, where a method of the call reads the
+    replicate (``_BY_REPLICATE``); else once with every replicate, which builds the expected spectra once. The rows
+    are the same either way (the originals loop replicates outermost, methods within), but for the seconds."""
+    name, cond, methods, reps, ci = args
+    if not any(str(m).startswith(_BY_REPLICATE) for m in methods):
+        return run(args)
+    rows = []
+    for rep in reps:
+        with xrf_template_source.replicate(rep):
+            rows += run((name, cond, methods, [rep], ci))
+    return rows
+
+
+def run_block(args):
+    """xrf_shootout.run_block, one replicate at a time, each inside ``xrf_template_source.replicate``."""
+    return _each_replicate(_ORIGINAL_BLOCK, args)
+
+
+def run_series(args):
+    """xrf_shootout.run_series, the same."""
+    return _each_replicate(_ORIGINAL_SERIES, args)
+
+
+def run_blank(args):
+    """xrf_blanks.run_blank, the same (in a worker, xrf_blanks' own function is the original)."""
+    import xrf_blanks as xb
+    return _each_replicate(_ORIGINAL_BLANK[0] if _ORIGINAL_BLANK else xb.run_blank, args)
+
+
+def _wrap_blanks(xb):
+    if xb.run_blank is not run_blank:
+        _ORIGINAL_BLANK[:] = [xb.run_blank]
+        xb.run_blank = run_blank
+
+
+xs.run_block = run_block         # xs.main submits them by name; the workers re-import this module
+xs.run_series = run_series
 
 
 def library(method):
@@ -580,6 +674,7 @@ def tuned_blanks(asked):
 
 def blanks(a):
     import xrf_blanks as xb
+    _wrap_blanks(xb)
     os.makedirs(a.out, exist_ok=True)
     libs = a.libraries.split(',')
     stages = a.stage.split(',')

@@ -42,6 +42,9 @@ def test_every_variant_is_one_factor_from_its_base():
     for bench in grid.BENCHES:
         for v in [v for part in grid.PARTS for v in grid.variants(bench, part)]:
             a, b = adapters.choices_of(v.base), adapters.choices_of(v.method)
+            if v.choice is None:                 # a named setting that is not a choice: no choice changes
+                assert a == b and grid.setting_label(v.engine, v.option), v
+                continue
             assert {c for c in a if a[c] != b[c]} == {v.choice} and b[v.choice] == v.option, v
 
 
@@ -94,7 +97,8 @@ def test_the_command_runs_the_tune_stage_grid_robustly():
 
 
 def test_the_grid_runs_are_kept_out_of_the_committed_runs():
-    assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks', 'grid_synthetic_2', 'grid_blanks_2']
+    assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks', 'grid_synthetic_2', 'grid_blanks_2',
+                                         'grid_synthetic_3', 'grid_blanks_3', 'grid_synthetic_4', 'grid_blanks_4']
     ids = {r.id for r in RUNS}
     folders = {r.folder for r in RUNS}
     for r in GRID_RUNS:
@@ -149,6 +153,50 @@ def test_the_second_grid_part_holds_the_each_spectrum_bases_and_the_rerun():
         assert r2.folder == 'docs/studies/fitbench/equal_terms/grid_%s_2' % bench
         assert r2.methods == tuple(grid.methods(bench, 2)) and r2.args == grid.args(bench, 2)
         assert (r2.seed, r2.sources, r2.experiments) == (r1.seed, r1.sources, r1.experiments)
+
+
+def test_parts_3_and_4_hold_the_new_engines():
+    runs = {r.id: r for r in GRID_RUNS}
+    for bench in grid.BENCHES:
+        v3, v4 = grid.variants(bench, 3), grid.variants(bench, 4)
+        assert {v.engine for v in v3} == {'template', 'bayes'} and {v.engine for v in v4} == {'sherpa'}
+        assert grid.environment(3) == 'fitting' and grid.environment(4) == 'xrf-sherpa'
+        ms3, ms4 = grid.methods(bench, 3), grid.methods(bench, 4)
+        assert ms3[0] == 'template:win=2/series=1' and 'bayes:win=2/series=1' in ms3
+        assert ms4[:2] == ['sherpa:stat=cash/bkg=poly', 'sherpa:stat=cash/bkg=template']
+        assert set(ms3) == {v.base for v in v3} | {v.method for v in v3} and len(ms3) == len(set(ms3))
+        assert set(ms4) == {v.base for v in v4} | {v.method for v in v4} and len(ms4) == len(set(ms4))
+        assert not any(m.startswith('sherpa') for m in ms3) and all(m.startswith('sherpa') for m in ms4)
+        # the one-factor changes
+        got = {(v.engine, v.choice, v.option): v.method for v in v3 + v4 if v.choice}
+        assert got[('bayes', 'width', 'fixed_resolution')] == 'bayes:win=2/series=1/width=detector'
+        assert got[('bayes', 'escape', 'ignore')] == 'bayes:win=2/series=1/esc=0'
+        assert got[('template', 'series', 'each')] == 'template:win=2/series=0'
+        assert got[('sherpa', 'background', 'template')] == 'sherpa:stat=cash/bkg=template'
+        # W is one factor from the second base only, and listed from the first with why
+        w = [v for v in v4 if v.choice == 'statistics']
+        assert w == [grid.Variant('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=template',
+                                  'sherpa:stat=wstat/bkg=template')]
+        nr = grid.not_runnable(bench, 4, with_base=True)
+        assert [(e, ch, o, b) for e, ch, o, b, _ in nr] == [('sherpa', 'statistics', 'wstat',
+                                                             'sherpa:stat=cash/bkg=poly')]
+        assert 'second base' in nr[0][4]
+        # the settings that are not choices, on both benches (on the real blanks the longer blank is a thinner
+        # thinning of the other blank, with a number where it holds the counts)
+        sets = {(v.engine, v.option) for v in v3 if v.choice is None}
+        assert sets == {('template', 'smooth=5'), ('template', 'terr=1'), ('bayes', 'prior=jeffreys'),
+                        ('template', 'exp=10')}
+        assert not [x for x in grid.not_runnable(bench, 3) if x[1] is None]
+        # their runs: the same per-bench arguments and seed as the first grid, each in its own sub-folder
+        first = grid.command(bench, 'OUT')
+        for part in (3, 4):
+            r, r1 = runs['grid_%s_%d' % (bench, part)], runs['grid_' + bench]
+            assert r.args == grid.args(bench, part) and r.methods == tuple(grid.methods(bench, part))
+            assert (r.seed, r.sources, r.experiments) == (r1.seed, r1.sources, r1.experiments)
+            cmd = grid.command(bench, 'OUT', part)
+            assert cmd[cmd.index('--grid-name') + 1] == 'grid_%s_%d' % (bench, part)
+            assert cmd[:cmd.index('--grid-name')] == first[:first.index('--methods')]
+        assert 'xrf-sherpa' in runs['grid_%s_4' % bench].note
 
 
 ESC = grid.Variant('pyxrf', 'escape', 'model', 'pyxrf:bgw=0.5/wt=data', 'pyxrf:bgw=0.5/wt=data/esc=1')
@@ -577,6 +625,141 @@ def test_the_page_reads_the_second_run_and_labels_its_changes(tmp_path):
     assert '--grid-name grid_synthetic_2' in text.split('## Appendix')[1]
 
 
+TEMPLATE_EACH = grid.Variant('template', 'series', 'each', 'template:win=2/series=1', 'template:win=2/series=0')
+TEMPLATE_SMOOTH = grid.Variant('template', None, 'smooth=5', 'template:win=2/series=1',
+                               'template:win=2/series=1/smooth=5')
+SHERPA_W = grid.Variant('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=template',
+                        'sherpa:stat=wstat/bkg=template')
+W_ROW = 'from the second base, statistics: Poisson likelihood → W statistic against a measured background'
+
+
+def test_all_engines_side_by_side_renders_from_a_fixture(tmp_path):
+    cols = ('condition', 'factor', 'method', 'n', 'failed', 'bias', 'bias_se', 'sd', 'pull_sd')
+    syn, syn3, syn4 = tmp_path / 'grid_synthetic', tmp_path / 'grid_synthetic_3', tmp_path / 'grid_synthetic_4'
+    for d in (syn, syn3, syn4):
+        d.mkdir()
+    # the first grid: PyMca's base and its tails (helps on counts_100)
+    _write(syn / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('counts_100', 'counts', V.base, 200, 0, 0.05, 0.01, 0.2, 1.4),
+        ('counts_100', 'counts', V.method, 200, 0, 0.0, 0.01, 0.2, 1.0),
+        ('clean', 'core', V.base, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', V.method, 200, 0, 0.0, 0.001, 0.01, 1.0))])
+    # the template fit: its base, the series step taken away (helps on both conditions), and a smoothed blank
+    _write(syn3 / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('counts_100', 'counts', TEMPLATE_EACH.base, 200, 0, 0.08, 0.01, 0.2, 1.4),
+        ('counts_100', 'counts', TEMPLATE_EACH.method, 200, 0, 0.0, 0.01, 0.2, 1.0),
+        ('counts_100', 'counts', TEMPLATE_SMOOTH.method, 200, 0, 0.08, 0.01, 0.2, 1.4),
+        ('clean', 'core', TEMPLATE_EACH.base, 200, 0, 0.05, 0.001, 0.01, 1.0),
+        ('clean', 'core', TEMPLATE_EACH.method, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', TEMPLATE_SMOOTH.method, 200, 0, 0.05, 0.001, 0.01, 1.0))])
+    _write(syn4 / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('counts_100', 'counts', 'sherpa:stat=cash/bkg=poly', 200, 0, 0.02, 0.01, 0.2, 1.1),
+        ('counts_100', 'counts', SHERPA_W.base, 200, 0, 0.03, 0.01, 0.2, 1.1),
+        ('counts_100', 'counts', SHERPA_W.method, 200, 0, 0.04, 0.01, 0.2, 1.1),
+        ('clean', 'core', 'sherpa:stat=cash/bkg=poly', 200, 0, 0.01, 0.001, 0.01, 1.0),
+        ('clean', 'core', SHERPA_W.base, 200, 0, 0.01, 0.001, 0.01, 1.0),
+        ('clean', 'core', SHERPA_W.method, 200, 0, 0.01, 0.001, 0.01, 1.0))])
+    data = {'grid_synthetic': paired.load(syn, 'grid_synthetic'),
+            'grid_synthetic_3': paired.load(syn3, 'grid_synthetic_3'),
+            'grid_synthetic_4': paired.load(syn4, 'grid_synthetic_4')}
+    text = paired.page(data)
+    assert text == paired.page(data)
+    main = text.split('## Appendix')[0]
+    assert 'Synthetic spectra, third grid run (the template fit and the Bayesian fit): scored below.' in main
+    assert 'fourth grid run (Sherpa, in its own environment): scored below' in main
+    # the new changes, labelled in words; the settings as settings
+    assert 'Template fit, series: the series step → each spectrum fitted alone' in main
+    assert 'Template fit, a setting that is not a choice: the blank smoothed over 5 channels' in main
+    assert "Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic" in main
+    assert 'a ten times longer blank' in main and 'the other blank thinned ten times less' in main
+    assert 'one per replicate series' in main and 'part of its noise is shared by every replicate' in main
+    assert 'about 0.73 times the spread over redrawn blanks' in main
+    assert 'W statistic needs the measured blank' in main
+    # the side-by-side table: bases and the best variant, each score's median and wins, with units
+    side = main.split('## All engines side by side')[1].split('## Not runnable')[0]
+    assert 'the one with the most "helps" less "hinders" verdicts against it' in side
+    assert 'no variant is shown where none helps more often than it hinders' in side
+    single = side.split('### Single spectrum, synthetic spectra')[1].split('###')[0]
+    lines = [t for t in single.splitlines() if t.startswith('|')]
+    header = lines[0]
+    assert '|bias| (fraction of the truth; 2 conditions)' in header
+    assert '|coverage − 0.68| (fraction of spectra; 0 conditions)' in header      # no robust scores here
+    rows = {tuple(c.strip() for c in t.split('|')[1:3]): [c.strip() for c in t.split('|')[3:-1]] for t in lines[2:]}
+    assert set(rows) == {('PyMca', 'base'), ('PyMca', 'best variant: line shape: Gaussian → Gaussian with tails '
+                                                       '(helps on 1, hinders on 0)'),
+                         ('Template fit', 'base'),
+                         ('Template fit', 'best variant: series: the series step → each spectrum fitted alone '
+                                          '(helps on 2, hinders on 0)'),
+                         ('Sherpa', 'base'),
+                         # Sherpa's second base and its W, each a row of its own, in words
+                         ('Sherpa', "second base: Cash's statistic on the measured blank"),
+                         ('Sherpa', W_ROW)}
+    # |bias| medians over the two conditions: PyMca 0.025, its variant 0, the template 0.065, without the series
+    # step 0, Sherpa 0.015; wins: the two variants at 0 on both, PyMca's base at 0 on clean
+    assert rows[('PyMca', 'base')][0] == '0.025 (1)'                # level with the variants on clean
+    assert rows[('Template fit', 'base')][0] == '0.065 (0)'
+    assert rows[('Sherpa', 'base')][0] == '0.015 (0)'
+    assert rows[('Sherpa', "second base: Cash's statistic on the measured blank")][0] == '0.02 (0)'
+    assert rows[('Sherpa', W_ROW)][0] == '0.025 (0)'
+    best = [v for k, v in rows.items() if k[1].startswith('best variant')]
+    assert all(v[0] == '0 (2)' for v in best)
+    assert '2 conditions where every row has results' in single
+    # no XeRay, PyXRF, Larch or reader rows: they have no results in the fixture
+    assert 'XeRay' not in single and 'Bayesian fit' not in single
+    # the appendix gives each run's environment
+    app = text.split('## Appendix')[1]
+    run4 = next(t for t in app.splitlines() if t.startswith('- `grid_synthetic_4`'))
+    assert "Sherpa's environment (xrf-sherpa)" in run4 and '--grid-name grid_synthetic_4' in run4
+    run3 = next(t for t in app.splitlines() if t.startswith('- `grid_synthetic_3`'))
+    assert 'the fitting environment' in run3
+    assert '`sherpa:stat=cash/bkg=template`' in app
+    for word in ('C:\\', '/Users/', 'python.exe', '.venvs'):
+        assert word not in text
+
+
+def test_side_by_side_from_a_fixture():
+    rows = [_row(TEMPLATE_EACH.base, 'c1', 'grid_synthetic_3', bias='0.1'),
+            _row(TEMPLATE_EACH.method, 'c1', 'grid_synthetic_3', bias='0.0'),
+            _row(TEMPLATE_EACH.base, 'c2', 'grid_synthetic_3', bias='0.3'),
+            _row(TEMPLATE_EACH.method, 'c2', 'grid_synthetic_3', bias='0.2'),
+            _row('bayes:win=2/series=1', 'c1', 'grid_synthetic_3', bias='0.05'),
+            _row('bayes:win=2/series=1', 'c2', 'grid_synthetic_3', bias='0.5')]
+    runs = [('grid_synthetic_3', 3, {'scores.csv': rows})]
+    judged = paired._judged(paired.EXPERIMENTS[1], 'scores', runs)
+    sb = paired.side_by_side('time_series', 'scores', runs, judged)
+    assert [(e, w, m) for e, w, m, _ in sb['entries']] == [
+        ('template', 'base', TEMPLATE_EACH.base), ('template', 'best variant', TEMPLATE_EACH.method),
+        ('bayes', 'base', 'bayes:win=2/series=1')]
+    bias = dict((n, (k, c)) for n, k, c in sb['scores'])['bias']
+    assert bias[0] == 2 and bias[1] == [(0.2, 0), (0.1, 2), (0.275, 0)]
+    assert sb['conditions'] == 2
+    assert paired.side_by_side('time_series', 'scores', [('grid_synthetic_3', 3, None)], []) is None
+
+
+def test_the_best_variant_is_from_the_base_recommended_and_helps_more_than_it_hinders():
+    def pair(v, verdict, ok=True):
+        return (dict(engine=v.engine, choice=v.choice, option=v.option, base=v.base, method=v.method),
+                dict(verdict=verdict, recommended=ok), None)
+    smooth = TEMPLATE_SMOOTH
+    each = TEMPLATE_EACH
+    terr = grid.Variant('template', None, 'terr=1', each.base, 'template:win=2/series=1/terr=1')
+    # helps - hinders ranks: the smoothed blank helps 3 and hinders 2 (+1); the series step taken away helps 2
+    # and hinders 0 (+2), so it wins though it helps fewer times
+    judged = ([pair(smooth, paired.HELPS)] * 3 + [pair(smooth, paired.HINDERS)] * 2
+              + [pair(each, paired.HELPS)] * 2)
+    assert paired._best_variants(judged, 'synthetic')['template'][0] == each
+    # one not recommended for the type is never the best, however often it helps
+    judged = [pair(each, paired.HELPS, ok=False)] * 5 + [pair(smooth, paired.HELPS)]
+    assert paired._best_variants(judged, 'synthetic')['template'][0] == smooth
+    # none where no variant helps more often than it hinders
+    judged = [pair(smooth, paired.HELPS), pair(smooth, paired.HINDERS), pair(terr, paired.HINDERS)]
+    assert 'template' not in paired._best_variants(judged, 'synthetic')
+    # a variant changed from another base of the engine (Sherpa's W, from its second base) is never shown
+    # against the side-by-side base
+    assert SHERPA_W.base != grid.ENGINE_BASE['sherpa']
+    assert 'sherpa' not in paired._best_variants([pair(SHERPA_W, paired.HELPS)] * 4, 'synthetic')
+
+
 def test_the_page_renders_with_nothing_run(tmp_path):
     text = paired.page({'synthetic': None, 'blanks': None})
     assert 'Not run yet' in text and 'not run yet' in text
@@ -589,3 +772,102 @@ def test_the_command_writes_the_page(tmp_path):
     out = tmp_path / 'page.md'
     assert main(['equal-terms', '--synthetic', str(syn), '--blanks', str(bl), '--out', str(out)]) == 0
     assert out.read_text(encoding='utf-8').startswith('# Equal terms')
+
+
+# ---- not run here: a variant whose input cannot be made on a condition ----------------------------------------
+
+TEMPLATE_EXP = grid.Variant('template', None, 'exp=10', 'template:win=2/series=1', 'template:win=2/series=1/exp=10')
+# the twelve blank x line x background cells where the other blank holds too few counts for a ten times longer
+# blank (all at background 3000)
+TOO_FEW = {'E10-k|Cu K|3000', 'E10-f|Cu K|3000', 'E9.2-a|Ni K|3000', 'E9.2-b|Ni K|3000', 'E9.2-c|Cu K|3000',
+           'E9.2-c|Ni K|3000', 'E9.2-d|Cu K|3000', 'E9.2-d|Ni K|3000', 'E6.1-a|Ti K|3000', 'E6.1-a|La L|3000',
+           'E6.1-b|Ti K|3000', 'E6.1-b|La L|3000'}
+CELLS = [(b, t) for b, ts in (('E10-k', 'Zn K,Cu K'), ('E10-f', 'Zn K,Cu K'), ('E9.2-a', 'Cu K,Ni K'),
+                              ('E9.2-b', 'Cu K,Ni K'), ('E9.2-c', 'Cu K,Ni K'), ('E9.2-d', 'Cu K,Ni K'),
+                              ('E6.1-a', 'Cr K,Ti K,La L'), ('E6.1-b', 'Cr K,Ti K,La L'),
+                              ('E6.1-c', 'Cr K,Ti K,La L'), ('E6.1-d', 'Cr K,Ti K,La L')) for t in ts.split(',')]
+
+
+def test_the_grid_knows_where_the_longer_blank_cannot_be_made():
+    """Asked of the blank's own source for each of the 48 cells: the ten times longer blank cannot be made in the
+    twelve, and every other method that reads a blank (the template fit's base, Sherpa on the blank) can be made
+    everywhere; a method that reads no blank, the synthetic bench and an unknown condition never refuse."""
+    missing = set()
+    for bid, target in CELLS:
+        for bg in (1000, 3000):
+            for ratio in (0, 0.1):
+                cond = '%s|%s|%d|%g' % (bid, target, bg, ratio)
+                why = grid.input_missing('blanks', TEMPLATE_EXP.method, cond)
+                if why:
+                    assert 'too few counts' in why and 'more than 1' in why
+                    missing.add(cond.rsplit('|', 1)[0])
+                for m in (TEMPLATE_EXP.base, 'sherpa:stat=cash/bkg=template', SHERPA_W.method):
+                    assert grid.input_missing('blanks', m, cond) is None, (m, cond)
+    assert missing == TOO_FEW
+    assert grid.input_missing('blanks', V.method, 'E10-k|Cu K|3000|0') is None
+    assert grid.input_missing('synthetic', TEMPLATE_EXP.method, 'hard') is None
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'c1') is None
+    # the thinning is the run's own, from its conditions.csv row: a thinning of 0.5 leaves too few counts anywhere
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Zn K|1000|0') is None
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Zn K|1000|0', {'p': '0.5'})
+    assert grid.blank_asked(TEMPLATE_EXP.method) == {'exposure': 10.0} and grid.blank_asked(V.method) is None
+    assert grid.blank_asked('sherpa:stat=cash/bkg=poly') is None and grid.blank_asked(SHERPA_W.method) == {}
+
+
+def _not_run_fixture(tmp_path):
+    d = tmp_path / 'grid_blanks_3'
+    d.mkdir()
+    base, var = TEMPLATE_EXP.base, TEMPLATE_EXP.method
+    cols = ('condition', 'method', 'n', 'failed', 'bias', 'bias_se', 'sd', 'pull_sd', 'ratio')
+    _write(d / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('E10-k|Cu K|3000|0.1', base, 200, 0, 0.01, 0.01, 0.1, 1.0, 0.1),
+        ('E10-k|Cu K|3000|0.1', var, 200, 200, '', '', '', '', 0.1),          # no blank of 10 x can be made
+        ('E10-k|Cu K|1000|0.1', base, 200, 0, 0.01, 0.01, 0.1, 1.0, 0.1),
+        ('E10-k|Cu K|1000|0.1', var, 200, 200, '', '', '', '', 0.1))])       # it can: these failures count
+    _write(d / 'zero.csv', [dict(condition='E10-k|Cu K|3000|0', method=m, n=200, failed=f, **kw) for m, f, kw in (
+        (base, 0, dict(false_per100=2, false_se=0.07, false_sd=1)), (var, 200, {}))])
+    return {'grid_blanks_3': paired.load(d, 'grid_blanks_3')}
+
+
+def test_a_variant_whose_input_cannot_be_made_is_not_run_here(tmp_path):
+    """The longer blank's refusals where it cannot be made are neither failures (which would read "hinders") nor a
+    false signal of 0 (which would read "helps"): those pairs are not run here, listed apart with the reason.
+    Where it can be made, its failures count as any method's."""
+    data = _not_run_fixture(tmp_path)
+    runs = [('grid_blanks_3', 3, data['grid_blanks_3'])]
+    judged = paired._judged('time_series', 'scores', runs)
+    got = {p['condition']: (j['verdict'], p.get('not_run')) for p, j, _ in judged}
+    verdict, why = got['E10-k|Cu K|3000|0.1']
+    assert verdict == paired.NOT_RUN_HERE and 'too few counts' in why
+    assert got['E10-k|Cu K|1000|0.1'] == (paired.HINDERS, None)
+    det = paired._judged('detection_limit', 'detection', runs)
+    assert [(p['condition'], j['verdict']) for p, j, _ in det] == [('E10-k|Cu K|3000|0', paired.NOT_RUN_HERE)]
+    # without the reason (a method that ran and failed) the zero condition's false signal would read "helps"
+    fs = next(x for x in paired.judge('detection_limit', det[0][0])['scores'] if x['score'] == 'false_signal')
+    assert fs['verdict'] == paired.HELPS
+    text = paired.page(data)
+    ts = text.split('## Burn test / time series')[1].split('\n## ')[0].split('### Real blanks')[1]
+    row = next(t for t in ts.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
+    cells = [c.strip() for c in row.split('|')[1:-1]]
+    assert cells[1:6] == ['0', '1', '0', '0', '0'] and 'not run here on 1' in cells[-1]
+    apart = ts.split('Not run here: ')[1]
+    assert 'counted neither as failures nor as helps' in apart
+    line = next(t for t in apart.splitlines() if r'E10-k\|Cu K\|3000' in t)
+    assert 'too few counts' in line and '| 1 |' in line
+    dl = text.split('## Detection limit')[1].split('\n## ')[0]
+    row = next(t for t in dl.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
+    assert [c.strip() for c in row.split('|')[2:7]] == ['0', '0', '0', '0', '0']
+    assert r'E10-k\|Cu K\|3000' in dl.split('Not run here: ')[1]
+
+
+def test_the_side_by_side_leaves_out_a_condition_where_a_row_is_not_run(tmp_path):
+    """Where a shown row's input cannot be made, the condition is left out of every row's median, and counted."""
+    data = _not_run_fixture(tmp_path)
+    runs = [('grid_blanks_3', 3, data['grid_blanks_3'])]
+    v = TEMPLATE_EXP
+    helps = [(dict(engine=v.engine, choice=v.choice, option=v.option, base=v.base, method=v.method),
+              dict(verdict=paired.HELPS, recommended=True), None)]
+    sb = paired.side_by_side('time_series', 'scores', runs, helps)
+    assert [(e, w, m) for e, w, m, _ in sb['entries']] == [('template', 'base', v.base),
+                                                          ('template', 'best variant', v.method)]
+    assert sb['conditions'] == 1 and sb['not_run'] == 1

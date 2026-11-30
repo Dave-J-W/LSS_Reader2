@@ -36,6 +36,7 @@ ENGINE_SHORT = {'reader': 'reader', 'xeray': 'XeRay', 'pymca': 'PyMca', 'pyxrf':
                 'recommender': 'hybrid recommender', 'ml_recommender': 'learned recommender'}
 PARAM_LABELS = {
     'half_width_fwhm': 'box half width (FWHM)',
+    'blank_exposure': "blank exposure (multiples of the data's)",
     'polynomial_order': 'polynomial order',
     'snip_channels': 'SNIP width (channels)',
     'continuum': "PyMca's continuum",

@@ -1,0 +1,23 @@
+xrf_blanks 2026-11-30 03:39:15: 120 conditions on 5 blanks, methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template, 20 replicates of 10, 5 jobs
+calibrated 12 blank × line twins in 5 s
+12/240 tasks, 280 s
+24/240 tasks, 507 s
+36/240 tasks, 737 s
+48/240 tasks, 925 s
+60/240 tasks, 1068 s
+72/240 tasks, 1251 s
+84/240 tasks, 1427 s
+96/240 tasks, 1614 s
+108/240 tasks, 1771 s
+120/240 tasks, 1903 s
+132/240 tasks, 2144 s
+144/240 tasks, 2332 s
+156/240 tasks, 2546 s
+168/240 tasks, 2763 s
+180/240 tasks, 2946 s
+192/240 tasks, 3254 s
+204/240 tasks, 3498 s
+216/240 tasks, 3699 s
+228/240 tasks, 3900 s
+240/240 tasks, 4039 s
+done in 4040 s

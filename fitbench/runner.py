@@ -2,15 +2,19 @@
 folder, and compare the new score files with the committed ones, field by field.
 
 The fitting environment is the interpreter named by the environment variable FITBENCH_PYTHON (unset: the current
-one). Its path is never written into a committed file nor into a cache key. Reruns are kept under
+one). A run that names its own environment (``Run.env``, e.g. 'xrf-sherpa' for the grid's part 4) runs with the
+interpreter named by FITBENCH_PYTHON_<ENV> (the name upper-cased, hyphens as underscores:
+FITBENCH_PYTHON_XRF_SHERPA); where that variable is unset the run is refused (``EnvironmentMissing``, a
+ValueError, with the reason), never run in the fitting environment instead. Its path is never written into a committed file nor into a cache key. Reruns are kept under
 .fitbench_cache/<run>/<hash> (git-ignored), and a second identical check reuses the folder. The hash covers what
 a rerun depends on: its command (without --out, --jobs and the interpreter), its seed, the tool's source and the
 repository modules it imports, the data files beside them (tests/synthetic/data/ and every .json or .csv a hashed
 module names), its input data, for a private run whose files are here the list of its private files with their
 sizes and modification times (hashed: no name leaves), and the fitting environment's build: Python's full version,
 the platform, hashes of numpy's and scipy's build configurations, and the versions of numpy, scipy, lmfit, xraylib,
-PyMca5, skbeam and larch. When any part of that cannot be read, nothing is cached: every rerun goes to a temporary
-folder and is made again.
+PyMca5, skbeam, larch and sherpa (an absent Sherpa is left out of a fitting-environment run's, so the committed
+runs' keys are as they were). A baseline records, and a check compares, the run's own environment. When any
+part of that cannot be read, nothing is cached: every rerun goes to a temporary folder and is made again.
 
 How each tool takes a slice:
 - xrf_shootout.py: --conditions (conditions and XFNTR curves by name) and --methods replace the run's own lists;
@@ -67,8 +71,35 @@ MODULE_DATA = ('tests/synthetic/data',)
 _DATA_NAME = re.compile(r'''['"]([\w./-]+\.(?:json|csv))['"]''')
 
 
-def python():
-    """The fitting environment's interpreter."""
+class EnvironmentMissing(ValueError):
+    """A run names an environment whose interpreter variable is not set."""
+
+
+def env_variable(env):
+    """The variable naming an environment's interpreter: FITBENCH_PYTHON for the fitting environment (None),
+    FITBENCH_PYTHON_XRF_SHERPA for 'xrf-sherpa'."""
+    return 'FITBENCH_PYTHON' if env is None else 'FITBENCH_PYTHON_' + env.upper().replace('-', '_')
+
+
+def refusal(run):
+    """Why the run cannot be made here ('' when it can): it names an environment whose variable is unset."""
+    env = getattr(run, 'env', None)
+    if env is None or os.environ.get(env_variable(env)):
+        return ''
+    return ('%s runs in its own environment, %s, and %s is not set to its interpreter: not run (it is never run '
+            'in the fitting environment instead)' % (run.id, env, env_variable(env)))
+
+
+def python(run=None):
+    """The interpreter of the run's environment (``Run.env``): FITBENCH_PYTHON_<ENV> for a run that names one
+    (``EnvironmentMissing`` when it is unset), else the fitting environment's, FITBENCH_PYTHON (unset: this
+    one)."""
+    env = getattr(run, 'env', None)
+    if env is not None:
+        why = refusal(run)
+        if why:
+            raise EnvironmentMissing(why)
+        return os.environ[env_variable(env)]
     return os.environ.get('FITBENCH_PYTHON') or sys.executable
 
 
@@ -180,7 +211,7 @@ def command(run, out, conditions=None, methods=None, jobs=None):
     args += ['--out', _rel(out)]
     if jobs:
         args += ['--jobs', str(int(jobs))]
-    return [python(), run.tool] + args
+    return [python(run), run.tool] + args
 
 
 def _key_command(run, conditions=None, methods=None):
@@ -397,20 +428,33 @@ out = ['python ' + ask(lambda: sys.version), 'platform ' + ask(platform.platform
        'numpy-build ' + ask(lambda: build('numpy')), 'scipy-build ' + ask(lambda: build('scipy'))]
 for name, dist, module in (('numpy', 'numpy', None), ('scipy', 'scipy', None), ('lmfit', 'lmfit', None),
                            ('xraylib', 'xraylib', 'xraylib'), ('PyMca5', 'PyMca5', None),
-                           ('skbeam', 'scikit-beam', None), ('larch', 'xraylarch', None)):
+                           ('skbeam', 'scikit-beam', None), ('larch', 'xraylarch', None),
+                           ('sherpa', 'sherpa', None)):
     out.append(name + ' ' + ask(lambda: version(dist, module)))
 print('; '.join(out))
 '''
 _FINGERPRINT = {}       # per interpreter, for this process only (never written anywhere)
+# the parts the script added after the committed runs' cache keys and baselines were made: dropped from the
+# fingerprint of a run in the fitting environment (no ``Run.env``) when they read 'absent', so its text, its cache
+# key and its baselines' environment are what they were; kept for a run in its own environment, and kept anywhere
+# the package is installed (the environment then did change)
+LATER_PARTS = ('sherpa',)
 
 
-def environment_fingerprint():
-    """The fitting environment's build, asked of the fitting interpreter once per process: Python's full version,
+def _without_later_absent(fp):
+    return '; '.join(p for p in fp.split('; ') if p.partition(' ')[0] not in LATER_PARTS
+                     or p.partition(' ')[2] != 'absent')
+
+
+def environment_fingerprint(run=None):
+    """The build of the run's environment (``python(run)``; the fitting environment without a run), asked of its
+    interpreter once per process: Python's full version,
     the platform, hashes of numpy's and scipy's build configurations, and the versions of numpy, scipy, lmfit, xraylib,
-    PyMca5, skbeam and larch ('absent' when not installed). A part that cannot be read is 'unknown'; the whole
+    PyMca5, skbeam, larch and sherpa ('absent' when not installed; 'sherpa absent' is left out for a run in the
+    fitting environment, ``LATER_PARTS``). A part that cannot be read is 'unknown'; the whole
     is 'unknown' when the interpreter cannot be asked. Holds no path, and the build hashes are of the
     configurations with their paths taken out (no_paths), so they do not depend on where the build is installed."""
-    exe = python()
+    exe = python(run)
     if exe not in _FINGERPRINT:
         try:
             done = subprocess.run([exe, '-c', FINGERPRINT_SCRIPT], capture_output=True, text=True, timeout=300)
@@ -418,7 +462,8 @@ def environment_fingerprint():
         except (OSError, subprocess.SubprocessError):
             fp = 'unknown'
         _FINGERPRINT[exe] = fp
-    return _FINGERPRINT[exe]
+    fp = _FINGERPRINT[exe]
+    return fp if getattr(run, 'env', None) is not None else _without_later_absent(fp)
 
 
 def caching():
@@ -450,7 +495,7 @@ def cache_key(run, conditions=None, methods=None):
     """What identifies a rerun, as text: its command, its seed, the hash of its inputs (with, for a private run
     whose files are here, the hash of its private files) and the environment's build. None when the environment
     cannot be read in full (no caching)."""
-    fp = environment_fingerprint()
+    fp = environment_fingerprint(run)
     if 'unknown' in fp:
         return None
     key = [_key_command(run, conditions, methods), 'seed %d' % run.seed, _inputs_hash(run), fp]
@@ -554,7 +599,7 @@ PREVIOUS = 'previous_vs_new.csv'        # beside baseline.json, when an earlier 
 # environment parts kept in baseline.json: the readable ones, Python's version and the platform short, and the
 # hashes of numpy's and scipy's build configurations (hashes only)
 READABLE_ENVIRONMENT = ('python', 'platform', 'numpy-build', 'scipy-build', 'numpy', 'scipy', 'lmfit', 'xraylib',
-                        'PyMca5', 'skbeam', 'larch')
+                        'PyMca5', 'skbeam', 'larch', 'sherpa')
 MOVE_COLUMNS = ('file', 'condition', 'method', 'field', 'committed', 'new', 'change', 'failed_committed', 'failed_new')
 PREVIOUS_COLUMNS = ('file', 'condition', 'method', 'field', 'previous', 'new', 'change')
 
@@ -635,11 +680,12 @@ def short_environment(env):
     return out
 
 
-def readable_environment(fingerprint=None):
+def readable_environment(fingerprint=None, run=None):
     """The fingerprint's readable parts as a dict: Python's version and the platform (short), the hashes of
     numpy's and scipy's build configurations, and the libraries' versions. Any other part, and any part that looks
-    like a path, are left out."""
-    fp = environment_fingerprint() if fingerprint is None else fingerprint
+    like a path, are left out. Without ``fingerprint``, that of the run's own environment
+    (``environment_fingerprint(run)``; the fitting environment without a run)."""
+    fp = environment_fingerprint(run) if fingerprint is None else fingerprint
     out = {}
     for part in fp.split('; '):
         name, _, value = part.partition(' ')
@@ -651,13 +697,14 @@ def readable_environment(fingerprint=None):
 BUILD_WORDS = {'numpy-build': "numpy's build", 'scipy-build': "scipy's build"}
 
 
-def environment_differences(stored, fingerprint=None):
+def environment_differences(stored, fingerprint=None, run=None):
     """How the environment a baseline was made in (``stored``, its baseline.json's environment) differs from the
-    fitting environment here, one plain phrase per part ('numpy 2.5.5 in the baseline, 2.6.0 here'; a build hash
-    only as "numpy's build differs"). Only the parts the baseline names are compared; [] when it names none."""
+    run's environment here (``run``'s own, ``Run.env``; the fitting environment without a run), one plain phrase
+    per part ('numpy 2.5.5 in the baseline, 2.6.0 here'; a build hash only as "numpy's build differs"). Only the
+    parts the baseline names are compared; [] when it names none."""
     if not stored:
         return []
-    here = readable_environment(fingerprint)
+    here = readable_environment(fingerprint, run)
     out = []
     for name in READABLE_ENVIRONMENT:
         if name not in stored or here.get(name) == stored[name]:
@@ -858,7 +905,7 @@ def make_baseline(run, jobs=None, force=False):
     if old is not None:
         _write_csv(out / PREVIOUS, PREVIOUS_COLUMNS, _previous_vs_new(run, previous, out))
     meta = dict(run=run.id, commit=head_commit(), dirty=bool(dirty), engines=engines, methods=methods,
-                environment=readable_environment())
+                environment=readable_environment(run=run))
     _write_json(out / BASELINE_JSON, meta)
     summarise_baseline(run)
     return out
@@ -954,7 +1001,7 @@ def compare(run, new_folder, conditions=None, methods=None):
     based = set(base['methods']) if base else set()
     if base:
         res['baseline'] = dict(commit=base['commit'], engines=list(base['engines']),
-                               environment=environment_differences(base.get('environment')))
+                               environment=environment_differences(base.get('environment'), run=run))
     for name in SCORE_FILES:
         old_path = ROOT / run.folder / name
         if not old_path.exists():

@@ -294,13 +294,21 @@ EQ = 'docs/studies/fitbench/equal_terms/'
 
 def _grid_run(bench, sources, experiments, part=1):
     sub = _grid.folder(bench, part)
-    what = ("Each engine's base and every one-factor change from it" if part == 1 else
-            "The methods changed or added since the first grid, with their bases: the one-factor changes from a "
-            "base that fits each spectrum alone (fitbench.grid.EACH_BASE), and the first grid's changes whose "
-            "tool code changed (fitbench.grid.RERUN)")
+    what = {
+        1: "Each engine's base and every one-factor change from it",
+        2: "The methods changed or added since the first grid, with their bases: the one-factor changes from a "
+           "base that fits each spectrum alone (fitbench.grid.EACH_BASE), and the first grid's changes whose "
+           "tool code changed (fitbench.grid.RERUN)",
+        3: "Phase 4's template fit and Bayesian fit: their bases, every one-factor change from them, and the "
+           "settings that are not choices (fitbench.grid.PART_BASES, SETTING_VARIANTS)",
+        4: "Phase 4's Sherpa: its two bases (Cash's statistic on a quadratic and on the measured blank) and the "
+           "one-factor changes from them (fitbench.grid.PART_BASES). Run with the interpreter of Sherpa's own "
+           "environment, xrf-sherpa (docs/notes/2026-11-30-sherpa-environment.md), not the fitting environment's",
+    }[part]
     return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.args(bench, part),
                seed=COMMITTED_SEED, sources=sources, experiments=experiments,
                methods=tuple(_grid.methods(bench, part)),
+               env=None if _grid.environment(part) == 'fitting' else _grid.environment(part),
                note='Made by the stage grid of xrf_tune.py (the bench in args), which writes into the sub-folder '
                     '%s/ of --out (the committed --out is %s). %s (fitbench.grid), on the committed draws, with '
                     'robust.csv.' % (sub, EQ.rstrip('/'), what))
@@ -313,4 +321,8 @@ GRID_RUNS = (
     _grid_run('blanks', BLANK, _BLANK_GRID_X),
     _grid_run('synthetic', SYN, _SYN_GRID_X, part=2),
     _grid_run('blanks', BLANK, _BLANK_GRID_X, part=2),
+    _grid_run('synthetic', SYN, _SYN_GRID_X, part=3),
+    _grid_run('blanks', BLANK, _BLANK_GRID_X, part=3),
+    _grid_run('synthetic', SYN, _SYN_GRID_X, part=4),
+    _grid_run('blanks', BLANK, _BLANK_GRID_X, part=4),
 )

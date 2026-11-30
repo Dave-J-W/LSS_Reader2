@@ -1,17 +1,35 @@
 """The equal-terms grid: from each in-repo engine's base, one choice changed at a time (spec section 6b).
 
     methods(bench, part=1) -> [method id]    the base ids and every runnable one-factor id, without duplicates
+    environment(part=1) -> 'fitting' | 'xrf-sherpa'   the environment the part runs in
     variants(bench, part=1) -> [Variant]     the runnable one-factor changes, each with its base
     not_runnable(bench, part=1) -> [(engine, choice, option, reason)]
     args(bench, part=1), command(bench, out, part=1)   the xrf_tune.py stage 'grid' that runs them
     folder(bench, part=1) -> 'grid_<bench>' or 'grid_<bench>_<part>'
+    input_missing(bench, method, condition, row=None) -> None | str   why the method's input cannot be made there
 
-**Two grid runs per bench.** Part 1 (the first grid, committed as it ran) changes one choice from each engine's
+**Four grid runs per bench.** Part 1 (the first grid, committed as it ran) changes one choice from each engine's
 base (``GRID_BASE``). Part 2 holds what changed or was added since: the changes from a base that fits each
 spectrum alone (``EACH_BASE``: the reader and Larch; Larch on the synthetic bench only), and the first grid's
 changes whose tool code changed (``RERUN``: PyXRF's Si escape, which now keeps the first fit when the escape
 ratio clamps to 0), each with its base. fitbench.paired pairs rows within one run only, and where a change is in
 both parts, part 2's pairs replace part 1's.
+
+**Parts 3 and 4: phase 4's engines** (``PART_BASES``). Part 3 holds the template fit's and the Bayesian fit's bases
+and their one-factor changes, run in the fitting environment. Part 4 holds Sherpa's, run in Sherpa's own
+environment (docs/notes/2026-11-30-sherpa-environment.md): installing Sherpa into the fitting environment could
+move its numpy or scipy. Sherpa has two bases there: Cash's statistic on a quadratic, and Cash's statistic on the
+measured blank, since the W statistic needs the blank as its background, so it is one factor only from the second
+(from which only W is run; its other changes repeat the first base's). The same per-bench arguments and seed as
+the first grid, so every part fits the same spectra.
+
+**Settings that are not choices** (``SETTING_VARIANTS``): the template fit's longer blank (``exp=10``), its
+smoothed blank (``smooth=5``) and the blank's noise in the error (``terr=1``), and the Bayesian fit's Jeffreys
+prior, each one setting changed from its base. They are ``Variant`` entries whose ``choice`` is None and whose
+``option`` is the setting (``exp=10``). On the real blanks the longer blank is the other blank thinned ten times
+less than the default, so it gives a number only where that blank holds the counts (a thinning of at most 1);
+elsewhere the fit gives none, and ``input_missing`` says why beforehand, so fitbench.paired lists those pairs as
+"not run here" rather than as failures. ``SETTING_LEFT_OUT`` would leave a setting out of a bench; none is.
 
 **The base is each engine's tuned id with the reference's choices** (fitbench.adapters.REFERENCE gives the plain
 reference ids). The tuned function has a knob for every setting, so starting from it every change keeps all the
@@ -28,7 +46,11 @@ Both benches run through tests/tools/xrf_tune.py (the shootout alone cannot run 
 synthetic spectra with the committed seed (20 series of 10 per condition, 10 per XFNTR curve), and the held-out
 real blanks with a synthetic line (20 series of 10 per condition), with ``--robust``. Each bench is given only
 the arguments that act on it (``BENCH_ARGS``)."""
+import contextlib
+import os
+import sys
 from collections import namedtuple
+from dataclasses import replace
 
 from fitbench import adapters
 
@@ -56,7 +78,36 @@ EACH_BASE = {
 RERUN = {
     ('pyxrf', 'escape', 'model'): "PyXRF's Si escape now keeps the first fit when the escape ratio clamps to 0",
 }
-PARTS = (1, 2)
+# parts 3 and 4: phase 4's engines, each base with the choices changed from it ((engine, base, only): ``only``
+# the choices changed from it, None for every one)
+PART_BASES = {
+    3: (('template', 'template:win=2/series=1', None), ('bayes', 'bayes:win=2/series=1', None)),
+    4: (('sherpa', 'sherpa:stat=cash/bkg=poly', None), ('sherpa', 'sherpa:stat=cash/bkg=template', ('statistics',))),
+}
+# the environment each part runs in (the fitting environment unless named)
+PART_ENV = {4: 'xrf-sherpa'}
+# settings that are not choices, measured as named changes from the part's base: (engine, knob, value)
+SETTING_VARIANTS = {
+    3: (('template', 'exp', '10'), ('template', 'smooth', '5'), ('template', 'terr', '1'),
+        ('bayes', 'prior', 'jeffreys')),
+}
+# a setting left out of a bench, with why
+SETTING_LEFT_OUT = {}
+# one-factor changes from a base that are made as one factor from another base of the engine instead
+ELSEWHERE = {
+    ('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=poly'):
+        "the W statistic needs the measured blank as its background, so from the quadratic it would change two "
+        "choices; it is run as one factor from Sherpa's second base (Cash's statistic on the measured blank)",
+}
+PARTS = (1, 2, 3, 4)
+# every engine's base for the side-by-side comparison, in the page's order (Sherpa's first base)
+ENGINE_BASE = dict(GRID_BASE, template='template:win=2/series=1', bayes='bayes:win=2/series=1',
+                   sherpa='sherpa:stat=cash/bkg=poly')
+# more rows of the side-by-side, each its own after the engine's base and best variant: (engine, base id, the
+# (choice, option) changed from it, or None for the base itself). Sherpa's second base and its W statistic, since W
+# is what Sherpa is on the bench for and it is one factor only from that base.
+SIDE_EXTRA = (('sherpa', 'sherpa:stat=cash/bkg=template', None),
+              ('sherpa', 'sherpa:stat=cash/bkg=template', ('statistics', 'wstat')))
 
 # changes the adapters realise, but not as one factor from the base: the only id with the choice is a plain id of
 # another function
@@ -91,10 +142,28 @@ def _check(bench, part=1):
         raise ValueError('no grid part %r (one of %s)' % (part, ', '.join(map(str, PARTS))))
 
 
+def base_list(part=1):
+    """[(engine, base id)] of a part's new bases: GRID_BASE for part 1, EACH_BASE for part 2 (whose re-run
+    changes keep their GRID_BASE), PART_BASES for parts 3 and 4 (Sherpa has two)."""
+    if part == 1:
+        return list(GRID_BASE.items())
+    if part == 2:
+        return list(EACH_BASE.items())
+    return [(e, b) for e, b, _ in PART_BASES[part]]
+
+
 def bases(part=1):
-    """{engine: base id} of a part's new bases: GRID_BASE for part 1, EACH_BASE for part 2 (whose re-run changes
-    keep their GRID_BASE)."""
-    return dict(GRID_BASE) if part == 1 else dict(EACH_BASE)
+    """{engine: base id} of a part's new bases (base_list; an engine with two bases gives its first)."""
+    out = {}
+    for e, b in base_list(part):
+        out.setdefault(e, b)
+    return out
+
+
+def setting_label(engine, option):
+    """A setting that is not a choice, in plain words: 'a ten times longer blank' for ('template', 'exp=10')."""
+    knob, _, value = option.partition('=')
+    return adapters.SETTINGS[(engine, knob)][value]
 
 
 def _rows(bench, part=1):
@@ -103,22 +172,31 @@ def _rows(bench, part=1):
     out = []
     if part == 1:
         todo = [(e, b, None) for e, b in GRID_BASE.items()]
-    else:
+    elif part == 2:
         todo = [(e, GRID_BASE[e], set(k for k in RERUN if k[0] == e)) for e in GRID_BASE
                 if any(k[0] == e for k in RERUN)]
         todo += [(e, b, None) for e, b in EACH_BASE.items()]
+    else:
+        todo = [(e, b, None if only is None else {(e, ch) for ch in only}) for e, b, only in PART_BASES[part]]
     for e, base, only in todo:
         for ch, o, mid, why in adapters.one_factor(e, base):
             key = (e, ch, o)
-            if only is not None and key not in only:
+            if only is not None and key not in only and (e, ch) not in only:
                 continue
-            if mid is not None and key in CONFOUNDED:
+            if key + (base,) in ELSEWHERE:
+                mid, why = None, ELSEWHERE[key + (base,)]
+            elif mid is not None and key in CONFOUNDED:
                 mid, why = None, CONFOUNDED[key]
             elif mid is not None and part == 1 and key in LEFT_OUT.get(bench, {}):
                 mid, why = None, LEFT_OUT[bench][key]
             elif part == 2 and only is None and e in EACH_LEFT_OUT.get(bench, {}):
                 mid, why = None, EACH_LEFT_OUT[bench][e]
             out.append((e, ch, o, base, mid, why))
+    first = bases(part)
+    for e, knob, value in SETTING_VARIANTS.get(part, ()):
+        mid = adapters.format_id(e, dict(adapters.knobs(first[e]), **{knob: value}))
+        why = SETTING_LEFT_OUT.get(bench, {}).get((e, knob, value))
+        out.append((e, None, '%s=%s' % (knob, value), first[e], None if why else mid, why or 'realised'))
     return out
 
 
@@ -128,9 +206,12 @@ def variants(bench, part=1):
     return [Variant(e, ch, o, b, mid) for e, ch, o, b, mid, _ in _rows(bench, part) if mid is not None]
 
 
-def not_runnable(bench, part=1):
+def not_runnable(bench, part=1, with_base=False):
     """The one-factor changes of a part the grid cannot run on a bench: ``[(engine, choice, option, reason)]``
-    (part 2's are the changes from EACH_BASE)."""
+    (part 2's are the changes from EACH_BASE; a setting that is not a choice has choice None), or with
+    ``with_base`` ``[(engine, choice, option, base, reason)]``."""
+    if with_base:
+        return [(e, ch, o, b, why) for e, ch, o, b, mid, why in _rows(bench, part) if mid is None]
     return [(e, ch, o, why) for e, ch, o, b, mid, why in _rows(bench, part) if mid is None]
 
 
@@ -139,11 +220,13 @@ def methods(bench, part=1):
     part-2 base whose every change is left out is not run)."""
     vs = variants(bench, part)
     out = []
-    for e in GRID_BASE:
+    for e in ENGINE_BASE:
         if part == 1:
-            heads = [GRID_BASE[e]]
+            heads = [GRID_BASE[e]] if e in GRID_BASE else []
+        elif part == 2:
+            heads = sorted({v.base for v in vs if v.engine == e}, key=lambda b: b != GRID_BASE.get(e))
         else:
-            heads = sorted({v.base for v in vs if v.engine == e}, key=lambda b: b != GRID_BASE[e])
+            heads = [b for g, b in base_list(part) if g == e]
         for m in heads + [v.method for v in vs if v.engine == e]:
             if m not in out:
                 out.append(m)
@@ -165,7 +248,117 @@ def args(bench, part=1):
             + ('--methods', ','.join(methods(bench, part))))
 
 
+def environment(part=1):
+    """The environment a part runs in: 'xrf-sherpa' (Sherpa's own, part 4) or 'fitting'."""
+    _check('synthetic', part)
+    return PART_ENV.get(part, 'fitting')
+
+
+def blank_asked(method):
+    """The measured blank a method reads, as the bench context it asks ``xrf_template_source`` with (``{}``: the
+    blank of the data's exposure; ``{'exposure': n}``: n times longer), or None for a method that reads none: the
+    template fit always, Sherpa with the blank as its background (``bkg=template``, Cash's or W)."""
+    try:
+        engine, k = adapters.engine_of(method), adapters.knobs(method)
+    except (ValueError, KeyError):
+        return None
+    if engine == 'template':
+        exp = float(k.get('exp', '1'))
+        return {} if exp == 1.0 else {'exposure': exp}
+    if engine == 'sherpa' and k.get('bkg') == 'template':
+        return {}
+    return None
+
+
+_TOOLS = []
+_CONDS = {}
+_MISSING = {}
+
+
+@contextlib.contextmanager
+def _at_root():
+    """The tools' modules importable and their relative paths found (they are run from the repository root)."""
+    from fitbench import ROOT
+    here = os.getcwd()
+    for p in (str(ROOT / 'tests' / 'tools'), str(ROOT / 'tests'), str(ROOT)):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    os.chdir(str(ROOT))
+    try:
+        yield
+    finally:
+        os.chdir(here)
+
+
+def _tools():
+    if not _TOOLS:
+        with _at_root():
+            import xrf_template_source as ts
+            import xrf_blanks as xb
+            import xrf_shootout as xs
+        _TOOLS[:] = [ts, xb, xs]
+    return _TOOLS
+
+
+def _condition(bench, condition, row):
+    """The tool's condition object of ``condition`` (a name of the bench's conditions.csv), or None where the name
+    is not one of the bench's. On the real blanks it is rebuilt from the name (blank|line|background|ratio) with
+    the thinning p of its conditions.csv row (``row``), where the row gives it."""
+    key = (bench, condition, None if row is None else row.get('p'))
+    if key in _CONDS:
+        return _CONDS[key]
+    ts, xb, xs = _tools()
+    cond = None
+    with _at_root():
+        if bench == 'blanks':
+            parts = str(condition).split('|')
+            path = os.path.join(xb.BLANKS, parts[0] + '.csv')
+            if len(parts) == 4 and os.path.isfile(path):
+                try:
+                    bc = xb.BlankCond(xb.load_blank(path), parts[1], float(parts[2]), float(parts[3]))
+                except (KeyError, ValueError):
+                    bc = None
+                if bc is not None:
+                    cond = bc.cond
+                    if row is not None and row.get('p') not in (None, ''):
+                        cond = replace(cond, thinning=float(row['p']))
+        else:
+            named = xs.conditions()
+            if condition in named:
+                cond = named[condition]
+            else:
+                series = xs.series_conditions()
+                cond = series[condition].cond if condition in series else None
+    _CONDS[key] = cond
+    return cond
+
+
+def input_missing(bench, method, condition, row=None):
+    """Why ``method`` cannot be given its input on ``condition`` of ``bench`` (a sentence), or None where it can or
+    the method reads no measured blank (``blank_asked``). Asked of the blank's own source,
+    ``xrf_template_source.template_reason``, for the condition as the run made it (``row``: its conditions.csv
+    row, for the real blanks' thinning). A condition the bench does not know (a test's fixture) gives None.
+
+    This is how fitbench.paired tells a variant that was not run on a condition (its input cannot be made there:
+    on the real blanks, the ten times longer blank where the other blank holds too few counts) from one that ran
+    and failed: the grid knows it beforehand, from the same function the fit asks, so the tool's output need not
+    record it."""
+    ctx = blank_asked(method)
+    if ctx is None:
+        return None
+    key = (bench, method, condition, None if row is None else row.get('p'))
+    if key not in _MISSING:
+        cond = _condition(bench, condition, row)
+        why = None
+        if cond is not None:
+            ts = _tools()[0]
+            with _at_root():
+                why = ts.template_reason(cond, dict(ctx, bench=bench))
+        _MISSING[key] = why
+    return _MISSING[key]
+
+
 def command(bench, out, part=1):
-    """The tool command that runs the bench's grid part (from the repository root, with the fitting
-    environment's interpreter); it writes into ``out``/``folder(bench, part)``."""
+    """The tool command that runs the bench's grid part (from the repository root, with the interpreter of the
+    part's environment, ``environment(part)``); it writes into ``out``/``folder(bench, part)``."""
     return [TOOL, '--out', str(out)] + list(args(bench, part))

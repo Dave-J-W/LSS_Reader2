@@ -176,6 +176,7 @@ class BlankCond:
         box = (e >= lo) & (e <= hi)
         self.box_counts = float(blank['counts'][box].sum())
         self.p = background / self.box_counts
+        self.cond = replace(self.cond, thinning=self.p)     # stated to the fits (the template's exposure)
         self.background, self.ratio = background, ratio
 
     def spectra(self):

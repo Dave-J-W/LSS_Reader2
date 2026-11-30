@@ -153,6 +153,10 @@ class XCond:
     calib: tuple = mca.CALIB       # keV = a + b·channel (channel 1 first); every method is told this one
     channels: int = mca.CHANNELS
     e_range: tuple = None          # (lo, hi) keV that the spectrum covers, when it is not the whole MCA
+    # the real-blanks bench (xrf_blanks): the data's exposure as a fraction of the blank they were thinned from
+    # (its p), as a user knows the exposure of each measurement; None elsewhere. Only the measured blank's source
+    # (xrf_template_source) reads it
+    thinning: float = None
 
     def spectrum(self, scale_line=1.0, elastic=None):
         ls = {k: v * (scale_line if k == self.target else 1.0) for k, v in self.lines.items()}

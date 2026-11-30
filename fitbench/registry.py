@@ -143,6 +143,9 @@ class Run:
     # it, plain reason) entries, one per change; an engine may have several
     changed_since: tuple = ()
     note: str = ''
+    # the environment the run's tool runs in: None for the fitting environment, else its name ('xrf-sherpa': the
+    # grid's part 4); fitbench.runner takes its interpreter from FITBENCH_PYTHON_<NAME> (FITBENCH_PYTHON_XRF_SHERPA)
+    env: str = None
 
     def pairs(self):
         """The (source, experiment) pairs the run covers."""
@@ -239,6 +242,8 @@ class Registry:
                     p.append('%s: cell %r is not a (source, experiment) pair of its own lists' % (where, cell))
             if not all(isinstance(a, str) for a in r.args):
                 p.append('%s: every argument must be a string' % where)
+            if r.env is not None and not (isinstance(r.env, str) and re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', r.env)):
+                p.append('%s: env %r is not None nor a lower-case name (letters, digits and hyphens)' % (where, r.env))
             if '--out' in r.args or '--jobs' in r.args:
                 p.append('%s: the arguments leave out --out and --jobs' % where)
             for e in r.changed_since:
