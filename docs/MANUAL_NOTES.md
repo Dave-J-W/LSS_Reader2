@@ -881,8 +881,8 @@ Each line: feature — where — default — script — notes entry (date).
 
 ### Saturation cue on the frames (F97, 2026-11-24, Q-IMG-10)
 - On the Pilatus tab, pixels counting faster than **1e5 counts per second**
-  are drawn amber, and faster than **1.5e5** red: there an absorber is
-  needed. A small red label in the frame's corner says how many pixels ("3 px > 1.5e5 cps:
+  are drawn amber, and faster than **1.1e6** red (1.5e5 until 2026-11-30, the owner, #298): there an
+  absorber is needed. A small red label in the frame's corner says how many pixels ("3 px > 1.1e6 cps:
   absorber needed"), and the tooltip over the frames explains the colours.
 - Counts per second are the raw counts of the frame over its point's
   counting time (SPEC Seconds), not the per-monitor values the colour scale
