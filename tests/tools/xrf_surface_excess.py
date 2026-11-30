@@ -3,7 +3,7 @@ calibration curve, which pairing of spectrum-fit methods gives the best surface 
 surface excess's detection limit per method.
 
     python tests/tools/xrf_surface_excess.py --out OUT [--series xfntr_hard] [--methods a,b]
-        [--replicates 200] [--gammas 0,1,2,3,4,6,8,10,15,20,50] [--factors 0.25,0.5,1,2,4] [--bulk-photons 1000] [--jobs J]
+        [--replicates 200] [--gammas 0,1,2,3,4,6,8,10,15,20,25,30,40,50] [--factors 0.25,0.5,1,2,4] [--bulk-photons 1000] [--jobs J]
     python tests/tools/xrf_surface_excess.py --render OUT [--page PAGE] [--csv CSV]
 
 Run from the repository root, in the shootout's environment for the libraries (the reader's own methods need only
@@ -41,8 +41,18 @@ different things are on one scale; for a pairing of one method with itself, k ca
 is told:** the Qz points, the shapes S and B, c = 1 in both curves and f; never A or Gamma.
 
 **The fit of Gamma** (``lss_core`` has no XFNTR surface-excess or yield fit; this is a plain weighted least squares
-of the two-term model, weights 1 / the method's stated error^2; where a method states no error, the square root of
-its estimate, and the rows say ``errors = assumed``):
+of the two-term model). **The weights** (``WEIGHTS`` 'model', ``_model_weights``) are 1 / the fitted model's
+variance, not 1 / each point's stated error^2, which depends on the point's own counts and so biases a weighted
+mean low (a point counted high gets a larger error and a smaller weight): the fit starts from the stated errors,
+then is reweighted ``ITERATIONS`` (3) times with var_i = max(E_i^2 - g N_i, 0) + g mu_i, mu_i the fitted model at
+point i and g = 1 / k the Poisson variance of N per unit (the stated variance's part that is not the line's own
+counting, the background under it, plus the line's Poisson variance at the model). This takes each stated error
+to be stated from the data (E^2 = g N + the background's variance), as the bench's methods state theirs: over 60
+replicates of the hard series at Gamma = 10, the slope of E^2 on N per point is about 1 (medians 1.11 for p1p3 and
+p1p2p3, 1.00 for PyMca, 0.79 for the Bayesian fit, 0.70 for XeRay; run 2026-11-30). For a method stating its error
+from a model instead, the background part would carry the point's own counting noise. Where a method states no
+error, E = sqrt(its raw estimate) / k (the square root formed on the raw photons, then divided by k), and the rows
+say ``errors = assumed``. The parameters' variances are those of the last weights:
 
 1. the calibration: one scale, a = sum(w B N) / sum(w B^2), its error 1 / sqrt(sum(w B^2)); A_hat = a / f. Over
    every Qz point (``cal_range = all``), or only those below the critical edge (``below``);
@@ -55,7 +65,7 @@ its estimate, and the rows say ``errors = assumed``):
      var(A_hat).
    A curve with fewer than 2 weighted points gives no Gamma (a failure).
 
-**The design.** Gamma / c in Angstrom: ``--gammas`` (0, 1, 2, 3, 4, 6, 8, 10, 15, 20, 50); the calibration's counting time f:
+**The design.** Gamma / c in Angstrom: ``--gammas`` (0, 1, 2, 3, 4, 6, 8, 10, 15, 20, 25, 30, 40, 50); the calibration's counting time f:
 ``--factors`` (0.25 to 4 x the sample's); the methods: ``--methods``, every pairing of a calibration method with a
 sample method (the same and crossed). Replicate r of every Gamma is fitted with replicate r of the calibration at
 each f (one calibration serves several samples, as in practice).
@@ -70,14 +80,24 @@ Gamma (``gamma_scores.csv``):
   ``share_cal_empirical``: 1 - var(Gamma_hat with the true A) / var(Gamma_hat), over the replicates (noisy, can be
   below 0); ``sd_perfect_cal``: the SD of Gamma_hat with the true A (the calibration's limit: infinite counting).
 
+**How long to count the calibration** (``answer_rows``, the page): judged by sd / sd_perfect_cal, the SD of
+Gamma_hat over a perfect calibration's (1 - 1 / ratio^2 is the calibration's share of the variance), at Gamma = 0,
+10 and 20 c Angstrom (``AT_GAMMAS``) and at each method's detection limit (its gamma_95 at f = 1, the ratio
+interpolated linearly in Gamma between the grid's levels); long enough from the shortest f from which the ratio
+stays within ``CLOSE`` (1.10). The page's short answer is at Gamma = ``ANSWER_GAMMA`` (10 c Angstrom) and at the
+limit. With the bulk free, the calibration gives only the scale (Gamma = alpha / A), so at Gamma = 0 its share is 0
+by construction: there the row is ``NA_FREE`` ('not applicable at Gamma = 0') and the length is judged at Gamma > 0.
+
 and per series, mode, range, f and pairing (``detection.csv``), from the Gamma = 0 curves:
 
 - ``critical``: the Gamma_hat that 5 % of the Gamma = 0 curves exceed (their ceil(0.95 n)-th smallest; failures
   count as no detection); ``false_alarm_stated``: the share of Gamma = 0 curves with Gamma_hat / error > 1.645 (0.05
   for honest errors);
 - ``power_G``: the share of curves at Gamma = G above ``critical``;
-- ``gamma_50`` and ``gamma_95``: the Gamma found half of the time and 95 % of the time at 5 % false alarm, by
-  linear interpolation of the power between the grid's levels (Gamma = 0 at its false alarm); the detection limit is
+- ``gamma_50`` and ``gamma_95``: the Gamma found half of the time and 95 % of the time at 5 % false alarm,
+  interpolated between the grid's levels linearly in the probit of the power, Phi^-1(power) (on which a Gaussian
+  estimate's power is a straight line in Gamma; each power clipped to [1 / 2n, 1 - 1 / 2n]; Gamma = 0 at its false
+  alarm); the detection limit is
   ``gamma_95`` (Currie's, alpha = beta = 5 %). Blank when the grid does not reach it. Each with its SE by the
   bootstrap over replicates (``BOOTSTRAP`` resamples of the replicate indices, the same indices at every Gamma,
   since they share the calibration; seed ``BOOT_SEED``). The page names apart a method whose Gamma_hat on the
@@ -108,6 +128,7 @@ import csv
 import math
 import sys
 import time
+from statistics import NormalDist
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
@@ -121,7 +142,7 @@ import xrf_tune as xt                       # noqa: E402  (its run_method knows 
 import xrf_template_source as ts            # noqa: E402
 from synthetic import mca_more as mm, xfntr  # noqa: E402
 
-GAMMAS = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 15.0, 20.0, 50.0)    # Gamma / c, Angstrom
+GAMMAS = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0)    # Gamma / c, Angstrom
 FACTORS = (0.25, 0.5, 1.0, 2.0, 4.0)                 # the calibration's counting time / the sample's
 SERIES = ('xfntr_hard',)
 DEFAULT_METHODS = ('p1p3', 'p1p2p3', 'bayes:win=2/series=1', 'pymca:tails=0/bg=s30/series=1', 'xeray')
@@ -136,9 +157,14 @@ BOOTSTRAP = 200
 BOOT_SEED = 5302
 PAGE = 'docs/studies/fitbench/design/surface_excess.md'
 CSV = 'docs/studies/fitbench/design/surface_excess.csv'
+AT_GAMMAS = (0.0, 10.0, 20.0)                        # the calibration's length is judged at these Gamma (c Angstrom)
+ANSWER_GAMMA = 10.0                                  # ... and the short answer is given at this one
+NA_FREE = 'not applicable at Γ = 0'                  # free mode at Gamma = 0: the calibration's share is 0 by construction
 HONEST = (0.8, 1.25)                                 # a pull SD inside this is "honest" for the pairing's ranking
 BIAS_SE = 3.0                                        # a Gamma = 0 bias beyond 3 SE: a false surface excess
 CLOSE = 1.10                                         # the calibration is long enough: SD within 10 % of a perfect one
+WEIGHTS = 'model'                                    # the yield fits' weights: the fitted model's variance ('stated')
+ITERATIONS = 3                                       # ... reweighted this many times from the stated errors' start
 
 
 # ---- the design --------------------------------------------------------------------------------------------------
@@ -254,69 +280,125 @@ def run_task(args):
 
 # ---- the yield fits ----------------------------------------------------------------------------------------------
 
-def _arrays(est, err):
-    """(N, E, assumed): N with NaN where there is no number; E the stated error, or sqrt(max(N, 1)) where none is
-    stated (``assumed`` True if any was); weights are 0 where N or E is not finite or E <= 0."""
-    N = np.asarray(est, float)
-    E = np.asarray(err, float)
-    miss = np.isfinite(N) & ~(np.isfinite(E) & (E > 0))
+def _arrays(est, err, k=1.0):
+    """(N, E, assumed, g) in the calibrated scale (photons / k): N = est / k with NaN where there is no number; E
+    the stated error / k, or, where none is stated, √(max(est, 1)) / k, the square root formed on the raw photons
+    before dividing by k (``assumed`` True if any was); g = 1 / k, the Poisson variance of N per unit of N."""
+    est = np.asarray(est, float)
+    err = np.asarray(err, float)
+    miss = np.isfinite(est) & ~(np.isfinite(err) & (err > 0))
     assumed = bool(miss.any())
-    E = np.where(miss, np.sqrt(np.maximum(np.where(np.isfinite(N), N, 1.0), 1.0)), E)
-    return N, E, assumed
+    err = np.where(miss, np.sqrt(np.maximum(np.where(np.isfinite(est), est, 1.0), 1.0)), err)
+    return est / k, err / k, assumed, 1.0 / k
 
 
-def _weights(N, E, mask=None):
+def _ok(N, E, mask=None):
     ok = np.isfinite(N) & np.isfinite(E) & (E > 0)
     if mask is not None:
         ok &= mask
-    w = np.where(ok, 1.0 / np.where(ok, E, 1.0) ** 2, 0.0)
-    return w, np.where(ok, N, 0.0), ok.sum(axis=-1)
+    return ok
 
 
-def fit_calibration(N, E, B, f, mask=None):
+def _model_weights(N, E, mu, ok, g):
+    """1 / the fitted model's variance per point: the stated variance's part that is not the line's own counting,
+    max(E² - g N, 0) (the background under the line, which a method's error carries and the line's counts do not
+    set), plus the line's Poisson variance at the model, g max(mu, 0). Where that is not positive, the stated
+    variance. 0 off ``ok``."""
+    E2 = np.where(ok, E, 1.0) ** 2
+    bg = np.maximum(E2 - g * np.where(ok, N, 0.0), 0.0)
+    var = bg + g * np.maximum(mu, 0.0)
+    var = np.where(var > 0, var, E2)
+    return np.where(ok, 1.0 / var, 0.0)
+
+
+def _stated_weights(E, ok):
+    return np.where(ok, 1.0 / np.where(ok, E, 1.0) ** 2, 0.0)
+
+
+def fit_calibration(N, E, B, f, mask=None, g=1.0, weights=None, iterations=None):
     """A_hat and its error per replicate (rows of N): the weighted scale of B, divided by f. NaN with fewer than 2
-    weighted points."""
-    w, N0, n = _weights(N, E, mask)
-    sbb = (w * B ** 2).sum(axis=-1)
+    weighted points. ``weights`` 'model' (``WEIGHTS``): started from the stated errors, then reweighted
+    ``iterations`` (``ITERATIONS``) times by the fitted model's variance (``_model_weights``); 'stated': 1 / E²
+    only."""
+    weights = WEIGHTS if weights is None else weights
+    iterations = ITERATIONS if iterations is None else iterations
+    ok = _ok(N, E, mask)
+    N0 = np.where(ok, N, 0.0)
+    w = _stated_weights(E, ok)
+
+    def solve(w):
+        sbb = (w * B ** 2).sum(axis=-1)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            return (w * B * N0).sum(axis=-1) / sbb, sbb
+    a, sbb = solve(w)
+    if weights == 'model':
+        for _ in range(iterations):
+            w = _model_weights(N, E, np.nan_to_num(a)[..., None] * B, ok, g)
+            a, sbb = solve(w)
     with np.errstate(invalid='ignore', divide='ignore'):
-        a = (w * B * N0).sum(axis=-1) / sbb
         sa = 1.0 / np.sqrt(sbb)
-    bad = n < 2
+    bad = ok.sum(axis=-1) < 2
     return np.where(bad, np.nan, a / f), np.where(bad, np.nan, sa / f)
 
 
-def fit_fixed(N, E, S, B, A, sA):
-    """Gamma, its stated variance, the calibration's part of it, with the bulk fixed at A B (A, sA per replicate)."""
-    w, N0, n = _weights(N, E)
-    A = np.asarray(A, float)[..., None]
-    sss = (w * S ** 2).sum(axis=-1)
+def fit_fixed(N, E, S, B, A, sA, g=1.0, weights=None, iterations=None):
+    """Gamma, its stated variance, the calibration's part of it, with the bulk fixed at A B (A, sA per replicate).
+    The weights as ``fit_calibration``'s, the model A (Gamma S + B)."""
+    weights = WEIGHTS if weights is None else weights
+    iterations = ITERATIONS if iterations is None else iterations
+    ok = _ok(N, E)
+    N0 = np.where(ok, N, 0.0)
+    A1 = np.asarray(A, float)
+    A2 = A1[..., None]
+
+    def solve(w):
+        sss = (w * S ** 2).sum(axis=-1)
+        with np.errstate(invalid='ignore', divide='ignore'):
+            return (w * S * (N0 - A2 * B)).sum(axis=-1) / (A1 * sss), sss
+    w = _stated_weights(E, ok)
+    gam, sss = solve(w)
+    if weights == 'model':
+        for _ in range(iterations):
+            w = _model_weights(N, E, np.nan_to_num(A2 * (gam[..., None] * S + B)), ok, g)
+            gam, sss = solve(w)
     with np.errstate(invalid='ignore', divide='ignore'):
-        g = (w * S * (N0 - A * B)).sum(axis=-1) / (A[..., 0] * sss)
-        var_s = 1.0 / (A[..., 0] ** 2 * sss)
-        dgda = -(w * S * N0).sum(axis=-1) / (A[..., 0] ** 2 * sss)
+        var_s = 1.0 / (A1 ** 2 * sss)
+        dgda = -(w * S * N0).sum(axis=-1) / (A1 ** 2 * sss)
     var_c = dgda ** 2 * np.asarray(sA, float) ** 2
-    bad = n < 2
-    return np.where(bad, np.nan, g), np.where(bad, np.nan, var_s + var_c), np.where(bad, np.nan, var_c)
+    bad = ok.sum(axis=-1) < 2
+    return np.where(bad, np.nan, gam), np.where(bad, np.nan, var_s + var_c), np.where(bad, np.nan, var_c)
 
 
-def fit_free(N, E, S, B, A, sA):
-    """Gamma = alpha / A from the sample's free surface and bulk amplitudes; its variance and the calibration's part."""
-    w, N0, n = _weights(N, E)
-    a11 = (w * S * S).sum(axis=-1)
-    a12 = (w * S * B).sum(axis=-1)
-    a22 = (w * B * B).sum(axis=-1)
-    y1 = (w * S * N0).sum(axis=-1)
-    y2 = (w * B * N0).sum(axis=-1)
-    det = a11 * a22 - a12 ** 2
+def fit_free(N, E, S, B, A, sA, g=1.0, weights=None, iterations=None):
+    """Gamma = alpha / A from the sample's free surface and bulk amplitudes; its variance and the calibration's
+    part. The weights as ``fit_calibration``'s, the model alpha S + beta B."""
+    weights = WEIGHTS if weights is None else weights
+    iterations = ITERATIONS if iterations is None else iterations
+    ok = _ok(N, E)
+    N0 = np.where(ok, N, 0.0)
+
+    def solve(w):
+        a11 = (w * S * S).sum(axis=-1)
+        a12 = (w * S * B).sum(axis=-1)
+        a22 = (w * B * B).sum(axis=-1)
+        y1 = (w * S * N0).sum(axis=-1)
+        y2 = (w * B * N0).sum(axis=-1)
+        det = a11 * a22 - a12 ** 2
+        with np.errstate(invalid='ignore', divide='ignore'):
+            return (a22 * y1 - a12 * y2) / det, (a11 * y2 - a12 * y1) / det, a22 / det, det
+    w = _stated_weights(E, ok)
+    alpha, beta, var_alpha, det = solve(w)
+    if weights == 'model':
+        for _ in range(iterations):
+            w = _model_weights(N, E, np.nan_to_num(alpha[..., None] * S + beta[..., None] * B), ok, g)
+            alpha, beta, var_alpha, det = solve(w)
     A = np.asarray(A, float)
     with np.errstate(invalid='ignore', divide='ignore'):
-        alpha = (a22 * y1 - a12 * y2) / det
-        var_alpha = a22 / det
-        g = alpha / A
+        gam = alpha / A
         var_c = (alpha / A ** 2) ** 2 * np.asarray(sA, float) ** 2
         var = var_alpha / A ** 2 + var_c
-    bad = (n < 2) | ~(det > 0)
-    return np.where(bad, np.nan, g), np.where(bad, np.nan, var), np.where(bad, np.nan, var_c)
+    bad = (ok.sum(axis=-1) < 2) | ~(det > 0)
+    return np.where(bad, np.nan, gam), np.where(bad, np.nan, var), np.where(bad, np.nan, var_c)
 
 
 FITS = {'fixed': fit_fixed, 'free': fit_free}
@@ -334,15 +416,23 @@ def threshold(z0, alarm=ALARM):
     return float(z[k - 1])
 
 
-def crossing(levels, power, target):
-    """The level at which ``power`` (rising with ``levels``, sorted) first reaches ``target``, by linear
-    interpolation between neighbouring levels; NaN when it never does."""
+def _probit(p, eps):
+    return NormalDist().inv_cdf(min(max(float(p), eps), 1.0 - eps))
+
+
+def crossing(levels, power, target, n=None):
+    """The level at which ``power`` (rising with ``levels``, sorted) first reaches ``target``, interpolated between
+    the neighbouring levels linearly in the probit of the power (Φ⁻¹(power), on which a power curve of a Gaussian
+    estimate is a straight line in Gamma), each power clipped to [1 / (2 n), 1 - 1 / (2 n)] for n curves (1e-3 when
+    n is not given) so that 0 and 1 stay finite; NaN when it never does."""
+    eps = 0.5 / n if n else 1e-3
     for i, p in enumerate(power):
         if p >= target:
             if i == 0:
                 return float(levels[0])
-            l0, l1, p0 = levels[i - 1], levels[i], power[i - 1]
-            return float(l0 + (l1 - l0) * (target - p0) / (p - p0)) if p > p0 else float(l1)
+            l0, l1 = levels[i - 1], levels[i]
+            z0, z1, zt = _probit(power[i - 1], eps), _probit(p, eps), _probit(target, eps)
+            return float(l0 + (l1 - l0) * (zt - z0) / (z1 - z0)) if z1 > z0 else float(l1)
     return math.nan
 
 
@@ -352,7 +442,8 @@ def _detect(G0, Gs, levels):
     fa = float(np.mean(np.where(np.isfinite(G0), G0, -np.inf) > crit))
     power = [float(np.mean(np.where(np.isfinite(g), g, -np.inf) > crit)) for g in Gs]
     lv, pw = [0.0] + list(levels), [fa] + power
-    return crit, power, crossing(lv, pw, 0.5), crossing(lv, pw, 0.95)
+    n = len(G0)
+    return crit, power, crossing(lv, pw, 0.5, n), crossing(lv, pw, 0.95, n)
 
 
 def _sd(x):
@@ -361,7 +452,8 @@ def _sd(x):
 
 
 def combine(rows, designs, ks, methods, gammas, factors):
-    """{(series, method, kind, level): (N, E, assumed)} with N, E arrays (replicate x point), calibrated by k."""
+    """{(series, method, kind, level): (N, E, assumed, g)} with N, E arrays (replicate x point), calibrated by k
+    (``_arrays``), and g = 1 / k."""
     reps = sorted({r[3] for r in rows})
     ri = {r: i for i, r in enumerate(reps)}
     out = {}
@@ -381,8 +473,7 @@ def combine(rows, designs, ks, methods, gammas, factors):
     res = {}
     for key, (N, E, k) in out.items():
         ok = np.isfinite(k) and k > 0
-        N2, E2, assumed = _arrays(N / k if ok else N * np.nan, E / k if ok else E * np.nan)
-        res[key] = (N2, E2, assumed)
+        res[key] = _arrays(N, E, k) if ok else _arrays(N * np.nan, E * np.nan)
     return res, reps
 
 
@@ -397,14 +488,14 @@ def score(cells, designs, methods, gammas, factors, modes=MODES, ranges=CAL_RANG
                 mask = None if cr == 'all' else d.below
                 for f in factors:
                     for mc in methods:
-                        Nc, Ec, ac = cells[(name, mc, 'cal', f)]
-                        A, sA = fit_calibration(Nc, Ec, d.B, f, mask)
+                        Nc, Ec, ac, gc = cells[(name, mc, 'cal', f)]
+                        A, sA = fit_calibration(Nc, Ec, d.B, f, mask, g=gc)
                         for ms in methods:
                             Gh, G_or = {}, {}
                             for g in gammas:
-                                Ns, Es, as_ = cells[(name, ms, 'sample', g)]
-                                gh, var, var_c = fit(Ns, Es, d.S, d.B, A, sA)
-                                go, _, _ = fit(Ns, Es, d.S, d.B, np.full_like(A, d.A), np.zeros_like(sA))
+                                Ns, Es, as_, gs = cells[(name, ms, 'sample', g)]
+                                gh, var, var_c = fit(Ns, Es, d.S, d.B, A, sA, g=gs)
+                                go, _, _ = fit(Ns, Es, d.S, d.B, np.full_like(A, d.A), np.zeros_like(sA), g=gs)
                                 Gh[g], G_or[g] = gh, go
                                 good = np.isfinite(gh) & np.isfinite(var) & (var > 0)
                                 r = dict(series=name, mode=mode, cal_range=cr, f=f, cal_method=mc, sample_method=ms,
@@ -446,8 +537,8 @@ def score(cells, designs, methods, gammas, factors, modes=MODES, ranges=CAL_RANG
 
 def cells_var0(fit, cells, name, ms, d, A, sA):
     """The stated variance of Gamma_hat on the Gamma = 0 curves."""
-    Ns, Es, _ = cells[(name, ms, 'sample', 0.0)]
-    return fit(Ns, Es, d.S, d.B, A, sA)[1]
+    Ns, Es, _, gs = cells[(name, ms, 'sample', 0.0)]
+    return fit(Ns, Es, d.S, d.B, A, sA, g=gs)[1]
 
 
 def _boot(G0, Gs, levels, resamples=BOOTSTRAP, seed=BOOT_SEED):
@@ -622,6 +713,8 @@ def answer_rows(g_rows, d_rows):
         pulls = [_f(x['pull_sd']) for x in same if math.isfinite(_f(x.get('pull_sd')))]
         rmse = [_f(x['rmse']) for x in same if math.isfinite(_f(x.get('rmse')))]
         dr = det.get(key, {})
+        lim = _limit_f1(det, key)
+        ratios = _ratios_at(same, lim)
         out.append(dict(series=r['series'], mode=r['mode'], cal_range=r['cal_range'], f=r['f'],
                         method=r['sample_method'], errors=r['errors'], sd_gamma0_A=r.get('sd', ''),
                         sd_perfect_cal_A=r.get('sd_perfect_cal', ''),
@@ -633,7 +726,52 @@ def answer_rows(g_rows, d_rows):
                         rmse_mean_A=float(np.mean(rmse)) if rmse else math.nan,
                         false_alarm_stated=dr.get('false_alarm_stated', ''), critical_A=dr.get('critical', ''),
                         gamma_50_A=dr.get('gamma_50', ''), gamma_50_se=dr.get('gamma_50_se', ''),
-                        gamma_95_A=dr.get('gamma_95', ''), gamma_95_se=dr.get('gamma_95_se', '')))
+                        gamma_95_A=dr.get('gamma_95', ''), gamma_95_se=dr.get('gamma_95_se', ''),
+                        limit_f1_A=lim, **ratios))
+    return out
+
+
+def _limit_f1(det, key):
+    """The method's detection limit (Gamma_95) at f = 1 in the same series, mode and range: where the
+    calibration's length is judged at the limit."""
+    for r in det.values():
+        if (r['series'], r['mode'], r['cal_range'], r['cal_method'], r['sample_method']) == (
+                key[0], key[1], key[2], key[4], key[5]) and _f(r['f']) == 1.0:
+            return _f(r.get('gamma_95'))
+    return math.nan
+
+
+def _ratio(r):
+    sd, sp = _f(r.get('sd')), _f(r.get('sd_perfect_cal'))
+    return sd / sp if sp > 0 and math.isfinite(sd) else math.nan
+
+
+def _ratios_at(same, limit):
+    """The SD of Gamma_hat over a perfect calibration's (``sd_ratio``; 1 - 1 / ratio² is the calibration's share
+    of the variance) and the stated share, at each Gamma of ``AT_GAMMAS`` and at the detection limit ``limit``
+    (linear in Gamma between the grid's levels), for one key's rows ``same`` (one per Gamma). In free mode at
+    Gamma = 0 the calibration's share is 0 by construction (Gamma = alpha / A with alpha about 0), so there it is
+    'not applicable'."""
+    by = sorted(((_f(x['gamma']), x) for x in same), key=lambda t: t[0])
+    out = {}
+    free = bool(same) and same[0]['mode'] == 'free'
+    for g in AT_GAMMAS:
+        x = next((r for gg, r in by if gg == g), None)
+        tag = '%g' % g
+        if free and g == 0:
+            out['sd_ratio_G%s' % tag] = NA_FREE
+            out['share_cal_stated_G%s' % tag] = NA_FREE
+            continue
+        out['sd_ratio_G%s' % tag] = _ratio(x) if x else math.nan
+        out['share_cal_stated_G%s' % tag] = _f(x.get('share_cal_stated')) if x else math.nan
+    pos = [(gg, r) for gg, r in by if gg > 0 and math.isfinite(_ratio(r))]
+    gs = [gg for gg, _ in pos]
+    if math.isfinite(limit) and gs and gs[0] <= limit <= gs[-1]:
+        out['sd_ratio_limit'] = float(np.interp(limit, gs, [_ratio(r) for _, r in pos]))
+        out['share_cal_stated_limit'] = float(np.interp(limit, gs, [_f(r.get('share_cal_stated')) for _, r in pos]))
+    else:
+        out['sd_ratio_limit'] = math.nan
+        out['share_cal_stated_limit'] = math.nan
     return out
 
 
@@ -714,8 +852,11 @@ def render(folder, page=PAGE, csv_path=CSV):
     L.append('## How each number is made')
     L.append('')
     L.append('`lss_core` has no XFNTR surface-excess fit, so this is a plain weighted least squares of the two-term '
-             'model, weights 1 / the method\'s stated error² (where a method states none, √estimate, and the tables '
-             'mark it *assumed*).')
+             'model. Its weights are 1 / the fitted model\'s variance, not 1 / each point\'s stated error² (which '
+             'depends on the point\'s own counts and biases a weighted mean low): started from the stated errors, '
+             'then reweighted %d times with var = max(E² − N / k, 0) + model / k (the stated variance\'s background '
+             'part plus the line\'s Poisson variance at the model; k the method\'s calibration). Where a method '
+             'states no error, E = √(raw estimate) / k, and the tables mark it *assumed*.' % ITERATIONS)
     L.append('')
     L.append('1. **The calibration** (bulk only, f × the sample\'s time): one scale of B, a = Σ w B N / Σ w B², '
              'error 1 / √(Σ w B²); A = a / f. Over every Qz point (*all*), or only those below the critical edge '
@@ -728,7 +869,8 @@ def render(folder, page=PAGE, csv_path=CSV):
              '(Γ̂ − Γ) / stated error (SD 1 for honest errors), the calibration\'s share of the stated variance, and '
              'the SD with the true A (a perfect calibration). **The detection limit**: the critical Γ̂ that 5 % of '
              'the Γ = 0 curves exceed; the power at each Γ is the share of curves above it; Γ₅₀ and Γ₉₅ are the Γ '
-             'found half and 95 % of the time, interpolated linearly in Γ between the grid\'s levels. Γ₉₅ is the '
+             'found half and 95 % of the time, interpolated between the grid\'s levels linearly in the probit of '
+             'the power, Φ⁻¹(power) (on which a Gaussian estimate\'s power is a straight line in Γ). Γ₉₅ is the '
              'detection limit (Currie\'s, 5 % false alarm and 5 % misses). The ± are bootstrap SEs over the '
              'replicates (the same resample at every Γ, as they share the calibration).')
     L.append('')
@@ -762,10 +904,19 @@ def _same(ans, s, mode, cr, f=None):
             and (f is None or _f(r['f']) == f)]
 
 
-def _enough_f(ans, s, mode, cr, m, factors):
-    """The shortest f from which the SD at Gamma = 0 stays within CLOSE x the perfect calibration's."""
+def _at_key(at):
+    """The answer row's column of the SD ratio at ``at``: a Gamma of ``AT_GAMMAS`` or 'limit'."""
+    return 'sd_ratio_limit' if at == 'limit' else 'sd_ratio_G%g' % float(at)
+
+
+def _enough_f(ans, s, mode, cr, m, factors, at=None):
+    """The shortest f from which the SD of Gamma_hat at ``at`` (a Gamma, or 'limit': the method's detection
+    limit; default ``ANSWER_GAMMA``) stays within CLOSE x the perfect calibration's. NaN where it never does, or
+    where the ratio is not applicable (free mode at Gamma = 0)."""
+    at = ANSWER_GAMMA if at is None else at
+    col = _at_key(at)
     rows = {_f(r['f']): r for r in _same(ans, s, mode, cr) if r['method'] == m}
-    ok = [f for f in factors if f in rows and _f(rows[f]['sd_ratio']) <= CLOSE]
+    ok = [f for f in factors if f in rows and _f(rows[f].get(col)) <= CLOSE]
     for f in factors:
         if f in rows and all(g in ok for g in factors if g >= f and g in rows):
             return f
@@ -785,12 +936,16 @@ def _short(ans, g_rows, series, methods):
         L.append('')
         for cr, what in (('all', 'a calibration over every Qz point'), ('below', 'a calibration below the critical '
                                                                                    'edge only')):
-            enough = []
-            for m in methods:
-                f = _enough_f(ans, s, 'fixed', cr, m, factors)
-                enough.append('`%s` %s' % (m, ('×%g' % f) if math.isfinite(f) else 'longer than ×%g' % factors[-1]))
-            L.append('- **How long to count the calibration** (%s, bulk fixed from it): Γ̂\'s SD comes within %d %% '
-                     'of a perfect calibration\'s from %s.' % (what, round(100 * (CLOSE - 1)), '; '.join(enough)))
+            for at, where in ((ANSWER_GAMMA, 'at Γ = %g c·Å' % ANSWER_GAMMA),
+                              ('limit', 'at each method\'s detection limit (its Γ₉₅ at f = 1)')):
+                enough = []
+                for m in methods:
+                    f = _enough_f(ans, s, 'fixed', cr, m, factors, at)
+                    enough.append('`%s` %s' % (m, ('×%g' % f) if math.isfinite(f) else
+                                                 'longer than ×%g (or not reached)' % factors[-1]))
+                L.append('- **How long to count the calibration** %s (%s, bulk fixed from it): Γ̂\'s SD comes within '
+                         '%d %% of a perfect calibration\'s from %s the sample\'s counting time.'
+                         % (where, what, round(100 * (CLOSE - 1)), '; '.join(enough)))
         best = _best_pair(s, g_rows)
         if best:
             L.append('- **The best pairing** (f = 1, all points, bulk fixed): calibration `%s`, sample `%s`, mean '
@@ -844,10 +999,15 @@ def _best_pair(s, g_rows):
 
 def _calibration_section(s, ans, factors, methods):
     L = ['## %s: how long to count the calibration' % s, '']
-    L.append('Γ̂\'s SD on the Γ = 0 curves (c·Å; the sensitivity) against the calibration\'s counting time f, the '
-             'method paired with itself, beside the SD with a perfect calibration (the true A) and the calibration\'s '
-             'share of the stated variance. The calibration is long enough where the SD is within %d %% of the '
-             'perfect one.' % round(100 * (CLOSE - 1)))
+    L.append('The SD of Γ̂ over the SD with a perfect calibration (the true A), against the calibration\'s counting '
+             'time f, the method paired with itself, at Γ = %s c·Å and at each method\'s detection limit (its Γ₉₅ '
+             'at f = 1, the SD ratio interpolated linearly in Γ between the grid\'s levels). That ratio is the '
+             'calibration\'s share: 1 - 1 / ratio² of Γ̂\'s variance comes from it. In brackets, the calibration\'s '
+             'median share of the stated variance. The calibration is long enough where the SD is within %d %% of '
+             'the perfect one (ratio ≤ %.2f) from that f on. With the bulk free in the sample, the calibration gives '
+             'only the scale, Γ = α / A, so at Γ = 0 (α about 0) its share is 0 by construction: that row is "not '
+             'applicable at Γ = 0" there, and the length is judged at Γ > 0.'
+             % (', '.join('%g' % g for g in AT_GAMMAS), round(100 * (CLOSE - 1)), CLOSE))
     L.append('')
     for mode in MODES:
         for cr in CAL_RANGES:
@@ -858,23 +1018,36 @@ def _calibration_section(s, ans, factors, methods):
                                                          else 'free in the sample', 'every point' if cr == 'all'
                                                          else 'the points below the critical edge'))
             L.append('')
-            head = ['method', 'perfect calibration'] + ['f = %g' % f for f in factors] + ['long enough from']
+            head = (['method', 'at Γ (c·Å)', 'SD at Γ = 0, perfect calibration (c·Å)'] +
+                    ['f = %g' % f for f in factors] + ['long enough from'])
             body = []
             for m in methods:
                 mr = {_f(r['f']): r for r in rows if r['method'] == m}
                 if not mr:
                     continue
-                perfect = _n(next(iter(mr.values()))['sd_perfect_cal_A'])
-                cells = []
-                for f in factors:
-                    r = mr.get(f)
-                    cells.append('–' if r is None else '%s (%s %%)' % (_n(r['sd_gamma0_A']),
-                                                                       _n(100 * _f(r['share_cal_stated']), '%.2g')))
-                ef = _enough_f(ans, s, mode, cr, m, factors)
-                body.append(['`%s`' % m, perfect] + cells + [('×%g' % ef) if math.isfinite(ef) else 'not in the grid'])
+                any_r = next(iter(mr.values()))
+                for at in list(AT_GAMMAS) + ['limit']:
+                    col = _at_key(at)
+                    scol = col.replace('sd_ratio', 'share_cal_stated')
+                    label = ('%g' % at) if at != 'limit' else 'the limit, %s' % _n(any_r.get('limit_f1_A'))
+                    perfect = _n(any_r['sd_perfect_cal_A']) if at == 0 else ''
+                    if any_r.get(col) == NA_FREE:
+                        body.append(['`%s`' % m, label, perfect] + [NA_FREE] * len(factors) + [NA_FREE])
+                        continue
+                    cells = []
+                    for f in factors:
+                        r = mr.get(f)
+                        x = _f(r.get(col)) if r is not None else math.nan
+                        cells.append('–' if not math.isfinite(x) else '%.3f (%s %%)' % (
+                            x, _n(100 * _f(r.get(scol)), '%.2g')))
+                    ef = _enough_f(ans, s, mode, cr, m, factors, at)
+                    body.append(['`%s`' % m, label, perfect] + cells +
+                                [('×%g' % ef) if math.isfinite(ef) else 'not in the grid'])
             L.append(_table(head, body))
             L.append('')
-    L.append('Each cell: the SD of Γ̂ (c·Å) and, in brackets, the calibration\'s median share of the stated variance.')
+    L.append('Each cell: the SD of Γ̂ over the SD with a perfect calibration and, in brackets, the calibration\'s '
+             'median share of the stated variance; "the limit" is the method\'s Γ₉₅ at f = 1 (c·Å), "–" where the '
+             'grid does not reach it. The SD of Γ̂ itself at Γ = 0 (the sensitivity) is in the CSV beside this page.')
     L.append('')
     return L
 

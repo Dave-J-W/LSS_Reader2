@@ -50,23 +50,44 @@ any draw of the shootout's (its series are ci 0-7). The template source finds a 
 **The score** of one curve x method (``score_curve``), from its repeats: per point the ratio estimate / truth,
 its mean over the repeats and that mean's standard error se; one free scale (the mean ratios' weighted mean over
 the scored points, as ``xrf_shootout.series_score``), so the calibration and any constant bias drop out; then the
-bias of each scored point b = mean / scale - 1, and
+bias of each scored point b = mean / scale - 1, its SE e with the scale's own variance and its covariance with the
+point to first order (``_after_scale``), and
 
 - ``worst``: max |b| (``xrf_shootout.series_score``'s worst point, over the scored points);
-- ``lower`` and ``upper``: max (|b| - q se) and max (|b| + q se) over the scored points, se / scale each, q
-  (``bound_sds``) Student's t for repeats - 1 degrees of freedom, two-sided and Bonferroni over the scored points at
-  a 5 % family-wise level (3.2 for 20 points and 40 repeats): the worst point's bias lies between them but in 5 %
-  of curves;
+- ``lower`` and ``upper``: max (|b| - q e) and max (|b| + q e) over the scored points, q (``bound_sds``) Student's
+  t for each point's own number of values - 1 degrees of freedom, two-sided and Bonferroni over the scored points
+  at a 5 % family-wise level (3.2 for 20 points and 40 repeats): the worst point's bias lies between them but in
+  5 % of curves;
 - ``chi2_dof``: Σ (b / se)² over the scored points / (points - 1), ideal ν/(ν - 2) for ν = repeats - 1 (as
   ``fitbench.paired``'s chi-squared of the shape): whether the bias shows at this many repeats at all;
 - ``point_sd``: the median over the scored points of one repeat's SD of the ratio after the scale: one curve's own
   counting noise per point (the target is on the bias; this is what counting longer must bring down).
 
-Against a target t: **meets** where ``upper`` <= t; **misses** where ``lower`` > t; else **not decided** at this
-many repeats. A curve with any scored point without a number in half its repeats or more **fails** (a miss, the
-reason said).
+**The noise-free fit** (``run_noise_free``, ``score_noise_free``): each method fitted once to the curve's expected
+counts as the data (and, with a blank, the expected scatter as the blank: ``noise_free``, the template source's
+``exact``), the standard way to read an estimator's systematic error without the counting noise. It is scored as
+the repeats, but its scale is weighted by the design's predicted variance of each point (line² / (line + scatter)
+in the box; ``noise_free_weights``), so it depends on no draw: ``nf_worst`` is its worst |bias| over the scored
+points.
 
-**The answer** per cell (energy x signal) and target (``cell_verdict``): the group without a blank meets if any of
+**The rule** (``verdict``). A method's systematic error is its noise-free fit's, so the number of repeats does not
+set it: against a target t the method **meets** where ``nf_worst`` <= t and **misses** where it is above
+(``decided_by`` = 'noise-free'). The repeats give the noise as context (``point_sd``) and check the noise-free fit:
+it decides only where, at every scored point, the repeats' mean bias (after a scale with the same design weights)
+lies within q e of the noise-free bias (``nf_agrees``), and only for a method whose noise-free fit is a measure of
+its bias (``noise_free_sound``). That is not so for the **Bayesian sampler** (``NOT_NOISE_FREE``): its estimate on
+the expected counts is one Markov chain's posterior median, which carries the chain's own Monte Carlo error and
+the median's offset from the mean over draws. Where the noise-free fit does not decide, the repeats' bounds do:
+**meets** where ``upper`` <= t; **misses** where ``lower`` > t; else **not decided**. So that they can, the Bayesian
+fit's repeats are scaled per curve (``repeats_for``): n with q SE < ``DESIGN_TARGET`` / 3 (1 % / 3) at the weakest
+scored point, from the predicted SD √(line + scatter) / line in its box, which makes n go as 1 / signal where the
+line outweighs the scatter (1 / signal² under it); at least ``--replicates``, at most ``--max-replicates``
+(``MAX_REPLICATES``, 1000). A curve with any scored point without a number in half its repeats or more **fails** (a
+miss, the reason said).
+
+**The answer** per cell (energy x signal) and target (``cell_verdict``), **on the methods common to both kinds of
+line** (``in_verdict``: those that run on the tabulated and the Gaussian lines alike, so PyMca, which runs on
+tabulated lines only, is in no verdict and is shown apart on the page): the group without a blank meets if any of
 its methods meets (the best of them is enough), misses if every method misses or fails, else is not decided; the
 group with a blank the same. Where the group without a blank misses, a **blank is needed** if the group with one
 meets, or **needed, and more counts** if it does not meet yet but is surely better (``clearly_better``: its best
@@ -74,13 +95,24 @@ upper bound below the lowest lower bound without one); where it is no surely bet
 that is not the scatter (too few counts, the blank's own noise) and the cell is not counted as needing a blank.
 Per target (``answer``), X and Y are the lowest and highest line energies with a cell needing a blank, the
 elements are the tabulated lines among them, and Z is the highest signal tried at which a cell of theirs needs a
-blank (per line in the page's tables).
+blank (per line in the page's tables). Every answer counts its cells and names the undecided ones; "no blank
+needed" is said only of a cell where a fit without a blank meets the target.
 
 Outputs of a run (``--part``, default ``main``): ``scores_PART.csv`` (one row per curve x method),
-``points_PART.csv`` (every point of every curve x method: truth, mean ratio after the scale, se, SD),
+``points_PART.csv`` (every point of every curve x method: truth, mean ratio after the scale, se, SD, the
+noise-free bias), ``noisefree_PART.csv`` (every noise-free estimate, its truth and the scale's weight),
 ``design_PART.csv`` (the curves: line, energy, signal, seed index, the line's photons and the scatter's counts in
-the box at the peak and at the top of the sweep), ``log_PART.txt`` (with the seconds per spectrum of each
-method). All synthetic.
+the box at the peak and at the top of the sweep, the predicted SD at the weakest scored point), ``log_PART.txt``
+(with the seconds per spectrum of each method). All synthetic.
+
+**The Gaussian lines** are added to ``synthetic.mca_more``'s shared table only inside ``gauss_lines`` (around a
+curve's spectra and fits) and removed on leaving, so the table is as it was after any call of this module.
+
+**Time.** The full study (203 curves, ``--replicates 40``, the default methods but Sherpa) on 4 workers: the
+reader's methods, the template fit and PyMca take about 15 min; the Bayesian fit, its repeats scaled per curve
+(``repeats_for``: 137 040 curve repeats in all, 1000 at every signal up to 3000 photons, 1880 over the 29 lines at
+100 000; about 0.5 s per curve repeat), about 5 h; the noise-free fits are one fit per curve x method (seconds).
+About 5.5 h in all.
 """
 import os
 
@@ -88,6 +120,7 @@ for _v in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):    # o
     os.environ.setdefault(_v, '1')
 
 import argparse
+import contextlib
 import csv
 import glob
 import math
@@ -123,6 +156,9 @@ SERIES_SEED = ts.SERIES_SEED
 GAUSS = 'Line'                       # a Gaussian line's family key: 'Line9.25 K'
 FAILED_SHARE = 0.5                   # a scored point without a number in this share of repeats or more: fails
 FAMILY = 0.05                        # the bounds: together, the worst point outside them in 5 % of curves
+NOT_NOISE_FREE = ('bayes:',)         # decided by its repeats, not by its noise-free fit (``noise_free_sound``)
+DESIGN_TARGET = 0.01                 # such a method's repeats per curve: q SE < this / 3 (``repeats_for``)
+MAX_REPLICATES = 1000                # ... but at most this many
 PAGE = os.path.join('docs', 'studies', 'fitbench', 'design', 'blank_need.md')
 TABLE = 'blank_need.csv'
 
@@ -137,16 +173,35 @@ def is_gauss(key):
     return key.startswith(GAUSS)
 
 
-def register_gauss(energy, beam_kev=BEAM_KEV):
-    """A Gaussian line of stated energy as a family of ``synthetic.mca_more``'s tables (one line 'Ka1', relative
-    intensity 1, its edge 0), so the synthetic spectra and every method see it as a line of that energy. In this
-    process only (each worker registers the lines of its curves). Returns its key."""
-    key = gauss_key(energy)
-    if key not in mm.TABLES['lines']:
-        e = round(float(energy), 2)
-        mm.TABLES['lines'][key] = {'Z': 0, 'family': 'K', 'edge': 0.0, 'energies': {'Ka1': e},
-                                   'beams': {'%g' % beam_kev: [['Ka1', e, 1.0]]}}
-    return key
+def _gauss_entry(energy, beam_kev=BEAM_KEV):
+    e = round(float(energy), 2)
+    return {'Z': 0, 'family': 'K', 'edge': 0.0, 'energies': {'Ka1': e}, 'beams': {'%g' % beam_kev: [['Ka1', e, 1.0]]}}
+
+
+@contextlib.contextmanager
+def gauss_lines(energies, beam_kev=BEAM_KEV):
+    """Inside it, a Gaussian line of each stated energy is a family of ``synthetic.mca_more``'s tables (one line
+    'Ka1', relative intensity 1, its edge 0), so the synthetic spectra and every method see it as a line of that
+    energy. The shared table ``mm.TABLES['lines']`` is restored on leaving: only the keys this call added are
+    removed (a key already there is left as it was). Yields the keys."""
+    table = mm.TABLES['lines']
+    keys, added = [], []
+    for e in energies:
+        key = gauss_key(e)
+        keys.append(key)
+        if key not in table:
+            table[key] = _gauss_entry(e, beam_kev)
+            added.append(key)
+    try:
+        yield keys
+    finally:
+        for key in added:
+            table.pop(key, None)
+
+
+def _lines_of(c):
+    """The Gaussian energies curve ``c`` needs in the tables (none for a tabulated line)."""
+    return [c.energy] if c.kind == 'gaussian' else []
 
 
 def real_lines(beam_kev=BEAM_KEV, lo=REAL_RANGE[0], hi=REAL_RANGE[1]):
@@ -274,8 +329,6 @@ def seed_index(energy, signal):
 
 
 def curve(energy, family, kind, signal):
-    if kind == 'gaussian':
-        register_gauss(energy)
     describe = '%s (%.3f keV, %s) at %g photons at the peak, 10 keV, the hard scatter' % (
         family, energy, 'a Gaussian line of stated energy' if kind == 'gaussian' else 'tabulated lines', signal)
     cond = xs.XCond(describe, 'blank_need', target=family, lines={family: float(signal)}, beam=BEAM,
@@ -310,20 +363,47 @@ def _find(cond):
 ts._find = _find
 
 
-def box_counts(c):
-    """The line's photons and the excitation scatter's expected counts in the line's box (main line ± 2 FWHM), at
-    the curve's peak and at the top of the sweep."""
-    spectra, n_line = c.sc.spectra()
+def point_boxes(c):
+    """Per point of curve ``c``: (the line's photopeak photons, the excitation scatter's expected counts) in the
+    line's box (main line ± 2 FWHM). The scatter is everything in the box but the line's family: every part of the
+    family is taken off (``s.part(sources=[family])``: its photopeaks, escapes, tail and shelf), not only its
+    photopeak. Needs the curve's Gaussian line in the tables (``gauss_lines``)."""
+    spectra, _ = c.sc.spectra()
     lo, hi = c.sc.cond.box_range()
-    k_peak, k_top = int(np.argmax(n_line)), len(spectra) - 1
+    line, scatter = [], []
+    for s in spectra:
+        box = (s.energy >= lo) & (s.energy <= hi)
+        line.append(float(np.sum(mm.photopeak_family(s, c.family)[box])))
+        scatter.append(float(np.sum((s.expected - s.part(sources=[c.family]))[box])))
+    return np.array(line), np.array(scatter)
+
+
+def box_counts(c):
+    """The line's photons and the excitation scatter's expected counts in the line's box, at the curve's peak and
+    at the top of the sweep (``point_boxes``)."""
+    _, n_line = c.sc.spectra()
+    line, scatter = point_boxes(c)
+    k_peak, k_top = int(np.argmax(n_line)), len(line) - 1
     out = {}
     for tag, k in (('peak', k_peak), ('top', k_top)):
-        s = spectra[k]
-        box = (s.energy >= lo) & (s.energy <= hi)
-        line = mm.photopeak_family(s, c.family)
-        out['line_box_%s' % tag] = float(np.sum(line[box]))
-        out['scatter_box_%s' % tag] = float(np.sum(s.expected[box] - line[box]))
+        out['line_box_%s' % tag] = float(line[k])
+        out['scatter_box_%s' % tag] = float(scatter[k])
     return out
+
+
+def noise_free_weights(c):
+    """The weights of the noise-free fit's free scale, per point: 1 / the ratio's Poisson variance predicted from
+    the expected counts in the box, line² / (line + scatter). They depend only on the design, never on a draw."""
+    line, scatter = point_boxes(c)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return np.where(line > 0, line ** 2 / np.maximum(line + scatter, 1e-12), 0.0)
+
+
+def predicted_sd(c):
+    """One repeat's predicted SD of the ratio at the curve's weakest scored point (the top of the sweep), from the
+    expected counts in the box: √(line + scatter) / line."""
+    line, scatter = point_boxes(c)
+    return float(math.sqrt(line[-1] + scatter[-1]) / line[-1]) if line[-1] > 0 else math.inf
 
 
 # ---- running -----------------------------------------------------------------------------------------------------
@@ -333,25 +413,108 @@ def uses_blank(method):
 
 
 def runs_on(method, c):
-    """None if ``method`` runs on curve ``c``, else why not."""
-    if c.kind == 'gaussian' and method.startswith(('pymca', 'pyxrf', 'larch')):
+    """None if ``method`` runs on curve ``c`` (a Curve, or its kind: 'element' or 'gaussian'), else why not."""
+    kind = c if isinstance(c, str) else c.kind
+    if kind == 'gaussian' and method.startswith(('pymca', 'pyxrf', 'larch')):
         return 'not run: it fits elements from its own line tables, and a Gaussian line of stated energy is none'
     return None
+
+
+def in_verdict(method):
+    """True for a method that runs on both kinds of line (tabulated and Gaussian), so every cell is decided on the
+    same methods; PyMca (tabulated lines only) is shown apart and is in no verdict."""
+    return runs_on(method, 'element') is None and runs_on(method, 'gaussian') is None
+
+
+def noise_free_sound(method):
+    """True where the noise-free fit (the expected counts as the data) gives the method's systematic error: a fit
+    that is a deterministic function of the counts and accepts non-integer ones. Not the Bayesian sampler
+    (``NOT_NOISE_FREE``): its estimate on the expected counts is one Markov chain's posterior median, which carries
+    the chain's own Monte Carlo error and the median's offset from the mean over draws, so its verdicts come from
+    its repeats, scaled per curve (``repeats_for``)."""
+    return not method.startswith(NOT_NOISE_FREE)
+
+
+def repeats_for(method, c, replicates, cap, chunk, target=DESIGN_TARGET):
+    """The repeats of ``method`` on curve ``c``: ``replicates`` for a method decided by its noise-free fit; for one
+    decided by its repeats (``noise_free_sound`` False), as many as make q SE < target / 3 at the weakest scored
+    point, n = (q x the predicted SD / (target / 3))², q = ``bound_sds`` for 20 points and n repeats; the
+    predicted SD (``predicted_sd``) goes as 1 / √signal where the line outweighs the scatter in its box, so n
+    goes as 1 / signal there (1 / signal² under the scatter). At least ``replicates``, at most ``cap``, rounded up
+    to whole tasks of ``chunk``."""
+    if noise_free_sound(method):
+        return replicates
+    sd = predicted_sd(c)
+    n = replicates
+    for _ in range(3):                   # q depends a little on n
+        q = bound_sds(20, max(n - 1, 1))
+        n = int(math.ceil((q * sd / (target / 3.0)) ** 2)) if math.isfinite(sd) else cap
+        n = min(max(n, replicates), cap)
+    return int(min(cap, chunk * math.ceil(n / chunk)))
+
+
+_EXACT = [False]                     # inside ``noise_free``: the template source gives the expected scatter
+_SOURCE_CTX = ts._ctx
+
+
+def _ctx(bench_context):
+    """``xrf_template_source._ctx``; inside ``noise_free`` it adds ``exact`` (the expected scatter, no draw), so the
+    noise-free fit with a blank is given the noise-free blank. Outside it, the source's own."""
+    c = _SOURCE_CTX(bench_context)
+    if _EXACT[0]:
+        c.setdefault('exact', True)
+    return c
+
+
+ts._ctx = _ctx
+
+
+@contextlib.contextmanager
+def noise_free():
+    prev = _EXACT[0]
+    _EXACT[0] = True
+    try:
+        yield
+    finally:
+        _EXACT[0] = prev
 
 
 def run_curve(task):
     """One curve's repeats ``reps`` for ``methods``: rows (name, rep, point, method, estimate, error, truth, qz) and
     the seconds per spectrum of each method."""
     c, methods, reps = task
-    if c.kind == 'gaussian':
-        register_gauss(c.energy)
     register(c)
     rows, secs = [], {}
-    for m in methods:
-        t0 = time.time()
-        rows += xt.run_series((c.name, c.sc, [m], list(reps), c.ci))
-        secs[m] = (time.time() - t0) / max(1, len(reps) * len(c.sc.qz))
+    with gauss_lines(_lines_of(c)):
+        for m in methods:
+            t0 = time.time()
+            rows += xt.run_series((c.name, c.sc, [m], list(reps), c.ci))
+            secs[m] = (time.time() - t0) / max(1, len(reps) * len(c.sc.qz))
     return c.name, rows, secs
+
+
+def run_noise_free(task):
+    """One curve's noise-free fits: each method told the expected counts as the data (and, with a blank, the
+    expected scatter as the blank; ``noise_free``). Rows (name, point, method, estimate, truth, weight)."""
+    c, methods = task
+    register(c)
+    rows = []
+    with gauss_lines(_lines_of(c)):
+        spectra, _ = c.sc.spectra()
+        truth = [mm.family_photons(s, c.family) for s in spectra]
+        w = noise_free_weights(c)
+        counts = [s.expected.copy() for s in spectra]
+        for m in methods:
+            with noise_free(), ts.replicate(0):
+                try:
+                    r = list(xt.run_method(m, c.sc.cond, spectra, counts))
+                except Exception:
+                    r = [None] * len(spectra)
+            if len(r) != len(spectra):
+                r = [None] * len(spectra)
+            for k, v in enumerate(r):
+                rows.append((c.name, k, m, None if v is None else v[0], truth[k], float(w[k])))
+    return c.name, rows
 
 
 # ---- the score ---------------------------------------------------------------------------------------------------
@@ -364,8 +527,48 @@ def bound_sds(points, nu, family=FAMILY):
     return float(t.ppf(1 - family / 2 / max(points, 1), max(nu, 1)))
 
 
-def score_curve(rows, npts):
-    """One curve x method's rows: dict of the score (see the module's docstring) and the per-point list."""
+def _after_scale(mean, se, w):
+    """The bias of each point after one free scale s = Σ w m / Σ w (the weights ``w``, 0 off the scored points),
+    b = m / s - 1, and its SE to first order with the scale's own variance and its covariance with the point:
+    var(b) = (se² + r² var(s) - 2 r cov(m, s)) / s², r = m / s, var(s) = Σ w² se² / (Σ w)², cov(m_k, s) =
+    w_k se_k² / Σ w (0 for a point not in the scale). Returns (s, b, e)."""
+    W = np.sum(w)
+    s = float(np.sum(w * np.nan_to_num(mean)) / W)
+    se0 = np.nan_to_num(se)
+    var_s = float(np.sum(w ** 2 * se0 ** 2) / W ** 2)
+    cov = w * se0 ** 2 / W
+    r = mean / s
+    with np.errstate(invalid='ignore'):
+        e = np.sqrt(np.maximum(se ** 2 + r ** 2 * var_s - 2 * r * cov, 0.0)) / abs(s)
+    return s, r - 1, e
+
+
+def score_noise_free(nf_rows, scored, npts):
+    """The noise-free fit of one curve x method (rows of ``run_noise_free``): (worst |bias| after its free scale over
+    the scored points, its Qz index, the per-point bias, the weights) or Nones where a scored point has no number.
+    The scale's weights are the design's (``noise_free_weights``), never a draw's."""
+    est = np.full(npts, np.nan)
+    tru = np.zeros(npts)
+    w = np.zeros(npts)
+    for _, k, _, e, t, wk in nf_rows:
+        k = int(k)
+        tru[k], w[k] = float(t), float(wk)
+        if e not in (None, '') and np.isfinite(float(e)) and float(t) > 0:
+            est[k] = float(e) / float(t)
+    if not nf_rows or np.any(scored & ~np.isfinite(est)):
+        return None, None, None, w
+    ws = np.where(scored, w, 0.0)
+    if np.sum(ws) <= 0:
+        return None, None, None, w
+    s = float(np.sum(ws * est) / np.sum(ws))
+    b = est / s - 1
+    j = int(np.argmax(np.where(scored, np.abs(b), -1)))
+    return float(abs(b[j])), j, b, w
+
+
+def score_curve(rows, npts, nf_rows=None, method=''):
+    """One curve x method's rows (and its noise-free rows): dict of the score (see the module's docstring) and the
+    per-point list."""
     reps = sorted(set(r[1] for r in rows))
     R = np.full((len(reps), npts), np.nan)
     T = np.zeros(npts)
@@ -378,7 +581,10 @@ def score_curve(rows, npts):
     have = np.sum(np.isfinite(R), axis=0)
     out = dict(reps=len(reps), points=int(scored.sum()), failed=int(np.sum(~np.isfinite(R))), worst=None,
                worst_qz=None, lower=None, upper=None, chi2_dof=None, chi2_ideal=None, point_sd=None, scale=None,
-               why='')
+               nf_worst=None, nf_worst_qz=None, nf_agrees=None, decided_by='repeats', why='')
+    nf_w, nf_j, nf_b, nf_wts = score_noise_free(nf_rows or [], scored, npts) if nf_rows else (None,) * 4
+    if nf_w is not None:
+        out.update(nf_worst=nf_w, nf_worst_qz=float(Q[nf_j]))
     pts = [dict(qz=float(Q[k]), truth=float(T[k]), scored=bool(scored[k]), n=int(have[k]), ratio=None, se=None,
                 sd=None) for k in range(npts)]
     if len(reps) < 3:
@@ -396,33 +602,60 @@ def score_curve(rows, npts):
     if np.sum(w) <= 0:
         out['why'] = 'no scored point with a spread'
         return out, pts
-    scale = float(np.sum(w * np.nan_to_num(mean)) / np.sum(w))
-    b = mean / scale - 1
-    e = se / scale
-    use = scored & np.isfinite(b) & np.isfinite(e)
+    scale, b, e = _after_scale(mean, se, w)
+    use = scored & np.isfinite(b) & np.isfinite(e) & (have >= 2)
     j = int(np.argmax(np.where(use, np.abs(b), -1)))
-    nu = len(reps) - 1
-    q = bound_sds(int(use.sum()), nu)
+    nu = np.maximum(have - 1, 1)                      # per point: its own values - 1
+    q = np.array([bound_sds(int(use.sum()), int(n)) for n in nu])
+    nu_all = len(reps) - 1
     out.update(scale=scale, worst=float(abs(b[j])), worst_qz=float(Q[j]),
-               lower=float(np.max(np.abs(b[use]) - q * e[use])), upper=float(np.max(np.abs(b[use]) + q * e[use])),
-               sds=q,
+               lower=float(np.max(np.abs(b[use]) - q[use] * e[use])),
+               upper=float(np.max(np.abs(b[use]) + q[use] * e[use])),
+               sds=float(np.median(q[use])),
                chi2_dof=float(np.sum((b[use] / e[use]) ** 2) / max(int(use.sum()) - 1, 1)),
-               chi2_ideal=nu / (nu - 2) if nu > 2 else None, point_sd=float(np.median(sd[use] / scale)))
+               chi2_ideal=nu_all / (nu_all - 2) if nu_all > 2 else None,
+               point_sd=float(np.median(sd[use] / scale)))
+    if nf_b is not None:
+        # do the repeats agree with the noise-free fit? the repeats' bias after a scale with the same (design)
+        # weights, against the noise-free bias, within the same family-wise bounds at every scored point
+        ws = np.where(use, nf_wts, 0.0)
+        if np.sum(ws) > 0:
+            _, b2, e2 = _after_scale(mean, se, ws)
+            agree = bool(np.all(np.abs(b2[use] - nf_b[use]) <= q[use] * e2[use]))
+            out['nf_agrees'] = agree
+            if noise_free_sound(method) and agree:
+                out['decided_by'] = 'noise-free'
     for k in range(npts):
         if np.isfinite(b[k]):
-            pts[k].update(ratio=float(mean[k] / scale), se=float(e[k]), sd=float(sd[k] / scale))
+            pts[k].update(ratio=float(mean[k] / scale), se=float(e[k]), sd=float(sd[k] / scale),
+                          nf_bias=None if nf_b is None or not np.isfinite(nf_b[k]) else float(nf_b[k]))
     return out, pts
 
 
+def bounds(row):
+    """(lower, upper) of one scored row's worst point: the noise-free fit's worst |bias| twice where it decides the
+    row (``decided_by`` 'noise-free': a systematic error, no counting noise left in it), else the repeats' bounds;
+    None where the row has no score."""
+    if row.get('not_run') or row.get('upper') in (None, ''):
+        return None
+    if row.get('decided_by') == 'noise-free' and row.get('nf_worst') not in (None, ''):
+        v = float(row['nf_worst'])
+        return v, v
+    return float(row['lower']), float(row['upper'])
+
+
 def verdict(row, target):
-    """'meets', 'misses', 'fails', 'not decided' or 'not run' of one score row against ``target``."""
+    """'meets', 'misses', 'fails', 'not decided' or 'not run' of one score row against ``target``. Decided by its
+    noise-free fit where that is sound and agrees with the repeats (meets: the noise-free worst |bias| <= target;
+    misses: above it), else by the repeats' bounds (meets: upper <= target; misses: lower > target)."""
     if row.get('not_run'):
         return 'not run'
-    if row.get('upper') in (None, ''):
+    bd = bounds(row)
+    if bd is None:
         return 'fails'
-    if float(row['upper']) <= target:
+    if bd[1] <= target:
         return 'meets'
-    if float(row['lower']) > target:
+    if bd[0] > target:
         return 'misses'
     return 'not decided'
 
@@ -434,10 +667,10 @@ def group_verdict(rows, target):
     if not ran:
         return 'not run', None
     vs = [verdict(r, target) for r in ran]
-    scored = [r for r in ran if r.get('upper') not in (None, '')]
-    best = min(scored, key=lambda r: float(r['upper']))['method'] if scored else ran[0]['method']
+    scored = [r for r in ran if bounds(r) is not None]
+    best = min(scored, key=lambda r: bounds(r)[1])['method'] if scored else ran[0]['method']
     if 'meets' in vs:
-        return 'meets', min((r for r, v in zip(ran, vs) if v == 'meets'), key=lambda r: float(r['upper']))['method']
+        return 'meets', min((r for r, v in zip(ran, vs) if v == 'meets'), key=lambda r: bounds(r)[1])['method']
     if all(v in ('misses', 'fails') for v in vs):
         return 'misses', best
     return 'not decided', best
@@ -451,9 +684,9 @@ NO_HELP = 'both miss: the blank does no better'
 def clearly_better(no_blank_rows, with_blank_rows):
     """True where the best fit with a blank is surely better than every fit without one: its upper bound below the
     lowest lower bound of the fits without (both scored); False otherwise."""
-    lo = [float(r['lower']) for r in no_blank_rows if not r.get('not_run') and r.get('lower') not in (None, '')]
-    hi = [float(r['upper']) for r in with_blank_rows if not r.get('not_run') and r.get('upper') not in (None, '')]
-    failed = [r for r in no_blank_rows if not r.get('not_run') and r.get('lower') in (None, '')]
+    lo = [bounds(r)[0] for r in no_blank_rows if bounds(r) is not None]
+    hi = [bounds(r)[1] for r in with_blank_rows if bounds(r) is not None]
+    failed = [r for r in no_blank_rows if not r.get('not_run') and bounds(r) is None]
     if not hi:
         return False
     return min(hi) < min(lo) if lo else bool(failed)
@@ -506,23 +739,40 @@ def run(a):
         print(s, flush=True)
         log.write(s + '\n')
         log.flush()
-    say('xrf_blank_need %s: %d curves (%d energies x %d signals), methods %s, %d repeats, %d jobs, part %s'
+    say('xrf_blank_need %s: %d curves (%d energies x %d signals), methods %s, %d repeats (up to %d for a method '
+        'decided by its repeats), %d jobs, part %s'
         % (time.strftime('%Y-%m-%d %H:%M:%S'), len(curves), len({c.energy for c in curves}),
-           len({c.signal for c in curves}), ','.join(methods), a.replicates, a.jobs, a.part))
+           len({c.signal for c in curves}), ','.join(methods), a.replicates, a.max_replicates, a.jobs, a.part))
     for n in notes:
         say(n)
-    write_csv(os.path.join(a.out, 'design_%s.csv' % a.part),
-              [dict(curve=c.name, family=c.family, kind=c.kind, energy_kev=c.energy, signal=c.signal, ci=c.ci,
-                    **box_counts(c)) for c in curves])
+    design_out, n_reps = [], {}
+    for c in curves:
+        with gauss_lines(_lines_of(c)):
+            row = dict(curve=c.name, family=c.family, kind=c.kind, energy_kev=c.energy, signal=c.signal, ci=c.ci,
+                       **box_counts(c))
+            row['predicted_sd_top'] = predicted_sd(c)
+            for m in methods:
+                if runs_on(m, c) is None:
+                    n_reps[(c.name, m)] = repeats_for(m, c, a.replicates, a.max_replicates, a.chunk)
+        design_out.append(row)
+    write_csv(os.path.join(a.out, 'design_%s.csv' % a.part), design_out)
     t0 = time.time()
     tasks = []
     for c in curves:
         ms = [m for m in methods if runs_on(m, c) is None]
-        for start in range(0, a.replicates, a.chunk):
-            if ms:
-                tasks.append((c, ms, range(start, min(start + a.chunk, a.replicates))))
-    rows, secs = {}, {}
+        top = max([n_reps[(c.name, m)] for m in ms] or [0])
+        for start in range(0, top, a.chunk):
+            here = [m for m in ms if start < n_reps[(c.name, m)]]
+            if here:
+                tasks.append((c, here, range(start, min(start + a.chunk, top))))
+    nf_tasks = [(c, [m for m in methods if runs_on(m, c) is None]) for c in curves]
+    rows, nf, secs = {}, {}, {}
     with ProcessPoolExecutor(a.jobs) as ex:
+        futs = [ex.submit(run_noise_free, t) for t in nf_tasks if t[1]]
+        for f in as_completed(futs):
+            name, r = f.result()
+            nf.setdefault(name, []).extend(r)
+        say('noise-free fits: %d curves, %.0f s' % (len(futs), time.time() - t0))
         futs = [ex.submit(run_curve, t) for t in tasks]
         for n, f in enumerate(as_completed(futs), 1):
             name, r, s = f.result()
@@ -531,21 +781,24 @@ def run(a):
                 secs.setdefault(m, []).append(v)
             if n % max(1, len(futs) // 20) == 0:
                 say('%d/%d tasks, %.0f s' % (n, len(futs), time.time() - t0))
-    scores, points = [], []
+    scores, points, nf_out = [], [], []
     for c in curves:
         for m in methods:
             base = dict(curve=c.name, family=c.family, kind=c.kind, energy_kev=c.energy, signal=c.signal, method=m,
-                        blank='with' if uses_blank(m) else 'without')
+                        blank='with' if uses_blank(m) else 'without', in_verdict=int(in_verdict(m)))
             why = runs_on(m, c)
             if why:
                 scores.append(dict(base, not_run=1, why=why))
                 continue
-            r = [x for x in rows.get(c.name, []) if x[3] == m]
-            s, pts = score_curve(r, len(c.sc.qz))
+            r = [x for x in rows.get(c.name, []) if x[3] == m and x[1] < n_reps[(c.name, m)]]
+            q = [x for x in nf.get(c.name, []) if x[2] == m]
+            s, pts = score_curve(r, len(c.sc.qz), q, m)
             scores.append(dict(base, not_run='', **s))
             points += [dict(curve=c.name, method=m, point=k, **p) for k, p in enumerate(pts)]
+            nf_out += [dict(curve=c.name, method=m, point=x[1], estimate=x[3], truth=x[4], weight=x[5]) for x in q]
     write_csv(os.path.join(a.out, 'scores_%s.csv' % a.part), scores)
     write_csv(os.path.join(a.out, 'points_%s.csv' % a.part), points)
+    write_csv(os.path.join(a.out, 'noisefree_%s.csv' % a.part), nf_out)
     for m in methods:
         if secs.get(m):
             say('%s: %.3f s per spectrum (median over tasks)' % (m, float(np.median(secs[m]))))
@@ -595,8 +848,11 @@ def cells(scores, design_rows, targets=TARGETS):
             row['%s worst' % m] = float(r['worst']) if r.get('worst') not in (None, '') else r.get('why') or 'fails'
             row['%s upper' % m] = float(r['upper']) if r.get('upper') not in (None, '') else None
             row['%s lower' % m] = float(r['lower']) if r.get('lower') not in (None, '') else None
-        no = [r for r in rs if r['blank'] == 'without']
-        wi = [r for r in rs if r['blank'] == 'with']
+            row['%s noise-free' % m] = float(r['nf_worst']) if r.get('nf_worst') not in (None, '') else None
+            row['%s decided by' % m] = r.get('decided_by') or 'repeats'
+        no = [r for r in rs if r['blank'] == 'without' and in_verdict(r['method'])]
+        wi = [r for r in rs if r['blank'] == 'with' and in_verdict(r['method'])]
+        apart = [r for r in rs if not in_verdict(r['method']) and not r.get('not_run')]
         for t in targets:
             vn, bn = group_verdict(no, t)
             vw, bw = group_verdict(wi, t)
@@ -606,6 +862,8 @@ def cells(scores, design_rows, targets=TARGETS):
             row['with %s' % tag] = vw
             row['best with %s' % tag] = bw
             row['cell %s' % tag] = cell_verdict(vn, vw, clearly_better(no, wi))
+            for r in apart:                  # PyMca: tabulated lines only, shown apart, in no verdict
+                row['%s %s' % (r['method'], tag)] = verdict(r, t)
         out.append(row)
     return sorted(out, key=lambda r: (r['energy_kev'], r['signal']))
 
@@ -630,12 +888,19 @@ def answer(rows, target):
                         no_help=[s_ for s_, v in cell.items() if v == NO_HELP],
                         not_decided=[s_ for s_, v in cell.items() if v == 'not decided'],
                         meets=[s_ for s_, v in cell.items() if v == 'no blank needed']))
+    n_cells = sum(len(p['blank_meets']) + len(p['blank_more']) + len(p['no_help']) + len(p['not_decided'])
+                  + len(p['meets']) for p in per)
+    other = [(r['family'], r['signal'], r['cell %s' % tag]) for r in rows
+             if r['cell %s' % tag] not in (NEEDED, NEEDED_MORE, NO_HELP, 'not decided', 'no blank needed')]
+    n_cells += len(other)
+    tail = _tally(per, other, n_cells)
     hit = [p for p in per if p['needed_up_to'] is not None]
     if not hit:
         return dict(low=None, high=None, elements=[], gaussians=[], per_energy=per, gaps=[], z=None,
-                    sentence='For a 10 keV beam and a %s target, no line tried needs a blank: at no energy and '
-                             'signal do all the fits without one miss the target where a fit with one does surely '
-                             'better.' % tag)
+                    undecided=_cells_of(per, 'not decided'), n_cells=n_cells,
+                    sentence='For a 10 keV beam and a %s target, no cell tried is shown to need a blank: at no '
+                             'energy and signal do all the fits without one miss the target where a fit with one '
+                             'meets it or does surely better. %s' % (tag, tail))
     low, high = hit[0]['energy_kev'], hit[-1]['energy_kev']
     elements = [p['family'] for p in hit if p['kind'] == 'element']
     gaussians = ['%.2f' % p['energy_kev'] for p in hit if p['kind'] == 'gaussian']
@@ -649,12 +914,42 @@ def answer(rows, target):
         upto = 'at signals up to %s photons at the curve\'s peak' % _n(z)
     sentence = ('For a 10 keV beam and a %s target, a Qz-sweep blank on clean water is needed for lines between '
                 '%.2f and %.2f keV (%s%s) %s; the scored points of such a curve hold %s photons and more. There '
-                'every fit without a blank misses the target, and the fit with one meets it or does surely better.'
+                'every fit without a blank misses the target, and the fit with one meets it or does surely better. %s'
                 % (tag, low, high, ', '.join(elements) or 'no tabulated element',
                    ('; Gaussian lines at %s keV' % ', '.join(gaussians)) if gaussians else '', upto,
-                   _n(z * WEAKEST_SCORED)))
+                   _n(z * WEAKEST_SCORED), tail))
     return dict(low=low, high=high, elements=elements, gaussians=gaussians, per_energy=per, gaps=gaps, z=z,
-                sentence=sentence)
+                undecided=_cells_of(per, 'not decided'), n_cells=n_cells, sentence=sentence)
+
+
+def _cells_of(per, key):
+    """[(line, [signals])] of the lines with cells of ``key`` ('not decided', 'no_help', 'meets', ...)."""
+    k = {'not decided': 'not_decided'}.get(key, key)
+    return [(p['family'], p[k]) for p in per if p[k]]
+
+
+def _named(groups):
+    return '; '.join('%s at %s' % (fam, ', '.join(_n(s) for s in sig)) for fam, sig in groups)
+
+
+def _tally(per, other, n_cells):
+    """The rest of an answer's sentence: every cell counted, the undecided ones named. 'Not needed' only where a
+    fit without a blank meets the target."""
+    meets = sum(len(p['meets']) for p in per)
+    und = _cells_of(per, 'not decided')
+    n_und = sum(len(s) for _, s in und)
+    nohelp = _cells_of(per, 'no_help')
+    n_nohelp = sum(len(s) for _, s in nohelp)
+    need = sum(len(p['blank_meets']) + len(p['blank_more']) for p in per)
+    out = ['Of the %d cells (line x signal): blank needed in %d; no blank needed (a fit without one meets the '
+           'target) in %d' % (n_cells, need, meets)]
+    out.append('not decided in %d (%s)' % (n_und, _named(und) if und else 'none'))
+    if n_nohelp:
+        out.append('every fit misses and the blank does no better in %d (%s)' % (n_nohelp, _named(nohelp)))
+    if other:
+        out.append('no fit with a blank in %d (%s)' % (len(other), '; '.join('%s at %s' % (f, _n(s))
+                                                                              for f, s, _ in other)))
+    return '; '.join(out) + '. Photons at the curve\'s peak.'
 
 
 def _n(v):
@@ -706,14 +1001,28 @@ def render(folder, page=PAGE):
     L.append('How each number is found: **X** and **Y** are the lowest and highest line energies at which, at '
              'some signal tried, every fit without a blank misses the target while the fit with a blank meets it or '
              'does surely better (its upper bound below their lower bounds); **Z** is the highest signal tried at '
-             'which that still happens at any of those energies (per line in the tables below). "Misses" means the '
-             'worst point\'s bias is above the target by more than its bound (q standard errors of each point: '
-             'Student\'s t of the repeats, Bonferroni over the scored points, a 5 %% chance together for an '
-             'unbiased curve; q = 3.2 for 20 points and 40 repeats); "meets", below it by more than that. Where '
-             'every fit misses and the blank does no better, the miss is not the scatter\'s (too few counts, or '
-             'the blank\'s own noise) and those cells are left out of X, Y and Z. The signals tried are %s photons '
-             'at the curve\'s peak; a boundary lies between two of them, not at one. Repeats per curve: %s.'
-             % (', '.join(_n(s) for s in signals), ', '.join(str(r) for r in reps) or 'none'))
+             'which that still happens at any of those energies (per line in the tables below). **Each method\'s '
+             'systematic error is its noise-free fit\'s**: the method fitted to the expected counts (and, with a '
+             'blank, to the expected scatter as the blank), the worst |bias| over the scored points after one free '
+             'scale; it meets the target where that is at most the target and misses where it is above, whatever '
+             'the number of repeats. The repeats give the noise as context (one repeat\'s SD per point) and check the '
+             'noise-free fit: where their mean bias differs from it at a scored point by more than its bound (q '
+             'standard errors: Student\'s t of that point\'s repeats, Bonferroni over the scored points, a 5 %% '
+             'chance together; q = 3.2 for 20 points and 40 repeats), or for a method whose noise-free fit is no '
+             'measure of its bias (the Bayesian sampler: its estimate on the expected counts is one chain\'s '
+             'posterior median, with the chain\'s own Monte Carlo error), the cell is decided by the repeats\' '
+             'bounds instead ("misses": the worst point\'s bias above the target by more than its bound; "meets", '
+             'below it by more than that; else **not decided**). The Bayesian fit\'s repeats are scaled per curve so '
+             'that q SE < 1 %% / 3 at the weakest scored point (n goes as 1 / signal where the line outweighs the '
+             'scatter), up to %d. Every cell is decided on the same methods, those that run on both kinds of line '
+             '(%s); PyMca runs on tabulated lines only, so it is shown apart (its own table below) and is in no '
+             'verdict. Where every fit misses and the blank does no better, the miss is not the scatter\'s (too few '
+             'counts, or the blank\'s own noise) and those cells are left out of X, Y and Z. "No blank needed" is '
+             'said only where a fit without a blank meets the target; every undecided cell is named in the answer. '
+             'The signals tried are %s photons at the curve\'s peak; a boundary lies between two of them, not at '
+             'one. Repeats per curve: %s (the fewest of its methods).'
+             % (MAX_REPLICATES, ', '.join('`%s`' % m for m in methods if in_verdict(m)),
+                ', '.join(_n(s) for s in signals), ', '.join(str(r) for r in reps) or 'none'))
     L.append('')
     for t in TARGETS:
         a = ans[t]
@@ -735,9 +1044,18 @@ def render(folder, page=PAGE):
                 _n(p['needed_up_to']) or 'never', js(p['blank_meets']), js(p['blank_more']), js(p['no_help']),
                 js(p['not_decided']), js(p['meets'])))
         L.append('')
-        if a['gaps']:
-            L.append('Between X and Y, these lines need no blank at any signal tried: %s.'
-                     % ', '.join('%s (%.2f keV)' % (p['family'], p['energy_kev']) for p in a['gaps']))
+        clear = [p for p in a['gaps'] if p['meets'] and not (p['not_decided'] or p['no_help'])]
+        rest = [p for p in a['gaps'] if p not in clear]
+        if clear:
+            L.append('Between X and Y, at every signal tried a fit without a blank meets the target (no blank '
+                     'needed) for: %s.' % ', '.join('%s (%.2f keV)' % (p['family'], p['energy_kev']) for p in clear))
+            L.append('')
+        if rest:
+            L.append('Between X and Y, these lines are not shown to need a blank, but not every cell is "no blank '
+                     'needed": %s.' % '; '.join(
+                         '%s (%.2f keV): not decided at %s, every fit misses at %s, no blank needed at %s'
+                         % (p['family'], p['energy_kev'], js(p['not_decided']), js(p['no_help']), js(p['meets']))
+                         for p in rest))
             L.append('')
     L.append('## The map')
     L.append('')
@@ -758,6 +1076,24 @@ def render(folder, page=PAGE):
                                                                                                          0.02)))
         L.append('| %s%s | %.3f | %s |' % (fam, '' if kind == 'element' else ' (G)', e, ' | '.join(cells_)))
     L.append('')
+    apart = [m for m in methods if not in_verdict(m)]
+    for m in apart:
+        L.append('**`%s` on its own** (tabulated lines only; in no verdict above, since it does not run on the '
+                 'Gaussian lines): **.** meets, **x** misses or fails, **?** not decided; "1 %% / 0.5 %% / 2 %%".' % m)
+        L.append('')
+        L.append('| line | keV | ' + ' | '.join(_n(s) for s in signals) + ' |')
+        L.append('|---|---|' + '---|' * len(signals))
+        sym = {'meets': '.', 'misses': 'x', 'fails': 'x', 'not decided': '?', 'not run': '-'}
+        for e, fam, kind in energies:
+            if kind != 'element':
+                continue
+            cells_ = []
+            for s in signals:
+                r = next((x for x in rows if x['family'] == fam and x['signal'] == s), None)
+                cells_.append('' if r is None or ('%s 1%%' % m) not in r else ' / '.join(
+                    sym.get(r['%s %g%%' % (m, 100 * t)], '?') for t in (0.01, 0.005, 0.02)))
+            L.append('| %s | %.3f | %s |' % (fam, e, ' | '.join(cells_)))
+        L.append('')
     L.append('## The chain')
     L.append('')
     L.append('**What was simulated.** `xrf_shootout.SeriesCond`\'s XFNTR curve: 23 points, Qz 0.006-0.05 1/Å, ions '
@@ -783,24 +1119,33 @@ def render(folder, page=PAGE):
                                                              _n(r['scatter_box_peak']), _n(r['line_box_top']),
                                                              _n(r['scatter_box_top'])))
     L.append('')
-    L.append('The scatter in the box does not change with the signal; the line\'s photons scale with it.')
+    L.append('"Scatter in the box" is everything expected in the box but the line\'s family (every part of the '
+             'family is taken off: its photopeaks, its escapes, its tail and shelf), so it is the excitation scatter '
+             'alone and does not change with the signal; the line\'s photons (its photopeaks) scale with it.')
     L.append('')
     L.append('**What each method was told** (`xrf_tune.run_method`, the bench\'s ids): the line\'s family and '
              'energy, the detector\'s resolution, the calibration. Without a measured blank: %s. With one: %s, '
              'given a clean-water Qz sweep, an independent draw of the same scatter at every point with no line '
-             'and one spectrum\'s exposure (`xrf_template_source`), one sweep per repeat. PyMca is not run on a '
-             'Gaussian line (it fits elements from its own tables). Methods in this run: %s.'
+             'and one spectrum\'s exposure (`xrf_template_source`), one sweep per repeat. The noise-free fit of each '
+             'method is told the expected counts as the data and, with a blank, the expected scatter as the blank. '
+             'PyMca is not run on a Gaussian line (it fits elements from its own tables), so it is in no verdict '
+             'and is shown apart. Methods in this run: %s.'
              % (', '.join('`%s`' % m for m in NO_BLANK), ', '.join('`%s`' % m for m in WITH_BLANK),
                 ', '.join('`%s`' % m for m in methods)))
     L.append('')
     L.append('**How each number is scored.** Per point, estimate / truth, its mean over the repeats and the standard '
              'error of that mean; one free scale (their weighted mean over the scored points: the points holding at '
              'least %d %% of the peak\'s photons, 20 of 23), so a constant bias and the calibration drop out; the '
-             'bias of each point after it. The worst point is the largest |bias|; its bounds are '
-             'max(|bias| - q SE) and max(|bias| + q SE) over the points (q as above). Against a target: meets if '
-             'the upper bound is at most the target, misses if the lower bound is above it, else not decided. A '
+             'bias of each point after it; each point\'s SE carries the free scale\'s own variance and its covariance '
+             'with the point (first order). The worst point is the largest |bias|; its bounds are '
+             'max(|bias| - q SE) and max(|bias| + q SE) over the points (q per point, from its own number of values '
+             '- 1). The noise-free fit is scored the same way, its scale weighted by the design\'s predicted '
+             'variance of each point (line² / (line + scatter) in the box), so it depends on no draw. Against a '
+             'target, as above: by the noise-free worst point where it decides, else meets if the upper bound is at '
+             'most the target, misses if the lower bound is above it, else not decided. A '
              'curve with a scored point without a number in half its repeats fails (a miss). A group (with or '
-             'without a blank) meets if any of its methods meets, misses if every one misses or fails. The chi-squared of the shape, Σ (bias / SE)² / '
+             'without a blank) meets if any of its methods meets, misses if every one misses or fails. The '
+             'chi-squared of the shape, Σ (bias / SE)² / '
              '(points - 1), ideal ν/(ν - 2) for ν = repeats - 1, says whether the bias shows at all at this many '
              'repeats; one repeat\'s SD per point is the curve\'s own counting noise, which the target does not '
              'include (it falls with counting time; the bias without a blank does not).'
@@ -811,8 +1156,9 @@ def render(folder, page=PAGE):
         L += ex
     L.append('## Every curve x method')
     L.append('')
-    L.append('The worst point after the free scale (and its bounds) per method, in `%s` beside this page, with the '
-             'verdicts per target.' % TABLE)
+    L.append('Per method: the noise-free worst point (**nf**, marked * where it decides the cell), then the repeats\' '
+             'worst point after the free scale and its bounds; in `%s` beside this page, with the verdicts per '
+             'target.' % TABLE)
     L.append('')
     L.append('| line | signal | ' + ' | '.join('`%s`' % m for m in methods) + ' |')
     L.append('|---|---|' + '---|' * len(methods))
@@ -820,8 +1166,11 @@ def render(folder, page=PAGE):
         vals = []
         for m in methods:
             w = r.get('%s worst' % m)
+            nf = r.get('%s noise-free' % m)
+            pre = '' if nf is None else 'nf %s%s; ' % (_pc(nf), '*' if r.get('%s decided by' % m) == 'noise-free'
+                                                       else '')
             if isinstance(w, float):
-                vals.append('%s (%s-%s)' % (_pc(w), _pc(max(0.0, r['%s lower' % m])), _pc(r['%s upper' % m])))
+                vals.append('%s%s (%s-%s)' % (pre, _pc(w), _pc(max(0.0, r['%s lower' % m])), _pc(r['%s upper' % m])))
             else:
                 vals.append(str(w or ''))
         L.append('| %s | %s | %s |' % (r['family'], _n(r['signal']), ' | '.join(vals)))
@@ -875,6 +1224,8 @@ def main(argv=None):
                     help="photons in the line at the curve's peak, comma separated")
     ap.add_argument('--methods', default='all')
     ap.add_argument('--replicates', type=int, default=40)
+    ap.add_argument('--max-replicates', type=int, default=MAX_REPLICATES,
+                    help='the most repeats of a method decided by its repeats (the Bayesian fit), per curve')
     ap.add_argument('--chunk', type=int, default=10, help='repeats per task')
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     ap.add_argument('--part', default='main', help='the name of this run\'s files in the run folder')

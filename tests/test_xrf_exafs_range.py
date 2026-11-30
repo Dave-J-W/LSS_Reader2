@@ -161,6 +161,13 @@ def test_render_writes_the_page_the_table_and_the_figures_without_a_path(tmp_pat
         assert (to / f).is_file(), f
     assert str(tmp_path) not in md and ':\\' not in md and 'Users' not in md
     assert '| Fe K | +600 |' in md and 'not run' in md
+    # the Compton shift on the page is the crossings' own: the beam at each crossing less the line it crosses
+    lo, hi = xr.compton_shift_range(_read(run / 'crossings.csv'))
+    want = [x['%s_cross_kev' % t] - x['%s_kev' % t] for x in cross for t in ('kb', 'ka')]
+    assert (lo, hi) == (pytest.approx(min(want), abs=1e-4), pytest.approx(max(want), abs=1e-4))   # the CSV's 6 digits
+    assert 0.05 < lo < hi < 0.5
+    assert '%.2f-%.2f keV here' % (lo, hi) in md and '0.1-0.3 keV' not in md
+    assert all(math.isnan(v) for v in xr.compton_shift_range([]))
     summ = _read(to / 'exafs_range.csv')
     assert {r['method'] for r in summ} == {'p1p3', 'template:win=2/series=1'}
     ok = [r for r in summ if r['method'] == 'p1p3']

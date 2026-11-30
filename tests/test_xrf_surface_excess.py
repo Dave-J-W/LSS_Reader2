@@ -67,7 +67,9 @@ def test_noise_free_curves_give_the_true_gamma(design, mode, cal_range):
 @pytest.mark.parametrize('mode', se.MODES)
 def test_the_stated_error_and_the_calibrations_share_are_honest(design, mode):
     """Gaussian noise of the stated size on both curves, a short calibration below the edge only (so that its share
-    is large): the pulls have SD 1, the stated share matches 1 - var(perfect calibration) / var."""
+    is large): the pulls have SD 1, the stated share matches 1 - var(perfect calibration) / var. The errors are
+    stated from the data, sqrt(N), as the bench's methods state theirs (the slope of E² on N over replicates is
+    about 1 for every default method)."""
     d = design
     rng = np.random.default_rng(7)
     n, f, g = 4000, 0.25, 10.0
@@ -75,7 +77,7 @@ def test_the_stated_error_and_the_calibrations_share_are_honest(design, mode):
     ms = d.line_photons(g, 1.0)
     Nc = mc + rng.normal(0, 1, (n, len(mc))) * np.sqrt(mc)
     Ns = ms + rng.normal(0, 1, (n, len(ms))) * np.sqrt(ms)
-    Ec, Es = np.broadcast_to(np.sqrt(mc), Nc.shape), np.broadcast_to(np.sqrt(ms), Ns.shape)
+    Ec, Es = np.sqrt(np.maximum(Nc, 1)), np.sqrt(np.maximum(Ns, 1))
     A, sA = se.fit_calibration(Nc, Ec, d.B, f, d.below)
     gh, var, var_c = se.FITS[mode](Ns, Es, d.S, d.B, A, sA)
     go = se.FITS[mode](Ns, Es, d.S, d.B, np.full(n, d.A), np.zeros(n))[0]
@@ -92,17 +94,67 @@ def test_threshold_and_crossing():
     assert se.crossing([0, 1, 2], [0.05, 0.5, 1.0], 0.5) == 1.0
     assert se.crossing([0, 1, 2], [0.05, 0.25, 0.75], 0.5) == pytest.approx(1.5)
     assert math.isnan(se.crossing([0, 1, 2], [0.05, 0.2, 0.4], 0.95))
+    # on the probit scale: a Gaussian estimate's power, Phi((G - c) / s), is crossed exactly between any two levels
+    from statistics import NormalDist
+    nd = NormalDist()
+    c, s_ = 3.0, 2.0
+    lv = [0.0, 4.0, 8.0]
+    pw = [nd.cdf((g - c) / s_) for g in lv]
+    assert se.crossing(lv, pw, 0.95) == pytest.approx(c + 1.6448536 * s_, rel=1e-6)
+    assert se.crossing(lv, pw, 0.5) == pytest.approx(c, rel=1e-6)
+    assert se.crossing([0, 10, 20], [0.05, 0.5, 1.0], 0.95, n=200) < 20      # a power of 1 stays finite
+    for g in (25.0, 30.0, 40.0):
+        assert g in se.GAMMAS
+
+
+def test_the_assumed_error_is_the_raw_square_root_over_k():
+    N, E, assumed, g = se._arrays(np.array([400.0, 100.0]), np.array([np.nan, 5.0]), 4.0)
+    assert assumed and g == 0.25
+    assert N[0] == 100.0 and E[0] == pytest.approx(20.0 / 4.0)        # sqrt(400) / 4, not sqrt(400 / 4)
+    assert E[1] == pytest.approx(5.0 / 4.0)                            # a stated error is divided by k
+
+
+def _poisson_curves(d, f, g, n, seed):
+    """The reviewer's case: Poisson counts of the line plus a background, the background taken off; errors stated
+    from the data, sqrt(total)."""
+    rng = np.random.default_rng(seed)
+    bg = 0.0074 * d.scatter()
+    mc, ms = d.line_photons(0.0, f), d.line_photons(g, 1.0)
+    Tc, Ts = rng.poisson(mc + bg * f, (n, len(mc))), rng.poisson(ms + bg, (n, len(ms)))
+    return (Tc - bg * f, np.sqrt(np.maximum(Tc, 1)), Ts - bg, np.sqrt(np.maximum(Ts, 1)))
+
+
+@pytest.mark.parametrize('mode', se.MODES)
+def test_the_model_weights_take_off_the_bias_of_data_dependent_errors(mode):
+    """With weights 1 / the stated error² (which rise with each point's own counts) the calibration and Gamma come
+    out low; reweighted by the fitted model's variance they are unbiased, and the pulls stay honest."""
+    d = se.Design('xfntr_hard')
+    n, f = 20000, 1.0
+    Nc, Ec, Ns, Es = _poisson_curves(d, f, 0.0, n, 1)
+    out = {}
+    for w in ('stated', 'model'):
+        A, sA = se.fit_calibration(Nc, Ec, d.B, f, weights=w)
+        gh, var, _ = se.FITS[mode](Ns, Es, d.S, d.B, A, sA, weights=w)
+        out[w] = (np.mean(A) / d.A - 1, np.std(A) / d.A / math.sqrt(n), gh.mean(), gh.std() / math.sqrt(n),
+                  np.std(gh / np.sqrt(var)))
+    rb, rb_se, gb, gb_se, _ = out['stated']
+    assert gb < -5 * gb_se                                           # the stated weights: biased low
+    rb, rb_se, gb, gb_se, pull = out['model']
+    assert abs(rb) < 4 * rb_se and abs(gb) < 4 * gb_se               # the model's: no bias left
+    assert pull == pytest.approx(1.0, abs=0.03)
+    assert se.WEIGHTS == 'model' and 2 <= se.ITERATIONS <= 3
 
 
 def _cells(d, sigma, gammas, factors, n=2000, seed=3, err=True):
-    """Stub cells: the line photons with Gaussian noise of SD sigma x sqrt(photons), stated (or not)."""
+    """Stub cells: the line photons with Gaussian noise of SD sigma x sqrt(photons), stated (or not) from the data,
+    sigma x sqrt(N)."""
     rng = np.random.default_rng(seed)
     cells = {}
     for kind, levels in (('sample', gammas), ('cal', factors)):
         for lv in levels:
             m = d.line_photons(lv, 1.0) if kind == 'sample' else d.line_photons(0.0, lv)
             N = m + sigma * rng.normal(0, 1, (n, len(m))) * np.sqrt(m)
-            E = np.broadcast_to(np.sqrt(m), N.shape) if err else np.full(N.shape, np.nan)
+            E = sigma * np.sqrt(np.maximum(N, 1)) if err else np.full(N.shape, np.nan)
             cells[(d.name, 'stub', kind, lv)] = se._arrays(N, E)
     return cells
 
@@ -139,8 +191,8 @@ def test_a_small_run_and_its_page(tmp_path, monkeypatch):
     """The reader's p1p3 on two replicates: the outputs are written, are the same on a second run, and the page and
     its CSV hold no path of this machine."""
     monkeypatch.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    args = ['--series', 'xfntr_smooth', '--methods', 'p1p3', '--replicates', '3', '--gammas', '0,5,20',
-            '--factors', '0.5,2', '--jobs', '1', '--chunk', '3', '--bootstrap', '5']
+    args = ['--series', 'xfntr_smooth', '--methods', 'p1p3', '--replicates', '3', '--gammas', '0,10,20',
+            '--factors', '0.5,1', '--jobs', '1', '--chunk', '3', '--bootstrap', '5']
     for run in ('a', 'b'):
         se.main(['--out', str(tmp_path / run)] + args)
     for name in ('design.csv', 'calibration.csv', 'gamma_scores.csv', 'detection.csv'):
@@ -152,5 +204,12 @@ def test_a_small_run_and_its_page(tmp_path, monkeypatch):
     se.main(['--render', str(tmp_path / 'a'), '--page', str(page), '--csv', str(csv_path)])
     text = page.read_text(encoding='utf-8') + csv_path.read_text(encoding='utf-8')
     assert '## The answer in short' in text and 'c·Å' in text
+    assert 'How long to count the calibration** at Γ = 10 c·Å' in text
+    ans = se.read_csv(str(csv_path))
+    free0 = {r['sd_ratio_G0'] for r in ans if r['mode'] == 'free'}
+    assert free0 == {se.NA_FREE}                                     # free mode at Gamma = 0: not applicable
+    assert all(r['sd_ratio_G20'] not in ('', se.NA_FREE) for r in ans)
+    assert all(math.isfinite(float(r['sd_ratio_G20'])) for r in ans)
+    assert 'not applicable at Γ = 0' in text
     assert not re.search(r'[A-Za-z]:[\\/]|/Users/|/home/|\\Users\\', text)
     assert str(tmp_path) not in text

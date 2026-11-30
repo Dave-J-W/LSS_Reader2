@@ -47,16 +47,44 @@ def test_the_design_covers_the_grid_with_real_lines_and_marked_gaussians():
 
 
 def test_a_gaussian_line_is_one_line_of_its_stated_energy():
-    key = bn.register_gauss(9.25)
-    assert bn.mm.family_lines(key, 10.0) == [('Ka1', 9.25, 1.0)]
-    assert bn.mm.main_line(key, 10.0)[0] == pytest.approx(9.25)
-    c = bn.curve(9.25, key, 'gaussian', 1000)
-    spectra, n_line = c.sc.spectra()
-    assert max(n_line) == pytest.approx(1000)
-    s = spectra[int(np.argmax(n_line))]
-    line = bn.mm.photopeak_family(s, key)
-    assert np.sum(line) == pytest.approx(1000, rel=0.02)          # photopeak, less the escape and tail
-    assert abs(s.energy[int(np.argmax(line))] - 9.25) < 0.03
+    c = bn.curve(9.25, bn.gauss_key(9.25), 'gaussian', 1000)
+    with bn.gauss_lines([9.25]) as (key,):
+        assert bn.mm.family_lines(key, 10.0) == [('Ka1', 9.25, 1.0)]
+        assert bn.mm.main_line(key, 10.0)[0] == pytest.approx(9.25)
+        spectra, n_line = c.sc.spectra()
+        assert max(n_line) == pytest.approx(1000)
+        s = spectra[int(np.argmax(n_line))]
+        line = bn.mm.photopeak_family(s, key)
+        assert np.sum(line) == pytest.approx(1000, rel=0.02)          # photopeak, less the escape and tail
+        assert abs(s.energy[int(np.argmax(line))] - 9.25) < 0.03
+    assert key not in bn.mm.TABLES['lines']                            # gone again on leaving
+
+
+def test_the_shared_line_table_is_unchanged_by_the_design_and_a_curve():
+    """The Gaussian lines never stay in synthetic.mca_more's shared table: not after design('all'), nor after a
+    curve's spectra, box counts and fits."""
+    import copy
+    before = copy.deepcopy(bn.mm.TABLES['lines'])
+    curves = bn.design('all')
+    assert bn.mm.TABLES['lines'] == before
+    g = next(c for c in curves if c.kind == 'gaussian')
+    with bn.gauss_lines(bn._lines_of(g)):
+        bn.box_counts(g)
+    assert bn.mm.TABLES['lines'] == before
+    with bn.gauss_lines([8.0]):
+        with bn.gauss_lines([8.0]):               # nested: the inner call adds nothing, so removes nothing
+            assert bn.gauss_key(8.0) in bn.mm.TABLES['lines']
+        assert bn.gauss_key(8.0) in bn.mm.TABLES['lines']
+    assert bn.mm.TABLES['lines'] == before
+
+
+def test_the_scatter_in_the_box_takes_off_every_part_of_the_family():
+    """box_counts' scatter is the expected counts less every part of the line's family (escapes, tail and shelf
+    too), so it is the same at every signal; less only the photopeak, it would grow with the line."""
+    lo, hi = [bn.box_counts(bn.design('Zn K', [s])[0]) for s in (1000, 100000)]
+    assert hi['scatter_box_top'] == pytest.approx(lo['scatter_box_top'], rel=1e-9)
+    assert hi['scatter_box_peak'] == pytest.approx(lo['scatter_box_peak'], rel=1e-9)
+    assert hi['line_box_peak'] == pytest.approx(100 * lo['line_box_peak'], rel=1e-9)
 
 
 def test_the_shared_scatter_plus_the_line_is_the_shootouts_spectrum():
@@ -87,15 +115,39 @@ def test_the_bounds_are_family_wise():
     assert wrong <= 25
 
 
-def test_seeds_are_unique_and_never_the_shootouts():
+def _other_streams():
+    """Every seed index of the other benches' streams (the second entry of their default_rng keys, or the whole
+    key's stream entry): the shootout's conditions and XFNTR series, the template's offset on them, xrf_trend's
+    2 000 000 + ti on both benches, the real blanks' 13, the models' 15, xrf_real_series' 14, the walkthrough's 21,
+    xrf_detect's 5200 / 5201, xrf_surface_excess' 5300 / 5301 and the EXAFS benches' conditions."""
+    import xrf_trend as tr
+    import xrf_exafs as xe
+    import xrf_exafs_range as xr
+    n = max(len(bn.xs.conditions()), len(bn.xs.series_conditions()), len(xe.conditions()),
+            len(xr.conditions()[1]))
+    out = set(range(n))
+    out |= {ts.TEMPLATE_OFFSET + i for i in range(n)}
+    for bench in ('synthetic', 'blanks'):
+        out |= {tr.TREND_OFFSET + i for i in range(len(list(tr.design(bench))))}
+    out |= {13, 14, 15, 21, 5200, 5201, 5300, 5301}
+    return out
+
+
+def test_seed_indices_are_unique_and_never_another_streams():
     curves = bn.design('all')
-    ci = [c.ci for c in curves]
-    assert len(set(ci)) == len(ci)
-    assert min(ci) > len(bn.xs.series_conditions()) and max(ci) < ts.TEMPLATE_OFFSET + bn.STREAM
-    assert all(not (ts.TEMPLATE_OFFSET <= x < ts.TEMPLATE_OFFSET + 100) for x in ci)
+    data = [c.ci for c in curves]
+    blank = [ts.TEMPLATE_OFFSET + c.ci for c in curves]     # xrf_template_source's blank of each curve
+    assert len(set(data)) == len(data)
+    assert not set(blank) & set(data)                       # no blank index is any curve's data index
+    others = _other_streams()
+    assert not set(data) & others and not set(blank) & others
+    # and the template source finds each curve's own index, so the blank it draws is that one
+    c = curves[0]
+    bn.register(c)
+    assert ts._find(c.sc.cond)[1] == c.ci
     # a slice draws what the full run draws: the index depends only on the curve
     one = bn.design('Zn K', [3000])[0]
-    assert one.ci == next(c.ci for c in curves if c.name == one.name)
+    assert one.ci == next(x.ci for x in curves if x.name == one.name)
 
 
 def test_the_blank_is_the_same_scatter_without_the_line_an_independent_draw():
@@ -188,7 +240,7 @@ def test_a_miss_the_blank_does_not_cure_is_left_out_of_the_answer(tmp_path):
 
 
 def test_pymca_is_not_run_on_a_gaussian_line_only():
-    g = bn.curve(9.25, bn.register_gauss(9.25), 'gaussian', 1000)
+    g = bn.curve(9.25, bn.gauss_key(9.25), 'gaussian', 1000)
     z = bn.design('Zn K', [1000])[0]
     assert bn.runs_on('pymca:tails=0/bg=s30', g) and bn.runs_on('pymca:tails=0/bg=s30', z) is None
     assert bn.runs_on('p1p3', g) is None and bn.runs_on('template:win=2/series=1', g) is None
@@ -235,7 +287,92 @@ def test_the_answer_names_the_range_the_elements_and_the_signal(tmp_path):
 def test_no_miss_says_so(tmp_path):
     _fake_run(tmp_path / 'run', 0.3)
     _, ans = bn.render(str(tmp_path / 'run'), str(tmp_path / 'p.md'))
-    assert ans[0.01]['z'] is None and 'no line tried needs a blank' in ans[0.01]['sentence']
+    a = ans[0.01]
+    assert a['z'] is None and 'no cell tried is shown to need a blank' in a['sentence']
+    assert 'Of the 9 cells (line x signal): blank needed in 0; no blank needed (a fit without one meets the target) in 9' in a['sentence']
+    assert 'not decided in 0 (none)' in a['sentence']
+
+
+def test_undecided_cells_are_counted_and_named_never_called_not_needed(tmp_path):
+    folder = tmp_path / 'run'
+    _fake_run(folder, 0.3)
+    rows = bn.read_csv(str(folder / 'scores_main.csv'))
+    for r in rows:
+        if r['curve'] in ('Zn K|300', 'Zn K|1000') and r['method'] == 'p1p3':
+            r.update(worst=0.01, lower=0.001, upper=0.03)        # straddles 1 %: not decided
+    bn.write_csv(str(folder / 'scores_main.csv'), rows)
+    _, ans = bn.render(str(folder), str(tmp_path / 'p.md'))
+    a = ans[0.01]
+    assert a['undecided'] == [('Zn K', [300.0, 1000.0])]
+    assert 'not decided in 2 (Zn K at 300, 1 000)' in a['sentence']
+    assert 'no blank needed (a fit without one meets the target) in 7' in a['sentence']
+    zn = next(p for p in a['per_energy'] if p['family'] == 'Zn K')
+    assert zn['meets'] == [3000.0] and zn['not_decided'] == [300.0, 1000.0]
+
+
+def test_the_noise_free_fit_decides_whatever_the_repeats():
+    """A method whose noise-free worst point is 0.8 % meets 1 % and misses 0.5 %, at 4 repeats as at 40, where the
+    repeats alone would leave it undecided; a noise-free fit the repeats contradict, or the Bayesian sampler's,
+    does not decide."""
+    T = _truth()
+    tilt = 0.008 * np.linspace(-1, 1, QZ)
+    nf = [('c', k, 'm', (1 + tilt[k]) * T[k], T[k], 1.0) for k in range(QZ)]
+    for reps in (4, 40):
+        rng = np.random.default_rng(reps)
+        s, _ = bn.score_curve(_rows(1 + tilt + rng.normal(0, 0.02, (reps, QZ)), T), QZ, nf, 'p1p3')
+        assert s['decided_by'] == 'noise-free' and s['nf_agrees']
+        assert s['nf_worst'] == pytest.approx(0.008, rel=0.05)
+        assert bn.verdict(s, 0.01) == 'meets' and bn.verdict(s, 0.005) == 'misses'
+        assert s['lower'] < 0.01 < s['upper']                  # the repeats alone: not decided
+        b, _ = bn.score_curve(_rows(1 + tilt + rng.normal(0, 0.02, (reps, QZ)), T), QZ, nf,
+                              'bayes:win=2/series=1/width=detector')
+        assert b['decided_by'] == 'repeats' and bn.verdict(b, 0.01) == 'not decided'
+    rng = np.random.default_rng(9)
+    bent = 1 + 0.05 * np.linspace(-1, 1, QZ)                  # the repeats show 5 %, the noise-free fit 0.8 %
+    s, _ = bn.score_curve(_rows(bent + rng.normal(0, 0.002, (40, QZ)), T), QZ, nf, 'p1p3')
+    assert s['nf_agrees'] is False and s['decided_by'] == 'repeats' and bn.verdict(s, 0.01) == 'misses'
+
+
+def test_the_scale_variance_is_in_each_points_error():
+    """The SE after the free scale: for a point outside the scale, se² + r² var(s) (larger than se alone); the
+    per-point degrees of freedom follow each point's own values."""
+    mean = np.array([1.0, 1.0, 1.0, 2.0])
+    se = np.array([0.1, 0.1, 0.1, 0.1])
+    w = np.array([100.0, 100.0, 100.0, 0.0])                  # the last point is not in the scale
+    s, b, e = bn._after_scale(mean, se, w)
+    var_s = 0.01 / 3
+    assert s == pytest.approx(1.0) and b[3] == pytest.approx(1.0)
+    assert e[3] == pytest.approx(math.sqrt(0.01 + 4 * var_s))
+    assert e[0] == pytest.approx(math.sqrt(0.01 + var_s - 2 * var_s))   # in the scale: its covariance takes off
+    T = _truth()
+    r = np.ones((10, QZ))
+    r[:3, 4] = np.nan                                          # 7 values at point 4: q for 6 degrees of freedom
+    rng = np.random.default_rng(3)
+    s, _ = bn.score_curve(_rows(r + rng.normal(0, 0.01, (10, QZ)), T), QZ)
+    assert s['upper'] is not None
+
+
+def test_pymca_is_in_no_verdict_and_shown_apart(tmp_path):
+    assert [bn.in_verdict(m) for m in bn.METHODS] == [True, True, True, False, True, True]
+    folder = tmp_path / 'run'
+    _fake_run(folder, 0.3)
+    rows = bn.read_csv(str(folder / 'scores_main.csv'))
+    extra = []
+    for r in rows:
+        if r['method'] == 'p1p3':
+            x = dict(r, method='pymca:tails=0/bg=s30', worst=0.0001, lower=0.0, upper=0.0002)
+            if r['kind'] == 'gaussian':
+                x.update(not_run=1, worst='', lower='', upper='')
+            extra.append(x)
+            if r['curve'] == 'Zn K|300':
+                r.update(worst=0.05, lower=0.04, upper=0.06)  # p1p3 misses; PyMca would meet, but is not counted
+    bn.write_csv(str(folder / 'scores_main.csv'), rows + extra)
+    cells, _ = bn.render(str(folder), str(tmp_path / 'p.md'))
+    zn = next(c for c in cells if c['curve'] == 'Zn K|300')
+    assert zn['without 1%'] == 'misses' and zn['cell 1%'] == bn.NEEDED
+    assert zn['pymca:tails=0/bg=s30 1%'] == 'meets'
+    text = (tmp_path / 'p.md').read_text(encoding='utf-8')
+    assert '**`pymca:tails=0/bg=s30` on its own**' in text and 'is in no verdict' in text
 
 
 def test_a_small_run_of_the_reader_and_the_template_fit(tmp_path):

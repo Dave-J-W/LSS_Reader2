@@ -1226,10 +1226,13 @@ TOOLS = (
          "of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's "
          "p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit "
          "and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is "
-         "scored by its worst point and chi-squared after one free scale, with family-wise bounds, against 0.5, 1 and "
-         "2 %; --render writes the page with the answer per target (the energies and the signal below which a blank "
-         "is needed) and its table. Every grid id of xrf_tune works; PyMca needs the shootout environment, Sherpa its "
-         "own (a second part into the same folder).",
+         "scored by its worst point after one free scale against 0.5, 1 and 2 %: a method's systematic error is its "
+         "noise-free fit's (the expected counts as the data), checked by its repeats; the Bayesian sampler's is "
+         "decided by its repeats, scaled per curve. Every cell is decided on the methods that run on both kinds of "
+         "line, PyMca shown apart. --render writes the page with the answer per target (the energies and the signal "
+         "below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; "
+         "PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study "
+         "takes about 5.5 h on 4 workers, most of it the Bayesian fit's repeats.",
          docs=('docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 1: When an XFNTR blank is needed',),
          data='synthetic',
          defaults={'--out': OUT, '--energies': 'Zn K', '--signals': '3000', '--replicates': '3', '--chunk': '3',
@@ -1269,7 +1272,7 @@ TOOLS = (
          defaults={'--out': OUT, '--series': 'xfntr_hard', '--methods': 'p1p3,p1p2p3', '--replicates': '10',
                    '--jobs': '1'},
          variations=(
-             V('The study', 'Every default method, 200 replicates: the page\'s numbers (about 20 min per series at 4 '
+             V('The study', 'Every default method, 200 replicates: the page\'s numbers (about 30 min per series at 4 '
                'jobs, in the shootout environment).',
                'docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 3: XFNTR calibration and the '
                'surface excess',
