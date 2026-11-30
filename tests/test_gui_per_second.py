@@ -51,27 +51,44 @@ def test_nx_scan_6_pilatus_counter_per_second(nx6, qapp, recorder):
     assert np.allclose(y, n / t, rtol=0, atol=0)                                 # exactly N / Seconds
     assert np.allclose(yerr, np.sqrt(n) / t, rtol=1e-9)
     assert label == 'Pil300K (counts/s)'
-    # Norm and per s exclude each other
+    # #292 (the owner, 2026-11-30): per s never changes Normalize. Normalize by a monitor divides the time out,
+    # so per s is greyed out and shown ticked; the user's own setting comes back when Normalize is unticked
+    box = w.spPerSecondCheckBox
     w.ui.spNCheckBox.setChecked(True)
     qapp.processEvents()
-    assert not w.spPerSecondCheckBox.isChecked()
+    assert box.isChecked() and not box.isEnabled() and w.ui.spNCheckBox.isChecked()
     m = np.asarray(w.specData[6][w.ui.spNComboBox.currentText()], float)
-    assert np.allclose(_drawn(w)[0], n / m) and _drawn(w)[2] == 'Pil300K'
-    w.spPerSecondCheckBox.setChecked(True)
+    assert w.specPar[6]['MoncGain'] is not None and w.monitorGainFactor(6, 'Monc') == 1.0     # 5 uA/V
+    assert np.allclose(_drawn(w)[0], n / m) and _drawn(w)[2] == 'Pil300K / Monc (gain-corrected)'
+    w.ui.spNCheckBox.setChecked(False)
     qapp.processEvents()
-    assert not w.ui.spNCheckBox.isChecked() and np.allclose(_drawn(w)[0], n / t)
+    assert box.isChecked() and box.isEnabled() and np.allclose(_drawn(w)[0], n / t)
+    box.setChecked(False)
+    w.ui.spNCheckBox.setChecked(True)
+    w.ui.spNCheckBox.setChecked(False)
+    qapp.processEvents()
+    assert not box.isChecked() and not w.ui.spNCheckBox.isChecked() and _drawn(w)[2] == 'Pil300K'
+    # normalised by a position (L), time is not divided out: per s applies, the rate over L
+    box.setChecked(True)
+    w.ui.spNComboBox.setCurrentIndex(w.ui.spNComboBox.findText('L'))
+    w.ui.spNCheckBox.setChecked(True)
+    qapp.processEvents()
+    lv = np.asarray(w.specData[6]['L'], float)
+    assert box.isEnabled() and np.allclose(_drawn(w)[0], n / t / lv) and _drawn(w)[2] == 'Pil300K / L (counts/s)'
+    assert w.ui.spNCheckBox.isChecked()
     assert recorder.exceptions == []
 
 
 def test_nx_monc_in_photons_per_second_with_per_photon(nx6, qapp, recorder):
     w = nx6
     w.ui.spYComboBox.setCurrentIndex(w.ui.spYComboBox.findText('Monc'))
+    w.ui.spNCheckBox.setChecked(False)            # per s applies when Normalize does not divide the time out
     w.spPerSecondCheckBox.setChecked(True)
     qapp.processEvents()
     m = np.asarray(w.specData[6]['Monc'], float)
     t = np.asarray(w.specData[6]['Seconds'], float)
     assert _drawn(w)[2] == 'Monc (counts/s)' and np.allclose(_drawn(w)[0], m / t)
-    w.spPhotonCheckBox.setChecked(True)                                          # F54: per incident photon
+    w.ui.spNComboBox.setCurrentIndex(w.ui.spNComboBox.findText('Monc Photons'))  # F54: per incident photon (#292)
     qapp.processEvents()
     spar = w.specPar[6]
     want = rates.monitor_photons_per_second(m, t, absorbers.energy_kev(spar['Wavelength']), spar['MoncGain'])

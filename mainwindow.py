@@ -761,6 +761,7 @@ class MainWindow (QMainWindow):
         self.ui.specFileLabel.setText('SpecFile: '+paths.base(self.specFileName))
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
+        self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         # except:
         #     self.specData=specData_old
         #     self.specPar=specPar_old
@@ -1577,7 +1578,12 @@ class MainWindow (QMainWindow):
                 cols=list(self.specData[self.selectedScanNums[0]]['ScanVar'])
                 # normalised by Monc by default (owner, 2026-11-23: "all data is default normalized
                 # by monc"); the column before the last only when the scan has no Monc (as before)
-                self.ui.spNComboBox.setCurrentIndex(cols.index('Monc') if 'Monc' in cols else len(cols)-2)
+                if 'Monc' in cols:      # #292: per incident photon is a source of its own, after Monc
+                    self.ui.spNComboBox.insertItem(cols.index('Monc')+1,self.MONC_PHOTONS)
+                    self.ui.spNComboBox.setItemData(cols.index('Monc')+1,self.PHOTON_TIP,Qt.ToolTipRole)
+                    self.ui.spNComboBox.setCurrentIndex(cols.index('Monc')+(1 if self.monitorPhotons else 0))
+                else:
+                    self.ui.spNComboBox.setCurrentIndex(len(cols)-2)
 
             except:   #for getandsave_mca, which doesn't have any 'ScanVar'
                 pass
@@ -1709,7 +1715,8 @@ class MainWindow (QMainWindow):
         self.specHeightFit=None         # F78: the super-Gaussian of a sample-height scan
         self.ui.PlotWidget.setCurrentWidget(self.ui.specPlotTab)
         self.specData['YCol']=str(self.ui.spYComboBox.currentText())
-        self.specData['NCol']=str(self.ui.spNComboBox.currentText())
+        self.specData['NCol']=self.specNormColumn()
+        self.syncSpecPerSecond()
         self.specRateUnits={}           # F20: the unit of each Y column drawn per second
         title='File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums))
         if self.checkSameScans()==False:
@@ -1722,8 +1729,8 @@ class MainWindow (QMainWindow):
                     break
                 x=tempx
                 y=tempy
-                n=self.specData[i][str(self.ui.spNComboBox.currentText())]
-                g=self.monitorGainFactor(i,self.ui.spNComboBox.currentText()) if self.ui.spNCheckBox.checkState()!=0 else 1.0
+                n=self.specData[i][self.specNormColumn()]
+                g=self.monitorGainFactor(i,self.specNormColumn()) if self.ui.spNCheckBox.checkState()!=0 else 1.0
                 ycol,y2col=str(self.ui.spYComboBox.currentText()),str(self.ui.spY2ComboBox.currentText())
                 if y2col=='None':
                     self.label='S '+str(i)
@@ -1735,13 +1742,8 @@ class MainWindow (QMainWindow):
                     self.label='S '+str(i)+y2col
                     self.specPlot(x,y2,n,g,i,y2col)
                 yerr=pl.sqrt(np.abs(y))
-                rate=(self.specRate(i,ycol,y) if self.specPerSecond() and self.ui.spNCheckBox.checkState()==0
-                      else None)
-                if rate is not None:            # F20: the fit is made on what is drawn
-                    y,yerr=rate[0],rate[1]
-                elif self.ui.spNCheckBox.checkState()!=0:
-                    yerr=pl.sqrt(y/n**2+y**2/n**3)*g
-                    y=y/n*g
+                if self.specPerSecond() or self.ui.spNCheckBox.checkState()!=0:
+                    y,yerr=self.specYValues(y,n,g,i,ycol)     # F20, Normalize: the fit is made on what is drawn
             try:
                 # the shape of the scan (lss_core.peaks.fit_scan, owner 2026-11-21; P9 fixed): a peak, an
                 # edge (a half-cut: the edge width is the beam size) or a plateau, whichever the data support
@@ -1818,14 +1820,14 @@ class MainWindow (QMainWindow):
         for i in self.selectedScanNums:
             x=self.specData[i][str(self.ui.spXComboBox.currentText())]
             y=self.specData[i][str(self.ui.spYComboBox.currentText())]
-            n=self.specData[i][str(self.ui.spNComboBox.currentText())]
-            g=self.monitorGainFactor(i,self.ui.spNComboBox.currentText()) if self.ui.spNCheckBox.checkState()!=0 else 1.0
+            n=self.specData[i][self.specNormColumn()]
+            g=self.monitorGainFactor(i,self.specNormColumn()) if self.ui.spNCheckBox.checkState()!=0 else 1.0
             yerr=pl.sqrt(y)
             self.fname=self.saveFileName+'_'+str(i)+'_'+str(self.ui.spXComboBox.currentText())+'_'+str(self.ui.spYComboBox.currentText())+'.txt'
             if self.ui.spNCheckBox.checkState()!=0:
                 yerr=pl.sqrt(y/n**2+y**2/n**3)*g
                 y=y/n*g
-                self.fname=self.saveFileName+'_'+str(i)+'_'+str(self.ui.spXComboBox.currentText())+'_'+str(self.ui.spYComboBox.currentText())+'_'+str(self.ui.spNComboBox.currentText())+'.txt'
+                self.fname=self.saveFileName+'_'+str(i)+'_'+str(self.ui.spXComboBox.currentText())+'_'+str(self.ui.spYComboBox.currentText())+'_'+self.specNormColumn()+'.txt'
             specscandata=[[x[j],y[j],yerr[j]] for j in range(len(x))]
             np.savetxt(self.fname,specscandata,fmt='%.4f\t%.4e\t%.4e')
             if str(self.ui.spY2ComboBox.currentText())!='None':
@@ -1835,7 +1837,7 @@ class MainWindow (QMainWindow):
                 if self.ui.spNCheckBox.checkState()!=0:
                     yerr2=pl.sqrt(y2/n**2+y2**2/n**3)*g
                     y2=y2/n*g
-                    self.fname=self.saveFileName+'_'+str(i)+'_'+str(self.ui.spXComboBox.currentText())+'_'+str(self.ui.spY2ComboBox.currentText())+'_'+str(self.ui.spNComboBox.currentText())+'.txt'
+                    self.fname=self.saveFileName+'_'+str(i)+'_'+str(self.ui.spXComboBox.currentText())+'_'+str(self.ui.spY2ComboBox.currentText())+'_'+self.specNormColumn()+'.txt'
                 specscandata=[[x[j],y2[j],yerr2[j]] for j in range(len(x))]   # was yerr: the Y column's errors
                 np.savetxt(self.fname,specscandata,fmt='%.4f\t%.4e\t%.4e')
             
@@ -1851,9 +1853,7 @@ class MainWindow (QMainWindow):
         cols=[str(self.ui.spYComboBox.currentText())]
         if str(self.ui.spY2ComboBox.currentText())!='None':
             cols.append(str(self.ui.spY2ComboBox.currentText()))
-        units=getattr(self,'specRateUnits',{}) if self.specPerSecond() else {}
-        self.ui.specPlotMplWidget.canvas.ax.set_ylabel(' and '.join(c+(' (%s)' % units[c] if c in units else '')
-                                                                     for c in cols))
+        self.ui.specPlotMplWidget.canvas.ax.set_ylabel(' and '.join(self.specYLabel(c) for c in cols))
         self.ui.specPlotMplWidget.canvas.ax.grid(visible=False)
         # a log axis needs a finite positive value to show: without one (all <= 0,
         # or inf after dividing by a zero monitor) matplotlib's log locator raised
@@ -1983,43 +1983,52 @@ class MainWindow (QMainWindow):
         # self.connect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
         
+    MONC_PHOTONS='Monc Photons'
+    GAIN_TIP=('Monc gain correction: divide by M x S / (5 uA/V, the usual gain) instead of the counts M, with S the '
+              'SR570 sensitivity from "#M Monc Gain" (the last one above the scan if it has none). Puts scans taken '
+              'at different gains on one scale; at 5 uA/V the factor is 1. Only for the Monc monitor; a scan with no '
+              'known gain gets no factor (said in Messages). On by default (the owner, 2026-11-30, #292). Every tab '
+              'uses it: spectra, SPEC plots, cuts, GID, frames at one Qz and background-subtracted frames, not Ref '
+              'Patch (it measures the scale between scans).')
+    PHOTON_TIP=('Monc Photons: divide by the incident photons instead of the Monc counts, '
+                'N = (M - 50 Hz x t) x q(E) x S/(500 nA/V), the photons through the Monc chamber (xray_fluxor '
+                'hand-off, route D; lss_core/flux.py). Includes the gain correction. q(E) from the scan energy '
+                '(5-30 keV); dark 50 Hz, as SPEC does not record it (D41); gas at the table\'s 24.9 C and 98.99 kPa. '
+                'Bounds +-3.6 % below 13 keV, wider above: a common scale, not in the error bars. Scans with an '
+                'unknown gain or energy keep per-count values. One setting for the whole window: choosing it here, in '
+                'the other tab\'s monitor list or in the status bar\'s badge sets it everywhere; choosing Monc '
+                'clears it.')
+
     def initMonitorGainOption(self):
-        """Option (F52): divide by the Monc current, M x S/S_ref, instead of
-        the counts M, using the SR570 sensitivity S recorded as '#M Monc
-        Gain' (lss_core/monitor.py). One setting, shown beside the monitor
-        choice in the MCA tab and in SpecPlot."""
-        from PyQt5.QtWidgets import QCheckBox
-        self.monitorGain=False
+        """The window-wide Monc normalisation: the gain correction (F52) and per incident photon (F54).
+        Since 2026-11-30 (the owner, #292) the gain correction is on by default and lives in the status bar's
+        badge menu, and "per photon" is the source "Monc Photons" in the SpecPlot and MCA monitor lists (and the
+        badge menu); the rows' "/ gain" and "/ photon" boxes are gone. monitorGain is the gain in use (also on with
+        Monc Photons); monitorGainChoice is the user's own gain setting, kept while Monc Photons is chosen."""
+        self.monitorGainChoice=True          # the owner's default (2026-11-30, #292)
+        self.monitorGain=True
         self.monitorPhotons=False
         self.absorberUnknownNoted=set()     # (SPEC file, scan) with no readable #A, said once
-        tip=('Also divide by the Monc gain: normalise by M x S / (5 uA/V, the usual gain) instead of M, with S the SR570 '
-             'sensitivity from "#M Monc Gain" (last one above the scan if it has none). Puts scans taken at '
-             'different gains on one scale. Only for the Monc monitor; unknown gains get no factor.')
-        self.monitorGainBoxes=[]
-        for after,layout in ((self.ui.mcaNormComboBox,self.ui.horizontalLayout_12),
-                             (self.ui.spNComboBox,self.ui.horizontalLayout_10)):
-            box=QCheckBox('/ gain')
-            box.setObjectName(('mca' if after is self.ui.mcaNormComboBox else 'sp')+'GainCheckBox')
-            box.setToolTip(tip)
-            layout.insertWidget(layout.indexOf(after)+1,box)
-            box.stateChanged.connect(self.setMonitorGain)
-            self.monitorGainBoxes.append(box)
-        self.mcaGainCheckBox,self.spGainCheckBox=self.monitorGainBoxes
-        # F54: per incident photon (includes the gain), beside each gain box
-        ptip=('Divide by the incident photons instead: N = (M - 50 Hz x t) x q(E) x S/(500 nA/V), the photons/s '
-              'through the Monc chamber (xray_fluxor hand-off, route D; lss_core/flux.py). Includes "/ gain". '
-              'q(E) from the scan energy (5-30 keV); dark 50 Hz, as SPEC does not record it (D41); gas at the '
-              "table's 24.9 C and 98.99 kPa. Bounds +-3.6 % below 13 keV, wider above: a common scale, not in "
-              'the error bars. Only for the Monc monitor; scans with an unknown gain or energy keep per-count values.')
-        self.monitorPhotonBoxes=[]
-        for gbox,layout in zip(self.monitorGainBoxes,(self.ui.horizontalLayout_12,self.ui.horizontalLayout_10)):
-            box=QCheckBox('/ photon')
-            box.setObjectName(gbox.objectName().replace('Gain','Photon'))
-            box.setToolTip(ptip)
-            layout.insertWidget(layout.indexOf(gbox)+1,box)
-            box.stateChanged.connect(self.setMonitorPhotons)
-            self.monitorPhotonBoxes.append(box)
-        self.mcaPhotonCheckBox,self.spPhotonCheckBox=self.monitorPhotonBoxes
+        c=self.ui.mcaNormComboBox
+        c.insertItem(c.findText('Monc')+1,self.MONC_PHOTONS)
+        c.setItemData(c.findText(self.MONC_PHOTONS),self.PHOTON_TIP,Qt.ToolTipRole)
+        c.setToolTip('The monitor the spectra are divided by: Monc, Monc Photons (per incident photon), Monb, Mond, '
+                     'or None for raw counts. Monc uses the gain correction of the status bar\'s monitor badge '
+                     '(click it to change); Monc Photons is one setting for the whole window.')
+        c.currentIndexChanged.connect(lambda _i: self.monitorSourceChanged(c))
+        n=self.ui.spNComboBox
+        n.currentIndexChanged.connect(lambda _i: self.monitorSourceChanged(n))
+        n.setToolTip('What Y is divided by when Normalize is ticked: a column of the scan, or Monc Photons (per '
+                     'incident photon; one setting for the whole window). Monc and Monc Photons use the gain '
+                     'correction of the status bar\'s monitor badge (click it to change). Monc by default (the owner, '
+                     '2026-11-23: "all data is default normalized by monc")')
+        b=self.ui.spNCheckBox
+        b.setText('Normalize by')
+        b.setToolTip('Divide each Y column by the source on the right (on by default): counts per monitor count, so '
+                     'that changes of the beam drop out. A monitor counts over the same time as the detector, so '
+                     'it divides the counting time out too: "per s" is then greyed out and shown ticked. Its error '
+                     'is the counting error of both, √(N/M² + N²/M³). Export writes what is plotted.')
+        self.ui.spNLabel.hide()                # "N:" said nothing; the box says it now
 
     def initSpecPointLabels(self):
         """Option (F55), on by default: the SPEC plot labels each point
@@ -2036,41 +2045,97 @@ class MainWindow (QMainWindow):
         self.spPointLabelsCheckBox=box
         box.stateChanged.connect(self.updateSpecPlotData)
 
+    PER_SECOND_TIP=('Plot the Y columns as counts per second: each point\'s counts N divided by its counting time '
+                    '(the Seconds column), with the error √N / t, the same relative error as the counts. That is what '
+                    'saturation and absorber choices are judged by. With Monc Photons chosen, Monc is shown as the '
+                    'incident flux in photons/s (F54, the same relative error) instead of counts/s. Greyed out and '
+                    'shown ticked while Normalize divides by a counter or a monitor: the counting time is divided out '
+                    'already (the owner, 2026-11-30, #292); your own setting comes back when Normalize is unticked. '
+                    'Ticking it never changes Normalize. Export writes what is plotted (F20, #192)')
+
     def initSpecPerSecond(self):
         """F20 (#192): "per s" on the SPEC plot: the Y columns as counts per second, N/t with t the point's
-        Seconds and the counts' Poisson error. With "/ photon" on, Monc is the incident flux in photons/s
-        (F54). Off by default; it and Norm exclude each other, since per monitor and per second are two views of
-        the same counts. Exports are unchanged."""
+        Seconds and the counts' Poisson error; Monc in photons/s with Monc Photons (F54). Off by default. Since
+        2026-11-30 (the owner, #292) it no longer unticks Normalize, nor Normalize it: while Normalize divides by a
+        counter the time is divided out already, so the box is greyed out and shown ticked, and the user's own
+        setting (specPerSecondChoice) comes back when Normalize is unticked."""
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('per s')
         box.setObjectName('spPerSecondCheckBox')
-        box.setToolTip('Plot the Y columns as counts per second: each point\'s counts N divided by its counting time '
-                       '(the Seconds column), with the error √N / t, the same relative error as the counts. That is '
-                       'what saturation and absorber choices are judged by. With "/ photon" on, Monc is shown as the '
-                       'incident flux in photons/s (the per-photon route of F54, the same relative error) instead of '
-                       'counts/s. For counter columns. Ticking it unticks Norm, and ticking Norm unticks it: per '
-                       'monitor count stays the default (owner). Export still writes the columns as before (F20, #192)')
+        box.setToolTip(self.PER_SECOND_TIP)
         layout=self.ui.horizontalLayout_10
-        layout.insertWidget(layout.indexOf(self.spPhotonCheckBox)+1,box)
+        layout.insertWidget(layout.indexOf(self.ui.spNComboBox)+1,box)
         self.spPerSecondCheckBox=box
+        self.specPerSecondChoice=False
         self.specRateUnits={}
-        box.stateChanged.connect(lambda _s: self.specPerSecondToggled(box))
-        self.ui.spNCheckBox.stateChanged.connect(lambda _s: self.specPerSecondToggled(self.ui.spNCheckBox))
+        box.toggled.connect(self.specPerSecondClicked)
+        self.ui.spNCheckBox.stateChanged.connect(lambda _s: self.syncSpecPerSecond())
+        self.ui.spNComboBox.currentIndexChanged.connect(lambda _i: self.syncSpecPerSecond())
 
-    def specPerSecondToggled(self,which):
-        """Norm and per s exclude each other: ticking one unticks the other (one redraw, by Norm's own
-        connection or here)."""
-        other=self.ui.spNCheckBox if which is self.spPerSecondCheckBox else self.spPerSecondCheckBox
-        if which.isChecked() and other.isChecked():
-            other.blockSignals(True)
-            other.setChecked(False)
-            other.blockSignals(False)
-        if which is self.spPerSecondCheckBox:
-            self.updateSpecPlotData()
+    def specPerSecondClicked(self,on):
+        if not self.spPerSecondCheckBox.isEnabled():
+            return                            # shown ticked while the time is divided out; the choice is kept
+        self.specPerSecondChoice=bool(on)
+        self.updateSpecPlotData()
+
+    def specNormColumn(self):
+        """The column SpecPlot divides by: Monc for Monc Photons (its factor is the per-photon one)."""
+        text=str(self.ui.spNComboBox.currentText())
+        return 'Monc' if text==self.MONC_PHOTONS else text
+
+    def specIsCounter(self,column):
+        """True when ``column`` counts over the point's counting time (a monitor, a detector, Seconds), false for
+        a position (the scanned motors, H K L, Epoch): the columns from the first of Epoch and Seconds on, Epoch
+        itself excepted. Without either, every column but the first and H K L."""
+        if column in (self.MONC_PHOTONS,'Seconds'):
+            return True
+        scans=getattr(self,'selectedScanNums',None) or []
+        try:
+            cols=list(self.specData[scans[0]]['ScanVar'])
+        except (KeyError,IndexError,TypeError):
+            return True
+        if column not in cols or column=='Epoch':
+            return False
+        marks=[cols.index(m) for m in ('Epoch','Seconds') if m in cols]
+        if marks:
+            return cols.index(column)>min(marks)
+        return column not in ('H','K','L') and cols.index(column)>0
+
+    def specTimeDividedOut(self):
+        """True while Normalize divides by a counter: per monitor count, the counting time is divided out."""
+        return self.ui.spNCheckBox.checkState()!=0 and self.specIsCounter(str(self.ui.spNComboBox.currentText()))
+
+    def syncSpecPerSecond(self):
+        """per s greyed out and shown ticked while the time is divided out, else the user's own setting."""
+        box=getattr(self,'spPerSecondCheckBox',None)
+        if box is None:
+            return
+        out=self.specTimeDividedOut()
+        box.blockSignals(True)
+        box.setEnabled(not out)
+        box.setChecked(True if out else self.specPerSecondChoice)
+        box.blockSignals(False)
+
+    def specYLabel(self,column):
+        """The Y axis label of ``column`` as drawn (#292): what it is divided by, and its rate unit."""
+        units=getattr(self,'specRateUnits',{}) if self.specPerSecond() else {}
+        text=str(column)
+        if self.ui.spNCheckBox.checkState()!=0:
+            src=str(self.ui.spNComboBox.currentText())
+            if src==self.MONC_PHOTONS and self.monitorPhotons:
+                text+=' / incident photon'
+            elif src in ('Monc',self.MONC_PHOTONS) and self.monitorGain:
+                text+=' / Monc (gain-corrected)'
+            else:
+                text+=' / '+self.specNormColumn()
+        if column in units:
+            text+=' (%s)' % units[column]
+        return text
 
     def specPerSecond(self):
-        box=getattr(self,'spPerSecondCheckBox',None)
-        return box is not None and box.isChecked()
+        """True when the SPEC plot shows its Y columns per second: the user ticked "per s" and Normalize does not
+        divide the time out already."""
+        return bool(getattr(self,'specPerSecondChoice',False)) and not self.specTimeDividedOut()
 
     def specRate(self,scannum,column,y):
         """(values, errors, unit) of column ``column`` of scan ``scannum`` (values ``y``) per second (F20,
@@ -2105,13 +2170,15 @@ class MainWindow (QMainWindow):
         return r,err,'counts/s'
 
     def specYValues(self,y,n,g=1.0,scannum=None,column=None):
-        """(values, errors) the SPEC plot draws for a Y column: per second (F20) when "per s" is ticked,
-        per monitor with Norm, else the counts with √counts. Norm wins while both are ticked (the moment
-        before one unticks the other)."""
-        if self.specPerSecond() and self.ui.spNCheckBox.checkState()==0 and scannum is not None:
+        """(values, errors) the SPEC plot draws for a Y column: per monitor with Normalize (by a counter: the
+        time is divided out, #292), per second (F20) when "per s" applies, else the counts with √counts. Per
+        second and normalised by a position column (H, K, L, a motor): the rate over it, the position exact."""
+        if self.specPerSecond() and scannum is not None:
             r=self.specRate(scannum,column,y)
             if r is not None:
                 self.specRateUnits[str(column)]=r[2]
+                if self.ui.spNCheckBox.checkState()!=0:
+                    return r[0]/n*g,np.abs(r[1]/n*g)
                 return r[0],r[1]
         yerr=pl.sqrt(y)
         if self.ui.spNCheckBox.checkState()!=0:
@@ -2552,8 +2619,76 @@ class MainWindow (QMainWindow):
             lab.mousePressEvent=lambda ev,k=key: self.badgeClicked(k)
             self.ui.statusBar.addPermanentWidget(lab)
             self.badges[key]=lab
+        self.initNormMenu()
         self.updateBadges()
         self.initReadOnlyLight()
+
+    def initNormMenu(self):
+        """The norm badge's menu (#292; the owner, 2026-11-30: "a clickable badge that makes the normalization
+        options clearer to understand and accessible from anywhere"): the window-wide Monc normalisation (Monc
+        or Monc Photons, the gain correction) and the SpecPlot's Normalize and per s, each with its tooltip."""
+        from PyQt5.QtWidgets import QMenu, QAction, QActionGroup, QWidgetAction, QLabel
+        menu=QMenu(self)
+        menu.setObjectName('normMenu')
+        menu.setToolTipsVisible(True)
+
+        def header(text,tip):
+            lab=QLabel(text)
+            lab.setStyleSheet('QLabel { font-weight: bold; color: #555; padding: 4px 8px 2px 8px; }')
+            lab.setToolTip(tip)
+            act=QWidgetAction(menu)
+            act.setDefaultWidget(lab)
+            menu.addAction(act)
+
+        def action(name,text,tip,slot,group=None):
+            a=QAction(text,menu)
+            a.setObjectName(name)
+            a.setCheckable(True)
+            a.setToolTip(tip)
+            if group is not None:
+                group.addAction(a)
+            a.triggered.connect(slot)
+            menu.addAction(a)
+            return a
+        header('Monitor, on every tab','What every reduction divides by when it uses the Monc monitor: spectra, SPEC '
+               'plots, cuts, GID, frames at one Qz, background-subtracted frames (Ref Patch measures the scale between '
+               'scans and does not use it). One setting for the whole window')
+        group=QActionGroup(menu)
+        self.normMoncAction=action('normMoncAction','Monc','Divide by the Monc counts M (with the gain correction '
+                                   'below). Default',lambda on: on and self.setMonitorPhotons(False),group)
+        self.normPhotonsAction=action('normPhotonsAction','Monc Photons (per incident photon)',self.PHOTON_TIP,
+                                      lambda on: on and self.setMonitorPhotons(True),group)
+        self.normGainAction=action('normGainAction','Monc gain correction',self.GAIN_TIP,self.setMonitorGain)
+        menu.addSeparator()
+        header('SpecPlot','The SPEC plot only (its row at the top right of the SpecPlot tab)')
+        self.normSpecAction=action('normSpecAction','Normalize',self.ui.spNCheckBox.toolTip(),
+                                   lambda on: self.ui.spNCheckBox.setChecked(on))
+        self.normPerSecondAction=action('normPerSecondAction','per s',self.PER_SECOND_TIP,
+                                        lambda on: self.spPerSecondCheckBox.setChecked(on))
+        menu.aboutToShow.connect(self.syncNormMenu)
+        self.normMenu=menu
+
+    def syncNormMenu(self):
+        """The menu shows the settings in use; the gain is part of Monc Photons, per s as on the SpecPlot."""
+        self.normMoncAction.setChecked(not self.monitorPhotons)
+        self.normPhotonsAction.setChecked(self.monitorPhotons)
+        self.normGainAction.setChecked(self.monitorGain)
+        self.normGainAction.setEnabled(not self.monitorPhotons)
+        self.normGainAction.setText('Monc gain correction'+(' (part of Monc Photons)' if self.monitorPhotons else ''))
+        self.normSpecAction.setChecked(self.ui.spNCheckBox.isChecked())
+        self.syncSpecPerSecond()
+        box=self.spPerSecondCheckBox
+        self.normPerSecondAction.setChecked(box.isChecked())
+        self.normPerSecondAction.setEnabled(box.isEnabled())
+        self.normPerSecondAction.setText('per s'+('' if box.isEnabled() else ' (time divided out by Normalize)'))
+
+    def showNormMenu(self):
+        """The norm badge clicked: its menu, just above the badge, on whatever tab is showing."""
+        from PyQt5.QtCore import QPoint
+        lab=self.badges['norm']
+        self.syncNormMenu()
+        h=self.normMenu.sizeHint().height()
+        self.normMenu.popup(lab.mapToGlobal(QPoint(0,-h)))
 
     def badgeStates(self):
         """badge -> (text, is the default, tooltip)."""
@@ -2567,10 +2702,15 @@ class MainWindow (QMainWindow):
                       'part (1.12 by default: the within-scan scatter of real data); legacy gives the numbers the '
                       'program always gave. Applies to what is computed from now on. Default: budget, counting x 1.12 '
                       '(the owner, 2026-11-28). Click: the Errors pane.' % self.errorModel.describe()),
-            'norm':({'photons':'/ photon','gain':'/ Monc / gain'}.get(mode,'/ Monc'),mode is False,
-                    'Monitor normalisation: %s. Default: Monc counts. Set with "/ gain" and "/ photon" on the SpecPlot '
-                    'and MCA tabs (one setting). Click: the SpecPlot tab.'
-                    % {'photons':'per incident photon','gain':'Monc current (counts x gain)'}.get(mode,'Monc counts')),
+            'norm':({'photons':'/ Monc Photons','gain':'/ Monc / gain'}.get(mode,'/ Monc'),mode=='gain',
+                    'Monitor normalisation, for every tab: %s. Default: Monc with its gain correction (the owner, '
+                    '2026-11-30). Click: the monitor menu, here on any tab (Monc or Monc Photons, the gain '
+                    'correction, and the SpecPlot\'s Normalize and per s).'
+                    % {'photons':'per incident photon (Monc Photons, gain included)',
+                       'gain':'Monc counts with the gain correction (M x S / 5 uA/V)'}.get(mode,'Monc counts, no gain correction')
+                    +(' This file records no Monc gain (no "#M Monc Gain" line), so the gain correction applies no '
+                      'factor to it.' if mode and getattr(self,'specFileName',None) and not self.fileRecordsGain()
+                      else '')),
             'patch':('%s patch' % patch,patch==reflectivity.DEFAULT_PATCH_METHOD,
                      'Reflectivity patch factor: %s fit (default: %s). Click: Preferences.'
                      % (patch,reflectivity.DEFAULT_PATCH_METHOD)),
@@ -2592,8 +2732,7 @@ class MainWindow (QMainWindow):
             self.errorDock.show()
             self.errorDock.raise_()
         elif key=='norm':
-            self.ui.PlotWidget.setCurrentWidget(self.ui.specPlotTab)
-            self.spGainCheckBox.setFocus()
+            self.showNormMenu()
         else:
             self.showPreferences()
 
@@ -2630,30 +2769,53 @@ class MainWindow (QMainWindow):
                 self.ui.imageListWidget.blockSignals(False)
                 self.updateMcaImageList()
 
-    def setMonitorGain(self,state=None):
-        on=bool(self.sender().isChecked()) if self.sender() in self.monitorGainBoxes else bool(state)
-        self.setMonitorMode(on,self.monitorPhotons and on)     # unticking the gain unticks "per photon"
+    def setMonitorGain(self,on):
+        """The gain correction on or off (the badge menu); with Monc Photons it stays on (photons include it)."""
+        self.setMonitorMode(bool(on),self.monitorPhotons)
 
-    def setMonitorPhotons(self,state=None):
-        on=bool(self.sender().isChecked()) if self.sender() in self.monitorPhotonBoxes else bool(state)
-        self.setMonitorMode(self.monitorGain or on,on)         # per photon includes the gain
+    def setMonitorPhotons(self,on):
+        """Monc Photons on (per incident photon) or off (back to Monc, with the gain setting as it was)."""
+        self.setMonitorMode(self.monitorGainChoice,bool(on))
+
+    def monitorSourceChanged(self,combo):
+        """A monitor list (SpecPlot's source, the MCA tab's) moved to Monc or Monc Photons: one window-wide
+        setting, so the per-photon mode follows it (#292). Other monitors leave the setting as it is."""
+        text=str(combo.currentText())
+        if text==self.MONC_PHOTONS and not self.monitorPhotons:
+            self.setMonitorPhotons(True)
+        elif text=='Monc' and self.monitorPhotons:
+            self.setMonitorPhotons(False)
+
+    def syncMonitorSources(self):
+        """The monitor lists on Monc or Monc Photons show the mode in use (without redrawing: the caller does)."""
+        want=self.MONC_PHOTONS if self.monitorPhotons else 'Monc'
+        for c in (self.ui.spNComboBox,self.ui.mcaNormComboBox):
+            k=c.findText(want)
+            if str(c.currentText()) in ('Monc',self.MONC_PHOTONS) and str(c.currentText())!=want and k>=0:
+                c.blockSignals(True)
+                c.setCurrentIndex(k)
+                c.blockSignals(False)
 
     def monitorMode(self):
         """'photons', 'gain' or False: the Monc normalisation in use."""
         return 'photons' if self.monitorPhotons else ('gain' if self.monitorGain else False)
 
     def setMonitorMode(self,gain,photons):
-        for boxes,on in ((self.monitorGainBoxes,gain),(self.monitorPhotonBoxes,photons)):
-            for box in boxes:
-                box.blockSignals(True)
-                box.setChecked(on)
-                box.blockSignals(False)
-        if (gain,photons)==(self.monitorGain,self.monitorPhotons):
-            return
+        """The window-wide Monc normalisation: ``gain`` the gain correction (the user's choice, kept while
+        ``photons``), ``photons`` per incident photon, which includes the gain."""
+        photons=bool(photons)
+        if not photons:
+            self.monitorGainChoice=bool(gain)
+        gain=bool(gain) or photons
+        changed=(gain,photons)!=(self.monitorGain,self.monitorPhotons)
         self.monitorGain,self.monitorPhotons=gain,photons
+        self.syncMonitorSources()
+        if not changed:
+            return
         self.updateBadges()
-        what=('per incident photon, N = (M - D t) q(E) S/(500 nA/V) (xray_fluxor route D)' if photons else
-              'Monc current, M x S/(5 uA/V), S from "#M Monc Gain"' if gain else 'Monc counts M (gain not used)')
+        what=('Monc Photons, per incident photon, N = (M - D t) q(E) S/(500 nA/V) (xray_fluxor route D)' if photons else
+              'Monc with the gain correction, M x S/(5 uA/V), S from "#M Monc Gain"' if gain else
+              'Monc counts M, no gain correction')
         if not getattr(self,'restoringSettings',False):   # #145: the restore lists every change in one message
             self.notify('Monitor normalisation: '+what
                     +'. Spectra, SPEC plots and background-subtracted images on show are recomputed; cuts, GID and '
@@ -2692,7 +2854,11 @@ class MainWindow (QMainWindow):
             return f
         if spar.get('MoncGain') is None:
             seen=getattr(self,'gainUnknownNoted',set())
-            if (self.specFileName,scannum) not in seen:
+            if not self.fileRecordsGain():
+                # #292: the correction is on by default, and older files never recorded the gain: nothing to
+                # correct and nothing to say on screen; the monitor badge's tooltip says it (rule 9)
+                pass
+            elif (self.specFileName,scannum) not in seen:
                 seen.add((self.specFileName,scannum))
                 self.gainUnknownNoted=seen
                 self.notify('Scan %d: Monc gain unknown (%s); no gain factor applied to it.'
@@ -2700,6 +2866,17 @@ class MainWindow (QMainWindow):
                             title='Monitor',level='warning')
             return 1.0
         return gain_factor(spar['MoncGain'])
+
+    def fileRecordsGain(self):
+        """True when some scan of the SPEC file on show has a Monc gain, or an unreadable "#M Monc Gain" line."""
+        key=getattr(self,'specFileName',None)
+        known=getattr(self,'gainRecordedCache',{})
+        if key not in known:
+            par=getattr(self,'specPar',{}) or {}
+            known[key]=any(isinstance(v,dict) and (v.get('MoncGain') is not None or 'MoncGainText' in v)
+                           for v in par.values())
+            self.gainRecordedCache=known
+        return known[key]
 
     def sumAllLegacy(self):
         """True when "Sum All" keeps the legacy mean of the normalised frames
@@ -2895,10 +3072,10 @@ class MainWindow (QMainWindow):
     def updateMcaPlotData(self):
         if len(self.selectedMcaScanNums)==0:
             pass
-        elif (str(self.ui.mcaNormComboBox.currentText())!='None' and
-              any(i in self.mcaData and str(self.ui.mcaNormComboBox.currentText()) not in self.mcaData[i]
+        elif (self.mcaMonitor()!='None' and
+              any(i in self.mcaData and self.mcaMonitor() not in self.mcaData[i]
                   for i in self.selectedMcaScanNums)):
-            self.messageBox('The monitor '+str(self.ui.mcaNormComboBox.currentText())+' is not in the MCA data, please choose another one.')
+            self.messageBox('The monitor '+self.mcaMonitor()+' is not in the MCA data, please choose another one.')
         else:
 
             self.ui.statusBar.clearMessage()
@@ -2919,8 +3096,8 @@ class MainWindow (QMainWindow):
             self.mcaMax=0
             self.absfac=self.absorberModel()
             self.mcaAbsfacUsed=self.absfac
-            self.mcaGainUsed=self.monitorMode() if str(self.ui.mcaNormComboBox.currentText())=='Monc' else False
-            if str(self.ui.mcaNormComboBox.currentText())!='None':
+            self.mcaGainUsed=self.monitorMode() if self.mcaMonitor()=='Monc' else False
+            if self.mcaMonitor()!='None':
                 self.noteMixedAbsorbers([self.mcaAbsorber[i] for i in self.selectedMcaScanNums
                                          if getattr(self,'mcaAbsorber',{}).get(i) is not None],'The selected MCA spectra')
 
@@ -2935,8 +3112,8 @@ class MainWindow (QMainWindow):
                 lin=float(self.ui.mcaCalibLinLineEdit.text())
                 qua=float(self.ui.mcaCalibQuaLineEdit.text())
                 x=con+lin*x+qua*x**2
-                if str(self.ui.mcaNormComboBox.currentText())!='None':
-                    monitor=str(self.ui.mcaNormComboBox.currentText())
+                if self.mcaMonitor()!='None':
+                    monitor=self.mcaMonitor()
                     n=self.mcaData[i][monitor]
                     tc=self.mcaPar[i]['Time'][1]/self.mcaPar[i]['Time'][2]  #real count time correction
                     a=self.mcaAbsorberFactor(i)
@@ -2966,11 +3143,16 @@ class MainWindow (QMainWindow):
             self.mcaPlotSettings()
             self.ui.statusBar.showMessage('Done')
         
+    def mcaMonitor(self):
+        """The MCA monitor column: Monc for Monc Photons (its factor is the per-photon one, #292)."""
+        text=str(self.ui.mcaNormComboBox.currentText())
+        return 'Monc' if text==self.MONC_PHOTONS else text
+
     def mcaPlot(self,x,y,n,tc,fact,a=1.0):
-        if str(self.ui.mcaNormComboBox.currentText())!='None' and self.errorModel.budget:
+        if self.mcaMonitor()!='None' and self.errorModel.budget:
             u=self.errorModel.monitor.relative(n)
             yerr=pl.sqrt(y/n**2*tc**2+(y/n*tc)**2*u**2)
-        elif str(self.ui.mcaNormComboBox.currentText())!='None':
+        elif self.mcaMonitor()!='None':
             yerr=pl.sqrt(y+y**2/n)/n*tc
         else:
             yerr=pl.sqrt(y)
@@ -3074,7 +3256,7 @@ class MainWindow (QMainWindow):
     
     def mcaSumAll(self):  #sum all selected spectrum with given range
         try:
-            gain=self.monitorMode() if str(self.ui.mcaNormComboBox.currentText())=='Monc' else False
+            gain=self.monitorMode() if self.mcaMonitor()=='Monc' else False
             if self.selectedMcaScanNums is not None and len(self.selectedMcaScanNums)>0 and (
                     self.absorberModel()!=getattr(self,'mcaAbsfacUsed',None)
                     or gain!=getattr(self,'mcaGainUsed',False)):
@@ -3087,7 +3269,7 @@ class MainWindow (QMainWindow):
             for i in range(len(self.selectedMcaScanNums)):
                 data=self.nomMcaData[self.selectedMcaScanNums[i]]
                 u=None
-                mon=str(self.ui.mcaNormComboBox.currentText())
+                mon=self.mcaMonitor()
                 if self.errorModel.budget and mon!='None':
                     u=float(self.errorModel.monitor.relative(self.mcaData[self.selectedMcaScanNums[i]][mon]))
                 inten,error,ini,fin=fluorescence.window_sum(data,float(str(self.ui.mcaRanLineEdit.text()).split(':')[0]),float(str(self.ui.mcaRanLineEdit.text()).split(':')[1]),u)
@@ -3302,7 +3484,7 @@ class MainWindow (QMainWindow):
         if not complete:
             return '# only some spectra were selected; not scriptable yet'
         kw=['window=(%r, %r)' % (lo,hi)]
-        mon=str(self.ui.mcaNormComboBox.currentText())
+        mon=self.mcaMonitor()
         if mon!='Monc':
             kw.append('monitor=%r' % (None if mon=='None' else mon))
         if self.ui.mcaCalibCheckBox.checkState()==0:
@@ -11652,7 +11834,8 @@ class MainWindow (QMainWindow):
         if len(self.selectedScanNums)==0 or str(self.ui.spXComboBox.currentText())=='':
             self.saveNotice('Please select a scan with data to save first!')
             return
-        xc,yc,nc=(str(c.currentText()) for c in (self.ui.spXComboBox,self.ui.spYComboBox,self.ui.spNComboBox))
+        xc,yc=(str(c.currentText()) for c in (self.ui.spXComboBox,self.ui.spYComboBox))
+        nc=self.specNormColumn()
         norm=self.ui.spNCheckBox.checkState()!=0
         items=[]
         for i in self.selectedScanNums:

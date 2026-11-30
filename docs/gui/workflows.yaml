@@ -904,7 +904,7 @@ workflows:
       - id: xfntr.spectra
         uses: shared.frames
         do: Select all spectra; the MCA tab overlays them, normalised by Monc x real/live time x absfac^n
-        controls: [imageListWidget, imageSelectAllCheckBox, mcaNormComboBox, mcaGainCheckBox, mcaPhotonCheckBox, mcaLogYCheckBox, mcaOffsetCheckBox, mcaOffsetLineEdit]
+        controls: [imageListWidget, imageSelectAllCheckBox, mcaNormComboBox, normBadgeLabel, mcaLogYCheckBox, mcaOffsetCheckBox, mcaOffsetLineEdit]
         known_from: code; test tests/test_xfntr.py
         issues:
           - "Dozens of spectra are overlaid in one plot; Offset Factor is the only separation"
@@ -1165,7 +1165,7 @@ workflows:
       - id: align.plot
         do: Choose X, Y, Y2 and the normaliser; log, grid, legend, point labels; the fit (peak, edge or plateau) is in the title
         where: SpecPlot tab
-        controls: [spXComboBox, spYComboBox, spY2ComboBox, spNCheckBox, spNComboBox, spGainCheckBox, spPhotonCheckBox, spLogYCheckBox, spPointLabelsCheckBox]
+        controls: [spXComboBox, spYComboBox, spY2ComboBox, spNCheckBox, spNComboBox, spPerSecondCheckBox, normBadgeLabel, spLogYCheckBox, spPointLabelsCheckBox]
         user_decides: columns and normaliser
         automatic: partly
         could_be_automatic: remember the columns per scan command (sh scan - Pilatus/Monc)

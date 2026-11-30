@@ -97,12 +97,12 @@
   label: "Normalized by"
   where: "MCA > right"
   handler: updateMcaPlotData
-  does: "Monitor to divide by (Monc, Monb, Mond) or None for raw counts"
+  does: "Monitor to divide by (Monc, Monc Photons, Monb, Mond) or None for raw counts"
   workflows: [xfntr, exafs, mca-look]
   needs: ""
   shown: always
-  tooltip: false
-  notes: "Fixed list, not taken from the file's columns; SpecPlot chooses its monitor from the scan's columns."
+  tooltip: true
+  notes: "Fixed list, not taken from the file's columns; SpecPlot chooses its monitor from the scan's columns. Monc Photons (#292, 2026-11-30) is the window-wide per-photon setting, as in SpecPlot's source and the badge menu; Monc uses the badge menu's gain correction."
 - id: mcaGainCheckBox
   kind: checkbox
   label: "/ gain"
@@ -114,6 +114,7 @@
   shown: always
   tooltip: true
   notes: "One shared setting with SpecPlot's box (and cuts, GID, frames). Enabled whatever monitor is chosen."
+  removed: "2026-11-30, the owner (#292): the gain correction is in the norm badge's menu (normGainAction), on by default"
 - id: mcaPhotonCheckBox
   kind: checkbox
   label: "/ photon"
@@ -125,6 +126,7 @@
   shown: always
   tooltip: true
   notes: "Shared with SpecPlot. Y label stays 'Intensity' whatever the normalisation (read only)."
+  removed: "2026-11-30, the owner (#292): per incident photon is Monc Photons in this list (mcaNormComboBox) and in the badge menu"
 - id: mcaLogXCheckBox
   kind: checkbox
   label: "LogX"
