@@ -96,6 +96,13 @@ def test_script_fluorescence_unknown_gain_is_listed(tmp_path):
     assert res.unknown_gain == MCA and res.rows == exp.fluorescence(MCA, window=(5.6, 7.2)).rows
 
 
+def _menu(w, action, on=True):
+    """The status bar's norm badge menu (#292): ``action`` set to ``on`` as a click would set it."""
+    w.syncNormMenu()
+    if action.isChecked() != on:
+        action.trigger()
+
+
 @pytest.mark.gui
 def test_window_per_photon_mca(window, qapp, recorder, xf, tmp_path):
     w = window
@@ -111,14 +118,18 @@ def test_window_per_photon_mca(window, qapp, recorder, xf, tmp_path):
         qapp.processEvents()
         return np.array(w.mcaIntData)
 
+    _menu(w, w.normGainAction, False)                            # on by default since #292: counts first
     off = total()
-    w.spPhotonCheckBox.setChecked(True)
+    mon = w.ui.mcaNormComboBox
+    mon.setCurrentIndex(mon.findText('Monc Photons'))            # #292: a source of its own
     qapp.processEvents()
     assert w.monitorPhotons and w.monitorGain                    # per photon includes the gain
-    assert all(b.isChecked() for b in w.monitorGainBoxes + w.monitorPhotonBoxes)
+    w.syncNormMenu()
+    assert w.normPhotonsAction.isChecked() and w.normGainAction.isChecked() and not w.normGainAction.isEnabled()
+    assert w.badges['norm'].text() == '/ Monc Photons'
     on = total()
     assert on[:, 3] == pytest.approx(off[:, 3] * _expected(MCA), rel=1e-12)
-    assert any(m.startswith('Monitor normalisation: per incident photon') for m in recorder.messages)
+    assert any(m.startswith('Monitor normalisation: Monc Photons, per incident photon') for m in recorder.messages)
     gui = str(tmp_path / 'gui')
     recorder.save_name = gui
     w.ui.mcaExportIntPushButton.click()
@@ -129,15 +140,15 @@ def test_window_per_photon_mca(window, qapp, recorder, xf, tmp_path):
     _run_script(text.replace(repr(gui), repr(script)), tmp_path)
     with open(gui + '_flu.txt', 'rb') as f1, open(script + '_flu.txt', 'rb') as f2:
         assert f1.read() == f2.read()
-    w.mcaPhotonCheckBox.setChecked(False)                        # back to the gain alone
+    _menu(w, w.normMoncAction, True)                             # back to Monc: the gain as it was (off)
     qapp.processEvents()
-    assert w.monitorGain and not w.monitorPhotons and not w.spPhotonCheckBox.isChecked()
-    w.spPhotonCheckBox.setChecked(True)
-    w.mcaGainCheckBox.setChecked(False)                          # unticking the gain unticks per photon
-    qapp.processEvents()
-    assert not w.monitorGain and not w.monitorPhotons
-    assert not any(b.isChecked() for b in w.monitorGainBoxes + w.monitorPhotonBoxes)
+    assert not w.monitorGain and not w.monitorPhotons and mon.currentText() == 'Monc'
     assert total()[:, 3] == pytest.approx(off[:, 3], rel=1e-12)
+    _menu(w, w.normGainAction, True)
+    mon.setCurrentIndex(mon.findText('Monc Photons'))
+    mon.setCurrentIndex(mon.findText('Monc'))                    # the list back to Monc: the gain stays on
+    qapp.processEvents()
+    assert w.monitorGain and not w.monitorPhotons
     assert recorder.exceptions == []
 
 
@@ -148,12 +159,13 @@ def test_window_per_photon_cut_is_scripted(window, qapp, recorder, pil, tmp_path
     w.directory = str(tmp_path)
     sweep._select_scans(w, qapp, [0, 1])
     sweep._select_images(w, qapp, [0, w.pilScanNum.index(2)])
+    _menu(w, w.normGainAction, False)                            # on by default since #292: counts first
     w.ui.pilCutDirComboBox.setCurrentIndex(2)
     w.ui.pilIntRangeLineEdit.setText('90:110')
     w.ui.pilLineAreaPushButton.click()
     qapp.processEvents()
     off = {k: np.array(v) for k, v in w.cutData.items()}
-    w.mcaPhotonCheckBox.setChecked(True)
+    _menu(w, w.normPhotonsAction, True)                          # the badge menu, from the Pilatus tab
     qapp.processEvents()
     prog = _export_and_replay(w, qapp, recorder, tmp_path, 'photon')
     assert 'per_photon=True' in prog

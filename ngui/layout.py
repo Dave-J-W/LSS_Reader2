@@ -148,8 +148,8 @@ SCANS = {
               note='Opens the whole scan header'),
         ], replaces=['scanInfoDialog']),
         G('Reduce', 'Reduce', [
-            ROW(C('spNCheckBox', 'Normalise by'), C('spNComboBox', '', items=['Monc', 'Monb', 'None'])),
-            ROW(C('spGainCheckBox'), C('spPhotonCheckBox'), C('spPerSecondCheckBox', 'per s')),   # F20, #192
+            ROW(C('spNCheckBox', 'Normalize by'), C('spNComboBox', '', items=['Monc', 'Monc Photons', 'Monb', 'None']),
+                C('spPerSecondCheckBox', 'per s')),   # F20, #192; one row since #292 (the gain is in the badge menu)
         ]),
         G('Display', 'Display', [
             C('spXComboBox', 'X', items=['sh', 'Det_Th', 'Qz']),
@@ -517,8 +517,7 @@ FLUORESCENCE = {
         G('Reduce', 'Reduce', [
             ROW(C('mcaCalibCheckBox', 'E ='), C('mcaCalibConLineEdit', ''), C('mcaCalibLinLineEdit', '· ch +'),
                 C('mcaCalibQuaLineEdit', '· ch²')),
-            ROW(C('mcaNormComboBox', 'Normalise by'),),
-            ROW(C('mcaGainCheckBox'), C('mcaPhotonCheckBox')),
+            ROW(C('mcaNormComboBox', 'Normalise by', items=['Monc', 'Monc Photons', 'Monb', 'Mond', 'None']),),
             C('mcaRanLineEdit', 'Window (keV, a – b)'),
             ROW(C('mcaSumAllPushButton', 'Sum window'), C('mcaFitLinesPushButton', 'Fit lines')),
             C('mcaFitOptionsPushButton', 'Line fit options…', note='The same options as Frames > Peak fit'),
@@ -642,6 +641,13 @@ MENUS = [
         C('actionToolsWindow', 'All tools…', note='The Tools collection (F84, lss_toolbox): every demonstration and '
           'figure generator, one submenu per area, generated from lss_toolbox/catalog.py as in the reader today'),
     ]},
+    {'title': 'Monitor', 'replaces': ['normMenu'], 'items': [
+        C('normMoncAction', 'Monc', note='In the main window: the norm badge\'s menu (#292), here a menu of its own'),
+        C('normPhotonsAction', 'Monc Photons (per incident photon)'),
+        C('normGainAction', 'Monc gain correction'),
+        C('normSpecAction', 'Normalize (SpecPlot)'),
+        C('normPerSecondAction', 'per s (SpecPlot)'),
+    ]},
     {'title': 'Help', 'replaces': ['menuHelp'], 'items': [
         C('actionDocumentation', 'Documentation'),
         C('actionAbout', 'About'),
@@ -670,7 +676,7 @@ STATUS = [
     C('progressDialog', '', kind='progress', note='Progress in the status bar, with Abort, instead of a window'),
     # the main window's state badges (F85, built there 2026-11-23); STATUS[2:] are drawn as badges
     C('errorsBadgeLabel', 'legacy errors', kind='badge'),
-    C('normBadgeLabel', '/ Monc', kind='badge'),
+    C('normBadgeLabel', '/ Monc / gain', kind='badge', note='A click opens the Monitor menu (#292)'),
     C('patchBadgeLabel', 'joint patch', kind='badge'),
     C('readOnlyLightLabel', 'read-only', kind='badge'),
 ]
@@ -799,6 +805,10 @@ RETIRED = {
     'burnExportPushButton': 'File > Export… (Burn test) in this layout; the main window puts it beside Save (F95 B9)',
     'mcaSpectraSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it beside Export Spectrum (F95 B9)',
     'plotSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it on the Plot tab (F95 B9)',
+    # the rows' monitor boxes, removed from the main window (the owner, 2026-11-30, #292)
+    **{cid: 'Removed 2026-11-30 (the owner, #292): the gain correction is in the Monitor menu (the norm badge\'s), '
+            'per incident photon is the source Monc Photons' for cid in (
+        'spGainCheckBox', 'spPhotonCheckBox', 'mcaGainCheckBox', 'mcaPhotonCheckBox')},
     # the Apex tab (Bruker Apex CCD, hidden at start)
     'apexTab': 'Apex tab, hidden since the CCD left: ' + Q14,
     **{cid: 'Apex tab, unconnected or a copy of a Pilatus control: ' + Q14 for cid in (

@@ -107,6 +107,13 @@ def test_unknown_gain_is_listed_and_gets_no_factor(tmp_path):
     assert res.rows == exp.fluorescence(MCA, window=(5.6, 7.2)).rows
 
 
+def _menu(w, action, on=True):
+    """The status bar's norm badge menu (#292): ``action`` set to ``on`` as a click would set it."""
+    w.syncNormMenu()
+    if action.isChecked() != on:
+        action.trigger()
+
+
 @pytest.mark.gui
 def test_window_option_mca(window, qapp, recorder, xf, tmp_path):
     w = window
@@ -122,13 +129,16 @@ def test_window_option_mca(window, qapp, recorder, xf, tmp_path):
         qapp.processEvents()
         return np.array(w.mcaIntData)
 
-    off = total()
-    w.mcaGainCheckBox.setChecked(True)
+    assert w.monitorGain                          # on by default since 2026-11-30 (the owner, #292)
+    _menu(w, w.normGainAction, False)
     qapp.processEvents()
-    assert w.monitorGain and w.spGainCheckBox.isChecked()
+    off = total()
+    _menu(w, w.normGainAction, True)
+    qapp.processEvents()
+    assert w.monitorGain and w.badges['norm'].text() == '/ Monc / gain'
     on = total()
     assert on[:, 3] == pytest.approx(off[:, 3] * EXPECT, rel=1e-12)
-    assert any(m.startswith('Monitor normalisation: Monc current') for m in recorder.messages)
+    assert any(m.startswith('Monitor normalisation: Monc with the gain correction') for m in recorder.messages)
     gui = str(tmp_path / 'gui')
     recorder.save_name = gui
     w.ui.mcaExportIntPushButton.click()
@@ -139,9 +149,9 @@ def test_window_option_mca(window, qapp, recorder, xf, tmp_path):
     _run_script(text.replace(repr(gui), repr(script)), tmp_path)
     with open(gui + '_flu.txt', 'rb') as f1, open(script + '_flu.txt', 'rb') as f2:
         assert f1.read() == f2.read()
-    w.spGainCheckBox.setChecked(False)            # either box switches it off
+    _menu(w, w.normGainAction, False)             # the badge menu switches it off, from any tab
     qapp.processEvents()
-    assert not w.monitorGain and not w.mcaGainCheckBox.isChecked()
+    assert not w.monitorGain and w.badges['norm'].text() == '/ Monc'
     assert total()[:, 3] == pytest.approx(off[:, 3], rel=1e-12)
     assert recorder.exceptions == []
 
@@ -162,7 +172,7 @@ def test_window_option_specplot_export(window, qapp, recorder, tmp_path):
     w.ui.spYComboBox.setCurrentIndex(w.ui.spYComboBox.findText('Apex2'))
     w.ui.spNComboBox.setCurrentIndex(w.ui.spNComboBox.findText('Monc'))
     w.ui.spNCheckBox.setChecked(True)
-    w.spGainCheckBox.setChecked(True)
+    assert w.monitorGain                          # on by default since 2026-11-30 (the owner, #292)
     qapp.processEvents()
     recorder.save_name = str(tmp_path / 'out')
     w.ui.spExportPushButton.click()
@@ -221,8 +231,9 @@ def test_cuts_follow_the_gain_option(window, qapp, recorder, pil, tmp_path):
     sweep._select_scans(w, qapp, [0, 1])
     rows = [0, w.pilScanNum.index(2)]                 # first frame of each scan
     sweep._select_images(w, qapp, rows)
+    _menu(w, w.normGainAction, False)                 # on by default since #292: off first
     off = _cut(w, qapp)
-    w.mcaGainCheckBox.setChecked(True)
+    _menu(w, w.normGainAction, True)
     qapp.processEvents()
     on = _cut(w, qapp)
     keys = sorted(k for k in off if k >= 0)
@@ -240,6 +251,7 @@ def test_background_subtraction_follows_the_gain_option(window, qapp, recorder, 
     w = window
     w.openSpecFile(fname=pil)
     w.directory = str(tmp_path)
+    _menu(w, w.normGainAction, False)                 # on by default since #292: off first
     sweep._select_scans(w, qapp, [0, 1])
     b = w.pilScanNum.index(2)
     sweep._select_images(w, qapp, [b])
@@ -250,7 +262,7 @@ def test_background_subtraction_follows_the_gain_option(window, qapp, recorder, 
     sweep._select_images(w, qapp, [0])
     off = np.array(w.pilData[0])
     sample, bg = np.array(w.pilGIOXSData[0]), np.array(w.bgData)
-    w.mcaGainCheckBox.setChecked(True)               # recomputes the frames on show
+    _menu(w, w.normGainAction, True)                 # recomputes the frames on show
     qapp.processEvents()
     assert np.array(w.pilGIOXSData[0]) == pytest.approx(sample * G200, rel=1e-12)
     assert np.array(w.bgData) == pytest.approx(bg * G10, rel=1e-12)

@@ -116,9 +116,10 @@ Each line: feature — where — default — script — notes entry (date).
   scripts — OUTPUT_DECISIONS "Absorber factor per unit".
 - Image list "Abs=n" / "Abs=?" (unknown setting) — Notes 2026-11-19
   "unreadable `#A`".
-- "/ gain" and "/ photon" beside the monitor choice (MCA, SpecPlot; reach
-  cuts, background, GID) — off — `monitor_gain=True`, `per_photon=True`
-  — Notes 2026-11-17 and 2026-11-19.
+- The **monitor badge** in the status bar ("/ Monc / gain") and its menu, since 2026-11-30 (#292):
+  the gain correction (**on by default**) and **Monc Photons** (per incident photon), for every tab
+  (cuts, background, GID too) — `monitor_gain=True`, `per_photon=True` — Notes 2026-11-17, 2026-11-19 and
+  2026-11-30 "normalisation controls". Until 2026-11-30 they were the "/ gain" and "/ photon" boxes, off.
 - Errors pane: Legacy / Budget, monitor model, **Counting scale** (Budget only) — `errors=` — Notes
   2026-11-17 "The error budget, built". **Since 2026-11-28 the default is Budget with the counting scale
   1.12** (the owner): every reflectivity error bar is about 11 % larger than the legacy numbers on NX, the
@@ -175,13 +176,20 @@ Each line: feature — where — default — script — notes entry (date).
 - Plot any column against any other, normalised (by Monc when the scan has
   it, since 2026-11-23; the column before the last otherwise); "Point #" labels (on) —
   Notes F55; export writes `<name>_<scan>_<x>_<y>[_<monitor>].txt`.
-- **per s** (after "/ photon"; F20, #192, 2026-11-28): the Y columns as counts per second, each point's
-  counts divided by its Seconds, with the error √N / t (the same relative error as the counts). Use it to
-  judge saturation and absorber choices. With "/ photon" on, Monc is shown as the incident flux in photons/s
-  (F54's route, the same relative error; scans with an unknown gain or energy stay in counts/s, with a
-  message). The y label gives the unit. Ticking it unticks Norm and the reverse: per monitor count stays the
-  default. **Caveats:** for counter columns; a scan without Seconds stays in counts (a message says so);
-  Export still writes the columns as before.
+- **Normalize by [source] · per s** (the row at the top right, since 2026-11-30, #292; the owner):
+  - **Normalize by** (on by default) divides each Y column by the source: Monc by default, any column of the
+    scan, or **Monc Photons** (per incident photon). Monc Photons is one setting for the whole window: picking
+    it here, in the MCA tab's monitor list or in the monitor badge's menu sets it everywhere, and picking Monc
+    clears it. The Y axis says what it is divided by ("Pilatus / Monc (gain-corrected)", "… / incident photon").
+  - **per s** (F20, #192): the Y columns as counts per second, N / Seconds with the error √N / t. Use it to
+    judge saturation and absorber choices; with Monc Photons, Monc itself is shown in photons/s. It never
+    changes Normalize. While Normalize divides by a counter or a monitor, the counting time is divided out
+    already, so per s is greyed out and shown ticked; your own setting comes back when Normalize is unticked.
+    Normalized by a position (H, K, L, a motor), per s applies: the rate over the position.
+  - The **monitor badge** ("/ Monc / gain") at the bottom right opens the same choices from any tab, with the
+    gain correction, which is no longer on the row (on by default).
+  - **Caveats:** a scan without Seconds stays in counts (a message says so); a file with no recorded Monc gain
+    gets no gain factor (one note); a workbook saved before 2026-11-30 restores its own gain setting (off).
 
 ### Reflectivity (Ref Patch)
 - Timeline, Environment lane (F83 phase 2, 2026-11-25): "Environment: …" in
@@ -994,10 +1002,10 @@ Each line: feature — where — default — script — notes entry (date).
 ### State badges (F85, 2026-11-23)
 - At the right of the status bar, three short labels show the settings that
   change numbers everywhere: the **error model** (legacy or budget errors),
-  the **monitor normalisation** (/ Monc, / Monc / gain, / photon) and the
+  the **monitor normalisation** (/ Monc / gain, the default; / Monc; / Monc Photons) and the
   **reflectivity patch method** (joint or legacy). A setting changed from
   its default is drawn amber. Hover for the detail; click to open the
-  setting (the Errors pane, the SpecPlot tab, Preferences).
+  setting (the Errors pane; the monitor menu, right there on any tab, since 2026-11-30; Preferences).
   **Preferences > Layout > State badges** shows them always, only when not
   at the default, or never.
 

@@ -47,26 +47,26 @@
   notes: "Whether Y2 has its own axis not checked (read only)."
 - id: spNCheckBox
   kind: checkbox
-  label: ""
+  label: "Normalize by"
   where: "SpecPlot"
-  handler: updateSpecPlotData
-  does: "Normalise Y by the column chosen in N (on by default)"
+  handler: updateSpecPlotData; syncSpecPerSecond
+  does: "Divides Y by the source on its right (on by default); by a counter it divides the counting time out too, so per s is greyed out and shown ticked"
   workflows: [alignment, general]
   needs: ""
   shown: always
-  tooltip: false
-  notes: "Checkbox without text; its label 'N:' is a separate QLabel after it. 'N' is cryptic (monitor)."
+  tooltip: true
+  notes: "Text 'Normalize by' since 2026-11-30 (#292); the 'N:' label (spNLabel) is hidden. Also in the norm badge's menu (normSpecAction). The Y axis says what it is divided by."
 - id: spNComboBox
   kind: combo
-  label: "N:"
-  where: "SpecPlot"
-  handler: updateSpecPlotData
-  does: "Normalisation column (default Monc)"
+  label: ""
+  where: "SpecPlot, after Normalize by"
+  handler: updateSpecPlotData; monitorSourceChanged
+  does: "The source Y is divided by: a column of the scan, or Monc Photons (per incident photon, after Monc); default Monc"
   workflows: [alignment, general]
   needs: ""
   shown: always
-  tooltip: false
-  notes: "The MCA tab has the same choice as 'Normalized by' with a fixed list; different wording for one concept."
+  tooltip: true
+  notes: "Monc Photons (#292) is the window-wide per-photon setting: choosing it (or Monc) here sets it for every tab, as the MCA list and the badge menu do. The MCA tab's list is fixed (Monc, Monc Photons, Monb, Mond, None)."
 - id: spGainCheckBox
   kind: checkbox
   label: "/ gain"
@@ -78,6 +78,7 @@
   shown: always
   tooltip: true
   notes: "Code-built (F52). Global: also applies to Pilatus cuts, GID and frames (message says so) but no copy on the Pilatus tab, so the state is invisible while working with images."
+  removed: "2026-11-30, the owner (#292): the gain correction is in the norm badge's menu (normGainAction), on by default"
 - id: spPhotonCheckBox
   kind: checkbox
   label: "/ photon"
@@ -89,17 +90,18 @@
   shown: always
   tooltip: true
   notes: "Code-built (F54). Same placement issue as / gain."
+  removed: "2026-11-30, the owner (#292): per incident photon is the source Monc Photons (spNComboBox, mcaNormComboBox) and in the badge menu"
 - id: spPerSecondCheckBox
   kind: checkbox
   label: "per s"
-  where: "SpecPlot, after / photon"
-  handler: specPerSecondToggled
-  does: "Plots the Y columns as counts per second (N / Seconds, error sqrt(N) / t); Monc in photons/s with / photon; excludes Norm"
+  where: "SpecPlot, after the source"
+  handler: specPerSecondClicked
+  does: "Plots the Y columns as counts per second (N / Seconds, error sqrt(N) / t); Monc in photons/s with Monc Photons; never changes Normalize, greyed out and shown ticked while Normalize divides by a counter (#292)"
   workflows: [alignment, xfntr, general]
   needs: "a Seconds column; photons/s needs a known Monc gain and energy (5-30 keV)"
   shown: always
   tooltip: true
-  notes: "Code-built, 2026-11-28 (F20, #192). Display only: Export unchanged. Off by default (per monitor count stays the default, owner)."
+  notes: "Code-built, 2026-11-28 (F20, #192). Off by default (per monitor count stays the default, owner). Until 2026-11-30 it and Norm unticked each other; now the user's own setting is kept and comes back when Normalize is unticked (the owner, #292). Normalized by a position (H, K, L, a motor) it applies: the rate over the position."
 - id: specPlotMplWidget
   kind: plot
   label: ""
