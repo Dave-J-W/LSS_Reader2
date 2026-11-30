@@ -414,7 +414,8 @@ class MainWindow (QMainWindow):
         self.ui.imageSelectAllCheckBox.setToolTip('Select every frame (or spectrum) of the selected scans. Ticked by '
                                                   'default: each new scan selection selects all its frames and reads '
                                                   'them (the owner, 2026-11-30). A click on one frame in the list '
-                                                  'unticks it and keeps that frame; untick it to clear the selection.')
+                                                  'unticks it and keeps that frame; the next scan selection ticks it '
+                                                  'again.')
      #    self.connect(self.ui.imageListWidget, SIGNAL('clicked(QModelIndex)'),self.unSelectedAllImages)
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
      #    self.connect(self.ui.pilSpecCheckBox,SIGNAL('stateChanged(int)'),self.update2dPlots)
