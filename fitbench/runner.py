@@ -343,6 +343,25 @@ def ask(f):
     return v or 'unknown'
 
 
+PATH_KEYS = ('path', 'include directory', 'lib directory', 'pc file directory', 'pkg-config path')
+PREFIXES = sorted({p for p in (sys.prefix, sys.base_prefix, sys.exec_prefix) if p}, key=len, reverse=True)
+
+
+def no_paths(v):
+    """The build configuration without where it was installed: path-valued entries dropped, the interpreter's
+    prefix cut out of every other string, so the same build hashes the same in any folder or account."""
+    if isinstance(v, dict):
+        return {k: no_paths(x) for k, x in v.items() if str(k).lower() not in PATH_KEYS}
+    if isinstance(v, (list, tuple)):
+        return [no_paths(x) for x in v]
+    if isinstance(v, str):
+        for p in PREFIXES:
+            for form in {p, p.replace(chr(92), '/'), p.replace('/', chr(92))}:
+                v = v.replace(form, '<prefix>')
+        return v
+    return v
+
+
 def build(dist):
     try:
         metadata.version(dist)
@@ -350,12 +369,12 @@ def build(dist):
         return 'absent'
     mod = __import__(dist)
     try:
-        text = json.dumps(mod.show_config(mode='dicts'), sort_keys=True, default=str)
+        text = json.dumps(no_paths(mod.show_config(mode='dicts')), sort_keys=True, default=str)
     except TypeError:                       # numpy before 1.25, scipy before 1.11: no mode; hash the printed text
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             mod.show_config()
-        text = buf.getvalue()
+        text = no_paths(buf.getvalue())
     if not text.strip():
         raise ValueError('empty')
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
@@ -389,7 +408,8 @@ def environment_fingerprint():
     """The fitting environment's build, asked of the fitting interpreter once per process: Python's full version,
     the platform, hashes of numpy's and scipy's build configurations, and the versions of numpy, scipy, lmfit, xraylib,
     PyMca5, skbeam and larch ('absent' when not installed). A part that cannot be read is 'unknown'; the whole
-    is 'unknown' when the interpreter cannot be asked. Holds no path."""
+    is 'unknown' when the interpreter cannot be asked. Holds no path, and the build hashes are of the
+    configurations with their paths taken out (no_paths), so they do not depend on where the build is installed."""
     exe = python()
     if exe not in _FINGERPRINT:
         try:
@@ -684,11 +704,18 @@ def _order(t):
 
 def versus_committed(run, folder=None):
     """How far the baseline in ``folder`` (default: the run's baseline folder) moved from the run's committed
-    numbers, in the baseline's methods. Returns (summary, moves): the summary for baseline.json (fields compared,
-    rows compared, rows on one side only, how many fields moved by more than 50 %, how many of those from zero, and
-    the largest finite move), and every move above 50 % as rows for moves.csv, largest first."""
+    numbers, in the baseline's methods (those its baseline.json names, else those a fresh baseline would remake).
+    Returns (summary, moves): the summary for baseline.json (fields compared, rows compared, rows on one side only,
+    how many fields moved by more than 50 %, how many of those from zero, how many changed between a number and
+    no number, and the largest finite move), and as rows for moves.csv every move above 50 %, largest first, then
+    every field where a number appeared or vanished."""
     folder = Path(folder) if folder is not None else baseline_folder(run)
-    methods = set(baseline_methods(run))
+    meta_path = folder / BASELINE_JSON
+    if meta_path.is_file():
+        with open(meta_path, encoding='utf-8') as f:
+            methods = set(json.load(f).get('methods') or baseline_methods(run))
+    else:
+        methods = set(baseline_methods(run))
     rows = fields = missing = 0
     moved = []
     for name in SCORE_FILES:
@@ -705,12 +732,34 @@ def versus_committed(run, folder=None):
         r, d = finite[0]
         largest = dict(file=d['file'], condition=d['condition'], method=d['method'], field=d['field'],
                        committed=d['committed'], new=d['new'], change=_percent(r))
+    flips = sorted((d for r, d in moved if r is None and _number_flip(d)),
+                   key=lambda d: (d['file'], d['condition'], d['method'], d['field']))
     summary = dict(fields_compared=fields, rows_compared=rows, rows_missing=missing,
-                   moved_over_50_percent=len(large), from_zero=len(large) - len(finite), largest=largest)
+                   moved_over_50_percent=len(large), from_zero=len(large) - len(finite),
+                   number_appeared_or_vanished=len(flips), largest=largest)
     moves = [dict(file=d['file'], condition=d['condition'], method=d['method'], field=d['field'],
                   committed=d['committed'], new=d['new'], change=_percent(r),
                   failed_committed=d['failed_committed'], failed_new=d['failed_new']) for r, d in large]
+    moves += [dict(file=d['file'], condition=d['condition'], method=d['method'], field=d['field'],
+                   committed=d['committed'], new=d['new'], change=_number_flip(d),
+                   failed_committed=d['failed_committed'], failed_new=d['failed_new']) for d in flips]
     return summary, moves
+
+
+def _is_number(v):
+    try:
+        return Decimal(v).is_finite()
+    except (InvalidOperation, TypeError):
+        return False
+
+
+def _number_flip(d):
+    """'number appeared' or 'no number' when exactly one side of a field is a finite number, else ''."""
+    a, b = _is_number(d['committed']), _is_number(d['new'])
+    if a == b:
+        return ''
+    return 'number appeared' if b else 'no number'
+
 
 
 def _write_csv(path, columns, rows):

@@ -56,9 +56,11 @@ def test_a_committed_baseline_says_how_far_it_moved_and_keeps_no_long_versions(r
     summary, moves = runner.versus_committed(run)
     assert meta['versus_committed'] == summary, '%s: versus_committed is stale' % run.id
     with open(folder / runner.MOVES, encoding='utf-8', newline='') as f:
-        assert len(list(csv.DictReader(f))) == summary['moved_over_50_percent'] == len(moves)
+        listed = len(list(csv.DictReader(f)))
+    assert listed == summary['moved_over_50_percent'] + summary['number_appeared_or_vanished'] == len(moves)
     env = meta['environment']
     assert ' ' not in env['python'] and env['python'].count('.') == 2
     assert env['platform'].count('-') == 1
+    # build hashes only when recorded at the baseline's own making (the ones made at acc0890 predate them)
     for name in ('numpy-build', 'scipy-build'):
-        assert len(env.get(name, '')) == 64, (run.id, name)
+        assert name not in env or len(env[name]) == 64, (run.id, name)

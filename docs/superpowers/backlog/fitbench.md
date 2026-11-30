@@ -380,3 +380,20 @@ the tool, without the cache, so they were really fresh.
     - No run uses a '+credible' id, so the app's real behaviour is unscored.
     - The tools' averaging-order fix was not done.
     - Phase 2b items 9, 10 and 13 are untouched (13 is the per-tool adapter).
+
+## From phase 2d (baseline safety, the large moves bisected), second review, 2026-11-30
+
+All five fixed on the same branch (the owner: "fix issues and then advance").
+
+1. **A number appearing or vanishing was not counted as a move.** `relative_change` gives None when one side is
+   blank, so 110 such fields were in no moves list. Fixed: counted apart (`number_appeared_or_vanished`) and
+   listed in `moves.csv` as "number appeared" or "no number".
+2. **"14 % to over 90 % failed" was wrong.** 13 of the 442 moved reader rows had fewer; one series of ten
+   flipping (0 → 10 of 500) moved a pull mean by 360 %. Fixed in `READER_CHANGED` and the note.
+3. **The numpy and scipy build hashes depended on the install folder** (conda writes the environment's paths
+   into `show_config`). Fixed: path entries are dropped and the interpreter's prefix cut out before hashing
+   (`no_paths`), so the same build hashes the same anywhere.
+4. **The committed baselines' build hashes were filled in later**, not recorded at acc0890. Fixed: removed; a
+   real remake records them.
+5. **`versus_committed` took the methods from today's `changed_since`, not from the baseline.** Fixed: it uses
+   the methods baseline.json names, as `compare()` does.

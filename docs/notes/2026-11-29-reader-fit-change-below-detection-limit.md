@@ -28,13 +28,16 @@
      error model, so each channel's error moved from √(N + N²/M) to √(N + N²u²) (times the time over the
      monitor), with M = 10⁷ and u = 4·10⁻⁴: a change of a few parts in 10⁵.
    - The window sum moves in its sixth digit; stable line fits don't move at all.
-3. **Large moves happen where many of a condition's fits fail, and they are not a fault of that commit.**
+3. **Large moves happen where a series' sum fit can flip, most often where many fits fail, and they are not a
+   fault of that commit.**
    - (The first version of this note said "only below the detection limit". The bisection of every large move
      corrected it: the moves follow how often the sum fit fails, not the line's ratio.)
    - Below the detection limit (the line about a tenth of the background in its box) 64–98 % of the reader's
      line fits fail. Many also fail in conditions above it: overlapping lines (Zn and Cu, Ga beside Zn), a
      calibration offset with the width held, three times the escapes, Br at 13.6 keV, the measured detector,
-     and La L or Cr K at ratio 0.3 on the 6.1 keV blanks (14 % to over 90 % failed).
+     and La L or Cr K at ratio 0.3 on the 6.1 keV blanks.
+   - It needs no high failure rate: in 13 of the 442 moved reader rows fewer than 14 % failed, and one series of
+     ten flipping (0 → 10 of 500 failed, line_shapes_line, Cu K at ratio 0.1) moved a pull mean by 360 %.
    - A fit that succeeds at both versions moves by less than 1e-3. The big moves come from one to three whole
      series of ten that flip between "the sum fit fails, so no number" and "a degenerate fit".
    - A condition's mean and SD then rest on 3–10 surviving fits that are degenerate: an area pinned near 0 with
@@ -78,10 +81,12 @@
   are compared against post-change baselines made at acc0890 (`docs/studies/fitbench/baselines/`), no longer
   counted apart as differences explained by 15dd29c.
 - **The large moves were bisected** (measured, 2026-11-29). Between the committed runs and their baselines,
-  2 558 fields moved by more than 50 %: 1 424 of the reader's, 1 134 of Larch's. Eight representative moves,
+  2 558 fields moved by more than 50 %: 1 424 of the reader's, 1 134 of Larch's. Another 110 changed between a
+  number and no number (a whole condition's fits failing on one side), and are listed too. Eight representative moves,
   and whole blanks (196 rows), were rerun at 45d82d4, c3d5167, 15dd29c and acc0890. Every reader move follows
   15dd29c, and Larch's follow 78338b3 and c57e74b (`LARCH_CHANGED`). The window sum never moves by more than
-  50 %. Each baseline's `moves.csv` lists every move with the row's failed count before and after.
+  50 %. Each baseline's `moves.csv` lists every move, and every number that appeared or vanished, with the row's
+  failed count before and after.
 - **An older weakness turned up:** on the measured real line shape at ratio 0.3 (line_shapes_line, 6.1 keV
   blank d, La L), the plain line fit's pull SD is about 10 at every commit, so its errors are about ten times
   too small. Issue #269: the 6.1 keV scatter line's Si escape falls inside the La L box, and the plain ids do

@@ -12,8 +12,6 @@
  "environment": {
   "python": "3.12.16",
   "platform": "Windows-11",
-  "numpy-build": "24613f5ddd6f81aef7c6a800d68933011344452863a2d3ac812c8701e733b56b",
-  "scipy-build": "3b56b2a26fd8a33828bac71ee4860b3394faa0a770328a45fe9b540349242a4b",
   "numpy": "2.5.5",
   "scipy": "1.18.1",
   "lmfit": "1.3.4",
@@ -28,6 +26,7 @@
   "rows_missing": 0,
   "moved_over_50_percent": 43,
   "from_zero": 0,
+  "number_appeared_or_vanished": 8,
   "largest": {
    "file": "zero.csv",
    "condition": "E6.1-c|La L|1000|0",
