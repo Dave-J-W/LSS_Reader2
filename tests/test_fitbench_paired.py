@@ -40,7 +40,7 @@ def test_the_bases_are_valid_runnable_tuned_ids():
 
 def test_every_variant_is_one_factor_from_its_base():
     for bench in grid.BENCHES:
-        for v in grid.variants(bench):
+        for v in [v for part in grid.PARTS for v in grid.variants(bench, part)]:
             a, b = adapters.choices_of(v.base), adapters.choices_of(v.method)
             assert {c for c in a if a[c] != b[c]} == {v.choice} and b[v.choice] == v.option, v
 
@@ -94,7 +94,7 @@ def test_the_command_runs_the_tune_stage_grid_robustly():
 
 
 def test_the_grid_runs_are_kept_out_of_the_committed_runs():
-    assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks']
+    assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks', 'grid_synthetic_2', 'grid_blanks_2']
     ids = {r.id for r in RUNS}
     folders = {r.folder for r in RUNS}
     for r in GRID_RUNS:
@@ -103,6 +103,91 @@ def test_the_grid_runs_are_kept_out_of_the_committed_runs():
         assert '--out' not in r.args and '--jobs' not in r.args
         assert not any(a[1:2] == ':' or a.startswith(('/', '~')) for a in r.args)
         assert r.seed == 20261125
+
+
+def test_the_second_grid_part_holds_the_each_spectrum_bases_and_the_rerun():
+    for bench in grid.BENCHES:
+        v2 = grid.variants(bench, 2)
+        # the each-spectrum bases fit each spectrum alone, with the first bases' other choices, and are runnable
+        # tuned ids of their engine
+        for e, b in grid.EACH_BASE.items():
+            assert adapters.engine_of(b) == e and adapters.choices_of(b)['series'] == 'each'
+            assert adapters.realise(e, adapters.choices_of(b), near=b) == (b, 'realised')
+            assert adapters.choices_of(b) == dict(adapters.choices_of(grid.GRID_BASE[e]), series='each')
+        # every part-2 change is from an each-spectrum base, or a re-run of the first grid's
+        for v in v2:
+            if v.base == grid.GRID_BASE[v.engine]:
+                assert (v.engine, v.choice, v.option) in grid.RERUN and v in grid.variants(bench, 1)
+            else:
+                assert v.base == grid.EACH_BASE[v.engine]
+        # the methods are the bases and variants once, the first grid's other bases not run again
+        ms = grid.methods(bench, 2)
+        assert len(ms) == len(set(ms))
+        assert set(ms) == {v.base for v in v2} | {v.method for v in v2}
+        assert 'pyxrf:bgw=0.5/wt=data' in ms and 'pyxrf:bgw=0.5/wt=data/esc=1' in ms
+        assert 'xeray:win=2/wt=0' not in ms and 'pymca:tails=0/bg=s30' not in ms
+        for m in ('readereach:m=p1p3', 'readereach:m=p1p2p3', 'readereach:m=p1', 'readereach:m=p1p3+credible'):
+            assert m in ms, m
+        # the first grid is as it ran
+        assert 'readereach:m=p1p2p3' not in grid.methods(bench, 1)
+        assert '--grid-name' not in grid.args(bench, 1)
+        cmd = grid.command(bench, 'OUT', part=2)
+        assert cmd[cmd.index('--grid-name') + 1] == grid.folder(bench, 2) == 'grid_%s_2' % bench
+        assert cmd[cmd.index('--methods') + 1] == ','.join(ms)
+        first = grid.command(bench, 'OUT')
+        assert cmd[:cmd.index('--grid-name')] == first[:first.index('--methods')]   # the same per-bench args
+    # Larch fitting each spectrum alone: synthetic bench only, its changes listed as left out on the blanks
+    syn = grid.methods('synthetic', 2)
+    for m in ('larch:scatter=full/each=1', 'larch:scatter=full/each=1/width=free', 'larch:scatter=full/each=1/bg=1'):
+        assert m in syn, m
+    assert not any(m.startswith('larch') for m in grid.methods('blanks', 2))
+    left = [w for e, _, _, w in grid.not_runnable('blanks', 2) if e == 'larch']
+    assert left and all('hours' in w for w in left)
+    runs = {r.id: r for r in GRID_RUNS}
+    for bench in grid.BENCHES:
+        r1, r2 = runs['grid_' + bench], runs['grid_%s_2' % bench]
+        assert r2.folder == 'docs/studies/fitbench/equal_terms/grid_%s_2' % bench
+        assert r2.methods == tuple(grid.methods(bench, 2)) and r2.args == grid.args(bench, 2)
+        assert (r2.seed, r2.sources, r2.experiments) == (r1.seed, r1.sources, r1.experiments)
+
+
+ESC = grid.Variant('pyxrf', 'escape', 'model', 'pyxrf:bgw=0.5/wt=data', 'pyxrf:bgw=0.5/wt=data/esc=1')
+EACH_WIDTH = grid.Variant('reader', 'width', 'fixed_resolution', 'readereach:m=p1p3', 'readereach:m=p1p2p3')
+
+
+def test_pairs_across_two_runs_never_mix_runs():
+    # the base only in the first run, the variant only in the second: no pair
+    assert paired.pairs([_row(EACH_WIDTH.base, 'c1', 'grid_synthetic'),
+                         _row(EACH_WIDTH.method, 'c1', 'grid_synthetic_2')], variants=[EACH_WIDTH]) == []
+    # both runs read together: every pair's two rows come from its own run
+    r1 = [_row(ESC.base, 'c1', 'grid_synthetic', bias='0.02'), _row(ESC.method, 'c1', 'grid_synthetic'),
+          _row(EACH_WIDTH.method, 'c1', 'grid_synthetic')]
+    r2 = [_row(m, 'c1', 'grid_synthetic_2') for m in (ESC.base, ESC.method, EACH_WIDTH.base, EACH_WIDTH.method)]
+    got = paired._judged('time_series', 'scores', [('grid_synthetic', 1, {'scores.csv': r1}),
+                                                   ('grid_synthetic_2', 2, {'scores.csv': r2})])
+    assert got and all(p['a']['run'] == p['b']['run'] == p['run'] for p, _, _ in got)
+    assert {(p['method'], p['run']) for p, _, _ in got} == {(ESC.method, 'grid_synthetic_2'),
+                                                            (EACH_WIDTH.method, 'grid_synthetic_2')}
+
+
+def test_the_second_run_supersedes_the_first_where_a_change_is_in_both():
+    p1 = dict(engine='pyxrf', choice='escape', option='model', base=ESC.base, run='grid_blanks', condition='c1')
+    p1b = dict(p1, condition='c2')
+    p2 = dict(p1, run='grid_blanks_2')
+    other = dict(p1, choice='window', option='lines_1kev', condition='c1')
+    got = paired.supersede([p1, p1b, other, p2], ['grid_blanks', 'grid_blanks_2'])
+    # c1: the second run's pair; c2 (only in the first run) and a change of the first run only stay
+    assert got == [p1b, other, p2]
+    assert paired.supersede([p2, p1], ['grid_blanks', 'grid_blanks_2']) == [p2]
+    # through the page's reading: a part-1 change found in the second run's rows is not paired there (that part
+    # holds only the each-spectrum changes and the re-run); the re-run one replaces the first run's
+    first_only = grid.Variant('pymca', 'shape', 'tails', 'pymca:tails=0/bg=s30', 'pymca:tails=1/bg=s30')
+    assert first_only in grid.variants('blanks', 1) and first_only not in grid.variants('blanks', 2)
+    rows = [ESC.base, ESC.method, first_only.base, first_only.method]
+    runs = [('grid_blanks', 1, {'scores.csv': [_row(m, 'c1', 'grid_blanks') for m in rows]}),
+            ('grid_blanks_2', 2, {'scores.csv': [_row(m, 'c1', 'grid_blanks_2') for m in rows]})]
+    got = {(p['method'], p['run']) for p, _, _ in paired._judged('time_series', 'scores', runs)}
+    assert got == {(ESC.method, 'grid_blanks_2'), (first_only.method, 'grid_blanks')}
 
 
 # ---- verdicts -------------------------------------------------------------------------------------------------
@@ -437,7 +522,8 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     synth_single = single.split('### Synthetic')[1].split('###')[0]
     xrow = next(t for t in synth_single.splitlines() if t.startswith('| XeRay, series:'))
     assert 'not recommended for this type' in xrow and 'no results in the run' not in xrow
-    assert 'series step' in single and 'next grid run' in single
+    assert 'series step' in single and 'second grid run' in single and 'next grid run' not in single
+    assert 'reader, from each spectrum fitted alone, …' in single
     # a grid change with no pairs is listed, not dropped
     prow = next(t for t in synth_single.splitlines() if t.startswith('| PyXRF,'))
     assert 'no results in the run' in prow
@@ -460,6 +546,35 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     assert 'No data yet' in text.split('## EXAFS')[1]
     for word in ('C:\\', '/Users/', 'python.exe', '.venvs'):
         assert word not in text
+
+
+def test_the_page_reads_the_second_run_and_labels_its_changes(tmp_path):
+    syn, bl = _fixture(tmp_path)
+    syn2 = tmp_path / 'grid_synthetic_2'
+    syn2.mkdir()
+    cols = ('condition', 'factor', 'method', 'n', 'failed', 'bias', 'bias_se', 'sd', 'pull_sd')
+    _write(syn2 / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('clean', 'core', EACH_WIDTH.base, 200, 0, 0.05, 0.001, 0.01, 1.0),
+        ('clean', 'core', EACH_WIDTH.method, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', ESC.base, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', ESC.method, 200, 0, 0.0, 0.001, 0.01, 1.0))])
+    data = {'grid_synthetic': paired.load(syn, 'grid_synthetic'), 'grid_blanks': paired.load(bl, 'grid_blanks'),
+            'grid_synthetic_2': paired.load(syn2, 'grid_synthetic_2')}
+    text = paired.page(data)
+    main = text.split('## Appendix')[0]
+    assert 'Synthetic spectra, second grid run: scored below.' in main
+    assert 'Real blanks with a synthetic line, second grid run: not run yet.' in main
+    assert "the second run's pairs replace the first's" in main
+    single = main.split('## Single spectrum')[1].split('## Detection limit')[0]
+    synth = single.split('### Synthetic')[1].split('###')[0]
+    row = next(t for t in synth.splitlines()
+               if t.startswith('| reader, from each spectrum fitted alone, line width: free → fixed'))
+    assert row.split('|')[2].strip() == '1'                          # helps on the one condition
+    esc = next(t for t in synth.splitlines() if t.startswith('| PyXRF, escape peaks:'))
+    assert esc.split('|')[5].strip() == '1'                          # no clear change, from the second run
+    blank = single.split('### Real blanks')[1].split('###')[0]
+    assert 'its run is not made yet' in blank
+    assert '--grid-name grid_synthetic_2' in text.split('## Appendix')[1]
 
 
 def test_the_page_renders_with_nothing_run(tmp_path):

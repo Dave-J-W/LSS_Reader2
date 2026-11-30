@@ -355,8 +355,9 @@ def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full', esc='0'):
     the data moved down by the Si Ka energy (``_sk_escape``), times a ratio, subtracted before each fit. The ratio
     is fitted once, on the series' sum (a free non-negative column beside the lines, capped at ``si_escape``'s
     bound of 0.5 in scikit-beam's full parameter list; its default set leaves the parameter out), stored in
-    ``si_escape``, and the sum refitted with the escape taken away. ``esc=0`` (the
-    default) leaves today's numbers exactly as they were."""
+    ``si_escape``, and the sum refitted with the escape taken away. When the ratio clamps to 0 the first fit's
+    parameters, lines and matrix are kept (no second ``model_fit``), so the estimates are those of ``esc=0``.
+    ``esc=0`` (the default) leaves today's numbers exactly as they were."""
     from skbeam.core.fitting import xrf_model as xm
     from skbeam.core.fitting.background import snip_method
     e = spectra[0].energy
@@ -388,9 +389,10 @@ def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full', esc='0'):
             c, _ = xm.nnls_fit(tot - bg, np.column_stack([matv, es_tot]), weights=1 / np.maximum(tot, 1))
             ratio = float(min(max(c[-1], 0.0), p['si_escape']['max']))
             p['si_escape']['value'] = ratio
-            r = ms.model_fit(ch, tot - bg - ratio * es_tot, weights=1 / np.sqrt(np.maximum(tot, 1)))
-            xm.update_parameter_dict(p, r)
-            lines, matv, element_area = xm.construct_linear_model(ch, p, names)
+            if ratio > 0:       # a ratio clamped to 0 takes nothing away: keep the first fit, no refit
+                r = ms.model_fit(ch, tot - bg - ratio * es_tot, weights=1 / np.sqrt(np.maximum(tot, 1)))
+                xm.update_parameter_dict(p, r)
+                lines, matv, element_area = xm.construct_linear_model(ch, p, names)
     except Exception:
         return [None] * len(counts)
     j = lines.index(target) if target in lines else None
@@ -400,7 +402,7 @@ def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full', esc='0'):
             yy = np.asarray(y[sel], float)
             b = snip_method(yy, p['e_offset']['value'], p['e_linear']['value'], 0.0, width=float(bgw))
             net = yy - b
-            if esc == '1':
+            if esc == '1' and ratio > 0:
                 net = net - ratio * _sk_escape(xm, snip_method, e, y, sel, p, bgw)
             w = 1 / np.maximum(yy, 1)
             coef, _ = xm.nnls_fit(net, matv, weights=w)
@@ -630,7 +632,7 @@ def blanks(a):
         # with the committed seed; the draws follow the full ten-blank design
         os.environ['XRF_BLANKS_SEED'] = '20261125'
         xb.SEED = 20261125
-        xb.main(['--out', os.path.join(a.out, 'grid_blanks'), '--replicates', str(a.blank_replicates),
+        xb.main(['--out', os.path.join(a.out, a.grid_name or 'grid_blanks'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--methods', a.methods]
                 + (only or ['--blanks', ','.join(HELD_OUT)]) + ROBUST_ARGS)
 
@@ -650,6 +652,9 @@ def main(argv=None):
     ap.add_argument('--robust', action='store_true', help='passed to the tools: also write robust.csv')
     ap.add_argument('--methods', default=None,
                     help="stage 'grid' only: the methods to run (comma separated), e.g. fitbench.grid.methods")
+    ap.add_argument('--grid-name', default=None,
+                    help="stage 'grid' only: the sub-folder of --out it writes (default grid_synthetic or "
+                         "grid_blanks), e.g. fitbench.grid.folder(bench, part=2)")
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
     ap.add_argument('--blank-tune-replicates', type=int, default=20)
@@ -716,7 +721,7 @@ def main(argv=None):
     if 'grid' in stages:            # the equal-terms grid (fitbench.grid): the given methods, as the test stage
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED
-        xs.main(['--out', os.path.join(a.out, 'grid_synthetic'), '--replicates', str(a.replicates),
+        xs.main(['--out', os.path.join(a.out, a.grid_name or 'grid_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
                  '--methods', a.methods] + cond + ROBUST_ARGS)
     if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)

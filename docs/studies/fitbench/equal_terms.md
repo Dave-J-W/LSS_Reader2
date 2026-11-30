@@ -6,18 +6,24 @@ Written by the fitbench program from the equal-terms grid's results; not edited 
 
 Each engine's base makes the same choices as its reference method, except the error, which comes from the fit (for XeRay, Larch and PyXRF). It is run through the tuned version of the engine's fit, which has a setting for every choice, so each change keeps every other setting the same. For PyMca the untuned fit is the same computation as the base. For XeRay and Larch the untuned fit differs from the base only in the error it reports, so it appears below as that change. For PyXRF the untuned fit is a different computation, so its one different choice (no error reported) cannot be made as one factor and is listed as not runnable.
 
-| Engine | Runnable one-factor changes (synthetic / blanks) |
-|---|---|
-| reader | 4 / 4 |
-| XeRay | 3 / 3 |
-| PyMca | 4 / 4 |
-| PyXRF | 3 / 3 |
-| Larch | 4 / 3 |
+The second grid run adds a second base for the reader and Larch, fitting each spectrum alone with the other choices of the first base, and changes one choice at a time from it too.
+
+| Engine | Runnable one-factor changes (synthetic / blanks) | from each spectrum fitted alone (synthetic / blanks) |
+|---|---|---|
+| reader | 4 / 4 | 4 / 4 |
+| XeRay | 3 / 3 | no such base |
+| PyMca | 4 / 4 | no such base |
+| PyXRF | 3 / 3 | no such base |
+| Larch | 4 / 3 | 3 / 0 |
 
 ## The runs
 
-- Synthetic spectra: scored below.
-- Real blanks with a synthetic line: scored below.
+- Synthetic spectra, first grid run: scored below.
+- Real blanks with a synthetic line, first grid run: scored below.
+- Synthetic spectra, second grid run: not run yet.
+- Real blanks with a synthetic line, second grid run: not run yet.
+
+Where a change is in both runs of a bench (PyXRF, escape peaks: ignored → modelled in the fit), the second run's pairs replace the first's, since its code changed after the first run (PyXRF's Si escape now keeps the first fit when the escape ratio clamps to 0); every pair compares two methods of one run.
 
 The synthetic bench runs every condition, 20 series per condition (10 spectra each, except the series-length conditions), and every XFNTR curve with 10 repeats; the blanks bench the five held-out blanks, 20 series of 10 spectra per condition. On the blanks bench Larch fitting each spectrum alone is left out: it takes hours there.
 
@@ -68,6 +74,13 @@ The level columns are empty: a curve carries only the series level (its conditio
 | Larch, line width: fixed at the stated resolution → free | 1 | 5 | 0 | 2 | 0 |  |  |  |
 | Larch, series: the series step → each spectrum fitted alone | 0 | 5 | 3 | 0 | 0 |  |  | indicative: resting on the worst point alone (1) |
 | Larch, error on the line area: from the fit → no error stated | 0 | 0 | 0 | 8 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted |  |  |  |  |  |  |  | not recommended for this type; its run is not made yet |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | its run is not made yet |
 
 ### Real blanks with a synthetic line
 
@@ -104,6 +117,13 @@ From the condition scores (with the robust scores); each count is a number of co
 | Larch, line width: fixed at the stated resolution → free | 6 | 23 | 10 | 4 | 0 | signal low 1, mid 5; closeness to the excitation scatter far 6; family lines family in window 1; neighbours none 6; detector tailed 2; calibration exact 6 | signal high 3, low 1, mid 16; closeness to the excitation scatter far 22, near 1; family lines family in window 1; neighbours nearby strong 2, none 17, overlapping 1; detector tailed 10; calibration exact 22, gain error 1 |  |
 | Larch, series: the series step → each spectrum fitted alone | 1 | 3 | 39 | 0 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 | signal mid 3; closeness to the excitation scatter far 3; neighbours nearby strong 1, none 2; calibration exact 3 | the variant gives no pull SD (8) |
 | Larch, error on the line area: from the fit → no error stated | 0 | 43 | 0 | 0 | 0 |  | signal high 4, low 2, mid 34; closeness to the excitation scatter far 42, near 1; family lines family in window 2; neighbours nearby strong 2, none 36, overlapping 2; detector gaussian 1, tailed 20; calibration exact 39, gain error 2, offset error 2 | the variant gives no pull SD (43) |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | its run is not made yet |
 
 ### Real blanks with a synthetic line
 
@@ -128,6 +148,10 @@ From the condition scores (with the robust scores); each count is a number of co
 | Larch, background: no background → a continuum whose amplitude is fitted | 12 | 37 | 47 | 0 | 0 | signal high 1, mid 11; closeness to the excitation scatter near 12; detector tailed 12 | signal high 6, mid 31; closeness to the excitation scatter far 37; detector tailed 37 | the base gives no bias (8); the base gives no precision (8); the base gives no pull SD (8) |
 | Larch, line width: fixed at the stated resolution → free | 21 | 23 | 50 | 2 | 0 | signal high 1, mid 20; closeness to the excitation scatter far 8, near 13; detector tailed 21 | signal high 6, mid 17; closeness to the excitation scatter far 23; detector tailed 23 | the base gives no bias (8); the base gives no precision (8); the base gives no pull SD (8) |
 | Larch, error on the line area: from the fit → no error stated | 0 | 88 | 0 | 8 | 0 |  | signal high 11, mid 77; closeness to the excitation scatter far 80, near 8; detector tailed 88 | the variant gives no pull SD (88) |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's |  |  |  |  |  |  |  | its run is not made yet |
 
 ## Single spectrum / quantification
 
@@ -136,7 +160,7 @@ Win condition: Bias after calibration on a standard; coverage of the stated inte
 Scores: bias, coverage (68 %), pull SD, failure rate.
 Judged here: the relative bias (the mean of estimate/truth − 1), the 68 % coverage, the pull SD, the failure rate of each spectrum's estimate.
 
-The bases of the reader, PyXRF and Larch are fitted with the series step, so their single-spectrum changes are judged against a base this type does not recommend; the bases of XeRay and PyMca fit each spectrum alone. One-factor changes from a base fitted each spectrum alone, for the engines whose base uses the series step, come with the next grid run.
+The bases of the reader, PyXRF and Larch are fitted with the series step, so their single-spectrum changes are judged against a base this type does not recommend; the bases of XeRay and PyMca fit each spectrum alone. The second grid run adds one-factor changes from a base that fits each spectrum alone, for the reader and Larch, listed as "reader, from each spectrum fitted alone, …"; PyXRF has no setting that fits each spectrum alone.
 
 ### Synthetic spectra
 
@@ -162,6 +186,13 @@ From the condition scores (with the robust scores); each count is a number of co
 | Larch, line width: fixed at the stated resolution → free | 9 | 23 | 8 | 3 | 0 | signal low 1, mid 8; closeness to the excitation scatter far 9; family lines family in window 1; neighbours none 9; detector tailed 3; calibration exact 9 | signal high 3, low 1, mid 16; closeness to the excitation scatter far 22, near 1; family lines family in window 1; neighbours nearby strong 2, none 17, overlapping 1; detector tailed 10; calibration exact 22, gain error 1 | not recommended for this type |
 | Larch, series: the series step → each spectrum fitted alone | 12 | 3 | 28 | 0 | 0 | signal high 1, mid 11; closeness to the excitation scatter far 11, near 1; neighbours none 12; detector gaussian 1, tailed 8; calibration exact 11, gain error 1 | signal mid 3; closeness to the excitation scatter far 3; neighbours nearby strong 1, none 2; calibration exact 3 | the variant gives no coverage (8); the variant gives no pull SD (8) |
 | Larch, error on the line area: from the fit → no error stated | 0 | 43 | 0 | 0 | 0 |  | signal high 4, low 2, mid 34; closeness to the excitation scatter far 42, near 1; family lines family in window 2; neighbours nearby strong 2, none 36, overlapping 2; detector gaussian 1, tailed 20; calibration exact 39, gain error 2, offset error 2 | not recommended for this type; the variant gives no coverage (43); the variant gives no pull SD (43) |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | not recommended for this type; its run is not made yet |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free |  |  |  |  |  |  |  | its run is not made yet |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | not recommended for this type; its run is not made yet |
 
 ### Real blanks with a synthetic line
 
@@ -186,6 +217,10 @@ From the condition scores (with the robust scores); each count is a number of co
 | Larch, background: no background → a continuum whose amplitude is fitted | 13 | 44 | 39 | 0 | 0 | signal high 1, mid 12; closeness to the excitation scatter far 2, near 11; detector tailed 13 | signal high 8, mid 36; closeness to the excitation scatter far 42, near 2; detector tailed 44 | not recommended for this type; the base gives no bias (8); the base gives no coverage (8); the base gives no pull SD (8) |
 | Larch, line width: fixed at the stated resolution → free | 32 | 30 | 33 | 1 | 0 | signal high 1, mid 31; closeness to the excitation scatter far 19, near 13; detector tailed 32 | signal high 7, mid 23; closeness to the excitation scatter far 28, near 2; detector tailed 30 | not recommended for this type; the base gives no bias (8); the base gives no coverage (8); the base gives no pull SD (8) |
 | Larch, error on the line area: from the fit → no error stated | 0 | 88 | 0 | 8 | 0 |  | signal high 11, mid 77; closeness to the excitation scatter far 80, near 8; detector tailed 88 | not recommended for this type; the variant gives no coverage (88); the variant gives no pull SD (88) |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | not recommended for this type; its run is not made yet |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's |  |  |  |  |  |  |  | its run is not made yet |
 
 ## Detection limit
 
@@ -221,6 +256,10 @@ From the bare-blank scores with the weakest line of each blank; each count is a 
 | Larch, background: no background → a continuum whose amplitude is fitted | 4 | 20 | 0 | 0 | 0 | signal low 4; closeness to the excitation scatter near 4; detector tailed 4 | signal low 20; closeness to the excitation scatter far 20; detector tailed 20 | the base gives no false signal (2) |
 | Larch, line width: fixed at the stated resolution → free | 9 | 13 | 0 | 2 | 0 | signal low 9; closeness to the excitation scatter far 5, near 4; detector tailed 9 | signal low 13; closeness to the excitation scatter far 13; detector tailed 13 | the base gives no false signal (2) |
 | Larch, error on the line area: from the fit → no error stated | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step |  |  |  |  |  |  |  | its run is not made yet |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's |  |  |  |  |  |  |  | its run is not made yet |
 
 ## EXAFS in fluorescence (the line against incident energy across an absorption edge)
 
@@ -247,6 +286,17 @@ The changes from the bases that the tools cannot make, or cannot make as one fac
 | PyXRF, error on the line area: from the fit → no error stated | synthetic, blanks | only the untuned PyXRF reports no error, and it is a different computation from the base, so the change would not be one factor |
 | Larch, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | synthetic, blanks | the tool has no setting for it yet: the nearest it can run with fit window: the target's lines plus or minus 1 keV also has background: a continuum whose amplitude is fitted instead of no background |
 | Larch, series: the series step → each spectrum fitted alone | blanks | left out on the blanks bench: Larch fitting each spectrum alone takes hours there |
+| reader, from each spectrum fitted alone, background: a polynomial → no background | synthetic, blanks | the tool has no setting for it yet: the nearest it can run with background: no background also has line shape: does not apply instead of Gaussian; line width: does not apply instead of free; centre and energy scale: does not apply instead of the line centre free; escape peaks: ignored instead of stripped from the spectrum before the fit; statistics: does not apply instead of Poisson likelihood; error on the line area: the square root of the counts instead of from the fit; refusal: never refuse instead of refuse a fit that cannot be made |
+| reader, from each spectrum fitted alone, statistics: Poisson likelihood → least squares with weights from the data | synthetic, blanks | the tool has no setting for it yet: the nearest it can run with statistics: least squares with weights from the data also has escape peaks: ignored instead of stripped from the spectrum before the fit |
+| reader, from each spectrum fitted alone, error on the line area: from the fit → the square root of the counts | synthetic, blanks | the tool has no setting for it yet: the nearest it can run with error on the line area: the square root of the counts also has background: no background instead of a polynomial; line shape: does not apply instead of Gaussian; line width: does not apply instead of free; centre and energy scale: does not apply instead of the line centre free; escape peaks: ignored instead of stripped from the spectrum before the fit; statistics: does not apply instead of Poisson likelihood; refusal: never refuse instead of refuse a fit that cannot be made |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → never refuse | synthetic, blanks | the tool has no setting for it yet: the nearest it can run with refusal: never refuse also has background: no background instead of a polynomial; line shape: does not apply instead of Gaussian; line width: does not apply instead of free; centre and energy scale: does not apply instead of the line centre free; escape peaks: ignored instead of stripped from the spectrum before the fit; statistics: does not apply instead of Poisson likelihood; error on the line area: the square root of the counts instead of from the fit |
+| Larch, from each spectrum fitted alone, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | synthetic | the tool has no setting for it yet: the nearest it can run with fit window: the target's lines plus or minus 1 keV also has background: a continuum whose amplitude is fitted instead of no background |
+| Larch, from each spectrum fitted alone, error on the line area: from the fit → no error stated | synthetic | the tool has no setting for it yet: the nearest it can run with error on the line area: no error stated also has error on the line area: from the fit instead of no error stated |
+| Larch, from each spectrum fitted alone, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | blanks | left out on the blanks bench: Larch fitting each spectrum alone takes hours there |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | blanks | left out on the blanks bench: Larch fitting each spectrum alone takes hours there |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | blanks | left out on the blanks bench: Larch fitting each spectrum alone takes hours there |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | blanks | left out on the blanks bench: Larch fitting each spectrum alone takes hours there |
+| Larch, from each spectrum fitted alone, error on the line area: from the fit → no error stated | blanks | left out on the blanks bench: Larch fitting each spectrum alone takes hours there |
 
 The planned engines have no tool yet, so none of their options runs:
 
@@ -293,13 +343,13 @@ So the pair hinders for this type.
 
 The method ids are those the tools run (tests/tools/xrf_tune.py reads the tuned ones). The bases and the changes are made by fitbench.grid from fitbench.adapters; the experiment types, their scores and appropriate choices are in fitbench.experiments; the levels in fitbench.levels; the verdicts in fitbench.paired. The plain reference ids are in fitbench.adapters.REFERENCE.
 
-| Engine | Base id | Plain reference id |
-|---|---|---|
-| reader | `p1p3` | `p1p3` |
-| XeRay | `xeray:win=2/wt=0` | `xeray` |
-| PyMca | `pymca:tails=0/bg=s30` | `pymca` |
-| PyXRF | `pyxrf:bgw=0.5/wt=data` | `pyxrf` |
-| Larch | `larch:scatter=full/each=0` | `larch` |
+| Engine | Base id | Base id fitting each spectrum alone (second run) | Plain reference id |
+|---|---|---|---|
+| reader | `p1p3` | `readereach:m=p1p3` | `p1p3` |
+| XeRay | `xeray:win=2/wt=0` |  | `xeray` |
+| PyMca | `pymca:tails=0/bg=s30` |  | `pymca` |
+| PyXRF | `pyxrf:bgw=0.5/wt=data` |  | `pyxrf` |
+| Larch | `larch:scatter=full/each=0` | `larch:scatter=full/each=1` | `larch` |
 
 Each change, with its ids:
 
@@ -323,6 +373,13 @@ Each change, with its ids:
 | Larch, line width: fixed at the stated resolution → free | `larch:scatter=full/each=0` | `larch:scatter=full/each=0/width=free` |
 | Larch, series: the series step → each spectrum fitted alone | `larch:scatter=full/each=0` | `larch:scatter=full/each=1` |
 | Larch, error on the line area: from the fit → no error stated | `larch:scatter=full/each=0` | `larch` |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | `readereach:m=p1p3` | `readereach:m=p1p2p3` |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | `readereach:m=p1p3` | `readereach:m=p1` |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | `readereach:m=p1p3` | `p1p3` |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | `readereach:m=p1p3` | `readereach:m=p1p3+credible` |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | `larch:scatter=full/each=1` | `larch:scatter=full/each=1/bg=1` |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | `larch:scatter=full/each=1` | `larch:scatter=full/each=1/width=free` |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | `larch:scatter=full/each=1` | `larch:scatter=full/each=0` |
 
 The nearest ids of the not runnable changes:
 
@@ -336,10 +393,18 @@ The nearest ids of the not runnable changes:
 | PyMca, statistics: least squares with weights from the data → least squares with weights from a first fit's model | `pymca:tails=0/bg=s30/series=1` |
 | PyMca, series: each spectrum fitted alone → the series step | `pymca:tails=0/bg=s30/series=1` |
 | Larch, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | `larch:scatter=narrow/each=0` |
+| reader, from each spectrum fitted alone, background: a polynomial → no background | `window` |
+| reader, from each spectrum fitted alone, statistics: Poisson likelihood → least squares with weights from the data | `readereach:m=fit_data` |
+| reader, from each spectrum fitted alone, error on the line area: from the fit → the square root of the counts | `window` |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → never refuse | `window` |
+| Larch, from each spectrum fitted alone, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | `larch:scatter=narrow/each=1` |
+| Larch, from each spectrum fitted alone, error on the line area: from the fit → no error stated | `larch_each` |
 
 The runs (from the repository root, with the fitting environment's interpreter):
 
 - `grid_synthetic` (synthetic spectra), seed 20261125: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage grid --replicates 20 --series-replicates 10 --robust --methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch:scatter=full/each=1,larch`
 - `grid_blanks` (real blanks with a synthetic line), seed 20261125: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage grid --blank-replicates 20 --robust --methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch`
+- `grid_synthetic_2` (synthetic spectra), seed 20261125: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage grid --replicates 20 --series-replicates 10 --robust --grid-name grid_synthetic_2 --methods readereach:m=p1p3,readereach:m=p1p2p3,readereach:m=p1,p1p3,readereach:m=p1p3+credible,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=1,larch:scatter=full/each=1/bg=1,larch:scatter=full/each=1/width=free,larch:scatter=full/each=0`
+- `grid_blanks_2` (real blanks with a synthetic line), seed 20261125: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage grid --blank-replicates 20 --robust --grid-name grid_blanks_2 --methods readereach:m=p1p3,readereach:m=p1p2p3,readereach:m=p1,p1p3,readereach:m=p1p3+credible,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1`
 
 The page: `python -m fitbench equal-terms`.

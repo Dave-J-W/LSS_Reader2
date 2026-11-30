@@ -292,16 +292,25 @@ from fitbench import grid as _grid      # noqa: E402  (grid imports no run)
 EQ = 'docs/studies/fitbench/equal_terms/'
 
 
-def _grid_run(bench, sources, experiments):
-    sub = 'grid_' + bench
-    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.args(bench),
-               seed=COMMITTED_SEED, sources=sources, experiments=experiments, methods=tuple(_grid.methods(bench)),
+def _grid_run(bench, sources, experiments, part=1):
+    sub = _grid.folder(bench, part)
+    what = ("Each engine's base and every one-factor change from it" if part == 1 else
+            "The methods changed or added since the first grid, with their bases: the one-factor changes from a "
+            "base that fits each spectrum alone (fitbench.grid.EACH_BASE), and the first grid's changes whose "
+            "tool code changed (fitbench.grid.RERUN)")
+    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.args(bench, part),
+               seed=COMMITTED_SEED, sources=sources, experiments=experiments,
+               methods=tuple(_grid.methods(bench, part)),
                note='Made by the stage grid of xrf_tune.py (the bench in args), which writes into the sub-folder '
-                    '%s/ of --out (the committed --out is %s). Each engine\'s base and every one-factor change '
-                    'from it (fitbench.grid), on the committed draws, with robust.csv.' % (sub, EQ.rstrip('/')))
+                    '%s/ of --out (the committed --out is %s). %s (fitbench.grid), on the committed draws, with '
+                    'robust.csv.' % (sub, EQ.rstrip('/'), what))
 
 
+_SYN_GRID_X = ('time_series', 'single_spectrum', 'xfntr')
+_BLANK_GRID_X = ('time_series', 'single_spectrum', 'detection_limit')
 GRID_RUNS = (
-    _grid_run('synthetic', SYN, ('time_series', 'single_spectrum', 'xfntr')),
-    _grid_run('blanks', BLANK, ('time_series', 'single_spectrum', 'detection_limit')),
+    _grid_run('synthetic', SYN, _SYN_GRID_X),
+    _grid_run('blanks', BLANK, _BLANK_GRID_X),
+    _grid_run('synthetic', SYN, _SYN_GRID_X, part=2),
+    _grid_run('blanks', BLANK, _BLANK_GRID_X, part=2),
 )

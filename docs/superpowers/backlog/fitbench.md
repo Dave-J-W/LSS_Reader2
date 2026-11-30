@@ -404,7 +404,9 @@ Items 1–13 of the first review were fixed in its one fix round.
 
 14. **PyXRF `esc=1` refits the sum even when the fitted escape ratio clamps to 0**, so the nonlinear parameters
     can move a little for a reason other than the escape. Fix: keep the first fit when the ratio is 0. Not done
-    in the fix round because the grid was running on that code; do it before the next grid run.
+    in the fix round because the grid was running on that code; do it before the next grid run. Done: with the
+    ratio at 0, `pyxrf_t` keeps the first fit's parameters, lines and matrix (no second `model_fit`), so its
+    estimates equal `esc=0`'s; it runs in the second grid run (see the second review below).
 
 ## From phase 3 (equal terms), second review, 2026-11-30
 
@@ -426,7 +428,17 @@ Fixed in fitbench's own code (the tools stay as the grid ran them):
 
 Left for the next grid run (they change the grid's methods or the tools):
 - 3b. Single spectrum is judged only against bases fitted with the series step: add one-factor changes from an
-  each-spectrum base (`readereach:m=p1p3`, Larch `each=1`).
-- 1b. `xrf_blanks.zero_score` should write the mean for k ≥ 1 and the SD for k ≥ 2.
-- 4b. `xrf_shootout.series_score` should divide χ² by the finite strong points.
-- First review item 14 (PyXRF esc=1 refit).
+  each-spectrum base (`readereach:m=p1p3`, Larch `each=1`). **Done in the second grid run**
+  (`grid_synthetic_2`, `grid_blanks_2`; fitbench.grid part 2, `EACH_BASE`): the reader's and Larch's changes
+  from a base fitting each spectrum alone, Larch on the synthetic bench only (hours on the blanks). They are
+  judged by every type, and the page labels them "…, from each spectrum fitted alone, …".
+- 1b. `xrf_blanks.zero_score` should write the mean for k ≥ 1 and the SD for k ≥ 2. **Not done in the tool:**
+  it would change the committed runs' `zero.csv` and break their reproduction. paired.py handles it (fewer
+  than 3 fitted are treated as none fitted, item 1).
+- 4b. `xrf_shootout.series_score` should divide χ² by the finite strong points. **Not done in the tool:** it
+  would change the committed runs' `series_scores.csv` and break their reproduction. paired.py handles it
+  (rescaled by the finite strong points from series.csv, item 4).
+- First review item 14 (PyXRF esc=1 refit). **Done in the second grid run:** the tool keeps the first fit when
+  the ratio clamps to 0, and the second run re-runs PyXRF's base and `esc=1` (fitbench.grid `RERUN`). paired.py
+  pairs within one run only; where a change is paired on a condition in both runs, the second run's pair
+  replaces the first's, and the page says so.

@@ -24,6 +24,9 @@ BEFORE = {
     'larch:scatter=full/each=0': (21.094376394030675, 0.2131341479486255, 1.0472191021419375, 1.0634248152930537),
     'larch:scatter=narrow/each=1': (21.195009307743256, 0.5753979121040395, 1.0606811351327141, 1.0609031670317037),
 }
+# PyXRF esc=1 on the same draws, recorded before the fit was kept when the escape ratio clamps to 0 (on ``clean``
+# the ratio is above 0, so that change must leave these numbers as they were)
+ESC1_BEFORE = (1150.7877417631598, 11.642907629199728, 57.110439892957345, 57.86548080225272)
 NEW = {'pyxrf': 'pyxrf:bgw=0.5/wt=data/esc=1', 'larch': 'larch:scatter=full/each=0/width=free'}
 EXPLICIT = {'pyxrf:bgw=0.5/wt=data': 'pyxrf:bgw=0.5/wt=data/esc=0',
             'larch:scatter=full/each=0': 'larch:scatter=full/each=0/width=fixed'}
@@ -77,3 +80,32 @@ def test_the_new_knob_gives_finite_estimates(xt, lib):
     # the knob changes the fit, but on a clean line (no escape peaks, the detector's own width) only a little
     base = [v for series in _run(xt, NEW[lib].rsplit('/', 1)[0]) for v in series]
     assert np.median([v[0] for v in good]) == pytest.approx(np.median([v[0] for v in base]), rel=0.02)
+
+
+def _sums(r):
+    flat = [v for series in r for v in series]
+    return sum(v[0] for v in flat), sum(v[1] for v in flat), r[0][0][0], r[1][0][0]
+
+
+def test_pyxrf_esc1_with_an_escape_ratio_above_0_is_unchanged(xt):
+    _engine('pyxrf:')
+    assert _sums(_run(xt, NEW['pyxrf'])) == pytest.approx(ESC1_BEFORE, rel=1e-9)
+
+
+def test_pyxrf_esc1_keeps_the_first_fit_when_the_escape_ratio_clamps_to_0(xt, monkeypatch):
+    """No escape at all (a zero shadow, so the ratio fitted on the sum is 0): one ``model_fit`` per series, not
+    two, and the estimates are exactly those of esc=0."""
+    _engine('pyxrf:')
+    from skbeam.core.fitting import xrf_model as xm
+    base = _run(xt, 'pyxrf:bgw=0.5/wt=data')
+    calls = []
+    fit = xm.ModelSpectrum.model_fit
+
+    def counted(self, *a, **k):
+        calls.append(1)
+        return fit(self, *a, **k)
+    monkeypatch.setattr(xm.ModelSpectrum, 'model_fit', counted)
+    monkeypatch.setattr(xt, '_sk_escape', lambda xm_, snip, e, y, sel, p, bgw: np.zeros(int(np.sum(sel))))
+    got = _run(xt, NEW['pyxrf'])
+    assert len(calls) == 2                          # two series, one fit of the sum each
+    assert got == base

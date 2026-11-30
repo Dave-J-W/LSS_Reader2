@@ -196,7 +196,7 @@ def test_every_grid_change_turns_exactly_one_knob():
     from fitbench import grid
     found = set()
     for bench in grid.BENCHES:
-        for v in grid.variants(bench):
+        for v in [v for part in grid.PARTS for v in grid.variants(bench, part)]:
             ka, kb = A.knobs(v.base), A.knobs(v.method)
             turned = {k for k in set(ka) | set(kb) if ka.get(k) != kb.get(k)}
             form = v.engine != 'reader' and (':' in v.base) != (':' in v.method)
