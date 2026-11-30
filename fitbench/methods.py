@@ -66,9 +66,10 @@ def _reader_methods():
             continue
         if id_ == 'p1p3':
             label = ("The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since "
-                     "2026-11-29")
+                     "2026-11-29, with the detector's noise as the noise setting")
         else:
-            label = label.split(', the default')[0] + ', with the check of the sum\'s line'
+            label = (label.split(', the default')[0] + ', with the check of the sum\'s line, with the detector\'s '
+                     'noise as the noise setting')
         out.append(_method(id_ + '+credible', 'reader', label,
                            _choices(**dict(_READER_FIT, **dict(change, refusal='refuse_not_credible'))),
                            _READER_PARAMS, _READER_NOTE + _CREDIBLE_NOTE))
@@ -78,7 +79,10 @@ def _reader_methods():
 _CREDIBLE_NOTE = (' Then the check the app\'s fit makes since 2026-11-29 (lss_core.fluorescence.credible_line, #260): '
                   'when the line found in the sum is narrower than 0.5 or wider than 2.5 × the detector\'s width at '
                   'the line, or its centre is more than half that width from the line, the whole series gets no '
-                  'number.')
+                  'number. The detector\'s width there comes from a noise setting: fitbench passes the detector\'s '
+                  'noise (0.061 keV on blank E10-k), the app its noise preference (default 0.12 keV), so the two '
+                  'refuse the same series only at the same noise setting. Where escape peaks are stripped, the app '
+                  'strips them with the default escape scale, fitbench with the detector\'s.')
 
 
 _READER_BY_ID = {m.id: m for m in _reader_methods()}

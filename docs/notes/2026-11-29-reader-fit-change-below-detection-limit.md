@@ -49,15 +49,30 @@
    - **Fitbench keeps both.** Its plain ids (`p1`, `p1p2`, `p1p3`, `p1p2p3`) call the fit without the check and
      keep the old behaviour, so the committed runs stay comparable. The `+credible` ids (`p1p3+credible` and the
      others, `tests/tools/xrf_shootout.py`) have the new one.
+   - The `+credible` ids run with the detector's noise as the noise setting (0.061 keV on blank E10-k), where
+     the app uses its noise preference (default 0.12 keV). The check judges the line's width against the
+     detector's width at that noise, so the two refuse the same series only at the same noise setting.
+   - An older difference: where escape peaks are stripped, the app strips them with the default escape scale,
+     fitbench with the detector's (0.875 on blank E10-k).
    - On the first condition of the table (50 series of 10, the committed draws), the sum of 26 series cannot be
      fitted at all; the check refuses 11 more, and the other 13 give the same numbers as `p1p3`
      (`tests/test_fitbench_credible.py`, in the reader's environment).
+   - At the same noise setting and without escape stripping, `p1+credible` is the app's
+     `fit_line_series(..., strip_escapes=False)`: on the same 50 series both refuse the same series, and the 5
+     kept give the same areas and errors (measured, the same test; 34 not fitted, 11 refused).
+   - These counts hold in the reader's environment. Below the detection limit they can change with the build
+     of the numerical libraries (point 3), so the test skips them, rather than failing, in another build.
 
 ## What follows
 
 - **The fitbench run entries** cite 15dd29c as the reason the reader's numbers in the ten older runs are not
-  expected to remake (`fitbench/runs.py`, `READER_CHANGED`). The reproduction check counts those differences
-  apart and lists every one above 50 %.
+  expected to remake (`fitbench/runs.py`, `READER_CHANGED`).
+- **The reproduction check now compares, not explains.** The reader's (and Larch's) numbers of the older runs
+  are compared against post-change baselines made at acc0890 (`docs/studies/fitbench/baselines/`), no longer
+  counted apart as differences explained by 15dd29c.
+- **The large moves are being bisected.** Between the committed runs and their baselines, 2 558 fields moved by
+  more than 50 %, some of them not below the detection limit. Whether 15dd29c accounts for all of them was
+  checked on two blank conditions only; the rest are being bisected.
 - **Compare unstable conditions by medians.** A condition below the detection limit is better compared by its
   median relative error, median pull and failed count than by its mean and SD. That is a backlog item for the
   runner.
