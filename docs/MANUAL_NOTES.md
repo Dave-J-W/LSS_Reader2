@@ -40,6 +40,12 @@ Each line: feature — where — default — script — notes entry (date).
   File > Preferences — `lss_core/preferences.py`; Notes 2026-11-18
   "Calibrated foils in the reader".
 
+- **Selecting scans** (the owner, 2026-11-30, #295): "Select All" above the frame list is ticked with every
+  new scan selection, so all the frames (or spectra) of the scans are selected and read at once. Click one
+  frame to look at it alone (Select All unticks); the next scan selection ticks it again. The loading window
+  opens over the selected scans in the scan list, not over the plot. The background list opens 4 rows high;
+  drag the bar above it for more.
+
 - A data line with a different number of values from the rest of its scan
   (in a file SPEC is still writing, the line being written) is left out,
   with one message in the Messages pane (2026-11-23); the scan's other
