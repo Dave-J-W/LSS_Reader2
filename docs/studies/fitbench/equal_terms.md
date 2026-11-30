@@ -38,10 +38,20 @@ Settings that are not choices are measured too, each one setting changed from th
 - Real blanks with a synthetic line, third grid run (the template fit and the Bayesian fit): scored below.
 - Synthetic spectra, fourth grid run (Sherpa, in its own environment): scored below.
 - Real blanks with a synthetic line, fourth grid run (Sherpa, in its own environment): scored below.
+- Synthetic spectra, the experiment types' series, with the methods of the first grid run: scored below.
+- Real blanks with a synthetic line, the experiment types' series, with the methods of the first grid run: scored below.
+- Synthetic spectra, the experiment types' series, with the methods of the second grid run: scored below.
+- Real blanks with a synthetic line, the experiment types' series, with the methods of the second grid run: scored below.
+- Synthetic spectra, the experiment types' series, with the methods of the third grid run: scored below.
+- Real blanks with a synthetic line, the experiment types' series, with the methods of the third grid run: scored below.
+- Synthetic spectra, the experiment types' series, with the methods of the fourth grid run: scored below.
+- Real blanks with a synthetic line, the experiment types' series, with the methods of the fourth grid run: scored below.
 
 Where a change is in both runs of a bench (PyXRF, escape peaks: ignored → modelled in the fit), the second run's pairs replace the first's, since its code changed after the first run (PyXRF's Si escape now keeps the first fit when the escape ratio clamps to 0); every pair compares two methods of one run.
 
 The synthetic bench runs every condition, 20 series per condition (10 spectra each, except the series-length conditions), and every XFNTR curve with 10 repeats; the blanks bench the five held-out blanks, 20 series of 10 spectra per condition. On the blanks bench Larch fitting each spectrum alone is left out: it takes hours there.
+
+The experiment types' runs fit the same methods as each grid run on series of their own, each type by its own tool and seed stream: the time series, a line that decays over 20 series of 10 spectra per condition; the detection limit, 20 replicates of 10 spectra per condition, bare and at 10, 30, 100 and 300 photons of the line; EXAFS, 20 scans of 80 spectra across a K edge per condition, on the synthetic spectra only. On the synthetic spectra they also fit the XFNTR curves again, with the same draws as the grid run, for the pulls of each point the grid's curves lack. On the real blanks they use the five held-out blanks. Their pairs are made within one types run, as the grid's are within one grid run. The time series and the detection limit are judged twice, in sections of their own: from the types runs (the rate; false alarms, power and calibrated p-values), and from the grid runs as before (each spectrum's estimate; the false signal).
 
 ## Words used here
 
@@ -60,47 +70,51 @@ The synthetic bench runs every condition, 20 series per condition (10 spectra ea
 Win condition: Worst point and chi-squared of the shape after one free scale; honest errors per point.
 
 Scores: worst point, chi-squared of the shape, pull SD, failure rate.
-Judged here: the worst point of the curve, the chi-squared of its shape, the failure rate. Not judged yet: honest errors per point (the curve file has no pull column, so the pull SD is "not scored" for every curve).
+Judged here: the worst point of the curve, the chi-squared of its shape, the pull SD, the failure rate.
+
+The pull SD is of every strong point (at least 100 photons) of every repeat, after the curve's one free scale: the same curves fitted again by the experiment types' run of the same grid part, with the same draws (xfntr/series_robust.csv), since the grid's committed curves have no pulls. Where that run has no such file, the pull SD is not judged, and the line under each bench's table says so.
 
 A verdict that rests on the worst point alone is marked indicative.
 
 ### Synthetic spectra
 
-From the curve scores (with the curves' points); each count is a number of curves.
+From the curve scores (with the curves' points and their pulls); each count is a number of curves.
 
 The level columns are empty: a curve carries only the series level (its conditions change along the curve), not the condition levels the other types are broken down by.
+
+The pull SD per point, by grid run: first grid run, judged from the pulls of the experiment types' run of the same part; second grid run, judged from the pulls of the experiment types' run of the same part; third grid run, judged from the pulls of the experiment types' run of the same part; fourth grid run, judged from the pulls of the experiment types' run of the same part.
 
 | Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
 |---|---|---|---|---|---|---|---|---|
 | reader, line width: free → fixed at the stated resolution | 0 | 5 | 0 | 3 | 0 |  |  | indicative: resting on the worst point alone (2) |
 | reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 3 | 0 | 4 | 0 |  |  | indicative: resting on the worst point alone (1) |
-| reader, series: the series step → each spectrum fitted alone | 0 | 8 | 0 | 0 | 0 |  |  | indicative: resting on the worst point alone (8) |
+| reader, series: the series step → each spectrum fitted alone | 0 | 8 | 0 | 0 | 0 |  |  | indicative: resting on the worst point alone (1) |
 | reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 8 | 0 |  |  |  |
-| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 2 | 2 | 0 | 4 | 0 |  |  | indicative: resting on the worst point alone (2) |
-| XeRay, series: each spectrum fitted alone → the series step | 7 | 1 | 0 | 0 | 0 |  |  | indicative: resting on the worst point alone (2) |
-| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 0 | 0 | 8 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 1 | 6 | 1 | 0 | 0 |  |  | indicative: resting on the worst point alone (2) |
+| XeRay, series: each spectrum fitted alone → the series step | 5 | 1 | 2 | 0 | 0 |  |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 5 | 0 | 3 | 0 |  |  |  |
 | PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 7 | 1 | 0 | 0 | 0 |  |  |  |
 | PyMca, background: a SNIP strip → a polynomial | 2 | 5 | 1 | 0 | 0 |  |  |  |
-| PyMca, line shape: Gaussian → Gaussian with tails | 3 | 0 | 5 | 0 | 0 |  |  |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 2 | 0 | 6 | 0 | 0 |  |  |  |
 | PyMca, line width: fixed at the stated resolution → free | 5 | 2 | 1 | 0 | 0 |  |  |  |
 | PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 8 | 0 | 0 | 0 | 0 |  |  |  |
 | PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 1 | 4 | 1 | 2 | 0 |  |  |  |
-| Larch, background: no background → a continuum whose amplitude is fitted | 0 | 8 | 0 | 0 | 0 |  |  | not recommended for this type; indicative: resting on the worst point alone (1) |
-| Larch, line width: fixed at the stated resolution → free | 1 | 5 | 0 | 2 | 0 |  |  |  |
-| Larch, series: the series step → each spectrum fitted alone | 0 | 5 | 3 | 0 | 0 |  |  | indicative: resting on the worst point alone (1) |
-| Larch, error on the line area: from the fit → no error stated | 0 | 0 | 0 | 8 | 0 |  |  |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 0 | 6 | 2 | 0 | 0 |  |  | not recommended for this type |
+| Larch, line width: fixed at the stated resolution → free | 1 | 4 | 1 | 2 | 0 |  |  |  |
+| Larch, series: the series step → each spectrum fitted alone | 0 | 4 | 4 | 0 | 0 |  |  | the variant gives no pull SD (4) |
+| Larch, error on the line area: from the fit → no error stated | 0 | 8 | 0 | 0 | 0 |  |  | the variant gives no pull SD (8) |
 | PyXRF, escape peaks: ignored → modelled in the fit | 0 | 0 | 0 | 8 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 4 | 2 | 2 | 0 | 0 |  |  | indicative: resting on the worst point alone (4) |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 4 | 1 | 3 | 0 | 0 |  |  | indicative: resting on the worst point alone (1) |
 | reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 3 | 0 | 5 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 8 | 0 | 0 | 0 | 0 |  |  | indicative: resting on the worst point alone (8) |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 8 | 0 | 0 | 0 | 0 |  |  | indicative: resting on the worst point alone (1) |
 | reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 8 | 0 |  |  |  |
-| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 4 | 3 | 1 | 0 | 0 |  |  | not recommended for this type |
-| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 3 | 5 | 0 | 0 | 0 |  |  |  |
-| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 5 | 0 | 3 | 0 | 0 |  |  | indicative: resting on the worst point alone (1) |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 2 | 3 | 3 | 0 | 0 |  |  | not recommended for this type; the variant gives no pull SD (2) |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 3 | 1 | 4 | 0 | 0 |  |  | the base gives no pull SD (3) |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 4 | 0 | 4 | 0 | 0 |  |  | the base gives no pull SD (4) |
 | Template fit, series: the series step → each spectrum fitted alone | 0 | 7 | 0 | 1 | 0 |  |  | indicative: resting on the worst point alone (6) |
 | Bayesian fit, line width: free → fixed at the stated resolution | 0 | 4 | 0 | 4 | 0 |  |  | indicative: resting on the worst point alone (3) |
 | Bayesian fit, escape peaks: modelled in the fit → ignored | 1 | 3 | 0 | 4 | 0 |  |  | indicative: resting on the worst point alone (1) |
-| Bayesian fit, series: the series step → each spectrum fitted alone | 1 | 6 | 0 | 1 | 0 |  |  | indicative: resting on the worst point alone (5) |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 7 | 1 | 0 | 0 |  |  |  |
 | Template fit, a setting that is not a choice: a ten times longer blank | 5 | 1 | 0 | 2 | 0 |  |  | indicative: resting on the worst point alone (5) |
 | Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 4 | 0 | 0 | 4 | 0 |  |  | indicative: resting on the worst point alone (3) |
 | Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 0 | 0 | 0 | 8 | 0 |  |  |  |
@@ -115,12 +129,115 @@ This bench has no data of this type.
 
 ## Burn test / time series
 
-Win condition: Bias and precision of the trend (the rate); honest pulls.
+Win condition: Bias and precision of the trend (the rate of the line's change over the series); honest pulls of the rate. Scored on a line that decays over a series (tests/tools/xrf_trend.py).
+
+This type is judged in 2 sections, each from its own data: the rate over the series (the experiment types' runs); each spectrum's estimate (the grid runs).
+
+### The rate over the series (the experiment types' runs)
+
+Judged from the experiment types' runs (trend/trend_scores.csv): one rate per series of a line that decays, the series' own spectra.
+
+Scores: rate bias, rate precision (SD), rate pull SD, failure rate.
+Judged here: the rate's relative bias (fitted rate / true rate − 1), the rate's SD over series, the rate's pull SD, the failure rate.
+
+Each method fits each spectrum of a series in which the line decays as N0 exp(−t/τ); the rate is r of estimate = A exp(−r t), fitted by nonlinear least squares weighted by 1 / the stated error², its error from that fit (not the slope of ln(estimate), whose weights use the noisy estimate and bias the rate low). The weights do not depend on the estimate where the stated error does not; where the error is drawn from the data they do: with the error √(observed counts) the rate comes out +4.4 % high at N0 = 30 (measured on 2000 series). A series whose points do not all state an error (PyXRF's and Larch's plain ids state none) is fitted by the same fit with equal weights: it gives a rate bias and a rate precision, its error from the residuals, but no rate pull SD (trend_scores.csv's unweighted_series counts such series). The failure rate is the points with no number out of all the series' points; an estimate ≤ 0 is kept.
+
+#### Synthetic spectra
+
+From the rate of a line that decays over a series (xrf_trend.py); each count is a number of series conditions.
+
+The level columns are empty: this type's conditions are not broken down by the condition levels.
+
+| Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
+|---|---|---|---|---|---|---|---|---|
+| reader, line width: free → fixed at the stated resolution | 1 | 0 | 1 | 4 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 1 | 4 | 0 |  |  |  |
+| reader, series: the series step → each spectrum fitted alone | 0 | 4 | 1 | 1 | 0 |  |  |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 1 | 1 | 4 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 2 | 0 | 1 | 3 | 0 |  |  |  |
+| XeRay, series: each spectrum fitted alone → the series step | 1 | 0 | 2 | 3 | 0 |  |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 1 | 0 | 5 | 0 |  |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 3 | 0 | 3 | 0 |  |  |  |
+| PyMca, background: a SNIP strip → a polynomial | 0 | 1 | 4 | 1 | 0 |  |  |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 0 | 4 | 0 | 2 | 0 |  |  |  |
+| PyMca, line width: fixed at the stated resolution → free | 0 | 1 | 0 | 5 | 0 |  |  |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 1 | 1 | 1 | 3 | 0 |  |  |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 2 | 1 | 0 | 3 | 0 |  |  |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 0 | 4 | 0 | 2 | 0 |  |  |  |
+| Larch, line width: fixed at the stated resolution → free | 0 | 2 | 0 | 4 | 0 |  |  |  |
+| Larch, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 6 | 0 | 0 | 0 |  |  | the variant gives no rate pull SD (6) |
+| PyXRF, escape peaks: ignored → modelled in the fit | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 3 | 0 | 2 | 1 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 1 | 4 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 4 | 0 | 1 | 1 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 2 | 4 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 1 | 4 | 1 | 0 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 1 | 1 | 0 | 4 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 0 | 0 | 0 | 0 |  |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 0 | 2 | 0 | 4 | 0 |  |  |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 1 | 0 | 0 | 5 | 0 |  |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 1 | 0 | 0 | 5 | 0 |  |  |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 2 | 0 | 0 | 4 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 1 | 0 | 0 | 5 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 2 | 1 | 0 | 3 | 0 |  |  |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 0 | 3 | 0 | 3 | 0 |  |  |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 2 | 0 | 0 | 4 | 0 |  |  |  |
+
+#### Real blanks with a synthetic line
+
+From the rate of a line that decays over a series (xrf_trend.py); each count is a number of series conditions.
+
+The level columns are empty: this type's conditions are not broken down by the condition levels.
+
+| Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
+|---|---|---|---|---|---|---|---|---|
+| reader, line width: free → fixed at the stated resolution | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 4 | 0 | 20 | 0 |  |  |  |
+| reader, series: the series step → each spectrum fitted alone | 0 | 12 | 0 | 12 | 0 |  |  |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 1 | 2 | 0 | 21 | 0 |  |  |  |
+| XeRay, series: each spectrum fitted alone → the series step | 12 | 0 | 0 | 12 | 0 |  |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 1 | 0 | 0 | 23 | 0 |  |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 10 | 7 | 0 | 7 | 0 |  |  |  |
+| PyMca, background: a SNIP strip → a polynomial | 4 | 10 | 3 | 7 | 0 |  |  |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 4 | 8 | 3 | 9 | 0 |  |  |  |
+| PyMca, line width: fixed at the stated resolution → free | 7 | 5 | 0 | 12 | 0 |  |  |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 11 | 1 | 0 | 12 | 0 |  |  |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 1 | 9 | 0 | 14 | 0 |  |  |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 1 | 18 | 4 | 1 | 0 |  |  |  |
+| Larch, line width: fixed at the stated resolution → free | 1 | 9 | 1 | 13 | 0 |  |  |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 24 | 0 | 0 | 0 |  |  | the variant gives no rate pull SD (24) |
+| PyXRF, escape peaks: ignored → modelled in the fit | 4 | 3 | 0 | 17 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 13 | 0 | 0 | 11 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 4 | 0 | 20 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 12 | 0 | 0 | 12 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 0 | 2 | 0 | 22 | 0 |  |  |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 0 | 4 | 0 | 20 | 0 |  |  |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 13 | 0 | 11 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 0 | 0 | 0 | 24 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 5 | 0 | 0 | 19 | 0 |  |  |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 0 | 15 | 0 | 9 | 0 |  |  |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 0 | 4 | 0 | 20 | 0 |  |  |  |
+
+### Each spectrum's estimate (the grid runs)
+
+Judged from the grid runs (scores.csv, with robust.csv): each spectrum's estimate on its own, its bias, precision and pull SD over the series of each condition, with the series step allowed. This is not the trend: the section above judges that.
 
 Scores: bias, precision (SD), pull SD, failure rate.
-Judged here: the relative bias (the mean of estimate/truth − 1), the SD of estimate/truth − 1, the pull SD, the failure rate of each spectrum's estimate. Not judged yet: the trend (the rate over the series); no trend is scored yet, each spectrum's estimate is judged on its own.
+Judged here: the relative bias (the mean of estimate/truth − 1), the SD of estimate/truth − 1, the pull SD, the failure rate of each spectrum's estimate.
 
-### Synthetic spectra
+The failure rate is the spectra with no number out of all of them.
+
+#### Synthetic spectra
 
 From the condition scores (with the robust scores); each count is a number of conditions.
 
@@ -163,7 +280,7 @@ From the condition scores (with the robust scores); each count is a number of co
 | Sherpa, series: the series step → each spectrum fitted alone | 0 | 31 | 8 | 4 | 0 |  | signal high 2, low 1, mid 25; closeness to the excitation scatter far 31; family lines family in window 2; neighbours nearby strong 2, none 24, overlapping 2; detector gaussian 1, tailed 14; calibration exact 29, gain error 1, offset error 1 |  |
 | Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 39 | 0 | 2 | 2 | 0 | signal high 3, mid 33; closeness to the excitation scatter far 38, near 1; family lines family in window 2; neighbours nearby strong 2, none 32, overlapping 2; detector gaussian 1, tailed 19; calibration exact 35, gain error 2, offset error 2 |  |  |
 
-### Real blanks with a synthetic line
+#### Real blanks with a synthetic line
 
 From the condition scores (with the robust scores); each count is a number of conditions.
 
@@ -204,7 +321,7 @@ From the condition scores (with the robust scores); each count is a number of co
 
 Not run here: the changes whose input cannot be made on some of these, so the method gave no number there. They are listed apart, and counted neither as failures nor as helps.
 
-| Choice change | where (blank, line, background) | how many | why |
+| Choice change | where (the condition; on the real blanks: blank, line, background) | how many | why |
 |---|---|---|---|
 | Template fit, a setting that is not a choice: a ten times longer blank | E10-f\|Cu K\|3000 | 4 | no template: blank E10-k holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 2.425, more than 1) |
 | Template fit, a setting that is not a choice: a ten times longer blank | E9.2-c\|Cu K\|3000 | 4 | no template: blank E9.2-d holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 1.310, more than 1) |
@@ -305,7 +422,7 @@ From the condition scores (with the robust scores); each count is a number of co
 
 Not run here: the changes whose input cannot be made on some of these, so the method gave no number there. They are listed apart, and counted neither as failures nor as helps.
 
-| Choice change | where (blank, line, background) | how many | why |
+| Choice change | where (the condition; on the real blanks: blank, line, background) | how many | why |
 |---|---|---|---|
 | Template fit, a setting that is not a choice: a ten times longer blank | E10-f\|Cu K\|3000 | 4 | no template: blank E10-k holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 2.425, more than 1) |
 | Template fit, a setting that is not a choice: a ten times longer blank | E9.2-c\|Cu K\|3000 | 4 | no template: blank E9.2-d holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 1.310, more than 1) |
@@ -315,16 +432,129 @@ Not run here: the changes whose input cannot be made on some of these, so the me
 
 ## Detection limit
 
-Win condition: False signal on blanks; detection power at low counts; calibrated p-values. Refusals are scored as non-detections, not as dropped spectra.
+Win condition: False alarms on blanks at the stated 5 %; detection power at low counts (100 photons, at the threshold that gives 5 % false alarms on the blanks); calibrated p-values. Refusals are scored as non-detections, not as dropped spectra (tests/tools/xrf_detect.py).
 
-Scores: false signal (detection threshold |mean| + 3 SD), detection power, failure rate.
-Judged here: the false signal on the bare blanks, the failure rate (on the weakest line). Not judged yet: calibrated p-values and detection power (no score file gives them yet). Refusing every blank therefore scores well on false signal; only the failure rate on the weakest line pushes back.
+This type is judged in 2 sections, each from its own data: false alarms, detection power and calibrated p-values (the experiment types' runs); the false signal (the grid runs).
 
-### Synthetic spectra
+### False alarms, detection power and calibrated p-values (the experiment types' runs)
 
-This bench has no data of this type.
+Judged from the experiment types' runs (detect/detect_scores.csv): every condition bare and with 10, 30, 100 and 300 photons of the line, on both benches.
 
-### Real blanks with a synthetic line
+Scores: false alarms at the stated 5 %, detection power at 100 photons (empirical 5 % threshold), calibration of the p-values (KS distance), failure rate.
+Judged here: the false alarms on the bare spectra at the stated 5 %, the detection power at 100 photons at the threshold that gives 5 % false alarms on the bare spectra, the Kolmogorov–Smirnov distance of the stated p-values from uniform, the failure rate.
+
+A refusal or a failure is a non-detection (p = 1), never dropped. The failure rate is out of the spectra with a line (10 to 300 photons): a refusal on a bare spectrum is the right answer, not a failure. The false alarms and the Kolmogorov–Smirnov distance read each estimate as unbounded with Gaussian errors (z = estimate / error, p = 1 − Φ(z)), so a method whose estimate is bounded at 0 (the Bayesian fit's posterior) has few false alarms and far-from-uniform p-values by construction; the detection power at the empirical threshold is fair to it. Where a method refuses at least 95 % of the bare spectra, it has no threshold: it refuses ≥ 95 % of blanks, so any number it gives counts as a detection. The standard error of the power is conditional on the empirical threshold (the threshold's own noise is not in it).
+
+#### Synthetic spectra
+
+From the detection-limit scores (xrf_detect.py); each count is a number of conditions.
+
+The level columns are empty: this type's conditions are not broken down by the condition levels.
+
+| Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
+|---|---|---|---|---|---|---|---|---|
+| reader, line width: free → fixed at the stated resolution | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 2 | 1 | 0 |  |  |  |
+| reader, series: the series step → each spectrum fitted alone | 2 | 0 | 2 | 0 | 0 |  |  |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 3 | 1 | 0 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 0 | 4 | 0 | 0 | 0 |  |  |  |
+| XeRay, series: each spectrum fitted alone → the series step | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 1 | 0 | 1 | 2 | 0 |  |  |  |
+| PyMca, background: a SNIP strip → a polynomial | 3 | 1 | 0 | 0 | 0 |  |  |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 2 | 1 | 1 | 0 | 0 |  |  |  |
+| PyMca, line width: fixed at the stated resolution → free | 0 | 0 | 1 | 3 | 0 |  |  |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 0 | 0 | 4 | 0 |  |  |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 0 | 0 | 0 | 4 | 0 |  |  |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| Larch, line width: fixed at the stated resolution → free | 0 | 1 | 0 | 3 | 0 |  |  |  |
+| Larch, series: the series step → each spectrum fitted alone | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| PyXRF, escape peaks: ignored → modelled in the fit | 0 | 0 | 0 | 4 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 2 | 0 | 1 | 1 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 0 | 2 | 2 | 0 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 0 | 2 | 2 | 0 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 0 | 0 | 0 | 4 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 0 | 0 | 4 | 0 | 0 |  |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 1 | 0 | 2 | 1 | 0 |  |  |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 3 | 0 | 0 | 1 | 0 |  |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 3 | 0 | 0 | 1 | 0 |  |  |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 0 | 0 | 4 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 4 | 0 | 0 | 0 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 3 | 0 | 0 | 1 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 3 | 0 | 1 | 0 | 0 |  |  |  |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 3 | 0 | 0 | 1 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 2 | 0 | 2 | 0 | 0 |  |  |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 1 | 0 | 3 | 0 | 0 |  |  |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 4 | 0 | 0 | 0 | 0 |  |  |  |
+
+#### Real blanks with a synthetic line
+
+From the detection-limit scores (xrf_detect.py); each count is a number of conditions.
+
+The level columns are empty: this type's conditions are not broken down by the condition levels.
+
+| Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
+|---|---|---|---|---|---|---|---|---|
+| reader, line width: free → fixed at the stated resolution | 5 | 5 | 13 | 1 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 2 | 3 | 11 | 8 | 0 |  |  |  |
+| reader, series: the series step → each spectrum fitted alone | 4 | 6 | 11 | 3 | 0 |  |  |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 12 | 10 | 2 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 5 | 8 | 0 | 11 | 0 |  |  |  |
+| XeRay, series: each spectrum fitted alone → the series step | 2 | 5 | 10 | 7 | 0 |  |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 8 | 2 | 14 | 0 | 0 |  |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 11 | 5 | 2 | 6 | 0 |  |  |  |
+| PyMca, background: a SNIP strip → a polynomial | 17 | 1 | 4 | 2 | 0 |  |  |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 12 | 3 | 8 | 1 | 0 |  |  |  |
+| PyMca, line width: fixed at the stated resolution → free | 11 | 3 | 0 | 10 | 0 |  |  |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 10 | 8 | 1 | 5 | 0 |  |  |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 0 | 14 | 0 | 10 | 0 |  |  |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 5 | 6 | 10 | 3 | 0 |  |  |  |
+| Larch, line width: fixed at the stated resolution → free | 5 | 5 | 2 | 12 | 0 |  |  |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 7 | 17 | 0 | 0 |  |  |  |
+| PyXRF, escape peaks: ignored → modelled in the fit | 5 | 1 | 5 | 13 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 13 | 1 | 10 | 0 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 7 | 7 | 10 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 4 | 11 | 3 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 2 | 22 | 0 | 0 |  |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 10 | 2 | 2 | 10 | 0 |  |  |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 7 | 3 | 0 | 14 | 0 |  |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 2 | 13 | 1 | 8 | 0 |  |  |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 15 | 3 | 6 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 13 | 1 | 3 | 2 | 0 |  |  | not run here on 5: its input cannot be made there (listed below the table, not counted) |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 15 | 1 | 2 | 6 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 20 | 0 | 1 | 3 | 0 |  |  |  |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 19 | 0 | 3 | 2 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 14 | 5 | 5 | 0 | 0 |  |  |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 7 | 5 | 9 | 3 | 0 |  |  |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 14 | 1 | 8 | 1 | 0 |  |  |  |
+
+Not run here: the changes whose input cannot be made on some of these, so the method gave no number there. They are listed apart, and counted neither as failures nor as helps.
+
+| Choice change | where (the condition; on the real blanks: blank, line, background) | how many | why |
+|---|---|---|---|
+| Template fit, a setting that is not a choice: a ten times longer blank | E10-f\|Cu K\|3000 | 1 | no template: blank E10-k holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 2.425, more than 1) |
+| Template fit, a setting that is not a choice: a ten times longer blank | E9.2-c\|Cu K\|3000 | 1 | no template: blank E9.2-d holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 1.310, more than 1) |
+| Template fit, a setting that is not a choice: a ten times longer blank | E9.2-c\|Ni K\|3000 | 1 | no template: blank E9.2-d holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 2.069, more than 1) |
+| Template fit, a setting that is not a choice: a ten times longer blank | E9.2-d\|Cu K\|3000 | 1 | no template: blank E9.2-c holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 1.391, more than 1) |
+| Template fit, a setting that is not a choice: a ten times longer blank | E9.2-d\|Ni K\|3000 | 1 | no template: blank E9.2-c holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 2.375, more than 1) |
+
+### The false signal (the grid runs)
+
+Judged from the grid runs on the real blanks (zero.csv, the bare blanks; the failures from scores.csv's weakest line): the false signal, the detection threshold |M| + 3 S of the estimates on the bare blanks (below).
+
+Scores: false signal (detection threshold |mean| + 3 SD), failure rate.
+Judged here: the false signal on the bare blanks, the failure rate (on the weakest line).
+
+The false signal is the detection threshold |M| + 3 S on the bare blanks, refusals and failures counted as estimates of 0 (how, below under "How a verdict is made"). Refusing every blank therefore scores well on false signal: only the failure rate on the weakest line pushes back here, and the detection power of the section above.
+
+#### Synthetic spectra
+
+This bench has no data of this type in this section.
+
+#### Real blanks with a synthetic line
 
 From the bare-blank scores with the weakest line of each blank; each count is a number of bare-blank conditions.
 
@@ -365,7 +595,7 @@ From the bare-blank scores with the weakest line of each blank; each count is a 
 
 Not run here: the changes whose input cannot be made on some of these, so the method gave no number there. They are listed apart, and counted neither as failures nor as helps.
 
-| Choice change | where (blank, line, background) | how many | why |
+| Choice change | where (the condition; on the real blanks: blank, line, background) | how many | why |
 |---|---|---|---|
 | Template fit, a setting that is not a choice: a ten times longer blank | E10-f\|Cu K\|3000 | 1 | no template: blank E10-k holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 2.425, more than 1) |
 | Template fit, a setting that is not a choice: a ten times longer blank | E9.2-c\|Cu K\|3000 | 1 | no template: blank E9.2-d holds too few counts for a blank of 10 x the data's exposure (it would need thinning by 1.310, more than 1) |
@@ -375,40 +605,172 @@ Not run here: the changes whose input cannot be made on some of these, so the me
 
 ## EXAFS in fluorescence (the line against incident energy across an absorption edge)
 
-Win condition: Fidelity of the edge step and of chi(k); the noise in chi(k).
+Win condition: Fidelity of the edge step and of chi(k); the noise in chi(k). Scored on a synthetic scan across a K edge (tests/tools/xrf_exafs.py).
 
-Scores: worst point, chi-squared of the shape, precision (SD).
-Judged here: nothing yet (no data of this type).
+Scores: edge-step bias, χ(k) RMS, χ noise, failure rate.
+Judged here: the edge step's relative bias, the RMS of k² χ(k) against the truth, the noise in k² χ(k), the failure rate.
 
-No data yet: neither bench has spectra of this type.
+The truth is plainly synthetic. The target's fluorescence below its edge is 0, so the pre-edge level of N(E) is 0 (only the edge's arctangent tail is left). Where a method gives fewer than 3 numbers below the edge (the narrow ranges, which give none below the tables' first beam), its pre-edge level is taken as 0 so that χ can be made, and its step is not scored (exafs_scores.csv's pre_edge says which); χ is scored only where the row's points cover all of k 3–10 (chi_range says why not). Either is "not scored here" in a pair, never worse for the side that lacks it. PyMca, PyXRF and Larch fit each point of the scan alone, with its own beam energy; the other engines fit the scan as one series (exafs_scores.csv's per_point). PyMca's, PyXRF's and Larch's models hold the excitation scatter at the beam energy, which moves along the scan, and one condition cannot hold 80 beam energies; the others read only the line, which does not move. So their changes in the series step change nothing here. Each of the three is calibrated at each point's beam energy: k(E) on the noise-free twin at every point's own beam, so a scale that moves with the beam distorts neither the step nor χ; the others have one k. Larch's estimates still jump from point to point above the edge, where the Compton peak crosses Cu Kβ, which no calibration undoes. The template fit and Sherpa on the measured blank are not run here: no blank is made for each point of a scan. The failure rate is the points with no number out of all the scans' points.
+
+### Synthetic spectra
+
+From the EXAFS scan scores (xrf_exafs.py); each count is a number of scan conditions.
+
+The level columns are empty: this type's conditions are not broken down by the condition levels.
+
+| Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
+|---|---|---|---|---|---|---|---|---|
+| reader, line width: free → fixed at the stated resolution | 0 | 3 | 0 | 3 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| reader, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 2 | 0 | 0 | 4 | 0 |  |  | the base gives no edge-step bias (2); the base gives no χ(k) RMS (2) |
+| XeRay, series: each spectrum fitted alone → the series step | 6 | 0 | 0 | 0 | 0 |  |  | the base gives no edge-step bias (2); the base gives no χ noise (2); the base gives no χ(k) RMS (2) |
+| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 4 | 2 | 0 | 0 |  |  | not scored here: the variant's edge-step bias (every scan's pre-edge taken as 0 (no numbers below the edge), so no step to score) (6); not scored here: the variant's χ noise (χ does not cover all of k 3-10 (k 6.11-9.91 only)) (3); not scored here: the variant's χ(k) RMS (χ does not cover all of k 3-10 (k 6.11-9.91 only)) (3) |
+| PyMca, background: a SNIP strip → a polynomial | 2 | 1 | 0 | 3 | 0 |  |  |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 2 | 3 | 0 | 1 | 0 |  |  |  |
+| PyMca, line width: fixed at the stated resolution → free | 0 | 6 | 0 | 0 | 0 |  |  |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 5 | 1 | 0 | 0 |  |  | not scored here: the variant's χ noise (χ does not cover all of k 3-10 (k 6.11-9.91 only)) (3); not scored here: the variant's χ(k) RMS (χ does not cover all of k 3-10 (k 6.11-9.91 only)) (3) |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 2 | 0 | 0 | 4 | 0 |  |  |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 5 | 0 | 1 | 0 | 0 |  |  | not recommended for this type |
+| Larch, line width: fixed at the stated resolution → free | 2 | 3 | 1 | 0 | 0 |  |  |  |
+| Larch, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  | the variant gives no edge-step bias (6); the variant gives no χ noise (6); the variant gives no χ(k) RMS (6) |
+| Larch, error on the line area: from the fit → no error stated | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| PyXRF, escape peaks: ignored → modelled in the fit | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 3 | 0 | 3 | 0 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 0 | 0 | 0 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 4 | 2 | 0 | 0 |  |  | not scored here: the variant's edge-step bias (every scan's pre-edge taken as 0 (no numbers below the edge), so no step to score) (4) |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 0 | 0 | 0 | 6 | 0 |  |  | not recommended for this type |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 0 | 0 | 0 | 0 |  |  | the base gives no edge-step bias (6); the base gives no χ noise (6); the base gives no χ(k) RMS (6) |
+| Template fit, series: the series step → each spectrum fitted alone | 0 | 0 | 0 | 0 | 0 |  |  | not run here on 6: its input cannot be made there (listed below the table, not counted) |
+| Bayesian fit, line width: free → fixed at the stated resolution | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 0 | 0 | 0 | 6 | 0 |  |  |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 0 | 0 | 0 | 0 | 0 |  |  | not run here on 6: its input cannot be made there (listed below the table, not counted) |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 0 | 0 | 0 | 0 | 0 |  |  | not run here on 6: its input cannot be made there (listed below the table, not counted) |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 0 | 0 | 0 | 0 | 0 |  |  | not run here on 6: its input cannot be made there (listed below the table, not counted) |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 0 | 4 | 0 | 2 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 0 | 0 | 0 | 0 | 0 |  |  | not run here on 6: its input cannot be made there (listed below the table, not counted) |
+| Sherpa, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 0 | 0 | 0 | 0 | 0 |  |  | not run here on 6: its input cannot be made there (listed below the table, not counted) |
+
+Not run here: the changes whose input cannot be made on some of these, so the method gave no number there. They are listed apart, and counted neither as failures nor as helps.
+
+| Choice change | where (the condition; on the real blanks: blank, line, background) | how many | why |
+|---|---|---|---|
+| Template fit, series: the series step → each spectrum fitted alone | cu_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, series: the series step → each spectrum fitted alone | cu_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, series: the series step → each spectrum fitted alone | cu_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, series: the series step → each spectrum fitted alone | zn_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, series: the series step → each spectrum fitted alone | zn_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, series: the series step → each spectrum fitted alone | zn_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: a ten times longer blank | cu_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: a ten times longer blank | cu_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: a ten times longer blank | cu_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: a ten times longer blank | zn_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: a ten times longer blank | zn_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: a ten times longer blank | zn_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | cu_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | cu_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | cu_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | zn_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | zn_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | zn_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | cu_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | cu_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | cu_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | zn_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | zn_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | zn_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, background: a polynomial → a measured blank as template | cu_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, background: a polynomial → a measured blank as template | cu_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, background: a polynomial → a measured blank as template | cu_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, background: a polynomial → a measured blank as template | zn_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, background: a polynomial → a measured blank as template | zn_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, background: a polynomial → a measured blank as template | zn_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | cu_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | cu_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | cu_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | zn_300 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | zn_1000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | zn_3000 | 1 | needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs |
+
+### Real blanks with a synthetic line
+
+This bench has no data of this type.
 
 ## All engines side by side
 
-Each engine's base, and its best variant for the type: among the variants changed from that very base and recommended for the type, the one with the most "helps" less "hinders" verdicts against it on this type and bench (more "helps" breaking a tie); no variant is shown where none helps more often than it hinders. Every row fitted the same spectra. Each cell is the median, across the conditions where every row gives the score, of how far the score is from ideal (lower is better, as in the verdicts), and in brackets on how many of those conditions the row is the nearest to ideal (rows level on a condition all win it). The pull SD is plain or robust row by row here (robust where at least half the row's fits failed). Detection power is in no score file yet. Sherpa's second base (Cash's statistic on the measured blank) and the W statistic changed from it are rows of their own, since W is what Sherpa is here for and it is one choice only from that base. A condition where a row's input cannot be made (not run here) is left out.
+Each engine's base, and its best variant for the type: among the variants changed from that very base and recommended for the type, the one with the most "helps" less "hinders" verdicts against it on this type and bench (more "helps" breaking a tie); no variant is shown where none helps more often than it hinders. Every row fitted the same spectra. Each cell is the median, across the conditions where every row gives the score, of how far the score is from ideal (lower is better, as in the verdicts), and in brackets on how many of those conditions the row is the nearest to ideal (rows level on a condition all win it). A row that is not scored here on a score (a missing input, not a failure: its score file says why, e.g. no numbers below the edge for an edge step) is left out of that column, counted in its header and named under the table. The pull SD is plain or robust row by row here (robust where at least half the row's fits failed). Sherpa's second base (Cash's statistic on the measured blank) and the W statistic changed from it are rows of their own, since W is what Sherpa is here for and it is one choice only from that base. A condition where a row's input cannot be made (not run here) is left out; a method not run here on any condition is left out of the table, and named under it.
 
 ### XFNTR curve, synthetic spectra
 
-| Engine | Method | |worst point| (fraction of the truth; 8 curves) | |χ²/dof − ν/(ν − 2)| (per degree of freedom; 8 curves) | |pull SD − 1| (no unit; 0 curves) | failure rate (fraction of spectra; 8 curves) |
+| Engine | Method | |worst point| (fraction of the truth; 8 curves) | |χ²/dof − ν/(ν − 2)| (per degree of freedom; 8 curves) | |pull SD − 1| (no unit; 8 curves) | failure rate (fraction of spectra; 8 curves) |
 |---|---|---|---|---|---|
-| reader | base | 0.0185 (0) | 0.296 (0) | not scored | 0 (8) |
-| XeRay | base | 0.145 (1) | 62.1 (1) | not scored | 0 (8) |
-| XeRay | best variant: series: each spectrum fitted alone → the series step (helps on 7, hinders on 1) | 0.0881 (0) | 19.5 (1) | not scored | 0 (8) |
-| PyMca | base | 0.123 (0) | 135 (0) | not scored | 0 (8) |
-| PyMca | best variant: fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV (helps on 7, hinders on 1) | 0.0713 (1) | 23.1 (0) | not scored | 0 (8) |
-| PyXRF | base | 0.237 (0) | 305 (0) | not scored | 0 (8) |
-| PyXRF | best variant: fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV (helps on 8, hinders on 0) | 0.147 (0) | 31.8 (0) | not scored | 0 (8) |
-| Larch | base | 0.0611 (0) | 38.9 (0) | not scored | 0 (8) |
-| Template fit | base | 0.0148 (0) | 0.63 (0) | not scored | 0 (8) |
-| Template fit | best variant: a setting that is not a choice: a ten times longer blank (helps on 5, hinders on 1) | 0.013 (4) | 0.304 (0) | not scored | 0 (8) |
-| Bayesian fit | base | 0.0141 (0) | 0.315 (1) | not scored | 0 (8) |
-| Bayesian fit | best variant: a setting that is not a choice: Jeffreys' prior on the area instead of a flat one (helps on 1, hinders on 0) | 0.0139 (1) | 0.301 (1) | not scored | 0 (8) |
-| Sherpa | base | 0.0334 (0) | 0.551 (0) | not scored | 0 (8) |
-| Sherpa | best variant: background: a polynomial → a measured blank as template (helps on 4, hinders on 3) | 0.0148 (0) | 0.63 (0) | not scored | 0 (8) |
-| Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 0.0103 (1) | 0.183 (4) | not scored | 0 (8) |
+| reader | base | 0.0185 (0) | 0.296 (0) | 0.0912 (1) | 0 (8) |
+| XeRay | base | 0.145 (1) | 62.1 (1) | 0.864 (1) | 0 (8) |
+| XeRay | best variant: series: each spectrum fitted alone → the series step (helps on 5, hinders on 1) | 0.0881 (0) | 19.5 (1) | 0.922 (0) | 0 (8) |
+| PyMca | base | 0.123 (0) | 135 (0) | 4.32 (0) | 0 (8) |
+| PyMca | best variant: fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV (helps on 7, hinders on 1) | 0.0713 (1) | 23.1 (0) | 1.12 (0) | 0 (8) |
+| PyXRF | base | 0.237 (0) | 305 (0) | 4.49 (0) | 0 (8) |
+| PyXRF | best variant: fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV (helps on 8, hinders on 0) | 0.147 (0) | 31.8 (0) | 3.17 (0) | 0 (8) |
+| Larch | base | 0.0611 (0) | 38.9 (0) | 4.86 (0) | 0 (8) |
+| Template fit | base | 0.0148 (0) | 0.63 (0) | 0.118 (1) | 0 (8) |
+| Template fit | best variant: a setting that is not a choice: a ten times longer blank (helps on 5, hinders on 1) | 0.013 (4) | 0.304 (0) | 0.05 (0) | 0 (8) |
+| Bayesian fit | base | 0.0141 (0) | 0.315 (1) | 0.029 (2) | 0 (8) |
+| Bayesian fit | best variant: a setting that is not a choice: Jeffreys' prior on the area instead of a flat one (helps on 1, hinders on 0) | 0.0139 (1) | 0.301 (1) | 0.0348 (0) | 0 (8) |
+| Sherpa | base | 0.0334 (0) | 0.551 (0) | 0.122 (0) | 0 (8) |
+| Sherpa | best variant: background: a polynomial → a measured blank as template (helps on 4, hinders on 3) | 0.0148 (0) | 0.63 (0) | 0.118 (0) | 0 (8) |
+| Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 0.0103 (1) | 0.183 (4) | 0.0523 (3) | 0 (8) |
 
 Over 8 curves where every row has results; the engines without results here are not run yet on this bench, or gave none.
 
-### Burn test, synthetic spectra
+### Burn test, synthetic spectra: the rate over the series
+
+| Engine | Method | |rate bias| (fraction of the true rate; 4 series conditions) | rate SD (fraction of the true rate; 4 series conditions) | |rate pull SD − 1| (no unit; 4 series conditions) | failure rate (fraction of spectra; 6 series conditions) |
+|---|---|---|---|---|---|
+| reader | base | 0.0244 (0) | 0.155 (0) | 0.147 (0) | 0 (4) |
+| reader | best variant: line width: free → fixed at the stated resolution (helps on 1, hinders on 0) | 0.0254 (0) | 0.157 (0) | 0.156 (0) | 0 (4) |
+| XeRay | base | 0.169 (0) | 0.19 (0) | 0.423 (0) | 0 (6) |
+| XeRay | best variant: statistics: unweighted least squares → least squares with weights from a first fit's model (helps on 2, hinders on 0) | 0.139 (0) | 0.174 (0) | 0.159 (1) | 0 (6) |
+| PyMca | base | 0.0583 (0) | 0.189 (0) | 0.446 (0) | 0 (6) |
+| PyXRF | base | 1.53 (0) | 0.451 (0) | 0.382 (0) | 0 (6) |
+| PyXRF | best variant: statistics: least squares with weights from the data → least squares with weights from a first fit's model (helps on 2, hinders on 1) | 1.06 (0) | 0.353 (0) | 0.478 (0) | 0 (6) |
+| Larch | base | 0.123 (0) | 0.164 (0) | 0.581 (0) | 0 (6) |
+| Template fit | base | 0.0704 (0) | 0.122 (2) | 0.116 (0) | 0 (6) |
+| Template fit | best variant: a setting that is not a choice: a ten times longer blank (helps on 2, hinders on 0) | 0.00549 (2) | 0.132 (1) | 0.131 (0) | 0 (6) |
+| Bayesian fit | base | 0.0253 (0) | 0.153 (0) | 0.156 (0) | 0 (6) |
+| Bayesian fit | best variant: line width: free → fixed at the stated resolution (helps on 1, hinders on 0) | 0.0298 (0) | 0.156 (0) | 0.154 (0) | 0 (6) |
+| Sherpa | base | 0.0228 (0) | 0.156 (0) | 0.146 (0) | 0 (6) |
+| Sherpa | best variant: background: a polynomial → a measured blank as template (helps on 2, hinders on 1) | 0.0705 (0) | 0.122 (1) | 0.12 (1) | 0 (6) |
+| Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 0.0105 (2) | 0.132 (0) | 0.0489 (2) | 0 (6) |
+
+Over 6 series conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
+
+### Burn test, real blanks with a synthetic line: the rate over the series
+
+| Engine | Method | |rate bias| (fraction of the true rate; 24 series conditions) | rate SD (fraction of the true rate; 24 series conditions) | |rate pull SD − 1| (no unit; 24 series conditions) | failure rate (fraction of spectra; 24 series conditions) |
+|---|---|---|---|---|---|
+| reader | base | 0.0251 (3) | 0.081 (0) | 0.0878 (1) | 0 (24) |
+| XeRay | base | 0.0819 (0) | 0.0831 (0) | 0.202 (1) | 0 (24) |
+| XeRay | best variant: series: each spectrum fitted alone → the series step (helps on 12, hinders on 0) | 0.0549 (1) | 0.0736 (1) | 0.192 (1) | 0 (24) |
+| PyMca | base | 0.0571 (4) | 0.0721 (0) | 0.262 (0) | 0 (24) |
+| PyMca | best variant: fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV (helps on 10, hinders on 7) | 0.0521 (2) | 0.0801 (2) | 0.197 (3) | 0 (24) |
+| PyXRF | base | 0.0965 (1) | 0.0607 (7) | 0.158 (1) | 0 (24) |
+| PyXRF | best variant: fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV (helps on 11, hinders on 1) | 0.0328 (3) | 0.069 (4) | 0.167 (5) | 0 (24) |
+| Larch | base | 0.112 (0) | 0.0988 (2) | 0.388 (1) | 0 (24) |
+| Template fit | base | 0.0164 (3) | 0.0656 (0) | 0.104 (3) | 0 (24) |
+| Bayesian fit | base | 0.0251 (0) | 0.0791 (0) | 0.0969 (0) | 0 (24) |
+| Sherpa | base | 0.0386 (0) | 0.0817 (0) | 0.125 (1) | 0 (24) |
+| Sherpa | best variant: background: a polynomial → a measured blank as template (helps on 5, hinders on 0) | 0.0164 (4) | 0.0656 (1) | 0.104 (1) | 0 (24) |
+| Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 0.0311 (4) | 0.064 (7) | 0.14 (6) | 0 (24) |
+
+Over 24 series conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
+
+### Burn test, each spectrum's estimate (the grid runs), synthetic spectra
 
 | Engine | Method | |bias| (fraction of the truth; 41 conditions) | SD (fraction of the truth; 41 conditions) | |pull SD − 1| (no unit; 40 conditions) | failure rate (fraction of spectra; 43 conditions) |
 |---|---|---|---|---|---|
@@ -430,7 +792,7 @@ Over 8 curves where every row has results; the engines without results here are 
 
 Over 43 conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
 
-### Burn test, real blanks with a synthetic line
+### Burn test, each spectrum's estimate (the grid runs), real blanks with a synthetic line
 
 | Engine | Method | |bias| (fraction of the truth; 88 conditions) | SD (fraction of the truth; 88 conditions) | |pull SD − 1| (no unit; 69 conditions) | failure rate (fraction of spectra; 96 conditions) |
 |---|---|---|---|---|---|
@@ -494,7 +856,50 @@ Over 43 conditions where every row has results; the engines without results here
 
 Over 96 conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
 
-### Detection limit, real blanks with a synthetic line
+### Detection limit, synthetic spectra: false alarms, detection power and calibrated p-values
+
+| Engine | Method | |false alarms − 0.05| (fraction of bare spectra; 4 conditions) | 1 − detection power (fraction of spectra; 4 conditions) | KS distance (no unit; 4 conditions) | failure rate (fraction of spectra; 4 conditions) |
+|---|---|---|---|---|---|
+| reader | base | 0.147 (2) | 0.945 (0) | 0.727 (0) | 0.719 (0) |
+| reader | best variant: series: the series step → each spectrum fitted alone (helps on 2, hinders on 0) | 0.275 (0) | 0.95 (0) | 0.613 (0) | 0.598 (0) |
+| XeRay | base | 0.05 (0) | 0.998 (0) | 0.659 (0) | 0 (4) |
+| PyMca | base | 0.95 (0) | 0.792 (0) | 0.999 (0) | 0 (4) |
+| PyMca | best variant: background: a SNIP strip → a polynomial (helps on 3, hinders on 1) | 0.95 (0) | 0.562 (2) | 1 (0) | 0 (4) |
+| PyXRF | base | 0.05 (0) | 1 (0) | 0.5 (0) | 0 (4) |
+| Larch | base | 0.95 (0) | 0.358 (1) | 1 (0) | 0 (4) |
+| Template fit | base | 0.595 (0) | 0.518 (0) | 0.612 (0) | 0 (4) |
+| Template fit | best variant: a setting that is not a choice: a ten times longer blank (helps on 4, hinders on 0) | 0.0525 (2) | 0.34 (1) | 0.141 (2) | 0 (4) |
+| Bayesian fit | base | 0.882 (0) | 0.927 (0) | 0.915 (0) | 0 (4) |
+| Bayesian fit | best variant: line width: free → fixed at the stated resolution (helps on 3, hinders on 0) | 0.73 (0) | 0.94 (0) | 0.872 (0) | 0 (4) |
+| Sherpa | base | 0.577 (0) | 0.815 (0) | 0.696 (0) | 0 (4) |
+| Sherpa | best variant: background: a polynomial → a measured blank as template (helps on 2, hinders on 0) | 0.622 (0) | 0.512 (0) | 0.662 (0) | 0 (4) |
+| Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 0.065 (1) | 0.495 (0) | 0.176 (2) | 0 (4) |
+
+Over 4 conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
+
+### Detection limit, real blanks with a synthetic line: false alarms, detection power and calibrated p-values
+
+| Engine | Method | |false alarms − 0.05| (fraction of bare spectra; 24 conditions) | 1 − detection power (fraction of spectra; 24 conditions) | KS distance (no unit; 24 conditions) | failure rate (fraction of spectra; 24 conditions) |
+|---|---|---|---|---|---|
+| reader | base | 0.0575 (5) | 0.867 (0) | 0.5 (6) | 0.319 (0) |
+| XeRay | base | 0.05 (3) | 0.98 (0) | 0.576 (0) | 0 (19) |
+| XeRay | best variant: error on the line area: from the fit → the square root of the counts (helps on 8, hinders on 2) | 0.95 (0) | 0.573 (1) | 1 (0) | 0 (24) |
+| PyMca | base | 0.95 (0) | 0.667 (0) | 1 (0) | 0 (24) |
+| PyMca | best variant: background: a SNIP strip → a polynomial (helps on 17, hinders on 1) | 0.725 (0) | 0.49 (3) | 0.765 (0) | 0 (24) |
+| PyXRF | base | 0.95 (2) | 0.487 (5) | 0.999 (1) | 0 (24) |
+| PyXRF | best variant: escape peaks: ignored → modelled in the fit (helps on 5, hinders on 1) | 0.245 (2) | 0.502 (6) | 0.5 (2) | 0 (24) |
+| Larch | base | 0.617 (1) | 0.87 (0) | 0.784 (1) | 0 (24) |
+| Template fit | base | 0.677 (1) | 0.535 (1) | 0.743 (0) | 0 (24) |
+| Template fit | best variant: a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) (helps on 20, hinders on 0) | 0.07 (5) | 0.477 (3) | 0.526 (4) | 0 (24) |
+| Bayesian fit | base | 0.355 (3) | 0.62 (0) | 0.822 (0) | 0 (24) |
+| Bayesian fit | best variant: a setting that is not a choice: Jeffreys' prior on the area instead of a flat one (helps on 19, hinders on 0) | 0.105 (2) | 0.625 (1) | 0.685 (0) | 0.000625 (12) |
+| Sherpa | base | 0.847 (0) | 0.75 (0) | 0.881 (3) | 0 (24) |
+| Sherpa | best variant: background: a polynomial → a measured blank as template (helps on 14, hinders on 5) | 0.68 (0) | 0.52 (0) | 0.753 (0) | 0 (24) |
+| Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 0.05 (6) | 0.445 (7) | 0.655 (8) | 0 (19) |
+
+Over 24 conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
+
+### Detection limit, the false signal (the grid runs), real blanks with a synthetic line
 
 | Engine | Method | detection threshold (photons per 100 background counts in the box; 22 bare-blank conditions) | failure rate (fraction of spectra; 24 bare-blank conditions) |
 |---|---|---|---|
@@ -516,6 +921,27 @@ Over 96 conditions where every row has results; the engines without results here
 | Sherpa | from the second base, statistics: Poisson likelihood → W statistic against a measured background | 18.8 (1) | 0 (24) |
 
 Over 24 bare-blank conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
+
+### EXAFS in fluorescence, synthetic spectra
+
+| Engine | Method | |edge-step bias| (fraction of the true step; 4 scan conditions, 2 rows not scored here) | χ(k) RMS (k² χ, Å⁻²; 4 scan conditions) | χ noise (k² χ, Å⁻²; 4 scan conditions) | failure rate (fraction of spectra; 6 scan conditions) |
+|---|---|---|---|---|---|
+| reader | base | 0.0065 (2) | 1.81 (0) | 1.81 (0) | 0 (6) |
+| XeRay | base | 0.332 (0) | 3.02 (0) | 3.02 (0) | 0 (6) |
+| XeRay | best variant: series: each spectrum fitted alone → the series step (helps on 6, hinders on 0) | 0.039 (0) | 1.71 (0) | 1.72 (0) | 0 (6) |
+| PyMca | base | 0.0686 (0) | 1.98 (0) | 1.97 (0) | 0 (6) |
+| PyMca | best variant: background: a SNIP strip → a polynomial (helps on 2, hinders on 1) | 0.0543 (0) | 1.82 (0) | 1.81 (1) | 0 (6) |
+| PyXRF | base | not scored here: no numbers below the edge | 1.64 (0) | 1.67 (0) | 0.2 (0) |
+| PyXRF | best variant: statistics: least squares with weights from the data → least squares with weights from a first fit's model (helps on 2, hinders on 0) | not scored here: no numbers below the edge | 1.57 (4) | 1.59 (3) | 0.2 (0) |
+| Larch | base | 0.735 (0) | 127 (0) | 153 (0) | 0 (6) |
+| Bayesian fit | base | 0.0143 (0) | 1.84 (0) | 1.84 (0) | 0 (6) |
+| Sherpa | base | 0.00388 (2) | 1.81 (0) | 1.81 (0) | 0 (6) |
+
+Over 6 scan conditions where every row has results; the engines without results here are not run yet on this bench, or gave none.
+
+Left out of the |edge-step bias| column, not scored here (a missing input, not a failure): PyXRF, base (every scan's pre-edge taken as 0 (no numbers below the edge), so no step to score); PyXRF, best variant: statistics: least squares with weights from the data → least squares with weights from a first fit's model (helps on 2, hinders on 0) (every scan's pre-edge taken as 0 (no numbers below the edge), so no step to score).
+
+Not run here on any condition, so not in the table: `sherpa:stat=cash/bkg=template`, `sherpa:stat=wstat/bkg=template`, `template:win=2/series=0`, `template:win=2/series=1`, `template:win=2/series=1/exp=10`, `template:win=2/series=1/smooth=5`, `template:win=2/series=1/terr=1`.
 
 ## Not runnable one-factor changes
 
@@ -556,19 +982,21 @@ The two recommenders, also planned, declare every option, since they hand each f
 
 ## How a verdict is made
 
-For each condition (or XFNTR curve), the variant and its base fitted the same spectra. Each score of the type is turned into how far it is from ideal, lower for the better method: |bias|, the bias being the mean of estimate/truth − 1 (a fraction of the truth); the SD of estimate/truth − 1; |pull SD − 1|; |coverage − 0.68|; the worst point; |χ²/dof − ν/(ν − 2)| for the chi-squared of the shape (below); for the detection limit the detection threshold; and, for every type whose rows carry the number of spectra and of failures, the failure rate, refusals counted as failures (on the weakest line for the detection limit; for an XFNTR curve out of repeats × points). A clear rise in failures hinders. Detection power is not in any score file yet, so it is not scored.
+For each condition (or XFNTR curve), the variant and its base fitted the same spectra. Each score of the type is turned into how far it is from ideal, lower for the better method: |bias|, the bias being the mean of estimate/truth − 1 (a fraction of the truth); the SD of estimate/truth − 1; |pull SD − 1|; |coverage − 0.68|; the worst point; |χ²/dof − ν/(ν − 2)| for the chi-squared of the shape (below); for the detection limit's grid runs' section the detection threshold (below); and, for every type whose rows carry the number of spectra and of failures, the failure rate, refusals counted as failures (for an XFNTR curve out of repeats × points; on the weakest line for the false signal). A clear rise in failures hinders.
+
+The experiment types' own scores, in the same way: for the time series |rate bias| (fitted rate / true rate − 1, averaged over series), the rate's SD over series, and |rate pull SD − 1|; for the detection limit |false alarms − 0.05| (the fraction of bare spectra whose stated p-value is below 0.05), 1 − the detection power at 100 photons at the threshold that gives 5 % false alarms on that condition's bare spectra (the fair comparison when a method's p-values are not calibrated), and the Kolmogorov–Smirnov distance of the stated p-values from uniform (0 for calibrated p-values, apart from its own noise); for EXAFS |edge-step bias|, the RMS of k² χ(k) against the truth over k 3–10 Å⁻¹, and the noise in k² χ(k) (its SD over scans). A row with a status other than ok is not run here, with its reason. The false alarms and the KS distance assume an unbounded estimate with Gaussian errors; a posterior bounded at ≥ 0 (the Bayesian fit) loses them by construction, while the power at the empirical threshold is fair to it. A method that refuses at least 95 % of the bare spectra has no empirical threshold: any number it gives counts as a detection.
+
+The detection threshold (the grid runs' false signal) is |M| + 3 S, where M and S are the mean and SD of the estimates on the bare blanks over all n spectra, refusals and failures counted as estimates of 0: with k = n − failed fitted spectra of mean m and SD s, M = m k / n and S = √(((k − 1) s² + k m² − n M²) / (n − 1)). Its standard error is √(SE(M)² + 9 SE(S)²), with SE(M) = S / √n and SE(S) = S / √(2 (n − 1)). The results give m and s only where at least 3 spectra were fitted, so with fewer than 3 fitted every estimate is taken as 0 (a threshold of 0), the same for 0, 1 or 2 fitted; so the threshold never rises as refusals rise. Refusing every blank therefore scores well on false signal; the failure rate on the weakest line pushes back, and so does the detection power of the types runs' section.
 
 The pull SD is plain or robust for both rows of a pair, decided once: the robust pull SD (1.4826 × the median absolute deviation of the pulls) for both if either row has at least half its fits failed, else the plain pull SD for both. If the robust pull SD is then missing on one side only, the rule for a score one side cannot give applies (below). It is not scored when both sides lack it, or when the run has no robust scores at all.
 
-The detection threshold is |M| + 3 S, where M and S are the mean and SD of the estimates on the bare blanks over all n spectra, refusals and failures counted as estimates of 0: with k = n − failed fitted spectra of mean m and SD s, M = m k / n and S = √(((k − 1) s² + k m² − n M²) / (n − 1)). Its standard error is √(SE(M)² + 9 SE(S)²), with SE(M) = S / √n and SE(S) = S / √(2 (n − 1)). The results give m and s only where at least 3 spectra were fitted, so with fewer than 3 fitted every estimate is taken as 0 (a threshold of 0), the same for 0, 1 or 2 fitted; so the threshold never rises as refusals rise. Refusing every blank therefore scores well on false signal. Detection power, which would push back, is not scored yet; the failure rate on the weakest line does push back.
-
 The chi-squared of an XFNTR curve sums, over its strong points (at least 100 photons), the squared distance of the mean ratio from 1 in units of its error; the error is the SD of the repeats, so each term is a t² with ν = repeats − 1 degrees of freedom, not a χ². Its ideal per degree of freedom is therefore ν/(ν − 2) (9/7 for 10 repeats), not 1, and one term's variance is 2 ν² (ν − 1) / ((ν − 2)² (ν − 4)). The degrees of freedom are the strong points with a finite result, less one for the free scale; the results divided by all the strong points less one, so the value is rescaled to the finite ones, and with at most one finite strong point it is missing.
 
-A change in a score counts only if it is clear. For bias: more than 2 × √(se₁² + se₂²), from the two rows' standard errors of the bias. For the other scores: more than 10 % of the larger of the two values, and more than the score's own spread between two halves of the series, taken as 2 × √(se₁² + se₂²) with each standard error from the row's counts: an SD, SD / √(2 (n − 1)), a robust one with the median absolute deviation's efficiency 0.37; a fraction p of n, √(max(p (1 − p), 1/n) / n), so that a fraction of 0 or 1 still has an error; the detection threshold, as above; chi-squared per degree of freedom, √(2 ν² (ν − 1) / ((ν − 2)² (ν − 4)) / dof), for ν > 4. With ν ≤ 4, or where the curve's points are not in the results, chi-squared has no standard error and a change must exceed 50 % instead of 10 %; with ν ≤ 2 its ideal is infinite and it is not given. The worst point has no standard error, so for it the 10 % rule stands alone. The score files give no halves, hence the counts.
+A change in a score counts only if it is clear. For a bias (of the estimate, of the rate, of the edge step): more than 2 × √(se₁² + se₂²), from the two rows' standard errors of the bias. For the other scores: more than 10 % of the larger of the two values, and more than the score's own spread between two halves of the series, taken as 2 × √(se₁² + se₂²). The standard errors of the false alarms, the detection power, the KS distance and the χ(k) RMS are the files' own (over the replicates; the power's is conditional on the empirical threshold; the KS distance's is a bootstrap of 200 resamples of whole series, since the 10 bare spectra of a series share their fit); the others come from the row's counts: an SD (the precision, the rate's SD and pull SD, the χ noise), SD / √(2 (n − 1)) with n the fits, series or scans it is over; a robust one with the median absolute deviation's efficiency 0.37; a fraction p of n, √(max(p (1 − p), 1/n) / n), so that a fraction of 0 or 1 still has an error; the detection threshold, as above; chi-squared per degree of freedom, √(2 ν² (ν − 1) / ((ν − 2)² (ν − 4)) / dof), for ν > 4. With ν ≤ 4, or where the curve's points are not in the results, chi-squared has no standard error and a change must exceed 50 % instead of 10 %; with ν ≤ 2 its ideal is infinite and it is not given. The worst point has no standard error, so for it the 10 % rule stands alone. The score files give no halves, hence the counts.
 
-A score one side gives and the other cannot (all its fits failed, say) counts against the side that cannot: worse for the variant if only the base gives it, better if only the variant does. The page says so in the notes ("the variant gives no pull SD"). A score neither side gives is "not scored", never guessed.
+A score one side gives and the other cannot (all its fits failed, say) counts against the side that cannot: worse for the variant if only the base gives it, better if only the variant does. The page says so in the notes ("the variant gives no pull SD"). A score neither side gives is "not scored", never guessed. The exception is a score whose input is missing on one side's points, which that row says itself (EXAFS: the step of a scan with no numbers below the edge, and χ where the points do not cover all of k 3–10, as with the narrow ranges): it is "not scored here" for the pair, like a pair not run here, and the note gives the reason.
 
-Then the pair helps if some score improved clearly and none worsened clearly, hinders if the other way round, is mixed if both, and makes no clear change if no score moved clearly. A change whose variant makes a choice outside the type's appropriate choices is marked "not recommended for this type" and still counted; the mark looks at the variant's choices only, so a change away from a base that is itself inappropriate is not marked. A grid change with no results in a run (its library did not import, say, or the run stopped partway) is listed as "no results in the run". A pair whose input cannot be made on its condition (the ten times longer blank where the other blank holds too few counts) is "not run here": listed apart under the type's table with the reason, and counted neither as failures nor as helps.
+Then the pair helps if some score improved clearly and none worsened clearly, hinders if the other way round, is mixed if both, and makes no clear change if no score moved clearly. A change whose variant makes a choice outside the type's appropriate choices is marked "not recommended for this type" and still counted; the mark looks at the variant's choices only, so a change away from a base that is itself inappropriate is not marked. A grid change with no results in a run (its library did not import, say, or the run stopped partway) is listed as "no results in the run". A pair whose input cannot be made on its condition (the ten times longer blank where the other blank holds too few counts; the measured blank on an EXAFS scan) is "not run here": listed apart under the type's table with the reason, and counted neither as failures nor as helps.
 
 **Caveat on the standard errors.** They treat the spectra as independent. For the engines with the series step, the ten spectra of a series share the fit of their sum, so the standard errors may be too small and a change may look clear when it is not. Pairing the two methods on the same draws works the other way, cancelling noise the two share. The net effect is not measured.
 
@@ -580,7 +1008,7 @@ Bias and precision are relative to the truth: the bias is the mean of estimate/t
 |---|---|---|---|---|---|---|---|
 | worst point | fraction of the truth | 0.0186 (0.0186 from ideal) | 0.0222 (0.0222 from ideal) | +0.00358 | more than 0.00222 (10 % of 0.0222; no standard error) |  | hinders |
 | chi-squared of the shape | per degree of freedom | 2.63 (1.34 from ideal) | 4.22 (2.93 from ideal) | +1.59 | more than 0.422 (10 % of 4.22) and more than 2 × √(0.49² + 0.49²) = 1.39 | t² terms with 9 degrees of freedom (10 repeats), ideal 1.29, 22 degrees of freedom of the curve; t² terms with 9 degrees of freedom (10 repeats), ideal 1.29, 22 degrees of freedom of the curve | hinders |
-| pull SD | no unit |  |  |  |  |  | not scored |
+| pull SD | no unit | 1.14 (0.138 from ideal) | 1.16 (0.163 from ideal) | +0.0248 | more than 0.116 (10 % of 1.16) and more than 2 × √(0.0532² + 0.0543²) = 0.152 |  | no clear change |
 | failure rate | fraction of spectra | 0 (0 from ideal) | 0 (0 from ideal) | +0 | more than 0 (10 % of 0) and more than 2 × √(0.00435² + 0.00435²) = 0.0123 |  | no clear change |
 
 So the pair hinders for this type.
@@ -670,5 +1098,13 @@ The runs (from the repository root, with the interpreter of the environment name
 - `grid_blanks_3` (real blanks with a synthetic line), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage grid --blank-replicates 20 --robust --grid-name grid_blanks_3 --methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys`
 - `grid_synthetic_4` (synthetic spectra), seed 20261125, Sherpa's environment (xrf-sherpa): `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage grid --replicates 20 --series-replicates 10 --robust --grid-name grid_synthetic_4 --methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template`
 - `grid_blanks_4` (real blanks with a synthetic line), seed 20261125, Sherpa's environment (xrf-sherpa): `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage grid --blank-replicates 20 --robust --grid-name grid_blanks_4 --methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template`
+- `types_synthetic` (synthetic spectra), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage types --types-name types_synthetic --trend-replicates 20 --trend-points 10 --detect-replicates 20 --exafs-replicates 20 --series-replicates 10 --methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch:scatter=full/each=1,larch`
+- `types_blanks` (real blanks with a synthetic line), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage types --types-name types_blanks --trend-replicates 20 --trend-points 10 --detect-replicates 20 --methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch`
+- `types_synthetic_2` (synthetic spectra), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage types --types-name types_synthetic_2 --trend-replicates 20 --trend-points 10 --detect-replicates 20 --exafs-replicates 20 --series-replicates 10 --methods readereach:m=p1p3,readereach:m=p1p2p3,readereach:m=p1,p1p3,readereach:m=p1p3+credible,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=1,larch:scatter=full/each=1/bg=1,larch:scatter=full/each=1/width=free,larch:scatter=full/each=0`
+- `types_blanks_2` (real blanks with a synthetic line), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage types --types-name types_blanks_2 --trend-replicates 20 --trend-points 10 --detect-replicates 20 --methods readereach:m=p1p3,readereach:m=p1p2p3,readereach:m=p1,p1p3,readereach:m=p1p3+credible,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1`
+- `types_synthetic_3` (synthetic spectra), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage types --types-name types_synthetic_3 --trend-replicates 20 --trend-points 10 --detect-replicates 20 --exafs-replicates 20 --series-replicates 10 --methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys`
+- `types_blanks_3` (real blanks with a synthetic line), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage types --types-name types_blanks_3 --trend-replicates 20 --trend-points 10 --detect-replicates 20 --methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys`
+- `types_synthetic_4` (synthetic spectra), seed 20261125, Sherpa's environment (xrf-sherpa): `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage types --types-name types_synthetic_4 --trend-replicates 20 --trend-points 10 --detect-replicates 20 --exafs-replicates 20 --series-replicates 10 --methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template`
+- `types_blanks_4` (real blanks with a synthetic line), seed 20261125, Sherpa's environment (xrf-sherpa): `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage types --types-name types_blanks_4 --trend-replicates 20 --trend-points 10 --detect-replicates 20 --methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template`
 
 The page: `python -m fitbench equal-terms`.

@@ -1,0 +1,7 @@
+condition,bench,describe,target,line_kev,fwhm_kev,beam_kev,points,n0,tau,rate_true,n_last,blank,background,p,seed_index
+smooth|tau1x,synthetic,"Zn 1e3 on 1e6 elastic, valence Compton only, ideal detector, N0 1000, tau 1 x the series",Zn K,8.63106,0.185714,10,10,1000,10,0.1,406.57,,,,2000000
+smooth|tau3x,synthetic,"Zn 1e3 on 1e6 elastic, valence Compton only, ideal detector, N0 1000, tau 3 x the series",Zn K,8.63106,0.185714,10,10,1000,30,0.0333333,740.818,,,,2000001
+hard|tau1x,synthetic,"the hard case: Zn 1e3 on 1e6 elastic, water's Compton with its O 1s wing, Si escapes, tail 1 %, shelf 0.2 %, N0 1000, tau 1 x the series",Zn K,8.63106,0.185714,10,10,1000,10,0.1,406.57,,,,2000002
+hard|tau3x,synthetic,"the hard case: Zn 1e3 on 1e6 elastic, water's Compton with its O 1s wing, Si escapes, tail 1 %, shelf 0.2 %, N0 1000, tau 3 x the series",Zn K,8.63106,0.185714,10,10,1000,30,0.0333333,740.818,,,,2000003
+counts_300|tau1x,synthetic,"clean Zn line on a flat 1 count a channel (counts_1000's spectrum), N0 300, tau 1 x the series",Zn K,8.63106,0.185714,10,10,300,10,0.1,121.971,,,,2000004
+counts_300|tau3x,synthetic,"clean Zn line on a flat 1 count a channel (counts_1000's spectrum), N0 300, tau 3 x the series",Zn K,8.63106,0.185714,10,10,300,30,0.0333333,222.245,,,,2000005

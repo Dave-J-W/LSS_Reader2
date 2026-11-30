@@ -1,0 +1,28 @@
+xrf_detect 2026-11-30 10:39:34: bench synthetic, 4 conditions, levels 0,10,30,100,300 photons, methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys, 20 replicates of 10, seed 20261125 stream 5200, 10 jobs
+1/16 tasks, 69 s
+2/16 tasks, 69 s
+3/16 tasks, 70 s
+4/16 tasks, 70 s
+5/16 tasks, 71 s
+6/16 tasks, 71 s
+7/16 tasks, 72 s
+8/16 tasks, 73 s
+9/16 tasks, 75 s
+10/16 tasks, 76 s
+11/16 tasks, 125 s
+12/16 tasks, 125 s
+13/16 tasks, 125 s
+14/16 tasks, 125 s
+15/16 tasks, 127 s
+16/16 tasks, 128 s
+template:win=2/series=1: 0.0133 s per spectrum
+template:win=2/series=0: 0.0105 s per spectrum
+template:win=2/series=1/exp=10: 0.0117 s per spectrum
+template:win=2/series=1/smooth=5: 0.0030 s per spectrum
+template:win=2/series=1/terr=1: 0.0038 s per spectrum
+bayes:win=2/series=1: 0.0390 s per spectrum
+bayes:win=2/series=1/width=detector: 0.0394 s per spectrum
+bayes:win=2/series=1/esc=0: 0.0388 s per spectrum
+bayes:win=2/series=0: 0.0503 s per spectrum
+bayes:win=2/series=1/prior=jeffreys: 0.0507 s per spectrum
+done in 128 s

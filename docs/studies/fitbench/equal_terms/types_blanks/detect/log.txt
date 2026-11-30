@@ -1,0 +1,48 @@
+xrf_detect 2026-11-30 08:31:18: bench blanks, 24 conditions, levels 0,10,30,100,300 photons, methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch, 20 replicates of 10, seed 20261125 stream 5201, 10 jobs
+4/96 tasks, 260 s
+8/96 tasks, 505 s
+12/96 tasks, 828 s
+16/96 tasks, 863 s
+20/96 tasks, 935 s
+24/96 tasks, 1049 s
+28/96 tasks, 1084 s
+32/96 tasks, 1151 s
+36/96 tasks, 1212 s
+40/96 tasks, 1376 s
+44/96 tasks, 1446 s
+48/96 tasks, 1489 s
+52/96 tasks, 1517 s
+56/96 tasks, 1571 s
+60/96 tasks, 1598 s
+64/96 tasks, 1628 s
+68/96 tasks, 1726 s
+72/96 tasks, 1742 s
+76/96 tasks, 1795 s
+80/96 tasks, 1818 s
+84/96 tasks, 1841 s
+88/96 tasks, 1882 s
+92/96 tasks, 1947 s
+96/96 tasks, 1981 s
+p1p3: 0.0040 s per spectrum
+p1p2p3: 0.0016 s per spectrum
+p1: 0.0025 s per spectrum
+readereach:m=p1p3: 0.0247 s per spectrum
+p1p3+credible: 0.0036 s per spectrum
+xeray:win=2/wt=0: 0.0086 s per spectrum
+xeray:win=2/wt=1: 0.0125 s per spectrum
+xeray:series=1: 0.0017 s per spectrum
+xeray: 0.0084 s per spectrum
+pymca:tails=0/bg=s30: 0.0091 s per spectrum
+pymca:tails=0/bg=s30/range=narrow: 0.0060 s per spectrum
+pymca:tails=0/bg=c2: 0.0097 s per spectrum
+pymca:tails=1/bg=s30: 0.0240 s per spectrum
+pymca:tails=0/bg=s30/width=free: 0.0119 s per spectrum
+pyxrf:bgw=0.5/wt=data: 0.1121 s per spectrum
+pyxrf:bgw=0.5/wt=data/range=narrow: 0.0540 s per spectrum
+pyxrf:bgw=0.5/wt=data/esc=1: 0.2838 s per spectrum
+pyxrf:bgw=0.5/wt=model: 0.1117 s per spectrum
+larch:scatter=full/each=0: 0.0293 s per spectrum
+larch:scatter=full/each=0/bg=1: 0.0266 s per spectrum
+larch:scatter=full/each=0/width=free: 0.0338 s per spectrum
+larch: 0.0290 s per spectrum
+done in 1983 s
