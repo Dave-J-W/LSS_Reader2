@@ -10,6 +10,8 @@
     types_folder(bench, part=1) -> 'types_<bench>' or 'types_<bench>_<part>'
     types_tools(bench) -> the experiment-type tools the stage runs on the bench
     input_missing(bench, method, condition, row=None) -> None | str   why the method's input cannot be made there
+    heldout_methods(bench), heldout_args(bench), heldout_command(bench, out), heldout_folder(bench)
+        the recommender's held-out run (phase 6): it beside every engine's base and best variant, held-out half only
 
 **Four grid runs per bench.** Part 1 (the first grid, committed as it ran) changes one choice from each engine's
 base (``GRID_BASE``). Part 2 holds what changed or was added since: the changes from a base that fits each
@@ -429,3 +431,80 @@ def types_command(bench, out, part=1):
     interpreter of the part's environment, ``environment(part)``); it writes into ``out``/``types_folder(bench,
     part)``/{trend,detect,exafs}."""
     return [TOOL, '--out', str(out)] + list(types_args(bench, part))
+
+
+# ---- phase 6: the recommender's held-out runs ---------------------------------------------------------------------
+# The hybrid recommender (tests/tools/xrf_recommend.py) is scored only on the half of the bench its rule table
+# never saw (fitbench.rules: the table is built from the tuning half). One run per bench, the stage 'grid' of
+# xrf_tune.py with the bench's own arguments and seed, so every row fits the same spectra as the grid's runs did on
+# those conditions. Written here as literals; tests/test_xrf_recommend.py checks them against the committed split
+# (rules.json, rules.make_split) and against fitbench.recommend_report.side_methods (the side-by-side's choice).
+
+# the held-out half: the synthetic conditions and XFNTR curves held out (rules.json's split), and the real blanks
+# held out (on the blanks bench, the run is sliced by blank)
+HELDOUT_CONDITIONS = {
+    'synthetic': ('smooth', 'hard_strong', 'hard_12keV', 'fe_easy', 'counts_60', 'counts_200', 'counts_1000',
+                  'counts_10000', 'zn_cu_1', 'ga_by_zn', 'fe_by_mn', 'br_14keV', 'er_L_10keV', 'offset_+0.02',
+                  'gain_+0.003', 'shelf_0.5pc', 'fwhm_250', 'hard_wing0.5', 'measured_strong',
+                  'xfntr_smooth_weak', 'xfntr_hard_12keV', 'xfntr_br_14keV', 'xfntr_measured'),
+    'blanks': ('E9.2-d', 'E6.1-d'),
+}
+# the recommender's ids each bench scores: the types the bench's grid files judge (the spectra's scores for the
+# time series and the single spectrum; the XFNTR curves on the synthetic bench; the false signal on the blanks)
+HELDOUT_RECOMMENDERS = {
+    'synthetic': ('recommender:type=time_series', 'recommender:type=single_spectrum', 'recommender:type=xfntr'),
+    'blanks': ('recommender:type=time_series', 'recommender:type=single_spectrum',
+               'recommender:type=detection_limit'),
+}
+# every engine's base and best variant beside it: the side-by-side's rows of the equal-terms page (fitbench.paired:
+# each engine's base, its best variant per type and bench, Sherpa's second base and its W statistic), over the
+# grid runs' sections, in engine order. Sherpa's are listed apart: they run only in Sherpa's own environment, so
+# the held-out run (in the fitting environment) leaves them out, and the report takes their rows on the held-out
+# conditions from the grid's part 4, which fitted the same spectra.
+HELDOUT_SIDE = {
+    'synthetic': ('p1p3', 'p1p2p3', 'xeray:win=2/wt=0', 'xeray:series=1', 'xeray:win=2/wt=1', 'pymca:tails=0/bg=s30',
+                  'pymca:tails=0/bg=s30/range=narrow', 'pyxrf:bgw=0.5/wt=data', 'pyxrf:bgw=0.5/wt=data/range=narrow',
+                  'larch:scatter=full/each=0', 'larch:scatter=full/each=1', 'template:win=2/series=1',
+                  'template:win=2/series=1/exp=10', 'template:win=2/series=0', 'bayes:win=2/series=1',
+                  'bayes:win=2/series=1/prior=jeffreys', 'bayes:win=2/series=1/width=detector'),
+    'blanks': ('p1p3', 'p1p2p3', 'p1p3+credible', 'xeray:win=2/wt=0', 'xeray:series=1', 'xeray:win=2/wt=1',
+               'pymca:tails=0/bg=s30', 'pymca:tails=0/bg=s30/range=narrow', 'pymca:tails=1/bg=s30',
+               'pyxrf:bgw=0.5/wt=data', 'pyxrf:bgw=0.5/wt=data/esc=1', 'larch:scatter=full/each=0',
+               'template:win=2/series=1', 'template:win=2/series=1/terr=1', 'template:win=2/series=0',
+               'template:win=2/series=1/smooth=5', 'bayes:win=2/series=1', 'bayes:win=2/series=1/width=detector'),
+}
+HELDOUT_SHERPA = {
+    'synthetic': ('sherpa:stat=cash/bkg=poly', 'sherpa:stat=cash/bkg=template', 'sherpa:stat=wstat/bkg=template',
+                  'sherpa:stat=cash/bkg=poly/series=0'),
+    'blanks': ('sherpa:stat=cash/bkg=poly', 'sherpa:stat=cash/bkg=template', 'sherpa:stat=wstat/bkg=template',
+               'sherpa:stat=cash/bkg=poly/series=0'),
+}
+
+
+def heldout_folder(bench):
+    """The held-out run's sub-folder of --out: heldout_<bench>."""
+    _check(bench)
+    return 'heldout_' + bench
+
+
+def heldout_methods(bench):
+    """The held-out run's methods: the recommender's ids, then every engine's base and best variant (not Sherpa's,
+    which run in their own environment: ``HELDOUT_SHERPA``)."""
+    _check(bench)
+    return list(HELDOUT_RECOMMENDERS[bench]) + list(HELDOUT_SIDE[bench])
+
+
+def heldout_args(bench):
+    """xrf_tune.py's arguments for the bench's held-out run, without --out and --jobs: the stage 'grid' with the
+    bench's arguments, its sub-folder, the held-out half (``--conditions`` on the synthetic bench, ``--blanks`` on
+    the real blanks) and the methods."""
+    _check(bench)
+    where = ('--conditions' if bench == 'synthetic' else '--blanks', ','.join(HELDOUT_CONDITIONS[bench]))
+    return (('--bench', bench, '--stage', 'grid') + BENCH_ARGS[bench] + ('--grid-name', heldout_folder(bench))
+            + where + ('--methods', ','.join(heldout_methods(bench))))
+
+
+def heldout_command(bench, out):
+    """The tool command of the bench's held-out run (from the repository root, in the fitting environment); it
+    writes into ``out``/``heldout_folder(bench)``, with the recommender's choices in recommend_log.csv there."""
+    return [TOOL, '--out', str(out)] + list(heldout_args(bench))

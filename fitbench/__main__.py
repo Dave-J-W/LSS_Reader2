@@ -9,6 +9,7 @@ a post-change baseline of a run, or write the catalog page.
     python -m fitbench render [--out FOLDER]
     python -m fitbench equal-terms [--synthetic DIR] [--blanks DIR] [--out FILE]
     python -m fitbench rules [--run RUN_ID=DIR ...] [--out FILE] [--json FILE]
+    python -m fitbench recommender [--run heldout_<bench>=DIR ...] [--out FILE]
 
 The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one). The runs these commands take
 (fitbench.runs.RUNS) are all in the fitting environment. The grid's runs (fitbench.runs.GRID_RUNS, part 4 in
@@ -192,6 +193,9 @@ def main(argv=None):
     if argv[:1] == ['rules']:
         from fitbench import rules
         return rules.main(argv[1:])
+    if argv[:1] == ['recommender']:
+        from fitbench import recommend_report
+        return recommend_report.main(argv[1:])
     ap = argparse.ArgumentParser(prog='python -m fitbench', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='what', required=True)
     c = sub.add_parser('check', help='remake a run (or a slice) and compare it with the committed numbers')
@@ -217,6 +221,8 @@ def main(argv=None):
     sub.add_parser('render', help='write the catalog page (python -m fitbench.render)')
     sub.add_parser('equal-terms', help="write the equal-terms page from the grid's results (fitbench.paired)")
     sub.add_parser('rules', help="write the recommender's rule table from the tuning half (fitbench.rules)")
+    sub.add_parser('recommender', help="write the recommender's page from its held-out runs "
+                                       "(fitbench.recommend_report)")
     a = ap.parse_args(argv)
     return {'check': check, 'check-quick': check_quick, 'baseline': baseline,
             'baseline-report': baseline_report}[a.what](a)

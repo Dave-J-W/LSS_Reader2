@@ -108,7 +108,9 @@ def test_the_grid_runs_are_kept_out_of_the_committed_runs():
                                          # phase 5: the experiment types' runs, one per grid part and bench
                                          'types_synthetic', 'types_blanks', 'types_synthetic_2', 'types_blanks_2',
                                          'types_synthetic_3', 'types_blanks_3', 'types_synthetic_4',
-                                         'types_blanks_4']
+                                         'types_blanks_4',
+                                         # phase 6: the recommender's held-out runs (not grid parts)
+                                         'heldout_synthetic', 'heldout_blanks']
     ids = {r.id for r in RUNS}
     folders = {r.folder for r in RUNS}
     for r in GRID_RUNS:

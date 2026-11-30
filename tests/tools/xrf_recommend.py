@@ -1,0 +1,323 @@
+"""The hybrid recommender as a contestant of the fit bench (fitbench phase 6, task 3; spec section 7).
+
+    recommend_t(cond, spectra, counts, type='time_series') -> [(estimate, error) | None], one per spectrum
+
+It does what a user's program could do with a spectrum or series and what the user states about it:
+
+1. **Recognise the conditions** (lss_core.xrf_conditions.recognise) from the counts and the stated metadata only,
+   the same an engine is told: the energy axis (the stated calibration), the line asked for and the stated FWHM
+   there, the beam energy and the scattering angle, the stated detector's Fano factor and Si escape multiple, the
+   target family's lines and the other elements' lines from the tables (``stated``). Nothing of the truth.
+2. **Look up the rule table** (fitbench.rules, the committed ``docs/studies/fitbench/rules.json``, built from the
+   bench's tuning half only) for the experiment type ``type`` (``TYPES``). A recognised level that is 'unknown'
+   is taken as any level (``choose``): of the cells that agree with every level that was recognised, the one with
+   the most tuning conditions (a cell of at least 3 conditions first) gives the unknown axes their levels, and the
+   table is looked up with those (``rules.lookup``, which then prefers the cell that names the most levels); where
+   no cell agrees, the type's overall best.
+3. **Run the area method** through ``xrf_tune.run_method``, and the error method too where it differs. The area
+   method's estimates are returned with their errors times the cell's ``error_scale`` (the rule's: the area
+   method's own error where its pulls are honest, else scaled by its pull SD over the error method's). A spectrum
+   the area method gives an estimate but no error takes the error method's error.
+4. **Fall back** where a method gives no number for a spectrum (it refused, failed, or its package does not import
+   here): the cell's fallback methods in order, then the reader's ``p1p3``, each filling only the spectra still
+   without a number (their own errors, unscaled). A method that is not available here (Sherpa outside its own
+   environment) is skipped, and the log says so.
+
+**Calibration.** The bench divides every method's estimates by the method's own calibration k (its response to the
+condition's clean twin, xrf_shootout.calibrate). The recommender runs several methods, so the bench hands it the
+same calibration of each method it runs (``context(k_of=...)``, set by xrf_tune's wrappers of the bench's workers,
+which compute k exactly as the bench does for every engine); the recommender divides each method's estimates by
+that method's k, so what it returns is in photons, and its own k on the twin is 1. Called without that context (a
+test, the reader) every k is 1: the methods' own units.
+
+**The log.** Each call appends one row (``LOG_COLUMNS``) to ``LOG``: the condition and replicate the bench's
+worker was on (``context``), the type, the levels recognised and why, the cell and how it was matched, the area,
+error and fallback methods, the error scale, how many spectra each method filled, and what failed. Where the
+environment variable ``XRF_RECOMMEND_LOG`` names a folder (xrf_tune's stage 'grid' sets it to the run's folder),
+each worker process also appends its rows to a part file there; ``merge_logs`` joins them into
+``recommend_log.csv`` beside the scores, sorted, so the file does not depend on the order the workers ran.
+
+The ids are ``recommender:type=<type>`` (xrf_tune.TUNED['recommender']; fitbench.methods registers one per type).
+"""
+import contextlib
+import csv
+import glob
+import math
+import os
+import sys
+
+import numpy as np
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+for _p in (_ROOT, os.path.join(_ROOT, 'tests')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+from fitbench import rules                                  # noqa: E402
+from lss_core import xrf_conditions as xc                   # noqa: E402
+from synthetic import mca_more as mm                        # noqa: E402
+
+TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
+LAST_RESORT = 'p1p3'           # the reader's fit: the last method tried for a spectrum still without a number
+LOG_ENV = 'XRF_RECOMMEND_LOG'
+LOG_FILE = 'recommend_log.csv'
+_PART = 'recommend_log.part%d.csv'
+LOG_COLUMNS = (('condition', 'replicate', 'purpose', 'type', 'spectra', 'given', 'area_method', 'error_method',
+                'error_scale', 'fallback', 'filled', 'cell', 'cell_conditions', 'cell_levels')
+               + tuple('recognised_' + a for a in xc.AXES) + ('choice_reason', 'recognition', 'notes'))
+
+LOG = []                       # this process's rows, one per call
+_CONTEXT = {}                  # set by the bench's workers: condition, replicate, purpose, k_of
+_TABLE = []
+_RUNNABLE = {}
+
+
+@contextlib.contextmanager
+def context(**kw):
+    """The bench's context of the calls inside it: ``condition``, ``replicate``, ``purpose`` ('data' or
+    'calibration'), for the log, and ``k_of`` (method id -> its calibration k, as the bench computes it)."""
+    old = dict(_CONTEXT)
+    _CONTEXT.update(kw)
+    try:
+        yield
+    finally:
+        _CONTEXT.clear()
+        _CONTEXT.update(old)
+
+
+def table():
+    """The committed rule table (read once)."""
+    if not _TABLE:
+        _TABLE.append(rules.read())
+    return _TABLE[0]
+
+
+# ---- 1. what the call is told ------------------------------------------------------------------------------
+
+def stated(cond, spectra):
+    """The recogniser's inputs from what every engine is told: the stated calibration's energy axis, the line and
+    the stated FWHM at it, the beam and its angle, the stated detector's Fano factor and Si escape multiple, the
+    target's lines and the other elements' lines from the tables."""
+    beam = cond.beam.energy
+    others = [k for k in cond.elements if k != cond.target]
+    return dict(energy=np.asarray(spectra[0].energy, float), line_kev=float(cond.line), fwhm_kev=float(cond.fwhm),
+                beam_kev=float(beam), angle_deg=float(cond.beam.angle),
+                detector={'fano': cond.detector.fano, 'escape': cond.detector.escape},
+                family=mm.family_lines(cond.target, beam),
+                neighbours={k: mm.family_lines(k, beam) for k in others}, box=float(cond.box))
+
+
+def recognised(cond, spectra, counts):
+    """(levels {axis: level}, reasons {axis: words}) of the call's spectra; every level 'unknown' where the
+    recogniser fails."""
+    told = stated(cond, spectra)
+    energy = told.pop('energy')
+    try:
+        c = xc.recognise(energy, np.asarray(counts, float), **told)
+    except Exception as exc:                  # never guessed: no level known
+        return {a: xc.UNKNOWN for a in xc.AXES}, {'all': 'the recogniser failed (%s)' % exc.__class__.__name__}
+    return c.levels(), dict(c.reasons)
+
+
+# ---- 2. the rule table -------------------------------------------------------------------------------------
+
+def _key(cell):
+    """A cell's rank as the one that fills the unknown axes: one of at least 3 tuning conditions first, then the more
+    conditions (an unknown axis is no evidence for a more specific cell), then the more levels it names."""
+    known = sum(v != xc.UNKNOWN for v in cell['levels'].values())
+    return (cell['n_conditions'] >= rules.MIN_CONDITIONS, cell['n_conditions'], known)
+
+
+def choose(tab, type, levels):
+    """(rules.Choice, how) for the recognised ``levels``. With no level 'unknown' it is ``rules.lookup``'s choice.
+    Otherwise each unknown axis is taken as any level: of the cells that agree with every recognised level (a
+    cell's 'unknown' agrees with anything), the one with the most tuning conditions (``_key``) sets the unknown
+    axes to its levels, and ``rules.lookup`` is asked with those (it then prefers, among the cells that match,
+    the one that names the most levels, as for any query). ``how``: 'matched', 'matched, the unknown axes taken as any level', or 'the type's
+    overall best'."""
+    data = tab.data if isinstance(tab, rules.RuleTable) else tab
+    if type not in data['types']:
+        raise ValueError('no rule for the type %r (one of %s)' % (type, ', '.join(data['types'])))
+    q = {a: levels.get(a, xc.UNKNOWN) for a in xc.AXES}
+    unknown = [a for a in xc.AXES if q[a] == xc.UNKNOWN]
+    direct = rules.lookup(data, type, q)
+    best, best_key = None, None
+    if unknown:
+        for cell in data['types'][type]['cells'][1:]:
+            lv = cell['levels']
+            if any(lv.get(a, xc.UNKNOWN) not in (xc.UNKNOWN, q[a]) for a in xc.AXES if a not in unknown):
+                continue
+            k = _key(cell)
+            if best_key is None or k > best_key:
+                best, best_key = cell, k
+    if best is not None:
+        filled = dict(q, **{a: best['levels'].get(a, xc.UNKNOWN) for a in unknown})
+        got = rules.lookup(data, type, filled)
+        if got.levels:
+            return got, 'matched, the unknown axes taken as any level'
+    if direct.levels:
+        return direct, 'matched'
+    return direct, "the type's overall best"
+
+
+# ---- 3. running the methods ----------------------------------------------------------------------------------
+
+def _tune():
+    """The loaded xrf_tune (run as a script it is ``__main__``, in a worker ``__mp_main__``): the one whose TUNED
+    holds the recommender, so that its dispatch is not loaded twice; else it is imported."""
+    for name in ('xrf_tune', '__main__', '__mp_main__'):
+        mod = sys.modules.get(name)
+        if mod is not None and 'recommender' in vars(mod).get('TUNED', {}):
+            return mod
+    import xrf_tune
+    return xrf_tune
+
+
+def _runnable(method):
+    """True where the method's packages import here (xrf_tune.available)."""
+    if method not in _RUNNABLE:
+        try:
+            ok, _ = _tune().available([method])
+        except ValueError:
+            ok = []
+        _RUNNABLE[method] = method in ok
+    return _RUNNABLE[method]
+
+
+def _finite(v):
+    return v is not None and isinstance(v, (int, float, np.floating, np.integer)) and math.isfinite(float(v))
+
+
+def run(method, cond, spectra, counts):
+    """(per spectrum (estimate, error) | None, in photons where the bench gave the calibration; why not, or '')."""
+    if method.startswith('recommender:'):
+        return None, 'a recommender is not run by a recommender'
+    if not _runnable(method):
+        return None, 'its packages do not import here'
+    try:
+        got = _tune().run_method(method, cond, spectra, counts)
+    except Exception as exc:
+        return None, 'failed (%s)' % exc.__class__.__name__
+    k_of = _CONTEXT.get('k_of')
+    k = 1.0
+    if k_of is not None:
+        try:
+            k = float(k_of(method))
+        except Exception as exc:
+            return None, 'no calibration (%s)' % exc.__class__.__name__
+        if not (math.isfinite(k) and k > 0):
+            return None, 'no calibration (k %r)' % k
+    out = []
+    for v in list(got)[:len(counts)]:
+        if v is None or not _finite(v[0]):
+            out.append(None)
+        else:
+            out.append((float(v[0]) / k, float(v[1]) / k if _finite(v[1]) else math.nan))
+    out += [None] * (len(counts) - len(out))
+    return out, ''
+
+
+def _words(levels):
+    return rules.levels_words(levels) if levels else 'any conditions'
+
+
+def _log(row):
+    LOG.append(row)
+    folder = os.environ.get(LOG_ENV)
+    if folder:
+        path = os.path.join(folder, _PART % os.getpid())
+        new = not os.path.exists(path)
+        with open(path, 'a', encoding='utf-8', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=LOG_COLUMNS, lineterminator='\n')
+            if new:
+                w.writeheader()
+            w.writerow(row)
+
+
+def recommend_t(cond, spectra, counts, type='time_series'):
+    """The recommender on one series (one spectrum a row of ``counts``): the module's docstring."""
+    if type not in TYPES:
+        raise ValueError('no recommender type %r (one of %s)' % (type, ', '.join(TYPES)))
+    n = len(counts)
+    levels, reasons = recognised(cond, spectra, counts)
+    choice, how = choose(table(), type, levels)
+    area, err_m, scale = choice.area_method, choice.error_method, float(choice.error_scale or 1.0)
+    order = list(dict.fromkeys([m for m in [area] + list(choice.fallback) + [LAST_RESORT] if m]))
+    out, filled, notes = [None] * n, {}, []
+    err_est = None
+    if err_m and err_m != area:
+        err_est, why = run(err_m, cond, spectra, counts)
+        if why:
+            notes.append('error method %s: %s' % (err_m, why))
+    for m in order:
+        todo = [i for i in range(n) if out[i] is None]
+        if not todo:
+            break
+        est, why = run(m, cond, spectra, counts)
+        if est is None:
+            notes.append('%s: %s' % (m, why))
+            continue
+        got = 0
+        for i in todo:
+            if est[i] is None:
+                continue
+            e, s = est[i]
+            if m == area:
+                s = s * scale
+                if not math.isfinite(s) and err_est is not None and err_est[i] is not None:
+                    s = err_est[i][1]
+            out[i] = (e, s)
+            got += 1
+        if got:
+            filled[m] = got
+        if got < len(todo):
+            notes.append('%s: no number for %d of %d spectra' % (m, len(todo) - got, len(todo)))
+    row = dict(condition=_CONTEXT.get('condition', ''), replicate=_CONTEXT.get('replicate', ''),
+               purpose=_CONTEXT.get('purpose', ''), type=type, spectra=n,
+               given=sum(v is not None for v in out), area_method=area or '', error_method=err_m or '',
+               error_scale='%.6g' % scale, fallback='|'.join(choice.fallback),
+               filled='; '.join('%s (%d)' % kv for kv in filled.items()), cell=how,
+               cell_conditions=choice.n_conditions, cell_levels=_words(choice.levels),
+               choice_reason=choice.reason,
+               recognition=' | '.join('%s: %s' % kv for kv in reasons.items()), notes='; '.join(notes))
+    row.update({'recognised_' + a: levels.get(a, xc.UNKNOWN) for a in xc.AXES})
+    _log(row)
+    return out
+
+
+# ---- the log ---------------------------------------------------------------------------------------------------
+
+def _sort_key(r):
+    rep = str(r.get('replicate', ''))
+    return (r.get('purpose', ''), r.get('condition', ''), int(rep) if rep.isdigit() else -1, rep, r.get('type', ''))
+
+
+def write_log(path, rows=None):
+    """Write ``rows`` (default ``LOG``) as the log file, sorted by purpose, condition, replicate and type."""
+    rows = sorted(LOG if rows is None else rows, key=_sort_key)
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=LOG_COLUMNS, lineterminator='\n')
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, '') for k in LOG_COLUMNS})
+    return path
+
+
+def clear_parts(folder):
+    for p in glob.glob(os.path.join(folder, 'recommend_log.part*.csv')):
+        os.remove(p)
+
+
+def merge_logs(folder):
+    """Join the workers' part files in ``folder`` into ``recommend_log.csv`` (sorted) and remove them. Returns the
+    log's path, or None where no part was written."""
+    parts = sorted(glob.glob(os.path.join(folder, 'recommend_log.part*.csv')))
+    if not parts:
+        return None
+    rows = []
+    for p in parts:
+        with open(p, encoding='utf-8', newline='') as f:
+            rows += list(csv.DictReader(f))
+    path = write_log(os.path.join(folder, LOG_FILE), rows)
+    for p in parts:
+        os.remove(p)
+    return path

@@ -60,8 +60,8 @@ def gaps(reg):
                                  reason='engine planned' if g.status == 'planned' else 'not run'))
     scored = scored_methods(reg)
     for g in reg.engines:
-        if g.status != 'in_repo':
-            continue
+        if g.status != 'in_repo' or g.id in ('recommender', 'ml_recommender'):
+            continue        # a recommender delegates: its options are the engines' (their own gaps)
         used = {(c, o) for m in reg.methods if m.engine == g.id and m.id in scored
                 for c, o in m.choices.items() if o is not None}
         for c, opts in g.supports.items():

@@ -459,7 +459,9 @@ def test_a_run_in_its_own_environment_takes_that_interpreter_or_is_refused(monke
                     # phase 5: the experiment types' runs, part 4's (Sherpa's) in its environment too
                     'types_synthetic': None, 'types_blanks': None, 'types_synthetic_2': None, 'types_blanks_2': None,
                     'types_synthetic_3': None, 'types_blanks_3': None,
-                    'types_synthetic_4': 'xrf-sherpa', 'types_blanks_4': 'xrf-sherpa'}
+                    'types_synthetic_4': 'xrf-sherpa', 'types_blanks_4': 'xrf-sherpa',
+                    # phase 6: the recommender's held-out runs, in the fitting environment
+                    'heldout_synthetic': None, 'heldout_blanks': None}
     assert all(r.env is None for r in RUNS)
     sherpa = next(r for r in GRID_RUNS if r.id == 'grid_synthetic_4')
     fitting = RUN['shootout_run']

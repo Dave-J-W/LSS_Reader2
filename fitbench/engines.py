@@ -158,9 +158,13 @@ ENGINES = (
                    'Three settings that are not choices: a ten times longer blank (on the real blanks only where '
                    'the other blank holds the counts), the blank smoothed, and the blank\'s counting noise added to '
                    'the error (to first order, about 0.73 times its real size on a sparse box).'),
-    Engine('recommender', 'The hybrid recommender', 'planned', 'fitbench', dict(ALL_OPTIONS),
-           note='Recognises the conditions, looks up the rule table and runs the method it names: it can do '
-                'every option, since it delegates.'),
+    Engine('recommender', 'The hybrid recommender', 'in_repo', 'fitbench', dict(ALL_OPTIONS),
+           note='tests/tools/xrf_recommend.py: recognises the conditions from the spectra and the stated metadata '
+                '(lss_core.xrf_conditions), looks up the rule table built from the tuning half of the bench '
+                '(fitbench.rules, docs/studies/fitbench/rules.json) for the experiment type, and runs the area '
+                "method it names (and the error method, where it differs), falling back in the table's order and "
+                "then to the reader's p1p3 where a method gives no number. It can do every option, since it "
+                'delegates; its methods make their choices per call, so its ids set none.'),
     Engine('ml_recommender', 'A machine-learned recommender', 'planned', 'fitbench', dict(ALL_OPTIONS),
            note='Later: the same inputs as the hybrid recommender, a learned choice instead of a table. Every '
                 'option, since it delegates.'),

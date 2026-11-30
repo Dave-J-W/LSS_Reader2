@@ -55,6 +55,9 @@ KNOBS = {
                ('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0'))),
     'bayes': (('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0')), ('prior', 'flat', ('flat', 'jeffreys')),
               ('width', 'sum', ('sum', 'detector')), ('esc', '1', ('1', '0'))),
+    # phase 6 (tests/tools/xrf_recommend.recommend_t): the experiment type whose rule it looks up. It makes no
+    # choice of its own (it delegates, per call), so it is not among the engines realised from choices (IN_REPO)
+    'recommender': (('type', 'time_series', ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')),),
 }
 # the tool settings that make no choice of fitbench.choices: (engine, knob) -> what each value other than the
 # default does, in plain words. The grid measures them as named variants (fitbench.grid.SETTING_VARIANTS)
@@ -68,7 +71,8 @@ SETTINGS = {
 # the knobs written in every generated id, as the tuning's ids write them (xrf_tune.VARIANTS); others only when
 # they are not the tool's default
 _ALWAYS = {'xeray': ('win', 'wt'), 'pymca': ('tails', 'bg'), 'pyxrf': ('bgw', 'wt'), 'larch': ('scatter', 'each'),
-           'readereach': ('m',), 'template': ('win', 'series'), 'sherpa': ('stat', 'bkg'), 'bayes': ('win', 'series')}
+           'readereach': ('m',), 'template': ('win', 'series'), 'sherpa': ('stat', 'bkg'), 'bayes': ('win', 'series'),
+           'recommender': ('type',)}
 
 # the shootout's plain ids that are not the reader's, as the tuned knobs they equal
 _PLAIN = {
@@ -206,6 +210,8 @@ def choices_of(method_id):
                  shape='gaussian', width='free', calibration='free_centre', escape='ignore',
                  statistics='wstat' if k['stat'] == 'wstat' else 'poisson',
                  series='from_sum' if k['series'] == '1' else 'each', error='profile', refusal='refuse')
+    elif engine == 'recommender':
+        c = dict.fromkeys(CHOICE_IDS)            # chosen per call, from the conditions it recognises
     elif engine == 'bayes':
         c = dict(window='box', background='polynomial', lines='main', shape='gaussian',
                  width='fixed_resolution' if k['width'] == 'detector' else 'free', calibration='free_centre',

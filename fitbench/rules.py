@@ -669,7 +669,7 @@ def main(argv=None):
     ap.add_argument('--json', default=None, help='the table to write (default %s)' % TABLE)
     a = ap.parse_args(argv)
     from fitbench.runs import GRID_RUNS
-    ids = [r.id for r in GRID_RUNS]
+    ids = [r.id for r in GRID_RUNS if not paired.is_heldout(r)]
     data = paired.default_data()
     for spec in a.run:
         run_id, sep, folder = spec.partition('=')

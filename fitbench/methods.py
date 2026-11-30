@@ -336,6 +336,27 @@ def _bayes(id_, win='2', series='1', prior='flat', width='sum', esc='1'):
                    {'half_width_fwhm': float(win), 'polynomial_order': 2, 'prior': prior}, note)
 
 
+# ---- phase 6: the hybrid recommender ------------------------------------------------------------------------
+
+_RECOMMENDER_TYPES = {'time_series': 'a time series (burn test)', 'single_spectrum': 'a single spectrum',
+                      'xfntr': 'an XFNTR curve', 'detection_limit': 'the detection limit'}
+
+
+def _recommender(id_, type='time_series'):
+    """The hybrid recommender (tests/tools/xrf_recommend.recommend_t) for one experiment type: it chooses the method
+    per call, from the conditions it recognises, so its id makes no choice (every choice None)."""
+    note = ('Recognises the conditions from the spectra and the stated metadata, looks up the rule table of the '
+            'type (built from the tuning half of the bench only), and runs its area method, with the error scaled '
+            "by the rule; falls back in the table's order, then to the reader's p1p3. Each call's choice and "
+            'reason are logged (recommend_log.csv beside the scores).')
+    return _method(id_, 'recommender', 'The hybrid recommender, for %s' % _RECOMMENDER_TYPES[type],
+                   dict.fromkeys(CHOICE_IDS), {'type': type}, note)
+
+
+# one reference id per experiment type the rule table has a recommender for
+RECOMMENDER_IDS = tuple('recommender:type=%s' % t for t in _RECOMMENDER_TYPES)
+
+
 # ---- the run files' ids -----------------------------------------------------------------------------------
 
 # the shootout's untuned methods that are not the reader's
@@ -369,7 +390,7 @@ _SERIES_IDS = ['xeray:series=1', 'xeray:win=1.5/series=1',
                'pymca:tails=0/bg=s15/width=free/series=1', 'pymca:tails=0/bg=s15/width=free/series=1/cont=free']
 
 _TUNED = {'xeray': _xeray, 'pymca': _pymca, 'pyxrf': _pyxrf, 'larch': _larch, 'template': _template,
-          'sherpa': _sherpa, 'bayes': _bayes}
+          'sherpa': _sherpa, 'bayes': _bayes, 'recommender': _recommender}
 # phase 4's reference methods, one per new engine (fitbench.adapters.REFERENCE)
 _PHASE4_IDS = ['template:win=2/series=1', 'sherpa:stat=cash/bkg=poly', 'bayes:win=2/series=1']
 
@@ -382,4 +403,4 @@ def _tuned(id_):
 
 
 METHODS = tuple(_reader_methods()) + _SHOOTOUT_OTHERS + tuple(
-    _tuned(i) for i in _TUNED_IDS + _PROBE_IDS + _SERIES_IDS + _PHASE4_IDS)
+    _tuned(i) for i in _TUNED_IDS + _PROBE_IDS + _SERIES_IDS + _PHASE4_IDS + list(RECOMMENDER_IDS))

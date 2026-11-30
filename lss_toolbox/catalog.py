@@ -57,6 +57,8 @@ HELPERS = {
                               'xrf_sherpa)',
     'xrf_sherpa.py': "Sherpa's fit of the line, an engine of xrf_tune run in its own environment (fitbench phase 4)",
     'xrf_bayes.py': 'a Bayesian fit of the line area (a Metropolis chain), an engine of xrf_tune (fitbench phase 4)',
+    'xrf_recommend.py': 'the hybrid recommender (recognise the conditions, look up the rule table, run its method), '
+                        'a contestant of xrf_tune (fitbench phase 6)',
 }
 
 

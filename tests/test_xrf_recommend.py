@@ -1,0 +1,321 @@
+# tests/test_xrf_recommend.py: the hybrid recommender as a contestant (tests/tools/xrf_recommend.py), its held-out
+# runs (fitbench.grid, fitbench.runs) and its page (fitbench.recommend_report). Its truth scan is the adapters' AST
+# test (tests/test_fitbench_adapters.py: test_the_tuned_fits_read_no_truth).
+import copy
+import csv
+import math
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from fitbench import ROOT, adapters, grid, paired, recommend_report, rules
+from fitbench.engines import ENGINES
+from fitbench.methods import METHODS, RECOMMENDER_IDS
+
+TOOLS = Path(__file__).resolve().parent / 'tools'
+
+
+@pytest.fixture(scope='module')
+def tools():
+    if str(TOOLS) not in sys.path:
+        sys.path.insert(0, str(TOOLS))
+    import xrf_recommend
+    import xrf_tune
+    return xrf_tune, xrf_recommend
+
+
+def _series(xt, name='smooth', seed=5):
+    cond = xt.xs.conditions()[name]
+    spec = cond.spectrum()
+    rng = np.random.default_rng([seed, 1])
+    return cond, [spec] * cond.series, [spec.draw(rng) for _ in range(cond.series)]
+
+
+def _table(area, fallback, error=None, scale=1.0):
+    """A one-cell rule table for the time series: the overall cell only."""
+    cell = dict(levels={}, n_conditions=10, own=True, scores=[], error_scores=[], conditions=[], area_method=area,
+                error_method=error or area, fallback=list(fallback), error_scale=scale, medians={},
+                reason='any conditions: a test table', error_reason='', gate='', cell='overall')
+    return rules.RuleTable(dict(types={'time_series': dict(cells=[cell])}))
+
+
+@pytest.fixture
+def table_of(tools, monkeypatch):
+    _, xr = tools
+
+    def use(tab):
+        monkeypatch.setattr(xr, '_TABLE', [tab])
+    return use
+
+
+# ---- the interface ---------------------------------------------------------------------------------------------
+
+def test_the_recommender_is_registered_and_dispatched(tools):
+    xt, xr = tools
+    assert xt.TUNED['recommender'] is xr.recommend_t
+    assert {e.id: e.status for e in ENGINES}['recommender'] == 'in_repo'
+    by = {m.id: m for m in METHODS}
+    assert {'recommender:type=time_series', 'recommender:type=single_spectrum'} <= set(RECOMMENDER_IDS)
+    for mid in RECOMMENDER_IDS:
+        m = by[mid]
+        assert m.engine == 'recommender' and set(m.choices.values()) == {None}
+        assert adapters.engine_of(mid) == 'recommender' and adapters.choices_of(mid) == dict(m.choices)
+        assert adapters.knobs(mid) == {'type': mid.split('=')[1]}
+        assert adapters.format_id('recommender', adapters.knobs(mid)) == mid
+    assert 'recommender' not in adapters.IN_REPO          # it is not realised from choices: it delegates
+    # every type it can be asked for has a rule
+    assert set(xr.TYPES) <= set(rules.read().types)
+    assert {v for _, _, vs in adapters.KNOBS['recommender'] for v in vs} == set(xr.TYPES)
+    ok, notes = xt.available(list(RECOMMENDER_IDS))
+    assert ok == list(RECOMMENDER_IDS) and notes == []
+    with pytest.raises(ValueError):
+        xt.run_method('recommender:type=nosuch', *_series(xt))
+
+
+def test_it_is_deterministic(tools):
+    xt, xr = tools
+    cond, spectra, counts = _series(xt)
+    n = len(xr.LOG)
+    a = xt.run_method('recommender:type=time_series', cond, spectra, [c.copy() for c in counts])
+    b = xt.run_method('recommender:type=time_series', cond, spectra, [c.copy() for c in counts])
+    assert a == b and len(a) == len(counts) and all(v is not None for v in a)
+    assert xr.LOG[n] == xr.LOG[n + 1]
+    row = xr.LOG[n]
+    assert row['type'] == 'time_series' and row['area_method'] and row['given'] == len(counts)
+    assert all(row['recognised_' + ax] for ax in xr.xc.AXES)
+
+
+def test_it_falls_back_where_the_area_method_gives_no_number(tools, table_of, monkeypatch):
+    xt, xr = tools
+    cond, spectra, counts = _series(xt)
+    window = xt.run_method('window', cond, spectra, counts)
+    p1p3 = xt.run_method('p1p3', cond, spectra, counts)
+    table_of(_table('bayes:win=2/series=1', ['window'], scale=2.0))
+    # the area method gives a number for the even spectra only: the odd ones take the fallback's, unscaled
+    real = xt.TUNED['bayes']
+
+    def half(cond, spectra, counts, **kw):
+        got = real(cond, spectra, counts, **kw)
+        return [v if i % 2 == 0 else None for i, v in enumerate(got)]
+    monkeypatch.setitem(xt.TUNED, 'bayes', half)
+    out = xr.recommend_t(cond, spectra, counts)
+    area = half(cond, spectra, counts, win='2', series='1')
+    for i, v in enumerate(out):
+        if i % 2 == 0:
+            assert v == (area[i][0], area[i][1] * 2.0)          # the area method's, its error scaled
+        else:
+            assert v == window[i]
+    row = xr.LOG[-1]
+    assert row['filled'] == 'bayes:win=2/series=1 (5); window (5)' and row['given'] == len(counts)
+    # no number at all from the area method nor the fallback: the reader's p1p3
+    monkeypatch.setitem(xt.TUNED, 'bayes', lambda cond, spectra, counts, **kw: [None] * len(counts))
+    table_of(_table('bayes:win=2/series=1', ['bayes:win=3/series=1']))
+    assert xr.recommend_t(cond, spectra, counts) == p1p3
+    assert xr.LOG[-1]['filled'] == 'p1p3 (10)' and 'no number for 10 of 10' in xr.LOG[-1]['notes']
+    # a method that fails, or whose packages do not import here, is skipped and said
+    table_of(_table('nosuch:a=1', ['window']))
+    assert xr.recommend_t(cond, spectra, counts) == window
+    assert 'nosuch:a=1: its packages do not import here' in xr.LOG[-1]['notes']
+
+
+def test_it_divides_each_method_by_the_bench_calibration(tools, table_of):
+    xt, xr = tools
+    cond, spectra, counts = _series(xt)
+    table_of(_table('window', []))
+    raw = xt.run_method('window', cond, spectra, counts)
+    with xr.context(condition='smooth', replicate=3, purpose='data', k_of=lambda m: 4.0):
+        got = xr.recommend_t(cond, spectra, counts)
+    assert got == [(e / 4.0, s / 4.0) for e, s in raw]
+    assert (xr.LOG[-1]['condition'], xr.LOG[-1]['replicate'], xr.LOG[-1]['purpose']) == ('smooth', 3, 'data')
+    with xr.context(k_of=lambda m: 0.0):                    # no calibration: no number from it, the fallback's
+        assert xr.recommend_t(cond, spectra, counts) == [None] * len(counts)
+    assert 'no calibration' in xr.LOG[-1]['notes']
+
+
+def test_unknown_levels_are_any_level(tools):
+    _, xr = tools
+    tab = rules.read()
+    cells = tab.types['time_series']['cells']
+    big = max(cells[1:], key=lambda c: c['n_conditions'])
+    # every axis unknown: the cell with the most tuning conditions among those that agree (all do)
+    ch, how = xr.choose(tab, 'time_series', {a: 'unknown' for a in xr.xc.AXES})
+    assert how.startswith('matched, the unknown axes') and ch.area_method == big['area_method']
+    assert ch.n_conditions == big['n_conditions']
+    # the big cell's levels but the detector unknown (the recogniser's usual answer): that cell
+    q = {a: big['levels'].get(a, 'unknown') for a in xr.xc.AXES}
+    q['detector'] = 'unknown'
+    ch, how = xr.choose(tab, 'time_series', q)
+    assert ch.area_method == big['area_method'] and ch.levels == big['levels']
+    # a recognised level no cell has: no cell agrees, so the type's overall best
+    q = {a: 'unknown' for a in xr.xc.AXES}
+    q['series'] = 'changing'
+    ch, how = xr.choose(tab, 'time_series', q)
+    assert how == "the type's overall best" and ch.area_method == cells[0]['area_method']
+    with pytest.raises(ValueError):
+        xr.choose(tab, 'nosuch', q)
+    # everything known and matching a cell: rules.lookup's own choice
+    full = dict(signal='mid', scatter_proximity='far', family_lines='single', neighbours='none', detector='tailed',
+                calibration='exact', series='stable')
+    ch, how = xr.choose(tab, 'time_series', full)
+    assert how == 'matched' and ch == rules.lookup(tab, 'time_series', full) and ch.levels
+
+
+def test_a_recogniser_failure_is_every_level_unknown(tools, monkeypatch):
+    xt, xr = tools
+    cond, spectra, counts = _series(xt)
+
+    def boom(*a, **k):
+        raise RuntimeError('no')
+    monkeypatch.setattr(xr.xc, 'recognise', boom)
+    out = xr.recommend_t(cond, spectra, counts, type='single_spectrum')
+    assert all(v is not None for v in out)
+    row = xr.LOG[-1]
+    assert all(row['recognised_' + a] == 'unknown' for a in xr.xc.AXES) and 'failed' in row['recognition']
+
+
+def test_what_it_is_told_is_the_stated_metadata(tools):
+    xt, xr = tools
+    cond, spectra, _ = _series(xt, 'zn_cu_1')
+    told = xr.stated(cond, spectra)
+    assert set(told) == {'energy', 'line_kev', 'fwhm_kev', 'beam_kev', 'angle_deg', 'detector', 'family',
+                         'neighbours', 'box'}
+    assert set(told['detector']) == {'fano', 'escape'}
+    assert set(told['neighbours']) == {'Cu K'} and told['line_kev'] == cond.line
+
+
+def test_the_log_parts_are_joined_sorted(tools, tmp_path, monkeypatch):
+    _, xr = tools
+    monkeypatch.setenv(xr.LOG_ENV, str(tmp_path))
+    rows = [dict(condition=c, replicate=r, purpose='data', type='time_series') for c, r in
+            (('b', 10), ('a', 2), ('b', 9))]
+    for r in rows:
+        xr._log(r)
+    assert len(list(tmp_path.glob('recommend_log.part*.csv'))) == 1
+    path = xr.merge_logs(str(tmp_path))
+    assert not list(tmp_path.glob('recommend_log.part*.csv'))
+    with open(path, encoding='utf-8', newline='') as f:
+        got = [(r['condition'], r['replicate']) for r in csv.DictReader(f)]
+    assert got == [('a', '2'), ('b', '9'), ('b', '10')]
+    assert xr.merge_logs(str(tmp_path)) is None
+
+
+# ---- the held-out runs -------------------------------------------------------------------------------------
+
+def test_the_heldout_runs_are_on_the_heldout_half_only():
+    tab = rules.read()
+    split = tab.data['split']
+    held = set(split['synthetic']['scores']['held_out']) | set(split['synthetic']['series']['held_out'])
+    tune = set(split['synthetic']['scores']['tuning']) | set(split['synthetic']['series']['tuning'])
+    assert set(grid.HELDOUT_CONDITIONS['synthetic']) == held and not held & tune
+    assert set(grid.HELDOUT_CONDITIONS['blanks']) == set(split['blanks']['held_out'])
+    assert not set(grid.HELDOUT_CONDITIONS['blanks']) & set(split['blanks']['tuning'])
+    # the split the committed results give is the same (rules.make_split, from names and factors alone)
+    s = rules.make_split(paired.default_data())
+    for c in grid.HELDOUT_CONDITIONS['synthetic']:
+        kind = 'series' if c.startswith('xfntr_') else 'scores'
+        assert s.half('synthetic', kind, c) == rules.HELD_OUT, c
+    for b in grid.HELDOUT_CONDITIONS['blanks']:
+        assert s.half('blanks', 'scores', b + '|Zn K|1000|0.1') == rules.HELD_OUT, b
+    from fitbench.runs import GRID_RUNS
+    runs = {r.id: r for r in GRID_RUNS}
+    for bench in grid.BENCHES:
+        r = runs[grid.heldout_folder(bench)]
+        assert paired.is_heldout(r) and r.args == grid.heldout_args(bench) and r.env is None
+        assert r.methods == tuple(grid.heldout_methods(bench))
+        flag = '--conditions' if bench == 'synthetic' else '--blanks'
+        assert r.args[r.args.index(flag) + 1].split(',') == list(grid.HELDOUT_CONDITIONS[bench])
+        assert r.args[r.args.index('--grid-name') + 1] == grid.heldout_folder(bench)
+        a = list(grid.args(bench))
+        assert r.args[:len(grid.BENCH_ARGS[bench]) + 4] == tuple(a[:len(grid.BENCH_ARGS[bench]) + 4])
+        assert paired._bench_of(r) == bench
+        # neither the equal-terms page nor the rule table reads it
+        assert r.id not in [x.id for x, _ in paired.grid_runs(bench) + paired.types_runs(bench)]
+        assert r.id not in paired.default_data()
+
+
+def test_the_heldout_runs_hold_every_engines_base_and_best_variant():
+    side = recommend_report.side_methods()
+    for bench in grid.BENCHES:
+        ms = list(grid.HELDOUT_SIDE[bench]) + list(grid.HELDOUT_SHERPA[bench])
+        assert sorted(ms) == sorted(side[bench]) and len(ms) == len(set(ms)), bench
+        assert all(adapters.engine_of(m) == 'sherpa' for m in grid.HELDOUT_SHERPA[bench])
+        assert not any(adapters.engine_of(m) == 'sherpa' for m in grid.HELDOUT_SIDE[bench])
+        ms = grid.heldout_methods(bench)
+        assert ms[:len(grid.HELDOUT_RECOMMENDERS[bench])] == list(grid.HELDOUT_RECOMMENDERS[bench])
+        assert set(grid.HELDOUT_RECOMMENDERS[bench]) <= set(RECOMMENDER_IDS) and len(ms) == len(set(ms))
+        for e, base in grid.ENGINE_BASE.items():
+            assert base in ms or base in grid.HELDOUT_SHERPA[bench], (bench, e)
+
+
+# ---- the page ------------------------------------------------------------------------------------------------
+
+def _log_row(cond, rep, typ, area, filled, rec):
+    row = dict(condition=cond, replicate=str(rep), purpose='data', type=typ, spectra='10', given='10',
+               area_method=area, filled=filled)
+    row.update({'recognised_' + a: v for a, v in rec.items()})
+    return row
+
+
+def test_the_recognition_errors_and_the_choices():
+    truth = {'conditions.csv': [dict(condition='smooth', factor='core', target='Zn K',
+                                     describe='Zn 1e3 on 1e6 elastic, valence Compton only, ideal detector',
+                                     line_kev='8.63106', fwhm_kev='0.185714', box='2', series='10', beam_kev='10')]}
+    lv = recommend_report.L.levels(None, truth['conditions.csv'][0])
+    wrong_signal = dict(lv, signal='low' if lv['signal'] != 'low' else 'high', detector='unknown')
+    log = [_log_row('smooth', 0, 'time_series', 'p1p2p3', 'p1p2p3 (10)', lv),
+           _log_row('smooth', 0, 'single_spectrum', 'readereach:m=p1p2p3', 'readereach:m=p1p2p3 (10)', lv),
+           _log_row('smooth', 1, 'time_series', 'bayes:win=2/series=1', 'bayes:win=2/series=1 (6); p1p3 (4)',
+                    wrong_signal),
+           dict(_log_row('smooth', '', 'time_series', 'x', 'x (3)', lv), purpose='calibration')]
+    conf = recommend_report.confusion(log, truth)
+    assert sum(conf['signal'].values()) == 2                     # each series once, the calibration left out
+    n, known, wrong, unknown = recommend_report.rates(conf['signal'])
+    assert (n, known, wrong, unknown) == (2, 2, 1, 0)
+    if lv['detector'] != 'unknown':
+        assert recommend_report.rates(conf['detector'])[3] == 1
+    chosen, gave = recommend_report.choices(log)
+    assert chosen['time_series'] == {'p1p2p3': 1, 'bayes:win=2/series=1': 1}
+    assert gave['time_series'] == {'p1p2p3': 10, 'bayes:win=2/series=1': 6, 'p1p3': 4}
+
+
+def test_the_page_says_the_table_saw_only_the_tuning_half(tmp_path):
+    text = recommend_report.page({b: None for b in grid.BENCHES})
+    assert 'built only on the tuning half' in text and 'Not run yet' in text
+    for bench in grid.BENCHES:
+        assert '--grid-name %s' % grid.heldout_folder(bench) in text
+    assert not re.search(r'(^|[\s`(])[A-Za-z]:[\\/]', text)          # no local path
+    committed = ROOT / recommend_report.PAGE
+    assert committed.exists()
+    out = tmp_path / 'recommender.md'
+    from fitbench.__main__ import main
+    assert main(['recommender', '--out', str(out)]) == 0
+    lf = lambda b: b.replace(b'\r\n', b'\n')
+    assert lf(committed.read_bytes()) == lf(out.read_bytes()), 'recommender.md is stale: python -m fitbench recommender'
+
+
+def test_the_standing_puts_the_recommender_beside_the_engines(tmp_path):
+    """The held-out table from a fixture held-out run: the recommender's row copies p1p2p3's on two held-out
+    conditions of the synthetic grid, so its medians are p1p2p3's."""
+    data = paired.default_data()
+    g = data['grid_synthetic']
+    held = [c for c in grid.HELDOUT_CONDITIONS['synthetic'][:3]]
+    rows = [dict(r, method='recommender:type=time_series', run='heldout_synthetic')
+            for r in g['scores.csv'] if r['method'] == 'p1p2p3' and r['condition'] in held]
+    robust = [dict(r, method='recommender:type=time_series', run='heldout_synthetic')
+              for r in g['robust.csv'] if r['method'] == 'p1p2p3' and r['condition'] in held]
+    tuning = [dict(r, method='recommender:type=time_series', run='heldout_synthetic', bias='9')
+              for r in g['scores.csv'] if r['method'] == 'p1p2p3' and r['condition'] == 'clean']
+    h = {'scores.csv': rows + tuning, 'robust.csv': robust, 'conditions.csv': g['conditions.csv'], 'log': []}
+    st = recommend_report.standing('synthetic', 'time_series', 'scores', h, data)
+    names = [m for _, _, m, _ in st['entries']]
+    assert names[0] == 'recommender:type=time_series' and 'p1p2p3' in names
+    assert st['conditions'] == len(held)                 # the tuning condition 'clean' is never scored
+    i = names.index('p1p2p3')
+    for name, n, cells in st['scores']:
+        assert cells[0][0] == cells[i][0], name
+    assert not math.isnan(st['scores'][0][2][0][0])
+    text = recommend_report.page({'synthetic': copy.deepcopy(h), 'blanks': None}, data)
+    assert '**the recommender**' in text

@@ -15,7 +15,9 @@ TUNED_FUNCTIONS = {'xeray': 'xeray_t', 'pymca': 'pymca_t', 'pyxrf': 'pyxrf_t', '
                    'readereach': 'reader_each'}
 # phase 4's engines, each in its own module of tests/tools (xrf_tune.TUNED imports them): library -> (module, function)
 NEW_FUNCTIONS = {'template': ('xrf_template', 'template_t'), 'sherpa': ('xrf_sherpa', 'sherpa_t'),
-                 'bayes': ('xrf_bayes', 'bayes_t')}
+                 'bayes': ('xrf_bayes', 'bayes_t'),
+                 # phase 6: the hybrid recommender (it delegates to the others through xrf_tune.run_method)
+                 'recommender': ('xrf_recommend', 'recommend_t')}
 NEW_REFERENCE = {'template': 'template:win=2/series=1', 'sherpa': 'sherpa:stat=cash/bkg=poly',
                  'bayes': 'bayes:win=2/series=1'}
 
@@ -263,6 +265,11 @@ def test_no_knob_is_named_after_a_truth_field():
             for name in names:
                 assert not any(t in name.lower() for t in A.TRUTH_FIELDS), (mid, name)
             assert A.realise(e, A.choices_of(mid))[0] is not None, mid
+    # the recommender (not realised from choices: it delegates) names the experiment type only
+    for mid in [m.id for m in METHODS if m.engine == 'recommender']:
+        names = set(A.parse(mid)[1]) | set(A.knobs(mid))
+        seen |= names
+        assert not any(t in name.lower() for name in names for t in A.TRUTH_FIELDS), mid
     # every tool knob was looked at
     assert {k for lib in A.KNOBS for k, _, _ in A.KNOBS[lib]} <= seen
 
@@ -314,8 +321,9 @@ TRUTH_ATTRIBUTES = {'photons', 'line_photons', 'lines', 'parts', 'expected', 'pa
 SCATTER_ATTRIBUTES = {'elastic', 'background', 'slope', 'compton', 'offset', 'gain', 'sample', 'floor'}
 
 
-# The scanned modules of tests/tools: xrf_tune and phase 4's engines, with the measured blank's source.
-SCANNED = ('xrf_tune', 'xrf_template', 'xrf_template_source', 'xrf_sherpa', 'xrf_bayes')
+# The scanned modules of tests/tools: xrf_tune and phase 4's engines, with the measured blank's source, and phase 6's
+# recommender.
+SCANNED = ('xrf_tune', 'xrf_template', 'xrf_template_source', 'xrf_sherpa', 'xrf_bayes', 'xrf_recommend')
 # What may read a truth attribute, by (module, function): attribute. Only the template's source, and only to make the
 # blank: an independent draw of the condition's excitation scatter alone, which is what a separately measured blank
 # is on the synthetic bench (the plan's "What a measured blank is here"). It calls the condition's own model of the
@@ -401,6 +409,10 @@ def test_the_tuned_fits_read_no_truth():
             ('xrf_bayes', 'bayes_t'), ('xrf_bayes', 'bayes_fit'), ('xrf_bayes', '_sample'),
             ('xrf_bayes', '_centre_width'), ('xrf_bayes', '_maximum'), ('xrf_bayes', '_escape'),
             ('xrf_bayes', '_seed')} <= seen
+    # phase 6: the recommender and its helpers (what it is told, the recognition, the lookup, running a method)
+    assert {('xrf_recommend', 'recommend_t'), ('xrf_recommend', 'recognised'), ('xrf_recommend', 'stated'),
+            ('xrf_recommend', 'choose'), ('xrf_recommend', 'run'), ('xrf_recommend', '_runnable'),
+            ('xrf_recommend', '_log'), ('xrf_recommend', 'table')} <= seen
     used = set()
     for key in seen:
         allowed = ALLOWED_TRUTH.get(key, set())
