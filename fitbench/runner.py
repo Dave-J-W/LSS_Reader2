@@ -43,6 +43,7 @@ FILE_LABELS = {'scores.csv': 'scores', 'series_scores.csv': 'XFNTR curves', 'zer
 TIMING = ('sec_per_spectrum', 'seconds')        # wall-clock fields: never compared
 CACHE = '.fitbench_cache'
 BASELINES = 'docs/studies/fitbench/baselines'   # post-change baselines, one folder per run (make_baseline)
+BASELINES_SHOWN = 'docs/studies/fitbench/baselines'   # how the page names it (BASELINES may be a test's folder)
 DONE = 'fitbench_done.json'                     # written into a cache folder once its rerun has finished
 QUICK_METHODS = ('window', 'p1', 'xeray')       # the cheapest methods, preferred by the quick check
 QUICK_ENGINES = ('xeray', 'pymca', 'pyxrf', 'larch')    # unchanged engines, cheapest first
@@ -958,7 +959,7 @@ def _baselines_section(checked):
            'post-change baseline where one exists (`python -m fitbench baseline RUN` remakes those methods on the '
            'whole run and keeps them under `%s/<run>/`). A difference from the baseline is not explained. An '
            'engine without a baseline is compared with the committed numbers, and its differences are explained.'
-           % BASELINES, '']
+           % BASELINES_SHOWN, '']
     for r in rows:
         parts = []
         if r.get('baseline'):
