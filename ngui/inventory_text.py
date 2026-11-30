@@ -301,7 +301,7 @@ INVENTORY = {
     'AbsFacLineEdit': ('lineedit', 'Absorber Ratio:', 'Left panel', "The transmission factor per absorber unit used to scale frames by absfac^n; shows 'cal' when the calibrated foils are in use"),
     'absFacEnergyCheckBox': ('checkbox', 'from E', 'Left panel', 'Sets the absorber factor from the energy of the selected scans (calibrated foils near 10 keV, else 50 um Al per unit)'),
     'imagesLabel': ('label', 'Detector: / Pilatus: / Vortex:', 'Left panel', 'Says which detector the frames in the list below come from'),
-    'imageSelectAllCheckBox': ('checkbox', 'Select All', 'Left panel', 'Selects every frame (or spectrum) of the selected scans'),
+    'imageSelectAllCheckBox': ('checkbox', 'Select All', 'Left panel', 'Selects every frame (or spectrum) of the selected scans; ticked by default at every new scan selection, which selects and reads them all'),
     'gixSumCheckBox': ('checkbox', 'Sum All', 'Left panel', 'Sums the selected frames into one image (frames must share one Qz): counts and monitors summed, then normalised once (ΣN/ΣM, F91, 2026-11-23); cuts and GISAXS use the sum'),
     'pilRejectCheckBox': ('checkbox', 'Reject outliers', 'Left panel, after Sum All', 'With Sum All: leaves out of the sum the pixels of a frame that Poisson cannot explain from the other frames (lss_core.stack.find on the raw counts, stack.masked_sum); the image, GISAXS and the summed cut use it; the Messages pane says how many pixels, per frame'),
     'imageListWidget': ('list', '', 'Left panel', 'Lists the frames (Pilatus) or spectra (Vortex) of the selected scans with S#, F#, Qz, Qx, Abs; selecting draws them'),

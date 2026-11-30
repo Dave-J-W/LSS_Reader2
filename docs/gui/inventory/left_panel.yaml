@@ -116,13 +116,13 @@
   kind: checkbox
   label: "Select All"
   where: "Left panel"
-  handler: "selectAllImages; unticked by unSelectedAllImages when a row is clicked"
-  does: "Selects every frame (or spectrum) of the selected scans"
+  handler: "selectAllImages; selectAllFramesOfNewScans after each scan selection; unticked by unSelectedAllImages when a row is clicked"
+  does: "Selects every frame (or spectrum) of the selected scans; ticked by default at every new scan selection, which selects and reads them all"
   workflows: [general]
   needs: "a scan with frames selected"
   shown: always
-  tooltip: false
-  notes: "A checkbox used as an action button; unticks itself on the next click in the list. Same name and look as the background 'Select All' a few rows below. With more than 10 frames the Pilatus tab silently draws only the first 10 (observed: 11 selected, F#0-F#9 drawn)."
+  tooltip: true
+  notes: "Ticked by default since 2026-11-30 (the owner, #295): a new scan selection selects all its frames (before: none until clicked). A checkbox used as an action button; unticks itself on the next click in the list. Same name and look as the background 'Select All' a few rows below. With more than 10 frames the Pilatus tab silently draws only the first 10 (observed: 11 selected, F#0-F#9 drawn)."
 - id: gixSumCheckBox
   kind: checkbox
   label: "Sum All"
@@ -199,7 +199,7 @@
   needs: "frames added with Background"
   shown: always
   tooltip: false
-  notes: "Listed but unselected frames are not subtracted; the list keeps frames of an earlier scan after the scan selection changes (observed: S# 3 F# 0 still listed while S# 11 was shown). No cue on the image that a background is subtracted. Takes about a third of the panel height while empty for most workflows."
+  notes: "Listed but unselected frames are not subtracted; the list keeps frames of an earlier scan after the scan selection changes (observed: S# 3 F# 0 still listed while S# 11 was shown). No cue on the image that a background is subtracted. Takes about a third of the panel height while empty for most workflows; since 2026-11-30 (the owner, #295) it opens 4 text rows high (sizeLeftPanel, BACKGROUND_ROWS), the frame list taking the rest; the splitter still drags."
 - id: bgSelectAllCheckBox
   kind: checkbox
   label: "Select All"

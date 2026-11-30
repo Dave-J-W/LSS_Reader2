@@ -411,6 +411,11 @@ class MainWindow (QMainWindow):
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
      #    self.connect(self.ui.imageSelectAllCheckBox, SIGNAL('clicked()'),self.selectAllImages)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
+        self.ui.imageSelectAllCheckBox.setToolTip('Select every frame (or spectrum) of the selected scans. Ticked by '
+                                                  'default: each new scan selection selects all its frames and reads '
+                                                  'them (the owner, 2026-11-30). A click on one frame in the list '
+                                                  'unticks it and keeps that frame; the next scan selection ticks it '
+                                                  'again.')
      #    self.connect(self.ui.imageListWidget, SIGNAL('clicked(QModelIndex)'),self.unSelectedAllImages)
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
      #    self.connect(self.ui.pilSpecCheckBox,SIGNAL('stateChanged(int)'),self.update2dPlots)
@@ -831,6 +836,7 @@ class MainWindow (QMainWindow):
         '''
         if self.specFileName is not None:
             progress=QProgressDialog('Reading scans form SPEC File:','Abort',0,100)
+            self.placeOverScans(progress)
             progress.setWindowModality(Qt.WindowModal)
             progress.setWindowTitle('Wait')
             progress.setAutoClose(True)
@@ -1530,7 +1536,9 @@ class MainWindow (QMainWindow):
         self.expandToSeries()
         self.forgetImageSelection()
         self.ui.statusBar.clearMessage()
-        self.ui.imageSelectAllCheckBox.setCheckState(0)
+        # "Select All" starts ticked with every new scan selection (the owner, 2026-11-30, #295): all the
+        # frames or spectra of the scans are selected once they are listed (selectAllFramesOfNewScans)
+        self.ui.imageSelectAllCheckBox.setCheckState(Qt.Checked)
         self.ui.imageListWidget.clear()
         # self.disconnect(self.ui.spXComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         self.ui.spXComboBox.currentIndexChanged.disconnect(self.updateSpecPlotData)
@@ -1613,7 +1621,16 @@ class MainWindow (QMainWindow):
                 self.updatePilImageList()
                 self.ui.PlotWidget.setCurrentWidget(self.ui.specPlotTab)
                 self.ui.imagesLabel.setText('Pilatus:')
+            self.selectAllFramesOfNewScans()
         self.ui.statusBar.showMessage('Done')
+
+    def selectAllFramesOfNewScans(self):
+        """With "Select All" ticked (the default for every new scan selection; the owner, 2026-11-30, #295),
+        every frame or spectrum listed is selected as one action and read. A click on one frame unticks it,
+        as before; the next scan selection ticks it again."""
+        if self.ui.imageSelectAllCheckBox.checkState()==0 or self.ui.imageListWidget.count()==0:
+            return
+        self.selectAllImages()
             
     def scanListInputChanged(self):
         if len(self.scanlines)==0:   # no scans listed: nothing to select
@@ -3085,6 +3102,7 @@ class MainWindow (QMainWindow):
 
             if len(self.selectedMcaScanNums) > 10:
                 self.progressDialog = QProgressDialog('Reading MCA Frames', 'Abort', 0, 100)
+                self.placeOverScans(self.progressDialog)
                 self.progressDialog.setWindowModality(Qt.WindowModal)
                 self.progressDialog.setWindowTitle('Wait')
                 self.progressDialog.setAutoClose(True)
@@ -3907,6 +3925,26 @@ class MainWindow (QMainWindow):
     
     def updateProgress(self):
         self.progressDialog.setValue(self.progressDialog.value()+1)
+
+    def placeOverScans(self,dialog):
+        """Put a loading window over the selected scans in the scan list, not over the middle of the window
+        where the SPEC plot is (the owner, 2026-11-30, #295): its top left at the first selected row in view,
+        else at the top of the list, kept on the screen."""
+        from PyQt5.QtWidgets import QApplication
+        lw=self.ui.scanListWidget
+        view=lw.viewport().rect()
+        rows=[lw.visualItemRect(it) for it in lw.selectedItems()]
+        rows=[r for r in rows if r.intersects(view)]
+        corner=min(rows,key=lambda r: r.top()).topLeft() if rows else view.topLeft()
+        at=lw.viewport().mapToGlobal(corner)
+        dialog.adjustSize()
+        screen=QApplication.screenAt(at) or QApplication.primaryScreen()
+        if screen is not None:
+            g=screen.availableGeometry()
+            at.setX(max(g.left(),min(at.x(),g.right()-dialog.width())))
+            at.setY(max(g.top(),min(at.y(),g.bottom()-dialog.height())))
+        dialog.move(at)
+        self.lastProgressPlace=(dialog,at)
         
     def selectAllImages(self):
         if self.ui.imageSelectAllCheckBox.checkState()!=0:
@@ -4137,6 +4175,7 @@ class MainWindow (QMainWindow):
         fac=float(self.ui.bgFacLineEdit.text())
         j=0
         self.progressDialog=QProgressDialog('Reading Pilatus Images','Abort',0,100)
+        self.placeOverScans(self.progressDialog)
         self.progressDialog.setWindowModality(Qt.WindowModal)
         self.progressDialog.setWindowTitle('Wait')
         self.progressDialog.setAutoClose(True)
@@ -11580,6 +11619,35 @@ class MainWindow (QMainWindow):
         if timer is not None:
             timer.stop()
         self.updateReadOnlyLight()
+
+    BACKGROUND_ROWS=4      # the background list's height when the window opens (the owner, 2026-11-30, #295)
+
+    def showEvent(self,event):
+        super().showEvent(event)
+        if not getattr(self,'leftPanelSized',False):
+            self.leftPanelSized=True
+            self.sizeLeftPanel()
+
+    def sizeLeftPanel(self):
+        """The left panel's splitter when the window first opens: the background section (its button row, a
+        list BACKGROUND_ROWS text rows high, Select All) at its own height, the frame list taking the rest. The
+        splitter can still be dragged; when the window grows, the frame list grows (stretch)."""
+        sp=self.ui.splitter
+        bg=self.ui.backgroundListWidget
+        if sp.count()!=3 or sp.widget(2) is not bg.parentWidget():
+            return
+        bg.addItem('X')
+        row=max(bg.sizeHintForRow(0),bg.fontMetrics().height())
+        bg.takeItem(0)
+        want=self.BACKGROUND_ROWS*row+2*bg.frameWidth()+2
+        panel=sp.widget(2)
+        extra=panel.sizeHint().height()-bg.sizeHint().height()       # its button and Select All rows, margins
+        sizes=sp.sizes()
+        total=sum(sizes)
+        new_bg=max(0,want+extra)
+        sp.setSizes([sizes[0],max(0,total-sizes[0]-new_bg),new_bg])
+        for k,f in enumerate((0,1,0)):
+            sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it

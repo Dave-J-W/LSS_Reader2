@@ -222,6 +222,10 @@ def test_rapid_clicks_in_the_image_list_are_drawn_once(loaded, qapp, dataset,
     from PyQt5.QtTest import QTest
     monkeypatch.setenv('LSS_READER_SELECTION_DELAY_MS', '100')
     sweep._select_scans(loaded, qapp, [0])
+    lw = loaded.ui.imageListWidget
+    lw.blockSignals(True)                    # Select All (on by default, #295) selected every frame: none, to click
+    lw.clearSelection()
+    lw.blockSignals(False)
     calls = []
     real = loaded.pilSelectedScanChanged
     monkeypatch.setattr(loaded, 'pilSelectedScanChanged',

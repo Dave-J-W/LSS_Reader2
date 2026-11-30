@@ -80,11 +80,15 @@ def test_zoom_survives_redraws_scans_and_settings(loaded, qapp, recorder):
     _zoom(w, (60.0, 120.0), (80.0, 140.0))
     w.ui.pilLogIntCheckBox.setChecked(False)                          # log off
     w.ui.pilCMapComboBox.setCurrentIndex(w.ui.pilCMapComboBox.findText('jet'))
-    _one_frame(w, qapp, frame=3)                                      # another frame
-    _one_frame(w, qapp, scan_row=1, frame=2)                          # another scan
+    assert _images(w)[0] is ax                                        # the settings redraw in place
+    sweep._select_images(w, qapp, [3])                                # another frame
+    w.flushPendingSelection()
+    assert _images(w)[0] is ax                                        # redrawn in place
+    # another scan: Select All (on by default since 2026-11-30, #295) shows its frames as a movie first, in
+    # axes of their own, then the one frame chosen; the zoom and the settings go along
+    _one_frame(w, qapp, scan_row=1, frame=2)
     qapp.processEvents()
     ax2 = _images(w)[0]
-    assert ax2 is ax                                                  # redrawn in place
     assert ax2.get_xlim() == pytest.approx((60.0, 120.0)) and ax2.get_ylim() == pytest.approx((80.0, 140.0))
     assert w.ui.pilCMapComboBox.currentText() == 'jet'
     assert not w.ui.pilLogIntCheckBox.isChecked()                     # the choice for reflectivity frames
