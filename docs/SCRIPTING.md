@@ -145,12 +145,16 @@ A pinhole GID map's error split (2026-11-29, #245; for the error-contributions w
 
 ```python
 b = eb.gid(exp.gid([11, 12]))            # axes='Angles' (exact) or 'Q'
-b.parts['counting'], b.parts['level_joins'], b.shares('level_joins')   # per bin; they add in quadrature to b.err
-b.h['counting'], b.h['level_joins'], b.h['level_joins_quadrature'], b.h['total']   # integrated over beta (h), also b.v
+b.parts['counting'], b.parts['level_joins'], b.parts['scan_joins'], b.shares('level_joins')   # per bin: in quadrature to b.err
+b.h['counting'], b.h['level_joins'], b.h['scan_joins'], b.h['joins'], b.h['level_joins_quadrature'], b.h['total']   # over beta (h), also b.v
+m = exp.gid([11, 12]); m.info['join']['level_cov'], m.info['join']['unit_cov']   # the factors' covariances (log units)
 ```
 
-The level-join part is common to a level's cells, so an integral adds it linearly. `level_joins_quadrature` is
-what the integral's σ held before 2026-11-29. `eb.GID_NOT_IN_SIGMA` lists what σ does not hold.
+The factors' part (level and scan joins) is common to many cells, so an integral adds it linearly: `joins` per
+bin is √(level² + scan²), and `total` = √(counting² + (Σ joins)²). Since 2026-11-29 (#245 items 2, 3) the scan
+joins are in σ, and each (level, scan) unit's scale carries the chain of joins it hangs on
+(`docs/notes/2026-11-29-gid-factor-errors.md`). `level_joins_quadrature` is what the integral's σ held before
+2026-11-29. `eb.GID_NOT_IN_SIGMA` lists what σ does not hold.
 
 ## Checking the joins (2026-11-28, DATA_NEEDS 17c)
 
@@ -410,7 +414,8 @@ A cut of a GID map in Q, as the window's GID cut (2026-11-27, #145):
     cut = gid.cut('Q H', (0.05, 0.10))     # (N, 3): Qxy, the sum over the Qz rows in the range, its error; 'Q V' along Qz
 
 The error of a cut or an integral of a pinhole map (2026-11-29, #245) adds the level-join part linearly over the
-cells it is common to: √(Σ counting² + (Σ join)²). `gid.products('Q')['err_parts']` holds the two parts.
+cells it is common to: √(Σ counting² + (Σ join)²). `gid.products('Q')['err_parts']` holds the two parts; `join`
+holds the level and the scan joins' factors together (since 2026-11-29).
 
 One scan's column against another, as the SpecPlot saves it (2026-11-27, #145; the recipe of a saved
 SpecPlot curve, remade live when the scan gains points):

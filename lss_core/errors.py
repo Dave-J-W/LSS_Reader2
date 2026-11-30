@@ -31,7 +31,10 @@ Two models, chosen per reduction (``ErrorModel.mode``):
     splits). **The default since 2026-11-28** (the owner, after #204: "Yes,
     make it the default"): ``DEFAULT``, the budget model with s = 1.12, is
     what a reduction uses when no ``errors`` is given; 'legacy' and
-    'budget' (s = 1) stay choices.
+    'budget' (s = 1) stay choices. **Reflectivity only** (#264): s was
+    measured on reflectivity ROI counts, so an MCA channel
+    (``fluorescence.normalise_spectrum``) and a GID bin keep their counting
+    error unscaled under the default; only its monitor term applies there.
 
 The monitor's relative uncertainty per frame, u_M = σ_M / M, comes from
 ``MonitorModel``, of one of three kinds:
