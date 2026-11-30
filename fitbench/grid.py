@@ -25,8 +25,9 @@ the first grid, so every part fits the same spectra.
 **Settings that are not choices** (``SETTING_VARIANTS``): the template fit's longer blank (``exp=10``), its
 smoothed blank (``smooth=5``) and the blank's noise in the error (``terr=1``), and the Bayesian fit's Jeffreys
 prior, each one setting changed from its base. They are ``Variant`` entries whose ``choice`` is None and whose
-``option`` is the setting (``exp=10``). On the real blanks the longer blank gives no number (no longer blank was
-measured), so it is not run there.
+``option`` is the setting (``exp=10``). On the real blanks the longer blank is the other blank thinned ten times
+less than the default, so it gives a number only where that blank holds the counts (a thinning of at most 1);
+elsewhere the fit says why it gives none. ``SETTING_LEFT_OUT`` would leave a setting out of a bench; none is.
 
 **The base is each engine's tuned id with the reference's choices** (fitbench.adapters.REFERENCE gives the plain
 reference ids). The tuned function has a knob for every setting, so starting from it every change keeps all the
@@ -85,10 +86,7 @@ SETTING_VARIANTS = {
         ('bayes', 'prior', 'jeffreys')),
 }
 # a setting left out of a bench, with why
-SETTING_LEFT_OUT = {
-    'blanks': {('template', 'exp', '10'): 'no number on the real blanks: no longer blank was measured (summing '
-                                          'the same blank again would not be a longer one)'},
-}
+SETTING_LEFT_OUT = {}
 # one-factor changes from a base that are made as one factor from another base of the engine instead
 ELSEWHERE = {
     ('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=poly'):

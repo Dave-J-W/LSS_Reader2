@@ -29,11 +29,22 @@ in practice, and where it does not Sherpa truncates it.
 
 - ``cash``: Cash's C, the Poisson likelihood, with the background a model as above;
 - ``wstat``: the W statistic (Cash with a measured background, its counts per channel profiled out). The
-  template is the background data set (Sherpa's ``DataPHA`` with ``set_background``), the line alone the source
-  model, so W needs ``bkg=template`` (``bkg=poly`` with ``wstat`` is refused: ``ValueError``). W needs the ratio of
-  the data's exposure to the blank's. No engine is told it, so it is the scale of the blank found by the Cash fit
-  with the template (``bkg=template``): of the series' sum with ``series=1``, of the spectrum itself with
-  ``series=0``.
+  blank is the background data set (Sherpa's ``DataPHA`` with ``set_background``), the line alone the source
+  model, so W needs ``bkg=template`` (``bkg=poly`` with ``wstat`` is refused: ``ValueError``). W's background
+  must be counts, so it is given **the blank's raw counts** (``xrf_template_source.template_parts``: integer
+  Poisson counts, or a binomial thinning of a measured blank), never the resampled template: on the synthetic
+  bench the blank is on the data's channels already; on the real blanks the partner's channels are mapped to the
+  data's by nearest energy (``raw_on``), whole channels only, no interpolation. That is an approximation where
+  the two calibrations differ: over the box (± 2 FWHM, some 40 channels) the partners are offset by under a
+  channel, but E6.1-a's and E6.1-b's channel widths differ by 1.7 %, so about one channel in 60 is repeated or
+  skipped there. The scale goes into the exposure ratio (the blank's exposure is the data's over the ratio).
+  **The ratio** is the one the design states (``xrf_template_source.stated_ratio``: 1 on both benches, since the
+  blank has the data's exposure). The ratio is of exposures, not of scatter: where the blank's sample scatters
+  more or less per second than the data's, W is biased by it (the 10 keV pair of real blanks: E10-f's box holds
+  1.87 x E10-k's counts at the same live time; the other pairs 0.81-1.18 x). Only where none is stated (a real blank whose data's thinning is not given) is
+  it the scale of the blank found by the Cash fit with the template (``bkg=template``: of the series' sum with
+  ``series=1``, of the spectrum itself with ``series=0``), and then held fixed: ``conf``'s error leaves out that
+  ratio's own uncertainty.
 
 **The series step** (``series``): ``1`` (default): the centre and width from the fit of the series' sum, then
 each spectrum is fitted for its amplitudes (the line's counts and the background's terms), centre and width held;
@@ -98,6 +109,37 @@ def _template(cond, energy, n):
     t = resample(got[0], got[1], energy)
     rows = [t] * n if t.ndim == 1 else list(t)
     return rows if len(rows) == n else None
+
+
+def raw_on(t_energy, raw, energy):
+    """The blank's raw counts on the data's channels, whole channels only: each data channel takes the blank's
+    channel nearest in energy (unchanged where the grids are the same); a data channel beyond the blank's range
+    by more than half a channel gets NaN. 1-D, or 2-D by row."""
+    te = np.asarray(t_energy, float)
+    e = np.asarray(energy, float)
+    raw = np.asarray(raw, float)
+    if len(te) == len(e) and np.allclose(te, e, rtol=0, atol=1e-9):
+        return raw.copy()
+    pos = np.interp(e, te, np.arange(len(te), dtype=float))
+    j = np.clip(np.rint(pos), 0, len(te) - 1).astype(int)
+    half = 0.5 * float(np.median(np.abs(np.diff(te))))
+    out = raw[..., j].astype(float)
+    out[..., (e < te[0] - half) | (e > te[-1] + half)] = np.nan
+    return out
+
+
+def _blank_counts(cond, energy, n):
+    """(the blank's raw counts on the data's channels, one row per spectrum; the stated exposure ratio or None;
+    the scale ``template_for`` applied) or None."""
+    import xrf_template_source as ts
+    got = ts.template_parts(cond, None)
+    if got is None:
+        return None
+    t = raw_on(got[0], got[1], energy)
+    rows = [t] * n if t.ndim == 1 else list(t)
+    if len(rows) != n:
+        return None
+    return rows, ts.stated_ratio(cond, None), float(got[2])
 
 
 class _Model:
@@ -184,11 +226,15 @@ def _cash(S, x, y, mdl, T=None, error=True):
     return _fit(S, S['Data1D']('y', x, np.asarray(y, float)), mdl, S['Cash'](), error)
 
 
-def _wstat(S, x, y, T, ratio, mdl):
-    """W: the line alone as the source, the blank the background, its exposure 1 / ratio of the data's."""
+def _wstat(S, x, y, B, ratio, mdl):
+    """W: the line alone as the source, the blank's raw counts ``B`` the background, its exposure 1 / ratio of the
+    data's (the data's expected scatter is ``ratio`` x the blank's counts)."""
+    B = np.asarray(B, float)
+    if not np.all(np.isfinite(B)):
+        return None
     src = S['DataPHA']('y', x, np.asarray(y, float), exposure=1.0, backscal=1.0)
-    src.set_background(S['DataPHA']('blank', x, np.asarray(T, float), exposure=1.0 / ratio, backscal=1.0))
-    mdl.start(np.asarray(y, float) - ratio * np.asarray(T, float))
+    src.set_background(S['DataPHA']('blank', x, B, exposure=1.0 / ratio, backscal=1.0))
+    mdl.start(np.asarray(y, float) - ratio * B)
     return _fit(S, src, mdl, S['WStat']())
 
 
@@ -220,6 +266,12 @@ def sherpa_t(cond, spectra, counts, stat='cash', bkg='poly', win='2', series='1'
         rows = [np.asarray(r, float)[box] for r in rows]
         if any(float(np.sum(r)) <= 0 for r in rows):
             return [None] * n
+    if stat == 'wstat':
+        got = _blank_counts(cond, e, n)
+        if got is None:
+            return [None] * n
+        raws, stated, scale = got
+        raws = [np.asarray(r, float)[box] for r in raws]
     mdl = _Model(S, ch0, fw_ch, bkg)
     out = []
     if series == '1':
@@ -231,14 +283,16 @@ def sherpa_t(cond, spectra, counts, stat='cash', bkg='poly', win='2', series='1'
         if ref is None:
             return [None] * n
         pos, width = mdl.line.pos.val, mdl.line.fwhm.val
-        ratio = mdl.back.ampl.val if bkg == 'template' else None     # the blank's scale, the same in each spectrum
+        ratio = None
+        if stat == 'wstat':      # the stated ratio; else the blank's fitted scale (on template_for's scale)
+            ratio = stated if stated is not None else mdl.back.ampl.val * scale
         line = _Model(S, ch0, fw_ch, None if stat == 'wstat' else bkg)
         line.line.pos.val, line.line.fwhm.val = pos, width
         line.hold_shape(True)
         for k, y in enumerate(ys):
             try:
                 if stat == 'wstat':
-                    out.append(_wstat(S, x, y, rows[k], ratio, line) if ratio and ratio > 0 else None)
+                    out.append(_wstat(S, x, y, raws[k], ratio, line) if ratio and ratio > 0 else None)
                 else:
                     out.append(_cash(S, x, y, line, None if rows is None else rows[k]))
             except Exception:
@@ -250,11 +304,14 @@ def sherpa_t(cond, spectra, counts, stat='cash', bkg='poly', win='2', series='1'
             if stat == 'cash':
                 out.append(_cash(S, x, y, m, None if rows is None else rows[k]))
                 continue
-            r = _cash(S, x, y, m, rows[k], error=False)
-            ratio = m.back.ampl.val if r is not None else 0.0
+            r = _cash(S, x, y, m, rows[k], error=False)     # the starting centre and width, and the ratio
+            if r is None:                                    # where none is stated
+                out.append(None)
+                continue
+            ratio = stated if stated is not None else m.back.ampl.val * scale
             w = _Model(S, ch0, fw_ch, None)
             w.line.pos.val, w.line.fwhm.val = m.line.pos.val, m.line.fwhm.val
-            out.append(_wstat(S, x, y, rows[k], ratio, w) if ratio > 0 else None)
+            out.append(_wstat(S, x, y, raws[k], ratio, w) if ratio > 0 else None)
         except Exception:
             out.append(None)
     return out

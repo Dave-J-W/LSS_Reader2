@@ -4,6 +4,8 @@ measured blank is here").
     template_for(cond, bench_context=None) -> (energy, counts) | None
     template_reason(cond, bench_context=None) -> None | str       why there is no template
     template_parts(cond, bench_context=None) -> (energy, raw, scale, noisy) | None
+    stated_ratio(cond, bench_context=None) -> float | None        the data's exposure over the blank's, if stated
+    replicate(rep)                                                a context: the replicate being fitted
 
 A background spectrum measured apart from the data, never the truth and never the very blank the line was added
 to:
@@ -12,19 +14,35 @@ to:
   condition's excitation scatter alone (its elastic, Compton, continuum and their escapes; no fluorescence line of
   any element), with the same exposure as one spectrum of the data. Its seed: the data's draws of condition
   ``ci``, replicate ``rep`` are ``default_rng([SEED, ci, rep])`` (``xrf_shootout.run_block``; the XFNTR series
-  ``[20261126, ci, rep]``, ``run_series``); the template's is ``default_rng([SEED, TEMPLATE_OFFSET + ci, 0])``,
+  ``[20261126, ci, rep]``, ``run_series``); the template's is ``default_rng([SEED, TEMPLATE_OFFSET + ci, rep])``,
   the condition index shifted by ``TEMPLATE_OFFSET`` (1 000 000, far past any design), so it is never one of the
-  data's draws. One template per condition: every replicate of a condition is fitted with the same blank, as a
-  user measures one blank and uses it for every spectrum. For an XFNTR series the scatter changes from point to
-  point, so the template has one row per point (``counts`` is 2-D, shape (points, channels)), each the scatter of
-  that point; elsewhere ``counts`` is 1-D.
+  data's draws. **One blank per replicate series**: each series of a condition is fitted with its own blank, as
+  each measurement has its own, so the bench's bias over replicates averages over the blank's noise too (one blank
+  shared by every replicate would put the whole bias on one draw). The tuned functions are told only ``cond``:
+  ``xrf_tune`` wraps the shootout's ``run_block`` and ``run_series`` so that each replicate is fitted inside
+  ``replicate(rep)``, which is how the blank knows it. A call outside any replicate (a test, the clean twin's
+  calibration) gets replicate 0's blank. For an XFNTR series the scatter changes from point to point, so the
+  template has one row per point (``counts`` is 2-D, shape (points, channels)), each the scatter of that point;
+  elsewhere ``counts`` is 1-D.
 - **real-blanks bench** (``xrf_blanks``' conditions; ``cond.factor`` is the blank's id): another clean blank
-  measured at the same beam energy, the partner in ``PARTNER`` (E6.1-a for E6.1-b, and so on), whole (not
-  thinned), scaled by the ratio of the two blanks' exposures. The blanks carry no monitor count, so their live
-  times stand in for it (``live_time_s`` in each file's header); the fits refit the scale anyway. Where the
-  partner is not in the folder, another clean blank of the same beam energy and readout is used; where the beam
-  energy has only one blank, there is no template: ``None``, and ``template_reason`` says why. The blanks with
-  traces of Cu or Zn (E10-d, E10-i, E10-j; ``xrf_blanks.CLEAN``) are never a template.
+  measured at the same beam energy, the partner in ``PARTNER`` (E6.1-a for E6.1-b, and so on), **thinned to the
+  data's exposure**. The data are the own blank thinned by p (``cond.thinning``, which ``xrf_blanks`` states: the
+  data's exposure as a fraction of their blank's); the partner is thinned by q = p x (own live time / partner's
+  live time), a binomial draw on the template's own seed stream (``[xrf_blanks.SEED, TEMPLATE_OFFSET, CRC-32 of
+  the blank, line and p, rep]``), so the template has the data's exposure, as on the synthetic bench. The blanks
+  carry no monitor count, so their live times stand in for it (``live_time_s`` in each file's header). The same
+  exposure is not the same scatter: in the line's box the thinned partner holds 0.81-1.18 x the data's background
+  at 9.2 and 6.1 keV, but the 10 keV pair differ (E10-f's box 1.87 x E10-k's at the same live time; measured
+  2026-11-30), so a fit that trusts the exposure ratio rather than fitting the blank's scale is off there. Each
+  replicate gets its own thinning, but the partner is one measurement: thinnings of it share a fraction q of their
+  counts, so part of the partner's own noise is common to every replicate of a blank and the replicates' spread
+  does not hold it; no reported error adds it by default (the defaults must reproduce recorded values; the
+  template fit's ``terr=1`` adds the thinned template's own counting noise). Where the data's thinning is not
+  stated (a condition made elsewhere), the partner is taken whole, scaled by the live times, and the exposure
+  ratio is not stated (``stated_ratio`` None). Where the partner is not in the folder, another clean blank of the
+  same beam energy and readout is used; where the beam energy has only one blank, there is no template: ``None``,
+  and ``template_reason`` says why. The blanks with traces of Cu or Zn (E10-d, E10-i, E10-j;
+  ``xrf_blanks.CLEAN``) are never a template.
 - **the clean twin** (``xrf_shootout.calibrate``: no scatter, a flat 1 count per channel, noise-free) on either
   bench: its blank is that flat count, noise-free as the twin is.
 
@@ -33,17 +51,20 @@ to:
 bench, the condition's index found by matching ``cond`` against ``xrf_shootout.conditions()`` and
 ``series_conditions()``, the seed ``xrf_shootout.SEED`` (which ``xrf_tune`` sets, in the environment too, for
 each stage). Or a dict overriding any of: ``bench`` ('synthetic' or 'blanks'); ``seed`` and ``index`` (synthetic:
-the seed and the condition's index, for a condition not in the design); ``folder`` (blanks: the blank files,
-default ``xrf_blanks.BLANKS``) and ``blanks`` (the ids allowed as templates, default ``xrf_blanks.CLEAN``);
-``exact`` (synthetic: True gives the expected scatter, no draw; for tests only); ``exposure`` (synthetic: the
-blank drawn with that many times one spectrum's exposure, same seed stream, then scaled down by it; on the blanks
-anything but 1 gives no template, "no longer blank measured", since summing the same blank is not a longer one).
+the seed and the condition's index, for a condition not in the design); ``rep`` (the replicate, instead of
+``replicate``'s); ``folder`` (blanks: the blank files, default ``xrf_blanks.BLANKS``) and ``blanks`` (the ids
+allowed as templates, default ``xrf_blanks.CLEAN``); ``exact`` (synthetic: True gives the expected scatter, no
+draw; for tests only); ``exposure`` (a whole number n of the data's exposures: on the synthetic bench the sum of
+n unit blanks drawn in turn on the replicate's stream, the first of them the default blank; on the real blanks
+the partner thinned by n x q, the default thinning plus a further binomial draw of the counts it left, where
+n x q <= 1, else no template; either way scaled down by n).
 
 ``template_parts`` gives the same template as raw counts and a scale, for a fit that propagates the blank's own
-counting noise.
+counting noise, and Sherpa's W statistic (which takes the blank's counts and the exposure ratio).
 
 Run from the repository root (the blanks' folder is relative to it).
 """
+import contextlib
 import os
 import sys
 import zlib
@@ -64,6 +85,18 @@ PARTNER = {'E10-k': 'E10-f', 'E10-f': 'E10-k',
 _CACHE = {}
 _BLANKS = {}
 _DESIGN = []
+_REP = [None]                    # the replicate being fitted (``replicate``); None: outside any
+
+
+@contextlib.contextmanager
+def replicate(rep):
+    """Inside it, the template is replicate ``rep``'s (``xrf_tune`` wraps each replicate of the benches in it)."""
+    prev = _REP[0]
+    _REP[0] = None if rep is None else int(rep)
+    try:
+        yield
+    finally:
+        _REP[0] = prev
 
 
 def _xb():
@@ -73,6 +106,13 @@ def _xb():
 
 def _ctx(bench_context):
     return dict(bench_context or {})
+
+
+def _rep(c):
+    """The replicate: the context's ``rep``, else ``replicate``'s, else 0."""
+    if 'rep' in c:
+        return int(c['rep'])
+    return 0 if _REP[0] is None else _REP[0]
 
 
 def _is_twin(cond):
@@ -143,22 +183,50 @@ def _exposure(c):
     return float(c.get('exposure', 1.0))
 
 
+def _live_ratio(cond, bench_context):
+    """The own blank's live time over the partner's, and the partner's id."""
+    c = _ctx(bench_context)
+    folder = c.get('folder', _xb().BLANKS)
+    bid = blank_partner(cond, bench_context)[0]
+    own, tb = _blank(folder, cond.factor), _blank(folder, bid)
+    return float(own['header']['live_time_s']) / float(tb['header']['live_time_s']), bid
+
+
+def _thinning(cond):
+    """The data's stated thinning p (the real-blanks bench), or None."""
+    return None if cond.thinning is None else float(cond.thinning)
+
+
 def template_reason(cond, bench_context=None):
     """None when there is a template, else why there is none (a sentence)."""
     bench = bench_of(cond, bench_context)
     c = _ctx(bench_context)
+    exp = _exposure(c)
     if bench == 'blanks':
         why = blank_partner(cond, bench_context)[1]
-        if why is None and _exposure(c) != 1.0:
-            why = ('no template: no longer blank measured (an exposure of %g x the data\'s was asked for; summing '
-                   'the same blank again would not be a longer exposure)' % _exposure(c))
-        return why
+        if why is not None:
+            return why
+        p = _thinning(cond)
+        if p is None:
+            if exp != 1.0:
+                return ('no template: the data\'s exposure is not stated, so no blank of %g x that exposure can '
+                        'be made' % exp)
+            return None
+        if not exp > 0:
+            return 'no template: the exposure must be positive (%r asked for)' % c.get('exposure')
+        lt, bid = _live_ratio(cond, bench_context)
+        q = exp * p * lt
+        if q > 1.0:
+            return ('no template: blank %s holds too few counts for a blank of %g x the data\'s exposure (it would '
+                    'need thinning by %.3f, more than 1)' % (bid, exp, q))
+        return None
     if bench == 'synthetic':
         if 'index' not in c and _find(cond) is None:
             return ('no template: the condition is not one of the shootout\'s, so its template seed is unknown '
                     '(give bench_context["index"])')
-        if not _exposure(c) > 0:
-            return 'no template: the exposure must be positive (%r asked for)' % c.get('exposure')
+        if not (exp >= 1.0 and exp == int(exp)):
+            return ('no template: the exposure must be a whole number of spectra, at least 1 (%r asked for: the '
+                    'longer blank is that many unit blanks summed)' % c.get('exposure'))
     return None
 
 
@@ -181,10 +249,35 @@ def _series_scatter(sc):
     return rows[0].energy, np.array([r.expected for r in rows])
 
 
+def _blanks_parts(cond, bench_context, c):
+    """The real-blanks bench's (energy, raw, scale, noisy): the partner thinned to ``exposure`` x the data's (see
+    the module's docstring), or whole and scaled by the live times where the data's thinning is not stated."""
+    xb = _xb()
+    folder = c.get('folder', xb.BLANKS)
+    lt, bid = _live_ratio(cond, bench_context)
+    tb = _blank(folder, bid)
+    p = _thinning(cond)
+    if p is None:
+        return tb['energy'], tb['counts'], lt, True
+    exp = _exposure(c)
+    rep = _rep(c)
+    tag = zlib.crc32(('%s|%s|%s|%r' % (cond.factor, bid, cond.target, p)).encode())
+    key = ('blanks', folder, bid, tag, xb.SEED, rep, exp)
+    if key not in _CACHE:
+        q1 = p * lt
+        n = tb['counts'].astype(np.int64)
+        rng = np.random.default_rng([xb.SEED, TEMPLATE_OFFSET, tag, rep])
+        y = rng.binomial(n, q1)
+        if exp != 1.0:                   # nested: the default thinning, then a share of the counts it left
+            y = y + rng.binomial(n - y, (exp * q1 - q1) / (1.0 - q1))
+        _CACHE[key] = (tb['energy'], y.astype(float), 1.0 / exp, True)
+    return _CACHE[key]
+
+
 def template_parts(cond, bench_context=None):
     """(energy, raw counts, scale, noisy) or None: the template is ``raw * scale``; ``raw`` are the counts as
-    measured (Poisson, variance ``raw``) when ``noisy``, else noise-free (the twin, ``exact``). On the blanks
-    ``scale`` is the live-time ratio; on the synthetic bench it is 1 / exposure. Cached; do not modify."""
+    measured (Poisson, variance ``raw``) when ``noisy``, else noise-free (the twin, ``exact``). ``scale`` is 1 /
+    exposure (on the blanks without a stated thinning, the live-time ratio). Cached; do not modify."""
     if template_reason(cond, bench_context) is not None:
         return None
     c = _ctx(bench_context)
@@ -193,12 +286,7 @@ def template_parts(cond, bench_context=None):
         s = _scatter(cond)
         return s.energy, s.expected, 1.0, False
     if bench == 'blanks':
-        xb = _xb()
-        folder = c.get('folder', xb.BLANKS)
-        bid = blank_partner(cond, bench_context)[0]
-        own, tb = _blank(folder, cond.factor), _blank(folder, bid)
-        scale = float(own['header']['live_time_s']) / float(tb['header']['live_time_s'])
-        return tb['energy'], tb['counts'], scale, True
+        return _blanks_parts(cond, bench_context, c)
     found = _find(cond)
     kind, ci, sc = found if found else ('cond', None, None)
     if 'index' in c:
@@ -206,7 +294,8 @@ def template_parts(cond, bench_context=None):
     seed = int(c.get('seed', SERIES_SEED if kind == 'series' else xs.SEED))
     exact = bool(c.get('exact', False))
     exp = _exposure(c)
-    key = (kind, seed, ci, exact, exp, zlib.crc32(repr(cond).encode()))
+    rep = _rep(c)
+    key = (kind, seed, ci, rep, exact, exp, zlib.crc32(repr(cond).encode()))
     if key not in _CACHE:
         if kind == 'series':
             e, mu = _series_scatter(sc)
@@ -216,9 +305,24 @@ def template_parts(cond, bench_context=None):
         if exact:
             _CACHE[key] = (e, mu.copy(), 1.0, False)
         else:
-            rng = np.random.default_rng([seed, TEMPLATE_OFFSET + ci, 0])
-            _CACHE[key] = (e, rng.poisson(mu * exp).astype(float), 1.0 / exp, True)
+            rng = np.random.default_rng([seed, TEMPLATE_OFFSET + ci, rep])
+            raw = rng.poisson(mu)                # the default blank, then the other unit blanks of a longer one
+            for _ in range(int(exp) - 1):
+                raw = raw + rng.poisson(mu)
+            _CACHE[key] = (e, raw.astype(float), 1.0 / exp, True)
     return _CACHE[key]
+
+
+def stated_ratio(cond, bench_context=None):
+    """The data's exposure over the template's raw counts' exposure, where the design states it: 1 / exposure on
+    the synthetic bench, the twin and the real blanks with a stated thinning; None on the blanks without one (a
+    fit must then find the ratio itself), or where there is no template."""
+    got = template_parts(cond, bench_context)
+    if got is None:
+        return None
+    if bench_of(cond, bench_context) == 'blanks' and _thinning(cond) is None:
+        return None
+    return float(got[2])
 
 
 def template_for(cond, bench_context=None):
@@ -242,12 +346,17 @@ def described(cond, bench_context=None):
     if why:
         return why
     bench = bench_of(cond, bench_context)
+    c = _ctx(bench_context)
     if bench == 'twin':
         return 'the clean twin: a flat 1 count per channel, noise-free'
     if bench == 'blanks':
-        return 'blank %s, scaled by the live times' % blank_partner(cond, bench_context)[0]
-    c = _ctx(bench_context)
+        lt, bid = _live_ratio(cond, bench_context)
+        p = _thinning(cond)
+        if p is None:
+            return 'blank %s whole, scaled by the live times (the data\'s exposure is not stated)' % bid
+        return ('blank %s thinned by %.4f to %g x the data\'s exposure, replicate %d'
+                % (bid, _exposure(c) * p * lt, _exposure(c), _rep(c)))
     found = _find(cond)
     ci = int(c['index']) if 'index' in c else found[1]
-    return 'an independent draw of the excitation scatter, seed stream index %d + %d' % (ci, TEMPLATE_OFFSET)
-
+    return ('an independent draw of the excitation scatter, seed stream index %d + %d, replicate %d'
+            % (ci, TEMPLATE_OFFSET, _rep(c)))

@@ -88,8 +88,9 @@ and the blank's noise in the error, the Bayesian fit's Jeffreys prior) are paire
 changes are, labelled in plain words ("template fit, a setting that is not a choice: a ten times longer blank").
 
 **All engines side by side** (``side_by_side``): for each type and bench, each engine's base
-(fitbench.grid.ENGINE_BASE) and its best variant, the variant with the most "helps" verdicts against its base for
-the type (fewer "hinders" breaking a tie, then the grid's order; only a variant that helps somewhere). Each score
+(fitbench.grid.ENGINE_BASE) and its best variant for the type: among the variants changed from that very base
+and recommended for the type, the one with the most "helps" less "hinders" verdicts against it (then more
+"helps", then the grid's order); none is shown where no variant helps more often than it hinders. Each score
 is the median, across the conditions where every row gives it, of how far the score is from ideal (as the
 verdicts measure it), with the number of those conditions on which the row is the nearest to ideal (its wins;
 rows level on a condition all win it). A method's rows come from the latest grid run that has it; every run fits
@@ -763,18 +764,23 @@ def _type_table(x, judged, base_choices, bench, made=None):
 
 
 def _best_variants(judged, bench):
-    """{engine: (variant, helps, hinders)}: the variant with the most "helps" verdicts against its base among the
-    judged pairs, fewer "hinders" breaking a tie, then the grid's order; only one that helps somewhere."""
+    """{engine: (variant, helps, hinders)}: among the judged pairs of the variants whose base is the engine's
+    side-by-side base (``grid.ENGINE_BASE``) and that are recommended for the type, the variant with the most
+    "helps" less "hinders" verdicts, more "helps" then the grid's order breaking a tie; only one whose "helps"
+    outnumber its "hinders"."""
     order = {v: i for i, v in enumerate(_all_variants(bench))}
     tally = {}
     for p, j, _ in judged:
+        if p['base'] != grid.ENGINE_BASE.get(p['engine']) or not j['recommended']:
+            continue
         v = grid.Variant(p['engine'], p['choice'], p['option'], p['base'], p['method'])
         t = tally.setdefault(v, [0, 0])
         t[0] += j['verdict'] == HELPS
         t[1] += j['verdict'] == HINDERS
     best = {}
-    for v, (h, k) in sorted(tally.items(), key=lambda vt: (-vt[1][0], vt[1][1], order.get(vt[0], len(order)))):
-        if h > 0 and v.engine not in best:
+    for v, (h, k) in sorted(tally.items(),
+                            key=lambda vt: (vt[1][1] - vt[1][0], -vt[1][0], order.get(vt[0], len(order)))):
+        if h - k > 0 and v.engine not in best:
             best[v.engine] = (v, h, k)
     return best
 
@@ -836,9 +842,10 @@ def side_by_side(experiment, kind, runs, judged):
 def _sides(sides, base_choices):
     """The page's section "All engines side by side"."""
     out = ['## All engines side by side', '',
-           'Each engine\'s base, and its best variant for the type: the variant with the most "helps" verdicts '
-           'against its base on this type and bench (fewer "hinders" breaking a tie; only a variant that helps on '
-           'at least one condition is shown). Every row fitted the same spectra. Each cell is the median, across '
+           'Each engine\'s base, and its best variant for the type: among the variants changed from that very '
+           'base and recommended for the type, the one with the most "helps" less "hinders" verdicts against it on '
+           'this type and bench (more "helps" breaking a tie); no variant is shown where none helps more often '
+           'than it hinders. Every row fitted the same spectra. Each cell is the median, across '
            'the conditions where every row gives the score, of how far the score is from ideal (lower is better, '
            'as in the verdicts), and in brackets on how many of those conditions the row is the nearest to ideal '
            '(rows level on a condition all win it). The pull SD is plain or robust row by row here (robust where '
@@ -1026,12 +1033,25 @@ def page(data):
              'The W statistic needs the measured blank as its background, so it is one choice changed from the '
              'second base, not from the first. Every run fits the same spectra: the same seed and the same '
              'arguments per bench.', '',
+             'The measured blank of the template fit and of Sherpa has the data\'s exposure on both benches. On '
+             'the synthetic spectra it is an independent draw of the excitation scatter alone, one per replicate '
+             'series, so a bias over the replicates averages over the blank\'s own noise. On the real blanks it '
+             'is the other blank measured at the same beam energy, thinned to the data\'s exposure, a fresh '
+             'thinning per replicate; but there is only that one other blank, so part of its noise is shared by '
+             'every replicate, and a bias there rests partly on that one measurement. No error on the page adds '
+             'the blank\'s noise by default (the defaults reproduce recorded values). The same exposure is not '
+             'the same excitation scatter: the two blanks at 10 keV differ by about 1.9 times in the line\'s box at the same '
+             'live time (the other pairs by under 20 %). The template fit and Sherpa\'s Cash fit on the blank fit '
+             'its scale; Sherpa\'s W statistic takes the exposure ratio as stated, so it is biased there.', '',
              'Settings that are not choices are measured too, each one setting changed from the base, and listed '
              'with the changes as "%s": for the template fit a ten times longer blank, the blank smoothed over 5 '
              'channels, and the blank\'s counting noise added to the error; for the Bayesian fit Jeffreys\' prior '
-             'on the area instead of a flat one. The ten times longer blank has no number on the real blanks: no '
-             'longer blank was measured there (summing the same blank again would not be a longer one), so it '
-             'runs on the synthetic spectra only.' % SETTING_WORDS, '']
+             'on the area instead of a flat one. The ten times longer blank is ten blanks of the data\'s exposure '
+             'summed on the synthetic spectra; on the real blanks it is the other blank thinned ten times less, '
+             'which gives a number only where that blank holds enough counts (a thinning of at most 1). The '
+             'blank\'s counting noise is added to the error to first order, which falls short where the line\'s '
+             'box holds few counts: about 0.73 times the spread over redrawn blanks on a sparse box at one '
+             'exposure (about 1 times at ten exposures, or on a fuller box).' % SETTING_WORDS, '']
 
     def count(e, base, bench):
         return sum(v.engine == e and v.base == base for v in _all_variants(bench))

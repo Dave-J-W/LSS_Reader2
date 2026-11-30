@@ -58,27 +58,64 @@ def test_recovers_a_line_noise_free():
 
 def test_the_synthetic_template_is_never_a_draw_of_the_data(committed_seed):
     c, s, draws = _draws('hard', range(5))
-    e, t = ts.template_for(c)
     ci = xs.condition_index('hard')
-    want = np.random.default_rng([xs.SEED, ts.TEMPLATE_OFFSET + ci, 0]).poisson(
-        mm.spectrum({}, c.elastic, c.beam, c.detector, c.background, c.slope, calib=c.calib, channels=c.channels,
-                    offset=c.offset, gain=c.gain, compton=c.compton).expected)
-    assert np.array_equal(t, want)                                 # its own, documented seed stream
-    for series in draws:
-        for y in series:
-            assert not np.array_equal(t, y)
+    mu = mm.spectrum({}, c.elastic, c.beam, c.detector, c.background, c.slope, calib=c.calib, channels=c.channels,
+                     offset=c.offset, gain=c.gain, compton=c.compton).expected
+    blanks = []
+    for rep in range(5):
+        with ts.replicate(rep):
+            e, t = ts.template_for(c)
+        # its own, documented seed stream, one per replicate series
+        assert np.array_equal(t, np.random.default_rng([xs.SEED, ts.TEMPLATE_OFFSET + ci, rep]).poisson(mu))
+        # not the data's stream: the same scatter drawn on the data's seed is a different spectrum
+        assert not np.array_equal(t, np.random.default_rng([xs.SEED, ci, rep]).poisson(mu))
+        assert np.array_equal(ts.template_for(c, {'rep': rep})[1], t)
+        blanks.append(t)
+    for i in range(5):                                             # the stream differs from replicate to replicate
+        for j in range(i):
+            assert not np.array_equal(blanks[i], blanks[j])
+    assert np.array_equal(ts.template_for(c)[1], blanks[0])       # outside any replicate: replicate 0's
     # the scatter alone: no line where the data have one
     box = (e > c.line - c.fwhm) & (e < c.line + c.fwhm)
+    t = blanks[0]
     assert np.sum(t[box]) < np.sum(np.mean(draws[0], axis=0)[box]) - 3 * np.sqrt(np.sum(t[box]))
-    assert ts.template_for(c)[1] is ts.template_for(c)[1]         # one blank for every replicate
+
+
+def test_xrf_tune_runs_each_replicate_inside_its_own_blank(committed_seed, monkeypatch):
+    """xrf_tune's wrapped run_block tells the blank the replicate, and draws exactly the original's spectra."""
+    import xrf_tune
+    c = xs.conditions()['hard']
+    ci = xs.condition_index('hard')
+    seen = []
+
+    def record(method, cond, spectra, counts):
+        seen.append((ts._REP[0], float(np.sum(counts[0]))))
+        return [(float(np.sum(y)), 1.0) for y in counts]
+    monkeypatch.setattr(xs, 'run_method', record)
+    rows = xrf_tune.run_block(('hard', c, ['m'], range(2, 5), ci))
+    assert [r for r, _ in seen] == [2, 3, 4]
+    plain = []
+    seen.clear()
+    plain = xrf_tune._ORIGINAL_BLOCK(('hard', c, ['m'], range(2, 5), ci))
+    assert [r for r, _ in seen] == [None] * 3                      # the original knows no replicate
+    assert [r[:7] for r in rows] == [r[:7] for r in plain]         # the same draws, the same numbers
+    assert ts._REP[0] is None                                      # and it is left as it was
 
 
 def test_an_xfntr_series_gets_one_blank_row_per_point(committed_seed):
     sc = xs.series_conditions()['xfntr_hard']
     e, t = ts.template_for(sc.cond)
     assert t.shape == (len(sc.qz), len(e))
-    got = xT.template_t(sc.cond, sc.spectra()[0], list(t))         # any counts: the shape is what is checked
-    assert len(got) == len(sc.qz)
+    _, mu = ts._series_scatter(sc)
+    ci = [n for k, n, cc, _ in ts._design() if k == 'series'].index('xfntr_hard')
+    assert np.array_equal(t, np.random.default_rng([ts.SERIES_SEED, ts.TEMPLATE_OFFSET + ci, 0]).poisson(mu))
+    tot = mu.sum(axis=1)
+    assert np.ptp(tot) > 10 * np.sqrt(tot.max())                   # the scatter changes from point to point
+    assert np.all(np.abs(t.sum(axis=1) - tot) < 5 * np.sqrt(tot))  # and each row follows its own point
+    spectra, _ = sc.spectra()
+    rng = np.random.default_rng([20261126, xs.series_index('xfntr_hard'), 0])
+    got = xT.template_t(sc.cond, spectra, [x.draw(rng) for x in spectra])
+    assert len(got) == len(sc.qz) and all(g is not None and np.isfinite(g[0]) and g[1] > 0 for g in got)
 
 
 @pytest.mark.parametrize('bid', xb.CLEAN)
@@ -89,11 +126,31 @@ def test_a_blank_gets_another_blank_of_its_beam_energy(bid):
     assert why is None and partner == ts.PARTNER[bid] and partner != bid
     other = xb.load_blank(os.path.join(xb.BLANKS, partner + '.csv'))
     assert other['beam'] == bc.blank['beam'] and other['readout'] == bc.blank['readout']
-    e, t = ts.template_for(bc.cond)
-    scale = float(bc.blank['header']['live_time_s']) / float(other['header']['live_time_s'])
-    assert np.array_equal(e, other['energy']) and np.allclose(t, other['counts'] * scale)
-    on_own = xT.resample(e, t, bc.blank['energy'])                  # not the data's own blank
-    assert not np.allclose(on_own / on_own.sum(), bc.blank['counts'] / bc.blank['counts'].sum())
+    assert partner != bc.cond.factor
+    e, raw, scale, noisy = ts.template_parts(bc.cond)
+    lt = float(bc.blank['header']['live_time_s']) / float(other['header']['live_time_s'])
+    q = bc.p * lt
+    assert np.array_equal(e, other['energy']) and noisy and scale == 1.0
+    assert ts.stated_ratio(bc.cond) == 1.0
+    # the documented thinning of the partner's counts, on the template's own stream
+    tag = ts.zlib.crc32(('%s|%s|%s|%r' % (bid, partner, target, bc.p)).encode())
+    rng = [xb.SEED, ts.TEMPLATE_OFFSET, tag, 0]
+    assert np.array_equal(raw, np.random.default_rng(rng).binomial(other['counts'].astype(np.int64), q))
+    assert np.all(raw <= other['counts'])
+    # not a thinning of the own blank: the same draw of the own blank's counts is another spectrum
+    assert not np.array_equal(raw[:len(bc.blank['counts'])], np.random.default_rng(rng).binomial(
+        bc.blank['counts'].astype(np.int64), q)[:len(raw)])
+    # the data's exposure: in the line's box it holds about the data's background counts (1000), not the whole
+    # partner's (some 1 / q times more). Measured 2026-11-30: 0.81-1.18 x at 9.2 and 6.1 keV; the 10 keV pair
+    # differ in scatter per live second, E10-f's box holding 1.87 x E10-k's at the same live time
+    lo, hi = bc.cond.box_range()
+    box_t = float(raw[(e >= lo) & (e <= hi)].sum())
+    if bid.startswith('E10'):
+        assert 0.45 * bc.background < box_t < 2.2 * bc.background
+    else:
+        assert 0.75 * bc.background < box_t < 1.33 * bc.background
+    with ts.replicate(1):                                          # a fresh thinning per replicate
+        assert not np.array_equal(ts.template_parts(bc.cond)[1], raw)
     tw = bc.cond.twin()                                            # its clean twin: flat, not the partner
     assert ts.bench_of(tw) == 'twin' and np.allclose(ts.template_for(tw)[1], 1.0)
 
@@ -133,32 +190,65 @@ def test_the_defaults_reproduce_recorded_values(committed_seed):
 
 
 RECORDED_HARD = [922.6132866684792, 60.96514084670158, 982.7711374943196, 61.007282546827426]
-RECORDED_BLANK = [884.8378258868773, 39.476450709522105, 884.476350612133, 39.32258440532581]
+# 2026-11-30, after the partner blank was thinned to the data's exposure (it was the partner whole: 884.84, 39.48,
+# 884.48, 39.32)
+RECORDED_BLANK = [960.7857953514359, 40.014349427888774, 969.9354610032063, 39.681493619641124]
 
 
 # ---- the settings for the blank's own noise ----------------------------------------------------------------------
 
 def test_exp_draws_a_longer_blank_on_the_same_seed_stream(committed_seed):
+    """exp=10 is ten unit blanks summed, drawn in turn on the replicate's stream: the first is the default."""
     c, s, draws = _draws('smooth', [0])
     e, raw, scale, noisy = ts.template_parts(c, {'exposure': 10.0})
     ci = xs.condition_index('smooth')
     mu = ts._scatter(c).expected
     assert noisy and scale == pytest.approx(0.1)
-    assert np.array_equal(raw, np.random.default_rng([xs.SEED, ts.TEMPLATE_OFFSET + ci, 0]).poisson(mu * 10.0))
+    for rep in (0, 3):
+        rng = np.random.default_rng([xs.SEED, ts.TEMPLATE_OFFSET + ci, rep])
+        units = [rng.poisson(mu) for _ in range(10)]
+        assert np.array_equal(ts.template_parts(c, {'exposure': 10.0, 'rep': rep})[1], np.sum(units, axis=0))
+        assert np.array_equal(ts.template_parts(c, {'rep': rep})[1], units[0])        # nested: the default first
     assert np.allclose(ts.template_for(c, {'exposure': 10.0})[1], raw / 10.0)
+    assert 'whole number' in ts.template_reason(c, {'exposure': 2.5})
     base = xT.template_t(c, [s] * c.series, draws[0])
     longer = xT.template_t(c, [s] * c.series, draws[0], exp='10')
     assert [g[0] for g in longer] != pytest.approx([g[0] for g in base], rel=1e-6)
     assert xT.template_t(c, [s] * c.series, draws[0], exp='1') == base
 
 
-def test_exp_on_the_real_blanks_gives_no_number_and_says_why():
-    bc = _blank_cond('E10-k', 'Zn K')
+def test_exp_on_the_real_blanks_thins_ten_times_less_where_the_partner_allows():
+    bc = _blank_cond('E10-k', 'Zn K')                              # p about 0.02: a thinning of 0.19 for exp=10
+    e, one, _, _ = ts.template_parts(bc.cond)
+    e, ten, scale, noisy = ts.template_parts(bc.cond, {'exposure': 10.0})
+    other = xb.load_blank(os.path.join(xb.BLANKS, 'E10-f.csv'))['counts']
+    assert scale == pytest.approx(0.1) and ts.stated_ratio(bc.cond, {'exposure': 10.0}) == pytest.approx(0.1)
+    assert np.all(ten >= one) and np.all(ten <= other)            # nested: the default thinning, then more
+    assert ten.sum() == pytest.approx(10 * one.sum(), rel=0.05)
     spec = bc.spectra()
-    assert 'no longer blank measured' in ts.template_reason(bc.cond, {'exposure': 10.0})
-    assert ts.template_for(bc.cond, {'exposure': 10.0}) is None
-    assert xT.template_t(bc.cond, [spec] * 3, [spec.expected] * 3, exp='10') == [None] * 3
+    rng = np.random.default_rng(5)
+    counts = [bc.draw(spec, rng) for _ in range(3)]
+    assert all(g is not None for g in xT.template_t(bc.cond, [spec] * 3, counts, exp='10'))
+    far = _blank_cond('E10-k', 'Cu K', background=3000)            # p about 0.15: 10 p > 1
+    why = ts.template_reason(far.cond, {'exposure': 10.0})
+    assert why.startswith('no template') and 'too few counts' in why and 'E10-f' in why
+    assert ts.template_for(far.cond, {'exposure': 10.0}) is None
+    fs = far.spectra()
+    assert xT.template_t(far.cond, [fs] * 3, [fs.expected] * 3, exp='10') == [None] * 3
     assert ts.template_reason(bc.cond.twin(), {'exposure': 10.0}) is None      # the twin is noise-free anyway
+
+
+def test_a_blank_without_a_stated_thinning_takes_the_partner_whole():
+    """A real-blanks condition whose data's exposure is not stated: the partner whole, scaled by the live times,
+    and no stated exposure ratio (a fit must find it)."""
+    from dataclasses import replace
+    bc = _blank_cond('E10-k', 'Zn K')
+    cond = replace(bc.cond, thinning=None)
+    other = xb.load_blank(os.path.join(xb.BLANKS, 'E10-f.csv'))
+    e, raw, scale, noisy = ts.template_parts(cond)
+    assert np.array_equal(raw, other['counts']) and scale == pytest.approx(220 / 228)
+    assert ts.stated_ratio(cond) is None
+    assert 'not stated' in ts.template_reason(cond, {'exposure': 10.0})
 
 
 def test_smooth_is_a_centred_moving_average(committed_seed):

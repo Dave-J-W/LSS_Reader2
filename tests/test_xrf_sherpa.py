@@ -96,3 +96,51 @@ def test_cash_and_wstat_give_finite_results_on_a_synthetic_condition():
         for v in r:
             assert v is not None, settings
             assert math.isfinite(v[0]) and math.isfinite(v[1]) and v[1] > 0, settings
+
+
+def test_raw_on_maps_whole_channels_by_nearest_energy():
+    """No Sherpa needed: W's background keeps the blank's own counts, never interpolated."""
+    te = np.arange(10, dtype=float)
+    raw = np.arange(10, dtype=float) * 3 + 1
+    assert np.array_equal(XS.raw_on(te, raw, te), raw)
+    got = XS.raw_on(te, raw, te + 0.3)                   # each data channel takes the nearest blank channel
+    assert np.array_equal(got[:9], raw[:9]) and got[9] == raw[9]
+    got = XS.raw_on(te, raw, te[:-1] + 0.6)
+    assert np.array_equal(got, raw[1:])
+    assert set(got) <= set(raw)                          # whole counts of the blank, nothing between
+    far = XS.raw_on(te, raw, np.array([-2.0, 4.0, 12.0]))
+    assert np.isnan(far[0]) and far[1] == raw[4] and np.isnan(far[2])
+    two = XS.raw_on(te, np.vstack([raw, 2 * raw]), te + 0.6)
+    assert two.shape == (2, 10) and np.array_equal(two[1], 2 * two[0], equal_nan=True) and np.isnan(two[0, 9])
+
+
+@needs_sherpa
+def test_w_gets_the_blanks_raw_counts_and_the_stated_ratio(monkeypatch):
+    """W is given the blank's raw integer counts and the exposure ratio the design states (1: the blank has the
+    data's exposure), not a fitted one."""
+    import xrf_shootout as xs
+    import xrf_template_source as ts
+    c = xs.conditions()['hard']
+    spec = c.spectrum()
+    rng = np.random.default_rng([xs.COMMITTED_SEED, xs.condition_index('hard'), 0])
+    counts = [spec.draw(rng) for _ in range(3)]
+    seen = []
+    real = XS._wstat
+
+    def spy(S, x, y, B, ratio, mdl):
+        seen.append((np.asarray(B).copy(), ratio))
+        return real(S, x, y, B, ratio, mdl)
+    monkeypatch.setattr(XS, '_wstat', spy)
+    ts._CACHE.clear()
+    monkeypatch.setattr(xs, 'SEED', xs.COMMITTED_SEED)
+    raw = ts.template_parts(c)[1]
+    assert ts.stated_ratio(c) == 1.0
+    for series in ('1', '0'):
+        seen.clear()
+        r = XS.sherpa_t(c, [spec] * 3, counts, stat='wstat', bkg='template', series=series)
+        assert all(v is not None for v in r) and len(seen) == 3
+        e = spec.energy
+        box = (e >= c.line - 2 * c.fwhm) & (e <= c.line + 2 * c.fwhm)
+        for B, ratio in seen:
+            assert ratio == 1.0 and np.array_equal(B, raw[box]) and np.array_equal(B, np.round(B))
+    ts._CACHE.clear()

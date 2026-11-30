@@ -308,6 +308,7 @@ def _grid_run(bench, sources, experiments, part=1):
     return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.args(bench, part),
                seed=COMMITTED_SEED, sources=sources, experiments=experiments,
                methods=tuple(_grid.methods(bench, part)),
+               env=None if _grid.environment(part) == 'fitting' else _grid.environment(part),
                note='Made by the stage grid of xrf_tune.py (the bench in args), which writes into the sub-folder '
                     '%s/ of --out (the committed --out is %s). %s (fitbench.grid), on the committed draws, with '
                     'robust.csv.' % (sub, EQ.rstrip('/'), what))

@@ -2,7 +2,10 @@
 folder, and compare the new score files with the committed ones, field by field.
 
 The fitting environment is the interpreter named by the environment variable FITBENCH_PYTHON (unset: the current
-one). Its path is never written into a committed file nor into a cache key. Reruns are kept under
+one). A run that names its own environment (``Run.env``, e.g. 'xrf-sherpa' for the grid's part 4) runs with the
+interpreter named by FITBENCH_PYTHON_<ENV> (the name upper-cased, hyphens as underscores:
+FITBENCH_PYTHON_XRF_SHERPA); where that variable is unset the run is refused (``EnvironmentMissing``, a
+ValueError, with the reason), never run in the fitting environment instead. Its path is never written into a committed file nor into a cache key. Reruns are kept under
 .fitbench_cache/<run>/<hash> (git-ignored), and a second identical check reuses the folder. The hash covers what
 a rerun depends on: its command (without --out, --jobs and the interpreter), its seed, the tool's source and the
 repository modules it imports, the data files beside them (tests/synthetic/data/ and every .json or .csv a hashed
@@ -67,8 +70,35 @@ MODULE_DATA = ('tests/synthetic/data',)
 _DATA_NAME = re.compile(r'''['"]([\w./-]+\.(?:json|csv))['"]''')
 
 
-def python():
-    """The fitting environment's interpreter."""
+class EnvironmentMissing(ValueError):
+    """A run names an environment whose interpreter variable is not set."""
+
+
+def env_variable(env):
+    """The variable naming an environment's interpreter: FITBENCH_PYTHON for the fitting environment (None),
+    FITBENCH_PYTHON_XRF_SHERPA for 'xrf-sherpa'."""
+    return 'FITBENCH_PYTHON' if env is None else 'FITBENCH_PYTHON_' + env.upper().replace('-', '_')
+
+
+def refusal(run):
+    """Why the run cannot be made here ('' when it can): it names an environment whose variable is unset."""
+    env = getattr(run, 'env', None)
+    if env is None or os.environ.get(env_variable(env)):
+        return ''
+    return ('%s runs in its own environment, %s, and %s is not set to its interpreter: not run (it is never run '
+            'in the fitting environment instead)' % (run.id, env, env_variable(env)))
+
+
+def python(run=None):
+    """The interpreter of the run's environment (``Run.env``): FITBENCH_PYTHON_<ENV> for a run that names one
+    (``EnvironmentMissing`` when it is unset), else the fitting environment's, FITBENCH_PYTHON (unset: this
+    one)."""
+    env = getattr(run, 'env', None)
+    if env is not None:
+        why = refusal(run)
+        if why:
+            raise EnvironmentMissing(why)
+        return os.environ[env_variable(env)]
     return os.environ.get('FITBENCH_PYTHON') or sys.executable
 
 
@@ -180,7 +210,7 @@ def command(run, out, conditions=None, methods=None, jobs=None):
     args += ['--out', _rel(out)]
     if jobs:
         args += ['--jobs', str(int(jobs))]
-    return [python(), run.tool] + args
+    return [python(run), run.tool] + args
 
 
 def _key_command(run, conditions=None, methods=None):
@@ -404,13 +434,14 @@ print('; '.join(out))
 _FINGERPRINT = {}       # per interpreter, for this process only (never written anywhere)
 
 
-def environment_fingerprint():
-    """The fitting environment's build, asked of the fitting interpreter once per process: Python's full version,
+def environment_fingerprint(run=None):
+    """The build of the run's environment (``python(run)``; the fitting environment without a run), asked of its
+    interpreter once per process: Python's full version,
     the platform, hashes of numpy's and scipy's build configurations, and the versions of numpy, scipy, lmfit, xraylib,
     PyMca5, skbeam and larch ('absent' when not installed). A part that cannot be read is 'unknown'; the whole
     is 'unknown' when the interpreter cannot be asked. Holds no path, and the build hashes are of the
     configurations with their paths taken out (no_paths), so they do not depend on where the build is installed."""
-    exe = python()
+    exe = python(run)
     if exe not in _FINGERPRINT:
         try:
             done = subprocess.run([exe, '-c', FINGERPRINT_SCRIPT], capture_output=True, text=True, timeout=300)
@@ -450,7 +481,7 @@ def cache_key(run, conditions=None, methods=None):
     """What identifies a rerun, as text: its command, its seed, the hash of its inputs (with, for a private run
     whose files are here, the hash of its private files) and the environment's build. None when the environment
     cannot be read in full (no caching)."""
-    fp = environment_fingerprint()
+    fp = environment_fingerprint(run)
     if 'unknown' in fp:
         return None
     key = [_key_command(run, conditions, methods), 'seed %d' % run.seed, _inputs_hash(run), fp]

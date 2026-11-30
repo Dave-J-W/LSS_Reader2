@@ -181,13 +181,12 @@ def test_parts_3_and_4_hold_the_new_engines():
         assert [(e, ch, o, b) for e, ch, o, b, _ in nr] == [('sherpa', 'statistics', 'wstat',
                                                              'sherpa:stat=cash/bkg=poly')]
         assert 'second base' in nr[0][4]
-        # the settings that are not choices, the longer blank on the synthetic spectra only
+        # the settings that are not choices, on both benches (on the real blanks the longer blank is a thinner
+        # thinning of the other blank, with a number where it holds the counts)
         sets = {(v.engine, v.option) for v in v3 if v.choice is None}
-        want = {('template', 'smooth=5'), ('template', 'terr=1'), ('bayes', 'prior=jeffreys')}
-        assert sets == (want | {('template', 'exp=10')} if bench == 'synthetic' else want)
-        if bench == 'blanks':
-            left = grid.not_runnable('blanks', 3)
-            assert left == [('template', None, 'exp=10', left[0][3])] and 'no longer blank' in left[0][3]
+        assert sets == {('template', 'smooth=5'), ('template', 'terr=1'), ('bayes', 'prior=jeffreys'),
+                        ('template', 'exp=10')}
+        assert not [x for x in grid.not_runnable(bench, 3) if x[1] is None]
         # their runs: the same per-bench arguments and seed as the first grid, each in its own sub-folder
         first = grid.command(bench, 'OUT')
         for part in (3, 4):
@@ -669,11 +668,14 @@ def test_all_engines_side_by_side_renders_from_a_fixture(tmp_path):
     assert 'Template fit, series: the series step → each spectrum fitted alone' in main
     assert 'Template fit, a setting that is not a choice: the blank smoothed over 5 channels' in main
     assert "Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic" in main
-    assert 'a ten times longer blank' in main and 'no longer blank was measured' in main
+    assert 'a ten times longer blank' in main and 'the other blank thinned ten times less' in main
+    assert 'one per replicate series' in main and 'part of its noise is shared by every replicate' in main
+    assert 'about 0.73 times the spread over redrawn blanks' in main
     assert 'W statistic needs the measured blank' in main
     # the side-by-side table: bases and the best variant, each score's median and wins, with units
     side = main.split('## All engines side by side')[1].split('## Not runnable')[0]
-    assert 'the variant with the most "helps" verdicts against its base' in side
+    assert 'the one with the most "helps" less "hinders" verdicts against it' in side
+    assert 'no variant is shown where none helps more often than it hinders' in side
     single = side.split('### Single spectrum, synthetic spectra')[1].split('###')[0]
     lines = [t for t in single.splitlines() if t.startswith('|')]
     header = lines[0]
@@ -724,6 +726,30 @@ def test_side_by_side_from_a_fixture():
     assert bias[0] == 2 and bias[1] == [(0.2, 0), (0.1, 2), (0.275, 0)]
     assert sb['conditions'] == 2
     assert paired.side_by_side('time_series', 'scores', [('grid_synthetic_3', 3, None)], []) is None
+
+
+def test_the_best_variant_is_from_the_base_recommended_and_helps_more_than_it_hinders():
+    def pair(v, verdict, ok=True):
+        return (dict(engine=v.engine, choice=v.choice, option=v.option, base=v.base, method=v.method),
+                dict(verdict=verdict, recommended=ok), None)
+    smooth = TEMPLATE_SMOOTH
+    each = TEMPLATE_EACH
+    terr = grid.Variant('template', None, 'terr=1', each.base, 'template:win=2/series=1/terr=1')
+    # helps - hinders ranks: the smoothed blank helps 3 and hinders 2 (+1); the series step taken away helps 2
+    # and hinders 0 (+2), so it wins though it helps fewer times
+    judged = ([pair(smooth, paired.HELPS)] * 3 + [pair(smooth, paired.HINDERS)] * 2
+              + [pair(each, paired.HELPS)] * 2)
+    assert paired._best_variants(judged, 'synthetic')['template'][0] == each
+    # one not recommended for the type is never the best, however often it helps
+    judged = [pair(each, paired.HELPS, ok=False)] * 5 + [pair(smooth, paired.HELPS)]
+    assert paired._best_variants(judged, 'synthetic')['template'][0] == smooth
+    # none where no variant helps more often than it hinders
+    judged = [pair(smooth, paired.HELPS), pair(smooth, paired.HINDERS), pair(terr, paired.HINDERS)]
+    assert 'template' not in paired._best_variants(judged, 'synthetic')
+    # a variant changed from another base of the engine (Sherpa's W, from its second base) is never shown
+    # against the side-by-side base
+    assert SHERPA_W.base != grid.ENGINE_BASE['sherpa']
+    assert 'sherpa' not in paired._best_variants([pair(SHERPA_W, paired.HELPS)] * 4, 'synthetic')
 
 
 def test_the_page_renders_with_nothing_run(tmp_path):

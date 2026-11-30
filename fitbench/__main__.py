@@ -9,7 +9,8 @@ a post-change baseline of a run, or write the catalog page.
     python -m fitbench render [--out FOLDER]
     python -m fitbench equal-terms [--synthetic DIR] [--blanks DIR] [--out FILE]
 
-The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one)."""
+The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one); a run in its own environment
+(Run.env) with the one named by FITBENCH_PYTHON_<ENV>, and is refused where that is unset."""
 import argparse
 import sys
 

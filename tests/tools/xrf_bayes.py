@@ -9,7 +9,8 @@ on a quadratic over the main line ± ``win`` FWHM of the detector, with the Si e
 
 - ``series=1``: the centre and width come from a fit of the series' sum, then each spectrum is sampled with them
   fixed. The sum's fit is this tool's own, by Poisson likelihood on the raw counts (``_centre_width``): the
-  centre within the stated line ± one detector FWHM, the width within 0.5-2 x the detector's. (The reader's own
+  centre within the stated line ± half a detector FWHM (``POS_FWHM``, the bound of the template fit and of
+  Sherpa), the width within 0.5-2 x the detector's. (The reader's own
   sum fit, run on the hard scatter, often finds the elastic's escape edge at the window's edge and fails.)
 - ``series=0``: each spectrum's own fit gives them.
 - ``width=detector``: the width is the detector's (the reader's P2); only the centre is fitted.
@@ -54,12 +55,13 @@ spectrum, 10 000 steps of which the first 2 000 are burn-in.
 - ``bayes_fit`` returns the whole summary: median, interval, effective samples, acceptance, centre, width.
 
 **The seed.** A condition has no seed of its own: the benches seed their draws by the condition's place in the
-design, which the engines are not told. The chain's seed is derived from ``SEED_OFFSET``, the condition's
-description and target, and the counts themselves (CRC-32 of each). So the same input always gives the same
+design, which the engines are not told. The chain's seed is derived from ``SEED_OFFSET``, what the fit is
+told (the target, the stated line and detector FWHM) and the counts themselves (CRC-32 of each); not the
+condition's description, which is a label, not something a fit is told. So the same input always gives the same
 numbers, and different replicates of a condition do not share their random numbers.
 
-**Never the truth:** the function reads the condition's line, detector FWHM and escape scale, description and
-target, and the channels' nominal energies; nothing else.
+**Never the truth:** the function reads the condition's line, detector FWHM and escape scale and target, and
+the channels' nominal energies; nothing else.
 """
 import math
 import os
@@ -85,13 +87,15 @@ STUCK = 0.05                     # a burn-in block accepting fewer than this: th
 # counts: the quadratic touches zero at an edge) that information is nearly singular and the walk would barely
 # move, so mu is floored at this many counts for the first proposal only (the burn-in's re-estimates replace it).
 MU_FLOOR = 0.5
+POS_FWHM = 0.5                   # the centre within ± this many detector FWHM of the stated line
 PRIORS = ('flat', 'jeffreys')
 WIDTHS = ('sum', 'detector')
 _GAUSS_SIGMA = 2 * math.sqrt(2 * math.log(2))           # FWHM / sigma
 
 
 def _seed(cond, counts):
-    key = [SEED_OFFSET, zlib.crc32(cond.describe.encode('utf-8')), zlib.crc32(cond.target.encode('utf-8'))]
+    told = '%r|%r' % (float(cond.line), float(cond.fwhm))
+    key = [SEED_OFFSET, zlib.crc32(cond.target.encode('utf-8')), zlib.crc32(told.encode('utf-8'))]
     key += [zlib.crc32(np.ascontiguousarray(c, dtype=float).tobytes()) for c in counts]
     return key
 
@@ -249,11 +253,12 @@ def _sample(Y, A, O, prior, rng, steps, burn, scale, block):
 def _centre_width(cond, x, total, escape, half, step, width='sum'):
     """The series step: the centre and FWHM of the Gaussian that, on the quadratic, best fits ``total`` (the
     series' sum, or one spectrum) by Poisson likelihood, the line's area and background profiled out. Started at
-    the condition's line and detector FWHM; bounded to the line ± one FWHM and to 0.5-2 x the FWHM (Nelder-Mead
+    the condition's line and detector FWHM; bounded to the line ± ``POS_FWHM`` FWHM and to 0.5-2 x the FWHM (Nelder-Mead
     in those bounds). ``width=detector``: the FWHM is the detector's, only the centre is fitted. ``escape``: the
     fixed escape term in the window (zeros without it)."""
     from scipy.optimize import minimize
     line, fw = cond.line, cond.fwhm
+    lo, hi = line - POS_FWHM * fw, line + POS_FWHM * fw
 
     def nll(p):
         A = _design(x, p[0], p[1] if len(p) > 1 else fw, half, step)
@@ -261,10 +266,10 @@ def _centre_width(cond, x, total, escape, half, step, width='sum'):
         mu = A @ t + escape
         return float(np.sum(mu) - total @ np.log(mu))
     if width == 'detector':
-        r = minimize(nll, [line], method='Nelder-Mead', bounds=[(line - fw, line + fw)],
+        r = minimize(nll, [line], method='Nelder-Mead', bounds=[(lo, hi)],
                      options=dict(xatol=1e-5, fatol=1e-6, maxiter=200))
         return float(r.x[0]), float(fw)
-    r = minimize(nll, [line, fw], method='Nelder-Mead', bounds=[(line - fw, line + fw), (0.5 * fw, 2.0 * fw)],
+    r = minimize(nll, [line, fw], method='Nelder-Mead', bounds=[(lo, hi), (0.5 * fw, 2.0 * fw)],
                  options=dict(xatol=1e-5, fatol=1e-6, maxiter=400))
     return float(r.x[0]), float(r.x[1])
 

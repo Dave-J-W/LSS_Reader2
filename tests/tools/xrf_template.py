@@ -5,10 +5,10 @@ a Gaussian line, by Poisson likelihood.
         -> [(estimate, error) | None] per spectrum
 
 The tuned tools' signature (``xrf_tune``: ``name_t(cond, spectra, counts, **settings)``), estimates in counts
-as the others. The blank comes from ``xrf_template_source.template_for(cond, None)``: on the synthetic bench an
-independent draw of the condition's excitation scatter, on the real-blanks bench another blank of the same beam
-energy (see that module). Where there is none, every spectrum gets ``None`` (``xrf_template_source.
-template_reason`` says why).
+as the others. The blank comes from ``xrf_template_source.template_parts(cond, None)``: on the synthetic bench an
+independent draw of the condition's excitation scatter, one per replicate series, on the real-blanks bench
+another blank of the same beam energy thinned to the data's exposure (see that module). Where there is none,
+every spectrum gets ``None`` (``xrf_template_source.template_reason`` says why).
 
 **The model**, over the main line ± ``win`` FWHM of the detector (the condition's stated line and resolution):
 ``mu = a·T + A·g``, with T the blank resampled onto the data's channels (counts per keV interpolated, times the
@@ -27,17 +27,23 @@ amplitudes), its inverse's A element.
 **The blank's own noise.** The defaults use the blank as measured, the realistic case, so the bench measures its
 cost. Three settings measure the remedies:
 
-- ``exp`` (default 1): on the synthetic bench the blank is drawn with ``exp`` times one spectrum's exposure (the
-  same seed stream) and scaled down by ``exp``. On the real blanks there is no longer blank, so anything but 1
-  gives no number ("no longer blank measured"; summing the same blank again would only fake one);
+- ``exp`` (default 1, a whole number): a blank of ``exp`` times one spectrum's exposure, scaled down by ``exp``.
+  On the synthetic bench it is the sum of ``exp`` unit blanks drawn in turn on the replicate's seed stream, the
+  first of them the default blank. On the real blanks it is the partner thinned by ``exp`` times the default
+  thinning (the default thinning plus a further draw of the counts it left), which exists only where that is at
+  most 1: elsewhere no number, with the reason (the partner holds too few counts);
 - ``smooth`` (default 0, raw): the blank smoothed, before it is resampled, by a centred moving average of
   ``smooth`` channels (an even number taken one wider), the edges averaged over what the window still covers;
 - ``terr`` (default 0): '1' adds the blank's counting noise to the error, to first order. The likelihood's
   gradient is zero at the fit, so the parameters move with the template as dθ/dT = −H⁻¹ ∂grad/∂T; the line's
   sensitivity to each raw blank channel (through the scale, the smoothing and the resampling, all linear) squared,
   times that channel's Poisson variance (its counts), summed, is added to the variance. In the series step only
-  the spectrum's own two amplitudes move (centre and width held). One blank serves every spectrum of a
-  condition, so their errors are correlated through it.
+  the spectrum's own two amplitudes move (centre and width held), plus their move through the centre and width
+  the sum's fit took from the summed blank. One blank serves every spectrum of a series, so their errors are
+  correlated through it. **The first-order term falls short where the box is sparse**: against the Monte Carlo
+  spread over redrawn blanks it is about 0.73 x the spread on the smooth case's sparse box at one exposure (1.0 x
+  at ten exposures, and on the hard case's fuller box), since the likelihood is not near its quadratic there
+  (``tests/test_xrf_template.py``, ``test_terr_matches_the_spread_over_blank_draws``).
 
 Reads only the condition's stated line, resolution and calibration (``cond.line``, ``cond.fwhm``, the spectra's
 ``energy``), the counts, and the blank.
@@ -305,7 +311,7 @@ def smoothed(counts, width):
 
 def template_t(cond, spectra, counts, win='2', series='1', exp='1', smooth='0', terr='0'):
     """The template fit, the tuned tools' signature: [(line counts, error) | None] per spectrum. ``exp``: the
-    blank's exposure in spectra (synthetic bench; on the real blanks anything but 1 gives no number); ``smooth``:
+    blank's exposure in spectra (on the real blanks, where the partner has the counts for it); ``smooth``:
     a centred moving average of that many channels (0: raw); ``terr='1'``: the blank's noise in the error."""
     ctx = None if float(exp) == 1.0 else {'exposure': float(exp)}
     got = ts.template_parts(cond, ctx)

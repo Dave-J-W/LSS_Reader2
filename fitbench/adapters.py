@@ -61,7 +61,8 @@ KNOBS = {
 SETTINGS = {
     ('template', 'exp'): {'10': 'a ten times longer blank'},
     ('template', 'smooth'): {'5': 'the blank smoothed over 5 channels'},
-    ('template', 'terr'): {'1': "the blank's counting noise added to the error"},
+    ('template', 'terr'): {'1': "the blank's counting noise added to the error (to first order: about 0.73 x "
+                                "its real size on a sparse box at one exposure)"},
     ('bayes', 'prior'): {'jeffreys': "Jeffreys' prior on the area instead of a flat one"},
 }
 # the knobs written in every generated id, as the tuning's ids write them (xrf_tune.VARIANTS); others only when

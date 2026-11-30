@@ -295,7 +295,7 @@ def test_tune_blanks_match_the_tool():
 # ---- the cache key ---------------------------------------------------------------------------------------------
 
 def _fixed_fingerprint(monkeypatch, value='python 3.0.0; numpy 1.0'):
-    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: value)
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda run=None: value)
 
 
 def test_cache_folder_depends_on_the_command_not_the_jobs(monkeypatch):
@@ -446,6 +446,45 @@ def test_missing_private(tmp_path, monkeypatch):
     assert need and not _is_absolute(need)
     (tmp_path / need).mkdir(parents=True)
     assert runner.missing_private(real) == ''
+
+
+def test_a_run_in_its_own_environment_takes_that_interpreter_or_is_refused(monkeypatch, tmp_path):
+    from dataclasses import replace
+    from fitbench import registry
+    from fitbench.runs import GRID_RUNS
+    envs = {r.id: r.env for r in GRID_RUNS}
+    assert envs == {'grid_synthetic': None, 'grid_blanks': None, 'grid_synthetic_2': None, 'grid_blanks_2': None,
+                    'grid_synthetic_3': None, 'grid_blanks_3': None,
+                    'grid_synthetic_4': 'xrf-sherpa', 'grid_blanks_4': 'xrf-sherpa'}
+    assert all(r.env is None for r in RUNS)
+    sherpa = next(r for r in GRID_RUNS if r.id == 'grid_synthetic_4')
+    fitting = RUN['shootout_run']
+    assert runner.env_variable('xrf-sherpa') == 'FITBENCH_PYTHON_XRF_SHERPA'
+    assert runner.env_variable(None) == 'FITBENCH_PYTHON'
+    monkeypatch.setenv('FITBENCH_PYTHON', 'fitting-python')
+    monkeypatch.setenv('FITBENCH_PYTHON_XRF_SHERPA', 'sherpa-python')
+    assert runner.python(sherpa) == 'sherpa-python' and runner.command(sherpa, tmp_path)[0] == 'sherpa-python'
+    assert runner.python(fitting) == 'fitting-python' and runner.python() == 'fitting-python'
+    assert runner.refusal(sherpa) == '' and runner.refusal(fitting) == ''
+    # unset: refused with the reason, never run with the fitting interpreter instead
+    monkeypatch.delenv('FITBENCH_PYTHON_XRF_SHERPA')
+    why = runner.refusal(sherpa)
+    assert 'FITBENCH_PYTHON_XRF_SHERPA is not set' in why and 'xrf-sherpa' in why and 'grid_synthetic_4' in why
+    for call in (lambda: runner.python(sherpa), lambda: runner.command(sherpa, tmp_path),
+                 lambda: runner.cache_key(sherpa), lambda: runner.rerun(sherpa, tmp_path)):
+        with pytest.raises(runner.EnvironmentMissing) as e:
+            call()
+        assert str(e.value) == why and isinstance(e.value, ValueError)
+    assert runner.python(fitting) == 'fitting-python'
+    # the registry checks the name's form
+    bad = replace(fitting, env='Sherpa env')
+    reg = registry.default_registry()
+    probs = registry.Registry(reg.sources, reg.axes, reg.experiments, reg.choices, reg.engines, reg.methods,
+                              reg.studies, (bad,)).validate()
+    assert any("env 'Sherpa env'" in p for p in probs)
+    assert not any('env' in p for p in registry.Registry(reg.sources, reg.axes, reg.experiments, reg.choices,
+                                                          reg.engines, reg.methods, reg.studies,
+                                                          (replace(fitting, env='xrf-sherpa'),)).validate())
 
 
 def test_environment_sets_the_seeds_of_the_run(monkeypatch):
@@ -738,7 +777,7 @@ def _fake_baseline_rerun(monkeypatch, tmp_path, calls, change=None):
             change(dest)
         return dest, False
     monkeypatch.setattr(runner, 'cached_rerun', fake)
-    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: FINGERPRINT)
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda run=None: FINGERPRINT)
     monkeypatch.setattr(runner, 'head_commit', lambda: 'abc1234')
     monkeypatch.setattr(runner, 'uncommitted', lambda paths: [])
     monkeypatch.setattr(runner, '_is_ancestor', lambda a, b: False)
@@ -798,7 +837,7 @@ def test_baseline_json_holds_no_path(tmp_path, monkeypatch):
     _fake_baseline_rerun(monkeypatch, tmp_path, [])
     # a fingerprint part that would carry a path is left out
     monkeypatch.setattr(runner, 'environment_fingerprint',
-                        lambda: FINGERPRINT + '; extra C:\\Users\\someone\\env\\python.exe')
+                        lambda run=None: FINGERPRINT + '; extra C:\\Users\\someone\\env\\python.exe')
     run = RUN['blanks_options_run']
     text = (runner.make_baseline(run) / 'baseline.json').read_text(encoding='utf-8')
     for word in (str(ROOT), ROOT.as_posix(), sys.executable, runner.python(), str(tmp_path), 'Users', '\\'):
@@ -1076,14 +1115,14 @@ def test_the_page_says_when_a_baseline_was_made_in_another_environment(tmp_path,
     meta['environment'] = runner.readable_environment(FINGERPRINT)
     (folder / 'baseline.json').write_text(json.dumps(meta), encoding='utf-8')
     new = _copy_scores(run, tmp_path / 'new')
-    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: FINGERPRINT)
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda run=None: FINGERPRINT)
     res = runner.compare(run, new, ['clean'], ['p1'])
     assert res['baseline']['environment'] == []
     page = runner.reproduction_page([_row(run, res, ['clean'], ['p1'])])
     assert 'different environment' not in page
     other = FINGERPRINT.replace('numpy 1.26.4', 'numpy 2.0.0').replace('scipy-build fedcba9876543210',
                                                                        'scipy-build 0000')
-    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: other)
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda run=None: other)
     res = runner.compare(run, new, ['clean'], ['p1'])
     assert len(res['baseline']['environment']) == 2
     page = runner.reproduction_page([_row(run, res, ['clean'], ['p1'])])

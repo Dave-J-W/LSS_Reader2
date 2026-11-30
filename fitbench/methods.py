@@ -270,28 +270,30 @@ def _larch(id_, scatter='full', each='0', bg='0', error='fit', label=None):
 # ---- phase 4's engines: the template fit, Sherpa, the Bayesian fit ------------------------------------------
 
 _SETTING_WORDS = {('exp', '10'): 'a ten times longer blank', ('smooth', '5'): 'the blank smoothed over 5 channels',
-                  ('terr', '1'): "the blank's counting noise added to the error",
+                  ('terr', '1'): "the blank's counting noise added to the error (to first order: about 0.73 x "
+                                 "its real size on a sparse box at one exposure)",
                   ('prior', 'jeffreys'): "Jeffreys' prior on the area"}
 
 
 def _template(id_, win='2', series='1', exp='1', smooth='0', terr='0'):
     """The template fit (tests/tools/xrf_template.template_t): ``win`` the box's half width in FWHM, ``series`` 1
-    for the series step, and three settings that are not choices: ``exp`` the blank's exposure in spectra
-    (synthetic bench only), ``smooth`` a moving average of that many channels, ``terr`` 1 the blank's noise in
+    for the series step, and three settings that are not choices: ``exp`` the blank's exposure as a multiple of
+    the data's (on both benches; on the real blanks only where the other blank holds the counts), ``smooth`` a moving average of that many channels, ``terr`` 1 the blank's noise in
     the error."""
     words = ["the series' sum then each spectrum" if series == '1' else 'each spectrum alone']
     for k, v, d in (('exp', exp, '1'), ('smooth', smooth, '0'), ('terr', terr, '0')):
         if v != d:
             words.append(_SETTING_WORDS.get((k, v), '%s %s' % (k, v)))
-    note = ('A scale times a blank measured apart from the data (on the synthetic bench an independent draw of '
-            'the excitation scatter, on the real blanks another blank of the same beam energy) plus a Gaussian, by '
-            'Poisson likelihood over the main line ± %s FWHM; the error from the curvature of the likelihood. No '
-            'number where there is no other blank.' % win)
+    note = ('A scale times a blank measured apart from the data, with the data\'s exposure (on the synthetic '
+            'bench an independent draw of the excitation scatter, one per replicate series; on the real blanks '
+            'another blank of the same beam energy, thinned to the data\'s exposure) plus a Gaussian, by Poisson '
+            'likelihood over the main line ± %s FWHM; the error from the curvature of the likelihood. No number '
+            'where there is no other blank.' % win)
     return _method(id_, 'template', 'Template fit, box of ± %s FWHM, %s' % (win, ', '.join(words)),
                    _choices(window='box', background='template', lines='main', shape='gaussian', width='free',
                             calibration='free_centre', escape='ignore', statistics='poisson',
                             series='from_sum' if series == '1' else 'each', error='fit', refusal='refuse'),
-                   {'half_width_fwhm': float(win), 'exposure_spectra': float(exp), 'smooth_channels': int(smooth),
+                   {'half_width_fwhm': float(win), 'exposure_x_data': float(exp), 'smooth_channels': int(smooth),
                     'template_error': terr == '1'}, note)
 
 

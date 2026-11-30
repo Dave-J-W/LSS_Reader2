@@ -176,6 +176,15 @@ def _tool_signatures():
     return out
 
 
+def test_xrf_tune_available_refuses_an_unknown_tuned_library(monkeypatch):
+    monkeypatch.syspath_prepend(str(TOOLS))
+    import xrf_tune
+    with pytest.raises(ValueError, match='nosuch'):
+        xrf_tune.available(['template:win=2/series=1', 'nosuch:a=1'])
+    ok, notes = xrf_tune.available(['template:win=2/series=1', 'bayes:win=2/series=1'])
+    assert ok == ['template:win=2/series=1', 'bayes:win=2/series=1'] and notes == []
+
+
 def test_xrf_tune_dispatches_the_new_engines():
     tree = ast.parse((TOOLS / 'xrf_tune.py').read_text(encoding='utf-8'))
     tuned = next(n.value for n in tree.body if isinstance(n, ast.Assign) and any(
@@ -295,6 +304,14 @@ def test_every_grid_change_turns_exactly_one_knob():
 # ``fwhm``, ``beam``, ``detector``, ``calib`` and ranges: what a user tells a fit.
 TRUTH_ATTRIBUTES = {'photons', 'line_photons', 'lines', 'parts', 'expected', 'part', 'energy_true', 'spectrum',
                     'twin', 'truth', 'true', 'ratio', 'area', 'family_photons'}
+# The excitation scatter's own settings, on the condition (xrf_shootout.XCond) or an XFNTR curve (SeriesCond), are
+# the truth of the background: the elastic counts (``elastic``), the continuum's level and slope (``background``,
+# ``slope``), the Compton model (``compton``), the calibration's true drift from the stated one (``offset``,
+# ``gain``), and a curve's sample and elastic floor (``sample``, ``floor``). A fit is told none of them. They are
+# flagged where read straight off a name (``cond.compton``, ``sc.floor``), not through another attribute: the
+# names are common, and ``cond.beam.compton`` (the Compton energy of the stated beam and angle) or Sherpa's
+# ``self.back.offset`` (its polynomial's origin) are not the scatter's settings.
+SCATTER_ATTRIBUTES = {'elastic', 'background', 'slope', 'compton', 'offset', 'gain', 'sample', 'floor'}
 
 
 # The scanned modules of tests/tools: xrf_tune and phase 4's engines, with the measured blank's source.
@@ -304,12 +321,16 @@ SCANNED = ('xrf_tune', 'xrf_template', 'xrf_template_source', 'xrf_sherpa', 'xrf
 # is on the synthetic bench (the plan's "What a measured blank is here"). It calls the condition's own model of the
 # scatter with no fluorescence line (``_scatter``: the generator's ``spectrum`` with no lines, its ``expected``
 # counts; ``_series_scatter`` the same per point of an XFNTR curve) and draws its own Poisson sample from those
-# counts on a seed stream the data never use (``template_parts``). ``_is_twin`` compares the condition with its
-# clean twin (``twin``) to give the twin's noise-free flat blank. None of them reads the line's photons.
+# counts on a seed stream the data never use (``template_parts``). To make the scatter it must read the scatter's
+# own settings (the elastic, continuum, slope, Compton model and calibration drift; for an XFNTR curve its sample
+# and elastic floor): that is the model of the scatter, the separately measured blank's truth, never the line's.
+# ``_is_twin`` compares the condition with its clean twin (``twin``) to give the twin's noise-free flat blank. None
+# of them reads the line's photons.
 ALLOWED_TRUTH = {
     ('xrf_template_source', '_is_twin'): {'twin'},
-    ('xrf_template_source', '_scatter'): {'spectrum'},
-    ('xrf_template_source', '_series_scatter'): {'spectrum', 'expected'},
+    ('xrf_template_source', '_scatter'): {'spectrum', 'elastic', 'background', 'slope', 'compton', 'offset', 'gain'},
+    ('xrf_template_source', '_series_scatter'): {'spectrum', 'expected', 'elastic', 'background', 'slope',
+                                                 'compton', 'offset', 'gain', 'sample', 'floor'},
     ('xrf_template_source', 'template_parts'): {'expected'},
 }
 
@@ -385,7 +406,8 @@ def test_the_tuned_fits_read_no_truth():
         allowed = ALLOWED_TRUTH.get(key, set())
         name = '%s.%s' % key
         for node in ast.walk(defs[key]):
-            if isinstance(node, ast.Attribute) and node.attr in TRUTH_ATTRIBUTES:
+            if isinstance(node, ast.Attribute) and (node.attr in TRUTH_ATTRIBUTES or (
+                    node.attr in SCATTER_ATTRIBUTES and isinstance(node.value, ast.Name))):
                 assert node.attr in allowed, (name, node.attr, node.lineno)
                 used.add(key + (node.attr,))
             if isinstance(node, ast.Name):
