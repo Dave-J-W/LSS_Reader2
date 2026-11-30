@@ -231,6 +231,7 @@ class MainWindow (QMainWindow):
         self.scanlines=[]
         self.scanCenter={}
         self.cutData={}               # filled by the Line/Area cut
+        self.cutRejection=None
         self.selectedPilFramesNums=[]
         self.pilScanNum=[]
         self.selectedplotfiles_rows=[]
@@ -392,6 +393,7 @@ class MainWindow (QMainWindow):
                                           'normalised once, ΣN/ΣM (the pooled estimate; owner, 2026-11-23, F91). With '
                                           'unequal monitors it weights each frame by its monitor, over its absorber and '
                                           'gain factors. The legacy mean of the normalised frames is a Reduction option.')
+        self.initSumReject()
      #   self.connect(self.ui.pilBPCiteSpinBox, SIGNAL('valueChanged(int)'), self.imageSelectedScanChanged)
         self.ui.pilBPCiteSpinBox.valueChanged.connect(self.imageSelectedScanChanged)
      #   self.connect(self.ui.pilBPCfacSpinBox, SIGNAL('valueChanged(int)'), self.imageSelectedScanChanged)
@@ -2740,11 +2742,17 @@ class MainWindow (QMainWindow):
 
     def pilSumNormalised(self,frames):
         """"Sum All" of the normalised frames: counts and monitors summed and
-        normalised once, ΣN/ΣM (F91), or their mean ('sum_all_legacy_average')."""
+        normalised once, ΣN/ΣM (F91), or their mean ('sum_all_legacy_average').
+        With "Reject outliers" (F40, #234) the pixels it finds are left out (lss_core.stack.masked_sum)."""
         d,e=zip(*[self.pilFrameNormalised(i) for i in frames])
+        rej=self.pilStackRejection(frames)          # None with the legacy mean (and it says why)
         if self.sumAllLegacy():
             return cuts.mean_frame(list(d),list(e))
-        return cuts.sum_frames(list(d),list(e),[self.pilNormaliser(i) for i in frames])
+        norms=[self.pilNormaliser(i) for i in frames]
+        if rej is not None:
+            from lss_core import stack
+            return stack.masked_sum(list(d),list(e),norms,rej.mask)
+        return cuts.sum_frames(list(d),list(e),norms)
 
     def gisaxsData(self,frames):
         """(value, error) GISAXS is made from: per Monc, ΣN/ΣM when several
@@ -2760,6 +2768,63 @@ class MainWindow (QMainWindow):
         if len(frames)==1:
             return self.pilFrameNormalised(frames[0])
         return self.pilSumNormalised(frames)
+
+    def initSumReject(self):
+        """F40 (#234): "Reject outliers" beside "Sum All". The pixels of a frame that Poisson counting cannot explain
+        from the other frames are left out of the sum (lss_core.stack). Off by default; enabled while Sum All is
+        ticked."""
+        from PyQt5.QtWidgets import QCheckBox
+        box=QCheckBox('Reject outliers')
+        box.setObjectName('pilRejectCheckBox')
+        box.setToolTip('Leave out of the sum the pixels of a frame that Poisson counting cannot explain from the other '
+                       'frames: cosmic rays, zingers, a flash of a hot pixel (F40). The test is exact for Poisson counts: '
+                       'given a pixel\'s total over the frames, each frame\'s count is binomial with that frame\'s share '
+                       'of the stack\'s counts. Its false-alarm budget, once in 1000 stacks, is shared over every pixel '
+                       'tested (Bonferroni): with five frames a pixel must stand about 6 σ above the others. Only excesses '
+                       'are left out; a dead pixel is the bad-pixel correction\'s. A sample that changes during the frames '
+                       '(a burn) is read as outliers where it changes most. Needs Sum All, two or more frames, the ΣN/ΣM '
+                       'sum (not the legacy mean) and no background subtraction. The Messages pane says how many pixels '
+                       'were left out, per frame. The image, GISAXS and the summed cut use it; in scripts '
+                       'exp.cut(..., summed=True, reject=True). Off by default')
+        layout=self.ui.horizontalLayout_2
+        layout.insertWidget(layout.indexOf(self.ui.gixSumCheckBox)+1,box)
+        self.pilRejectCheckBox=box
+        self.pilRejectCache=(None,None)
+        box.setEnabled(False)
+        self.ui.gixSumCheckBox.stateChanged.connect(lambda s: box.setEnabled(s!=0))
+        box.stateChanged.connect(self.update2dPlots)
+
+    def pilStackRejection(self,frames):
+        """lss_core.stack.Rejection of the frames' raw counts (self.pilData, as read) when "Reject outliers"
+        applies: Sum All, two or more frames, the ΣN/ΣM sum and no background subtraction; else None. The weights
+        are the frames' pilNormaliser, as the sum's. Kept while the frames and their weights stay; each new result
+        (or why none) is said once in the Messages pane."""
+        box=getattr(self,'pilRejectCheckBox',None)
+        if box is None or not box.isChecked() or self.ui.gixSumCheckBox.checkState()==0 or len(frames)<2:
+            return None
+        if self.sumAllLegacy():
+            why='Sum All keeps the legacy mean (Reduction options); outliers are looked for only in the ΣN/ΣM sum'
+        elif len(self.ui.backgroundListWidget.selectedItems())!=0:
+            why='background-subtracted frames are no longer counts'
+        else:
+            why=None
+        norms=tuple(float(self.pilNormaliser(i)) for i in frames)
+        key=(tuple((i,id(self.pilData.get(i))) for i in frames),norms,why)
+        if self.pilRejectCache[0]==key:
+            return self.pilRejectCache[1]
+        rej=None
+        if why:
+            self.notify('Reject outliers: not applied; %s.' % why,title='Sum All')
+        else:
+            from lss_core import stack
+            try:
+                rej=stack.find([self.pilData[i] for i in frames],norms)
+            except ValueError as err:
+                self.notify('Reject outliers: not applied (%s).' % err,title='Sum All')
+            else:
+                self.notify('Reject outliers: %s.' % rej.summary(),title='Sum All',level='info')
+        self.pilRejectCache=(key,rej)
+        return rej
 
     def pilNormaliser(self,i):
         """Frame ``i``'s weight in "Sum All": its monitor over the absorber and
@@ -4542,7 +4607,10 @@ class MainWindow (QMainWindow):
                     note.set_text(cue)
                     note.set_visible(bool(cue))
                 if self.pilMode=='sum':
-                    ax.set_title('Sum of %d frames' % len(frames))
+                    rej=self.pilStackRejection(frames)     # F40 (#234): kept, so said once
+                    n=rej.n_rejected if rej is not None else 0
+                    ax.set_title('Sum of %d frames' % len(frames)+(', %d pixel%s left out' % (n,'' if n==1 else 's')
+                                                                    if n else ''))
                 else:
                     ax.set_title(self.pilTitle(frames[p]))
                 line.set_data([xc[p],xc[p]],[y0[p],y1[p]])
@@ -9641,6 +9709,7 @@ class MainWindow (QMainWindow):
         self.selCutPilErrorData={}
         self.cutData={}
         self.cutLabel={}
+        self.cutRejection=None          # F40 (#234): the summed cut's stack.Rejection, if any
         try:
             ini=float(str(self.ui.pilIntRangeLineEdit.text()).split(':')[0])
             fin=float(str(self.ui.pilIntRangeLineEdit.text()).split(':')[1])
@@ -9681,11 +9750,16 @@ class MainWindow (QMainWindow):
             d,e=[self.selCutPilData[i] for i in frames],[self.selCutPilErrorData[i] for i in frames]
             # F91 (owner, 2026-11-23): counts and monitors summed, normalised once (ΣN/ΣM);
             # the legacy mean of the normalised frames when the Reduction options say so
-            self.selCutPilData[-1],self.selCutPilErrorData[-1]=cuts.mean_frame(d,e) if legacy else cuts.sum_frames(d,e,norms)
+            self.cutRejection=self.pilStackRejection(frames)   # F40 (#234): "Reject outliers"; None with the legacy mean
+            if self.cutRejection is not None:
+                from lss_core import stack
+                self.selCutPilData[-1],self.selCutPilErrorData[-1]=stack.masked_sum(d,e,norms,self.cutRejection.mask)
+            else:
+                self.selCutPilData[-1],self.selCutPilErrorData[-1]=cuts.mean_frame(d,e) if legacy else cuts.sum_frames(d,e,norms)
             self.cutData[-1]=cuts.frame_cut(self.pilatus,self.selCutPilData[-1],self.selCutPilErrorData[-1],direction,ini,fin,
                                             self.cutGeometry(0),axes=axes,absfac=self.absfac,
                                             absnum=self.pilSelected_AbsNum[0],terms=self.selCutTerms.get(-1))
-            self.cutLabel[-1]='summed cuts'
+            self.cutLabel[-1]='summed cuts' if self.cutRejection is None else 'summed cuts, outliers left out'
         else:
             for j,i in enumerate(self.selectedPilFramesNums):
                 self.cutData[i]=cuts.frame_cut(self.pilatus,self.selCutPilData[i],self.selCutPilErrorData[i],direction,ini,fin,
@@ -9737,6 +9811,8 @@ class MainWindow (QMainWindow):
             kw.append('summed=True')
             if self.sumAllLegacy():
                 kw.append("sum_mode='mean'")
+            elif getattr(self,'cutRejection',None) is not None:    # F40 (#234): as the cut was made
+                kw.append('reject=True')
         if points:
             kw.append('points=%r' % points)
         absfac=self.absorberModel()

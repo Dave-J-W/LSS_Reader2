@@ -121,6 +121,7 @@ DOCK = [
         C('gixSumCheckBox', 'Show', kind='combo', items=['Movie', 'Sampled (4)', 'First n', 'Sum'],
           note='"Sum All" becomes the Sum mode of one mode selector; Movie is the default for more than one '
                'frame, never more than 6 tiles (F69)'),
+        C('pilRejectCheckBox', 'Reject outliers', note='With the Sum mode only (F40, #234)'),
         C('imageSelectAllCheckBox', 'All frames'),
         C('imageListWidget', ''),
     ]),

@@ -303,6 +303,7 @@ INVENTORY = {
     'imagesLabel': ('label', 'Detector: / Pilatus: / Vortex:', 'Left panel', 'Says which detector the frames in the list below come from'),
     'imageSelectAllCheckBox': ('checkbox', 'Select All', 'Left panel', 'Selects every frame (or spectrum) of the selected scans'),
     'gixSumCheckBox': ('checkbox', 'Sum All', 'Left panel', 'Sums the selected frames into one image (frames must share one Qz): counts and monitors summed, then normalised once (ΣN/ΣM, F91, 2026-11-23); cuts and GISAXS use the sum'),
+    'pilRejectCheckBox': ('checkbox', 'Reject outliers', 'Left panel, after Sum All', 'With Sum All: leaves out of the sum the pixels of a frame that Poisson cannot explain from the other frames (lss_core.stack.find on the raw counts, stack.masked_sum); the image, GISAXS and the summed cut use it; the Messages pane says how many pixels, per frame'),
     'imageListWidget': ('list', '', 'Left panel', 'Lists the frames (Pilatus) or spectra (Vortex) of the selected scans with S#, F#, Qz, Qx, Abs; selecting draws them'),
     'backgroundPushButton': ('button', 'Background', 'Left panel', 'Copies the selected frames into the background list (replacing what was there)'),
     'bgFacLineEdit': ('lineedit', 'Fac:', 'Left panel', 'Scale factor applied to the background before it is subtracted; Enter re-reads the frames'),
