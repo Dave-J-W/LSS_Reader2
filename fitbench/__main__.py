@@ -8,6 +8,7 @@ a post-change baseline of a run, or write the catalog page.
     python -m fitbench baseline-report [RUN]
     python -m fitbench render [--out FOLDER]
     python -m fitbench equal-terms [--synthetic DIR] [--blanks DIR] [--out FILE]
+    python -m fitbench rules [--run RUN_ID=DIR ...] [--out FILE] [--json FILE]
 
 The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one). The runs these commands take
 (fitbench.runs.RUNS) are all in the fitting environment. The grid's runs (fitbench.runs.GRID_RUNS, part 4 in
@@ -188,6 +189,9 @@ def main(argv=None):
     if argv[:1] == ['equal-terms']:
         from fitbench import paired
         return paired.main(argv[1:])
+    if argv[:1] == ['rules']:
+        from fitbench import rules
+        return rules.main(argv[1:])
     ap = argparse.ArgumentParser(prog='python -m fitbench', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='what', required=True)
     c = sub.add_parser('check', help='remake a run (or a slice) and compare it with the committed numbers')
@@ -212,6 +216,7 @@ def main(argv=None):
     r.add_argument('run', nargs='?', default=None, help='a run id (none: every run with a baseline)')
     sub.add_parser('render', help='write the catalog page (python -m fitbench.render)')
     sub.add_parser('equal-terms', help="write the equal-terms page from the grid's results (fitbench.paired)")
+    sub.add_parser('rules', help="write the recommender's rule table from the tuning half (fitbench.rules)")
     a = ap.parse_args(argv)
     return {'check': check, 'check-quick': check_quick, 'baseline': baseline,
             'baseline-report': baseline_report}[a.what](a)
