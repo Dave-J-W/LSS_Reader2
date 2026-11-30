@@ -513,3 +513,82 @@ def heldout_command(bench, out):
     """The tool command of the bench's held-out run (from the repository root, in the fitting environment); it
     writes into ``out``/``heldout_folder(bench)``, with the recommender's choices in recommend_log.csv there."""
     return [TOOL, '--out', str(out)] + list(heldout_args(bench))
+
+
+# ---- phase 6: the recommender's held-out types runs -----------------------------------------------------------------
+# The experiment types' runs (the stage 'types', above) on the held-out half only, with the recommender: the detection
+# limit and the time series' rate scored on the held-out half as the rule table scored them on the tuning half (the
+# false alarms, the power at the empirical threshold and the calibration; the rate's bias and pulls), not by the grid's
+# false signal and per-spectrum scores alone. The held-out half of each tool's conditions is rules.make_split's: on
+# the synthetic bench each tool's conditions are one factor, alternately tuning and held out in its design's order
+# (the trend's tau3x series, the detection limit's hard and measured, the EXAFS scans cu_1000, zn_300 and zn_3000),
+# and the XFNTR curves held out; on the real blanks the held-out blanks (the blank is the first field of the trend's
+# and the detection limit's names). The tools seed every condition by its place in the full design, so these are the
+# same draws as the committed types runs' on those conditions, and Sherpa's rows (its own environment) are taken from
+# the types runs' part 4. Written as literals; tests/test_xrf_recommend.py checks them against make_split and
+# against recommend_report.side_methods over the types sections.
+HELDOUT_TYPES_CONDITIONS = {
+    'synthetic': ('smooth|tau3x', 'hard|tau3x', 'counts_300|tau3x', 'hard', 'measured', 'cu_1000', 'zn_300',
+                  'zn_3000', 'xfntr_smooth_weak', 'xfntr_hard_12keV', 'xfntr_br_14keV', 'xfntr_measured'),
+    'blanks': HELDOUT_CONDITIONS['blanks'],
+}
+# the recommender's ids of the types runs: each runs only on its own type's series (xrf_tune.tool_methods): the time
+# series on the trend's, the detection limit on its own conditions, XFNTR on the curves (EXAFS has no recommender
+# type, so its scans hold the engines only). The reader's option where the reader's window gives the type.
+HELDOUT_TYPES_RECOMMENDERS = {
+    'synthetic': ('recommender:type=time_series', 'recommender:type=time_series/reader=1',
+                  'recommender:type=detection_limit', 'recommender:type=xfntr', 'recommender:type=xfntr/reader=1'),
+    'blanks': ('recommender:type=time_series', 'recommender:type=time_series/reader=1',
+               'recommender:type=detection_limit'),
+}
+# every engine's base and best variant of the types sections' side-by-sides (fitbench.paired: the trend's, the
+# detection limit's, EXAFS's and the XFNTR curves'), in engine order; Sherpa's apart, as for the grid's held-out runs
+HELDOUT_TYPES_SIDE = {
+    'synthetic': ('p1p3', 'p1p2p3', 'readereach:m=p1p3', 'xeray:win=2/wt=0', 'xeray:win=2/wt=1', 'xeray:series=1',
+                  'pymca:tails=0/bg=s30', 'pymca:tails=0/bg=c2', 'pymca:tails=0/bg=s30/range=narrow',
+                  'pyxrf:bgw=0.5/wt=data', 'pyxrf:bgw=0.5/wt=model', 'pyxrf:bgw=0.5/wt=data/range=narrow',
+                  'larch:scatter=full/each=0', 'template:win=2/series=1', 'template:win=2/series=1/exp=10',
+                  'bayes:win=2/series=1', 'bayes:win=2/series=1/width=detector',
+                  'bayes:win=2/series=1/prior=jeffreys'),
+    'blanks': ('p1p3', 'xeray:win=2/wt=0', 'xeray:series=1', 'xeray', 'pymca:tails=0/bg=s30',
+               'pymca:tails=0/bg=s30/range=narrow', 'pymca:tails=0/bg=c2', 'pyxrf:bgw=0.5/wt=data',
+               'pyxrf:bgw=0.5/wt=data/range=narrow', 'pyxrf:bgw=0.5/wt=data/esc=1', 'larch:scatter=full/each=0',
+               'template:win=2/series=1', 'template:win=2/series=1/terr=1', 'bayes:win=2/series=1',
+               'bayes:win=2/series=1/prior=jeffreys'),
+}
+HELDOUT_TYPES_SHERPA = {
+    'synthetic': ('sherpa:stat=cash/bkg=poly', 'sherpa:stat=cash/bkg=template', 'sherpa:stat=wstat/bkg=template'),
+    'blanks': ('sherpa:stat=cash/bkg=poly', 'sherpa:stat=cash/bkg=template', 'sherpa:stat=wstat/bkg=template'),
+}
+
+
+def heldout_types_folder(bench):
+    """The held-out types run's sub-folder of --out: heldout_types_<bench>."""
+    _check(bench)
+    return 'heldout_types_' + bench
+
+
+def heldout_types_methods(bench):
+    """The held-out types run's methods: the recommender's ids, then every engine's base and best variant of the
+    types sections (not Sherpa's: ``HELDOUT_TYPES_SHERPA``)."""
+    _check(bench)
+    return list(HELDOUT_TYPES_RECOMMENDERS[bench]) + list(HELDOUT_TYPES_SIDE[bench])
+
+
+def heldout_types_args(bench):
+    """xrf_tune.py's arguments for the bench's held-out types run, without --out and --jobs: the stage 'types' with
+    the types runs' arguments, its sub-folder, the held-out half (``--conditions`` on the synthetic bench, each tool
+    taking the names it knows; ``--blanks`` on the real blanks) and the methods."""
+    _check(bench)
+    where = ('--conditions' if bench == 'synthetic' else '--blanks', ','.join(HELDOUT_TYPES_CONDITIONS[bench]))
+    a = list(types_args(bench))
+    a[a.index('--types-name') + 1] = heldout_types_folder(bench)
+    a = a[:a.index('--methods')]
+    return tuple(a) + where + ('--methods', ','.join(heldout_types_methods(bench)))
+
+
+def heldout_types_command(bench, out):
+    """The tool command of the bench's held-out types run (from the repository root, in the fitting environment);
+    it writes into ``out``/``heldout_types_folder(bench)``/{trend,detect,exafs,xfntr}, each with the recommender's
+    choices in its recommend_log.csv."""
+    return [TOOL, '--out', str(out)] + list(heldout_types_args(bench))

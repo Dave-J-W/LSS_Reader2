@@ -561,3 +561,15 @@ fit's limits do not set the result. Each item is answered by a study on the benc
    unknown. Fix: levels for the trend (and detect) condition names in `fitbench/levels.py`.
 3. One single-spectrum cell's last reader fallback (`readereach:m=p1p3`) carries an error scale of 17: check
    whether that pull SD is real or a few degenerate series.
+
+Status, 2026-11-30:
+
+1. Code in place: `heldout_types_synthetic` and `heldout_types_blanks` (fitbench.grid.heldout_types_args, GRID_RUNS),
+   each recommender id on its own type's series only (xrf_tune.tool_methods), its choices in each tool's
+   recommend_log.csv; the page reads them in sections of their own beside the grid's. **The two runs are still to be
+   made** (the commands are on recommender.md), and the grid's held-out runs again, since the table changed (items 2
+   and 3).
+2. Done: fitbench.levels.type_levels; the time series has a cell of its own (the real blanks' middling, far, tailed:
+   12 conditions) beside the overall one, the detection limit too.
+3. Done: degenerate fits on 6 of the 9 conditions (pull SDs 13 to 33) beside 1.5 to 1.9 on the other 3. The reader's
+   fallback now skips a fit whose median pull SD is beyond 3 (or below 1/3): rules step 8, the pull bound.

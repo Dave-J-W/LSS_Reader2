@@ -162,7 +162,12 @@ def test_the_committed_table_on_the_known_case(series):
     assert np.allclose([e for _, e in _areas(got)], [last[got['method']] * e for _, e in _areas(plain)])
     set_ = fluo.fit_line_series_recommended(data, o, beam_kev=beam, noise_set=True)
     assert set_['method'] == 'p1p2p3' and set_['error_scale'] == last['p1p2p3']
-    assert _areas(set_) == _areas(fluo.fit_line_series(data, o, detector_width=True, credible=False))
+    # the trend's conditions now have levels (fitbench.levels.type_levels), so the cell is the real blanks' own
+    # (middling counts, far, tails), where p1p2p3's rate pull SD gives it a scale (0.8941): its errors are the plain
+    # fit's times that scale, its areas the plain fit's (before, scale 1: a deliberate change of this expectation)
+    plain = _areas(fluo.fit_line_series(data, o, detector_width=True, credible=False))
+    assert [a for a, _ in _areas(set_)] == [a for a, _ in plain]
+    assert np.allclose([e for _, e in _areas(set_)], [last['p1p2p3'] * e for _, e in plain])
     one = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam, noise_set=True)
     assert one['experiment_type'] == 'single_spectrum' and one['method'] == 'readereach:m=p1p2p3'
     assert _areas(one) == _areas(fluo.fit_line_series(data[:1], o, detector_width=True, credible=False))

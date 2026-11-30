@@ -2,13 +2,19 @@
 
 Written by `python -m fitbench recommender` (fitbench/recommend_report.py) from the held-out runs; not edited by hand. Two recommenders are scored. **The bench's recommender** (tests/tools/xrf_recommend.py) recognises a series' conditions from its counts and what is stated about it (the line, the resolution, the calibration, the beam and the detector's Fano factor and Si escape, the elements' lines from the tables: what every engine is told), looks up the method for the experiment type in the rule table ([rules.md](rules.md)), and runs it with every method the bench has, falling back in the table's order and then to the reader's own fit where a method gives no number. **The reader's option** (`recommender:type=<type>/reader=1`) is the reader's own code path, lss_core.fluorescence.fit_line_series_recommended, as the reader's Fit lines runs it with the preference on: only the reader's own fits, through the reader's copy of the table, with no neighbours stated, the detector's noise as set, and the reader's default (p1p3 with the line check) as the last resort. The reader's preference points to its row.
 
-**The rule table was built only on the tuning half of the bench** (fitbench.rules: every held-out condition's rows are dropped before anything is computed), and everything on this page is scored on the other half only: the synthetic conditions smooth, hard_strong, hard_12keV, fe_easy, counts_60, counts_200, counts_1000, counts_10000, zn_cu_1, ga_by_zn, fe_by_mn, br_14keV, er_L_10keV, offset_+0.02, gain_+0.003, shelf_0.5pc, fwhm_250, hard_wing0.5, measured_strong; the XFNTR curves xfntr_smooth_weak, xfntr_hard_12keV, xfntr_br_14keV, xfntr_measured; the real blanks E9.2-d, E6.1-d (the 9.2 and 6.1 keV beams only). The recogniser's thresholds (lss_core/xrf_conditions.py) were set on the tuning half's spectra only, too; its recognition there is in the last section but one. No number here was seen by the table or by the recogniser's thresholds.
+**The rule table was built only on the tuning half of the bench** (fitbench.rules: every held-out condition's rows are dropped before anything is computed), and everything on this page is scored on the other half only: the synthetic conditions smooth, hard_strong, hard_12keV, fe_easy, counts_60, counts_200, counts_1000, counts_10000, zn_cu_1, ga_by_zn, fe_by_mn, br_14keV, er_L_10keV, offset_+0.02, gain_+0.003, shelf_0.5pc, fwhm_250, hard_wing0.5, measured_strong; the XFNTR curves xfntr_smooth_weak, xfntr_hard_12keV, xfntr_br_14keV, xfntr_measured; the trend series smooth|tau3x, hard|tau3x, counts_300|tau3x and the detection limit's conditions hard, measured of the experiment types' tools; the real blanks E9.2-d, E6.1-d (the 9.2 and 6.1 keV beams only). The recogniser's thresholds (lss_core/xrf_conditions.py) were set on the tuning half's spectra only, too; its recognition there is in the last section but one. No number here was seen by the table or by the recogniser's thresholds.
+
+The time series and the detection limit are each scored twice, in sections of their own, as the equal-terms page scores them: by the experiment types' series (the rate over a series of a line that decays; the false alarms, the power at the empirical threshold and the calibrated p-values), which is how the rule table chose their methods on the tuning half, from the held-out types runs; and by the grid's spectra (each spectrum's estimate; the false signal on the bare blanks), from the held-out grid runs.
 
 How each number is made: each method's calibrated estimates on each held-out condition are scored as on the equal-terms page (|bias|, SD, |pull SD − 1|, |coverage − 0.68|, ...: how far from ideal, lower is better). The recommender divides each method it runs by that method's own calibration, as the bench calibrates every engine, so its numbers are in photons too. A cell is the median of those distances over the held-out conditions where every row gives the score, and in brackets on how many of them the row is the nearest to ideal. The engines' best variants were chosen by the equal-terms page from both halves, which favours them, not the recommender.
 
 ## Where it stands on the held-out half
 
-### Burn test, synthetic spectra
+### Burn test, synthetic spectra: the rate over the series (the experiment types' runs)
+
+Not run yet: the held-out run `heldout_types_synthetic` has no results.
+
+### Burn test, synthetic spectra: each spectrum's estimate (the grid runs)
 
 | Row | Method | From | |bias| (fraction of the truth; 18 conditions) | SD (fraction of the truth; 18 conditions) | |pull SD − 1| (no unit; 18 conditions) | failure rate (fraction of spectra; 19 conditions) |
 |---|---|---|---|---|---|---|
@@ -85,7 +91,15 @@ On |worst point| the bench's recommender is 7th of 17 rows (median 0.0205 over 4
 
 On |worst point| the reader's option is 5th of 17 rows (median 0.0158 over 4 held-out curves).
 
-### Burn test, real blanks with a synthetic line
+### Detection limit, synthetic spectra: false alarms, detection power and calibrated p-values (the experiment types' runs)
+
+Not run yet: the held-out run `heldout_types_synthetic` has no results.
+
+### Burn test, real blanks with a synthetic line: the rate over the series (the experiment types' runs)
+
+Not run yet: the held-out run `heldout_types_blanks` has no results.
+
+### Burn test, real blanks with a synthetic line: each spectrum's estimate (the grid runs)
 
 | Row | Method | From | |bias| (fraction of the truth; 32 conditions) | SD (fraction of the truth; 32 conditions) | |pull SD − 1| (no unit; 27 conditions) | failure rate (fraction of spectra; 40 conditions) |
 |---|---|---|---|---|---|---|
@@ -136,7 +150,11 @@ On |bias| the bench's recommender is second of 16 rows (median 0.0732 over 32 he
 
 On |bias| the reader's option is third of 16 rows (median 0.0919 over 32 held-out conditions).
 
-### Detection limit, real blanks with a synthetic line
+### Detection limit, real blanks with a synthetic line: false alarms, detection power and calibrated p-values (the experiment types' runs)
+
+Not run yet: the held-out run `heldout_types_blanks` has no results.
+
+### Detection limit, real blanks with a synthetic line: the false signal (the grid runs)
 
 | Row | Method | From | detection threshold (photons per 100 background counts in the box; 8 bare-blank conditions) | failure rate (fraction of spectra; 10 bare-blank conditions) |
 |---|---|---|---|---|
@@ -323,9 +341,11 @@ The confusion (truth → recognised: series):
 
 ## The runs
 
-From the repository root, in the fitting environment (each writes recommend_log.csv beside its scores). Sherpa's methods run only in its own environment, so the held-out runs leave them out: their rows above are the grid's part 4 on the same conditions (the same draws).
+From the repository root, in the fitting environment (each writes recommend_log.csv beside its scores; a types run, one in each tool's sub-folder). Sherpa's methods run only in its own environment, so the held-out runs leave them out: their rows above are the grid's part 4, or the types runs' part 4, on the same conditions (the same draws). A types run fits each recommender id only on its own type's series (xrf_tune.tool_methods); EXAFS has no recommender type, so its scans there hold the engines only.
 
 - `heldout_synthetic` (synthetic spectra), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage grid --replicates 20 --series-replicates 10 --robust --grid-name heldout_synthetic --conditions smooth,hard_strong,hard_12keV,fe_easy,counts_60,counts_200,counts_1000,counts_10000,zn_cu_1,ga_by_zn,fe_by_mn,br_14keV,er_L_10keV,offset_+0.02,gain_+0.003,shelf_0.5pc,fwhm_250,hard_wing0.5,measured_strong,xfntr_smooth_weak,xfntr_hard_12keV,xfntr_br_14keV,xfntr_measured --methods recommender:type=time_series,recommender:type=single_spectrum,recommender:type=xfntr,recommender:type=time_series/reader=1,recommender:type=single_spectrum/reader=1,recommender:type=xfntr/reader=1,p1p3,p1p2p3,xeray:win=2/wt=0,xeray:series=1,xeray:win=2/wt=1,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,larch:scatter=full/each=0,larch:scatter=full/each=1,template:win=2/series=1,template:win=2/series=1/exp=10,template:win=2/series=0,bayes:win=2/series=1,bayes:win=2/series=1/prior=jeffreys,bayes:win=2/series=1/width=detector`
 - `heldout_blanks` (real blanks with a synthetic line), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage grid --blank-replicates 20 --robust --grid-name heldout_blanks --blanks E9.2-d,E6.1-d --methods recommender:type=time_series,recommender:type=single_spectrum,recommender:type=detection_limit,recommender:type=time_series/reader=1,recommender:type=single_spectrum/reader=1,p1p3,p1p2p3,p1p3+credible,xeray:win=2/wt=0,xeray:series=1,xeray:win=2/wt=1,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=1/bg=s30,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=0,template:win=2/series=1,template:win=2/series=1/terr=1,template:win=2/series=0,template:win=2/series=1/smooth=5,bayes:win=2/series=1,bayes:win=2/series=1/width=detector`
+- `heldout_types_synthetic` (synthetic spectra, the experiment types' series), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench synthetic --stage types --types-name heldout_types_synthetic --trend-replicates 20 --trend-points 10 --detect-replicates 20 --exafs-replicates 20 --series-replicates 10 --conditions "smooth|tau3x,hard|tau3x,counts_300|tau3x,hard,measured,cu_1000,zn_300,zn_3000,xfntr_smooth_weak,xfntr_hard_12keV,xfntr_br_14keV,xfntr_measured" --methods recommender:type=time_series,recommender:type=time_series/reader=1,recommender:type=detection_limit,recommender:type=xfntr,recommender:type=xfntr/reader=1,p1p3,p1p2p3,readereach:m=p1p3,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,pymca:tails=0/bg=s30,pymca:tails=0/bg=c2,pymca:tails=0/bg=s30/range=narrow,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=model,pyxrf:bgw=0.5/wt=data/range=narrow,larch:scatter=full/each=0,template:win=2/series=1,template:win=2/series=1/exp=10,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/prior=jeffreys`
+- `heldout_types_blanks` (real blanks with a synthetic line, the experiment types' series), seed 20261125, the fitting environment: `python tests/tools/xrf_tune.py --out docs/studies/fitbench/equal_terms --bench blanks --stage types --types-name heldout_types_blanks --trend-replicates 20 --trend-points 10 --detect-replicates 20 --blanks E9.2-d,E6.1-d --methods recommender:type=time_series,recommender:type=time_series/reader=1,recommender:type=detection_limit,p1p3,xeray:win=2/wt=0,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=0,template:win=2/series=1,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/prior=jeffreys`
 
 The page: `python -m fitbench recommender`.

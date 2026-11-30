@@ -6,7 +6,29 @@ Two kinds of row are known: the synthetic spectra's (xrf_shootout.py and xrf_tun
 columns factor, target, describe, line_kev, fwhm_kev, series, beam_kev ...) and the real blanks' with a synthetic
 line (xrf_blanks.py and xrf_tune.py on the blanks bench: columns blank, readout, beam_kev, target, line_kev,
 fwhm_kev, photons, tail, shelf, angle ...). A level that cannot be told from the row is 'unknown', never guessed.
-An XFNTR curve has no row: `curve` gives its levels."""
+An XFNTR curve has no row: `curve` gives its levels.
+
+    type_levels(kind, condition, row=None) -> {axis id: level id}   a trend's or a detection limit's condition
+
+**The experiment types' conditions** (``type_levels``; phase 6 backlog). The trend's and the detection limit's
+tools name their conditions after a base condition of the bench's grid: a trend ``<base>|tau1x`` or ``|tau3x`` (the
+base a synthetic condition, smooth, hard, counts_300; on the real blanks ``<blank>|<line>|<background>|<ratio>``,
+the grid's condition whose line holds N0 photons; counts_300 is counts_1000's spectrum, xrf_trend.SYNTHETIC), a
+detection limit ``<base>`` (synthetic) or
+``<blank>|<line>|<background>`` (every grid condition ``<blank>|<line>|<background>|<ratio>`` shares its blank,
+line and background; the first in the run's order is taken, their levels differing only in the signal). Each gets
+its base's levels, from the base's row of the committed conditions.csv of the bench's first grid run (``base_row``),
+except the signal:
+
+- a trend's signal is the line's mean photons over the series' points, N0 x mean(exp(-t / tau)) over t = 0 ...
+  points - 1 (``trend_photons``, from the trend's own conditions.csv row: n0, tau, points). The mean, not N(0):
+  the series is fitted as a whole, and its spectra hold that many photons on average; on the bench's trends the two
+  give the same level (N0 1000: means 664 with tau 1x and 865 with 3x; counts_300: 199 and 259; the blanks'
+  N0 3000: 1993 and 2594; all middling);
+- a detection limit's signal is that of the line its power is scored at, ``DETECT_PHOTONS`` (100 photons,
+  fitbench.paired.POWER_PHOTONS; a test holds them equal): middling.
+
+A name whose base has no row, or another kind, is all unknown."""
 import csv
 import math
 import re
@@ -219,4 +241,90 @@ def curve(run, name, experiment):
     out = _all_unknown()
     if experiment == 'xfntr':
         out['series'] = 'changing'
+    return out
+
+
+# ---- the experiment types' conditions (trend, detection limit) ---------------------------------------------------
+
+DETECT_PHOTONS = 100.0    # the detection limit's power is scored at this line (fitbench.paired.POWER_PHOTONS)
+TYPE_TOOLS = ('trend', 'detect')
+
+
+@lru_cache(maxsize=None)
+def _grid_rows(bench):
+    """[conditions.csv row] of the bench's first grid run (fitbench.grid.folder(bench)), in its order."""
+    from fitbench import grid
+    p = ROOT / 'docs/studies/fitbench/equal_terms' / grid.folder(bench) / 'conditions.csv'
+    if not p.exists():
+        return ()
+    with open(p, encoding='utf-8', newline='') as f:
+        return tuple(csv.DictReader(f))
+
+
+def _bench(condition):
+    return 'blanks' if str(condition).count('|') >= 2 else 'synthetic'
+
+
+@lru_cache(maxsize=None)
+def _trend_spectra():
+    """{trend base: the shootout condition whose spectrum it is}: tests/tools/xrf_trend.py's ``SYNTHETIC``, read from
+    its source (``ast``; the tool imports numpy), so counts_300 is counts_1000's spectrum."""
+    import ast
+    tree = ast.parse((ROOT / 'tests/tools/xrf_trend.py').read_text(encoding='utf-8'))
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, 'id', None) == 'SYNTHETIC' for t in node.targets):
+            return {k: v[0] for k, v in ast.literal_eval(node.value).items()}
+    return {}
+
+
+def base_of(kind, condition):
+    """The base condition's name of a trend's or a detection limit's condition (a prefix for the blanks'
+    detection limit, ``<blank>|<line>|<background>``), or None for another kind. A synthetic trend's base is the
+    shootout condition whose spectrum it draws (xrf_trend.SYNTHETIC: counts_300 is counts_1000's)."""
+    c = str(condition)
+    if kind == 'trend':
+        head, sep, tail = c.rpartition('|')
+        if not (sep and tail.startswith('tau')):
+            return None
+        return head if _bench(head + '|x') == 'blanks' else _trend_spectra().get(head, head)
+    if kind == 'detect':
+        return c
+    return None
+
+
+def base_row(kind, condition):
+    """The base's conditions.csv row of the bench's first grid run (``base_of``), or None."""
+    base = base_of(kind, condition)
+    if base is None:
+        return None
+    rows = _grid_rows(_bench(condition))
+    exact = next((r for r in rows if r.get('condition') == base), None)
+    if exact is not None or kind != 'detect' or _bench(condition) != 'blanks':
+        return exact
+    return next((r for r in rows if r.get('condition', '').startswith(base + '|')), None)
+
+
+def trend_photons(row):
+    """A trend's mean line photons over its points: N0 x mean(exp(-t / tau)), t = 0 ... points - 1; None without
+    n0, tau or points in ``row``."""
+    n0, tau, pts = _float(row or {}, 'n0'), _float(row or {}, 'tau'), _float(row or {}, 'points')
+    if n0 is None or not tau or not pts or pts < 1:
+        return None
+    n = int(pts)
+    return n0 * sum(math.exp(-t / tau) for t in range(n)) / n
+
+
+def type_levels(kind, condition, row=None):
+    """{axis: level} of an experiment types' condition (the module's docstring): its base's levels, the signal the
+    trend's mean photons (``row``: the trend's own conditions.csv row) or the detection limit's scored line."""
+    if kind not in TYPE_TOOLS:
+        return _all_unknown()
+    base = base_row(kind, condition)
+    if base is None:
+        return _all_unknown()
+    out = levels(None, base)
+    if kind == 'trend':
+        out['signal'] = signal_level(trend_photons(row))
+    else:
+        out['signal'] = signal_level(DETECT_PHOTONS)
     return out

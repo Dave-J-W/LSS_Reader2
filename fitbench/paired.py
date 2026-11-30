@@ -598,9 +598,9 @@ def _bench_of(run):
 
 
 def is_heldout(run):
-    """True for a held-out run of the recommender (phase 6, ``grid.heldout_folder``): it is not a grid part, and
-    neither this page nor the rule table reads it (fitbench.recommend_report does)."""
-    return run.id in tuple(grid.heldout_folder(b) for b in grid.BENCHES)
+    """True for a held-out run of the recommender (phase 6, ``grid.heldout_folder``, ``grid.heldout_types_folder``):
+    it is not a grid part, and neither this page nor the rule table reads it (fitbench.recommend_report does)."""
+    return run.id in tuple(f(b) for b in grid.BENCHES for f in (grid.heldout_folder, grid.heldout_types_folder))
 
 
 def _is_types(run):
@@ -1096,9 +1096,9 @@ def _levels(kind, d, pair):
     d = d or {}
     if kind == 'series':
         return L.curve(None, pair['condition'], 'xfntr')
-    if kind in TYPE_KINDS:           # the types' conditions are not broken down by the condition axes
-        return L.curve(None, pair['condition'], None)
     conds = {r['condition']: r for r in d.get('conditions.csv') or []}
+    if kind in TYPE_KINDS:           # a trend's and a detection limit's: their base's (fitbench.levels.type_levels)
+        return L.type_levels(kind, pair['condition'], conds.get(pair['condition']))
     return L.levels(None, conds.get(pair['condition'], {}))
 
 

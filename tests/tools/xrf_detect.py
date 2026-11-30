@@ -202,7 +202,9 @@ def run_group(args):
     for rep in reps:
         counts = draw(g, ci, rep, seed)
         ctx = ts.replicate(rep) if _by_replicate(methods) else contextlib.nullcontext()
-        with ctx:
+        # a recommender among the methods: its log's condition and replicate, and each method it runs calibrated on
+        # the condition's clean twin (the same at every level)
+        with ctx, xt.recommend_context(name, g.levels[0][0], rep, methods):
             for n in (0,) + PHOTONS:
                 cond, spec = g.levels[n][:2]
                 for m in methods:

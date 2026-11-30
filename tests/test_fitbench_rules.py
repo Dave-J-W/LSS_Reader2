@@ -363,6 +363,80 @@ def test_the_committed_table_scales_every_area_method_whose_pulls_are_not_honest
     assert tpl and all(c['error_scale'] > 1.05 for c in tpl)
 
 
+_UNITS = {}
+
+
+def _cell_units(x, cell):
+    """The committed tuning rows of a cell of the committed table (rules._section on the committed runs, the cell's
+    conditions), for re-checking a cell's rule."""
+    if x not in _UNITS:
+        from fitbench.experiments import EXPERIMENTS
+        data = paired.default_data()
+        _UNITS[x] = rules._section(next(e for e in EXPERIMENTS if e.id == x), data, rules.make_split(data))
+    kind, units = _UNITS[x]
+    want = set(cell['conditions'])
+    name = lambda u: u['condition'] if u['bench'] == 'synthetic' else '%s: %s' % (u['bench'], u['condition'])
+    return kind, [u for u in units if name(u) in want]
+
+
+def _all_beyond_the_bound(x, shipped_cell):
+    """True where every reader's fit without the width from the detector that the cell could take (recommended, a
+    row on all its conditions) has a median pull score beyond the bound (rules.MAX_PULL_SD): the deliberate case of
+    a cell with no such last fallback (the reader then ends with its default)."""
+    from fitbench.experiments import EXPERIMENTS
+    full = next(c for c in rules.read().types[x]['cells'] if c['levels'] == shipped_cell['levels'])
+    kind, units = _cell_units(x, full)
+    pull = rules.PULL_SCORE.get(kind)
+    xx = next(e for e in EXPERIMENTS if e.id == x)
+    cand = [m for m in sorted({m for u in units for m in u['rows']})
+            if rules.reader_own(m, x, False) and paired.recommended(xx, m) and rules.eligible(m, ())
+            and all(m in u['rows'] for u in units)]
+    vals = [rules._stats(units, m, pull)['value'][0] for m in cand]
+    return bool(pull and cand) and all(v is not None and not (1 / rules.MAX_PULL_SD <= v <= rules.MAX_PULL_SD)
+                                       for v in vals)
+
+
+def test_the_readers_fallback_skips_a_fit_beyond_the_pull_bound(tmp_path):
+    """The pull bound (step 8): a reader's fit whose median pull SD is beyond 3 (or below 1/3) is no last
+    fallback, however it scores; the next of the reader's fits within the bound is, and the reason says so."""
+    # C (readereach:m=p1p3) with pull SDs of 20 and the smallest |bias|; E (readereach:m=p1), honest, next on bias
+    E = 'readereach:m=p1'
+    t = _table(_grid(tmp_path, change={(c, C): {'pull_sd': 20, 'robust_pull_sd': 20} for c in COUNTS},
+                     extra={E: (0.012, 0.001, 0.03, 1.0, 0.68)}))
+    ss = _overall(t, 'single_spectrum')
+    assert [r['method'] for r in ss['reader_fallback']] == [E]
+    assert ss['reader_fallback'][0]['error_scale'] == 1.0
+    assert 'left out by the pull bound' in ss['reader_fallback'][0]['reason']
+    # within the bound (pull SD 2.9) it is kept, with its scale
+    t = _table(_grid(tmp_path, change={(c, C): {'pull_sd': 2.9, 'robust_pull_sd': 2.9} for c in COUNTS},
+                     extra={E: (0.012, 0.001, 0.03, 1.0, 0.68)}))
+    assert [(r['method'], r['error_scale']) for r in _overall(t, 'single_spectrum')['reader_fallback']] == [(C, 2.9)]
+    stats = {'a': {'pull_sd': dict(value=(3.5, None))}, 'b': {'pull_sd': dict(value=(0.2, None))},
+             'c': {'pull_sd': dict(value=(1.2, None))}, 'd': {'pull_sd': dict(value=(None, None))}}
+    kept, words = rules._pull_bound(stats, 'pull_sd')
+    assert sorted(kept) == ['c', 'd'] and words.startswith('2 of the reader')
+    assert rules._pull_bound(stats, None) == (stats, '')
+
+
+def test_the_x17_scale_is_gone_from_the_committed_table():
+    """Backlog (phase 6 held-out runs, item 3): the tailed single-spectrum cell's last reader fallback was
+    readereach:m=p1p3 with an error scale of 17.25, its median pull SD set by degenerate fits on 6 of its 9 tuning
+    conditions (pull SDs 13 to 33, 45 to 50 % failed) beside 1.5 to 1.9 on the other 3. No reader's fallback in the
+    committed table now carries a scale beyond the bound, and that cell's pulls are as the page says."""
+    t = rules.read()
+    for x, tt in t.types.items():
+        for c in tt['cells']:
+            for r in c.get('reader_fallback') or ():
+                assert 1 / rules.MAX_PULL_SD <= r['error_scale'] <= rules.MAX_PULL_SD, (x, c['levels'], r)
+    cell = next(c for c in t.types['single_spectrum']['cells']
+                if c.get('own') and 'tail_3pc' in c['conditions'] and c['n_conditions'] == 9)
+    assert 'readereach:m=p1p3' not in [r['method'] for r in cell['reader_fallback']]
+    _, units = _cell_units('single_spectrum', cell)
+    pulls = sorted(paired.score('pull_sd', u['rows']['readereach:m=p1p3'])[0] for u in units)
+    assert len(pulls) == 9 and sum(p > 10 for p in pulls) == 6 and all(1.4 < p < 2 for p in pulls[:3])
+    assert 'pull bound' in (ROOT / rules.PAGE).read_text(encoding='utf-8')
+
+
 def test_the_reader_is_never_offered_a_template_fit_as_runnable():
     """The committed table now comes from the types runs, where template fits win the time series and some single
     spectrum cells. They need a stated blank: the reader states none, so each cell of the reader's copy must end
@@ -373,7 +447,8 @@ def test_the_reader_is_never_offered_a_template_fit_as_runnable():
         for c in t['cells']:
             last = [r['method'] for r in c.get('reader_fallback') or ()]
             assert last and all(rules.reader_own(m, x) and rules.eligible(m, ()) for m in last), (x, c['levels'])
-            assert any(rules.reader_own(m, x, detector_width=False) for m in last), (x, c['levels'])
+            assert (any(rules.reader_own(m, x, detector_width=False) for m in last)
+                    or _all_beyond_the_bound(x, c)), (x, c['levels'])
     assert not rules.eligible('template:win=2/series=1/smooth=5', ())
     assert rules.eligible('template:win=2/series=1/smooth=5')
     bad = rules.read().data
@@ -431,7 +506,8 @@ def test_each_cell_ends_with_the_best_of_the_readers_own_fits(tmp_path):
         for c in shipped['types'][x]['cells']:
             ms = [r['method'] for r in c['reader_fallback']]
             assert ms and all(rules.reader_own(m, x) for m in ms)
-            assert any(rules.reader_own(m, x, detector_width=False) for m in ms), (x, c['levels'])
+            assert (any(rules.reader_own(m, x, detector_width=False) for m in ms)
+                    or _all_beyond_the_bound(x, c)), (x, c['levels'])
     assert shipped['labels']['p1p3'] == rules.label('p1p3')
     assert shipped['level_words']['signal']['low'] == 'low counts'
 

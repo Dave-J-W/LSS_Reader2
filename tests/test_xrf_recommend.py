@@ -157,12 +157,16 @@ def test_unknown_levels_are_any_level(tools):
     q['detector'] = 'unknown'
     ch, how = xr.choose(tab, 'time_series', q)
     assert ch.area_method == big['area_method'] and ch.levels == big['levels']
-    # a recognised level and the rest unknown: the time series' cell, whose every axis is unknown, agrees with it
+    # a recognised level and the rest unknown: the big cell (its series stable) agrees with it. Since the trend's
+    # conditions have levels (fitbench.levels.type_levels), the big cell's axes are known: a deliberate change
     q = {a: 'unknown' for a in xr.xc.AXES}
-    q['series'] = 'changing'
-    assert all(v == 'unknown' for v in big['levels'].values())
+    q['series'] = big['levels']['series']
+    assert big['levels']['series'] == 'stable' and big['levels']['detector'] == 'tailed'
     ch, how = xr.choose(tab, 'time_series', q)
     assert how.startswith('matched, the unknown axes') and ch.levels == big['levels']
+    q['series'] = 'changing'
+    ch, how = xr.choose(tab, 'time_series', q)
+    assert how == "the type's overall best" and ch.area_method == cells[0]['area_method']
     # a recognised level no cell has: no cell agrees, so the type's overall best
     single = tab.types['single_spectrum']['cells']
     assert not any(c['levels'].get('series') in ('unknown', 'changing') for c in single[1:])
@@ -266,6 +270,120 @@ def test_the_heldout_runs_hold_every_engines_base_and_best_variant():
         assert set(grid.HELDOUT_RECOMMENDERS[bench]) <= set(RECOMMENDER_IDS) and len(ms) == len(set(ms))
         for e, base in grid.ENGINE_BASE.items():
             assert base in ms or base in grid.HELDOUT_SHERPA[bench], (bench, e)
+
+
+def test_the_heldout_types_runs_are_on_the_heldout_half_only(tools):
+    """Backlog (phase 6 held-out runs, item 1): the types runs on the held-out half. Each tool's names are the
+    committed split's held-out half of that tool's kind (rules.json, and rules.make_split on the committed runs):
+    the trend's tau3x series, the detection limit's hard and measured, the EXAFS scans, the XFNTR curves; on the
+    real blanks the held-out blanks. xrf_tune's slice hands each tool only its own names (the trend not 'hard',
+    the detection limit's condition, though hard|tau1x's base)."""
+    xt, _ = tools
+    split = rules.read().data['split']
+    s = rules.make_split(paired.default_data())
+    sl = xt.types_slice(','.join(grid.HELDOUT_TYPES_CONDITIONS['synthetic']))
+    for tool, kind in (('trend', 'trend'), ('detect', 'detect'), ('exafs', 'exafs'), ('xfntr', 'series')):
+        assert sl[tool] == list(split['synthetic'][kind]['held_out']), tool
+        assert all(s.half('synthetic', kind, c) == rules.HELD_OUT for c in sl[tool]), tool
+    assert sorted(sum(sl.values(), [])) == sorted(grid.HELDOUT_TYPES_CONDITIONS['synthetic'])
+    assert grid.HELDOUT_TYPES_CONDITIONS['blanks'] == tuple(split['blanks']['held_out'])
+    for c in ('E9.2-d|Cu K|1000|3|tau1x', 'E6.1-d|La L|3000'):
+        assert s.half('blanks', 'trend' if 'tau' in c else 'detect', c) == rules.HELD_OUT
+    # a full trend name beside its base asks for that series alone; a base alone for all its series
+    assert xt.types_slice('hard|tau3x,hard')['trend'] == ['hard|tau3x']
+    assert xt.types_slice('hard')['trend'] == ['hard'] and xt.types_slice('hard')['detect'] == ['hard']
+    from fitbench.runs import GRID_RUNS
+    runs = {r.id: r for r in GRID_RUNS}
+    for bench in grid.BENCHES:
+        r = runs[grid.heldout_types_folder(bench)]
+        assert paired.is_heldout(r) and r.env is None and r.args == grid.heldout_types_args(bench)
+        assert r.methods == tuple(grid.heldout_types_methods(bench))
+        a = list(r.args)
+        assert a[a.index('--stage') + 1] == 'types' and a[a.index('--types-name') + 1] == r.id
+        flag = '--conditions' if bench == 'synthetic' else '--blanks'
+        assert a[a.index(flag) + 1].split(',') == list(grid.HELDOUT_TYPES_CONDITIONS[bench])
+        # the types runs' own arguments, so the same draws (the tools seed each condition by its full design)
+        t = list(grid.types_args(bench))
+        assert a[a.index('--trend-replicates'):a.index(flag)] == t[t.index('--trend-replicates'):t.index('--methods')]
+        assert r.id not in [x.id for x, _ in paired.grid_runs(bench) + paired.types_runs(bench)]
+        assert r.id not in paired.default_data()
+
+
+def test_the_heldout_types_runs_hold_every_engines_base_and_best_variant():
+    side = recommend_report.side_methods(sections=recommend_report.TYPES_SECTIONS)
+    for bench in grid.BENCHES:
+        ms = list(grid.HELDOUT_TYPES_SIDE[bench]) + list(grid.HELDOUT_TYPES_SHERPA[bench])
+        assert sorted(ms) == sorted(side[bench]) and len(ms) == len(set(ms)), bench
+        assert all(adapters.engine_of(m) == 'sherpa' for m in grid.HELDOUT_TYPES_SHERPA[bench])
+        assert not any(adapters.engine_of(m) == 'sherpa' for m in grid.HELDOUT_TYPES_SIDE[bench])
+        ms = grid.heldout_types_methods(bench)
+        assert ms[:len(grid.HELDOUT_TYPES_RECOMMENDERS[bench])] == list(grid.HELDOUT_TYPES_RECOMMENDERS[bench])
+        assert set(grid.HELDOUT_TYPES_RECOMMENDERS[bench]) <= set(RECOMMENDER_IDS) and len(ms) == len(set(ms))
+
+
+def test_a_types_tool_runs_only_its_own_recommender(tools):
+    xt, _ = tools
+    ms = ','.join(grid.heldout_types_methods('synthetic'))
+    got = {t: xt.tool_methods(ms, t).split(',') for t in xt.TOOL_TYPE}
+    rec = lambda t: [m for m in got[t] if m.startswith('recommender:')]
+    assert rec('trend') == ['recommender:type=time_series', 'recommender:type=time_series/reader=1']
+    assert rec('detect') == ['recommender:type=detection_limit']
+    assert rec('xfntr') == ['recommender:type=xfntr', 'recommender:type=xfntr/reader=1']
+    assert rec('exafs') == []
+    for t in got:
+        assert [m for m in got[t] if not m.startswith('recommender:')] == list(grid.HELDOUT_TYPES_SIDE['synthetic'])
+    # a committed types run's methods (no recommender) are passed on whole
+    plain = ','.join(grid.methods('synthetic', 3))
+    assert all(xt.tool_methods(plain, t) == plain for t in xt.TOOL_TYPE)
+    # the context the trend and detection-limit tools fit a replicate in: nothing without a recommender
+    import xrf_recommend
+    cond = xt.xs.conditions()['smooth']
+    with xt.recommend_context('smooth', cond, 3, ['p1p3']):
+        assert 'k_of' not in xrf_recommend._CONTEXT
+    with xt.recommend_context('smooth', cond, 3, ['recommender:type=time_series']):
+        assert xrf_recommend._CONTEXT['condition'] == 'smooth' and xrf_recommend._CONTEXT['replicate'] == 3
+        assert xrf_recommend._CONTEXT['purpose'] == 'data' and callable(xrf_recommend._CONTEXT['k_of'])
+    assert 'k_of' not in xrf_recommend._CONTEXT
+
+
+def test_the_page_reads_the_heldout_types_run(tmp_path):
+    """The detection limit and the rate on the held-out half from a fixture held-out types run: the recommender's
+    rows copy p1p3's of the committed types run on the held-out blanks, so its medians are p1p3's; the grid's
+    false-signal and per-spectrum sections stay as their own labelled sections."""
+    data = paired.default_data()
+    t = data['types_blanks']
+    held = lambda c: c.split('|')[0] in grid.HELDOUT_CONDITIONS['blanks']
+    h = {'conditions.csv': [r for r in t['conditions.csv'] if held(r['condition'])], 'log': [
+        dict(condition='E9.2-d|Cu K|1000|3|tau3x', replicate='0', purpose='data', type='time_series', spectra='10',
+             given='10', area_method='p1p3', filled='p1p3 (10)', tool='trend',
+             **{'recognised_' + a: 'unknown' for a in recommend_report.L.AXES})]}
+    for kind, (rid, extra) in (('trend', ('recommender:type=time_series', 'recommender:type=time_series/reader=1')),
+                               ('detect', ('recommender:type=detection_limit', None))):
+        f = paired.TYPE_FILES[kind]
+        h[f] = [dict(r, method=m, run=grid.heldout_types_folder('blanks')) for r in t[f]
+                if r['method'] == 'p1p3' and held(r['condition']) for m in (rid, extra) if m]
+        h[f] += [dict(r, run=grid.heldout_types_folder('blanks')) for r in t[f]
+                 if r['method'] == 'p1p3' and held(r['condition'])]
+    for typ, kind in (('time_series', 'trend'), ('detection_limit', 'detect')):
+        st = recommend_report.standing('blanks', typ, kind, h, data)
+        names = [m for _, _, m, _ in st['entries']]
+        assert names[0] == recommend_report.recommender_id(typ) and 'p1p3' in names
+        assert st['conditions'] == 10
+        i = names.index('p1p3')
+        for name, n, cells in st['scores']:
+            assert cells[0][0] == cells[i][0], name
+        froms = dict((m, f) for _, _, m, f in st['entries'])
+        assert froms[names[0]] == froms['p1p3'] == grid.heldout_types_folder('blanks')
+        assert 'types_blanks_4' in froms['sherpa:stat=wstat/bkg=template']
+    text = recommend_report.page({b: None for b in grid.BENCHES}, data, types={'blanks': h, 'synthetic': None})
+    for words in ("### Detection limit, real blanks with a synthetic line: false alarms, detection power",
+                  "### Detection limit, real blanks with a synthetic line: the false signal (the grid runs)",
+                  "### Burn test, real blanks with a synthetic line: the rate over the series",
+                  "### Burn test, real blanks with a synthetic line: each spectrum's estimate (the grid runs)",
+                  "the trend series (each condition's levels its base", "the experiment types' series"):
+        assert words in text, words
+    assert '`heldout_types_synthetic` has no results' in text
+    assert '"smooth|tau3x,hard|tau3x' in text            # the command quotes the names with '|'
 
 
 # ---- the page ------------------------------------------------------------------------------------------------

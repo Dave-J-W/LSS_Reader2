@@ -657,6 +657,38 @@ def calibrate(name, cond, methods):
 
 
 @contextlib.contextmanager
+def recommend_context(name, cond, rep, methods):
+    """For the experiment types' tools (xrf_trend, xrf_detect), around one replicate's fits of condition ``name``
+    (``cond``: what the methods are told): with a recommender among ``methods``, ``xrf_recommend.context`` (the
+    condition and replicate for its log, and the bench's calibration of each method it runs on ``cond``'s clean
+    twin, as the grid's workers give it); else nothing, so no other method's numbers can move."""
+    if not _recommends(methods):
+        yield
+        return
+    with xrf_recommend.context(condition=name, replicate=rep, purpose='data', k_of=_k_of(name, cond)):
+        yield
+
+
+# the experiment type a types tool scores, for the recommender's ids (``tool_methods``): EXAFS has no recommender type
+TOOL_TYPE = {'trend': 'time_series', 'detect': 'detection_limit', 'exafs': None, 'xfntr': 'xfntr'}
+
+
+def tool_methods(methods, tool):
+    """``methods`` (comma separated) for one types tool: every id but a recommender's of another type than the
+    tool scores (``TOOL_TYPE``), so a held-out types run fits each recommender only on its own type's series."""
+    keep = []
+    for m in str(methods or '').split(','):
+        if not m:
+            continue
+        if m.startswith(_RECOMMENDER):
+            typ = dict(kv.partition('=')[::2] for kv in m[len(_RECOMMENDER):].split('/')).get('type')
+            if typ != TOOL_TYPE[tool]:
+                continue
+        keep.append(m)
+    return ','.join(keep)
+
+
+@contextlib.contextmanager
 def recommend_log(folder, methods):
     """With a recommender among ``methods`` (comma separated): the workers' log parts go to ``folder``
     (xrf_recommend.LOG_ENV), joined into its recommend_log.csv at the end; else nothing."""
@@ -821,7 +853,8 @@ def types_slice(conditions):
     whole design, every tool's None). Each tool gets the names it knows: the trend a trend name or its first
     field (smooth, smooth|tau1x), the detection limit its own conditions (xrf_detect.CONDITIONS), EXAFS its scans
     (cu_300, ...), the XFNTR curves the shootout's series (xfntr_smooth, ...). A tool that knows none is not run
-    (an empty list)."""
+    (an empty list). A base name the slice also asks for as a full trend name (``hard`` beside ``hard|tau3x``: the
+    detection limit's condition and a trend series) selects no other trend series of that base."""
     if not conditions:
         return dict(trend=None, detect=None, exafs=None, xfntr=None)
     import xrf_trend
@@ -829,8 +862,10 @@ def types_slice(conditions):
     import xrf_exafs
     want = [w for w in conditions.split(',') if w]
     trend = list(xrf_trend.synthetic_design())
-    trend_ok = set(trend) | {n.split('|')[0] for n in trend}
-    return dict(trend=[w for w in want if w in trend_ok], detect=[w for w in want if w in xrf_detect.CONDITIONS],
+    full = [w for w in want if w in trend]
+    named = {w.split('|')[0] for w in full}
+    bases = {n.split('|')[0] for n in trend} - named
+    return dict(trend=[w for w in want if w in full or w in bases], detect=[w for w in want if w in xrf_detect.CONDITIONS],
                 exafs=[w for w in want if w in xrf_exafs.conditions()],
                 xfntr=[w for w in want if w in xs.series_conditions()])
 
@@ -859,21 +894,29 @@ def types(a, bench):
     def cond(tool):
         names = sl[tool]
         return [] if names is None else ['--conditions', ','.join(names)]
+
+    def run(tool, main, args):
+        """One tool with its own methods (``tool_methods``: a recommender only on its own type's series), its
+        choices in recommend_log.csv in its sub-folder; a tool left with no method is not run."""
+        ms = tool_methods(a.methods, tool)
+        if not ms:
+            return
+        sub = os.path.join(out, tool)
+        with recommend_log(sub, ms):
+            main(['--out', sub, '--methods', ms] + args)
     if sl['trend'] != []:
-        xrf_trend.main(['--out', os.path.join(out, 'trend'), '--bench', bench, '--methods', a.methods,
-                        '--replicates', str(a.trend_replicates), '--points', str(a.trend_points)] + jobs + only
-                       + cond('trend'))
+        run('trend', xrf_trend.main, ['--bench', bench, '--replicates', str(a.trend_replicates), '--points',
+                                      str(a.trend_points)] + jobs + only + cond('trend'))
     if sl['detect'] != []:
-        xrf_detect.main(['--out', os.path.join(out, 'detect'), '--bench', bench, '--methods', a.methods,
-                         '--replicates', str(a.detect_replicates)] + jobs + only + cond('detect'))
+        run('detect', xrf_detect.main, ['--bench', bench, '--replicates', str(a.detect_replicates)] + jobs + only
+            + cond('detect'))
     if bench == 'synthetic':
         import xrf_exafs
         if sl['exafs'] != []:
-            xrf_exafs.main(['--out', os.path.join(out, 'exafs'), '--methods', a.methods,
-                            '--replicates', str(a.exafs_replicates)] + jobs + cond('exafs'))
+            run('exafs', xrf_exafs.main, ['--replicates', str(a.exafs_replicates)] + jobs + cond('exafs'))
         if sl['xfntr'] != []:
-            xs.main(['--out', os.path.join(out, 'xfntr'), '--design', 'series', '--series-replicates',
-                     str(a.series_replicates), '--methods', a.methods, '--robust'] + jobs + cond('xfntr'))
+            run('xfntr', xs.main, ['--design', 'series', '--series-replicates', str(a.series_replicates),
+                                   '--robust'] + jobs + cond('xfntr'))
 
 
 def main(argv=None):

@@ -9,7 +9,7 @@ a post-change baseline of a run, or write the catalog page.
     python -m fitbench render [--out FOLDER]
     python -m fitbench equal-terms [--synthetic DIR] [--blanks DIR] [--out FILE]
     python -m fitbench rules [--run RUN_ID=DIR ...] [--out FILE] [--json FILE]
-    python -m fitbench recommender [--run heldout_<bench>=DIR ...] [--out FILE]
+    python -m fitbench recommender [--run heldout[_types]_<bench>=DIR ...] [--out FILE]
 
 The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one). The runs these commands take
 (fitbench.runs.RUNS) are all in the fitting environment. The grid's runs (fitbench.runs.GRID_RUNS, part 4 in

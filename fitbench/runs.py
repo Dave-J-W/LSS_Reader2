@@ -352,6 +352,25 @@ def _heldout_run(bench, sources, experiments):
                     'rule table.' % (sub, EQ.rstrip('/'), half))
 
 
+def _heldout_types_run(bench, sources, experiments):
+    """The recommender's held-out types run of a bench (phase 6, fitbench.grid.heldout_types_args)."""
+    sub = _grid.heldout_types_folder(bench)
+    half = ("the held-out half of each types tool's conditions (the trend's tau3x series, the detection limit's "
+            "hard and measured, the EXAFS scans cu_1000, zn_300 and zn_3000, the XFNTR curves held out)"
+            if bench == 'synthetic' else 'the real blanks held out')
+    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.heldout_types_args(bench),
+               seed=COMMITTED_SEED, sources=sources, experiments=experiments,
+               methods=tuple(_grid.heldout_types_methods(bench)),
+               note='Made by the stage types of xrf_tune.py (the bench in args), which writes into the sub-folder '
+                    "%s/ of --out (the committed --out is %s), one sub-folder per tool, each with the recommender's "
+                    "choices in recommend_log.csv. The hybrid recommender (each id on its own type's series only) "
+                    "beside every engine's base and best variant of the types sections (fitbench.grid."
+                    "HELDOUT_TYPES_SIDE; Sherpa's rows are the types runs' part 4, in its own environment), on %s of "
+                    "the rule table's split only (fitbench.grid.HELDOUT_TYPES_CONDITIONS), on the committed draws. "
+                    'Read by fitbench.recommend_report, not by the equal-terms page nor the rule table.'
+                    % (sub, EQ.rstrip('/'), half))
+
+
 _SYN_GRID_X = ('time_series', 'single_spectrum', 'xfntr')
 _BLANK_GRID_X = ('time_series', 'single_spectrum', 'detection_limit')
 # 'xfntr': the synthetic types runs supply XFNTR's pulls per point only (xfntr/series_robust.csv); its other
@@ -373,4 +392,7 @@ GRID_RUNS = (
     # phase 6: the recommender on the held-out half of each bench (fitbench.grid.heldout_command)
     _heldout_run('synthetic', SYN, _SYN_GRID_X),
     _heldout_run('blanks', BLANK, _BLANK_GRID_X),
+    # the recommender on the held-out half of each types tool (fitbench.grid.heldout_types_command)
+    _heldout_types_run('synthetic', SYN, _SYN_TYPES_X),
+    _heldout_types_run('blanks', BLANK, _BLANK_TYPES_X),
 )

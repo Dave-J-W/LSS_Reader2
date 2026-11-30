@@ -85,9 +85,15 @@ the table.
    '+credible', 'readereach' on one spectrum) and states no measured blank, so no template fit (``NEEDS``). Each
    cell also holds the best of the reader's own fits by the same rule (steps 2 to 5, among them alone, on the same
    tuning rows) with its error scale by step 7, and, where that one takes the width from the detector, which the
-   reader runs only once the detector's noise is set, the best of those without. The reader's copy of the table
-   (``reader_table``) tries them after the table's own fallbacks, so the reader always has a choice of the table's
-   own.
+   reader runs only once the detector's noise is set, the best of those without. **The pull bound**
+   (``_pull_bound``, ``MAX_PULL_SD``): before the failure gate, a fit whose median pull score is above 3 or below 1/3
+   is left out, since a scale that large rests on fits whose errors are wrong, not uniformly too small. The one
+   cell that had one, single spectra with tails (``readereach:m=p1p3``, scale 17.25), had it from degenerate fits
+   (issue 259: 45-50 % failed, median pulls -3 to -11, pull SDs 13 to 33) on 6 of its 9 conditions, beside pull
+   SDs 1.5 to 1.9 on the other 3: scaling by 17 would have made the healthy spectra's errors 10 times too large.
+   Where every reader's fit is beyond the bound the cell has no such fallback, and the reader ends with its
+   default (p1p3 with the line check). The reader's copy of the table (``reader_table``) tries them after the
+   table's own fallbacks.
 
 **Lookup** (``lookup``): the cells whose every known level (not 'unknown') is the condition's; among them the one
 with at least 3 conditions, then the most known levels, then the most conditions; none: the type's overall cell.
@@ -108,6 +114,7 @@ TABLE = 'docs/studies/fitbench/rules.json'
 TUNE_TOOL = 'tests/tools/xrf_tune.py'
 MIN_CONDITIONS = 3            # a cell with fewer tuning conditions takes the type's overall best
 MAX_FAILURE = 0.10            # the failure gate: a method failing on more (median over the cell) is not eligible
+MAX_PULL_SD = 3.0             # the reader's last fallback: none whose median pull SD is above 3 or below 1/3
 # methods that need an input a user may not have: (engine, knob, the knob's value that is allowed, why)
 NOT_ELIGIBLE = (
     ('template', 'exp', '1', "the template fit's longer blank (exp other than 1) needs a measured blank ten times "
@@ -532,7 +539,11 @@ def _reader_fallback(x, kind, units, scores, names, pull):
                 and all(m in u['rows'] for u in units)]
         if not cand:
             continue
-        stats, gate = _gate({m: {s: _stats(units, m, s) for s in names} for m in cand})
+        stats, bound = _pull_bound({m: {s: _stats(units, m, s) for s in names} for m in cand}, pull)
+        if not stats:
+            continue
+        stats, gate = _gate(stats)
+        gate = '; '.join(w for w in (bound, gate) if w)
         m, decided, _, tied = rank(stats, scores, n=1)[0]
         if any(o['method'] == m for o in out):
             continue
@@ -551,6 +562,29 @@ def _reader_fallback(x, kind, units, scores, names, pull):
 
 
 FAILURE = 'failure_rate'
+
+
+def _pull_bound(stats, pull):
+    """(the reader's fits' stats whose median pull score is within ``MAX_PULL_SD`` of 1 by a factor, the bound in
+    words or ''): step 8's bound. A fit whose median pull SD on the cell's tuning conditions is above 3 or below
+    1/3 is not a last fallback: its errors are off by more than a scale can be trusted to repair (the one cell that
+    had one, readereach:m=p1p3 with a scale of 17.25, had it from its degenerate fits on 6 of its 9 conditions, pull
+    SDs 13 to 33 beside 1.5 to 1.9 on the other 3). A type with no pull score, or a fit that gives none, is not
+    bounded."""
+    if not pull:
+        return stats, ''
+    out = {}
+    for m, st in stats.items():
+        v = st[pull]['value'][0] if st.get(pull) else None
+        if v is not None and math.isfinite(v) and v > 0 and not (1 / MAX_PULL_SD <= v <= MAX_PULL_SD):
+            continue
+        out[m] = st
+    left = len(stats) - len(out)
+    if not left:
+        return out, ''
+    return out, ("%d of the reader's fits left out by the pull bound (median %s above %g or below 1/%g: its "
+                 "errors are off by more than a scale can be trusted to repair)"
+                 % (left, 'rate pull SD' if pull == 'rate_pull_sd' else 'pull SD', MAX_PULL_SD, MAX_PULL_SD))
 
 
 def _gate(stats):
@@ -662,8 +696,14 @@ RULE_WORDS = (
     'The reader\'s last fallback: the reader runs only its own fits and states no measured blank (so no template '
     'fit). Each cell also names the best of the reader\'s own fits by the same rule, among them alone, on the same '
     'tuning rows, with its error scale as above; where that one takes the width from the detector (run by the '
-    'reader only once the detector\'s noise is set), also the best of those without. The reader tries them after '
-    'the table\'s own fallbacks.',
+    'reader only once the detector\'s noise is set), also the best of those without. The pull bound: a reader\'s '
+    'fit whose median pull SD (the rate\'s, for a time series) is above 3 or below 1/3 is left out before the '
+    'failure gate, since a scale that large rests on fits whose errors are wrong, not uniformly too small. The one '
+    'cell that had one (single spectra with tails, readereach:m=p1p3, scale 17.25) had it from degenerate fits on '
+    '6 of its 9 conditions (45-50 % failed, pull SDs 13 to 33), beside pull SDs 1.5 to 1.9 on the other 3, so '
+    'scaling by 17 would have made the healthy spectra\'s errors about 10 times too large. Where every reader\'s '
+    'fit is beyond the bound, the cell names none and the reader ends with its default (p1p3 with the line check). '
+    'The reader tries them after the table\'s own fallbacks.',
 )
 
 
