@@ -342,7 +342,9 @@ def test_inappropriate_choices_are_marked_not_recommended():
     assert paired.judge('time_series', p)['recommended']
     v = grid.Variant('reader', 'refusal', 'refuse_not_credible', 'p1p3', 'p1p3+credible')
     p = paired.pairs([_row(v.base), _row(v.method)], variants=[v])[0]
-    assert not paired.judge('detection_limit', p)['recommended']
+    # refusing a series whose line cannot be the element's is a refusal, which the detection limit counts
+    # as a non-detection, so it is appropriate there (spec section 5)
+    assert paired.judge('detection_limit', p)['recommended']
     # decided by the variant alone: a change away from an inappropriate base is not marked
     v = grid.Variant('xeray', 'series', 'each', 'xeray:series=1', 'xeray:win=2/wt=0')
     p = paired.pairs([_row(v.base), _row(v.method)], variants=[v])[0]
