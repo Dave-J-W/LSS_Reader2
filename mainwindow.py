@@ -189,6 +189,10 @@ class MainWindow (QMainWindow):
     def __init__ (self, parent = None):
         QMainWindow.__init__(self, parent)
         import mplwidget
+        # the owner (2026-11-30, #299): the tabs at the menu bar's size. On Windows the menu bar has the system
+        # menu font (Segoe UI 9 pt) and tab bars the dialog font (about 8 pt); every tab bar now takes the menu
+        # bar's, and the plots' text follows (F111, from the tab bars' font)
+        QApplication.setFont(QApplication.font('QMenuBar'),'QTabBar')
         self.plotFontPt=mplwidget.match_plot_fonts()   # owner, 2026-11-26: plot text at least the tabs' size
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)

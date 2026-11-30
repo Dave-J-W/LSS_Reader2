@@ -1005,6 +1005,11 @@ Each line: feature — where — default — script — notes entry (date).
 - **Ctrl+click** on Ref Patch or on Fit lines runs the other path once and
   writes a line in the Messages pane saying so; no dialog.
 
+### Tab labels (the owner, 2026-11-30, #299)
+- The tabs of the window (SpecPlot, Pilatus, ...) use the menu bar's font size. On Windows the tab labels
+  were smaller than the menus (the dialog font against the system menu font). The plots' text follows the
+  tabs (F111), so it grows with them.
+
 ### State badges (F85, 2026-11-23)
 - At the right of the status bar, three short labels show the settings that
   change numbers everywhere: the **error model** (legacy or budget errors),
