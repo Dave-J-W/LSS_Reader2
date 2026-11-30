@@ -1,0 +1,23 @@
+xrf_blanks 2026-11-30 02:53:02: 120 conditions on 5 blanks, methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys, 20 replicates of 10, 5 jobs
+calibrated 12 blank × line twins in 4 s
+12/240 tasks, 54 s
+24/240 tasks, 95 s
+36/240 tasks, 146 s
+48/240 tasks, 181 s
+60/240 tasks, 214 s
+72/240 tasks, 259 s
+84/240 tasks, 294 s
+96/240 tasks, 337 s
+108/240 tasks, 371 s
+120/240 tasks, 403 s
+132/240 tasks, 450 s
+144/240 tasks, 490 s
+156/240 tasks, 534 s
+168/240 tasks, 571 s
+180/240 tasks, 607 s
+192/240 tasks, 643 s
+204/240 tasks, 694 s
+216/240 tasks, 739 s
+228/240 tasks, 775 s
+240/240 tasks, 817 s
+done in 817 s

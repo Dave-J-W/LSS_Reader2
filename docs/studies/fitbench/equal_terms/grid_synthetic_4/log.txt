@@ -1,0 +1,23 @@
+xrf_shootout 2026-11-30 03:06:40: 43 conditions, 8 series, methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template, 20 replicates (10 for series), 5 jobs
+calibrated 51 conditions in 30 s
+5/102 tasks, 111 s
+10/102 tasks, 194 s
+15/102 tasks, 273 s
+20/102 tasks, 409 s
+25/102 tasks, 490 s
+30/102 tasks, 565 s
+35/102 tasks, 642 s
+40/102 tasks, 711 s
+45/102 tasks, 824 s
+50/102 tasks, 894 s
+55/102 tasks, 973 s
+60/102 tasks, 1040 s
+65/102 tasks, 1110 s
+70/102 tasks, 1178 s
+75/102 tasks, 1267 s
+80/102 tasks, 1330 s
+85/102 tasks, 1399 s
+90/102 tasks, 1496 s
+95/102 tasks, 1673 s
+100/102 tasks, 1859 s
+done in 1953 s

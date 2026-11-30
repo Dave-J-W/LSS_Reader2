@@ -1,0 +1,23 @@
+xrf_shootout 2026-11-30 02:34:51: 43 conditions, 8 series, methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys, 20 replicates (10 for series), 5 jobs
+calibrated 51 conditions in 15 s
+5/102 tasks, 45 s
+10/102 tasks, 79 s
+15/102 tasks, 112 s
+20/102 tasks, 133 s
+25/102 tasks, 153 s
+30/102 tasks, 170 s
+35/102 tasks, 200 s
+40/102 tasks, 231 s
+45/102 tasks, 262 s
+50/102 tasks, 295 s
+55/102 tasks, 326 s
+60/102 tasks, 358 s
+65/102 tasks, 389 s
+70/102 tasks, 419 s
+75/102 tasks, 451 s
+80/102 tasks, 477 s
+85/102 tasks, 505 s
+90/102 tasks, 537 s
+95/102 tasks, 742 s
+100/102 tasks, 956 s
+done in 1090 s
