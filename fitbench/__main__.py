@@ -3,7 +3,9 @@ a post-change baseline of a run, or write the catalog page.
 
     python -m fitbench check RUN [--conditions a,b] [--methods m,n] [--jobs N]
     python -m fitbench check-quick [--jobs N]
-    python -m fitbench baseline RUN [--jobs N]
+    python -m fitbench baseline RUN [--jobs N] [--force]
+    python -m fitbench baseline RUN|all --summarise-only
+    python -m fitbench baseline-report [RUN]
     python -m fitbench render [--out FOLDER]
 
 The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one)."""
@@ -51,13 +53,15 @@ def check(a):
     if res.get('baseline'):
         print('  %s compared against the baseline made at commit %s.'
               % (', '.join(res['baseline']['engines']), res['baseline']['commit']))
+        if res['baseline'].get('environment'):
+            print('  compared in a different environment: %s.' % ', '.join(res['baseline']['environment']))
     if v['explained']:
         print('  %d of the differences are explained by changes after the run:' % len(v['explained']))
         for engine, commit, reason in run.changed_since:
             print('    %s (%s): %s' % (engine, commit, reason))
     if v['nondeterministic']:
-        print('  %d fields one unit apart in the last digit in engines that did not change: not deterministic.'
-              % len(v['nondeterministic']))
+        print('  %d fields one unit apart in the last digit in engines that did not change (last digit, unchanged '
+              'engine).' % len(v['nondeterministic']))
     print('  ' + ('fails the check: %d unexplained' % v['failures'] if v['failures'] else 'passes the check'))
     return 1 if v['failures'] else 0
 
@@ -74,13 +78,21 @@ def check_quick(a):
             results.append(dict(run=run.id, skipped='needs private files that are not here'))
             continue
         conditions, methods = runner.quick_slice(run)
-        if conditions is None:
+        whole = False
+        if conditions is None and run.private:
+            # a private run whose files are here, whose tool takes no slice of conditions: remade whole
+            whole, methods = True, None
+            print('%s: its tool takes no slice of conditions and its private files are here: remade whole.'
+                  % run.id)
+        elif conditions is None:
             print('%s: its tool takes no slice of conditions (check it whole with python -m fitbench check %s): '
                   'skipped.' % (run.id, run.id))
             results.append(dict(run=run.id, skipped='its tool takes no slice of conditions, so it can only be '
                                                     'checked whole (`python -m fitbench check %s`)' % run.id))
             continue
         words = runner.describe_slice(run, conditions, methods)
+        if whole:
+            words += ' (the run whole)'
         try:
             folder, reused = runner.cached_rerun(run, conditions, methods, a.jobs)
         except Exception as e:          # a tool that fails is a row; the check goes on to the next run
@@ -92,7 +104,7 @@ def check_quick(a):
         print('%s (%s)%s: %s' % (run.id, words, ', reused' if reused else '', runner.summary(res)))
         for line in runner.details(res, limit=10):
             print(line)
-        results.append(runner.result_row(run, res, words))
+        results.append(dict(runner.result_row(run, res, words), whole=whole))
     page = ROOT / REPRODUCTION
     page.parent.mkdir(parents=True, exist_ok=True)
     with open(page, 'w', encoding='utf-8', newline='\n') as f:
@@ -101,7 +113,27 @@ def check_quick(a):
     return 1 if any(r.get('error') or r.get('failures') for r in results) else 0
 
 
+def _with_baseline(run_id):
+    """The runs named (``all``: every run with a committed baseline)."""
+    if run_id == 'all':
+        return [r for r in RUNS if runner.read_baseline(r) is not None]
+    return [_run(run_id)]
+
+
+def summarise(a):
+    for run in _with_baseline(a.run):
+        try:
+            runner.summarise_baseline(run)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        for line in runner.baseline_report(run):
+            print(line)
+    return 0
+
+
 def baseline(a):
+    if a.summarise_only:
+        return summarise(a)
     run = _run(a.run)
     try:
         methods = runner.baseline_methods(run)
@@ -110,20 +142,36 @@ def baseline(a):
     need = runner.missing_private(run)
     if need:
         raise SystemExit('%s needs private files that are not here (%s): no baseline made.' % (run.id, need))
-    dirty = runner.uncommitted(runner.hash_inputs(run))
-    if dirty:
-        print('warning: files the run depends on have uncommitted changes (%s); baseline.json names the commit '
-              'HEAD, which does not hold them.' % ', '.join(dirty))
+    replacing = runner.read_baseline(run) is not None
     print('%s: remaking every condition for methods %s (engines %s).'
           % (run.id, ', '.join(methods), ', '.join(sorted(runner.changed_engines(run)))))
     if not runner.caching():
         print(runner.NOT_CACHED[0].upper() + runner.NOT_CACHED[1:] + '.')
     try:
-        folder = runner.make_baseline(run, a.jobs)
+        folder = runner.make_baseline(run, a.jobs, force=a.force)
     except ValueError as e:
         raise SystemExit(str(e))
     meta = runner.read_baseline(run)
-    print('wrote the baseline of %s (commit %s) into %s' % (run.id, meta['commit'], runner._rel(folder)))
+    print('wrote the baseline of %s (commit %s%s) into %s'
+          % (run.id, meta['commit'], ', with uncommitted changes' if meta.get('dirty') else '', runner._rel(folder)))
+    if replacing:
+        print('what moved from the previous baseline: %s' % runner._rel(folder / runner.PREVIOUS))
+    for line in runner.baseline_report(run):
+        print(line)
+    return 0
+
+
+def baseline_report(a):
+    runs = _with_baseline(a.run or 'all')
+    for run in runs:
+        try:
+            lines = runner.baseline_report(run)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        for line in lines:
+            print(line)
+    if not runs:
+        print('no run has a baseline.')
     return 0
 
 
@@ -144,11 +192,20 @@ def main(argv=None):
     b = sub.add_parser('baseline', help='remake the methods of the changed engines of a run made before a change to '
                                         'their code, and keep them as its baseline under %s/<run>/'
                                         % runner.BASELINES)
-    b.add_argument('run')
+    b.add_argument('run', help='a run id (with --summarise-only also "all")')
     b.add_argument('--jobs', type=int, default=None)
+    b.add_argument('--force', action='store_true',
+                   help='remake an existing baseline although changed_since names no newer commit (what moved is '
+                        'written to %s beside it), or make one from files with uncommitted changes' % runner.PREVIOUS)
+    b.add_argument('--summarise-only', action='store_true',
+                   help='rerun nothing: write versus_committed into baseline.json and %s from the baseline files '
+                        'already there' % runner.MOVES)
+    r = sub.add_parser('baseline-report', help='print how far each baseline moved from the committed numbers')
+    r.add_argument('run', nargs='?', default=None, help='a run id (none: every run with a baseline)')
     sub.add_parser('render', help='write the catalog page (python -m fitbench.render)')
     a = ap.parse_args(argv)
-    return {'check': check, 'check-quick': check_quick, 'baseline': baseline}[a.what](a)
+    return {'check': check, 'check-quick': check_quick, 'baseline': baseline,
+            'baseline-report': baseline_report}[a.what](a)
 
 
 if __name__ == '__main__':
