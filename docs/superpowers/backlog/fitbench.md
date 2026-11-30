@@ -513,3 +513,41 @@ All to be fixed before the held-out runs.
     real blanks as offset (stated on the page).
 12. Tests: a window test running a chosen method through the committed table; the tuning-recognition file
     current; `mcaExperimentType`'s failure branch; `noise_set` unchanged by other options.
+
+## Requested by the owner, 2026-11-30: recommendations for experiments, from the limits of every fit
+
+Turn the bench's results into advice for planning measurements: what to record, and how much, so that the
+fit's limits do not set the result. Each item is answered by a study on the bench, with its own page.
+
+1. **When is a Qz-sweep blank on clean water needed for XFNTR?** For a 10 keV beam and a target sensitivity
+   (say 1 % of the curve), for which elements' lines, or up to what energy below the excitation, does fitting
+   without a measured blank miss the sensitivity?
+   - Sweep the line energy under the excitation scatter (elastic and Compton at 10 keV) and the line's share of
+     the box, on XFNTR curves.
+   - Score the worst point and χ² of the curve shape, with and without a measured blank (the template fit and
+     Sherpa's W), against the best fit without one.
+   - Answer: a map of line energy (or distance from the Compton peak) × signal per point, with the region where
+     the blank is needed for 1 % (and 0.5 %, 2 %) marked.
+2. **How does the moving excitation line affect EXAFS in fluorescence?** As the incident energy rises across the
+   scan, the elastic and Compton peaks move toward and past the line, and the signal-to-background falls at
+   higher energies.
+   - Extend the EXAFS bench across the targets and edge energies, and across beam offsets above the edge.
+   - Score χ(k)'s noise and bias as a function of k for each method. The fits that hold the scatter at each
+     point's beam are compared with those that do not.
+   - Answer: the k range each method keeps usable, and which methods carry it furthest (Larch's failure as the
+     Compton peak crosses Cu Kβ is one known case).
+3. **The XFNTR calibration data set.** XFNTR needs a calibration where there is no surface enhancement and all
+   the signal is from the element solvated in the bulk.
+   - Add a bulk-only calibration curve to the synthetic XFNTR bench (synthetic.xfntr: bulk ions only).
+   - Score how the calibration's own fit error propagates into the surface excess: the calibration and the
+     sample fitted by the same and by different methods.
+   - Answer: how long to count the calibration, for a given sensitivity of the surface excess.
+4. **Extending the benchmark for XFNTR sensitivity and accuracy.**
+   - XFNTR curves with known surface excess (the surface + bulk model of synthetic.xfntr), scored by the surface
+     excess recovered and its honest error, not only the curve's shape.
+   - Measured blanks along Qz (the template fit with a blank per Qz point, on the synthetic bench and, when
+     contributed, on real water sweeps).
+   - Per-point pulls (series_robust.csv) used to judge each method's error bars along the curve.
+   - The detection limit of the surface excess: the smallest excess each method finds at 5 % false alarm.
+   - Real data: a contributed clean-water Qz sweep at 10 keV would make items 1 and 4 real; record it in
+     docs/DATA_NEEDS.md.
