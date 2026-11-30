@@ -535,7 +535,7 @@ PREVIOUS = 'previous_vs_new.csv'        # beside baseline.json, when an earlier 
 # hashes of numpy's and scipy's build configurations (hashes only)
 READABLE_ENVIRONMENT = ('python', 'platform', 'numpy-build', 'scipy-build', 'numpy', 'scipy', 'lmfit', 'xraylib',
                         'PyMca5', 'skbeam', 'larch')
-MOVE_COLUMNS = ('file', 'condition', 'method', 'field', 'committed', 'new', 'change')
+MOVE_COLUMNS = ('file', 'condition', 'method', 'field', 'committed', 'new', 'change', 'failed_committed', 'failed_new')
 PREVIOUS_COLUMNS = ('file', 'condition', 'method', 'field', 'previous', 'new', 'change')
 
 
@@ -671,7 +671,8 @@ def _field_moves(old_rows, new_rows, keys):
             fields += 1
             va, vb = a.get(field, ''), b.get(field, '')
             if va != vb:
-                d = dict(condition=k[0], method=k[1], field=field, committed=va, new=vb)
+                d = dict(condition=k[0], method=k[1], field=field, committed=va, new=vb,
+                         failed_committed=a.get('failed', ''), failed_new=b.get('failed', ''))
                 moved.append((relative_change(d), d))
     return rows, fields, missing, moved
 
@@ -707,7 +708,8 @@ def versus_committed(run, folder=None):
     summary = dict(fields_compared=fields, rows_compared=rows, rows_missing=missing,
                    moved_over_50_percent=len(large), from_zero=len(large) - len(finite), largest=largest)
     moves = [dict(file=d['file'], condition=d['condition'], method=d['method'], field=d['field'],
-                  committed=d['committed'], new=d['new'], change=_percent(r)) for r, d in large]
+                  committed=d['committed'], new=d['new'], change=_percent(r),
+                  failed_committed=d['failed_committed'], failed_new=d['failed_new']) for r, d in large]
     return summary, moves
 
 

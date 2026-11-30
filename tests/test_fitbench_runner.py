@@ -962,7 +962,10 @@ def test_baseline_json_says_how_far_the_baseline_moved_from_the_committed_number
     assert big['change'] == '300 %'
     moves = _moves(folder)
     assert [(m['condition'], m['method'], m['field']) for m in moves] == [(cond, 'p1p3', 'bias_se')]
-    assert set(moves[0]) == {'file', 'condition', 'method', 'field', 'committed', 'new', 'change'}
+    assert set(moves[0]) == {'file', 'condition', 'method', 'field', 'committed', 'new', 'change',
+                             'failed_committed', 'failed_new'}
+    # each move carries its row's failed count on both sides, read from the row itself
+    assert moves[0]['failed_committed'] != '' and moves[0]['failed_new'] != ''
     assert b'\r\n' not in (folder / 'moves.csv').read_bytes()
 
 

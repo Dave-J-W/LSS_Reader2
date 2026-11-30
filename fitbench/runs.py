@@ -93,11 +93,15 @@ READER_CHANGED = (
     # found by bisecting (phase 2b): the MCA fit changes of 2026-11-26 change nothing on these conditions; this
     # one does. The old code at 45d82d4 remakes the committed numbers exactly in the fitting environment.
     ('reader', '15dd29c', "the reduction's default error model became the budget model (2026-11-28), which moves "
-                          "each channel's error by a few parts in 1e5. The window sum moves in the sixth digit; "
-                          "the line fits move a lot only below the detection limit, where most fits fail and a "
-                          "condition's mean rests on a few surviving fits. Those degenerate fits are issue 259, "
-                          "fixed for the app's fit on 2026-11-29 (#260); fitbench's plain ids keep the old "
-                          "behaviour, its '+credible' ids have the new one"),
+                          "each channel's error by a few parts in 1e5. The window sum moves in the sixth digit, and "
+                          "a line fit that succeeds at both versions by less than 1e-3. Where many of a condition's "
+                          "sum fits fail (14 % to over 90 % in the moved rows: near the detection limit, but also "
+                          "with overlapping lines, a calibration offset, three times the escapes, the measured "
+                          "detector, and La L or Cr K at ratio 0.3 on the 6.1 keV blanks), one to three series of "
+                          "ten flip between no number and a degenerate fit, and the condition's mean, SD, pull SD "
+                          "and error ratio move with them. Those degenerate fits are issue 259, refused by the "
+                          "app's fit since 2026-11-29 (#260); fitbench's plain ids keep the old behaviour, its "
+                          "'+credible' ids have the new one"),
 )
 LARCH_CHANGED = (
     ('larch', '78338b3', "Larch: the beam in keV (it had been given in eV, so it modelled a 10 MeV beam) and "
