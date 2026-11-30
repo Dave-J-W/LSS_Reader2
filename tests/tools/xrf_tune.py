@@ -625,6 +625,14 @@ def blanks(a):
         quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
         xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)] + only + ROBUST_ARGS)
+    if 'grid' in stages:
+        # the equal-terms grid (fitbench.grid): the given methods on the held-out blanks (or the asked-for ones),
+        # with the committed seed; the draws follow the full ten-blank design
+        os.environ['XRF_BLANKS_SEED'] = '20261125'
+        xb.SEED = 20261125
+        xb.main(['--out', os.path.join(a.out, 'grid_blanks'), '--replicates', str(a.blank_replicates),
+                 '--jobs', str(a.jobs), '--methods', a.methods]
+                + (only or ['--blanks', ','.join(HELD_OUT)]) + ROBUST_ARGS)
 
 
 def main(argv=None):
@@ -640,6 +648,8 @@ def main(argv=None):
     ap.add_argument('--seed-index', default='full', choices=('full', 'filtered'),
                     help="passed to the tools; 'filtered' remakes the committed real-blank tuning draw")
     ap.add_argument('--robust', action='store_true', help='passed to the tools: also write robust.csv')
+    ap.add_argument('--methods', default=None,
+                    help="stage 'grid' only: the methods to run (comma separated), e.g. fitbench.grid.methods")
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
     ap.add_argument('--blank-tune-replicates', type=int, default=20)
@@ -655,6 +665,8 @@ def main(argv=None):
     if a.blanks and 'tune' in a.stage.split(',') and not tuned_blanks(a.blanks):
         ap.error('the tune stage tunes only on %s; none of %s is one of them'
                  % (', '.join(TUNE_BLANKS), a.blanks))
+    if 'grid' in a.stage.split(',') and not a.methods:
+        ap.error("the stage 'grid' needs --methods")
     if a.bench == 'blanks':
         return blanks(a)
     os.makedirs(a.out, exist_ok=True)
@@ -701,6 +713,12 @@ def main(argv=None):
         xs.main(['--out', os.path.join(a.out, 'probe2_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
                  '--methods', ','.join(PROBES2)] + cond + ROBUST_ARGS)
+    if 'grid' in stages:            # the equal-terms grid (fitbench.grid): the given methods, as the test stage
+        os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
+        xs.SEED = xs.COMMITTED_SEED
+        xs.main(['--out', os.path.join(a.out, 'grid_synthetic'), '--replicates', str(a.replicates),
+                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
+                 '--methods', a.methods] + cond + ROBUST_ARGS)
     if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
         with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
             done = {p['variant'] for p in json.load(f)['picks'].values()} | set(REFERENCE)

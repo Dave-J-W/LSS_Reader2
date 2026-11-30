@@ -278,3 +278,30 @@ RUNS = (
         note=_tune_note('series_blanks_line', 'The same on the real blanks with lines of the measured real '
                                               'shape.')),
 )
+
+
+# ---- the equal-terms grid (fitbench.grid; phase 3) ------------------------------------------------------------
+# Kept out of RUNS on purpose (this tuple is the "kind: grid" mark): the grid's folders have no committed files
+# yet, and its tuned one-factor ids are not registered methods (fitbench.methods) nor in any study, so in RUNS
+# they would fail the registry's validation (folder must exist, methods must be registered and the study's) and
+# with it `render`, `check`, `check-quick` and the catalog tests, which all read RUNS. `python -m fitbench
+# equal-terms` reads these folders. Once the grid's results are committed, a study and the methods can be added
+# and the entries moved into RUNS.
+from fitbench import grid as _grid      # noqa: E402  (grid imports no run)
+
+EQ = 'docs/studies/fitbench/equal_terms/'
+
+
+def _grid_run(bench, sources, experiments):
+    sub = 'grid_' + bench
+    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.args(bench),
+               seed=COMMITTED_SEED, sources=sources, experiments=experiments, methods=tuple(_grid.methods(bench)),
+               note='Made by the stage grid of xrf_tune.py (the bench in args), which writes into the sub-folder '
+                    '%s/ of --out (the committed --out is %s). Each engine\'s base and every one-factor change '
+                    'from it (fitbench.grid), on the committed draws, with robust.csv.' % (sub, EQ.rstrip('/')))
+
+
+GRID_RUNS = (
+    _grid_run('synthetic', SYN, ('time_series', 'single_spectrum', 'xfntr')),
+    _grid_run('blanks', BLANK, ('time_series', 'single_spectrum', 'detection_limit')),
+)

@@ -216,3 +216,23 @@ def test_one_factor_keeps_the_references_other_settings():
     assert got[('shape', 'tails')] == 'pymca_tails'
     # a registered id wins over a closer unregistered one: the narrow window is registered with SNIP 15 only
     assert got[('window', 'lines_1kev')] == 'pymca:tails=0/bg=s15/range=narrow'
+
+
+def test_near_keeps_the_bases_other_knob_settings():
+    # without near the registered narrow window (SNIP 15) wins; near the tuned base it keeps SNIP 30
+    base = 'pymca:tails=0/bg=s30'
+    asked = dict(A.choices_of(base), window='lines_1kev')
+    assert A.realise('pymca', asked)[0] == 'pymca:tails=0/bg=s15/range=narrow'
+    assert A.realise('pymca', asked, near=base) == ('pymca:tails=0/bg=s30/range=narrow', 'realised')
+    got = {(ch, o): mid for ch, o, mid, _ in A.one_factor('pymca', base=A.choices_of(base), near=base)}
+    assert got[('window', 'lines_1kev')] == 'pymca:tails=0/bg=s30/range=narrow'
+    # a tuned base gets tuned ids where both forms have the choices (the plain ids are other functions)
+    assert got[('shape', 'tails')] == 'pymca:tails=1/bg=s30'
+    assert A.realise('pymca', A.choices_of(base), near=base)[0] == base
+    # a method id as the base is the same as its choices with near
+    assert A.one_factor('pymca', base) == A.one_factor('pymca', A.choices_of(base), near=base)
+    for ch, o, mid, _ in A.one_factor('pymca', base):
+        if mid is not None:
+            assert sum(v != A.knobs(base)[k] for k, v in A.knobs(mid).items()) <= 1 or ch == 'background', mid
+    with pytest.raises(ValueError):
+        A.realise('pymca', asked, near='xeray:win=2/wt=0')

@@ -13,6 +13,12 @@ whose knob settings are closest to the engine's reference method, the earlier on
 so differ from the reference in a setting that is not a choice (PyMca's narrow window is registered only with a
 SNIP of 15 channels, not the reference's 30).
 
+Given ``near`` (a method id, as the equal-terms grid gives its base), ``realise`` instead returns the candidate
+whose knob settings differ least from ``near``'s, counting a plain id against a tuned one (or the other way) as one
+more difference, since the two are different functions of the tools; a registered id wins only a tie. So a
+one-factor change from ``pymca:tails=0/bg=s30`` to the narrow window is ``pymca:tails=0/bg=s30/range=narrow``,
+with nothing else changed.
+
 What the methods are told is the same for every engine: an id names only tool knobs, never a field of the truth
 (line photons, ratio or area); every id runs on the same condition rows."""
 from fitbench.choices import CHOICES
@@ -234,10 +240,14 @@ def candidates(engine_id):
     return list(_CANDIDATES[engine_id])
 
 
-def _distance(engine_id, method_id):
-    """How many knob settings differ from the reference method's."""
-    ref = knobs(REFERENCE[engine_id])
-    return sum(v != ref.get(n) for n, v in knobs(method_id).items())
+def _distance(engine_id, method_id, near=None):
+    """How many knob settings differ from the reference method's (or from ``near``'s, a method id; then a plain id
+    against a tuned one, or the other way, counts as one more)."""
+    ref = knobs(near or REFERENCE[engine_id])
+    n = sum(v != ref.get(k) for k, v in knobs(method_id).items())
+    if near is not None:
+        n += (':' in method_id) != (':' in near)
+    return n
 
 
 def _registered(engine_id):
@@ -259,9 +269,12 @@ def _full(engine_id, choices):
     return c
 
 
-def realise(engine_id, choices):
+def realise(engine_id, choices, near=None):
     """The tool's method id for these choices, or None with a plain reason: ``(method_id | None, reason)``.
-    Choices not given are the engine's default (``DEFAULTS``); None means the choice does not apply."""
+    Choices not given are the engine's default (``DEFAULTS``); None means the choice does not apply. ``near`` (a
+    method id of the engine): among the ids with exactly these choices, the one whose knob settings differ least
+    from it, a registered id only on a tie (without it: a registered id first, then the closest to the
+    reference)."""
     if engine_id not in _ENGINES:
         raise ValueError('unknown engine: %r' % engine_id)
     if engine_id not in IN_REPO:
@@ -274,8 +287,14 @@ def realise(engine_id, choices):
     found = [(i, cc) for i, cc in candidates(engine_id) if cc == c]
     if found:
         registered = _registered(engine_id)
-        best = min(range(len(found)), key=lambda n: (found[n][0] not in registered,
-                                                     _distance(engine_id, found[n][0]), n))
+        if near is not None:
+            if engine_of(near) != engine_id:
+                raise ValueError('%r is not an id of the engine %r' % (near, engine_id))
+            best = min(range(len(found)), key=lambda n: (_distance(engine_id, found[n][0], near),
+                                                         found[n][0] not in registered, n))
+        else:
+            best = min(range(len(found)), key=lambda n: (found[n][0] not in registered,
+                                                         _distance(engine_id, found[n][0]), n))
         return found[best][0], 'realised'
     # no id makes exactly these choices: name the nearest id that makes the asked changes from the default, and
     # what else it changes
@@ -290,14 +309,19 @@ def realise(engine_id, choices):
                   % (words, near[0], '; '.join(diff)))
 
 
-def one_factor(engine_id, base=None):
+def one_factor(engine_id, base=None, near=None):
     """Every supported option that is not the base's, one choice changed at a time:
-    ``[(choice_id, option, method_id | None, reason)]``. The base is the engine's default unless given."""
+    ``[(choice_id, option, method_id | None, reason)]``. The base is the engine's default unless given: a choices
+    dict, or a method id (its choices, and ``near`` defaults to it). ``near`` (a method id) is passed to
+    ``realise``: each change keeps that id's other knob settings wherever an id with the asked choices does."""
+    if isinstance(base, str):
+        near = base if near is None else near
+        base = choices_of(base)
     b = _full(engine_id, base or {})
     supports = _ENGINES[engine_id].supports
     out = []
     for ch in CHOICE_IDS:
         for o in supports.get(ch, ()):
             if o != b[ch]:
-                out.append((ch, o) + realise(engine_id, dict(b, **{ch: o})))
+                out.append((ch, o) + realise(engine_id, dict(b, **{ch: o}), near))
     return out
