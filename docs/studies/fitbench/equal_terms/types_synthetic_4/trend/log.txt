@@ -1,0 +1,30 @@
+xrf_trend 2026-11-30 11:09:58: bench synthetic, 6 conditions, methods sherpa:stat=cash/bkg=poly,sherpa:stat=cash/bkg=template,sherpa:stat=cash/bkg=poly/series=0,sherpa:stat=wstat/bkg=template, 20 series of 10 points, 10 jobs
+1/24 tasks, 52 s
+2/24 tasks, 52 s
+3/24 tasks, 52 s
+4/24 tasks, 53 s
+5/24 tasks, 53 s
+6/24 tasks, 53 s
+7/24 tasks, 53 s
+8/24 tasks, 54 s
+9/24 tasks, 54 s
+10/24 tasks, 57 s
+11/24 tasks, 102 s
+12/24 tasks, 102 s
+13/24 tasks, 103 s
+14/24 tasks, 104 s
+15/24 tasks, 104 s
+16/24 tasks, 105 s
+17/24 tasks, 110 s
+18/24 tasks, 110 s
+19/24 tasks, 111 s
+20/24 tasks, 111 s
+21/24 tasks, 144 s
+22/24 tasks, 145 s
+23/24 tasks, 146 s
+24/24 tasks, 148 s
+sherpa:stat=cash/bkg=poly: 0.273 s a spectrum
+sherpa:stat=cash/bkg=template: 0.0942 s a spectrum
+sherpa:stat=cash/bkg=poly/series=0: 0.593 s a spectrum
+sherpa:stat=wstat/bkg=template: 0.0136 s a spectrum
+done in 148 s

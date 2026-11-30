@@ -1,0 +1,37 @@
+xrf_trend 2026-11-30 09:04:22: bench synthetic, 6 conditions, methods readereach:m=p1p3,readereach:m=p1p2p3,readereach:m=p1,p1p3,readereach:m=p1p3+credible,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=1,larch:scatter=full/each=1/bg=1,larch:scatter=full/each=1/width=free,larch:scatter=full/each=0, 20 series of 10 points, 10 jobs
+1/24 tasks, 73 s
+2/24 tasks, 73 s
+3/24 tasks, 74 s
+4/24 tasks, 75 s
+5/24 tasks, 76 s
+6/24 tasks, 76 s
+7/24 tasks, 77 s
+8/24 tasks, 78 s
+9/24 tasks, 138 s
+10/24 tasks, 140 s
+11/24 tasks, 147 s
+12/24 tasks, 156 s
+13/24 tasks, 198 s
+14/24 tasks, 199 s
+15/24 tasks, 213 s
+16/24 tasks, 213 s
+17/24 tasks, 215 s
+18/24 tasks, 218 s
+19/24 tasks, 219 s
+20/24 tasks, 220 s
+21/24 tasks, 227 s
+22/24 tasks, 237 s
+23/24 tasks, 245 s
+24/24 tasks, 248 s
+readereach:m=p1p3: 0.0242 s a spectrum
+readereach:m=p1p2p3: 0.00738 s a spectrum
+readereach:m=p1: 0.00929 s a spectrum
+p1p3: 0.00322 s a spectrum
+readereach:m=p1p3+credible: 0.0183 s a spectrum
+pyxrf:bgw=0.5/wt=data: 0.146 s a spectrum
+pyxrf:bgw=0.5/wt=data/esc=1: 0.254 s a spectrum
+larch:scatter=full/each=1: 0.403 s a spectrum
+larch:scatter=full/each=1/bg=1: 0.515 s a spectrum
+larch:scatter=full/each=1/width=free: 0.395 s a spectrum
+larch:scatter=full/each=0: 0.0509 s a spectrum
+done in 249 s

@@ -1,0 +1,49 @@
+xrf_trend 2026-11-30 07:00:27: bench synthetic, 6 conditions, methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch:scatter=full/each=1,larch, 20 series of 10 points, 10 jobs
+1/24 tasks, 47 s
+2/24 tasks, 49 s
+3/24 tasks, 49 s
+4/24 tasks, 49 s
+5/24 tasks, 50 s
+6/24 tasks, 50 s
+7/24 tasks, 52 s
+8/24 tasks, 55 s
+9/24 tasks, 124 s
+10/24 tasks, 124 s
+11/24 tasks, 186 s
+12/24 tasks, 195 s
+13/24 tasks, 225 s
+14/24 tasks, 239 s
+15/24 tasks, 250 s
+16/24 tasks, 264 s
+17/24 tasks, 267 s
+18/24 tasks, 268 s
+19/24 tasks, 274 s
+20/24 tasks, 274 s
+21/24 tasks, 276 s
+22/24 tasks, 289 s
+23/24 tasks, 297 s
+24/24 tasks, 304 s
+p1p3: 0.0121 s a spectrum
+p1p2p3: 0.00445 s a spectrum
+p1: 0.0023 s a spectrum
+readereach:m=p1p3: 0.0276 s a spectrum
+p1p3+credible: 0.00477 s a spectrum
+xeray:win=2/wt=0: 0.00664 s a spectrum
+xeray:win=2/wt=1: 0.0122 s a spectrum
+xeray:series=1: 0.00185 s a spectrum
+xeray: 0.00661 s a spectrum
+pymca:tails=0/bg=s30: 0.014 s a spectrum
+pymca:tails=0/bg=s30/range=narrow: 0.00883 s a spectrum
+pymca:tails=0/bg=c2: 0.0107 s a spectrum
+pymca:tails=1/bg=s30: 0.0283 s a spectrum
+pymca:tails=0/bg=s30/width=free: 0.0116 s a spectrum
+pyxrf:bgw=0.5/wt=data: 0.221 s a spectrum
+pyxrf:bgw=0.5/wt=data/range=narrow: 0.289 s a spectrum
+pyxrf:bgw=0.5/wt=data/esc=1: 0.401 s a spectrum
+pyxrf:bgw=0.5/wt=model: 0.211 s a spectrum
+larch:scatter=full/each=0: 0.0825 s a spectrum
+larch:scatter=full/each=0/bg=1: 0.0885 s a spectrum
+larch:scatter=full/each=0/width=free: 0.157 s a spectrum
+larch:scatter=full/each=1: 0.545 s a spectrum
+larch: 0.0723 s a spectrum
+done in 305 s

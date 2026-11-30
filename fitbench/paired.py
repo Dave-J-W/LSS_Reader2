@@ -154,7 +154,10 @@ and recommended for the type, the one with the most "helps" less "hinders" verdi
 "helps", then the grid's order); none is shown where no variant helps more often than it hinders. Each score
 is the median, across the conditions where every row gives it, of how far the score is from ideal (as the
 verdicts measure it), with the number of those conditions on which the row is the nearest to ideal (its wins;
-rows level on a condition all win it). A method's rows come from the latest grid run that has it; every run fits
+rows level on a condition all win it). A row "not scored here" on a score on every condition (``not_scored_here``:
+a missing input, as plain PyXRF's edge step with no numbers below the edge) is left out of that score's column,
+not allowed to empty it, and named under the table; a missing number not so marked drops the condition as before.
+A method's rows come from the latest grid run that has it; every run fits
 the same spectra (the same seed and per-bench arguments). Further rows of their own (``grid.SIDE_EXTRA``): Sherpa's
 second base (Cash's statistic on the measured blank) and the W statistic changed from it, since W is what Sherpa is
 on the bench for and it is one factor only from that base. A condition where a row is not run here is left out of
@@ -1218,11 +1221,13 @@ def _best_variants(judged, bench):
 
 def side_by_side(experiment, kind, runs, judged):
     """All engines side by side on a type and bench: ``{'entries': [(engine, label, method id, variant | None)],
-    'scores': [(score, n conditions, [(median distance from ideal | None, wins)] per entry)], 'conditions': n}``,
+    'scores': [(score, n conditions, [(median distance from ideal | None, wins)] per entry)],
+    'conditions': n, 'not_scored': {score: {entry index: why not scored here}}}``,
     or None where no base has rows. ``runs``: ``[(run id, part, data | None)]`` as ``_judged`` takes them;
     ``judged``: its result. Each entry's rows come from the latest run that has its method (every run fits the
     same spectra). The scores are the type's (``scored``); a score's median and wins are over the conditions where
-    every entry gives it."""
+    every entry gives it, leaving out of that score an entry "not scored here" (``not_scored_here``) on every
+    condition."""
     x = _experiment(experiment)
     rows_of, cond_rows = {}, {}
     for run_id, _, d in runs:                     # later runs replace earlier ones, method by method
@@ -1257,25 +1262,46 @@ def side_by_side(experiment, kind, runs, judged):
     conds = [c for c in rows_of[entries[0][2]] if all(c in rows_of[m] for _, _, m, _ in entries)]
     ran = [c for c in conds if not any(row_not_run(bench, m, rows_of[m][c], cond_rows) for _, _, m, _ in entries)]
     left_out, conds = len(conds) - len(ran), ran
-    scores = []
+    scores, apart = [], {}
     for name in scored(x, kind):
+        # a row that gives no number for the score on any condition, each marked "not scored here" (a missing
+        # input, not a failure: plain PyXRF's edge step, no numbers below the edge), is left out of this column,
+        # not allowed to empty it; a missing number not so marked still drops the condition for every row
+        out = {}
+        for i, (_, _, m, _) in enumerate(entries):
+            whys = [None if score(name, rows_of[m][c]) is not None else not_scored_here(name, rows_of[m][c])
+                    for c in conds]
+            if conds and all(w is not None for w in whys):
+                out[i] = '; '.join(dict.fromkeys(whys))
+        keep = [i for i in range(len(entries)) if i not in out]
         dist = {}
         for c in conds:
-            got = [score(name, rows_of[m][c]) for _, _, m, _ in entries]
-            if all(g is not None for g in got):
-                dist[c] = [g[1] for g in got]
+            got = {i: score(name, rows_of[entries[i][2]][c]) for i in keep}
+            if keep and all(g is not None for g in got.values()):
+                dist[c] = {i: g[1] for i, g in got.items()}
         cells = []
         for i in range(len(entries)):
+            if i in out:
+                cells.append((None, 0))
+                continue
             vals = sorted(d[i] for d in dist.values())
             med = None
             if vals:
                 h = len(vals) // 2
                 med = vals[h] if len(vals) % 2 else 0.5 * (vals[h - 1] + vals[h])
-            wins = sum(d[i] <= min(d) for d in dist.values())
+            wins = sum(d[i] <= min(d.values()) for d in dist.values())
             cells.append((med, wins))
         scores.append((name, len(dist), cells))
+        if out:
+            apart[name] = out
     return dict(entries=entries, scores=scores, conditions=len(conds), not_run=left_out,
-                never_run=sorted(never))
+                never_run=sorted(never), not_scored=apart)
+
+
+def _short_reason(why):
+    """A "not scored here" reason cut short for a table cell: what it says in brackets, if anything, else all."""
+    _, sep, rest = why.partition('(')
+    return rest.split(')')[0].strip() if sep and ')' in rest else why
 
 
 SECOND_BASE = 'second base'
@@ -1306,8 +1332,10 @@ def _sides(sides, base_choices):
            'than it hinders. Every row fitted the same spectra. Each cell is the median, across '
            'the conditions where every row gives the score, of how far the score is from ideal (lower is better, '
            'as in the verdicts), and in brackets on how many of those conditions the row is the nearest to ideal '
-           '(rows level on a condition all win it). The pull SD is plain or robust row by row here (robust where '
-           'at least half the row\'s fits failed). Sherpa\'s second '
+           '(rows level on a condition all win it). A row that is not scored here on a score (a missing input, '
+           'not a failure: its score file says why, e.g. no numbers below the edge for an edge step) is left out '
+           'of that column, counted in its header and named under the table. The pull SD is plain or robust row '
+           'by row here (robust where at least half the row\'s fits failed). Sherpa\'s second '
            'base (Cash\'s statistic on the measured blank) and the W statistic changed from it are rows of their '
            'own, since W is what Sherpa is here for and it is one choice only from that base. A condition where a '
            'row\'s input cannot be made (not run here) is left out; a method not run here on any condition is left '
@@ -1328,9 +1356,13 @@ def _sides(sides, base_choices):
             out += ['No engine\'s base has results here yet.', '']
             continue
         header = ['Engine', 'Method']
+        apart = sb.get('not_scored') or {}
         for name, n, _ in sb['scores']:
-            header.append('%s (%s; %d %s)' % (DISTANCE_WORDS[name], SCORE_UNITS[name], n, UNIT_WORDS[kind]))
-        rows = []
+            k = len(apart.get(name, ()))
+            header.append('%s (%s; %d %s%s)' % (DISTANCE_WORDS[name], SCORE_UNITS[name], n, UNIT_WORDS[kind],
+                                                ', %d %s not scored here' % (k, 'row' if k == 1 else 'rows')
+                                                if k else ''))
+        rows, labels = [], []
         for i, (e, what, m, best) in enumerate(sb['entries']):
             if what == SECOND_BASE:
                 words = BASE_WORDS.get(m, m)
@@ -1343,14 +1375,20 @@ def _sides(sides, base_choices):
                 v, h, k = best
                 label = 'best variant: %s (helps on %d, hinders on %d)' % (
                     _change_label(v, base_choices).split(', ', 1)[1], h, k)
-            rows.append([_engine_name(e), label] + ['%s (%d)' % (_g(cells[i][0]), cells[i][1])
-                                                     if cells[i][0] is not None else 'not scored'
-                                                     for _, _, cells in sb['scores']])
+            labels.append('%s, %s' % (_engine_name(e), label))
+            rows.append([_engine_name(e), label] + [
+                'not scored here: %s' % _short_reason(apart[name][i]) if i in apart.get(name, {})
+                else '%s (%d)' % (_g(cells[i][0]), cells[i][1]) if cells[i][0] is not None else 'not scored'
+                for name, _, cells in sb['scores']])
         out += _table(header, rows)
         out += ['', 'Over %d %s where every row has results; the engines without results here are not run yet '
                     'on this bench, or gave none.%s' % (sb['conditions'], UNIT_WORDS[kind], (
                         ' %d more are left out, where a row\'s input cannot be made (not run here).'
                         % sb['not_run']) if sb.get('not_run') else ''), '']
+        for name, _, _ in sb['scores']:
+            if name in apart:
+                out += ['Left out of the %s column, not scored here (a missing input, not a failure): %s.' % (
+                    DISTANCE_WORDS[name], '; '.join('%s (%s)' % (labels[i], why) for i, why in sorted(apart[name].items()))), '']
         if sb.get('never_run'):
             out += ['Not run here on any condition, so not in the table: %s.'
                     % ', '.join('`%s`' % m for m in sb['never_run']), '']
