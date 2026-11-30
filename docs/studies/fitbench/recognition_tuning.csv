@@ -1,0 +1,253 @@
+bench,condition,replicate,truth_signal,truth_scatter_proximity,truth_family_lines,truth_neighbours,truth_detector,truth_calibration,truth_series,recognised_signal,recognised_scatter_proximity,recognised_family_lines,recognised_neighbours,recognised_detector,recognised_calibration,recognised_series
+synthetic,clean,0,high,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,clean,1,high,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,clean,2,high,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,clean,3,high,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,clean,4,high,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,hard,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_low,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_low,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_low,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_low,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_low,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_11keV,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_11keV,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_11keV,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_11keV,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_11keV,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,tailed,exact,stable
+synthetic,hard_14keV,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_14keV,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_14keV,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_14keV,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_14keV,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_30,0,low,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,unknown,stable
+synthetic,counts_30,1,low,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,unknown,stable
+synthetic,counts_30,2,low,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,unknown,stable
+synthetic,counts_30,3,low,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,unknown,stable
+synthetic,counts_30,4,low,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,unknown,stable
+synthetic,counts_100,0,mid,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,exact,stable
+synthetic,counts_100,1,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_100,2,mid,far,unknown,none,unknown,exact,stable,low,far,single,none,unknown,exact,stable
+synthetic,counts_100,3,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_100,4,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_400,0,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_400,1,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_400,2,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_400,3,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_400,4,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,counts_3000,0,mid,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,counts_3000,1,mid,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,counts_3000,2,mid,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,counts_3000,3,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,gaussian,exact,stable
+synthetic,counts_3000,4,mid,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
+synthetic,zn_cu_0.3,0,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
+synthetic,zn_cu_0.3,1,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
+synthetic,zn_cu_0.3,2,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,wider_than_resolution,exact,stable
+synthetic,zn_cu_0.3,3,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,tailed,exact,stable
+synthetic,zn_cu_0.3,4,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
+synthetic,zn_cu_3,0,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,zn_cu_3,1,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,zn_cu_3,2,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,zn_cu_3,3,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,zn_cu_3,4,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,co_by_fe,0,mid,far,unknown,nearby_strong,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,co_by_fe,1,mid,far,unknown,nearby_strong,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,co_by_fe,2,mid,far,unknown,nearby_strong,unknown,exact,stable,low,far,single,nearby_strong,unknown,exact,stable
+synthetic,co_by_fe,3,mid,far,unknown,nearby_strong,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
+synthetic,co_by_fe,4,mid,far,unknown,nearby_strong,unknown,exact,stable,low,far,single,nearby_strong,unknown,exact,stable
+synthetic,as_by_pb,0,mid,far,unknown,overlapping,unknown,exact,stable,mid,far,single,overlapping,unknown,exact,stable
+synthetic,as_by_pb,1,mid,far,unknown,overlapping,unknown,exact,stable,mid,far,single,overlapping,unknown,exact,stable
+synthetic,as_by_pb,2,mid,far,unknown,overlapping,unknown,exact,stable,mid,far,single,overlapping,unknown,exact,stable
+synthetic,as_by_pb,3,mid,far,unknown,overlapping,unknown,exact,stable,mid,far,single,overlapping,unknown,exact,stable
+synthetic,as_by_pb,4,mid,far,unknown,overlapping,unknown,exact,stable,mid,far,single,overlapping,unknown,exact,stable
+synthetic,br_13.6keV,0,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,br_13.6keV,1,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,br_13.6keV,2,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,br_13.6keV,3,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,br_13.6keV,4,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,sr_16.2keV,0,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,sr_16.2keV,1,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,sr_16.2keV,2,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,sr_16.2keV,3,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,sr_16.2keV,4,mid,far,unknown,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,lu_L_10keV,0,mid,far,family_in_window,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,lu_L_10keV,1,mid,far,family_in_window,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,lu_L_10keV,2,mid,far,family_in_window,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,lu_L_10keV,3,mid,far,family_in_window,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,lu_L_10keV,4,mid,far,family_in_window,none,unknown,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,offset_-0.02,0,mid,far,unknown,none,tailed,offset_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,offset_-0.02,1,mid,far,unknown,none,tailed,offset_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,offset_-0.02,2,mid,far,unknown,none,tailed,offset_error,stable,mid,far,single,none,tailed,offset_error,stable
+synthetic,offset_-0.02,3,mid,far,unknown,none,tailed,offset_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,offset_-0.02,4,mid,far,unknown,none,tailed,offset_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,gain_-0.003,0,mid,far,unknown,none,tailed,gain_error,stable,mid,far,single,none,tailed,offset_error,stable
+synthetic,gain_-0.003,1,mid,far,unknown,none,tailed,gain_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,gain_-0.003,2,mid,far,unknown,none,tailed,gain_error,stable,mid,far,single,none,tailed,offset_error,stable
+synthetic,gain_-0.003,3,mid,far,unknown,none,tailed,gain_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,gain_-0.003,4,mid,far,unknown,none,tailed,gain_error,stable,mid,far,single,none,unknown,offset_error,stable
+synthetic,tail_3pc,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,tail_3pc,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,tail_3pc,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,tail_3pc,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,tail_3pc,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,escape_x3,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,escape_x3,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,escape_x3,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,escape_x3,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,escape_x3,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_shells,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_shells,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_shells,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_shells,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,hard_shells,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,single,0,mid,far,unknown,none,tailed,exact,single,mid,far,single,none,unknown,exact,single
+synthetic,single,1,mid,far,unknown,none,tailed,exact,single,mid,far,single,none,unknown,exact,single
+synthetic,single,2,mid,far,unknown,none,tailed,exact,single,mid,far,single,none,unknown,exact,single
+synthetic,single,3,mid,far,unknown,none,tailed,exact,single,mid,far,single,none,unknown,exact,single
+synthetic,single,4,mid,far,unknown,none,tailed,exact,single,mid,far,single,none,unknown,exact,single
+synthetic,measured,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured_12keV,0,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured_12keV,1,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured_12keV,2,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured_12keV,3,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,measured_12keV,4,mid,far,unknown,none,tailed,exact,stable,mid,far,single,none,unknown,exact,stable
+synthetic,xfntr_smooth,0,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,gaussian,exact,changing
+synthetic,xfntr_smooth,1,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,gaussian,exact,changing
+synthetic,xfntr_smooth,2,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,gaussian,exact,changing
+synthetic,xfntr_smooth,3,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,gaussian,exact,changing
+synthetic,xfntr_smooth,4,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,gaussian,exact,changing
+synthetic,xfntr_hard,0,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,tailed,exact,changing
+synthetic,xfntr_hard,1,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,tailed,exact,changing
+synthetic,xfntr_hard,2,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,unknown,exact,changing
+synthetic,xfntr_hard,3,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,tailed,exact,changing
+synthetic,xfntr_hard,4,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,none,tailed,exact,changing
+synthetic,xfntr_hard_cu,0,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,nearby_weak,unknown,exact,changing
+synthetic,xfntr_hard_cu,1,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,nearby_weak,unknown,exact,changing
+synthetic,xfntr_hard_cu,2,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,nearby_weak,unknown,exact,changing
+synthetic,xfntr_hard_cu,3,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,nearby_weak,unknown,exact,changing
+synthetic,xfntr_hard_cu,4,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,single,nearby_weak,unknown,exact,changing
+synthetic,xfntr_er_L,0,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,family_beside_window,none,gaussian,exact,changing
+synthetic,xfntr_er_L,1,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,family_beside_window,none,gaussian,exact,changing
+synthetic,xfntr_er_L,2,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,family_beside_window,none,gaussian,exact,changing
+synthetic,xfntr_er_L,3,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,family_beside_window,none,gaussian,exact,changing
+synthetic,xfntr_er_L,4,unknown,unknown,unknown,unknown,unknown,unknown,changing,high,far,family_beside_window,none,gaussian,exact,changing
+blanks,E10-f|Zn K|1000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,low,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,high,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,single,none,unknown,exact,stable
+blanks,E10-f|Zn K|3000|3,1,high,far,unknown,unknown,tailed,unknown,stable,high,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,low,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,exact,stable
+blanks,E10-f|Cu K|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,tailed,exact,stable
+blanks,E10-f|Cu K|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,exact,stable
+blanks,E10-f|Cu K|3000|3,1,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,exact,stable
+blanks,E9.2-c|Cu K|1000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,tailed,offset_error,stable
+blanks,E9.2-c|Cu K|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Cu K|3000|3,1,high,far,unknown,unknown,tailed,unknown,stable,high,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,low,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,low,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,wider_than_resolution,offset_error,stable
+blanks,E9.2-c|Ni K|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,wider_than_resolution,offset_error,stable
+blanks,E9.2-c|Ni K|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,tailed,offset_error,stable
+blanks,E9.2-c|Ni K|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E9.2-c|Ni K|3000|3,1,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,tailed,offset_error,stable
+blanks,E6.1-c|Cr K|1000|0.1,0,mid,near,unknown,unknown,tailed,unknown,stable,low,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|1000|0.1,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,tailed,offset_error,stable
+blanks,E6.1-c|Cr K|1000|0.3,0,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|1000|0.3,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|1000|1,0,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|1000|1,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|1000|3,0,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|1000|3,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|0.1,0,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|0.1,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,tailed,offset_error,stable
+blanks,E6.1-c|Cr K|3000|0.3,0,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|0.3,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|1,0,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|1,1,mid,near,unknown,unknown,tailed,unknown,stable,mid,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|3,0,high,near,unknown,unknown,tailed,unknown,stable,high,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Cr K|3000|3,1,high,near,unknown,unknown,tailed,unknown,stable,high,near,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,low,far,single,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,low,far,single,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|Ti K|3000|3,1,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable
+blanks,E6.1-c|La L|3000|3,1,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable

@@ -36,7 +36,8 @@ does: fluorescence.strip_escape):
 - **neighbours:** a neighbour family that stands at 3 sigma in its own box, with a line whose expected counts are at
   least 3 sigma of the target's box: within 0.6 FWHM of the line 'overlapping' (where 40 % of that line falls in
   the target's central FWHM); within 3 FWHM beyond the box 'nearby_strong' (the neighbour's photons at least the
-  target's, levels.py's rule) or 'nearby_weak'; else 'none'.
+  target's, levels.py's rule) or 'nearby_weak'; else 'none'. 'unknown' when no neighbours are stated
+  (``neighbours=None``: nothing is known of other elements); a stated empty list or mapping says there are none.
 - **detector:** Gaussian fits of the line's region (3 FWHM below to 2 above; every stated line at its energy, one
   common shift and width factor), leaving out the low side (0.75 to 2.5 FWHM below the line), on a quadratic and on
   a cubic background. The low side's excess over the fit, as a fraction of the line, is the tail; its error holds
@@ -46,14 +47,44 @@ does: fluorescence.strip_escape):
   moves the low side by more than a 1-3 % tail, so on the bench's spectra this axis is mostly 'unknown'.
 - **calibration:** the shift of the elastic (Rayleigh) peak from the beam energy where the spectrum holds it (a
   Gaussian for it and one for the Compton peak on a straight line), else the line's shift in its box fit: off when
-  it is more than ``CALIBRATION_OFF`` (0.08) FWHM and 3 sigma, and then 'offset_error', since one peak cannot tell
+  it is more than ``CALIBRATION_OFF`` FWHM and 3 sigma, and then 'offset_error', since one peak cannot tell
   an offset from a gain error. The line's shift is not used beside the elastic: a steep background pulls it (by
-  0.1 FWHM on the Compton peak's low side at 10 keV). 0.08 FWHM, not the plan's third: the bench's errors are
-  0.09 to 0.15 FWHM at the elastic peak, and the fitted elastic peak of an exact spectrum sits up to 0.07 FWHM off
-  (the Compton peak beside it). 'unknown' when there is no elastic peak and the line is too weak.
+  0.1 FWHM on the Compton peak's low side at 10 keV). 'unknown' when there is no elastic peak and the line is too
+  weak.
 - **series:** one spectrum: 'single'. Else the sum's shape is held fixed and each spectrum scaled to it, away from
   the stated lines (a chi-square test of homogeneity on bins of at least 20 counts a spectrum): 'changing' when its
   misfit stands 5 sigma above chance, else 'stable'.
+
+**Where the thresholds come from: the tuning half only.** The levels' own thresholds (signal, scatter proximity) are
+levels.py's. The recogniser's own were set on the bench's tuning half alone (fitbench.rules.make_split: the
+synthetic spectra's tuning conditions and the real blanks' tuning blanks E10-f, E9.2-c and E6.1-c), with every
+threshold switched off and the bench's own draws (its seeds, replicates 0-4 of each synthetic condition and 0-1 of
+each blank's with a line), 232 series, and for the series axis the tuning XFNTR curves too; no held-out spectrum
+was looked at. The levels the truth implies are fitbench.levels'.
+
+- ``CALIBRATION_OFF`` = 0.089 FWHM: midway, to two figures, between the largest shift of the elastic peak on a
+  tuning spectrum whose energy scale is exact (0.058 FWHM, measured_12keV: the Compton peak beside it pulls the
+  fitted peak) and the smallest on a tuning spectrum whose scale is off (0.119 FWHM, offset_-0.02; gain_-0.003
+  gives 0.17). Every such shift has a sigma under 0.001 FWHM, so the 3 sigma test does not bind there. It was
+  0.08, set with the held-out offset_+0.02 in view; set on the tuning half alone it moved to 0.089.
+- ``ELASTIC_MIN`` = 1000 counts: on the tuning half a spectrum without an elastic peak holds at most 235 counts in
+  its place (the background), and one with an elastic peak at least 3e5, so any value between gives the same
+  levels there; 1000 is four times the largest empty one, and at 1000 counts a Gaussian peak's centre is measured to
+  0.42 / sqrt(1000) = 0.013 FWHM by counting alone, under a third of ``CALIBRATION_OFF``. Unchanged.
+- ``SERIES_Z`` = 5 sigma: the homogeneity test's z is a standard normal for a series whose scatter stays the same.
+  On the tuning half the largest z of such a series is 2.45 (hard_shells; the blanks' largest 1.19), and the
+  smallest of a series whose scatter changes (the tuning XFNTR curves xfntr_smooth, xfntr_hard, xfntr_hard_cu,
+  xfntr_er_L, replicates 0-2 of their own draws) is 512, so any value between gives the same levels there; 5 is
+  the usual five sigma, twice the largest stable one. Unchanged.
+- ``TAIL_MIN`` = 0.5 %: half the smallest tail of the tuning half's tailed detectors (the hard case's 1 %; the
+  measured detector's is 2 %, tail_3pc's 3 %, the tuning blanks' 1.8 to 5.2 %). On the tuning half every tail
+  that stood at 3 sigma was at least 2.9 % of the line, so it does not bind there. Unchanged.
+- ``TAIL_SEEN`` = 2 %: twice that smallest tail, and below the least 3 sigma any tailed tuning spectrum gave
+  (2.6 %), so no tuning spectrum with a tailed detector is called 'gaussian'. Unchanged.
+
+How often the levels found this way are wrong on the tuning half, per axis, is on
+docs/studies/fitbench/recommender.md (from ``docs/studies/fitbench/recognition_tuning.csv``, written by
+``python tests/tools/xrf_recommend.py --tuning-recognition``); the held-out half's is beside it.
 
 numpy and scipy only.
 """
@@ -83,13 +114,13 @@ BESIDE_FWHM = 3.0          # 'beside the window' / 'nearby': within this beyond 
 OVERLAP_FWHM = 0.6         # 'overlapping': within this of the line
 REGION_BELOW, REGION_ABOVE = 3.0, 2.0        # FWHM: the region of the Gaussian fit
 LOW_SIDE = (0.75, 2.5)                       # FWHM below the line: left out of the fit, its excess the tail
-TAIL_MIN = 0.005           # the least tail called a tail (fraction of the line)
-TAIL_SEEN = 0.02           # 'gaussian' only where a tail this large would have stood at 3 sigma
+TAIL_MIN = 0.005           # the least tail called a tail (fraction of the line); tuning half (docstring)
+TAIL_SEEN = 0.02           # 'gaussian' only where a tail this large would have stood at 3 sigma; tuning half
 WIDER_ABOVE = 1.25         # width factor over the stated resolution
-CALIBRATION_OFF = 0.08     # FWHM: a peak farther than this from its stated energy is off (module docstring)
-ELASTIC_MIN = 1000.0       # counts in the sum's Rayleigh peak to use it for the calibration
+CALIBRATION_OFF = 0.089    # FWHM: a peak farther than this from its stated energy is off; tuning half (docstring)
+ELASTIC_MIN = 1000.0       # counts in the sum's Rayleigh peak to use it for the calibration; tuning half
 SERIES_BIN_COUNTS = 20.0   # per spectrum, for the homogeneity test
-SERIES_Z = 5.0
+SERIES_Z = 5.0             # sigma: the series test's 'changing'; tuning half (docstring)
 
 
 @dataclass
@@ -481,7 +512,9 @@ def recognise(energy, counts_or_series, line_kev, fwhm_kev, beam_kev, detector=N
     m['family_lines_found'] = [(float(c), float(dd), z) for dd, c, z in found]
 
     # neighbours
-    if len(fams) == 1:
+    if neighbours is None:
+        why['neighbours'] = "no other element's lines stated (an empty list states none)"
+    elif len(fams) == 1:
         out.neighbours = 'none'
         why['neighbours'] = 'no other element stated'
     else:

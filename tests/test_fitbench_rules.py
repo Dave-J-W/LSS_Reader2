@@ -313,3 +313,37 @@ def test_the_page_states_the_rule_and_the_split(tmp_path):
     assert '## The rule' in text and '## The split' in text
     assert 'counts_60' in text and 'E10-k' in text
     assert 'fewer than 3' in text
+
+
+def test_honest_pulls_without_a_standard_error_are_within_ten_percent():
+    assert rules.honest((1.05, None)) and rules.honest((0.91, None))
+    assert not rules.honest((1.2, None)) and not rules.honest((None, None))
+    assert rules.honest((1.05, 0.06)) and not rules.honest((1.05, 0.01))
+
+
+def test_the_scale_is_the_area_methods_own_pull_sd_only_where_the_error_method_is_nearer_1(tmp_path):
+    # area C (pull SD 1.5); the error method A by its coverage. A's pull SD 1.0 is nearer 1: scale 1.5, so that
+    # C's scaled pulls have SD 1 (test_the_error_method_and_the_scale_when_they_differ). A's 2.0 is not: scale 1.
+    change = {(c, D): {'bias': 0.5, 'coverage_68': 0.3} for c in COUNTS}
+    change.update({(c, A): {'pull_sd': 2.0, 'robust_pull_sd': 2.0} for c in COUNTS})
+    ts = _overall(_table(_grid(tmp_path, change)), 'time_series')
+    assert ts['area_method'] == C and ts['error_method'] == A
+    assert ts['error_scale'] == 1.0 and 'is no nearer 1' in ts['error_reason']
+
+
+def test_methods_tied_on_every_score_say_so(tmp_path):
+    E = 'xeray:win=2/wt=1'
+    assert paired.recommended('single_spectrum', E)
+    ss = _overall(_table(_grid(tmp_path, extra={E: GOOD[A]})), 'single_spectrum')
+    assert ss['area_method'] == A                       # the smaller id of the two
+    assert 'tied with 1 other method on every score; chosen by the smaller |bias| (median 0.01' in ss['reason']
+    assert ', then the id' in ss['reason']
+
+
+def test_sherpa_is_not_eligible():
+    assert not rules.eligible('sherpa:stat=cash/bkg=poly') and not rules.eligible('sherpa:stat=wstat/bkg=template')
+    assert rules.eligible('template:win=2/series=1') and not rules.eligible('template:win=2/series=1/exp=10')
+    for t in rules.read().types.values():
+        for c in t['cells']:
+            assert not any(str(m).startswith('sherpa:') for m in [c['area_method'], c['error_method']] + c['fallback'])
+    assert 'Sherpa is an optional GPL engine' in (ROOT / rules.PAGE).read_text(encoding='utf-8')

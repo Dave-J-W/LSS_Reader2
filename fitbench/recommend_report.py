@@ -28,6 +28,7 @@ recognition is the same for every type on a series, so the confusion counts each
 levels the condition's truth implies (fitbench.levels, from the run's conditions.csv; an XFNTR curve: 'changing'
 series, the rest unknown) against those recognised. Standard library only."""
 import argparse
+import csv
 from collections import Counter
 from pathlib import Path
 
@@ -36,6 +37,8 @@ from fitbench.experiments import EXPERIMENTS
 
 PAGE = 'docs/studies/fitbench/recommender.md'
 LOG_FILE = 'recommend_log.csv'
+# the recogniser on the tuning half (tests/tools/xrf_recommend.py --tuning-recognition; numpy, so not made here)
+TUNING_RECOGNITION = 'docs/studies/fitbench/recognition_tuning.csv'
 # the grid runs' sections the held-out runs give: (type, kind) per bench
 SECTIONS = {'synthetic': (('time_series', 'scores'), ('single_spectrum', 'scores'), ('xfntr', 'series')),
             'blanks': (('time_series', 'scores'), ('single_spectrum', 'scores'), ('detection_limit', 'detection'))}
@@ -261,7 +264,9 @@ def page(heldout, data=None):
              '**The rule table was built only on the tuning half of the bench** (fitbench.rules: every held-out '
              'condition\'s rows are dropped before anything is computed), and everything on this page is scored on '
              'the other half only: the synthetic conditions %s; the XFNTR curves %s; the real blanks %s (the 9.2 and '
-             '6.1 keV beams only). No number here was seen by the table.' % (
+             '6.1 keV beams only). The recogniser\'s thresholds (lss_core/xrf_conditions.py) were set on the tuning '
+             'half\'s spectra only, too; its recognition there is in the last section but one. No number here was '
+             'seen by the table or by the recogniser\'s thresholds.' % (
                  ', '.join(sp['synthetic']['scores']['held_out']),
                  ', '.join(sp['synthetic'].get('series', {}).get('held_out', ())),
                  ', '.join(sp['blanks']['held_out'])), '',
@@ -349,6 +354,7 @@ def page(heldout, data=None):
         rows = [[a.replace('_', ' '), '; '.join('%s → %s: %d' % (tl, gl, v) for (tl, gl), v in sorted(conf[a].items()))]
                 for a in L.AXES]
         lines += paired._table(('Axis', 'Truth → recognised'), rows) + ['']
+    lines += _tuning_section(read_tuning_recognition())
     lines += ['## The runs', '',
               'From the repository root, in the fitting environment (each writes recommend_log.csv beside its '
               'scores). Sherpa\'s methods run only in its own environment, so the held-out runs leave them out: '
@@ -359,6 +365,55 @@ def page(heldout, data=None):
     while lines and lines[-1] == '':
         lines.pop()
     return '\n'.join(lines) + '\n'
+
+
+def read_tuning_recognition(path=None):
+    """The rows of TUNING_RECOGNITION (one per series: bench, condition, replicate, truth_<axis>,
+    recognised_<axis>), or None where the file is not there."""
+    p = Path(path) if path else ROOT / TUNING_RECOGNITION
+    if not p.exists():
+        return None
+    with open(p, encoding='utf-8', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def tuning_confusion(rows):
+    """{bench: {axis: Counter((truth level, recognised level))}} of TUNING_RECOGNITION's rows."""
+    out = {}
+    for r in rows:
+        by = out.setdefault(r['bench'], {a: Counter() for a in L.AXES})
+        for a in L.AXES:
+            by[a][(r.get('truth_' + a) or L.UNKNOWN, r.get('recognised_' + a) or L.UNKNOWN)] += 1
+    return out
+
+
+def _tuning_section(rows):
+    lines = ['## Its recognition on the tuning half', '',
+             'Where the recogniser\'s own thresholds were set (lss_core/xrf_conditions.py\'s docstring says how and '
+             'from which numbers): the bench\'s tuning half only, the synthetic spectra\'s tuning conditions, the tuning '
+             'XFNTR curves and the tuning blanks\' conditions with a line, the bench\'s own draws (replicates 0-4 of '
+             'each synthetic condition and curve, 0-1 of each blank\'s), recognised as the recommender does. Counted as on the held-out half '
+             'above. From `%s`, written by `python tests/tools/xrf_recommend.py --tuning-recognition`.'
+             % TUNING_RECOGNITION, '']
+    if not rows:
+        return lines + ['Not written yet.', '']
+    conf = tuning_confusion(rows)
+    for bench in grid.BENCHES:
+        if bench not in conf:
+            continue
+        c = conf[bench]
+        lines += ['### %s' % paired.BENCH_LABEL[bench][:1].upper() + paired.BENCH_LABEL[bench][1:], '']
+        tab = []
+        for a in L.AXES:
+            n, known, wrong, unknown = rates(c[a])
+            tab.append([a.replace('_', ' '), n, known, '%d (%s)' % (wrong, _pct(wrong, known)),
+                        '%d (%s)' % (unknown, _pct(unknown, known))])
+        lines += paired._table(('Axis', 'Series', 'Truth known', 'Wrong', 'Unknown'), tab) + ['']
+        lines += ['The confusion (truth → recognised: series):', '']
+        tab = [[a.replace('_', ' '), '; '.join('%s → %s: %d' % (tl, gl, v) for (tl, gl), v in sorted(c[a].items()))]
+               for a in L.AXES]
+        lines += paired._table(('Axis', 'Truth → recognised'), tab) + ['']
+    return lines
 
 
 def _ordinal(n):

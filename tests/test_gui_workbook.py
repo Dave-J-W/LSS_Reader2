@@ -141,7 +141,10 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     d.findChild(QDoubleSpinBox, 'mcaFitNoiseSpinBox').setValue(0.15)
     d.findChild(QCheckBox, 'mcaFitDetectorWidthCheckBox').setChecked(True)
     d.findChild(QCheckBox, 'mcaFitEscapeCheckBox').setChecked(True)
-    assert loaded.prefs['mca_line_options'] == {'detector_width': True, 'noise_kev': 0.15, 'strip_escape': True}
+    # 'noise_set': the dialog records that the user set the noise (fitbench phase 6: the fit chosen from the
+    # conditions uses a width from the detector only then), a deliberate new key
+    assert loaded.prefs['mca_line_options'] == {'detector_width': True, 'noise_kev': 0.15, 'strip_escape': True,
+                                                'noise_set': True}
     loaded.mcaFitOptions = peaks.FitOptions(centres=(centre,), n_peaks=1, background='quadratic')
     seen = {}
     real = peaks.fit_series

@@ -184,6 +184,10 @@ def test_what_it_is_told_is_the_stated_metadata(tools):
                          'neighbours', 'box'}
     assert set(told['detector']) == {'fano', 'escape'}
     assert set(told['neighbours']) == {'Cu K'} and told['line_kev'] == cond.line
+    # one element: the bench states an empty mapping, which the recogniser reads as no neighbours ('none'),
+    # not as not stated ('unknown', the reader's case)
+    cond, spectra, _ = _series(xt, 'smooth')
+    assert xr.stated(cond, spectra)['neighbours'] == {}
 
 
 def test_the_log_parts_are_joined_sorted(tools, tmp_path, monkeypatch):
@@ -319,3 +323,136 @@ def test_the_standing_puts_the_recommender_beside_the_engines(tmp_path):
     assert not math.isnan(st['scores'][0][2][0][0])
     text = recommend_report.page({'synthetic': copy.deepcopy(h), 'blanks': None}, data)
     assert '**the recommender**' in text
+
+
+# ---- review round 1 ---------------------------------------------------------------------------------------------
+
+def _two_cell_table():
+    """A wide cell (10 conditions) and a narrower one inside it (4): the narrower names one more level."""
+    def cell(levels, n, area):
+        return dict(levels=levels, n_conditions=n, own=True, scores=[], error_scores=[], conditions=[],
+                    area_method=area, error_method=area, fallback=[], error_scale=1.0, medians={},
+                    reason='%s: a test cell' % area, error_reason='', gate='')
+    unknown = {a: 'unknown' for a in rules.L.AXES}
+    wide = dict(unknown, signal='mid', series='stable', detector='tailed')
+    narrow = dict(wide, calibration='exact')
+    cells = [dict(cell({}, 20, 'p1p3'), cell='overall'), cell(wide, 10, 'window'), cell(narrow, 4, 'p1p2p3')]
+    return rules.RuleTable(dict(min_conditions=3, types={'time_series': dict(cells=cells)}))
+
+
+def test_the_filling_cell_itself_is_chosen(tools):
+    """An unknown axis: the agreeing cell with the most conditions is the choice; the levels it fills in do not then
+    select a narrower cell (before the review, filling the detector from the wide cell picked the narrow one).
+    The reader's lookup is the same."""
+    import json
+    from lss_core import fluorescence as fluo
+    _, xr = tools
+    tab = _two_cell_table()
+    q = dict({a: 'unknown' for a in xr.xc.AXES}, signal='mid', series='stable', calibration='exact')
+    ch, how = xr.choose(tab, 'time_series', q)
+    assert how == 'matched, the unknown axes taken as any level' and ch.area_method == 'window'
+    assert ch.n_conditions == 10 and ch.reason.startswith('window: a test cell')
+    mine = json.loads(rules.reader_table(tab))
+    got, how2 = fluo.choose_rule(mine, 'time_series', q)
+    assert (got['area_method'], got['n_conditions'], how2) == ('window', 10, how)
+    # all known: the narrow cell matches and names more levels
+    full = dict(q, detector='tailed', family_lines='single', neighbours='none', scatter_proximity='far')
+    assert xr.choose(tab, 'time_series', full)[0].area_method == 'p1p2p3'
+
+
+def test_the_error_method_runs_only_where_needed(tools, table_of, monkeypatch):
+    xt, xr = tools
+    cond, spectra, counts = _series(xt)
+    window = xt.run_method('window', cond, spectra, counts)
+    p1p3 = xt.run_method('p1p3', cond, spectra, counts)
+    runs = []
+    real = xr.run
+
+    def counted(method, *a):
+        runs.append(method)
+        return real(method, *a)
+    monkeypatch.setattr(xr, 'run', counted)
+    # the area method gives every error: the error method is not run, even with a scale
+    table_of(_table('window', [], error='p1p3', scale=1.5))
+    out = xr.recommend_t(cond, spectra, counts)
+    assert runs == ['window'] and out == [(e, s * 1.5) for e, s in window]
+    # the area method gives no error for the odd spectra: the error method runs once, for those
+    real_run = xt.run_method
+
+    def no_odd_errors(method, *a):
+        got = real_run(method, *a)
+        if method == 'window':
+            return [(v[0], math.nan if i % 2 else v[1]) for i, v in enumerate(got)]
+        return got
+    monkeypatch.setattr(xt, 'run_method', no_odd_errors)
+    runs.clear()
+    out = xr.recommend_t(cond, spectra, counts)
+    assert runs == ['window', 'p1p3']
+    assert all(out[i][1] == (p1p3[i][1] if i % 2 else window[i][1] * 1.5) for i in range(len(out)))
+
+
+def test_the_bench_calibrate_wrapper(tools, table_of, monkeypatch):
+    xt, xr = tools
+    cond = xt.xs.conditions()['smooth']
+    seen = []
+
+    def stub(name, c, methods):
+        seen.append((name, list(methods), dict(xr._CONTEXT)))
+        return name, {m: (2.0, 0.0) for m in methods}
+    monkeypatch.setattr(xt, '_ORIGINAL_CALIBRATE', stub)
+    assert xt.calibrate('smooth', cond, ['window']) == ('smooth', {'window': (2.0, 0.0)})
+    assert seen == [('smooth', ['window'], {})]          # no recommender: passed through, no context
+    monkeypatch.undo()
+    table_of(_table('window', []))
+    xt._K.clear()
+    name, ks = xt.calibrate('smooth', cond, ['recommender:type=time_series'])
+    assert ks['recommender:type=time_series'][0] == pytest.approx(1.0, rel=1e-9)   # each method divided by its k
+    assert xr._CONTEXT == {}
+
+
+def test_each_replicate_runs_in_the_recommenders_context(tools):
+    xt, xr = tools
+    cond = xt.xs.conditions()['smooth']
+    calls = []
+
+    def run(args):
+        calls.append((list(args[3]), dict(xr._CONTEXT)))
+        return [('row', r) for r in args[3]]
+    rows = xt._each_replicate(run, ('smooth', cond, ['recommender:type=time_series'], [0, 1], 0))
+    assert rows == [('row', 0), ('row', 1)] and [c[0] for c in calls] == [[0], [1]]
+    for rep, (_, ctx) in enumerate(calls):
+        assert (ctx['condition'], ctx['replicate'], ctx['purpose']) == ('smooth', rep, 'data')
+        assert callable(ctx['k_of'])
+    calls.clear()
+    xt._each_replicate(run, ('smooth', cond, ['window'], [0, 1], 0))
+    assert calls == [([0, 1], {})]                       # no method reads the replicate: one run, no context
+    assert xr._CONTEXT == {}
+
+
+def test_recommend_log_joins_the_workers_parts(tools, tmp_path, monkeypatch):
+    import os
+    xt, xr = tools
+    monkeypatch.delenv(xr.LOG_ENV, raising=False)
+    with xt.recommend_log(str(tmp_path / 'none'), 'window,p1p3'):
+        assert xr.LOG_ENV not in os.environ
+    assert not (tmp_path / 'none').exists()
+    folder = tmp_path / 'run'
+    with xt.recommend_log(str(folder), 'window,recommender:type=time_series'):
+        assert os.environ[xr.LOG_ENV] == os.path.abspath(str(folder))
+        xr._log(dict(condition='a', replicate=1, purpose='data', type='time_series'))
+    assert xr.LOG_ENV not in os.environ
+    assert (folder / xr.LOG_FILE).exists() and not list(folder.glob('recommend_log.part*.csv'))
+
+
+def test_the_tuning_recognition_is_on_the_tuning_half_and_on_the_page():
+    """The committed recognition of the tuning half (where the recogniser's thresholds were set): no held-out
+    condition in it, and the page shows it."""
+    rows = recommend_report.read_tuning_recognition()
+    assert rows
+    t = rules.read().data['split']
+    held = set(t['synthetic']['scores']['held_out']) | set(t['synthetic'].get('series', {}).get('held_out', ()))
+    assert not {r['condition'] for r in rows if r['bench'] == 'synthetic'} & held
+    assert all(r['condition'].split('|')[0] in t['blanks']['tuning'] for r in rows if r['bench'] == 'blanks')
+    text = (ROOT / recommend_report.PAGE).read_text(encoding='utf-8')
+    assert '## Its recognition on the tuning half' in text
+    assert "recogniser's thresholds" in text and 'set on the tuning half' in text

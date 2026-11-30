@@ -38,16 +38,17 @@ the table.
    has them (``paired._rows_for``). Each method's rows come from the latest run that has it, as the side-by-side
    takes them (every run fits the same spectra). A row not run here (``paired.row_not_run``) is left out.
 2. **Which methods.** Only those recommended for the type (``paired.recommended``); none that needs an input a
-   user may not have (``NOT_ELIGIBLE``: the template fit's ten times longer blank, ``exp`` other than 1; the
-   smoothed blank, the blank's noise in the error and Jeffreys' prior need nothing more and stay); and in a cell
-   only those with a row on every one of its conditions.
+   user may not have (``NOT_ELIGIBLE``: the template fit's ten times longer blank, ``exp`` other than 1; Sherpa,
+   an optional GPL engine in its own environment, which a caller such as the reader will not have; the smoothed
+   blank, the blank's noise in the error and Jeffreys' prior need nothing more and stay); and in a cell only those
+   with a row on every one of its conditions.
 3. **Cells.** One per combination of the seven condition levels (fitbench.levels.AXES; ``paired._levels``) among
    the tuning conditions, and one for the type overall (every tuning condition). A combination with fewer than 3
    tuning conditions (``MIN_CONDITIONS``) takes the type's overall cell's methods, and says so.
 4. **The failure gate** (the spec scores refusals as wrong answers). In a cell, a method whose median failure
    rate (``paired.score('failure_rate')``: failed / n, refusals counted; for the detection limit on the spectra
    with a line, as paired reads it) is above 10 % (``MAX_FAILURE``) is not eligible, for the area, the fallback
-   or the error. Where no method passes, the methods level with the lowest median failure rate (within the
+   or the error. Where no method passes, the methods tied with the lowest median failure rate (within the
    standard error, as below) pass, and the cell says so. Where no row gives a failure rate, there is no gate.
 5. **The area.** For each of the type's scores in their order (``paired.scored``: the type's scores, then the
    failure rate), each method's median, across the cell's conditions, of how far the score is from ideal
@@ -56,23 +57,26 @@ the table.
    the row names the score as not scored for a missing input (``paired.not_scored_here``), which leaves that
    condition out of that method's median. The median's standard error is that of the condition at the median
    (``paired.score``'s, from the row's counts or the file's SE; for an even number, half the root sum of squares
-   of the two middle ones'). The first score decides; methods level with the best within the standard error
+   of the two middle ones'). The first score decides; methods tied with the best within the standard error
    (the root sum of squares of the two medians' errors; where either has none, within 10 % of the larger,
-   ``paired.CLEAR_RELATIVE``) go on to the next score, and so on; then the smaller distances in the scores'
-   order, then the method id. The winner is the area's method; the rule run again on the rest gives the next
-   two, the fallback order.
+   ``paired.CLEAR_RELATIVE``) go on to the next score, and so on; methods still tied on every score are
+   separated by the smaller distances in the scores' order, then the method id, and the reason says so. The
+   winner is the area method; the rule run again on the rest gives the next two, the fallback order.
 6. **The error.** The same rule on the scores of the error bar alone (``ERROR_SCORES``: the 68 % coverage then
    the pull SD for a spectrum's estimate; the pull SD for an XFNTR curve; the rate's pull SD for a time series;
    the calibration of the p-values for the detection limit). A type with none (EXAFS, the detection limit's
-   false signal), or where no method gives one, takes the area's method's own error.
-7. **When the two differ.** Report the area method's area. If its pulls are honest (its median pull SD
-   (``PULL_SCORE``) within its standard error of 1, or within 10 % where it has none), its own error, scale 1.
-   Otherwise its error times its median pull SD over the error method's (``error_scale``), so that its error bar
-   is as honest as the error method's on the tuning conditions. A type with no pull SD (the detection limit,
-   EXAFS) keeps the area method's own error.
+   false signal), or where no method gives one, takes the area method's own error.
+7. **When the two differ.** Report the area method's area. If its pulls are honest (its median pull SD pa
+   (``PULL_SCORE``) within its standard error of 1, or, where it has no standard error, |pa − 1| at most 10 %,
+   ``paired.CLEAR_RELATIVE``), its own error, scale 1. Otherwise, where the error method's median pull SD pe is
+   nearer 1 than the area method's (|pe − 1| < |pa − 1|), its error times pa (``error_scale``): its errors
+   stretched by the SD of its own pulls, so that its scaled pulls have SD 1 on the tuning conditions. Where the
+   error method is no nearer 1 (or is the area method), scale 1, and the reason says so: no method's error bar
+   does better. A type with no pull SD (the detection limit, EXAFS) keeps the area method's own error.
 
 **Lookup** (``lookup``): the cells whose every known level (not 'unknown') is the condition's; among them the one
 with at least 3 conditions, then the most known levels, then the most conditions; none: the type's overall cell.
+``choice_of`` gives one cell's choice (the recommender's lookup with unknown axes returns the cell that fills them).
 """
 import argparse
 import ast
@@ -93,6 +97,9 @@ MAX_FAILURE = 0.10            # the failure gate: a method failing on more (medi
 NOT_ELIGIBLE = (
     ('template', 'exp', '1', "the template fit's longer blank (exp other than 1) needs a measured blank ten times "
                              "longer than the spectrum's own, which a user may not have"),
+    # a knob of None: the engine as a whole
+    ('sherpa', None, None, 'Sherpa is an optional GPL engine that runs in its own environment, which a caller such '
+                           'as the reader will not have'),
 )
 FALLBACKS = 2                 # the fallback order: the next two methods
 TUNING, HELD_OUT = 'tuning', 'held out'
@@ -164,7 +171,8 @@ def eligible(method_id):
         engine, k = adapters.engine_of(method_id), adapters.knobs(method_id)
     except (ValueError, KeyError):
         return True
-    return all(k.get(knob, allowed) == allowed for e, knob, allowed, _ in NOT_ELIGIBLE if e == engine)
+    return all(knob is not None and k.get(knob, allowed) == allowed
+               for e, knob, allowed, _ in NOT_ELIGIBLE if e == engine)
 
 
 @dataclass(frozen=True)
@@ -304,8 +312,9 @@ def _level(a, b):
 
 
 def rank(stats, scores, n=1 + FALLBACKS):
-    """[(method, deciding score, methods level with it before that score)] the first ``n`` by the rule (step 4):
-    ``stats`` {method: {score: _stats}}."""
+    """[(method, deciding score, methods tied with it before that score, methods still tied with it on every
+    score)] the first ``n`` by the rule (step 5): ``stats`` {method: {score: _stats}}. Where some stay tied on
+    every score (the last item above 0), the smaller distances in the scores' order, then the id, chose."""
     left = sorted(stats)
     out = []
     while left and len(out) < n:
@@ -317,7 +326,7 @@ def rank(stats, scores, n=1 + FALLBACKS):
             if len(group) == 1:
                 break
         win = min(group, key=lambda m: (tuple(stats[m][s]['distance'][0] for s in scores), m))
-        out.append((win, decided, level))
+        out.append((win, decided, level, len(group) - 1))
         left = [m for m in left if m != win]
     return out
 
@@ -351,6 +360,17 @@ def levels_words(lv):
     return ', '.join(words) if words else 'any conditions'
 
 
+def honest(pa):
+    """True where (median pull SD, its SE | None) is honest: within its standard error of 1, or, without one,
+    within ``paired.CLEAR_RELATIVE`` (10 %) of 1."""
+    v, se = pa
+    if v is None or math.isinf(v):
+        return False
+    if se is None:
+        return abs(v - 1) <= paired.CLEAR_RELATIVE
+    return abs(v - 1) <= se
+
+
 def _cell(x, kind, units, lv):
     """One cell of the type's table: its methods, the numbers behind them and the reason (steps 2 to 6)."""
     scores = list(paired.scored(x, kind))
@@ -370,15 +390,23 @@ def _cell(x, kind, units, lv):
     stats, gate = _gate(stats)
     cand = [m for m in cand if m in stats]
     order = rank(stats, scores)
-    area, decided, level = order[0]
-    fallback = [m for m, _, _ in order[1:]]
-    d = stats[area][decided]['distance']
-    words = '%s: %s (`%s`), which had the smallest %s (median %s%s) on %d matching tuning conditions' % (
-        levels_words(lv), label(area), area, paired.DISTANCE_WORDS[decided], _g(d[0]),
-        '' if d[1] is None else ' ± %s' % _g(d[1]), len(units))
-    if decided != scores[0]:
-        words += ', among the %d level with the best within the standard error on %s' % (
-            level + 1, ', then '.join(paired.DISTANCE_WORDS[s] for s in scores[:scores.index(decided)]))
+    area, decided, level, tied = order[0]
+    fallback = [m for m, _, _, _ in order[1:]]
+    if tied and scores:
+        d = stats[area][scores[0]]['distance']
+        words = ('%s: %s (`%s`), tied with %d other method%s on every score; chosen by the smaller %s (median '
+                 '%s%s), then the id, on %d matching tuning conditions' % (
+                     levels_words(lv), label(area), area, tied, '' if tied == 1 else 's',
+                     paired.DISTANCE_WORDS[scores[0]], _g(d[0]), '' if d[1] is None else ' ± %s' % _g(d[1]),
+                     len(units)))
+    else:
+        d = stats[area][decided]['distance']
+        words = '%s: %s (`%s`), which had the smallest %s (median %s%s) on %d matching tuning conditions' % (
+            levels_words(lv), label(area), area, paired.DISTANCE_WORDS[decided], _g(d[0]),
+            '' if d[1] is None else ' ± %s' % _g(d[1]), len(units))
+        if decided != scores[0]:
+            words += ', among the %d tied with the best within the standard error on %s' % (
+                level + 1, ', then '.join(paired.DISTANCE_WORDS[s] for s in scores[:scores.index(decided)]))
     if gate:
         words += '; %s' % gate
     error, scale = area, 1.0
@@ -388,22 +416,35 @@ def _cell(x, kind, units, lv):
               'no recommended method gives %s here' % ' or '.join(paired.DISTANCE_WORDS[s] for s in errs))
         ew += ': report its own error'
     else:
-        error, edec, _ = rank(stats, errs, n=1)[0]
-        ed = stats[error][edec]['distance']
-        ew = 'the most honest error bar: %s (`%s`), %s median %s' % (
-            'the same method' if error == area else label(error), error, paired.DISTANCE_WORDS[edec], _g(ed[0]))
+        error, edec, _, etied = rank(stats, errs, n=1)[0]
+        if etied:
+            ed = stats[error][errs[0]]['distance']
+            ew = ('the most honest error bar: %s (`%s`), tied with %d other method%s on every score of the error '
+                  'bar; chosen by the smaller %s (median %s), then the id' % (
+                      'the same method' if error == area else label(error), error, etied, '' if etied == 1 else 's',
+                      paired.DISTANCE_WORDS[errs[0]], _g(ed[0])))
+        else:
+            ed = stats[error][edec]['distance']
+            ew = 'the most honest error bar: %s (`%s`), %s median %s' % (
+                'the same method' if error == area else label(error), error, paired.DISTANCE_WORDS[edec],
+                _g(ed[0]))
         pa = stats[area][pull]['value'] if pull else (None, None)
         pe = stats[error][pull]['value'] if pull else (None, None)
         if pa[0] is None:
             ew += '; the area method gives no pull SD here: report its own error'
-        elif _level((abs(pa[0] - 1), pa[1]), (0.0, 0.0)):
+        elif honest(pa):
             ew += '; the area method\'s pulls are honest (pull SD %s): report its own error' % _g(pa[0])
-        elif error == area or not pe[0]:
-            ew += '; the area method\'s pull SD is %s and no method\'s is nearer 1: report its own error' % _g(pa[0])
+        elif error == area or pe[0] is None:
+            ew += ('; the area method\'s pull SD is %s and no other method\'s is known to be nearer 1: report its '
+                   'own error' % _g(pa[0]))
+        elif not abs(pe[0] - 1) < abs(pa[0] - 1):
+            ew += ('; the area method\'s pull SD is %s and the error method\'s, %s, is no nearer 1: report its own '
+                   'error' % (_g(pa[0]), _g(pe[0])))
         else:
-            scale = pa[0] / pe[0]
-            ew += '; report the area method\'s area with its error × %.3g (its pull SD %s over the error ' \
-                  'method\'s %s)' % (scale, _g(pa[0]), _g(pe[0]))
+            scale = pa[0]
+            ew += ('; report the area method\'s area with its error × %.3g (its own pull SD, %s, so that its '
+                   'scaled pulls have SD 1; the error method\'s pull SD, %s, is nearer 1)' % (scale, _g(pa[0]),
+                                                                                           _g(pe[0])))
     medians = {m: {s: dict(distance=stats[m][s]['distance'][0], se=stats[m][s]['distance'][1],
                            value=stats[m][s]['value'][0], n=stats[m][s]['n']) for s in names}
                for m in [area] + fallback + ([error] if error not in [area] + fallback else [])}
@@ -416,7 +457,7 @@ FAILURE = 'failure_rate'
 
 def _gate(stats):
     """(the methods' stats that pass the failure gate, the gate in words or ''): a median failure rate of at most
-    ``MAX_FAILURE``; where none passes, those level with the lowest; where no row gives one, every method."""
+    ``MAX_FAILURE``; where none passes, those tied with the lowest; where no row gives one, every method."""
     rate = {m: st[FAILURE]['distance'] for m, st in stats.items()}
     if all(math.isinf(r[0]) for r in rate.values()):
         return stats, ''
@@ -428,8 +469,8 @@ def _gate(stats):
     else:
         low = min(rate, key=lambda m: (rate[m][0], m))
         ok = [m for m in rate if _level(rate[m], rate[low])]
-        words = ('no method passes the failure gate (median failure rate at most %d %%): the %d with the lowest, '
-                 '%s, pass it' % (round(100 * MAX_FAILURE), len(ok), _g(rate[low][0])))
+        words = ('no method passes the failure gate (median failure rate at most %d %%): the %d tied with the '
+                 'lowest, %s, pass it' % (round(100 * MAX_FAILURE), len(ok), _g(rate[low][0])))
     return {m: stats[m] for m in ok}, words
 
 
@@ -497,21 +538,23 @@ RULE_WORDS = (
     'below), and in a cell only those with a row on every one of its conditions.',
     'The failure gate (refusals are wrong answers): in a cell, a method whose median failure rate (refusals '
     'counted; for the detection limit, on the spectra with a line) is above 10 % is not eligible, for the area, '
-    'the fallback or the error. Where no method passes, those level with the lowest median failure rate pass, and '
+    'the fallback or the error. Where no method passes, those tied with the lowest median failure rate pass, and '
     'the cell says so.',
     'A cell is one combination of the seven condition levels among the tuning conditions; a cell with fewer than '
     '3 conditions takes the type\'s overall best.',
     'The area, among the methods that pass: the type\'s scores in their order (then the failure rate); for each, each method\'s median across '
     'the cell\'s conditions of how far the score is from ideal (no number counts as infinitely far). The first '
-    'score decides; methods level with the best within the standard error of the medians (within 10 % where '
-    'there is none) go on to the next score; then the smaller distances, then the method id. The winner is the '
-    'area\'s method, the next two the fallback order.',
+    'score decides; methods tied with the best within the standard error of the medians (within 10 % where '
+    'there is none) go on to the next score; methods tied on every score are separated by the smaller distances, '
+    'then the method id, and the reason says so. The winner is the area method, the next two the fallback order.',
     'The error: the same rule on the scores of the error bar alone (the 68 % coverage then the pull SD for a '
     'spectrum\'s estimate, the pull SD for an XFNTR curve, the rate\'s pull SD for a time series, the calibration '
     'of the p-values for the detection limit).',
-    'When they differ: report the area method\'s area; its own error if its pulls are honest (median pull SD '
-    'within its standard error of 1), otherwise its error times its median pull SD over the error method\'s. '
-    'A type with no pull SD keeps the area method\'s own error.',
+    'When they differ: report the area method\'s area; its own error if its pulls are honest (its median pull '
+    'SD pa within its standard error of 1, or within 10 % of 1 where it has none). Otherwise, where the error '
+    'method\'s median pull SD pe is nearer 1 than pa (|pe − 1| < |pa − 1|), its error times pa, so that its '
+    'scaled pulls have SD 1 on the tuning conditions; where pe is no nearer 1, its own error (scale 1), and the '
+    'reason says so. A type with no pull SD keeps the area method\'s own error.',
 )
 
 
@@ -597,15 +640,27 @@ def lookup(table, type, conditions):
             k = (c['n_conditions'] >= MIN_CONDITIONS, len(known), c['n_conditions'])
             if key is None or k > key:
                 best, key = c, k
-    reason = best['reason']
-    if best.get('error_reason'):
-        reason += '; ' + best['error_reason']
-    elif best is not cells[0] and cells[0].get('error_reason'):
-        reason += '; ' + cells[0]['error_reason']
+    got = choice_of(data, type, best)
     if key is None:
-        reason = 'no cell matches %s, so the type\'s overall best: %s' % (levels_words(q), reason.split(': ', 1)[1])
-    return Choice(type, best['area_method'], best['error_method'], tuple(best['fallback']), best['error_scale'],
-                  reason, best['n_conditions'], dict(best['levels']), best is not cells[0] and best['own'])
+        got = Choice(type, got.area_method, got.error_method, got.fallback, got.error_scale,
+                     'no cell matches %s, so the type\'s overall best: %s' % (levels_words(q),
+                                                                           got.reason.split(': ', 1)[1]),
+                     got.n_conditions, got.levels, got.own)
+    return got
+
+
+def choice_of(table, type, cell):
+    """The Choice of one cell of the type's table: its methods, and its reason with the error's (the overall
+    cell's error reason for a cell that takes the overall best)."""
+    data = table.data if isinstance(table, RuleTable) else table
+    cells = data['types'][type]['cells']
+    reason = cell['reason']
+    if cell.get('error_reason'):
+        reason += '; ' + cell['error_reason']
+    elif cell is not cells[0] and cells[0].get('error_reason'):
+        reason += '; ' + cells[0]['error_reason']
+    return Choice(type, cell['area_method'], cell['error_method'], tuple(cell['fallback']), cell['error_scale'],
+                  reason, cell['n_conditions'], dict(cell['levels']), cell is not cells[0] and cell['own'])
 
 
 # ---- the page -------------------------------------------------------------------------------------------------
@@ -636,7 +691,8 @@ def page(table):
                                             ', '.join(d['split']['blanks']['tuning']),
                                             ', '.join(d['split']['blanks']['held_out'])), '',
             '## Methods that are not eligible', '',
-            'A method that needs an input a user may not have is never chosen:', '']
+            'A method that needs an input a user may not have, or an engine a caller will not have, is never '
+            'chosen:', '']
     out += ['- %s.' % (why[:1].upper() + why[1:]) for _, _, _, why in NOT_ELIGIBLE]
     out += ['', 'The template fit\'s smoothed blank, the blank\'s noise in the error and the Bayesian fit\'s '
             'Jeffreys prior need nothing more than their bases, so they stay eligible.', '']

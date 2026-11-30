@@ -96,7 +96,7 @@ def test_the_others_are_not_run(mid, words):
 
 def test_a_chosen_reader_method_runs_by_its_options(series):
     data, o, beam = series
-    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=_one_cell('p1p2p3'))
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=_one_cell('p1p2p3'), noise_set=True)
     assert got['method'] == got['chosen'] == 'p1p2p3' and got['conditions'] is not None
     plain = fluo.fit_line_series(data, o, detector_width=True, strip_escapes=True, credible=False)
     assert _areas(got) == _areas(plain) and got['each']
@@ -105,7 +105,8 @@ def test_a_chosen_reader_method_runs_by_its_options(series):
 
 def test_the_error_scale_is_applied(series):
     data, o, beam = series
-    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=_one_cell('p1p2p3', scale=1.5))
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=_one_cell('p1p2p3', scale=1.5),
+                                           noise_set=True)
     plain = fluo.fit_line_series(data, o, detector_width=True, strip_escapes=True, credible=False)
     assert [a for a, _ in _areas(got)] == [a for a, _ in _areas(plain)]
     assert np.allclose([e for _, e in _areas(got)], [1.5 * e for _, e in _areas(plain)])
@@ -122,19 +123,83 @@ def test_a_method_the_reader_lacks_falls_back_with_a_reason(series):
 
 
 def test_the_committed_table_on_the_known_case(series):
-    """The committed table on the public blank: the series' choice is not one of the reader's fits (it falls back,
-    and says why); one spectrum gets readereach:m=p1p2p3, which is the reader's p1p2p3 on that spectrum."""
+    """The committed table on the public blank. The reader states no other element's lines, so the neighbours axis
+    is 'unknown' (before the review's fix it was 'none', which looked up a narrower cell than the data can tell:
+    a deliberate change of this expectation), and the lookup takes the cell that fills it. On the series that is
+    the reader's p1p2p3 (the width from the detector), and on one spectrum readereach:m=p1p2p3: both run only once
+    the user has set the detector noise; until then each falls through its fallbacks (not in the reader) to the
+    reader's fit as set, and says why."""
     data, o, beam = series
     got = fluo.fit_line_series_recommended(data, o, beam_kev=beam)
-    assert got['experiment_type'] == 'time_series'
-    assert got['method'] == 'default' and fluo.reader_method(got['chosen'], len(data))[0] is None
+    assert got['experiment_type'] == 'time_series' and got['conditions'].neighbours == xc.UNKNOWN
+    assert got['method'] == 'default' and got['chosen'] == 'p1p2p3'
+    assert "needs the detector's own noise" in got['reason'] and 'Tried:' in got['reason']
+    assert [m for m, _ in got['tried']][0] == 'p1p2p3'
     assert got['reason'] and _areas(got) == _areas(fluo.fit_line_series(data, o))
-    one = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
+    set_ = fluo.fit_line_series_recommended(data, o, beam_kev=beam, noise_set=True)
+    assert set_['method'] == 'p1p2p3'
+    assert _areas(set_) == _areas(fluo.fit_line_series(data, o, detector_width=True, credible=False))
+    one = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam, noise_set=True)
     assert one['experiment_type'] == 'single_spectrum' and one['method'] == 'readereach:m=p1p2p3'
     assert _areas(one) == _areas(fluo.fit_line_series(data[:1], o, detector_width=True, credible=False))
     words = fluo.recommended_words(one)
     assert words.startswith('Fit method chosen from the conditions (experimental): readereach:m=p1p2p3.')
     assert '`' not in words
+    unset = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
+    assert unset['method'] == 'default' and fluo.recommended_words(unset).startswith(
+        'Fit method chosen from the conditions (experimental): the table chose readereach:m=p1p2p3, but neither')
+
+
+def test_the_fallbacks_are_tried_in_order(series):
+    """The table's area method first, then its fallbacks in order, the first the reader has running (with its own
+    errors: the error scale is the area method's)."""
+    data, o, beam = series
+    t = _one_cell('bayes:win=2/series=1', scale=2.0)
+    t['types']['time_series']['cells'][0]['fallback'] = ['template:win=2/series=1', 'p1p3']
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
+    assert got['method'] == 'p1p3' and got['chosen'] == 'bayes:win=2/series=1' and got['error_scale'] == 1.0
+    assert [m for m, _ in got['tried']] == ['bayes:win=2/series=1', 'template:win=2/series=1', 'p1p3']
+    assert 'Tried first:' in got['reason'] and 'Ran p1p3 (fallback 2)' in got['reason']
+    assert _areas(got) == _areas(fluo.fit_line_series(data, o, credible=False))
+
+
+def test_a_detector_width_method_needs_the_noise_set(series):
+    data, o, beam = series
+    t = _one_cell('p1p2p3')
+    t['types']['time_series']['cells'][0]['fallback'] = ['p1p3']
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
+    assert got['method'] == 'p1p3' and "needs the detector's own noise" in got['reason']
+    assert fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, noise_set=True)['method'] == 'p1p2p3'
+
+
+def test_the_fit_as_set_runs_once(series, monkeypatch):
+    """With no line energy and no method the reader has, the fit as set that finds the line is the result too: it is
+    not run twice."""
+    import dataclasses
+    data, o, beam = series
+    free = dataclasses.replace(o, centres=())
+    calls = []
+    real = fluo.fit_line_series
+
+    def counted(*a, **k):
+        calls.append(k)
+        return real(*a, **k)
+    monkeypatch.setattr(fluo, 'fit_line_series', counted)
+    got = fluo.fit_line_series_recommended(data, free, beam_kev=beam, rules=_one_cell('bayes:win=2/series=1'))
+    assert got['method'] == 'default' and len(calls) == 1
+
+
+def test_the_messages_say_why_in_plain_words(series):
+    data, o, beam = series
+    nob = fluo.fit_line_series_recommended(data, o, beam_kev=None)
+    assert 'beam energy is not known' in nob['reason'] and 'the table is not asked' in nob['reason']
+    assert fluo.recommended_words(nob).startswith('Fit method chosen from the conditions (experimental): none '
+                                                  "chosen, so the reader's fit as set ran")
+    import dataclasses
+    empty = dataclasses.replace(o, centres=(o.centres[0],), x_range=(30.0, 31.0))
+    got = fluo.fit_line_series_recommended(data, empty, beam_kev=beam, rules=_one_cell('p1p3'))
+    assert got['method'] == 'default'
+    assert any(w.startswith('ran and gave no number') for _, w in got['tried'])
 
 
 def test_each_spectrum_alone_falls_back_on_a_series(series):
@@ -147,7 +212,7 @@ def test_each_spectrum_alone_falls_back_on_a_series(series):
 def test_any_failure_is_the_readers_fit_as_set(series, monkeypatch, what):
     import dataclasses
     data, o, beam = series
-    kw = dict(beam_kev=beam, rules=_one_cell('p1p2p3'))
+    kw = dict(beam_kev=beam, rules=_one_cell('p1p2p3'), noise_set=True)
     if what == 'no beam':
         kw['beam_kev'] = None
     elif what == 'no line':                        # no energy given and no line found in an empty window
@@ -168,7 +233,7 @@ def test_with_no_line_energy_the_line_found_is_used(series):
     import dataclasses
     data, o, beam = series
     free = dataclasses.replace(o, centres=())
-    got = fluo.fit_line_series_recommended(data, free, beam_kev=beam, rules=_one_cell('p1p2p3'))
+    got = fluo.fit_line_series_recommended(data, free, beam_kev=beam, rules=_one_cell('p1p2p3'), noise_set=True)
     assert got['method'] == 'p1p2p3' and 'found by the reader' in got['reason']
     assert _areas(got) == _areas(fluo.fit_line_series(data, free, detector_width=True, credible=False))
 

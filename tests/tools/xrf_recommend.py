@@ -11,13 +11,12 @@ It does what a user's program could do with a spectrum or series and what the us
 2. **Look up the rule table** (fitbench.rules, the committed ``docs/studies/fitbench/rules.json``, built from the
    bench's tuning half only) for the experiment type ``type`` (``TYPES``). A recognised level that is 'unknown'
    is taken as any level (``choose``): of the cells that agree with every level that was recognised, the one with
-   the most tuning conditions (a cell of at least 3 conditions first) gives the unknown axes their levels, and the
-   table is looked up with those (``rules.lookup``, which then prefers the cell that names the most levels); where
-   no cell agrees, the type's overall best.
-3. **Run the area method** through ``xrf_tune.run_method``, and the error method too where it differs. The area
-   method's estimates are returned with their errors times the cell's ``error_scale`` (the rule's: the area
-   method's own error where its pulls are honest, else scaled by its pull SD over the error method's). A spectrum
-   the area method gives an estimate but no error takes the error method's error.
+   the most tuning conditions (a cell of at least 3 conditions first) is the choice, that cell itself, so that the
+   levels it fills in never pick a narrower cell; where no cell agrees, the type's overall best.
+3. **Run the area method** through ``xrf_tune.run_method``. Its estimates are returned with their errors times the
+   cell's ``error_scale`` (the rule's: 1 where its pulls are honest or no method's error bar does better, else its
+   own pull SD, so that its scaled pulls have SD 1). The error method is run only where it is needed: for a
+   spectrum the area method gives an estimate but no error, which then takes the error method's error.
 4. **Fall back** where a method gives no number for a spectrum (it refused, failed, or its package does not import
    here): the cell's fallback methods in order, then the reader's ``p1p3``, each filling only the spectra still
    without a number (their own errors, unscaled). A method that is not available here (Sherpa outside its own
@@ -130,10 +129,10 @@ def _key(cell):
 def choose(tab, type, levels):
     """(rules.Choice, how) for the recognised ``levels``. With no level 'unknown' it is ``rules.lookup``'s choice.
     Otherwise each unknown axis is taken as any level: of the cells that agree with every recognised level (a
-    cell's 'unknown' agrees with anything), the one with the most tuning conditions (``_key``) sets the unknown
-    axes to its levels, and ``rules.lookup`` is asked with those (it then prefers, among the cells that match,
-    the one that names the most levels, as for any query). ``how``: 'matched', 'matched, the unknown axes taken as any level', or 'the type's
-    overall best'."""
+    cell's 'unknown' agrees with anything), the one with the most tuning conditions (``_key``) is the choice,
+    that cell itself (``rules.choice_of``): the levels it would fill in never select a narrower cell. ``how``:
+    'matched', 'matched, the unknown axes taken as any level', or 'the type's overall best'.
+    lss_core.fluorescence.choose_rule is the same lookup (a test holds the two equal)."""
     data = tab.data if isinstance(tab, rules.RuleTable) else tab
     if type not in data['types']:
         raise ValueError('no rule for the type %r (one of %s)' % (type, ', '.join(data['types'])))
@@ -150,10 +149,7 @@ def choose(tab, type, levels):
             if best_key is None or k > best_key:
                 best, best_key = cell, k
     if best is not None:
-        filled = dict(q, **{a: best['levels'].get(a, xc.UNKNOWN) for a in unknown})
-        got = rules.lookup(data, type, filled)
-        if got.levels:
-            return got, 'matched, the unknown axes taken as any level'
+        return rules.choice_of(data, type, best), 'matched, the unknown axes taken as any level'
     if direct.levels:
         return direct, 'matched'
     return direct, "the type's overall best"
@@ -243,11 +239,20 @@ def recommend_t(cond, spectra, counts, type='time_series'):
     area, err_m, scale = choice.area_method, choice.error_method, float(choice.error_scale or 1.0)
     order = list(dict.fromkeys([m for m in [area] + list(choice.fallback) + [LAST_RESORT] if m]))
     out, filled, notes = [None] * n, {}, []
-    err_est = None
-    if err_m and err_m != area:
-        err_est, why = run(err_m, cond, spectra, counts)
-        if why:
-            notes.append('error method %s: %s' % (err_m, why))
+    err_run = []                    # the error method's estimates, run once, only where needed
+
+    def err_of(i):
+        """The error method's error of spectrum ``i``, or None: for an area estimate that has no error."""
+        if not err_m or err_m == area:
+            return None
+        if not err_run:
+            est, why = run(err_m, cond, spectra, counts)
+            err_run.append(est)
+            notes.append('error method %s: %s' % (err_m, why or 'run for the spectra the area method gave no '
+                                                                'error'))
+        est = err_run[0]
+        return None if est is None or est[i] is None else est[i][1]
+
     for m in order:
         todo = [i for i in range(n) if out[i] is None]
         if not todo:
@@ -263,8 +268,10 @@ def recommend_t(cond, spectra, counts, type='time_series'):
             e, s = est[i]
             if m == area:
                 s = s * scale
-                if not math.isfinite(s) and err_est is not None and err_est[i] is not None:
-                    s = err_est[i][1]
+                if not math.isfinite(s):
+                    alt = err_of(i)
+                    if alt is not None:
+                        s = alt
             out[i] = (e, s)
             got += 1
         if got:
@@ -321,3 +328,93 @@ def merge_logs(folder):
     for p in parts:
         os.remove(p)
     return path
+
+
+# ---- the recognition on the tuning half (where the recogniser's thresholds were set) -----------------------------
+
+TUNING_RECOGNITION = os.path.join('docs', 'studies', 'fitbench', 'recognition_tuning.csv')
+TUNING_REPLICATES = (5, 2)          # replicates 0.. of each synthetic condition and of each blank's with a line
+RECOGNITION_COLUMNS = (('bench', 'condition', 'replicate') + tuple('truth_' + a for a in xc.AXES)
+                       + tuple('recognised_' + a for a in xc.AXES))
+
+
+def _conditions_csv(run):
+    with open(os.path.join(_ROOT, 'docs', 'studies', 'fitbench', 'equal_terms', run, 'conditions.csv'),
+              encoding='utf-8', newline='') as f:
+        return {r['condition']: r for r in csv.DictReader(f)}
+
+
+def tuning_recognition(replicates=TUNING_REPLICATES):
+    """[row] of the recogniser on the bench's tuning half only (rules.make_split of the committed runs): every
+    tuning synthetic spectrum condition of the grid (conditions.csv of grid_synthetic), every tuning XFNTR curve
+    (xrf_shootout.series_conditions, its truth fitbench.levels.curve) and every tuning blank's
+    condition with a line (grid_blanks), the bench's own draws (its seeds) for replicates 0 .. n-1, recognised as
+    the recommender does (``recognised``), beside the levels its truth implies (fitbench.levels). The recogniser's
+    thresholds were set on these spectra (lss_core/xrf_conditions.py's docstring)."""
+    from fitbench import levels as L, paired
+    import xrf_blanks as xb
+    import xrf_shootout as xs
+    split = rules.make_split(paired.default_data())
+    out = []
+
+    def add(bench, name, rep, cond, spectra, counts, row, truth=None):
+        lv, _ = recognised(cond, spectra, counts)
+        truth = truth if truth is not None else L.levels(None, row)
+        r = dict(bench=bench, condition=name, replicate=rep)
+        r.update({'truth_' + a: truth.get(a, xc.UNKNOWN) for a in xc.AXES})
+        r.update({'recognised_' + a: lv.get(a, xc.UNKNOWN) for a in xc.AXES})
+        out.append(r)
+
+    syn, conds = _conditions_csv('grid_synthetic'), xs.conditions()
+    for name in syn:
+        if split.half('synthetic', 'scores', name) != rules.TUNING or name not in conds:
+            continue
+        cond = conds[name]
+        spec, ci = cond.spectrum(), xs.condition_index(name)
+        for rep in range(replicates[0]):
+            rng = np.random.default_rng([xs.SEED, ci, rep])
+            counts = [spec.draw(rng) for _ in range(cond.series)]
+            add('synthetic', name, rep, cond, [spec] * cond.series, counts, syn[name])
+    curves = xs.series_conditions()
+    for name, _, half in split.synthetic.get('series', ()):
+        if half != rules.TUNING or name not in curves:
+            continue
+        sc = curves[name]
+        spectra, _ = sc.spectra()
+        ci = xs.series_index(name)
+        for rep in range(replicates[0]):
+            rng = np.random.default_rng([20261126, ci, rep])          # xrf_shootout.run_series' draws
+            counts = [s.draw(rng) for s in spectra]
+            add('synthetic', name, rep, sc.cond, spectra, counts, None, L.curve(None, name, 'xfntr'))
+    bl = _conditions_csv('grid_blanks')
+    names = [c for c in bl if split.half('blanks', 'scores', c) == rules.TUNING]
+    design = xb.design(tuple(dict.fromkeys(c.split('|', 1)[0] for c in names)))
+    for name in names:
+        bc = design[name]
+        if bc.photons <= 0:
+            continue
+        spec, ci, n = bc.spectra(), xb.condition_index(name), bc.cond.series
+        for rep in range(replicates[1]):
+            rng = np.random.default_rng([xb.SEED, 13, ci, rep])
+            counts = [bc.draw(spec, rng) for _ in range(n)]
+            add('blanks', name, rep, bc.cond, [spec] * n, counts, bl[name])
+    return out
+
+
+def write_recognition(path, rows):
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=RECOGNITION_COLUMNS, lineterminator='\n')
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+    return path
+
+
+if __name__ == '__main__':
+    import argparse
+    ap = argparse.ArgumentParser(description='the recogniser on the tuning half (the recommender page\'s table)')
+    ap.add_argument('--tuning-recognition', action='store_true', required=True,
+                    help='recognise the tuning half\'s spectra and write %s' % TUNING_RECOGNITION)
+    ap.add_argument('--out', default=None, help='the file to write (default %s)' % TUNING_RECOGNITION)
+    a = ap.parse_args()
+    print('wrote', write_recognition(a.out or os.path.join(_ROOT, TUNING_RECOGNITION), tuning_recognition()))

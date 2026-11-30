@@ -117,7 +117,12 @@ def test_an_overlapping_neighbour_is_taken_off_the_signal():
     nb, spec = _neighbour(8.03, 2000)
     c = _recognise(_series(_peak(8.0, 1000) + spec + 2), 8.0, family=ONE, neighbours=nb)
     assert c.measures['photons'] == pytest.approx(1000, rel=0.15)
-    assert _recognise(_series(_peak(8.0, 1000) + 2), 8.0, family=ONE).neighbours == 'none'
+    plain = _series(_peak(8.0, 1000) + 2)
+    # none stated (neighbours=None): nothing is known of other elements, so 'unknown' (the review's fix; it was
+    # 'none'); a stated empty list or mapping says there are none
+    assert _recognise(plain, 8.0, family=ONE).neighbours == X.UNKNOWN
+    assert _recognise(plain, 8.0, family=ONE, neighbours={}).neighbours == 'none'
+    assert _recognise(plain, 8.0, family=ONE, neighbours=[]).neighbours == 'none'
 
 
 @pytest.mark.parametrize('kw, level', [(dict(), 'gaussian'), (dict(tail=0.1), 'tailed'),
