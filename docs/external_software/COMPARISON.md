@@ -1,6 +1,6 @@
 # Other reflectometry and scattering software, compared with the reader
 
-**Status: preliminary, first pass, 2026-11-30.** Nothing here was installed or run. Facts come from search
+**Status: preliminary, first pass, 2026-11-30.** Nothing was installed or run in the first pass; the rows tagged [C] or [X] were checked later the same day (#277, #280). Facts come from search
 results (abstracts, documentation pages, project sites) read once, from this repository, or from memory; each
 claim says which. Committed to the repository on 2026-11-30 at the owner's request; the live task list is the GitHub issues named in `TODO_DRAFT.md`.
 
@@ -12,6 +12,8 @@ claim says which. Committed to the repository on 2026-11-30 at the owner's reque
 | **[R]** | Read in this repository (file named). |
 | **[M]** | From the author's memory, not checked. Treat as a lead to verify, not a fact. |
 | **[?]** | Unknown; a question to answer before relying on the row. |
+| **[C]** | Read in the tool's own source code (package and version named), not run (added 2026-11-30, #277, #280). |
+| **[X]** | Installed and run on files the reader wrote (versions named; added 2026-11-30, #280). |
 
 ## 1. The list, and what each is for
 
@@ -69,7 +71,7 @@ All **[R]** from `docs/ACCOMPLISHMENTS.md`, `docs/OUTPUT_DECISIONS.md` and the n
 |---|---|---|---|---|---|---|---|---|---|
 | Reduces raw instrument data | yes [R] | yes [S] | yes [S] | no [S] | no [S] | no [S] | no [S] | no [S] | no [S] |
 | Fits layer models | no [R] | no [S] | ? | yes [S] | yes [S] | yes [S] | yes [S] | yes [S] | yes [S] |
-| Uncertainty from instrument settings | yes (Poisson, monitor term) [R] | yes [S] | ? | n/a | n/a | n/a | n/a | n/a | n/a |
+| Uncertainty from instrument settings | yes (Poisson, monitor term) [R] | yes: Poisson counts and monitor, linear, points independent, no covariance [C, reductus 1.0.1] | ? | n/a | n/a | n/a | n/a | n/a | n/a |
 | Neutron | no | yes [S] | yes [S] | yes [S] | yes [S] | yes [S] | yes [S] | yes [S] | yes [S] |
 | X-ray | yes [R] | ? (the NIST instruments are neutron [S]) | ? | yes [S] | yes [S] | yes [S] | ? | yes [S] | yes [S] |
 | Grazing-incidence (GID/GISAXS) | GID yes [R] | no [M] | ? | no [M] | no [M] | no [M] | no [M] | no [M] | GISAS yes [S] |
@@ -78,7 +80,7 @@ All **[R]** from `docs/ACCOMPLISHMENTS.md`, `docs/OUTPUT_DECISIONS.md` and the n
 | Scripted / reproducible workflow | yes (`lss_core`, Script pane) [R] | yes (git hash reproduces a reduction) [S] | yes [M] | yes ("To code") [S] | yes [M] | ? | Python and MATLAB APIs [S] | yes [S] | yes [S] |
 | Bayesian / MCMC | no | n/a | n/a | yes [S] | yes (via bumps) [M] | differential evolution [S] | ? | uncertainty from net [S] | ? |
 | Open source | yes [R] | yes [S] | yes [M] | yes [S] | public domain [S] | GPL [S] | yes [S] | yes [S] | yes [S] |
-| Data format in/out | SPEC + Pilatus/MCA; `.ort` out [R] | NCNR files; reduced download [S] | NeXus [M] | ORSO? [?] | ? | ? | ? | ? | ? |
+| Data format in/out | SPEC + Pilatus/MCA; `.ort` out [R] | NCNR NeXus, Candor, lab X-ray `.raw`/`.ras`/`.xrdml`; no SPEC [C, reductus 1.0.1] | NeXus [M] | reads our `.ort` [X] | crashes on our `.ort` (its bug) [X] | reads `.ort` [C] | reads `.ort` [C] | ? | ? |
 
 ## 4. Tool cards
 
@@ -95,14 +97,17 @@ Each card: what it is, what to compare, what to try, what is unverified. Add the
   [NIST reflectometry software](https://www.nist.gov/ncnr/neutron-instruments/data-reduction-analysis/reflectometry-software).
 - **Compare with the reader:**
   - how it propagates uncertainty from instrument settings against our Poisson + monitor model;
-  - how it joins several incident-angle segments and scales overlaps (we use a joint fit; whether it uses a
-    ratio or a fit is **[?]**, I recall an overlap scaling step **[M]**);
+  - how it joins several incident-angle segments and scales overlaps: **answered 2026-11-30 (#277)**. It
+    fits no overlap: repeated points are merged as ΣN/ΣM, and scans are put on one scale by a direct beam
+    measured at matching slits (`divide_intensity`); attenuators come from the file or are set by hand
+    **[C, reductus 1.0.1]** (`docs/notes/2026-11-30-reductus-joining-and-errors.md`);
   - its stateless, pipeline design against our per-SPEC workbook and stale flags;
   - how it records the reduction (git hash) against our `call` line in the ORSO header and the Script pane.
 - **To try:** reduce the NX school scans 6–9 by hand in the public instance if it accepts SPEC-like input
   (**[?]**: it is built for NCNR data formats, so likely a conversion is needed); compare the joined curve with
   our joint fit.
-- **Unverified:** whether it writes ORSO, what its overlap rule is, whether X-ray data can be fed in.
+- **Unverified:** whether it writes ORSO. Its loaders take laboratory X-ray formats but not SPEC or Pilatus
+  **[C, reductus 1.0.1]**, so #278 needs a loader first.
 
 ### BornAgain — high priority for F104 (GISAXS and GIOXS)
 - **What:** an open-source framework for simulating and fitting GISAS, off-specular scattering and
@@ -138,7 +143,8 @@ Each card: what it is, what to compare, what to try, what is unverified. Add the
   scripts; modular components in physical parameters; MCMC fitting; unit tests and benchmarks. **[S]**
   Links: [paper (PMC)](https://pmc.ncbi.nlm.nih.gov/articles/PMC6362611/), [IUCr](https://journals.iucr.org/j/issues/2019/01/00/rg5158/index.html).
 - **Compare:** its "To code" button against our Script pane (both turn what the GUI did into reproducible
-  Python); whether it can read our `.ort` output **[?]**.
+  Python). It **reads our `.ort`** (`refnx.dataset.OrsoDataset`) and converts sQz (σ) to FWHM. With no sQz
+  column it silently uses dQ/Q = 5 % FWHM **[X, refnx 0.1.68, #280]**.
 
 ### Refl1D
 - **What:** layer-model fitting for neutron and X-ray reflectivity, in the public domain; works with `bumps`
@@ -146,8 +152,9 @@ Each card: what it is, what to compare, what to try, what is unverified. Add the
   collaboration; has distributed error-function roughness (Maranville and Kienzle). **[S]**
   Links: [NIST software page](https://www.nist.gov/ncnr/neutron-instruments/data-reduction-analysis/reflectometry-software),
   [documentation](https://refl1d.readthedocs.io/), [roughness paper (arXiv 1801.04975)](https://arxiv.org/abs/1801.04975).
-- **Compare:** the interface it expects for data and resolution (does it want a Q resolution column? our `.ort`
-  can carry σ_Q from the edge fit, `_ref.txt` cannot **[R]**).
+- **Compare:** the interface it expects for data and resolution. Refl1D 1.0.1 **crashes on every `.ort` the
+  reader writes**: its `parse_orso` reads `v.error.error_value` when the wavelength has no error. A `QProbe`
+  built from orsopy works **[X, Refl1D 1.0.1, #280]**. Writing dλ/λ would avoid the crash (#290).
 - **Unverified:** that `bumps` offers DREAM (I recall it **[M]**, the search did not confirm it).
 
 ### GenX
@@ -155,7 +162,8 @@ Each card: what it is, what to compare, what to try, what is unverified. Add the
   recursion, fitting several data sets at once, GPL (Björck and Andersson, *J. Appl. Cryst.* **40**, 1174–1178,
   2007; method review Björck 2011, **44**, 1198–1204). **[S]**
   Links: [paper](https://journals.iucr.org/paper?aj5091=), [documentation](https://aglavic.github.io/genx/doc/tutorials/diffev.html).
-- **Compare:** likely the fitting tool of our X-ray users; check how it takes data and errors.
+- **Compare:** likely the fitting tool of our X-ray users. Its ORSO loader takes our fourth column as `res`
+  (σ) **[C, GenX 3.8.16, #280]**.
 
 ### RAT / RasCAL-2
 - **What:** RAT is a MATLAB toolbox (with a Python interface) for non-polarised neutron reflectivity; RasCAL-2
@@ -163,7 +171,9 @@ Each card: what it is, what to compare, what to try, what is unverified. Add the
   affiliations (the maintainer is inferred from that). **[S]**
   Links: [RAT on GitHub](https://github.com/RascalSoftware/RAT), [RasCAL-2](https://github.com/RascalSoftware/RasCAL-2),
   [RAT documentation](https://rascalsoftware.github.io/RAT-Docs/dev/index.html).
-- **Compare:** the RasCAL-2 window as a design reference for a fitting GUI; not a reducer.
+- **Compare:** the RasCAL-2 window as a design reference for a fitting GUI; not a reducer. ratapi 1.0.0
+  passes an `.ort`'s columns through, and uses the fourth with a resolution of type `data`. Whether that
+  means σ or FWHM was not confirmed **[C, ratapi 1.0.0, #280]**.
 
 ### Reflectorch
 - **What:** a PyTorch package from the Schreiber lab (Tübingen) for X-ray and neutron reflectivity: neural
