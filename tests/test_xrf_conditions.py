@@ -126,7 +126,7 @@ def test_an_overlapping_neighbour_is_taken_off_the_signal():
 
 
 @pytest.mark.parametrize('kw, level', [(dict(), 'gaussian'), (dict(tail=0.1), 'tailed'),
-                                       (dict(width=1.6), 'wider_than_resolution')])
+                                       (dict(width=2.0), 'wider_than_resolution')])
 def test_detector(kw, level):
     c = _recognise(_series(_peak(8.0, 20000, **kw) + 2), 8.0, family=ONE)
     assert c.detector == level, c.reasons['detector']

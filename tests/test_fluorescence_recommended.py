@@ -130,12 +130,22 @@ def test_the_committed_table_on_the_known_case(series):
     the user has set the detector noise; until then each falls through its fallbacks (not in the reader) to the
     reader's fit as set, and says why."""
     data, o, beam = series
+    table = fluo.read_rules()
     got = fluo.fit_line_series_recommended(data, o, beam_kev=beam)
     assert got['experiment_type'] == 'time_series' and got['conditions'].neighbours == xc.UNKNOWN
-    assert got['method'] == 'default' and got['chosen'] == 'p1p2p3'
-    assert "needs the detector's own noise" in got['reason'] and 'Tried:' in got['reason']
+    assert got['chosen'] == 'p1p2p3' and got['conditions'].detector == xc.UNKNOWN     # the noise is not set
+    # second review: the cell ends with the reader's own best, and the one without the width from the detector
+    # runs with the noise not set (before, the reader's fit as set ran: a deliberate change of this expectation)
+    cell, _ = fluo.choose_rule(table, 'time_series', got['conditions'].levels())
+    last = {r['method']: r['error_scale'] for r in cell['reader_fallback']}
+    assert got['method'] in last and not fluo.reader_method(got['method'], 10)[0]['detector_width']
+    assert got['error_scale'] == last[got['method']]
+    assert "needs the detector's own noise" in got['reason'] and 'Tried first:' in got['reason']
+    assert "the reader's last fallback" in got['reason']
     assert [m for m, _ in got['tried']][0] == 'p1p2p3'
-    assert got['reason'] and _areas(got) == _areas(fluo.fit_line_series(data, o))
+    fit = fluo.reader_method(got['method'], 10)[0]
+    plain = fluo.fit_line_series(data, o, **fit)
+    assert np.allclose([e for _, e in _areas(got)], [last[got['method']] * e for _, e in _areas(plain)])
     set_ = fluo.fit_line_series_recommended(data, o, beam_kev=beam, noise_set=True)
     assert set_['method'] == 'p1p2p3'
     assert _areas(set_) == _areas(fluo.fit_line_series(data, o, detector_width=True, credible=False))
@@ -143,11 +153,12 @@ def test_the_committed_table_on_the_known_case(series):
     assert one['experiment_type'] == 'single_spectrum' and one['method'] == 'readereach:m=p1p2p3'
     assert _areas(one) == _areas(fluo.fit_line_series(data[:1], o, detector_width=True, credible=False))
     words = fluo.recommended_words(one)
-    assert words.startswith('Fit method chosen from the conditions (experimental): readereach:m=p1p2p3.')
+    assert words.startswith('Fit method chosen from the conditions (experimental): %s (readereach:m=p1p2p3).'
+                            % table['labels']['readereach:m=p1p2p3'])
+    assert "Without the check of the sum's line (#259)" in words.splitlines()[0]
     assert '`' not in words
     unset = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
-    assert unset['method'] == 'default' and fluo.recommended_words(unset).startswith(
-        'Fit method chosen from the conditions (experimental): the table chose readereach:m=p1p2p3, but neither')
+    assert unset['method'] != 'default' and not fluo.reader_method(unset['method'], 1)[0]['detector_width']
 
 
 def test_the_fallbacks_are_tried_in_order(series):
@@ -240,3 +251,97 @@ def test_with_no_line_energy_the_line_found_is_used(series):
 
 def test_the_preference_is_off_by_default():
     assert preferences.DEFAULTS['mca_fit_recommended'] is False
+
+
+# ---- review round 2 ---------------------------------------------------------------------------------------------
+
+def test_a_method_that_raises_is_recorded_and_the_next_is_tried(series, monkeypatch):
+    data, o, beam = series
+    t = _one_cell('p1p2p3')
+    t['types']['time_series']['cells'][0]['fallback'] = ['p1p3']
+    real = fluo.fit_line_series
+
+    def boom_on_width(*a, **k):
+        if k.get('detector_width'):
+            raise RuntimeError('the width fit broke')
+        return real(*a, **k)
+    monkeypatch.setattr(fluo, 'fit_line_series', boom_on_width)
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, noise_set=True)
+    assert got['method'] == 'p1p3'
+    assert got['tried'][0] == ('p1p2p3', 'failed: RuntimeError: the width fit broke')
+    assert got['tried'][-1] == ('p1p3', 'ran')
+    monkeypatch.undo()
+    assert _areas(got) == _areas(fluo.fit_line_series(data, o, credible=False))
+
+
+def test_the_readers_last_fallback_runs_after_the_tables_with_its_own_scale(series):
+    data, o, beam = series
+    t = _one_cell('bayes:win=2/series=1', scale=3.0)
+    t['types']['time_series']['cells'][0].update(
+        fallback=['template:win=2/series=1'],
+        reader_fallback=[dict(method='p1p2p3', error_scale=1.0, reason='x'),
+                         dict(method='p1p3', error_scale=1.25, reason='y')])
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)       # the noise not set
+    assert [m for m, _ in got['tried']] == ['bayes:win=2/series=1', 'template:win=2/series=1', 'p1p2p3', 'p1p3']
+    assert got['method'] == 'p1p3' and got['error_scale'] == 1.25
+    plain = fluo.fit_line_series(data, o, credible=False)
+    assert np.allclose([e for _, e in _areas(got)], [1.25 * e for _, e in _areas(plain)])
+    assert "(the reader's last fallback)" in got['reason']
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, noise_set=True)
+    assert got['method'] == 'p1p2p3' and got['error_scale'] == 1.0
+
+
+def test_noise_was_set():
+    default = preferences.DEFAULTS['mca_line_options']['noise_kev']
+    assert fluo.noise_was_set({'noise_kev': 0.105, 'noise_set': False}, default) is False      # the key says
+    assert fluo.noise_was_set({'noise_kev': default, 'noise_set': True}, default) is True
+    # options kept before the key existed: set where the noise differs from the default
+    assert fluo.noise_was_set({'noise_kev': 0.105, 'detector_width': False}, default) is True
+    assert fluo.noise_was_set({'noise_kev': default}, default) is False
+    assert fluo.noise_was_set({}, default) is False and fluo.noise_was_set(None, default) is False
+
+
+def test_the_noise_message_says_not_set_and_the_detector_is_unknown(series):
+    data, o, beam = series
+    t = _one_cell('p1p2p3')
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, noise_kev=0.105)
+    assert 'the noise has not been set' in got['reason'] and 'is the default' not in got['reason']
+    assert '0.105' not in got['reason']
+    assert got['conditions'].detector == xc.UNKNOWN
+    assert 'noise has not been set' in got['conditions'].reasons['detector']
+    assert 'unknown: ' in got['reason'] and 'detector' in got['reason'].split('unknown: ', 1)[1].split('.')[0]
+    on = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, noise_set=True)
+    assert 'noise has not been set' not in on['conditions'].reasons['detector']
+    plain = xc.recognise(np.asarray(data[0])[:, 0], [np.asarray(d)[:, 1] for d in data], o.centres[0],
+                         fluo.detector_fwhm(o.centres[0], 0.12), beam, detector={'escape': 1.0},
+                         sigma=[np.asarray(d)[:, 2] for d in data])
+    assert on['conditions'].detector == plain.detector
+
+
+def test_the_words_are_plain():
+    table = fluo.read_rules()
+    assert table['labels'] and all(table['labels'].values())
+    assert table['level_words']['scatter_proximity']['far'] == 'far from the excitation scatter'
+    both = dict(method='p1p3', label="The reader's Poisson fit (p1p3)", fit=dict(credible=False), reason='r')
+    assert fluo.recommended_command(both) == ("the method chosen from the conditions (experimental): The reader's "
+                                              "Poisson fit (p1p3)")
+    assert fluo.recommended_command(dict(method='default')) == (
+        "the method chosen from the conditions (experimental): none ran; the reader's fit as set")
+    words = fluo.recommended_words(both)
+    assert "Without the check of the sum's line (#259)" in words
+    assert 'Without the check' not in fluo.recommended_words(dict(both, fit=dict(credible=True)))
+
+
+def test_the_readers_fits_are_the_tables():
+    assert tuple(fluo.READER_FITS) == rules.READER_FITS
+    assert tuple(m for m, o in fluo.READER_FITS.items() if o['detector_width']) == rules.READER_DETECTOR_WIDTH
+
+
+@pytest.mark.parametrize('qz, n', [
+    ([0.020, 0.0201, 0.0203, 0.0199, 0.0202], 1),          # repeat scans at one nominal Qz: readbacks spread 4e-4
+    ([0.010, 0.011, 0.0125, 0.014, 0.016, 0.0185], 6),    # a real-looking XFNTR curve, steps 1e-3 and larger
+    ([0.020, 0.0204, 0.030, 0.0303], 2),
+])
+def test_the_qz_levels(qz, n):
+    assert len(fluo.qz_levels(qz)) == n
+    assert fluo.QZ_LEVEL_STEP == 5e-4 and fluo.XFNTR_MIN_LEVELS == 3

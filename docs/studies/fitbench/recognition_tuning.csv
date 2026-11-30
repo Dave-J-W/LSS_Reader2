@@ -46,7 +46,7 @@ synthetic,counts_3000,3,mid,far,unknown,none,unknown,exact,stable,mid,far,single
 synthetic,counts_3000,4,mid,far,unknown,none,unknown,exact,stable,high,far,single,none,gaussian,exact,stable
 synthetic,zn_cu_0.3,0,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
 synthetic,zn_cu_0.3,1,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
-synthetic,zn_cu_0.3,2,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,wider_than_resolution,exact,stable
+synthetic,zn_cu_0.3,2,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
 synthetic,zn_cu_0.3,3,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,tailed,exact,stable
 synthetic,zn_cu_0.3,4,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_weak,unknown,exact,stable
 synthetic,zn_cu_3,0,unknown,far,unknown,unknown,unknown,exact,stable,mid,far,single,nearby_strong,unknown,exact,stable
@@ -196,9 +196,9 @@ blanks,E9.2-c|Ni K|1000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,fa
 blanks,E9.2-c|Ni K|1000|3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
 blanks,E9.2-c|Ni K|1000|3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
 blanks,E9.2-c|Ni K|3000|0.1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
-blanks,E9.2-c|Ni K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,wider_than_resolution,offset_error,stable
+blanks,E9.2-c|Ni K|3000|0.1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
 blanks,E9.2-c|Ni K|3000|0.3,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
-blanks,E9.2-c|Ni K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,wider_than_resolution,offset_error,stable
+blanks,E9.2-c|Ni K|3000|0.3,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,single,none,unknown,offset_error,stable
 blanks,E9.2-c|Ni K|3000|1,0,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,tailed,offset_error,stable
 blanks,E9.2-c|Ni K|3000|1,1,mid,far,unknown,unknown,tailed,unknown,stable,mid,far,family_beside_window,none,unknown,offset_error,stable
 blanks,E9.2-c|Ni K|3000|3,0,high,far,unknown,unknown,tailed,unknown,stable,high,far,family_beside_window,none,unknown,offset_error,stable

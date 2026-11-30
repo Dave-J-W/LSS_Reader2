@@ -63,12 +63,15 @@ def test_the_recommender_is_registered_and_dispatched(tools):
         m = by[mid]
         assert m.engine == 'recommender' and set(m.choices.values()) == {None}
         assert adapters.engine_of(mid) == 'recommender' and adapters.choices_of(mid) == dict(m.choices)
-        assert adapters.knobs(mid) == {'type': mid.split('=')[1]}
+        typ, _, reader = mid[len('recommender:type='):].partition('/reader=')
+        assert adapters.knobs(mid) == {'type': typ, 'reader': reader or '0'}
         assert adapters.format_id('recommender', adapters.knobs(mid)) == mid
     assert 'recommender' not in adapters.IN_REPO          # it is not realised from choices: it delegates
     # every type it can be asked for has a rule
     assert set(xr.TYPES) <= set(rules.read().types)
-    assert {v for _, _, vs in adapters.KNOBS['recommender'] for v in vs} == set(xr.TYPES)
+    assert {v for k, _, vs in adapters.KNOBS['recommender'] for v in vs if k == 'type'} == set(xr.TYPES)
+    assert {m for m in RECOMMENDER_IDS if m.endswith('/reader=1')} == {
+        'recommender:type=%s/reader=1' % t for t in xr.READER_TYPES}
     ok, notes = xt.available(list(RECOMMENDER_IDS))
     assert ok == list(RECOMMENDER_IDS) and notes == []
     with pytest.raises(ValueError):
@@ -322,7 +325,7 @@ def test_the_standing_puts_the_recommender_beside_the_engines(tmp_path):
         assert cells[0][0] == cells[i][0], name
     assert not math.isnan(st['scores'][0][2][0][0])
     text = recommend_report.page({'synthetic': copy.deepcopy(h), 'blanks': None}, data)
-    assert '**the recommender**' in text
+    assert "**the bench's recommender**" in text and '**the recommender**' not in text
 
 
 # ---- review round 1 ---------------------------------------------------------------------------------------------
@@ -456,3 +459,115 @@ def test_the_tuning_recognition_is_on_the_tuning_half_and_on_the_page():
     text = (ROOT / recommend_report.PAGE).read_text(encoding='utf-8')
     assert '## Its recognition on the tuning half' in text
     assert "recogniser's thresholds" in text and 'set on the tuning half' in text
+
+
+# ---- review round 2 ---------------------------------------------------------------------------------------------
+
+def test_the_readers_option_is_the_readers_own_code_path(tools, monkeypatch):
+    """recommender:type=X/reader=1 calls lss_core.fluorescence.fit_line_series_recommended on the spectra, with the
+    noise set (the bench states the detector), no neighbours, and the reader's default as the last resort; its
+    numbers are that function's, times the bench's scale, divided by the bench's calibration of what ran."""
+    from lss_core import fluorescence as fluo, peaks
+    xt, xr = tools
+    cond, spectra, counts = _series(xt)
+    calls = []
+    real = fluo.fit_line_series_recommended
+
+    def spy(data, options, **kw):
+        calls.append(kw)
+        return real(data, options, **kw)
+    monkeypatch.setattr(fluo, 'fit_line_series_recommended', spy)
+    out = xt.run_method('recommender:type=time_series/reader=1', cond, spectra, counts)
+    assert len(calls) == 1 and calls[0]['noise_set'] is True and calls[0]['experiment_type'] == 'time_series'
+    assert calls[0]['beam_kev'] == cond.beam.energy and calls[0]['noise_kev'] == cond.detector.noise
+    assert 'neighbours' not in calls[0] and 'rules' not in calls[0]       # the reader's copy of the table
+    data = [xt.xs._normalise(c, spectra[0].calib) for c in counts]
+    o = peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, centres=(cond.line,),
+                         x_range=cond.box_range(), window=50.0)
+    both = real(data, o, noise_kev=cond.detector.noise, beam_kev=cond.beam.energy, experiment_type='time_series',
+                noise_set=True)
+    want = [(r.peaks[both['j']].area / both['step'] * xt.xs.SCALE, r.peaks[both['j']].area_err / both['step']
+             * xt.xs.SCALE) for r in both['each']]
+    assert out == want and len(out) == len(counts)
+    row = xr.LOG[-1]
+    assert row['reader'] == '1' and row['given'] == len(counts)
+    assert row['filled'].startswith(xr._reader_bench_id(both, 'time_series'))
+    assert row['recognised_neighbours'] == 'unknown'                       # the reader states none
+    # one spectrum at a time for a single spectrum, each divided by the k of what ran there
+    calls.clear()
+    with xr.context(k_of=lambda m: 2.0):
+        one = xt.run_method('recommender:type=single_spectrum/reader=1', cond, spectra, counts)
+    assert len(calls) == len(counts) and all(c['experiment_type'] == 'single_spectrum' for c in calls)
+    assert all(v is not None for v in one)
+    assert xr.LOG[-1]['filled'].startswith('readereach:m=')
+    with pytest.raises(ValueError):
+        xr.recommend_t(cond, spectra, counts, type='detection_limit', reader='1')
+    with pytest.raises(ValueError):
+        xr.recommend_t(cond, spectra, counts, reader='2')
+
+
+def test_the_readers_bench_id(tools):
+    _, xr = tools
+    as_set = dict(poisson=True, detector_width=False, strip_escapes=True, credible=True)
+    assert xr._reader_bench_id(dict(method='default', fit=as_set), 'time_series') == 'p1p3+credible'
+    assert xr._reader_bench_id(dict(method='default', fit=as_set), 'single_spectrum') == 'readereach:m=p1p3+credible'
+    assert xr._reader_bench_id(dict(method='p1p2p3', fit={}), 'xfntr') == 'p1p2p3'
+    assert xr._reader_bench_id(dict(method='readereach:m=p1p2p3', fit={}), 'single_spectrum') == \
+        'readereach:m=p1p2p3'
+
+
+def test_the_heldout_runs_score_the_readers_option_beside_the_benchs():
+    for bench, types in (('synthetic', ('time_series', 'single_spectrum', 'xfntr')),
+                         ('blanks', ('time_series', 'single_spectrum'))):
+        got = {m for m in grid.HELDOUT_RECOMMENDERS[bench] if m.endswith('/reader=1')}
+        assert got == {recommend_report.reader_option_id(t) for t in types}, bench
+        assert all(recommend_report.recommender_id(t) in grid.HELDOUT_RECOMMENDERS[bench] for t in types)
+
+
+def test_the_page_shows_both_recommenders():
+    data = paired.default_data()
+    g = data['grid_synthetic']
+    held = list(grid.HELDOUT_CONDITIONS['synthetic'][:3])
+    rows, robust = [], []
+    for mid, like in (('recommender:type=time_series', 'p1p2p3'), ('recommender:type=time_series/reader=1', 'p1p3')):
+        rows += [dict(r, method=mid, run='heldout_synthetic') for r in g['scores.csv']
+                 if r['method'] == like and r['condition'] in held]
+        robust += [dict(r, method=mid, run='heldout_synthetic') for r in g['robust.csv']
+                   if r['method'] == like and r['condition'] in held]
+    h = {'scores.csv': rows, 'robust.csv': robust, 'conditions.csv': g['conditions.csv'],
+         'log': [dict(_log_row('smooth', 0, 'time_series', 'p1p2p3', 'p1p2p3 (10)', {}), reader='0'),
+                 dict(_log_row('smooth', 0, 'time_series', 'bayes:win=2/series=1', 'p1p3 (10)', {}), reader='1')]}
+    st = recommend_report.standing('synthetic', 'time_series', 'scores', h, data)
+    assert [e[0] for e in st['entries'][:2]] == [recommend_report.RECOMMENDER, recommend_report.READER_OPTION]
+    text = recommend_report.page({'synthetic': copy.deepcopy(h), 'blanks': None}, data)
+    assert "**the bench's recommender**" in text and "**the reader's option**" in text
+    assert "the bench's recommender is" in text and "the reader's option is" in text
+    assert 'lies between' not in text and 'names a Sherpa method' not in text
+    chosen, gave = recommend_report.choices(h['log'])
+    assert gave["time_series (the reader's option)"] == {'p1p3': 10} and gave['time_series'] == {'p1p2p3': 10}
+    # the confusion is the bench's recommender's recognition alone
+    assert sum(recommend_report.confusion(h['log'], h)['signal'].values()) == 1
+
+
+def test_the_page_says_the_calibration_axis_reads_most_real_blanks_as_an_offset():
+    rows = recommend_report.read_tuning_recognition()
+    blanks = [r for r in rows if r['bench'] == 'blanks']
+    off = sum(r['recognised_calibration'] == 'offset_error' for r in blanks)
+    text = (ROOT / recommend_report.PAGE).read_text(encoding='utf-8')
+    assert 'reads %d of the %d tuning real-blank series as offset_error' % (off, len(blanks)) in text
+    assert (off, len(blanks)) == (80, 112)
+
+
+@pytest.mark.slow
+def test_a_few_rows_of_the_tuning_recognition_are_current(tools):
+    """Recompute a few rows of recognition_tuning.csv (the recogniser on the tuning half, drawn as
+    ``tuning_recognition`` draws them: replicate 0 of each) and compare them with the committed file."""
+    _, xr = tools
+    committed = {(r['bench'], r['condition'], r['replicate']): r for r in recommend_report.read_tuning_recognition()}
+    got = xr.tuning_recognition(replicates=(1, 1))
+    picks = [r for r in got if r['condition'] in ('clean', 'zn_cu_0.3', 'as_by_pb', 'xfntr_smooth')
+             or r['condition'].startswith('E9.2-c|Ni K|3000|')]
+    assert len(picks) >= 4
+    for r in picks:
+        want = committed[(r['bench'], r['condition'], str(r['replicate']))]
+        assert {k: str(v) for k, v in r.items()} == {k: want[k] for k in r}, r['condition']

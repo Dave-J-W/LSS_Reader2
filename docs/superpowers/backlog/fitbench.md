@@ -485,3 +485,31 @@ All to be fixed before the types grid runs.
 10. The synthetic types runs feed XFNTR's pulls: say so in their experiments.
 11. A per-point EXAFS assertion could not fail: replaced.
 12. Plain words: the missing pulls message, the −inf threshold, the rate sections' side-by-side titles.
+
+## From phase 6 (the hybrid recommender), second review, 2026-11-30
+
+All to be fixed before the held-out runs.
+
+1. **Important.** The reader could run almost nothing in the table (every time-series and XFNTR cell fell back
+   with the noise unset); every XFNTR choice was a template fit, which needs a measured blank the reader does
+   not have. Fix: a template fit is eligible only where a blank is stated; each reader cell ends with the best
+   of the reader's own fits by the same rule.
+2. **Important.** The error scale (the area method's own pull SD) was withheld unless another method was nearer
+   honest. Fix: scale whenever the area method's pull SD is not honest.
+3. **Important.** The pages and C87 scored the bench's recommender as if it were the reader's option. Fix: a
+   reader-equivalent contestant (only the reader's fits, neighbours not stated, the noise gate) in the held-out
+   runs; "lies between" dropped.
+4. The Qz test called repeat scans an XFNTR curve: real repeat scans differ in Qz by more than its 3e-5. Fix:
+   count distinct Qz levels above a step set by real XFNTR steps; the no-Q branch guarded.
+5. A noise set before `noise_set` existed was read as unset. Fix: absent key means set when it differs from
+   the default; the message says "not set", not "the default".
+6. A fallback that raised ended the loop. Fix: each fit tried on its own; the failure recorded.
+7. The detector axis was recognised with the assumed noise. Fix: unknown when the noise is not set.
+8. Plain words: the command and notify name what ran; "unknown" not "not told"; plain labels for ids and
+   levels; the tooltip says when the line check is off.
+9. A stale Sherpa sentence on the recommender page.
+10. Error scales rounded.
+11. The tuning-half provenance of WIDER_ABOVE, OVERLAP_FWHM and BESIDE_FWHM; the calibration axis reads most
+    real blanks as offset (stated on the page).
+12. Tests: a window test running a chosen method through the committed table; the tuning-recognition file
+    current; `mcaExperimentType`'s failure branch; `noise_set` unchanged by other options.

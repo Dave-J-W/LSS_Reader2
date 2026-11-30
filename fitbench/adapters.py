@@ -55,9 +55,12 @@ KNOBS = {
                ('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0'))),
     'bayes': (('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0')), ('prior', 'flat', ('flat', 'jeffreys')),
               ('width', 'sum', ('sum', 'detector')), ('esc', '1', ('1', '0'))),
-    # phase 6 (tests/tools/xrf_recommend.recommend_t): the experiment type whose rule it looks up. It makes no
-    # choice of its own (it delegates, per call), so it is not among the engines realised from choices (IN_REPO)
-    'recommender': (('type', 'time_series', ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')),),
+    # phase 6 (tests/tools/xrf_recommend.recommend_t): the experiment type whose rule it looks up, and ``reader``:
+    # 1 for the reader's option (the reader's own code path, lss_core.fluorescence.fit_line_series_recommended). It
+    # makes no choice of its own (it delegates, per call), so it is not among the engines realised from choices
+    # (IN_REPO)
+    'recommender': (('type', 'time_series', ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')),
+                    ('reader', '0', ('0', '1'))),
 }
 # the tool settings that make no choice of fitbench.choices: (engine, knob) -> what each value other than the
 # default does, in plain words. The grid measures them as named variants (fitbench.grid.SETTING_VARIANTS)

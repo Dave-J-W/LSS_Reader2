@@ -36,7 +36,15 @@ environment variable ``XRF_RECOMMEND_LOG`` names a folder (xrf_tune's stage 'gri
 each worker process also appends its rows to a part file there; ``merge_logs`` joins them into
 ``recommend_log.csv`` beside the scores, sorted, so the file does not depend on the order the workers ran.
 
-The ids are ``recommender:type=<type>`` (xrf_tune.TUNED['recommender']; fitbench.methods registers one per type).
+**The reader's option** (``recommender:type=<type>/reader=1``, ``reader_option``) is the reader's own code path,
+lss_core.fluorescence.fit_line_series_recommended, on the same spectra: only the reader's fits, through the reader's
+copy of the table, with no neighbours stated, the noise as set (the bench states the detector) and the reader's
+default (p1p3 with the line check) as the last resort. It is scored beside the bench's recommender, which runs
+methods the reader does not have (the Bayesian and template fits, the other packages). Its log rows say
+``reader`` 1.
+
+The ids are ``recommender:type=<type>`` and ``recommender:type=<type>/reader=1`` (xrf_tune.TUNED['recommender'];
+fitbench.methods registers them).
 """
 import contextlib
 import csv
@@ -60,7 +68,7 @@ LAST_RESORT = 'p1p3'           # the reader's fit: the last method tried for a s
 LOG_ENV = 'XRF_RECOMMEND_LOG'
 LOG_FILE = 'recommend_log.csv'
 _PART = 'recommend_log.part%d.csv'
-LOG_COLUMNS = (('condition', 'replicate', 'purpose', 'type', 'spectra', 'given', 'area_method', 'error_method',
+LOG_COLUMNS = (('condition', 'replicate', 'purpose', 'type', 'reader', 'spectra', 'given', 'area_method', 'error_method',
                 'error_scale', 'fallback', 'filled', 'cell', 'cell_conditions', 'cell_levels')
                + tuple('recognised_' + a for a in xc.AXES) + ('choice_reason', 'recognition', 'notes'))
 
@@ -229,10 +237,15 @@ def _log(row):
             w.writerow(row)
 
 
-def recommend_t(cond, spectra, counts, type='time_series'):
-    """The recommender on one series (one spectrum a row of ``counts``): the module's docstring."""
+def recommend_t(cond, spectra, counts, type='time_series', reader='0'):
+    """The recommender on one series (one spectrum a row of ``counts``): the module's docstring. ``reader='1'``:
+    the reader's option instead (``reader_option``)."""
     if type not in TYPES:
         raise ValueError('no recommender type %r (one of %s)' % (type, ', '.join(TYPES)))
+    if str(reader) == '1':
+        return reader_option(cond, spectra, counts, type)
+    if str(reader) != '0':
+        raise ValueError('reader is 0 or 1, not %r' % (reader,))
     n = len(counts)
     levels, reasons = recognised(cond, spectra, counts)
     choice, how = choose(table(), type, levels)
@@ -279,7 +292,7 @@ def recommend_t(cond, spectra, counts, type='time_series'):
         if got < len(todo):
             notes.append('%s: no number for %d of %d spectra' % (m, len(todo) - got, len(todo)))
     row = dict(condition=_CONTEXT.get('condition', ''), replicate=_CONTEXT.get('replicate', ''),
-               purpose=_CONTEXT.get('purpose', ''), type=type, spectra=n,
+               purpose=_CONTEXT.get('purpose', ''), type=type, reader='0', spectra=n,
                given=sum(v is not None for v in out), area_method=area or '', error_method=err_m or '',
                error_scale='%.6g' % scale, fallback='|'.join(choice.fallback),
                filled='; '.join('%s (%d)' % kv for kv in filled.items()), cell=how,
@@ -291,11 +304,102 @@ def recommend_t(cond, spectra, counts, type='time_series'):
     return out
 
 
+# ---- the reader's option ---------------------------------------------------------------------------------------
+
+READER_TYPES = ('time_series', 'single_spectrum', 'xfntr')     # the types the reader's window gives
+
+
+def _reader_bench_id(both, type):
+    """The bench id of what the reader ran (for its calibration k): the method it names, or for the reader's fit as
+    set the id of its options (p1p3+credible by default); on one spectrum at a time, 'readereach:m=...'."""
+    from lss_core import fluorescence as fluo
+    m = both.get('method')
+    if m == 'default':
+        f = both['fit']
+        base = next(b for b, o in fluo.READER_FITS.items()
+                    if all(o[k] == f[k] for k in ('poisson', 'detector_width', 'strip_escapes')))
+        m = base + ('+credible' if f.get('credible') else '')
+    if type == 'single_spectrum' and not m.startswith('readereach:'):
+        m = 'readereach:m=' + m
+    return m
+
+
+def reader_option(cond, spectra, counts, type='time_series'):
+    """The reader's option (``recommender:type=<type>/reader=1``): lss_core.fluorescence.fit_line_series_recommended
+    itself, the code path of the reader's Fit lines with the preference 'Choose the fit method from the conditions'
+    on, run on the spectra as the bench's reader fits are (normalised by xrf_shootout._normalise; the line's box
+    and the line as the centre, a Gaussian on a quadratic) with what the reader's window passes: the beam energy,
+    the detector's noise (``noise_kev``) with ``noise_set`` True (on the bench the detector is stated), the escape
+    stripping on, the line check on (its fit as set is p1p3 with the line check, the reader's default, the last
+    resort), the angle left at the reader's 90 degrees, and no neighbours or family stated (the reader states none).
+    So it runs only the reader's own fits, through the reader's copy of the table (lss_core/data/fit_rules.json).
+    One spectrum at a time for a single spectrum (the reader fits each one alone); the series for a time series
+    and an XFNTR curve. Each estimate is in photons: times xrf_shootout.SCALE, as the bench's reader fits, and
+    divided by the bench's calibration k of the method that ran (``context(k_of=...)``; 1 without it), as the bench's
+    recommender does. The reader strips the escapes at Reed's fraction, the bench's p1p3 at the stated detector's
+    multiple of it; the k is the bench's method's."""
+    from lss_core import fluorescence as fluo, peaks
+    import xrf_shootout as xs
+    if type not in READER_TYPES:
+        raise ValueError("the reader's option has no type %r (one of %s)" % (type, ', '.join(READER_TYPES)))
+    n = len(counts)
+    cal = spectra[0].calib
+    data = [xs._normalise(c, cal) for c in counts]
+    lo, hi = cond.box_range()
+    o = peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, centres=(cond.line,),
+                         x_range=(lo, hi), window=50.0)
+    groups = [[i] for i in range(n)] if type == 'single_spectrum' else [list(range(n))]
+    out, filled, chosen, notes, levels, reasons = [None] * n, {}, {}, [], None, {}
+    k_of = _CONTEXT.get('k_of')
+    for g in groups:
+        both = fluo.fit_line_series_recommended([data[i] for i in g], o, noise_kev=float(cond.detector.noise),
+                                                beam_kev=float(cond.beam.energy), experiment_type=type,
+                                                noise_set=True)
+        chosen[both.get('chosen') or ''] = chosen.get(both.get('chosen') or '', 0) + 1
+        if levels is None and both.get('conditions') is not None:
+            levels, reasons = both['conditions'].levels(), dict(both['conditions'].reasons)
+        mid = _reader_bench_id(both, type)
+        k = 1.0
+        if k_of is not None:
+            try:
+                k = float(k_of(mid))
+            except Exception as exc:
+                notes.append('%s: no calibration (%s)' % (mid, exc.__class__.__name__))
+                continue
+            if not (math.isfinite(k) and k > 0):
+                notes.append('%s: no calibration (k %r)' % (mid, k))
+                continue
+        if not both['each'] or both['j'] is None:
+            notes.append('%s: no number for %d spectra' % (mid, len(g)))
+            continue
+        got = 0
+        for i, r in zip(g, both['each']):
+            p = r.peaks[both['j']]
+            e, s = p.area / both['step'] * xs.SCALE / k, p.area_err / both['step'] * xs.SCALE / k
+            if _finite(e):
+                out[i] = (float(e), float(s) if _finite(s) else math.nan)
+                got += 1
+        if got:
+            filled[mid] = filled.get(mid, 0) + got
+    levels = levels or {a: xc.UNKNOWN for a in xc.AXES}
+    row = dict(condition=_CONTEXT.get('condition', ''), replicate=_CONTEXT.get('replicate', ''),
+               purpose=_CONTEXT.get('purpose', ''), type=type, reader='1', spectra=n,
+               given=sum(v is not None for v in out),
+               area_method='|'.join(m for m in chosen if m), error_method='', error_scale='',
+               fallback='', filled='; '.join('%s (%d)' % kv for kv in filled.items()),
+               cell='', cell_conditions='', cell_levels='', choice_reason='',
+               recognition=' | '.join('%s: %s' % kv for kv in reasons.items()), notes='; '.join(notes))
+    row.update({'recognised_' + a: levels.get(a, xc.UNKNOWN) for a in xc.AXES})
+    _log(row)
+    return out
+
+
 # ---- the log ---------------------------------------------------------------------------------------------------
 
 def _sort_key(r):
     rep = str(r.get('replicate', ''))
-    return (r.get('purpose', ''), r.get('condition', ''), int(rep) if rep.isdigit() else -1, rep, r.get('type', ''))
+    return (r.get('purpose', ''), r.get('condition', ''), int(rep) if rep.isdigit() else -1, rep, r.get('type', ''),
+            r.get('reader', ''))
 
 
 def write_log(path, rows=None):

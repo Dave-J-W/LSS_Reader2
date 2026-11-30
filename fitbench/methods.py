@@ -342,9 +342,17 @@ _RECOMMENDER_TYPES = {'time_series': 'a time series (burn test)', 'single_spectr
                       'xfntr': 'an XFNTR curve', 'detection_limit': 'the detection limit'}
 
 
-def _recommender(id_, type='time_series'):
+def _recommender(id_, type='time_series', reader='0'):
     """The hybrid recommender (tests/tools/xrf_recommend.recommend_t) for one experiment type: it chooses the method
-    per call, from the conditions it recognises, so its id makes no choice (every choice None)."""
+    per call, from the conditions it recognises, so its id makes no choice (every choice None). ``reader='1'``: the
+    reader's option, the reader's own code path (xrf_recommend.reader_option)."""
+    if reader == '1':
+        note = ("The reader's option: lss_core.fluorescence.fit_line_series_recommended itself, as the reader's Fit "
+                "lines runs it with the preference on: only the reader's own fits, through the reader's copy of the "
+                "rule table, no neighbours stated, the detector's noise as set, and the reader's default (p1p3 with "
+                "the line check) as the last resort. Its calls are logged with the recommender's (reader 1).")
+        return _method(id_, 'recommender', "The reader's option, for %s" % _RECOMMENDER_TYPES[type],
+                       dict.fromkeys(CHOICE_IDS), {'type': type, 'reader': '1'}, note)
     note = ('Recognises the conditions from the spectra and the stated metadata, looks up the rule table of the '
             'type (built from the tuning half of the bench only), and runs its area method, with the error scaled '
             "by the rule; falls back in the table's order, then to the reader's p1p3. Each call's choice and "
@@ -353,8 +361,11 @@ def _recommender(id_, type='time_series'):
                    dict.fromkeys(CHOICE_IDS), {'type': type}, note)
 
 
-# one reference id per experiment type the rule table has a recommender for
-RECOMMENDER_IDS = tuple('recommender:type=%s' % t for t in _RECOMMENDER_TYPES)
+# one reference id per experiment type the rule table has a recommender for, then the reader's option for the
+# types the reader's window gives (lss_core.fluorescence: one spectrum, a series in time, an XFNTR curve)
+READER_OPTION_TYPES = ('time_series', 'single_spectrum', 'xfntr')
+RECOMMENDER_IDS = (tuple('recommender:type=%s' % t for t in _RECOMMENDER_TYPES)
+                   + tuple('recommender:type=%s/reader=1' % t for t in READER_OPTION_TYPES))
 
 
 # ---- the run files' ids -----------------------------------------------------------------------------------

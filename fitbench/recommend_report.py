@@ -43,11 +43,23 @@ TUNING_RECOGNITION = 'docs/studies/fitbench/recognition_tuning.csv'
 SECTIONS = {'synthetic': (('time_series', 'scores'), ('single_spectrum', 'scores'), ('xfntr', 'series')),
             'blanks': (('time_series', 'scores'), ('single_spectrum', 'scores'), ('detection_limit', 'detection'))}
 RECOMMENDER = 'recommender'
+READER_OPTION = 'reader_option'
+# the two recommenders' rows, in plain words: the bench's (every method the bench runs) and the reader's option
+# (the reader's own code path, lss_core.fluorescence.fit_line_series_recommended: only the reader's fits)
+WHO = {RECOMMENDER: "the bench's recommender", READER_OPTION: "the reader's option"}
 _EXPERIMENT = {x.id: x for x in EXPERIMENTS}
 
 
 def recommender_id(type):
     return 'recommender:type=%s' % type
+
+
+def reader_option_id(type):
+    return 'recommender:type=%s/reader=1' % type
+
+
+def _is_reader(row):
+    return str(row.get('reader', '')) == '1'
 
 
 # ---- the side-by-side's rows -----------------------------------------------------------------------------------
@@ -148,8 +160,8 @@ def standing(bench, x, kind, heldout, data=None):
             if is_heldout(bench, kind, r['condition'], split):
                 per.setdefault(r['method'], {})[r['condition']] = (r, grid.heldout_folder(bench))
         rows_of.update(per)
-    rec = recommender_id(x.id)
-    entries = [(RECOMMENDER, 'the recommender', rec)] if rec in rows_of else []
+    entries = [(who, WHO[who], mid) for who, mid in ((RECOMMENDER, recommender_id(x.id)),
+                                                     (READER_OPTION, reader_option_id(x.id))) if mid in rows_of]
     entries += [(e, what, m) for e, what, m, _ in (sb or {}).get('entries', ()) if m in rows_of]
     if not entries:
         return None
@@ -180,11 +192,12 @@ def _data_rows(log_rows):
 
 def choices(log_rows):
     """({type: Counter(area method chosen)}, {type: Counter(method that gave a spectrum its number)}) over the
-    log's data calls (not the calibration's)."""
+    log's data calls (not the calibration's); the reader's option's under "<type> (the reader's option)"."""
     chosen, gave = {}, {}
     for r in _data_rows(log_rows):
-        chosen.setdefault(r['type'], Counter())[r.get('area_method', '')] += 1
-        g = gave.setdefault(r['type'], Counter())
+        key = r['type'] + (" (the reader's option)" if _is_reader(r) else '')
+        chosen.setdefault(key, Counter())[r.get('area_method', '')] += 1
+        g = gave.setdefault(key, Counter())
         for part in filter(None, (r.get('filled') or '').split('; ')):
             m, _, n = part.rpartition(' (')
             g[m] += int(n.rstrip(')') or 0)
@@ -205,10 +218,11 @@ def _truth_levels(heldout_data):
 
 
 def confusion(log_rows, heldout_data):
-    """{axis: Counter((truth level, recognised level))}, each (condition, replicate) of the log's data calls once."""
+    """{axis: Counter((truth level, recognised level))}, each (condition, replicate) of the log's data calls once:
+    the bench's recommender's (the reader's option states less: no neighbours)."""
     truth = _truth_levels(heldout_data)
     seen, out = set(), {a: Counter() for a in L.AXES}
-    for r in _data_rows(log_rows):
+    for r in [r for r in _data_rows(log_rows) if not _is_reader(r)]:
         k = (r['condition'], r.get('replicate', ''))
         if k in seen:
             continue
@@ -255,12 +269,17 @@ def page(heldout, data=None):
     sp = t['split']
     lines = ['# The hybrid recommender, on the held-out half', '',
              'Written by `python -m fitbench recommender` (fitbench/recommend_report.py) from the held-out runs; not '
-             'edited by hand. The recommender (tests/tools/xrf_recommend.py) recognises a series\' conditions from '
-             'its counts and what is stated about it (the line, the resolution, the calibration, the beam and the '
-             'detector\'s Fano factor and Si escape, the elements\' lines from the tables: what every engine is '
-             'told), looks up the method for the experiment type in the rule table ([rules.md](rules.md)), and runs '
-             'it, falling back in the table\'s order and then to the reader\'s own fit where a method gives no '
-             'number.', '',
+             'edited by hand. Two recommenders are scored. **The bench\'s recommender** '
+             '(tests/tools/xrf_recommend.py) recognises a series\' conditions from its counts and what is stated '
+             'about it (the line, the resolution, the calibration, the beam and the detector\'s Fano factor and Si '
+             'escape, the elements\' lines from the tables: what every engine is told), looks up the method for the '
+             'experiment type in the rule table ([rules.md](rules.md)), and runs it with every method the bench has, '
+             'falling back in the table\'s order and then to the reader\'s own fit where a method gives no number. '
+             '**The reader\'s option** (`recommender:type=<type>/reader=1`) is the reader\'s own code path, '
+             'lss_core.fluorescence.fit_line_series_recommended, as the reader\'s Fit lines runs it with the '
+             'preference on: only the reader\'s own fits, through the reader\'s copy of the table, with no '
+             'neighbours stated, the detector\'s noise as set, and the reader\'s default (p1p3 with the line check) '
+             'as the last resort. The reader\'s preference points to its row.', '',
              '**The rule table was built only on the tuning half of the bench** (fitbench.rules: every held-out '
              'condition\'s rows are dropped before anything is computed), and everything on this page is scored on '
              'the other half only: the synthetic conditions %s; the XFNTR curves %s; the real blanks %s (the 9.2 and '
@@ -287,7 +306,7 @@ def page(heldout, data=None):
                 lines += ['Not run yet: the held-out run `%s` has no results.' % grid.heldout_folder(bench), '']
                 continue
             st = standing(bench, x, kind, h, data)
-            if st is None or not any(e[0] == RECOMMENDER for e in st['entries']):
+            if st is None or not any(e[0] in WHO for e in st['entries']):
                 lines += ['No results of the recommender here.', '']
                 continue
             header = ['Row', 'Method', 'From']
@@ -296,15 +315,18 @@ def page(heldout, data=None):
                                                   paired.UNIT_WORDS[kind]))
             rows = []
             for i, (e, what, m, frm) in enumerate(st['entries']):
-                who = '**the recommender**' if e == RECOMMENDER else '%s, %s' % (paired._engine_name(e), what)
+                who = '**%s**' % WHO[e] if e in WHO else '%s, %s' % (paired._engine_name(e), what)
                 rows.append([who, '`%s`' % m, frm] + ['%s (%d)' % (_g(c[i][0]), c[i][1]) if c[i][0] is not None
                                                       else 'not scored' for _, _, c in st['scores']])
             lines += paired._table(header, rows)
             first = st['scores'][0] if st['scores'] else None
-            if first and first[2][0][0] is not None:
-                rank = 1 + sum(c[0] is not None and c[0] < first[2][0][0] for c in first[2][1:])
-                lines += ['', 'On %s the recommender is %s of %d rows (median %s over %d held-out %s).' % (
-                    paired.DISTANCE_WORDS[first[0]], _ordinal(rank), len(st['entries']), _g(first[2][0][0]),
+            for i, (e, _, _, _) in enumerate(st['entries']):
+                if e not in WHO or not first or first[2][i][0] is None:
+                    continue
+                me = first[2][i][0]
+                rank = 1 + sum(c[0] is not None and c[0] < me for k, c in enumerate(first[2]) if k != i)
+                lines += ['', 'On %s %s is %s of %d rows (median %s over %d held-out %s).' % (
+                    paired.DISTANCE_WORDS[first[0]], WHO[e], _ordinal(rank), len(st['entries']), _g(me),
                     first[1], paired.UNIT_WORDS[kind])]
             lines += ['']
     lines += ['## How often it chose each method', '']
@@ -335,7 +357,9 @@ def page(heldout, data=None):
               'against the level recognised from the spectra, each series once. "Wrong" counts a known truth '
               'recognised as another known level; "unknown" a known truth the recogniser could not tell (it says '
               'unknown rather than guess, mostly on the detector axis). A truth level that is unknown (the levels '
-              'cannot tell it from the condition) is counted apart and never as an error.', '']
+              'cannot tell it from the condition) is counted apart and never as an error. This is the bench\'s '
+              'recommender\'s recognition (the reader\'s option states no neighbours, so its neighbours axis is '
+              'unknown).', '']
     if not any(logs.values()):
         lines += ['Not run yet.', '']
     for bench in grid.BENCHES:
@@ -358,8 +382,7 @@ def page(heldout, data=None):
     lines += ['## The runs', '',
               'From the repository root, in the fitting environment (each writes recommend_log.csv beside its '
               'scores). Sherpa\'s methods run only in its own environment, so the held-out runs leave them out: '
-              'their rows above are the grid\'s part 4 on the same conditions (the same draws), and where the table '
-              'names a Sherpa method the recommender falls back, which its log says.', '']
+              'their rows above are the grid\'s part 4 on the same conditions (the same draws).', '']
     lines += _commands()
     lines += ['', 'The page: `python -m fitbench recommender`.', '']
     while lines and lines[-1] == '':
@@ -398,6 +421,14 @@ def _tuning_section(rows):
     if not rows:
         return lines + ['Not written yet.', '']
     conf = tuning_confusion(rows)
+    blanks = [r for r in rows if r['bench'] == 'blanks']
+    off = sum(r.get('recognised_calibration') == 'offset_error' for r in blanks)
+    if blanks:
+        lines += ['**The calibration axis on the real blanks.** It reads %d of the %d tuning real-blank series as '
+                  'offset_error. Its threshold (CALIBRATION_OFF) was set on synthetic spectra, whose energy scale is '
+                  'known; the real blanks\' truth is unknown (the levels cannot tell it from the condition), so these '
+                  'calls are neither right nor wrong here, and the lookup on the real blanks leans on that axis: most '
+                  'of them take the cells of an energy offset.' % (off, len(blanks)), '']
     for bench in grid.BENCHES:
         if bench not in conf:
             continue

@@ -340,6 +340,9 @@ ALLOWED_TRUTH = {
     ('xrf_template_source', '_series_scatter'): {'spectrum', 'expected', 'elastic', 'background', 'slope',
                                                  'compton', 'offset', 'gain', 'sample', 'floor'},
     ('xrf_template_source', 'template_parts'): {'expected'},
+    # the reader's option reads its own fit's result: the area of the line the reader's fit found
+    # (lss_core.peaks.Peak.area, the fit's estimate, as xrf_shootout.reader does), not a result row's truth
+    ('xrf_recommend', 'reader_option'): {'area'},
 }
 
 
@@ -412,7 +415,8 @@ def test_the_tuned_fits_read_no_truth():
     # phase 6: the recommender and its helpers (what it is told, the recognition, the lookup, running a method)
     assert {('xrf_recommend', 'recommend_t'), ('xrf_recommend', 'recognised'), ('xrf_recommend', 'stated'),
             ('xrf_recommend', 'choose'), ('xrf_recommend', 'run'), ('xrf_recommend', '_runnable'),
-            ('xrf_recommend', '_log'), ('xrf_recommend', 'table')} <= seen
+            ('xrf_recommend', '_log'), ('xrf_recommend', 'table'), ('xrf_recommend', 'reader_option'),
+            ('xrf_recommend', '_reader_bench_id')} <= seen
     used = set()
     for key in seen:
         allowed = ALLOWED_TRUTH.get(key, set())

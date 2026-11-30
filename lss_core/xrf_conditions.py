@@ -42,7 +42,7 @@ does: fluorescence.strip_escape):
   common shift and width factor), leaving out the low side (0.75 to 2.5 FWHM below the line), on a quadratic and on
   a cubic background. The low side's excess over the fit, as a fraction of the line, is the tail; its error holds
   the counting error and how far the two backgrounds move it. 'tailed' when it stands at 3 sigma and is at least
-  0.5 %; 'wider_than_resolution' when the width factor is over 1.25 at 3 sigma; 'gaussian' when neither and a 2 %
+  0.5 %; 'wider_than_resolution' when the width factor is over ``WIDER_ABOVE`` (1.6) at 3 sigma; 'gaussian' when neither and a 2 %
   tail would have stood at 3 sigma; else 'unknown'. Under a curved excitation scatter the background's form alone
   moves the low side by more than a 1-3 % tail, so on the bench's spectra this axis is mostly 'unknown'.
 - **calibration:** the shift of the elastic (Rayleigh) peak from the beam energy where the spectrum holds it (a
@@ -81,6 +81,22 @@ was looked at. The levels the truth implies are fitbench.levels'.
   that stood at 3 sigma was at least 2.9 % of the line, so it does not bind there. Unchanged.
 - ``TAIL_SEEN`` = 2 %: twice that smallest tail, and below the least 3 sigma any tailed tuning spectrum gave
   (2.6 %), so no tuning spectrum with a tailed detector is called 'gaussian'. Unchanged.
+- ``WIDER_ABOVE`` = 1.6 (the width factor over the stated resolution): measured the same way (the tuning series
+  above, 252 with the XFNTR curves), the width factor of the Gaussian fit stood at 3 sigma above 1 on 7 series not
+  called tailed, at 1.08 to 1.50 (the largest E9.2-c|Ni K|3000|0.1, 1.50, sigma 0.16). No tuning spectrum has a line wider than its stated
+  resolution (the bench states the true one), so every 'wider_than_resolution' there is wrong: at 1.25 three were
+  (two tailed real blanks, E9.2-c|Ni K|3000 at 0.1 and 0.3, and zn_cu_0.3, whose Cu K line widens the fit), and any
+  value above 1.50 gives none. Moved from 1.25 (set by hand) to 1.6, just above that largest one; the three are now
+  'unknown' (a 2 % tail would not stand at 3 sigma on them).
+- ``OVERLAP_FWHM`` = 0.6 (a neighbour's line within this of the line: 'overlapping'): on the tuning half the lines
+  of the overlapping neighbour (as_by_pb's Pb L) lie 0.10 and 0.42 FWHM from the line, and the nearest line of a
+  nearby one (co_by_fe's Fe Kb) 0.76 FWHM; any value between 0.42 and 0.76 gives the same levels there, and 0.6 is
+  near the middle (0.59). Recognised: 5 of 5 overlapping, 5 of 5 nearby_strong right. Unchanged.
+- ``BESIDE_FWHM`` = 3 (a neighbour's line, or a family line, within this beyond the box: 'nearby', 'beside the
+  window'): on the tuning half the nearby neighbours' lines (zn_cu_0.3, zn_cu_3, co_by_fe, xfntr_hard_cu) lie 0.76
+  to 3.25 FWHM from the line, at most 1.25 beyond the box of 2, and no stated neighbour's line lies farther within
+  reach; the family axis's truth never says 'beside the window' there (levels.py tells only 'family_in_window').
+  So any value of at least 1.25 gives the same levels on the tuning half, which cannot set it further. Unchanged.
 
 How often the levels found this way are wrong on the tuning half, per axis, is on
 docs/studies/fitbench/recommender.md (from ``docs/studies/fitbench/recognition_tuning.csv``, written by
@@ -110,13 +126,13 @@ SIGNIFICANT = 3.0          # sigma: a line, a neighbour, a tail, a shift
 BOX_LINE_MIN = 0.03        # a line of at least this share of its family gets a box of its own
 STATED_LINE_MIN = 0.01     # the series test leaves out the boxes of every stated line of this share or more
 RESOLVED_FWHM = 1.0        # a family line closer than this to the line is the line itself
-BESIDE_FWHM = 3.0          # 'beside the window' / 'nearby': within this beyond the box
-OVERLAP_FWHM = 0.6         # 'overlapping': within this of the line
+BESIDE_FWHM = 3.0          # 'beside the window' / 'nearby': within this beyond the box; tuning half (docstring)
+OVERLAP_FWHM = 0.6         # 'overlapping': within this of the line; tuning half (docstring)
 REGION_BELOW, REGION_ABOVE = 3.0, 2.0        # FWHM: the region of the Gaussian fit
 LOW_SIDE = (0.75, 2.5)                       # FWHM below the line: left out of the fit, its excess the tail
 TAIL_MIN = 0.005           # the least tail called a tail (fraction of the line); tuning half (docstring)
 TAIL_SEEN = 0.02           # 'gaussian' only where a tail this large would have stood at 3 sigma; tuning half
-WIDER_ABOVE = 1.25         # width factor over the stated resolution
+WIDER_ABOVE = 1.6          # width factor over the stated resolution; tuning half (docstring)
 CALIBRATION_OFF = 0.089    # FWHM: a peak farther than this from its stated energy is off; tuning half (docstring)
 ELASTIC_MIN = 1000.0       # counts in the sum's Rayleigh peak to use it for the calibration; tuning half
 SERIES_BIN_COUNTS = 20.0   # per spectrum, for the homogeneity test

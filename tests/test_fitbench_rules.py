@@ -321,14 +321,90 @@ def test_honest_pulls_without_a_standard_error_are_within_ten_percent():
     assert rules.honest((1.05, 0.06)) and not rules.honest((1.05, 0.01))
 
 
-def test_the_scale_is_the_area_methods_own_pull_sd_only_where_the_error_method_is_nearer_1(tmp_path):
-    # area C (pull SD 1.5); the error method A by its coverage. A's pull SD 1.0 is nearer 1: scale 1.5, so that
-    # C's scaled pulls have SD 1 (test_the_error_method_and_the_scale_when_they_differ). A's 2.0 is not: scale 1.
+def test_the_scale_is_the_area_methods_own_pull_sd_whatever_the_error_method(tmp_path):
+    # area C (pull SD 1.5); the error method A by its coverage. Second review (a deliberate change of the rule): the
+    # scale is C's own pull SD whenever C's pulls are not honest, whether or not the error method's pull SD is
+    # nearer 1 (it was 1 where A's 2.0 was no nearer, so C's error went out unscaled)
     change = {(c, D): {'bias': 0.5, 'coverage_68': 0.3} for c in COUNTS}
     change.update({(c, A): {'pull_sd': 2.0, 'robust_pull_sd': 2.0} for c in COUNTS})
     ts = _overall(_table(_grid(tmp_path, change)), 'time_series')
     assert ts['area_method'] == C and ts['error_method'] == A
-    assert ts['error_scale'] == 1.0 and 'is no nearer 1' in ts['error_reason']
+    assert ts['error_scale'] == 1.5 and 'not honest' in ts['error_reason'] and '× 1.5' in ts['error_reason']
+    # honest pulls: scale 1
+    ss = _overall(_table(_grid(tmp_path / 'h')), 'single_spectrum')
+    assert ss['area_method'] == A and ss['error_scale'] == 1.0 and 'honest' in ss['error_reason']
+
+
+def test_the_committed_table_scales_every_area_method_whose_pulls_are_not_honest():
+    """The reviewer's case: the single spectrum's template:win=2/series=0 cells (pull SD 1.27 and 1.1) reported their
+    own error unscaled; now every cell whose area method's pull SD is not honest has that pull SD as its scale."""
+    t = rules.read()
+    seen = 0
+    for x in ('time_series', 'single_spectrum'):
+        for c in t.types[x]['cells']:
+            if not c['own']:
+                continue
+            m = c['medians'][c['area_method']]['pull_sd']
+            pa = (m['value'], m['se'])
+            if pa[0] is not None and not rules.honest(pa):
+                assert c['error_scale'] == float('%.4g' % pa[0]), (x, c['levels'])
+                seen += 1
+    assert seen >= 2
+    tpl = [c for c in t.types['single_spectrum']['cells'] if c['area_method'] == 'template:win=2/series=0']
+    assert tpl and all(c['error_scale'] > 1.05 for c in tpl)
+
+
+def test_the_committed_tables_floats_have_4_significant_figures():
+    def floats(o):
+        if isinstance(o, float):
+            yield o
+        elif isinstance(o, dict):
+            for v in o.values():
+                yield from floats(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from floats(v)
+    for path in (ROOT / rules.TABLE, ROOT / rules.READER_TABLE):
+        got = list(floats(json.loads(path.read_text(encoding='utf-8'))))
+        assert got and all(float('%.4g' % v) == v for v in got), path.name
+
+
+def test_a_template_fit_is_eligible_only_where_a_blank_is_stated():
+    assert rules.eligible('template:win=2/series=1') and rules.eligible('template:win=2/series=1', rules.BENCH_STATES)
+    assert not rules.eligible('template:win=2/series=1', states=())
+    assert not rules.eligible('template:win=2/series=1/smooth=5', states=())
+    assert rules.eligible('p1p3', states=()) and rules.eligible('bayes:win=2/series=1', states=())
+    text = (ROOT / rules.PAGE).read_text(encoding='utf-8')
+    assert 'eligible only for a caller that states one' in text and "the reader does not" in text
+
+
+def test_the_readers_own_fits():
+    assert rules.reader_own('p1p3', 'time_series') and rules.reader_own('p1p3+credible', 'xfntr')
+    assert rules.reader_own('readereach:m=p1p2p3', 'single_spectrum')
+    assert not rules.reader_own('readereach:m=p1p2p3', 'time_series')        # the reader fits a series whole
+    assert not rules.reader_own('p1p2p3', 'time_series', detector_width=False)
+    assert not rules.reader_own('window', 'time_series') and not rules.reader_own('bayes:win=2/series=1', 'xfntr')
+
+
+def test_each_cell_ends_with_the_best_of_the_readers_own_fits(tmp_path):
+    t = _table(_grid(tmp_path))
+    # single spectrum: of the reader's own fits only C (readereach:m=p1p3; D takes the series step) is recommended;
+    # its pull SD 1.5 is not honest, so its error scale is 1.5
+    ss = _overall(t, 'single_spectrum')
+    assert [(r['method'], r['error_scale']) for r in ss['reader_fallback']] == [(C, 1.5)]
+    assert "the best of the reader's own fits" in ss['reader_fallback'][0]['reason']
+    # time series: D (p1p3), honest
+    ts = _overall(t, 'time_series')
+    assert [(r['method'], r['error_scale']) for r in ts['reader_fallback']] == [(D, 1.0)]
+    # the committed table: every cell of the reader's types has one the reader runs without the noise set
+    shipped = json.loads((ROOT / rules.READER_TABLE).read_text(encoding='utf-8'))
+    for x in ('time_series', 'single_spectrum', 'xfntr'):
+        for c in shipped['types'][x]['cells']:
+            ms = [r['method'] for r in c['reader_fallback']]
+            assert ms and all(rules.reader_own(m, x) for m in ms)
+            assert any(rules.reader_own(m, x, detector_width=False) for m in ms), (x, c['levels'])
+    assert shipped['labels']['p1p3'] == rules.label('p1p3')
+    assert shipped['level_words']['signal']['low'] == 'low counts'
 
 
 def test_methods_tied_on_every_score_say_so(tmp_path):

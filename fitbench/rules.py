@@ -40,8 +40,11 @@ the table.
 2. **Which methods.** Only those recommended for the type (``paired.recommended``); none that needs an input a
    user may not have (``NOT_ELIGIBLE``: the template fit's ten times longer blank, ``exp`` other than 1; Sherpa,
    an optional GPL engine in its own environment, which a caller such as the reader will not have; the smoothed
-   blank, the blank's noise in the error and Jeffreys' prior need nothing more and stay); and in a cell only those
-   with a row on every one of its conditions.
+   blank, the blank's noise in the error and Jeffreys' prior need nothing more and stay); none that needs an input
+   the caller does not state (``NEEDS``: the template fit needs a measured blank, which the bench's recommender
+   states through the template source and the reader does not: ``eligible(m, states)``; this table is the bench's,
+   and step 8 gives the reader its own last fallback); and in a cell only those with a row on every one of its
+   conditions.
 3. **Cells.** One per combination of the seven condition levels (fitbench.levels.AXES; ``paired._levels``) among
    the tuning conditions, and one for the type overall (every tuning condition). A combination with fewer than 3
    tuning conditions (``MIN_CONDITIONS``) takes the type's overall cell's methods, and says so.
@@ -66,13 +69,20 @@ the table.
    the pull SD for a spectrum's estimate; the pull SD for an XFNTR curve; the rate's pull SD for a time series;
    the calibration of the p-values for the detection limit). A type with none (EXAFS, the detection limit's
    false signal), or where no method gives one, takes the area method's own error.
-7. **When the two differ.** Report the area method's area. If its pulls are honest (its median pull SD pa
+7. **The error scale.** Report the area method's area. If its pulls are honest (its median pull SD pa
    (``PULL_SCORE``) within its standard error of 1, or, where it has no standard error, |pa − 1| at most 10 %,
-   ``paired.CLEAR_RELATIVE``), its own error, scale 1. Otherwise, where the error method's median pull SD pe is
-   nearer 1 than the area method's (|pe − 1| < |pa − 1|), its error times pa (``error_scale``): its errors
-   stretched by the SD of its own pulls, so that its scaled pulls have SD 1 on the tuning conditions. Where the
-   error method is no nearer 1 (or is the area method), scale 1, and the reason says so: no method's error bar
-   does better. A type with no pull SD (the detection limit, EXAFS) keeps the area method's own error.
+   ``paired.CLEAR_RELATIVE``), its own error, scale 1. Otherwise, whatever the error method, its error times pa
+   (``error_scale``, to 4 significant figures): its errors stretched by the SD of its own pulls, so that its
+   scaled pulls have SD 1 on the tuning conditions. The error method's error is used only where the area method
+   gives an estimate without one. A type with no pull SD (the detection limit, EXAFS) keeps the area method's own
+   error.
+8. **The reader's last fallback** (``_reader_fallback``). The reader runs only its own fits (``READER_FITS``,
+   '+credible', 'readereach' on one spectrum) and states no measured blank, so no template fit (``NEEDS``). Each
+   cell also holds the best of the reader's own fits by the same rule (steps 2 to 5, among them alone, on the same
+   tuning rows) with its error scale by step 7, and, where that one takes the width from the detector, which the
+   reader runs only once the detector's noise is set, the best of those without. The reader's copy of the table
+   (``reader_table``) tries them after the table's own fallbacks, so the reader always has a choice of the table's
+   own.
 
 **Lookup** (``lookup``): the cells whose every known level (not 'unknown') is the condition's; among them the one
 with at least 3 conditions, then the most known levels, then the most conditions; none: the type's overall cell.
@@ -101,6 +111,23 @@ NOT_ELIGIBLE = (
     ('sherpa', None, None, 'Sherpa is an optional GPL engine that runs in its own environment, which a caller such '
                            'as the reader will not have'),
 )
+# methods eligible only for a caller that states an input: (engine, the input, why). The bench's recommender
+# states a measured blank (the template source, tests/tools/xrf_template_source.py, hands every template fit the
+# condition's own blank), so its table (``build``) keeps them; the reader states none, so its copy
+# (``reader_table``) ends every cell with the reader's own fits (``READER_FITS``), which need no blank
+NEEDS = (
+    ('template', 'blank', "the template fit needs a measured blank (a spectrum of the sample without the "
+                          "element's line, at the same beam): it is eligible only for a caller that states one. The "
+                          "bench's recommender does, through the template source; the reader does not"),
+)
+BLANK = 'blank'
+BENCH_STATES = (BLANK,)       # what the bench's recommender states: a measured blank
+# the reader's own fits (lss_core.fluorescence.READER_FITS; a test holds them equal), with '+credible' (the check of
+# the sum's line), and 'readereach:m=X' (X on each spectrum alone) for a single spectrum. Those with the width from
+# the detector need the detector's noise set (fluorescence.fit_line_series_recommended's noise gate)
+READER_FITS = ('fit_data', 'p1', 'p1p2', 'p1p3', 'p1p2p3')
+READER_DETECTOR_WIDTH = ('p1p2', 'p1p2p3')
+READER_EACH_TYPES = ('single_spectrum',)      # the types the reader fits one spectrum at a time
 FALLBACKS = 2                 # the fallback order: the next two methods
 TUNING, HELD_OUT = 'tuning', 'held out'
 OVERALL = 'overall'
@@ -120,12 +147,14 @@ LEVEL_WORDS = {
     ('scatter_proximity', 'near'): 'near the excitation scatter',
     ('scatter_proximity', 'under'): 'under the excitation scatter',
     ('family_lines', 'family_in_window'): "the family's other lines in the window",
-    ('family_lines', 'one_line'): 'one line',
+    ('family_lines', 'single'): 'one line',
+    ('family_lines', 'family_beside_window'): "the family's other lines just beside the window",
     ('neighbours', 'none'): "no other element's lines", ('neighbours', 'overlapping'): "another element's line "
                                                                                        "overlapping",
     ('neighbours', 'nearby_strong'): "a stronger line of another element nearby",
     ('neighbours', 'nearby_weak'): "a weaker line of another element nearby",
     ('detector', 'gaussian'): 'a Gaussian detector', ('detector', 'tailed'): 'a detector with tails',
+    ('detector', 'wider_than_resolution'): 'lines wider than the stated resolution',
     ('calibration', 'exact'): 'an exact energy scale', ('calibration', 'offset_error'): 'an energy offset',
     ('calibration', 'gain_error'): 'an energy gain error',
     ('series', 'single'): 'a single spectrum', ('series', 'stable'): 'a series whose scatter stays the same',
@@ -165,14 +194,36 @@ def blank_halves(held_out=HELD_OUT_BLANKS):
     return tuple(tuning), tuple(held)
 
 
-def eligible(method_id):
-    """False for a method that needs an input a user may not have (``NOT_ELIGIBLE``)."""
+def eligible(method_id, states=BENCH_STATES):
+    """False for a method that needs an input a user may not have (``NOT_ELIGIBLE``), or one (``NEEDS``) that the
+    caller does not state (``states``: the inputs it states; default the bench's recommender's, a measured
+    blank)."""
     try:
         engine, k = adapters.engine_of(method_id), adapters.knobs(method_id)
     except (ValueError, KeyError):
         return True
+    if any(e == engine and need not in states for e, need, _ in NEEDS):
+        return False
     return all(knob is not None and k.get(knob, allowed) == allowed
                for e, knob, allowed, _ in NOT_ELIGIBLE if e == engine)
+
+
+def reader_own(method_id, type, detector_width=True):
+    """True for one of the reader's own fits (``READER_FITS``, '+credible', and 'readereach' for a type the reader
+    fits one spectrum at a time), as lss_core.fluorescence.reader_method runs them; with ``detector_width`` False,
+    none with the width from the detector."""
+    mid = str(method_id or '')
+    if mid.startswith('readereach:m='):
+        if type not in READER_EACH_TYPES:
+            return False
+        mid = mid[len('readereach:m='):]
+    base, _, check = mid.partition('+')
+    return base in READER_FITS and check in ('', 'credible') and (detector_width or base not in READER_DETECTOR_WIDTH)
+
+
+def _sig4(v):
+    """``v`` to 4 significant figures (the committed tables' floats and the error scales)."""
+    return float('%.4g' % v) if isinstance(v, float) and math.isfinite(v) else v
 
 
 @dataclass(frozen=True)
@@ -381,11 +432,12 @@ def _cell(x, kind, units, lv):
     base = dict(levels=dict(lv), n_conditions=len(units), own=True, scores=scores, error_scores=errs,
                 conditions=[u['condition'] if u['bench'] == 'synthetic' else '%s: %s' % (u['bench'], u['condition'])
                             for u in units])
+    names = list(dict.fromkeys(scores + errs + ([pull] if pull else []) + [FAILURE]))
     if not cand:
         return dict(base, area_method=None, error_method=None, fallback=[], error_scale=1.0, medians={},
                     reason='%s: no method recommended for the type has a row on all %d tuning conditions'
-                           % (levels_words(lv), len(units)))
-    names = list(dict.fromkeys(scores + errs + ([pull] if pull else []) + [FAILURE]))
+                           % (levels_words(lv), len(units)),
+                    reader_fallback=_reader_fallback(x, kind, units, scores, names, pull))
     stats = {m: {s: _stats(units, m, s) for s in names} for m in cand}
     stats, gate = _gate(stats)
     cand = [m for m in cand if m in stats]
@@ -414,7 +466,6 @@ def _cell(x, kind, units, lv):
     if not has_err:
         ew = ('no score of the error bar for this type' if not errs else
               'no recommended method gives %s here' % ' or '.join(paired.DISTANCE_WORDS[s] for s in errs))
-        ew += ': report its own error'
     else:
         error, edec, _, etied = rank(stats, errs, n=1)[0]
         if etied:
@@ -428,28 +479,61 @@ def _cell(x, kind, units, lv):
             ew = 'the most honest error bar: %s (`%s`), %s median %s' % (
                 'the same method' if error == area else label(error), error, paired.DISTANCE_WORDS[edec],
                 _g(ed[0]))
-        pa = stats[area][pull]['value'] if pull else (None, None)
-        pe = stats[error][pull]['value'] if pull else (None, None)
-        if pa[0] is None:
-            ew += '; the area method gives no pull SD here: report its own error'
-        elif honest(pa):
-            ew += '; the area method\'s pulls are honest (pull SD %s): report its own error' % _g(pa[0])
-        elif error == area or pe[0] is None:
-            ew += ('; the area method\'s pull SD is %s and no other method\'s is known to be nearer 1: report its '
-                   'own error' % _g(pa[0]))
-        elif not abs(pe[0] - 1) < abs(pa[0] - 1):
-            ew += ('; the area method\'s pull SD is %s and the error method\'s, %s, is no nearer 1: report its own '
-                   'error' % (_g(pa[0]), _g(pe[0])))
-        else:
-            scale = pa[0]
-            ew += ('; report the area method\'s area with its error × %.3g (its own pull SD, %s, so that its '
-                   'scaled pulls have SD 1; the error method\'s pull SD, %s, is nearer 1)' % (scale, _g(pa[0]),
-                                                                                           _g(pe[0])))
+    if pull:
+        scale, sw = _scale(stats[area][pull]['value'], "the area method's")
+        ew += '; ' + sw
+    else:
+        ew += "; a type with no pull SD: report the area method's own error"
     medians = {m: {s: dict(distance=stats[m][s]['distance'][0], se=stats[m][s]['distance'][1],
                            value=stats[m][s]['value'][0], n=stats[m][s]['n']) for s in names}
                for m in [area] + fallback + ([error] if error not in [area] + fallback else [])}
     return dict(base, area_method=area, error_method=error, fallback=fallback, error_scale=scale,
-                medians=medians, reason=words, error_reason=ew, gate=gate)
+                medians=medians, reason=words, error_reason=ew, gate=gate,
+                reader_fallback=_reader_fallback(x, kind, units, scores, names, pull))
+
+
+def _scale(pa, whose):
+    """(error scale, words) of a method's median pull SD ``pa`` ((value, se) or None; step 7): 1 where it gives
+    none or its pulls are honest, else its own pull SD (to 4 figures), so that its scaled pulls have SD 1 on the
+    tuning conditions, whatever the error method."""
+    if pa is None or pa[0] is None:
+        return 1.0, '%s pull SD is not known here: report its own error' % whose
+    if honest(pa):
+        return 1.0, '%s pulls are honest (pull SD %s): report its own error' % (whose, _g(pa[0]))
+    s = _sig4(float(pa[0]))
+    return s, ('%s pull SD is %s, not honest: report its error × %.4g, so that its scaled pulls have SD 1 on the '
+               'tuning conditions' % (whose, _g(pa[0]), s))
+
+
+def _reader_fallback(x, kind, units, scores, names, pull):
+    """The reader's last fallbacks of a cell: the best of the reader's own fits (``reader_own``) by the same rule
+    (recommended for the type, a row on every condition, the failure gate among them, then the scores in their
+    order) on the same tuning rows, with its error scale by step 7; and, where that one takes the width from the
+    detector (which the reader runs only with the detector's noise set), the best of those without. [{'method',
+    'error_scale', 'reason'}], or [] where the cell has none of the reader's fits."""
+    out = []
+    for dw in (True, False):
+        cand = [m for m in sorted({m for u in units for m in u['rows']})
+                if reader_own(m, x.id, dw) and paired.recommended(x, m) and eligible(m, ())
+                and all(m in u['rows'] for u in units)]
+        if not cand:
+            continue
+        stats, gate = _gate({m: {s: _stats(units, m, s) for s in names} for m in cand})
+        m, decided, _, tied = rank(stats, scores, n=1)[0]
+        if any(o['method'] == m for o in out):
+            continue
+        d = stats[m][decided]['distance'] if decided else (None, None)
+        scale, sw = (_scale(stats[m][pull]['value'], 'its') if pull else
+                     (1.0, 'a type with no pull SD: its own error'))
+        words = ('the best of the reader\'s own fits%s: %s (`%s`), the smallest %s (median %s) on the same %d '
+                 'tuning conditions%s%s; %s' % (
+                     '' if dw else ' without the width from the detector', label(m), m,
+                     paired.DISTANCE_WORDS[decided] if decided else 'score', _g(d[0]), len(units),
+                     ', tied on every score and chosen by the id' if tied else '', '; ' + gate if gate else '', sw))
+        out.append(dict(method=m, error_scale=scale, reason=words))
+        if m.partition('+')[0].replace('readereach:m=', '') not in READER_DETECTOR_WIDTH:
+            break                         # it needs no noise: no second one
+    return out
 
 
 FAILURE = 'failure_rate'
@@ -519,9 +603,10 @@ def _json_default(o):
 
 
 def _finite(o):
-    """``o`` with every infinite number as None (JSON has no infinity)."""
-    if isinstance(o, float) and not math.isfinite(o):
-        return None
+    """``o`` with every infinite number as None (JSON has no infinity) and every other float to 4 significant
+    figures."""
+    if isinstance(o, float):
+        return _sig4(o) if math.isfinite(o) else None
     if isinstance(o, dict):
         return {k: _finite(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
@@ -550,11 +635,16 @@ RULE_WORDS = (
     'The error: the same rule on the scores of the error bar alone (the 68 % coverage then the pull SD for a '
     'spectrum\'s estimate, the pull SD for an XFNTR curve, the rate\'s pull SD for a time series, the calibration '
     'of the p-values for the detection limit).',
-    'When they differ: report the area method\'s area; its own error if its pulls are honest (its median pull '
-    'SD pa within its standard error of 1, or within 10 % of 1 where it has none). Otherwise, where the error '
-    'method\'s median pull SD pe is nearer 1 than pa (|pe − 1| < |pa − 1|), its error times pa, so that its '
-    'scaled pulls have SD 1 on the tuning conditions; where pe is no nearer 1, its own error (scale 1), and the '
-    'reason says so. A type with no pull SD keeps the area method\'s own error.',
+    'The error scale: report the area method\'s area; its own error if its pulls are honest (its median pull SD '
+    'pa within its standard error of 1, or within 10 % of 1 where it has none). Otherwise, whatever the error '
+    'method, its error times pa (to 4 significant figures), so that its scaled pulls have SD 1 on the tuning '
+    'conditions. The error method\'s error is used only where the area method gives an estimate without one. A '
+    'type with no pull SD keeps the area method\'s own error.',
+    'The reader\'s last fallback: the reader runs only its own fits and states no measured blank (so no template '
+    'fit). Each cell also names the best of the reader\'s own fits by the same rule, among them alone, on the same '
+    'tuning rows, with its error scale as above; where that one takes the width from the detector (run by the '
+    'reader only once the detector\'s noise is set), also the best of those without. The reader tries them after '
+    'the table\'s own fallbacks.',
 )
 
 
@@ -583,22 +673,31 @@ READER_TABLE = 'lss_core/data/fit_rules.json'
 # what the reader's lookup needs of a cell (lss_core.fluorescence.choose_rule); the medians and the conditions' names
 # stay in rules.json
 READER_CELL_KEYS = ('cell', 'levels', 'n_conditions', 'own', 'area_method', 'error_method', 'fallback',
-                    'error_scale', 'reason', 'error_reason')
+                    'error_scale', 'reason', 'error_reason', 'reader_fallback')
 
 
 def reader_table(table):
     """The reader's copy of ``table`` (lss_core/data/fit_rules.json, the text): per type its cells with only what
-    the lookup needs, so the reader ships a small file and never imports fitbench. A test holds the committed copy
-    equal to this of the committed rules.json; ``python -m fitbench rules`` writes both."""
+    the lookup needs, so the reader ships a small file and never imports fitbench. Each cell keeps its
+    ``reader_fallback`` (step 8: the best of the reader's own fits, tried after the table's fallbacks). Beside the
+    types: ``labels``, each method id's label in plain words (``label``), and ``level_words``, each axis' levels in
+    plain words (``LEVEL_WORDS``), for the reader's tooltip. A test holds the committed copy equal to this of the
+    committed rules.json; ``python -m fitbench rules`` writes both."""
     d = table.data if isinstance(table, RuleTable) else table
-    types = {}
+    types, ids = {}, []
     for name, t in d['types'].items():
         out = {k: t[k] for k in ('note',) if k in t}
         out['cells'] = [{k: c[k] for k in READER_CELL_KEYS if k in c} for c in t.get('cells') or []]
+        for c in out['cells']:
+            ids += [c.get('area_method'), c.get('error_method')] + list(c.get('fallback') or [])
+            ids += [r['method'] for r in c.get('reader_fallback') or []]
         types[name] = out
+    words = {}
+    for (a, level), w in LEVEL_WORDS.items():
+        words.setdefault(a, {})[level] = w
     data = dict(source='%s, by fitbench.rules.reader_table: do not edit' % TABLE,
                 min_conditions=d.get('min_conditions', MIN_CONDITIONS), unknown=L.UNKNOWN, axes=list(L.AXES),
-                types=types)
+                labels={m: label(m) for m in sorted({m for m in ids if m})}, level_words=words, types=types)
     return json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False, default=_json_default) + '\n'
 
 
@@ -695,7 +794,15 @@ def page(table):
             'chosen:', '']
     out += ['- %s.' % (why[:1].upper() + why[1:]) for _, _, _, why in NOT_ELIGIBLE]
     out += ['', 'The template fit\'s smoothed blank, the blank\'s noise in the error and the Bayesian fit\'s '
-            'Jeffreys prior need nothing more than their bases, so they stay eligible.', '']
+            'Jeffreys prior need nothing more than their bases, so they stay eligible.', '',
+            'Eligible only for a caller that states an input:', '']
+    out += ['- %s.' % (why[:1].upper() + why[1:]) for _, _, why in NEEDS]
+    out += ['', 'So the table below is the bench\'s recommender\'s, which states a measured blank. The reader runs '
+            'only its own fits and states none: each cell\'s last column, the reader\'s last fallback, is the best '
+            'of the reader\'s own fits by the same rule on the same tuning rows (with the error scale of step 7), '
+            'and where that one takes the width from the detector, the best without it too (the reader runs a fit '
+            'with the width from the detector only once the detector\'s noise is set). The reader\'s copy of the '
+            'table (lss_core/data/fit_rules.json) tries them after the table\'s own fallbacks.', '']
     for kind, s in d['split']['synthetic'].items():
         out += ['**%s** (%s):' % (paired.DATA_WORDS.get(kind, kind)[:1].upper()
                                    + paired.DATA_WORDS.get(kind, kind)[1:], kind), '']
@@ -728,11 +835,16 @@ def page(table):
                          c['n_conditions'], 'own' if c['own'] else 'overall best',
                          '`%s`' % area if area else '–', first,
                          ', '.join('`%s`' % m for m in c['fallback']) or '–',
-                         '`%s`' % c['error_method'] if c['error_method'] else '–', '%.3g' % c['error_scale'],
-                         c['reason'] + ('; ' + c['error_reason'] if c.get('error_reason') else '')))
+                         '`%s`' % c['error_method'] if c['error_method'] else '–', '%.4g' % c['error_scale'],
+                         c['reason'] + ('; ' + c['error_reason'] if c.get('error_reason') else ''),
+                         '; '.join('`%s` (error × %.4g)' % (r['method'], r['error_scale'])
+                                   for r in c.get('reader_fallback') or ()) or '–'))
         out += paired._table(('levels', 'conditions', 'cell', 'area method', '%s (median ± SE)'
                               % paired._cell(paired.DISTANCE_WORDS[t['scores'][0]]), 'fallback', 'error method', 'error scale',
-                              'why'), rows) + ['']
+                              'why', "the reader's last fallback"), rows) + ['']
+        own = [r['reason'] for c in t['cells'] if c.get('cell') == OVERALL for r in c.get('reader_fallback') or ()]
+        if own:
+            out += ['The reader\'s last fallback, the type overall: %s.' % '; '.join(own), '']
         out += ['The conditions of each cell: %s.' % '; '.join(
             '%s: %s' % ('overall' if c.get('cell') == OVERALL else levels_words(c['levels']),
                         ', '.join(c['conditions'])) for c in t['cells'] if c.get('cell') != OVERALL), '']

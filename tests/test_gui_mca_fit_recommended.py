@@ -34,8 +34,8 @@ def test_the_tooltip_shows_the_method(xf, qapp, recorder):
     assert 'chosen from the conditions' not in off_tip and 'chosen from the conditions' not in off_cmd
     w.prefs['mca_fit_recommended'] = True
     on_rows, on_tip, on_cmd = _fit(w, qapp)
-    # the synthetic XFNTR curve: its Qz varies, so the type is the XFNTR curve's, and the tooltip says why
-    assert on_tip.startswith('Experiment type: xfntr (') and 'whose Qz varies' in on_tip.splitlines()[0]
+    # the synthetic XFNTR curve: its Qz takes 3 or more levels, so the type is the XFNTR curve's, and the tooltip says why
+    assert on_tip.startswith('Experiment type: xfntr (') and 'Qz levels' in on_tip.splitlines()[0]
     assert 'Fit method chosen from the conditions (experimental):' in on_tip
     assert 'Recognised:' in on_tip                      # the file states the beam energy: the conditions are told
     assert on_tip.endswith(off_tip)                     # the list's own tooltip follows the choice
@@ -69,3 +69,104 @@ def test_the_type_from_the_selection(xf):
         w.mcaPar[n]['Q'] = list(w.mcaPar[n]['Q'][:2]) + [0.02] + list(w.mcaPar[n]['Q'][3:])
     kind, why = w.mcaExperimentType(nums)
     assert kind == 'time_series' and 'one Qz' in why
+
+
+def _set_qz(w, nums, values):
+    for n, q in zip(nums, values):
+        w.mcaPar[n]['Q'] = list(w.mcaPar[n]['Q'][:2]) + [q] + list(w.mcaPar[n]['Q'][3:])
+
+
+def test_the_type_counts_distinct_qz_levels(xf):
+    """Second review: repeat scans at one nominal Qz spread by more than the Qz jitter (3e-5 1/A); readbacks within
+    5e-4 1/A are one level, and an XFNTR curve has at least 3 levels. A NaN Qz is not known: a series in time."""
+    w = xf
+    nums = list(w.selectedMcaScanNums)
+    assert len(nums) >= 4
+    _set_qz(w, nums, [0.020 + (-1) ** k * 1.5e-4 * (k % 3) for k in range(len(nums))])     # repeats, spread 3e-4
+    kind, why = w.mcaExperimentType(nums)
+    assert kind == 'time_series' and 'one Qz' in why
+    _set_qz(w, nums, [0.010 + 0.0012 * k for k in range(len(nums))])                     # a real-looking curve
+    kind, why = w.mcaExperimentType(nums)
+    assert kind == 'xfntr' and '%d Qz levels' % len(nums) in why
+    _set_qz(w, nums, [0.020, 0.0202] + [0.030] * (len(nums) - 2))                        # two levels: not a curve
+    assert w.mcaExperimentType(nums)[0] == 'time_series'
+    _set_qz(w, nums, [0.010 + 0.0012 * k for k in range(len(nums))])
+    w.mcaPar[nums[1]]['Q'][2] = float('nan')
+    kind, why = w.mcaExperimentType(nums)
+    assert kind == 'time_series' and 'not known (not a number)' in why
+
+
+def test_the_type_when_the_qz_is_not_in_the_parameters(xf):
+    """The failure branch: no Q in a spectrum's parameters (the list itself always has one, so this is a guard)."""
+    w = xf
+    nums = list(w.selectedMcaScanNums)
+    del w.mcaPar[nums[0]]['Q']
+    kind, why = w.mcaExperimentType(nums)
+    assert kind == 'time_series' and 'not known' in why
+    w.mcaPar[nums[0]]['Q'] = ['x', 'y', 'not a number']
+    assert w.mcaExperimentType(nums)[0] == 'time_series'
+
+
+def _toggle_escape(w, qapp):
+    from PyQt5.QtWidgets import QCheckBox
+    w.showMcaFitOptions()
+    box = w.mcaFitDialog.findChild(QCheckBox, 'mcaFitEscapeCheckBox')
+    box.setChecked(not box.isChecked())
+    qapp.processEvents()
+    return w.prefs['mca_line_options']
+
+
+@pytest.mark.parametrize('kept, want', [
+    ({'detector_width': False, 'noise_kev': 0.12, 'strip_escape': True, 'noise_set': False}, False),
+    ({'detector_width': False, 'noise_kev': 0.12, 'strip_escape': True, 'noise_set': True}, True),
+    ({'detector_width': False, 'noise_kev': 0.105, 'strip_escape': True}, True),        # kept before the key
+    ({'detector_width': False, 'noise_kev': 0.12, 'strip_escape': True}, False),
+])
+def test_noise_set_is_unchanged_by_the_other_options(window, qapp, recorder, kept, want):
+    w = window
+    w.prefs['mca_line_options'] = dict(kept)
+    assert w.mcaNoiseSet() is want
+    got = _toggle_escape(w, qapp)
+    assert got['noise_set'] is want and got['strip_escape'] is not kept['strip_escape']
+    assert recorder.exceptions == []
+
+
+def _tooltip_method(tip):
+    """The bench id the tooltip names as what ran: 'Fit method chosen from the conditions (experimental): label
+    (id).'"""
+    head = [ln for ln in tip.splitlines() if ln.startswith('Fit method chosen from the conditions')][0]
+    return head.split('): ', 1)[1].split('.', 1)[0].rsplit('(', 1)[1].rstrip(')')
+
+
+def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
+    """One spectrum, the noise set, the committed lss_core/data/fit_rules.json: the method the tooltip names is the
+    one that ran (the rows are its fit_line_series, its errors times the table's scale), and they differ from the
+    default's as its options differ."""
+    import numpy as np
+    from lss_core import fluorescence as fluo
+    w = xf
+    sweep._select_images(w, qapp, [0])
+    nums = list(w.selectedMcaScanNums)
+    assert len(nums) == 1
+    off_rows, _, _ = _fit(w, qapp)
+    w.prefs['mca_line_options'] = dict(w.mcaLineOptions(), noise_set=True)
+    w.prefs['mca_fit_recommended'] = True
+    on_rows, tip, cmd = _fit(w, qapp)
+    assert tip.startswith('Experiment type: single spectrum (one spectrum selected)')
+    mid = _tooltip_method(tip)
+    fit, why = fluo.reader_method(mid, 1)
+    assert fit is not None, why
+    assert ('(%s)' % mid) in cmd and "the reader's fit (default)" not in cmd
+    data = [np.asarray(w.nomMcaData[n], float) for n in nums]
+    lo = w.mcaLineOptions()
+    o = w.mcaLinesFit['options']
+    plain = fluo.fit_line_series(data, o, noise_kev=lo['noise_kev'], **fit)
+    r, j, step = plain['each'][0], plain['j'], plain['step']
+    scale = w.mcaLinesFit['error_scale']
+    assert on_rows[0][3] == pytest.approx(r.peaks[j].area / step)
+    assert on_rows[0][4] == pytest.approx(r.peaks[j].area_err / step * scale)
+    default = dict(poisson=True, detector_width=False, strip_escapes=True, credible=True)
+    if {k: fit[k] for k in ('detector_width', 'strip_escapes', 'poisson')} != \
+            {k: default[k] for k in ('detector_width', 'strip_escapes', 'poisson')}:
+        assert on_rows[0][3] != off_rows[0][3]           # another fit: another area
+    assert recorder.exceptions == []

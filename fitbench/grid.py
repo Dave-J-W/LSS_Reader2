@@ -451,10 +451,15 @@ HELDOUT_CONDITIONS = {
 }
 # the recommender's ids each bench scores: the types the bench's grid files judge (the spectra's scores for the
 # time series and the single spectrum; the XFNTR curves on the synthetic bench; the false signal on the blanks)
+# the reader's option (``/reader=1``: the reader's own code path) beside the bench's recommender, for the types the
+# reader's window gives
 HELDOUT_RECOMMENDERS = {
-    'synthetic': ('recommender:type=time_series', 'recommender:type=single_spectrum', 'recommender:type=xfntr'),
+    'synthetic': ('recommender:type=time_series', 'recommender:type=single_spectrum', 'recommender:type=xfntr',
+                  'recommender:type=time_series/reader=1', 'recommender:type=single_spectrum/reader=1',
+                  'recommender:type=xfntr/reader=1'),
     'blanks': ('recommender:type=time_series', 'recommender:type=single_spectrum',
-               'recommender:type=detection_limit'),
+               'recommender:type=detection_limit', 'recommender:type=time_series/reader=1',
+               'recommender:type=single_spectrum/reader=1'),
 }
 # every engine's base and best variant beside it: the side-by-side's rows of the equal-terms page (fitbench.paired:
 # each engine's base, its best variant per type and bench, Sherpa's second base and its W statistic), over the
