@@ -398,6 +398,16 @@ Each line: feature — where — default — script — notes entry (date).
     tables are offered; more need xraylib (`tests/tools/xrf_tables.py`).
 
 ### Pilatus images, cuts
+- **Colour scale and view** (the owner, 2026-11-30, #300):
+  - The automatic top of the colour scale is the 99.999th percentile of the frames (the direct beam left
+    out): a reflected spot is no longer saturated (about 100× higher than before on reflectivity frames).
+  - **Auto scale** and **Full scale** sit at the end of the Min/Max row. Full scale spans the frames' whole
+    range, the sliders' ends, and is kept like typed limits. **Home** and **Fit all** stay in the image
+    toolbar with the zoom: the view, apart from the colours.
+  - The Min and Max sliders redraw the image while you drag. The limits are kept when you let go.
+  - Axes: Pixels (labelled Pixel X, Pixel Y), Angles, Q, and **Real space (mm)** last: millimetres on the
+    detector from the direct beam (pixels × 0.172 mm). Line cuts stay in pixels in that view; the GID map
+    uses Angles or Q.
 - "Fit peaks" and "Fit options..." beside the cut plot (D52): every plotted cut
   fitted at once (peaks found by significance over a running-median background,
   Gaussian / Lorentzian / pseudo-Voigt with a polynomial background, weighted by

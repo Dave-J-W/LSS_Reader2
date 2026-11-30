@@ -4242,6 +4242,8 @@ class MainWindow (QMainWindow):
 #            self.messageBox('Warning:: Some scans maybe missing')
             
     def updatePilMaxSlider(self):
+        self.pilSliderTimer.stop()
+        self.pilResumeLayout()
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         v=display.slider_value(self.ui.pilMaxHorizontalSlider.value(),self.imageMin,self.imageMax,log)
         self.ui.pilMaxLineEdit.setText('%.6g' % v)
@@ -4251,6 +4253,8 @@ class MainWindow (QMainWindow):
     def updatePilMinSlider(self):
         # the slider runs from imageMin to imageMax, evenly in log10 on a log scale (before
         # 2026-11-23: slider x (max - min) / 100, without min; lss_core.display.slider_value)
+        self.pilSliderTimer.stop()
+        self.pilResumeLayout()
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         v=display.slider_value(self.ui.pilMinHorizontalSlider.value(),self.imageMin,self.imageMax,log)
         self.ui.pilMinLineEdit.setText('%.6g' % v)
@@ -4383,8 +4387,8 @@ class MainWindow (QMainWindow):
     # ---- the Pilatus frames display (F69, F70, F88; lss_core.display) ----
     # Owner, 2026-11-23 (docs/gui/questions.md): display settings and zoom do not change between
     # redraws, scans or sessions and reset only on a new SPEC file (Q9); log for scattering frames,
-    # linear for direct beam and dark, the top at the 99.9th percentile with the direct beam masked
-    # (Q8); one shared scale on per-Monc, absorber-corrected values (Q-IMG-4); nearest pixels and
+    # linear for direct beam and dark, the top at the 99.999th percentile with the direct beam masked
+    # (Q8 had the 99.9th; 100x higher on reflectivity frames since 2026-11-30, #300); one shared scale on per-Monc, absorber-corrected values (Q-IMG-4); nearest pixels and
     # viridis (Q-IMG-8, 14). The image is redrawn in place (set_data, set_norm): the axes, and so
     # the zoom, survive every redraw.
 
@@ -4406,18 +4410,45 @@ class MainWindow (QMainWindow):
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
                  'Show the whole frame. The remembered zoom stays: Home brings it back. (The toolbar\'s house '
                  'icon does the same as Fit all.)'),
-                ('pilAutoScalePushButton','Auto scale',self.pilAutoScale,
-                 'Forget the typed Min and Max of this kind of frame and go back to the automatic limits: the '
-                 'top at the 99.9th percentile of the selected frames with the direct beam left out, the bottom '
-                 'at the 1st percentile (of the positive pixels on a log scale), one scale for the whole '
-                 'selection (owner, 2026-11-23, Q8, Q-IMG-4). Typed limits are kept per kind of frame '
-                 '(reflectivity, GID, direct beam ...)')):
+                ):
             b=QPushButton(text,self)
             b.setObjectName(name)
             b.setToolTip(tip)
             b.clicked.connect(slot)
             tb.addWidget(b)
             setattr(self.ui,name,b)
+        # the colour scale's buttons beside its limits, apart from the view's (the owner, 2026-11-30, #300)
+        row=self.ui.horizontalLayout_28
+        for name,text,slot,tip in (
+                ('pilAutoScalePushButton','Auto scale',self.pilAutoScale,
+                 'Forget the typed Min and Max of this kind of frame and go back to the automatic limits: the '
+                 'top at the 99.999th percentile of the selected frames with the direct beam left out (the '
+                 'brightest pixel or so of a frame left out, so that one hot pixel cannot set the scale; the '
+                 '99.9th until 2026-11-30, which saturated the reflected spot), the bottom at the 1st percentile '
+                 '(of the positive pixels on a log scale), one scale for the whole selection (owner, Q8, '
+                 'Q-IMG-4, #300). Typed limits are kept per kind of frame (reflectivity, GID, direct beam ...)'),
+                ('pilFullScalePushButton','Full scale',self.pilFullScale,
+                 'The colour scale over the whole range of the selected frames: from their smallest value (the '
+                 'smallest positive one on a log scale) to their largest, the direct beam included, the ends '
+                 'of the sliders. Kept for this kind of frame, like a typed Min and Max, until Auto scale')):
+            b=QPushButton(text,self)
+            b.setObjectName(name)
+            b.setToolTip(tip)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+            setattr(self.ui,name,b)
+        # the sliders redraw the image while they move (#300: 65 ms for the colour limits alone against
+        # 120-180 ms for a whole redraw, measured on NX frames); the limits are kept when they are released
+        self.pilSliderTimer=QTimer(self)
+        self.pilSliderTimer.setSingleShot(True)
+        self.pilSliderTimer.setInterval(30)
+        self.pilSliderTimer.timeout.connect(self.pilSlidersLive)
+        for s in (self.ui.pilMinHorizontalSlider,self.ui.pilMaxHorizontalSlider):
+            s.sliderMoved.connect(lambda _v: self.pilSliderTimer.start())
+            s.setToolTip('Drag to set the %s of the colour scale: the image follows as you drag, and the value is '
+                         'kept for this kind of frame when you let go. On a log scale the slider moves evenly in '
+                         'log10 between the smallest and largest values of the frames'
+                         % ('bottom' if s is self.ui.pilMinHorizontalSlider else 'top'))
         for a in tb.actions():
             if a.text()=='Home':        # matplotlib's Home went to a view the in-place redraws no longer have
                 try:
@@ -4433,6 +4464,13 @@ class MainWindow (QMainWindow):
         for box in (self.ui.pilCMapComboBox,self.ui.pilAspectComboBox,self.ui.pilAxesComboBox):
             box.currentIndexChanged.connect(self.pilRememberDisplay)
         self.ui.pilMplWidget.canvas.mpl_connect('button_release_event',self.pilViewReleased)
+        # #300 (the owner, 2026-11-30): a real-space choice, last: pixels times the pixel size
+        self.ui.pilAxesComboBox.addItem(self.REAL_AXES)
+        self.ui.pilAxesComboBox.setToolTip('The frames\' axes: Pixels (Pixel X, Pixel Y), Angles (2θ, β), Q (Qxy, '
+                                           'Qz), or Real space: millimetres on the detector from the direct beam, '
+                                           'the pixels times the pixel size (0.172 mm). The GID map and GISAXS '
+                                           'use Angles or Q; line cuts take pixels when the frames are in '
+                                           'millimetres')
         self.ui.pilLogIntCheckBox.setToolTip(
             'Log scale. The default depends on the kind of frame: log for reflectivity, GID and GISAXS frames, '
             'linear for the direct beam and dark frames (owner, 2026-11-23, Q8). Your choice is kept per kind, '
@@ -4446,6 +4484,8 @@ class MainWindow (QMainWindow):
                          'of frame until Auto scale or another SPEC file' % end)
         self.pilDisplay=dict(self.prefs.get('pil_display') or {})
         self.pilApplyDisplay()
+
+    REAL_AXES='Real space (mm)'
 
     def pilApplyDisplay(self):
         """The remembered colour map, aspect and Axes into their boxes (no redraw)."""
@@ -4562,7 +4602,7 @@ class MainWindow (QMainWindow):
         if self.pilLimitsCache[0]!=key:
             arrays=[disp[i] for i in frames]
             masks=[self.pilBeamMask(j,a.shape) for j,a in enumerate(arrays)]
-            self.pilLimitsCache=(key,display.robust_limits(arrays,log,masks))
+            self.pilLimitsCache=(key,display.robust_limits(arrays,log,masks,top=display.FRAME_TOP_PERCENTILE))
         return self.pilLimitsCache[1]
 
     def pilGeometry(self):
@@ -4603,10 +4643,17 @@ class MainWindow (QMainWindow):
         pilXMax=float(self.pilatus.NCOLS)*np.ones(n)-1
         pilYMax=float(self.pilatus.NROWS)*np.ones(n)-1
         pilXCen=np.asarray(self.xcenter,dtype=float)*np.ones(n)
-        xlabel='PixX'
-        ylabel='PixY'
+        xlabel='Pixel X'
+        ylabel='Pixel Y'
         self.distance=np.array(self._pilDistance0)
-        if axes=='Angles':
+        if axes==self.REAL_AXES:              # #300: pixels times the pixel size, from the direct beam
+            p=float(self.pilatus.pix_size)
+            xlabel='X from the direct beam [mm]'
+            ylabel='Y from the direct beam [mm]'
+            pilXMin,pilXMax=(pilXMin-pilXCen)*p,(pilXMax-pilXCen)*p
+            pilYMin,pilYMax=(pilYMin-self.ycenter)*p,(pilYMax-self.ycenter)*p
+            pilXCen=0.0*pilXCen
+        elif axes=='Angles':
             xlabel=r'$2\theta$'+' '+r'$[\deg]$'
             ylabel=r'$\beta$'+' '+r'$[\deg]$'
             pilYMin=((pilYMin-self.ycenter)*self.pilatus.pix_size/self.distance+np.arcsin(2*np.sin(self.alpha)-np.sin(self.truealpha)))*180/np.pi
@@ -4766,6 +4813,10 @@ class MainWindow (QMainWindow):
         v=self.pilView
         if v is None or v['key']!=key or not v['axes'] or v['axes'][0] not in fig.axes:
             fig.clf()
+            try:      # #300: the axis labels and the two titles laid out from their text, never cut off or overlapping
+                fig.set_layout_engine('constrained')
+            except Exception:
+                pass
             n=len(shown)
             rows=1 if n<=3 else 2
             cols=int(np.ceil(n/float(rows)))
@@ -4993,6 +5044,58 @@ class MainWindow (QMainWindow):
         else:
             self.notify('Auto scale applies to the frames; the GID map and GISAXS views keep their own range.',
                         level='info')
+
+    def pilSliderValues(self):
+        """(vmin, vmax) where the two sliders are, the top never below the bottom."""
+        log=self.ui.pilLogIntCheckBox.checkState()!=0
+        lo=display.slider_value(self.ui.pilMinHorizontalSlider.sliderPosition(),self.imageMin,self.imageMax,log)
+        hi=display.slider_value(self.ui.pilMaxHorizontalSlider.sliderPosition(),self.imageMin,self.imageMax,log)
+        return display.safe_limits(lo,max(hi,lo),log)
+
+    def pilSlidersLive(self):
+        """While a slider moves (#300): the colour limits of the images drawn and the Min and Max fields, no
+        recomputation; the limits are kept when the slider is released (updatePilMinSlider/updatePilMaxSlider)."""
+        v=getattr(self,'pilView',None)
+        if not v or not v.get('images') or not hasattr(self,'imageMax'):
+            return
+        vmin,vmax=self.pilSliderValues()
+        self.ui.pilMinLineEdit.setText('%.6g' % vmin)
+        self.ui.pilMaxLineEdit.setText('%.6g' % vmax)
+        fig=self.ui.pilMplWidget.canvas.fig
+        eng=fig.get_layout_engine()
+        if eng is not None and type(eng).__name__=='ConstrainedLayoutEngine':
+            self._pilPausedLayout=eng         # only the colours change: the layout waits (60 ms a draw) until release
+            fig.set_layout_engine('none')
+        try:
+            for im in v['images']:
+                im.set_clim(vmin,vmax)
+            if v.get('cbar') is not None:
+                v['cbar'].update_normal(v['images'][0])
+            self.ui.pilMplWidget.canvas.draw_idle()
+        except (ValueError,RuntimeError):
+            pass                              # a log scale with a bottom at 0 waits for the release
+
+    def pilResumeLayout(self):
+        """The layout paused while a slider moved, back for the redraw."""
+        eng=getattr(self,'_pilPausedLayout',None)
+        if eng is not None:
+            self._pilPausedLayout=None
+            try:
+                self.ui.pilMplWidget.canvas.fig.set_layout_engine(eng)
+            except Exception:
+                pass
+
+    def pilFullScale(self,*args):
+        """The colour scale over the frames' whole range, the ends of the sliders (#300), kept like a typed one."""
+        if not (self.pilGIDshow==0 and self.pilGISAXSshow==0 and len(self.selectedPilFramesNums)!=0):
+            self.notify('Full scale applies to the frames; the GID map and GISAXS views keep their own range.',
+                        level='info')
+            return
+        log=self.ui.pilLogIntCheckBox.checkState()!=0
+        vmin,vmax=display.safe_limits(self.imageMin,self.imageMax,log)
+        self.pilDisplay.setdefault('limits',{})[self.pilKind]=[vmin,vmax]
+        self.pilSaveDisplay()
+        self.pilDrawFrames()
 
     def pilLimitsTyped(self):
         """Min or Max typed (Enter) or set by a slider: kept for this kind of frame (F88)."""
@@ -7283,7 +7386,7 @@ class MainWindow (QMainWindow):
         if self.pilGIDshow==0:
             # self.disconnect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.disconnect(self.update2dPlots)
-            if self.ui.pilAxesComboBox.currentIndex()==0:
+            if str(self.ui.pilAxesComboBox.currentText()) not in ('Angles','Q'):   # Pixels or mm (#300): Q
                 self.ui.pilAxesComboBox.setCurrentIndex(2)
             # self.connect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
@@ -9853,7 +9956,10 @@ class MainWindow (QMainWindow):
         """The axes argument of lss_core.cuts.frame_cut: the diffuse axis chosen, or the image's Axes."""
         box=getattr(self,'cutAxisComboBox',None)
         key=box.currentData() if box is not None else None
-        return key if key else str(self.ui.pilAxesComboBox.currentText())
+        if key:
+            return key
+        axes=str(self.ui.pilAxesComboBox.currentText())
+        return 'Pixels' if axes==self.REAL_AXES else axes     # #300: no millimetres in the cuts; pixels
 
     def cutXLabel(self,d):
         """The cut plot's x label: the Q cuts' x is Q unless a diffuse axis is chosen (frame_cut)."""

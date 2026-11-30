@@ -56,7 +56,7 @@ def test_defaults_viridis_nearest_and_log_by_kind(loaded, qapp, recorder):
 
 
 def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
-    """Q8, Q-IMG-4: the top at the 99.9th percentile of all selected frames per
+    """Q8, Q-IMG-4: the top at the 99.999th percentile (the 99.9th until 2026-11-30, #300) of all selected frames per
     Monc, the direct beam left out; one norm for every tile."""
     w = loaded
     sweep._select_scans(w, qapp, [0])
@@ -64,7 +64,7 @@ def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
     w.flushPendingSelection()
     frames = [w.pilFrameNormalised(i)[0] for i in w.selectedPilFramesNums]
     masks = [w.pilBeamMask(j, f.shape) for j, f in enumerate(frames)]
-    lo, hi = display.robust_limits(frames, True, masks)
+    lo, hi = display.robust_limits(frames, True, masks, top=display.FRAME_TOP_PERCENTILE)
     norms = [ax.images[0].norm for ax in _images(w)]
     assert len(norms) == 2 and all(n is norms[0] for n in norms)
     assert (norms[0].vmin, norms[0].vmax) == pytest.approx((lo, hi))

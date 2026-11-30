@@ -34,7 +34,12 @@ DEFAULT_CMAP = 'viridis'                                     # Q-IMG-14
 CMAPS = ('viridis', 'magma', 'inferno', 'cividis', 'jet', 'gray', 'hot', 'summer', 'winter', 'rainbow')
 INTERPOLATION = 'nearest'                                    # Q-IMG-8: pixels are data
 
-TOP_PERCENTILE = 99.9                                        # Q8
+TOP_PERCENTILE = 99.9                                        # Q8 (the ROI close-up keeps it)
+# The Pilatus frames' top since 2026-11-30 (the owner, #300: "a more sensible default color scale about 100x
+# higher"): the brightest pixel or so of a 100K frame left out, so that one hot pixel cannot set the scale.
+# Measured on NX school (public): 100-2800x the 99.9th percentile on reflectivity frames (where the
+# reflected spot covers far fewer than 0.1 % of the pixels and was saturated), 1.3-3x on GID frames.
+FRAME_TOP_PERCENTILE = 99.999
 BOTTOM_PERCENTILE = 1.0                                      # image_display.md C1
 
 MOVIE_MIN_FRAMES = 3                                         # Q7
