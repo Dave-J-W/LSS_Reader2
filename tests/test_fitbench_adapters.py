@@ -1,7 +1,6 @@
 # tests/test_fitbench_adapters.py: the adapters (fitbench.adapters) and the equal-terms test (spec section 6b)
 import ast
 import inspect
-import re
 from pathlib import Path
 
 import pytest
@@ -12,8 +11,6 @@ from fitbench.methods import CHOICE_IDS, METHODS
 
 ENGINE = {e.id: e for e in ENGINES}
 TOOLS = Path(__file__).resolve().parent / 'tools'
-# the knobs the phase 3 plan's task 2 adds to the tools; until it lands, the tool may not have them yet
-PENDING = {('pyxrf', 'esc'), ('larch', 'width')}
 TUNED_FUNCTIONS = {'xeray': 'xeray_t', 'pymca': 'pymca_t', 'pyxrf': 'pyxrf_t', 'larch': 'larch_t',
                    'readereach': 'reader_each'}
 
@@ -129,8 +126,6 @@ def test_the_knobs_are_the_tools_knobs():
         tool = sigs[fn]
         mine = {k: d for k, d, _ in A.KNOBS[lib]}
         for k in set(mine) | set(tool):
-            if k not in tool and (lib, k) in PENDING:
-                continue                                     # task 2 has not landed in this tree yet
             assert k in mine and k in tool, (lib, k)
             assert mine[k] == tool[k], (lib, k, mine[k], tool[k])
 
@@ -179,13 +174,39 @@ def test_every_declared_option_is_realised_or_listed():
                     assert A.realise(eng.id, base)[0] is not None, (eng.id, ch, o)
 
 
-def test_no_realised_id_names_a_truth_field():
+def test_no_knob_is_named_after_a_truth_field():
     assert 'condition' not in inspect.signature(A.realise).parameters
+    seen = set()
     for e in A.IN_REPO:
         for mid, _ in A.candidates(e):
-            words = set(re.split(r'[^a-z0-9_]+', mid.lower()))
-            assert not words & set(A.TRUTH_FIELDS), mid
+            names = set(A.parse(mid)[1]) | set(A.knobs(mid))
+            seen |= names
+            for name in names:
+                assert not any(t in name.lower() for t in A.TRUTH_FIELDS), (mid, name)
             assert A.realise(e, A.choices_of(mid))[0] is not None, mid
+    # every tool knob was looked at
+    assert {k for lib in A.KNOBS for k, _, _ in A.KNOBS[lib]} <= seen
+
+
+# the grid's changes that switch between a plain id and its tuned base: they differ in the error reported only
+PLAIN_ERROR_VARIANTS = {('xeray', 'error', 'sqrt_counts'), ('larch', 'error', 'none')}
+
+
+def test_every_grid_change_turns_at_most_one_knob():
+    from fitbench import grid
+    found = set()
+    for bench in grid.BENCHES:
+        for v in grid.variants(bench):
+            ka, kb = A.knobs(v.base), A.knobs(v.method)
+            turned = {k for k in set(ka) | set(kb) if ka.get(k) != kb.get(k)}
+            form = v.engine != 'reader' and (':' in v.base) != (':' in v.method)
+            key = (v.engine, v.choice, v.option)
+            if key in PLAIN_ERROR_VARIANTS:
+                found.add(key)
+                assert form and not turned, v               # the same knobs: only the function differs
+            else:
+                assert not form and len(turned) <= 1, (v, turned)
+    assert found == PLAIN_ERROR_VARIANTS
 
 
 def test_the_default_realises_the_reference_id():

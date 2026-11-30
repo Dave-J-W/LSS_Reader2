@@ -298,15 +298,27 @@ def realise(engine_id, choices, near=None):
         return found[best][0], 'realised'
     # no id makes exactly these choices: name the nearest id that makes the asked changes from the default, and
     # what else it changes
-    wanted = {ch: o for ch, o in c.items() if o != DEFAULTS[engine_id][ch]}
-    words = ', '.join('%s %s' % (ch, o) for ch, o in wanted.items())
-    pool = [ic for ic in candidates(engine_id) if all(ic[1][ch] == o for ch, o in wanted.items())]
-    if not pool:
+    wanted, nearest, diff = gap(engine_id, c)
+    words = ', '.join('%s %s' % (ch, o) for ch, o in wanted)
+    if nearest is None:
         return None, 'the tool has no knob for it yet: no id it runs has %s together' % words
-    near = min(pool, key=lambda ic: (sum(ic[1][ch] != c[ch] for ch in CHOICE_IDS), _distance(engine_id, ic[0])))
-    diff = ['%s %s, not %s' % (ch, near[1][ch], c[ch]) for ch in CHOICE_IDS if near[1][ch] != c[ch]]
     return None, ('the tool has no knob for it yet: the nearest id with %s, %s, also has %s'
-                  % (words, near[0], '; '.join(diff)))
+                  % (words, nearest, '; '.join('%s %s, not %s' % d for d in diff)))
+
+
+def gap(engine_id, choices):
+    """For choices no id makes exactly: ``(wanted, nearest id | None, differences)``. ``wanted``: the asked
+    ``(choice, option)`` that differ from the engine's default; ``nearest``: the id with all of them and the fewest
+    other differences (None if no id has them together); ``differences``: ``(choice, its option, the asked
+    option)`` where the nearest id differs from the asked choices. ``realise`` words its reason from this; the
+    equal-terms page words it with the options' labels."""
+    c = _full(engine_id, choices)
+    wanted = [(ch, o) for ch, o in c.items() if o != DEFAULTS[engine_id][ch]]
+    pool = [ic for ic in candidates(engine_id) if all(ic[1][ch] == o for ch, o in wanted)]
+    if not pool:
+        return wanted, None, []
+    near = min(pool, key=lambda ic: (sum(ic[1][ch] != c[ch] for ch in CHOICE_IDS), _distance(engine_id, ic[0])))
+    return wanted, near[0], [(ch, near[1][ch], c[ch]) for ch in CHOICE_IDS if near[1][ch] != c[ch]]
 
 
 def one_factor(engine_id, base=None, near=None):

@@ -5,10 +5,12 @@
     not_runnable(bench) -> [(engine, choice, option, reason)]
     args(bench), command(bench, out)         the xrf_tune.py stage 'grid' that runs them
 
-**The base is each engine's tuned twin, not its plain reference id** (fitbench.adapters.REFERENCE): the plain ids
-are the shootout's own functions, and they differ from every tuned id in more than one choice (the error reported,
-and for PyXRF a different computation), so a change from them would not be one factor. Each change keeps the
-base's other knob settings (``adapters.one_factor(..., near=base)``).
+**The base is each engine's tuned id with the reference's choices** (fitbench.adapters.REFERENCE gives the plain
+reference ids). The tuned function has a knob for every setting, so starting from it every change keeps all the
+other knob settings the same (``adapters.one_factor(..., near=base)``). The plain ids relate to the bases thus:
+plain ``pymca`` is the same computation as ``pymca:tails=0/bg=s30``; plain ``xeray`` and ``larch`` differ from
+their bases only in the error they report, and appear in the grid as that change; plain ``pyxrf`` is a different
+computation from the tuned PyXRF, so its one choice (no error reported) cannot be made as one factor.
 
 A change the tools cannot make, or cannot make as one factor, stays in ``not_runnable`` with its reason: it is
 never dropped silently. On the blanks bench Larch fitting each spectrum alone (``each=1``) is left out: it takes
@@ -16,7 +18,8 @@ hours there.
 
 Both benches run through tests/tools/xrf_tune.py (the shootout alone cannot run tuned ids), stage 'grid': the
 synthetic spectra with the committed seed (20 series of 10 per condition, 10 per XFNTR curve), and the held-out
-real blanks with a synthetic line (20 series of 10 per condition), with ``--robust``."""
+real blanks with a synthetic line (20 series of 10 per condition), with ``--robust``. Each bench is given only
+the arguments that act on it (``BENCH_ARGS``)."""
 from collections import namedtuple
 
 from fitbench import adapters
@@ -38,8 +41,8 @@ GRID_BASE = {
 # another function
 CONFOUNDED = {
     ('pyxrf', 'error', 'none'):
-        "only the shootout's plain id 'pyxrf' reports no error, and it is a different computation from the tuned "
-        'base (not one factor)',
+        'only the untuned PyXRF reports no error, and it is a different computation from the base, so the change '
+        'would not be one factor',
 }
 # changes left out of a bench, with why
 LEFT_OUT = {
@@ -47,7 +50,11 @@ LEFT_OUT = {
                                             'hours there'},
 }
 
-GRID_ARGS = ('--replicates', '20', '--series-replicates', '10', '--blank-replicates', '20', '--robust')
+# each bench's own arguments: only those that act on it
+BENCH_ARGS = {
+    'synthetic': ('--replicates', '20', '--series-replicates', '10', '--robust'),
+    'blanks': ('--blank-replicates', '20', '--robust'),
+}
 
 Variant = namedtuple('Variant', 'engine choice option base method')
 
@@ -95,7 +102,7 @@ def methods(bench):
 def args(bench):
     """xrf_tune.py's arguments for the bench's grid, without --out and --jobs."""
     _check(bench)
-    return ('--bench', bench, '--stage', 'grid') + GRID_ARGS + ('--methods', ','.join(methods(bench)))
+    return ('--bench', bench, '--stage', 'grid') + BENCH_ARGS[bench] + ('--methods', ','.join(methods(bench)))
 
 
 def command(bench, out):

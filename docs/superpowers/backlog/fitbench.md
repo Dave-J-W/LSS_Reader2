@@ -397,3 +397,11 @@ All five fixed on the same branch (the owner: "fix issues and then advance").
    real remake records them.
 5. **`versus_committed` took the methods from today's `changed_since`, not from the baseline.** Fixed: it uses
    the methods baseline.json names, as `compare()` does.
+
+## From phase 3 (equal terms), first review, 2026-11-30: left for the next grid run
+
+Items 1–13 of the first review were fixed in its one fix round.
+
+14. **PyXRF `esc=1` refits the sum even when the fitted escape ratio clamps to 0**, so the nonlinear parameters
+    can move a little for a reason other than the escape. Fix: keep the first fit when the ratio is 0. Not done
+    in the fix round because the grid was running on that code; do it before the next grid run.
