@@ -92,6 +92,7 @@ cell,synthetic,time_series,reader,,,not run
 cell,synthetic,time_series,xeray,,,not run
 option,,,larch,width,free,never tested
 option,,,pyxrf,escape,model,never tested
+option,,,reader,refusal,refuse_not_credible,never tested
 cell,reference_standard,detection_limit,,,,no data yet
 cell,reference_standard,exafs,,,,no data yet
 cell,reference_standard,single_spectrum,,,,no data yet

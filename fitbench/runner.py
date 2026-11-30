@@ -4,8 +4,11 @@ folder, and compare the new score files with the committed ones, field by field.
 The fitting environment is the interpreter named by the environment variable FITBENCH_PYTHON (unset: the current
 one). Its path is never written into a committed file nor into a cache key. Reruns are kept under
 .fitbench_cache/<run>/<hash> (git-ignored), and a second identical check reuses the folder. The hash covers what
-a rerun depends on: its command (without --out, --jobs and the interpreter), the tool's source and the repository
-modules it imports, its input data, and the fitting environment's versions.
+a rerun depends on: its command (without --out, --jobs and the interpreter), its seed, the tool's source and the
+repository modules it imports, the data files beside them (tests/synthetic/data/ and every .json or .csv a hashed
+module names), its input data, and the fitting environment's build: Python's full version, the platform, a hash
+of numpy's build configuration, and the versions of numpy, scipy, lmfit, xraylib, PyMca5, skbeam and larch. When
+any part of that cannot be read, nothing is cached: every rerun goes to a temporary folder and is made again.
 
 How each tool takes a slice:
 - xrf_shootout.py: --conditions (conditions and XFNTR curves by name) and --methods replace the run's own lists;
@@ -26,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -38,10 +42,16 @@ KEYS = {'scores.csv': ('condition', 'method'), 'series_scores.csv': ('series', '
 FILE_LABELS = {'scores.csv': 'scores', 'series_scores.csv': 'XFNTR curves', 'zero.csv': 'false signal'}
 TIMING = ('sec_per_spectrum', 'seconds')        # wall-clock fields: never compared
 CACHE = '.fitbench_cache'
+BASELINES = 'docs/studies/fitbench/baselines'   # post-change baselines, one folder per run (make_baseline)
+BASELINES_SHOWN = 'docs/studies/fitbench/baselines'   # how the page names it (BASELINES may be a test's folder)
 DONE = 'fitbench_done.json'                     # written into a cache folder once its rerun has finished
 QUICK_METHODS = ('window', 'p1', 'xeray')       # the cheapest methods, preferred by the quick check
 QUICK_ENGINES = ('xeray', 'pymca', 'pyxrf', 'larch')    # unchanged engines, cheapest first
+# the reader's line fit, in the order the quick check prefers it as a changed run's one changed method (its large
+# known moves are there, not in window)
+READER_LINE_FIT = ('p1p3', 'p1', 'p1p2p3', 'fit_data', 'p1p2')
 LARGE = 0.5                                     # an explained change above 50 % is listed as large
+REASONS = 20                                    # at most this many failing fields per run listed on the page
 # what a private run needs (repository-relative), so the runner can say it is not here
 PRIVATE_NEEDS = {R.REAL: os.path.join('sample_data', 'private', 'mca_scatter_cloud', 'mca_spectra')}
 # the data the blanks tool reads besides its code: the blanks, their fits and quantities, the line-shape table
@@ -49,6 +59,10 @@ BLANK_DATA = ('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_f
               'docs/studies/mca_scatter/quantities.csv', 'docs/studies/xrf_models/lines/line_shapes.csv')
 # where the tools find the modules they import (each puts these on sys.path)
 IMPORT_ROOTS = ('', 'tests', 'tests/tools')
+# data files beside the imported modules, hashed for every run
+MODULE_DATA = ('tests/synthetic/data',)
+# a .json or .csv file a module names by a literal string
+_DATA_NAME = re.compile(r'''['"]([\w./-]+\.(?:json|csv))['"]''')
 
 
 def python():
@@ -263,12 +277,33 @@ def _files_under(rel):
     return []
 
 
+def _named_data(module):
+    """The repository's .json and .csv files that ``module`` (repository-relative) names by a literal string,
+    looked for beside it, in its data/ folder and from the repository root (those that exist)."""
+    path = ROOT / module
+    text = path.read_text(encoding='utf-8', errors='replace')
+    out = set()
+    for name in set(_DATA_NAME.findall(text)):
+        for base in (path.parent, path.parent / 'data', ROOT):
+            f = base / name
+            if not f.is_file():
+                continue
+            try:
+                out.add(f.resolve().relative_to(ROOT.resolve()).as_posix())
+            except ValueError:
+                pass
+    return out
+
+
 def hash_inputs(run):
     """The repository files a rerun depends on (repository-relative, sorted): the tool's source and the modules
-    it imports, and its input data (the blanks, the run's --blank-dir, the line-shape table, the picks files of a
-    stage of xrf_tune.py)."""
+    it imports, the data files beside them (MODULE_DATA, and every .json or .csv a hashed module names), and its
+    input data (the blanks, the run's --blank-dir, the line-shape table, the picks files of a stage of
+    xrf_tune.py)."""
     out = _source_files(run.tool)
-    data = []
+    for m in sorted(out):
+        out |= _named_data(m)
+    data = list(MODULE_DATA)
     if _blank_sliced(run):
         data += BLANK_DATA
     if _arg(run.args, '--blank-dir'):
@@ -289,24 +324,69 @@ def _inputs_hash(run):
     return h.hexdigest()
 
 
-FINGERPRINT_SCRIPT = (
-    "import platform\n"
-    "from importlib import metadata\n"
-    "out = ['python ' + platform.python_version()]\n"
-    "for name, dist in (('numpy', 'numpy'), ('scipy', 'scipy'), ('PyMca5', 'PyMca5'), ('skbeam', 'scikit-beam'),"
-    " ('larch', 'xraylarch')):\n"
-    "    try:\n"
-    "        v = metadata.version(dist)\n"
-    "    except Exception:\n"
-    "        v = 'absent'\n"
-    "    out.append(name + ' ' + v)\n"
-    "print('; '.join(out))\n")
+# Run by the fitting interpreter. Each part that cannot be read is 'unknown'; a package that is not installed is
+# 'absent'. numpy's build configuration is only hashed (it may hold paths): the hash is all that leaves.
+FINGERPRINT_SCRIPT = r'''
+import hashlib, io, json, platform, sys, contextlib
+from importlib import metadata
+
+
+def ask(f):
+    try:
+        v = f()
+    except Exception:
+        return 'unknown'
+    v = ' '.join(str(v).split())
+    return v or 'unknown'
+
+
+def numpy_build():
+    try:
+        metadata.version('numpy')
+    except metadata.PackageNotFoundError:
+        return 'absent'
+    import numpy
+    try:
+        text = json.dumps(numpy.show_config(mode='dicts'), sort_keys=True, default=str)
+    except TypeError:                       # numpy before 1.25: no mode; hash the printed text
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            numpy.show_config()
+        text = buf.getvalue()
+    if not text.strip():
+        raise ValueError('empty')
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def version(dist, module=None):
+    try:
+        return metadata.version(dist)
+    except metadata.PackageNotFoundError:
+        pass
+    if module:                              # installed without its metadata (xraylib from conda)
+        try:
+            return str(__import__(module).__version__)
+        except ImportError:
+            pass
+    return 'absent'
+
+
+out = ['python ' + ask(lambda: sys.version), 'platform ' + ask(platform.platform),
+       'numpy-build ' + ask(numpy_build)]
+for name, dist, module in (('numpy', 'numpy', None), ('scipy', 'scipy', None), ('lmfit', 'lmfit', None),
+                           ('xraylib', 'xraylib', 'xraylib'), ('PyMca5', 'PyMca5', None),
+                           ('skbeam', 'scikit-beam', None), ('larch', 'xraylarch', None)):
+    out.append(name + ' ' + ask(lambda: version(dist, module)))
+print('; '.join(out))
+'''
 _FINGERPRINT = {}       # per interpreter, for this process only (never written anywhere)
 
 
 def environment_fingerprint():
-    """The fitting environment's versions: Python, numpy, scipy, PyMca5, skbeam and larch ('absent' when not
-    installed), asked of the fitting interpreter once per process. Holds no path."""
+    """The fitting environment's build, asked of the fitting interpreter once per process: Python's full version,
+    the platform, a hash of numpy's build configuration, and the versions of numpy, scipy, lmfit, xraylib,
+    PyMca5, skbeam and larch ('absent' when not installed). A part that cannot be read is 'unknown'; the whole
+    is 'unknown' when the interpreter cannot be asked. Holds no path."""
     exe = python()
     if exe not in _FINGERPRINT:
         try:
@@ -318,14 +398,32 @@ def environment_fingerprint():
     return _FINGERPRINT[exe]
 
 
+def caching():
+    """True when the fitting environment's fingerprint could be read in full (no part 'unknown'): only then is a
+    rerun kept in, or taken from, the cache."""
+    return 'unknown' not in environment_fingerprint()
+
+
+NOT_CACHED = ('the fitting environment could not be read in full, so reruns were not cached: each was made '
+              'again and none was kept')
+
+
 def cache_key(run, conditions=None, methods=None):
-    """What identifies a rerun, as text: its command, the hash of its inputs and the environment's versions."""
-    return json.dumps([_key_command(run, conditions, methods), _inputs_hash(run), environment_fingerprint()])
+    """What identifies a rerun, as text: its command, its seed, the hash of its inputs and the environment's
+    build. None when the environment cannot be read in full (no caching)."""
+    fp = environment_fingerprint()
+    if 'unknown' in fp:
+        return None
+    return json.dumps([_key_command(run, conditions, methods), 'seed %d' % run.seed, _inputs_hash(run), fp])
 
 
 def cache_folder(run, conditions=None, methods=None):
-    """The cache folder of a rerun: .fitbench_cache/<run>/<short hash of its cache key>."""
-    h = hashlib.sha256(cache_key(run, conditions, methods).encode('utf-8')).hexdigest()[:12]
+    """The cache folder of a rerun: .fitbench_cache/<run>/<short hash of its cache key>; None when there is no
+    cache key."""
+    key = cache_key(run, conditions, methods)
+    if key is None:
+        return None
+    h = hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]
     return ROOT / CACHE / run.id / h
 
 
@@ -371,8 +469,12 @@ def rerun(run, out, conditions=None, methods=None, jobs=None):
 
 
 def cached_rerun(run, conditions=None, methods=None, jobs=None):
-    """``rerun`` into the cache folder, or the folder of an identical earlier rerun. Returns (folder, reused)."""
+    """``rerun`` into the cache folder, or the folder of an identical earlier rerun. Returns (folder, reused).
+    Without a cache key (``caching()`` false) the rerun goes to a new temporary folder outside the repository,
+    and nothing is read from or written to the cache."""
     out = cache_folder(run, conditions, methods)
+    if out is None:
+        return rerun(run, Path(tempfile.mkdtemp(prefix='fitbench_%s_' % run.id)), conditions, methods, jobs), False
     if (out / DONE).exists():
         return output_folder(run, out), True
     if out.exists():                    # an unfinished rerun: start again
@@ -389,9 +491,110 @@ def error_line(e):
     if isinstance(e, subprocess.CalledProcessError):
         return 'the tool stopped with exit status %d' % e.returncode
     text = (str(e).strip().splitlines() or [type(e).__name__])[0]
-    for path in (python(), str(ROOT)):
-        text = text.replace(path, '<%s>' % ('interpreter' if path == python() else 'repository'))
+    for path, word in ((python(), 'interpreter'), (str(ROOT), 'repository'),
+                       (tempfile.gettempdir(), 'temporary folder')):
+        text = text.replace(path, '<%s>' % word)
     return text
+
+
+# ---- post-change baselines -------------------------------------------------------------------------------------
+# A run made before a change to some engines' code differs from its committed numbers in those engines' methods.
+# A baseline is those methods remade on the whole run with the changed code, kept under BASELINES/<run>/ with
+# baseline.json (the commit that made it, the engines, the methods, the environment's versions). Where it exists,
+# compare() checks those methods against it, so a later change there fails instead of passing as explained.
+
+BASELINE_JSON = 'baseline.json'
+# environment parts kept in baseline.json: the readable ones (numpy's build hash is left out)
+READABLE_ENVIRONMENT = ('python', 'platform', 'numpy', 'scipy', 'lmfit', 'xraylib', 'PyMca5', 'skbeam', 'larch')
+
+
+def baseline_folder(run):
+    """The folder of the run's post-change baseline (it may not exist)."""
+    return ROOT / BASELINES / run.id
+
+
+def read_baseline(run):
+    """The run's baseline.json as a dict, or None when the run has no baseline."""
+    p = baseline_folder(run) / BASELINE_JSON
+    if not p.is_file():
+        return None
+    with open(p, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def baseline_methods(run):
+    """The methods a baseline of ``run`` remakes: those of its own list whose engine its ``changed_since``
+    names, in its order. A ValueError when it has no ``changed_since`` or its tool takes no method list."""
+    if not run.changed_since:
+        raise ValueError('%s has no changed_since entry: its committed numbers are its baseline' % run.id)
+    if not can_slice(run)[1]:
+        raise ValueError('%s: its tool takes no method list, so a baseline of only the changed engines cannot be '
+                         'made' % run.id)
+    changed = changed_engines(run)
+    return [m for m in run.methods if _engine(m) in changed]
+
+
+def head_commit():
+    """The short hash of the repository's HEAD."""
+    done = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=str(ROOT), capture_output=True, text=True,
+                          check=True)
+    return done.stdout.strip()
+
+
+def uncommitted(paths):
+    """Those of ``paths`` (repository-relative) with changes git has not committed."""
+    done = subprocess.run(['git', 'status', '--porcelain', '--'] + list(paths), cwd=str(ROOT),
+                          capture_output=True, text=True)
+    return [line[3:] for line in done.stdout.splitlines() if line.strip()] if done.returncode == 0 else []
+
+
+def _looks_like_path(text):
+    return any('\\' in w or '/' in w[:1] or (len(w) > 1 and w[1] == ':') for w in text.split())
+
+
+def readable_environment(fingerprint=None):
+    """The fingerprint's readable parts as a dict (Python's version, the platform, the libraries' versions);
+    numpy's build hash, any other part, and any part that looks like a path are left out."""
+    fp = environment_fingerprint() if fingerprint is None else fingerprint
+    out = {}
+    for part in fp.split('; '):
+        name, _, value = part.partition(' ')
+        if name in READABLE_ENVIRONMENT and value and not _looks_like_path(value):
+            out[name] = value
+    return out
+
+
+def make_baseline(run, jobs=None):
+    """Remake the run whole (every condition) for the methods of its changed engines (``baseline_methods``) and
+    write their score files, filtered to those methods with the committed files' columns, and baseline.json into
+    ``baseline_folder(run)``, replacing an earlier baseline. Returns the folder."""
+    methods = baseline_methods(run)
+    engines = sorted(changed_engines(run))
+    folder, _ = cached_rerun(run, None, methods, jobs)
+    folder = Path(folder)
+    out = baseline_folder(run)
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    keep = set(methods)
+    for name in SCORE_FILES:
+        committed = ROOT / run.folder / name
+        if not committed.exists():
+            continue
+        with open(committed, encoding='utf-8', newline='') as f:
+            columns = next(csv.reader(f))
+        new = folder / name
+        rows = [r for r in _read(new) if r.get('method') in keep] if new.exists() else []
+        with open(out / name, 'w', encoding='utf-8', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=columns, lineterminator='\n', extrasaction='ignore', restval='')
+            w.writeheader()
+            w.writerows(rows)
+    meta = dict(run=run.id, commit=head_commit(), engines=engines, methods=methods,
+                environment=readable_environment())
+    with open(out / BASELINE_JSON, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(meta, f, indent=1)
+        f.write('\n')
+    return out
 
 
 # ---- the comparison --------------------------------------------------------------------------------------------
@@ -437,25 +640,41 @@ def compare(run, new_folder, conditions=None, methods=None):
     """Compare the new score files with the committed ones, row by row on (condition or series, method), every
     field but the timing ones. ``equal``, ``last_digit`` and ``differ`` count fields; ``rows`` the rows found
     on both sides; ``files`` the committed score files with rows in the slice, ``left_out`` those without. A
-    slice of conditions may name blank ids (the first part of a blanks condition)."""
+    slice of conditions may name blank ids (the first part of a blanks condition).
+
+    When the run has a post-change baseline (``baseline_folder``), the rows of its methods are compared with the
+    baseline's rows instead of the committed ones: their entries carry against='baseline', and ``baseline`` holds
+    its commit and engines (None without one)."""
     conditions = set(conditions) if conditions else None
     methods = set(methods) if methods else None
     new_folder = Path(new_folder)
-    res = dict(rows=0, fields=0, equal=0, last_digit=[], differ=[], missing=[], files=[], left_out=[])
+    res = dict(rows=0, fields=0, equal=0, last_digit=[], differ=[], missing=[], files=[], left_out=[],
+               baseline=None)
+    base = read_baseline(run)
+    based = set(base['methods']) if base else set()
+    if base:
+        res['baseline'] = dict(commit=base['commit'], engines=list(base['engines']))
     for name in SCORE_FILES:
         old_path = ROOT / run.folder / name
         if not old_path.exists():
             continue
         keys = KEYS[name]
-        old = _keyed([r for r in _read(old_path) if _in_slice(r, keys[0], conditions, methods)], keys)
+        rows = [r for r in _read(old_path) if r.get('method') not in based]
+        base_path = baseline_folder(run) / name
+        if based and base_path.exists():
+            rows += [r for r in _read(base_path) if r.get('method') in based]
+        old = _keyed([r for r in rows if _in_slice(r, keys[0], conditions, methods)], keys)
         res['files' if old else 'left_out'].append(name)
         new_path = new_folder / name
         new = _keyed([r for r in _read(new_path) if _in_slice(r, keys[0], conditions, methods)]
                      if new_path.exists() else [], keys)
         for k in list(old) + [k for k in new if k not in old]:
             where = dict(file=name, condition=k[0], method=k[1])
+            if k[1] in based:
+                where['against'] = 'baseline'
             if k not in new or k not in old:
-                res['missing'].append(dict(where, side='committed only' if k in old else 'new only'))
+                side = ('baseline only' if k[1] in based else 'committed only') if k in old else 'new only'
+                res['missing'].append(dict(where, side=side))
                 continue
             res['rows'] += 1
             a, b = old[k], new[k]
@@ -468,6 +687,8 @@ def compare(run, new_folder, conditions=None, methods=None):
                     res['equal'] += 1
                     continue
                 entry = dict(condition=k[0], method=k[1], file=name, field=field, committed=va, new=vb)
+                if k[1] in based:
+                    entry['against'] = 'baseline'
                 res['last_digit' if last_digit_apart(va, vb) else 'differ'].append(entry)
     return res
 
@@ -525,7 +746,10 @@ def _quick_methods(run):
         if m:
             out.append(m)
     out = out[:2]
-    one = ([m for m in QUICK_METHODS if m in run.methods and _engine(m) in changed]
+    # the one changed method: the reader's line fit where the reader changed (its known large moves are there),
+    # else the cheapest changed method
+    one = ([m for m in READER_LINE_FIT if m in run.methods and _engine(m) in changed]
+           or [m for m in QUICK_METHODS if m in run.methods and _engine(m) in changed]
            or [m for m in run.methods if _engine(m) in changed])
     return out + one[:1]
 
@@ -540,7 +764,10 @@ def quick_slice(run):
     first of TUNE_BLANKS).
 
     Methods: in a run with ``changed_since``, up to two from engines that did not change (XeRay, PyMca, ...), then
-    at most one changed method; otherwise up to three of the cheapest (window, p1, xeray), else the first."""
+    at most one changed method: where the reader changed, its line fit (the first of READER_LINE_FIT in the run;
+    window only when it has none), since the reader's large known moves are there; otherwise up to three of the
+    cheapest (window, p1, xeray), else the first. For the blanks runs the first and third blanks are E10-k and
+    E9.2-a, so the slice holds E10-k, the blank whose condition moved most."""
     conds_ok, methods_ok = can_slice(run)
     conds = None
     if conds_ok:
@@ -570,25 +797,34 @@ def describe_slice(run, conditions, methods):
 
 # ---- what explains a difference, and the exit rule -------------------------------------------------------------
 
+def _explaining_engines(run, res):
+    """The engines whose differences are explained: those ``changed_since`` lists, less those compared against a
+    baseline (a difference from the baseline is not explained by the change it was made after)."""
+    based = set((res.get('baseline') or {}).get('engines') or ())
+    return changed_engines(run) - based
+
+
 def explained(run, res):
     """The differences and rows missing of ``res`` split by whether ``run.changed_since`` explains them: a
-    difference in a method of an engine whose code changed after the run is expected. A missing row is never
-    explained. Returns (explained, unexplained) lists of differ/missing entries."""
-    changed = changed_engines(run)
+    difference in a method of an engine whose code changed after the run is expected, unless that engine was
+    compared against a post-change baseline. A missing row is never explained. Returns (explained, unexplained)
+    lists of differ/missing entries."""
+    changed = _explaining_engines(run, res)
     ex, un = [], []
     for d in res['differ']:
-        (ex if _engine(d['method']) in changed else un).append(d)
+        (ex if _engine(d['method']) in changed and d.get('against') != 'baseline' else un).append(d)
     return ex, un + list(res['missing'])
 
 
 def verdict(run, res):
     """The exit rule: the check fails on any unexplained difference, any missing row, and any field one unit
-    apart in the last digit in an engine ``changed_since`` does not list (the same code and draws should print
-    the same text: such a field is a result that is not deterministic). Returns a dict of explained,
-    unexplained and nondeterministic entries, and failures (their count)."""
+    apart in the last digit in an engine ``changed_since`` does not list or that was compared against a baseline
+    (the same code and draws should print the same text: such a field is a result that is not deterministic).
+    Returns a dict of explained, unexplained and nondeterministic entries, and failures (their count)."""
     ex, un = explained(run, res)
-    changed = changed_engines(run)
-    nondet = [d for d in res['last_digit'] if _engine(d['method']) not in changed]
+    changed = _explaining_engines(run, res)
+    nondet = [d for d in res['last_digit']
+              if _engine(d['method']) not in changed or d.get('against') == 'baseline']
     return dict(explained=ex, unexplained=un, nondeterministic=nondet, failures=len(un) + len(nondet))
 
 
@@ -612,14 +848,22 @@ def result_row(run, res, words):
     changes = sorted(((r, d) for r, d in changes if r is not None),
                      key=lambda t: (-t[0], t[1]['file'], t[1]['condition'], t[1]['method'], t[1]['field']))
     hit = {_engine(d['method']) for d in v['explained']}
-    return dict(run=run.id, slice=words, files=[FILE_LABELS[n] for n in res.get('files', ())],
+    def kind(d, word):
+        return word + (' from the baseline' if d.get('against') == 'baseline' else '')
+    reasons = ([dict(d, kind='row missing' if 'side' in d else kind(d, 'differs')) for d in v['unexplained']]
+               + [dict(d, kind=kind(d, 'not deterministic')) for d in v['nondeterministic']])
+    base = res.get('baseline') or None
+    based = set(base['engines']) if base else set()
+    return dict(run=run.id, reasons=reasons[:REASONS], more_reasons=max(0, len(reasons) - REASONS), slice=words, files=[FILE_LABELS[n] for n in res.get('files', ())],
                 left_out=[FILE_LABELS[n] for n in res.get('left_out', ())], rows=res['rows'], fields=res['fields'],
                 equal=res['equal'], last_digit=len(res['last_digit']), differ=len(res['differ']),
                 missing=len(res['missing']), explained=len(v['explained']), unexplained=len(v['unexplained']),
                 nondeterministic=len(v['nondeterministic']), failures=v['failures'],
                 largest=dict(changes[0][1], rel=changes[0][0]) if changes else None,
                 large=[dict(d, rel=r) for r, d in changes if r > LARGE],
-                why=['%s (%s): %s' % e for e in run.changed_since if e[0] in hit])
+                why=['%s (%s): %s' % e for e in run.changed_since if e[0] in hit],
+                baseline=dict(commit=base['commit'], engines=sorted(based)) if base else None,
+                no_baseline=sorted(changed_engines(run) - based))
 
 
 def summary(res):
@@ -647,7 +891,22 @@ def details(res, limit=40):
 # ---- the page --------------------------------------------------------------------------------------------------
 
 def _percent(rel):
-    return 'from zero' if rel == float('inf') else '{:,.0f} %'.format(100 * rel)
+    """A relative change in percent with two significant digits (1e-5 -> '0.001 %', 12.34 -> '1,200 %');
+    trailing zeros after the point are dropped."""
+    if rel == float('inf'):
+        return 'from zero'
+    pct = 100 * rel
+    if pct == 0:
+        return '0 %'
+    d = Decimal(repr(pct))
+    places = 1 - d.adjusted()                    # decimal places that keep two significant digits
+    v = round(d, places)
+    if v.adjusted() > d.adjusted():              # rounding up added a digit (9.96 -> 10)
+        places -= 1
+        v = round(d, places)
+    if places <= 0:
+        return '{:,.0f} %'.format(v)
+    return '{:f}'.format(v).rstrip('0').rstrip('.') + ' %'
 
 
 def _change_words(d):
@@ -656,16 +915,74 @@ def _change_words(d):
                d['new'], _percent(d['rel'])))
 
 
+def _cell(text):
+    return str(text).replace('|', '\\|')
+
+
+def _reasons_section(checked):
+    """The section listing why each run fails: its unexplained differences, missing rows and fields that are not
+    deterministic, at most REASONS per run."""
+    rows = [r for r in checked if r.get('reasons')]
+    if not rows:
+        return []
+    out = ['', '## Why a run fails', '',
+           'Every unexplained difference, missing row and field that is not deterministic, at most %d per run. '
+           '"differs": a difference no `changed_since` entry explains; "differs from the baseline": a difference '
+           'from the run\'s post-change baseline, whose value stands in the committed column; "not '
+           'deterministic": one unit apart in the last digit in an engine that did not change (or that was '
+           'compared against a baseline); "row missing": a row on one side only.' % REASONS,
+           '', '| run | file | condition | method | field | committed | new | why |', '|---|---|---|---|---|---|---|---|']
+    for r in rows:
+        for d in r['reasons']:
+            if d['kind'] == 'row missing':
+                old, new = ('none', 'row') if d['side'] == 'new only' else ('row', 'none')
+                why, field = 'row missing (%s)' % d['side'], ''
+            else:
+                old, new, why, field = d['committed'], d['new'], d['kind'], d['field']
+            out.append('| %s |' % ' | '.join(_cell(x) for x in (
+                r['run'], FILE_LABELS.get(d['file'], d['file']), d['condition'], d['method'], field, old, new, why)))
+    more = [r for r in rows if r.get('more_reasons')]
+    if more:
+        out.append('')
+        out += ['- %s: and %d more.' % (r['run'], r['more_reasons']) for r in more]
+    return out
+
+
+def _baselines_section(checked):
+    """Per run made before a change to some engines' code: which engines were compared against a post-change
+    baseline and from which commit, and which had none (their differences are explained)."""
+    rows = [r for r in checked if r.get('baseline') or r.get('no_baseline')]
+    if not rows:
+        return []
+    out = ['', '## Baselines', '',
+           'A run made before a change to some engines\' code is compared, in those engines\' methods, with a '
+           'post-change baseline where one exists (`python -m fitbench baseline RUN` remakes those methods on the '
+           'whole run and keeps them under `%s/<run>/`). A difference from the baseline is not explained. An '
+           'engine without a baseline is compared with the committed numbers, and its differences are explained.'
+           % BASELINES_SHOWN, '']
+    for r in rows:
+        parts = []
+        if r.get('baseline'):
+            parts.append('%s compared against the baseline made at commit %s'
+                         % (', '.join(r['baseline']['engines']), r['baseline']['commit']))
+        if r.get('no_baseline'):
+            parts.append('%s: no baseline (differences explained)' % ', '.join(r['no_baseline']))
+        out.append('- %s: %s.' % (r['run'], '; '.join(parts)))
+    return out
+
+
 EXIT_RULE = ('`python -m fitbench check-quick` (and `check`) exits with 1 when it finds any of these, and with 0 '
-             'otherwise: a difference that no `changed_since` entry explains; a row missing on either side (a '
-             'missing row is never explained); a field one unit apart in the last digit in an engine that '
-             '`changed_since` does not list (the same code and the same draws should print the same text, so '
-             'this would be a result that is not deterministic); a tool that fails to run.')
+             'otherwise: a difference that no `changed_since` entry explains; a difference from a post-change '
+             'baseline (never explained); a row missing on either side (a missing row is never explained); a '
+             'field one unit apart in the last digit in an engine that `changed_since` does not list or that was '
+             'compared against a baseline (the same code and the same draws should print the same text, so this '
+             'would be a result that is not deterministic); a tool that fails to run.')
 
 
-def reproduction_page(results, large_limit=20):
+def reproduction_page(results, large_limit=20, cached=True):
     """docs/studies/fitbench/reproduction.md from the quick check's results: one dict per run, from
-    ``result_row``, or run and skipped (the reason), or run and error (the error's first line)."""
+    ``result_row``, or run and skipped (the reason), or run and error (the error's first line). ``cached``
+    false: the fitting environment could not be read in full, so nothing was cached (said once)."""
     out = ['# Fitbench: the quick reproduction check', '',
            'Written by `python -m fitbench check-quick`. Each public run was remade on a small slice through the '
            'tool and arguments recorded in its run entry, and the new score files were compared with the '
@@ -675,17 +992,22 @@ def reproduction_page(results, large_limit=20):
            'A run that numbers its draws by place in the asked-for list (`--seed-index filtered`) keeps a '
            'leading slice. A stage of xrf_tune.py takes no method list, so all its methods are rerun; on the '
            'real blanks it is remade on one blank. Methods: in a run made before a change to some engines\' '
-           'code, up to two methods of engines that did not change, then at most one changed method; '
-           'otherwise up to three of the cheapest.', '',
+           'code, up to two methods of engines that did not change, then at most one changed method (where the '
+           'reader changed, its line fit, which holds its large known moves; window only when the run has no '
+           'line fit); otherwise up to three of the cheapest.', '',
            'Timing fields are left out. "Equal" counts fields that are the same text; "last digit" counts '
            'fields one unit apart in the last printed digit (the tools print six significant digits); "differ" '
-           'counts every other field that is not the same. A run made before a change to an engine\'s code '
+           'counts every other field that is not the same; "not deterministic" counts the fields one unit apart '
+           'in the last digit in an engine that did not change. A run made before a change to an engine\'s code '
            'says so in its entry (`changed_since`: the engine, the commit and why): its differences in that '
-           'engine\'s methods are expected and counted apart ("explained").', '',
+           'engine\'s methods are expected and counted apart ("explained"), unless the run has a post-change '
+           'baseline of that engine, which those methods are then compared with instead (see Baselines).', '',
            'The exit rule: ' + EXIT_RULE, '',
-           '| run | slice | files compared | rows | fields | equal | last digit | differ (explained) | '
-           'differ (unexplained) | rows missing |',
-           '|---|---|---|---|---|---|---|---|---|---|']
+           '| run | slice | files compared | rows | fields | equal | last digit | not deterministic | '
+           'differ (explained) | differ (unexplained) | rows missing |',
+           '|---|---|---|---|---|---|---|---|---|---|---|']
+    if not cached:
+        out[-2:-2] = [NOT_CACHED[0].upper() + NOT_CACHED[1:] + '.', '']
     skipped = [r for r in results if r.get('skipped')]
     errors = [r for r in results if r.get('error')]
     checked = [r for r in results if not r.get('skipped') and not r.get('error')]
@@ -693,12 +1015,12 @@ def reproduction_page(results, large_limit=20):
         if r.get('skipped'):
             continue
         if r.get('error'):
-            out.append('| %s | not compared: %s | | | | | | | | |' % (r['run'], r['error']))
+            out.append('| %s | not compared: %s | | | | | | | | | |' % (r['run'], r['error']))
             continue
-        out.append('| %s | %s | %s | %d | %d | %d | %d | %d | %d | %d |'
+        out.append('| %s | %s | %s | %d | %d | %d | %d | %d | %d | %d | %d |'
                    % (r['run'], r['slice'], ', '.join(r.get('files') or ()) or 'none', r['rows'], r['fields'],
-                      r['equal'], r['last_digit'], r.get('explained', 0), r['differ'] - r.get('explained', 0),
-                      r['missing']))
+                      r['equal'], r['last_digit'], r.get('nondeterministic', 0), r.get('explained', 0),
+                      r['differ'] - r.get('explained', 0), r['missing']))
 
     def fails(r):
         return r.get('failures', r.get('unexplained', r['differ'] + r['missing']))
@@ -719,6 +1041,7 @@ def reproduction_page(results, large_limit=20):
         out.append('No run was checked.')
     if errors:
         out += ['', 'A tool failed to run: %s.' % ', '.join(r['run'] for r in errors)]
+    out += _reasons_section(checked)
 
     with_largest = [r for r in checked if r.get('largest')]
     if with_largest:
@@ -742,6 +1065,7 @@ def reproduction_page(results, large_limit=20):
     if why:
         out += ['', '## What explains them', '']
         out += ['- %s' % w for w in why]
+    out += _baselines_section(checked)
 
     out += ['', '## Not compared', '']
     if skipped or errors:

@@ -1,0 +1,27 @@
+{
+ "run": "shootout_measured_run",
+ "commit": "acc0890",
+ "engines": [
+  "larch",
+  "reader"
+ ],
+ "methods": [
+  "window",
+  "fit_data",
+  "p1",
+  "p1p2p3",
+  "larch",
+  "larch_each"
+ ],
+ "environment": {
+  "python": "3.12.16 | packaged by conda-forge | (main, Oct 26 2026, 11:29:01) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "lmfit": "1.3.4",
+  "xraylib": "4.3.0",
+  "PyMca5": "5.9.7",
+  "skbeam": "0.0.27",
+  "larch": "2026.3.1"
+ }
+}

@@ -300,3 +300,83 @@ Issues opened: 259 (the reader's degenerate fits below the detection limit; sinc
 13. **Tool details are still hard-coded in the runner.**
     - QUICK_ENGINES, BLANK_DATA, PRIVATE_NEEDS and IMPORT_ROOTS; TUNE_BLANKS is copied in runs.py.
     - This is phase 2's item 9: a per-tool adapter.
+
+## From phase 2c (clearing the important backlog), second review, 2026-11-29
+
+What phase 2c resolved from the phase 2b list:
+- **resolved:** 1, 2, 6, 7 and 12 (for the listed items);
+- **partly:** 3, 4, 5, 8, 11 (what is left is below).
+
+The second reruns of the PyMca slice (commit 63d20e9) went into two separate output folders, straight through
+the tool, without the cache, so they were really fresh.
+
+### Important
+
+1. **The baselines took in every post-change number without a look.**
+   - 2 558 fields moved by more than 50 % between the committed runs and their baselines: shootout_run 388,
+     blanks_run 857, the excitation-scatter-model runs about 200 each, line_shapes_line 172.
+   - Some are not below the detection limit. Examples from the synthetic shootout:
+     - Ga beside Zn, the reader's Poisson fit: err_ratio 0.0155 → 0.693;
+     - offset +0.02, fixed width + escapes removed: pull SD 1.28 → 5.93.
+   - On a bare blank (6.1 keV blank b, Ti K) the false-signal SD went 15.2 → 2591.
+   - The attribution to 15dd29c was bisected only on two blank conditions, so it may be incomplete.
+   - **Before phase 3 trusts the baselines:**
+     - write the committed-vs-baseline comparison (counts, the largest change, every move above 50 %) into
+       baseline.json or a page;
+     - bisect the synthetic shootout moves.
+2. **A baseline can be remade over a regression.**
+   - `make_baseline` overwrites the old baseline without comparing.
+   - A dirty tree only warns, and baseline.json still names HEAD.
+   - Change:
+     - refuse to remake unless `changed_since` gained a newer commit (or `--force`, with the diff written);
+     - refuse a dirty tree, or record "dirty".
+3. **Baselines are bound to this machine without saying so.**
+   - `compare()` never checks the environment in baseline.json against the current one, and no numpy build hash,
+     CPU or BLAS information is stored.
+   - Elsewhere (cloud, CI) the reader rows below the detection limit will "differ from the baseline" with no
+     reason given.
+   - Change: store the build hash, flag an environment difference on the page, and consider threadpoolctl
+     information.
+
+### Minor
+
+4. **The "not deterministic" column is misnamed.**
+   - It measures one unit apart in the last digit in an unchanged engine.
+   - The PyMca case is not run-to-run randomness: two fresh reruns agree.
+   - Rename it ("last digit, unchanged engine").
+   - Leads for the PyMca drift since 2026-11-25: 99fe038 and 7e9e61e (PyMca code), 932fd34 (seeding).
+5. **The page's summary sentence is wrong.**
+   - `near` includes failing runs.
+   - The sentence never says "matches its baseline".
+6. **The commit miscounts.**
+   - Commit 63d20e9 says 24 runs checked; the page lists 25.
+7. **The '+credible' test checks the code against itself.**
+   - It never compares with `fluorescence.fit_line_series`.
+   - It does not pin the 26/11/13 counts quoted (they hold in the reader's environment).
+   - Change:
+     - compare `p1+credible` with `fit_line_series(..., strip_escapes=False)`;
+     - pin the counts, or say they depend on the build.
+8. **'+credible' matches the app only at the same noise setting.**
+   - Fitbench passes the detector's noise (0.061 keV on blank E10-k); the app passes its noise preference
+     (default 0.12).
+   - Say so in the labels and the note.
+   - Older difference: escapes stripped with the default scale in the app, with the detector's in fitbench.
+9. **The cache key still has gaps.**
+   - Not hashed: the private bundle (file list, sizes, modification times) and scipy's build.
+   - Only literal .json/.csv names are caught.
+10. **The private-runs change has no effect yet.**
+    - check-quick still skips the real series even with its files present (its tool takes no slice).
+    - Say so, or run it whole.
+11. **No test covers the committed baselines.**
+    - Change: test over RUNS that each baseline holds exactly `baseline_methods(run)` and covers the committed
+      rows.
+12. **The note's "What follows" is out of date.**
+    - It still describes the "explained above 50 %" list; the check now uses baselines made at acc0890.
+13. **Privacy and plain language.**
+    - baseline.json keeps the full `sys.version` and the OS build; keep "3.12.16" and "Windows-11".
+    - C66/C69 remain in `xrf_tune.py` comments.
+    - Bare "scatter" remains in the run ids.
+14. **Left for phases 3–7.**
+    - No run uses a '+credible' id, so the app's real behaviour is unscored.
+    - The tools' averaging-order fix was not done.
+    - Phase 2b items 9, 10 and 13 are untouched (13 is the per-tool adapter).

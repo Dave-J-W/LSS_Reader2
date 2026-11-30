@@ -104,6 +104,8 @@ from synthetic import mca, mca_more as mm, xfntr            # noqa: E402
 
 READER = ('window', 'fit_data', 'p1', 'p1p2p3')
 SINGLE_OPTIONS = ('p1p2', 'p1p3')       # P1 with one option only: by name, not in 'all'
+# the line fits with the check the app's fit makes since 2026-11-29 (#260): by name, not in 'all'
+CREDIBLE = ('p1+credible', 'p1p2+credible', 'p1p3+credible', 'p1p2p3+credible')
 OTHERS = ('xeray', 'pymca', 'pymca_tails', 'pyxrf', 'larch', 'larch_each', 'pymca_snip60', 'pymca_snip100', 'pymca_poly')
 # PyMca's background settings: (strip with SNIP, SNIP width in channels, continuum). 'pymca' is SNIP 30 (2 FWHM),
 # the variants a wider SNIP and no strip with PyMca's linear polynomial continuum (order 5) instead
@@ -329,13 +331,35 @@ SCALE = MONITOR / (TIME[0] / TIME[1])
 
 
 def reader(method, cond, spectra, counts):
+    """The reader's method on a series: [(area, error) or None] per spectrum. A '+credible' id (CREDIBLE) is
+    its line fit with the check the app's fit makes since 2026-11-29 (fluorescence.credible_line, #260): when the
+    line found in the sum cannot be the element's (centre: the condition's line, noise: the detector's), every
+    spectrum of the series gets no number."""
+    base, _, check = method.partition('+')
+    if check and (check != 'credible' or base not in READER + SINGLE_OPTIONS or base == 'window'):
+        raise ValueError(method)
+    if base == 'window':
+        cal = spectra[0].calib
+        lo, hi = cond.box_range()
+        data = [_normalise(c, cal) for c in counts]
+        return [(v * SCALE, e * SCALE) for v, e, _, _ in (fluo.window_sum(d, lo, hi) for d in data)]
+    fit = reader_fit(base, cond, spectra, counts)
+    ref, each, j, step = fit['ref'], fit['each'], fit['j'], fit['step']
+    if not each:
+        return [None] * len(counts)
+    if check and fluo.credible_line(ref, j, cond.line, cond.detector.noise):
+        return [None] * len(counts)                 # no number rather than a wrong one, as the app (#260)
+    return [(r.peaks[j].area / step * SCALE, r.peaks[j].area_err / step * SCALE) for r in each]
+
+
+def reader_fit(method, cond, spectra, counts):
+    """The reader's line fit ``method`` (a plain id, not 'window') on a series: dict(ref, each, j, step), as
+    peaks.fit_series gives them; j is None when the sum could not be fitted."""
     cal = spectra[0].calib
     data = [_normalise(c, cal) for c in counts]
     x = data[0][:, 0]
     step = float(np.median(np.abs(np.diff(x))))
     lo, hi = cond.box_range()
-    if method == 'window':
-        return [(v * SCALE, e * SCALE) for v, e, _, _ in (fluo.window_sum(d, lo, hi) for d in data)]
     kw = {}
     if method in ('p1p2p3', 'p1p3'):
         data = [fluo.strip_escape(d, cond.detector.escape) for d in data]
@@ -346,10 +370,8 @@ def reader(method, cond, spectra, counts):
     Y = [d[:, 1] for d in data]
     S = [d[:, 2] for d in data]
     ref, each = peaks.fit_series(x, Y, S, o, weights='data' if method == 'fit_data' else 'poisson')
-    if not each:
-        return [None] * len(counts)
-    j = int(np.argmin([abs(p.centre - cond.line) for p in ref.peaks]))
-    return [(r.peaks[j].area / step * SCALE, r.peaks[j].area_err / step * SCALE) for r in each]
+    j = int(np.argmin([abs(p.centre - cond.line) for p in ref.peaks])) if each else None
+    return dict(ref=ref, each=each, j=j, step=step)
 
 
 # ---- XeRay (port) --------------------------------------------------------------------
@@ -595,7 +617,7 @@ def larch(cond, spectra, counts, each=False):
 
 
 def run_method(method, cond, spectra, counts):
-    if method in READER + SINGLE_OPTIONS:
+    if method in READER + SINGLE_OPTIONS + CREDIBLE:
         return reader(method, cond, spectra, counts)
     if method == 'xeray':
         return xeray(cond, spectra, counts)

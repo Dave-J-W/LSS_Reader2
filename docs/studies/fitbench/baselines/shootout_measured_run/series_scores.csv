@@ -1,0 +1,7 @@
+series,method,failed,scale,worst,chi2_dof,reps
+xfntr_measured,window,0,1.37282,1.66383,166008,40
+xfntr_measured,fit_data,0,0.880497,0.0514653,38.0083,40
+xfntr_measured,p1,0,0.880024,0.0513853,38.3518,40
+xfntr_measured,p1p2p3,0,0.802156,0.0545317,65.8279,40
+xfntr_measured,larch,0,8.9127e-05,0.564481,14552.4,40
+xfntr_measured,larch_each,0,5.04649e-05,0.685782,168.541,40

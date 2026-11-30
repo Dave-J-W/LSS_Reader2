@@ -197,10 +197,10 @@ def test_quick_slice_is_deterministic():
 
 
 def test_quick_slice_of_a_changed_run_compares_the_unchanged_engines_first():
-    assert runner.quick_slice(RUN['shootout_run']) == (['clean', 'hard', 'xfntr_smooth'], ['xeray', 'pymca', 'window'])
-    assert runner.quick_slice(RUN['blanks_run']) == (['E10-k', 'E9.2-a'], ['xeray', 'pymca', 'window'])
-    # only the reader's methods: at most one of them
-    assert runner.quick_slice(RUN['blanks_options_run'])[1] == ['p1p2']
+    assert runner.quick_slice(RUN['shootout_run']) == (['clean', 'hard', 'xfntr_smooth'], ['xeray', 'pymca', 'p1'])
+    assert runner.quick_slice(RUN['blanks_run']) == (['E10-k', 'E9.2-a'], ['xeray', 'pymca', 'p1'])
+    # only the reader's methods: at most one of them, its line fit
+    assert runner.quick_slice(RUN['blanks_options_run'])[1] == ['p1p3']
     # a run with nothing changed keeps the cheapest methods
     assert runner.quick_slice(RUN['shootout_pymca_run'])[1] == ['pymca_snip60']
     for r in RUNS:
@@ -214,6 +214,33 @@ def test_quick_slice_of_a_changed_run_compares_the_unchanged_engines_first():
             assert methods[-1] == changed[0], (r.id, methods)
         if any(_engine(m) not in _changed(r) for m in r.methods):
             assert _engine(methods[0]) not in _changed(r), (r.id, methods)
+
+
+def test_the_changed_method_of_a_reader_run_is_its_line_fit():
+    """In a run made before a change to the reader, the one changed method in the slice is the reader's line fit
+    (the first present of p1p3, p1, p1p2p3, fit_data, p1p2), not window; and a blanks run's slice holds E10-k,
+    the blank whose condition moved most."""
+    order = ('p1p3', 'p1', 'p1p2p3', 'fit_data', 'p1p2')
+    seen = 0
+    for r in RUNS:
+        if 'reader' not in _changed(r):
+            continue
+        conds, methods = runner.quick_slice(r)
+        if methods is None:
+            continue
+        seen += 1
+        want = next(m for m in order if m in r.methods)
+        assert methods[-1] == want, (r.id, methods)
+        assert 'window' not in methods, (r.id, methods)
+        if runner._blank_sliced(r):
+            assert 'E10-k' in conds, (r.id, conds)
+    assert seen == 10
+    for rid in ('scatter_models_generator', 'line_shapes_line'):
+        assert runner.quick_slice(RUN[rid]) == (['E10-k', 'E9.2-a'], ['xeray', 'pymca', 'p1p3'])
+    # window only when the run has no line fit
+    import dataclasses
+    bare = dataclasses.replace(RUN['shootout_run'], methods=('window', 'xeray', 'pymca'))
+    assert runner.quick_slice(bare)[1] == ['xeray', 'pymca', 'window']
 
 
 def test_quick_slice_has_a_curve_and_a_non_leading_condition():
@@ -350,6 +377,108 @@ def test_the_environment_is_asked_once(monkeypatch):
     assert len(calls) == 1 and calls[0][0] == runner.python() and calls[0][1] == '-c'
 
 
+def test_hash_inputs_cover_the_data_files_the_modules_open():
+    for rid in ('shootout_run', 'blanks_run', 'tuning_test'):
+        assert 'tests/synthetic/data/xrf_tables.json' in runner.hash_inputs(RUN[rid]), rid
+
+
+def test_cache_key_covers_the_seed(monkeypatch):
+    import dataclasses
+    _fixed_fingerprint(monkeypatch)
+    run = RUN['shootout_run']
+    other = dataclasses.replace(run, seed=run.seed + 1)
+    assert runner.cache_folder(run, ['clean'], ['window']) != runner.cache_folder(other, ['clean'], ['window'])
+
+
+def test_the_fingerprint_names_the_build_and_holds_no_path(monkeypatch):
+    """Asked of this interpreter for real: Python's full version, the platform, a hash of numpy's build
+    configuration, and the versions of lmfit and xraylib; no path."""
+    monkeypatch.setattr(runner, '_FINGERPRINT', {})
+    monkeypatch.delenv('FITBENCH_PYTHON', raising=False)
+    fp = runner.environment_fingerprint()
+    import platform
+    assert fp != 'unknown'
+    assert sys.version in fp and platform.platform() in fp
+    for part in ('numpy-build ', 'lmfit ', 'xraylib '):
+        assert part in fp, (part, fp)
+    build = fp.split('numpy-build ')[1].split(';')[0].strip()
+    assert build == 'absent' or len(build) == 64, build
+    for path in (sys.executable, sys.prefix, str(ROOT), os.path.dirname(sys.executable)):
+        assert path not in fp
+
+
+def test_an_unreadable_fingerprint_means_no_cache(tmp_path, monkeypatch):
+    run = RUN['shootout_run']
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    _fixed_fingerprint(monkeypatch, 'python 3.0.0; numpy-build unknown')
+    assert not runner.caching()
+    assert runner.cache_key(run, ['clean'], ['window']) is None
+    assert runner.cache_folder(run, ['clean'], ['window']) is None
+    outs = []
+
+    def fake(r, out, conditions=None, methods=None, jobs=None):
+        outs.append(out)
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+    monkeypatch.setattr(runner, 'rerun', fake)
+    folder, reused = runner.cached_rerun(run, ['clean'], ['window'])
+    assert not reused and folder == outs[0]
+    assert not (tmp_path / runner.CACHE).exists()          # nothing written to the cache
+    folder2, reused2 = runner.cached_rerun(run, ['clean'], ['window'])
+    assert not reused2 and len(outs) == 2                   # rerun every time
+    shutil.rmtree(outs[0], ignore_errors=True)
+    shutil.rmtree(outs[1], ignore_errors=True)
+    # a fingerprint that failed outright is the same
+    _fixed_fingerprint(monkeypatch, 'unknown')
+    assert not runner.caching() and runner.cache_key(run) is None
+    _fixed_fingerprint(monkeypatch)
+    assert runner.caching() and runner.cache_key(run) is not None
+
+
+# ---- private runs, rerun() and its environment -------------------------------------------------------------------
+
+def test_missing_private(tmp_path, monkeypatch):
+    real = RUN['real_series_run']
+    assert runner.missing_private(RUN['shootout_run']) == ''
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    need = runner.missing_private(real)
+    assert need and not _is_absolute(need)
+    (tmp_path / need).mkdir(parents=True)
+    assert runner.missing_private(real) == ''
+
+
+def test_environment_sets_the_seeds_of_the_run(monkeypatch):
+    monkeypatch.setenv('XRF_SHOOTOUT_SEED', '1')
+    monkeypatch.setenv('XRF_BLANKS_SEED', '2')
+    for rid in ('shootout_run', 'blanks_run'):
+        env = runner._environment(RUN[rid])
+        assert env['XRF_SHOOTOUT_SEED'] == env['XRF_BLANKS_SEED'] == str(RUN[rid].seed), rid
+    env = runner._environment(RUN['tuning_test'])           # xrf_tune.py sets its own seeds per stage
+    assert 'XRF_SHOOTOUT_SEED' not in env and 'XRF_BLANKS_SEED' not in env
+
+
+def test_rerun_copies_the_picks_and_returns_the_output_folder(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(cmd, cwd=None, env=None, check=None):
+        calls.append(dict(cmd=cmd, cwd=cwd, env=env))
+    monkeypatch.setattr(runner.subprocess, 'run', fake)
+    run = RUN['tuning_test']
+    out = tmp_path / 'out'
+    folder = runner.rerun(run, out, conditions=['clean'])
+    assert folder == out / os.path.basename(run.folder) == runner.output_folder(run, out)
+    picks = sorted(p.name for p in (ROOT / run.folder).parent.glob('picks*.json'))
+    assert picks and sorted(p.name for p in out.glob('picks*.json')) == picks
+    for name in picks:
+        assert (out / name).read_bytes() == ((ROOT / run.folder).parent / name).read_bytes()
+    assert calls[0]['cwd'] == str(ROOT) and calls[0]['cmd'][1] == run.tool
+    # a run of the shootout writes into ``out`` itself and copies no picks
+    out2 = tmp_path / 'out2'
+    assert runner.rerun(RUN['shootout_run'], out2, ['clean'], ['window']) == out2
+    assert list(out2.glob('picks*.json')) == []
+    assert calls[1]['env']['XRF_SHOOTOUT_SEED'] == str(RUN['shootout_run'].seed)
+
+
 # ---- the page ----------------------------------------------------------------------------------------------------
 
 def _row(run, res, conditions=None, methods=None):
@@ -401,6 +530,69 @@ def test_reproduction_page_names_the_runs_not_reproduced(tmp_path):
     assert 'Not reproduced: shootout_pymca_run.' in page
 
 
+def test_the_page_lists_why_a_run_fails(tmp_path):
+    """Under the table: every unexplained difference, missing row and field that is not deterministic, with run,
+    file, condition, method, field, committed and new; at most 20 per run. A "not deterministic" column."""
+    run = RUN['shootout_run']                 # the reader and Larch changed after it; XeRay and PyMca did not
+    new = _copy_scores(run, tmp_path / 'new')
+    old = _change(new / 'scores.csv', 'clean', 'xeray', 'bias', '12345')
+    with open(new / 'scores.csv', encoding='utf-8', newline='') as f:
+        sd = next(r for r in csv.DictReader(f) if r['condition'] == 'clean' and r['method'] == 'pymca')['pull_sd']
+    from decimal import Decimal
+    nudged = str(Decimal(sd) + runner._unit(Decimal(sd)))
+    _change(new / 'scores.csv', 'clean', 'pymca', 'pull_sd', nudged)
+    _change(new / 'scores.csv', 'clean', 'p1', 'bias', '777')          # explained: not listed
+    conds, methods = ['clean'], ['xeray', 'pymca', 'p1']
+    row = _row(run, runner.compare(run, new, conds, methods), conds, methods)
+    assert row['nondeterministic'] == 1 and row['unexplained'] == 1
+    page = runner.reproduction_page([row])
+    header = next(l for l in page.splitlines() if l.startswith('| run |'))
+    assert '| not deterministic |' in header
+    table_row = next(l for l in page.splitlines() if l.startswith('| shootout_run |'))
+    assert len(table_row.split('|')) == len(header.split('|'))
+    assert '## Why a run fails' in page
+    why = page[page.index('## Why a run fails'):page.index('## Not compared')]
+    lines = [l for l in why.splitlines() if l.startswith('| shootout_run |')]
+    assert len(lines) == 2
+    xe = next(l for l in lines if 'xeray' in l)
+    for word in ('scores', 'clean', 'xeray', 'bias', old, '12345', 'differs'):
+        assert word in xe, (word, xe)
+    pm = next(l for l in lines if 'pymca' in l)
+    for word in ('pull_sd', sd, nudged, 'not deterministic'):
+        assert word in pm, (word, pm)
+    assert not any('| p1 |' in l for l in lines)
+    # a missing row, and the limit of 20 per run
+    many = [dict(condition='c%d' % i, method='xeray', file='scores.csv', field='bias', committed='1', new='2')
+            for i in range(25)]
+    res = dict(rows=25, fields=25, equal=0, last_digit=[], differ=many,
+               missing=[dict(file='zero.csv', condition='clean', method='pymca', side='committed only')])
+    row = _row(run, res)
+    page = runner.reproduction_page([row])
+    why = page[page.index('## Why a run fails'):page.index('## Not compared')]
+    assert len([l for l in why.splitlines() if l.startswith('| shootout_run |')]) == 20
+    assert 'shootout_run: and 6 more' in why
+    page2 = runner.reproduction_page([_row(run, dict(res, differ=[]))])
+    miss = next(l for l in page2.splitlines() if l.startswith('| shootout_run |') and 'row missing' in l)
+    assert '| false signal | clean | pymca |' in miss and 'committed only' in miss
+    assert sys.executable not in page and str(ROOT) not in page and str(tmp_path) not in page
+
+
+def test_percent_has_two_significant_digits():
+    assert runner._percent(1e-5) == '0.001 %'
+    assert runner._percent(0.123) == '12 %'
+    assert runner._percent(0.0156) == '1.6 %'
+    assert runner._percent(12.34) == '1,200 %'
+    assert runner._percent(0) == '0 %'
+    assert runner._percent(float('inf')) == 'from zero'
+
+
+def test_the_page_says_when_nothing_was_cached():
+    rows = [dict(run='shootout_pymca_run', slice='s', rows=1, fields=1, equal=1, last_digit=0, differ=0, missing=0)]
+    assert 'not cached' not in runner.reproduction_page(rows)
+    page = runner.reproduction_page(rows, cached=False)
+    assert page.count('not cached') == 1
+
+
 # ---- the command line ------------------------------------------------------------------------------------------
 
 def _cli(monkeypatch, tmp_path, runs, change=None, fail=()):
@@ -415,6 +607,7 @@ def _cli(monkeypatch, tmp_path, runs, change=None, fail=()):
             change[1](dest)
         return dest, False
     monkeypatch.setattr(runner, 'cached_rerun', fake)
+    monkeypatch.setattr(runner, 'caching', lambda: True)
     monkeypatch.setattr(cli, 'RUNS', tuple(RUN[r] for r in runs))
     monkeypatch.setattr(cli, 'ROOT', tmp_path)
     return cli
@@ -456,6 +649,34 @@ def test_cli_check_quick_exit_codes(tmp_path, monkeypatch):
     assert sys.executable not in page and runner.python() not in page
 
 
+def test_cli_check_quick_checks_private_runs_where_their_files_are(tmp_path, monkeypatch, capsys):
+    runs = ('real_series_run', 'shootout_pymca_run')
+    cli = _cli(monkeypatch, tmp_path, runs)
+    monkeypatch.setattr(runner, 'missing_private', lambda r: 'sample_data/private/x' if r.private else '')
+    assert cli.main(['check-quick']) == 0
+    page = _page(tmp_path)
+    assert 'real_series_run: needs private files that are not here' in page
+    assert 'sample_data' not in page                       # no path on the page
+    # the files are here: it is decided as `check` does (its tool takes no slice of conditions)
+    monkeypatch.setattr(runner, 'missing_private', lambda r: '')
+    assert cli.main(['check-quick']) == 0
+    page = _page(tmp_path)
+    assert 'needs private files' not in page
+    assert 'real_series_run: its tool takes no slice of conditions' in page
+
+
+def test_cli_check_quick_says_once_when_nothing_is_cached(tmp_path, monkeypatch, capsys):
+    cli = _cli(monkeypatch, tmp_path, ('shootout_run', 'shootout_pymca_run'))
+    monkeypatch.setattr(runner, 'caching', lambda: False)
+    assert cli.main(['check-quick']) == 0
+    assert capsys.readouterr().out.count('not cached') == 1
+    assert _page(tmp_path).count('not cached') == 1
+    monkeypatch.setattr(runner, 'caching', lambda: True)
+    assert cli.main(['check-quick']) == 0
+    assert 'not cached' not in capsys.readouterr().out
+    assert 'not cached' not in _page(tmp_path)
+
+
 def test_cli_check_exit_codes(tmp_path, monkeypatch):
     def drop(d):
         p = d / 'scores.csv'
@@ -467,4 +688,200 @@ def test_cli_check_exit_codes(tmp_path, monkeypatch):
     assert cli.main(['check', 'shootout_run', '--conditions', 'clean', '--methods', 'window,xeray']) == 0
     cli = _cli(monkeypatch, tmp_path, ('shootout_run',), change=('shootout_run', drop))
     assert cli.main(['check', 'shootout_run', '--conditions', 'clean', '--methods', 'window,xeray']) == 1
+
+
+# ---- post-change baselines -------------------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _no_committed_baselines(tmp_path, monkeypatch):
+    """Every test sees an empty baselines folder unless it makes one, so that baselines committed later do not
+    change what these tests compare against."""
+    monkeypatch.setattr(runner, 'BASELINES', (tmp_path / 'baselines').as_posix())
+
+
+FINGERPRINT = ('python 3.11.5 (main, Sep 11 2023) [MSC v.1916 64 bit (AMD64)]; platform Windows-10-10.0.26200-SP0; '
+               'numpy-build 0123456789abcdef; numpy 1.26.4; scipy 1.11.4; lmfit 1.3.2; xraylib 4.1.4; '
+               'PyMca5 5.9.3; skbeam 0.0.26; larch 0.9.80')
+
+
+def _fake_baseline_rerun(monkeypatch, tmp_path, calls):
+    """cached_rerun replaced by a copy of the committed score files (every method, as a whole rerun of the run's
+    own list would give); records what it was asked for."""
+    def fake(run, conditions=None, methods=None, jobs=None):
+        calls.append(dict(run=run.id, conditions=conditions, methods=methods, jobs=jobs))
+        return _copy_scores(run, tmp_path / 'rerun' / run.id), False
+    monkeypatch.setattr(runner, 'cached_rerun', fake)
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: FINGERPRINT)
+    monkeypatch.setattr(runner, 'head_commit', lambda: 'abc1234')
+
+
+def _methods_in(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return {r['method'] for r in csv.DictReader(f)}
+
+
+def _header(path):
+    with open(path, encoding='utf-8', newline='') as f:
+        return next(csv.reader(f))
+
+
+def test_baseline_methods_are_the_changed_engines_methods():
+    assert runner.baseline_methods(RUN['shootout_run']) == ['window', 'fit_data', 'p1', 'p1p2p3', 'larch',
+                                                            'larch_each']
+    assert runner.baseline_methods(RUN['blanks_options_run']) == ['p1p2', 'p1p3']
+
+
+def test_baseline_writes_only_the_changed_engines_methods(tmp_path, monkeypatch):
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    run = RUN['shootout_run']
+    folder = runner.make_baseline(run, jobs=3)
+    assert folder == runner.baseline_folder(run)
+    want = ['window', 'fit_data', 'p1', 'p1p2p3', 'larch', 'larch_each']
+    # the run whole (every condition), only the changed engines' methods
+    assert calls == [dict(run=run.id, conditions=None, methods=want, jobs=3)]
+    names = sorted(p.name for p in folder.iterdir())
+    assert names == ['baseline.json', 'scores.csv', 'series_scores.csv']
+    for name in ('scores.csv', 'series_scores.csv'):
+        assert _methods_in(folder / name) == set(want)
+        assert _header(folder / name) == _header(ROOT / run.folder / name)
+        assert b'\r\n' not in (folder / name).read_bytes()
+    meta = runner.read_baseline(run)
+    assert meta['run'] == run.id and meta['commit'] == 'abc1234'
+    assert meta['engines'] == ['larch', 'reader'] and meta['methods'] == want
+    assert meta['environment']['numpy'] == '1.26.4' and meta['environment']['larch'] == '0.9.80'
+    assert 'numpy-build' not in meta['environment']
+
+
+def test_baseline_of_a_blanks_run_writes_its_false_signal(tmp_path, monkeypatch):
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    run = RUN['blanks_options_run']
+    folder = runner.make_baseline(run)
+    assert sorted(p.name for p in folder.iterdir()) == ['baseline.json', 'scores.csv', 'zero.csv']
+    assert _methods_in(folder / 'zero.csv') == {'p1p2', 'p1p3'}
+
+
+def test_baseline_json_holds_no_path(tmp_path, monkeypatch):
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    # a fingerprint part that would carry a path is left out
+    monkeypatch.setattr(runner, 'environment_fingerprint',
+                        lambda: FINGERPRINT + '; extra C:\\Users\\someone\\env\\python.exe')
+    run = RUN['blanks_options_run']
+    text = (runner.make_baseline(run) / 'baseline.json').read_text(encoding='utf-8')
+    for word in (str(ROOT), ROOT.as_posix(), sys.executable, runner.python(), str(tmp_path), 'Users', '\\'):
+        assert word not in text, word
+    import json
+    meta = json.loads(text)
+    assert set(meta) == {'run', 'commit', 'engines', 'methods', 'environment'}
+    for v in meta['environment'].values():
+        assert not any(_is_absolute(w) for w in v.split()), v
+
+
+def test_baseline_refuses_a_run_without_changed_since_or_without_a_method_list(tmp_path, monkeypatch):
+    import dataclasses
+    from fitbench.runs import READER_CHANGED
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    with pytest.raises(ValueError, match='changed_since'):
+        runner.make_baseline(RUN['shootout_pymca_run'])
+    tune = dataclasses.replace(RUN['tuning_test'], changed_since=READER_CHANGED)
+    with pytest.raises(ValueError, match='method list'):
+        runner.make_baseline(tune)
+    assert calls == []
+    assert not (tmp_path / 'baselines').exists()
+
+
+def _write_baseline(run, change=None):
+    """A baseline of ``run`` made from its committed files (the changed engines' methods), optionally with one
+    field changed: change = (file, condition, method, field, value)."""
+    folder = runner.baseline_folder(run)
+    folder.mkdir(parents=True)
+    methods = runner.baseline_methods(run)
+    for name in runner.SCORE_FILES:
+        p = ROOT / run.folder / name
+        if not p.exists():
+            continue
+        with open(p, encoding='utf-8', newline='') as f:
+            rows = list(csv.DictReader(f))
+        with open(folder / name, 'w', encoding='utf-8', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator='\n')
+            w.writeheader()
+            w.writerows(r for r in rows if r['method'] in methods)
+    if change:
+        _change(folder / change[0], *change[1:])
+    import json
+    with open(folder / 'baseline.json', 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(dict(run=run.id, commit='abc1234', engines=sorted(runner.changed_engines(run)), methods=methods,
+                       environment={}), f)
+    return folder
+
+
+def test_compare_uses_a_baseline_and_fails_on_a_difference_there(tmp_path):
+    run = RUN['shootout_run']
+    new = _copy_scores(run, tmp_path / 'new')
+    # the new numbers equal the baseline: nothing differs, nothing is "explained"
+    _write_baseline(run, change=('scores.csv', 'clean', 'p1', 'bias', '777'))
+    _change(new / 'scores.csv', 'clean', 'p1', 'bias', '777')
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
+    assert res['baseline'] == dict(commit='abc1234', engines=['larch', 'reader'])
+    assert res['differ'] == [] and res['missing'] == []
+    v = runner.verdict(run, res)
+    assert v['failures'] == 0 and v['explained'] == []
+    # a difference from the baseline in a changed engine is unexplained
+    _change(new / 'scores.csv', 'clean', 'larch', 'bias', '12345')
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
+    assert [(d['method'], d['field'], d['against']) for d in res['differ']] == [('larch', 'bias', 'baseline')]
+    v = runner.verdict(run, res)
+    assert v['failures'] == 1 and v['explained'] == []
+    # an unchanged engine is still compared with the committed files
+    _change(new / 'scores.csv', 'clean', 'xeray', 'bias', '12345')
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
+    xe = next(d for d in res['differ'] if d['method'] == 'xeray')
+    assert 'against' not in xe
+    assert runner.verdict(run, res)['failures'] == 2
+
+
+def test_without_a_baseline_a_changed_engine_stays_explained(tmp_path):
+    run = RUN['shootout_run']
+    new = _copy_scores(run, tmp_path / 'new')
+    _change(new / 'scores.csv', 'clean', 'p1', 'bias', '777')
+    res = runner.compare(run, new, ['clean'], ['p1'])
+    assert not res.get('baseline')
+    v = runner.verdict(run, res)
+    assert v['failures'] == 0 and len(v['explained']) == 1
+
+
+def test_the_page_says_which_engines_were_compared_against_a_baseline(tmp_path):
+    run = RUN['shootout_run']
+    new = _copy_scores(run, tmp_path / 'new')
+    _write_baseline(run, change=('scores.csv', 'clean', 'p1', 'bias', '777'))
+    res = runner.compare(run, new, ['clean'], ['p1', 'xeray'])
+    row = _row(run, res, ['clean'], ['p1', 'xeray'])
+    other = RUN['blanks_options_run']
+    row2 = _row(other, runner.compare(other, _copy_scores(other, tmp_path / 'n2'), ['E10-k'], ['p1p3']),
+                ['E10-k'], ['p1p3'])
+    page = runner.reproduction_page([row, row2])
+    assert 'Not reproduced: shootout_run.' in page
+    sec = page[page.index('## Baselines'):]
+    line = next(l for l in sec.splitlines() if l.startswith('- shootout_run'))
+    assert 'larch, reader' in line and 'abc1234' in line
+    line2 = next(l for l in sec.splitlines() if l.startswith('- blanks_options_run'))
+    assert 'no baseline' in line2 and 'reader' in line2
+    why = page[page.index('## Why a run fails'):]
+    assert 'baseline' in next(l for l in why.splitlines() if l.startswith('| shootout_run |'))
+    assert str(tmp_path) not in page and str(ROOT) not in page
+
+
+def test_cli_baseline(tmp_path, monkeypatch, capsys):
+    import fitbench.__main__ as cli
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    monkeypatch.setattr(runner, 'missing_private', lambda r: '')
+    assert cli.main(['baseline', 'blanks_options_run', '--jobs', '2']) == 0
+    assert calls[0]['methods'] == ['p1p2', 'p1p3'] and calls[0]['jobs'] == 2
+    out = capsys.readouterr().out
+    assert 'p1p2, p1p3' in out and 'abc1234' in out
+    assert runner.python() not in out and str(ROOT) not in out
+    with pytest.raises(SystemExit, match='changed_since'):
+        cli.main(['baseline', 'shootout_pymca_run'])
 
