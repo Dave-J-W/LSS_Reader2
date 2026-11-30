@@ -139,6 +139,11 @@ def test_it_divides_each_method_by_the_bench_calibration(tools, table_of):
 
 
 def test_unknown_levels_are_any_level(tools):
+    """Unknown axes are taken as any level. The committed table now comes from the types runs: the time series'
+    trend series have no level on any axis, so its one cell has every axis 'unknown' and agrees with any query (a
+    recognised level included: before, the grid's time-series cells had known levels and a 'changing' series
+    agreed with none, so it took the type's overall best; a deliberate change of this expectation). The case of a
+    recognised level no cell has is now the single spectrum's, whose cells all have a stable or single series."""
     _, xr = tools
     tab = rules.read()
     cells = tab.types['time_series']['cells']
@@ -152,11 +157,17 @@ def test_unknown_levels_are_any_level(tools):
     q['detector'] = 'unknown'
     ch, how = xr.choose(tab, 'time_series', q)
     assert ch.area_method == big['area_method'] and ch.levels == big['levels']
-    # a recognised level no cell has: no cell agrees, so the type's overall best
+    # a recognised level and the rest unknown: the time series' cell, whose every axis is unknown, agrees with it
     q = {a: 'unknown' for a in xr.xc.AXES}
     q['series'] = 'changing'
+    assert all(v == 'unknown' for v in big['levels'].values())
     ch, how = xr.choose(tab, 'time_series', q)
-    assert how == "the type's overall best" and ch.area_method == cells[0]['area_method']
+    assert how.startswith('matched, the unknown axes') and ch.levels == big['levels']
+    # a recognised level no cell has: no cell agrees, so the type's overall best
+    single = tab.types['single_spectrum']['cells']
+    assert not any(c['levels'].get('series') in ('unknown', 'changing') for c in single[1:])
+    ch, how = xr.choose(tab, 'single_spectrum', q)
+    assert how == "the type's overall best" and ch.area_method == single[0]['area_method']
     with pytest.raises(ValueError):
         xr.choose(tab, 'nosuch', q)
     # everything known and matching a cell: rules.lookup's own choice

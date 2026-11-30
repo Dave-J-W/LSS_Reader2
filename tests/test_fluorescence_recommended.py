@@ -128,26 +128,40 @@ def test_the_committed_table_on_the_known_case(series):
     a deliberate change of this expectation), and the lookup takes the cell that fills it. On the series that is
     the reader's p1p2p3 (the width from the detector), and on one spectrum readereach:m=p1p2p3: both run only once
     the user has set the detector noise; until then each falls through its fallbacks (not in the reader) to the
-    reader's fit as set, and says why."""
+    reader's fit as set, and says why.
+    The committed table now comes from the types runs: the time series' area method and its fallbacks are template
+    fits (``template:win=2/series=1/smooth=5`` first), which need a stated blank that the reader does not state, so
+    the reader tries each, says it is not run, and goes on to its last fallbacks, the reader's own best (p1p2p3,
+    with the noise set) and the best without the width from the detector (p1p3, with it not set). Before, the
+    table's area method was p1p2p3 itself: a deliberate change of this expectation. No template fit is ever run."""
     data, o, beam = series
     table = fluo.read_rules()
     got = fluo.fit_line_series_recommended(data, o, beam_kev=beam)
     assert got['experiment_type'] == 'time_series' and got['conditions'].neighbours == xc.UNKNOWN
-    assert got['chosen'] == 'p1p2p3' and got['conditions'].detector == xc.UNKNOWN     # the noise is not set
+    assert got['conditions'].detector == xc.UNKNOWN     # the noise is not set
+    cell, _ = fluo.choose_rule(table, 'time_series', got['conditions'].levels())
+    table_own = [cell['area_method']] + list(cell['fallback'])
+    assert got['chosen'] == cell['area_method'] and got['chosen'].startswith('template:')
+    # every template fit the table offers is tried and not run: the reader states no blank
+    for m, what in got['tried']:
+        if m.startswith('template:'):
+            assert what.startswith('not run') and fluo.reader_method(m, 10)[0] is None
+    assert [m for m, _ in got['tried']][:len(table_own)] == table_own
+    assert not got['method'].startswith('template:')
     # second review: the cell ends with the reader's own best, and the one without the width from the detector
     # runs with the noise not set (before, the reader's fit as set ran: a deliberate change of this expectation)
-    cell, _ = fluo.choose_rule(table, 'time_series', got['conditions'].levels())
     last = {r['method']: r['error_scale'] for r in cell['reader_fallback']}
+    assert cell['reader_fallback'][0]['method'] == 'p1p2p3'
     assert got['method'] in last and not fluo.reader_method(got['method'], 10)[0]['detector_width']
     assert got['error_scale'] == last[got['method']]
     assert "needs the detector's own noise" in got['reason'] and 'Tried first:' in got['reason']
     assert "the reader's last fallback" in got['reason']
-    assert [m for m, _ in got['tried']][0] == 'p1p2p3'
+    assert ('p1p2p3', "not run: p1p2p3 %s" % fluo.DETECTOR_WIDTH_NEEDS) in got['tried']
     fit = fluo.reader_method(got['method'], 10)[0]
     plain = fluo.fit_line_series(data, o, **fit)
     assert np.allclose([e for _, e in _areas(got)], [last[got['method']] * e for _, e in _areas(plain)])
     set_ = fluo.fit_line_series_recommended(data, o, beam_kev=beam, noise_set=True)
-    assert set_['method'] == 'p1p2p3'
+    assert set_['method'] == 'p1p2p3' and set_['error_scale'] == last['p1p2p3']
     assert _areas(set_) == _areas(fluo.fit_line_series(data, o, detector_width=True, credible=False))
     one = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam, noise_set=True)
     assert one['experiment_type'] == 'single_spectrum' and one['method'] == 'readereach:m=p1p2p3'

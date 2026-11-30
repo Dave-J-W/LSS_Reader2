@@ -978,7 +978,7 @@ The planned engines have no tool yet, so none of their options runs:
 |---|---|---|
 | A gamma-spectroscopy peak-fitting tool | none declared yet | the engine is planned: no tool runs it yet |
 
-The two recommenders, also planned, declare every option, since they hand each fit to an engine; the options only they declare are lines modelled: the whole family at tabulated ratios; line shape: the detector's measured line shape; series: a joint fit of the whole series; error on the line area: bootstrap; the catalog lists them all ([catalog.md](catalog.md)).
+The two recommenders (the hybrid one in the repository, scored on its own page (recommender.md); the learned one planned) declare every option, since they hand each fit to an engine; the options only they declare are lines modelled: the whole family at tabulated ratios; line shape: the detector's measured line shape; series: a joint fit of the whole series; error on the line area: bootstrap; the catalog lists them all ([catalog.md](catalog.md)).
 
 ## How a verdict is made
 

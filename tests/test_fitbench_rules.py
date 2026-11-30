@@ -337,14 +337,23 @@ def test_the_scale_is_the_area_methods_own_pull_sd_whatever_the_error_method(tmp
 
 def test_the_committed_table_scales_every_area_method_whose_pulls_are_not_honest():
     """The reviewer's case: the single spectrum's template:win=2/series=0 cells (pull SD 1.27 and 1.1) reported their
-    own error unscaled; now every cell whose area method's pull SD is not honest has that pull SD as its scale."""
+    own error unscaled; now every cell whose area method's pull SD is not honest has that pull SD as its scale.
+    Each type is judged by the pull score it has (rules.PULL_SCORE by its kind of rows): since the table comes from
+    the types runs, the time series' is the rate's pull SD (rate_pull_sd) from the trend runs, the XFNTR curve's the
+    per-point pull SD, the single spectrum's the area's pull SD; the detection limit and EXAFS have none and keep
+    scale 1."""
     t = rules.read()
     seen = 0
-    for x in ('time_series', 'single_spectrum'):
-        for c in t.types[x]['cells']:
+    assert t.types['time_series']['kind'] == 'trend' and rules.PULL_SCORE['trend'] == 'rate_pull_sd'
+    for x, tt in t.types.items():
+        pull = rules.PULL_SCORE.get(tt.get('kind'))
+        for c in tt['cells']:
+            if pull is None:
+                assert c['error_scale'] == 1.0, (x, c['levels'])
+                continue
             if not c['own']:
                 continue
-            m = c['medians'][c['area_method']]['pull_sd']
+            m = c['medians'][c['area_method']][pull]
             pa = (m['value'], m['se'])
             if pa[0] is not None and not rules.honest(pa):
                 assert c['error_scale'] == float('%.4g' % pa[0]), (x, c['levels'])
@@ -352,6 +361,26 @@ def test_the_committed_table_scales_every_area_method_whose_pulls_are_not_honest
     assert seen >= 2
     tpl = [c for c in t.types['single_spectrum']['cells'] if c['area_method'] == 'template:win=2/series=0']
     assert tpl and all(c['error_scale'] > 1.05 for c in tpl)
+
+
+def test_the_reader_is_never_offered_a_template_fit_as_runnable():
+    """The committed table now comes from the types runs, where template fits win the time series and some single
+    spectrum cells. They need a stated blank: the reader states none, so each cell of the reader's copy must end
+    with fits the reader runs (its own, eligible with no states), at least one without the width from the
+    detector (run with the noise not set); and reader_table refuses a cell whose last fallback is a template fit."""
+    reader = json.loads((ROOT / rules.READER_TABLE).read_text(encoding='utf-8'))
+    for x, t in reader['types'].items():
+        for c in t['cells']:
+            last = [r['method'] for r in c.get('reader_fallback') or ()]
+            assert last and all(rules.reader_own(m, x) and rules.eligible(m, ()) for m in last), (x, c['levels'])
+            assert any(rules.reader_own(m, x, detector_width=False) for m in last), (x, c['levels'])
+    assert not rules.eligible('template:win=2/series=1/smooth=5', ())
+    assert rules.eligible('template:win=2/series=1/smooth=5')
+    bad = rules.read().data
+    bad['types']['time_series']['cells'][0]['reader_fallback'] = [
+        dict(method='template:win=2/series=1/smooth=5', error_scale=1.0, reason='a test')]
+    with pytest.raises(ValueError, match='not a fit the reader can run'):
+        rules.reader_table(bad)
 
 
 def test_the_committed_tables_floats_have_4_significant_figures():

@@ -69,13 +69,18 @@ the table.
    the pull SD for a spectrum's estimate; the pull SD for an XFNTR curve; the rate's pull SD for a time series;
    the calibration of the p-values for the detection limit). A type with none (EXAFS, the detection limit's
    false signal), or where no method gives one, takes the area method's own error.
-7. **The error scale.** Report the area method's area. If its pulls are honest (its median pull SD pa
-   (``PULL_SCORE``) within its standard error of 1, or, where it has no standard error, |pa − 1| at most 10 %,
-   ``paired.CLEAR_RELATIVE``), its own error, scale 1. Otherwise, whatever the error method, its error times pa
-   (``error_scale``, to 4 significant figures): its errors stretched by the SD of its own pulls, so that its
-   scaled pulls have SD 1 on the tuning conditions. The error method's error is used only where the area method
-   gives an estimate without one. A type with no pull SD (the detection limit, EXAFS) keeps the area method's own
-   error.
+7. **The error scale.** Report the area method's area. Each type's pull score is the one it has
+   (``PULL_SCORE``, by kind of rows): for an XFNTR curve the per-point pull SD; for a single spectrum the pull SD
+   of its area (its error is ranked by the coverage first, then the pull SD, step 6, but scaled by the pull SD);
+   for a time series the pull SD of the rate (``rate_pull_sd``, from the trend runs); the detection limit and
+   EXAFS have none. If the area method's pulls are honest (its median pull score pa within its standard error of
+   1, or, where it has no standard error, |pa − 1| at most 10 %, ``paired.CLEAR_RELATIVE``), its own error,
+   scale 1. Otherwise, whatever the error method, its error times pa (``error_scale``, to 4 significant figures),
+   so that its scaled pulls have SD 1 on the tuning conditions. For a time series the scale multiplies the area
+   method's per-spectrum errors: the rate is a weighted fit of the areas, so stretching every area's error by pa
+   leaves the rate unchanged and stretches the rate's error by pa, which makes the rate's pull SD 1. The error
+   method's error is used only where the area method gives an estimate without one. A type with no pull score
+   (the detection limit, EXAFS) keeps the area method's own error, scale 1.
 8. **The reader's last fallback** (``_reader_fallback``). The reader runs only its own fits (``READER_FITS``,
    '+credible', 'readereach' on one spectrum) and states no measured blank, so no template fit (``NEEDS``). Each
    cell also holds the best of the reader's own fits by the same rule (steps 2 to 5, among them alone, on the same
@@ -134,8 +139,14 @@ OVERALL = 'overall'
 # the scores of the error bar, by kind of rows, in their order
 ERROR_SCORES = {'scores': ('coverage', 'pull_sd'), 'series': ('pull_sd',), 'trend': ('rate_pull_sd',),
                 'detect': ('calibration',), 'detection': (), 'exafs': ()}
-# the pull SD that scales the area method's error, by kind of rows
+# the pull score that scales the area method's error, by kind of rows: the area's pull SD for a single spectrum,
+# the per-point pull SD for an XFNTR curve, the rate's pull SD for a time series (scaling the per-spectrum errors
+# by it makes the rate's pull SD 1); none for the detection limit and EXAFS
 PULL_SCORE = {'scores': 'pull_sd', 'series': 'pull_sd', 'trend': 'rate_pull_sd'}
+# what the scale makes 1, in words, by kind of rows
+PULL_WORDS = {'scores': 'its scaled pulls have SD 1', 'series': 'its scaled per-point pulls have SD 1',
+              'trend': "the rate's scaled pulls have SD 1 (the per-spectrum errors times the rate's pull SD: the rate "
+                       "is unchanged and its error stretched by the same factor)"}
 # the factor of a condition that has none in conditions.csv: one per tool
 TOOL_FACTOR = {'scores': 'the spectra', 'series': 'the XFNTR curves', 'detection': 'the bare blanks',
                'trend': 'the trend series', 'detect': 'the detection-limit conditions', 'exafs': 'the EXAFS scans'}
@@ -480,10 +491,10 @@ def _cell(x, kind, units, lv):
                 'the same method' if error == area else label(error), error, paired.DISTANCE_WORDS[edec],
                 _g(ed[0]))
     if pull:
-        scale, sw = _scale(stats[area][pull]['value'], "the area method's")
+        scale, sw = _scale(stats[area][pull]['value'], "the area method's", kind)
         ew += '; ' + sw
     else:
-        ew += "; a type with no pull SD: report the area method's own error"
+        ew += "; a type with no pull score: report the area method's own error"
     medians = {m: {s: dict(distance=stats[m][s]['distance'][0], se=stats[m][s]['distance'][1],
                            value=stats[m][s]['value'][0], n=stats[m][s]['n']) for s in names}
                for m in [area] + fallback + ([error] if error not in [area] + fallback else [])}
@@ -492,17 +503,20 @@ def _cell(x, kind, units, lv):
                 reader_fallback=_reader_fallback(x, kind, units, scores, names, pull))
 
 
-def _scale(pa, whose):
-    """(error scale, words) of a method's median pull SD ``pa`` ((value, se) or None; step 7): 1 where it gives
-    none or its pulls are honest, else its own pull SD (to 4 figures), so that its scaled pulls have SD 1 on the
-    tuning conditions, whatever the error method."""
+def _scale(pa, whose, kind='scores'):
+    """(error scale, words) of a method's median pull score ``pa`` ((value, se) or None; step 7) for rows of
+    ``kind`` (``PULL_SCORE``: the area's pull SD, an XFNTR curve's per-point pull SD, a time series' rate pull
+    SD): 1 where it gives none or its pulls are honest, else that pull SD (to 4 figures), so that the scaled pulls
+    have SD 1 on the tuning conditions, whatever the error method. For a time series the scale multiplies the
+    per-spectrum errors, which makes the rate's pull SD 1."""
+    name = 'rate pull SD' if PULL_SCORE.get(kind) == 'rate_pull_sd' else 'pull SD'
     if pa is None or pa[0] is None:
-        return 1.0, '%s pull SD is not known here: report its own error' % whose
+        return 1.0, '%s %s is not known here: report its own error' % (whose, name)
     if honest(pa):
-        return 1.0, '%s pulls are honest (pull SD %s): report its own error' % (whose, _g(pa[0]))
+        return 1.0, '%s pulls are honest (%s %s): report its own error' % (whose, name, _g(pa[0]))
     s = _sig4(float(pa[0]))
-    return s, ('%s pull SD is %s, not honest: report its error × %.4g, so that its scaled pulls have SD 1 on the '
-               'tuning conditions' % (whose, _g(pa[0]), s))
+    return s, ('%s %s is %s, not honest: report its error × %.4g, so that %s on the tuning conditions'
+               % (whose, name, _g(pa[0]), s, PULL_WORDS.get(kind, PULL_WORDS['scores'])))
 
 
 def _reader_fallback(x, kind, units, scores, names, pull):
@@ -523,8 +537,8 @@ def _reader_fallback(x, kind, units, scores, names, pull):
         if any(o['method'] == m for o in out):
             continue
         d = stats[m][decided]['distance'] if decided else (None, None)
-        scale, sw = (_scale(stats[m][pull]['value'], 'its') if pull else
-                     (1.0, 'a type with no pull SD: its own error'))
+        scale, sw = (_scale(stats[m][pull]['value'], 'its', kind) if pull else
+                     (1.0, 'a type with no pull score: its own error'))
         words = ('the best of the reader\'s own fits%s: %s (`%s`), the smallest %s (median %s) on the same %d '
                  'tuning conditions%s%s; %s' % (
                      '' if dw else ' without the width from the detector', label(m), m,
@@ -635,11 +649,16 @@ RULE_WORDS = (
     'The error: the same rule on the scores of the error bar alone (the 68 % coverage then the pull SD for a '
     'spectrum\'s estimate, the pull SD for an XFNTR curve, the rate\'s pull SD for a time series, the calibration '
     'of the p-values for the detection limit).',
-    'The error scale: report the area method\'s area; its own error if its pulls are honest (its median pull SD '
-    'pa within its standard error of 1, or within 10 % of 1 where it has none). Otherwise, whatever the error '
-    'method, its error times pa (to 4 significant figures), so that its scaled pulls have SD 1 on the tuning '
-    'conditions. The error method\'s error is used only where the area method gives an estimate without one. A '
-    'type with no pull SD keeps the area method\'s own error.',
+    'The error scale: report the area method\'s area. Each type\'s pull score is the one it has: an XFNTR '
+    'curve\'s per-point pull SD; a single spectrum\'s pull SD of the area (its error method is ranked by the '
+    'coverage, then the pull SD); a time series\' pull SD of the rate, from the trend runs; none for the detection '
+    'limit and EXAFS. Its own error if its pulls are honest (its median pull score pa within its standard error '
+    'of 1, or within 10 % of 1 where it has none). Otherwise, whatever the error method, its error times pa (to 4 '
+    'significant figures), so that its scaled pulls have SD 1 on the tuning conditions. For a time series the '
+    'scale multiplies the area method\'s per-spectrum errors: the rate is a weighted fit of the areas, so the '
+    'rate is unchanged and its error is stretched by pa, which makes the rate\'s pull SD 1. The error method\'s '
+    'error is used only where the area method gives an estimate without one. A type with no pull score (the '
+    'detection limit, EXAFS) keeps the area method\'s own error.',
     'The reader\'s last fallback: the reader runs only its own fits and states no measured blank (so no template '
     'fit). Each cell also names the best of the reader\'s own fits by the same rule, among them alone, on the same '
     'tuning rows, with its error scale as above; where that one takes the width from the detector (run by the '
@@ -682,13 +701,24 @@ def reader_table(table):
     ``reader_fallback`` (step 8: the best of the reader's own fits, tried after the table's fallbacks). Beside the
     types: ``labels``, each method id's label in plain words (``label``), and ``level_words``, each axis' levels in
     plain words (``LEVEL_WORDS``), for the reader's tooltip. A test holds the committed copy equal to this of the
-    committed rules.json; ``python -m fitbench rules`` writes both."""
+    committed rules.json; ``python -m fitbench rules`` writes both.
+
+    The area method and the table's fallbacks may be fits the reader cannot run (a template fit needs a stated
+    blank, ``NEEDS``; the reader states none): the reader tries them, says why each is not run, and goes on. Its
+    last fallbacks must be fits it can run, so each is checked again here: one of the reader's own fits for the
+    type (``reader_own``) and eligible with the reader's states (``eligible(m, ())``: no template fit). A cell whose
+    ``reader_fallback`` breaks that raises ValueError rather than ship."""
     d = table.data if isinstance(table, RuleTable) else table
     types, ids = {}, []
     for name, t in d['types'].items():
         out = {k: t[k] for k in ('note',) if k in t}
         out['cells'] = [{k: c[k] for k in READER_CELL_KEYS if k in c} for c in t.get('cells') or []]
         for c in out['cells']:
+            bad = [r.get('method') for r in c.get('reader_fallback') or ()
+                   if not (reader_own(r.get('method'), name) and eligible(r.get('method'), ()))]
+            if bad:
+                raise ValueError('%s, %s: the reader\'s last fallback %s is not a fit the reader can run'
+                                 % (name, levels_words(c.get('levels')), ', '.join(map(str, bad))))
             ids += [c.get('area_method'), c.get('error_method')] + list(c.get('fallback') or [])
             ids += [r['method'] for r in c.get('reader_fallback') or []]
         types[name] = out
