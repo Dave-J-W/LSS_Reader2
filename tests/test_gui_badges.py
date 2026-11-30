@@ -79,3 +79,23 @@ def test_the_norm_badge_opens_its_menu_on_any_tab(window, qapp, recorder):
     acts['normSpecAction'].trigger()                                                        # SpecPlot from here
     assert w.ui.spNCheckBox.isChecked() == acts['normSpecAction'].isChecked()
     assert recorder.exceptions == []
+
+
+def test_a_file_without_a_monc_gain_says_so_in_the_badge_only(window, qapp, recorder, tmp_path):
+    """#292: the gain correction is on by default; a file that records no gain (older files, the synthetic ones)
+    has nothing to correct: no message on screen, the monitor badge's tooltip says it (rule 9)."""
+    import sweep
+    import synth
+    spec = synth.make_dataset(tmp_path / 'data')
+    w = window
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path / 'out')
+    sweep._select_scans(w, qapp, [0])
+    sweep._select_images(w, qapp, [0])
+    w.flushPendingSelection()
+    qapp.processEvents()
+    assert w.monitorGain and not w.fileRecordsGain()
+    assert w.monitorGainFactor(1, 'Monc') == 1.0
+    assert not any('Monc gain' in m for m in recorder.messages)
+    assert 'records no Monc gain' in w.badges['norm'].toolTip()
+    assert recorder.exceptions == []

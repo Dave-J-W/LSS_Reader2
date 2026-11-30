@@ -189,7 +189,7 @@ Each line: feature — where — default — script — notes entry (date).
   - The **monitor badge** ("/ Monc / gain") at the bottom right opens the same choices from any tab, with the
     gain correction, which is no longer on the row (on by default).
   - **Caveats:** a scan without Seconds stays in counts (a message says so); a file with no recorded Monc gain
-    gets no gain factor (one note); a workbook saved before 2026-11-30 restores its own gain setting (off).
+    gets no gain factor (the monitor badge's tooltip says so); a workbook saved before 2026-11-30 restores its own gain setting (off).
 
 ### Reflectivity (Ref Patch)
 - Timeline, Environment lane (F83 phase 2, 2026-11-25): "Environment: …" in

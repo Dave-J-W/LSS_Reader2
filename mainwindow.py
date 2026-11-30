@@ -761,6 +761,7 @@ class MainWindow (QMainWindow):
         self.ui.specFileLabel.setText('SpecFile: '+paths.base(self.specFileName))
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
+        self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         # except:
         #     self.specData=specData_old
         #     self.specPar=specPar_old
@@ -2706,7 +2707,10 @@ class MainWindow (QMainWindow):
                     '2026-11-30). Click: the monitor menu, here on any tab (Monc or Monc Photons, the gain '
                     'correction, and the SpecPlot\'s Normalize and per s).'
                     % {'photons':'per incident photon (Monc Photons, gain included)',
-                       'gain':'Monc counts with the gain correction (M x S / 5 uA/V)'}.get(mode,'Monc counts, no gain correction')),
+                       'gain':'Monc counts with the gain correction (M x S / 5 uA/V)'}.get(mode,'Monc counts, no gain correction')
+                    +(' This file records no Monc gain (no "#M Monc Gain" line), so the gain correction applies no '
+                      'factor to it.' if mode and getattr(self,'specFileName',None) and not self.fileRecordsGain()
+                      else '')),
             'patch':('%s patch' % patch,patch==reflectivity.DEFAULT_PATCH_METHOD,
                      'Reflectivity patch factor: %s fit (default: %s). Click: Preferences.'
                      % (patch,reflectivity.DEFAULT_PATCH_METHOD)),
@@ -2851,12 +2855,9 @@ class MainWindow (QMainWindow):
         if spar.get('MoncGain') is None:
             seen=getattr(self,'gainUnknownNoted',set())
             if not self.fileRecordsGain():
-                # #292: the correction is on by default, and older files never recorded the gain: one note
-                if self.specFileName not in seen:
-                    seen.add(self.specFileName)
-                    self.gainUnknownNoted=seen
-                    self.notify('This file records no Monc gain (no "#M Monc Gain" line): the gain correction '
-                                'applies no factor.',title='Monitor',level='info')
+                # #292: the correction is on by default, and older files never recorded the gain: nothing to
+                # correct and nothing to say on screen; the monitor badge's tooltip says it (rule 9)
+                pass
             elif (self.specFileName,scannum) not in seen:
                 seen.add((self.specFileName,scannum))
                 self.gainUnknownNoted=seen

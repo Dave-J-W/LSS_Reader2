@@ -36,7 +36,8 @@
   - **The gain correction is on by default** and lives in the badge's menu. That menu opens where the badge
     is, on any tab. It holds the monitor (Monc / Monc Photons), the gain correction, and the SpecPlot's
     Normalize and per s, each with a tooltip.
-  - **A file with no "#M Monc Gain" at all** gets one info note, not a warning per scan.
+  - **A file with no "#M Monc Gain" at all** gets no message (nothing to correct); the monitor badge's tooltip
+    says so. A scan without a gain in a file that records gains still gets its warning.
 - **How it is known:** run (the probe above, before and after); tests:
   - `tests/test_gui_badges.py` (the default "/ Monc / gain", the menu on the MCA tab);
   - `tests/test_gui_per_second.py` (greyed out and shown ticked, the choice kept, the rate over L);

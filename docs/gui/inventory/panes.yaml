@@ -262,7 +262,7 @@
   handler: setMonitorGain
   does: "Divides by M x S / (5 uA/V) instead of M, S from '#M Monc Gain'; on by default; part of Monc Photons (checked and greyed out while it is chosen)"
   workflows: [general, alignment, xfntr]
-  needs: "'#M Monc Gain' in the file (else no factor, one note per file)"
+  needs: "'#M Monc Gain' in the file (else no factor; the badge's tooltip says so)"
   shown: always
   tooltip: true
   notes: "Was the '/ gain' boxes (F52) until 2026-11-30, off by default; now on by default and only here (the owner, #292). The user's own setting is kept while Monc Photons is chosen."
