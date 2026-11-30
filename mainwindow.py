@@ -2632,6 +2632,7 @@ class MainWindow (QMainWindow):
         with the detail in their tooltips (rule 9). A setting away from its
         default is drawn amber. Preferences > Display chooses on, on when not
         default, or off. Clicking a badge opens its setting."""
+        self.initMessageRow()           # #301: the latest warning beside the badges
         self.badges={}
         for key in ('errors','norm','patch'):
             lab=QLabel(self.ui.statusBar)
@@ -3653,7 +3654,7 @@ class MainWindow (QMainWindow):
         self.messageView.setMinimumHeight(60)
         self.messageDock.setWidget(self.messageView)
         self.paneHost.addDockWidget(Qt.BottomDockWidgetArea,self.messageDock)
-        self.messageDock.hide()   # appears with the first warning (owner, Q11: raises only on warnings)
+        self.messageDock.hide()   # opened with the Messages button of the status bar (#301; Q11 opened it on warnings)
 
     def initScriptPane(self):
         """A dock showing, for actions that have one, the Python that does the
@@ -3870,10 +3871,10 @@ class MainWindow (QMainWindow):
         return time.strftime('%H:%M:%S')
 
     def notify(self,text,title='Warning',level='warning',show=None):
-        """Tell the user something without stopping them, and log it. The
-        Messages pane shows itself (and comes to the front) only for warnings
-        and errors (owner, 2026-11-23, Q11); an 'info' notice is kept in the
-        pane and shown in the status bar. ``show`` overrides."""
+        """Tell the user something without stopping them, and log it. Every message is kept in the Messages
+        pane. A warning or an error goes to the message row beside the badges, its red dot flashing twice;
+        the pane no longer opens by itself (the owner, 2026-11-30, #301; before, Q11 opened it on warnings).
+        An 'info' notice shows in the status bar for a moment. ``show`` overrides the level."""
         text=str(text)
         stamp=self.messageStamp()
         self.messages.append((stamp,title,text))
@@ -3883,20 +3884,97 @@ class MainWindow (QMainWindow):
         try:
             self.messageView.appendPlainText(stamp+'  '+text.replace('\n','\n          '))
             if show:
-                self.messageDock.show()
-                self.messageDock.raise_()
+                self.showLastMessage(stamp,text,level)
             else:
                 self.ui.statusBar.showMessage(text.split('\n')[0],8000)
         except RuntimeError:   # window already being destroyed
             pass
 
+    FLASH_MS=333          # #301: the dot on 333 ms, off 333 ms, twice: 1.5 Hz
+
+    def initMessageRow(self):
+        """#301 (the owner, 2026-11-30): "Put the error messages in the same row as the GUI badges with a pop-up
+        button to enlarge the terminal/warning outputs. Do not auto-expand the warning terminal, just flash a red
+        circle twice at ~1.5 Hz next to the new error message in that bottom row." In the status bar, left of the
+        badges: a dot, the latest warning or error (its whole text in the tooltip) and a Messages button."""
+        from PyQt5.QtWidgets import QLabel, QToolButton
+        sb=self.ui.statusBar
+        dot=QLabel(sb)
+        dot.setObjectName('messageDotLabel')
+        dot.setFixedSize(12,12)
+        dot.setToolTip('Flashes twice when a new warning or error arrives')
+        lab=QLabel(sb)
+        lab.setObjectName('lastMessageLabel')
+        lab.setMinimumWidth(120)
+        lab.setMaximumWidth(700)
+        lab.setStyleSheet('QLabel { color: #a40000; }')
+        lab.setToolTip('The latest warning or error. Every message, with its time, is in the Messages pane '
+                       '(the button on the right)')
+        btn=QToolButton(sb)
+        btn.setObjectName('messagesToolButton')
+        btn.setText('Messages \u25b4')
+        btn.setAutoRaise(True)
+        btn.setToolTip('Open the Messages pane, larger, under the tabs: every message of this session with its '
+                       'time, the warnings and errors and the notices. Click again to close it. The pane no '
+                       'longer opens by itself (the owner, 2026-11-30)')
+        btn.clicked.connect(self.toggleMessagesPane)
+        for wdg in (dot,lab,btn):
+            sb.addPermanentWidget(wdg)
+        self.messageDotLabel,self.lastMessageLabel,self.messagesToolButton=dot,lab,btn
+        self.messageFlashSteps=0
+        self.messageFlashTimer=QTimer(self)
+        self.messageFlashTimer.setInterval(self.FLASH_MS)
+        self.messageFlashTimer.timeout.connect(self.messageFlashStep)
+        self.messageDotOn(False)
+
+    def messageDotOn(self,on):
+        self.messageDotLabel.setStyleSheet('QLabel { background: %s; border-radius: 6px; }'
+                                           % ('#d62728' if on else 'transparent'))
+        self.messageDotOnNow=bool(on)
+
+    def messageFlashStep(self):
+        """One step of the flash after the first on: off, on, off (two flashes in all), then the dot stays off."""
+        self.messageFlashSteps-=1
+        self.messageDotOn(self.messageFlashSteps%2==1)
+        if self.messageFlashSteps<=0:
+            self.messageFlashTimer.stop()
+            self.messageDotOn(False)
+
+    def showLastMessage(self,stamp,text,level):
+        """The message row: the first line of the latest warning or error, elided to the room there, its whole
+        text in the tooltip; the dot flashes twice."""
+        lab=getattr(self,'lastMessageLabel',None)
+        if lab is None:
+            return
+        first=text.split('\n')[0]
+        lab.setText(lab.fontMetrics().elidedText(first,Qt.ElideRight,max(lab.maximumWidth()-8,60)))
+        lab.setToolTip('%s  %s\n\nEvery message, with its time, is in the Messages pane (the button on the right).'
+                       % (stamp,text))
+        self.lastMessageText=text
+        self.messageFlashSteps=3                # on now; then off, on, off: two flashes
+        self.messageDotOn(True)
+        self.messageFlashTimer.start()
+
+    def toggleMessagesPane(self):
+        """The Messages button: the pane open (a third of the window high, at least) and in front, or closed."""
+        d=self.messageDock
+        if d.isVisible() and not d.visibleRegion().isEmpty():
+            d.hide()
+            self.messagesToolButton.setText('Messages \u25b4')
+            return
+        d.show()
+        d.raise_()
+        try:
+            self.paneHost.resizeDocks([d],[max(d.height(),self.height()//3)],Qt.Vertical)
+        except Exception:
+            pass
+        self.messageView.verticalScrollBar().setValue(self.messageView.verticalScrollBar().maximum())
+        self.messagesToolButton.setText('Messages \u25be')
+
     def reportFailure(self,text):
         """Called by the process-wide exception handler (reader_log)."""
-        self.notify(text,title='Error',level='info',show=True)   # the traceback is logged separately; an error shows the pane
-        try:
-            self.ui.statusBar.showMessage(text.split('. Details')[0])
-        except RuntimeError:
-            pass
+        # the traceback is logged separately; the error goes to the message row, its dot flashing (#301)
+        self.notify(text,title='Error',level='info',show=True)
 
     def sessionContext(self):
         """What was loaded and selected; added to every logged exception."""

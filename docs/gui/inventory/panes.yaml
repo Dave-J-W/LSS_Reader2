@@ -16,13 +16,46 @@
   kind: pane
   label: "Messages"
   where: "Bottom dock (tabbed with Script and Errors)"
-  handler: "notify (appends and shows)"
+  handler: "notify (appends); toggleMessagesPane (the status bar's Messages button)"
   does: "Collects every message to the user (warnings, fit results, absorber notes) with the time; nothing blocks"
   workflows: [session, general]
   needs: ""
-  shown: "hidden at start; shows itself and comes to the front on a warning or error only (owner Q11, 2026-11-23); View > Messages otherwise"
+  shown: "hidden at start; opened with the Messages button of the status bar or View > Messages. Since 2026-11-30 it no longer opens by itself (the owner, #301); from 2026-11-23 it did on a warning or error (Q11)"
   tooltip: false
   notes: "Since 2026-11-23 (D59): under the tabs only, in an inner window beside the selection panel, which keeps the full height. Before: Each message calls show(), which does not bring it to the front of the dock tab group: measured, after a fit message the Script tab stayed in front and the result was behind the Messages tab. Shows time and text; the title (Warning, Absorbers, Peak fit) goes to the log only. As a bottom dock it spans the full width and takes height from the left panel (Q-UI-A1 asks whether D59 applies here too). Messages of all levels look the same (no colour for warnings vs info)."
+- id: messageDotLabel
+  kind: label
+  label: ""
+  where: "Status bar, left of the badges"
+  handler: messageFlashStep
+  does: "A red dot that flashes twice at 1.5 Hz (333 ms on, 333 ms off) when a warning or error arrives"
+  workflows: [session, general]
+  needs: ""
+  shown: always (transparent between flashes)
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #301: flash a red circle twice at ~1.5 Hz next to the new error message)."
+- id: lastMessageLabel
+  kind: label
+  label: "(the latest warning)"
+  where: "Status bar, left of the badges"
+  handler: showLastMessage
+  does: "The first line of the latest warning or error, elided; the whole text and its time in the tooltip"
+  workflows: [session, general]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #301). Notices (info) stay in the status bar for a few seconds, not here."
+- id: messagesToolButton
+  kind: button
+  label: "Messages ▴"
+  where: "Status bar, left of the badges"
+  handler: toggleMessagesPane
+  does: "Opens the Messages pane (at least a third of the window high, scrolled to the end) or closes it"
+  workflows: [session, general]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #301: a pop-up button to enlarge the terminal/warning outputs)."
 - id: messageView
   kind: pane
   label: ""

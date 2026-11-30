@@ -25,15 +25,40 @@ def test_the_script_pane_does_not_show_itself(window, recorder):
     assert recorder.exceptions == []
 
 
-def test_messages_show_on_warnings_only(window, qapp, recorder):
-    window.notify('Saved to the workbook', title='Save', level='info')
+def test_messages_go_to_the_row_and_the_pane_waits_for_its_button(window, qapp, recorder):
+    """#301 (the owner, 2026-11-30): the pane no longer opens by itself (Q11 opened it on warnings); a warning
+    goes to the message row beside the badges and its red dot flashes twice at 1.5 Hz; the Messages button
+    opens the pane, larger, and closes it."""
+    w = window
+    w.notify('Saved to the workbook', title='Save', level='info')
     qapp.processEvents()
-    assert not window.messageDock.isVisible()
-    assert 'Saved to the workbook' in window.messageView.toPlainText()     # kept in the pane
-    assert 'Saved to the workbook' in window.ui.statusBar.currentMessage()
-    window.notify('Select a scan first')                                 # a warning (the default)
+    assert not w.messageDock.isVisible()
+    assert 'Saved to the workbook' in w.messageView.toPlainText()          # kept in the pane
+    assert 'Saved to the workbook' in w.ui.statusBar.currentMessage()
+    assert w.lastMessageLabel.text() == ''                                 # a notice is not a warning
+    w.notify('Select a scan first')                                      # a warning (the default)
     qapp.processEvents()
-    assert window.messageDock.isVisible()
+    assert not w.messageDock.isVisible()
+    assert w.lastMessageLabel.text() == 'Select a scan first' and 'Select a scan first' in w.lastMessageLabel.toolTip()
+    sb = w.ui.statusBar
+    for wdg in (w.messageDotLabel, w.lastMessageLabel, w.messagesToolButton):
+        assert wdg.parentWidget() is sb
+    assert w.lastMessageLabel.x() < w.badges['errors'].x()               # beside the badges, to their left
+    # the flash: on, off, on, off at FLASH_MS (1.5 Hz), then off
+    assert w.FLASH_MS == 333 and w.messageFlashTimer.interval() == 333 and w.messageDotOnNow
+    seen = []
+    for _ in range(5):
+        w.messageFlashTimer.timeout.emit()
+        seen.append(w.messageDotOnNow)
+    assert seen[:4] == [False, True, False, False] or seen[:3] == [False, True, False]
+    assert sum(1 for k in range(1, len(seen)) if seen[k] and not seen[k - 1]) == 1 and not seen[-1]
+    assert not w.messageFlashTimer.isActive()
+    w.messagesToolButton.click()                                         # the pane, opened by the button
+    qapp.processEvents()
+    assert w.messageDock.isVisible()
+    w.messagesToolButton.click()
+    qapp.processEvents()
+    assert not w.messageDock.isVisible()
     assert recorder.exceptions == []
 
 

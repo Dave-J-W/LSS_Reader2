@@ -1034,11 +1034,12 @@ Each line: feature — where — default — script — notes entry (date).
 - **Messages, Script, Errors** sit under the tabs only, so the scan and
   frame lists on the left keep the window's full height. All three are
   hidden at start and shown from the **View** menu, which remembers the
-  choice between sessions. The Script pane never shows itself; Messages
-  shows itself (and comes to the front) only for a warning or an error.
-  Notices that are not warnings ("Saved to the workbook", "Covariance
-  written") go to the Messages pane without opening it and are shown for a
-  few seconds in the status bar.
+  choice between sessions. No pane shows itself (since 2026-11-30, the owner, #301).
+- **The message row** (#301): the latest warning or error stands in the status bar, left of the badges,
+  and a red dot beside it flashes twice when a new one arrives. Hover for its whole text and time. The
+  **Messages ▴** button there opens the Messages pane, larger, with every message of the session; click it
+  again to close it. Notices that are not warnings ("Saved to the workbook", "Covariance written") go to
+  the Messages pane without opening it and are shown for a few seconds in the status bar.
 
 ### Menus (2026-11-23)
 - Help > Documentation opens the quick-start guide (`docs/manual/quick_start.md`; 2026-11-26), the

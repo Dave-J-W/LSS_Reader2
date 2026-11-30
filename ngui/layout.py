@@ -675,6 +675,10 @@ PANES = [
 STATUS = [
     C('statusBar', '', kind='pane'),
     C('progressDialog', '', kind='progress', note='Progress in the status bar, with Abort, instead of a window'),
+    # the main window's message row (#301, 2026-11-30), drawn here as badges too
+    C('messageDotLabel', '●', kind='badge', note='Flashes twice for a new warning'),
+    C('lastMessageLabel', 'the latest warning', kind='badge'),
+    C('messagesToolButton', 'Messages ▴', kind='badge', note='Opens the Messages pane'),
     # the main window's state badges (F85, built there 2026-11-23); STATUS[2:] are drawn as badges
     C('errorsBadgeLabel', 'legacy errors', kind='badge'),
     C('normBadgeLabel', '/ Monc / gain', kind='badge', note='A click opens the Monitor menu (#292)'),
