@@ -1,0 +1,822 @@
+{
+ "source": "docs/studies/fitbench/rules.json, by fitbench.rules.reader_table: do not edit",
+ "min_conditions": 3,
+ "unknown": "unknown",
+ "axes": [
+  "signal",
+  "scatter_proximity",
+  "family_lines",
+  "neighbours",
+  "detector",
+  "calibration",
+  "series"
+ ],
+ "types": {
+  "xfntr": {
+   "cells": [
+    {
+     "cell": "overall",
+     "levels": {},
+     "n_conditions": 4,
+     "own": true,
+     "area_method": "sherpa:stat=wstat/bkg=template",
+     "error_method": "sherpa:stat=wstat/bkg=template",
+     "fallback": [
+      "sherpa:stat=cash/bkg=template",
+      "template:win=2/series=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "any conditions: Sherpa, W statistic, on the measured blank, the series' sum then each spectrum (`sherpa:stat=wstat/bkg=template`), which had the smallest |worst point| (median 0.00942) on 4 matching tuning conditions",
+     "error_reason": "no recommended method gives |pull SD − 1| here: report its own error"
+    },
+    {
+     "levels": {
+      "signal": "unknown",
+      "scatter_proximity": "unknown",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "unknown",
+      "calibration": "unknown",
+      "series": "changing"
+     },
+     "n_conditions": 4,
+     "own": true,
+     "area_method": "sherpa:stat=wstat/bkg=template",
+     "error_method": "sherpa:stat=wstat/bkg=template",
+     "fallback": [
+      "sherpa:stat=cash/bkg=template",
+      "template:win=2/series=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "a series whose scatter changes: Sherpa, W statistic, on the measured blank, the series' sum then each spectrum (`sherpa:stat=wstat/bkg=template`), which had the smallest |worst point| (median 0.00942) on 4 matching tuning conditions",
+     "error_reason": "no recommended method gives |pull SD − 1| here: report its own error"
+    }
+   ]
+  },
+  "time_series": {
+   "cells": [
+    {
+     "cell": "overall",
+     "levels": {},
+     "n_conditions": 80,
+     "own": true,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "any conditions: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 42,
+     "own": true,
+     "area_method": "p1p2p3",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "bayes:win=2/series=1/width=detector",
+      "readereach:m=p1p2p3"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), which had the smallest |bias| (median 0.0554 ± 0.00827) on 42 matching tuning conditions",
+     "error_reason": "the most honest error bar: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0415; the area method's pulls are honest (pull SD 1.03): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 9,
+     "own": true,
+     "area_method": "sherpa:stat=wstat/bkg=template",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "template:win=2/series=1/smooth=5",
+      "bayes:win=2/series=1/width=detector"
+     ],
+     "error_scale": 1.0963180335579392,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a series whose scatter stays the same: Sherpa, W statistic, on the measured blank, the series' sum then each spectrum (`sherpa:stat=wstat/bkg=template`), which had the smallest SD (median 0.086 ± 0.00431) on 9 matching tuning conditions, among the 3 level with the best within the standard error on |bias|; 8 of the 41 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0383; report the area method's area with its error × 1.1 (its pull SD 1.07 over the error method's 0.978)"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 7,
+     "own": true,
+     "area_method": "pymca:tails=0/bg=s30/range=narrow",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "pyxrf:bgw=0.5/wt=data/range=narrow",
+      "bayes:win=2/series=1/width=detector"
+     ],
+     "error_scale": 1.3338882143276802,
+     "reason": "middling counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: PyMca, Gaussian peaks, SNIP 30 channels, the target's lines ± 1 keV only (`pymca:tails=0/bg=s30/range=narrow`), which had the smallest |bias| (median 0.0326 ± 0.0026) on 7 matching tuning conditions",
+     "error_reason": "the most honest error bar: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0212; report the area method's area with its error × 1.33 (its pull SD 1.36 over the error method's 1.02)"
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 6,
+     "own": true,
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "template:win=2/series=1/terr=1",
+     "fallback": [
+      "template:win=2/series=1/terr=1",
+      "sherpa:stat=cash/bkg=template"
+     ],
+     "error_scale": 1.1673901830774993,
+     "reason": "high counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), which had the smallest |bias| (median 0.00331 ± 0.000689) on 6 matching tuning conditions",
+     "error_reason": "the most honest error bar: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) (`template:win=2/series=1/terr=1`), |coverage − 0.68| median 0.0375; report the area method's area with its error × 1.17 (its pull SD 1.12 over the error method's 0.964)"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 5,
+     "own": true,
+     "area_method": "p1p2p3",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "readereach:m=p1p2p3",
+      "bayes:win=2/series=1"
+     ],
+     "error_scale": 1.0381611034903215,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), which had the smallest failure rate (median 0 ± 0.005) on 5 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|; 1 of the 41 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0498; report the area method's area with its error × 1.04 (its pull SD 1.09 over the error method's 1.05)"
+    },
+    {
+     "levels": {
+      "signal": "unknown",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 2,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "far from the excitation scatter, an exact energy scale, a series whose scatter stays the same: only 2 matching tuning conditions (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "low",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "low counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "family_in_window",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, the family's other lines in the window, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "nearby_strong",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, a stronger line of another element nearby, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "single"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a single spectrum: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "gain_error",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an energy gain error, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "offset_error",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an energy offset, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "overlapping",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "bayes:win=2/series=1/width=detector",
+     "error_method": "bayes:win=2/series=1/width=detector",
+     "fallback": [
+      "p1p2p3",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, another element's line overlapping, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, width fixed at the detector's, Si escape in the model (`bayes:win=2/series=1/width=detector`), which had the smallest failure rate (median 0 ± 0.00354) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|, then SD, then |pull SD − 1|",
+     "error_reason": "the most honest error bar: the same method (`bayes:win=2/series=1/width=detector`), |pull SD − 1| median 0.0356; the area method's pulls are honest (pull SD 1): report its own error"
+    }
+   ]
+  },
+  "single_spectrum": {
+   "cells": [
+    {
+     "cell": "overall",
+     "levels": {},
+     "n_conditions": 80,
+     "own": true,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "any conditions: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 42,
+     "own": true,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |bias| (median 0.0781 ± 0.00576) on 42 matching tuning conditions",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.0875; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 9,
+     "own": true,
+     "area_method": "template:win=2/series=0",
+     "error_method": "sherpa:stat=cash/bkg=poly/series=0",
+     "fallback": [
+      "pymca:tails=0/bg=s30/width=free",
+      "pymca:tails=0/bg=s30"
+     ],
+     "error_scale": 1.902054066992804,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a series whose scatter stays the same: Template fit, box of ± 2 FWHM, each spectrum alone (`template:win=2/series=0`), which had the smallest |bias| (median 0.0725 ± 0.00901) on 9 matching tuning conditions; 4 of the 18 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: Sherpa, Cash statistic, on a quadratic, each spectrum alone (`sherpa:stat=cash/bkg=poly/series=0`), |coverage − 0.68| median 0.15; report the area method's area with its error × 1.9 (its pull SD 1.27 over the error method's 0.668)"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 7,
+     "own": true,
+     "area_method": "pymca:tails=0/bg=s30/range=narrow",
+     "error_method": "sherpa:stat=cash/bkg=poly/series=0",
+     "fallback": [
+      "readereach:m=p1p2p3",
+      "pymca:tails=1/bg=s30"
+     ],
+     "error_scale": 1.4393185367389592,
+     "reason": "middling counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: PyMca, Gaussian peaks, SNIP 30 channels, the target's lines ± 1 keV only (`pymca:tails=0/bg=s30/range=narrow`), which had the smallest |bias| (median 0.0326 ± 0.0026) on 7 matching tuning conditions",
+     "error_reason": "the most honest error bar: Sherpa, Cash statistic, on a quadratic, each spectrum alone (`sherpa:stat=cash/bkg=poly/series=0`), |coverage − 0.68| median 0.015; report the area method's area with its error × 1.44 (its pull SD 1.36 over the error method's 0.946)"
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 6,
+     "own": true,
+     "area_method": "template:win=2/series=0",
+     "error_method": "template:win=2/series=0",
+     "fallback": [
+      "bayes:win=2/series=0",
+      "readereach:m=p1p3"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: Template fit, box of ± 2 FWHM, each spectrum alone (`template:win=2/series=0`), which had the smallest |bias| (median 0.00617 ± 0.000715) on 6 matching tuning conditions",
+     "error_reason": "the most honest error bar: the same method (`template:win=2/series=0`), |coverage − 0.68| median 0.113; the area method's pull SD is 1.1 and no method's is nearer 1: report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 5,
+     "own": true,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "xeray:win=2/wt=1",
+      "xeray:win=2/wt=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |pull SD − 1| (median 0.0183 ± 0.16) on 5 matching tuning conditions, among the 3 level with the best within the standard error on |bias|, then |coverage − 0.68|; 1 of the 18 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |pull SD − 1| median 0.0183; the area method's pulls are honest (pull SD 1.01): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "unknown",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 2,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "far from the excitation scatter, an exact energy scale, a series whose scatter stays the same: only 2 matching tuning conditions (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "low",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "low counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "family_in_window",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, the family's other lines in the window, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "nearby_strong",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, a stronger line of another element nearby, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "single"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a single spectrum: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "gain_error",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an energy gain error, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "offset_error",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an energy offset, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "overlapping",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, another element's line overlapping, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 level with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error"
+    }
+   ]
+  },
+  "detection_limit": {
+   "cells": [
+    {
+     "cell": "overall",
+     "levels": {},
+     "n_conditions": 14,
+     "own": true,
+     "area_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "pymca:tails=1/bg=s30",
+      "bayes:win=2/series=1/width=detector"
+     ],
+     "error_scale": 1.0,
+     "reason": "any conditions: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), which had the smallest detection threshold (median 5.52 ± 0.158) on 14 matching tuning conditions; 6 of the 38 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "no score of the error bar for this type: report its own error"
+    },
+    {
+     "levels": {
+      "signal": "low",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 12,
+     "own": true,
+     "area_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "pymca:tails=1/bg=s30",
+      "larch"
+     ],
+     "error_scale": 1.0,
+     "reason": "low counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), which had the smallest detection threshold (median 4.58 ± 0.152) on 12 matching tuning conditions; 4 of the 38 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "no score of the error bar for this type: report its own error"
+    },
+    {
+     "levels": {
+      "signal": "low",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 2,
+     "own": false,
+     "area_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "pymca:tails=1/bg=s30",
+      "bayes:win=2/series=1/width=detector"
+     ],
+     "error_scale": 1.0,
+     "reason": "low counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: only 2 matching tuning conditions (fewer than 3), so the type's overall best: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), which had the smallest detection threshold (median 5.52 ± 0.158) on 14 matching tuning conditions; 6 of the 38 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "no score of the error bar for this type: report its own error"
+    }
+   ]
+  },
+  "exafs": {
+   "note": "no tuning conditions in the runs that are here: no rule for this type yet",
+   "cells": []
+  }
+ }
+}

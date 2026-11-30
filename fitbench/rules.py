@@ -534,6 +534,31 @@ def read(path=None):
         return RuleTable(json.load(f))
 
 
+# ---- the reader's copy ----------------------------------------------------------------------------------------
+
+READER_TABLE = 'lss_core/data/fit_rules.json'
+# what the reader's lookup needs of a cell (lss_core.fluorescence.choose_rule); the medians and the conditions' names
+# stay in rules.json
+READER_CELL_KEYS = ('cell', 'levels', 'n_conditions', 'own', 'area_method', 'error_method', 'fallback',
+                    'error_scale', 'reason', 'error_reason')
+
+
+def reader_table(table):
+    """The reader's copy of ``table`` (lss_core/data/fit_rules.json, the text): per type its cells with only what
+    the lookup needs, so the reader ships a small file and never imports fitbench. A test holds the committed copy
+    equal to this of the committed rules.json; ``python -m fitbench rules`` writes both."""
+    d = table.data if isinstance(table, RuleTable) else table
+    types = {}
+    for name, t in d['types'].items():
+        out = {k: t[k] for k in ('note',) if k in t}
+        out['cells'] = [{k: c[k] for k in READER_CELL_KEYS if k in c} for c in t.get('cells') or []]
+        types[name] = out
+    data = dict(source='%s, by fitbench.rules.reader_table: do not edit' % TABLE,
+                min_conditions=d.get('min_conditions', MIN_CONDITIONS), unknown=L.UNKNOWN, axes=list(L.AXES),
+                types=types)
+    return json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False, default=_json_default) + '\n'
+
+
 # ---- lookup ---------------------------------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -677,7 +702,9 @@ def main(argv=None):
             ap.error('--run takes ID=DIR with ID one of %s' % ', '.join(ids))
         data[run_id] = paired.load(folder, run_id)
     table = build(data, make_split(data))
-    for name, default, text in ((a.out, PAGE, page(table)), (a.json, TABLE, table.to_json())):
+    for name, default, text in ((a.out, PAGE, page(table)), (a.json, TABLE, table.to_json()),
+                                (None if a.json is None else Path(a.json).with_name('fit_rules.json'), READER_TABLE,
+                                 reader_table(table))):
         out = Path(name) if name else ROOT / default
         out.parent.mkdir(parents=True, exist_ok=True)
         with open(out, 'w', encoding='utf-8', newline='\n') as f:

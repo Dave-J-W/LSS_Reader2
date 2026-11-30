@@ -13,6 +13,8 @@ ROOT = os.path.dirname(SPECPATH)          # SPECPATH: the folder holding this fi
 # the window's own files, found next to the program at run time (lss_core/resources.py)
 datas = [(p, '.') for p in sorted(glob.glob(os.path.join(ROOT, '*.ui')))]
 datas += [(os.path.join(ROOT, name), '.') for name in ('logo.png', 'stop.png', 'arrow_up.png', 'arrow_down.png')]
+# the recommender's rule table, read beside lss_core/fluorescence.py (fit_line_series_recommended; fitbench phase 6)
+datas += [(os.path.join(ROOT, 'lss_core', 'data', 'fit_rules.json'), os.path.join('lss_core', 'data'))]
 
 # .ui files name their custom widgets by module; uic imports them at run time
 hidden = ['mplwidget', 'mpl2dwidget', 'matplotlib.backends.backend_qt5agg']

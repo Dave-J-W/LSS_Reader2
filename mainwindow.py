@@ -2485,6 +2485,18 @@ class MainWindow (QMainWindow):
                  'On: each spectrum fitted alone (C78: 25 of 96). Use it for series where the line changes a lot, '
                  'as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone '
                  '(owner, 2026-11-29: both offered, the series step the default).'),
+                ('mca_fit_recommended','prefMcaFitRecommendedCheckBox',
+                 'Choose the fit method from the conditions (experimental)',
+                 'Off (default): Fit lines runs the reader\'s fit as set above. On: Fit lines first recognises the '
+                 'spectra\'s conditions (counts, distance from the excitation scatter, the detector, the energy '
+                 'scale, whether the series changes) from the data, the line, the noise setting, the beam energy '
+                 'and the escape setting, then looks up the fit bench\'s rule table (built from the bench\'s tuning '
+                 'half; docs/studies/fitbench/rules.md) and runs its choice where it is one of the reader\'s own '
+                 'fits (width from the detector or the sum, escapes stripped or not, Poisson or data weights). '
+                 'Where the table chooses a method the reader does not have (the Bayesian and template fits, '
+                 'Sherpa, PyXRF, tuned PyMca), or anything fails, the reader\'s fit as set runs. The method, the '
+                 'conditions and why are in the fit list\'s tooltip. Experimental: its score on the bench\'s '
+                 'held-out half is in docs/studies/fitbench/recommender.md.'),
                 ('burn_legacy_tab','prefBurnLegacyCheckBox','Burn test: show the Legacy tab',
                  'Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots '
                  '(owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.')):
@@ -12000,9 +12012,18 @@ class MainWindow (QMainWindow):
                 o=dataclasses.replace(o,x_range=(lo,hi))
             except ValueError:
                 pass
-        both=fluorescence.fit_line_series(data,o,poisson=self.mcaFitPoisson(),
-                                          detector_width=lopt['detector_width'],
-                                          noise_kev=lopt['noise_kev'],strip_escapes=lopt['strip_escape'])
+        fit=dict(poisson=self.mcaFitPoisson(),detector_width=lopt['detector_width'],strip_escapes=lopt['strip_escape'])
+        if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
+            par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
+            both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
+                                                          beam_kev=par.get('Energy'),**fit)
+            fit={k:both['fit'][k] for k in fit}                  # what ran, for the recipe
+        else:
+            both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+        lw=self.ui.mcaDataListWidget
+        if lw.property('baseToolTip') is None:
+            lw.setProperty('baseToolTip',lw.toolTip())
+        lw.setToolTip(fluorescence.recommended_words(both) if 'method' in both else str(lw.property('baseToolTip')))
         ref,each,j,step,xr=both['ref'],both['each'],both['j'],both['step'],both['xeray']
         if not each and not any(f.ok for f in xr):
             self.notify('Fit lines: %s' % (ref.message or 'no line found'),title='Fit lines')
@@ -12021,8 +12042,8 @@ class MainWindow (QMainWindow):
         lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
         self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
                            len(nums)==self.ui.imageListWidget.count())      # a recipe: remade live (#145)
-        self.mcaLinesFit=dict(options=o,poisson=self.mcaFitPoisson(),detector_width=bool(lopt['detector_width']),
-                              noise_kev=float(lopt['noise_kev']),strip_escapes=bool(lopt['strip_escape']))
+        self.mcaLinesFit=dict(options=o,poisson=fit['poisson'],detector_width=bool(fit['detector_width']),
+                              noise_kev=float(lopt['noise_kev']),strip_escapes=bool(fit['strip_escapes']))
         self.mcaMerges=[]
         self.mcaLineFits=(ref,each,nums) if each else None
         self.mcaXeRayFits=(xr,nums)
@@ -12051,6 +12072,8 @@ class MainWindow (QMainWindow):
                                     both['width_at'] is not None),
                                    (', width from the sum',both['width_at'] is None and not o_used.fwhm),
                                    (', Si escapes stripped',lopt['strip_escape'])) if on))
+        if 'method' in both:
+            self.command+=', the method chosen from the conditions (experimental): %s' % both['method']
         self.notify('Fit lines, %d spectra: the reader\'s fit (the default; plotted, merged and exported)%s; XeRay beside '
                     'it%s. XeRay\'s error is sqrt(counts in the window), too small where the background is large.'
                     % (len(nums),' (sum: %s)' % ref.summary() if each else ' failed (%s)' % (ref.message or 'no line'),
