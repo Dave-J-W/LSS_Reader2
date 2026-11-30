@@ -224,3 +224,79 @@ Phase 2 took up phase 1's items 1, 4, 8, 10, 13, 15, 16 and 18 (resolved). Two a
 19. **Bare "scatter" in a run note.**
     - Where: runs.py line 162.
     - The note shows `scatter` as a subcommand name; quote it as code.
+
+## From phase 2b (closing the reproduction gaps), second review, 2026-11-29
+
+What phase 2b resolved from the phase 2 list:
+- **resolved:** 3 (Larch recorded), 8 (a missing row is never explained), 14 (exit codes), 15 (page gaps);
+- **partly:** 1, 2, 4, 7, 10, 16 (what is left is below).
+
+Issues opened: 259 (the reader's degenerate fits below the detection limit; since fixed on main by #260) and 264
+(the ×1.12 counting scale on the MCA path).
+
+### Important
+
+1. **The fitbench "reader" no longer matches the app's line fit.**
+   - #260 added `fluorescence.credible_line` to `fit_line_series` (on by default). Fitbench's `p1` calls
+     `peaks.fit_series` directly, without it.
+   - The note and `READER_CHANGED` still describe issue 259 as open.
+   - Change: a new method id with the check (or a `changed_since`), and reword the note and the reason.
+2. **The slice still avoids the reader methods that moved.**
+   - The one changed method in a slice is `window` (sixth-digit moves), so "no explained change above 50 %"
+     says little.
+   - The known large moves are in the reader's line fit on sliced blanks: −2.09 → 8.78, pull SD 0.69 → 20.8.
+   - Change: prefer the reader's line fit as the changed method, or say on the page that large changes outside
+     the slice are known (the note).
+3. **The cache key still misses inputs.**
+   - Missing:
+     - `tests/synthetic/data/xrf_tables.json`;
+     - `run.seed` (it goes in through the environment);
+     - the build identity (a different build of the same numpy/scipy changes results below the detection limit);
+     - lmfit, xraylib and the private bundle.
+   - A failed probe becomes 'unknown', so different environments can share a key.
+   - Change: hash data files and the seed, add build information, and never cache under 'unknown'.
+4. **A listed engine is a permanent free pass.**
+   - Where: `explained()`.
+   - Any difference of any size in a `changed_since` engine is explained, so a future regression in the reader
+     (ten runs) or in Larch (three runs) can never fail.
+   - Change: re-baseline the changed engines' rows (rerun and commit them), or store a post-change baseline and
+     compare against it.
+
+### Minor
+
+5. **Why line_shapes_line fails isn't on the page.**
+   - Missing there: the field (PyMca pull_mean on one condition), its size (2e-6 relative) and the suspected
+     cause (the order the tool averages parallel results in, not verified).
+   - There is no "not deterministic" column.
+   - Change: list the failing fields; make the tools' averaging order-independent (sort rows before scoring).
+6. **The note's field counts don't match the runner's.**
+   - The runner gives 72 for the shootout slice, not 84.
+   - For the blanks it gives 608 including the false-signal fields.
+   - Change: recount with `runner.compare` and state the rule.
+7. **"A change of 0 %" is printed for a change of 1e-5.**
+   - Where: `runner._percent`.
+   - Change: use significant digits.
+8. **A code in published text.**
+   - "The F110 commits" appears in the note and in a `runs.py` comment: describe them instead.
+   - From earlier phases: bare "scatter" in run ids on the page; "C69" in an `xrf_tune.py` comment.
+9. **Slices can still be thin.**
+   - blanks_options_run holds only reader methods, so its slice compares no unchanged engine; say so per run.
+   - A run with fewer than 3 own conditions loses the non-leading condition silently.
+   - The extra-blank index guard is still missing.
+10. **The commit-date test is weak.**
+    - It compares against the folder's first commit.
+    - Change: use the last commit of the score files.
+11. **Private runs are always skipped.**
+    - Where: check-quick.
+    - It skips them even where their files exist.
+    - Change: decide with `missing_private(run)`.
+12. **Untested.**
+    - `missing_private`;
+    - `rerun()` (the picks copy, `output_folder`);
+    - `_environment`'s seeds;
+    - `cache_key` with an 'unknown' fingerprint;
+    - a slice on extra blanks;
+    - whether the real quick slice includes a method that moved.
+13. **Tool details are still hard-coded in the runner.**
+    - QUICK_ENGINES, BLANK_DATA, PRIVATE_NEEDS and IMPORT_ROOTS; TUNE_BLANKS is copied in runs.py.
+    - This is phase 2's item 9: a per-tool adapter.

@@ -1,5 +1,6 @@
 """The registry's entry types and its cross-reference check. Entries are plain data: the modules sources,
 conditions, experiments, choices, engines, methods, studies and runs each hold one tuple of them."""
+import re
 import types
 from dataclasses import dataclass, field
 
@@ -138,7 +139,9 @@ class Run:
     cells: tuple = ()       # (source, experiment) pairs; empty: every pair
     methods: tuple = ()     # exactly the distinct 'method' values of the folder's score files
     private: bool = False   # needs private files that are not in the repository
-    changed_since: tuple = ()   # (engine ids, reason): engines whose code changed after the run was made
+    # engines whose code changed after the run was made: (engine id, the short hash of the commit that changed
+    # it, plain reason) entries, one per change; an engine may have several
+    changed_since: tuple = ()
     note: str = ''
 
     def pairs(self):
@@ -238,6 +241,18 @@ class Registry:
                 p.append('%s: every argument must be a string' % where)
             if '--out' in r.args or '--jobs' in r.args:
                 p.append('%s: the arguments leave out --out and --jobs' % where)
+            for e in r.changed_since:
+                if not (isinstance(e, tuple) and len(e) == 3 and all(isinstance(x, str) for x in e)):
+                    p.append('%s: changed_since entry %r is not (engine id, commit, reason)' % (where, e))
+                    continue
+                engine, commit, reason = e
+                if engine not in ids['engines']:
+                    p.append('%s: changed_since names unknown engine %r' % (where, engine))
+                if not re.fullmatch(r'[0-9a-f]{7,12}', commit):
+                    p.append('%s: changed_since commit %r is not a short hash (7 to 12 hex characters)'
+                             % (where, commit))
+                if not reason.strip():
+                    p.append('%s: changed_since entry for %r has no reason' % (where, engine))
             st = study.get(r.study)
             if st is None:
                 p.append('%s: unknown study %r' % (where, r.study))

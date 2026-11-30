@@ -87,9 +87,25 @@ def _tune_note(sub, what):
             'of --out (the committed --out is %s). %s' % (sub, T.rstrip('/'), what))
 
 
-READER_CHANGED = (('reader',), "the reader's own fits (the window sum and the line fits) changed "
-                  'after this run was made (the MCA fit changes of 2026-11-26 and 27), so their '
-                  'numbers are not expected to be remade; the other libraries are')
+# What changed after a run was made: (engine id, the commit that changed it, plain reason). A run's differences in
+# that engine's methods are expected; the other engines' numbers must be remade exactly.
+READER_CHANGED = (
+    # found by bisecting (phase 2b): the F110 commits of 2026-11-26 change nothing on these conditions; this one
+    # does. The old code at 45d82d4 remakes the committed numbers exactly in the fitting environment.
+    ('reader', '15dd29c', "the reduction's default error model became the budget model (2026-11-28), which moves "
+                          "each channel's error by a few parts in 1e5. The window sum moves in the sixth digit; "
+                          "the line fits move a lot only below the detection limit, where most fits fail and a "
+                          "condition's mean rests on a few surviving fits (issue 259)"),
+)
+LARCH_CHANGED = (
+    ('larch', '78338b3', "Larch: the beam in keV (it had been given in eV, so it modelled a 10 MeV beam) and "
+                         "each element's starting amplitude from the counts, 2026-11-28"),
+    ('larch', 'c57e74b', "Larch: the starting amplitudes as the XRF session's, 2026-11-28"),
+)
+
+# xrf_tune.py's TUNE_BLANKS: the blanks the stage 'tune' of the blanks bench tunes on, in its order (the
+# runner's quick slice of tuning_blanks_tune is a leading slice of them)
+TUNE_BLANKS = ('E10-k', 'E9.2-a', 'E9.2-b', 'E6.1-a', 'E6.1-b')
 
 RUNS = (
     # the shootout and its companions (xrf_shootout.py)
@@ -98,14 +114,14 @@ RUNS = (
         seed=COMMITTED_SEED, sources=SYN, experiments=SYN_X, methods=SHOOTOUT_METHODS,
         note='The first shootout run: 40 conditions and 7 XFNTR curves, 100 series each (40 per curve). The tool '
              'has gained conditions since, so the run names its own; its methods are named too, because the '
-             'tool\'s default list has grown.', changed_since=READER_CHANGED),
+             'tool\'s default list has grown.', changed_since=READER_CHANGED + LARCH_CHANGED),
     Run(id='shootout_measured_run', study='shootout_measured', folder=S + 'run_measured', tool=SHOOTOUT,
         args=_shootout('--conditions', 'measured,measured_strong,measured_12keV,xfntr_measured',
                        '--seed-index', 'filtered', methods=SHOOTOUT_METHODS),
         seed=COMMITTED_SEED, sources=SYN, experiments=SYN_X, methods=SHOOTOUT_METHODS,
         note='The measured-detector conditions, added after the first run: three conditions and one XFNTR '
              'curve. It was made when a condition\'s draws were numbered by its place in the filtered list '
-             '(here 0 to 2, and 0 for the curve), not in the full design: --seed-index filtered remakes it.', changed_since=READER_CHANGED),
+             '(here 0 to 2, and 0 for the curve), not in the full design: --seed-index filtered remakes it.', changed_since=READER_CHANGED + LARCH_CHANGED),
     Run(id='shootout_pymca_run', study='shootout_pymca_settings', folder=S + 'run_pymca', tool=SHOOTOUT,
         args=_shootout(methods=PYMCA_SETTINGS),
         seed=COMMITTED_SEED, sources=SYN, experiments=SYN_X, methods=PYMCA_SETTINGS,
@@ -120,7 +136,7 @@ RUNS = (
     Run(id='blanks_run', study='blanks', folder=S + 'run_blanks', tool=BLANKS,
         args=_blanks(methods=BLANKS_METHODS),
         seed=COMMITTED_SEED, sources=BLANK, experiments=BLANK_X, methods=BLANKS_METHODS,
-        note='240 conditions on the ten clean blanks, 50 series of 10 each.', changed_since=READER_CHANGED),
+        note='240 conditions on the ten clean blanks, 50 series of 10 each.', changed_since=READER_CHANGED + LARCH_CHANGED),
     Run(id='blanks_options_run', study='blanks', folder=S + 'run_blanks_options', tool=BLANKS,
         args=_blanks(methods=('p1p2', 'p1p3')),
         seed=COMMITTED_SEED, sources=BLANK, experiments=BLANK_X, methods=('p1p2', 'p1p3'),

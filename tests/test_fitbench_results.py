@@ -104,5 +104,6 @@ def test_committed_pages_are_current(tmp_path):
     for name in ('catalog.md', 'gaps.csv'):            # results.csv is made locally and git-ignored (24 MB)
         committed = ROOT / 'docs' / 'studies' / 'fitbench' / name
         assert committed.exists(), name
-        assert committed.read_bytes() == (tmp_path / name).read_bytes(), \
+        lf = lambda b: b.replace(b'\r\n', b'\n')         # a Windows checkout may hold CRLF; git stores LF
+        assert lf(committed.read_bytes()) == lf((tmp_path / name).read_bytes()), \
             '%s is stale: run python -m fitbench.render' % name

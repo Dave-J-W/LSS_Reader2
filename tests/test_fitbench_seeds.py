@@ -135,3 +135,82 @@ def test_filtered_seed_index_remakes_a_subset_run(tmp_path):
     old = [r for r in csv.DictReader(open(ROOT / 'docs/studies/xrf_shootout/run_measured/scores.csv',
                                           encoding='utf-8')) if r['method'] == 'window' and r['condition'] == 'measured']
     assert new and old and new[0]['bias'] == old[0]['bias']
+
+
+# --- the real-blank tuning runs can be checked in slices (fitbench phase 2b, task 2) ---
+
+import shutil                    # noqa: E402
+
+import xrf_tune as xt            # noqa: E402
+
+PICKS = os.path.join(ROOT, 'docs', 'studies', 'xrf_shootout', 'tune')
+
+
+class _Recorded(Exception):
+    """Stops the tune stage after its one xb.main call: what follows reads the run's scores."""
+
+
+def _blank_calls(tmp_path, monkeypatch, stage, extra=(), stop=False):
+    calls = []
+
+    def record(argv):
+        calls.append(list(argv))
+        if stop:
+            raise _Recorded
+
+    monkeypatch.setattr(xb, 'main', record)
+    monkeypatch.setenv('XRF_BLANKS_SEED', '20261125')
+    for fn in ('picks.json', 'picks_blanks.json'):
+        shutil.copy(os.path.join(PICKS, fn), str(tmp_path / fn))
+    argv = ['--bench', 'blanks', '--stage', stage, '--out', str(tmp_path), '--jobs', '1'] + list(extra)
+    if stop:
+        with pytest.raises(_Recorded):
+            xt.main(argv)
+    else:
+        xt.main(argv)
+    return calls
+
+
+def _blanks_arg(argv):
+    return argv[argv.index('--blanks') + 1] if '--blanks' in argv else None
+
+
+@pytest.mark.parametrize('stage', ['test', 'line', 'probe', 'probe2', 'series', 'series_line'])
+def test_a_blanks_stage_passes_the_asked_for_blanks(tmp_path, monkeypatch, stage):
+    calls = _blank_calls(tmp_path, monkeypatch, stage, ['--blanks', 'E10-k'])
+    assert len(calls) == 1 and _blanks_arg(calls[0]) == 'E10-k'
+
+
+@pytest.mark.parametrize('stage', ['test', 'line', 'probe', 'probe2', 'series', 'series_line'])
+def test_without_blanks_a_blanks_stage_passes_no_blanks(tmp_path, monkeypatch, stage):
+    calls = _blank_calls(tmp_path, monkeypatch, stage)
+    assert len(calls) == 1 and '--blanks' not in calls[0]
+
+
+def test_the_tune_stage_passes_its_blanks_that_were_asked_for_in_its_own_order(tmp_path, monkeypatch):
+    calls = _blank_calls(tmp_path, monkeypatch, 'tune', ['--blanks', 'E10-k', '--seed-index', 'filtered'],
+                         stop=True)
+    assert _blanks_arg(calls[0]) == 'E10-k'
+    assert calls[0][calls[0].index('--seed-index') + 1] == 'filtered'
+    calls = _blank_calls(tmp_path, monkeypatch, 'tune', ['--blanks', 'E6.1-a,E10-k,E10-f'], stop=True)
+    assert _blanks_arg(calls[0]) == 'E10-k,E6.1-a'
+
+
+def test_without_blanks_the_tune_stage_passes_all_its_blanks(tmp_path, monkeypatch):
+    calls = _blank_calls(tmp_path, monkeypatch, 'tune', stop=True)
+    assert _blanks_arg(calls[0]) == ','.join(xt.TUNE_BLANKS)
+
+
+def test_the_tune_stage_refuses_blanks_it_never_tunes_on(tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit) as e:
+        _blank_calls(tmp_path, monkeypatch, 'tune', ['--blanks', 'E10-f'])
+    assert e.value.code != 0
+    err = capsys.readouterr().err
+    assert 'E10-f' in err and 'E10-k' in err
+
+
+def test_blanks_is_refused_on_the_synthetic_bench(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(xs, 'main', lambda argv: pytest.fail('ran the synthetic bench'))
+    with pytest.raises(SystemExit) as e:
+        xt.main(['--stage', 'probe', '--out', str(tmp_path), '--blanks', 'E10-k'])
+    assert e.value.code != 0 and '--blanks' in capsys.readouterr().err
