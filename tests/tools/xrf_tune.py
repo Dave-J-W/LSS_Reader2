@@ -60,6 +60,7 @@ sys.path.insert(0, os.path.join(os.getcwd(), 'tests', 'tools'))
 import xrf_shootout as xs        # noqa: E402
 
 TUNE_SEED = 20261129
+ROBUST_ARGS = []                 # ['--robust'] when asked: passed on to every xs.main / xb.main call
 ACCURATE = 0.02
 
 VARIANTS = {
@@ -336,7 +337,26 @@ def reader_each(cond, spectra, counts, m='p1p3'):
 
 # ---- PyXRF -----------------------------------------------------------------------------
 
-def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full'):
+def _sk_escape(xm, snip_method, e, y, sel, p, bgw):
+    """The Si escape shadow of one spectrum at ratio 1, on the fit range: the spectrum less its SNIP continuum
+    (taken over the whole spectrum), moved down by the Si Ka energy with scikit-beam's compute_escape_peak.
+    PyXRF subtracts such a shadow, times its escape ratio, before fitting."""
+    y = np.asarray(y, float)
+    net = y - snip_method(y, p['e_offset']['value'], p['e_linear']['value'], 0.0, width=float(bgw))
+    cal = {'e_offset': {'value': float(e[0])}, 'e_linear': {'value': float(e[-1] - e[0]) / (len(e) - 1)},
+           'e_quadratic': {'value': 0.0}}
+    xe, ye = xm.compute_escape_peak(net, 1.0, cal)
+    return np.interp(e[sel], xe, ye, left=0.0, right=0.0)
+
+
+def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full', esc='0'):
+    """``esc=1``: model the Si escape peaks, as PyXRF does with scikit-beam's ``si_escape`` parameter. scikit-beam's
+    ModelSpectrum leaves that parameter out of its model, so the escape is handled as PyXRF handles it: a shadow of
+    the data moved down by the Si Ka energy (``_sk_escape``), times a ratio, subtracted before each fit. The ratio
+    is fitted once, on the series' sum (a free non-negative column beside the lines, capped at ``si_escape``'s
+    bound of 0.5 in scikit-beam's full parameter list; its default set leaves the parameter out), stored in
+    ``si_escape``, and the sum refitted with the escape taken away. ``esc=0`` (the
+    default) leaves today's numbers exactly as they were."""
     from skbeam.core.fitting import xrf_model as xm
     from skbeam.core.fitting.background import snip_method
     e = spectra[0].energy
@@ -360,6 +380,17 @@ def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full'):
         r = ms.model_fit(ch, tot - bg, weights=1 / np.sqrt(np.maximum(tot, 1)))
         xm.update_parameter_dict(p, r)
         lines, matv, element_area = xm.construct_linear_model(ch, p, names)
+        ratio = 0.0
+        if esc == '1':
+            from skbeam.core.fitting.base.parameter_data import para_dict
+            p['si_escape'] = dict(para_dict['si_escape'], bound_type='fixed')    # not in get_para()'s set
+            es_tot = _sk_escape(xm, snip_method, e, np.sum(counts, axis=0), sel, p, bgw)
+            c, _ = xm.nnls_fit(tot - bg, np.column_stack([matv, es_tot]), weights=1 / np.maximum(tot, 1))
+            ratio = float(min(max(c[-1], 0.0), p['si_escape']['max']))
+            p['si_escape']['value'] = ratio
+            r = ms.model_fit(ch, tot - bg - ratio * es_tot, weights=1 / np.sqrt(np.maximum(tot, 1)))
+            xm.update_parameter_dict(p, r)
+            lines, matv, element_area = xm.construct_linear_model(ch, p, names)
     except Exception:
         return [None] * len(counts)
     j = lines.index(target) if target in lines else None
@@ -369,6 +400,8 @@ def pyxrf_t(cond, spectra, counts, bgw='0.5', wt='data', range='full'):
             yy = np.asarray(y[sel], float)
             b = snip_method(yy, p['e_offset']['value'], p['e_linear']['value'], 0.0, width=float(bgw))
             net = yy - b
+            if esc == '1':
+                net = net - ratio * _sk_escape(xm, snip_method, e, y, sel, p, bgw)
             w = 1 / np.maximum(yy, 1)
             coef, _ = xm.nnls_fit(net, matv, weights=w)
             if wt == 'model':
@@ -396,7 +429,7 @@ def _larch_range(cond, narrow):
     return max(lo, min(ls) - 1.0), min(max(ls) + 1.0, cond.beam.energy - 0.3)
 
 
-def _larch_fit_t(cond, energy, y, scatter, bg='0'):
+def _larch_fit_t(cond, energy, y, scatter, bg='0', width='fixed'):
     from larch.xrf.xrf_model import xrf_model
     energy, y, n0 = xs._larch_pad(energy, y)
     narrow = scatter == 'narrow'
@@ -405,7 +438,7 @@ def _larch_fit_t(cond, energy, y, scatter, bg='0'):
     m = xrf_model(xray_energy=cond.beam.energy, count_time=1.0, energy_min=lo, energy_max=hi)
     m.set_detector(thickness=0.45, material='Si', cal_offset=energy[0] if n0 else a + b, cal_slope=b,
                    vary_cal_offset=False, vary_cal_slope=False, peak_step=1e-3, vary_peak_step=True, peak_tail=0.01,
-                   vary_peak_tail=True, noise=cond.detector.noise / (2 * math.sqrt(2 * math.log(2))), vary_noise=False)
+                   vary_peak_tail=True, noise=cond.detector.noise / (2 * math.sqrt(2 * math.log(2))), vary_noise=width == 'free')
     if not narrow:
         m.add_scatter_peak(name='elastic', center=cond.beam.energy, amplitude=1e5, step=0.01, tail=0.5, sigmax=1.0,
                            vary_center=False)
@@ -428,21 +461,24 @@ def _larch_fit_t(cond, energy, y, scatter, bg='0'):
     return m
 
 
-def larch_t(cond, spectra, counts, scatter='full', each='0', bg='0'):
+def larch_t(cond, spectra, counts, scatter='full', each='0', bg='0', width='fixed'):
+    """``width=free``: Larch refines the detector's width (its electronic noise, ``vary_noise``) in the nonlinear
+    fit, from the detector's value as the start; ``width=fixed`` (the default) holds it at the detector's value
+    and leaves today's numbers exactly as they were."""
     e = spectra[0].energy
     sym = 'amp_' + cond.target.split()[0].lower()
     if each == '1':
         out = []
         for y in counts:
             try:
-                m = _larch_fit_t(cond, e, y, scatter, bg)
+                m = _larch_fit_t(cond, e, y, scatter, bg, width)
                 p = m.result.params[sym]
                 out.append((float(p.value), float(p.stderr) if p.stderr else math.nan))
             except Exception:
                 out.append(None)
         return out
     try:
-        m = _larch_fit_t(cond, e, np.sum(counts, axis=0), scatter, bg)
+        m = _larch_fit_t(cond, e, np.sum(counts, axis=0), scatter, bg, width)
     except Exception:
         return [None] * len(counts)
     j = list(m.eigenvalues.keys()).index(cond.target.split()[0])
@@ -554,7 +590,7 @@ def blanks(a):
         xb.main(['--out', os.path.join(a.out, 'blanks_tune'), '--replicates', str(a.blank_tune_replicates),
                  '--chunk', '1', '--jobs', str(a.jobs), '--blanks', ','.join(tune_blanks),
                  '--seed-index', a.seed_index,
-                 '--methods', ','.join(methods)])
+                 '--methods', ','.join(methods)] + ROBUST_ARGS)
         picks, table = pick(read_csv(os.path.join(a.out, 'blanks_tune', 'scores.csv')))
         xs.write_csv(os.path.join(a.out, 'blanks_tune', 'variants.csv'), table)
         with open(os.path.join(a.out, 'picks_blanks.json'), 'w', encoding='utf-8', newline='\n') as f:
@@ -570,25 +606,25 @@ def blanks(a):
         xb.SEED = 20261125
     if 'test' in stages:
         xb.main(['--out', os.path.join(a.out, 'blanks_test'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(methods)] + only)
+                 '--jobs', str(a.jobs), '--methods', ','.join(methods)] + only + ROBUST_ARGS)
     if 'probe' in stages:
         xb.main(['--out', os.path.join(a.out, 'probe_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES)] + only)
+                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES)] + only + ROBUST_ARGS)
     if 'probe2' in stages:
         xb.main(['--out', os.path.join(a.out, 'probe2_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES2)] + only)
+                 '--jobs', str(a.jobs), '--methods', ','.join(PROBES2)] + only + ROBUST_ARGS)
     if 'series' in stages:
         xb.main(['--out', os.path.join(a.out, 'series_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', ','.join(SERIES)] + only)
+                 '--jobs', str(a.jobs), '--methods', ','.join(SERIES)] + only + ROBUST_ARGS)
     if 'series_line' in stages:
         xb.main(['--out', os.path.join(a.out, 'series_blanks_line'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(SERIES)] + only)
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(SERIES)] + only + ROBUST_ARGS)
     if 'line' in stages:
         # the line-shape study's real line shapes injected instead of the elastic's; Larch each spectrum left out
         # (hours)
         quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
         xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)] + only)
+                 '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)] + only + ROBUST_ARGS)
 
 
 def main(argv=None):
@@ -603,6 +639,7 @@ def main(argv=None):
     ap.add_argument('--conditions', default=None)
     ap.add_argument('--seed-index', default='full', choices=('full', 'filtered'),
                     help="passed to the tools; 'filtered' remakes the committed real-blank tuning draw")
+    ap.add_argument('--robust', action='store_true', help='passed to the tools: also write robust.csv')
     ap.add_argument('--bench', default='synthetic', help="'synthetic' (the shootout's conditions) or 'blanks'")
     ap.add_argument('--blank-replicates', type=int, default=50, help='series of 10 per blank condition (test)')
     ap.add_argument('--blank-tune-replicates', type=int, default=20)
@@ -612,6 +649,7 @@ def main(argv=None):
                          'tunes on (%s); its draws match the committed run only with --seed-index filtered and '
                          'a leading part of that list' % ', '.join(TUNE_BLANKS))
     a = ap.parse_args(argv)
+    ROBUST_ARGS[:] = ['--robust'] if a.robust else []
     if a.blanks and a.bench != 'blanks':
         ap.error('--blanks is for the blanks bench only (--bench blanks)')
     if a.blanks and 'tune' in a.stage.split(',') and not tuned_blanks(a.blanks):
@@ -628,7 +666,7 @@ def main(argv=None):
         os.environ['XRF_SHOOTOUT_SEED'] = str(TUNE_SEED)
         xs.SEED = TUNE_SEED
         xs.main(['--out', os.path.join(a.out, 'tune'), '--design', 'conditions', '--replicates',
-                 str(a.tune_replicates), '--jobs', str(a.jobs), '--chunk', '1', '--methods', ','.join(methods)] + cond)
+                 str(a.tune_replicates), '--jobs', str(a.jobs), '--chunk', '1', '--methods', ','.join(methods)] + cond + ROBUST_ARGS)
         picks, table = pick(read_csv(os.path.join(a.out, 'tune', 'scores.csv')))
         xs.write_csv(os.path.join(a.out, 'tune', 'variants.csv'), table)
         with open(os.path.join(a.out, 'picks.json'), 'w', encoding='utf-8', newline='\n') as f:
@@ -644,25 +682,25 @@ def main(argv=None):
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'test'), '--replicates', str(a.replicates), '--series-replicates',
-                 str(a.series_replicates), '--jobs', str(a.jobs), '--methods', ','.join(methods)] + cond)
+                 str(a.series_replicates), '--jobs', str(a.jobs), '--methods', ','.join(methods)] + cond + ROBUST_ARGS)
     if 'probe' in stages:
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'probe_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
-                 '--methods', ','.join(PROBES)] + cond)
+                 '--methods', ','.join(PROBES)] + cond + ROBUST_ARGS)
     if 'series' in stages:
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'series_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
-                 '--methods', ','.join(SERIES)] + cond)
+                 '--methods', ','.join(SERIES)] + cond + ROBUST_ARGS)
     if 'probe2' in stages:
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'probe2_synthetic'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
-                 '--methods', ','.join(PROBES2)] + cond)
+                 '--methods', ','.join(PROBES2)] + cond + ROBUST_ARGS)
     if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
         with open(os.path.join(a.out, 'picks.json'), encoding='utf-8') as f:
             done = {p['variant'] for p in json.load(f)['picks'].values()} | set(REFERENCE)
@@ -672,7 +710,7 @@ def main(argv=None):
         xs.SEED = xs.COMMITTED_SEED
         xs.main(['--out', os.path.join(a.out, 'test_blank_picks'), '--replicates', str(a.replicates),
                  '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
-                 '--methods', ','.join(methods)] + cond)
+                 '--methods', ','.join(methods)] + cond + ROBUST_ARGS)
 
 
 if __name__ == '__main__':
