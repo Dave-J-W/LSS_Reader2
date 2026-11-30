@@ -686,6 +686,29 @@ Each line: feature — where — default — script — notes entry (date).
   sessions, so exports go straight to your XModFit folder. If that folder
   is gone, it falls back to the output folder.
 
+### Pilatus 1M frames (F17, #237, 2026-11-30)
+- A Pilatus 1M scan (its header has `#B5`) finds its frames in `pilatus1m/` beside the SPEC file. 100K scans keep
+  `pilatus/`, and both kinds can be in one file. If either folder is missing, the reader asks for it on its own,
+  once.
+- The 1M's frames say so: "Pilatus 1M" at the end of their row in the frame list, and in the frame's title.
+- **Caveat:** a 1M scan has no S4 pinhole distance, so its frames use the sample–detector distance. Scans with
+  different columns are still listed one at a time.
+
+### Reject outliers, beside Sum All (F40, #234, 2026-11-30)
+- With "Sum All" ticked, "Reject outliers" leaves out of the sum each pixel of a frame that Poisson counting
+  cannot explain from the other frames, such as a cosmic ray, a zinger or a flash of a hot pixel. The image,
+  GISAXS and the summed cut use it. The image's title says how many pixels were left out, and the Messages pane
+  says how many per frame. The cut's script adds `reject=True`, so a saved cut replays it.
+- When to use it: several exposures taken at the same conditions to be summed, for example GID frames at one
+  angle.
+- How it decides: given a pixel's total over the frames, each frame's count is binomial with that frame's share.
+  The false-alarm budget, once in 1000 stacks, is spread over every pixel tested, so with five frames a pixel must
+  stand about 6 σ above the others. Only excesses are left out.
+- **Caveats:**
+  - A sample that changes during the frames (a burn) is read as outliers where it changes most.
+  - It is not applied with the legacy mean of Sum All, nor to background-subtracted frames, and it says so.
+  - It is off by default and greyed out while Sum All is off.
+
 ### Burn test: Compare models (#219, 2026-11-29)
 - **What it is for:** seeing every trend model side by side instead of worrying about which to trust (the owner,
   2026-11-29). It is a tab of the burn dialog.

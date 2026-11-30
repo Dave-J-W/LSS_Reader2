@@ -231,6 +231,7 @@ class MainWindow (QMainWindow):
         self.scanlines=[]
         self.scanCenter={}
         self.cutData={}               # filled by the Line/Area cut
+        self.cutRejection=None
         self.selectedPilFramesNums=[]
         self.pilScanNum=[]
         self.selectedplotfiles_rows=[]
@@ -392,6 +393,7 @@ class MainWindow (QMainWindow):
                                           'normalised once, ΣN/ΣM (the pooled estimate; owner, 2026-11-23, F91). With '
                                           'unequal monitors it weights each frame by its monitor, over its absorber and '
                                           'gain factors. The legacy mean of the normalised frames is a Reduction option.')
+        self.initSumReject()
      #   self.connect(self.ui.pilBPCiteSpinBox, SIGNAL('valueChanged(int)'), self.imageSelectedScanChanged)
         self.ui.pilBPCiteSpinBox.valueChanged.connect(self.imageSelectedScanChanged)
      #   self.connect(self.ui.pilBPCfacSpinBox, SIGNAL('valueChanged(int)'), self.imageSelectedScanChanged)
@@ -888,15 +890,9 @@ class MainWindow (QMainWindow):
                 self.mcaftail='_mca' 
                 print("MCA data Found!!")
             if np.any([self.specPar[i]['Detector']=='Pilatus' for i in scannums]):
-                if QDir(self.directory+'/'+self.pilDirName).exists()==True:
-                    self.pilDir=self.directory+'/'+self.pilDirName
-                else:
-                    self.messageBox('The folder "'+self.pilDirName+'" was not found beside the SPEC file; please choose the folder with the Pilatus images.')
-                    self.pilDir=QFileDialog.getExistingDirectory(caption='Open Pilatus Directory')
-                    if self.pilDir=='':
-                        self.pilDir=self.directory+'/'+self.pilDirName
-                        self.messageBox('No Pilatus folder chosen: images of the Pilatus scans cannot be shown.')
-                self.pilfhead=str(self.pilDir)+'/'+paths.base(self.specFileName)+'_SCAN-'
+                if inipil==0:
+                    self.pilDirs={}          # a new file: its folders are looked up again
+                self.resolvePilatusFolders(scannums)      # F17 (#237): pilatus/ for the 100K, pilatus1m/ for the 1M
                 self.pilftail='.tif'
                 print ("Pilatus Images Found!!")
                 if inipil==0:
@@ -1175,7 +1171,8 @@ class MainWindow (QMainWindow):
         except (OSError,TypeError):
             return None
         stamp=[st.st_size,st.st_mtime_ns]
-        for d in (getattr(self,'pilDir',None),getattr(self,'mcaDir',None)):
+        dirs=list((getattr(self,'pilDirs',None) or {}).values()) or [getattr(self,'pilDir',None)]
+        for d in dirs+[getattr(self,'mcaDir',None)]:       # every image folder (F17), then the MCA folder
             try:
                 stamp.append(os.stat(d).st_mtime_ns if d else None)
             except OSError:
@@ -1208,20 +1205,24 @@ class MainWindow (QMainWindow):
         par=getattr(self,'specPar',{}) or {}
         pil={n for n in out if par.get(n,{}).get('Detector')=='Pilatus'}
         if pil and getattr(self,'pilDir',None):
-            try:
-                names=os.listdir(self.pilDir)
-            except OSError:
-                names=[]
             base=re.escape(os.path.basename(self.specFileName))
             pat=re.compile(r'^%s_SCAN-(\d+)_\d+\.' % base)
-            have={}
-            for nm in names:
-                m=pat.match(nm)
-                if m:
-                    k=int(m.group(1))
-                    have[k]=have.get(k,0)+1
-            for n in pil:
-                out[n]=min(out[n],have.get(n,0))
+            by={}
+            for n in pil:                                     # each scan's own folder (F17)
+                by.setdefault(self.pilScanDir(n),[]).append(n)
+            for folder,scans in by.items():
+                try:
+                    names=os.listdir(folder)
+                except OSError:
+                    names=[]
+                have={}
+                for nm in names:
+                    m=pat.match(nm)
+                    if m:
+                        k=int(m.group(1))
+                        have[k]=have.get(k,0)+1
+                for n in scans:
+                    out[n]=min(out[n],have.get(n,0))
         cache=getattr(self,'mcaCountCache',None)
         if cache is None:
             cache=self.mcaCountCache={}
@@ -1303,6 +1304,8 @@ class MainWindow (QMainWindow):
         self.scanlines=lines
         new=[n for n in scannums if n not in old_nums]
         dets={self.specPar[n].get('Detector') for n in new}
+        if 'Pilatus' in dets and hasattr(self,'pilfhead'):
+            self.resolvePilatusFolders(new)       # a 1M scan arriving live: its folder (F17)
         if ('Pilatus' in dets and not hasattr(self,'pilfhead')) or ('Vortex' in dets and not hasattr(self,'mcafhead')):
             # a detector this file had not used yet: its folder is looked up the usual way
             self.startLineNum,self.endScanNum=0,0
@@ -2739,11 +2742,17 @@ class MainWindow (QMainWindow):
 
     def pilSumNormalised(self,frames):
         """"Sum All" of the normalised frames: counts and monitors summed and
-        normalised once, ΣN/ΣM (F91), or their mean ('sum_all_legacy_average')."""
+        normalised once, ΣN/ΣM (F91), or their mean ('sum_all_legacy_average').
+        With "Reject outliers" (F40, #234) the pixels it finds are left out (lss_core.stack.masked_sum)."""
         d,e=zip(*[self.pilFrameNormalised(i) for i in frames])
+        rej=self.pilStackRejection(frames)          # None with the legacy mean (and it says why)
         if self.sumAllLegacy():
             return cuts.mean_frame(list(d),list(e))
-        return cuts.sum_frames(list(d),list(e),[self.pilNormaliser(i) for i in frames])
+        norms=[self.pilNormaliser(i) for i in frames]
+        if rej is not None:
+            from lss_core import stack
+            return stack.masked_sum(list(d),list(e),norms,rej.mask)
+        return cuts.sum_frames(list(d),list(e),norms)
 
     def gisaxsData(self,frames):
         """(value, error) GISAXS is made from: per Monc, ΣN/ΣM when several
@@ -2759,6 +2768,63 @@ class MainWindow (QMainWindow):
         if len(frames)==1:
             return self.pilFrameNormalised(frames[0])
         return self.pilSumNormalised(frames)
+
+    def initSumReject(self):
+        """F40 (#234): "Reject outliers" beside "Sum All". The pixels of a frame that Poisson counting cannot explain
+        from the other frames are left out of the sum (lss_core.stack). Off by default; enabled while Sum All is
+        ticked."""
+        from PyQt5.QtWidgets import QCheckBox
+        box=QCheckBox('Reject outliers')
+        box.setObjectName('pilRejectCheckBox')
+        box.setToolTip('Leave out of the sum the pixels of a frame that Poisson counting cannot explain from the other '
+                       'frames: cosmic rays, zingers, a flash of a hot pixel (F40). The test is exact for Poisson counts: '
+                       'given a pixel\'s total over the frames, each frame\'s count is binomial with that frame\'s share '
+                       'of the stack\'s counts. Its false-alarm budget, once in 1000 stacks, is shared over every pixel '
+                       'tested (Bonferroni): with five frames a pixel must stand about 6 σ above the others. Only excesses '
+                       'are left out; a dead pixel is the bad-pixel correction\'s. A sample that changes during the frames '
+                       '(a burn) is read as outliers where it changes most. Needs Sum All, two or more frames, the ΣN/ΣM '
+                       'sum (not the legacy mean) and no background subtraction. The Messages pane says how many pixels '
+                       'were left out, per frame. The image, GISAXS and the summed cut use it; in scripts '
+                       'exp.cut(..., summed=True, reject=True). Off by default')
+        layout=self.ui.horizontalLayout_2
+        layout.insertWidget(layout.indexOf(self.ui.gixSumCheckBox)+1,box)
+        self.pilRejectCheckBox=box
+        self.pilRejectCache=(None,None)
+        box.setEnabled(False)
+        self.ui.gixSumCheckBox.stateChanged.connect(lambda s: box.setEnabled(s!=0))
+        box.stateChanged.connect(self.update2dPlots)
+
+    def pilStackRejection(self,frames):
+        """lss_core.stack.Rejection of the frames' raw counts (self.pilData, as read) when "Reject outliers"
+        applies: Sum All, two or more frames, the ΣN/ΣM sum and no background subtraction; else None. The weights
+        are the frames' pilNormaliser, as the sum's. Kept while the frames and their weights stay; each new result
+        (or why none) is said once in the Messages pane."""
+        box=getattr(self,'pilRejectCheckBox',None)
+        if box is None or not box.isChecked() or self.ui.gixSumCheckBox.checkState()==0 or len(frames)<2:
+            return None
+        if self.sumAllLegacy():
+            why='Sum All keeps the legacy mean (Reduction options); outliers are looked for only in the ΣN/ΣM sum'
+        elif len(self.ui.backgroundListWidget.selectedItems())!=0:
+            why='background-subtracted frames are no longer counts'
+        else:
+            why=None
+        norms=tuple(float(self.pilNormaliser(i)) for i in frames)
+        key=(tuple((i,id(self.pilData.get(i))) for i in frames),norms,why)
+        if self.pilRejectCache[0]==key:
+            return self.pilRejectCache[1]
+        rej=None
+        if why:
+            self.notify('Reject outliers: not applied; %s.' % why,title='Sum All')
+        else:
+            from lss_core import stack
+            try:
+                rej=stack.find([self.pilData[i] for i in frames],norms)
+            except ValueError as err:
+                self.notify('Reject outliers: not applied (%s).' % err,title='Sum All')
+            else:
+                self.notify('Reject outliers: %s.' % rej.summary(),title='Sum All',level='info')
+        self.pilRejectCache=(key,rej)
+        return rej
 
     def pilNormaliser(self,i):
         """Frame ``i``'s weight in "Sum All": its monitor over the absorber and
@@ -3770,7 +3836,7 @@ class MainWindow (QMainWindow):
                 scanmonc=self.specData[i]['Monc']
             except KeyError:
                 scanmonc=self.specData[i]['monc']
-            fname=self.pilfhead+str(i)+'_'
+            fname=self.pilScanHead(i)+str(i)+'_'      # the scan's own folder (F17: a 1M scan's in pilatus1m/)
             # frame number -> image file, read from the file name, so that a
             # missing image cannot shift every later frame onto the wrong file
             files={}
@@ -3793,7 +3859,8 @@ class MainWindow (QMainWindow):
                     if fnum=='':
                         fnum='0'
                     absn=self.specPar[i].get('Absorber')
-                    self.ui.imageListWidget.addItem('S# '+str(i)+'\tF# '+fnum+'\tQz='+'%.4f'%self.specData[i]['L'][j]+'\tQx='+'%.4f'%self.specData[i]['H'][j]+('\tAbs=?' if absn is None else '\tAbs=%d'%absn))
+                    model=self.specPar[i].get('DetectorModel')      # F17: the 1M's frames say so
+                    self.ui.imageListWidget.addItem('S# '+str(i)+'\tF# '+fnum+'\tQz='+'%.4f'%self.specData[i]['L'][j]+'\tQx='+'%.4f'%self.specData[i]['H'][j]+('\tAbs=?' if absn is None else '\tAbs=%d'%absn)+('\t'+model if model else ''))
                     tagImageItem(self.ui.imageListWidget.item(self.ui.imageListWidget.count()-1),i,int(fnum),'F# '+fnum)
                     self.pilMonc=np.append(self.pilMonc, scanmonc[j])
                     self.pilScanNum.append(i)  
@@ -3809,7 +3876,9 @@ class MainWindow (QMainWindow):
                     self.pil_Wavelength.append(self.specPar[i]['Wavelength'])
                     self.pilY.append(self.specPar[i]['DBPos'][0])
                     self.pil_Dist.append(self.specPar[i]['S2D_Dist'])
-                    self.pil_PDist.append(self.specPar[i]['S7D_Dist'])
+                    # the S4 (pinhole) distance; a Pilatus 1M scan's #B5 has none (its 4th field is 0): no pinhole,
+                    # so the sample-detector distance (F17, #237; an assumption in OUTPUT_DECISIONS)
+                    self.pil_PDist.append(self.specPar[i].get('S7D_Dist',self.specPar[i]['S2D_Dist']))
                     self.pil_Sh.append(self.specPar[i]['Sample_H'])
                     self.pil_S1v.append(self.specPar[i]['S1T']+self.specPar[i]['S1B'])   # top + bottom (was S1T + S1T, defect 10)
                     self.pil_S1h.append(self.specPar[i]['S1L']+self.specPar[i]['S1R'])
@@ -4363,9 +4432,51 @@ class MainWindow (QMainWindow):
 
     def pilTitle(self,i):
         try:
-            return 'S# %d pt %d' % (self.pilScanNum[i],self.pilFrameNum[i])
+            n=self.pilScanNum[i]
+            model=(self.specPar.get(n,{}) or {}).get('DetectorModel')      # F17: say when it is the 1M
+            return 'S# %d pt %d%s' % (n,self.pilFrameNum[i],' · %s' % model if model else '')
         except (IndexError,TypeError):
             return 'F #%s' % i
+
+    # ---- F17 (#237): each scan's image folder: pilatus/ for the 100K, the folder its header names (#B5: pilatus1m/)
+
+    def pilFolderName(self,scan):
+        return (self.specPar.get(scan,{}) or {}).get('ImageFolder') or self.pilDirName
+
+    def resolvePilatusFolders(self,scans):
+        """Find the image folder of each Pilatus scan among ``scans`` beside the SPEC file; one that is missing
+        is asked for once (a chooser per folder). ``pilDir`` and ``pilfhead`` stay the 100K folder's (pilatus/),
+        or the only folder's."""
+        dirs=getattr(self,'pilDirs',None)
+        if dirs is None:
+            dirs=self.pilDirs={}
+        home=os.path.dirname(os.path.abspath(self.specFileName))
+        names=sorted({self.pilFolderName(n) for n in scans if (self.specPar.get(n,{}) or {}).get('Detector')=='Pilatus'})
+        for name in names:
+            if name in dirs:
+                continue
+            path=os.path.join(home,name)
+            if QDir(path).exists():
+                dirs[name]=path
+                continue
+            what='Pilatus 1M' if name=='pilatus1m' else 'Pilatus'
+            self.messageBox('The folder "%s" was not found beside the SPEC file; please choose the folder with the %s '
+                            'images.' % (name,what))
+            chosen=QFileDialog.getExistingDirectory(caption='Open the %s folder (%s)' % (what,name))
+            dirs[name]=chosen or path
+            if not chosen:
+                self.messageBox('No %s folder chosen: images of the %s scans cannot be shown.' % (what,what))
+        if dirs:
+            self.pilDir=dirs.get(self.pilDirName) or next(iter(dirs.values()))
+            self.pilfhead=str(self.pilDir)+'/'+paths.base(self.specFileName)+'_SCAN-'
+
+    def pilScanDir(self,scan):
+        dirs=getattr(self,'pilDirs',None) or {}
+        return dirs.get(self.pilFolderName(scan)) or getattr(self,'pilDir',None) or ''
+
+    def pilScanHead(self,scan):
+        """The start of scan ``scan``'s frame file names, in its own folder (F17)."""
+        return str(self.pilScanDir(scan))+'/'+paths.base(self.specFileName)+'_SCAN-'
 
     def pilDrawFrames(self):
         from matplotlib.colors import LogNorm, Normalize
@@ -4496,7 +4607,10 @@ class MainWindow (QMainWindow):
                     note.set_text(cue)
                     note.set_visible(bool(cue))
                 if self.pilMode=='sum':
-                    ax.set_title('Sum of %d frames' % len(frames))
+                    rej=self.pilStackRejection(frames)     # F40 (#234): kept, so said once
+                    n=rej.n_rejected if rej is not None else 0
+                    ax.set_title('Sum of %d frames' % len(frames)+(', %d pixel%s left out' % (n,'' if n==1 else 's')
+                                                                    if n else ''))
                 else:
                     ax.set_title(self.pilTitle(frames[p]))
                 line.set_data([xc[p],xc[p]],[y0[p],y1[p]])
@@ -9595,6 +9709,7 @@ class MainWindow (QMainWindow):
         self.selCutPilErrorData={}
         self.cutData={}
         self.cutLabel={}
+        self.cutRejection=None          # F40 (#234): the summed cut's stack.Rejection, if any
         try:
             ini=float(str(self.ui.pilIntRangeLineEdit.text()).split(':')[0])
             fin=float(str(self.ui.pilIntRangeLineEdit.text()).split(':')[1])
@@ -9635,11 +9750,16 @@ class MainWindow (QMainWindow):
             d,e=[self.selCutPilData[i] for i in frames],[self.selCutPilErrorData[i] for i in frames]
             # F91 (owner, 2026-11-23): counts and monitors summed, normalised once (ΣN/ΣM);
             # the legacy mean of the normalised frames when the Reduction options say so
-            self.selCutPilData[-1],self.selCutPilErrorData[-1]=cuts.mean_frame(d,e) if legacy else cuts.sum_frames(d,e,norms)
+            self.cutRejection=self.pilStackRejection(frames)   # F40 (#234): "Reject outliers"; None with the legacy mean
+            if self.cutRejection is not None:
+                from lss_core import stack
+                self.selCutPilData[-1],self.selCutPilErrorData[-1]=stack.masked_sum(d,e,norms,self.cutRejection.mask)
+            else:
+                self.selCutPilData[-1],self.selCutPilErrorData[-1]=cuts.mean_frame(d,e) if legacy else cuts.sum_frames(d,e,norms)
             self.cutData[-1]=cuts.frame_cut(self.pilatus,self.selCutPilData[-1],self.selCutPilErrorData[-1],direction,ini,fin,
                                             self.cutGeometry(0),axes=axes,absfac=self.absfac,
                                             absnum=self.pilSelected_AbsNum[0],terms=self.selCutTerms.get(-1))
-            self.cutLabel[-1]='summed cuts'
+            self.cutLabel[-1]='summed cuts' if self.cutRejection is None else 'summed cuts, outliers left out'
         else:
             for j,i in enumerate(self.selectedPilFramesNums):
                 self.cutData[i]=cuts.frame_cut(self.pilatus,self.selCutPilData[i],self.selCutPilErrorData[i],direction,ini,fin,
@@ -9691,6 +9811,8 @@ class MainWindow (QMainWindow):
             kw.append('summed=True')
             if self.sumAllLegacy():
                 kw.append("sum_mode='mean'")
+            elif getattr(self,'cutRejection',None) is not None:    # F40 (#234): as the cut was made
+                kw.append('reject=True')
         if points:
             kw.append('points=%r' % points)
         absfac=self.absorberModel()
