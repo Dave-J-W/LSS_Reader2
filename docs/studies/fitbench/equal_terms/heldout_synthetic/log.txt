@@ -1,0 +1,26 @@
+xrf_shootout 2026-11-30 13:20:50: 19 conditions, 4 series, methods recommender:type=time_series,recommender:type=single_spectrum,recommender:type=xfntr,recommender:type=time_series/reader=1,recommender:type=single_spectrum/reader=1,recommender:type=xfntr/reader=1,p1p3,p1p2p3,xeray:win=2/wt=0,xeray:series=1,xeray:win=2/wt=1,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,larch:scatter=full/each=0,larch:scatter=full/each=1,template:win=2/series=1,template:win=2/series=1/exp=10,template:win=2/series=0,bayes:win=2/series=1,bayes:win=2/series=1/prior=jeffreys,bayes:win=2/series=1/width=detector, 20 replicates (10 for series), 4 jobs
+calibrated 23 conditions in 30 s
+2/46 tasks, 109 s
+4/46 tasks, 151 s
+6/46 tasks, 203 s
+8/46 tasks, 238 s
+10/46 tasks, 290 s
+12/46 tasks, 321 s
+14/46 tasks, 382 s
+16/46 tasks, 403 s
+18/46 tasks, 623 s
+20/46 tasks, 792 s
+22/46 tasks, 837 s
+24/46 tasks, 962 s
+26/46 tasks, 1052 s
+28/46 tasks, 1226 s
+30/46 tasks, 1326 s
+32/46 tasks, 1575 s
+34/46 tasks, 1644 s
+36/46 tasks, 1745 s
+38/46 tasks, 1857 s
+40/46 tasks, 1888 s
+42/46 tasks, 2205 s
+44/46 tasks, 2251 s
+46/46 tasks, 2448 s
+done in 2448 s

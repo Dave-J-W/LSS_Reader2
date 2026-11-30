@@ -551,3 +551,13 @@ fit's limits do not set the result. Each item is answered by a study on the benc
    - The detection limit of the surface excess: the smallest excess each method finds at 5 % false alarm.
    - Real data: a contributed clean-water Qz sweep at 10 keV would make items 1 and 4 real; record it in
      docs/DATA_NEEDS.md.
+
+## From phase 6's held-out runs, 2026-11-30
+
+1. The detection limit is scored differently on the two halves: the table by the types runs' detection scores,
+   the held-out run by the grid's false signal. The recommender came last there. Fix: a types run on the
+   held-out half, and score both halves the same way.
+2. The trend runs' conditions carry no condition levels, so the time series has one table cell with every axis
+   unknown. Fix: levels for the trend (and detect) condition names in `fitbench/levels.py`.
+3. One single-spectrum cell's last reader fallback (`readereach:m=p1p3`) carries an error scale of 17: check
+   whether that pull SD is real or a few degenerate series.
