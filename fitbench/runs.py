@@ -94,12 +94,12 @@ READER_CHANGED = (
     # one does. The old code at 45d82d4 remakes the committed numbers exactly in the fitting environment.
     ('reader', '15dd29c', "the reduction's default error model became the budget model (2026-11-28), which moves "
                           "each channel's error by a few parts in 1e5. The window sum moves in the sixth digit, and "
-                          "a line fit that succeeds at both versions by less than 1e-3. Where many of a condition's "
-                          "sum fits fail (14 % to over 90 % in the moved rows: near the detection limit, but also "
-                          "with overlapping lines, a calibration offset, three times the escapes, the measured "
-                          "detector, and La L or Cr K at ratio 0.3 on the 6.1 keV blanks), one to three series of "
-                          "ten flip between no number and a degenerate fit, and the condition's mean, SD, pull SD "
-                          "and error ratio move with them. Those degenerate fits are issue 259, refused by the "
+                          "a line fit that succeeds at both versions by less than 1e-3. But one to three series of ten "
+                          "can flip between no number and a degenerate fit, and the condition's mean, SD, pull SD "
+                          "and error ratio move with them: even one series flipping (0 to 10 of 500 failed) moves "
+                          "a row by over 50 %. It happens most where many sum fits fail (up to 98 %: near the "
+                          "detection limit, but also with overlapping lines, a calibration offset, three times the "
+                          "escapes, the measured detector, and La L or Cr K at ratio 0.3 on the 6.1 keV blanks). Those degenerate fits are issue 259, refused by the "
                           "app's fit since 2026-11-29 (#260); fitbench's plain ids keep the old behaviour, its "
                           "'+credible' ids have the new one"),
 )

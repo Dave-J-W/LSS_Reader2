@@ -42,3 +42,11 @@ zero.csv,E9.2-a|Ni K|3000|0,p1p3,false_per100,126.536,207.212,64 %,300,310
 zero.csv,E9.2-d|Ni K|3000|0,p1p3,false_per100,-9.71494,-3.92151,60 %,170,170
 zero.csv,E9.2-d|Ni K|3000|0,p1p3,false_sd,74.2439,34.7977,53 %,170,170
 zero.csv,E9.2-d|Ni K|3000|0,p1p3,false_se,4.08699,1.91555,53 %,170,170
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,bias,-231.937,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,bias_se,29.1372,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,err_ratio,0.745667,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,pull_mean,-3.36725,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,pull_sd,1.32858,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,raw_ratio,-194.821,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,rmse,247.862,,no number,490,500
+scores.csv,E6.1-d|Cr K|3000|0.1,p1p3,sd,92.1398,,no number,490,500

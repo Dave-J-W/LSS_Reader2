@@ -1142,3 +1142,41 @@ def test_the_private_bundle_is_in_the_cache_key(tmp_path, monkeypatch):
     assert runner.cache_key(run) != c
     # a public run's key holds no such part
     assert runner.private_hash(RUN['shootout_run']) == ''
+
+
+def test_a_number_that_vanishes_is_listed_and_counted_apart(tmp_path, monkeypatch):
+    run = RUN['blanks_options_run']
+    cond = None
+
+    def change(d):
+        nonlocal cond
+        with open(d / 'scores.csv', encoding='utf-8', newline='') as f:
+            r = next(r for r in csv.DictReader(f) if r['method'] == 'p1p3' and r['bias'] not in ('', 'nan'))
+        cond = r['condition']
+        _change(d / 'scores.csv', cond, 'p1p3', 'bias', '')
+    _fake_baseline_rerun(monkeypatch, tmp_path, [], change=change)
+    folder = runner.make_baseline(run)
+    vs = runner.read_baseline(run)['versus_committed']
+    assert vs['moved_over_50_percent'] == 0 and vs['number_appeared_or_vanished'] == 1
+    assert [(m['condition'], m['field'], m['change']) for m in _moves(folder)] == [(cond, 'bias', 'no number')]
+
+
+def test_versus_committed_compares_the_methods_the_baseline_names(tmp_path, monkeypatch):
+    import json
+    run = RUN['blanks_options_run']
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    folder = runner.make_baseline(run)
+    meta = json.loads((folder / 'baseline.json').read_text(encoding='utf-8'))
+    meta['methods'] = ['p1p3']
+    (folder / 'baseline.json').write_text(json.dumps(meta), encoding='utf-8')
+    summary, _ = runner.versus_committed(run)
+    assert summary['fields_compared'] == _fields_of(run, {'p1p3'})
+
+
+def test_build_hashes_take_out_where_the_build_is_installed():
+    import sys
+    ns = {}
+    exec(runner.FINGERPRINT_SCRIPT.split('out = [')[0], ns)
+    here = ns['no_paths']({'Python Information': {'path': sys.prefix + '/python.exe', 'version': '3.12'},
+                           'flags': [sys.prefix.replace(chr(92), '/') + '/include', '-O2']})
+    assert here == {'Python Information': {'version': '3.12'}, 'flags': ['<prefix>/include', '-O2']}
