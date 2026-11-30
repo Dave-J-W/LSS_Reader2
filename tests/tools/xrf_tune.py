@@ -23,6 +23,11 @@ committed ones are untouched):
   amplitudes started from the data), with the GUI's second Compton peak, or the narrow fit (the target's
   lines ± 1 keV, Larch's background, no scatter peaks); the series path or each spectrum alone.
 - the reader's own options (``window``, ``fit_data``, ``p1``, ``p1p2``, ``p1p3``, ``p1p2p3``).
+- phase 4's engines, each in its own module: ``template:win=W/series=0|1/exp=E/smooth=S/terr=0|1``
+  (``xrf_template.template_t``: a measured blank as the excitation scatter's shape), ``sherpa:stat=cash|wstat/
+  bkg=poly|template/win=W/series=0|1`` (``xrf_sherpa.sherpa_t``; Sherpa runs in its own environment, and its ids
+  are skipped where it does not import) and ``bayes:win=W/series=0|1/prior=flat|jeffreys/width=sum|detector/
+  esc=0|1`` (``xrf_bayes.bayes_t``: the posterior of the line's photons).
 
 **Tune.** Every variant on every condition, 100 spectra each, drawn with seed 20261129 (the committed
 run's is 20261125). Per library the pick is the variant accurate (|bias| < 2 %) in the most conditions,
@@ -58,6 +63,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.getcwd(), 'tests', 'tools'))
 import xrf_shootout as xs        # noqa: E402
+# phase 4's engines, at module level since the workers re-import this module. None of them needs Sherpa to
+# import: xrf_sherpa imports it inside sherpa_t (sherpa_modules), so this module loads without it.
+import xrf_bayes                 # noqa: E402
+import xrf_sherpa                # noqa: E402
+import xrf_template              # noqa: E402
 
 TUNE_SEED = 20261129
 ROBUST_ARGS = []                 # ['--robust'] when asked: passed on to every xs.main / xb.main call
@@ -505,7 +515,8 @@ def larch_t(cond, spectra, counts, scatter='full', each='0', bg='0', width='fixe
 # ---- dispatch --------------------------------------------------------------------------
 
 _ORIGINAL = xs.run_method
-TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t, 'readereach': reader_each}
+TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t, 'readereach': reader_each,
+         'template': xrf_template.template_t, 'sherpa': xrf_sherpa.sherpa_t, 'bayes': xrf_bayes.bayes_t}
 
 
 def run_method(method, cond, spectra, counts):
@@ -519,11 +530,34 @@ xs.run_method = run_method       # xs.calibrate and xs.run_block look it up by n
 _available = xs.available
 
 
+# a tuned library's packages are checked through the plain id that needs the same ones; the template fit and the
+# Bayesian fit need only numpy and scipy (as the reader's p1)
+_PLAIN_OF = {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch', 'readereach': 'p1',
+             'template': 'p1', 'bayes': 'p1'}
+
+
+def _sherpa_imports():
+    try:
+        xrf_sherpa.sherpa_modules()
+    except Exception as exc:          # pragma: no cover - depends on the environment
+        return exc
+    return None
+
+
 def available(methods):
-    plain = [m if ':' not in m else {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch', 'readereach': 'p1'}[parse(m)[0]]
-             for m in methods]
-    ok, notes = _available(sorted(set(plain)))
-    return [m for m, p in zip(methods, plain) if p in ok], notes
+    """The methods whose packages import, and a note for each library that does not. Sherpa runs in its own
+    environment (docs/notes/2026-11-30-sherpa-environment.md): its ids are dropped where it does not import."""
+    tuned = [parse(m)[0] if ':' in m else None for m in methods]
+    plain = [m if lib is None else _PLAIN_OF.get(lib) for m, lib in zip(methods, tuned)]
+    ok, notes = _available(sorted({p for p in plain if p}))
+    sherpa_ok = True
+    if 'sherpa' in tuned:
+        exc = _sherpa_imports()
+        if exc is not None:
+            sherpa_ok = False
+            notes.append('%s skipped: sherpa does not import (%s)'
+                         % (', '.join(m for m, lib in zip(methods, tuned) if lib == 'sherpa'), exc))
+    return [m for m, p, lib in zip(methods, plain, tuned) if (p in ok if lib != 'sherpa' else sherpa_ok)], notes
 
 
 xs.available = available

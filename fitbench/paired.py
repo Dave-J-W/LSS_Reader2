@@ -4,7 +4,9 @@
     judge(experiment, pair) -> {'verdict', 'scores', 'recommended', 'indicative'}
     verdict(experiment, pair) -> 'helps' | 'hinders' | 'mixed' | 'no clear change' | 'not scored'
     page(data) -> the Markdown of docs/studies/fitbench/equal_terms.md
+    side_by_side(experiment, kind, runs, judged) -> {'entries', 'scores', 'conditions'} | None
     python -m fitbench equal-terms [--synthetic DIR] [--blanks DIR] [--synthetic-2 DIR] [--blanks-2 DIR]
+                                   [--synthetic-3 DIR] [--blanks-3 DIR] [--synthetic-4 DIR] [--blanks-4 DIR]
                                    [--out FILE]
 
 **A pair** is one one-factor change (engine, choice, option: base id -> variant id) on one condition (or XFNTR
@@ -12,7 +14,8 @@ curve), the variant's scores beside the base's. Both rows must come from the sam
 both methods fitted the same spectra (the tools draw a condition's spectra from the seed and the condition alone).
 A row's run is its ``run`` key (``load`` sets it to the run's id).
 
-**Every grid run of a bench is read** (fitbench.runs.GRID_RUNS: the first grid, part 1, and the second, part 2).
+**Every grid run of a bench is read** (fitbench.runs.GRID_RUNS: the first grid, part 1; the second, part 2; phase
+4's template fit and Bayesian fit, part 3; and Sherpa, in its own environment, part 4).
 A run's pairs are made from its own part's changes only (``grid.variants(bench, part)``), so a pair never mixes
 runs. Where a change (engine, choice, option, base) is paired on a condition in more than one run, the latest
 part's pair replaces the earlier ones (``supersede``): part 2 re-runs the changes whose tool code changed
@@ -78,7 +81,19 @@ spectrum, its series_scores.csv the XFNTR curves; the blanks bench's scores.csv 
 single spectrum, and its zero.csv with the weakest line of each blank, target and background (the smallest
 nonzero ratio in scores.csv) the detection limit. EXAFS has no data yet. A pair whose variant makes a choice
 outside the type's ``appropriate`` is marked "not recommended for this type", and still shown (decided by the
-variant's choices alone: a change from an inappropriate base to an appropriate choice is not marked)."""
+variant's choices alone: a change from an inappropriate base to an appropriate choice is not marked).
+
+**Settings that are not choices** (fitbench.grid.SETTING_VARIANTS: the template fit's longer blank, smoothed blank
+and the blank's noise in the error, the Bayesian fit's Jeffreys prior) are paired and judged as the one-factor
+changes are, labelled in plain words ("template fit, a setting that is not a choice: a ten times longer blank").
+
+**All engines side by side** (``side_by_side``): for each type and bench, each engine's base
+(fitbench.grid.ENGINE_BASE) and its best variant, the variant with the most "helps" verdicts against its base for
+the type (fewer "hinders" breaking a tie, then the grid's order; only a variant that helps somewhere). Each score
+is the median, across the conditions where every row gives it, of how far the score is from ideal (as the
+verdicts measure it), with the number of those conditions on which the row is the nearest to ideal (its wins;
+rows level on a condition all win it). A method's rows come from the latest grid run that has it; every run fits
+the same spectra (the same seed and per-bench arguments)."""
 import argparse
 import csv
 import math
@@ -99,7 +114,11 @@ INDICATIVE = 'indicative'
 NO_RESULTS = 'no results in the run'
 NOT_RUN_YET = 'its run is not made yet'
 EACH_WORDS = 'from each spectrum fitted alone'
-PART_WORDS = {1: 'first grid run', 2: 'second grid run'}
+PART_WORDS = {1: 'first grid run', 2: 'second grid run', 3: 'third grid run (the template fit and the Bayesian fit)',
+              4: "fourth grid run (Sherpa, in its own environment)"}
+SETTING_WORDS = 'a setting that is not a choice'
+# a base that is neither the engine's first nor its each-spectrum base, in words
+BASE_WORDS = {'sherpa:stat=cash/bkg=template': "from Cash's statistic on the measured blank"}
 
 CLEAR_SIGMAS = 2.0           # a clear change: more than 2 x the combined standard error
 CLEAR_RELATIVE = 0.10        # ... and (except bias) more than 10 % of the larger value
@@ -155,7 +174,13 @@ NOT_JUDGED = {
                        'blank therefore scores well on false signal; only the failure rate on the weakest line '
                        'pushes back.',
 }
-ENGINE_WORDS = {'reader': 'reader', 'xeray': 'XeRay', 'pymca': 'PyMca', 'pyxrf': 'PyXRF', 'larch': 'Larch'}
+ENGINE_WORDS = {'reader': 'reader', 'xeray': 'XeRay', 'pymca': 'PyMca', 'pyxrf': 'PyXRF', 'larch': 'Larch',
+                'template': 'template fit', 'sherpa': 'Sherpa', 'bayes': 'Bayesian fit'}
+# how far from ideal each score is, as the side-by-side table gives it
+DISTANCE_WORDS = {'bias': '|bias|', 'precision': 'SD', 'pull_sd': '|pull SD − 1|', 'coverage': '|coverage − 0.68|',
+                  'worst_point': '|worst point|', 'shape_chi2': '|χ²/dof − ν/(ν − 2)|',
+                  'false_signal': 'detection threshold', 'detection_power': '1 − detection power',
+                  'failure_rate': 'failure rate'}
 
 _EXPERIMENT = {x.id: x for x in EXPERIMENTS}
 _OPTION = {(c.id, o.id): o.label for c in CHOICES for o in c.options}
@@ -620,23 +645,38 @@ def _change_label(pair_or_variant, base_choices):
         engine, ch, o, base = g['engine'], g['choice'], g['option'], g.get('base')
     else:
         engine, ch, o, base = g.engine, g.choice, g.option, g.base
+    name = _engine_name(engine)
+    if base is not None and base == grid.EACH_BASE.get(engine):
+        name += ', ' + EACH_WORDS
+    elif base in BASE_WORDS:
+        name += ', ' + BASE_WORDS[base]
+    if ch is None:                       # a setting that is not a choice (grid.SETTING_VARIANTS)
+        return '%s, %s: %s' % (name, SETTING_WORDS, grid.setting_label(engine, o))
     was = adapters.choices_of(base)[ch] if base else base_choices[engine][ch]
-    each = ', ' + EACH_WORDS if base is not None and base == grid.EACH_BASE.get(engine) else ''
-    return '%s%s, %s: %s → %s' % (ENGINE_WORDS.get(engine, engine), each, _CHOICE[ch].lower(), _option(ch, was),
-                                  _option(ch, o))
+    return '%s, %s: %s → %s' % (name, _CHOICE[ch].lower(), _option(ch, was), _option(ch, o))
 
 
-def _why(bench, e, ch, o, base_choices, part=1):
+def _engine_name(engine):
+    """'PyMca', 'Template fit': the engine's word, capitalised where it begins a label (the reader's stays)."""
+    w = ENGINE_WORDS.get(engine, engine)
+    return w if engine == 'reader' else w[:1].upper() + w[1:]
+
+
+def _why(bench, e, ch, o, base_choices, part=1, base=None):
     """A not-runnable change's reason in words, and the nearest id the tools run (for the appendix) or None.
     ``base_choices``: {engine: choices} of the part's bases."""
     if (e, ch, o) in grid.CONFOUNDED:
         return grid.CONFOUNDED[(e, ch, o)], None
+    if ch is None:
+        return grid.SETTING_LEFT_OUT.get(bench, {}).get((e, ) + tuple(o.split('=', 1)), 'not run'), None
+    if base is not None and (e, ch, o, base) in grid.ELSEWHERE:
+        return grid.ELSEWHERE[(e, ch, o, base)], None
     left = grid.LEFT_OUT.get(bench, {}) if part == 1 else {}
     if (e, ch, o) in left:
         return left[(e, ch, o)], None
-    if part != 1 and e in grid.EACH_LEFT_OUT.get(bench, {}):
+    if part == 2 and e in grid.EACH_LEFT_OUT.get(bench, {}):
         return grid.EACH_LEFT_OUT[bench][e], None
-    asked = dict(base_choices[e], **{ch: o})
+    asked = dict(adapters.choices_of(base) if base else base_choices[e], **{ch: o})
     _, nearest, diff = adapters.gap(e, asked)
     if nearest is None:
         return 'the tool has no setting for it yet: nothing it runs has %s with the base\'s other choices' % (
@@ -720,6 +760,114 @@ def _type_table(x, judged, base_choices, bench, made=None):
         rows.append((_change_label(v, base_choices), '', '', '', '', '', '', '', '; '.join(notes)))
     return _table(('Choice change', 'helps', 'hinders', 'mixed', 'no clear change', 'not scored',
                    'where it helps (count by level)', 'where it hinders', 'notes'), rows)
+
+
+def _best_variants(judged, bench):
+    """{engine: (variant, helps, hinders)}: the variant with the most "helps" verdicts against its base among the
+    judged pairs, fewer "hinders" breaking a tie, then the grid's order; only one that helps somewhere."""
+    order = {v: i for i, v in enumerate(_all_variants(bench))}
+    tally = {}
+    for p, j, _ in judged:
+        v = grid.Variant(p['engine'], p['choice'], p['option'], p['base'], p['method'])
+        t = tally.setdefault(v, [0, 0])
+        t[0] += j['verdict'] == HELPS
+        t[1] += j['verdict'] == HINDERS
+    best = {}
+    for v, (h, k) in sorted(tally.items(), key=lambda vt: (-vt[1][0], vt[1][1], order.get(vt[0], len(order)))):
+        if h > 0 and v.engine not in best:
+            best[v.engine] = (v, h, k)
+    return best
+
+
+def side_by_side(experiment, kind, runs, judged):
+    """All engines side by side on a type and bench: ``{'entries': [(engine, label, method id, variant | None)],
+    'scores': [(score, n conditions, [(median distance from ideal | None, wins)] per entry)], 'conditions': n}``,
+    or None where no base has rows. ``runs``: ``[(run id, part, data | None)]`` as ``_judged`` takes them;
+    ``judged``: its result. Each entry's rows come from the latest run that has its method (every run fits the
+    same spectra). The scores are the type's (``scored``); a score's median and wins are over the conditions where
+    every entry gives it."""
+    x = _experiment(experiment)
+    rows_of = {}
+    for run_id, _, d in runs:                     # later runs replace earlier ones, method by method
+        if not d:
+            continue
+        rows, robust = _rows_for(kind, d)
+        per = {}
+        for r in merged(rows, robust):
+            per.setdefault(r['method'], {})[r['condition']] = r
+        rows_of.update(per)
+    bench = next((b for b in grid.BENCHES for run_id, part, _ in runs if grid.folder(b, part) == run_id),
+                 grid.BENCHES[0])
+    best = _best_variants(judged, bench)
+    entries = []
+    for e, base in grid.ENGINE_BASE.items():
+        if base not in rows_of:
+            continue
+        entries.append((e, 'base', base, None))
+        if e in best:
+            v, h, k = best[e]
+            if v.method in rows_of:
+                entries.append((e, 'best variant', v.method, (v, h, k)))
+    if not entries:
+        return None
+    conds = [c for c in rows_of[entries[0][2]] if all(c in rows_of[m] for _, _, m, _ in entries)]
+    scores = []
+    for name in scored(x):
+        if name == 'detection_power':
+            continue                               # no score file gives it yet
+        dist = {}
+        for c in conds:
+            got = [score(name, rows_of[m][c]) for _, _, m, _ in entries]
+            if all(g is not None for g in got):
+                dist[c] = [g[1] for g in got]
+        cells = []
+        for i in range(len(entries)):
+            vals = sorted(d[i] for d in dist.values())
+            med = None
+            if vals:
+                h = len(vals) // 2
+                med = vals[h] if len(vals) % 2 else 0.5 * (vals[h - 1] + vals[h])
+            wins = sum(d[i] <= min(d) for d in dist.values())
+            cells.append((med, wins))
+        scores.append((name, len(dist), cells))
+    return dict(entries=entries, scores=scores, conditions=len(conds))
+
+
+def _sides(sides, base_choices):
+    """The page's section "All engines side by side"."""
+    out = ['## All engines side by side', '',
+           'Each engine\'s base, and its best variant for the type: the variant with the most "helps" verdicts '
+           'against its base on this type and bench (fewer "hinders" breaking a tie; only a variant that helps on '
+           'at least one condition is shown). Every row fitted the same spectra. Each cell is the median, across '
+           'the conditions where every row gives the score, of how far the score is from ideal (lower is better, '
+           'as in the verdicts), and in brackets on how many of those conditions the row is the nearest to ideal '
+           '(rows level on a condition all win it). The pull SD is plain or robust row by row here (robust where '
+           'at least half the row\'s fits failed). Detection power is in no score file yet.', '']
+    if not any(sb for *_, sb in sides):
+        return out + ['Not run yet: no grid run has results.', '']
+    for x, bench, kind, sb in sides:
+        out += ['### %s, %s' % (_short(x), BENCH_LABEL[bench]), '']
+        if sb is None:
+            out += ['No engine\'s base has results here yet.', '']
+            continue
+        header = ['Engine', 'Method']
+        for name, n, _ in sb['scores']:
+            header.append('%s (%s; %d %s)' % (DISTANCE_WORDS[name], SCORE_UNITS[name], n, UNIT_WORDS[kind]))
+        rows = []
+        for i, (e, what, m, best) in enumerate(sb['entries']):
+            if best is None:
+                label = 'base'
+            else:
+                v, h, k = best
+                label = 'best variant: %s (helps on %d, hinders on %d)' % (
+                    _change_label(v, base_choices).split(', ', 1)[1], h, k)
+            rows.append([_engine_name(e), label] + ['%s (%d)' % (_g(cells[i][0]), cells[i][1])
+                                                     if cells[i][0] is not None else 'not scored'
+                                                     for _, _, cells in sb['scores']])
+        out += _table(header, rows)
+        out += ['', 'Over %d %s where every row has results; the engines without results here are not run yet '
+                    'on this bench, or gave none.' % (sb['conditions'], UNIT_WORDS[kind]), '']
+    return out
 
 
 def _rule(s):
@@ -810,10 +958,15 @@ def _judged_here(x):
 
 
 def _single_spectrum_note(base_choices):
+    def name(e):
+        return ('the ' if e in ('reader', 'template', 'bayes') else '') + ENGINE_WORDS[e]
+
     def named(how):
-        return [('the ' if e == 'reader' else '') + ENGINE_WORDS[e] for e in grid.GRID_BASE
-                if base_choices[e].get('series') == how]
+        return [name(e) for e in grid.ENGINE_BASE if base_choices[e].get('series') == how]
     series, alone = named('from_sum'), named('each')
+    # the engines with no each-spectrum base whose changes include fitting each spectrum alone (parts 3 and 4)
+    as_change = [name(e) for e in grid.ENGINE_BASE if e not in grid.EACH_BASE and any(
+        v.engine == e and v.choice == 'series' and v.option == 'each' for v in _all_variants())]
 
     def words(names):
         return names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
@@ -822,9 +975,12 @@ def _single_spectrum_note(base_choices):
     if alone:
         out += '%s%s fit each spectrum alone' % ('; the bases of ' if out else 'The bases of ', words(alone))
     each = [('the ' if e == 'reader' else '') + ENGINE_WORDS[e] for e in grid.EACH_BASE]
-    no_each = [n for n in series if n not in each]
+    no_each = [n for n in series if n not in each and n not in as_change]
     out += ('. The second grid run adds one-factor changes from a base that fits each spectrum alone, for %s, '
             'listed as "%s, %s, …"' % (words(each), ENGINE_WORDS[next(iter(grid.EACH_BASE))], EACH_WORDS))
+    if as_change:
+        out += ('; for %s, fitting each spectrum alone is one of the changes from the base (there is no second '
+                'base that fits each spectrum alone)' % words(as_change))
     if no_each:
         out += '; %s ha%s no setting that fits each spectrum alone' % (words(no_each),
                                                                          's' if len(no_each) == 1 else 've')
@@ -843,7 +999,7 @@ def page(data):
     and commands come from fitbench.runs.GRID_RUNS."""
     from fitbench.runs import GRID_RUNS
     data = _by_run(data)
-    base_choices = {e: adapters.choices_of(m) for e, m in grid.GRID_BASE.items()}
+    base_choices = {e: adapters.choices_of(m) for e, m in grid.ENGINE_BASE.items()}
     lines = ['# Equal terms: does each choice help or hinder?', '',
              'Written by the fitbench program from the equal-terms grid\'s results; not edited by hand (the '
              'command, the method ids and the code behind each step are in the appendix at the end). Each engine '
@@ -860,17 +1016,33 @@ def page(data):
               'error reported) cannot be made as one factor and is listed as not runnable.', '',
              'The second grid run adds a second base for %s, fitting each spectrum alone with the other choices '
              'of the first base, and changes one choice at a time from it too.' % ' and '.join(
-                 ('the ' if e == 'reader' else '') + ENGINE_WORDS[e] for e in grid.EACH_BASE), '']
+                 ('the ' if e == 'reader' else '') + ENGINE_WORDS[e] for e in grid.EACH_BASE), '',
+             'The third grid run adds two new engines, in the fitting environment: the template fit (a blank '
+             'measured apart from the data as the shape of the excitation scatter, under a Gaussian line, by '
+             'Poisson likelihood) and the Bayesian fit (the posterior of the line\'s photons under the reader\'s '
+             'model, sampled by a Metropolis chain). The fourth adds Sherpa, X-ray astronomy\'s fitting library, '
+             'run in its own environment so that installing it cannot change the fitting environment. Sherpa has '
+             'two bases: Cash\'s statistic (the Poisson likelihood) on a quadratic, and on the measured blank. '
+             'The W statistic needs the measured blank as its background, so it is one choice changed from the '
+             'second base, not from the first. Every run fits the same spectra: the same seed and the same '
+             'arguments per bench.', '',
+             'Settings that are not choices are measured too, each one setting changed from the base, and listed '
+             'with the changes as "%s": for the template fit a ten times longer blank, the blank smoothed over 5 '
+             'channels, and the blank\'s counting noise added to the error; for the Bayesian fit Jeffreys\' prior '
+             'on the area instead of a flat one. The ten times longer blank has no number on the real blanks: no '
+             'longer blank was measured there (summing the same blank again would not be a longer one), so it '
+             'runs on the synthetic spectra only.' % SETTING_WORDS, '']
 
     def count(e, base, bench):
         return sum(v.engine == e and v.base == base for v in _all_variants(bench))
-    lines += _table(('Engine', 'Runnable one-factor changes (synthetic / blanks)',
-                     'from each spectrum fitted alone (synthetic / blanks)'),
-                    [(ENGINE_WORDS[e], '%d / %d' % (count(e, grid.GRID_BASE[e], 'synthetic'),
-                                                    count(e, grid.GRID_BASE[e], 'blanks')),
-                      '%d / %d' % (count(e, grid.EACH_BASE[e], 'synthetic'), count(e, grid.EACH_BASE[e], 'blanks'))
-                      if e in grid.EACH_BASE else 'no such base')
-                     for e in grid.GRID_BASE])
+    base_rows = []
+    for part in grid.PARTS:
+        for e, b in grid.base_list(part):
+            words = ('its reference method\'s choices' if b == grid.ENGINE_BASE[e] else
+                     EACH_WORDS if b == grid.EACH_BASE.get(e) else BASE_WORDS.get(b, b))
+            base_rows.append((_engine_name(e), words, '%d / %d' % (count(e, b, 'synthetic'), count(e, b, 'blanks')),
+                              PART_WORDS[part].split(' (')[0]))
+    lines += _table(('Engine', 'Base', 'Runnable changes from it (synthetic / blanks)', 'Grid run'), base_rows)
     lines += ['', '## The runs', '']
     for r in GRID_RUNS:
         bench, part = _bench_of(r), _part_of(r)
@@ -887,7 +1059,7 @@ def page(data):
                   'held-out blanks, 20 series of 10 spectra per condition. On the blanks bench Larch fitting each '
                   'spectrum alone is left out: it takes hours there.', '']
     lines += _glossary()
-    examples = []
+    examples, sides = [], []
     for x in EXPERIMENTS:
         words = [SCORE_WORDS[s] for s in scored(x)]
         lines += ['## %s' % x.label, '', 'Win condition: %s' % x.win_condition, '',
@@ -920,25 +1092,28 @@ def page(data):
             made = [part for _, part, d in runs if d]
             lines += _type_table(x, judged, base_choices, bench, made) + ['']
             examples += [(x, p, j, bench) for p, j, _ in judged]
+            sides.append((x, bench, kind, side_by_side(x, kind, runs, judged)))
+    lines += _sides(sides, base_choices)
     lines += ['## Not runnable one-factor changes', '',
               'The changes from the bases that the tools cannot make, or cannot make as one factor, with why. Nothing '
               'is dropped silently.', '']
     nr, nearest = {}, {}
     for part in grid.PARTS:
-        bases = grid.bases(part)
-        part_choices = {e: adapters.choices_of(m) for e, m in bases.items()}
+        part_choices = {e: adapters.choices_of(m) for e, m in grid.bases(part).items()}
         for bench in grid.BENCHES:
-            for e, ch, o, _ in grid.not_runnable(bench, part):
-                why, near = _why(bench, e, ch, o, part_choices, part)
-                nr.setdefault((e, ch, o, bases[e], why), []).append(bench)
+            for e, ch, o, b, _ in grid.not_runnable(bench, part, with_base=True):
+                why, near = _why(bench, e, ch, o, part_choices, part, base=b)
+                nr.setdefault((e, ch, o, b, why), []).append(bench)
                 if near:
-                    nearest[(e, ch, o, bases[e])] = near
+                    nearest[(e, ch, o, b)] = near
     lines += _table(('Change', 'Benches', 'Why'),
                     [(_change_label(dict(engine=e, choice=ch, option=o, base=b), base_choices), ', '.join(bs), why)
                      for (e, ch, o, b, why), bs in nr.items()])
-    planned = {}
+    planned = {(g.id, adapters._PLANNED): [] for g in ENGINES
+               if g.status == 'planned' and g.id not in ('recommender', 'ml_recommender')}
     for e, ch, o, why in adapters.NOT_RUNNABLE:
         planned.setdefault((e, why), []).append(_setting(ch, o))
+    planned = {k: v or ['none declared yet'] for k, v in planned.items()}
     labels = {g.id: g.label for g in ENGINES}
     lines += ['', 'The planned engines have no tool yet, so none of their options runs:', '']
     lines += _table(('Engine', 'Options it declares', 'Why'),
@@ -1020,9 +1195,17 @@ def _appendix(data, base_choices, nearest):
            'the changes are made by fitbench.grid from fitbench.adapters; the experiment types, their scores and '
            'appropriate choices are in fitbench.experiments; the levels in fitbench.levels; the verdicts in '
            'fitbench.paired. The plain reference ids are in fitbench.adapters.REFERENCE.', '']
-    out += _table(('Engine', 'Base id', 'Base id fitting each spectrum alone (second run)', 'Plain reference id'),
-                  [(ENGINE_WORDS[e], '`%s`' % m, '`%s`' % grid.EACH_BASE[e] if e in grid.EACH_BASE else '',
-                    '`%s`' % adapters.REFERENCE[e]) for e, m in grid.GRID_BASE.items()])
+    others = {}
+    for part in (3, 4):
+        for e, b in grid.base_list(part):
+            if b != grid.ENGINE_BASE[e]:
+                others.setdefault(e, []).append(b)
+    out += _table(('Engine', 'Base id', 'Other base ids (each spectrum alone, second run; Sherpa\'s second base)',
+                   'Plain reference id'),
+                  [(_engine_name(e), '`%s`' % m,
+                    ', '.join('`%s`' % b for b in ([grid.EACH_BASE[e]] if e in grid.EACH_BASE else [])
+                              + others.get(e, [])),
+                    '`%s`' % adapters.REFERENCE[e]) for e, m in grid.ENGINE_BASE.items()])
     out += ['', 'Each change, with its ids:', '']
     rows = [(_change_label(v, base_choices), '`%s`' % v.base, '`%s`' % v.method) for v in _all_variants()]
     out += _table(('Choice change', 'Base id', 'Variant id'), rows)
@@ -1031,10 +1214,15 @@ def _appendix(data, base_choices, nearest):
         out += _table(('Change', 'Nearest id the tools run'),
                       [(_change_label(dict(engine=e, choice=ch, option=o, base=b), base_choices), '`%s`' % m)
                        for (e, ch, o, b), m in nearest.items()])
-    out += ['', 'The runs (from the repository root, with the fitting environment\'s interpreter):', '']
+    out += ['', 'The runs (from the repository root, with the interpreter of the environment named: the fitting '
+                'environment, or Sherpa\'s own, xrf-sherpa, made as docs/notes/2026-11-30-sherpa-environment.md '
+                'says):', '']
     for r in GRID_RUNS:
-        out += ['- `%s` (%s), seed %d: `python %s --out %s %s`' % (
-            r.id, BENCH_LABEL[_bench_of(r)], r.seed, r.tool, r.folder.rsplit('/', 1)[0], ' '.join(r.args))]
+        env = grid.environment(_part_of(r))
+        out += ['- `%s` (%s), seed %d, %s: `python %s --out %s %s`' % (
+            r.id, BENCH_LABEL[_bench_of(r)], r.seed,
+            'the fitting environment' if env == 'fitting' else 'Sherpa\'s environment (%s)' % env, r.tool,
+            r.folder.rsplit('/', 1)[0], ' '.join(r.args))]
     out += ['', 'The page: `python -m fitbench equal-terms`.', '']
     return out
 
@@ -1053,11 +1241,17 @@ def main(argv=None):
     ap.add_argument('--synthetic-2', default=None, help='the second synthetic grid run\'s folder (default: its '
                                                         'folder)')
     ap.add_argument('--blanks-2', default=None, help='the second blanks grid run\'s folder (default: its folder)')
+    for part, which in ((3, 'third'), (4, 'fourth')):
+        for bench in grid.BENCHES:
+            ap.add_argument('--%s-%d' % (bench, part), default=None,
+                            help='the %s %s grid run\'s folder (default: its folder)' % (which, bench))
     ap.add_argument('--out', default=None, help='the page to write (default %s)' % PAGE)
     a = ap.parse_args(argv)
     data = default_data()
     for bench, part, folder in (('synthetic', 1, a.synthetic), ('blanks', 1, a.blanks),
-                                ('synthetic', 2, a.synthetic_2), ('blanks', 2, a.blanks_2)):
+                                ('synthetic', 2, a.synthetic_2), ('blanks', 2, a.blanks_2),
+                                ('synthetic', 3, a.synthetic_3), ('blanks', 3, a.blanks_3),
+                                ('synthetic', 4, a.synthetic_4), ('blanks', 4, a.blanks_4)):
         if folder:
             run_id = grid.folder(bench, part)
             data[run_id] = load(folder, run_id)

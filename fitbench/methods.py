@@ -267,6 +267,73 @@ def _larch(id_, scatter='full', each='0', bg='0', error='fit', label=None):
                    params, note)
 
 
+# ---- phase 4's engines: the template fit, Sherpa, the Bayesian fit ------------------------------------------
+
+_SETTING_WORDS = {('exp', '10'): 'a ten times longer blank', ('smooth', '5'): 'the blank smoothed over 5 channels',
+                  ('terr', '1'): "the blank's counting noise added to the error",
+                  ('prior', 'jeffreys'): "Jeffreys' prior on the area"}
+
+
+def _template(id_, win='2', series='1', exp='1', smooth='0', terr='0'):
+    """The template fit (tests/tools/xrf_template.template_t): ``win`` the box's half width in FWHM, ``series`` 1
+    for the series step, and three settings that are not choices: ``exp`` the blank's exposure in spectra
+    (synthetic bench only), ``smooth`` a moving average of that many channels, ``terr`` 1 the blank's noise in
+    the error."""
+    words = ["the series' sum then each spectrum" if series == '1' else 'each spectrum alone']
+    for k, v, d in (('exp', exp, '1'), ('smooth', smooth, '0'), ('terr', terr, '0')):
+        if v != d:
+            words.append(_SETTING_WORDS.get((k, v), '%s %s' % (k, v)))
+    note = ('A scale times a blank measured apart from the data (on the synthetic bench an independent draw of '
+            'the excitation scatter, on the real blanks another blank of the same beam energy) plus a Gaussian, by '
+            'Poisson likelihood over the main line ± %s FWHM; the error from the curvature of the likelihood. No '
+            'number where there is no other blank.' % win)
+    return _method(id_, 'template', 'Template fit, box of ± %s FWHM, %s' % (win, ', '.join(words)),
+                   _choices(window='box', background='template', lines='main', shape='gaussian', width='free',
+                            calibration='free_centre', escape='ignore', statistics='poisson',
+                            series='from_sum' if series == '1' else 'each', error='fit', refusal='refuse'),
+                   {'half_width_fwhm': float(win), 'exposure_spectra': float(exp), 'smooth_channels': int(smooth),
+                    'template_error': terr == '1'}, note)
+
+
+def _sherpa(id_, stat='cash', bkg='poly', win='2', series='1'):
+    """Sherpa (tests/tools/xrf_sherpa.sherpa_t): ``stat`` cash or wstat (W needs ``bkg=template``), ``bkg`` poly
+    (a quadratic) or template (the measured blank), ``win`` and ``series`` as the others."""
+    words = ['Cash statistic' if stat == 'cash' else 'W statistic',
+             'on a quadratic' if bkg == 'poly' else 'on the measured blank',
+             "the series' sum then each spectrum" if series == '1' else 'each spectrum alone']
+    note = ("Sherpa's NormGauss1D over the main line ± %s FWHM, Nelder-Mead; the error from conf (1-sigma profile "
+            'likelihood). Run in its own environment.' % win)
+    return _method(id_, 'sherpa', 'Sherpa, ' + ', '.join(words),
+                   _choices(window='box', background='polynomial' if bkg == 'poly' else 'template', lines='main',
+                            shape='gaussian', width='free', calibration='free_centre', escape='ignore',
+                            statistics='poisson' if stat == 'cash' else 'wstat',
+                            series='from_sum' if series == '1' else 'each', error='profile', refusal='refuse'),
+                   {'half_width_fwhm': float(win), 'polynomial_order': 2} if bkg == 'poly'
+                   else {'half_width_fwhm': float(win)}, note)
+
+
+def _bayes(id_, win='2', series='1', prior='flat', width='sum', esc='1'):
+    """The Bayesian fit (tests/tools/xrf_bayes.bayes_t): ``width`` sum (from the fit) or detector (fixed at the
+    stated resolution), ``esc`` 1 the Si escape a fixed term of the model, ``prior`` flat or jeffreys (a setting,
+    not a choice)."""
+    words = ["the series' sum then each spectrum" if series == '1' else 'each spectrum alone']
+    if width == 'detector':
+        words.append("width fixed at the detector's")
+    words.append('Si escape in the model' if esc == '1' else 'Si escape ignored')
+    if prior != 'flat':
+        words.append(_SETTING_WORDS.get(('prior', prior), 'prior ' + prior))
+    note = ('A Gaussian on a quadratic over the main line ± %s FWHM; the posterior of the line\'s photons and the '
+            'background terms under the Poisson likelihood, by a random-walk Metropolis chain; the posterior '
+            'median and half the central 68 %% interval. No number from a chain with fewer than 200 effective '
+            'samples.' % win)
+    return _method(id_, 'bayes', 'Bayesian fit, box of ± %s FWHM, %s' % (win, ', '.join(words)),
+                   _choices(window='box', background='polynomial', lines='main', shape='gaussian',
+                            width='fixed_resolution' if width == 'detector' else 'free', calibration='free_centre',
+                            escape='model' if esc == '1' else 'ignore', statistics='poisson',
+                            series='from_sum' if series == '1' else 'each', error='posterior', refusal='refuse'),
+                   {'half_width_fwhm': float(win), 'polynomial_order': 2, 'prior': prior}, note)
+
+
 # ---- the run files' ids -----------------------------------------------------------------------------------
 
 # the shootout's untuned methods that are not the reader's
@@ -299,7 +366,10 @@ _SERIES_IDS = ['xeray:series=1', 'xeray:win=1.5/series=1',
                'pymca:tails=0/bg=s15/series=1', 'pymca:tails=0/bg=s15/series=1/cont=free',
                'pymca:tails=0/bg=s15/width=free/series=1', 'pymca:tails=0/bg=s15/width=free/series=1/cont=free']
 
-_TUNED = {'xeray': _xeray, 'pymca': _pymca, 'pyxrf': _pyxrf, 'larch': _larch}
+_TUNED = {'xeray': _xeray, 'pymca': _pymca, 'pyxrf': _pyxrf, 'larch': _larch, 'template': _template,
+          'sherpa': _sherpa, 'bayes': _bayes}
+# phase 4's reference methods, one per new engine (fitbench.adapters.REFERENCE)
+_PHASE4_IDS = ['template:win=2/series=1', 'sherpa:stat=cash/bkg=poly', 'bayes:win=2/series=1']
 
 
 def _tuned(id_):
@@ -310,4 +380,4 @@ def _tuned(id_):
 
 
 METHODS = tuple(_reader_methods()) + _SHOOTOUT_OTHERS + tuple(
-    _tuned(i) for i in _TUNED_IDS + _PROBE_IDS + _SERIES_IDS)
+    _tuned(i) for i in _TUNED_IDS + _PROBE_IDS + _SERIES_IDS + _PHASE4_IDS)

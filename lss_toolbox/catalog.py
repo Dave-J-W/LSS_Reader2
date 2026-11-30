@@ -51,6 +51,12 @@ KINDS = {
 HELPERS = {
     'pinhole_frames.py': 'frame parameters of SPEC scans for lss_core.pinhole (used by pinhole_figures and '
                          'docs/SCRIPTING.md)',
+    'xrf_template.py': "the template fit (a measured blank as the excitation scatter's shape), an engine of "
+                       'xrf_tune (fitbench phase 4)',
+    'xrf_template_source.py': 'the measured blank the template fit and Sherpa\'s W statistic are given (xrf_template, '
+                              'xrf_sherpa)',
+    'xrf_sherpa.py': "Sherpa's fit of the line, an engine of xrf_tune run in its own environment (fitbench phase 4)",
+    'xrf_bayes.py': 'a Bayesian fit of the line area (a Metropolis chain), an engine of xrf_tune (fitbench phase 4)',
 }
 
 

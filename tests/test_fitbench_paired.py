@@ -42,6 +42,9 @@ def test_every_variant_is_one_factor_from_its_base():
     for bench in grid.BENCHES:
         for v in [v for part in grid.PARTS for v in grid.variants(bench, part)]:
             a, b = adapters.choices_of(v.base), adapters.choices_of(v.method)
+            if v.choice is None:                 # a named setting that is not a choice: no choice changes
+                assert a == b and grid.setting_label(v.engine, v.option), v
+                continue
             assert {c for c in a if a[c] != b[c]} == {v.choice} and b[v.choice] == v.option, v
 
 
@@ -94,7 +97,8 @@ def test_the_command_runs_the_tune_stage_grid_robustly():
 
 
 def test_the_grid_runs_are_kept_out_of_the_committed_runs():
-    assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks', 'grid_synthetic_2', 'grid_blanks_2']
+    assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks', 'grid_synthetic_2', 'grid_blanks_2',
+                                         'grid_synthetic_3', 'grid_blanks_3', 'grid_synthetic_4', 'grid_blanks_4']
     ids = {r.id for r in RUNS}
     folders = {r.folder for r in RUNS}
     for r in GRID_RUNS:
@@ -149,6 +153,51 @@ def test_the_second_grid_part_holds_the_each_spectrum_bases_and_the_rerun():
         assert r2.folder == 'docs/studies/fitbench/equal_terms/grid_%s_2' % bench
         assert r2.methods == tuple(grid.methods(bench, 2)) and r2.args == grid.args(bench, 2)
         assert (r2.seed, r2.sources, r2.experiments) == (r1.seed, r1.sources, r1.experiments)
+
+
+def test_parts_3_and_4_hold_the_new_engines():
+    runs = {r.id: r for r in GRID_RUNS}
+    for bench in grid.BENCHES:
+        v3, v4 = grid.variants(bench, 3), grid.variants(bench, 4)
+        assert {v.engine for v in v3} == {'template', 'bayes'} and {v.engine for v in v4} == {'sherpa'}
+        assert grid.environment(3) == 'fitting' and grid.environment(4) == 'xrf-sherpa'
+        ms3, ms4 = grid.methods(bench, 3), grid.methods(bench, 4)
+        assert ms3[0] == 'template:win=2/series=1' and 'bayes:win=2/series=1' in ms3
+        assert ms4[:2] == ['sherpa:stat=cash/bkg=poly', 'sherpa:stat=cash/bkg=template']
+        assert set(ms3) == {v.base for v in v3} | {v.method for v in v3} and len(ms3) == len(set(ms3))
+        assert set(ms4) == {v.base for v in v4} | {v.method for v in v4} and len(ms4) == len(set(ms4))
+        assert not any(m.startswith('sherpa') for m in ms3) and all(m.startswith('sherpa') for m in ms4)
+        # the one-factor changes
+        got = {(v.engine, v.choice, v.option): v.method for v in v3 + v4 if v.choice}
+        assert got[('bayes', 'width', 'fixed_resolution')] == 'bayes:win=2/series=1/width=detector'
+        assert got[('bayes', 'escape', 'ignore')] == 'bayes:win=2/series=1/esc=0'
+        assert got[('template', 'series', 'each')] == 'template:win=2/series=0'
+        assert got[('sherpa', 'background', 'template')] == 'sherpa:stat=cash/bkg=template'
+        # W is one factor from the second base only, and listed from the first with why
+        w = [v for v in v4 if v.choice == 'statistics']
+        assert w == [grid.Variant('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=template',
+                                  'sherpa:stat=wstat/bkg=template')]
+        nr = grid.not_runnable(bench, 4, with_base=True)
+        assert [(e, ch, o, b) for e, ch, o, b, _ in nr] == [('sherpa', 'statistics', 'wstat',
+                                                             'sherpa:stat=cash/bkg=poly')]
+        assert 'second base' in nr[0][4]
+        # the settings that are not choices, the longer blank on the synthetic spectra only
+        sets = {(v.engine, v.option) for v in v3 if v.choice is None}
+        want = {('template', 'smooth=5'), ('template', 'terr=1'), ('bayes', 'prior=jeffreys')}
+        assert sets == (want | {('template', 'exp=10')} if bench == 'synthetic' else want)
+        if bench == 'blanks':
+            left = grid.not_runnable('blanks', 3)
+            assert left == [('template', None, 'exp=10', left[0][3])] and 'no longer blank' in left[0][3]
+        # their runs: the same per-bench arguments and seed as the first grid, each in its own sub-folder
+        first = grid.command(bench, 'OUT')
+        for part in (3, 4):
+            r, r1 = runs['grid_%s_%d' % (bench, part)], runs['grid_' + bench]
+            assert r.args == grid.args(bench, part) and r.methods == tuple(grid.methods(bench, part))
+            assert (r.seed, r.sources, r.experiments) == (r1.seed, r1.sources, r1.experiments)
+            cmd = grid.command(bench, 'OUT', part)
+            assert cmd[cmd.index('--grid-name') + 1] == 'grid_%s_%d' % (bench, part)
+            assert cmd[:cmd.index('--grid-name')] == first[:first.index('--methods')]
+        assert 'xrf-sherpa' in runs['grid_%s_4' % bench].note
 
 
 ESC = grid.Variant('pyxrf', 'escape', 'model', 'pyxrf:bgw=0.5/wt=data', 'pyxrf:bgw=0.5/wt=data/esc=1')
@@ -575,6 +624,106 @@ def test_the_page_reads_the_second_run_and_labels_its_changes(tmp_path):
     blank = single.split('### Real blanks')[1].split('###')[0]
     assert 'its run is not made yet' in blank
     assert '--grid-name grid_synthetic_2' in text.split('## Appendix')[1]
+
+
+TEMPLATE_EACH = grid.Variant('template', 'series', 'each', 'template:win=2/series=1', 'template:win=2/series=0')
+TEMPLATE_SMOOTH = grid.Variant('template', None, 'smooth=5', 'template:win=2/series=1',
+                               'template:win=2/series=1/smooth=5')
+SHERPA_W = grid.Variant('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=template',
+                        'sherpa:stat=wstat/bkg=template')
+
+
+def test_all_engines_side_by_side_renders_from_a_fixture(tmp_path):
+    cols = ('condition', 'factor', 'method', 'n', 'failed', 'bias', 'bias_se', 'sd', 'pull_sd')
+    syn, syn3, syn4 = tmp_path / 'grid_synthetic', tmp_path / 'grid_synthetic_3', tmp_path / 'grid_synthetic_4'
+    for d in (syn, syn3, syn4):
+        d.mkdir()
+    # the first grid: PyMca's base and its tails (helps on counts_100)
+    _write(syn / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('counts_100', 'counts', V.base, 200, 0, 0.05, 0.01, 0.2, 1.4),
+        ('counts_100', 'counts', V.method, 200, 0, 0.0, 0.01, 0.2, 1.0),
+        ('clean', 'core', V.base, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', V.method, 200, 0, 0.0, 0.001, 0.01, 1.0))])
+    # the template fit: its base, the series step taken away (helps on both conditions), and a smoothed blank
+    _write(syn3 / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('counts_100', 'counts', TEMPLATE_EACH.base, 200, 0, 0.08, 0.01, 0.2, 1.4),
+        ('counts_100', 'counts', TEMPLATE_EACH.method, 200, 0, 0.0, 0.01, 0.2, 1.0),
+        ('counts_100', 'counts', TEMPLATE_SMOOTH.method, 200, 0, 0.08, 0.01, 0.2, 1.4),
+        ('clean', 'core', TEMPLATE_EACH.base, 200, 0, 0.05, 0.001, 0.01, 1.0),
+        ('clean', 'core', TEMPLATE_EACH.method, 200, 0, 0.0, 0.001, 0.01, 1.0),
+        ('clean', 'core', TEMPLATE_SMOOTH.method, 200, 0, 0.05, 0.001, 0.01, 1.0))])
+    _write(syn4 / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('counts_100', 'counts', 'sherpa:stat=cash/bkg=poly', 200, 0, 0.02, 0.01, 0.2, 1.1),
+        ('clean', 'core', 'sherpa:stat=cash/bkg=poly', 200, 0, 0.01, 0.001, 0.01, 1.0),
+        ('clean', 'core', SHERPA_W.base, 200, 0, 0.01, 0.001, 0.01, 1.0),
+        ('clean', 'core', SHERPA_W.method, 200, 0, 0.01, 0.001, 0.01, 1.0))])
+    data = {'grid_synthetic': paired.load(syn, 'grid_synthetic'),
+            'grid_synthetic_3': paired.load(syn3, 'grid_synthetic_3'),
+            'grid_synthetic_4': paired.load(syn4, 'grid_synthetic_4')}
+    text = paired.page(data)
+    assert text == paired.page(data)
+    main = text.split('## Appendix')[0]
+    assert 'Synthetic spectra, third grid run (the template fit and the Bayesian fit): scored below.' in main
+    assert 'fourth grid run (Sherpa, in its own environment): scored below' in main
+    # the new changes, labelled in words; the settings as settings
+    assert 'Template fit, series: the series step → each spectrum fitted alone' in main
+    assert 'Template fit, a setting that is not a choice: the blank smoothed over 5 channels' in main
+    assert "Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic" in main
+    assert 'a ten times longer blank' in main and 'no longer blank was measured' in main
+    assert 'W statistic needs the measured blank' in main
+    # the side-by-side table: bases and the best variant, each score's median and wins, with units
+    side = main.split('## All engines side by side')[1].split('## Not runnable')[0]
+    assert 'the variant with the most "helps" verdicts against its base' in side
+    single = side.split('### Single spectrum, synthetic spectra')[1].split('###')[0]
+    lines = [t for t in single.splitlines() if t.startswith('|')]
+    header = lines[0]
+    assert '|bias| (fraction of the truth; 2 conditions)' in header
+    assert '|coverage − 0.68| (fraction of spectra; 0 conditions)' in header      # no robust scores here
+    rows = {tuple(c.strip() for c in t.split('|')[1:3]): [c.strip() for c in t.split('|')[3:-1]] for t in lines[2:]}
+    assert set(rows) == {('PyMca', 'base'), ('PyMca', 'best variant: line shape: Gaussian → Gaussian with tails '
+                                                       '(helps on 1, hinders on 0)'),
+                         ('Template fit', 'base'),
+                         ('Template fit', 'best variant: series: the series step → each spectrum fitted alone '
+                                          '(helps on 2, hinders on 0)'),
+                         ('Sherpa', 'base')}
+    # |bias| medians over the two conditions: PyMca 0.025, its variant 0, the template 0.065, without the series
+    # step 0, Sherpa 0.015; wins: the two variants at 0 on both, PyMca's base at 0 on clean
+    assert rows[('PyMca', 'base')][0] == '0.025 (1)'                # level with the variants on clean
+    assert rows[('Template fit', 'base')][0] == '0.065 (0)'
+    assert rows[('Sherpa', 'base')][0] == '0.015 (0)'
+    best = [v for k, v in rows.items() if k[1].startswith('best variant')]
+    assert all(v[0] == '0 (2)' for v in best)
+    assert '2 conditions where every row has results' in single
+    # no XeRay, PyXRF, Larch or reader rows: they have no results in the fixture
+    assert 'XeRay' not in single and 'Bayesian fit' not in single
+    # the appendix gives each run's environment
+    app = text.split('## Appendix')[1]
+    run4 = next(t for t in app.splitlines() if t.startswith('- `grid_synthetic_4`'))
+    assert "Sherpa's environment (xrf-sherpa)" in run4 and '--grid-name grid_synthetic_4' in run4
+    run3 = next(t for t in app.splitlines() if t.startswith('- `grid_synthetic_3`'))
+    assert 'the fitting environment' in run3
+    assert '`sherpa:stat=cash/bkg=template`' in app
+    for word in ('C:\\', '/Users/', 'python.exe', '.venvs'):
+        assert word not in text
+
+
+def test_side_by_side_from_a_fixture():
+    rows = [_row(TEMPLATE_EACH.base, 'c1', 'grid_synthetic_3', bias='0.1'),
+            _row(TEMPLATE_EACH.method, 'c1', 'grid_synthetic_3', bias='0.0'),
+            _row(TEMPLATE_EACH.base, 'c2', 'grid_synthetic_3', bias='0.3'),
+            _row(TEMPLATE_EACH.method, 'c2', 'grid_synthetic_3', bias='0.2'),
+            _row('bayes:win=2/series=1', 'c1', 'grid_synthetic_3', bias='0.05'),
+            _row('bayes:win=2/series=1', 'c2', 'grid_synthetic_3', bias='0.5')]
+    runs = [('grid_synthetic_3', 3, {'scores.csv': rows})]
+    judged = paired._judged(paired.EXPERIMENTS[1], 'scores', runs)
+    sb = paired.side_by_side('time_series', 'scores', runs, judged)
+    assert [(e, w, m) for e, w, m, _ in sb['entries']] == [
+        ('template', 'base', TEMPLATE_EACH.base), ('template', 'best variant', TEMPLATE_EACH.method),
+        ('bayes', 'base', 'bayes:win=2/series=1')]
+    bias = dict((n, (k, c)) for n, k, c in sb['scores'])['bias']
+    assert bias[0] == 2 and bias[1] == [(0.2, 0), (0.1, 2), (0.275, 0)]
+    assert sb['conditions'] == 2
+    assert paired.side_by_side('time_series', 'scores', [('grid_synthetic_3', 3, None)], []) is None
 
 
 def test_the_page_renders_with_nothing_run(tmp_path):

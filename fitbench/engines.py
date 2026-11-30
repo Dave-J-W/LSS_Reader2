@@ -86,20 +86,68 @@ ENGINES = (
     }, note='larch.xrf.xrf_model (M. Newville): Hypermet peaks for the lines and the excitation scatter, Si '
             'escape, a nonlinear fit of the series\' sum or of each spectrum. The detector width can be refined '
             '(vary_noise); no run has used that yet.'),
-    Engine('sherpa', "Sherpa, X-ray astronomy's fitting library", 'planned', 'sherpa', {
-        'background': ('template',),
+    Engine('sherpa', "Sherpa, X-ray astronomy's fitting library", 'in_repo', 'sherpa', {
+        'window': ('box',),
+        'background': ('polynomial', 'template'),
+        'lines': ('main',),
+        'shape': ('gaussian',),
+        'width': ('free',),
+        'calibration': ('free_centre',),
+        'escape': ('ignore',),
         'statistics': ('poisson', 'wstat'),
+        'series': ('each', 'from_sum'),
         'error': ('profile',),
-    }, note='Poisson fitting at low counts (the Cash and W statistics), with the background modelled from a '
-            'separately measured background spectrum, which is what a blank is.'),
+        'refusal': ('refuse',),
+    }, note='Sherpa (the Chandra X-ray Center\'s; tests/tools/xrf_sherpa.py, run in its own environment): a '
+            'Gaussian (NormGauss1D) over the main line ± 2 FWHM, its centre within half a FWHM of the line and its '
+            'width within 0.5 to 2 times the detector\'s, on a quadratic or on the measured blank as a scaled '
+            'table model; Cash\'s Poisson likelihood, or the W statistic with the blank as the background data '
+            '(W needs the blank, so it is not one factor from the quadratic); centre and width from the series\' '
+            'sum, or each spectrum alone; the error from conf, the 1-sigma profile likelihood. A series whose sum '
+            'cannot be fitted, or a condition with no other blank, gets no number.'),
     Engine('gamma', 'A gamma-spectroscopy peak-fitting tool', 'planned', '', {},
            note='The tool is not chosen yet; what it supports is declared when it is.'),
-    Engine('bayes', 'A Bayesian fit of the line area', 'planned', '', {
+    Engine('bayes', 'A Bayesian fit of the line area', 'in_repo', 'numpy, scipy', {
+        'window': ('box',),
+        'background': ('polynomial',),
+        'lines': ('main',),
+        'shape': ('gaussian',),
+        'width': ('free', 'fixed_resolution'),
+        'calibration': ('free_centre',),
+        'escape': ('model', 'ignore'),
+        'statistics': ('poisson',),
+        'series': ('each', 'from_sum'),
         'error': ('posterior',),
-    }, note='Samples the full posterior of the line area, for honest errors at low counts and near boundaries.'),
-    Engine('template', "A template fit with a measured blank as the excitation scatter's shape", 'planned', '', {
-        'background': ('template',),
-    }, note='Uses a contributor\'s measured blank as the shape of the excitation scatter.'),
+        'refusal': ('refuse',),
+    }, note='tests/tools/xrf_bayes.py: the reader\'s model (a Gaussian on a quadratic over the main line ± 2 FWHM, '
+            'centre and width from the series\' sum by Poisson likelihood, or the width fixed at the detector\'s), '
+            'then for each spectrum the posterior of the line\'s photons and the three background terms under the '
+            'Poisson likelihood, sampled by a random-walk Metropolis chain (10 000 steps, 2 000 burn-in), area '
+            '≥ 0. The Si escape is a fixed term of the model (what the reader\'s escape strip would take off, '
+            'added to the expected counts so the data stay Poisson counts). Estimate the posterior median, error '
+            'half the central 68 % interval. A flat prior on the area, or Jeffreys\' (a setting, not a choice). '
+            'A chain with fewer than 200 effective samples gives no number.'),
+    Engine('template', "A template fit with a measured blank as the excitation scatter's shape", 'in_repo',
+           'numpy, scipy', {
+               'window': ('box',),
+               'background': ('template',),
+               'lines': ('main',),
+               'shape': ('gaussian',),
+               'width': ('free',),
+               'calibration': ('free_centre',),
+               'escape': ('ignore',),
+               'statistics': ('poisson',),
+               'series': ('each', 'from_sum'),
+               'error': ('fit',),
+               'refusal': ('refuse',),
+           }, note='tests/tools/xrf_template.py: a scale times a blank measured apart from the data, plus a '
+                   'Gaussian, by Poisson likelihood over the main line ± 2 FWHM; centre and width from the series\' '
+                   'sum, or each spectrum alone; the error from the curvature of the likelihood. The blank '
+                   '(tests/tools/xrf_template_source.py): on the synthetic bench an independent draw of the '
+                   'condition\'s excitation scatter, on the real blanks another blank of the same beam energy. '
+                   'Where a beam energy has only one blank there is no template and no number. Three settings '
+                   'that are not choices: a longer blank (synthetic bench only: no longer blank was measured), '
+                   'the blank smoothed, and the blank\'s counting noise added to the error.'),
     Engine('recommender', 'The hybrid recommender', 'planned', 'fitbench', dict(ALL_OPTIONS),
            note='Recognises the conditions, looks up the rule table and runs the method it names: it can do '
                 'every option, since it delegates.'),

@@ -29,7 +29,9 @@ _ENGINES = {e.id: e for e in ENGINES}
 _OPTIONS = {c.id: tuple(o.id for o in c.options) for c in CHOICES}
 
 # each in-repo engine's reference method (fitbench.methods); its choices are the engine's default
-REFERENCE = {'reader': 'p1p3', 'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch'}
+REFERENCE = {'reader': 'p1p3', 'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch',
+             'template': 'template:win=2/series=1', 'sherpa': 'sherpa:stat=cash/bkg=poly',
+             'bayes': 'bayes:win=2/series=1'}
 IN_REPO = tuple(REFERENCE)
 
 # the tuned functions' knobs (xrf_tune.xeray_t, pymca_t, pyxrf_t, larch_t, reader_each): name, the tool's default,
@@ -45,11 +47,27 @@ KNOBS = {
     'larch': (('scatter', 'full', ('full', 'c2', 'narrow')), ('each', '0', ('0', '1')), ('bg', '0', ('0', '1')),
               ('width', 'fixed', ('fixed', 'free'))),
     'readereach': (('m', 'p1p3', ()),),
+    # phase 4 (tests/tools/xrf_template.template_t, xrf_sherpa.sherpa_t, xrf_bayes.bayes_t). The template fit's
+    # exp, smooth and terr and the Bayesian fit's prior are settings that make no choice (SETTINGS)
+    'template': (('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0')), ('exp', '1', ('1', '10')),
+                 ('smooth', '0', ('0', '5')), ('terr', '0', ('0', '1'))),
+    'sherpa': (('stat', 'cash', ('cash', 'wstat')), ('bkg', 'poly', ('poly', 'template')),
+               ('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0'))),
+    'bayes': (('win', '2', ('2', '1.5', '3')), ('series', '1', ('1', '0')), ('prior', 'flat', ('flat', 'jeffreys')),
+              ('width', 'sum', ('sum', 'detector')), ('esc', '1', ('1', '0'))),
+}
+# the tool settings that make no choice of fitbench.choices: (engine, knob) -> what each value other than the
+# default does, in plain words. The grid measures them as named variants (fitbench.grid.SETTING_VARIANTS)
+SETTINGS = {
+    ('template', 'exp'): {'10': 'a ten times longer blank'},
+    ('template', 'smooth'): {'5': 'the blank smoothed over 5 channels'},
+    ('template', 'terr'): {'1': "the blank's counting noise added to the error"},
+    ('bayes', 'prior'): {'jeffreys': "Jeffreys' prior on the area instead of a flat one"},
 }
 # the knobs written in every generated id, as the tuning's ids write them (xrf_tune.VARIANTS); others only when
 # they are not the tool's default
 _ALWAYS = {'xeray': ('win', 'wt'), 'pymca': ('tails', 'bg'), 'pyxrf': ('bgw', 'wt'), 'larch': ('scatter', 'each'),
-           'readereach': ('m',)}
+           'readereach': ('m',), 'template': ('win', 'series'), 'sherpa': ('stat', 'bkg'), 'bayes': ('win', 'series')}
 
 # the shootout's plain ids that are not the reader's, as the tuned knobs they equal
 _PLAIN = {
@@ -176,6 +194,22 @@ def choices_of(method_id):
                  escape='model' if k['esc'] == '1' else 'ignore',
                  statistics='model_weights' if k['wt'] == 'model' else 'data_weights', series='from_sum',
                  error='none' if plain else 'fit', refusal='never')
+    elif engine == 'template':
+        c = dict(window='box', background='template', lines='main', shape='gaussian', width='free',
+                 calibration='free_centre', escape='ignore', statistics='poisson',
+                 series='from_sum' if k['series'] == '1' else 'each', error='fit', refusal='refuse')
+    elif engine == 'sherpa':
+        if k['stat'] == 'wstat' and k['bkg'] != 'template':
+            raise ValueError('%r: the W statistic needs the measured blank (bkg=template)' % method_id)
+        c = dict(window='box', background='template' if k['bkg'] == 'template' else 'polynomial', lines='main',
+                 shape='gaussian', width='free', calibration='free_centre', escape='ignore',
+                 statistics='wstat' if k['stat'] == 'wstat' else 'poisson',
+                 series='from_sum' if k['series'] == '1' else 'each', error='profile', refusal='refuse')
+    elif engine == 'bayes':
+        c = dict(window='box', background='polynomial', lines='main', shape='gaussian',
+                 width='fixed_resolution' if k['width'] == 'detector' else 'free', calibration='free_centre',
+                 escape='model' if k['esc'] == '1' else 'ignore', statistics='poisson',
+                 series='from_sum' if k['series'] == '1' else 'each', error='posterior', refusal='refuse')
     else:   # larch
         narrow = k['scatter'] == 'narrow'
         c = dict(window='lines_1kev' if narrow else 'full',
@@ -186,7 +220,7 @@ def choices_of(method_id):
     return {ch: c[ch] for ch in CHOICE_IDS}
 
 
-def _format(lib, k):
+def format_id(lib, k):
     """A generated tuned id: the knobs always written, then the others that are not the tool's default."""
     d = _defaults(lib)
     keys = [n for n, _, _ in KNOBS[lib] if n in _ALWAYS[lib] or k[n] != d[n]]
@@ -213,7 +247,9 @@ def _generated(engine):
             continue        # cont applies to the series step only
         if engine == 'larch' and k['scatter'] == 'narrow' and k['bg'] == '1':
             continue        # the narrow fit has Larch's background already
-        out.append(_format(engine, k))
+        if engine == 'sherpa' and k['stat'] == 'wstat' and k['bkg'] != 'template':
+            continue        # W takes the measured blank as its background: the tool refuses it on a quadratic
+        out.append(format_id(engine, k))
     return out
 
 

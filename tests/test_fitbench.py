@@ -81,7 +81,9 @@ def test_gaps_name_the_untested_cells():
     assert ('synthetic', 'detection_limit', 'reader') in cells     # nor false signal on synthetic spectra
     assert [r['reason'] for r in g][0] == 'not run'                # the gaps to act on come first
     assert all(r['reason'] == 'no data yet' for r in g if r['source'] == 'reference_standard')
-    assert all(r['reason'] == 'engine planned' for r in g if r['engine'] == 'sherpa')
+    assert all(r['reason'] == 'engine planned' for r in g if r['engine'] == 'gamma')
+    # phase 4's engines are in the repository: their cells are 'not run' until their grid runs are committed
+    assert all(r['reason'] != 'engine planned' for r in g if r['engine'] in ('template', 'sherpa', 'bayes'))
 
 
 def test_render_is_deterministic(tmp_path):
