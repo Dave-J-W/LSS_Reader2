@@ -144,3 +144,53 @@ def test_w_gets_the_blanks_raw_counts_and_the_stated_ratio(monkeypatch):
         for B, ratio in seen:
             assert ratio == 1.0 and np.array_equal(B, raw[box]) and np.array_equal(B, np.round(B))
     ts._CACHE.clear()
+
+
+def _real_pair(bid='E6.1-b', target='Cr K'):
+    """A real-blanks condition (background 1000, a line of 1000 photons), three spectra of it, and its box."""
+    import xrf_blanks as xb
+    bc = xb.BlankCond(xb.load_blank(os.path.join(xb.BLANKS, bid + '.csv')), target, 1000, 1.0)
+    spec = bc.spectra()
+    rng = np.random.default_rng([xb.SEED, 13, 0, 0])
+    e = spec.energy
+    box = (e >= bc.cond.line - 2 * bc.cond.fwhm) & (e <= bc.cond.line + 2 * bc.cond.fwhm)
+    return bc, spec, [bc.draw(spec, rng) for _ in range(3)], box
+
+
+def test_the_width_ratio_is_the_data_channels_over_the_blanks():
+    """No Sherpa needed: the mean step of each grid (the energy columns are rounded, so not the median step)."""
+    e = np.linspace(1.0, 2.0, 101)
+    assert XS.channel_width_ratio(e, e) == 1.0
+    assert XS.channel_width_ratio(np.linspace(1.0, 2.0, 201), e) == pytest.approx(2.0)
+    rounded = np.round(np.linspace(1.0, 1.4, 81) * 1.004, 3)          # steps quantised to 0.001 or 0.006
+    assert XS.channel_width_ratio(rounded, np.linspace(1.0, 1.4, 81)) == pytest.approx(1 / 1.004, rel=1e-3)
+
+
+@needs_sherpa
+def test_w_on_a_real_partner_gets_the_background_of_the_data(monkeypatch):
+    """E6.1-b's W is given its partner E6.1-a's raw counts mapped whole onto its channels, and a ratio of the
+    stated exposure ratio (1) times the data's channel width over the partner's (E6.1-a's channels are 1.7 %
+    narrower). So the background W takes in the box, ratio x the blank's counts, is the resampled template's to
+    1 % (measured 0.998), where the blank's counts alone are 1.9 % short (0.981)."""
+    import xrf_template_source as ts
+    from xrf_template import resample
+    bc, spec, counts, box = _real_pair()
+    assert ts.blank_partner(bc.cond)[0] == 'E6.1-a' and ts.stated_ratio(bc.cond) == 1.0
+    seen = []
+    real = XS._wstat
+
+    def spy(S, x, y, B, ratio, mdl):
+        seen.append((np.asarray(B).copy(), ratio))
+        return real(S, x, y, B, ratio, mdl)
+    monkeypatch.setattr(XS, '_wstat', spy)
+    r = XS.sherpa_t(bc.cond, [spec] * 3, counts, stat='wstat', bkg='template')
+    assert len(seen) == 3 and all(v is not None and math.isfinite(v[0]) for v in r)
+    e_t, raw, _, _ = ts.template_parts(bc.cond)
+    width = XS.channel_width_ratio(e_t, spec.energy)
+    assert width == pytest.approx(1.017, abs=0.002)
+    T = resample(*ts.template_for(bc.cond), spec.energy)[box]
+    for B, ratio in seen:
+        assert ratio == pytest.approx(width, rel=1e-12)
+        assert np.array_equal(B, XS.raw_on(e_t, raw, spec.energy)[box]) and np.array_equal(B, np.round(B))
+        assert ratio * B.sum() / T.sum() == pytest.approx(1.0, abs=0.01)
+        assert B.sum() / T.sum() < 0.985                    # without the width ratio: short by its 1.7 %

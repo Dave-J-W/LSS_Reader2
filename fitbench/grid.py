@@ -6,6 +6,7 @@
     not_runnable(bench, part=1) -> [(engine, choice, option, reason)]
     args(bench, part=1), command(bench, out, part=1)   the xrf_tune.py stage 'grid' that runs them
     folder(bench, part=1) -> 'grid_<bench>' or 'grid_<bench>_<part>'
+    input_missing(bench, method, condition, row=None) -> None | str   why the method's input cannot be made there
 
 **Four grid runs per bench.** Part 1 (the first grid, committed as it ran) changes one choice from each engine's
 base (``GRID_BASE``). Part 2 holds what changed or was added since: the changes from a base that fits each
@@ -27,7 +28,8 @@ smoothed blank (``smooth=5``) and the blank's noise in the error (``terr=1``), a
 prior, each one setting changed from its base. They are ``Variant`` entries whose ``choice`` is None and whose
 ``option`` is the setting (``exp=10``). On the real blanks the longer blank is the other blank thinned ten times
 less than the default, so it gives a number only where that blank holds the counts (a thinning of at most 1);
-elsewhere the fit says why it gives none. ``SETTING_LEFT_OUT`` would leave a setting out of a bench; none is.
+elsewhere the fit gives none, and ``input_missing`` says why beforehand, so fitbench.paired lists those pairs as
+"not run here" rather than as failures. ``SETTING_LEFT_OUT`` would leave a setting out of a bench; none is.
 
 **The base is each engine's tuned id with the reference's choices** (fitbench.adapters.REFERENCE gives the plain
 reference ids). The tuned function has a knob for every setting, so starting from it every change keeps all the
@@ -44,7 +46,11 @@ Both benches run through tests/tools/xrf_tune.py (the shootout alone cannot run 
 synthetic spectra with the committed seed (20 series of 10 per condition, 10 per XFNTR curve), and the held-out
 real blanks with a synthetic line (20 series of 10 per condition), with ``--robust``. Each bench is given only
 the arguments that act on it (``BENCH_ARGS``)."""
+import contextlib
+import os
+import sys
 from collections import namedtuple
+from dataclasses import replace
 
 from fitbench import adapters
 
@@ -97,6 +103,11 @@ PARTS = (1, 2, 3, 4)
 # every engine's base for the side-by-side comparison, in the page's order (Sherpa's first base)
 ENGINE_BASE = dict(GRID_BASE, template='template:win=2/series=1', bayes='bayes:win=2/series=1',
                    sherpa='sherpa:stat=cash/bkg=poly')
+# more rows of the side-by-side, each its own after the engine's base and best variant: (engine, base id, the
+# (choice, option) changed from it, or None for the base itself). Sherpa's second base and its W statistic, since W
+# is what Sherpa is on the bench for and it is one factor only from that base.
+SIDE_EXTRA = (('sherpa', 'sherpa:stat=cash/bkg=template', None),
+              ('sherpa', 'sherpa:stat=cash/bkg=template', ('statistics', 'wstat')))
 
 # changes the adapters realise, but not as one factor from the base: the only id with the choice is a plain id of
 # another function
@@ -241,6 +252,110 @@ def environment(part=1):
     """The environment a part runs in: 'xrf-sherpa' (Sherpa's own, part 4) or 'fitting'."""
     _check('synthetic', part)
     return PART_ENV.get(part, 'fitting')
+
+
+def blank_asked(method):
+    """The measured blank a method reads, as the bench context it asks ``xrf_template_source`` with (``{}``: the
+    blank of the data's exposure; ``{'exposure': n}``: n times longer), or None for a method that reads none: the
+    template fit always, Sherpa with the blank as its background (``bkg=template``, Cash's or W)."""
+    try:
+        engine, k = adapters.engine_of(method), adapters.knobs(method)
+    except (ValueError, KeyError):
+        return None
+    if engine == 'template':
+        exp = float(k.get('exp', '1'))
+        return {} if exp == 1.0 else {'exposure': exp}
+    if engine == 'sherpa' and k.get('bkg') == 'template':
+        return {}
+    return None
+
+
+_TOOLS = []
+_CONDS = {}
+_MISSING = {}
+
+
+@contextlib.contextmanager
+def _at_root():
+    """The tools' modules importable and their relative paths found (they are run from the repository root)."""
+    from fitbench import ROOT
+    here = os.getcwd()
+    for p in (str(ROOT / 'tests' / 'tools'), str(ROOT / 'tests'), str(ROOT)):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    os.chdir(str(ROOT))
+    try:
+        yield
+    finally:
+        os.chdir(here)
+
+
+def _tools():
+    if not _TOOLS:
+        with _at_root():
+            import xrf_template_source as ts
+            import xrf_blanks as xb
+            import xrf_shootout as xs
+        _TOOLS[:] = [ts, xb, xs]
+    return _TOOLS
+
+
+def _condition(bench, condition, row):
+    """The tool's condition object of ``condition`` (a name of the bench's conditions.csv), or None where the name
+    is not one of the bench's. On the real blanks it is rebuilt from the name (blank|line|background|ratio) with
+    the thinning p of its conditions.csv row (``row``), where the row gives it."""
+    key = (bench, condition, None if row is None else row.get('p'))
+    if key in _CONDS:
+        return _CONDS[key]
+    ts, xb, xs = _tools()
+    cond = None
+    with _at_root():
+        if bench == 'blanks':
+            parts = str(condition).split('|')
+            path = os.path.join(xb.BLANKS, parts[0] + '.csv')
+            if len(parts) == 4 and os.path.isfile(path):
+                try:
+                    bc = xb.BlankCond(xb.load_blank(path), parts[1], float(parts[2]), float(parts[3]))
+                except (KeyError, ValueError):
+                    bc = None
+                if bc is not None:
+                    cond = bc.cond
+                    if row is not None and row.get('p') not in (None, ''):
+                        cond = replace(cond, thinning=float(row['p']))
+        else:
+            named = xs.conditions()
+            if condition in named:
+                cond = named[condition]
+            else:
+                series = xs.series_conditions()
+                cond = series[condition].cond if condition in series else None
+    _CONDS[key] = cond
+    return cond
+
+
+def input_missing(bench, method, condition, row=None):
+    """Why ``method`` cannot be given its input on ``condition`` of ``bench`` (a sentence), or None where it can or
+    the method reads no measured blank (``blank_asked``). Asked of the blank's own source,
+    ``xrf_template_source.template_reason``, for the condition as the run made it (``row``: its conditions.csv
+    row, for the real blanks' thinning). A condition the bench does not know (a test's fixture) gives None.
+
+    This is how fitbench.paired tells a variant that was not run on a condition (its input cannot be made there:
+    on the real blanks, the ten times longer blank where the other blank holds too few counts) from one that ran
+    and failed: the grid knows it beforehand, from the same function the fit asks, so the tool's output need not
+    record it."""
+    ctx = blank_asked(method)
+    if ctx is None:
+        return None
+    key = (bench, method, condition, None if row is None else row.get('p'))
+    if key not in _MISSING:
+        cond = _condition(bench, condition, row)
+        why = None
+        if cond is not None:
+            ts = _tools()[0]
+            with _at_root():
+                why = ts.template_reason(cond, dict(ctx, bench=bench))
+        _MISSING[key] = why
+    return _MISSING[key]
 
 
 def command(bench, out, part=1):

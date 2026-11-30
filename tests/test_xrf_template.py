@@ -3,6 +3,7 @@ task 1). numpy and scipy only."""
 import os
 import shutil
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -81,25 +82,50 @@ def test_the_synthetic_template_is_never_a_draw_of_the_data(committed_seed):
     assert np.sum(t[box]) < np.sum(np.mean(draws[0], axis=0)[box]) - 3 * np.sqrt(np.sum(t[box]))
 
 
-def test_xrf_tune_runs_each_replicate_inside_its_own_blank(committed_seed, monkeypatch):
-    """xrf_tune's wrapped run_block tells the blank the replicate, and draws exactly the original's spectra."""
+def _wrapped(which):
+    """(xrf_tune's wrapper, the original, its args without the methods) of run_block, run_series or run_blank."""
     import xrf_tune
-    c = xs.conditions()['hard']
-    ci = xs.condition_index('hard')
+    if which == 'block':
+        return (xrf_tune.run_block, xrf_tune._ORIGINAL_BLOCK,
+                lambda ms: ('hard', xs.conditions()['hard'], ms, range(2, 5), xs.condition_index('hard')))
+    if which == 'series':
+        # a series of three points of the hard condition's spectrum (an XFNTR curve's spectra take minutes to
+        # build, and the wrapper rebuilds them per replicate): run_series reads only these three attributes
+        c = xs.conditions()['hard']
+        spec = c.spectrum()
+        sc = SimpleNamespace(cond=c, qz=[0.01, 0.02, 0.03], spectra=lambda: ([spec] * 3, None))
+        return (xrf_tune.run_series, xrf_tune._ORIGINAL_SERIES,
+                lambda ms: ('xfntr_hard', sc, ms, range(2, 5), xs.series_index('xfntr_hard')))
+    name = 'E9.2-a|Ni K|1000|1'
+    bc = _blank_cond('E9.2-a', 'Ni K')
+    original = xrf_tune._ORIGINAL_BLANK[0] if xrf_tune._ORIGINAL_BLANK else xb.run_blank
+    return xrf_tune.run_blank, original, lambda ms: (name, bc, ms, range(2, 5), xb.condition_index(name))
+
+
+@pytest.mark.parametrize('which', ['block', 'series', 'blank'])
+def test_xrf_tune_runs_each_replicate_inside_its_own_blank(committed_seed, monkeypatch, which):
+    """xrf_tune's wrapped run_block, run_series and run_blank tell the blank the replicate where a method of the
+    call reads it (a template or Sherpa id), and draw exactly the original's spectra; with no such method they call
+    the original once with every replicate (no replicate told), and the rows are the same."""
+    wrapper, original, args = _wrapped(which)
     seen = []
 
     def record(method, cond, spectra, counts):
-        seen.append((ts._REP[0], float(np.sum(counts[0]))))
+        seen.append((method, ts._REP[0], float(np.sum(counts[0]))))
         return [(float(np.sum(y)), 1.0) for y in counts]
     monkeypatch.setattr(xs, 'run_method', record)
-    rows = xrf_tune.run_block(('hard', c, ['m'], range(2, 5), ci))
-    assert [r for r, _ in seen] == [2, 3, 4]
-    plain = []
-    seen.clear()
-    plain = xrf_tune._ORIGINAL_BLOCK(('hard', c, ['m'], range(2, 5), ci))
-    assert [r for r, _ in seen] == [None] * 3                      # the original knows no replicate
-    assert [r[:7] for r in rows] == [r[:7] for r in plain]         # the same draws, the same numbers
-    assert ts._REP[0] is None                                      # and it is left as it was
+    tm = 'template:win=2/series=1'
+    plain = original(args(['p1', tm]))
+    assert [r for m, r, _ in seen if m == tm] == [None] * 3          # the original knows no replicate
+    for methods, told in ((['p1', tm], [2, 3, 4]), (['sherpa:stat=cash/bkg=template'], [2, 3, 4]),
+                          (['p1'], [None] * 3)):
+        seen.clear()
+        rows = wrapper(args(methods))
+        assert [r for m, r, _ in seen if m == methods[-1]] == told, methods
+        ref = [r for r in plain if r[3] in methods] if methods != ['sherpa:stat=cash/bkg=template'] else None
+        if ref is not None:
+            assert [r[:7] for r in rows] == [r[:7] for r in ref]     # the same draws, the same numbers
+    assert ts._REP[0] is None                                        # and it is left as it was
 
 
 def test_an_xfntr_series_gets_one_blank_row_per_point(committed_seed):
@@ -236,6 +262,12 @@ def test_exp_on_the_real_blanks_thins_ten_times_less_where_the_partner_allows():
     fs = far.spectra()
     assert xT.template_t(far.cond, [fs] * 3, [fs.expected] * 3, exp='10') == [None] * 3
     assert ts.template_reason(bc.cond.twin(), {'exposure': 10.0}) is None      # the twin is noise-free anyway
+    # an exposure below 1 is refused with a reason, as on the synthetic bench (it crashed: a negative thinning)
+    for exp in (0.5, 0.0, -1.0):
+        why = ts.template_reason(bc.cond, {'exposure': exp})
+        assert why.startswith('no template') and 'at least 1' in why, exp
+        assert ts.template_parts(bc.cond, {'exposure': exp}) is None
+    assert xT.template_t(bc.cond, [spec] * 3, counts, exp='0.5') == [None] * 3
 
 
 def test_a_blank_without_a_stated_thinning_takes_the_partner_whole():

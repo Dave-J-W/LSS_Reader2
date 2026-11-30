@@ -293,7 +293,7 @@ def _template(id_, win='2', series='1', exp='1', smooth='0', terr='0'):
                    _choices(window='box', background='template', lines='main', shape='gaussian', width='free',
                             calibration='free_centre', escape='ignore', statistics='poisson',
                             series='from_sum' if series == '1' else 'each', error='fit', refusal='refuse'),
-                   {'half_width_fwhm': float(win), 'exposure_x_data': float(exp), 'smooth_channels': int(smooth),
+                   {'half_width_fwhm': float(win), 'blank_exposure': float(exp), 'smooth_channels': int(smooth),
                     'template_error': terr == '1'}, note)
 
 

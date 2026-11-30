@@ -630,6 +630,7 @@ TEMPLATE_SMOOTH = grid.Variant('template', None, 'smooth=5', 'template:win=2/ser
                                'template:win=2/series=1/smooth=5')
 SHERPA_W = grid.Variant('sherpa', 'statistics', 'wstat', 'sherpa:stat=cash/bkg=template',
                         'sherpa:stat=wstat/bkg=template')
+W_ROW = 'from the second base, statistics: Poisson likelihood → W statistic against a measured background'
 
 
 def test_all_engines_side_by_side_renders_from_a_fixture(tmp_path):
@@ -653,6 +654,8 @@ def test_all_engines_side_by_side_renders_from_a_fixture(tmp_path):
         ('clean', 'core', TEMPLATE_SMOOTH.method, 200, 0, 0.05, 0.001, 0.01, 1.0))])
     _write(syn4 / 'scores.csv', [dict(zip(cols, r)) for r in (
         ('counts_100', 'counts', 'sherpa:stat=cash/bkg=poly', 200, 0, 0.02, 0.01, 0.2, 1.1),
+        ('counts_100', 'counts', SHERPA_W.base, 200, 0, 0.03, 0.01, 0.2, 1.1),
+        ('counts_100', 'counts', SHERPA_W.method, 200, 0, 0.04, 0.01, 0.2, 1.1),
         ('clean', 'core', 'sherpa:stat=cash/bkg=poly', 200, 0, 0.01, 0.001, 0.01, 1.0),
         ('clean', 'core', SHERPA_W.base, 200, 0, 0.01, 0.001, 0.01, 1.0),
         ('clean', 'core', SHERPA_W.method, 200, 0, 0.01, 0.001, 0.01, 1.0))])
@@ -687,12 +690,17 @@ def test_all_engines_side_by_side_renders_from_a_fixture(tmp_path):
                          ('Template fit', 'base'),
                          ('Template fit', 'best variant: series: the series step → each spectrum fitted alone '
                                           '(helps on 2, hinders on 0)'),
-                         ('Sherpa', 'base')}
+                         ('Sherpa', 'base'),
+                         # Sherpa's second base and its W, each a row of its own, in words
+                         ('Sherpa', "second base: Cash's statistic on the measured blank"),
+                         ('Sherpa', W_ROW)}
     # |bias| medians over the two conditions: PyMca 0.025, its variant 0, the template 0.065, without the series
     # step 0, Sherpa 0.015; wins: the two variants at 0 on both, PyMca's base at 0 on clean
     assert rows[('PyMca', 'base')][0] == '0.025 (1)'                # level with the variants on clean
     assert rows[('Template fit', 'base')][0] == '0.065 (0)'
     assert rows[('Sherpa', 'base')][0] == '0.015 (0)'
+    assert rows[('Sherpa', "second base: Cash's statistic on the measured blank")][0] == '0.02 (0)'
+    assert rows[('Sherpa', W_ROW)][0] == '0.025 (0)'
     best = [v for k, v in rows.items() if k[1].startswith('best variant')]
     assert all(v[0] == '0 (2)' for v in best)
     assert '2 conditions where every row has results' in single
@@ -764,3 +772,102 @@ def test_the_command_writes_the_page(tmp_path):
     out = tmp_path / 'page.md'
     assert main(['equal-terms', '--synthetic', str(syn), '--blanks', str(bl), '--out', str(out)]) == 0
     assert out.read_text(encoding='utf-8').startswith('# Equal terms')
+
+
+# ---- not run here: a variant whose input cannot be made on a condition ----------------------------------------
+
+TEMPLATE_EXP = grid.Variant('template', None, 'exp=10', 'template:win=2/series=1', 'template:win=2/series=1/exp=10')
+# the twelve blank x line x background cells where the other blank holds too few counts for a ten times longer
+# blank (all at background 3000)
+TOO_FEW = {'E10-k|Cu K|3000', 'E10-f|Cu K|3000', 'E9.2-a|Ni K|3000', 'E9.2-b|Ni K|3000', 'E9.2-c|Cu K|3000',
+           'E9.2-c|Ni K|3000', 'E9.2-d|Cu K|3000', 'E9.2-d|Ni K|3000', 'E6.1-a|Ti K|3000', 'E6.1-a|La L|3000',
+           'E6.1-b|Ti K|3000', 'E6.1-b|La L|3000'}
+CELLS = [(b, t) for b, ts in (('E10-k', 'Zn K,Cu K'), ('E10-f', 'Zn K,Cu K'), ('E9.2-a', 'Cu K,Ni K'),
+                              ('E9.2-b', 'Cu K,Ni K'), ('E9.2-c', 'Cu K,Ni K'), ('E9.2-d', 'Cu K,Ni K'),
+                              ('E6.1-a', 'Cr K,Ti K,La L'), ('E6.1-b', 'Cr K,Ti K,La L'),
+                              ('E6.1-c', 'Cr K,Ti K,La L'), ('E6.1-d', 'Cr K,Ti K,La L')) for t in ts.split(',')]
+
+
+def test_the_grid_knows_where_the_longer_blank_cannot_be_made():
+    """Asked of the blank's own source for each of the 48 cells: the ten times longer blank cannot be made in the
+    twelve, and every other method that reads a blank (the template fit's base, Sherpa on the blank) can be made
+    everywhere; a method that reads no blank, the synthetic bench and an unknown condition never refuse."""
+    missing = set()
+    for bid, target in CELLS:
+        for bg in (1000, 3000):
+            for ratio in (0, 0.1):
+                cond = '%s|%s|%d|%g' % (bid, target, bg, ratio)
+                why = grid.input_missing('blanks', TEMPLATE_EXP.method, cond)
+                if why:
+                    assert 'too few counts' in why and 'more than 1' in why
+                    missing.add(cond.rsplit('|', 1)[0])
+                for m in (TEMPLATE_EXP.base, 'sherpa:stat=cash/bkg=template', SHERPA_W.method):
+                    assert grid.input_missing('blanks', m, cond) is None, (m, cond)
+    assert missing == TOO_FEW
+    assert grid.input_missing('blanks', V.method, 'E10-k|Cu K|3000|0') is None
+    assert grid.input_missing('synthetic', TEMPLATE_EXP.method, 'hard') is None
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'c1') is None
+    # the thinning is the run's own, from its conditions.csv row: a thinning of 0.5 leaves too few counts anywhere
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Zn K|1000|0') is None
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Zn K|1000|0', {'p': '0.5'})
+    assert grid.blank_asked(TEMPLATE_EXP.method) == {'exposure': 10.0} and grid.blank_asked(V.method) is None
+    assert grid.blank_asked('sherpa:stat=cash/bkg=poly') is None and grid.blank_asked(SHERPA_W.method) == {}
+
+
+def _not_run_fixture(tmp_path):
+    d = tmp_path / 'grid_blanks_3'
+    d.mkdir()
+    base, var = TEMPLATE_EXP.base, TEMPLATE_EXP.method
+    cols = ('condition', 'method', 'n', 'failed', 'bias', 'bias_se', 'sd', 'pull_sd', 'ratio')
+    _write(d / 'scores.csv', [dict(zip(cols, r)) for r in (
+        ('E10-k|Cu K|3000|0.1', base, 200, 0, 0.01, 0.01, 0.1, 1.0, 0.1),
+        ('E10-k|Cu K|3000|0.1', var, 200, 200, '', '', '', '', 0.1),          # no blank of 10 x can be made
+        ('E10-k|Cu K|1000|0.1', base, 200, 0, 0.01, 0.01, 0.1, 1.0, 0.1),
+        ('E10-k|Cu K|1000|0.1', var, 200, 200, '', '', '', '', 0.1))])       # it can: these failures count
+    _write(d / 'zero.csv', [dict(condition='E10-k|Cu K|3000|0', method=m, n=200, failed=f, **kw) for m, f, kw in (
+        (base, 0, dict(false_per100=2, false_se=0.07, false_sd=1)), (var, 200, {}))])
+    return {'grid_blanks_3': paired.load(d, 'grid_blanks_3')}
+
+
+def test_a_variant_whose_input_cannot_be_made_is_not_run_here(tmp_path):
+    """The longer blank's refusals where it cannot be made are neither failures (which would read "hinders") nor a
+    false signal of 0 (which would read "helps"): those pairs are not run here, listed apart with the reason.
+    Where it can be made, its failures count as any method's."""
+    data = _not_run_fixture(tmp_path)
+    runs = [('grid_blanks_3', 3, data['grid_blanks_3'])]
+    judged = paired._judged('time_series', 'scores', runs)
+    got = {p['condition']: (j['verdict'], p.get('not_run')) for p, j, _ in judged}
+    verdict, why = got['E10-k|Cu K|3000|0.1']
+    assert verdict == paired.NOT_RUN_HERE and 'too few counts' in why
+    assert got['E10-k|Cu K|1000|0.1'] == (paired.HINDERS, None)
+    det = paired._judged('detection_limit', 'detection', runs)
+    assert [(p['condition'], j['verdict']) for p, j, _ in det] == [('E10-k|Cu K|3000|0', paired.NOT_RUN_HERE)]
+    # without the reason (a method that ran and failed) the zero condition's false signal would read "helps"
+    fs = next(x for x in paired.judge('detection_limit', det[0][0])['scores'] if x['score'] == 'false_signal')
+    assert fs['verdict'] == paired.HELPS
+    text = paired.page(data)
+    ts = text.split('## Burn test / time series')[1].split('\n## ')[0].split('### Real blanks')[1]
+    row = next(t for t in ts.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
+    cells = [c.strip() for c in row.split('|')[1:-1]]
+    assert cells[1:6] == ['0', '1', '0', '0', '0'] and 'not run here on 1' in cells[-1]
+    apart = ts.split('Not run here: ')[1]
+    assert 'counted neither as failures nor as helps' in apart
+    line = next(t for t in apart.splitlines() if r'E10-k\|Cu K\|3000' in t)
+    assert 'too few counts' in line and '| 1 |' in line
+    dl = text.split('## Detection limit')[1].split('\n## ')[0]
+    row = next(t for t in dl.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
+    assert [c.strip() for c in row.split('|')[2:7]] == ['0', '0', '0', '0', '0']
+    assert r'E10-k\|Cu K\|3000' in dl.split('Not run here: ')[1]
+
+
+def test_the_side_by_side_leaves_out_a_condition_where_a_row_is_not_run(tmp_path):
+    """Where a shown row's input cannot be made, the condition is left out of every row's median, and counted."""
+    data = _not_run_fixture(tmp_path)
+    runs = [('grid_blanks_3', 3, data['grid_blanks_3'])]
+    v = TEMPLATE_EXP
+    helps = [(dict(engine=v.engine, choice=v.choice, option=v.option, base=v.base, method=v.method),
+              dict(verdict=paired.HELPS, recommended=True), None)]
+    sb = paired.side_by_side('time_series', 'scores', runs, helps)
+    assert [(e, w, m) for e, w, m, _ in sb['entries']] == [('template', 'base', v.base),
+                                                          ('template', 'best variant', v.method)]
+    assert sb['conditions'] == 1 and sb['not_run'] == 1

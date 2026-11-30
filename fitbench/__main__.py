@@ -9,8 +9,11 @@ a post-change baseline of a run, or write the catalog page.
     python -m fitbench render [--out FOLDER]
     python -m fitbench equal-terms [--synthetic DIR] [--blanks DIR] [--out FILE]
 
-The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one); a run in its own environment
-(Run.env) with the one named by FITBENCH_PYTHON_<ENV>, and is refused where that is unset."""
+The tools run with the interpreter named by FITBENCH_PYTHON (unset: this one). The runs these commands take
+(fitbench.runs.RUNS) are all in the fitting environment. The grid's runs (fitbench.runs.GRID_RUNS, part 4 in
+Sherpa's own environment) are not among them: they are made by running their tool (fitbench.grid.command). The
+runner refuses a run in its own environment (Run.env) unless
+FITBENCH_PYTHON_<ENV> names its interpreter."""
 import argparse
 import sys
 

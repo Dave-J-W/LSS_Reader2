@@ -1219,3 +1219,68 @@ def test_build_hashes_take_out_where_the_build_is_installed():
     here = ns['no_paths']({'Python Information': {'path': sys.prefix + '/python.exe', 'version': '3.12'},
                            'flags': [sys.prefix.replace(chr(92), '/') + '/include', '-O2']})
     assert here == {'Python Information': {'version': '3.12'}, 'flags': ['<prefix>/include', '-O2']}
+
+
+# ---- the run's own environment (a Sherpa run) ------------------------------------------------------------------
+
+def test_the_fingerprint_names_sherpa_and_the_committed_runs_keys_do_not_move(monkeypatch):
+    """The script asks for Sherpa's version too. For a run in the fitting environment an absent Sherpa is left out,
+    so the committed runs' fingerprint, cache key and baselines' environment are as before; a run in its own
+    environment keeps it, and an installed Sherpa is kept for any run (the environment did change)."""
+    from fitbench.runs import GRID_RUNS
+    assert "('sherpa', 'sherpa', None)" in runner.FINGERPRINT_SCRIPT
+    sherpa_run = next(r for r in GRID_RUNS if r.env == 'xrf-sherpa')
+    monkeypatch.setenv(runner.env_variable('xrf-sherpa'), 'the-sherpa-interpreter')
+    asked = {}
+
+    class Done:
+        returncode = 0
+
+    def fake(cmd, **kw):
+        d = Done()
+        d.stdout = asked[cmd[0]]
+        return d
+    monkeypatch.setattr(runner.subprocess, 'run', fake)
+    monkeypatch.setattr(runner, '_FINGERPRINT', {})
+    asked[runner.python()] = FINGERPRINT + '; sherpa absent\n'
+    asked['the-sherpa-interpreter'] = FINGERPRINT.replace('PyMca5 5.9.3', 'PyMca5 absent') + '; sherpa 4.17.1\n'
+    run = RUN['shootout_run']
+    assert runner.environment_fingerprint() == FINGERPRINT                  # as before the part was added
+    assert runner.environment_fingerprint(run) == FINGERPRINT
+    key = runner.cache_key(run, ['clean'], ['window'])
+    assert 'sherpa' not in key and FINGERPRINT in key
+    assert 'sherpa' not in runner.readable_environment(run=run)
+    assert runner.environment_fingerprint(sherpa_run).endswith('; sherpa 4.17.1')
+    env = runner.readable_environment(run=sherpa_run)
+    assert env['sherpa'] == '4.17.1' and env['PyMca5'] == 'absent'
+    # an installed Sherpa in the fitting environment shows (its build changed)
+    monkeypatch.setattr(runner, '_FINGERPRINT', {})
+    asked[runner.python()] = FINGERPRINT + '; sherpa 4.17.1\n'
+    assert runner.environment_fingerprint(run).endswith('; sherpa 4.17.1')
+
+
+def test_a_baseline_records_and_a_check_compares_the_runs_own_environment(tmp_path, monkeypatch):
+    """readable_environment and environment_differences take the run, so a run in its own environment is
+    recorded and compared with that environment's build, not the fitting environment's."""
+    seen = []
+
+    def fp(run=None):
+        seen.append(run)
+        return FINGERPRINT if run is None or run.env is None else FINGERPRINT.replace('numpy 1.26.4', 'numpy 2.0.0')
+    monkeypatch.setattr(runner, 'environment_fingerprint', fp)
+    from fitbench.runs import GRID_RUNS
+    sherpa_run = next(r for r in GRID_RUNS if r.env == 'xrf-sherpa')
+    stored = runner.readable_environment(run=sherpa_run)
+    assert stored['numpy'] == '2.0.0' and seen[-1] is sherpa_run
+    assert runner.environment_differences(stored, run=sherpa_run) == []
+    assert runner.environment_differences(stored) == ['numpy 2.0.0 in the baseline, 1.26.4 here']
+    # make_baseline records, and compare() compares, the run's own (a committed run here, the rerun faked)
+    run = RUN['shootout_run']
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    monkeypatch.setattr(runner, 'environment_fingerprint', fp)
+    seen.clear()
+    runner.make_baseline(run)
+    assert run in seen and runner.read_baseline(run)['environment']['numpy'] == '1.26.4'
+    seen.clear()
+    res = runner.compare(run, _copy_scores(run, tmp_path / 'new'), ['clean'], ['p1'])
+    assert run in seen and res['baseline']['environment'] == []

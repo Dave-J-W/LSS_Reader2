@@ -523,7 +523,7 @@ Most common setting: Fit window: the main line plus or minus a few FWHM; Backgro
 
 | Id | Method | Differs from the common setting | Parameters |
 |---|---|---|---|
-| `template:win=2/series=1` | Template fit, box of ± 2 FWHM, the series' sum then each spectrum | as the common setting | exposure x data 1, box half width (FWHM) 2, smooth channels 0, template error False |
+| `template:win=2/series=1` | Template fit, box of ± 2 FWHM, the series' sum then each spectrum | as the common setting | blank exposure (multiples of the data's) 1, box half width (FWHM) 2, smooth channels 0, template error False |
 
 ## Studies
 

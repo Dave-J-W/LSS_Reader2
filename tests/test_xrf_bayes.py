@@ -64,16 +64,20 @@ def replace_escape(scale):
     return replace(COND, detector=replace(COND.detector, escape=scale))
 
 
-def test_at_zero_line_photons_the_estimate_is_not_negative_and_the_interval_reaches_zero():
-    """With the area >= 0, a central interval's lower end is a percentile of a positive quantity, so it never
-    contains 0 exactly. 'Covers 0' is read as: the interval reaches down to 0 within one error (16th percentile
-    <= half the interval's width). Truncated-normal theory says that fails only where the unconstrained maximum
+def test_at_zero_line_photons_the_estimate_is_near_zero_and_the_interval_reaches_zero():
+    """With the area >= 0 (so the estimate and the interval are never negative, by construction; not tested), a
+    central interval's lower end is a percentile of a positive quantity, so it never contains 0 exactly. 'Covers
+    0' is read as: the interval reaches down to 0 within one error (16th percentile <= half the interval's
+    width). Truncated-normal theory says that fails only where the unconstrained maximum
     is about 1.9 errors or more above 0, about 3 % of spectra; at least 90 % must pass."""
     rng = np.random.default_rng([20261130, 0])
     counts = [rng.poisson(expected(0.0)).astype(float) for _ in range(100)]
     res = xb.bayes_fit(COND, [SPEC] * 100, counts, esc='0')
     assert all(r['ok'] for r in res)
-    assert all(r['median'] >= 0 and r['lo'] >= 0 for r in res)
+    # with no line, the estimate sits near 0: within two half-widths of its interval on at least 90 % of spectra
+    # (measured 95 %; a background the model misses would push it up and fail this)
+    near = np.mean([r['median'] <= (r['hi'] - r['lo']) for r in res])
+    assert near >= 0.9, near
     reach = np.mean([r['lo'] <= 0.5 * (r['hi'] - r['lo']) for r in res])
     assert reach >= 0.9, reach
 

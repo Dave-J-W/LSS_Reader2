@@ -579,10 +579,17 @@ xs.available = available
 _ORIGINAL_BLOCK = xs.run_block
 _ORIGINAL_SERIES = xs.run_series
 _ORIGINAL_BLANK = []             # xrf_blanks.run_blank, once blanks() has wrapped it
+# the tuned libraries whose fits read the replicate (the measured blank's); a call with none of them runs whole
+_BY_REPLICATE = ('template:', 'sherpa:')
 
 
 def _each_replicate(run, args):
+    """``run(args)`` one replicate at a time, each inside ``replicate(rep)``, where a method of the call reads the
+    replicate (``_BY_REPLICATE``); else once with every replicate, which builds the expected spectra once. The rows
+    are the same either way (the originals loop replicates outermost, methods within), but for the seconds."""
     name, cond, methods, reps, ci = args
+    if not any(str(m).startswith(_BY_REPLICATE) for m in methods):
+        return run(args)
     rows = []
     for rep in reps:
         with xrf_template_source.replicate(rep):

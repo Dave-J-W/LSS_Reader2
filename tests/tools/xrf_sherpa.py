@@ -35,16 +35,23 @@ in practice, and where it does not Sherpa truncates it.
   Poisson counts, or a binomial thinning of a measured blank), never the resampled template: on the synthetic
   bench the blank is on the data's channels already; on the real blanks the partner's channels are mapped to the
   data's by nearest energy (``raw_on``), whole channels only, no interpolation. That is an approximation where
-  the two calibrations differ: over the box (± 2 FWHM, some 40 channels) the partners are offset by under a
-  channel, but E6.1-a's and E6.1-b's channel widths differ by 1.7 %, so about one channel in 60 is repeated or
-  skipped there. The scale goes into the exposure ratio (the blank's exposure is the data's over the ratio).
+  the two calibrations differ: over the box (± 2 FWHM: 54-161 channels on the real blanks' lines, 57-139 on each
+  blank's first line) the partners are offset by under a channel, but E6.1-a's and E6.1-b's channel widths
+  differ by 1.7 %, so about one channel in 60 is repeated or skipped there. A blank channel holds the counts of
+  the blank's channel width, not the data's, so the ratio carries the data's channel width over the blank's
+  (``channel_width_ratio``; 1 on the synthetic bench): without it the background in the box was off by that
+  ratio (raw_on's box sum over the resampled template's, on the first line: E6.1-a 1.017, E6.1-b 0.981, E6.1-c
+  1.006, E6.1-d 0.992; up to 1.9 % over every blank, line and level); with it, within 1.0 % on every one, the
+  rest being the repeated or skipped channels (measured 2026-11-30). The scale goes into the
+  exposure ratio (the blank's exposure is the data's over the ratio).
   **The ratio** is the one the design states (``xrf_template_source.stated_ratio``: 1 on both benches, since the
-  blank has the data's exposure). The ratio is of exposures, not of scatter: where the blank's sample scatters
-  more or less per second than the data's, W is biased by it (the 10 keV pair of real blanks: E10-f's box holds
-  1.87 x E10-k's counts at the same live time; the other pairs 0.81-1.18 x). Only where none is stated (a real blank whose data's thinning is not given) is
-  it the scale of the blank found by the Cash fit with the template (``bkg=template``: of the series' sum with
-  ``series=1``, of the spectrum itself with ``series=0``), and then held fixed: ``conf``'s error leaves out that
-  ratio's own uncertainty.
+  blank has the data's exposure), times that width ratio. The ratio is of exposures, not of scatter: where the
+  blank's sample scatters more or less per second than the data's, W is biased by it (the 10 keV pair of real
+  blanks: E10-f's box holds 1.87 x E10-k's counts at the same live time; the other pairs 0.81-1.18 x). Only
+  where none is stated (a real blank whose data's thinning is not given) is it the scale of the blank found by
+  the Cash fit with the template (``bkg=template``: of the series' sum with ``series=1``, of the spectrum itself
+  with ``series=0``; times the width ratio too), and then held fixed: ``conf``'s error leaves out that ratio's
+  own uncertainty.
 
 **The series step** (``series``): ``1`` (default): the centre and width from the fit of the series' sum, then
 each spectrum is fitted for its amplitudes (the line's counts and the background's terms), centre and width held;
@@ -139,7 +146,22 @@ def _blank_counts(cond, energy, n):
     rows = [t] * n if t.ndim == 1 else list(t)
     if len(rows) != n:
         return None
-    return rows, ts.stated_ratio(cond, None), float(got[2])
+    stated = ts.stated_ratio(cond, None)
+    width = channel_width_ratio(got[0], energy)
+    return rows, (None if stated is None else stated * width), float(got[2]) * width
+
+
+def channel_width_ratio(t_energy, energy):
+    """The data's channel width over the blank's: each grid's mean step, its span over its channels (1 where the
+    grids are the same). The mean, not the median: the blanks' energy columns are rounded to 0.1 eV, so their
+    steps are quantised (E10-k's and E10-f's median steps are equal, their widths differ by 0.17 %). A blank
+    channel mapped whole onto a data channel (``raw_on``) holds the blank's counts over the blank's width, so
+    W's ratio carries this factor for the background to be the data's per channel."""
+    te = np.asarray(t_energy, float)
+    e = np.asarray(energy, float)
+    if len(te) == len(e) and np.allclose(te, e, rtol=0, atol=1e-9):
+        return 1.0
+    return float(abs(e[-1] - e[0]) / (len(e) - 1) / (abs(te[-1] - te[0]) / (len(te) - 1)))
 
 
 class _Model:

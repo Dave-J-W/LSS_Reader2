@@ -87,6 +87,17 @@ variant's choices alone: a change from an inappropriate base to an appropriate c
 and the blank's noise in the error, the Bayesian fit's Jeffreys prior) are paired and judged as the one-factor
 changes are, labelled in plain words ("template fit, a setting that is not a choice: a ten times longer blank").
 
+**Not run here** (``not_run_here``): a pair whose variant's input (or its base's) cannot be made on its condition,
+so the method gave no number on any spectrum there, is listed apart with the reason, never judged: its refusals
+are not the method's failures (which would read "hinders"), nor its estimates of 0 on a bare blank a lower false
+signal (which would read "helps"). Today that is the template fit's ten times longer blank on the real blanks
+where the other blank holds too few counts (12 of the 48 blank x line x background cells, all at background
+3000). How it is told from a method that ran and failed: the grid knows it beforehand
+(``grid.input_missing``), asking the blank's own source (``xrf_template_source.template_reason``, the function
+the fit itself asks) for the condition as the run made it, its thinning from the run's conditions.csv; the
+tool's output records nothing more. The pair is not run here only where that function refuses and the row
+indeed holds no number (failed = n).
+
 **All engines side by side** (``side_by_side``): for each type and bench, each engine's base
 (fitbench.grid.ENGINE_BASE) and its best variant for the type: among the variants changed from that very base
 and recommended for the type, the one with the most "helps" less "hinders" verdicts against it (then more
@@ -94,7 +105,10 @@ and recommended for the type, the one with the most "helps" less "hinders" verdi
 is the median, across the conditions where every row gives it, of how far the score is from ideal (as the
 verdicts measure it), with the number of those conditions on which the row is the nearest to ideal (its wins;
 rows level on a condition all win it). A method's rows come from the latest grid run that has it; every run fits
-the same spectra (the same seed and per-bench arguments)."""
+the same spectra (the same seed and per-bench arguments). Further rows of their own (``grid.SIDE_EXTRA``): Sherpa's
+second base (Cash's statistic on the measured blank) and the W statistic changed from it, since W is what Sherpa is
+on the bench for and it is one factor only from that base. A condition where a row is not run here is left out of
+the medians, and counted under the table."""
 import argparse
 import csv
 import math
@@ -114,6 +128,7 @@ NOT_RECOMMENDED = 'not recommended for this type'
 INDICATIVE = 'indicative'
 NO_RESULTS = 'no results in the run'
 NOT_RUN_YET = 'its run is not made yet'
+NOT_RUN_HERE = 'not run here'
 EACH_WORDS = 'from each spectrum fitted alone'
 PART_WORDS = {1: 'first grid run', 2: 'second grid run', 3: 'third grid run (the template fit and the Bayesian fit)',
               4: "fourth grid run (Sherpa, in its own environment)"}
@@ -613,6 +628,29 @@ def verdict(experiment, pair):
     return judge(experiment, pair)['verdict']
 
 
+def row_not_run(bench, method, row, conditions=None):
+    """Why ``method``'s ``row`` holds no run on its condition, or None: the method's input cannot be made there
+    (``grid.input_missing``, asked with the condition's conditions.csv row from ``conditions``, {name: row}) and the
+    method gave no number on any spectrum (failed = n, or the row carries no counts)."""
+    cond = row['condition']
+    why = grid.input_missing(bench, method, cond, (conditions or {}).get(cond))
+    if why is None:
+        return None
+    n, failed = _counts(row)
+    return why if n is None or failed >= n else None
+
+
+def not_run_here(pair, bench, conditions=None):
+    """Why the pair is not run on its condition (its variant's input, or its base's, cannot be made there:
+    ``row_not_run``), or None. Such a pair is listed apart with the reason, never judged: its refusals are not
+    the method's failures, nor its zero estimates a lower false signal."""
+    for side, m in (('b', pair['method']), ('a', pair['base'])):
+        why = row_not_run(bench, m, pair[side], conditions)
+        if why is not None:
+            return why if side == 'b' else 'the base: ' + why
+    return None
+
+
 # ---- the page -------------------------------------------------------------------------------------------------
 
 def _cell(text):
@@ -717,28 +755,46 @@ def _judged(x, kind, runs):
     """[(pair, judgement, levels)] of a type on a bench's runs: ``runs`` is ``[(run id, part, data | None)]``,
     the first grid first. Each run gives the pairs of its own part's changes; ``supersede`` then keeps a later
     run's pair over an earlier one's."""
-    found, data = [], {}
+    found, data, bench_of = [], {}, {}
     for run_id, part, d in runs:
         if not d:
             continue
         data[run_id] = d
         rows, robust = _rows_for(kind, d)
         bench = next(b for b in grid.BENCHES if grid.folder(b, part) == run_id)
+        bench_of[run_id] = bench
         found += pairs(rows, robust, variants=grid.variants(bench, part))
     found = supersede(found, [r for r, _, _ in runs])
-    return [(p, judge(x, p), _levels(kind, data.get(p['run']), p)) for p in found]
+    out = []
+    for p in found:
+        why = not_run_here(p, bench_of[p['run']], _conditions(data.get(p['run'])))
+        if why is not None:
+            p['not_run'] = why
+            j = dict(verdict=NOT_RUN_HERE, scores=[], recommended=recommended(x, p['method']), indicative=False,
+                     reason=why)
+        else:
+            j = judge(x, p)
+        out.append((p, j, _levels(kind, data.get(p['run']), p)))
+    return out
+
+
+def _conditions(d):
+    """{condition: its conditions.csv row} of a run's data."""
+    return {r['condition']: r for r in (d or {}).get('conditions.csv') or []}
 
 
 def _type_table(x, judged, base_choices, bench, made=None):
     """The type's table on a bench: one row per change with pairs, and one per grid change of the bench with
     none ("no results in the run": its library did not import, say, or the run stopped partway; "its run is not
     made yet" where no run of its part has data). ``made``: the parts whose run has data (default all)."""
-    groups = {}
+    groups, apart = {}, {}
     for p, j, lv in judged:
         k = (p['engine'], p['choice'], p['option'], p['base'], p['method'])
         g = groups.setdefault(k, dict(pair=p, counts=Counter(), helps=Counter(), hinders=Counter(),
                                       notes=Counter(), ok=j['recommended']))
         g['counts'][j['verdict']] += 1
+        if j['verdict'] == NOT_RUN_HERE:
+            apart.setdefault((k, _cell_of(p['condition']), j['reason']), dict(pair=p, n=0))['n'] += 1
         if j['indicative']:
             g['notes']['indicative: resting on the worst point alone'] += 1
         for s in j['scores']:
@@ -751,6 +807,9 @@ def _type_table(x, judged, base_choices, bench, made=None):
     for k, g in groups.items():
         c = g['counts']
         notes = ([] if g['ok'] else [NOT_RECOMMENDED]) + ['%s (%d)' % (t, n) for t, n in sorted(g['notes'].items())]
+        if c[NOT_RUN_HERE]:
+            notes.append('%s on %d: its input cannot be made there (listed below the table, not counted)'
+                         % (NOT_RUN_HERE, c[NOT_RUN_HERE]))
         rows.append((_change_label(g['pair'], base_choices), c[HELPS], c[HINDERS], c[MIXED], c[NO_CHANGE],
                      c[NOT_SCORED], _where(g[HELPS]), _where(g[HINDERS]), '; '.join(notes)))
     for v in _all_variants(bench):
@@ -759,8 +818,21 @@ def _type_table(x, judged, base_choices, bench, made=None):
         ran = made is None or any(v in grid.variants(bench, part) for part in made)
         notes = ([] if recommended(x, v.method) else [NOT_RECOMMENDED]) + [NO_RESULTS if ran else NOT_RUN_YET]
         rows.append((_change_label(v, base_choices), '', '', '', '', '', '', '', '; '.join(notes)))
-    return _table(('Choice change', 'helps', 'hinders', 'mixed', 'no clear change', 'not scored',
-                   'where it helps (count by level)', 'where it hinders', 'notes'), rows)
+    out = _table(('Choice change', 'helps', 'hinders', 'mixed', 'no clear change', 'not scored',
+                  'where it helps (count by level)', 'where it hinders', 'notes'), rows)
+    if apart:
+        out += ['', 'Not run here: the changes whose input cannot be made on some of these, so the method gave no '
+                    'number there. They are listed apart, and counted neither as failures nor as helps.', '']
+        out += _table(('Choice change', 'where (blank, line, background)', 'how many', 'why'),
+                      [(_change_label(a['pair'], base_choices), cell, a['n'], why)
+                       for (k, cell, why), a in apart.items()])
+    return out
+
+
+def _cell_of(condition):
+    """A real-blanks condition (blank|line|background|ratio) without its ratio; any other name as it is."""
+    c = str(condition)
+    return c.rsplit('|', 1)[0] if c.count('|') == 3 else c
 
 
 def _best_variants(judged, bench):
@@ -793,7 +865,7 @@ def side_by_side(experiment, kind, runs, judged):
     same spectra). The scores are the type's (``scored``); a score's median and wins are over the conditions where
     every entry gives it."""
     x = _experiment(experiment)
-    rows_of = {}
+    rows_of, cond_rows = {}, {}
     for run_id, _, d in runs:                     # later runs replace earlier ones, method by method
         if not d:
             continue
@@ -802,21 +874,27 @@ def side_by_side(experiment, kind, runs, judged):
         for r in merged(rows, robust):
             per.setdefault(r['method'], {})[r['condition']] = r
         rows_of.update(per)
+        cond_rows.update(_conditions(d))
     bench = next((b for b in grid.BENCHES for run_id, part, _ in runs if grid.folder(b, part) == run_id),
                  grid.BENCHES[0])
     best = _best_variants(judged, bench)
+    extra = _side_extra(bench)
     entries = []
     for e, base in grid.ENGINE_BASE.items():
-        if base not in rows_of:
-            continue
-        entries.append((e, 'base', base, None))
-        if e in best:
-            v, h, k = best[e]
-            if v.method in rows_of:
-                entries.append((e, 'best variant', v.method, (v, h, k)))
+        if base in rows_of:
+            entries.append((e, 'base', base, None))
+            if e in best:
+                v, h, k = best[e]
+                if v.method in rows_of:
+                    entries.append((e, 'best variant', v.method, (v, h, k)))
+        for what, m, v in extra.get(e, ()):
+            if m in rows_of and all(m != have for _, _, have, _ in entries):
+                entries.append((e, what, m, v))
     if not entries:
         return None
     conds = [c for c in rows_of[entries[0][2]] if all(c in rows_of[m] for _, _, m, _ in entries)]
+    ran = [c for c in conds if not any(row_not_run(bench, m, rows_of[m][c], cond_rows) for _, _, m, _ in entries)]
+    left_out, conds = len(conds) - len(ran), ran
     scores = []
     for name in scored(x):
         if name == 'detection_power':
@@ -836,7 +914,26 @@ def side_by_side(experiment, kind, runs, judged):
             wins = sum(d[i] <= min(d) for d in dist.values())
             cells.append((med, wins))
         scores.append((name, len(dist), cells))
-    return dict(entries=entries, scores=scores, conditions=len(conds))
+    return dict(entries=entries, scores=scores, conditions=len(conds), not_run=left_out)
+
+
+SECOND_BASE = 'second base'
+FROM_SECOND_BASE = 'one choice from the second base'
+
+
+def _side_extra(bench):
+    """{engine: [(what, method id, variant | None)]}: the side-by-side's further rows (``grid.SIDE_EXTRA``), each
+    its own: an engine's second base ('second base'), or one change from it ('one choice from the second base',
+    with its ``grid.Variant``) where the bench runs that change."""
+    out = {}
+    for e, base, change in grid.SIDE_EXTRA:
+        if change is None:
+            out.setdefault(e, []).append((SECOND_BASE, base, None))
+            continue
+        for v in _all_variants(bench):
+            if (v.engine, v.base, v.choice, v.option) == (e, base) + tuple(change):
+                out.setdefault(e, []).append((FROM_SECOND_BASE, v.method, v))
+    return out
 
 
 def _sides(sides, base_choices):
@@ -849,7 +946,10 @@ def _sides(sides, base_choices):
            'the conditions where every row gives the score, of how far the score is from ideal (lower is better, '
            'as in the verdicts), and in brackets on how many of those conditions the row is the nearest to ideal '
            '(rows level on a condition all win it). The pull SD is plain or robust row by row here (robust where '
-           'at least half the row\'s fits failed). Detection power is in no score file yet.', '']
+           'at least half the row\'s fits failed). Detection power is in no score file yet. Sherpa\'s second '
+           'base (Cash\'s statistic on the measured blank) and the W statistic changed from it are rows of their '
+           'own, since W is what Sherpa is here for and it is one choice only from that base. A condition where a '
+           'row\'s input cannot be made (not run here) is left out.', '']
     if not any(sb for *_, sb in sides):
         return out + ['Not run yet: no grid run has results.', '']
     for x, bench, kind, sb in sides:
@@ -862,7 +962,12 @@ def _sides(sides, base_choices):
             header.append('%s (%s; %d %s)' % (DISTANCE_WORDS[name], SCORE_UNITS[name], n, UNIT_WORDS[kind]))
         rows = []
         for i, (e, what, m, best) in enumerate(sb['entries']):
-            if best is None:
+            if what == SECOND_BASE:
+                words = BASE_WORDS.get(m, m)
+                label = 'second base: %s' % (words[5:] if words.startswith('from ') else words)
+            elif what == FROM_SECOND_BASE:
+                label = 'from the second base, %s' % _change_label(best, base_choices).split(', ', 2)[2]
+            elif best is None:
                 label = 'base'
             else:
                 v, h, k = best
@@ -873,7 +978,9 @@ def _sides(sides, base_choices):
                                                      for _, _, cells in sb['scores']])
         out += _table(header, rows)
         out += ['', 'Over %d %s where every row has results; the engines without results here are not run yet '
-                    'on this bench, or gave none.' % (sb['conditions'], UNIT_WORDS[kind]), '']
+                    'on this bench, or gave none.%s' % (sb['conditions'], UNIT_WORDS[kind], (
+                        ' %d more are left out, where a row\'s input cannot be made (not run here).'
+                        % sb['not_run']) if sb.get('not_run') else ''), '']
     return out
 
 
@@ -1111,7 +1218,7 @@ def page(data):
                           '']
             made = [part for _, part, d in runs if d]
             lines += _type_table(x, judged, base_choices, bench, made) + ['']
-            examples += [(x, p, j, bench) for p, j, _ in judged]
+            examples += [(x, p, j, bench) for p, j, _ in judged if j['verdict'] != NOT_RUN_HERE]
             sides.append((x, bench, kind, side_by_side(x, kind, runs, judged)))
     lines += _sides(sides, base_choices)
     lines += ['## Not runnable one-factor changes', '',
@@ -1196,7 +1303,10 @@ def page(data):
               'variant makes a choice outside the type\'s appropriate choices is marked "not recommended for this '
               'type" and still counted; the mark looks at the variant\'s choices only, so a change away from a base '
               'that is itself inappropriate is not marked. A grid change with no results in a run (its library '
-              'did not import, say, or the run stopped partway) is listed as "no results in the run".', '',
+              'did not import, say, or the run stopped partway) is listed as "no results in the run". A pair '
+              'whose input cannot be made on its condition (the ten times longer blank where the other blank '
+              'holds too few counts) is "not run here": listed apart under the type\'s table with the reason, '
+              'and counted neither as failures nor as helps.', '',
               '**Caveat on the standard errors.** They treat the spectra as independent. For the engines with the '
               'series step, the ten spectra of a series share the fit of their sum, so the standard errors may be '
               'too small and a change may look clear when it is not. Pairing the two methods on the same draws '

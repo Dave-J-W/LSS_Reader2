@@ -57,7 +57,7 @@ allowed as templates, default ``xrf_blanks.CLEAN``); ``exact`` (synthetic: True 
 draw; for tests only); ``exposure`` (a whole number n of the data's exposures: on the synthetic bench the sum of
 n unit blanks drawn in turn on the replicate's stream, the first of them the default blank; on the real blanks
 the partner thinned by n x q, the default thinning plus a further binomial draw of the counts it left, where
-n x q <= 1, else no template; either way scaled down by n).
+1 <= n and n x q <= 1, else no template; either way scaled down by n).
 
 ``template_parts`` gives the same template as raw counts and a scale, for a fit that propagates the blank's own
 counting noise, and Sherpa's W statistic (which takes the blank's counts and the exposure ratio).
@@ -212,8 +212,10 @@ def template_reason(cond, bench_context=None):
                 return ('no template: the data\'s exposure is not stated, so no blank of %g x that exposure can '
                         'be made' % exp)
             return None
-        if not exp > 0:
-            return 'no template: the exposure must be positive (%r asked for)' % c.get('exposure')
+        if not exp >= 1.0:
+            return ('no template: the exposure must be at least 1 of the data\'s (%r asked for: the longer blank '
+                    'is the partner thinned less, and a thinning cannot give back counts it left out)'
+                    % c.get('exposure'))
         lt, bid = _live_ratio(cond, bench_context)
         q = exp * p * lt
         if q > 1.0:

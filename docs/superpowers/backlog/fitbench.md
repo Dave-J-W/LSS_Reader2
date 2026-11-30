@@ -442,3 +442,22 @@ Left for the next grid run (they change the grid's methods or the tools):
   the ratio clamps to 0, and the second run re-runs PyXRF's base and `esc=1` (fitbench.grid `RERUN`). paired.py
   pairs within one run only; where a change is paired on a condition in both runs, the second run's pair
   replaces the first's, and the page says so.
+
+## From phase 4 (new contenders), second review, 2026-11-30
+
+All to be fixed before phase 4's grid runs.
+
+1. **Important.** On the real blanks, the ten times longer blank cannot be made in 12 of 48 cells (10·q > 1),
+   and the refusal counted as a failure, so it read as "hinders". Fix: a variant that cannot be made from its
+   input is "not run" there, with the reason, not a failure.
+2. The per-replicate wrapper rebuilds the expected spectra per replicate in every stage (about an extra
+   CPU-hour per synthetic run). Fix: split into replicates only when a template or Sherpa method is asked.
+3. Sherpa W's nearest-channel background is off by the partner's channel-width ratio (up to 1.9 %). Fix: the
+   stated ratio carries the width ratio; the docstring says the true box size.
+4. An exposure below 1 on the real blanks crashed. Fix: refused with a reason.
+5. The Sherpa environment's fingerprint left Sherpa out, and baselines record the fitting environment's.
+   Fix: Sherpa in the fingerprint; the run's own environment recorded; the CLI docstring corrected.
+6. Tests: the run_series and run_blank wrappers; W on a real partner; a Bayes check that could not fail.
+7. "exposure x data" on the catalog: plain words.
+8. Sherpa's W can never appear in "All engines side by side". Fix: show Sherpa's second base and its W beside
+   the first.
