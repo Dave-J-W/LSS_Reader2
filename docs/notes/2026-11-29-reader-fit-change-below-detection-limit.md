@@ -84,7 +84,8 @@
   50 %. Each baseline's `moves.csv` lists every move with the row's failed count before and after.
 - **An older weakness turned up:** on the measured real line shape at ratio 0.3 (line_shapes_line, 6.1 keV
   blank d, La L), the plain line fit's pull SD is about 10 at every commit, so its errors are about ten times
-  too small. A separate issue.
+  too small. Issue #269: the 6.1 keV scatter line's Si escape falls inside the La L box, and the plain ids do
+  not strip escapes; the app's Fit lines does (`docs/notes/2026-11-30-la-l-escape-in-window.md`).
 - **Compare unstable conditions by medians.** A condition where many fits fail is better compared by its
   median relative error, median pull and failed count than by its mean and SD. That is a backlog item for the
   runner.
