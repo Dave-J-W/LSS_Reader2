@@ -888,15 +888,9 @@ class MainWindow (QMainWindow):
                 self.mcaftail='_mca' 
                 print("MCA data Found!!")
             if np.any([self.specPar[i]['Detector']=='Pilatus' for i in scannums]):
-                if QDir(self.directory+'/'+self.pilDirName).exists()==True:
-                    self.pilDir=self.directory+'/'+self.pilDirName
-                else:
-                    self.messageBox('The folder "'+self.pilDirName+'" was not found beside the SPEC file; please choose the folder with the Pilatus images.')
-                    self.pilDir=QFileDialog.getExistingDirectory(caption='Open Pilatus Directory')
-                    if self.pilDir=='':
-                        self.pilDir=self.directory+'/'+self.pilDirName
-                        self.messageBox('No Pilatus folder chosen: images of the Pilatus scans cannot be shown.')
-                self.pilfhead=str(self.pilDir)+'/'+paths.base(self.specFileName)+'_SCAN-'
+                if inipil==0:
+                    self.pilDirs={}          # a new file: its folders are looked up again
+                self.resolvePilatusFolders(scannums)      # F17 (#237): pilatus/ for the 100K, pilatus1m/ for the 1M
                 self.pilftail='.tif'
                 print ("Pilatus Images Found!!")
                 if inipil==0:
@@ -1175,7 +1169,8 @@ class MainWindow (QMainWindow):
         except (OSError,TypeError):
             return None
         stamp=[st.st_size,st.st_mtime_ns]
-        for d in (getattr(self,'pilDir',None),getattr(self,'mcaDir',None)):
+        dirs=list((getattr(self,'pilDirs',None) or {}).values()) or [getattr(self,'pilDir',None)]
+        for d in dirs+[getattr(self,'mcaDir',None)]:       # every image folder (F17), then the MCA folder
             try:
                 stamp.append(os.stat(d).st_mtime_ns if d else None)
             except OSError:
@@ -1208,20 +1203,24 @@ class MainWindow (QMainWindow):
         par=getattr(self,'specPar',{}) or {}
         pil={n for n in out if par.get(n,{}).get('Detector')=='Pilatus'}
         if pil and getattr(self,'pilDir',None):
-            try:
-                names=os.listdir(self.pilDir)
-            except OSError:
-                names=[]
             base=re.escape(os.path.basename(self.specFileName))
             pat=re.compile(r'^%s_SCAN-(\d+)_\d+\.' % base)
-            have={}
-            for nm in names:
-                m=pat.match(nm)
-                if m:
-                    k=int(m.group(1))
-                    have[k]=have.get(k,0)+1
-            for n in pil:
-                out[n]=min(out[n],have.get(n,0))
+            by={}
+            for n in pil:                                     # each scan's own folder (F17)
+                by.setdefault(self.pilScanDir(n),[]).append(n)
+            for folder,scans in by.items():
+                try:
+                    names=os.listdir(folder)
+                except OSError:
+                    names=[]
+                have={}
+                for nm in names:
+                    m=pat.match(nm)
+                    if m:
+                        k=int(m.group(1))
+                        have[k]=have.get(k,0)+1
+                for n in scans:
+                    out[n]=min(out[n],have.get(n,0))
         cache=getattr(self,'mcaCountCache',None)
         if cache is None:
             cache=self.mcaCountCache={}
@@ -1303,6 +1302,8 @@ class MainWindow (QMainWindow):
         self.scanlines=lines
         new=[n for n in scannums if n not in old_nums]
         dets={self.specPar[n].get('Detector') for n in new}
+        if 'Pilatus' in dets and hasattr(self,'pilfhead'):
+            self.resolvePilatusFolders(new)       # a 1M scan arriving live: its folder (F17)
         if ('Pilatus' in dets and not hasattr(self,'pilfhead')) or ('Vortex' in dets and not hasattr(self,'mcafhead')):
             # a detector this file had not used yet: its folder is looked up the usual way
             self.startLineNum,self.endScanNum=0,0
@@ -3770,7 +3771,7 @@ class MainWindow (QMainWindow):
                 scanmonc=self.specData[i]['Monc']
             except KeyError:
                 scanmonc=self.specData[i]['monc']
-            fname=self.pilfhead+str(i)+'_'
+            fname=self.pilScanHead(i)+str(i)+'_'      # the scan's own folder (F17: a 1M scan's in pilatus1m/)
             # frame number -> image file, read from the file name, so that a
             # missing image cannot shift every later frame onto the wrong file
             files={}
@@ -3793,7 +3794,8 @@ class MainWindow (QMainWindow):
                     if fnum=='':
                         fnum='0'
                     absn=self.specPar[i].get('Absorber')
-                    self.ui.imageListWidget.addItem('S# '+str(i)+'\tF# '+fnum+'\tQz='+'%.4f'%self.specData[i]['L'][j]+'\tQx='+'%.4f'%self.specData[i]['H'][j]+('\tAbs=?' if absn is None else '\tAbs=%d'%absn))
+                    model=self.specPar[i].get('DetectorModel')      # F17: the 1M's frames say so
+                    self.ui.imageListWidget.addItem('S# '+str(i)+'\tF# '+fnum+'\tQz='+'%.4f'%self.specData[i]['L'][j]+'\tQx='+'%.4f'%self.specData[i]['H'][j]+('\tAbs=?' if absn is None else '\tAbs=%d'%absn)+('\t'+model if model else ''))
                     tagImageItem(self.ui.imageListWidget.item(self.ui.imageListWidget.count()-1),i,int(fnum),'F# '+fnum)
                     self.pilMonc=np.append(self.pilMonc, scanmonc[j])
                     self.pilScanNum.append(i)  
@@ -3809,7 +3811,9 @@ class MainWindow (QMainWindow):
                     self.pil_Wavelength.append(self.specPar[i]['Wavelength'])
                     self.pilY.append(self.specPar[i]['DBPos'][0])
                     self.pil_Dist.append(self.specPar[i]['S2D_Dist'])
-                    self.pil_PDist.append(self.specPar[i]['S7D_Dist'])
+                    # the S4 (pinhole) distance; a Pilatus 1M scan's #B5 has none (its 4th field is 0): no pinhole,
+                    # so the sample-detector distance (F17, #237; an assumption in OUTPUT_DECISIONS)
+                    self.pil_PDist.append(self.specPar[i].get('S7D_Dist',self.specPar[i]['S2D_Dist']))
                     self.pil_Sh.append(self.specPar[i]['Sample_H'])
                     self.pil_S1v.append(self.specPar[i]['S1T']+self.specPar[i]['S1B'])   # top + bottom (was S1T + S1T, defect 10)
                     self.pil_S1h.append(self.specPar[i]['S1L']+self.specPar[i]['S1R'])
@@ -4363,9 +4367,51 @@ class MainWindow (QMainWindow):
 
     def pilTitle(self,i):
         try:
-            return 'S# %d pt %d' % (self.pilScanNum[i],self.pilFrameNum[i])
+            n=self.pilScanNum[i]
+            model=(self.specPar.get(n,{}) or {}).get('DetectorModel')      # F17: say when it is the 1M
+            return 'S# %d pt %d%s' % (n,self.pilFrameNum[i],' · %s' % model if model else '')
         except (IndexError,TypeError):
             return 'F #%s' % i
+
+    # ---- F17 (#237): each scan's image folder: pilatus/ for the 100K, the folder its header names (#B5: pilatus1m/)
+
+    def pilFolderName(self,scan):
+        return (self.specPar.get(scan,{}) or {}).get('ImageFolder') or self.pilDirName
+
+    def resolvePilatusFolders(self,scans):
+        """Find the image folder of each Pilatus scan among ``scans`` beside the SPEC file; one that is missing
+        is asked for once (a chooser per folder). ``pilDir`` and ``pilfhead`` stay the 100K folder's (pilatus/),
+        or the only folder's."""
+        dirs=getattr(self,'pilDirs',None)
+        if dirs is None:
+            dirs=self.pilDirs={}
+        home=os.path.dirname(os.path.abspath(self.specFileName))
+        names=sorted({self.pilFolderName(n) for n in scans if (self.specPar.get(n,{}) or {}).get('Detector')=='Pilatus'})
+        for name in names:
+            if name in dirs:
+                continue
+            path=os.path.join(home,name)
+            if QDir(path).exists():
+                dirs[name]=path
+                continue
+            what='Pilatus 1M' if name=='pilatus1m' else 'Pilatus'
+            self.messageBox('The folder "%s" was not found beside the SPEC file; please choose the folder with the %s '
+                            'images.' % (name,what))
+            chosen=QFileDialog.getExistingDirectory(caption='Open the %s folder (%s)' % (what,name))
+            dirs[name]=chosen or path
+            if not chosen:
+                self.messageBox('No %s folder chosen: images of the %s scans cannot be shown.' % (what,what))
+        if dirs:
+            self.pilDir=dirs.get(self.pilDirName) or next(iter(dirs.values()))
+            self.pilfhead=str(self.pilDir)+'/'+paths.base(self.specFileName)+'_SCAN-'
+
+    def pilScanDir(self,scan):
+        dirs=getattr(self,'pilDirs',None) or {}
+        return dirs.get(self.pilFolderName(scan)) or getattr(self,'pilDir',None) or ''
+
+    def pilScanHead(self,scan):
+        """The start of scan ``scan``'s frame file names, in its own folder (F17)."""
+        return str(self.pilScanDir(scan))+'/'+paths.base(self.specFileName)+'_SCAN-'
 
     def pilDrawFrames(self):
         from matplotlib.colors import LogNorm, Normalize

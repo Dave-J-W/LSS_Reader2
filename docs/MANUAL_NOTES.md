@@ -686,6 +686,14 @@ Each line: feature — where — default — script — notes entry (date).
   sessions, so exports go straight to your XModFit folder. If that folder
   is gone, it falls back to the output folder.
 
+### Pilatus 1M frames (F17, #237, 2026-11-30)
+- A Pilatus 1M scan (its header has `#B5`) finds its frames in `pilatus1m/` beside the SPEC file. 100K scans keep
+  `pilatus/`, and both kinds can be in one file. If either folder is missing, the reader asks for it on its own,
+  once.
+- The 1M's frames say so: "Pilatus 1M" at the end of their row in the frame list, and in the frame's title.
+- **Caveat:** a 1M scan has no S4 pinhole distance, so its frames use the sample–detector distance. Scans with
+  different columns are still listed one at a time.
+
 ### Burn test: Compare models (#219, 2026-11-29)
 - **What it is for:** seeing every trend model side by side instead of worrying about which to trust (the owner,
   2026-11-29). It is a tab of the burn dialog.
