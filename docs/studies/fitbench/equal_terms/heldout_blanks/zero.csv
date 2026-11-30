@@ -185,7 +185,7 @@ E6.1-d|Ti K|3000|0,E6.1-d,Ti K,3000,bayes:win=2/series=1,200,0,0.648118,0.018651
 E6.1-d|Ti K|3000|0,E6.1-d,Ti K,3000,bayes:win=2/series=1/width=detector,200,0,0.864412,0.040972,0.579432
 E6.1-d|La L|1000|0,E6.1-d,La L,1000,recommender:type=time_series,200,0,19.703,0.992115,14.0306
 E6.1-d|La L|1000|0,E6.1-d,La L,1000,recommender:type=single_spectrum,200,0,15.9045,0.816765,11.5508
-E6.1-d|La L|1000|0,E6.1-d,La L,1000,recommender:type=detection_limit,200,0,-47.178,1.67709,23.7176
+E6.1-d|La L|1000|0,E6.1-d,La L,1000,recommender:type=detection_limit,200,0,-41.4858,2.21348,31.3034
 E6.1-d|La L|1000|0,E6.1-d,La L,1000,recommender:type=time_series/reader=1,200,50,12.0399,0.99401,12.1741
 E6.1-d|La L|1000|0,E6.1-d,La L,1000,recommender:type=single_spectrum/reader=1,200,55,12.4356,0.901372,10.854
 E6.1-d|La L|1000|0,E6.1-d,La L,1000,p1p3,200,80,36.6599,5.99866,65.712
@@ -208,7 +208,7 @@ E6.1-d|La L|1000|0,E6.1-d,La L,1000,bayes:win=2/series=1,200,0,38.6593,1.73579,2
 E6.1-d|La L|1000|0,E6.1-d,La L,1000,bayes:win=2/series=1/width=detector,200,0,9.84305,0.335269,4.74142
 E6.1-d|La L|3000|0,E6.1-d,La L,3000,recommender:type=time_series,200,0,20.3102,0.531314,7.51391
 E6.1-d|La L|3000|0,E6.1-d,La L,3000,recommender:type=single_spectrum,200,0,15.7515,0.630194,8.91229
-E6.1-d|La L|3000|0,E6.1-d,La L,3000,recommender:type=detection_limit,200,0,-55.1037,1.98108,28.0167
+E6.1-d|La L|3000|0,E6.1-d,La L,3000,recommender:type=detection_limit,200,0,22.3186,0.517927,7.32459
 E6.1-d|La L|3000|0,E6.1-d,La L,3000,recommender:type=time_series/reader=1,200,40,14.4571,1.02776,13.0003
 E6.1-d|La L|3000|0,E6.1-d,La L,3000,recommender:type=single_spectrum/reader=1,200,81,13.7906,1.30746,14.2627
 E6.1-d|La L|3000|0,E6.1-d,La L,3000,p1p3,200,50,25.3251,2.41267,29.5491

@@ -12,17 +12,39 @@ How each number is made: each method's calibrated estimates on each held-out con
 
 ### Burn test, synthetic spectra: the rate over the series (the experiment types' runs)
 
-Not run yet: the held-out run `heldout_types_synthetic` has no results.
+| Row | Method | From | |rate bias| (fraction of the true rate; 2 series conditions) | rate SD (fraction of the true rate; 2 series conditions) | |rate pull SD − 1| (no unit; 2 series conditions) | failure rate (fraction of spectra; 3 series conditions) |
+|---|---|---|---|---|---|---|
+| **the bench's recommender** | `recommender:type=time_series` | heldout_types_synthetic | 0.0153 (1) | 0.229 (0) | 0.167 (0) | 0 (3) |
+| **the reader's option** | `recommender:type=time_series/reader=1` | heldout_types_synthetic | 0.322 (0) | 1.38 (0) | 2.55 (0) | 0 (2) |
+| reader, base | `p1p3` | heldout_types_synthetic | 0.0195 (0) | 0.263 (0) | 0.141 (0) | 0 (2) |
+| reader, best variant | `p1p2p3` | heldout_types_synthetic | 0.0202 (0) | 0.267 (0) | 0.147 (0) | 0 (2) |
+| XeRay, base | `xeray:win=2/wt=0` | heldout_types_synthetic | 0.169 (0) | 0.284 (0) | 0.305 (0) | 0 (3) |
+| XeRay, best variant | `xeray:win=2/wt=1` | heldout_types_synthetic | 0.139 (0) | 0.27 (0) | 0.0929 (1) | 0 (3) |
+| PyMca, base | `pymca:tails=0/bg=s30` | heldout_types_synthetic | 0.0598 (0) | 0.267 (0) | 0.538 (0) | 0 (3) |
+| PyXRF, base | `pyxrf:bgw=0.5/wt=data` | heldout_types_synthetic | 1.53 (0) | 0.514 (0) | 0.183 (0) | 0 (3) |
+| PyXRF, best variant | `pyxrf:bgw=0.5/wt=model` | heldout_types_synthetic | 1.05 (0) | 0.356 (0) | 0.252 (0) | 0 (3) |
+| Larch, base | `larch:scatter=full/each=0` | heldout_types_synthetic | 0.0919 (0) | 0.249 (0) | 0.471 (0) | 0 (3) |
+| Template fit, base | `template:win=2/series=1` | heldout_types_synthetic | 0.0611 (0) | 0.197 (2) | 0.116 (0) | 0 (3) |
+| Template fit, best variant | `template:win=2/series=1/exp=10` | heldout_types_synthetic | 0.0271 (0) | 0.232 (0) | 0.16 (0) | 0 (3) |
+| Bayesian fit, base | `bayes:win=2/series=1` | heldout_types_synthetic | 0.0168 (0) | 0.26 (0) | 0.148 (0) | 0 (3) |
+| Bayesian fit, best variant | `bayes:win=2/series=1/width=detector` | heldout_types_synthetic | 0.0198 (0) | 0.267 (0) | 0.142 (0) | 0 (3) |
+| Sherpa, base | `sherpa:stat=cash/bkg=poly` | types_synthetic_4 | 0.019 (0) | 0.265 (0) | 0.143 (0) | 0 (3) |
+| Sherpa, best variant | `sherpa:stat=cash/bkg=template` | types_synthetic_4 | 0.0612 (0) | 0.197 (0) | 0.12 (0) | 0 (3) |
+| Sherpa, one choice from the second base | `sherpa:stat=wstat/bkg=template` | types_synthetic_4 | 0.0105 (1) | 0.198 (0) | 0.0375 (1) | 0 (3) |
+
+On |rate bias| the bench's recommender is second of 17 rows (median 0.0153 over 2 held-out series conditions).
+
+On |rate bias| the reader's option is 15th of 17 rows (median 0.322 over 2 held-out series conditions).
 
 ### Burn test, synthetic spectra: each spectrum's estimate (the grid runs)
 
 | Row | Method | From | |bias| (fraction of the truth; 18 conditions) | SD (fraction of the truth; 18 conditions) | |pull SD − 1| (no unit; 18 conditions) | failure rate (fraction of spectra; 19 conditions) |
 |---|---|---|---|---|---|---|
 | **the bench's recommender** | `recommender:type=time_series` | heldout_synthetic | 0.0103 (2) | 0.0852 (0) | 0.373 (0) | 0 (19) |
-| **the reader's option** | `recommender:type=time_series/reader=1` | heldout_synthetic | 0.0314 (1) | 0.098 (0) | 0.0859 (1) | 0 (13) |
+| **the reader's option** | `recommender:type=time_series/reader=1` | heldout_synthetic | 0.0314 (1) | 0.098 (0) | 0.172 (1) | 0 (13) |
 | reader, base | `p1p3` | heldout_synthetic | 0.0536 (1) | 0.102 (0) | 0.136 (0) | 0 (12) |
 | reader, best variant | `p1p2p3` | heldout_synthetic | 0.0253 (1) | 0.0852 (0) | 0.0696 (2) | 0 (13) |
-| XeRay, base | `xeray:win=2/wt=0` | heldout_synthetic | 0.213 (0) | 0.0804 (0) | 0.715 (1) | 0 (19) |
+| XeRay, base | `xeray:win=2/wt=0` | heldout_synthetic | 0.213 (0) | 0.0804 (0) | 0.715 (0) | 0 (19) |
 | XeRay, best variant | `xeray:win=2/wt=1` | heldout_synthetic | 0.148 (0) | 0.125 (1) | 0.234 (3) | 0 (19) |
 | PyMca, base | `pymca:tails=0/bg=s30` | heldout_synthetic | 0.136 (0) | 0.0709 (0) | 0.536 (0) | 0 (19) |
 | PyXRF, base | `pyxrf:bgw=0.5/wt=data` | heldout_synthetic | 0.56 (0) | 0.031 (10) | 0.567 (0) | 0 (19) |
@@ -93,20 +115,58 @@ On |worst point| the reader's option is 5th of 17 rows (median 0.0158 over 4 hel
 
 ### Detection limit, synthetic spectra: false alarms, detection power and calibrated p-values (the experiment types' runs)
 
-Not run yet: the held-out run `heldout_types_synthetic` has no results.
+| Row | Method | From | |false alarms − 0.05| (fraction of bare spectra; 2 conditions) | 1 − detection power (fraction of spectra; 2 conditions) | KS distance (no unit; 2 conditions) | failure rate (fraction of spectra; 2 conditions) |
+|---|---|---|---|---|---|---|
+| **the bench's recommender** | `recommender:type=detection_limit` | heldout_types_synthetic | 0.05 (0) | 0.795 (0) | 0.925 (0) | 0 (2) |
+| reader, base | `p1p3` | heldout_types_synthetic | 0.297 (0) | 0.978 (0) | 0.65 (0) | 0.719 (0) |
+| reader, best variant | `readereach:m=p1p3` | heldout_types_synthetic | 0.255 (0) | 0.95 (0) | 0.665 (0) | 0.654 (0) |
+| XeRay, base | `xeray:win=2/wt=0` | heldout_types_synthetic | 0.05 (0) | 0.992 (0) | 0.711 (0) | 0 (2) |
+| PyMca, base | `pymca:tails=0/bg=s30` | heldout_types_synthetic | 0.95 (0) | 0.93 (0) | 1 (0) | 0 (2) |
+| PyMca, best variant | `pymca:tails=0/bg=c2` | heldout_types_synthetic | 0.95 (0) | 0.562 (1) | 1 (0) | 0 (2) |
+| PyXRF, base | `pyxrf:bgw=0.5/wt=data` | heldout_types_synthetic | 0.05 (0) | 1 (0) | 0.5 (0) | 0 (2) |
+| Larch, base | `larch:scatter=full/each=0` | heldout_types_synthetic | 0.95 (0) | 0.568 (1) | 1 (0) | 0 (2) |
+| Template fit, base | `template:win=2/series=1` | heldout_types_synthetic | 0.36 (0) | 0.812 (0) | 0.389 (0) | 0 (2) |
+| Template fit, best variant | `template:win=2/series=1/exp=10` | heldout_types_synthetic | 0.04 (2) | 0.633 (0) | 0.0989 (1) | 0 (2) |
+| Bayesian fit, base | `bayes:win=2/series=1` | heldout_types_synthetic | 0.945 (0) | 0.93 (0) | 0.969 (0) | 0 (2) |
+| Bayesian fit, best variant | `bayes:win=2/series=1/width=detector` | heldout_types_synthetic | 0.872 (0) | 0.94 (0) | 0.925 (0) | 0 (2) |
+| Sherpa, base | `sherpa:stat=cash/bkg=poly` | types_synthetic_4 | 0.757 (0) | 0.815 (0) | 0.807 (0) | 0 (2) |
+| Sherpa, best variant | `sherpa:stat=cash/bkg=template` | types_synthetic_4 | 0.412 (0) | 0.82 (0) | 0.476 (0) | 0 (2) |
+| Sherpa, one choice from the second base | `sherpa:stat=wstat/bkg=template` | types_synthetic_4 | 0.0625 (1) | 0.78 (0) | 0.176 (1) | 0 (2) |
+
+On |false alarms − 0.05| the bench's recommender is second of 15 rows (median 0.05 over 2 held-out conditions).
 
 ### Burn test, real blanks with a synthetic line: the rate over the series (the experiment types' runs)
 
-Not run yet: the held-out run `heldout_types_blanks` has no results.
+| Row | Method | From | |rate bias| (fraction of the true rate; 10 series conditions) | rate SD (fraction of the true rate; 10 series conditions) | |rate pull SD − 1| (no unit; 10 series conditions) | failure rate (fraction of spectra; 10 series conditions) |
+|---|---|---|---|---|---|---|
+| **the bench's recommender** | `recommender:type=time_series` | heldout_types_blanks | 0.022 (1) | 0.0672 (0) | 0.0768 (2) | 0 (10) |
+| **the reader's option** | `recommender:type=time_series/reader=1` | heldout_types_blanks | 0.0244 (1) | 0.0913 (0) | 0.112 (1) | 0 (10) |
+| reader, base | `p1p3` | heldout_types_blanks | 0.0222 (0) | 0.0907 (0) | 0.0927 (1) | 0 (10) |
+| XeRay, base | `xeray:win=2/wt=0` | heldout_types_blanks | 0.0971 (0) | 0.0952 (0) | 0.153 (1) | 0 (10) |
+| XeRay, best variant | `xeray:series=1` | heldout_types_blanks | 0.058 (1) | 0.0736 (1) | 0.214 (0) | 0 (10) |
+| PyMca, base | `pymca:tails=0/bg=s30` | heldout_types_blanks | 0.123 (0) | 0.0738 (0) | 0.473 (0) | 0 (10) |
+| PyMca, best variant | `pymca:tails=0/bg=s30/range=narrow` | heldout_types_blanks | 0.0642 (1) | 0.089 (0) | 0.258 (0) | 0 (10) |
+| PyXRF, base | `pyxrf:bgw=0.5/wt=data` | heldout_types_blanks | 0.0884 (0) | 0.0617 (3) | 0.2 (0) | 0 (10) |
+| PyXRF, best variant | `pyxrf:bgw=0.5/wt=data/range=narrow` | heldout_types_blanks | 0.0249 (2) | 0.0711 (1) | 0.18 (1) | 0 (10) |
+| Larch, base | `larch:scatter=full/each=0` | heldout_types_blanks | 0.12 (0) | 0.0978 (1) | 0.249 (1) | 0 (10) |
+| Template fit, base | `template:win=2/series=1` | heldout_types_blanks | 0.0164 (1) | 0.0671 (0) | 0.051 (1) | 0 (10) |
+| Bayesian fit, base | `bayes:win=2/series=1` | heldout_types_blanks | 0.0237 (0) | 0.088 (0) | 0.0956 (0) | 0 (10) |
+| Sherpa, base | `sherpa:stat=cash/bkg=poly` | types_blanks_4 | 0.0346 (0) | 0.0915 (0) | 0.102 (0) | 0 (10) |
+| Sherpa, best variant | `sherpa:stat=cash/bkg=template` | types_blanks_4 | 0.0164 (0) | 0.0671 (0) | 0.0518 (0) | 0 (10) |
+| Sherpa, one choice from the second base | `sherpa:stat=wstat/bkg=template` | types_blanks_4 | 0.0235 (3) | 0.064 (4) | 0.149 (2) | 0 (10) |
+
+On |rate bias| the bench's recommender is third of 15 rows (median 0.022 over 10 held-out series conditions).
+
+On |rate bias| the reader's option is 7th of 15 rows (median 0.0244 over 10 held-out series conditions).
 
 ### Burn test, real blanks with a synthetic line: each spectrum's estimate (the grid runs)
 
 | Row | Method | From | |bias| (fraction of the truth; 32 conditions) | SD (fraction of the truth; 32 conditions) | |pull SD − 1| (no unit; 27 conditions) | failure rate (fraction of spectra; 40 conditions) |
 |---|---|---|---|---|---|---|
 | **the bench's recommender** | `recommender:type=time_series` | heldout_blanks | 0.0888 (2) | 0.0929 (0) | 0.344 (0) | 0 (40) |
-| **the reader's option** | `recommender:type=time_series/reader=1` | heldout_blanks | 0.0849 (1) | 0.0945 (0) | 0.0474 (3) | 0 (34) |
+| **the reader's option** | `recommender:type=time_series/reader=1` | heldout_blanks | 0.0849 (1) | 0.0945 (0) | 0.0947 (2) | 0 (34) |
 | reader, base | `p1p3` | heldout_blanks | 0.152 (1) | 0.0939 (1) | 0.164 (1) | 0 (31) |
-| reader, best variant | `p1p2p3` | heldout_blanks | 0.0765 (6) | 0.0953 (0) | 0.0604 (4) | 0 (34) |
+| reader, best variant | `p1p2p3` | heldout_blanks | 0.0765 (6) | 0.0953 (0) | 0.0604 (5) | 0 (34) |
 | XeRay, base | `xeray:win=2/wt=0` | heldout_blanks | 0.385 (2) | 0.0741 (0) | 0.231 (1) | 0 (40) |
 | XeRay, best variant | `xeray:series=1` | heldout_blanks | 0.567 (0) | 0.0655 (5) | 0.247 (2) | 0 (40) |
 | PyMca, base | `pymca:tails=0/bg=s30` | heldout_blanks | 0.171 (4) | 0.0763 (3) | 0.526 (0) | 0 (40) |
@@ -152,13 +212,32 @@ On |bias| the reader's option is third of 16 rows (median 0.0919 over 32 held-ou
 
 ### Detection limit, real blanks with a synthetic line: false alarms, detection power and calibrated p-values (the experiment types' runs)
 
-Not run yet: the held-out run `heldout_types_blanks` has no results.
+| Row | Method | From | |false alarms − 0.05| (fraction of bare spectra; 10 conditions) | 1 − detection power (fraction of spectra; 10 conditions) | KS distance (no unit; 10 conditions) | failure rate (fraction of spectra; 10 conditions) |
+|---|---|---|---|---|---|---|
+| **the bench's recommender** | `recommender:type=detection_limit` | heldout_types_blanks | 0.05 (2) | 0.945 (1) | 0.799 (0) | 0 (8) |
+| reader, base | `p1p3` | heldout_types_blanks | 0.133 (1) | 0.917 (0) | 0.525 (1) | 0.306 (0) |
+| XeRay, base | `xeray:win=2/wt=0` | heldout_types_blanks | 0.05 (1) | 0.98 (0) | 0.559 (0) | 0 (7) |
+| XeRay, best variant | `xeray` | heldout_types_blanks | 0.95 (0) | 0.607 (1) | 1 (0) | 0 (10) |
+| PyMca, base | `pymca:tails=0/bg=s30` | heldout_types_blanks | 0.95 (0) | 0.7 (0) | 1 (0) | 0 (10) |
+| PyMca, best variant | `pymca:tails=0/bg=c2` | heldout_types_blanks | 0.425 (0) | 0.585 (1) | 0.592 (0) | 0 (10) |
+| PyXRF, base | `pyxrf:bgw=0.5/wt=data` | heldout_types_blanks | 0.925 (0) | 0.508 (2) | 0.957 (0) | 0 (10) |
+| PyXRF, best variant | `pyxrf:bgw=0.5/wt=data/esc=1` | heldout_types_blanks | 0.245 (0) | 0.532 (4) | 0.5 (0) | 0 (10) |
+| Larch, base | `larch:scatter=full/each=0` | heldout_types_blanks | 0.782 (1) | 0.893 (0) | 0.865 (0) | 0 (10) |
+| Template fit, base | `template:win=2/series=1` | heldout_types_blanks | 0.482 (1) | 0.535 (0) | 0.609 (0) | 0 (10) |
+| Template fit, best variant | `template:win=2/series=1/terr=1` | heldout_types_blanks | 0.045 (2) | 0.468 (0) | 0.391 (4) | 0 (10) |
+| Bayesian fit, base | `bayes:win=2/series=1` | heldout_types_blanks | 0.35 (0) | 0.72 (0) | 0.827 (0) | 0 (10) |
+| Bayesian fit, best variant | `bayes:win=2/series=1/prior=jeffreys` | heldout_types_blanks | 0.12 (0) | 0.788 (1) | 0.685 (0) | 0.000625 (5) |
+| Sherpa, base | `sherpa:stat=cash/bkg=poly` | types_blanks_4 | 0.9 (0) | 0.893 (0) | 0.932 (0) | 0 (10) |
+| Sherpa, best variant | `sherpa:stat=cash/bkg=template` | types_blanks_4 | 0.52 (0) | 0.53 (0) | 0.572 (0) | 0 (10) |
+| Sherpa, one choice from the second base | `sherpa:stat=wstat/bkg=template` | types_blanks_4 | 0.05 (3) | 0.448 (2) | 0.322 (5) | 0 (9) |
+
+On |false alarms − 0.05| the bench's recommender is second of 16 rows (median 0.05 over 10 held-out conditions).
 
 ### Detection limit, real blanks with a synthetic line: the false signal (the grid runs)
 
 | Row | Method | From | detection threshold (photons per 100 background counts in the box; 8 bare-blank conditions) | failure rate (fraction of spectra; 10 bare-blank conditions) |
 |---|---|---|---|---|
-| **the bench's recommender** | `recommender:type=detection_limit` | heldout_blanks | 108 (0) | 0 (10) |
+| **the bench's recommender** | `recommender:type=detection_limit` | heldout_blanks | 96.7 (0) | 0 (10) |
 | reader, base | `p1p3` | heldout_blanks | 49 (0) | 0.1 (3) |
 | reader, best variant | `p1p3+credible` | heldout_blanks | 0 (5) | 0.375 (1) |
 | XeRay, base | `xeray:win=2/wt=0` | heldout_blanks | 44.8 (0) | 0 (10) |
@@ -176,7 +255,7 @@ Not run yet: the held-out run `heldout_types_blanks` has no results.
 | Sherpa, best variant | `sherpa:stat=cash/bkg=template` | grid_blanks_4 | 32.9 (0) | 0 (10) |
 | Sherpa, one choice from the second base | `sherpa:stat=wstat/bkg=template` | grid_blanks_4 | 15.3 (1) | 0 (10) |
 
-On detection threshold the bench's recommender is 17th of 17 rows (median 108 over 8 held-out bare-blank conditions).
+On detection threshold the bench's recommender is 17th of 17 rows (median 96.7 over 8 held-out bare-blank conditions).
 
 ## How often it chose each method
 
@@ -214,8 +293,10 @@ One call per series (one condition, one replicate); the method the table named f
 
 | Type | Count of | Method | Calls or spectra | Share |
 |---|---|---|---|---|
-| detection limit | chosen for the area | `larch:scatter=full/each=0/bg=1` | 1000 | 100 % |
-| detection limit | gave the number | `larch:scatter=full/each=0/bg=1` | 10000 | 100 % |
+| detection limit | chosen for the area | `xeray:win=2/wt=0` | 511 | 51 % |
+| detection limit | chosen for the area | `larch:scatter=full/each=0/bg=1` | 489 | 49 % |
+| detection limit | gave the number | `xeray:win=2/wt=0` | 5110 | 51 % |
+| detection limit | gave the number | `larch:scatter=full/each=0/bg=1` | 4890 | 49 % |
 | single spectrum | chosen for the area | `readereach:m=p1p2p3` | 748 | 75 % |
 | single spectrum | chosen for the area | `pymca:tails=0/bg=s30/range=narrow` | 139 | 14 % |
 | single spectrum | chosen for the area | `template:win=2/series=0` | 113 | 11 % |
@@ -232,6 +313,38 @@ One call per series (one condition, one replicate); the method the table named f
 | time series (the reader's option) | gave the number | `p1p2p3` | 9020 | 90 % |
 | time series (the reader's option) | gave the number | `p1p3` | 510 | 5 % |
 | time series (the reader's option) | gave the number | no number | 470 | 5 % |
+
+### Synthetic spectra, the experiment types' series
+
+The experiment types' series: one call per trend series and per XFNTR curve (one condition, one replicate), and per level of the detection limit's replicates (the bare series and each line, 0 to 300 photons, one call each).
+
+| Type | Count of | Method | Calls or spectra | Share |
+|---|---|---|---|---|
+| detection limit | chosen for the area | `larch:scatter=full/each=0/bg=1` | 132 | 66 % |
+| detection limit | chosen for the area | `xeray:win=2/wt=0` | 68 | 34 % |
+| detection limit | gave the number | `larch:scatter=full/each=0/bg=1` | 1290 | 64 % |
+| detection limit | gave the number | `xeray:win=2/wt=0` | 710 | 36 % |
+| time series | chosen for the area | `template:win=2/series=1/smooth=5` | 60 | 100 % |
+| time series | gave the number | `template:win=2/series=1/smooth=5` | 600 | 100 % |
+| time series (the reader's option) | chosen for the area | `template:win=2/series=1/smooth=5` | 60 | 100 % |
+| time series (the reader's option) | gave the number | `p1p2p3` | 450 | 75 % |
+| time series (the reader's option) | gave the number | no number | 80 | 13 % |
+| time series (the reader's option) | gave the number | `p1p3` | 70 | 12 % |
+
+### Real blanks with a synthetic line, the experiment types' series
+
+The experiment types' series: one call per trend series and per XFNTR curve (one condition, one replicate), and per level of the detection limit's replicates (the bare series and each line, 0 to 300 photons, one call each).
+
+| Type | Count of | Method | Calls or spectra | Share |
+|---|---|---|---|---|
+| detection limit | chosen for the area | `larch:scatter=full/each=0/bg=1` | 699 | 70 % |
+| detection limit | chosen for the area | `xeray:win=2/wt=0` | 301 | 30 % |
+| detection limit | gave the number | `larch:scatter=full/each=0/bg=1` | 6990 | 70 % |
+| detection limit | gave the number | `xeray:win=2/wt=0` | 3010 | 30 % |
+| time series | chosen for the area | `template:win=2/series=1/smooth=5` | 200 | 100 % |
+| time series | gave the number | `template:win=2/series=1/smooth=5` | 2000 | 100 % |
+| time series (the reader's option) | chosen for the area | `template:win=2/series=1/smooth=5` | 200 | 100 % |
+| time series (the reader's option) | gave the number | `p1p2p3` | 2000 | 100 % |
 
 ## Its recognition errors
 
@@ -284,6 +397,54 @@ The confusion (truth → recognised: series):
 | detector | tailed → tailed: 81; tailed → unknown: 890; tailed → wider_than_resolution: 29 |
 | calibration | unknown → exact: 545; unknown → offset_error: 455 |
 | series | stable → stable: 1000 |
+
+### Synthetic spectra, the trend series (each condition's levels its base condition's, the signal its mean photons: fitbench.levels.type_levels)
+
+| Axis | Series | Truth known | Wrong | Unknown |
+|---|---|---|---|---|
+| signal | 60 | 60 | 0 (0 %) | 0 (0 %) |
+| scatter proximity | 60 | 60 | 0 (0 %) | 0 (0 %) |
+| family lines | 60 | 0 | 0 (–) | 0 (–) |
+| neighbours | 60 | 60 | 0 (0 %) | 0 (0 %) |
+| detector | 60 | 40 | 4 (10 %) | 36 (90 %) |
+| calibration | 60 | 60 | 0 (0 %) | 0 (0 %) |
+| series | 60 | 60 | 0 (0 %) | 0 (0 %) |
+
+The confusion (truth → recognised: series):
+
+| Axis | Truth → recognised |
+|---|---|
+| signal | mid → mid: 60 |
+| scatter proximity | far → far: 60 |
+| family lines | unknown → single: 60 |
+| neighbours | none → none: 60 |
+| detector | gaussian → tailed: 4; gaussian → unknown: 16; tailed → unknown: 20; unknown → unknown: 20 |
+| calibration | exact → exact: 60 |
+| series | stable → stable: 60 |
+
+### Real blanks with a synthetic line, the trend series (each condition's levels its base condition's, the signal its mean photons: fitbench.levels.type_levels)
+
+| Axis | Series | Truth known | Wrong | Unknown |
+|---|---|---|---|---|
+| signal | 200 | 200 | 0 (0 %) | 0 (0 %) |
+| scatter proximity | 200 | 200 | 0 (0 %) | 0 (0 %) |
+| family lines | 200 | 0 | 0 (–) | 0 (–) |
+| neighbours | 200 | 0 | 0 (–) | 0 (–) |
+| detector | 200 | 200 | 0 (0 %) | 185 (92 %) |
+| calibration | 200 | 0 | 0 (–) | 0 (–) |
+| series | 200 | 200 | 0 (0 %) | 0 (0 %) |
+
+The confusion (truth → recognised: series):
+
+| Axis | Truth → recognised |
+|---|---|
+| signal | mid → mid: 200 |
+| scatter proximity | far → far: 160; near → near: 40 |
+| family lines | unknown → family_beside_window: 160; unknown → single: 40 |
+| neighbours | unknown → none: 200 |
+| detector | tailed → tailed: 15; tailed → unknown: 185 |
+| calibration | unknown → exact: 108; unknown → offset_error: 92 |
+| series | stable → stable: 200 |
 
 ## Its recognition on the tuning half
 

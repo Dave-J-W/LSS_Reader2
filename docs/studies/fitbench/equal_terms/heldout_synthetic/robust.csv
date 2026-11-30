@@ -2,7 +2,7 @@ condition,method,n,failed,median_rel,median_pull,robust_pull_sd,coverage_68
 smooth,recommender:type=time_series,200,0,-0.00295643,-0.0751946,1.07337,0.66
 smooth,recommender:type=single_spectrum,200,0,-0.0285276,-0.566405,1.19384,0.55
 smooth,recommender:type=xfntr,200,0,0.0436143,0.965837,1.00548,0.49
-smooth,recommender:type=time_series/reader=1,200,0,-0.663434,-17.8484,4.38617,0
+smooth,recommender:type=time_series/reader=1,200,0,-0.663434,-19.7156,4.86468,0
 smooth,recommender:type=single_spectrum/reader=1,200,0,-0.655556,-17.6037,4.23077,0
 smooth,recommender:type=xfntr/reader=1,200,0,34.6927,21.2941,4.09721,0
 smooth,p1p3,200,0,-0.0553895,-1.13288,1.13475,0.415
@@ -48,7 +48,7 @@ hard_strong,bayes:win=2/series=1/width=detector,200,0,-0.0144133,-0.812234,1.004
 hard_12keV,recommender:type=time_series,200,0,-0.000470488,-0.0116195,1.15395,0.64
 hard_12keV,recommender:type=single_spectrum,200,0,-0.00390684,-0.0765195,1.11418,0.675
 hard_12keV,recommender:type=xfntr,200,0,0.0522036,1.10771,1.01011,0.44
-hard_12keV,recommender:type=time_series/reader=1,200,0,-0.00644066,-0.125404,1.10062,0.67
+hard_12keV,recommender:type=time_series/reader=1,200,0,-0.00644066,-0.140257,1.23098,0.6
 hard_12keV,recommender:type=single_spectrum/reader=1,200,0,-0.00390684,-0.0765195,1.11418,0.675
 hard_12keV,recommender:type=xfntr/reader=1,200,0,-0.000187701,-0.00328186,1.12061,0.69
 hard_12keV,p1p3,200,0,-0.000187701,-0.00355754,1.21475,0.64
@@ -71,7 +71,7 @@ hard_12keV,bayes:win=2/series=1/width=detector,200,0,-0.00693641,-0.133363,1.093
 fe_easy,recommender:type=time_series,200,0,-0.00583048,-0.146236,1.2936,0.565
 fe_easy,recommender:type=single_spectrum,200,0,-0.0119154,-0.238084,1.14775,0.61
 fe_easy,recommender:type=xfntr,200,0,0.0394113,0.855299,1.18703,0.48
-fe_easy,recommender:type=time_series/reader=1,200,0,-0.0126254,-0.248631,1.15737,0.605
+fe_easy,recommender:type=time_series/reader=1,200,0,-0.0126254,-0.27808,1.29446,0.575
 fe_easy,recommender:type=single_spectrum/reader=1,200,0,-0.0119154,-0.238084,1.14775,0.61
 fe_easy,recommender:type=xfntr/reader=1,200,0,-0.0126624,-0.233372,1.12357,0.645
 fe_easy,p1p3,200,0,-0.0126624,-0.252976,1.21795,0.585
@@ -117,7 +117,7 @@ counts_60,bayes:win=2/series=1/width=detector,200,0,0.0272833,0.102936,0.981322,
 counts_200,recommender:type=time_series,200,0,0.0273073,0.304985,0.951542,0.665
 counts_200,recommender:type=single_spectrum,200,0,-0.00740482,-0.0669136,0.945937,0.71
 counts_200,recommender:type=xfntr,200,0,0.325623,3.22452,0.787695,0
-counts_200,recommender:type=time_series/reader=1,200,0,-0.00648299,-0.0568741,0.938255,0.705
+counts_200,recommender:type=time_series/reader=1,200,0,-0.00648299,-0.0636105,1.04938,0.655
 counts_200,recommender:type=single_spectrum/reader=1,200,0,-0.00749982,-0.0680977,0.947769,0.705
 counts_200,recommender:type=xfntr/reader=1,200,0,-0.00292146,-0.0240455,0.84765,0.755
 counts_200,p1p3,200,0,-0.0028864,-0.0257097,0.918069,0.72
@@ -140,7 +140,7 @@ counts_200,bayes:win=2/series=1/width=detector,200,0,0.0022216,0.0198661,0.94944
 counts_1000,recommender:type=time_series,200,0,0.00446412,0.125995,1.04409,0.65
 counts_1000,recommender:type=single_spectrum,200,0,0.00104109,0.0245023,0.969686,0.71
 counts_1000,recommender:type=xfntr,200,0,0.0524447,1.44487,1.04748,0.305
-counts_1000,recommender:type=time_series/reader=1,200,0,0.000838953,0.0198916,0.968352,0.705
+counts_1000,recommender:type=time_series/reader=1,200,0,0.000838953,0.0222476,1.08305,0.63
 counts_1000,recommender:type=single_spectrum/reader=1,200,0,0.00105628,0.0248636,0.969754,0.71
 counts_1000,recommender:type=xfntr/reader=1,200,0,0.00344805,0.0770269,1.01943,0.7
 counts_1000,p1p3,200,0,0.00348449,0.0841769,1.10399,0.675
@@ -186,7 +186,7 @@ counts_10000,bayes:win=2/series=1/width=detector,200,0,-0.000156812,-0.0135851,0
 zn_cu_1,recommender:type=time_series,200,0,-0.0767442,-1.19603,1.73308,0.405
 zn_cu_1,recommender:type=single_spectrum,200,0,-0.0268739,-0.308417,1.55373,0.445
 zn_cu_1,recommender:type=xfntr,200,0,-0.020021,-0.186239,1.25385,0.595
-zn_cu_1,recommender:type=time_series/reader=1,200,90,-0.0116897,-0.112083,2.33987,0.363636
+zn_cu_1,recommender:type=time_series/reader=1,200,90,-0.0116897,-0.121787,2.44542,0.363636
 zn_cu_1,recommender:type=single_spectrum/reader=1,200,144,0.00254674,0.0252605,1.39231,0.517857
 zn_cu_1,recommender:type=xfntr/reader=1,200,110,0.0407075,0.328101,1.94431,0.377778
 zn_cu_1,p1p3,200,110,0.0407075,0.355661,2.10763,0.366667
@@ -232,7 +232,7 @@ ga_by_zn,bayes:win=2/series=1/width=detector,200,0,-0.0329119,-0.0926012,0.97453
 fe_by_mn,recommender:type=time_series,200,0,0.12927,3.05267,1.11963,0.03
 fe_by_mn,recommender:type=single_spectrum,200,0,0.0669012,1.26892,0.978291,0.385
 fe_by_mn,recommender:type=xfntr,200,0,0.172858,3.54299,0.95114,0.01
-fe_by_mn,recommender:type=time_series/reader=1,200,0,0.067236,1.26263,0.992538,0.39
+fe_by_mn,recommender:type=time_series/reader=1,200,0,0.067236,1.41218,1.1101,0.345
 fe_by_mn,recommender:type=single_spectrum/reader=1,200,0,0.0669012,1.26892,0.978291,0.385
 fe_by_mn,recommender:type=xfntr/reader=1,200,0,0.168362,2.72456,0.967087,0.04
 fe_by_mn,p1p3,200,0,0.168362,2.95342,1.04832,0.035
@@ -255,7 +255,7 @@ fe_by_mn,bayes:win=2/series=1/width=detector,200,0,0.0670486,1.25911,1.00117,0.3
 br_14keV,recommender:type=time_series,200,0,0.0213015,0.325277,1.54335,0.475
 br_14keV,recommender:type=single_spectrum,200,0,-0.049588,-0.522606,1.02749,0.645
 br_14keV,recommender:type=xfntr,200,0,0.110802,1.02173,0.984137,0.465
-br_14keV,recommender:type=time_series/reader=1,200,0,-0.0547095,-0.578475,1.03884,0.63
+br_14keV,recommender:type=time_series/reader=1,200,0,-0.0547095,-0.646992,1.16188,0.585
 br_14keV,recommender:type=single_spectrum/reader=1,200,0,-0.049588,-0.522606,1.02749,0.645
 br_14keV,recommender:type=xfntr/reader=1,200,0,-0.0863564,-0.843825,1.03736,0.51
 br_14keV,p1p3,200,0,-0.0863564,-0.914706,1.1245,0.465
@@ -278,7 +278,7 @@ br_14keV,bayes:win=2/series=1/width=detector,200,0,-0.0540409,-0.581567,1.05027,
 er_L_10keV,recommender:type=time_series,200,0,0.0112202,0.189474,1.3039,0.535
 er_L_10keV,recommender:type=single_spectrum,200,0,-0.0284781,-0.353053,1.04562,0.645
 er_L_10keV,recommender:type=xfntr,200,0,0.107657,1.39972,1.02975,0.36
-er_L_10keV,recommender:type=time_series/reader=1,200,0,-0.0290624,-0.364934,1.02884,0.63
+er_L_10keV,recommender:type=time_series/reader=1,200,0,-0.0290624,-0.408158,1.1507,0.555
 er_L_10keV,recommender:type=single_spectrum/reader=1,200,0,-0.0284781,-0.353053,1.04562,0.645
 er_L_10keV,recommender:type=xfntr/reader=1,200,0,-0.00348968,-0.039913,1.10196,0.65
 er_L_10keV,p1p3,200,0,-0.00348968,-0.0432657,1.19453,0.62
@@ -301,7 +301,7 @@ er_L_10keV,bayes:win=2/series=1/width=detector,200,0,-0.0294456,-0.37905,1.08311
 offset_+0.02,recommender:type=time_series,200,0,0.0427411,0.604367,1.60179,0.425
 offset_+0.02,recommender:type=single_spectrum,200,0,0.0836545,0.884322,1.44676,0.385
 offset_+0.02,recommender:type=xfntr,200,0,0.112954,1.01309,1.09251,0.445
-offset_+0.02,recommender:type=time_series/reader=1,200,70,0.694493,3.75393,3.87059,0.123077
+offset_+0.02,recommender:type=time_series/reader=1,200,70,0.694493,3.75393,3.83797,0.1
 offset_+0.02,recommender:type=single_spectrum/reader=1,200,104,0.147082,1.23038,2.28091,0.3125
 offset_+0.02,recommender:type=xfntr/reader=1,200,90,1.05248,4.59442,1.85479,0
 offset_+0.02,p1p3,200,90,1.05248,4.98035,2.01059,0
@@ -324,7 +324,7 @@ offset_+0.02,bayes:win=2/series=1/width=detector,200,0,0.0783134,0.704507,1.3146
 gain_+0.003,recommender:type=time_series,200,0,0.0101299,0.146475,1.20074,0.57
 gain_+0.003,recommender:type=single_spectrum,200,0,0.0663315,0.70141,1.25875,0.49
 gain_+0.003,recommender:type=xfntr,200,0,0.0737004,0.681094,0.828183,0.61
-gain_+0.003,recommender:type=time_series/reader=1,200,60,0.315121,2.02941,5.88206,0.121429
+gain_+0.003,recommender:type=time_series/reader=1,200,60,0.315121,2.12227,5.82589,0.1
 gain_+0.003,recommender:type=single_spectrum/reader=1,200,116,0.170631,1.50098,2.10982,0.357143
 gain_+0.003,recommender:type=xfntr/reader=1,200,70,0.523169,3.00567,4.98615,0
 gain_+0.003,p1p3,200,70,0.523169,3.25815,5.40499,0
@@ -347,7 +347,7 @@ gain_+0.003,bayes:win=2/series=1/width=detector,200,0,-0.0580769,-0.558902,2.312
 shelf_0.5pc,recommender:type=time_series,200,0,-0.0163583,-0.234427,1.36206,0.535
 shelf_0.5pc,recommender:type=single_spectrum,200,0,0.0257048,0.286546,1.24936,0.55
 shelf_0.5pc,recommender:type=xfntr,200,0,0.047278,0.432137,0.912947,0.675
-shelf_0.5pc,recommender:type=time_series/reader=1,200,120,0.0081235,0.0764562,1.81872,0.4
+shelf_0.5pc,recommender:type=time_series/reader=1,200,120,0.0081235,0.085512,1.99959,0.3875
 shelf_0.5pc,recommender:type=single_spectrum/reader=1,200,134,-0.00844099,-0.0490691,1.41118,0.515152
 shelf_0.5pc,recommender:type=xfntr/reader=1,200,140,-0.440314,-5.7579,11.4834,0.183333
 shelf_0.5pc,p1p3,200,140,-0.440314,-6.24156,12.448,0.166667
@@ -393,7 +393,7 @@ fwhm_250,bayes:win=2/series=1/width=detector,200,0,0.132349,1.10604,0.943277,0.4
 hard_wing0.5,recommender:type=time_series,200,0,0.0298897,0.518141,1.42707,0.455
 hard_wing0.5,recommender:type=single_spectrum,200,0,0.0391389,0.495769,1.34317,0.475
 hard_wing0.5,recommender:type=xfntr,200,0,0.0814714,0.974004,0.957719,0.46
-hard_wing0.5,recommender:type=time_series/reader=1,200,20,0.025319,0.300413,1.58494,0.494444
+hard_wing0.5,recommender:type=time_series/reader=1,200,20,0.025319,0.300413,1.61669,0.483333
 hard_wing0.5,recommender:type=single_spectrum/reader=1,200,59,0.00500663,0.0598775,1.43753,0.510638
 hard_wing0.5,recommender:type=xfntr/reader=1,200,20,0.072794,0.740569,1.46913,0.461111
 hard_wing0.5,p1p3,200,20,0.072794,0.802777,1.59254,0.433333

@@ -19,41 +19,46 @@
 
 ## Finding
 
-Ranks on the type's first score (median |bias|, or the XFNTR curve's worst point) among 16–17 rows, lower is
-better:
+The held-out runs were remade after the table's last rebuild (the trend levels and the pull bound), and the held-out
+half now has its own types runs, so each type is scored by the scores the table was built on. Ranks on the type's
+first score among 15–17 rows, lower is better:
 
-| type, bench | the bench's recommender | the reader's option | the reader's default (p1p3) |
+| type, bench (score) | the bench's recommender | the reader's option | the reader's default (p1p3) |
 |---|---|---|---|
-| time series, synthetic | **2nd** (0.010) | 6th (0.031) | 0.054 |
-| single spectrum, synthetic | **1st** (0.016) | 4th (0.036) | 0.054 |
-| XFNTR, synthetic | 7th (0.021) | 5th (0.016) | 0.016 |
-| time series, real blanks | 6th (0.089) | 5th (0.085) | — |
-| single spectrum, real blanks | **2nd** (0.073) | 3rd (0.092) | 0.152 |
-| detection limit, real blanks | **last** (threshold 108 photons per 100 background counts) | not run | 49 |
+| time series, synthetic (each spectrum's |bias|) | **2nd** (0.010) | 6th (0.031) | 0.054 |
+| time series, synthetic (|rate bias|, 2 series conditions) | **2nd** (0.015) | 15th (0.32) | — |
+| time series, real blanks (each spectrum's |bias|) | 6th (0.089) | 5th (0.085) | — |
+| time series, real blanks (|rate bias|, 10 series conditions) | **3rd** (0.022) | 7th (0.024) | — |
+| single spectrum, synthetic (|bias|) | **1st** (0.016) | 4th (0.036) | 0.054 |
+| single spectrum, real blanks (|bias|) | **2nd** (0.073) | 3rd (0.092) | 0.152 |
+| XFNTR, synthetic (|worst point|) | 7th (0.021) | 5th (0.016) | 0.016 |
+| detection limit, synthetic (|false alarms − 0.05|, 2 conditions) | **2nd** | not run | — |
+| detection limit, real blanks (|false alarms − 0.05|, 10 conditions) | **2nd** | not run | — |
+| detection limit, real blanks (the grid's false signal, which the table does not use) | last (96.7) | not run | 49 |
 
-1. **On single spectra the recommender is the best or near it on both benches.** The reader's option halves
-   the reader's default bias on single spectra (0.152 → 0.092 on the real blanks). Its choices there are the
-   reader's own fits, each spectrum alone, mostly with the width fixed at the detector's resolution (the log on the
-   page counts them).
-2. **On the time series and XFNTR curves it adds little over the best single method.**
-   - A Bayesian fit with the width fixed is about as good everywhere: on the real blanks its |pull SD − 1| is 0.04.
-   - On XFNTR the reader's option keeps the reader's own fit, which is already among the best on the curve's
-     shape.
-3. **On the detection limit the recommender is worst.**
-   - The table chose a Larch method by the experiment types' detection scores (false alarms and power on
-     their own runs).
-   - The held-out run scores the detection limit by the grid's false signal instead (|mean| + 3 SD on bare
-     blanks), where that method is the worst of all.
-   - So the two halves score this type differently. The held-out half needs the types runs too before the
-     result means anything. The finding stands that the choice is bad on the score measured here.
-4. **Recognition:** see the page. The signal axis is wrong in 8–13 % of series near its thresholds. The detector
+1. **On single spectra the recommender is the best or near it on both benches.** The reader's option halves the
+   reader's default bias on single spectra (0.152 → 0.092 on the real blanks). Its choices there are the
+   reader's own fits, each spectrum alone, mostly with the width fixed at the detector's resolution (the log on
+   the page counts them).
+2. **On the rate of a time series it is near the top** on both benches. The reader's option is close on the
+   real blanks (7th, 0.024 against 0.022), but poor on the two synthetic held-out series (0.32), where only the
+   reader's own fits are available.
+3. **On the detection limit, scored as the table was built, it is second on both benches.**
+   - The earlier "last" came from scoring the held-out half by the grid's false signal, a measure the table does
+     not use.
+   - On that measure its choice is still the worst, so the two detection measures disagree about which method
+     is best. The page shows both.
+4. **On XFNTR curves it adds little:** the reader's own fit is already among the best on the curve's shape.
+5. **Recognition:** see the page. The signal axis is wrong in 8–13 % of series near its thresholds. The detector
    axis is mostly unknown. Calibration reads most real blanks as "offset", a threshold set on synthetic spectra.
+6. **Small samples:** several held-out cells rest on 2 conditions (the synthetic rate and detection rows), so
+   their ranks are weak evidence.
 
 ## What follows
 
 - **The reader's default fit does not change** (spec section 10). The option stays experimental and off by
   default.
-- **Backlog:**
-  - held-out types runs, so the detection limit is scored like for like;
-  - condition levels for the trend runs (their time-series cell is one cell with every axis unknown);
-  - a check of the single-spectrum cell whose last reader fallback carries an error scale of 17.
+- **The held-out backlog is done:** the types runs on the held-out half, levels for the trend and detect
+  conditions, and a bound on the reader's fallback pull SD (`docs/notes/2026-11-30-fitbench-error-scale-17.md`).
+- **Still open:** the two detection measures disagree; which one an experiment should trust is a question for
+  the experiment-design work (#276).
