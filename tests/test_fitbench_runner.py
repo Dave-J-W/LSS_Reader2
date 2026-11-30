@@ -399,10 +399,11 @@ def test_the_fingerprint_names_the_build_and_holds_no_path(monkeypatch):
     import platform
     assert fp != 'unknown'
     assert sys.version in fp and platform.platform() in fp
-    for part in ('numpy-build ', 'lmfit ', 'xraylib '):
+    for part in ('numpy-build ', 'scipy-build ', 'lmfit ', 'xraylib '):
         assert part in fp, (part, fp)
-    build = fp.split('numpy-build ')[1].split(';')[0].strip()
-    assert build == 'absent' or len(build) == 64, build
+    for name in ('numpy-build ', 'scipy-build '):
+        build = fp.split(name)[1].split(';')[0].strip()
+        assert build == 'absent' or len(build) == 64, (name, build)
     for path in (sys.executable, sys.prefix, str(ROOT), os.path.dirname(sys.executable)):
         assert path not in fp
 
@@ -547,7 +548,8 @@ def test_the_page_lists_why_a_run_fails(tmp_path):
     assert row['nondeterministic'] == 1 and row['unexplained'] == 1
     page = runner.reproduction_page([row])
     header = next(l for l in page.splitlines() if l.startswith('| run |'))
-    assert '| not deterministic |' in header
+    assert '| last digit, unchanged engine |' in header
+    assert 'not deterministic' not in page
     table_row = next(l for l in page.splitlines() if l.startswith('| shootout_run |'))
     assert len(table_row.split('|')) == len(header.split('|'))
     assert '## Why a run fails' in page
@@ -558,7 +560,7 @@ def test_the_page_lists_why_a_run_fails(tmp_path):
     for word in ('scores', 'clean', 'xeray', 'bias', old, '12345', 'differs'):
         assert word in xe, (word, xe)
     pm = next(l for l in lines if 'pymca' in l)
-    for word in ('pull_sd', sd, nudged, 'not deterministic'):
+    for word in ('pull_sd', sd, nudged, 'last digit, unchanged engine'):
         assert word in pm, (word, pm)
     assert not any('| p1 |' in l for l in lines)
     # a missing row, and the limit of 20 per run
@@ -657,12 +659,32 @@ def test_cli_check_quick_checks_private_runs_where_their_files_are(tmp_path, mon
     page = _page(tmp_path)
     assert 'real_series_run: needs private files that are not here' in page
     assert 'sample_data' not in page                       # no path on the page
-    # the files are here: it is decided as `check` does (its tool takes no slice of conditions)
+    assert 'No whole run has been checked' in page
+    # the files are here and its tool takes no slice of conditions: it is remade whole, and the page says so
+    asked = []
+    real = runner.cached_rerun
+
+    def spy(run, conditions=None, methods=None, jobs=None):
+        asked.append((run.id, conditions, methods))
+        return real(run, conditions, methods, jobs)
+    monkeypatch.setattr(runner, 'cached_rerun', spy)
     monkeypatch.setattr(runner, 'missing_private', lambda r: '')
     assert cli.main(['check-quick']) == 0
+    out = capsys.readouterr().out
     page = _page(tmp_path)
     assert 'needs private files' not in page
-    assert 'real_series_run: its tool takes no slice of conditions' in page
+    assert ('real_series_run', None, None) in asked
+    row = next(l for l in page.splitlines() if l.startswith('| real_series_run |'))
+    assert 'every condition' in row and 'every method' in row and 'whole' in row
+    assert 'real_series_run' in out and 'whole' in out
+    assert 'No whole run has been checked' not in page
+    assert 'Checked whole: real_series_run' in page
+    # a public run whose tool takes no slice of conditions is still skipped
+    import dataclasses
+    public = dataclasses.replace(RUN['real_series_run'], id='public_unsliced', private=False)
+    monkeypatch.setattr(cli, 'RUNS', (public, RUN['shootout_pymca_run']))
+    assert cli.main(['check-quick']) == 0
+    assert 'public_unsliced: its tool takes no slice of conditions' in _page(tmp_path)
 
 
 def test_cli_check_quick_says_once_when_nothing_is_cached(tmp_path, monkeypatch, capsys):
@@ -700,19 +722,26 @@ def _no_committed_baselines(tmp_path, monkeypatch):
 
 
 FINGERPRINT = ('python 3.11.5 (main, Sep 11 2023) [MSC v.1916 64 bit (AMD64)]; platform Windows-10-10.0.26200-SP0; '
-               'numpy-build 0123456789abcdef; numpy 1.26.4; scipy 1.11.4; lmfit 1.3.2; xraylib 4.1.4; '
-               'PyMca5 5.9.3; skbeam 0.0.26; larch 0.9.80')
+               'numpy-build 0123456789abcdef; scipy-build fedcba9876543210; numpy 1.26.4; scipy 1.11.4; lmfit 1.3.2; '
+               'xraylib 4.1.4; PyMca5 5.9.3; skbeam 0.0.26; larch 0.9.80')
 
 
-def _fake_baseline_rerun(monkeypatch, tmp_path, calls):
+def _fake_baseline_rerun(monkeypatch, tmp_path, calls, change=None):
     """cached_rerun replaced by a copy of the committed score files (every method, as a whole rerun of the run's
-    own list would give); records what it was asked for."""
+    own list would give), with ``change(folder)`` applied; records what it was asked for. The tree is clean and
+    no commit is newer than another."""
     def fake(run, conditions=None, methods=None, jobs=None):
         calls.append(dict(run=run.id, conditions=conditions, methods=methods, jobs=jobs))
-        return _copy_scores(run, tmp_path / 'rerun' / run.id), False
+        dest = tmp_path / 'rerun' / run.id / str(len(calls))
+        _copy_scores(run, dest)
+        if change:
+            change(dest)
+        return dest, False
     monkeypatch.setattr(runner, 'cached_rerun', fake)
     monkeypatch.setattr(runner, 'environment_fingerprint', lambda: FINGERPRINT)
     monkeypatch.setattr(runner, 'head_commit', lambda: 'abc1234')
+    monkeypatch.setattr(runner, 'uncommitted', lambda paths: [])
+    monkeypatch.setattr(runner, '_is_ancestor', lambda a, b: False)
 
 
 def _methods_in(path):
@@ -741,7 +770,7 @@ def test_baseline_writes_only_the_changed_engines_methods(tmp_path, monkeypatch)
     # the run whole (every condition), only the changed engines' methods
     assert calls == [dict(run=run.id, conditions=None, methods=want, jobs=3)]
     names = sorted(p.name for p in folder.iterdir())
-    assert names == ['baseline.json', 'scores.csv', 'series_scores.csv']
+    assert names == ['baseline.json', 'moves.csv', 'scores.csv', 'series_scores.csv']
     for name in ('scores.csv', 'series_scores.csv'):
         assert _methods_in(folder / name) == set(want)
         assert _header(folder / name) == _header(ROOT / run.folder / name)
@@ -750,14 +779,18 @@ def test_baseline_writes_only_the_changed_engines_methods(tmp_path, monkeypatch)
     assert meta['run'] == run.id and meta['commit'] == 'abc1234'
     assert meta['engines'] == ['larch', 'reader'] and meta['methods'] == want
     assert meta['environment']['numpy'] == '1.26.4' and meta['environment']['larch'] == '0.9.80'
-    assert 'numpy-build' not in meta['environment']
+    # the build hashes are kept; Python's version and the platform only short
+    assert meta['environment']['numpy-build'] == '0123456789abcdef'
+    assert meta['environment']['scipy-build'] == 'fedcba9876543210'
+    assert meta['environment']['python'] == '3.11.5' and meta['environment']['platform'] == 'Windows-10'
+    assert meta['dirty'] is False
 
 
 def test_baseline_of_a_blanks_run_writes_its_false_signal(tmp_path, monkeypatch):
     _fake_baseline_rerun(monkeypatch, tmp_path, [])
     run = RUN['blanks_options_run']
     folder = runner.make_baseline(run)
-    assert sorted(p.name for p in folder.iterdir()) == ['baseline.json', 'scores.csv', 'zero.csv']
+    assert sorted(p.name for p in folder.iterdir()) == ['baseline.json', 'moves.csv', 'scores.csv', 'zero.csv']
     assert _methods_in(folder / 'zero.csv') == {'p1p2', 'p1p3'}
 
 
@@ -772,7 +805,8 @@ def test_baseline_json_holds_no_path(tmp_path, monkeypatch):
         assert word not in text, word
     import json
     meta = json.loads(text)
-    assert set(meta) == {'run', 'commit', 'engines', 'methods', 'environment'}
+    assert set(meta) == {'run', 'commit', 'dirty', 'engines', 'methods', 'environment', 'versus_committed'}
+    assert 'MSC' not in text and '26200' not in text           # no full Python version nor OS build
     for v in meta['environment'].values():
         assert not any(_is_absolute(w) for w in v.split()), v
 
@@ -823,7 +857,7 @@ def test_compare_uses_a_baseline_and_fails_on_a_difference_there(tmp_path):
     _write_baseline(run, change=('scores.csv', 'clean', 'p1', 'bias', '777'))
     _change(new / 'scores.csv', 'clean', 'p1', 'bias', '777')
     res = runner.compare(run, new, ['clean'], ['p1', 'xeray', 'larch'])
-    assert res['baseline'] == dict(commit='abc1234', engines=['larch', 'reader'])
+    assert res['baseline'] == dict(commit='abc1234', engines=['larch', 'reader'], environment=[])
     assert res['differ'] == [] and res['missing'] == []
     v = runner.verdict(run, res)
     assert v['failures'] == 0 and v['explained'] == []
@@ -885,3 +919,264 @@ def test_cli_baseline(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit, match='changed_since'):
         cli.main(['baseline', 'shootout_pymca_run'])
 
+
+# ---- the baseline against the committed numbers, remaking, the environment (phase 2c review, items 1-3) --------
+
+def _fields_of(run, methods):
+    """The fields compare() would count between the committed rows of ``methods`` and an identical copy."""
+    n = 0
+    for name in runner.SCORE_FILES:
+        p = ROOT / run.folder / name
+        if not p.exists():
+            continue
+        with open(p, encoding='utf-8', newline='') as f:
+            rows = [r for r in csv.DictReader(f) if r['method'] in methods]
+        n += sum(1 for r in rows for k in r if k not in runner.KEYS[name] and k not in runner.TIMING)
+    return n
+
+
+def _moves(folder):
+    with open(folder / 'moves.csv', encoding='utf-8', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def test_baseline_json_says_how_far_the_baseline_moved_from_the_committed_numbers(tmp_path, monkeypatch):
+    run = RUN['blanks_options_run']
+    cond = None
+
+    def change(d):
+        nonlocal cond
+        with open(d / 'scores.csv', encoding='utf-8', newline='') as f:
+            rows = [r for r in csv.DictReader(f) if r['method'] == 'p1p3']
+        r = next(r for r in rows if float(r['bias_se'] or 0) > 0 and float(r['pull_sd'] or 0) > 0)
+        cond = r['condition']
+        _change(d / 'scores.csv', cond, 'p1p3', 'bias_se', '%g' % (float(r['bias_se']) * 4))     # +300 %
+        _change(d / 'scores.csv', cond, 'p1p3', 'pull_sd', '%g' % (float(r['pull_sd']) * 1.1 + 1e-9))  # 10 %
+    _fake_baseline_rerun(monkeypatch, tmp_path, [], change=change)
+    folder = runner.make_baseline(run)
+    vs = runner.read_baseline(run)['versus_committed']
+    assert vs['fields_compared'] == _fields_of(run, {'p1p2', 'p1p3'})
+    assert vs['moved_over_50_percent'] == 1 and vs['rows_missing'] == 0
+    big = vs['largest']
+    assert (big['file'], big['condition'], big['method'], big['field']) == ('scores.csv', cond, 'p1p3', 'bias_se')
+    assert big['change'] == '300 %'
+    moves = _moves(folder)
+    assert [(m['condition'], m['method'], m['field']) for m in moves] == [(cond, 'p1p3', 'bias_se')]
+    assert set(moves[0]) == {'file', 'condition', 'method', 'field', 'committed', 'new', 'change',
+                             'failed_committed', 'failed_new'}
+    # each move carries its row's failed count on both sides, read from the row itself
+    assert moves[0]['failed_committed'] != '' and moves[0]['failed_new'] != ''
+    assert b'\r\n' not in (folder / 'moves.csv').read_bytes()
+
+
+def test_summarise_only_reads_the_baseline_there_and_reruns_nothing(tmp_path, monkeypatch):
+    import json
+    run = RUN['shootout_run']
+    folder = _write_baseline(run, change=('scores.csv', 'clean', 'larch', 'bias', '1e9'))
+    meta = json.loads((folder / 'baseline.json').read_text(encoding='utf-8'))
+    meta['environment'] = {'python': '3.12.16 | packaged by conda-forge | (main) [MSC v.1944 64 bit (AMD64)]',
+                           'platform': 'Windows-11-10.0.26200-SP0', 'numpy': '2.5.5', 'numpy-build': 'ab' * 32}
+    (folder / 'baseline.json').write_text(json.dumps(meta), encoding='utf-8')
+    before = (folder / 'scores.csv').read_bytes()
+
+    def no(*a, **k):
+        raise AssertionError('no rerun')
+    monkeypatch.setattr(runner, 'cached_rerun', no)
+    vs = runner.summarise_baseline(run)
+    assert (folder / 'scores.csv').read_bytes() == before
+    meta = runner.read_baseline(run)
+    assert meta['versus_committed'] == vs and vs['moved_over_50_percent'] >= 1
+    assert vs['largest']['method'] == 'larch' and vs['largest']['field'] == 'bias'
+    assert meta['environment'] == {'python': '3.12.16', 'platform': 'Windows-11', 'numpy': '2.5.5',
+                                   'numpy-build': 'ab' * 32}
+    assert meta['commit'] == 'abc1234' and meta['dirty'] is None          # not recorded when it was made
+    assert any(m['method'] == 'larch' and m['field'] == 'bias' for m in _moves(folder))
+    # the same twice
+    text = (folder / 'baseline.json').read_text(encoding='utf-8')
+    runner.summarise_baseline(run)
+    assert (folder / 'baseline.json').read_text(encoding='utf-8') == text
+
+
+def test_cli_baseline_summarise_only_and_report(tmp_path, monkeypatch, capsys):
+    import fitbench.__main__ as cli
+    run = RUN['shootout_run']
+    _write_baseline(run, change=('scores.csv', 'clean', 'larch', 'bias', '1e9'))
+    monkeypatch.setattr(runner, 'cached_rerun', lambda *a, **k: (_ for _ in ()).throw(AssertionError('rerun')))
+    assert cli.main(['baseline', 'shootout_run', '--summarise-only']) == 0
+    capsys.readouterr()
+    assert cli.main(['baseline-report', 'shootout_run']) == 0
+    out = capsys.readouterr().out
+    vs = runner.read_baseline(run)['versus_committed']
+    assert 'shootout_run' in out and str(vs['fields_compared']) in out
+    assert '%d fields moved by more than 50 %%' % vs['moved_over_50_percent'] in out
+    assert 'larch' in out and 'bias' in out and 'moves.csv' in out
+    assert str(ROOT) not in out and str(tmp_path) not in out
+    with pytest.raises(SystemExit, match='no baseline'):
+        cli.main(['baseline-report', 'blanks_run'])
+
+
+def test_a_baseline_is_not_remade_without_a_newer_change_or_force(tmp_path, monkeypatch):
+    run = RUN['blanks_options_run']
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    runner.make_baseline(run)
+    assert len(calls) == 1
+    with pytest.raises(runner.BaselineRefused, match='--force'):
+        runner.make_baseline(run)
+    assert len(calls) == 1                                   # refused before rerunning
+    # a changed_since commit newer than the baseline's: remade
+    newer = run.changed_since[0][1]
+    monkeypatch.setattr(runner, '_is_ancestor', lambda a, b: (a, b) == ('abc1234', newer))
+    assert runner.newer_changes(run, 'abc1234') == [newer]
+    runner.make_baseline(run)
+    assert len(calls) == 2
+    monkeypatch.setattr(runner, '_is_ancestor', lambda a, b: False)
+    # --force: remade, and what moved from the previous baseline is written beside it
+    with open(runner.baseline_folder(run) / 'scores.csv', encoding='utf-8', newline='') as f:
+        r = next(r for r in csv.DictReader(f) if r['method'] == 'p1p3')
+
+    def change(d):
+        _change(d / 'scores.csv', r['condition'], 'p1p3', 'bias', '12345')
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls, change=change)
+    folder = runner.make_baseline(run, force=True)
+    with open(folder / 'previous_vs_new.csv', encoding='utf-8', newline='') as f:
+        diffs = list(csv.DictReader(f))
+    assert [(d['condition'], d['method'], d['field'], d['previous'], d['new']) for d in diffs] == [
+        (r['condition'], 'p1p3', 'bias', r['bias'], '12345')]
+
+
+def test_a_baseline_refuses_a_dirty_tree_unless_forced(tmp_path, monkeypatch):
+    run = RUN['blanks_options_run']
+    calls = []
+    _fake_baseline_rerun(monkeypatch, tmp_path, calls)
+    monkeypatch.setattr(runner, 'uncommitted', lambda paths: ['lss_core/peaks.py'])
+    with pytest.raises(runner.BaselineRefused, match='uncommitted'):
+        runner.make_baseline(run)
+    assert calls == [] and not runner.baseline_folder(run).exists()
+    runner.make_baseline(run, force=True)
+    assert runner.read_baseline(run)['dirty'] is True
+
+
+def test_cli_baseline_force(tmp_path, monkeypatch, capsys):
+    import fitbench.__main__ as cli
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    monkeypatch.setattr(runner, 'missing_private', lambda r: '')
+    assert cli.main(['baseline', 'blanks_options_run']) == 0
+    with pytest.raises(SystemExit, match='--force'):
+        cli.main(['baseline', 'blanks_options_run'])
+    assert cli.main(['baseline', 'blanks_options_run', '--force']) == 0
+    assert 'previous_vs_new.csv' in capsys.readouterr().out
+
+
+def test_the_page_says_when_a_baseline_was_made_in_another_environment(tmp_path, monkeypatch):
+    import json
+    run = RUN['shootout_run']
+    folder = _write_baseline(run)
+    meta = json.loads((folder / 'baseline.json').read_text(encoding='utf-8'))
+    meta['environment'] = runner.readable_environment(FINGERPRINT)
+    (folder / 'baseline.json').write_text(json.dumps(meta), encoding='utf-8')
+    new = _copy_scores(run, tmp_path / 'new')
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: FINGERPRINT)
+    res = runner.compare(run, new, ['clean'], ['p1'])
+    assert res['baseline']['environment'] == []
+    page = runner.reproduction_page([_row(run, res, ['clean'], ['p1'])])
+    assert 'different environment' not in page
+    other = FINGERPRINT.replace('numpy 1.26.4', 'numpy 2.0.0').replace('scipy-build fedcba9876543210',
+                                                                       'scipy-build 0000')
+    monkeypatch.setattr(runner, 'environment_fingerprint', lambda: other)
+    res = runner.compare(run, new, ['clean'], ['p1'])
+    assert len(res['baseline']['environment']) == 2
+    page = runner.reproduction_page([_row(run, res, ['clean'], ['p1'])])
+    line = next(l for l in page[page.index('## Baselines'):].splitlines() if l.startswith('- shootout_run'))
+    assert 'compared in a different environment' in line
+    assert 'numpy 1.26.4 in the baseline, 2.0.0 here' in line and "scipy's build" in line
+    assert 'fedcba' not in page                              # hashes are not printed
+
+
+def _plain_row(run, last_digit=0, differ=0, failures=0, baseline=None, explained=0):
+    return dict(run=run, slice='s', rows=1, fields=10, equal=10 - last_digit - differ, last_digit=last_digit,
+                differ=differ, missing=0, failures=failures, explained=explained, nondeterministic=0,
+                baseline=baseline)
+
+
+def test_the_summary_sentence_counts_near_only_among_runs_that_pass():
+    base = dict(commit='abc1234', engines=['reader'])
+    rows = [_plain_row('runa', last_digit=1, differ=1, failures=2),
+            _plain_row('runb', last_digit=1),
+            _plain_row('runc', baseline=base)]
+    page = runner.reproduction_page(rows)
+    line = next(l for l in page.splitlines() if l.startswith('Not reproduced'))
+    assert line.startswith('Not reproduced: runa.')
+    rest = line[len('Not reproduced: runa.'):]
+    assert 'runa' not in rest
+    assert 'one unit apart in the last digit: runb' in rest
+    assert 'matches its baseline' in rest and 'runc' in rest
+    # nothing fails: the run with a baseline is named as matching it
+    page = runner.reproduction_page(rows[1:])
+    line = next(l for l in page.splitlines() if l.startswith('No unexplained difference'))
+    assert 'matches its baseline' in line and 'runc' in line
+    # a failing run is never "near"
+    page = runner.reproduction_page(rows[:1])
+    assert 'one unit apart in the last digit' not in next(l for l in page.splitlines()
+                                                          if l.startswith('Not reproduced'))
+
+
+def test_the_private_bundle_is_in_the_cache_key(tmp_path, monkeypatch):
+    _fixed_fingerprint(monkeypatch)
+    run = RUN['real_series_run']
+    monkeypatch.setattr(runner, 'ROOT', tmp_path)
+    need = runner.missing_private(run)
+    bundle = tmp_path / need
+    bundle.mkdir(parents=True)
+    (bundle / 'a.mca').write_bytes(b'12345')
+    a = runner.cache_key(run)
+    assert str(tmp_path) not in a and 'a.mca' not in a
+    (bundle / 'a.mca').write_bytes(b'123456')
+    b = runner.cache_key(run)
+    assert b != a
+    st = os.stat(bundle / 'a.mca')
+    os.utime(bundle / 'a.mca', ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
+    c = runner.cache_key(run)
+    assert c != b
+    (bundle / 'b.mca').write_bytes(b'1')
+    assert runner.cache_key(run) != c
+    # a public run's key holds no such part
+    assert runner.private_hash(RUN['shootout_run']) == ''
+
+
+def test_a_number_that_vanishes_is_listed_and_counted_apart(tmp_path, monkeypatch):
+    run = RUN['blanks_options_run']
+    cond = None
+
+    def change(d):
+        nonlocal cond
+        with open(d / 'scores.csv', encoding='utf-8', newline='') as f:
+            r = next(r for r in csv.DictReader(f) if r['method'] == 'p1p3' and r['bias'] not in ('', 'nan'))
+        cond = r['condition']
+        _change(d / 'scores.csv', cond, 'p1p3', 'bias', '')
+    _fake_baseline_rerun(monkeypatch, tmp_path, [], change=change)
+    folder = runner.make_baseline(run)
+    vs = runner.read_baseline(run)['versus_committed']
+    assert vs['moved_over_50_percent'] == 0 and vs['number_appeared_or_vanished'] == 1
+    assert [(m['condition'], m['field'], m['change']) for m in _moves(folder)] == [(cond, 'bias', 'no number')]
+
+
+def test_versus_committed_compares_the_methods_the_baseline_names(tmp_path, monkeypatch):
+    import json
+    run = RUN['blanks_options_run']
+    _fake_baseline_rerun(monkeypatch, tmp_path, [])
+    folder = runner.make_baseline(run)
+    meta = json.loads((folder / 'baseline.json').read_text(encoding='utf-8'))
+    meta['methods'] = ['p1p3']
+    (folder / 'baseline.json').write_text(json.dumps(meta), encoding='utf-8')
+    summary, _ = runner.versus_committed(run)
+    assert summary['fields_compared'] == _fields_of(run, {'p1p3'})
+
+
+def test_build_hashes_take_out_where_the_build_is_installed():
+    import sys
+    ns = {}
+    exec(runner.FINGERPRINT_SCRIPT.split('out = [')[0], ns)
+    here = ns['no_paths']({'Python Information': {'path': sys.prefix + '/python.exe', 'version': '3.12'},
+                           'flags': [sys.prefix.replace(chr(92), '/') + '/include', '-O2']})
+    assert here == {'Python Information': {'version': '3.12'}, 'flags': ['<prefix>/include', '-O2']}

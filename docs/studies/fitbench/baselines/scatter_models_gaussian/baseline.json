@@ -1,6 +1,7 @@
 {
  "run": "scatter_models_gaussian",
  "commit": "acc0890",
+ "dirty": null,
  "engines": [
   "reader"
  ],
@@ -12,8 +13,8 @@
   "p1p2p3"
  ],
  "environment": {
-  "python": "3.12.16 | packaged by conda-forge | (main, Oct 26 2026, 11:29:01) [MSC v.1944 64 bit (AMD64)]",
-  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.16",
+  "platform": "Windows-11",
   "numpy": "2.5.5",
   "scipy": "1.18.1",
   "lmfit": "1.3.4",
@@ -21,5 +22,22 @@
   "PyMca5": "5.9.7",
   "skbeam": "0.0.27",
   "larch": "2026.3.1"
+ },
+ "versus_committed": {
+  "fields_compared": 18240,
+  "rows_compared": 1200,
+  "rows_missing": 0,
+  "moved_over_50_percent": 199,
+  "from_zero": 0,
+  "number_appeared_or_vanished": 0,
+  "largest": {
+   "file": "scores.csv",
+   "condition": "E6.1-d|Cr K|1000|0.1",
+   "method": "p1p3",
+   "field": "raw_ratio",
+   "committed": "0.0222626",
+   "new": "-161.454",
+   "change": "730,000 %"
+  }
  }
 }

@@ -31,13 +31,13 @@ the committed seeds: 1000 spectra per condition and the XFNTR series, as ``run/`
 
 **On real scatter** (``--bench blanks``; the owner, 2026-11-29: "Use the real scatter examples we have and
 combine with synthetic fluorescence lines to test fitting"): the same grid on ``xrf_blanks``' design, synthetic
-lines of known photons in the ten clean real blanks (C66: three beam energies, two detectors). Tuned on half
-the blanks, one or two per energy (``TUNE_BLANKS``), 200 spectra per condition, thinning seed 20261129; the
-pick by the same rule. Tested on all ten blanks with the committed seeds (as ``run_blanks/``): the picks
-from both benches and the untuned settings, scored on the blanks the tuning never saw (``HELD_OUT``) and
-on all ten, with the false signal on the bare blanks. Stage ``line`` reruns that test with C69's real line
-shapes (``--line-shape line``; Larch each spectrum left out); stage ``cross`` (synthetic bench) scores the
-real-scatter picks on the synthetic test.
+lines of known photons in the ten clean real blanks (the blanks study: three beam energies, two detectors).
+Tuned on half the blanks, one or two per energy (``TUNE_BLANKS``), 200 spectra per condition, thinning seed
+20261129; the pick by the same rule. Tested on all ten blanks with the committed seeds (as ``run_blanks/``):
+the picks from both benches and the untuned settings, scored on the blanks the tuning never saw
+(``HELD_OUT``) and on all ten, with the false signal on the bare blanks. Stage ``line`` reruns that test with
+the line-shape study's real line shapes (``--line-shape line``; Larch each spectrum left out); stage ``cross``
+(synthetic bench) scores the real-scatter picks on the synthetic test.
 
 Outputs: ``tune/scores.csv``, ``picks.json``, ``test/scores.csv`` and ``series_scores.csv``; with
 ``--bench blanks`` ``blanks_tune/``, ``picks_blanks.json``, ``blanks_test/`` (``scores.csv``, ``zero.csv``);
@@ -583,7 +583,9 @@ def blanks(a):
     if 'series_line' in stages:
         xb.main(['--out', os.path.join(a.out, 'series_blanks_line'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(SERIES)] + only)
-    if 'line' in stages:            # C69's real line shapes injected instead of the elastic's; Larch each spectrum left out (hours)
+    if 'line' in stages:
+        # the line-shape study's real line shapes injected instead of the elastic's; Larch each spectrum left out
+        # (hours)
         quick = [m for m in methods if m != 'larch_each' and 'each=1' not in m]
         xb.main(['--out', os.path.join(a.out, 'blanks_line'), '--replicates', str(a.blank_replicates),
                  '--jobs', str(a.jobs), '--line-shape', 'line', '--methods', ','.join(quick)] + only)

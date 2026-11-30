@@ -1,6 +1,7 @@
 {
  "run": "shootout_run",
  "commit": "acc0890",
+ "dirty": null,
  "engines": [
   "larch",
   "reader"
@@ -14,8 +15,8 @@
   "larch_each"
  ],
  "environment": {
-  "python": "3.12.16 | packaged by conda-forge | (main, Oct 26 2026, 11:29:01) [MSC v.1944 64 bit (AMD64)]",
-  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.16",
+  "platform": "Windows-11",
   "numpy": "2.5.5",
   "scipy": "1.18.1",
   "lmfit": "1.3.4",
@@ -23,5 +24,22 @@
   "PyMca5": "5.9.7",
   "skbeam": "0.0.27",
   "larch": "2026.3.1"
+ },
+ "versus_committed": {
+  "fields_compared": 3090,
+  "rows_compared": 282,
+  "rows_missing": 0,
+  "moved_over_50_percent": 388,
+  "from_zero": 0,
+  "number_appeared_or_vanished": 24,
+  "largest": {
+   "file": "scores.csv",
+   "condition": "hard_12keV",
+   "method": "larch_each",
+   "field": "bias",
+   "committed": "-0.000637152",
+   "new": "-0.425047",
+   "change": "67,000 %"
+  }
  }
 }

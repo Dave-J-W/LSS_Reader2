@@ -1,6 +1,7 @@
 {
  "run": "blanks_options_run",
  "commit": "acc0890",
+ "dirty": null,
  "engines": [
   "reader"
  ],
@@ -9,8 +10,8 @@
   "p1p3"
  ],
  "environment": {
-  "python": "3.12.16 | packaged by conda-forge | (main, Oct 26 2026, 11:29:01) [MSC v.1944 64 bit (AMD64)]",
-  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.16",
+  "platform": "Windows-11",
   "numpy": "2.5.5",
   "scipy": "1.18.1",
   "lmfit": "1.3.4",
@@ -18,5 +19,22 @@
   "PyMca5": "5.9.7",
   "skbeam": "0.0.27",
   "larch": "2026.3.1"
+ },
+ "versus_committed": {
+  "fields_compared": 7296,
+  "rows_compared": 480,
+  "rows_missing": 0,
+  "moved_over_50_percent": 43,
+  "from_zero": 0,
+  "number_appeared_or_vanished": 8,
+  "largest": {
+   "file": "zero.csv",
+   "condition": "E6.1-c|La L|1000|0",
+   "method": "p1p3",
+   "field": "false_se",
+   "committed": "0.281033",
+   "new": "134.055",
+   "change": "48,000 %"
+  }
  }
 }
