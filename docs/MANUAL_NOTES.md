@@ -482,6 +482,16 @@ Each line: feature — where — default — script — notes entry (date).
 - 2D_Plot tab (x y z text files, e.g. exported maps): Add File, select it, then CMap, Log Int, Min/Max, interpolation. It works again since 2026-11-23 (adding a file had raised an error with matplotlib 3.9 or later). The colour map once listed as 'spectral' is listed as 'nipy_spectral', the same map under the name matplotlib has used since version 2.0; the hidden Apex tab's list, which colours the Reflectivity ROI image, changed the same way.
 
 ### GID
+- **GID Patch in the background** (the owner, 2026-11-30, #303): selecting a GID series (two Qz levels or
+  more, pinhole geometry) starts its patch, map and regridding to Q at once, in the background. GID Patch then
+  shows the map at once (NX 11 + 12: 0.5 s instead of about 5 s), or, if pressed sooner, shows how far the
+  patching is ("Qz level 1 of 2 mapped", "regridding to Q") and draws the map as soon as it is done. The map
+  is the same as before, number for number. The legacy (non-pinhole) patch and GID Patch Relax are made when
+  pressed, as before. Preference `gid_background_patch` (on) turns it off.
+- **The patched map's page** (#303): the map uses the canvas's width, with its colour bar beside it; the profile
+  integrated over Qxy is on the map's Qz axis at the right, the one integrated over Qz on its Qxy axis below
+  (the plots registered); the Qz-binned cuts at the bottom right on the map's Qxy range. Panel titles sit inside
+  their panels; the title is the file's name.
 - GID worksheet (GID menu > Worksheet): every patch parameter, Patch,
   Defaults, Fit (pinhole distance, diagnostic only), join table — Notes
   2026-11-18 "Pinhole-geometry GID built", 2026-11-19 "Joining Qz levels".

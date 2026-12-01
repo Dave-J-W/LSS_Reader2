@@ -4326,6 +4326,11 @@ class MainWindow (QMainWindow):
                 self.showGidBurn()
             except Exception:
                 self.log.exception('GID tab')
+        elif self.pilKind=='gid':        # #303: a GID series is patched in the background, ready for GID Patch
+            try:
+                self.gidBackgroundStart()
+            except Exception:
+                self.log.exception('GID patch in the background')
 #        except:
 #            self.messageBox('Warning:: Some scans maybe missing')
             
@@ -7738,8 +7743,20 @@ class MainWindow (QMainWindow):
         if note and note not in seen:                  # owner, 2026-11-29: "for now only warn on mixed settings"
             seen.add(note)
             self.notify('GID Patch: '+note+' (GID patching worksheet > Normalise).',title='GID Patch')
+        job=self.gidJobFor(self.selectedPilFramesNums,gp) if gp.pinhole else None
+        if job is not None and not job.done:
+            self.gidWaitForJob(job)                           # #303: its progress shown until it ends
+            if job is not self.gidJobFor(self.selectedPilFramesNums,gp):
+                job=None                                      # the selection changed meanwhile: patched here
+                frames=self.gidFrames()
         try:
-            if gp.pinhole:
+            if job is not None and job.result is not None:   # #303: patched in the background already
+                r=job.result
+                patch,self.gidLevels,self.gidPinholeInfo,self.gidJoinInfo=r['patch'],r['levels'],r['info'],r['joins']
+                self.gidJoinLog[:]=r['log']
+                self.gidProductsKept=(r['prod_key'],r['prod'])
+                self.log.info('GID Patch from the background job (%.1f s there)',job.seconds or 0.0)
+            elif gp.pinhole:
                 patch,self.gidLevels,self.gidPinholeInfo,self.gidJoinInfo=gidmod.pinhole_patch(frames,gp,log=self.gidJoinLog)
             else:
                 self.pilxleft=self.xcenter-(gp.columns-1)/2      # also read by the GID line cuts
@@ -7768,6 +7785,75 @@ class MainWindow (QMainWindow):
             self.notify('GID Patch: the patched map has no Qxy range common to its rows, so it cannot be shown in '
                         'Q (frames of a GID series are needed; GID Patch Relax fills the corners). Detail in the log.',
                         title='GID Patch')
+
+    # ---- #303: the GID patch computed in the background (the owner, 2026-11-30) ----
+
+    def gidPatchKey(self,frames,gp):
+        """What a background patch was started for: the frames (and the arrays read for them), the settings, the
+        incidence angle and the wavelength of the first frame."""
+        return (tuple((int(i),id(self.pilData.get(i))) for i in self.selectedPilFramesNums),repr(gp),
+                float(np.ravel(self.truealpha)[0]),float(np.ravel(self.wavelength)[0]))
+
+    def gidBackgroundStart(self):
+        """A patchable GID series selected (pinhole geometry, two Qz levels or more, at most as many as a patch
+        takes): its patch, map and regridding to Q start on a background thread (gidbackground.GidPatchJob), so
+        that GID Patch shows them at once, or as soon as they are done. Another selection starts another job;
+        the old one finishes unseen."""
+        if not bool(self.prefs.get('gid_background_patch',True)):
+            return
+        frames=list(self.selectedPilFramesNums)
+        if len(frames)<6:
+            return
+        qz=sorted(set(round(float(self.pilFileQzs[i]),4) for i in frames))
+        if not 2<=len(qz)<=len(gidmod.LEVEL_NAMES):
+            return
+        gp=self.gidEffectiveParams()
+        if not gp.pinhole:
+            return                                  # the legacy patch reads the window's detector: in the window only
+        try:
+            gframes=self.gidFrames()
+        except ValueError:
+            return
+        key=self.gidPatchKey(frames,gp)
+        job=getattr(self,'gidJob',None)
+        if job is not None and job.key==key:
+            return
+        import gidbackground
+        self.gidJob=gidbackground.GidPatchJob(key,gframes,gp,np.ravel(self.truealpha)[0],np.ravel(self.wavelength)[0])
+        self.ui.statusBar.showMessage('GID patch started in the background (%d frames, %d Qz levels)'
+                                      % (len(frames),len(qz)),5000)
+
+    def gidJobFor(self,frames,gp):
+        """The background job of this selection and these settings, or None."""
+        job=getattr(self,'gidJob',None)
+        if job is None or getattr(self,'pilGIDRelax',0):
+            return None
+        return job if job.key==self.gidPatchKey(frames,gp) else None
+
+    def gidWaitForJob(self,job):
+        """GID Patch pressed while its background job runs: the figure says how far the job is, updated as it
+        goes, and the window keeps handling events until the job ends; then GID Patch goes on with its result
+        (the callers, the worksheet's Patch among them, read the map when GID Patch returns)."""
+        import time as _time
+        fig=self.ui.pilMplWidget.canvas.fig
+        self.pilFigureReset()
+        ax=fig.add_subplot(111)
+        ax.axis('off')
+        text=ax.text(0.5,0.5,'',ha='center',va='center',fontsize=mpl.rcParams['font.size']*1.2,transform=ax.transAxes)
+        self.gidWaitText=text
+        shown=None
+        while not job.done:
+            k,n=job.levels_done
+            msg=('GID Patch: patching in the background (started when the scans were selected)\n%s%s'
+                 % (job.stage,'' if not n else '  ·  %d of %d levels' % (k,n)))
+            if msg!=shown:
+                shown=msg
+                text.set_text(msg)
+                self.ui.pilMplWidget.canvas.draw()
+                self.ui.statusBar.showMessage(msg.replace('\n',': '))
+            QApplication.processEvents()
+            job.wait(0.05)
+        self.ui.statusBar.clearMessage()
 
     def gidPatchRefused(self,before):
         """A GID patch that stopped: the frames come back as they were shown.
@@ -7869,18 +7955,13 @@ class MainWindow (QMainWindow):
         angle, wavelength and Relax, so a patch, or a live remake that gives
         the same map in new arrays, is regridded only when the map changed.
         The kept arrays are read-only."""
-        import hashlib
+        import gidbackground
         args=(self.pilGIDXAxs,self.pilGIDYAxs,self.pilGIDData,self.pilGIDDataErr)
         relax=getattr(self,'pilGIDRelax',0)!=0
         parts=self.gidErrorParts()                 # #245: the level-join part adds linearly in the integrals
         if axes!='Q':
             return gidmod.products(*args,axes,self.truealpha[0],self.wavelength[0],relax=relax,parts=parts)
-        h=hashlib.blake2b(digest_size=16)
-        for a in args+(tuple(parts) if parts is not None else ()):
-            a=np.ascontiguousarray(a)
-            h.update(repr((a.shape,a.dtype.str)).encode())
-            h.update(a.data)
-        key=(h.hexdigest(),float(self.truealpha[0]),float(self.wavelength[0]),relax)
+        key=gidbackground.products_key(args,parts,self.truealpha[0],self.wavelength[0],relax)   # #303: shared
         kept=getattr(self,'gidProductsKept',None)
         if kept is not None and kept[0]==key:
             return kept[1]
@@ -7915,12 +7996,21 @@ class MainWindow (QMainWindow):
         vmax=float(self.ui.pilMaxLineEdit.text())
         vmin=float(self.ui.pilMinLineEdit.text())
         cmap=str(self.ui.pilCMapComboBox.currentText())
-        #self.gidax=self.ui.pilMplWidget.canvas.fig.add_subplot(1,1,1)
-        gs=gridspec.GridSpec(5,12)
-        self.gidax=self.ui.pilMplWidget.canvas.fig.add_subplot(gs[0:3,3:7])  #for 2D data
-        self.gidax_h=self.ui.pilMplWidget.canvas.fig.add_subplot(gs[3:5,3:7]) #for h-cut data
-        self.gidax_v=self.ui.pilMplWidget.canvas.fig.add_subplot(gs[0:3,7:9])  #for v-cut data
-        self.gidax_vc=self.ui.pilMplWidget.canvas.fig.add_subplot(gs[3:5,7:9])  #for vslide-cut data
+        # #303 (the owner, 2026-11-30: "check all the axes labels for covering the images; use all the screen real
+        # estate to show the patched image; try and keep all the plots registered and scaled to each other"):
+        # the whole canvas (it had a third: columns 3-7 of 12), the profile beside the map on the map's Qz axis,
+        # the one below on its Qxy axis, the colour bar in a cell of its own, the layout from the text
+        fig=self.ui.pilMplWidget.canvas.fig
+        try:
+            fig.set_layout_engine('constrained',h_pad=0.02,w_pad=0.02,hspace=0.02,wspace=0.02)
+        except Exception:
+            pass
+        gs=fig.add_gridspec(2,3,width_ratios=[5.2,0.14,1.7],height_ratios=[2.7,1.0])
+        self.gidax=fig.add_subplot(gs[0,0])                          # the map
+        self.gidCax=fig.add_subplot(gs[0,1])                         # its colour bar
+        self.gidax_v=fig.add_subplot(gs[0,2],sharey=self.gidax)      # integrated over Qxy: the map's Qz
+        self.gidax_h=fig.add_subplot(gs[1,0],sharex=self.gidax)      # integrated over Qz: the map's Qxy
+        self.gidax_vc=fig.add_subplot(gs[1,2])                       # Qz-binned, on the map's Qxy range
         alpha=self.truealpha[0]  #get alpha
         k0=2*np.pi/self.wavelength[0] #get wavevector    
         
@@ -8031,9 +8121,10 @@ class MainWindow (QMainWindow):
         for i in range(3):
             #self.gidax_vc.plot(self.gid_vc[i][:,0],(i+1)*0.25*np.ones_like(self.gid_vc[i]),'r--')
             self.gidax_vc.plot(self.gid_vc[i][:,0],(i+1)*vc_max*np.ones_like(self.gid_vc[i]),'r--')
-        self.gidax_h.set_ylabel('Intensity (a.u.)')
+        # the two lower panels are short: a rotated 'Intensity (a.u.)' ran past them into the panel above (#303)
+        self.gidax_h.set_ylabel('I (a.u.)')
         self.gidax_v.set_xlabel('Intensity (a.u.)')
-        self.gidax_vc.set_ylabel('Intensity (a.u.)')
+        self.gidax_vc.set_ylabel('I (a.u.)')
         self.gidax_v.yaxis.tick_right()
         self.gidax_v.yaxis.set_label_position("right")
         self.gidax_h.set_xlim(self.gid_h[:,0][0],self.gid_h[:,0][-1])
@@ -8050,14 +8141,19 @@ class MainWindow (QMainWindow):
         #self.gidax_vc.xaxis.set_ticks(np.linspace(float(format(self.gid_vc[0][:,0][0],'.2g')),float(format(self.gid_vc[0][:,0][-1],'.2g')),3))
         #self.gidax_v.locator_params(axis = 'x', nbins = 4)
         self.gidax_vc.locator_params(axis = 'x', nbins = 4)
-        self.ui.pilMplWidget.canvas.fig.suptitle('File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums)))
-        temp2d=make_axes_locatable(self.gidax)
-        cax2d=temp2d.append_axes("right", size="5%",pad=0.05,)
-        #cax2d = self.ui.pilMplWidget.canvas.fig.add_axes([0.565, 0.475, 0.008, 0.425]) 
-        self.ui.pilMplWidget.canvas.fig.colorbar(self.gid_p,cax=cax2d,format="%.1e")
-        
-        self.ui.pilMplWidget.canvas.fig.tight_layout()
-        self.ui.pilMplWidget.canvas.fig.subplots_adjust(top=0.9)
+        fig.suptitle('%s  S# %s' % (os.path.basename(str(self.specFileName)),listText(np.sort(self.selectedScanNums))))
+        fig.colorbar(self.gid_p,cax=self.gidCax,format="%.1e")
+        # #303: the titles inside their panels (they sat on the panels above), the map's Qxy ticks on the profile
+        # under it (registered), the Qz-binned panel on the map's Qxy range
+        for ax in (self.gidax,self.gidax_h,self.gidax_v,self.gidax_vc):
+            t=ax.get_title()
+            if t:
+                ax.set_title('')
+                ax.text(0.015,0.97,t,transform=ax.transAxes,ha='left',va='top',fontsize='small',zorder=6,
+                        bbox=dict(boxstyle='round,pad=0.2',fc='white',ec='none',alpha=0.75))
+        self.gidax.tick_params(axis='x',labelbottom=False)
+        self.gidax.set_xlabel('')
+        self.gidax_vc.set_xlim(self.gidax.get_xlim())
         self.ui.pilMplWidget.canvas.draw()
         self.command=('GID Patch Relax' if getattr(self,'pilGIDRelax',0) else 'GID Patch')+', scans=['   # as the drop-down's text gave it (Q-GID-5)+listText(np.sort(self.selectedScanNums))+'], sli=['+self.ui.pilHSlitLineEdit.text()+'], /'+self.ui.pilAxesComboBox.currentText()
         
