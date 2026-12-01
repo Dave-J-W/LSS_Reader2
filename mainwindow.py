@@ -3544,6 +3544,8 @@ class MainWindow (QMainWindow):
             kw.append('absfac=%r' % getattr(self,'mcaAbsfacUsed',ABSFAC_10KEV))   # always: the script default follows the energy (2026-11-29)
         if getattr(self,'mcaGainUsed',False):
             kw.append('per_photon=True' if self.mcaGainUsed=='photons' else 'monitor_gain=True')
+        elif mon=='Monc':
+            kw.append('monitor_gain=False')     # scripts apply the gain by default since 2026-12-01 (#333)
         if self.mcaChannels() and any('Channels' in self.mcaPar[i] for i in self.selectedMcaScanNums):
             kw.append('channels=%r' % self.mcaChannels())
         x=['frame','qz','energy'][self.ui.mcaXAxisComboBox.currentIndex()]
@@ -10578,6 +10580,8 @@ class MainWindow (QMainWindow):
             kw.append(script_kw(self.errorModel))
         if self.monitorGain:
             kw.append('per_photon=True' if self.monitorPhotons else 'monitor_gain=True')
+        else:
+            kw.append('monitor_gain=False')     # scripts apply the gain by default since 2026-12-01 (#333)
         if self.ui.pilSpecCheckBox.checkState()==0:
             kw.append('distance=%r' % float(self.ui.pilSDDistLineEdit.text()))
             kw.append('db_pos=(%r, %r)' % tuple(float(t) for t in (self.ui.pilDBPosLineEdit.text().split(',')[0],
@@ -12453,6 +12457,8 @@ class MainWindow (QMainWindow):
             kw.append('monitor=%r' % nc)
             if self.monitorGain and str(nc).lower()=='monc':
                 kw.append('per_photon=True' if self.monitorPhotons else 'monitor_gain=True')
+            elif str(nc).lower()=='monc':
+                kw.append('monitor_gain=False')     # scripts apply the gain by default since 2026-12-01 (#333)
         if fit:
             kw.append('fit=True')
         return 'curve = exp.curve(%d, %r, %r%s)' % (int(scan),xc,yc,''.join(', '+k for k in kw))

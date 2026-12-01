@@ -222,7 +222,7 @@ no factor).
 The normalised value is N · (t_real/t_live) · absfac**n / M per channel:
 proportional to fluorescence per photon on the sample while the monitor
 gain, energy and geometry stay the same (`physics_notes.md`, 2026-11-17;
-`monitor_gain=True` also divides by the
+`monitor_gain=True` (the default since 2026-12-01, as in the window: the owner, #333; give `monitor_gain=False` for the old arithmetic) also divides by the
 `Monc` gain, i.e. by M·S/(5 µA/V), S from `#M Monc Gain` (the last one
 above an MCA scan); scans whose gain is unknown get no factor and are
 listed in `flu.unknown_gain`. `per_photon=True` divides by the incident
