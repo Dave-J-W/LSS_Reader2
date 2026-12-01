@@ -1238,3 +1238,6 @@ stable (burn tests), the confident 5 % time.
   - **Range** (min:max) is kept between SPEC files and sessions: one value for all, not per scan (preference
     `mca_range`). It is kept when typed (Return, or leaving the field) and when Sum All or Fit lines uses it. A text
     that is not two numbers is not kept; Sum All then puts back the kept value.
+  - **eV calibrations** (#353): a file whose `#@CALIB` is in eV (gain above 0.5 per channel, a Dante readout for
+    example) is drawn and fitted in keV, like every other. The Calib= fields still show the file's numbers, in eV.
+    Type the Range in keV. The channel axis (0, 1, 0, "Calib=" unticked) stays in channels.

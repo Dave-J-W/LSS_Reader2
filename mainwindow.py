@@ -3163,7 +3163,8 @@ class MainWindow (QMainWindow):
                 con=float(self.ui.mcaCalibConLineEdit.text())
                 lin=float(self.ui.mcaCalibLinLineEdit.text())
                 qua=float(self.ui.mcaCalibQuaLineEdit.text())
-                x=con+lin*x+qua*x**2
+                kcon,klin,kqua=fluorescence.kev_calibration((con,lin,qua))     # an eV calibration drawn in keV
+                x=kcon+klin*x+kqua*x**2
                 if self.mcaMonitor()!='None':
                     monitor=self.mcaMonitor()
                     n=self.mcaData[i][monitor]
@@ -13163,16 +13164,24 @@ class MainWindow (QMainWindow):
                 pass
         fit=dict(poisson=self.mcaFitPoisson(),detector_width=lopt['detector_width'],strip_escapes=lopt['strip_escape'])
         typed=''
-        if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
-            par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
-            kind,kind_why=self.mcaExperimentType(nums)
-            both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
-                                                          beam_kev=par.get('Energy'),experiment_type=kind,
-                                                          noise_set=self.mcaNoiseSet(lopt),**fit)
-            fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
-            typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
-        else:
-            both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+        try:
+            if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
+                par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
+                kind,kind_why=self.mcaExperimentType(nums)
+                both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
+                                                              beam_kev=par.get('Energy'),experiment_type=kind,
+                                                              noise_set=self.mcaNoiseSet(lopt),**fit)
+                fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
+                typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
+            else:
+                both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+        except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+            # a Range with no line in it raised in the fit (1:1000 on an eV axis: the owner's file, 2026-12-01)
+            self.log.info('Fit lines failed',exc_info=True)
+            lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
+            self.notify('Fit lines: no fit in the range %.6g:%.6g (%s). Is the line inside the Range, in keV?'
+                        % (lo,hi,str(e).split('\n')[0][:80]),title='Fit lines')
+            return
         base=self.restoreMcaListToolTip()
         if 'method' in both:            # the choice and why, then what the list always says
             self.ui.mcaDataListWidget.setToolTip(typed+fluorescence.recommended_words(both)+('\n\n'+base if base else ''))
@@ -13359,7 +13368,8 @@ class MainWindow (QMainWindow):
         r=u.mcaRanLineEdit
         r.setText(self.mcaRangeKept())
         r.editingFinished.connect(self.keepMcaRange)
-        r.setToolTip('The window, min:max in the units of the spectrum\'s axis (keV when calibrated), for Sum All, '
+        r.setToolTip('The window, min:max in the units of the spectrum\'s axis (keV when calibrated; a calibration in '
+                     'eV, gain above 0.5 per channel, is drawn in keV too), for Sum All, '
                      'Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value '
                      'for all files, not one per scan. Return draws the range lines.')
 

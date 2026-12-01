@@ -232,3 +232,54 @@ def test_a_new_window_starts_with_the_kept_range_and_split(qapp, recorder, tmp_p
     sizes = w.mcaPlotSplitter.sizes()
     assert sizes[0] > sizes[1]
     assert recorder.exceptions == []
+
+
+def test_an_ev_calibration_is_read_in_kev():
+    """Some readouts write #@CALIB in eV (a Dante: 4.86 eV per channel, the owner's file of 2026-12-01). The axis
+    is in keV either way: Fit lines' widths, the check of the sum's line and XeRay's ±0.2 keV count in keV."""
+    from lss_core import fluorescence as fl
+    assert fl.kev_calibration((-531.532, 4.85644, 0.0)) == pytest.approx((-0.531532, 0.00485644, 0.0))
+    assert fl.kev_calibration(synth.XF_CALIB) == synth.XF_CALIB                 # keV: untouched
+    assert fl.kev_calibration((0, 1, 0)) == (0.0, 1.0, 0.0)                     # channel numbers: untouched
+    par = {'Time': [10.0, 10.0, 9.0]}
+    counts = np.arange(1.0, 101.0)
+    kev = fl.normalise_spectrum(counts, par, 1e5, (0.0, 0.02, 0.0))
+    ev = fl.normalise_spectrum(counts, par, 1e5, (0.0, 20.0, 0.0))
+    assert np.array_equal(kev[:, 1:], ev[:, 1:]) and np.allclose(kev[:, 0], ev[:, 0])
+
+
+def test_fit_lines_on_an_ev_calibrated_series(window, qapp, recorder, tmp_path, monkeypatch):
+    import glob
+    spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    for p in glob.glob(str(tmp_path / 'xf' / 'vortex' / '*')):                 # the same spectra, CALIB in eV
+        with open(p) as f:
+            text = f.read()
+        old = '#@CALIB %g %g %g' % synth.XF_CALIB
+        assert old in text
+        with open(p, 'w') as f:
+            f.write(text.replace(old, '#@CALIB %g %g %g' % tuple(1000 * v for v in synth.XF_CALIB)))
+    w = window
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.prefs['auto_save'] = False
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, [2, 3, 4])
+    n = w.selectedMcaScanNums[0]
+    assert w.nomMcaData[n][:, 0].max() == pytest.approx(synth.XF_CHANNELS * synth.XF_CALIB[1])   # keV
+    x = np.asarray(mplwidget.data_curves(w.ui.mcaPlotMplWidget.canvas.ax)[0][0].get_xdata())
+    assert np.allclose(x, w.nomMcaData[n][:, 0])                                # drawn on the same keV axis
+    w.ui.mcaRanLineEdit.setText(WINDOW)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    ref, each, nums = w.mcaLineFits                                             # not refused: the reader's fit
+    assert each and ref.peaks[0].centre == pytest.approx(synth.XF_PEAK_CHANNEL * synth.XF_CALIB[1], abs=0.01)
+    assert np.all(np.isfinite(np.asarray(w.mcaIntData, float)[:, 3]))
+    from lss_core import fluorescence as fl
+
+    def fails(*a, **k):
+        raise np.linalg.LinAlgError('SVD did not converge in Linear Least Squares')
+    monkeypatch.setattr(fl, 'fit_line_series', fails)                          # a range with no line in it
+    w.mcaFitLinesPushButton.click()
+    assert any('Fit lines: no fit in the range' in m for m in recorder.messages)
+    assert recorder.exceptions == []
