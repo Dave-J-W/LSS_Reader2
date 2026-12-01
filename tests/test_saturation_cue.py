@@ -1,11 +1,12 @@
 """The saturation cue on Pilatus frames (F97, display side; owner,
 2026-11-23, Q-IMG-10): per pixel, amber above 1e5 counts per second (soft
-limit) and red above 1.5e5 (an absorber is needed). Counts per second are
+limit) and red above 1.1e6 (an absorber is needed; 1.5e5 until 2026-11-30, #298). Counts per second are
 the raw counts over the point's SPEC Seconds. Display only: no reduced
 number changes.
 
 Synthetic frames (tests/synth.py): scan 1 point 0 (Qz 0.01, below the
-critical edge) peaks at 1e6 counts in 1 s, far above both limits; scan 1
+critical edge) peaks at 1e6 counts in 1 s, above the soft limit (the window test halves its time, 2e6 cps,
+for the hard one); scan 1
 point 8 (Qz 0.05) peaks at about 1e6 × R(0.05) ≈ 1e3 counts, below both.
 """
 import numpy as np
@@ -16,12 +17,13 @@ from lss_core import display
 
 
 def test_the_limits_split_soft_and_hard():
-    counts = np.array([[5e4, 1.2e5], [2e5, 0.0]])
+    assert (display.SOFT_CPS, display.HARD_CPS) == (1e5, 1.1e6)    # the hard limit 1.5e5 until 2026-11-30 (#298)
+    counts = np.array([[5e4, 1.2e5], [1.2e6, 0.0]])
     soft, hard, top = display.saturation(counts, 1.0)
     assert soft.tolist() == [[False, True], [True, False]]       # soft includes hard
     assert hard.tolist() == [[False, False], [True, False]]
-    assert top == 2e5
-    soft, hard, _ = display.saturation(counts, 2.0)               # twice the time: half the rate,
+    assert top == 1.2e6
+    soft, hard, _ = display.saturation(counts, 12.0)              # twelve times the time: a twelfth of the rate,
     assert soft.sum() == 0 and hard.sum() == 0                    # 1e5 at most, not above the soft limit
     for t in (None, 0, -1, float('nan'), 'x'):
         assert display.saturation(counts, t) == (None, None, None)
@@ -33,7 +35,7 @@ def test_the_overlay_and_the_note():
     rgba = display.saturation_rgba(soft, hard)
     assert tuple(rgba[0, 0]) == display.HARD_RGBA and tuple(rgba[0, 1]) == display.SOFT_RGBA
     assert rgba[1, 0, 3] == 0.0                                    # clear elsewhere
-    assert display.saturation_text(2, 1) == '1 px > 1.5e5 cps: absorber needed'
+    assert display.saturation_text(2, 1) == '1 px > 1.1e6 cps: absorber needed'   # 1.5e5 until 2026-11-30 (#298)
     assert display.saturation_text(2, 0) == '2 px > 1e5 cps'
     assert display.saturation_text(0, 0) == ''
 
@@ -42,6 +44,8 @@ def test_the_overlay_and_the_note():
 def test_a_frame_above_the_limit_is_marked_and_explained(loaded, qapp, dataset, recorder):
     w = loaded
     sweep.state_pilatus_one_frame(w, qapp, dataset)              # scan 1 point 0: 1e6 counts in 1 s
+    w.specData[1]['Seconds'] = np.asarray(w.specData[1]['Seconds'], float) * 0.5   # in 0.5 s: 2e6 cps, above 1.1e6
+    w.pilDrawFrames()
     sat = w.pilView['sats'][0]
     assert sat.get_visible()
     rgba = sat.get_array()

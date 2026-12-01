@@ -69,6 +69,10 @@ def state_motor_scan(w, app, spec):
 def state_pilatus_scan_no_frames(w, app, spec):
     state_spec_loaded(w, app, spec)
     _select_scans(w, app, [0])
+    # Select All is ticked with every new scan selection (2026-11-30, #295): the frames are then all selected;
+    # deselected as one action (as Ctrl-clicks would), so that the state keeps its meaning
+    _select_images(w, app, [])
+    w.flushPendingSelection()
 
 
 def state_pilatus_one_frame(w, app, spec):

@@ -290,7 +290,7 @@ def test_mca_monitor_missing_from_data_gives_one_message(qapp, recorder, dataset
         sweep.state_mca_frames(w, qapp, dataset)
         recorder.exceptions.clear()
         recorder.messages.clear()
-        w.ui.mcaNormComboBox.setCurrentIndex(1)          # Monb: not in the data
+        w.ui.mcaNormComboBox.setCurrentIndex(w.ui.mcaNormComboBox.findText('Monb'))   # not in the data
         qapp.processEvents()
         assert recorder.exceptions == []
         assert len(recorder.messages) == 1

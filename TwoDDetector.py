@@ -34,7 +34,7 @@ class TwoDDetector:
         self.monitorTerms=terms if terms is not None else MonitorTerms()
 
     def imageDir(self, path):
-        """Sets the directory for the Apex2 images"""
+        """Sets the directory of the detector images."""
         os.chdir(path)
         self.path=os.getcwd()
 

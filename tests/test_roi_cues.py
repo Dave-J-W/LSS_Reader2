@@ -103,7 +103,7 @@ def test_saturation_and_direct_beam_in_a_box():
     soft[5, 5] = True                                                  # outside every box: not counted
     cues, boxes = _cues(img, saturated=(soft, hard))
     sat = [c for c in cues if c['key'] == 'saturation']
-    assert len(sat) == 1 and sat[0]['level'] == 'stop' and sat[0]['text'] == '1 px > 1.5e5 cps: absorber needed'
+    assert len(sat) == 1 and sat[0]['level'] == 'stop' and sat[0]['text'] == '1 px > 1.1e6 cps: absorber needed'   # 1.5e5 until 2026-11-30 (#298)
     left = dict(boxes)['left']
     beam = ((left[0] + left[1] - 1) / 2.0, (left[2] + left[3] - 1) / 2.0)
     cues, _ = _cues(img, beam=beam)

@@ -187,3 +187,51 @@ def test_the_right_click_menu(nx, qapp, recorder):
     v.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Mouse, empty, v.mapToGlobal(empty)))
     assert [a.text() for a in v.contextMenu.actions()] == ['Add a note here…']
     assert recorder.exceptions == []
+
+
+def _rows(v):
+    """{row y: [(x px, width px, visible)]} of the view's crowding items, left to right."""
+    m = v.transform().m11()
+    rows = {}
+    for it in v.crowd:
+        rows.setdefault(round(it.scenePos().y()), []).append((it.scenePos().x() * m, it.boundingRect().width(),
+                                                              it.isVisible()))
+    return {k: sorted(r) for k, r in rows.items()}
+
+
+@needs_nx
+def test_labels_and_thumbnails_show_only_where_they_fit(nx, qapp, recorder):
+    """#306 (the owner, 2026-12-01: "The timeline looks like garbage"): labels and thumbnails keep their pixel size,
+    so on a long file they piled up. In each row only those that clear the one before are shown; zooming in brings
+    them back; every sample-height scan keeps a tick; sx labels to 10 µm."""
+    from timelineview import CROWD_GAP
+    v = _show(nx, qapp).view
+    assert v.crowd and all(r for r in _rows(v).values())
+    # a pile-up of our own: twenty labels 1 s apart on one row, at the fitted (whole-day) zoom
+    t = v.span / 2.0
+    for k in range(20):
+        v._label('new sample?', t + k, 3.0, crowd=True)
+    v.declutter()
+    m = v.transform().m11()
+    shown = [(it.scenePos().x() * m, it.scenePos().y(), it.boundingRect().width(), it.boundingRect().height())
+             for it in v.crowd if it.isVisible()]
+    for i, a in enumerate(shown):                                       # no two shown items overlap, at any height
+        for b in shown[i + 1:]:
+            apart_x = a[0] + a[2] + CROWD_GAP <= b[0] + 1e-6 or b[0] + b[2] + CROWD_GAP <= a[0] + 1e-6
+            apart_y = a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+            assert apart_x or apart_y
+    pile = [it for it in v.crowd if round(it.scenePos().y()) == 3]
+    hidden = sum(not it.isVisible() for it in pile)
+    assert hidden >= 15                                                 # most of the pile is hidden
+    v.zoom(1500.0)                                                      # in: the labels have room again
+    v.centerOn(t, 50)
+    assert sum(not it.isVisible() for it in pile) < hidden
+    v.fit_all()
+    assert sum(not it.isVisible() for it in pile) == hidden
+    # every sample-height scan is ticked, thumbnail or not; sx labels short
+    from PyQt5.QtWidgets import QGraphicsLineItem
+    ticks = [it for it in v.scene().items() if isinstance(it, QGraphicsLineItem)
+             and isinstance(it.data(0), tuple) and it.data(0)[0] == 'scan']
+    assert len(ticks) == len(v.items['heights'])
+    assert v.mm(24.0001) == '24.00' and v.mm(5.99994) == '6.00'
+    assert recorder.exceptions == []

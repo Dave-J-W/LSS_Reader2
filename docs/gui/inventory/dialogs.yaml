@@ -316,6 +316,28 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-23 (F85, owner Q12: three modes). Default 'on'."
+- id: prefOrsoNameLineEdit
+  kind: lineedit
+  label: "ORSO header: Name"
+  where: "Preferences > ORSO header"
+  handler: setPreference('orso_owner_name')
+  does: "The owner's name written in the ORSO header of every .ort file (Reflectivity Export with '+ ORSO')"
+  workflows: [reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-27 (F25, #148; owner: typed once, kept between sessions, blank until then)."
+- id: prefOrsoAffiliationLineEdit
+  kind: lineedit
+  label: "ORSO header: Affiliation"
+  where: "Preferences > ORSO header"
+  handler: setPreference('orso_owner_affiliation')
+  does: "The owner's affiliation written in the ORSO header of every .ort file"
+  workflows: [reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-27 (F25, #148)."
 - id: prefClosePushButton
   kind: button
   label: "Close"

@@ -16,13 +16,46 @@
   kind: pane
   label: "Messages"
   where: "Bottom dock (tabbed with Script and Errors)"
-  handler: "notify (appends and shows)"
+  handler: "notify (appends); toggleMessagesPane (the status bar's Messages button)"
   does: "Collects every message to the user (warnings, fit results, absorber notes) with the time; nothing blocks"
   workflows: [session, general]
   needs: ""
-  shown: "hidden at start; shows itself and comes to the front on a warning or error only (owner Q11, 2026-11-23); View > Messages otherwise"
+  shown: "hidden at start; opened with the Messages button of the status bar or View > Messages. Since 2026-11-30 it no longer opens by itself (the owner, #301); from 2026-11-23 it did on a warning or error (Q11)"
   tooltip: false
   notes: "Since 2026-11-23 (D59): under the tabs only, in an inner window beside the selection panel, which keeps the full height. Before: Each message calls show(), which does not bring it to the front of the dock tab group: measured, after a fit message the Script tab stayed in front and the result was behind the Messages tab. Shows time and text; the title (Warning, Absorbers, Peak fit) goes to the log only. As a bottom dock it spans the full width and takes height from the left panel (Q-UI-A1 asks whether D59 applies here too). Messages of all levels look the same (no colour for warnings vs info)."
+- id: messageDotLabel
+  kind: label
+  label: ""
+  where: "Status bar, left of the badges"
+  handler: messageFlashStep
+  does: "A red dot that flashes twice at 1.5 Hz (333 ms on, 333 ms off) when a warning or error arrives"
+  workflows: [session, general]
+  needs: ""
+  shown: always (transparent between flashes)
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #301: flash a red circle twice at ~1.5 Hz next to the new error message)."
+- id: lastMessageLabel
+  kind: label
+  label: "(the latest warning)"
+  where: "Status bar, left of the badges"
+  handler: showLastMessage
+  does: "The first line of the latest warning or error, elided; the whole text and its time in the tooltip"
+  workflows: [session, general]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #301). Notices (info) stay in the status bar for a few seconds, not here."
+- id: messagesToolButton
+  kind: button
+  label: "Messages ▴"
+  where: "Status bar, left of the badges"
+  handler: toggleMessagesPane
+  does: "Opens the Messages pane (at least a third of the window high, scrolled to the end) or closes it"
+  workflows: [session, general]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #301: a pop-up button to enlarge the terminal/warning outputs)."
 - id: messageView
   kind: pane
   label: ""
@@ -213,15 +246,81 @@
   notes: "Added 2026-11-23 (F85, owner Q12). Amber when not the default (legacy)."
 - id: normBadgeLabel
   kind: badge
-  label: "/ Monc | / Monc / gain | / photon"
+  label: "/ Monc / gain | / Monc | / Monc Photons"
   where: "Status bar, right"
-  handler: badgeClicked('norm')
-  does: "Shows the monitor normalisation in use; click goes to the SpecPlot tab, where / gain and / photon are"
-  workflows: [general]
+  handler: badgeClicked('norm') -> showNormMenu
+  does: "Shows the monitor normalisation in use; a click opens its menu (normMenu) where it sits, on any tab"
+  workflows: [general, alignment, xfntr]
   needs: ""
   shown: "per Preferences > State badges"
   tooltip: true
-  notes: "Added 2026-11-23 (F85). Amber when / gain or / photon is on."
+  notes: "Added 2026-11-23 (F85). Since 2026-11-30 (the owner, #292): the default is Monc with its gain correction ('/ Monc / gain', not amber); amber for '/ Monc' (gain off) and '/ Monc Photons'. Until then a click went to the SpecPlot tab."
+- id: normMenu
+  kind: menu
+  label: ""
+  where: "Status bar, from the norm badge"
+  handler: syncNormMenu (aboutToShow)
+  does: "The normalisation options in one place: the window-wide monitor (Monc or Monc Photons, the gain correction) and the SpecPlot's Normalize and per s"
+  workflows: [general, alignment, xfntr]
+  needs: ""
+  shown: "a click on the norm badge"
+  tooltip: true
+  notes: "Code-built, 2026-11-30 (the owner, #292: 'a clickable badge that makes the normalization options clearer to understand and accessible from anywhere in GUI'). Two bold section labels; a tooltip on each item (menu tooltips shown)."
+- id: normMoncAction
+  kind: action
+  label: "Monc"
+  where: "Norm badge menu > Monitor, on every tab"
+  handler: setMonitorPhotons(False)
+  does: "Divides by the Monc counts (with the gain correction as set); the default"
+  workflows: [general, alignment, xfntr]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Exclusive with Monc Photons. Choosing Monc in SpecPlot's source or the MCA list does the same."
+- id: normPhotonsAction
+  kind: action
+  label: "Monc Photons (per incident photon)"
+  where: "Norm badge menu > Monitor, on every tab"
+  handler: setMonitorPhotons(True)
+  does: "Divides by the incident photons from Monc (gain included), for every tab"
+  workflows: [general, alignment, xfntr]
+  needs: "a known Monc gain and energy (5-30 keV)"
+  shown: always
+  tooltip: true
+  notes: "Was the '/ photon' boxes (F54) until 2026-11-30 (#292)."
+- id: normGainAction
+  kind: action
+  label: "Monc gain correction"
+  where: "Norm badge menu > Monitor, on every tab"
+  handler: setMonitorGain
+  does: "Divides by M x S / (5 uA/V) instead of M, S from '#M Monc Gain'; on by default; part of Monc Photons (checked and greyed out while it is chosen)"
+  workflows: [general, alignment, xfntr]
+  needs: "'#M Monc Gain' in the file (else no factor; the badge's tooltip says so)"
+  shown: always
+  tooltip: true
+  notes: "Was the '/ gain' boxes (F52) until 2026-11-30, off by default; now on by default and only here (the owner, #292). The user's own setting is kept while Monc Photons is chosen."
+- id: normSpecAction
+  kind: action
+  label: "Normalize"
+  where: "Norm badge menu > SpecPlot"
+  handler: spNCheckBox.setChecked
+  does: "The SpecPlot's Normalize box, from any tab"
+  workflows: [alignment, general]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "The same box as spNCheckBox (#292)."
+- id: normPerSecondAction
+  kind: action
+  label: "per s"
+  where: "Norm badge menu > SpecPlot"
+  handler: spPerSecondCheckBox.setChecked
+  does: "The SpecPlot's per s box, from any tab; greyed out (time divided out by Normalize) as the box is"
+  workflows: [alignment, general]
+  needs: "a Seconds column"
+  shown: always
+  tooltip: true
+  notes: "The same box as spPerSecondCheckBox (#292)."
 - id: patchBadgeLabel
   kind: badge
   label: "joint patch | legacy patch"
@@ -255,6 +354,7 @@
   shown: "when the window is opened"
   tooltip: false
   notes: "Added in code (F95, owner Q-UI-B10: dock the frequent ones; 2026-11-25). The dialog keeps its name and controls (the tests and the sweep drive it as before)."
+  removed: "2026-11-30, the owner (#302): the burn test is a tab of its own (burnTab)"
 - id: worksheetDock
   kind: pane
   label: "GID patching worksheet"

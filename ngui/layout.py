@@ -148,8 +148,8 @@ SCANS = {
               note='Opens the whole scan header'),
         ], replaces=['scanInfoDialog']),
         G('Reduce', 'Reduce', [
-            ROW(C('spNCheckBox', 'Normalise by'), C('spNComboBox', '', items=['Monc', 'Monb', 'None'])),
-            ROW(C('spGainCheckBox'), C('spPhotonCheckBox'), C('spPerSecondCheckBox', 'per s')),   # F20, #192
+            ROW(C('spNCheckBox', 'Normalize by'), C('spNComboBox', '', items=['Monc', 'Monc Photons', 'Monb', 'None']),
+                C('spPerSecondCheckBox', 'per s')),   # F20, #192; one row since #292 (the gain is in the badge menu)
         ]),
         G('Display', 'Display', [
             C('spXComboBox', 'X', items=['sh', 'Det_Th', 'Qz']),
@@ -208,9 +208,10 @@ FRAMES = {
             C('pilAspectComboBox', 'Aspect'),
             ROW(C('pilMinHorizontalSlider', 'Low %'), C('pilMinLineEdit', '')),
             ROW(C('pilMaxHorizontalSlider', 'High %'), C('pilMaxLineEdit', '')),
+            ROW(C('pilAutoScalePushButton', 'Auto scale', note='Automatic limits again (F88)'),
+                C('pilFullScalePushButton', 'Full scale', note='The frames\' whole range (#300)')),
             ROW(C('pilHomePushButton', 'Home', note='The remembered zoom (F88)'),
-                C('pilFitAllPushButton', 'Fit all', note='The whole frame (F88)'),
-                C('pilAutoScalePushButton', 'Auto scale', note='Automatic limits again (F88)')),
+                C('pilFitAllPushButton', 'Fit all', note='The whole frame (F88); apart from the colour buttons (#300)')),
             CAPTION('Zoom, map, scale and limits stay put while frames play (F70)'),
         ]),
         G('Views', 'Views', [
@@ -283,7 +284,7 @@ FRAMES = {
 BURN = {
     'key': 'burn', 'title': 'Burn', 'chip': 'burn',
     'was': 'Burn test dialog (Pilatus tab button)',
-    'replaces': ['pdburn', 'burnTabWidget', 'pilBurnPushButton'],
+    'replaces': ['pdburn', 'burnTabWidget', 'pilBurnPushButton', 'burnTab'],
     'left': [
         G('Input', 'Input', [
             CAPTION('Burn scans from the panel, several at once'),
@@ -306,6 +307,11 @@ BURN = {
             C('burnErrorsComboBox', 'Errors', items=['auto', 'scatter', 'counting']),
             C('burnThresholdSpinBox', 'Change that matters (%)'),
             C('burnAnalysePushButton', 'Analyse'),
+        ]),
+        G('Frame fits', 'Reduce', [
+            CAPTION('Every frame\'s line cut and its fit (#302)'),
+            C('burnFrameSlider', 'Frame'),
+            C('burnFramePlotWidget', 'The frame\'s line cut and fit', kind='plot'),
         ]),
         G('Dose or time', 'Dose or time', [
             CAPTION('Two or more burns at different absorbers (F76)'),
@@ -437,11 +443,18 @@ REFLECTIVITY = {
 GID = {
     'key': 'gid', 'title': 'GID', 'chip': 'gid',
     'was': 'GID combo (Pilatus tab), GID patching worksheet, form factor dialog',
-    'replaces': ['gidWorksheetDialog', 'pdformfac'],
+    'replaces': ['gidWorksheetDialog', 'pdformfac', 'gidTab'],
     'left': [
         G('Input', 'Input', [
             CAPTION('The GID series in the panel; background frames below it'),
             C('gidLevelsLabel', 'Levels: 3 (β 0–0.5°, 0.5–1°, 1–1.5°)'),
+        ]),
+        G('Burn frames', 'Input', [
+            CAPTION('A static-angle GID burn: its first and last frames and their fits (#302)'),
+            ROW(C('gidQzLowSpinBox', 'Qz summed'), C('gidQzHighSpinBox', 'to')),
+            C('gidQzAutoCheckBox', 'From the mean frame'),
+            C('gidBurnPushButton', 'Burn test', note='Opens the Burn tab'),
+            C('gidPlotWidget', 'First and last frames, their line-cut fits', kind='plot'),
         ]),
         G('Map', 'Reduce', [
             C('gidColumnsSpinBox', 'Columns per frame', note='Was mirrored by the Pilatus tab\'s HSlits field'),
@@ -517,8 +530,7 @@ FLUORESCENCE = {
         G('Reduce', 'Reduce', [
             ROW(C('mcaCalibCheckBox', 'E ='), C('mcaCalibConLineEdit', ''), C('mcaCalibLinLineEdit', '· ch +'),
                 C('mcaCalibQuaLineEdit', '· ch²')),
-            ROW(C('mcaNormComboBox', 'Normalise by'),),
-            ROW(C('mcaGainCheckBox'), C('mcaPhotonCheckBox')),
+            ROW(C('mcaNormComboBox', 'Normalise by', items=['Monc', 'Monc Photons', 'Monb', 'Mond', 'None']),),
             C('mcaRanLineEdit', 'Window (keV, a – b)'),
             ROW(C('mcaSumAllPushButton', 'Sum window'), C('mcaFitLinesPushButton', 'Fit lines')),
             C('mcaFitOptionsPushButton', 'Line fit options…', note='The same options as Frames > Peak fit'),
@@ -642,6 +654,13 @@ MENUS = [
         C('actionToolsWindow', 'All tools…', note='The Tools collection (F84, lss_toolbox): every demonstration and '
           'figure generator, one submenu per area, generated from lss_toolbox/catalog.py as in the reader today'),
     ]},
+    {'title': 'Monitor', 'replaces': ['normMenu'], 'items': [
+        C('normMoncAction', 'Monc', note='In the main window: the norm badge\'s menu (#292), here a menu of its own'),
+        C('normPhotonsAction', 'Monc Photons (per incident photon)'),
+        C('normGainAction', 'Monc gain correction'),
+        C('normSpecAction', 'Normalize (SpecPlot)'),
+        C('normPerSecondAction', 'per s (SpecPlot)'),
+    ]},
     {'title': 'Help', 'replaces': ['menuHelp'], 'items': [
         C('actionDocumentation', 'Documentation'),
         C('actionAbout', 'About'),
@@ -668,9 +687,13 @@ PANES = [
 STATUS = [
     C('statusBar', '', kind='pane'),
     C('progressDialog', '', kind='progress', note='Progress in the status bar, with Abort, instead of a window'),
+    # the main window's message row (#301, 2026-11-30), drawn here as badges too
+    C('messageDotLabel', '●', kind='badge', note='Flashes twice for a new warning'),
+    C('lastMessageLabel', 'the latest warning', kind='badge'),
+    C('messagesToolButton', 'Messages ▴', kind='badge', note='Opens the Messages pane'),
     # the main window's state badges (F85, built there 2026-11-23); STATUS[2:] are drawn as badges
     C('errorsBadgeLabel', 'legacy errors', kind='badge'),
-    C('normBadgeLabel', '/ Monc', kind='badge'),
+    C('normBadgeLabel', '/ Monc / gain', kind='badge', note='A click opens the Monitor menu (#292)'),
     C('patchBadgeLabel', 'joint patch', kind='badge'),
     C('readOnlyLightLabel', 'read-only', kind='badge'),
 ]
@@ -746,6 +769,8 @@ PREFERENCES = [
         C('prefMcaPymcaCheckBox', 'Fit lines: PyMca beside (SNIP 15)', note='Owner, 2026-11-29: an option only (C78)'),
         C('prefMcaPymcaEachCheckBox', 'PyMca beside: each spectrum alone', note='Off: the series step (C83)'),
         C('prefBurnLegacyCheckBox', 'Burn: Legacy tab'),
+        C('prefOrsoNameLineEdit', 'ORSO header: Name', note='F25, #148: written in every .ort header'),
+        C('prefOrsoAffiliationLineEdit', 'ORSO header: Affiliation', note='F25, #148'),
         C('prefClosePushButton', 'Close'),
     ]),
 ]
@@ -799,6 +824,10 @@ RETIRED = {
     'burnExportPushButton': 'File > Export… (Burn test) in this layout; the main window puts it beside Save (F95 B9)',
     'mcaSpectraSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it beside Export Spectrum (F95 B9)',
     'plotSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it on the Plot tab (F95 B9)',
+    # the rows' monitor boxes, removed from the main window (the owner, 2026-11-30, #292)
+    **{cid: 'Removed 2026-11-30 (the owner, #292): the gain correction is in the Monitor menu (the norm badge\'s), '
+            'per incident photon is the source Monc Photons' for cid in (
+        'spGainCheckBox', 'spPhotonCheckBox', 'mcaGainCheckBox', 'mcaPhotonCheckBox')},
     # the Apex tab (Bruker Apex CCD, hidden at start)
     'apexTab': 'Apex tab, hidden since the CCD left: ' + Q14,
     **{cid: 'Apex tab, unconnected or a copy of a Pilatus control: ' + Q14 for cid in (

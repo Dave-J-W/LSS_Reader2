@@ -40,6 +40,12 @@ Each line: feature — where — default — script — notes entry (date).
   File > Preferences — `lss_core/preferences.py`; Notes 2026-11-18
   "Calibrated foils in the reader".
 
+- **Selecting scans** (the owner, 2026-11-30, #295): "Select All" above the frame list is ticked with every
+  new scan selection, so all the frames (or spectra) of the scans are selected and read at once. Click one
+  frame to look at it alone (Select All unticks); the next scan selection ticks it again. The loading window
+  opens over the selected scans in the scan list, not over the plot. The background list opens 4 rows high;
+  drag the bar above it for more.
+
 - A data line with a different number of values from the rest of its scan
   (in a file SPEC is still writing, the line being written) is left out,
   with one message in the Messages pane (2026-11-23); the scan's other
@@ -116,9 +122,10 @@ Each line: feature — where — default — script — notes entry (date).
   scripts — OUTPUT_DECISIONS "Absorber factor per unit".
 - Image list "Abs=n" / "Abs=?" (unknown setting) — Notes 2026-11-19
   "unreadable `#A`".
-- "/ gain" and "/ photon" beside the monitor choice (MCA, SpecPlot; reach
-  cuts, background, GID) — off — `monitor_gain=True`, `per_photon=True`
-  — Notes 2026-11-17 and 2026-11-19.
+- The **monitor badge** in the status bar ("/ Monc / gain") and its menu, since 2026-11-30 (#292):
+  the gain correction (**on by default**) and **Monc Photons** (per incident photon), for every tab
+  (cuts, background, GID too) — `monitor_gain=True`, `per_photon=True` — Notes 2026-11-17, 2026-11-19 and
+  2026-11-30 "normalisation controls". Until 2026-11-30 they were the "/ gain" and "/ photon" boxes, off.
 - Errors pane: Legacy / Budget, monitor model, **Counting scale** (Budget only) — `errors=` — Notes
   2026-11-17 "The error budget, built". **Since 2026-11-28 the default is Budget with the counting scale
   1.12** (the owner): every reflectivity error bar is about 11 % larger than the legacy numbers on NX, the
@@ -175,13 +182,20 @@ Each line: feature — where — default — script — notes entry (date).
 - Plot any column against any other, normalised (by Monc when the scan has
   it, since 2026-11-23; the column before the last otherwise); "Point #" labels (on) —
   Notes F55; export writes `<name>_<scan>_<x>_<y>[_<monitor>].txt`.
-- **per s** (after "/ photon"; F20, #192, 2026-11-28): the Y columns as counts per second, each point's
-  counts divided by its Seconds, with the error √N / t (the same relative error as the counts). Use it to
-  judge saturation and absorber choices. With "/ photon" on, Monc is shown as the incident flux in photons/s
-  (F54's route, the same relative error; scans with an unknown gain or energy stay in counts/s, with a
-  message). The y label gives the unit. Ticking it unticks Norm and the reverse: per monitor count stays the
-  default. **Caveats:** for counter columns; a scan without Seconds stays in counts (a message says so);
-  Export still writes the columns as before.
+- **Normalize by [source] · per s** (the row at the top right, since 2026-11-30, #292; the owner):
+  - **Normalize by** (on by default) divides each Y column by the source: Monc by default, any column of the
+    scan, or **Monc Photons** (per incident photon). Monc Photons is one setting for the whole window: picking
+    it here, in the MCA tab's monitor list or in the monitor badge's menu sets it everywhere, and picking Monc
+    clears it. The Y axis says what it is divided by ("Pilatus / Monc (gain-corrected)", "… / incident photon").
+  - **per s** (F20, #192): the Y columns as counts per second, N / Seconds with the error √N / t. Use it to
+    judge saturation and absorber choices; with Monc Photons, Monc itself is shown in photons/s. It never
+    changes Normalize. While Normalize divides by a counter or a monitor, the counting time is divided out
+    already, so per s is greyed out and shown ticked; your own setting comes back when Normalize is unticked.
+    Normalized by a position (H, K, L, a motor), per s applies: the rate over the position.
+  - The **monitor badge** ("/ Monc / gain") at the bottom right opens the same choices from any tab, with the
+    gain correction, which is no longer on the row (on by default).
+  - **Caveats:** a scan without Seconds stays in counts (a message says so); a file with no recorded Monc gain
+    gets no gain factor (the monitor badge's tooltip says so); a workbook saved before 2026-11-30 restores its own gain setting (off).
 
 ### Reflectivity (Ref Patch)
 - Timeline, Environment lane (F83 phase 2, 2026-11-25): "Environment: …" in
@@ -384,6 +398,16 @@ Each line: feature — where — default — script — notes entry (date).
     tables are offered; more need xraylib (`tests/tools/xrf_tables.py`).
 
 ### Pilatus images, cuts
+- **Colour scale and view** (the owner, 2026-11-30, #300):
+  - The automatic top of the colour scale is the 99.999th percentile of the frames (the direct beam left
+    out): a reflected spot is no longer saturated (about 100× higher than before on reflectivity frames).
+  - **Auto scale** and **Full scale** sit at the end of the Min/Max row. Full scale spans the frames' whole
+    range, the sliders' ends, and is kept like typed limits. **Home** and **Fit all** stay in the image
+    toolbar with the zoom: the view, apart from the colours.
+  - The Min and Max sliders redraw the image while you drag. The limits are kept when you let go.
+  - Axes: Pixels (labelled Pixel X, Pixel Y), Angles, Q, and **Real space (mm)** last: millimetres on the
+    detector from the direct beam (pixels × 0.172 mm). Line cuts stay in pixels in that view; the GID map
+    uses Angles or Q.
 - "Fit peaks" and "Fit options..." beside the cut plot (D52): every plotted cut
   fitted at once (peaks found by significance over a running-median background,
   Gaussian / Lorentzian / pseudo-Voigt with a polynomial background, weighted by
@@ -458,6 +482,16 @@ Each line: feature — where — default — script — notes entry (date).
 - 2D_Plot tab (x y z text files, e.g. exported maps): Add File, select it, then CMap, Log Int, Min/Max, interpolation. It works again since 2026-11-23 (adding a file had raised an error with matplotlib 3.9 or later). The colour map once listed as 'spectral' is listed as 'nipy_spectral', the same map under the name matplotlib has used since version 2.0; the hidden Apex tab's list, which colours the Reflectivity ROI image, changed the same way.
 
 ### GID
+- **GID Patch in the background** (the owner, 2026-11-30, #303): selecting a GID series (two Qz levels or
+  more, pinhole geometry) starts its patch, map and regridding to Q at once, in the background. GID Patch then
+  shows the map at once (NX 11 + 12: 0.5 s instead of about 5 s), or, if pressed sooner, shows how far the
+  patching is ("Qz level 1 of 2 mapped", "regridding to Q") and draws the map as soon as it is done. The map
+  is the same as before, number for number. The legacy (non-pinhole) patch and GID Patch Relax are made when
+  pressed, as before. Preference `gid_background_patch` (on) turns it off.
+- **The patched map's page** (#303): the map uses the canvas's width, with its colour bar beside it; the profile
+  integrated over Qxy is on the map's Qz axis at the right, the one integrated over Qz on its Qxy axis below
+  (the plots registered); the Qz-binned cuts at the bottom right on the map's Qxy range. Panel titles sit inside
+  their panels; the title is the file's name.
 - GID worksheet (GID menu > Worksheet): every patch parameter, Patch,
   Defaults, Fit (pinhole distance, diagnostic only), join table — Notes
   2026-11-18 "Pinhole-geometry GID built", 2026-11-19 "Joining Qz levels".
@@ -709,6 +743,26 @@ Each line: feature — where — default — script — notes entry (date).
   - It is not applied with the legacy mean of Sum All, nor to background-subtracted frames, and it says so.
   - It is off by default and greyed out while Sum All is off.
 
+### The GID tab and the Burn test tab (#302, 2026-11-30)
+- **GID tab** (after Pilatus). Select the frames of a static-angle GID scan (a GID burn test) and the GID tab
+  comes to the front, not SpecPlot. It shows:
+  - the first and last frames in Q, with the band of Qz that is summed into each frame's line cut shaded;
+  - under each, its line cut with the fit the burn test makes of it: the peak, the shoulder and the straight
+    background (the "shoulder separated" reading), the window fitted shaded, χ²/dof in the title. The image and
+    its cut share the Qxy axis.
+- **Changing the band:** type Qz from/to, or drag across either image; the fits are redone at once. "From the
+  mean frame" goes back to the burn test's own choice (the rows where the mean frame's signal is). A band set
+  here is used by the Burn test for that scan.
+- **Burn test tab** (after GID): the burn test's page, a tab instead of a dock. Burn test (GID tab) or Burn Test
+  (Pilatus tab) opens it and measures every frame: the panels appear at once, each frame's points as its fit
+  comes in, then each quantity's trends, then the full plot with the summary. Changing a setting while it
+  measures starts it again.
+- **Frame fits** (a page of the Burn test tab): any frame's line cut and its fit, with a slider, and its
+  intensity, position and FWHM: how the burn test's numbers are made.
+- **Caveats:** the GID tab measures with the burn options of the Burn test (estimator, bad pixels, direct beam),
+  without the companion reading; a reflectivity burn has no line cut to show (each frame's value is the Ref
+  Patch boxes' net intensity).
+
 ### Burn test: Compare models (#219, 2026-11-29)
 - **What it is for:** seeing every trend model side by side instead of worrying about which to trust (the owner,
   2026-11-29). It is a tab of the burn dialog.
@@ -814,6 +868,11 @@ Each line: feature — where — default — script — notes entry (date).
 - Earlier files on disk are still loaded on the Reflectivity tab.
 
 ### The Timeline tab (F83, 2026-11-24)
+- **Labels on a long file** (the owner, 2026-12-01, #306): labels and thumbnails keep their size at every
+  zoom, so only those that do not overlap the ones already shown are drawn. Zoom in (the wheel) and the
+  others appear; hover any line, tick or marker for its details. Every sample-height scan keeps a thin tick
+  even when its thumbnail is hidden. sx values are shown to 10 µm (24.00, not 24.0001); the tooltip keeps
+  every digit.
 - The last tab shows the session on one time axis, on the file's local
   clock. From top to bottom:
   - **Events:** a red dashed line marked "new sample?" where the sample
@@ -867,8 +926,8 @@ Each line: feature — where — default — script — notes entry (date).
 
 ### Saturation cue on the frames (F97, 2026-11-24, Q-IMG-10)
 - On the Pilatus tab, pixels counting faster than **1e5 counts per second**
-  are drawn amber, and faster than **1.5e5** red: there an absorber is
-  needed. A small red label in the frame's corner says how many pixels ("3 px > 1.5e5 cps:
+  are drawn amber, and faster than **1.1e6** red (1.5e5 until 2026-11-30, the owner, #298): there an
+  absorber is needed. A small red label in the frame's corner says how many pixels ("3 px > 1.1e6 cps:
   absorber needed"), and the tooltip over the frames explains the colours.
 - Counts per second are the raw counts of the frame over its point's
   counting time (SPEC Seconds), not the per-monitor values the colour scale
@@ -991,13 +1050,18 @@ Each line: feature — where — default — script — notes entry (date).
 - **Ctrl+click** on Ref Patch or on Fit lines runs the other path once and
   writes a line in the Messages pane saying so; no dialog.
 
+### Tab labels (the owner, 2026-11-30, #299)
+- The tabs of the window (SpecPlot, Pilatus, ...) use the menu bar's font size. On Windows the tab labels
+  were smaller than the menus (the dialog font against the system menu font). The plots' text follows the
+  tabs (F111), so it grows with them.
+
 ### State badges (F85, 2026-11-23)
 - At the right of the status bar, three short labels show the settings that
   change numbers everywhere: the **error model** (legacy or budget errors),
-  the **monitor normalisation** (/ Monc, / Monc / gain, / photon) and the
+  the **monitor normalisation** (/ Monc / gain, the default; / Monc; / Monc Photons) and the
   **reflectivity patch method** (joint or legacy). A setting changed from
   its default is drawn amber. Hover for the detail; click to open the
-  setting (the Errors pane, the SpecPlot tab, Preferences).
+  setting (the Errors pane; the monitor menu, right there on any tab, since 2026-11-30; Preferences).
   **Preferences > Layout > State badges** shows them always, only when not
   at the default, or never.
 
@@ -1005,11 +1069,12 @@ Each line: feature — where — default — script — notes entry (date).
 - **Messages, Script, Errors** sit under the tabs only, so the scan and
   frame lists on the left keep the window's full height. All three are
   hidden at start and shown from the **View** menu, which remembers the
-  choice between sessions. The Script pane never shows itself; Messages
-  shows itself (and comes to the front) only for a warning or an error.
-  Notices that are not warnings ("Saved to the workbook", "Covariance
-  written") go to the Messages pane without opening it and are shown for a
-  few seconds in the status bar.
+  choice between sessions. No pane shows itself (since 2026-11-30, the owner, #301).
+- **The message row** (#301): the latest warning or error stands in the status bar, left of the badges,
+  and a red dot beside it flashes twice when a new one arrives. Hover for its whole text and time. The
+  **Messages ▴** button there opens the Messages pane, larger, with every message of the session; click it
+  again to close it. Notices that are not warnings ("Saved to the workbook", "Covariance written") go to
+  the Messages pane without opening it and are shown for a few seconds in the status bar.
 
 ### Menus (2026-11-23)
 - Help > Documentation opens the quick-start guide (`docs/manual/quick_start.md`; 2026-11-26), the

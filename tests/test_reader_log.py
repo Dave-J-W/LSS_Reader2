@@ -44,11 +44,11 @@ def test_application_survives_a_raising_handler(tmp_path):
     out = run_program(PATCH + START + (
         "w.ui.pilRefPatchPushButton.click(); app.processEvents()\n"
         "w.ui.refAnalyzePushButton.click(); app.processEvents()\n"
-        "print('survived', len(w.messages), w.messageDock.isVisible())\n"
+        "print('survived', len(w.messages), w.messageDock.isVisible(), 'row:', w.lastMessageLabel.text())\n"
         "print('TEXT', w.messageView.toPlainText().replace(chr(10), ' / '))\n"),
         tmp_path)
     assert out.returncode == 0, out.stderr[-2000:]
-    assert 'survived 2 True' in out.stdout
+    assert 'survived 2 False row: Please select a Qz' in out.stdout   # #301: the row (the latest), not the pane
     assert 'Operation failed: AttributeError' in out.stdout
     assert 'pilRefPatchData' in out.stdout
     logs = glob.glob(str(tmp_path / 'logs' / 'session-*[0-9].log'))
@@ -116,7 +116,8 @@ def test_messages_do_not_block_and_are_kept(window, qapp, recorder):
     window.messageBox('Warning: something minor')
     qapp.processEvents()
     assert recorder.dialogs == []                 # no modal dialog was run
-    assert window.messageDock.isVisible()
+    assert not window.messageDock.isVisible()     # #301: the row says it; the pane waits for its button
+    assert window.lastMessageLabel.text() == 'Warning: something minor'
     assert 'something minor' in window.messageView.toPlainText()
     assert window.messages[-1][1:] == ('Warning', 'Warning: something minor')
     assert recorder.messages == ['Warning: something minor']
@@ -214,4 +215,4 @@ def test_program_starts_from_another_working_directory(tmp_path):
                          cwd=str(tmp_path), env=env, capture_output=True,
                          text=True, timeout=180)
     assert out.returncode == 0, out.stderr[-2000:]
-    assert 'started 10' in out.stdout     # 10 since the Dynamics tab (F115, 2026-11-29); 9 since the Compare tab (F105) and 8 since the Timeline tab (F83), 2026-11-24; 7 after the Apex tab went (Q14)
+    assert 'started 12' in out.stdout     # 12 since the GID and Burn test tabs (#302, 2026-11-30); 10 since the Dynamics tab (F115, 2026-11-29); 9 since the Compare tab (F105) and 8 since the Timeline tab (F83), 2026-11-24; 7 after the Apex tab went (Q14)

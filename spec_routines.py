@@ -70,7 +70,7 @@ class specread:
         """
         Function to read a complete spec File collected at APS 15IDC 
         """
-        self.Data['YCol']='Apex2'
+        self.Data['YCol']=None          # the window sets it from its Y column (#297: no CCD default)
         self.Data['NCol']='Monc'
         fid=open(self.specfile)
         fdata=fid.readlines()

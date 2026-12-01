@@ -56,7 +56,7 @@ def test_defaults_viridis_nearest_and_log_by_kind(loaded, qapp, recorder):
 
 
 def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
-    """Q8, Q-IMG-4: the top at the 99.9th percentile of all selected frames per
+    """Q8, Q-IMG-4: the top at the 99.999th percentile (the 99.9th until 2026-11-30, #300) of all selected frames per
     Monc, the direct beam left out; one norm for every tile."""
     w = loaded
     sweep._select_scans(w, qapp, [0])
@@ -64,7 +64,7 @@ def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
     w.flushPendingSelection()
     frames = [w.pilFrameNormalised(i)[0] for i in w.selectedPilFramesNums]
     masks = [w.pilBeamMask(j, f.shape) for j, f in enumerate(frames)]
-    lo, hi = display.robust_limits(frames, True, masks)
+    lo, hi = display.robust_limits(frames, True, masks, top=display.FRAME_TOP_PERCENTILE)
     norms = [ax.images[0].norm for ax in _images(w)]
     assert len(norms) == 2 and all(n is norms[0] for n in norms)
     assert (norms[0].vmin, norms[0].vmax) == pytest.approx((lo, hi))
@@ -80,11 +80,15 @@ def test_zoom_survives_redraws_scans_and_settings(loaded, qapp, recorder):
     _zoom(w, (60.0, 120.0), (80.0, 140.0))
     w.ui.pilLogIntCheckBox.setChecked(False)                          # log off
     w.ui.pilCMapComboBox.setCurrentIndex(w.ui.pilCMapComboBox.findText('jet'))
-    _one_frame(w, qapp, frame=3)                                      # another frame
-    _one_frame(w, qapp, scan_row=1, frame=2)                          # another scan
+    assert _images(w)[0] is ax                                        # the settings redraw in place
+    sweep._select_images(w, qapp, [3])                                # another frame
+    w.flushPendingSelection()
+    assert _images(w)[0] is ax                                        # redrawn in place
+    # another scan: Select All (on by default since 2026-11-30, #295) shows its frames as a movie first, in
+    # axes of their own, then the one frame chosen; the zoom and the settings go along
+    _one_frame(w, qapp, scan_row=1, frame=2)
     qapp.processEvents()
     ax2 = _images(w)[0]
-    assert ax2 is ax                                                  # redrawn in place
     assert ax2.get_xlim() == pytest.approx((60.0, 120.0)) and ax2.get_ylim() == pytest.approx((80.0, 140.0))
     assert w.ui.pilCMapComboBox.currentText() == 'jet'
     assert not w.ui.pilLogIntCheckBox.isChecked()                     # the choice for reflectivity frames

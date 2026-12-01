@@ -94,6 +94,7 @@ container on 2026-11-23 with the defaults shown.
 | [Beam size and Qz resolution: one beam, two views (synthetic)](#beam-size-vs-resolution-synthetic) | figures | Calculated, no data: a focused beam in phase space (height, angle), what a sample-height scan and the critical edge each measure of it, five ways the beam could change between runs with the correlation each would give in 16 runs measured like the owner's, and a known-truth check of the fitted distance between the sample and the focus. | public (NX school or committed tables) | 40 s | `docs/studies/beam_size_vs_resolution/B0_one_beam_two_views.png`<br>`docs/studies/beam_size_vs_resolution/B1_synthetic_cases.png`<br>`docs/studies/beam_size_vs_resolution/synthetic_cases.csv`<br>`docs/studies/beam_size_vs_resolution/synthetic_distance_recovery.json` |
 | [Focus at S1 or at the sample, and how much of σ_Q the beam explains](#focus-cases-resolution) | figures | Calculated from the pooled beam widths at S1 and at the sample: what S1 cuts in each focus case, the beam's core + tail spread of angles with the focus at S1, and the edge width σ_Q a one-Gaussian fit reads from edges blurred by the beam alone, sampled and weighted like the real ones. | public (NX school or committed tables) | 240 s | `docs/studies/focus_and_resolution/F0_two_focus_cases.png`<br>`docs/studies/focus_and_resolution/F1_how_much_the_beam_explains.png`<br>`docs/studies/focus_and_resolution/calculated.json` |
 | [Should the critical edge be scanned in finer Qz steps?](#edge-sampling-study) | figures | Known truth: synthetic edges with the beam's core + tail and an extra Gaussian, sampled in steps of 0.001, 0.0005 or 0.00025 Å⁻¹ through the edge at the same time per point or the same total time, fitted by one Gaussian, the beam + a free Gaussian and the beam with a free tail fraction: precision, bias and whether χ² can tell the shapes apart, also for a softer edge. | public (NX school or committed tables) | 90 s | `docs/studies/focus_and_resolution/F4_finer_edge_sampling.png`<br>`docs/studies/focus_and_resolution/sampling.json` |
+| [The error contributions of real reflectivity runs (released, before 2019)](#error-contributions-real) | figures | The Reflectivity tab's split of each point's error (lss_core.error_budget) on four released real series: each part of σ/R against Qz for series A, under the defaults and with the 17c between-scan step error on, and the median share of the total variance of each part by series and Qz band. | public (NX school or committed tables) | 5 s | `docs/studies/error_contributions_real/G1_real_error_contributions.png` |
 | [What a join that misses is: same-absorber joins first, then the foils](#join-miss-explainer) | figures | DATA_NEEDS 17c explained in two figures. C0, the clean test: a released same-absorber join from before 2019 (truth exactly 1), its fitted factor scored (a hit), the same join with the later scan 5 % brighter (a miss), and the pulls of the steady same-absorber real joins (pooled counts). C0b, the weaker test: a public NX school join scored against the calibrated foils, how certain the foils are, and like for like the extra error both tests need. | public (NX school or committed tables) | 15 s | `docs/studies/excess_remedy_real/joins/C0_what_is_a_miss.png`<br>`docs/studies/excess_remedy_real/joins/C0b_scored_against_the_foils.png` |
 
 ### GID and pinhole geometry
@@ -135,12 +136,18 @@ container on 2026-11-23 with the defaults shown.
 | [Scatter in real MCA spectra against the generator (F90)](#mca-scatter) | figures | Real spectra of the scattered beam at 6-10 keV fitted with the synthetic generator's own physics, every uncertain axis free: the Si escape fraction against Reed's, the O 1s Compton wing, the detector tails, the resolution and the counts under a line against study B's hard case (DATA_NEEDS row 3); and P1 against data weights on real series of repeated spectra. From the anonymised tables only. | public (NX school or committed tables) | 8 s | `docs/studies/mca_scatter` |
 | [X-ray tables from xraylib for the synthetic spectra](#xrf-tables) | data | Line energies and relative intensities (K and L families, at each beam energy) and water's Hartree-Fock Compton profiles, from xraylib, written as the JSON the extended generator reads (tests/synthetic/mca_more.py); and every constant the generator took from memory against xraylib. Needs xraylib. | synthetic (public) |  | `tests/synthetic/data/xrf_tables.json`<br>`docs/studies/xrf_shootout/physics_check.csv` |
 | [XRF shootout: the reader against PyMca, PyXRF, Larch and XeRay](#xrf-shootout) | data | The reader's window sum and line fits against the open-source XRF packages on synthetic spectra with known truth: 43 conditions (scatter, counts, overlaps, other elements and L lines, calibration and detector errors, a measured detector) and 8 XFNTR curves. Needs PyMca5, scikit-beam and xraylarch (a method whose package is missing is skipped); about an hour on 30 CPUs as committed. | synthetic (public) |  | `docs/studies/xrf_shootout/run`<br>`docs/studies/xrf_shootout/run_measured`<br>`docs/studies/xrf_shootout/run_pymca` |
+| [XRF shootout, tuned: each library's best setting, chosen on a separate draw](#xrf-tune) | data | The owner (2026-11-26): each library was not optimised enough (#144). Each library gets a small grid of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed setting per library is picked on a draw the scores never see (seed 20261129), then scored on the committed run's seeds beside the committed methods; with --bench blanks the same on the real blanks with synthetic lines (tuned on five, scored on the five unseen, also with real line shapes and the false signal). Needs the shootout's environment. | synthetic (public) |  | `docs/studies/xrf_shootout/tune` |
+| [XRF burn test: a line that decays over a series, and how well each method finds its rate](#xrf-trend) | data | Fitbench phase 5 (task 1): a series of spectra in time order whose line's photons follow N0 exp(-t/tau), the excitation scatter the same along it, on the shootout's smooth, hard and counts_300 conditions or on the ten clean real blanks (a fresh thinning a point), tau the series length and 3 x it. Each method's estimates are fitted as A exp(-r t) by nonlinear least squares weighted by 1 / error^2: the rate's relative bias and its spread over series, the pull of the rate against the fit's stated error, and a straight line in t as a model-free check. Every grid id of xrf_tune works; the libraries need the shootout's environment. | public (NX school or committed tables) |  | — |
+| [The detection limit: false alarms, calibrated p-values and detection power](#xrf-detect) | data | Each method on spectra with no line and with 10, 30, 100 and 300 photons of one (the shootout's scatter, or the clean real blanks thinned to 1000 or 3000 box counts): the false alarm of its stated p-values (1 - Phi(estimate / error)) at 5 % and 1 %, their Kolmogorov-Smirnov distance from uniform, and its detection power at the stated threshold and at the one that gives 5 % false alarms on the bare spectra. Refusals count as non-detections. Every grid id runs (xrf_tune.run_method); the libraries need the shootout environment (fitbench phase 5, task 2). | public (NX school or committed tables) |  | — |
+| [EXAFS in fluorescence: the edge step and chi(k) from an energy scan across a K edge](#xrf-exafs) | data | Fitbench phase 5 (task 3): a synthetic energy scan of 80 points across the Cu or Zn K edge (150 eV below to 600 eV above), the line's photons following a plainly synthetic mu(E) (an arctangent step and a two-shell chi(k), with no fluorescence below the edge), the excitation scatter at each point's beam energy. Every method's line photons per point are normalised the same way and scored by the edge step's bias and spread, k^2 chi(k)'s RMS against the truth over k 3-10 beside a noise-free run, chi's noise and the failed points. PyMca, PyXRF and Larch, whose models hold the scatter at the beam energy, fit each point alone with its own beam and are calibrated at it (k(E) on the noise-free twin at 9 beams); the other engines fit the scan as one series. The template fit and Sherpa on the measured blank are not run here. Synthetic only; building a target's scan takes about 48 s in each worker. | synthetic (public) |  | — |
 | [XRF shootout on real blanks: synthetic lines in measured scatter](#xrf-blanks) | data | Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean real scatter-only blanks the owner allowed (tests/reference/mca_scatter), each thinned to 1000 or 3000 background counts in the line box and given its own measured detector; every method of the shootout scored on them, and the false line each reports on the bare blank. Needs the shootout packages; about 50 minutes on 22 CPUs as committed. | public (NX school or committed tables) |  | `docs/studies/xrf_shootout/run_blanks`<br>`docs/studies/xrf_shootout/run_blanks_options`<br>`docs/studies/xrf_models/scatter/run_full`<br>`docs/studies/xrf_models/scatter/run_generator`<br>`docs/studies/xrf_models/scatter/run_gaussian`<br>`docs/studies/xrf_models/scatter/run_full_redraw`<br>`docs/studies/xrf_models/shape` |
 | [XRF shootout on real lines: the private burn series](#xrf-real-series) | data | Every shootout method on the 19 private burn series (readout A, 10 keV, a line near 8 keV), each against 20 resampled twins with the series own shape and a known answer, successive-difference pulls and agreement on the sums. Needs the decrypted private bundle (docs/studies/xrf_shootout/README.md, step 2f) and the shootout packages; writes summary values only. | private (not in the repository) |  | `docs/studies/xrf_shootout/run_real` |
 | [Scatter models against the real blanks](#xrf-models-scatter) | data | Every committed blank fitted by three scatter models (the synthetic shootout's generator, a Gaussian detector, the full model with tails and shelf free): the misfit in the boxes a line is fitted in, at full counts and at the shootout's, the nuisance lines each fit puts in, and a model twin of each clean blank drawn from its scatter alone (for xrf_blanks.py --blank-dir). About 4 minutes on 13 CPUs. | public (NX school or committed tables) |  | `docs/studies/xrf_models/scatter/ladder.csv`<br>`docs/studies/xrf_models/scatter/residuals.csv`<br>`docs/studies/xrf_models/scatter/twins_full`<br>`docs/studies/xrf_models/scatter/twins_generator`<br>`docs/studies/xrf_models/scatter/twins_gaussian`<br>`docs/studies/xrf_models/scatter/twins_full_redraw` |
 | [Scatter models: the twins' shootout against the real blanks'](#xrf-models-compare) | data | Every method's bias on the model twins of the blanks against its bias on the real blanks (C66), per condition, and the verdicts: whether a scatter model can stand in for the real scatter in tests of line fits. Reads the runs of xrf_blanks.py on the twins (seconds). | public (NX school or committed tables) |  | `docs/studies/xrf_models/scatter/compare.csv`<br>`docs/studies/xrf_models/scatter/compare_zero.csv`<br>`docs/studies/xrf_models/scatter/compare_summary.csv` |
 | [Real line shapes on both detectors](#xrf-lineshape) | data | Real fluorescence lines of the single-element readout (an L family at 10^6 counts, the burn series' K line) and of every element of the seven-element readout, fitted with a ladder of shapes from a Gaussian at the resolution to two tails and a shelf: is a Gaussian enough? Needs the decrypted private bundle; the public table holds derived numbers only (about a minute). | private (not in the repository) |  | `docs/studies/xrf_models/lines` |
 | [Scatter at beam energies with no data: leave one energy out](#xrf-scatter-energy) | data | How to synthesise the excitation scatter at a beam energy with no measured spectrum: every readout B pre-edge sum fitted with the scatter model, each energy held out in turn and predicted from the others by the generator's defaults, the nearest spectrum shifted, smooth parameters, and a whole measured parameter set carried by the physics (the recommended one); and readout B's sets tried on readout A. Needs the decrypted private bundle; its tables and figures stay private (about 15 minutes on 8 CPUs). | private (not in the repository) |  | — |
+| [XRF shootout pathologies: the bad fits, and whether a misfit test catches them](#xrf-pathologies) | figures | One spectrum per bad fit from the committed shootout run, redrawn from its seeds: XeRay accurate but with error bars 20 % too small (PX1), XeRay failing at +529 % and +1032 % (PX2), six other methods' failures (PX3), and whether the Poisson misfit of XeRay's fit gives it away (PX4: every scatter failure caught, no neighbouring line). The 'check' part only reproduces the committed scores. Needs the shootout's environment (PyMca5, scikit-beam, xraylarch; #144). | synthetic (public) | 12 s | `docs/studies/xrf_shootout/pathologies` |
+| [XRF shootout: replicates with every method's fit](#xrf-replicates) | figures | The owner (2026-11-29): pictures of replicates with fits. Three replicates (the committed seeds) of four cases, two synthetic and two real blanks with a synthetic line, each fitted by the reader's default and fixed width, XeRay, PyMca (SNIP 30 and 15), PyXRF and Larch: the counts, the truth, each fit and its line, and the misses in noise units (R1-R4); with --mode series, every library taking its shapes from the series' sum (S1-S4). Needs the shootout's environment (#144). | synthetic (public) |  | `docs/studies/xrf_shootout/replicates` |
 | [Walkthrough: an XRF test from the raw spectrum to the verdict (ELI5)](#xrf-walkthrough) | figures | The whole chain on public data, for the owner's standing order (2026-11-25): a real blank as it comes in, one test spectrum made from it with a Ni K line of known photons, the reader's three fits over it with residuals, 500 spectra turned into a bias, pulls and the 'accurate' verdict (the committed run's own draws), and the false signal: figures W1-W5. | public (NX school or committed tables) | 40 s | `docs/studies/xrf_shootout/walkthrough` |
 | [Walkthrough: can a model replace the real scatter? (ELI5)](#xrf-walkthrough-models) | figures | The models study on one public blank: three scatter models over it with residuals, the misfit at the shootout's counts, a twin and a second draw, the floor, and a line with the 7-element detector's measured skew fitted by a Gaussian and by one tail: figures W1-W5. | public (NX school or committed tables) | 60 s | `docs/studies/xrf_models/walkthrough` |
 | [Models study figures (M1-M5)](#xrf-models-figures) | figures | The scatter models on four public blanks with residuals, their misfit in the line boxes, every method's bias on the model twins against the real blanks, the shape ladder on real lines (numbers only), and the verdicts with Gaussian and real-shaped lines. | public (NX school or committed tables) |  | `docs/studies/xrf_models/M*.png` |
@@ -884,6 +891,20 @@ Known truth: synthetic edges with the beam's core + tail and an extra Gaussian, 
       python tests/tools/edge_sampling_study.py --out '{out}'
 
 
+<a id="error-contributions-real"></a>
+
+### The error contributions of real reflectivity runs (released, before 2019)
+
+The Reflectivity tab's split of each point's error (lss_core.error_budget) on four released real series: each part of σ/R against Qz for series A, under the defaults and with the 17c between-scan step error on, and the median share of the total variance of each part by series and Qz band.
+
+- Menu: Tools > Reflectivity patching; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/error_contributions_real.py`
+- Explained in: `docs/studies/error_contributions_real/summary.md`
+- Committed products: `docs/studies/error_contributions_real/G1_real_error_contributions.png`; replaced from the window with the settings that made them (into `docs/studies/error_contributions_real`)
+- Run:
+
+      python tests/tools/error_contributions_real.py --out docs/studies/error_contributions_real
+
+
 <a id="join-miss-explainer"></a>
 
 ### What a join that misses is: same-absorber joins first, then the foils
@@ -1381,6 +1402,80 @@ Variations:
 | As committed | Every method, 100 series per condition and 40 per XFNTR curve (about an hour on 30 CPUs). | `docs/studies/xrf_shootout/README.md#2. the shootout: 40 conditions` | `python tests/tools/xrf_shootout.py --out '{out}' --replicates 100 --series-replicates 40 --methods all` |
 | The hard case only | Zn under 10 keV with every method: the case that separates them. | `docs/studies/xrf_shootout/README.md### Commands` | `python tests/tools/xrf_shootout.py --out '{out}' --replicates 10 --series-replicates 4 --methods all --conditions hard,xfntr_hard` |
 
+<a id="xrf-tune"></a>
+
+### XRF shootout, tuned: each library's best setting, chosen on a separate draw
+
+The owner (2026-11-26): each library was not optimised enough (#144). Each library gets a small grid of its own settings (XeRay's window and weights, PyMca's peaks and background, PyXRF's SNIP width and weights, Larch's scatter model and series or each spectrum, the reader's options). The best fixed setting per library is picked on a draw the scores never see (seed 20261129), then scored on the committed run's seeds beside the committed methods; with --bench blanks the same on the real blanks with synthetic lines (tuned on five, scored on the five unseen, also with real line shapes and the false signal). Needs the shootout's environment.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_tune.py`
+- Explained in: `docs/studies/xrf_shootout/tuning.md`
+- Committed products: `docs/studies/xrf_shootout/tune`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_tune.py --out '{out}' --stage tune --tune-replicates 1 --libraries reader,xeray --conditions clean,hard
+
+- The committed products were made with:
+
+      python tests/tools/xrf_tune.py --out '{out}' --stage tune,test --tune-replicates 10 --libraries reader,xeray,pymca,pyxrf,larch --conditions clean,hard --replicates 100 --series-replicates 40
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| On real scatter | The grid tuned on five real blanks and scored on the five unseen, with the blank's elastic and the real line shapes, and the false signal (about 3 hours on 28 CPUs). | `docs/studies/xrf_shootout/tuning.md#On real scatter, a tuned PyMca matches the reader` | `python tests/tools/xrf_tune.py --out '{out}' --stage tune,test,line --tune-replicates 1 --libraries reader,xeray --conditions clean,hard --bench blanks` |
+| Fairness probes | Each probe takes away one asymmetry of the setup (the reader on each spectrum alone, PyMca's width free, a narrow window for PyMca and PyXRF, Larch with a background); run with --bench blanks as well. | `docs/studies/xrf_shootout/fairness.md#Do some have an unfair advantage? (measured: probes)` | `python tests/tools/xrf_tune.py --out '{out}' --stage probe,probe2 --tune-replicates 1 --libraries reader,xeray --conditions clean,hard` |
+| Every library with the series step | XeRay and PyMca also take their shapes from the series' sum, as the reader, PyXRF and Larch do; run with --bench blanks and stage series,series_line as well. | `docs/studies/xrf_shootout/series.md#The series step for XeRay and PyMca` | `python tests/tools/xrf_tune.py --out '{out}' --stage series --tune-replicates 1 --libraries reader,xeray --conditions clean,hard` |
+
+<a id="xrf-trend"></a>
+
+### XRF burn test: a line that decays over a series, and how well each method finds its rate
+
+Fitbench phase 5 (task 1): a series of spectra in time order whose line's photons follow N0 exp(-t/tau), the excitation scatter the same along it, on the shootout's smooth, hard and counts_300 conditions or on the ten clean real blanks (a fresh thinning a point), tau the series length and 3 x it. Each method's estimates are fitted as A exp(-r t) by nonlinear least squares weighted by 1 / error^2: the rate's relative bias and its spread over series, the pull of the rate against the fit's stated error, and a straight line in t as a model-free check. Every grid id of xrf_tune works; the libraries need the shootout's environment.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_trend.py`
+- Explained in: `docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 1: The time series (burn test)`
+- Run:
+
+      python tests/tools/xrf_trend.py --out '{out}' --replicates 4 --conditions smooth,counts_300 --methods window,p1p3
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| On real scatter | The same series on the real blanks: each point a fresh thinning of the blank with the line injected at N(t). | `docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#**Real blanks:** each time point` | `python tests/tools/xrf_trend.py --out '{out}' --replicates 20 --methods window,p1p3 --bench blanks --blanks E10-k,E9.2-a` |
+
+<a id="xrf-detect"></a>
+
+### The detection limit: false alarms, calibrated p-values and detection power
+
+Each method on spectra with no line and with 10, 30, 100 and 300 photons of one (the shootout's scatter, or the clean real blanks thinned to 1000 or 3000 box counts): the false alarm of its stated p-values (1 - Phi(estimate / error)) at 5 % and 1 %, their Kolmogorov-Smirnov distance from uniform, and its detection power at the stated threshold and at the one that gives 5 % false alarms on the bare spectra. Refusals count as non-detections. Every grid id runs (xrf_tune.run_method); the libraries need the shootout environment (fitbench phase 5, task 2).
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_detect.py`
+- Explained in: `docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 2: The detection limit`
+- Run:
+
+      python tests/tools/xrf_detect.py --out '{out}' --bench synthetic --replicates 2 --conditions hard_low --methods p1p3,p1p3+credible --jobs 1
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| On the real blanks | Synthetic lines in two clean real blanks, both backgrounds. | `docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#**Under no line** (the blanks bench` | `python tests/tools/xrf_detect.py --out '{out}' --bench blanks --replicates 20 --methods p1p3,p1p3+credible,template:win=2/series=1,bayes:win=2/series=1/width=detector --jobs 2 --blanks E10-k,E6.1-a` |
+
+<a id="xrf-exafs"></a>
+
+### EXAFS in fluorescence: the edge step and chi(k) from an energy scan across a K edge
+
+Fitbench phase 5 (task 3): a synthetic energy scan of 80 points across the Cu or Zn K edge (150 eV below to 600 eV above), the line's photons following a plainly synthetic mu(E) (an arctangent step and a two-shell chi(k), with no fluorescence below the edge), the excitation scatter at each point's beam energy. Every method's line photons per point are normalised the same way and scored by the edge step's bias and spread, k^2 chi(k)'s RMS against the truth over k 3-10 beside a noise-free run, chi's noise and the failed points. PyMca, PyXRF and Larch, whose models hold the scatter at the beam energy, fit each point alone with its own beam and are calibrated at it (k(E) on the noise-free twin at 9 beams); the other engines fit the scan as one series. The template fit and Sherpa on the measured blank are not run here. Synthetic only; building a target's scan takes about 48 s in each worker.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_exafs.py`
+- Explained in: `docs/superpowers/plans/2026-11-30-fitbench-phase5-types.md#### Task 3: EXAFS in fluorescence`
+- Run:
+
+      python tests/tools/xrf_exafs.py --out '{out}' --methods window,p1p3 --replicates 3 --jobs 2 --conditions cu_300
+
+
 <a id="xrf-blanks"></a>
 
 ### XRF shootout on real blanks: synthetic lines in measured scatter
@@ -1503,6 +1598,42 @@ Variations:
 | Variation | Shows | Source | Command |
 |---|---|---|---|
 | Leave one energy out only | The validation table from fits already made. | `docs/studies/xrf_models/scatter_energy.md` | `python tests/tools/xrf_scatter_energy.py --out '{out}' --stage loo` |
+
+<a id="xrf-pathologies"></a>
+
+### XRF shootout pathologies: the bad fits, and whether a misfit test catches them
+
+One spectrum per bad fit from the committed shootout run, redrawn from its seeds: XeRay accurate but with error bars 20 % too small (PX1), XeRay failing at +529 % and +1032 % (PX2), six other methods' failures (PX3), and whether the Poisson misfit of XeRay's fit gives it away (PX4: every scatter failure caught, no neighbouring line). The 'check' part only reproduces the committed scores. Needs the shootout's environment (PyMca5, scikit-beam, xraylarch; #144).
+
+- Menu: Tools > Fluorescence (MCA); kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/xrf_pathologies.py`
+- Explained in: `docs/studies/xrf_shootout/pathologies.md`
+- Committed products: `docs/studies/xrf_shootout/pathologies`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_pathologies.py --out '{out}' --parts check
+
+- The committed products were made with:
+
+      python tests/tools/xrf_pathologies.py --out '{out}' --parts all
+
+
+<a id="xrf-replicates"></a>
+
+### XRF shootout: replicates with every method's fit
+
+The owner (2026-11-29): pictures of replicates with fits. Three replicates (the committed seeds) of four cases, two synthetic and two real blanks with a synthetic line, each fitted by the reader's default and fixed width, XeRay, PyMca (SNIP 30 and 15), PyXRF and Larch: the counts, the truth, each fit and its line, and the misses in noise units (R1-R4); with --mode series, every library taking its shapes from the series' sum (S1-S4). Needs the shootout's environment (#144).
+
+- Menu: Tools > Fluorescence (MCA); kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/xrf_replicates.py`
+- Explained in: `docs/studies/xrf_shootout/fairness.md`
+- Committed products: `docs/studies/xrf_shootout/replicates`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_replicates.py --out '{out}' --cases counts_100 --mode each
+
+- The committed products were made with:
+
+      python tests/tools/xrf_replicates.py --out '{out}' --cases hard,counts_100,blank_LaL_6keV,blank_Zn_10keV --mode each,series
+
 
 <a id="xrf-walkthrough"></a>
 
@@ -1883,3 +2014,8 @@ Opened from the reader (Tools > All tools…, or any item) or on its own (`pytho
 ## Helpers (not items)
 
 - `tests/tools/pinhole_frames.py`: frame parameters of SPEC scans for lss_core.pinhole (used by pinhole_figures and docs/SCRIPTING.md)
+- `tests/tools/xrf_bayes.py`: a Bayesian fit of the line area (a Metropolis chain), an engine of xrf_tune (fitbench phase 4)
+- `tests/tools/xrf_recommend.py`: the hybrid recommender (recognise the conditions, look up the rule table, run its method), a contestant of xrf_tune (fitbench phase 6)
+- `tests/tools/xrf_sherpa.py`: Sherpa's fit of the line, an engine of xrf_tune run in its own environment (fitbench phase 4)
+- `tests/tools/xrf_template.py`: the template fit (a measured blank as the excitation scatter's shape), an engine of xrf_tune (fitbench phase 4)
+- `tests/tools/xrf_template_source.py`: the measured blank the template fit and Sherpa's W statistic are given (xrf_template, xrf_sherpa)

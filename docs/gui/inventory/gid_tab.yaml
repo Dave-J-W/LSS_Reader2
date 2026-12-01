@@ -1,0 +1,101 @@
+# The GID tab and the Burn test tab of the main window (#302, the owner, 2026-11-30), code-built
+# (gidtab.GidTab, MainWindow.initGidBurnTabs; burnview.FrameFitsPage in the burn test's page).
+- id: gidTab
+  kind: tab
+  label: "GID"
+  where: "Main tab area, after Pilatus"
+  handler: showGidBurn
+  does: "A static-angle GID scan (a GID burn test): its first and last frames in Q with the band of Qz summed, and the fits of their line cuts that the burn test uses"
+  workflows: [burn-gid, gid]
+  needs: "the frames of a static-angle GID scan selected (Det_Th >= 2 deg, one Qz)"
+  shown: always (it comes to the front by itself when such frames are selected)
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #302: 'the GID tab should open (not SpecPlot tab) and show the first and last frame detector images, and the fit of the first frame and last frame line cuts that the burn testing will use, allow user to change the qz range easily'). The image and its cut share the Qxy axis."
+- id: gidQzLowSpinBox
+  kind: spin
+  label: "Qz summed"
+  where: "GID tab, top row"
+  handler: "GidTab._typed -> bandChanged -> showGidBurn(band)"
+  does: "The bottom of the band of Qz summed into each frame's line cut (Å⁻¹); the fits are redone at once"
+  workflows: [burn-gid]
+  needs: "a GID burn shown"
+  shown: always
+  tooltip: true
+  notes: "Also set by dragging across either image (a vertical span). Converted to detector rows through the frame's Q extent."
+- id: gidQzHighSpinBox
+  kind: spin
+  label: "to"
+  where: "GID tab, top row"
+  handler: "GidTab._typed -> bandChanged -> showGidBurn(band)"
+  does: "The top of the band of Qz summed (Å⁻¹)"
+  workflows: [burn-gid]
+  needs: "a GID burn shown"
+  shown: always
+  tooltip: true
+  notes: ""
+- id: gidQzAutoCheckBox
+  kind: checkbox
+  label: "From the mean frame"
+  where: "GID tab, top row"
+  handler: "GidTab._auto -> autoBand -> showGidBurn()"
+  does: "The burn test's own band: the rows where the mean frame's signal is (Q-BURN-6); unticked by setting a band"
+  workflows: [burn-gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "A band set here goes to the Burn test (its rows typed) for the same scan."
+- id: gidBurnPushButton
+  kind: button
+  label: "Burn test"
+  where: "GID tab, top row"
+  handler: pilBurnTest
+  does: "Opens the Burn test tab and measures every frame with the band shown; points appear as each frame is fitted"
+  workflows: [burn-gid]
+  needs: "a GID burn shown"
+  shown: always (enabled once a GID burn is shown)
+  tooltip: true
+  notes: ""
+- id: gidPlotWidget
+  kind: plot
+  label: ""
+  where: "GID tab"
+  handler: ""
+  does: "First and last frames (top), their line cuts with the burn test's fit: peak, shoulder, background, the window shaded (bottom)"
+  workflows: [burn-gid]
+  needs: ""
+  shown: always
+  tooltip: false
+  notes: ""
+- id: burnTab
+  kind: tab
+  label: "Burn test"
+  where: "Main tab area, after GID"
+  handler: showBurnTab
+  does: "Holds the burn test's page (the same dialog as before, built by Burn Test) in a scroll area; the points are drawn as each frame is fitted (burnview.LiveTrends)"
+  workflows: [burn-ref, burn-gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "A tab since 2026-11-30 (the owner, #302: 'Let's make it a full-fledged tab instead'); a dock (burnDock) from 2026-11-25. Its Close button is hidden in the tab."
+- id: burnFrameSlider
+  kind: slider
+  label: "Frame"
+  where: "Burn test tab > Frame fits"
+  handler: FrameFitsPage.show_frame
+  does: "Chooses the frame whose line cut and burn-test fit are shown, with its intensity, position and FWHM"
+  workflows: [burn-gid]
+  needs: "a GID burn analysed"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (#302: the GID fitting was hidden from the user). A reflectivity burn has no line cut: the page says how its values are made."
+- id: burnFramePlotWidget
+  kind: plot
+  label: ""
+  where: "Burn test tab > Frame fits"
+  handler: ""
+  does: "One frame's line cut with the fit: peak, shoulder, background, the window shaded, χ²/dof in the title"
+  workflows: [burn-gid]
+  needs: ""
+  shown: always
+  tooltip: false
+  notes: ""

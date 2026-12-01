@@ -34,7 +34,12 @@ DEFAULT_CMAP = 'viridis'                                     # Q-IMG-14
 CMAPS = ('viridis', 'magma', 'inferno', 'cividis', 'jet', 'gray', 'hot', 'summer', 'winter', 'rainbow')
 INTERPOLATION = 'nearest'                                    # Q-IMG-8: pixels are data
 
-TOP_PERCENTILE = 99.9                                        # Q8
+TOP_PERCENTILE = 99.9                                        # Q8 (the ROI close-up keeps it)
+# The Pilatus frames' top since 2026-11-30 (the owner, #300: "a more sensible default color scale about 100x
+# higher"): the brightest pixel or so of a 100K frame left out, so that one hot pixel cannot set the scale.
+# Measured on NX school (public): 100-2800x the 99.9th percentile on reflectivity frames (where the
+# reflected spot covers far fewer than 0.1 % of the pixels and was saturated), 1.3-3x on GID frames.
+FRAME_TOP_PERCENTILE = 99.999
 BOTTOM_PERCENTILE = 1.0                                      # image_display.md C1
 
 MOVIE_MIN_FRAMES = 3                                         # Q7
@@ -315,12 +320,13 @@ def frame_text(scan, point, kind, qz=None, tth_deg=None, t_s=None, absorber=None
 # ---------------------------------------------------------------- saturation cue (F97)
 
 # Owner, 2026-11-23 (Q-IMG-10): per pixel, a soft limit at 1e5 counts per second
-# and a hard one at 1.5e5 counts per second, above which an absorber is needed.
+# and a hard one above which an absorber is needed: 1.5e5 counts per second until
+# 2026-11-30, then 1.1e6 (the owner, #298).
 # Counts per second = the frame's raw counts over its counting time (the SPEC
 # 'Seconds' of its point). Not checked against the detector's own count-rate
 # correction (whether the counts written are corrected is not known here).
 SOFT_CPS = 1.0e5
-HARD_CPS = 1.5e5
+HARD_CPS = 1.1e6
 SOFT_RGBA = (1.0, 0.85, 0.0, 0.85)       # amber: near the limit
 HARD_RGBA = (1.0, 0.0, 0.0, 0.95)        # red: an absorber is needed
 
@@ -358,7 +364,7 @@ def saturation_text(n_soft, n_hard):
 
 
 def _short(v):
-    """1.5e5 for 150000, 1e5 for 100000."""
+    """1.1e6 for 1100000, 1e5 for 100000."""
     m, e = ('%.2g' % v).split('e')
     return '%se%d' % (m, int(e))
 

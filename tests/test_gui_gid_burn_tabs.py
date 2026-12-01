@@ -1,0 +1,108 @@
+"""#302 (the owner, 2026-11-30): the GID tab and the Burn test tab.
+- A static-angle GID burn's frames open the GID tab (not SpecPlot): the first and last frames, the band of Qz
+  summed, the fits of their line cuts that the burn test uses; the band is set there.
+- Burn test (on the GID tab or the Pilatus tab) opens the Burn test tab; the points appear as each frame is fitted,
+  then the trends; every frame's fit is on the "Frame fits" page; little white space between the panels.
+- A setting changed while measuring starts the measurement again."""
+import numpy as np
+import pytest
+
+import burnview
+import sweep
+import synth
+
+pytestmark = pytest.mark.gui
+
+
+def _open(w, qapp, tmp_path, seed=5):
+    spec = synth.make_gid_burn_dataset(tmp_path / 'data', seed=seed)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path / 'out')
+    w.prefs['auto_save'] = False
+    sweep._select_scans(w, qapp, [0])            # Select All: every frame read
+    w.flushPendingSelection()
+    qapp.processEvents()
+
+
+def test_a_gid_burn_opens_the_gid_tab_with_its_frames_and_fits(window, qapp, recorder, tmp_path):
+    w = window
+    _open(w, qapp, tmp_path)
+    tab = w.gidTab
+    assert w.pilKind == 'burn-gid' and w.ui.PlotWidget.currentWidget() is tab
+    axes = tab.plot.canvas.fig.axes
+    titles = [a.get_title(loc='left') for a in axes]
+    assert any('first frame' in t for t in titles) and any('last frame' in t for t in titles)
+    assert sum('line cut' in t for t in titles) == 2 and all('χ²/dof' in t for t in titles if 'line cut' in t)
+    img, cut = tab.axes[0]
+    assert cut.get_shared_x_axes().joined(img, cut)                      # registered: one Qxy axis
+    assert len(img.images) == 1 and tab.band[0] < tab.band[1]
+    assert tab.autoBox.isChecked() and tab.burnButton.isEnabled() and not w.gidBurnState['typed']
+    assert 'χ²/dof' in tab.statusLabel.text() and 'rows' in tab.infoLabel.text()
+    assert recorder.exceptions == []
+
+
+def test_a_band_set_on_the_gid_tab_is_measured_and_used_by_the_burn_test(window, qapp, recorder, tmp_path):
+    w = window
+    _open(w, qapp, tmp_path)
+    tab = w.gidTab
+    auto_rows = w.gidBurnState['rows']
+    lo, hi = tab.band
+    tab._set(lo, lo + 0.6 * (hi - lo))                                   # as a drag or the typed fields
+    qapp.processEvents()
+    st = w.gidBurnState
+    assert st['typed'] and st['rows'][0] == auto_rows[0] and st['rows'][1] < auto_rows[1]
+    assert not tab.autoBox.isChecked() and tab.band[1] < hi
+    tab.burnButton.click()
+    qapp.processEvents()
+    assert w.ui.PlotWidget.currentWidget() is w.burnTab
+    u = w.uipdburn
+    assert not u.burnRowsAutoCheckBox.isChecked() and u.burnRowsLineEdit.text() == '%d:%d' % st['rows']
+    assert tuple(w.burnResult.rows) == st['rows']
+    assert recorder.exceptions == []
+
+
+def test_the_points_come_in_as_the_fits_do(window, qapp, recorder, tmp_path, monkeypatch):
+    w = window
+    _open(w, qapp, tmp_path)
+    seen, trends = [], []
+    real_points, real_trend = burnview.LiveTrends.points, burnview.LiveTrends.trend
+    monkeypatch.setattr(burnview.LiveTrends, 'points',
+                        lambda self, v: (seen.append(len(v['intensity'][0])), real_points(self, v))[1])
+    monkeypatch.setattr(burnview.LiveTrends, 'trend', lambda self, q, c: (trends.append(q), real_trend(self, q, c))[1])
+    w.gidTab.burnButton.click()
+    qapp.processEvents()
+    res = w.burnResult
+    n = len(res.t)
+    assert seen == list(range(1, n + 1))                                 # frame by frame, as each fit came in
+    assert trends == list(res.trends)
+    fig = w.uipdburn.burnTrendPlotWidget.canvas.fig
+    eng = fig.get_layout_engine()
+    assert type(eng).__name__ == 'ConstrainedLayoutEngine' and eng.get()['h_pad'] == burnview.LIVE_HPAD
+    labels = [a.get_ylabel() for a in fig.axes if a.get_ylabel()]
+    assert any('\n' in t for t in labels)                                 # long labels on two lines
+    page = w.uipdburn.burnFramesPage
+    assert page.slider.maximum() == n - 1
+    page.slider.setValue(n - 1)
+    assert page.label.text() == '%d / %d' % (n, n) and 'Intensity' in page.values.text()
+    assert any(l.get_label() == 'fit' for l in page.plot.canvas.fig.axes[0].lines)
+    assert recorder.exceptions == []
+
+
+def test_a_setting_changed_while_measuring_starts_again(window, qapp, recorder, tmp_path, monkeypatch):
+    w = window
+    _open(w, qapp, tmp_path)
+    starts, changed = [], []
+    real_start, real_points = burnview.LiveTrends.start, burnview.LiveTrends.points
+    monkeypatch.setattr(burnview.LiveTrends, 'start', lambda self, *a, **k: (starts.append(1), real_start(self, *a, **k))[1])
+
+    def points(self, v):
+        real_points(self, v)
+        if len(v['intensity'][0]) == 5 and not changed:
+            changed.append(1)
+            w.burnTrends()                     # as a changed option does, while the first run is measuring
+    monkeypatch.setattr(burnview.LiveTrends, 'points', points)
+    w.gidTab.burnButton.click()
+    for _ in range(20):
+        qapp.processEvents()
+    assert changed and len(starts) == 2 and w.burnResult is not None and not w._burnRunning
+    assert recorder.exceptions == []
