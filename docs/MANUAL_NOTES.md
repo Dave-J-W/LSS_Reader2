@@ -253,6 +253,18 @@ Each line: feature — where — default — script — notes entry (date).
   fields), whether or not R/RF is ticked; R/RF only chooses what is
   plotted, and whether Save puts R/RF in the workbook. With "+ covariance"
   both sidecars are written too.
+- **Export goes through the workbook** (the owner, 2026-11-30, #286: "do all exporting as a processing step on
+  the main config/save file"). Reflectivity Export first saves the result on show to the workbook, quietly and
+  only if the workbook lacks it, then writes the files from that saved result. The export itself is recorded
+  in the workbook: a Saved row of kind **export** says which result and version, the formats, the files, the
+  folder and the time. So the same result can be written again later, by File > Export all or by a script,
+  without redoing the reduction, and the files are the same bytes.
+  - The saved result now holds what its files need: the Qc and Qoff of its R/R_F, and the `.ort` header
+    (wavelength, date, subphase, sample, the reduction in words).
+  - A result saved before 2026-12-01 gets its R/R_F from the qc and qoff of its recipe; it cannot be
+    written as `.ort`.
+  - "+ covariance" still makes the sidecars from the patch in the window.
+  - A read-only workbook (the yellow light) still exports, but records nothing.
 - Plot text (F111, 2026-11-26): tick labels, axis labels and legends are
   at least as large as the tab labels, whatever the display scaling (the
   reader sizes matplotlib's text from the tab font when it starts).
