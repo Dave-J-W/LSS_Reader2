@@ -108,7 +108,8 @@ def test_gid_burn_shows_three_quantities_on_two_panels(window, qapp, recorder, t
     labels = [a.get_ylabel() for a in panels]
     assert 'Intensity' in labels[0] and 'Position' in labels[1] and 'FWHM' in labels[2]
     right = [a.child_axes[0].get_ylabel() for a in panels]
-    assert right == ['% of t = 0', 'shift, % of FWHM', '% of t = 0']
+    # long labels on two lines since 2026-11-30 (#302: the panels stacked closer); the same words
+    assert [r.replace('\n', ' ') for r in right] == ['% of t = 0', 'shift, % of FWHM', '% of t = 0']
     assert not fig._suptitle.get_text().count('stable')        # the results beside the panels, not in the title
     res = window.burnResult
     # the default since 2026-11-28 (the owner, #143): the shoulder separated, its own amplitude a fourth trend

@@ -183,6 +183,10 @@ class IntValidator(QIntValidator):
 
 
 
+class BurnRestart(Exception):
+    """#302: a burn test being measured is stopped (a setting changed) to start again."""
+
+
 class MainWindow (QMainWindow):
     """MainWindow inherits QMainWindow"""
 
@@ -295,6 +299,7 @@ class MainWindow (QMainWindow):
         self.initTimelineTab()
         self.initCompareTab()
         self.initDynamicsTab()
+        self.initGidBurnTabs()          # #302: the GID tab and the Burn test tab, after Pilatus
         self.initPlotOptions()          # F112: after the last tab is added
         self.initSpecPointLabels()
         self.initSpecPerSecond()
@@ -4316,6 +4321,11 @@ class MainWindow (QMainWindow):
         self.updatePilPlotData()
         if self.pilMovieOn():            # 3 or more frames: the movie plays (owner Q7)
             self.pilMoviePlay(True)
+        if self.pilKind=='burn-gid':     # #302: a static-angle GID burn opens the GID tab, its frames and fits
+            try:
+                self.showGidBurn()
+            except Exception:
+                self.log.exception('GID tab')
 #        except:
 #            self.messageBox('Warning:: Some scans maybe missing')
             
@@ -5956,7 +5966,8 @@ class MainWindow (QMainWindow):
             self.messageBox('Warning: not a burn test: the selected frames of scan%s %s move in Qz or Qx.'
                             % ('s' if len(same)>1 else '',listText(sorted(int(k) for k,v in same.items() if len(v)!=1))))
         else:
-            self.dockWindow('burn',self.buildBurnDialog())
+            self.showBurnTab(self.buildBurnDialog())       # #302: a tab of its own (a dock until 2026-11-30)
+            self.gidBandToBurn()
             self.burnTrends()
 
     def buildBurnDialog(self):
@@ -5971,6 +5982,166 @@ class MainWindow (QMainWindow):
 
     def pilBurnClose(self):
         self.uipdburn.close()
+
+    # ---- the GID tab and the Burn test tab (#302, the owner, 2026-11-30) ----
+
+    def initGidBurnTabs(self):
+        """Two tabs after Pilatus: GID (a static-angle GID burn's first and last frames, the fits of their line
+        cuts, the band of Qz summed; gidtab.GidTab) and Burn test (the burn test's page, built by Burn Test; until
+        2026-11-30 a dock)."""
+        from gidtab import GidTab
+        from PyQt5.QtWidgets import QScrollArea, QLabel
+        tabs=self.ui.PlotWidget
+        k=tabs.indexOf(self.ui.pilatusTab)
+        self.gidTab=GidTab(tabs)
+        tabs.insertTab(k+1,self.gidTab,'GID')
+        tabs.setTabToolTip(k+1,'A static-angle GID scan (a GID burn test): its first and last frames, the band of Qz '
+                               'summed into each line cut, and the fits the burn test makes of those cuts; the band is '
+                               'set here. Opens by itself when such frames are selected (#302)')
+        self.burnTab=QScrollArea(tabs)
+        self.burnTab.setObjectName('burnTab')
+        self.burnTab.setWidgetResizable(True)
+        lab=QLabel('Select the frames of a burn scan (one angle, several frames) and press Burn Test on the Pilatus '
+                   'tab, or Burn test on the GID tab.',self.burnTab)
+        lab.setAlignment(Qt.AlignCenter)
+        lab.setWordWrap(True)
+        self.burnTab.setWidget(lab)
+        tabs.insertTab(k+2,self.burnTab,'Burn test')
+        tabs.setTabToolTip(k+2,'The burn test: every frame measured (the points appear as each frame is fitted), the '
+                               'trends over time or dose with their models, the frames\' fits one by one, dose or time '
+                               'across burns, and the models compared (#302)')
+        self.gidTab.bandChanged.connect(lambda lo,hi: self.showGidBurn(band=(lo,hi)))
+        self.gidTab.autoBand.connect(lambda: self.showGidBurn())
+        self.gidTab.burnRequested.connect(self.pilBurnTest)
+        self.gidBurnState={}
+
+    def showBurnTab(self,dialog):
+        """The burn test's page (the dialog built as before, the same object for the code that uses it) in the
+        Burn test tab, shown at once so that the points can be drawn as they come in."""
+        page=self.burnTab
+        if page.widget() is not dialog:
+            old=page.takeWidget()
+            if old is not None:
+                old.hide()
+                old.deleteLater()
+            dialog.setWindowFlags(Qt.Widget)
+            page.setWidget(dialog)
+        if hasattr(dialog,'closePushButton'):
+            dialog.closePushButton.hide()           # a tab is left by another tab, not closed
+        dialog.show()
+        self.ui.PlotWidget.setCurrentWidget(page)
+        QApplication.processEvents()
+        return page
+
+    def gidBurnKeywords(self,scan,frames,rows):
+        """Experiment.burn's keywords for the GID tab's measurement: the burn options (Preferences) and the
+        window's geometry fields, the band's rows ('mean': the burn test's own choice), no companion reading."""
+        o=self.burnOptions()
+        kw=dict(points=[int(self.pilFrameNum[i]) for i in frames if int(self.pilScanNum[i])==scan],
+                estimator=o['estimator'],rows=rows if rows is not None else 'mean',companion=False)
+        if o['estimator']=='fit':
+            kw['fit']=dataclasses.replace(self.peakFitOptions,n_peaks=1)
+        if self.ui.pilSpecCheckBox.checkState()==0:
+            t=str(self.ui.pilDBPosLineEdit.text()).split(',')
+            kw['db_pos']=(float(t[0]),float(t[-1]))
+        if int(self.ui.pilBPCiteSpinBox.value())!=0:
+            kw['bad_pixel_iterations']=int(self.ui.pilBPCiteSpinBox.value())
+            kw['bad_pixel_factor']=int(self.ui.pilBPCfacSpinBox.value())
+        return kw
+
+    def showGidBurn(self,band=None):
+        """The GID tab for the selected static-angle GID frames: the first and last frames in Q with the band of Qz
+        summed, and their line cuts with the fits the burn test makes of them (Experiment.burn, stopped once
+        every frame is fitted: no trends here). ``band``: (Qz low, high) chosen by the user, else the burn test's
+        own rows (the mean frame's signal). The tab is brought to the front."""
+        tab=getattr(self,'gidTab',None)
+        frames=list(self.selectedPilFramesNums)
+        if tab is None or len(frames)<3 or not getattr(self,'specFileName',None):
+            return
+        scan=int(self.pilScanNum[frames[0]])
+        try:
+            self.pilGeometry()
+            ext=self.pilExtents('Q')
+        except Exception as e:
+            tab.empty('The frames\' geometry is not known (%s).' % e)
+            return
+        nrows=float(self.pilatus.NROWS)
+        y0,y1=float(ext[2][0]),float(ext[3][0])       # Qz of the first and last rows of the first frame
+
+        def qz_of(row):
+            return y0+row/(nrows-1)*(y1-y0)
+
+        def row_of(qz):
+            return (qz-y0)/(y1-y0)*(nrows-1)
+        rows=None
+        if band is not None:
+            r=sorted(int(round(row_of(v))) for v in band)
+            rows=(max(r[0],0),min(r[1],int(nrows)-1))
+        kw=self.gidBurnKeywords(scan,frames,rows)
+        got={'details':[]}
+
+        class Measured(Exception):
+            pass
+
+        def progress(stage,*a):
+            if stage=='profiles':
+                got['res']=a[0]
+            elif stage=='fit':
+                k,n,_v,ref,det=a
+                got['details'].append(det)
+                got['ref']=ref
+                if k==n-1:
+                    raise Measured()          # the trends are the Burn test tab's
+        tab.status('Measuring the line cuts of S# %d…' % scan)
+        QApplication.processEvents()
+        try:
+            self.burnExperiment().burn(scan,errors=self.errorModel,progress=progress,**kw)
+        except Measured:
+            pass
+        except (ValueError,KeyError,OSError) as e:
+            tab.empty('S# %d: not measured (%s).' % (scan,e))
+            return
+        res,dets=got.get('res'),got['details']
+        if res is None or len(dets)<len(res.profiles):
+            tab.empty('S# %d: the line cuts could not be fitted.' % scan)
+            return
+        r0,r1=res.rows
+        qband=tuple(sorted((qz_of(r0),qz_of(r1))))
+        last=len(frames)-1
+        imgs=[]
+        for j,tag in ((0,'first'),(last,'last')):
+            i=frames[j]
+            imgs.append((self.pilFrameNormalised(i)[0],[float(ext[0][j]),float(ext[1][j]),float(ext[2][j]),
+                                                         float(ext[3][j])],
+                         'S# %d pt %d (%s frame)' % (scan,int(self.pilFrameNum[i]),tag)))
+        from lss_core import burn as _burn
+        est=_burn.ESTIMATOR_NAMES.get(_burn.canonical(kw['estimator']),kw['estimator'])
+        info='S# %d · %d frames at one angle (a GID burn test) · rows %d–%d summed' % (scan,len(res.profiles),r0,r1)
+        tab.show_burn(imgs,[res.profiles[0],res.profiles[-1]],got['ref'],[dets[0],dets[-1]],qband,res.rows,info,
+                      fontsize=mpl.rcParams['font.size'],log=self.ui.pilLogIntCheckBox.isChecked(),
+                      cmap=str(self.ui.pilCMapComboBox.currentText()))
+        chis=[float(d.get('chi2_dof',float('nan'))) for d in dets]
+        tab.status('Reading: %s · window Qxy %.4g–%.4g Å⁻¹ · χ²/dof of the %d fits: median %.2f, %.2f–%.2f. The burn '
+                   'test fits every frame this way; Burn test measures them all and fits their trends.'
+                   % (est,got['ref']['window'][0],got['ref']['window'][1],len(chis),float(np.nanmedian(chis)),
+                      float(np.nanmin(chis)),float(np.nanmax(chis))),
+                   'Each frame\'s line cut is the sum of detector rows %d–%d (Qz %.4g–%.4g Å⁻¹) across the columns, '
+                   'per Monc, in Qxy. Its strongest peak is fitted in the window; the reading %r measures the '
+                   'intensity, position and FWHM of the peak (lss_core.burn.measure_gid).' % (r0,r1,qband[0],
+                                                                                                qband[1],est))
+        self.gidBurnState=dict(scan=scan,rows=tuple(res.rows),typed=band is not None)
+        self.ui.PlotWidget.setCurrentWidget(tab)
+
+    def gidBandToBurn(self):
+        """A band set on the GID tab goes to the Burn test (its rows, typed) for the same scan."""
+        st=getattr(self,'gidBurnState',{}) or {}
+        u=getattr(self,'uipdburn',None)
+        if not st.get('typed') or u is None or not hasattr(u,'burnRowsAutoCheckBox'):
+            return
+        if st.get('scan') not in self.burnScans():
+            return
+        u.burnRowsAutoCheckBox.setChecked(False)
+        u.burnRowsLineEdit.setText('%d:%d' % st['rows'])
 
     # ---- burn tests: trends over time (owner, 2026-11-21; F22a 3-4, P30) ----
 
@@ -6151,6 +6322,13 @@ class MainWindow (QMainWindow):
                              'chi2/dof and the change time each gives, and how far apart the plausible ones are. The '
                              'best supported is used unless you double-click another (#219).')
         u.burnComparePage=cmp
+        from burnview import FrameFitsPage           # #302: how each frame was measured, not hidden
+        frames=FrameFitsPage(tabs)
+        k=tabs.addTab(frames,'Frame fits')
+        tabs.setTabToolTip(k,'Each frame\'s line cut (the detector rows summed, in Qxy) and the fit the burn test '
+                             'made of it: the peak, the shoulder and the straight background, the window fitted '
+                             'shaded; its intensity, position and FWHM beside. The trends are made of these values')
+        u.burnFramesPage=frames
         self.burnResult=None
         self.burnResults={}
 
@@ -6245,13 +6423,28 @@ class MainWindow (QMainWindow):
         if not allkw[scans[0]]['models']:
             u.burnResultLabel.setText('Tick at least one model.')
             return
+        if getattr(self,'_burnRunning',False):        # a setting changed while measuring: start again (#302)
+            self._burnRestart=True
+            return
         results,failed={},[]
-        for n in scans:
-            try:
-                results[n]=self.burnExperiment().burn(n,errors=self.errorModel,**allkw[n])
-            except (ValueError,KeyError,OSError) as e:
-                failed.append('scan %d: %s' % (n,e))
-                self.log.info('burn test of scan %d not analysed: %s',n,e)
+        self._burnRunning,self._burnRestart=True,False
+        try:
+            for n in scans:
+                try:
+                    results[n]=self.burnExperiment().burn(n,errors=self.errorModel,progress=self.burnLiveProgress(u,n),
+                                                          **allkw[n])
+                except BurnRestart:
+                    raise
+                except (ValueError,KeyError,OSError) as e:
+                    failed.append('scan %d: %s' % (n,e))
+                    self.log.info('burn test of scan %d not analysed: %s',n,e)
+        except BurnRestart:
+            self._burnRunning=False
+            if getattr(self,'uipdburn',None) is u:
+                QTimer.singleShot(0,self.burnTrends)
+            return
+        finally:
+            self._burnRunning=False
         if not results:
             self.burnResult,self.burnResults=None,{}
             u.burnResultLabel.setText('Not analysed: %s' % '; '.join(failed))
@@ -6272,6 +6465,55 @@ class MainWindow (QMainWindow):
         self.burnShowScan(shown)
         self.burnVerdict()
 
+    def burnLiveProgress(self,u,scan):
+        """#302 (the owner: "show the graph and draw the points as the fits come in"): Experiment.burn's progress
+        callback, drawing the panels at once, each frame's values as its fit comes in, each quantity's best model
+        as its trends are done; the window is redrawn and its events handled at most every 150 ms. A changed
+        setting (or a new page) stops the run, which starts again."""
+        import burnview
+        import time as _time
+        canvas=u.burnTrendPlotWidget.canvas
+        live=burnview.LiveTrends(canvas.fig,fontsize=mpl.rcParams['font.size'])
+        self.burnLive=live
+        last=[0.0]
+
+        def draw(force=False):
+            now=_time.monotonic()
+            if force or now-last[0]>=0.15:
+                last[0]=now
+                try:
+                    import warnings
+                    with warnings.catch_warnings():
+                        warnings.filterwarnings('ignore',message='constrained_layout not applied')
+                        canvas.draw()
+                except Exception:
+                    self.log.exception('live burn drawing')
+                QApplication.processEvents()
+
+        def progress(stage,*a):
+            if self._burnRestart or getattr(self,'uipdburn',None) is not u:
+                raise BurnRestart()
+            try:
+                if stage=='start':
+                    live.start(a[0],'%s S# %d' % (os.path.basename(self.specFileName),scan))
+                    draw(True)
+                elif stage=='fit':
+                    live.points(a[2])
+                    draw(a[0]==a[1]-1)
+                elif stage=='values':
+                    live.points(a[0].values)
+                    draw(True)
+                elif stage=='trend':
+                    live.trend(a[0],a[1])
+                    draw()
+            except BurnRestart:
+                raise
+            except Exception:
+                self.log.exception('live burn drawing')
+            if self._burnRestart:
+                raise BurnRestart()
+        return progress
+
     def burnShowScan(self,scan=None):
         """Draw the trends of one of the analysed burns (the chooser's, when several)."""
         u=self.uipdburn
@@ -6285,6 +6527,8 @@ class MainWindow (QMainWindow):
         self.plotBurnTrends(res)
         if getattr(u,'burnComparePage',None) is not None:
             u.burnComparePage.show_result(res)
+        if getattr(u,'burnFramesPage',None) is not None:      # #302: every frame's fit, one by one
+            u.burnFramesPage.set_result(res)
         if 'rows' not in kw and res.rows is not None:      # the rows found in the mean frame (Q-BURN-6)
             u.burnRowsLineEdit.setText('%d:%d' % tuple(res.rows))
         u.Label.setText('Burn test for Scan #%d' % scan if len(self.burnResults)==1 else
@@ -6652,10 +6896,12 @@ class MainWindow (QMainWindow):
         burnmod.plot(res,canvas.fig,'%s S# %d' % (os.path.basename(self.specFileName),res.scan),
                      residuals=self.fitResidualsShown(),     # F74
                      fontsize=mpl.rcParams['font.size'])     # owner, 2026-11-26: the tabs' size at least
-        try:        # F111: the margins from the text at the canvas's size, recomputed at every draw (resizing too)
-            canvas.fig.set_layout_engine('constrained')
-        except Exception:
-            canvas.fig.subplots_adjust(left=0.1,right=0.97,top=0.9,bottom=0.09)
+        # F111: the margins from the text at the canvas's size, recomputed at every draw (resizing too); #302 (the
+        # owner, 2026-11-30): little white space between the stacked panels
+        import burnview
+        burnview.tight_stack(canvas.fig)
+        burnview.wrap_labels(canvas.fig)
+        burnview.free_text(canvas.fig)
         import warnings
         with warnings.catch_warnings():   # a canvas not laid out yet is too small for the layout: it is redone on show
             warnings.filterwarnings('ignore',message='constrained_layout not applied')
@@ -7568,7 +7814,6 @@ class MainWindow (QMainWindow):
     def gidFrames(self):
         """lss_core.gid.GIDFrame for each selected frame, in selection order."""
         out=[]
-        for j,i in enumerate(self.selectedPilFramesNums):
             scan=self.pilScanNum[i]
             out.append(gidmod.GIDFrame(self.pilData[i],self.pilErrorData[i],self.pilMonc[i],self.pil_AbsNum[i],scan,
                                        self.pilFileQzs[i],self.pilAlpha[i],self.pilTrueAlpha[i],self.pil_Dth[i],

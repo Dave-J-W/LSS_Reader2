@@ -284,7 +284,7 @@ FRAMES = {
 BURN = {
     'key': 'burn', 'title': 'Burn', 'chip': 'burn',
     'was': 'Burn test dialog (Pilatus tab button)',
-    'replaces': ['pdburn', 'burnTabWidget', 'pilBurnPushButton'],
+    'replaces': ['pdburn', 'burnTabWidget', 'pilBurnPushButton', 'burnTab'],
     'left': [
         G('Input', 'Input', [
             CAPTION('Burn scans from the panel, several at once'),
@@ -307,6 +307,11 @@ BURN = {
             C('burnErrorsComboBox', 'Errors', items=['auto', 'scatter', 'counting']),
             C('burnThresholdSpinBox', 'Change that matters (%)'),
             C('burnAnalysePushButton', 'Analyse'),
+        ]),
+        G('Frame fits', 'Reduce', [
+            CAPTION('Every frame\'s line cut and its fit (#302)'),
+            C('burnFrameSlider', 'Frame'),
+            C('burnFramePlotWidget', 'The frame\'s line cut and fit', kind='plot'),
         ]),
         G('Dose or time', 'Dose or time', [
             CAPTION('Two or more burns at different absorbers (F76)'),
@@ -438,11 +443,18 @@ REFLECTIVITY = {
 GID = {
     'key': 'gid', 'title': 'GID', 'chip': 'gid',
     'was': 'GID combo (Pilatus tab), GID patching worksheet, form factor dialog',
-    'replaces': ['gidWorksheetDialog', 'pdformfac'],
+    'replaces': ['gidWorksheetDialog', 'pdformfac', 'gidTab'],
     'left': [
         G('Input', 'Input', [
             CAPTION('The GID series in the panel; background frames below it'),
             C('gidLevelsLabel', 'Levels: 3 (β 0–0.5°, 0.5–1°, 1–1.5°)'),
+        ]),
+        G('Burn frames', 'Input', [
+            CAPTION('A static-angle GID burn: its first and last frames and their fits (#302)'),
+            ROW(C('gidQzLowSpinBox', 'Qz summed'), C('gidQzHighSpinBox', 'to')),
+            C('gidQzAutoCheckBox', 'From the mean frame'),
+            C('gidBurnPushButton', 'Burn test', note='Opens the Burn tab'),
+            C('gidPlotWidget', 'First and last frames, their line-cut fits', kind='plot'),
         ]),
         G('Map', 'Reduce', [
             C('gidColumnsSpinBox', 'Columns per frame', note='Was mirrored by the Pilatus tab\'s HSlits field'),

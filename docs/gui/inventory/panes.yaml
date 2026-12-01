@@ -354,6 +354,7 @@
   shown: "when the window is opened"
   tooltip: false
   notes: "Added in code (F95, owner Q-UI-B10: dock the frequent ones; 2026-11-25). The dialog keeps its name and controls (the tests and the sweep drive it as before)."
+  removed: "2026-11-30, the owner (#302): the burn test is a tab of its own (burnTab)"
 - id: worksheetDock
   kind: pane
   label: "GID patching worksheet"
