@@ -275,6 +275,10 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   (level, scan) unit's scale carries the chain of joins it hangs on (one covariance from the joins' own fit errors);
   against known-truth replicates the whole map's σ went from 0.62 to 0.89 of the scatter (C86;
   `tests/test_gid_factor_errors.py`).
+- **GID joins fitted at once, as an option** (2026-12-01, #263): `GIDParams(join_method='joint')` refits every (level,
+  scan) unit's factor on the map's (2θ, β) cells by one likelihood; on known truth it removes the chain's
+  +0.7–0.9 % scan-join bias and its errors match the scatter, and its χ² per 2θ bin shows that NX 11 + 12's levels
+  drift along 2θ (C88; `tests/test_gid_joint_join.py`). The chain stays the default (the owner's call).
 - **Budget errors with the counting part × 1.12 are the default** (2026-11-28, the owner, after DATA_NEEDS 17a):
   `errors.DEFAULT`, the Errors pane's Counting scale, recipes that always say their model, old recipes remade
   with legacy (`tests/test_error_default.py`).

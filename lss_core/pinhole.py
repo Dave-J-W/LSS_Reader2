@@ -1232,8 +1232,9 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     shares of its weight (``factor_rel``); info['scan_join_rel'] (relative,
     in the all-bins layout of ``all_counts``) and info['scan_cov'] (scans,
     covariance in log units) keep it apart, and info['scan_chain'] (scans,
-    a_rows, steps, each scan's binned weights) lets ``join_levels`` carry
-    it through the level joins. Returns (two_theta_deg (bins),
+    a_rows, steps, each scan's binned weights and counts) lets ``join_levels``
+    carry it through the level joins, or refit every scan at once
+    (``method='joint'``, #263). Returns (two_theta_deg (bins),
     beta_deg (rows), I (bins, rows), σ (bins, rows), info). I is per monitor
     count times the level's mean monitor, like the window's GID map. Bins
     seen by fewer than ``min_frames`` frames (the edges, through the weakest
@@ -1397,8 +1398,10 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         K = len(joined)
         scan_cov = chain_covariance([np.r_[r, np.zeros(K - len(r))] for r in a_rows], steps)
         ssel = {sc: np.array([f.scan == sc for f in frames]) for sc in joined}
-        shares = [bin_counts_2d(theta[ssel[sc]], beta_px[ssel[sc]], n[ssel[sc]], w[ssel[sc]], edges, bedges)[3]
+        binned = [bin_counts_2d(theta[ssel[sc]], beta_px[ssel[sc]], n[ssel[sc]], w[ssel[sc]], edges, bedges)
                   for sc in joined]
+        shares = [b_[3] for b_ in binned]
+        scan_counts = [b_[2] for b_ in binned]          # each scan's own counts, for the joint fit (#263)
         scan_rel = factor_rel(shares, scan_cov) * np.where(sw > 0, sum(shares) / np.where(sw > 0, sw, 1.0), 0.0)
         s = np.sqrt(s ** 2 + (i * scan_rel) ** 2)
     consistency = frame_consistency(theta, n, w, edges)
@@ -1443,7 +1446,8 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                 sum_counts=sn_k[keep], sum_weights=sw_k[keep], frames_per_bin=nframes[keep],
                 scan_join_rel=scan_rel[:, bkeep], scan_cov=None if scan_cov is None else dict(scans=list(joined), cov=scan_cov),
                 scan_chain=None if shares is None else dict(scans=list(joined), a_rows=[np.asarray(r, float) for r in a_rows],
-                                                            steps=list(steps), weights=[sh[:, bkeep] for sh in shares]),
+                                                            steps=list(steps), weights=[sh[:, bkeep] for sh in shares],
+                                                            counts=[c_[:, bkeep] for c_ in scan_counts]),
                 edges=edges, keep=keep, all_counts=sn_k, all_weights=sw_k, beta=bcentres[bkeep],
                 beta_edges=bedges, beta_step_deg=bstep, mean_monitor=mean_m, geometry='exact (IMG_COO_CONV)',
                 columns=[(int(np.flatnonzero(np.isfinite(t).any(axis=0))[0]) if np.isfinite(t).any() else -1,
@@ -1542,8 +1546,121 @@ def _seam_edges(nc, wc, n, w, common, nbins=3):
     return side(nc, wc, True), side(n, w, False)
 
 
+def joint_scales(N, W, iters=60, strata=None):
+    """Every unit's log exposure scale fitted at once (#263): ``N``, ``W`` (units × cells) the counts and the
+    weights (exposures) of each unit in shared cells. In a cell the intensity I_c is common, N_uc ~
+    Poisson(I_c W_uc e^ψ_u); profiling I_c out leaves how the cell's counts n_c split among the units that see
+    it, a multinomial with p_uc ∝ W_uc e^ψ_u, whose log-likelihood is concave in ψ (Newton, halving a step that
+    lowers it). Only cells two or more units see, with counts, carry information. The first unit of each group
+    of units linked through shared cells is its anchor (ψ = 0, no error); Cov(ψ) = I⁻¹ on the other units, I
+    the information Σ_c n_c (diag p − p pᵀ), so counts shared by several joins are counted once. Unlike the
+    chain of pairwise joins (``ratio_ml`` on rows-summed 2θ profiles for scans, ``level_factor_ml`` on β
+    profiles for levels), no profile is summed over the other axis, so two units that see a bin over different
+    rows are not compared on different averages of a β-dependent intensity (the chain's scan joins read
+    +0.7 to +0.9 % on the synthetic three levels × two scans, the joint fit within 0.06 %; #263).
+
+    Returns dict(psi (units), cov (units × units), anchors, groups (lists of units), use (the cells used, a mask
+    over the cells), cells (per unit, used cells it sees), chi2 (Pearson, Σ (N − n p)² / (n p)), dof
+    (Σ_c (units seeing c − 1) − free units), iterations). With ``strata`` (an integer label per cell, e.g. its
+    2θ bin), also chi2_strata and dof_strata: the same over each stratum's summed counts. A cell holds a few
+    counts, so χ² per cell is near 1 even when the units' ratio drifts across the map (a response the weights
+    do not hold); summed over a stratum, such a drift stands out (NX 11 + 12 along 2θ, #263)."""
+    N = np.asarray(N, float)
+    W = np.asarray(W, float)
+    U = N.shape[0]
+    N, W = N.reshape(U, -1), W.reshape(U, -1)
+    seen_all = W > 0
+    use = (seen_all.sum(axis=0) >= 2) & (np.where(seen_all, N, 0.0).sum(axis=0) > 0)
+    seen = seen_all[:, use]
+    Nu, Wu = np.where(seen, N[:, use], 0.0), np.where(seen, W[:, use], 0.0)
+    n = Nu.sum(axis=0)
+    parent = list(range(U))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    link = (seen.astype(float) @ seen.T.astype(float)) > 0
+    for a in range(U):
+        for b in range(a + 1, U):
+            if link[a, b]:
+                ra, rb = find(a), find(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+    groups = {}
+    for u in range(U):
+        groups.setdefault(find(u), []).append(u)
+    groups = sorted(groups.values())
+    anchors = [g[0] for g in groups]
+    free = [u for u in range(U) if u not in anchors]
+
+    def split(psi):
+        a = Wu * np.exp(psi)[:, None]
+        tot = a.sum(axis=0)
+        p = a / np.where(tot > 0, tot, 1.0)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            ll = float(np.sum(np.where(Nu > 0, Nu * np.log(np.where(p > 0, p, 1.0)), 0.0)))
+        return ll, p
+
+    def information(p):
+        return np.diag((n * p).sum(axis=1)) - np.einsum('c,uc,vc->uv', n, p, p)
+    psi = np.zeros(U)
+    ll, p = split(psi)
+    it = 0
+    while free and it < iters:
+        it += 1
+        g = (Nu - n * p).sum(axis=1)
+        step = np.linalg.solve(information(p)[np.ix_(free, free)], g[free])
+        t = 1.0
+        while True:
+            trial = psi.copy()
+            trial[free] += t * step
+            ll2, p2 = split(trial)
+            if ll2 >= ll - 1e-12 * abs(ll) or t < 1e-6:
+                break
+            t /= 2
+        psi, ll, p = trial, ll2, p2
+        if np.max(np.abs(t * step)) < 1e-11:
+            break
+    cov = np.zeros((U, U))
+    if free:
+        cov[np.ix_(free, free)] = np.linalg.inv(information(p)[np.ix_(free, free)])
+    mu = n * p
+    with np.errstate(divide='ignore', invalid='ignore'):
+        chi2 = float(np.sum(np.where(seen & (mu > 0), (Nu - mu) ** 2 / np.where(mu > 0, mu, 1.0), 0.0)))
+    dof = int(np.sum(seen.sum(axis=0) - 1)) - len(free)
+    out = dict(psi=psi, cov=cov, anchors=anchors, groups=groups, use=use, seen=seen, cells=seen.sum(axis=1),
+               chi2=chi2, dof=dof, iterations=it)
+    if strata is not None:
+        lab = np.asarray(strata).reshape(-1)[use]
+        keys, inv = np.unique(lab, return_inverse=True)
+        O = np.array([np.bincount(inv, weights=Nu[u], minlength=len(keys)) for u in range(U)])
+        E = np.array([np.bincount(inv, weights=mu[u], minlength=len(keys)) for u in range(U)])
+        with np.errstate(divide='ignore', invalid='ignore'):
+            out['chi2_strata'] = float(np.sum(np.where(E > 0, (O - E) ** 2 / np.where(E > 0, E, 1.0), 0.0)))
+        out['dof_strata'] = int(np.sum((E > 0).sum(axis=0) - 1)) - len(free)
+    return out
+
+
+def _joint_split(cov, firsts):
+    """(level part, scan part) of the units' covariance ``cov`` from the joint fit (#263), which add up to it:
+    the scan part is the covariance left once the levels' scales are known (each level's first unit,
+    ``firsts``; the anchor level's is fixed), Cov(ψ | λ) = C − C Aᵀ (A C Aᵀ)⁺ A C; the level part is the rest.
+    One level: all scan; one scan per level: all level, as the chain's split."""
+    C = np.asarray(cov, float)
+    if not len(firsts):
+        return np.zeros_like(C), C
+    A = np.zeros((len(firsts), len(C)))
+    A[np.arange(len(firsts)), firsts] = 1.0
+    CA = C @ A.T
+    lev = CA @ np.linalg.pinv(A @ CA) @ CA.T
+    lev = 0.5 * (lev + lev.T)
+    return lev, C - lev
+
+
 def join_levels(levels, transverse='intersection', log=None, labels=None, apply=True, estimator='ml',
-                unmatched='refuse'):
+                unmatched='refuse', method='chain'):
     """Join the maps of several Qz levels (``level_map`` infos on one shared
     2θ grid) into one map (F62; the review's §7.2 step 8, after IDL's
     IMG_JOIN):
@@ -1588,11 +1705,31 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
       2θ-averaged intensity on each side and their ratio, a diagnostic
       only) and logged with kind 'vertical (beta), unscaled'. Its σ is
       counting only: the scale across the seam carries no error.
+    - ``method``: 'chain' (the default) joins scans and levels pairwise as
+      above; 'joint' (#263, an option until the owner decides) then refits
+      every (level, scan) unit's scale at once on the map's (2θ, β) cells
+      (``joint_scales``), the chain's factors as the start. Cov(ψ) comes
+      from the joint fit (shared counts included) and is split into the
+      level and the scan part by ``_joint_split``; info['factors'] holds
+      each level's first scan's factor, info['scan_factors'] each scan's
+      within its level, info['joint'] the fit (χ², cells, groups). The
+      chain's log entries are marked not applied ('superseded'), one entry
+      per unit is added (kind 'joint (2theta, beta)'). A level that no
+      cell links to the others keeps its chain scale (its first unit is
+      an anchor). With ``apply`` False it is not used.
 
     Returns (two_theta_deg, beta_deg, I (bins, β), σ, info); I is per
     monitor count × the mean monitor of all levels."""
     if unmatched not in ('refuse', 'unscaled'):
         raise ValueError("unmatched %r: use 'refuse' or 'unscaled'" % (unmatched,))
+    if method not in ('chain', 'joint'):
+        raise ValueError("method %r: use 'chain' or 'joint'" % (method,))
+    joint = method == 'joint' and bool(apply)
+    for lv in levels:
+        if joint and lv.get('scan_chain') and lv['scan_chain'].get('counts') is None:
+            raise ValueError("method 'joint': a level's info holds no counts per scan (made before #263)")
+    if len(levels) == 1 and joint and levels[0].get('scan_chain'):
+        return _join_one_level_joint(levels[0], transverse, log, labels)
     if len(levels) == 1:                                 # nothing to join: the level's own rows
         lv = levels[0]
         k = lv['keep']
@@ -1624,18 +1761,22 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     nbeta = len(bedges) - 1
     order = sorted(range(len(levels)), key=lambda k: float(levels[k]['beta'].min()))
     labels = labels or ['level %d' % (k + 1) for k in range(len(levels))]
-    rebinned, unit_w = [], []
+    rebinned, unit_w, unit_n = [], [], []
     for lv in levels:
         j = np.clip(np.digitize(lv['beta'], bedges) - 1, 0, nbeta - 1)
         kept = lv['keep']
         chain = lv.get('scan_chain')
+        K = len(chain['weights']) if chain else 0
         srcs = [lv['all_counts'], lv['all_weights']] + (list(chain['weights']) if chain else [])
+        if chain and joint:
+            srcs += list(chain['counts'])
         out = [np.zeros((nb, nbeta)) for _ in srcs]
         for r in range(len(j)):
             for o, a in zip(out, srcs):
                 o[kept, j[r]] += np.asarray(a, float)[kept, r]
         rebinned.append((out[0], out[1], kept))
-        unit_w.append(out[2:] if chain else [out[1]])      # each joined scan's weight (one unit: the level)
+        unit_w.append(out[2:2 + K] if chain else [out[1]])      # each joined scan's weight (one unit: the level)
+        unit_n.append(out[2 + K:] if chain and joint else [out[0]])     # and its counts (the joint fit, #263)
     # #245: the factors' errors as independent noises: each scan join's (within its level) and each level join's;
     # every (level, scan) unit's log scale is a linear sum of them, built as the joins are made
     noise_var, noise_kind, sig = [], [], []
@@ -1670,6 +1811,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     have = rebinned[k0][2].copy()
     every = rebinned[k0][2].copy()
     factors = {labels[k0]: (1.0, 0.0)}
+    lev_fac = {k0: 1.0}                      # each level's factor as applied (the joint fit starts from them)
     shares = [(wc.copy(), 0.0)]
     lam = {k0: np.zeros(NN)}                # each level's log factor over the noises (the anchor: none)
     units = [(k0, uw, r) for uw, r in zip(unit_w[k0], sigma_rows[k0])]     # (level, weight as joined, ψ row)
@@ -1742,6 +1884,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
             row[lev_noise[k]] = 1.0
             row = row + sum(a * r for a, (_, _, r) in zip(a_ref, units)) - sum(b * r for b, r in zip(b_own, sigma_rows[k]))
             lam[k] = row
+            lev_fac[k] = fac
             w = w / fac
             shares.append((w.copy(), ferr / fac))
             units += [(k, uw / fac, row + r) for uw, r in zip(unit_w[k], sigma_rows[k])]
@@ -1753,6 +1896,22 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         wc += w
         have |= kept
         every &= kept
+    jfit = None
+    if joint and len(units) > 1:
+        # #263: every unit refitted at once on the (2θ, β) cells, from the chain's scales
+        idx = _unit_index(units)
+        jfit = joint_scales(np.array([unit_n[k][u] for k, u in idx]), np.array([uw for _, uw, _ in units]),
+                            strata=np.repeat(np.arange(nb), nbeta))
+        e = np.exp(jfit['psi'])
+        wc = wc + sum(uw * (ei - 1.0) for (_, uw, _), ei in zip(units, e))
+        units = [(k, uw * ei, r) for (k, uw, r), ei in zip(units, e)]
+        firsts = {}
+        for pos, (k, u) in enumerate(idx):
+            if u == 0:
+                firsts[k] = pos
+        lev_part, scan_part = _joint_split(jfit['cov'], [firsts[k] for k in order[1:] if k in firsts])
+        total = [lev_fac.get(k, 1.0) * _scan_factor(levels[k], u) / ei for (k, u), ei in zip(idx, e)]
+        jextra = _joint_report(jfit, idx, total, firsts, levels, labels, factors, log, nbeta, bcentres)
     mean_m = float(np.mean([lv['mean_monitor'] for lv in levels]))
     with np.errstate(invalid='ignore', divide='ignore'):
         i = np.where(wc > 0, nc / wc, np.nan)
@@ -1770,11 +1929,20 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         H = np.where(wc > 0, H / np.where(wc > 0, wc, 1.0), 0.0)
     rel_part = {}
     for kind in ('level', 'scan'):
-        Ck = (M * np.where(kinds == kind, V, 0.0)) @ M.T if NN else np.zeros((len(units), len(units)))
+        if jfit is not None:
+            Ck = lev_part if kind == 'level' else scan_part
+        else:
+            Ck = (M * np.where(kinds == kind, V, 0.0)) @ M.T if NN else np.zeros((len(units), len(units)))
         rel_part[kind] = np.sqrt(np.clip(np.einsum('i...,ij,j...->...', H, Ck, H), 0.0, None))
-    L = np.array([lam[k] for k in order])
-    level_cov = (L * V) @ L.T if NN else np.zeros((len(order), len(order)))
-    unit_cov = (M * V) @ M.T if NN else np.zeros((len(units), len(units)))
+    if jfit is not None:
+        unit_cov = jfit['cov']
+        fpos = [firsts.get(k) for k in order]
+        level_cov = np.array([[unit_cov[a, b] if a is not None and b is not None else 0.0 for b in fpos]
+                              for a in fpos])
+    else:
+        L = np.array([lam[k] for k in order])
+        level_cov = (L * V) @ L.T if NN else np.zeros((len(order), len(order)))
+        unit_cov = (M * V) @ M.T if NN else np.zeros((len(units), len(units)))
     s_counting, s_level, s_scan = s, i * rel_part['level'], i * rel_part['scan']
     s_join = np.sqrt(s_level ** 2 + s_scan ** 2)     # kept apart for the integrals: common to many cells
     s = np.sqrt(s ** 2 + s_join ** 2)
@@ -1791,8 +1959,91 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
                 level_cov=dict(levels=[labels[k] for k in order], cov=level_cov),
                 unit_cov=dict(units=[(labels[k], (levels[k].get('scan_chain') or {}).get('scans', [None])[u]
                                       if levels[k].get('scan_chain') else None)
-                                     for k, u in _unit_index(units)], cov=unit_cov))
+                                     for k, u in _unit_index(units)], cov=unit_cov),
+                join_method='joint' if jfit is not None else 'chain')
+    if jfit is not None:
+        info.update(jextra)
     return centres[sel], bcent[rows], i[sel][:, rows] * mean_m, s[sel][:, rows] * mean_m, info
+
+
+def _scan_factor(lv, u):
+    """The chain's factor of scan ``u`` (its position in the level's joined scans) within level info ``lv``."""
+    chain = lv.get('scan_chain')
+    return float(lv['factors'][chain['scans'][u]][0]) if chain else 1.0
+
+
+def _joint_report(jfit, idx, total, firsts, levels, labels, factors, log, nbeta, bcentres):
+    """The joint fit's factors (#263) into ``factors`` (each level's first scan's, relative to the anchor's) and
+    ``log`` (the chain's entries marked superseded, one entry per unit), and info['scan_factors'] and
+    info['joint'], returned. ``total``: each unit's whole factor (level × scan) after the fit."""
+    C = jfit['cov']
+    anchor_group = next(g for g in jfit['groups'] if 0 in g)
+    cells = np.flatnonzero(jfit['use'])
+    chi2_dof = jfit['chi2'] / jfit['dof'] if jfit['dof'] > 0 else float('nan')
+    scan_of = lambda k, u: (levels[k].get('scan_chain') or {}).get('scans', [None])[u] if levels[k].get('scan_chain') else None
+    for k, pos in firsts.items():
+        f = total[pos]
+        tied = pos in anchor_group or pos not in jfit['anchors']
+        factors[labels[k]] = (f, f * math.sqrt(max(C[pos, pos], 0.0)) if tied else float('nan'))
+    scan_factors = {}
+    for pos, (k, u) in enumerate(idx):
+        f0 = firsts[k]
+        r = total[pos] / total[f0]
+        v = C[pos, pos] + C[f0, f0] - 2 * C[pos, f0]
+        scan_factors.setdefault(labels[k], {})[scan_of(k, u)] = (r, r * math.sqrt(max(v, 0.0)))
+    if log is not None:
+        for e in log:
+            if e.get('kind') in ('horizontal (2theta)', 'vertical (beta)') and e.get('applied', True):
+                e['applied'] = False
+                e['message'] = 'superseded by the joint fit (#263)'
+        for pos, (k, u) in enumerate(idx):
+            b = bcentres[cells[jfit['seen'][pos]] % nbeta] if jfit['seen'][pos].any() else np.array([math.nan])
+            sc = scan_of(k, u)
+            f = total[pos]
+            log.append(dict(label=labels[k] if sc is None else '%s scan %s' % (labels[k], sc),
+                            kind='joint (2theta, beta)', x_from=float(np.min(b)), x_to=float(np.max(b)),
+                            points=int(jfit['cells'][pos]), factor=f,
+                            error=f * math.sqrt(max(C[pos, pos], 0.0)) if pos not in jfit['anchors'] or pos == 0
+                            else float('nan'), chi2=chi2_dof, applied=True, scan=sc))
+    return dict(scan_factors=scan_factors,
+                joint=dict(psi=[float(x) for x in jfit['psi']], chi2=jfit['chi2'], dof=jfit['dof'], chi2_dof=chi2_dof,
+                           chi2_2theta_dof=(jfit['chi2_strata'] / jfit['dof_strata']
+                                            if jfit.get('dof_strata', 0) > 0 else float('nan')),
+                           dof_2theta=jfit.get('dof_strata'),
+                           cells=int(jfit['use'].sum()), iterations=jfit['iterations'],
+                           groups=[[(labels[idx[q][0]], scan_of(*idx[q])) for q in g] for g in jfit['groups']]))
+
+
+def _join_one_level_joint(lv, transverse, log, labels):
+    """``join_levels`` of one level with several scans, ``method='joint'`` (#263): the scans refitted at once on
+    the level's own (2θ, β) cells; all of the factors' part is the scans'."""
+    chain = lv['scan_chain']
+    k = lv['keep']
+    m = lv['mean_monitor']
+    Ns = np.array([np.asarray(c, float)[k] for c in chain['counts']])
+    Ws = np.array([np.asarray(w, float)[k] for w in chain['weights']])
+    jfit = joint_scales(Ns, Ws, strata=np.repeat(np.arange(Ns.shape[1]), Ns.shape[2]))
+    e = np.exp(jfit['psi'])
+    nc = np.asarray(lv['all_counts'], float)[k]
+    wc = np.asarray(lv['all_weights'], float)[k] + np.tensordot(e - 1.0, Ws, axes=1)
+    Ws = Ws * e[:, None, None]
+    with np.errstate(invalid='ignore', divide='ignore'):
+        i = nc / wc
+        s = np.sqrt(nc) / wc
+        H = np.where(wc > 0, Ws / np.where(wc > 0, wc, 1.0), 0.0)
+    rel = np.sqrt(np.clip(np.einsum('i...,ij,j...->...', H, jfit['cov'], H), 0.0, None))
+    sj = i * rel
+    label = (labels or ['level 1'])[0]
+    idx = [(0, u) for u in range(len(Ws))]
+    total = [_scan_factor(lv, u) / ei for u, ei in enumerate(e)]
+    extra = _joint_report(jfit, idx, total, {0: 0}, [lv], [label], {}, log, len(lv['beta']), np.asarray(lv['beta']))
+    c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
+    info = dict(factors={}, transverse=transverse, sum_counts=nc, sum_weights=wc, counting_err=s * m,
+                join_err=sj * m, level_join_err=np.zeros_like(s), scan_join_err=sj * m,
+                level_cov=dict(levels=[label], cov=np.zeros((1, 1))),
+                unit_cov=dict(units=[(label, sc) for sc in chain['scans']], cov=jfit['cov']), join_method='joint')
+    info.update(extra)
+    return c, lv['beta'], i * m, np.sqrt(s ** 2 + sj ** 2) * m, info
 
 
 def _unit_index(units):
