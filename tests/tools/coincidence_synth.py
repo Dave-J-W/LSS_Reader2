@@ -135,7 +135,9 @@ def run(trials, workers):
             for k in range(trials)]
     cells = {}
     with Pool(workers) as pool:
-        for cname, qj, gname, out in pool.imap_unordered(one, jobs, chunksize=20):
+        # in the jobs' order (not as they finish), so each cell's list, and the last digits of its sums, are the
+        # same on every run (the release audit, #309)
+        for cname, qj, gname, out in pool.imap(one, jobs, chunksize=20):
             for m, d, e in out:
                 cells.setdefault((cname, qj, gname, m), []).append((d, e))
                 cells.setdefault(('all', 0, gname, m), []).append((d, e))
