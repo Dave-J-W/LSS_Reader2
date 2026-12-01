@@ -101,9 +101,9 @@ show them relative to the fitted line's value at t = 0.
 
 | burn 15, change over the burn | stretched | separated |
 |---|---|---|
-| **intensity** | **−1.5 % ± 1.5 %** | **−13.3 % ± 2.4 %** |
-| FWHM | +17.8 % ± 1.5 % | +21.4 % ± 4.0 % |
-| the shoulder (the separated reading's B × S's area) | — | −2.8 % ± 2.8 % |
+| **intensity** | **−1.5 % ± 1.5 %** | **−13.3 % ± 2.6 %** |
+| FWHM | +17.8 % ± 1.5 % | +21.4 % ± 5.2 % |
+| the shoulder (the separated reading's B × S's area) | — | −2.8 % ± 3.0 % |
 
 - **(a) The intensity:**
   - the stretched reading's points lie flat;
@@ -118,9 +118,12 @@ show them relative to the fitted line's value at t = 0.
 - The frames' counting errors are used only as relative weights.
 - Their size comes from how much the points actually scatter about the most flexible curve fitted (the
   reader's GID default, owner 2026-11-21).
-- The factor is 0.93 for stretched, 1.64 for separated. The separated reading's per-frame numbers scatter 64 % more
+- The factor is 0.93 for stretched, 1.75 for separated. The separated reading's per-frame numbers scatter 75 % more
   than counting alone predicts: six parameters per frame instead of five, and B trades with A.
-- So separated pays for its accuracy with precision: ±2.4 % against ±1.5 % here.
+- So separated pays for its accuracy with precision: ±2.6 % against ±1.5 % here.
+- Regenerated 2026-12-01 (#309). Since #219 the most flexible curve may not take a time constant shorter than three
+  frames (OUTPUT_DECISIONS 2026-11-29), so it no longer follows part of separated's noise: its factor rose from 1.64,
+  its errors from ±2.4 % (intensity) and ±4.0 % (FWHM). The changes themselves moved by less than 0.01 %.
 
 ## Step 5. The verdict: is there a change? (figure BW5)
 
@@ -135,7 +138,7 @@ show them relative to the fitted line's value at t = 0.
 | intensity, AICc(flat) − AICc(line) | stretched | separated |
 |---|---|---|
 | burn 14 | −1.3: stable | −2.5: stable |
-| burn 15 (×4.7 the flux) | −1.5: **stable** | **+24.1: changing** |
+| burn 15 (×4.7 the flux) | −1.5: **stable** | **+20.7: changing** |
 
 ## Step 6. Calibration: do the intervals hold the truth? (figure BW6)
 
@@ -150,17 +153,17 @@ show them relative to the fitted line's value at t = 0.
 
 | | holds the truth | mean read | SD | pull SD | called "changing" |
 |---|---|---|---|---|---|
-| stretched | **0 of 60** | −2.3 % | 2.1 % | 1.71 | 18 of 60 |
-| separated | **44 of 60** | −14.9 % | 2.0 % | 1.28 | 60 of 60 |
+| stretched | **0 of 60** | −2.3 % | 2.1 % | 1.38 | 15 of 60 |
+| separated | **44 of 60** | −14.9 % | 2.0 % | 1.24 | 60 of 60 |
 
 **What it shows:**
 - **Stretched** reads the −13 % fade as −2.3 %. Its intervals never hold the truth, and it calls the
-  burn "stable" 42 times in 60. That is P44.
+  burn "stable" 45 times in 60. That is P44.
 - **Separated** calls every burn changing. But it reads −14.9 % on average, 1.9 points too far, and its
   intervals hold the truth in 44 of 60 (73 %).
   - Part of the miss is the bias: the study (`summary.md` section 6) traces it to the noise of the mean
     frame that every frame is fitted against.
-  - The rest is σ about 28 % too small (pull SD 1.28).
+  - The rest is σ about 24 % too small (pull SD 1.24).
 - **At high counts** separated reads this burn to 0.03 pp (`summary.md` section 1). So the miss here is a
   low-count effect.
 - **Whether real frames have it** is open: on NX 15, re-reading against a smoothed mean frame moves the
