@@ -323,6 +323,7 @@ INVENTORY = {
     'seriesComboBox': ('combo', 'Series: choose to select its scans', 'Left panel', 'Lists the scan series of the file (kind, count, status) and selects the data scans of the one chosen'),
     'seriesWholeCheckBox': ('checkbox', 'Whole series', 'Left panel', 'When on, clicking one scan of a series selects all data scans of that series'),
     'scanListWidget': ('list', '', 'Left panel', 'Lists every scan (#S line); selecting scans plots them in SpecPlot and fills the frame list; double-click opens the scan header dialog'),
+    'nextStepPushButton': ('button', '▸ Ref Patch S# 6-9', 'Left panel, under the scan list', 'Names the reduction that fits the selected series (Ref Patch, GID Patch, Burn test, Fit lines) and does what its button does; hidden when the kind is unknown or mixed'),
     'AbsFacLineEdit': ('lineedit', 'Absorber Ratio:', 'Left panel', "The transmission factor per absorber unit used to scale frames by absfac^n; shows 'cal' when the calibrated foils are in use"),
     'absFacEnergyCheckBox': ('checkbox', 'from E', 'Left panel', 'Sets the absorber factor from the energy of the selected scans (calibrated foils near 10 keV, else 50 um Al per unit)'),
     'imagesLabel': ('label', 'Detector: / Pilatus: / Vortex:', 'Left panel', 'Says which detector the frames in the list below come from'),

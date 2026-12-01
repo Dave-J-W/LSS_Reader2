@@ -115,6 +115,8 @@ DOCK = [
     G('Scans', 'Input', [
         C('scansLineEdit', 'Scans', note='Typed as ranges, e.g. 6 – 9, 12'),
         C('scanListWidget', ''),
+        C('nextStepPushButton', '▸ Ref Patch   S# 6–9', note='F60 (#336): the reduction that fits the selection, '
+          'built in the main window'),
     ]),
     G('Frames', 'Input', [
         C('imagesLabel', 'Detector: Pilatus 100K'),

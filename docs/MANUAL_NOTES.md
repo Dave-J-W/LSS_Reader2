@@ -1080,6 +1080,13 @@ Each line: feature — where — default — script — notes entry (date).
   When the selected scans are all of one known kind, the tools for other
   kinds are greyed out and their tooltip says what is needed. With no known
   kind, or a mixed selection, everything stays enabled.
+- **The next step** (F60, 2026-12-01, #336). Under the scan list, a button names the reduction that fits the
+  selected scans, for example "▸ Ref Patch   S# 6-9" for a reflectivity series. "▸ GID Patch" is offered for
+  a GID series, "▸ Burn test" for a burn scan and "▸ Fit lines" for XFNTR.
+  - A click does what that reduction's own button does, on the selected scans.
+  - Its tooltip says why it is offered: the series, whether the reader guessed it or a #U Series line named
+    it, and its status.
+  - With no known kind, or a mixed selection, it is hidden. It never runs anything by itself.
 
 ### Reduction options (F86, 2026-11-23)
 - **Preferences > Reduction options** (first on the page) chooses, for each
