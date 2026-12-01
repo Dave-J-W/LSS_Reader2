@@ -38,7 +38,7 @@ Test windows open at their minimum size (`w.resize(1, 1)` in the `window` fixtur
 
 `slow`, `bench` and `sweep` are deselected by default (`pyproject.toml`).
 
-`pytest -m release` (before a release, on GitHub: the nightly workflow started by hand with "release" ticked) also compares committed figures pixel for pixel on GitHub's runner. Those figures must be made there: the workflow **figures on the runner** (`.github/workflows/figures-on-runner.yml`, started by hand with the Tools items) audits them in the release job's environment, running the products' own commit beside today's code, and keeps what it made as an artifact. Commit the runner's figures only where its report says 'environment' (#309, 2026-12-01).
+`pytest -m release` (before a release, on GitHub: the nightly workflow started by hand with "release" ticked) also compares committed figures pixel for pixel on GitHub's runner. Those figures must be made there: the workflow **figures on the runner** (`.github/workflows/figures-on-runner.yml`, started by hand with the Tools items) audits them in the release job's environment, running the products' own commit beside today's code, and keeps what it made as an artifact. Only where its report says 'environment' (or a revision stamp) are the runner's images taken: with "open a pull request" ticked (the default; owner, 2026-12-01) the workflow commits those images, and nothing else, on `claude/figures-on-runner`, opens or updates a pull request into main and starts the quick suite on it (#309).
 
 **Parallel by default (2026-11-23).** With `pytest-xdist` installed, a
 plain `pytest` starts one worker per CPU this process may use, at most one
