@@ -199,6 +199,10 @@ def test_spec_reader_identical_to_eval_version(path, qapp):
     if 'MotorNames' in data:
         assert 'MotorNames' not in old.Data and isinstance(data['MotorNames'], dict)
         data.pop('MotorNames')
+    # #297 (owner, 2026-11-30, no CCD any more): the Y column defaults to None, not the Bruker CCD's 'Apex2'
+    # counter; the window sets it from its Y column before it is read
+    assert old.Data['YCol'] == 'Apex2' and data['YCol'] is None
+    data['YCol'] = old.Data['YCol']
     par = {}
     for num, p in new.Par.items():
         p = dict(p)
