@@ -574,7 +574,7 @@ def reduced_items(tl, rows, data=None):
     latest = {}
     for r in rows:
         kind = str(r.get('kind') or '')
-        if kind in ('note', 'scan', ''):
+        if kind in ('note', 'scan', 'export', ''):
             continue
         label = str(r.get('label') or '')
         if kind == 'reflectivity' and label not in ('R', ''):

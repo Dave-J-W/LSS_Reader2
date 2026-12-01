@@ -253,6 +253,34 @@ Each line: feature — where — default — script — notes entry (date).
   fields), whether or not R/RF is ticked; R/RF only chooses what is
   plotted, and whether Save puts R/RF in the workbook. With "+ covariance"
   both sidecars are written too.
+- **Export goes through the workbook** (the owner, 2026-11-30, #286: "do all exporting as a processing step on
+  the main config/save file"). Reflectivity Export first saves the result on show to the workbook, quietly and
+  only if the workbook lacks it, then writes the files from that saved result. The export itself is recorded
+  in the workbook: a Saved row of kind **export** says which result and version, the formats, the files, the
+  folder and the time. So the same result can be written again later, by File > Export all or by a script,
+  without redoing the reduction, and the files are the same bytes.
+  - The saved result now holds what its files need: the Qc and Qoff of its R/R_F, and the `.ort` header
+    (wavelength, date, subphase, sample, the reduction in words).
+  - A result saved before 2026-12-01 gets its R/R_F from the qc and qoff of its recipe; it cannot be
+    written as `.ort`.
+  - "+ covariance" still makes the sidecars from the patch in the window.
+  - A read-only workbook (the yellow light) still exports, but records nothing.
+- **File > Export all...** (the owner, 2026-11-30, #287) writes saved results to files, several at once.
+  - **Picking:** the dialog lists the results saved in the workbook, the latest version of each, newest
+    first. Click picks one; Ctrl-click adds or removes one; Shift-click picks a run. "Select all" and "The one
+    on show" are shortcuts, and the result on show is picked when the dialog opens.
+  - **Formats:** tick them (`_ref.txt`, `_rrf.txt`, `.ort`, "+ covariance" for a reflectivity; "columns (.txt)"
+    for every other kind). A format no picked result has is greyed out. The ticks are remembered.
+  - **Where the files go:** the **extracted_data** folder beside the SPEC file, made when it is missing (Messages
+    says so). Each result is named `<SPEC file>_<sample>_S<scans>` (F105) plus the format's ending. Another
+    kind adds its kind and label, e.g. `_line_cut_S_1_F_0.txt`.
+  - **Messages and records:** Messages gets one line per result: the files written, any it replaced, and any
+    format it could not write and why. Each export is recorded in the workbook; nothing is reduced again.
+  - **Caveats:**
+    - "+ covariance" needs the SPEC file's frames, because the patch is made again from the recipe.
+    - A reflectivity saved before 2026-12-01 has no `.ort` header saved.
+    - Kinds other than reflectivity are written as their saved columns, not yet in the formats their own
+      Export buttons write (`_flu.txt`, GID maps).
 - Plot text (F111, 2026-11-26): tick labels, axis labels and legends are
   at least as large as the tab labels, whatever the display scaling (the
   reader sizes matplotlib's text from the tab font when it starts).

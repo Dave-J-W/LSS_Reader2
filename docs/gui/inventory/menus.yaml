@@ -23,6 +23,17 @@
   shown: always
   tooltip: false
   notes: "No keyboard shortcut (no Ctrl+O). The left panel has no Open button although Update Specfile and Live sit there."
+- id: actionExportAll
+  kind: action
+  label: "Export all..."
+  where: "Menu bar > File"
+  handler: exportAll
+  does: "Opens Export all: pick saved results of the workbook (click, Ctrl-click) and tick formats; writes them into extracted_data beside the SPEC file (lss_core.export.export_all), a message per result, each export recorded in the workbook"
+  workflows: [session, reflectivity]
+  needs: "a SPEC file with a workbook holding saved results"
+  shown: always
+  tooltip: true
+  notes: "Code-built (initExportAll; #287, the owner 2026-11-30). The folder is made when missing and Messages says so. The formats ticked are a preference (export_all_formats)."
 - id: actionPreferences
   kind: action
   label: "Preferences..."
