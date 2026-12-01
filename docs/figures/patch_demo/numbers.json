@@ -1340,7 +1340,7 @@
     "best": {
      "intensity": "linear",
      "centre": "linear",
-     "fwhm": "linear"
+     "fwhm": "double exponential"
     },
     "stable": {
      "intensity": false,

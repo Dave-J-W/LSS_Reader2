@@ -22,7 +22,7 @@
   needs: "a SPEC file"
   shown: always
   tooltip: true
-  notes: "Every item has a tooltip (rule 9). The sh scans are thumbnails (points and fit, a fixed size in pixels) since 2026-11-24. Since 2026-11-24 also: a Notes lane, and a right-click menu to answer 'new sample?' or add a note (workbook Saved rows of kind 'note'). Since 2026-11-25: the Dose colouring of the sx line (F107) and the Reduced lane (phase 1d): each saved result of the workbook as a thumbnail at its scans' times (a reflectivity as log R against Qz), amber and dashed when out of date, a dashed 'not reduced' box for a series with no result; a click opens a reflectivity on the Compare tab, other kinds by selecting their scans. Since 2026-11-25 too: the Environment lane (phase 2), any column as a strip chart (timelineEnvComboBox)."
+  notes: "Every item has a tooltip (rule 9). The sh scans are thumbnails (points and fit, a fixed size in pixels) since 2026-11-24. Since 2026-11-24 also: a Notes lane, and a right-click menu to answer 'new sample?' or add a note (workbook Saved rows of kind 'note'). Since 2026-11-25: the Dose colouring of the sx line (F107) and the Reduced lane (phase 1d): each saved result of the workbook as a thumbnail at its scans' times (a reflectivity as log R against Qz), amber and dashed when out of date, a dashed 'not reduced' box for a series with no result; a click opens a reflectivity on the Compare tab, other kinds by selecting their scans. Since 2026-11-25 too: the Environment lane (phase 2), any column as a strip chart (timelineEnvComboBox). Since 2026-12-01 (#322): the axis gives the date at its left and at every midnight; the lanes share out the view's height (lane_heights: the thumbnail lanes most, up to LANE_GROWTH's limits; the thumbnails grow with them); a drag along the time axis (its top 22 px) selects the scans of that range in the scan list (timelineRangeSelected); the time under the cursor goes to timelineCursorLabel."
 - id: timelineFitPushButton
   kind: button
   label: "Fit all"
@@ -67,3 +67,25 @@
   shown: always
   tooltip: true
   notes: ""
+- id: timelineCursorLabel
+  kind: label
+  label: "Wed 23 Sep 2026 10:41:01 · S# 6 reflectivity"
+  where: "Timeline > top, right end"
+  handler: describe
+  does: "The date and clock time under the cursor (the file's local clock) and the scan running then, or the scans either side; empty when the cursor leaves the lanes"
+  workflows: [session]
+  needs: "a SPEC file"
+  shown: always
+  tooltip: true
+  notes: "Added in code (#322, the owner, 2026-12-01)."
+- id: timelineLegend
+  kind: label
+  label: "■ reflectivity  ■ GID  ■ sample height  ■ burn test  ■ other  paler: aborted"
+  where: "Timeline > under the top line"
+  handler: set_legend
+  does: "The colour of each kind of scan in the file; each kind's tooltip says what makes a scan that kind (lss_core.series.infer, peaks.is_height_scan) and how many the file has"
+  workflows: [session]
+  needs: "a SPEC file"
+  shown: always
+  tooltip: true
+  notes: "Added in code (#322, the owner, 2026-12-01). One widget holding a label per kind present; 'paler: aborted' only when a scan was aborted."

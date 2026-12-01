@@ -15,7 +15,9 @@ absorber (the calibrated foils at 10 keV: T = 0.0100 and 0.0469, flux ratio
 
 Measured (2026-11-23; regenerated 2026-11-24 with the GID-burn rows from
 the mean frame, Q-BURN-6: the position ratio 3.70 → 3.69, the ends
-1.46617 and 1.46577 → 1.46620 and 1.46582 Å⁻¹, the rest as before):
+1.46617 and 1.46577 → 1.46620 and 1.46582 Å⁻¹, the rest as before; regenerated 2026-12-01 for the
+release pass, #309: the estimator is now labelled 'stretched', and the intensity slopes' errors moved with the
+error and estimator changes since. The numbers below are unchanged at the precision quoted):
 
 - **Position**: scan 15 drifts 3.69× faster than scan 14 against time
   (26σ apart), 0.79× as fast against dose (2.8σ apart; 0.90×, 1.3σ, with

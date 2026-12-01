@@ -706,14 +706,14 @@ Study A's six joins with hidden per-point scatter (0-3 %): today's error rule ag
 - Committed products: `docs/studies/guard_error`; replaced from the window with the settings that made them (into `docs/studies/guard_error`)
 - Run:
 
-      python tests/tools/guard_error_study.py --out docs/studies/guard_error
+      python tests/tools/guard_error_study.py --out '{out}'
 
 Variations:
 
 | Variation | Shows | Source | Command |
 |---|---|---|---|
-| Quick look | Every figure from 40 replicates per case (about 5 s): the pattern, not the decimals. | `docs/studies/guard_error/summary.md#400 replicates per join and condition` | `python tests/tools/guard_error_study.py --out docs/studies/guard_error --reps 40` |
-| Synthetic only | Without the NX school split (3 scans long enough: too few to decide). | `docs/studies/guard_error/summary.md#too few to decide anything` | `python tests/tools/guard_error_study.py --out docs/studies/guard_error --no-nx` |
+| Quick look | Every figure from 40 replicates per case (about 5 s): the pattern, not the decimals. | `docs/studies/guard_error/summary.md#400 replicates per join and condition` | `python tests/tools/guard_error_study.py --out '{out}' --reps 40` |
+| Synthetic only | Without the NX school split (3 scans long enough: too few to decide). | `docs/studies/guard_error/summary.md#too few to decide anything` | `python tests/tools/guard_error_study.py --out '{out}' --no-nx` |
 
 <a id="ref-guard-study"></a>
 

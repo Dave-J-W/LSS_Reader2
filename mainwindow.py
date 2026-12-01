@@ -11108,6 +11108,7 @@ class MainWindow (QMainWindow):
         tab.view.resultClicked.connect(self.timelineResultClicked)
         tab.view.answerGiven.connect(self.timelineAnswer)
         tab.view.noteWanted.connect(self.timelineAddNote)
+        tab.view.rangeSelected.connect(self.timelineRangeSelected)
         tab.doseCheckBox.setChecked(bool(self.prefs.get('timeline_dose',False)))
         tab.doseCheckBox.toggled.connect(self.timelineDoseToggled)
         tab.envComboBox.currentIndexChanged.connect(self.timelineEnvChanged)
@@ -11305,6 +11306,25 @@ class MainWindow (QMainWindow):
         for r in range(lw.count()):
             lw.item(r).setSelected(itemScan(lw.item(r)) in want)
         lw.blockSignals(False)
+        lw.itemSelectionChanged.emit()
+
+    def timelineRangeSelected(self,t0,t1):
+        """#322 (d): a range dragged along the timeline's time axis: the scans running in it are selected in the
+        scan list, as one action (the selection handler runs once)."""
+        v=self.timelineTab.view
+        scans=set(v.scans_between(t0,t1))
+        lw=self.ui.scanListWidget
+        rows=[r for r in range(lw.count()) if itemScan(lw.item(r)) in scans]
+        if not rows:
+            self.notify('Timeline: no scan in the list runs between %s and %s.' % (v.clock(t0,True),v.clock(t1,True)),
+                        title='Timeline',level='info')
+            return
+        lw.blockSignals(True)
+        lw.clearSelection()
+        for r in rows:
+            lw.item(r).setSelected(True)
+        lw.blockSignals(False)
+        lw.scrollToItem(lw.item(rows[0]))
         lw.itemSelectionChanged.emit()
 
     def timelineScanClicked(self,scan):

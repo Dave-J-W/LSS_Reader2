@@ -1,8 +1,8 @@
 {
  "nx": {
   "smooth": {
-   "qoff": -0.00027797224897790104,
-   "sigma": 4.623192136136926e-05,
+   "qoff": -0.0002779010942903459,
+   "sigma": 4.2012248752311986e-05,
    "qc": 0.0217,
    "qc_sigma": null,
    "correlation": null,
@@ -10,49 +10,50 @@
     0.02,
     0.02125
    ],
-   "note": "Qoff -0.00028 \u00b1 0.00005 \u00c5\u207b\u00b9 from the roughness of ln R/R_F, 37 points up to 0.085 \u00c5\u207b\u00b9 at Qc 0.02170; 2 point(s) down-weighted (Qz 0.0200, 0.0213)",
-   "angle_deg": -0.001571375048331466
+   "note": "Qoff -0.00028 \u00b1 0.00004 \u00c5\u207b\u00b9 from the roughness of ln R/R_F, 37 points up to 0.085 \u00c5\u207b\u00b9 at Qc 0.02170; 2 point(s) down-weighted (Qz 0.0200, 0.0213)",
+   "angle_deg": -0.0015709728114139065
   },
   "smooth_sq": {
-   "qoff": -0.000309372862763804,
-   "sigma": 3.891544757935484e-06,
+   "qoff": -0.00031195817170610483,
+   "sigma": 3.603404308853699e-06,
    "qc": 0.0217,
    "qc_sigma": null,
    "correlation": null,
    "outliers": [],
    "note": "Qoff -0.00031 \u00b1 0.00000 \u00c5\u207b\u00b9 from the roughness of ln R/R_F (least squares), 37 points up to 0.085 \u00c5\u207b\u00b9 at Qc 0.02170",
-   "angle_deg": -0.0017488824836488085
+   "angle_deg": -0.0017634972157995804
   },
   "edge": {
-   "qoff": -0.0002802161173235611,
-   "sigma": 6.426283260574597e-06,
+   "qoff": -0.00027756994747490455,
+   "sigma": 5.473484431715432e-06,
    "qc": 0.0217,
    "qc_sigma": null,
    "correlation": null,
    "outliers": [
+    0.0175,
     0.02,
     0.02125,
-    0.0225,
     0.02375,
     0.025,
     0.02625,
-    0.0275
+    0.0275,
+    0.02875
    ],
-   "note": "Qoff -0.00028 \u00b1 0.00001 \u00c5\u207b\u00b9 from a fit of the edge, 24 points up to 0.0525 \u00c5\u207b\u00b9 at Qc 0.02170; 7 point(s) down-weighted (Qz 0.0200, 0.0213, 0.0225, 0.0238)",
-   "angle_deg": -0.0015840596193383773
+   "note": "Qoff -0.00028 \u00b1 0.00001 \u00c5\u207b\u00b9 from a fit of the edge, 24 points up to 0.0525 \u00c5\u207b\u00b9 at Qc 0.02170; 8 point(s) down-weighted (Qz 0.0175, 0.0200, 0.0213, 0.0238)",
+   "angle_deg": -0.0015691008409383202
   },
   "edge_qc": {
-   "qoff": 0.0024554626704601256,
-   "sigma": 0.00021920720985744307,
-   "qc": 0.024437857275506403,
-   "qc_sigma": 0.00023506267137753464,
-   "correlation": 0.924646381267115,
+   "qoff": 0.0024329174794403777,
+   "sigma": 0.0002505832121370202,
+   "qc": 0.0244149085974568,
+   "qc_sigma": 0.00023382846905152063,
+   "correlation": 0.9118703833019722,
    "outliers": [
     0.0175,
     0.02
    ],
-   "note": "Qoff +0.00246 \u00b1 0.00022 \u00c5\u207b\u00b9 from a fit of the edge with Qc free, 24 points up to 0.0525 \u00c5\u207b\u00b9 at Qc 0.02444 \u00b1 0.00024 (correlation with Qoff +0.92); 2 point(s) down-weighted (Qz 0.0175, 0.0200)",
-   "angle_deg": 0.013880712145395276
+   "note": "Qoff +0.00243 \u00b1 0.00025 \u00c5\u207b\u00b9 from a fit of the edge with Qc free, 24 points up to 0.0525 \u00c5\u207b\u00b9 at Qc 0.02441 \u00b1 0.00023 (correlation with Qoff +0.91); 2 point(s) down-weighted (Qz 0.0175, 0.0200)",
+   "angle_deg": 0.0137532643488668
   }
  },
  "settings": {

@@ -631,7 +631,7 @@ TOOLS = (
          committed=('docs/studies/guard_error',),
          docs=('docs/studies/guard_error/summary.md', 'docs/studies/ref_patch_real/summary.md',
                'docs/COMPARISONS.md#| C61 |'),
-         data='public', defaults={'--out': 'docs/studies/guard_error'},
+         data='public', defaults={'--out': OUT},
          variations=(
              V('Quick look', 'Every figure from 40 replicates per case (about 5 s): the pattern, not the decimals.',
                'docs/studies/guard_error/summary.md#400 replicates per join and condition', reps='40'),

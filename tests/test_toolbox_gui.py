@@ -175,7 +175,7 @@ def test_a_figure_tool_reproduces_its_committed_figures(tools, qapp, recorder, i
     assert _wait(qapp, lambda: p.proc is None, 180)
     assert runner.read_record(runner.past_runs(item_id)[0])['exit_code'] == 0
     got = p.compare_all()
-    assert got['differ'] == [] and len(got['same']) == 4
+    assert got['differ'] == [] and len(got['same']) == 4, p.compareSummary.text()     # how much, if not
     p.variationCombo.setCurrentIndex(1)
     assert not p.repoCheck.isEnabled()                # committed products are the defaults' products
     assert recorder.exceptions == []
