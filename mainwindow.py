@@ -7814,6 +7814,13 @@ class MainWindow (QMainWindow):
     def gidFrames(self):
         """lss_core.gid.GIDFrame for each selected frame, in selection order."""
         out=[]
+        if len(np.atleast_1d(getattr(self,'xcenter',[])))!=len(self.selectedPilFramesNums):
+            # the frames' centres come from the drawing; frames selected but never drawn have none yet (found by
+            # the sweep's random walk, 2026-12-01: Fit distance on the worksheet before any frame was shown)
+            try:
+                self.pilGeometry()
+            except Exception as e:
+                raise ValueError('the frames\' geometry is not known yet (%s); show the frames first' % e)
             scan=self.pilScanNum[i]
             out.append(gidmod.GIDFrame(self.pilData[i],self.pilErrorData[i],self.pilMonc[i],self.pil_AbsNum[i],scan,
                                        self.pilFileQzs[i],self.pilAlpha[i],self.pilTrueAlpha[i],self.pil_Dth[i],
