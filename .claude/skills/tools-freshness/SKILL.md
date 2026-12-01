@@ -81,10 +81,12 @@ description: Keep LSS_Reader2's committed figures and tables in step with the co
 
 - `tests/test_toolbox_gui.py`'s release test reruns `burn_figures` on the runner and wants its committed
   figures pixel for pixel; figures drawn in a cloud container differ there by 5-6 % (2026-12-01, #309).
-- Make them on the runner: start the workflow **figures on the runner** with the items, download its
-  artifact `figures-on-runner`, read `audit.md` (only 'environment' lets the runner's figures replace the
-  committed ones) and `runner.txt`, and commit the PNGs from the run folder. Keep the tables made here when
-  they differ only in their last digits (a BLAS kernel's), and say so in the commit.
+- Make them on the runner: start the workflow **figures on the runner** with the items. Its audit decides:
+  only images whose difference is 'environment' (or a revision stamp) are taken, tables never. It
+  commits them on `claude/figures-on-runner`, opens or updates the pull request and starts the quick
+  suite there; read its body (the audit table), wait for that run, and merge pinned to its head. The
+  artifact `figures-on-runner` keeps everything, with `runner.txt` (a cloud session cannot download it:
+  its network refuses the artifact host).
 
 ## Costs (this container)
 
