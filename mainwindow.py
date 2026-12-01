@@ -7982,7 +7982,7 @@ class MainWindow (QMainWindow):
         try:
             level=gidmod.pinhole_frames(self.gidFrames(),gp)[0]
             return pinhole.calibrate_distance(level)
-        except (ValueError,IndexError,KeyError) as e:
+        except (ValueError,IndexError,KeyError,gidmod.GIDError) as e:   # GIDError: e.g. per photon, no gain (sweep)
             self.messageBox('No distance calibration: %s.' % e)
             return None
 
