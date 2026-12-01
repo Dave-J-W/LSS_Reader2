@@ -14,6 +14,7 @@ absfac**n of their scan (n from SPEC ``#A``, or from the last ``#A`` above
 a scan that records none; owner, 2026-11-17, F50).
 ``save_flu`` writes the window's ``_flu.txt`` byte for byte.
 """
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -115,6 +116,24 @@ def save_flu_pymca(name, rows, pymca, command, x='qz'):
 
 QZ_JITTER = 3e-5        # 1/Å: Qz jitter, added to merged errors on the Qz axis (owner, F65 step 5)
 MATCH_FRACTION = 0.1    # default window: this fraction of the Qz grid step (F65 step 2)
+# the experiment type of a selection (the window's mcaExperimentType, for the fit chosen from the conditions): Qz
+# readbacks within QZ_LEVEL_STEP of the next are one level (repeat scans at one nominal Qz spread by more than
+# QZ_JITTER; real XFNTR steps are about 1e-3 1/Å and larger), and an XFNTR curve has at least XFNTR_MIN_LEVELS
+QZ_LEVEL_STEP = 5e-4    # 1/Å
+XFNTR_MIN_LEVELS = 3
+
+
+def qz_levels(values, step=QZ_LEVEL_STEP):
+    """The distinct Qz levels of ``values`` (finite), ascending: sorted readbacks closer than ``step`` to the
+    previous one belong to its level; each level is its readbacks' mean."""
+    v = sorted(float(q) for q in values)
+    groups = []
+    for q in v:
+        if groups and q - groups[-1][-1] <= step:
+            groups[-1].append(q)
+        else:
+            groups.append([q])
+    return [float(np.mean(g)) for g in groups]
 
 
 def grid_step(values):
@@ -367,6 +386,326 @@ def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev
         if refused:                                   # no number rather than a wrong one (#259)
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused)
+
+
+# ---- the fit method chosen from the conditions (experimental; fitbench phase 6, task 4) ----------------------
+
+RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fit_rules.json')
+RECOMMEND_TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
+# the bench's ids of the reader's own fits (fitbench/methods.py, tests/tools/xrf_shootout.reader_fit) as
+# fit_line_series options; '+credible' adds the check of the sum's line (credible_line)
+READER_FITS = {
+    'fit_data': dict(poisson=False, detector_width=False, strip_escapes=False),
+    'p1': dict(poisson=True, detector_width=False, strip_escapes=False),
+    'p1p2': dict(poisson=True, detector_width=True, strip_escapes=False),
+    'p1p3': dict(poisson=True, detector_width=False, strip_escapes=True),
+    'p1p2p3': dict(poisson=True, detector_width=True, strip_escapes=True),
+}
+_ENGINE_WORDS = {
+    'bayes': 'the Bayesian fit, which lives in the fit bench (tests/tools/xrf_bayes.py) and is not ported to the '
+             'reader',
+    'template': 'the template fit, which lives in the fit bench (tests/tools/xrf_template.py) and is not ported to '
+                'the reader',
+    'sherpa': 'Sherpa, which is not part of the reader',
+    'pymca': 'a tuned PyMca fit of the bench, which the reader does not run (its PyMca beside is another fit)',
+    'pyxrf': 'PyXRF, which is not part of the reader',
+    'larch': 'Larch, which is not part of the reader',
+    'xeray': 'a tuned XeRay variant of the bench, which the reader does not run',
+    'window': 'the window sum, which is not a line fit',
+}
+_RULES = {}
+
+
+def read_rules(path=None):
+    """The reader's copy of the recommender's rule table (``RULES_FILE``, made from
+    docs/studies/fitbench/rules.json by fitbench.rules.reader_table; a test holds them equal). Read once."""
+    import json
+    p = path or RULES_FILE
+    if p not in _RULES:
+        with open(p, encoding='utf-8') as f:
+            _RULES[p] = json.load(f)
+    return _RULES[p]
+
+
+def _cell_matches(cell, q, unknown):
+    return all(q.get(a) == v for a, v in cell['levels'].items() if v != unknown)
+
+
+def _lookup(rules, experiment_type, q):
+    """(cell, matched) as fitbench.rules.lookup chooses it: of the cells whose every known level is ``q``'s, the
+    one with at least min_conditions tuning conditions, then the most known levels, then the most conditions;
+    none: the type's overall cell (the first)."""
+    unknown, least = rules['unknown'], rules['min_conditions']
+    cells = rules['types'][experiment_type]['cells']
+    best, key = cells[0], None
+    for c in cells[1:]:
+        if _cell_matches(c, q, unknown):
+            k = (c['n_conditions'] >= least, sum(v != unknown for v in c['levels'].values()), c['n_conditions'])
+            if key is None or k > key:
+                best, key = c, k
+    return best, key is not None
+
+
+def choose_rule(rules, experiment_type, levels):
+    """(cell, how) for the recognised ``levels`` ({axis: level}), as the bench's recommender chooses
+    (tests/tools/xrf_recommend.choose; a test holds the two equal): an unknown axis is taken as any level, the
+    cell agreeing with every known level that has the most tuning conditions (one of at least min_conditions
+    first, then the most levels it names) is the choice, that cell itself; with no unknown axis, the lookup
+    (``_lookup``). ``how``: 'matched',
+    'matched, the unknown axes taken as any level' or "the type's overall best"."""
+    unknown, axes, least = rules['unknown'], rules['axes'], rules['min_conditions']
+    t = rules['types'].get(experiment_type)
+    if not t or not t.get('cells'):
+        raise ValueError('no rule for the type %r' % experiment_type)
+    q = {a: levels.get(a, unknown) for a in axes}
+    free = [a for a in axes if q[a] == unknown]
+    best, best_key = None, None
+    if free:
+        for c in t['cells'][1:]:
+            lv = c['levels']
+            if any(lv.get(a, unknown) not in (unknown, q[a]) for a in axes if a not in free):
+                continue
+            k = (c['n_conditions'] >= least, c['n_conditions'], sum(v != unknown for v in lv.values()))
+            if best_key is None or k > best_key:
+                best, best_key = c, k
+    if best is not None:                # that cell itself: the levels it fills in never pick a narrower cell
+        return best, 'matched, the unknown axes taken as any level'
+    got, matched = _lookup(rules, experiment_type, q)
+    if matched and got['levels']:
+        return got, 'matched'
+    return got, "the type's overall best"
+
+
+def reader_method(method_id, n_spectra):
+    """(fit_line_series options {poisson, detector_width, strip_escapes, credible}, '') for a bench method id the
+    reader can run, else (None, why not). ``readereach:m=X`` (X with each spectrum alone) is X on one spectrum."""
+    mid = str(method_id or '')
+    if mid.startswith('readereach:m='):
+        if n_spectra != 1:
+            return None, ('%s fits each spectrum alone, which the reader\'s fit of a series does not do'
+                          % mid)
+        mid = mid[len('readereach:m='):]
+    base, _, check = mid.partition('+')
+    if base in READER_FITS and check in ('', 'credible'):
+        return dict(READER_FITS[base], credible=check == 'credible'), ''
+    engine = base.split(':', 1)[0]
+    return None, '%s is %s' % (mid or 'no method', _ENGINE_WORDS.get(engine, 'not one of the reader\'s fits'))
+
+
+def _scale_errors(each, j, scale):
+    import dataclasses
+    out = []
+    for r in each:
+        ps = list(r.peaks)
+        ps[j] = dataclasses.replace(ps[j], area_err=ps[j].area_err * scale)
+        out.append(dataclasses.replace(r, peaks=ps))
+    return out
+
+
+DETECTOR_WIDTH_NEEDS = ('fixes the width at the detector\'s resolution, which needs the detector\'s own noise, and '
+                        'the noise has not been set (Fit lines options: Detector noise)')
+NO_LINE_CHECK = ('it runs without the check of the sum\'s line (#259): where the line found in the sum cannot be '
+                 'the element\'s, it still gives a number, where the reader\'s fit as set (the default) gives none')
+
+
+def noise_was_set(line_options, default_kev):
+    """True where the user has set the detector's noise: the Fit lines options' 'noise_set' (the window's preference
+    'mca_line_options'), or, where that key is absent (options kept before it existed), a noise other than the
+    default ``default_kev``."""
+    lo = dict(line_options or {})
+    if 'noise_set' in lo:
+        return bool(lo['noise_set'])
+    try:
+        return abs(float(lo.get('noise_kev', default_kev)) - float(default_kev)) > 1e-12
+    except (TypeError, ValueError):
+        return False
+
+
+def _method_words(rules, m):
+    """A method id in plain words, from the shipped table's labels: 'label (id)'; the id where it has none."""
+    lab = (rules or {}).get('labels', {}).get(m) if m else None
+    return '%s (%s)' % (lab, m) if lab and lab != m else str(m)
+
+
+def _level_words(rules, axis, level):
+    w = (rules or {}).get('level_words', {}).get(axis, {}).get(level)
+    return w or '%s %s' % (axis.replace('_', ' '), str(level).replace('_', ' '))
+
+
+def fit_line_series_recommended(data, options, poisson=True, detector_width=False, noise_kev=0.12,
+                                strip_escapes=True, credible=True, beam_kev=None, experiment_type=None,
+                                rules=None, angle_deg=90.0, noise_set=False):
+    """``fit_line_series`` with its method chosen from the conditions (experimental, off by default in the
+    window: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The inputs are
+    ``fit_line_series``', plus the beam energy (keV, None when not known), the experiment type
+    (``RECOMMEND_TYPES``; default 'time_series' for a series, 'single_spectrum' for one spectrum), the
+    scattering angle, and ``noise_set``: True where the user has set the detector's noise (``noise_was_set``).
+    ``fit_line_series`` itself is unchanged.
+
+    1. **Recognise the conditions** (lss_core.xrf_conditions.recognise) from what the reader knows: the energy
+       axis, the counts (normalised, with their σ), the line (``options.centres[0]``; when none is given, the line
+       the reader's fit as set finds, ``experiment.ref_centre``), the resolution there from
+       the noise setting (``detector_fwhm``), the beam energy, and the escape setting (escape multiple 1 when
+       stripping, else 0). No family or neighbour lines are stated, so those axes are 'unknown' (taken as any
+       level by the lookup). Where the noise is not set, the detector axis is 'unknown' too: the resolution is then
+       an assumption, so neither a line wider than it nor a tail measured against it says anything of the
+       detector.
+    2. **Look up the reader's copy of the rule table** (``read_rules``; ``choose_rule``).
+    3. **Run the table's area method, then its fallbacks, then the reader's last fallbacks, in order** (the
+       cell's ``reader_fallback``: the best of the reader's own fits by the table's rule, fitbench.rules step 8),
+       each one the reader has: one of its own fits (``READER_FITS``, '+credible', ``readereach`` on one
+       spectrum), by its ``fit_line_series`` options. A fit with the width from the detector (``p1p2``,
+       ``p1p2p3``) is used only where ``noise_set``: with the default noise its width is an assumption. Each fit is
+       tried on its own: one that raises is recorded ('failed: <reason>') and the next is tried. The first that
+       gives a number is the result; the area method's errors are times the cell's ``error_scale``, a reader's last
+       fallback's times its own, a table fallback's are its own. The Bayesian and template fits, and the other
+       packages, are not in the reader, and are passed over.
+    4. **Otherwise, and on any other failure** (no line energy, no beam energy, the recogniser or the lookup
+       failing, none of the methods in the reader or giving a number), ``fit_line_series`` with the arguments as
+       given.
+
+    Returns ``fit_line_series``' dict plus ``method`` (the bench id run, or 'default': the reader's fit as set),
+    ``chosen`` (the table's area method, or None), ``conditions`` (xrf_conditions.Conditions, or None),
+    ``reason`` (plain words: what was recognised, what the table chose and why, what was tried and why, what
+    ran), ``tried`` ([(method id, what happened)]), ``fit`` (the ``fit_line_series`` options that ran),
+    ``error_scale`` (applied to the errors that ran), ``experiment_type`` and ``label`` (the method that ran in
+    plain words, from the table's labels)."""
+    as_set = dict(poisson=poisson, detector_width=detector_width, strip_escapes=strip_escapes, credible=credible)
+    n = len(data)
+    kind = experiment_type or ('time_series' if n > 1 else 'single_spectrum')
+    cond, chosen, said, tried, first = None, None, [], [], []
+    table = {}
+
+    def as_set_fit():
+        if not first:                         # the fit as set runs once at most (also for the line's energy)
+            first.append(fit_line_series(data, options, noise_kev=noise_kev, **as_set))
+        return dict(first[0])
+
+    def default(why):
+        both = as_set_fit()
+        both.update(method='default', chosen=chosen, conditions=cond, experiment_type=kind, fit=dict(as_set),
+                    tried=list(tried), error_scale=1.0, label="the reader's fit as set",
+                    reason=' '.join(said + ['The reader\'s fit as set ran: %s.' % why]))
+        return both
+
+    try:
+        from . import xrf_conditions as xc
+        if kind not in RECOMMEND_TYPES:
+            return default('there is no rule for the type %r' % kind)
+        if beam_kev is None or not np.isfinite(float(beam_kev)) or float(beam_kev) <= 0:
+            return default('the beam energy is not known (the spectra\'s header gives none), so the conditions '
+                           'cannot be recognised and the table is not asked')
+        line = options.centres[0] if options.centres else None
+        if line is None:                      # no energy typed: the line the reader's fit as set finds
+            from .experiment import ref_centre
+            line = ref_centre(as_set_fit())
+            if line is None:
+                return default('no line energy is given and the fit finds none, so the conditions cannot be '
+                               'recognised')
+            said.append('The line: %.4g keV, found by the reader\'s fit as set (no energy was given).' % line)
+        e = np.asarray(data[0], float)[:, 0]
+        Y = np.array([np.asarray(d, float)[:, 1] for d in data])
+        S = np.array([np.asarray(d, float)[:, 2] for d in data])
+        cond = xc.recognise(e, Y, float(line), detector_fwhm(line, noise_kev), float(beam_kev),
+                            detector={'escape': 1.0 if strip_escapes else 0.0}, angle_deg=angle_deg, sigma=S)
+        if not noise_set:                     # the resolution is an assumption: the detector is not told
+            measured = cond.detector
+            cond.detector = xc.UNKNOWN
+            cond.reasons['detector'] = (
+                'the detector noise has not been set, so the resolution is an assumption: neither a line wider '
+                'than it nor a tail measured against it tells the detector' +
+                ('' if measured == xc.UNKNOWN else ' (against the assumed noise it read %s)'
+                 % measured.replace('_', ' ')))
+        table = rules if rules is not None else read_rules()
+        lv = cond.levels()
+        known = [a for a in xc.AXES if lv[a] != xc.UNKNOWN]
+        said.append('Recognised: %s%s.' % (', '.join(_level_words(table, a, lv[a]) for a in known) or 'nothing',
+                                           '; unknown: %s' % ', '.join(a.replace('_', ' ') for a in xc.AXES
+                                                                       if a not in known)
+                                           if len(known) < len(xc.AXES) else ''))
+        cell, how = choose_rule(table, kind, lv)
+        chosen = cell.get('area_method')
+        reason = cell.get('reason', '')
+        if cell.get('error_reason'):
+            reason += '; ' + cell['error_reason']
+        said.append('Table (%s, %s): %s.' % (kind.replace('_', ' '), how, reason.rstrip('.')))
+        last = [r for r in cell.get('reader_fallback') or () if r.get('method')]
+        roles = {}
+        order = []
+        for k, m in enumerate([chosen] + list(cell.get('fallback') or [])):
+            if m and m not in roles:
+                roles[m] = ('the area method', float(cell.get('error_scale') or 1.0)) if k == 0 else \
+                    ('fallback %d' % k, 1.0)
+                order.append(m)
+        for r in last:
+            if r['method'] not in roles:
+                roles[r['method']] = ("the reader's last fallback", float(r.get('error_scale') or 1.0))
+                order.append(r['method'])
+        for m in order:
+            role, scale = roles[m]
+            fit, why = reader_method(m, n)
+            if fit is not None and fit['detector_width'] and not noise_set:
+                fit, why = None, '%s %s' % (m, DETECTOR_WIDTH_NEEDS)
+            if fit is None:
+                tried.append((m, 'not run: %s' % why))
+                continue
+            try:
+                both = fit_line_series(data, options, noise_kev=noise_kev, **fit)
+            except Exception as exc:          # this fit alone: the next one is tried
+                tried.append((m, 'failed: %s: %s' % (exc.__class__.__name__, exc)))
+                continue
+            if not both['each']:
+                tried.append((m, 'ran and gave no number (%s)' % (both['ref'].message or both['refused']
+                                                                   or 'no line found')))
+                continue
+            if scale != 1.0:
+                both['each'] = _scale_errors(both['each'], both['j'], scale)
+            if tried:
+                said.append('Tried first: %s.' % '; '.join('%s (%s)' % t for t in tried))
+            said.append('Ran %s (%s), the reader\'s fit with %s%s.' % (
+                _method_words(table, m), role, ', '.join(t for t, on in (
+                    ('Poisson weights', fit['poisson']), ('data weights', not fit['poisson']),
+                    ('the width from the detector', fit['detector_width']),
+                    ('the width from the sum', not fit['detector_width']),
+                    ('Si escapes stripped', fit['strip_escapes']),
+                    ('the check of the sum\'s line', fit['credible'])) if on),
+                ', its errors times %.4g (the table\'s error scale)' % scale if scale != 1.0 else ''))
+            if not fit['credible']:
+                said.append('Note: %s.' % NO_LINE_CHECK)
+            tried.append((m, 'ran'))
+            both.update(method=m, chosen=chosen, conditions=cond, experiment_type=kind, fit=fit, tried=list(tried),
+                        error_scale=scale, reason=' '.join(said), label=_method_words(table, m))
+            return both
+        if tried:
+            said.append('Tried: %s.' % '; '.join('%s (%s)' % t for t in tried))
+        return default('none of the table\'s methods (%s) could be used here' % (', '.join(order) or 'none'))
+    except Exception as exc:                  # never worse than the reader's own fit
+        return default('the recommender failed (%s: %s)' % (exc.__class__.__name__, exc))
+
+
+def recommended_words(both):
+    """The tooltip of a ``fit_line_series_recommended`` result: the method that ran, then the reason."""
+    m = both.get('method')
+    if m != 'default':
+        head = 'Fit method chosen from the conditions (experimental): %s.' % (both.get('label') or m)
+        if not (both.get('fit') or {}).get('credible', True):
+            head += ' Without the check of the sum\'s line (#259): where the line found cannot be the element\'s, ' \
+                    'it still gives a number.'
+    elif not both.get('chosen'):
+        head = ('Fit method chosen from the conditions (experimental): none chosen, so the reader\'s fit as set '
+                'ran (why below).')
+    else:
+        head = ('Fit method chosen from the conditions (experimental): the table chose %s, but neither it nor its '
+                'fallbacks could be used here, so the reader\'s fit as set ran (why below).' % both['chosen'])
+    return head + '\n' + both.get('reason', '').replace('`', '')      # the table's reasons are Markdown
+
+
+def recommended_command(both):
+    """The Script recipe's and the notify's words for what ran: the method (plain words and id) where a table
+    method ran, else "none ran; the reader's fit as set"."""
+    if both.get('method', 'default') == 'default':
+        return "the method chosen from the conditions (experimental): none ran; the reader's fit as set"
+    return 'the method chosen from the conditions (experimental): %s' % (both.get('label') or both['method'])
 
 
 # ---- multi-element detectors (owner, 2026-11-19) ------------------------------------

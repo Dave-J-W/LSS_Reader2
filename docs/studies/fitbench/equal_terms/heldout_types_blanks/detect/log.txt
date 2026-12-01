@@ -1,0 +1,38 @@
+xrf_detect 2026-11-30 15:00:12: bench blanks, 10 conditions, levels 0,10,30,100,300 photons, methods recommender:type=detection_limit,p1p3,xeray:win=2/wt=0,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=0,template:win=2/series=1,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/prior=jeffreys, 20 replicates of 10, seed 20261125 stream 5201, 8 jobs
+2/40 tasks, 86 s
+4/40 tasks, 87 s
+6/40 tasks, 208 s
+8/40 tasks, 235 s
+10/40 tasks, 290 s
+12/40 tasks, 304 s
+14/40 tasks, 348 s
+16/40 tasks, 356 s
+18/40 tasks, 415 s
+20/40 tasks, 422 s
+22/40 tasks, 444 s
+24/40 tasks, 461 s
+26/40 tasks, 487 s
+28/40 tasks, 497 s
+30/40 tasks, 520 s
+32/40 tasks, 539 s
+34/40 tasks, 587 s
+36/40 tasks, 593 s
+38/40 tasks, 611 s
+40/40 tasks, 629 s
+recommender:type=detection_limit: 0.0294 s per spectrum
+p1p3: 0.0031 s per spectrum
+xeray:win=2/wt=0: 0.0088 s per spectrum
+xeray:series=1: 0.0017 s per spectrum
+xeray: 0.0087 s per spectrum
+pymca:tails=0/bg=s30: 0.0074 s per spectrum
+pymca:tails=0/bg=s30/range=narrow: 0.0049 s per spectrum
+pymca:tails=0/bg=c2: 0.0075 s per spectrum
+pyxrf:bgw=0.5/wt=data: 0.0533 s per spectrum
+pyxrf:bgw=0.5/wt=data/range=narrow: 0.0305 s per spectrum
+pyxrf:bgw=0.5/wt=data/esc=1: 0.2016 s per spectrum
+larch:scatter=full/each=0: 0.0213 s per spectrum
+template:win=2/series=1: 0.0011 s per spectrum
+template:win=2/series=1/terr=1: 0.0013 s per spectrum
+bayes:win=2/series=1: 0.0366 s per spectrum
+bayes:win=2/series=1/prior=jeffreys: 0.0621 s per spectrum
+done in 630 s

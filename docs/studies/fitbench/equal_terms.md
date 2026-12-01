@@ -150,42 +150,42 @@ The level columns are empty: this type's conditions are not broken down by the c
 
 | Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
 |---|---|---|---|---|---|---|---|---|
-| reader, line width: free → fixed at the stated resolution | 1 | 0 | 1 | 4 | 0 |  |  |  |
-| reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 1 | 4 | 0 |  |  |  |
-| reader, series: the series step → each spectrum fitted alone | 0 | 4 | 1 | 1 | 0 |  |  |  |
-| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 1 | 1 | 4 | 0 |  |  |  |
-| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 2 | 0 | 1 | 3 | 0 |  |  |  |
-| XeRay, series: each spectrum fitted alone → the series step | 1 | 0 | 2 | 3 | 0 |  |  |  |
-| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 1 | 0 | 5 | 0 |  |  |  |
-| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 3 | 0 | 3 | 0 |  |  |  |
-| PyMca, background: a SNIP strip → a polynomial | 0 | 1 | 4 | 1 | 0 |  |  |  |
-| PyMca, line shape: Gaussian → Gaussian with tails | 0 | 4 | 0 | 2 | 0 |  |  |  |
-| PyMca, line width: fixed at the stated resolution → free | 0 | 1 | 0 | 5 | 0 |  |  |  |
-| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 1 | 1 | 1 | 3 | 0 |  |  |  |
-| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 2 | 1 | 0 | 3 | 0 |  |  |  |
-| Larch, background: no background → a continuum whose amplitude is fitted | 0 | 4 | 0 | 2 | 0 |  |  |  |
-| Larch, line width: fixed at the stated resolution → free | 0 | 2 | 0 | 4 | 0 |  |  |  |
-| Larch, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
-| Larch, error on the line area: from the fit → no error stated | 0 | 6 | 0 | 0 | 0 |  |  | the variant gives no rate pull SD (6) |
+| reader, line width: free → fixed at the stated resolution | 1 | 0 | 1 | 4 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 1 | 4 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| reader, series: the series step → each spectrum fitted alone | 0 | 4 | 1 | 1 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 1, tailed 1; calibration exact 4 |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 1 | 1 | 4 | 0 |  | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 2 | 0 | 1 | 3 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector gaussian 1, tailed 1; calibration exact 2 |  |  |
+| XeRay, series: each spectrum fitted alone → the series step | 1 | 0 | 2 | 3 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 0 | 1 | 0 | 5 | 0 |  | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 3 | 0 | 3 | 0 |  | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector tailed 2; calibration exact 3 |  |
+| PyMca, background: a SNIP strip → a polynomial | 0 | 1 | 4 | 1 | 0 |  | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; calibration exact 1 |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 0 | 4 | 0 | 2 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 2, tailed 2; calibration exact 4 |  |
+| PyMca, line width: fixed at the stated resolution → free | 0 | 1 | 0 | 5 | 0 |  | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 1 | 1 | 1 | 3 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; calibration exact 1 |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 2 | 1 | 0 | 3 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector gaussian 2; calibration exact 2 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; calibration exact 1 |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 0 | 4 | 0 | 2 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 2, tailed 2; calibration exact 4 |  |
+| Larch, line width: fixed at the stated resolution → free | 0 | 2 | 0 | 4 | 0 |  | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 |  |
+| Larch, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  | signal mid 6; closeness to the excitation scatter far 6; neighbours none 6; detector gaussian 2, tailed 2; calibration exact 6 |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 6 | 0 | 0 | 0 |  | signal mid 6; closeness to the excitation scatter far 6; neighbours none 6; detector gaussian 2, tailed 2; calibration exact 6 | the variant gives no rate pull SD (6) |
 | PyXRF, escape peaks: ignored → modelled in the fit | 0 | 0 | 0 | 6 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 3 | 0 | 2 | 1 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 1 | 4 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 4 | 0 | 1 | 1 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 3 | 0 | 2 | 1 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1; calibration exact 3 |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 1 | 4 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 4 | 0 | 1 | 1 | 0 | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 1, tailed 1; calibration exact 4 |  |  |
 | reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 2 | 4 | 0 |  |  |  |
-| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 1 | 4 | 1 | 0 | 0 |  |  |  |
-| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 1 | 1 | 0 | 4 | 0 |  |  |  |
-| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 0 | 0 | 0 | 0 |  |  |  |
-| Template fit, series: the series step → each spectrum fitted alone | 0 | 2 | 0 | 4 | 0 |  |  |  |
-| Bayesian fit, line width: free → fixed at the stated resolution | 1 | 0 | 0 | 5 | 0 |  |  |  |
-| Bayesian fit, escape peaks: modelled in the fit → ignored | 1 | 0 | 0 | 5 | 0 |  |  |  |
-| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: a ten times longer blank | 2 | 0 | 0 | 4 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 1 | 0 | 0 | 5 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 1 | 4 | 1 | 0 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector tailed 2; calibration exact 4 |  |
+| Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 1 | 1 | 0 | 4 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |
+| Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 0 | 0 | 0 | 0 | signal mid 6; closeness to the excitation scatter far 6; neighbours none 6; detector gaussian 2, tailed 2; calibration exact 6 |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 0 | 2 | 0 | 4 | 0 |  | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector gaussian 1; calibration exact 2 |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 1 | 0 | 0 | 5 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 1 | 0 | 0 | 5 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 6 | 0 | 0 | 0 |  | signal mid 6; closeness to the excitation scatter far 6; neighbours none 6; detector gaussian 2, tailed 2; calibration exact 6 |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 2 | 0 | 0 | 4 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector gaussian 1; calibration exact 2 |  |  |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 1 | 0 | 0 | 5 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; calibration exact 1 |  |  |
 | Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 0 | 0 | 0 | 6 | 0 |  |  |  |
 | Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 0 | 0 | 0 | 6 | 0 |  |  |  |
-| Sherpa, background: a polynomial → a measured blank as template | 2 | 1 | 0 | 3 | 0 |  |  |  |
-| Sherpa, series: the series step → each spectrum fitted alone | 0 | 3 | 0 | 3 | 0 |  |  |  |
-| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 2 | 0 | 0 | 4 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 2 | 1 | 0 | 3 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; calibration exact 1 |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 0 | 3 | 0 | 3 | 0 |  | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1, tailed 2; calibration exact 3 |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 2 | 0 | 0 | 4 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector gaussian 1; calibration exact 2 |  |  |
 
 #### Real blanks with a synthetic line
 
@@ -196,37 +196,37 @@ The level columns are empty: this type's conditions are not broken down by the c
 | Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
 |---|---|---|---|---|---|---|---|---|
 | reader, line width: free → fixed at the stated resolution | 0 | 0 | 0 | 24 | 0 |  |  |  |
-| reader, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 4 | 0 | 20 | 0 |  |  |  |
-| reader, series: the series step → each spectrum fitted alone | 0 | 12 | 0 | 12 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 4 | 0 | 20 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 |  |
+| reader, series: the series step → each spectrum fitted alone | 0 | 12 | 0 | 12 | 0 |  | signal mid 12; closeness to the excitation scatter far 9, near 3; detector tailed 12 |  |
 | reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 24 | 0 |  |  |  |
-| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 1 | 2 | 0 | 21 | 0 |  |  |  |
-| XeRay, series: each spectrum fitted alone → the series step | 12 | 0 | 0 | 12 | 0 |  |  |  |
-| XeRay, error on the line area: from the fit → the square root of the counts | 1 | 0 | 0 | 23 | 0 |  |  |  |
-| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 10 | 7 | 0 | 7 | 0 |  |  |  |
-| PyMca, background: a SNIP strip → a polynomial | 4 | 10 | 3 | 7 | 0 |  |  |  |
-| PyMca, line shape: Gaussian → Gaussian with tails | 4 | 8 | 3 | 9 | 0 |  |  |  |
-| PyMca, line width: fixed at the stated resolution → free | 7 | 5 | 0 | 12 | 0 |  |  |  |
-| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 11 | 1 | 0 | 12 | 0 |  |  |  |
-| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 1 | 9 | 0 | 14 | 0 |  |  |  |
-| Larch, background: no background → a continuum whose amplitude is fitted | 1 | 18 | 4 | 1 | 0 |  |  |  |
-| Larch, line width: fixed at the stated resolution → free | 1 | 9 | 1 | 13 | 0 |  |  |  |
-| Larch, error on the line area: from the fit → no error stated | 0 | 24 | 0 | 0 | 0 |  |  | the variant gives no rate pull SD (24) |
-| PyXRF, escape peaks: ignored → modelled in the fit | 4 | 3 | 0 | 17 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 13 | 0 | 0 | 11 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 4 | 0 | 20 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 12 | 0 | 0 | 12 | 0 |  |  |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 1 | 2 | 0 | 21 | 0 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 |  |
+| XeRay, series: each spectrum fitted alone → the series step | 12 | 0 | 0 | 12 | 0 | signal mid 12; closeness to the excitation scatter far 9, near 3; detector tailed 12 |  |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 1 | 0 | 0 | 23 | 0 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 10 | 7 | 0 | 7 | 0 | signal mid 10; closeness to the excitation scatter far 8, near 2; detector tailed 10 | signal mid 7; closeness to the excitation scatter far 7; detector tailed 7 |  |
+| PyMca, background: a SNIP strip → a polynomial | 4 | 10 | 3 | 7 | 0 | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 | signal mid 10; closeness to the excitation scatter far 8, near 2; detector tailed 10 |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 4 | 8 | 3 | 9 | 0 | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 | signal mid 8; closeness to the excitation scatter far 6, near 2; detector tailed 8 |  |
+| PyMca, line width: fixed at the stated resolution → free | 7 | 5 | 0 | 12 | 0 | signal mid 7; closeness to the excitation scatter far 7; detector tailed 7 | signal mid 5; closeness to the excitation scatter far 3, near 2; detector tailed 5 |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 11 | 1 | 0 | 12 | 0 | signal mid 11; closeness to the excitation scatter far 9, near 2; detector tailed 11 | signal mid 1; closeness to the excitation scatter far 1; detector tailed 1 |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 1 | 9 | 0 | 14 | 0 | signal mid 1; closeness to the excitation scatter far 1; detector tailed 1 | signal mid 9; closeness to the excitation scatter far 8, near 1; detector tailed 9 |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 1 | 18 | 4 | 1 | 0 | signal mid 1; closeness to the excitation scatter far 1; detector tailed 1 | signal mid 18; closeness to the excitation scatter far 16, near 2; detector tailed 18 |  |
+| Larch, line width: fixed at the stated resolution → free | 1 | 9 | 1 | 13 | 0 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 | signal mid 9; closeness to the excitation scatter far 8, near 1; detector tailed 9 |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 24 | 0 | 0 | 0 |  | signal mid 24; closeness to the excitation scatter far 20, near 4; detector tailed 24 | the variant gives no rate pull SD (24) |
+| PyXRF, escape peaks: ignored → modelled in the fit | 4 | 3 | 0 | 17 | 0 | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 | signal mid 3; closeness to the excitation scatter far 3; detector tailed 3 |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 13 | 0 | 0 | 11 | 0 | signal mid 13; closeness to the excitation scatter far 10, near 3; detector tailed 13 |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 4 | 0 | 20 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 12 | 0 | 0 | 12 | 0 | signal mid 12; closeness to the excitation scatter far 9, near 3; detector tailed 12 |  |  |
 | reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 0 | 24 | 0 |  |  |  |
-| Template fit, series: the series step → each spectrum fitted alone | 0 | 2 | 0 | 22 | 0 |  |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 0 | 2 | 0 | 22 | 0 |  | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 |  |
 | Bayesian fit, line width: free → fixed at the stated resolution | 0 | 0 | 0 | 24 | 0 |  |  |  |
-| Bayesian fit, escape peaks: modelled in the fit → ignored | 0 | 4 | 0 | 20 | 0 |  |  |  |
-| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 13 | 0 | 11 | 0 |  |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 0 | 4 | 0 | 20 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 13 | 0 | 11 | 0 |  | signal mid 13; closeness to the excitation scatter far 10, near 3; detector tailed 13 |  |
 | Template fit, a setting that is not a choice: a ten times longer blank | 0 | 0 | 0 | 24 | 0 |  |  |  |
 | Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 0 | 0 | 0 | 24 | 0 |  |  |  |
 | Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 0 | 0 | 0 | 24 | 0 |  |  |  |
 | Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 0 | 0 | 0 | 24 | 0 |  |  |  |
-| Sherpa, background: a polynomial → a measured blank as template | 5 | 0 | 0 | 19 | 0 |  |  |  |
-| Sherpa, series: the series step → each spectrum fitted alone | 0 | 15 | 0 | 9 | 0 |  |  |  |
-| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 0 | 4 | 0 | 20 | 0 |  |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 5 | 0 | 0 | 19 | 0 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 |  |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 0 | 15 | 0 | 9 | 0 |  | signal mid 15; closeness to the excitation scatter far 12, near 3; detector tailed 15 |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 0 | 4 | 0 | 20 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; detector tailed 4 |  |
 
 ### Each spectrum's estimate (the grid runs)
 
@@ -454,41 +454,41 @@ The level columns are empty: this type's conditions are not broken down by the c
 | Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
 |---|---|---|---|---|---|---|---|---|
 | reader, line width: free → fixed at the stated resolution | 0 | 0 | 4 | 0 | 0 |  |  |  |
-| reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 2 | 1 | 0 |  |  |  |
-| reader, series: the series step → each spectrum fitted alone | 2 | 0 | 2 | 0 | 0 |  |  |  |
-| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 3 | 1 | 0 | 0 |  |  |  |
-| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 0 | 4 | 0 | 0 | 0 |  |  |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 1 | 0 | 2 | 1 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| reader, series: the series step → each spectrum fitted alone | 2 | 0 | 2 | 0 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 |  |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 3 | 1 | 0 | 0 |  | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1, tailed 2; calibration exact 3 |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 0 | 4 | 0 | 0 | 0 |  | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 1, tailed 3; calibration exact 4 |  |
 | XeRay, series: each spectrum fitted alone → the series step | 0 | 0 | 4 | 0 | 0 |  |  |  |
 | XeRay, error on the line area: from the fit → the square root of the counts | 0 | 0 | 4 | 0 | 0 |  |  |  |
-| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 1 | 0 | 1 | 2 | 0 |  |  |  |
-| PyMca, background: a SNIP strip → a polynomial | 3 | 1 | 0 | 0 | 0 |  |  |  |
-| PyMca, line shape: Gaussian → Gaussian with tails | 2 | 1 | 1 | 0 | 0 |  |  |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 1 | 0 | 1 | 2 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| PyMca, background: a SNIP strip → a polynomial | 3 | 1 | 0 | 0 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector tailed 3; calibration exact 3 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 2 | 1 | 1 | 0 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |
 | PyMca, line width: fixed at the stated resolution → free | 0 | 0 | 1 | 3 | 0 |  |  |  |
 | PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 0 | 0 | 0 | 4 | 0 |  |  |  |
 | PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 0 | 0 | 0 | 4 | 0 |  |  |  |
 | Larch, background: no background → a continuum whose amplitude is fitted | 0 | 0 | 4 | 0 | 0 |  |  |  |
-| Larch, line width: fixed at the stated resolution → free | 0 | 1 | 0 | 3 | 0 |  |  |  |
+| Larch, line width: fixed at the stated resolution → free | 0 | 1 | 0 | 3 | 0 |  | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |
 | Larch, series: the series step → each spectrum fitted alone | 0 | 0 | 4 | 0 | 0 |  |  |  |
 | Larch, error on the line area: from the fit → no error stated | 0 | 0 | 4 | 0 | 0 |  |  |  |
 | PyXRF, escape peaks: ignored → modelled in the fit | 0 | 0 | 0 | 4 | 0 |  |  |  |
 | reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 0 | 0 | 4 | 0 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 2 | 0 | 1 | 1 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 0 | 2 | 2 | 0 | 0 |  |  |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 2 | 0 | 1 | 1 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 |  |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 0 | 2 | 2 | 0 | 0 |  | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 |  |
 | reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 0 | 4 | 0 | 0 |  |  |  |
-| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 0 | 2 | 2 | 0 | 0 |  |  |  |
+| Larch, from each spectrum fitted alone, background: no background → a continuum whose amplitude is fitted | 0 | 2 | 2 | 0 | 0 |  | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector gaussian 1, tailed 1; calibration exact 2 |  |
 | Larch, from each spectrum fitted alone, line width: fixed at the stated resolution → free | 0 | 0 | 0 | 4 | 0 |  |  |  |
 | Larch, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 0 | 0 | 4 | 0 | 0 |  |  |  |
-| Template fit, series: the series step → each spectrum fitted alone | 1 | 0 | 2 | 1 | 0 |  |  |  |
-| Bayesian fit, line width: free → fixed at the stated resolution | 3 | 0 | 0 | 1 | 0 |  |  |  |
-| Bayesian fit, escape peaks: modelled in the fit → ignored | 3 | 0 | 0 | 1 | 0 |  |  |  |
+| Template fit, series: the series step → each spectrum fitted alone | 1 | 0 | 2 | 1 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector tailed 1; calibration exact 1 |  |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 3 | 0 | 0 | 1 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1, tailed 2; calibration exact 3 |  |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 3 | 0 | 0 | 1 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector tailed 3; calibration exact 3 |  |  |
 | Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 0 | 0 | 4 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: a ten times longer blank | 4 | 0 | 0 | 0 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 3 | 0 | 0 | 1 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 3 | 0 | 1 | 0 | 0 |  |  |  |
-| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 3 | 0 | 0 | 1 | 0 |  |  |  |
-| Sherpa, background: a polynomial → a measured blank as template | 2 | 0 | 2 | 0 | 0 |  |  |  |
-| Sherpa, series: the series step → each spectrum fitted alone | 1 | 0 | 3 | 0 | 0 |  |  |  |
-| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 4 | 0 | 0 | 0 | 0 |  |  |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 4 | 0 | 0 | 0 | 0 | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 1, tailed 3; calibration exact 4 |  |  |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 3 | 0 | 0 | 1 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1, tailed 2; calibration exact 3 |  |  |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 3 | 0 | 1 | 0 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1, tailed 2; calibration exact 3 |  |  |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 3 | 0 | 0 | 1 | 0 | signal mid 3; closeness to the excitation scatter far 3; neighbours none 3; detector gaussian 1, tailed 2; calibration exact 3 |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 2 | 0 | 2 | 0 | 0 | signal mid 2; closeness to the excitation scatter far 2; neighbours none 2; detector tailed 2; calibration exact 2 |  |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 1 | 0 | 3 | 0 | 0 | signal mid 1; closeness to the excitation scatter far 1; neighbours none 1; detector gaussian 1; calibration exact 1 |  |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 4 | 0 | 0 | 0 | 0 | signal mid 4; closeness to the excitation scatter far 4; neighbours none 4; detector gaussian 1, tailed 3; calibration exact 4 |  |  |
 
 #### Real blanks with a synthetic line
 
@@ -498,38 +498,38 @@ The level columns are empty: this type's conditions are not broken down by the c
 
 | Choice change | helps | hinders | mixed | no clear change | not scored | where it helps (count by level) | where it hinders | notes |
 |---|---|---|---|---|---|---|---|---|
-| reader, line width: free → fixed at the stated resolution | 5 | 5 | 13 | 1 | 0 |  |  |  |
-| reader, escape peaks: stripped from the spectrum before the fit → ignored | 2 | 3 | 11 | 8 | 0 |  |  |  |
-| reader, series: the series step → each spectrum fitted alone | 4 | 6 | 11 | 3 | 0 |  |  |  |
-| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 12 | 10 | 2 | 0 |  |  |  |
-| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 5 | 8 | 0 | 11 | 0 |  |  |  |
-| XeRay, series: each spectrum fitted alone → the series step | 2 | 5 | 10 | 7 | 0 |  |  |  |
-| XeRay, error on the line area: from the fit → the square root of the counts | 8 | 2 | 14 | 0 | 0 |  |  |  |
-| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 11 | 5 | 2 | 6 | 0 |  |  |  |
-| PyMca, background: a SNIP strip → a polynomial | 17 | 1 | 4 | 2 | 0 |  |  |  |
-| PyMca, line shape: Gaussian → Gaussian with tails | 12 | 3 | 8 | 1 | 0 |  |  |  |
-| PyMca, line width: fixed at the stated resolution → free | 11 | 3 | 0 | 10 | 0 |  |  |  |
-| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 10 | 8 | 1 | 5 | 0 |  |  |  |
-| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 0 | 14 | 0 | 10 | 0 |  |  |  |
-| Larch, background: no background → a continuum whose amplitude is fitted | 5 | 6 | 10 | 3 | 0 |  |  |  |
-| Larch, line width: fixed at the stated resolution → free | 5 | 5 | 2 | 12 | 0 |  |  |  |
-| Larch, error on the line area: from the fit → no error stated | 0 | 7 | 17 | 0 | 0 |  |  |  |
-| PyXRF, escape peaks: ignored → modelled in the fit | 5 | 1 | 5 | 13 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 13 | 1 | 10 | 0 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 7 | 7 | 10 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 4 | 11 | 3 | 0 |  |  |  |
-| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 2 | 22 | 0 | 0 |  |  |  |
-| Template fit, series: the series step → each spectrum fitted alone | 10 | 2 | 2 | 10 | 0 |  |  |  |
-| Bayesian fit, line width: free → fixed at the stated resolution | 7 | 3 | 0 | 14 | 0 |  |  |  |
-| Bayesian fit, escape peaks: modelled in the fit → ignored | 2 | 13 | 1 | 8 | 0 |  |  |  |
-| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 15 | 3 | 6 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: a ten times longer blank | 13 | 1 | 3 | 2 | 0 |  |  | not run here on 5: its input cannot be made there (listed below the table, not counted) |
-| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 15 | 1 | 2 | 6 | 0 |  |  |  |
-| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 20 | 0 | 1 | 3 | 0 |  |  |  |
-| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 19 | 0 | 3 | 2 | 0 |  |  |  |
-| Sherpa, background: a polynomial → a measured blank as template | 14 | 5 | 5 | 0 | 0 |  |  |  |
-| Sherpa, series: the series step → each spectrum fitted alone | 7 | 5 | 9 | 3 | 0 |  |  |  |
-| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 14 | 1 | 8 | 1 | 0 |  |  |  |
+| reader, line width: free → fixed at the stated resolution | 5 | 5 | 13 | 1 | 0 | signal mid 5; closeness to the excitation scatter far 4, near 1; detector tailed 5 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 |  |
+| reader, escape peaks: stripped from the spectrum before the fit → ignored | 2 | 3 | 11 | 8 | 0 | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 | signal mid 3; closeness to the excitation scatter far 3; detector tailed 3 |  |
+| reader, series: the series step → each spectrum fitted alone | 4 | 6 | 11 | 3 | 0 | signal mid 4; closeness to the excitation scatter far 2, near 2; detector tailed 4 | signal mid 6; closeness to the excitation scatter far 6; detector tailed 6 |  |
+| reader, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 12 | 10 | 2 | 0 |  | signal mid 12; closeness to the excitation scatter far 10, near 2; detector tailed 12 |  |
+| XeRay, statistics: unweighted least squares → least squares with weights from a first fit's model | 5 | 8 | 0 | 11 | 0 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 | signal mid 8; closeness to the excitation scatter far 5, near 3; detector tailed 8 |  |
+| XeRay, series: each spectrum fitted alone → the series step | 2 | 5 | 10 | 7 | 0 | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 | signal mid 5; closeness to the excitation scatter far 3, near 2; detector tailed 5 |  |
+| XeRay, error on the line area: from the fit → the square root of the counts | 8 | 2 | 14 | 0 | 0 | signal mid 8; closeness to the excitation scatter far 8; detector tailed 8 | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 |  |
+| PyMca, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 11 | 5 | 2 | 6 | 0 | signal mid 11; closeness to the excitation scatter far 11; detector tailed 11 | signal mid 5; closeness to the excitation scatter far 1, near 4; detector tailed 5 |  |
+| PyMca, background: a SNIP strip → a polynomial | 17 | 1 | 4 | 2 | 0 | signal mid 17; closeness to the excitation scatter far 15, near 2; detector tailed 17 | signal mid 1; closeness to the excitation scatter far 1; detector tailed 1 |  |
+| PyMca, line shape: Gaussian → Gaussian with tails | 12 | 3 | 8 | 1 | 0 | signal mid 12; closeness to the excitation scatter far 11, near 1; detector tailed 12 | signal mid 3; closeness to the excitation scatter far 2, near 1; detector tailed 3 |  |
+| PyMca, line width: fixed at the stated resolution → free | 11 | 3 | 0 | 10 | 0 | signal mid 11; closeness to the excitation scatter far 11; detector tailed 11 | signal mid 3; closeness to the excitation scatter near 3; detector tailed 3 |  |
+| PyXRF, fit window: the full-spectrum fit range: 1.5 keV below the lowest line to 0.6 keV above the beam → the target's lines plus or minus 1 keV | 10 | 8 | 1 | 5 | 0 | signal mid 10; closeness to the excitation scatter far 8, near 2; detector tailed 10 | signal mid 8; closeness to the excitation scatter far 7, near 1; detector tailed 8 |  |
+| PyXRF, statistics: least squares with weights from the data → least squares with weights from a first fit's model | 0 | 14 | 0 | 10 | 0 |  | signal mid 14; closeness to the excitation scatter far 13, near 1; detector tailed 14 |  |
+| Larch, background: no background → a continuum whose amplitude is fitted | 5 | 6 | 10 | 3 | 0 | signal mid 5; closeness to the excitation scatter far 3, near 2; detector tailed 5 | signal mid 6; closeness to the excitation scatter far 4, near 2; detector tailed 6 |  |
+| Larch, line width: fixed at the stated resolution → free | 5 | 5 | 2 | 12 | 0 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 |  |
+| Larch, error on the line area: from the fit → no error stated | 0 | 7 | 17 | 0 | 0 |  | signal mid 7; closeness to the excitation scatter far 5, near 2; detector tailed 7 |  |
+| PyXRF, escape peaks: ignored → modelled in the fit | 5 | 1 | 5 | 13 | 0 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 |  |
+| reader, from each spectrum fitted alone, line width: free → fixed at the stated resolution | 13 | 1 | 10 | 0 | 0 | signal mid 13; closeness to the excitation scatter far 11, near 2; detector tailed 13 | signal mid 1; closeness to the excitation scatter far 1; detector tailed 1 |  |
+| reader, from each spectrum fitted alone, escape peaks: stripped from the spectrum before the fit → ignored | 0 | 7 | 7 | 10 | 0 |  | signal mid 7; closeness to the excitation scatter far 7; detector tailed 7 |  |
+| reader, from each spectrum fitted alone, series: each spectrum fitted alone → the series step | 6 | 4 | 11 | 3 | 0 | signal mid 6; closeness to the excitation scatter far 6; detector tailed 6 | signal mid 4; closeness to the excitation scatter far 2, near 2; detector tailed 4 |  |
+| reader, from each spectrum fitted alone, refusal: refuse a fit that cannot be made → refuse the whole series when the sum's line cannot be the element's | 0 | 2 | 22 | 0 | 0 |  | signal mid 2; closeness to the excitation scatter near 2; detector tailed 2 |  |
+| Template fit, series: the series step → each spectrum fitted alone | 10 | 2 | 2 | 10 | 0 | signal mid 10; closeness to the excitation scatter far 8, near 2; detector tailed 10 | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 |  |
+| Bayesian fit, line width: free → fixed at the stated resolution | 7 | 3 | 0 | 14 | 0 | signal mid 7; closeness to the excitation scatter far 6, near 1; detector tailed 7 | signal mid 3; closeness to the excitation scatter far 3; detector tailed 3 |  |
+| Bayesian fit, escape peaks: modelled in the fit → ignored | 2 | 13 | 1 | 8 | 0 | signal mid 2; closeness to the excitation scatter far 2; detector tailed 2 | signal mid 13; closeness to the excitation scatter far 13; detector tailed 13 |  |
+| Bayesian fit, series: the series step → each spectrum fitted alone | 0 | 15 | 3 | 6 | 0 |  | signal mid 15; closeness to the excitation scatter far 13, near 2; detector tailed 15 |  |
+| Template fit, a setting that is not a choice: a ten times longer blank | 13 | 1 | 3 | 2 | 0 | signal mid 13; closeness to the excitation scatter far 11, near 2; detector tailed 13 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 | not run here on 5: its input cannot be made there (listed below the table, not counted) |
+| Template fit, a setting that is not a choice: the blank smoothed over 5 channels | 15 | 1 | 2 | 6 | 0 | signal mid 15; closeness to the excitation scatter far 14, near 1; detector tailed 15 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 |  |
+| Template fit, a setting that is not a choice: the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) | 20 | 0 | 1 | 3 | 0 | signal mid 20; closeness to the excitation scatter far 16, near 4; detector tailed 20 |  |  |
+| Bayesian fit, a setting that is not a choice: Jeffreys' prior on the area instead of a flat one | 19 | 0 | 3 | 2 | 0 | signal mid 19; closeness to the excitation scatter far 17, near 2; detector tailed 19 |  |  |
+| Sherpa, background: a polynomial → a measured blank as template | 14 | 5 | 5 | 0 | 0 | signal mid 14; closeness to the excitation scatter far 12, near 2; detector tailed 14 | signal mid 5; closeness to the excitation scatter far 3, near 2; detector tailed 5 |  |
+| Sherpa, series: the series step → each spectrum fitted alone | 7 | 5 | 9 | 3 | 0 | signal mid 7; closeness to the excitation scatter far 6, near 1; detector tailed 7 | signal mid 5; closeness to the excitation scatter far 5; detector tailed 5 |  |
+| Sherpa, from Cash's statistic on the measured blank, statistics: Poisson likelihood → W statistic against a measured background | 14 | 1 | 8 | 1 | 0 | signal mid 14; closeness to the excitation scatter far 13, near 1; detector tailed 14 | signal mid 1; closeness to the excitation scatter near 1; detector tailed 1 |  |
 
 Not run here: the changes whose input cannot be made on some of these, so the method gave no number there. They are listed apart, and counted neither as failures nor as helps.
 
@@ -978,7 +978,7 @@ The planned engines have no tool yet, so none of their options runs:
 |---|---|---|
 | A gamma-spectroscopy peak-fitting tool | none declared yet | the engine is planned: no tool runs it yet |
 
-The two recommenders, also planned, declare every option, since they hand each fit to an engine; the options only they declare are lines modelled: the whole family at tabulated ratios; line shape: the detector's measured line shape; series: a joint fit of the whole series; error on the line area: bootstrap; the catalog lists them all ([catalog.md](catalog.md)).
+The two recommenders (the hybrid one in the repository, scored on its own page (recommender.md); the learned one planned) declare every option, since they hand each fit to an engine; the options only they declare are lines modelled: the whole family at tabulated ratios; line shape: the detector's measured line shape; series: a joint fit of the whole series; error on the line area: bootstrap; the catalog lists them all ([catalog.md](catalog.md)).
 
 ## How a verdict is made
 

@@ -1,0 +1,3152 @@
+{
+ "rule": [
+  "Built from the tuning half of the bench only (the split below); a held-out condition's rows are dropped before anything is computed.",
+  "For each experiment type: its first section (the experiment types' runs, then the grid runs' section kept beside them) that has tuning rows; each method's rows from the latest run that has it.",
+  "Only methods recommended for the type count, none that needs an input a user may not have (the list below), and in a cell only those with a row on every one of its conditions.",
+  "The failure gate (refusals are wrong answers): in a cell, a method whose median failure rate (refusals counted; for the detection limit, on the spectra with a line) is above 10 % is not eligible, for the area, the fallback or the error. Where no method passes, those tied with the lowest median failure rate pass, and the cell says so.",
+  "A cell is one combination of the seven condition levels among the tuning conditions; a cell with fewer than 3 conditions takes the type's overall best.",
+  "The area, among the methods that pass: the type's scores in their order (then the failure rate); for each, each method's median across the cell's conditions of how far the score is from ideal (no number counts as infinitely far). The first score decides; methods tied with the best within the standard error of the medians (within 10 % where there is none) go on to the next score; methods tied on every score are separated by the smaller distances, then the method id, and the reason says so. The winner is the area method, the next two the fallback order.",
+  "The error: the same rule on the scores of the error bar alone (the 68 % coverage then the pull SD for a spectrum's estimate, the pull SD for an XFNTR curve, the rate's pull SD for a time series, the calibration of the p-values for the detection limit).",
+  "The error scale: report the area method's area. Each type's pull score is the one it has: an XFNTR curve's per-point pull SD; a single spectrum's pull SD of the area (its error method is ranked by the coverage, then the pull SD); a time series' pull SD of the rate, from the trend runs; none for the detection limit and EXAFS. Its own error if its pulls are honest (its median pull score pa within its standard error of 1, or within 10 % of 1 where it has none). Otherwise, whatever the error method, its error times pa (to 4 significant figures), so that its scaled pulls have SD 1 on the tuning conditions. For a time series the scale multiplies the area method's per-spectrum errors: the rate is a weighted fit of the areas, so the rate is unchanged and its error is stretched by pa, which makes the rate's pull SD 1. The error method's error is used only where the area method gives an estimate without one. A type with no pull score (the detection limit, EXAFS) keeps the area method's own error.",
+  "The reader's last fallback: the reader runs only its own fits and states no measured blank (so no template fit). Each cell also names the best of the reader's own fits by the same rule, among them alone, on the same tuning rows, with its error scale as above; where that one takes the width from the detector (run by the reader only once the detector's noise is set), also the best of those without. The pull bound: a reader's fit whose median pull SD (the rate's, for a time series) is above 3 or below 1/3 is left out before the failure gate, since a scale that large rests on fits whose errors are wrong, not uniformly too small. The one cell that had one (single spectra with tails, readereach:m=p1p3, scale 17.25) had it from degenerate fits on 6 of its 9 conditions (45-50 % failed, pull SDs 13 to 33), beside pull SDs 1.5 to 1.9 on the other 3, so scaling by 17 would have made the healthy spectra's errors about 10 times too large. Where every reader's fit is beyond the bound, the cell names none and the reader ends with its default (p1p3 with the line check). The reader tries them after the table's own fallbacks."
+ ],
+ "min_conditions": 3,
+ "split": {
+  "synthetic": {
+   "scores": {
+    "tuning": [
+     "clean",
+     "hard",
+     "hard_low",
+     "hard_11keV",
+     "hard_14keV",
+     "counts_30",
+     "counts_100",
+     "counts_400",
+     "counts_3000",
+     "zn_cu_0.3",
+     "zn_cu_3",
+     "co_by_fe",
+     "as_by_pb",
+     "br_13.6keV",
+     "sr_16.2keV",
+     "lu_L_10keV",
+     "offset_-0.02",
+     "gain_-0.003",
+     "tail_3pc",
+     "escape_x3",
+     "hard_shells",
+     "single",
+     "measured",
+     "measured_12keV"
+    ],
+    "held_out": [
+     "smooth",
+     "hard_strong",
+     "hard_12keV",
+     "fe_easy",
+     "counts_60",
+     "counts_200",
+     "counts_1000",
+     "counts_10000",
+     "zn_cu_1",
+     "ga_by_zn",
+     "fe_by_mn",
+     "br_14keV",
+     "er_L_10keV",
+     "offset_+0.02",
+     "gain_+0.003",
+     "shelf_0.5pc",
+     "fwhm_250",
+     "hard_wing0.5",
+     "measured_strong"
+    ],
+    "factors": {
+     "clean": "core",
+     "smooth": "core",
+     "hard": "core",
+     "hard_strong": "core",
+     "hard_low": "core",
+     "hard_11keV": "beam energy",
+     "hard_12keV": "beam energy",
+     "hard_14keV": "beam energy",
+     "fe_easy": "core",
+     "counts_30": "counts",
+     "counts_60": "counts",
+     "counts_100": "counts",
+     "counts_200": "counts",
+     "counts_400": "counts",
+     "counts_1000": "counts",
+     "counts_3000": "counts",
+     "counts_10000": "counts",
+     "zn_cu_0.3": "overlap",
+     "zn_cu_1": "overlap",
+     "zn_cu_3": "overlap",
+     "ga_by_zn": "overlap",
+     "co_by_fe": "overlap",
+     "fe_by_mn": "overlap",
+     "as_by_pb": "overlap",
+     "br_13.6keV": "element",
+     "br_14keV": "element",
+     "sr_16.2keV": "element",
+     "er_L_10keV": "element",
+     "lu_L_10keV": "element",
+     "offset_-0.02": "calibration",
+     "offset_+0.02": "calibration",
+     "gain_-0.003": "calibration",
+     "gain_+0.003": "calibration",
+     "tail_3pc": "detector",
+     "shelf_0.5pc": "detector",
+     "escape_x3": "detector",
+     "fwhm_250": "detector",
+     "hard_shells": "Compton model",
+     "hard_wing0.5": "Compton model",
+     "single": "series length",
+     "measured": "measured",
+     "measured_strong": "measured",
+     "measured_12keV": "measured"
+    }
+   },
+   "series": {
+    "tuning": [
+     "xfntr_smooth",
+     "xfntr_hard",
+     "xfntr_hard_cu",
+     "xfntr_er_L"
+    ],
+    "held_out": [
+     "xfntr_smooth_weak",
+     "xfntr_hard_12keV",
+     "xfntr_br_14keV",
+     "xfntr_measured"
+    ],
+    "factors": {
+     "xfntr_smooth": "the XFNTR curves",
+     "xfntr_smooth_weak": "the XFNTR curves",
+     "xfntr_hard": "the XFNTR curves",
+     "xfntr_hard_12keV": "the XFNTR curves",
+     "xfntr_hard_cu": "the XFNTR curves",
+     "xfntr_br_14keV": "the XFNTR curves",
+     "xfntr_er_L": "the XFNTR curves",
+     "xfntr_measured": "the XFNTR curves"
+    }
+   },
+   "trend": {
+    "tuning": [
+     "smooth|tau1x",
+     "hard|tau1x",
+     "counts_300|tau1x"
+    ],
+    "held_out": [
+     "smooth|tau3x",
+     "hard|tau3x",
+     "counts_300|tau3x"
+    ],
+    "factors": {
+     "smooth|tau1x": "the trend series",
+     "smooth|tau3x": "the trend series",
+     "hard|tau1x": "the trend series",
+     "hard|tau3x": "the trend series",
+     "counts_300|tau1x": "the trend series",
+     "counts_300|tau3x": "the trend series"
+    }
+   },
+   "detect": {
+    "tuning": [
+     "smooth",
+     "hard_low"
+    ],
+    "held_out": [
+     "hard",
+     "measured"
+    ],
+    "factors": {
+     "smooth": "the detection-limit conditions",
+     "hard": "the detection-limit conditions",
+     "hard_low": "the detection-limit conditions",
+     "measured": "the detection-limit conditions"
+    }
+   },
+   "exafs": {
+    "tuning": [
+     "cu_300",
+     "cu_3000",
+     "zn_1000"
+    ],
+    "held_out": [
+     "cu_1000",
+     "zn_300",
+     "zn_3000"
+    ],
+    "factors": {
+     "cu_300": "the EXAFS scans",
+     "cu_1000": "the EXAFS scans",
+     "cu_3000": "the EXAFS scans",
+     "zn_300": "the EXAFS scans",
+     "zn_1000": "the EXAFS scans",
+     "zn_3000": "the EXAFS scans"
+    }
+   }
+  },
+  "blanks": {
+   "tuning": [
+    "E10-k",
+    "E9.2-a",
+    "E9.2-b",
+    "E6.1-a",
+    "E6.1-b",
+    "E10-f",
+    "E9.2-c",
+    "E6.1-c"
+   ],
+   "held_out": [
+    "E9.2-d",
+    "E6.1-d"
+   ]
+  }
+ },
+ "runs": [
+  "grid_synthetic",
+  "grid_blanks",
+  "grid_synthetic_2",
+  "grid_blanks_2",
+  "grid_synthetic_3",
+  "grid_blanks_3",
+  "grid_synthetic_4",
+  "grid_blanks_4",
+  "types_synthetic",
+  "types_blanks",
+  "types_synthetic_2",
+  "types_blanks_2",
+  "types_synthetic_3",
+  "types_blanks_3",
+  "types_synthetic_4",
+  "types_blanks_4"
+ ],
+ "types": {
+  "xfntr": {
+   "kind": "series",
+   "benches": [
+    "synthetic"
+   ],
+   "n_conditions": 4,
+   "scores": [
+    "worst_point",
+    "shape_chi2",
+    "pull_sd",
+    "failure_rate"
+   ],
+   "error_scores": [
+    "pull_sd"
+   ],
+   "cells": [
+    {
+     "levels": {},
+     "n_conditions": 4,
+     "own": true,
+     "scores": [
+      "worst_point",
+      "shape_chi2",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "pull_sd"
+     ],
+     "conditions": [
+      "xfntr_smooth",
+      "xfntr_hard",
+      "xfntr_hard_cu",
+      "xfntr_er_L"
+     ],
+     "area_method": "template:win=2/series=1/terr=1",
+     "error_method": "bayes:win=2/series=1",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "template:win=2/series=1/terr=1": {
+       "worst_point": {
+        "distance": 0.01152,
+        "se": null,
+        "value": 0.01152,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.3596,
+        "se": 0.3467,
+        "value": 1.49,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.05207,
+        "se": 0.03132,
+        "value": 0.991,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      },
+      "template:win=2/series=1": {
+       "worst_point": {
+        "distance": 0.01152,
+        "se": null,
+        "value": 0.01152,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.3596,
+        "se": 0.3467,
+        "value": 1.49,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.06141,
+        "se": 0.03405,
+        "value": 1.053,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      },
+      "template:win=2/series=1/smooth=5": {
+       "worst_point": {
+        "distance": 0.01214,
+        "se": null,
+        "value": 0.01214,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.192,
+        "se": 0.3467,
+        "value": 1.19,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.05153,
+        "se": 0.03475,
+        "value": 1.052,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      },
+      "bayes:win=2/series=1": {
+       "worst_point": {
+        "distance": 0.01416,
+        "se": null,
+        "value": 0.01416,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.3149,
+        "se": 0.3467,
+        "value": 0.9708,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.01952,
+        "se": 0.03369,
+        "value": 1.02,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      }
+     },
+     "reason": "any conditions: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) (`template:win=2/series=1/terr=1`), tied with 2 other methods on every score; chosen by the smaller |worst point| (median 0.0115), then the id, on 4 matching tuning conditions",
+     "error_reason": "the most honest error bar: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, Si escape in the model (`bayes:win=2/series=1`), tied with 5 other methods on every score of the error bar; chosen by the smaller |pull SD − 1| (median 0.0195), then the id; the area method's pulls are honest (pull SD 0.991): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p3",
+       "error_scale": 1.084,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 4 tuning conditions, tied on every score and chosen by the id; its pull SD is 1.08, not honest: report its error × 1.084, so that its scaled per-point pulls have SD 1 on the tuning conditions"
+      }
+     ],
+     "cell": "overall"
+    },
+    {
+     "levels": {
+      "signal": "unknown",
+      "scatter_proximity": "unknown",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "unknown",
+      "calibration": "unknown",
+      "series": "changing"
+     },
+     "n_conditions": 4,
+     "own": true,
+     "scores": [
+      "worst_point",
+      "shape_chi2",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "pull_sd"
+     ],
+     "conditions": [
+      "xfntr_smooth",
+      "xfntr_hard",
+      "xfntr_hard_cu",
+      "xfntr_er_L"
+     ],
+     "area_method": "template:win=2/series=1/terr=1",
+     "error_method": "bayes:win=2/series=1",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/smooth=5"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "template:win=2/series=1/terr=1": {
+       "worst_point": {
+        "distance": 0.01152,
+        "se": null,
+        "value": 0.01152,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.3596,
+        "se": 0.3467,
+        "value": 1.49,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.05207,
+        "se": 0.03132,
+        "value": 0.991,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      },
+      "template:win=2/series=1": {
+       "worst_point": {
+        "distance": 0.01152,
+        "se": null,
+        "value": 0.01152,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.3596,
+        "se": 0.3467,
+        "value": 1.49,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.06141,
+        "se": 0.03405,
+        "value": 1.053,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      },
+      "template:win=2/series=1/smooth=5": {
+       "worst_point": {
+        "distance": 0.01214,
+        "se": null,
+        "value": 0.01214,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.192,
+        "se": 0.3467,
+        "value": 1.19,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.05153,
+        "se": 0.03475,
+        "value": 1.052,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      },
+      "bayes:win=2/series=1": {
+       "worst_point": {
+        "distance": 0.01416,
+        "se": null,
+        "value": 0.01416,
+        "n": 4
+       },
+       "shape_chi2": {
+        "distance": 0.3149,
+        "se": 0.3467,
+        "value": 0.9708,
+        "n": 4
+       },
+       "pull_sd": {
+        "distance": 0.01952,
+        "se": 0.03369,
+        "value": 1.02,
+        "n": 4
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003074,
+        "value": 0.0,
+        "n": 4
+       }
+      }
+     },
+     "reason": "a series whose scatter changes: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank's counting noise added to the error (to first order: about 0.73 x its real size on a sparse box at one exposure) (`template:win=2/series=1/terr=1`), tied with 2 other methods on every score; chosen by the smaller |worst point| (median 0.0115), then the id, on 4 matching tuning conditions",
+     "error_reason": "the most honest error bar: Bayesian fit, box of ± 2 FWHM, the series' sum then each spectrum, Si escape in the model (`bayes:win=2/series=1`), tied with 5 other methods on every score of the error bar; chosen by the smaller |pull SD − 1| (median 0.0195), then the id; the area method's pulls are honest (pull SD 0.991): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p3",
+       "error_scale": 1.084,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 4 tuning conditions, tied on every score and chosen by the id; its pull SD is 1.08, not honest: report its error × 1.084, so that its scaled per-point pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    }
+   ]
+  },
+  "time_series": {
+   "kind": "trend",
+   "benches": [
+    "blanks",
+    "synthetic"
+   ],
+   "n_conditions": 17,
+   "scores": [
+    "rate_bias",
+    "rate_precision",
+    "rate_pull_sd",
+    "failure_rate"
+   ],
+   "error_scores": [
+    "rate_pull_sd"
+   ],
+   "cells": [
+    {
+     "levels": {},
+     "n_conditions": 17,
+     "own": true,
+     "scores": [
+      "rate_bias",
+      "rate_precision",
+      "rate_pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "rate_pull_sd"
+     ],
+     "conditions": [
+      "smooth|tau1x",
+      "hard|tau1x",
+      "counts_300|tau1x",
+      "blanks: E10-f|Cu K|1000|3|tau1x",
+      "blanks: E10-f|Cu K|1000|3|tau3x",
+      "blanks: E10-f|Zn K|1000|3|tau1x",
+      "blanks: E10-f|Zn K|1000|3|tau3x",
+      "blanks: E6.1-c|Cr K|1000|3|tau1x",
+      "blanks: E6.1-c|Cr K|1000|3|tau3x",
+      "blanks: E6.1-c|La L|1000|3|tau1x",
+      "blanks: E6.1-c|La L|1000|3|tau3x",
+      "blanks: E6.1-c|Ti K|1000|3|tau1x",
+      "blanks: E6.1-c|Ti K|1000|3|tau3x",
+      "blanks: E9.2-c|Cu K|1000|3|tau1x",
+      "blanks: E9.2-c|Cu K|1000|3|tau3x",
+      "blanks: E9.2-c|Ni K|1000|3|tau1x",
+      "blanks: E9.2-c|Ni K|1000|3|tau3x"
+     ],
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "p1p2p3",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/terr=1"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "template:win=2/series=1/smooth=5": {
+       "rate_bias": {
+        "distance": 0.009584,
+        "se": 0.01525,
+        "value": -0.008065,
+        "n": 17
+       },
+       "rate_precision": {
+        "distance": 0.06819,
+        "se": 0.01106,
+        "value": 0.06819,
+        "n": 17
+       },
+       "rate_pull_sd": {
+        "distance": 0.1201,
+        "se": 0.1427,
+        "value": 1.016,
+        "n": 17
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 17
+       }
+      },
+      "template:win=2/series=1": {
+       "rate_bias": {
+        "distance": 0.01979,
+        "se": 0.00803,
+        "value": -0.01979,
+        "n": 17
+       },
+       "rate_precision": {
+        "distance": 0.06854,
+        "se": 0.01112,
+        "value": 0.06854,
+        "n": 17
+       },
+       "rate_pull_sd": {
+        "distance": 0.1156,
+        "se": 0.1435,
+        "value": 0.9977,
+        "n": 17
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 17
+       }
+      },
+      "template:win=2/series=1/terr=1": {
+       "rate_bias": {
+        "distance": 0.02003,
+        "se": 0.008026,
+        "value": -0.02003,
+        "n": 17
+       },
+       "rate_precision": {
+        "distance": 0.06859,
+        "se": 0.01113,
+        "value": 0.06859,
+        "n": 17
+       },
+       "rate_pull_sd": {
+        "distance": 0.1808,
+        "se": 0.1329,
+        "value": 0.8192,
+        "n": 17
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 17
+       }
+      },
+      "p1p2p3": {
+       "rate_bias": {
+        "distance": 0.02083,
+        "se": 0.03326,
+        "value": -0.005129,
+        "n": 17
+       },
+       "rate_precision": {
+        "distance": 0.08144,
+        "se": 0.01321,
+        "value": 0.08144,
+        "n": 17
+       },
+       "rate_pull_sd": {
+        "distance": 0.1081,
+        "se": 0.1447,
+        "value": 0.896,
+        "n": 17
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 17
+       }
+      }
+     },
+     "reason": "any conditions: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), tied with 9 other methods on every score; chosen by the smaller |rate bias| (median 0.00958 ± 0.0152), then the id, on 17 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), tied with 25 other methods on every score of the error bar; chosen by the smaller |rate pull SD − 1| (median 0.108), then the id; the area method's pulls are honest (rate pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.896): report its own error"
+      },
+      {
+       "method": "p1p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.912): report its own error"
+      }
+     ],
+     "cell": "overall"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 12,
+     "own": true,
+     "scores": [
+      "rate_bias",
+      "rate_precision",
+      "rate_pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "rate_pull_sd"
+     ],
+     "conditions": [
+      "blanks: E10-f|Cu K|1000|3|tau1x",
+      "blanks: E10-f|Cu K|1000|3|tau3x",
+      "blanks: E10-f|Zn K|1000|3|tau1x",
+      "blanks: E10-f|Zn K|1000|3|tau3x",
+      "blanks: E6.1-c|La L|1000|3|tau1x",
+      "blanks: E6.1-c|La L|1000|3|tau3x",
+      "blanks: E6.1-c|Ti K|1000|3|tau1x",
+      "blanks: E6.1-c|Ti K|1000|3|tau3x",
+      "blanks: E9.2-c|Cu K|1000|3|tau1x",
+      "blanks: E9.2-c|Cu K|1000|3|tau3x",
+      "blanks: E9.2-c|Ni K|1000|3|tau1x",
+      "blanks: E9.2-c|Ni K|1000|3|tau3x"
+     ],
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "p1p3",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/terr=1"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "template:win=2/series=1/smooth=5": {
+       "rate_bias": {
+        "distance": 0.008825,
+        "se": 0.0087,
+        "value": -0.006668,
+        "n": 12
+       },
+       "rate_precision": {
+        "distance": 0.05299,
+        "se": 0.006324,
+        "value": 0.05299,
+        "n": 12
+       },
+       "rate_pull_sd": {
+        "distance": 0.1321,
+        "se": 0.09956,
+        "value": 0.9675,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 12
+       }
+      },
+      "template:win=2/series=1": {
+       "rate_bias": {
+        "distance": 0.01632,
+        "se": 0.008334,
+        "value": -0.01632,
+        "n": 12
+       },
+       "rate_precision": {
+        "distance": 0.05322,
+        "se": 0.006353,
+        "value": 0.05322,
+        "n": 12
+       },
+       "rate_pull_sd": {
+        "distance": 0.1295,
+        "se": 0.09987,
+        "value": 0.9368,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 12
+       }
+      },
+      "template:win=2/series=1/terr=1": {
+       "rate_bias": {
+        "distance": 0.01651,
+        "se": 0.008336,
+        "value": -0.01651,
+        "n": 12
+       },
+       "rate_precision": {
+        "distance": 0.05326,
+        "se": 0.006357,
+        "value": 0.05326,
+        "n": 12
+       },
+       "rate_pull_sd": {
+        "distance": 0.223,
+        "se": 0.08914,
+        "value": 0.777,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 12
+       }
+      },
+      "p1p3": {
+       "rate_bias": {
+        "distance": 0.0238,
+        "se": 0.005342,
+        "value": -0.008534,
+        "n": 12
+       },
+       "rate_precision": {
+        "distance": 0.06525,
+        "se": 0.007626,
+        "value": 0.06525,
+        "n": 12
+       },
+       "rate_pull_sd": {
+        "distance": 0.1006,
+        "se": 0.1032,
+        "value": 0.8994,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 12
+       }
+      }
+     },
+     "reason": "middling counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), tied with 3 other methods on every score; chosen by the smaller |rate bias| (median 0.00882 ± 0.0087), then the id, on 12 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), tied with 22 other methods on every score of the error bar; chosen by the smaller |rate pull SD − 1| (median 0.101), then the id; the area method's pulls are honest (rate pull SD 0.967): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 0.8941,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest failure rate (median 0) on the same 12 tuning conditions, tied on every score and chosen by the id; its rate pull SD is 0.894, not honest: report its error × 0.8941, so that the rate's scaled pulls have SD 1 (the per-spectrum errors times the rate's pull SD: the rate is unchanged and its error stretched by the same factor) on the tuning conditions"
+      },
+      {
+       "method": "p1p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 12 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.899): report its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 2,
+     "own": false,
+     "scores": [
+      "rate_bias",
+      "rate_precision",
+      "rate_pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "rate_pull_sd"
+     ],
+     "conditions": [
+      "blanks: E6.1-c|Cr K|1000|3|tau1x",
+      "blanks: E6.1-c|Cr K|1000|3|tau3x"
+     ],
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "p1p2p3",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/terr=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: only 2 matching tuning conditions (fewer than 3), so the type's overall best: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), tied with 9 other methods on every score; chosen by the smaller |rate bias| (median 0.00958 ± 0.0152), then the id, on 17 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), tied with 25 other methods on every score of the error bar; chosen by the smaller |rate pull SD − 1| (median 0.108), then the id; the area method's pulls are honest (rate pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.896): report its own error"
+      },
+      {
+       "method": "p1p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.912): report its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "gaussian",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "rate_bias",
+      "rate_precision",
+      "rate_pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "rate_pull_sd"
+     ],
+     "conditions": [
+      "smooth|tau1x"
+     ],
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "p1p2p3",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/terr=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a Gaussian detector, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), tied with 9 other methods on every score; chosen by the smaller |rate bias| (median 0.00958 ± 0.0152), then the id, on 17 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), tied with 25 other methods on every score of the error bar; chosen by the smaller |rate pull SD − 1| (median 0.108), then the id; the area method's pulls are honest (rate pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.896): report its own error"
+      },
+      {
+       "method": "p1p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.912): report its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "rate_bias",
+      "rate_precision",
+      "rate_pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "rate_pull_sd"
+     ],
+     "conditions": [
+      "hard|tau1x"
+     ],
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "p1p2p3",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/terr=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), tied with 9 other methods on every score; chosen by the smaller |rate bias| (median 0.00958 ± 0.0152), then the id, on 17 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), tied with 25 other methods on every score of the error bar; chosen by the smaller |rate pull SD − 1| (median 0.108), then the id; the area method's pulls are honest (rate pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.896): report its own error"
+      },
+      {
+       "method": "p1p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.912): report its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "rate_bias",
+      "rate_precision",
+      "rate_pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "rate_pull_sd"
+     ],
+     "conditions": [
+      "counts_300|tau1x"
+     ],
+     "area_method": "template:win=2/series=1/smooth=5",
+     "error_method": "p1p2p3",
+     "fallback": [
+      "template:win=2/series=1",
+      "template:win=2/series=1/terr=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Template fit, box of ± 2 FWHM, the series' sum then each spectrum, the blank smoothed over 5 channels (`template:win=2/series=1/smooth=5`), tied with 9 other methods on every score; chosen by the smaller |rate bias| (median 0.00958 ± 0.0152), then the id, on 17 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), tied with 25 other methods on every score of the error bar; chosen by the smaller |rate pull SD − 1| (median 0.108), then the id; the area method's pulls are honest (rate pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.896): report its own error"
+      },
+      {
+       "method": "p1p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, the default since 2026-11-26 (`p1p3`), the smallest failure rate (median 0) on the same 17 tuning conditions, tied on every score and chosen by the id; its pulls are honest (rate pull SD 0.912): report its own error"
+      }
+     ]
+    }
+   ]
+  },
+  "single_spectrum": {
+   "kind": "scores",
+   "benches": [
+    "blanks",
+    "synthetic"
+   ],
+   "n_conditions": 80,
+   "scores": [
+    "bias",
+    "coverage",
+    "pull_sd",
+    "failure_rate"
+   ],
+   "error_scores": [
+    "coverage",
+    "pull_sd"
+   ],
+   "cells": [
+    {
+     "levels": {},
+     "n_conditions": 80,
+     "own": true,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "clean",
+      "hard",
+      "hard_low",
+      "hard_11keV",
+      "hard_14keV",
+      "counts_30",
+      "counts_100",
+      "counts_400",
+      "counts_3000",
+      "zn_cu_0.3",
+      "zn_cu_3",
+      "co_by_fe",
+      "as_by_pb",
+      "br_13.6keV",
+      "sr_16.2keV",
+      "lu_L_10keV",
+      "offset_-0.02",
+      "gain_-0.003",
+      "tail_3pc",
+      "escape_x3",
+      "hard_shells",
+      "single",
+      "measured",
+      "measured_12keV",
+      "blanks: E10-f|Cu K|1000|0.1",
+      "blanks: E10-f|Cu K|1000|0.3",
+      "blanks: E10-f|Cu K|1000|1",
+      "blanks: E10-f|Cu K|1000|3",
+      "blanks: E10-f|Cu K|3000|0.1",
+      "blanks: E10-f|Cu K|3000|0.3",
+      "blanks: E10-f|Cu K|3000|1",
+      "blanks: E10-f|Cu K|3000|3",
+      "blanks: E10-f|Zn K|1000|0.1",
+      "blanks: E10-f|Zn K|1000|0.3",
+      "blanks: E10-f|Zn K|1000|1",
+      "blanks: E10-f|Zn K|1000|3",
+      "blanks: E10-f|Zn K|3000|0.1",
+      "blanks: E10-f|Zn K|3000|0.3",
+      "blanks: E10-f|Zn K|3000|1",
+      "blanks: E10-f|Zn K|3000|3",
+      "blanks: E6.1-c|Cr K|1000|0.1",
+      "blanks: E6.1-c|Cr K|1000|0.3",
+      "blanks: E6.1-c|Cr K|1000|1",
+      "blanks: E6.1-c|Cr K|1000|3",
+      "blanks: E6.1-c|Cr K|3000|0.1",
+      "blanks: E6.1-c|Cr K|3000|0.3",
+      "blanks: E6.1-c|Cr K|3000|1",
+      "blanks: E6.1-c|Cr K|3000|3",
+      "blanks: E6.1-c|La L|1000|0.1",
+      "blanks: E6.1-c|La L|1000|0.3",
+      "blanks: E6.1-c|La L|1000|1",
+      "blanks: E6.1-c|La L|1000|3",
+      "blanks: E6.1-c|La L|3000|0.1",
+      "blanks: E6.1-c|La L|3000|0.3",
+      "blanks: E6.1-c|La L|3000|1",
+      "blanks: E6.1-c|La L|3000|3",
+      "blanks: E6.1-c|Ti K|1000|0.1",
+      "blanks: E6.1-c|Ti K|1000|0.3",
+      "blanks: E6.1-c|Ti K|1000|1",
+      "blanks: E6.1-c|Ti K|1000|3",
+      "blanks: E6.1-c|Ti K|3000|0.1",
+      "blanks: E6.1-c|Ti K|3000|0.3",
+      "blanks: E6.1-c|Ti K|3000|1",
+      "blanks: E6.1-c|Ti K|3000|3",
+      "blanks: E9.2-c|Cu K|1000|0.1",
+      "blanks: E9.2-c|Cu K|1000|0.3",
+      "blanks: E9.2-c|Cu K|1000|1",
+      "blanks: E9.2-c|Cu K|1000|3",
+      "blanks: E9.2-c|Cu K|3000|0.1",
+      "blanks: E9.2-c|Cu K|3000|0.3",
+      "blanks: E9.2-c|Cu K|3000|1",
+      "blanks: E9.2-c|Cu K|3000|3",
+      "blanks: E9.2-c|Ni K|1000|0.1",
+      "blanks: E9.2-c|Ni K|1000|0.3",
+      "blanks: E9.2-c|Ni K|1000|1",
+      "blanks: E9.2-c|Ni K|1000|3",
+      "blanks: E9.2-c|Ni K|3000|0.1",
+      "blanks: E9.2-c|Ni K|3000|0.3",
+      "blanks: E9.2-c|Ni K|3000|1",
+      "blanks: E9.2-c|Ni K|3000|3"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "readereach:m=p1p2p3": {
+       "bias": {
+        "distance": 0.07692,
+        "se": 0.01037,
+        "value": 0.001985,
+        "n": 80
+       },
+       "coverage": {
+        "distance": 0.1025,
+        "se": 0.02469,
+        "value": 0.5775,
+        "n": 80
+       },
+       "pull_sd": {
+        "distance": 0.05114,
+        "se": 0.04313,
+        "value": 1.018,
+        "n": 80
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 80
+       }
+      },
+      "template:win=2/series=0": {
+       "bias": {
+        "distance": 0.08263,
+        "se": 0.005919,
+        "value": 0.0791,
+        "n": 80
+       },
+       "coverage": {
+        "distance": 0.305,
+        "se": 0.02421,
+        "value": 0.375,
+        "n": 80
+       },
+       "pull_sd": {
+        "distance": 0.2214,
+        "se": 0.04329,
+        "value": 1.185,
+        "n": 80
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 80
+       }
+      },
+      "bayes:win=2/series=0": {
+       "bias": {
+        "distance": 0.1532,
+        "se": 0.03622,
+        "value": 0.1125,
+        "n": 80
+       },
+       "coverage": {
+        "distance": 0.3525,
+        "se": 0.02346,
+        "value": 0.3275,
+        "n": 80
+       },
+       "pull_sd": {
+        "distance": 0.7321,
+        "se": 0.06139,
+        "value": 1.732,
+        "n": 80
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 80
+       }
+      }
+     },
+     "reason": "any conditions: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ],
+     "cell": "overall"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 42,
+     "own": true,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "blanks: E10-f|Cu K|1000|0.1",
+      "blanks: E10-f|Cu K|1000|0.3",
+      "blanks: E10-f|Cu K|1000|1",
+      "blanks: E10-f|Cu K|1000|3",
+      "blanks: E10-f|Cu K|3000|0.1",
+      "blanks: E10-f|Cu K|3000|0.3",
+      "blanks: E10-f|Cu K|3000|1",
+      "blanks: E10-f|Zn K|1000|0.1",
+      "blanks: E10-f|Zn K|1000|0.3",
+      "blanks: E10-f|Zn K|1000|1",
+      "blanks: E10-f|Zn K|1000|3",
+      "blanks: E10-f|Zn K|3000|0.1",
+      "blanks: E10-f|Zn K|3000|0.3",
+      "blanks: E10-f|Zn K|3000|1",
+      "blanks: E6.1-c|La L|1000|0.1",
+      "blanks: E6.1-c|La L|1000|0.3",
+      "blanks: E6.1-c|La L|1000|1",
+      "blanks: E6.1-c|La L|1000|3",
+      "blanks: E6.1-c|La L|3000|0.1",
+      "blanks: E6.1-c|La L|3000|0.3",
+      "blanks: E6.1-c|La L|3000|1",
+      "blanks: E6.1-c|Ti K|1000|0.1",
+      "blanks: E6.1-c|Ti K|1000|0.3",
+      "blanks: E6.1-c|Ti K|1000|1",
+      "blanks: E6.1-c|Ti K|1000|3",
+      "blanks: E6.1-c|Ti K|3000|0.1",
+      "blanks: E6.1-c|Ti K|3000|0.3",
+      "blanks: E6.1-c|Ti K|3000|1",
+      "blanks: E9.2-c|Cu K|1000|0.1",
+      "blanks: E9.2-c|Cu K|1000|0.3",
+      "blanks: E9.2-c|Cu K|1000|1",
+      "blanks: E9.2-c|Cu K|1000|3",
+      "blanks: E9.2-c|Cu K|3000|0.1",
+      "blanks: E9.2-c|Cu K|3000|0.3",
+      "blanks: E9.2-c|Cu K|3000|1",
+      "blanks: E9.2-c|Ni K|1000|0.1",
+      "blanks: E9.2-c|Ni K|1000|0.3",
+      "blanks: E9.2-c|Ni K|1000|1",
+      "blanks: E9.2-c|Ni K|1000|3",
+      "blanks: E9.2-c|Ni K|3000|0.1",
+      "blanks: E9.2-c|Ni K|3000|0.3",
+      "blanks: E9.2-c|Ni K|3000|1"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "readereach:m=p1p2p3": {
+       "bias": {
+        "distance": 0.07812,
+        "se": 0.005764,
+        "value": 0.02132,
+        "n": 42
+       },
+       "coverage": {
+        "distance": 0.0875,
+        "se": 0.02457,
+        "value": 0.5925,
+        "n": 42
+       },
+       "pull_sd": {
+        "distance": 0.05202,
+        "se": 0.03936,
+        "value": 1.02,
+        "n": 42
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 42
+       }
+      },
+      "template:win=2/series=0": {
+       "bias": {
+        "distance": 0.1649,
+        "se": 0.03878,
+        "value": 0.1089,
+        "n": 42
+       },
+       "coverage": {
+        "distance": 0.3475,
+        "se": 0.02356,
+        "value": 0.3325,
+        "n": 42
+       },
+       "pull_sd": {
+        "distance": 0.2214,
+        "se": 0.04329,
+        "value": 1.171,
+        "n": 42
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 42
+       }
+      },
+      "bayes:win=2/series=0": {
+       "bias": {
+        "distance": 0.1595,
+        "se": 0.0254,
+        "value": 0.1125,
+        "n": 42
+       },
+       "coverage": {
+        "distance": 0.34,
+        "se": 0.02369,
+        "value": 0.34,
+        "n": 42
+       },
+       "pull_sd": {
+        "distance": 0.7328,
+        "se": 0.06142,
+        "value": 1.733,
+        "n": 42
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 42
+       }
+      }
+     },
+     "reason": "middling counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |bias| (median 0.0781 ± 0.00576) on 42 matching tuning conditions",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.0875; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0781) on the same 42 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.748,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.317) on the same 42 tuning conditions; its pull SD is 1.75, not honest: report its error × 1.748, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 9,
+     "own": true,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "hard",
+      "hard_low",
+      "hard_11keV",
+      "hard_14keV",
+      "tail_3pc",
+      "escape_x3",
+      "hard_shells",
+      "measured",
+      "measured_12keV"
+     ],
+     "area_method": "template:win=2/series=0",
+     "error_method": "template:win=2/series=0",
+     "fallback": [
+      "pymca:tails=0/bg=s30/width=free",
+      "pymca:tails=0/bg=s30"
+     ],
+     "error_scale": 1.271,
+     "medians": {
+      "template:win=2/series=0": {
+       "bias": {
+        "distance": 0.07248,
+        "se": 0.009014,
+        "value": 0.07248,
+        "n": 9
+       },
+       "coverage": {
+        "distance": 0.255,
+        "se": 0.03496,
+        "value": 0.425,
+        "n": 9
+       },
+       "pull_sd": {
+        "distance": 0.2714,
+        "se": 0.06373,
+        "value": 1.271,
+        "n": 9
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 9
+       }
+      },
+      "pymca:tails=0/bg=s30/width=free": {
+       "bias": {
+        "distance": 0.137,
+        "se": 0.004578,
+        "value": -0.137,
+        "n": 9
+       },
+       "coverage": {
+        "distance": 0.63,
+        "se": 0.01541,
+        "value": 0.05,
+        "n": 9
+       },
+       "pull_sd": {
+        "distance": 0.5615,
+        "se": 0.07827,
+        "value": 1.562,
+        "n": 9
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 9
+       }
+      },
+      "pymca:tails=0/bg=s30": {
+       "bias": {
+        "distance": 0.196,
+        "se": 0.00656,
+        "value": -0.1717,
+        "n": 9
+       },
+       "coverage": {
+        "distance": 0.63,
+        "se": 0.01541,
+        "value": 0.05,
+        "n": 9
+       },
+       "pull_sd": {
+        "distance": 0.5848,
+        "se": 0.07944,
+        "value": 1.585,
+        "n": 9
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 9
+       }
+      }
+     },
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a series whose scatter stays the same: Template fit, box of ± 2 FWHM, each spectrum alone (`template:win=2/series=0`), which had the smallest |bias| (median 0.0725 ± 0.00901) on 9 matching tuning conditions; 4 of the 17 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: the same method (`template:win=2/series=0`), |coverage − 0.68| median 0.255; the area method's pull SD is 1.27, not honest: report its error × 1.271, so that its scaled pulls have SD 1 on the tuning conditions",
+     "gate": "4 of the 17 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.069,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0772) on the same 9 tuning conditions; 3 of the reader's fits left out by the pull bound (median pull SD above 3 or below 1/3: its errors are off by more than a scale can be trusted to repair); no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.755, pass it; its pull SD is 1.07, not honest: report its error × 1.069, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 7,
+     "own": true,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "blanks: E6.1-c|Cr K|1000|0.1",
+      "blanks: E6.1-c|Cr K|1000|0.3",
+      "blanks: E6.1-c|Cr K|1000|1",
+      "blanks: E6.1-c|Cr K|1000|3",
+      "blanks: E6.1-c|Cr K|3000|0.1",
+      "blanks: E6.1-c|Cr K|3000|0.3",
+      "blanks: E6.1-c|Cr K|3000|1"
+     ],
+     "area_method": "pymca:tails=0/bg=s30/range=narrow",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "readereach:m=p1p2p3",
+      "pymca:tails=1/bg=s30"
+     ],
+     "error_scale": 1.362,
+     "medians": {
+      "pymca:tails=0/bg=s30/range=narrow": {
+       "bias": {
+        "distance": 0.03257,
+        "se": 0.002602,
+        "value": 0.008119,
+        "n": 7
+       },
+       "coverage": {
+        "distance": 0.195,
+        "se": 0.03534,
+        "value": 0.485,
+        "n": 7
+       },
+       "pull_sd": {
+        "distance": 0.3622,
+        "se": 0.06845,
+        "value": 1.362,
+        "n": 7
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 7
+       }
+      },
+      "readereach:m=p1p2p3": {
+       "bias": {
+        "distance": 0.08228,
+        "se": 0.007026,
+        "value": 0.08228,
+        "n": 7
+       },
+       "coverage": {
+        "distance": 0.07699,
+        "se": 0.03468,
+        "value": 0.603,
+        "n": 7
+       },
+       "pull_sd": {
+        "distance": 0.01735,
+        "se": 0.06261,
+        "value": 1.017,
+        "n": 7
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 7
+       }
+      },
+      "pymca:tails=1/bg=s30": {
+       "bias": {
+        "distance": 0.1598,
+        "se": 0.007388,
+        "value": 0.1598,
+        "n": 7
+       },
+       "coverage": {
+        "distance": 0.435,
+        "se": 0.03041,
+        "value": 0.245,
+        "n": 7
+       },
+       "pull_sd": {
+        "distance": 0.2316,
+        "se": 0.03851,
+        "value": 1.078,
+        "n": 7
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 7
+       }
+      }
+     },
+     "reason": "middling counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: PyMca, Gaussian peaks, SNIP 30 channels, the target's lines ± 1 keV only (`pymca:tails=0/bg=s30/range=narrow`), which had the smallest |bias| (median 0.0326 ± 0.0026) on 7 matching tuning conditions",
+     "error_reason": "the most honest error bar: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.077; the area method's pull SD is 1.36, not honest: report its error × 1.362, so that its scaled pulls have SD 1 on the tuning conditions",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0823) on the same 7 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.669,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.305) on the same 7 tuning conditions; its pull SD is 1.67, not honest: report its error × 1.669, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 6,
+     "own": true,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "blanks: E10-f|Cu K|3000|3",
+      "blanks: E10-f|Zn K|3000|3",
+      "blanks: E6.1-c|La L|3000|3",
+      "blanks: E6.1-c|Ti K|3000|3",
+      "blanks: E9.2-c|Cu K|3000|3",
+      "blanks: E9.2-c|Ni K|3000|3"
+     ],
+     "area_method": "template:win=2/series=0",
+     "error_method": "template:win=2/series=0",
+     "fallback": [
+      "bayes:win=2/series=0",
+      "readereach:m=p1p3"
+     ],
+     "error_scale": 1.1,
+     "medians": {
+      "template:win=2/series=0": {
+       "bias": {
+        "distance": 0.006166,
+        "se": 0.0007146,
+        "value": 0.00519,
+        "n": 6
+       },
+       "coverage": {
+        "distance": 0.1125,
+        "se": 0.02476,
+        "value": 0.5675,
+        "n": 6
+       },
+       "pull_sd": {
+        "distance": 0.1008,
+        "se": 0.03803,
+        "value": 1.1,
+        "n": 6
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 6
+       }
+      },
+      "bayes:win=2/series=0": {
+       "bias": {
+        "distance": 0.01705,
+        "se": 0.001233,
+        "value": 0.003475,
+        "n": 6
+       },
+       "coverage": {
+        "distance": 0.2225,
+        "se": 0.02491,
+        "value": 0.4575,
+        "n": 6
+       },
+       "pull_sd": {
+        "distance": 0.4559,
+        "se": 0.05161,
+        "value": 1.456,
+        "n": 6
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 6
+       }
+      },
+      "readereach:m=p1p3": {
+       "bias": {
+        "distance": 0.01763,
+        "se": 0.001239,
+        "value": 0.002682,
+        "n": 6
+       },
+       "coverage": {
+        "distance": 0.2225,
+        "se": 0.02491,
+        "value": 0.4575,
+        "n": 6
+       },
+       "pull_sd": {
+        "distance": 0.5,
+        "se": 0.05319,
+        "value": 1.5,
+        "n": 6
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.003536,
+        "value": 0.0,
+        "n": 6
+       }
+      }
+     },
+     "reason": "high counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: Template fit, box of ± 2 FWHM, each spectrum alone (`template:win=2/series=0`), which had the smallest |bias| (median 0.00617 ± 0.000715) on 6 matching tuning conditions",
+     "error_reason": "the most honest error bar: the same method (`template:win=2/series=0`), |coverage − 0.68| median 0.113; the area method's pull SD is 1.1, not honest: report its error × 1.1, so that its scaled pulls have SD 1 on the tuning conditions",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p3",
+       "error_scale": 1.5,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, Si escape peaks stripped, each spectrum alone (`readereach:m=p1p3`), the smallest failure rate (median 0) on the same 6 tuning conditions, tied on every score and chosen by the id; its pull SD is 1.5, not honest: report its error × 1.5, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 5,
+     "own": true,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "counts_100",
+      "counts_400",
+      "counts_3000",
+      "br_13.6keV",
+      "sr_16.2keV"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "xeray:win=2/wt=1",
+      "xeray:win=2/wt=0"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "readereach:m=p1p2p3": {
+       "bias": {
+        "distance": 0.02071,
+        "se": 0.01414,
+        "value": -0.007356,
+        "n": 5
+       },
+       "coverage": {
+        "distance": 0.035,
+        "se": 0.03384,
+        "value": 0.645,
+        "n": 5
+       },
+       "pull_sd": {
+        "distance": 0.0183,
+        "se": 0.1596,
+        "value": 1.014,
+        "n": 5
+       },
+       "failure_rate": {
+        "distance": 0.005,
+        "se": 0.005,
+        "value": 0.005,
+        "n": 5
+       }
+      },
+      "xeray:win=2/wt=1": {
+       "bias": {
+        "distance": 0.03939,
+        "se": 0.01178,
+        "value": 0.03939,
+        "n": 5
+       },
+       "coverage": {
+        "distance": 0.055,
+        "se": 0.03121,
+        "value": 0.63,
+        "n": 5
+       },
+       "pull_sd": {
+        "distance": 0.02576,
+        "se": 0.04883,
+        "value": 0.9742,
+        "n": 5
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 5
+       }
+      },
+      "xeray:win=2/wt=0": {
+       "bias": {
+        "distance": 0.0228,
+        "se": 0.01246,
+        "value": 0.0228,
+        "n": 5
+       },
+       "coverage": {
+        "distance": 0.05,
+        "se": 0.03414,
+        "value": 0.695,
+        "n": 5
+       },
+       "pull_sd": {
+        "distance": 0.2197,
+        "se": 0.06114,
+        "value": 1.034,
+        "n": 5
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.005,
+        "value": 0.0,
+        "n": 5
+       }
+      }
+     },
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |pull SD − 1| (median 0.0183 ± 0.16) on 5 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|, then |coverage − 0.68|; 1 of the 17 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), tied with 1 other method on every score of the error bar; chosen by the smaller |coverage − 0.68| (median 0.035), then the id; the area method's pulls are honest (pull SD 1.01): report its own error",
+     "gate": "1 of the 17 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0207) on the same 5 tuning conditions; 2 of the reader's fits left out by the pull bound (median pull SD above 3 or below 1/3: its errors are off by more than a scale can be trusted to repair); 1 of the 2 methods left out by the failure gate (median failure rate above 10 %); its pulls are honest (pull SD 1.01): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.911,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |bias| (median 0.0409) on the same 5 tuning conditions; 2 of the reader's fits left out by the pull bound (median pull SD above 3 or below 1/3: its errors are off by more than a scale can be trusted to repair); no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.135, pass it; its pull SD is 1.91, not honest: report its error × 1.911, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "unknown",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 2,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "zn_cu_0.3",
+      "zn_cu_3"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "far from the excitation scatter, an exact energy scale, a series whose scatter stays the same: only 2 matching tuning conditions (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "clean"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "high",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "blanks: E6.1-c|Cr K|3000|3"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "high counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "low",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "counts_30"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "low counts, far from the excitation scatter, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "family_in_window",
+      "neighbours": "none",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "lu_L_10keV"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, the family's other lines in the window, no other element's lines, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "nearby_strong",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "co_by_fe"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, a stronger line of another element nearby, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "single"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "single"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a single spectrum: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "gain_error",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "gain_-0.003"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an energy gain error, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "offset_error",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "offset_-0.02"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an energy offset, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "overlapping",
+      "detector": "unknown",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "bias",
+      "coverage",
+      "pull_sd",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "coverage",
+      "pull_sd"
+     ],
+     "conditions": [
+      "as_by_pb"
+     ],
+     "area_method": "readereach:m=p1p2p3",
+     "error_method": "readereach:m=p1p2p3",
+     "fallback": [
+      "template:win=2/series=0",
+      "bayes:win=2/series=0"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, another element's line overlapping, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), which had the smallest |coverage − 0.68| (median 0.103 ± 0.0247) on 80 matching tuning conditions, among the 2 tied with the best within the standard error on |bias|",
+     "error_reason": "the most honest error bar: the same method (`readereach:m=p1p2p3`), |coverage − 0.68| median 0.103; the area method's pulls are honest (pull SD 1.02): report its own error",
+     "gate": "",
+     "reader_fallback": [
+      {
+       "method": "readereach:m=p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped, each spectrum alone (`readereach:m=p1p2p3`), the smallest |bias| (median 0.0769) on the same 80 tuning conditions; its pulls are honest (pull SD 1.02): report its own error"
+      },
+      {
+       "method": "readereach:m=p1p3+credible",
+       "error_scale": 1.772,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's Poisson fit, Si escape peaks stripped, as the reader's Fit lines does since 2026-11-29, with the detector's noise as the noise setting, each spectrum alone (`readereach:m=p1p3+credible`), the smallest |coverage − 0.68| (median 0.32) on the same 80 tuning conditions; its pull SD is 1.77, not honest: report its error × 1.772, so that its scaled pulls have SD 1 on the tuning conditions"
+      }
+     ]
+    }
+   ]
+  },
+  "detection_limit": {
+   "kind": "detect",
+   "benches": [
+    "blanks",
+    "synthetic"
+   ],
+   "n_conditions": 16,
+   "scores": [
+    "false_alarm",
+    "detection_power",
+    "calibration",
+    "failure_rate"
+   ],
+   "error_scores": [
+    "calibration"
+   ],
+   "cells": [
+    {
+     "levels": {},
+     "n_conditions": 16,
+     "own": true,
+     "scores": [
+      "false_alarm",
+      "detection_power",
+      "calibration",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "calibration"
+     ],
+     "conditions": [
+      "smooth",
+      "hard_low",
+      "blanks: E10-f|Cu K|1000",
+      "blanks: E10-f|Cu K|3000",
+      "blanks: E10-f|Zn K|1000",
+      "blanks: E10-f|Zn K|3000",
+      "blanks: E6.1-c|Cr K|1000",
+      "blanks: E6.1-c|Cr K|3000",
+      "blanks: E6.1-c|La L|1000",
+      "blanks: E6.1-c|La L|3000",
+      "blanks: E6.1-c|Ti K|1000",
+      "blanks: E6.1-c|Ti K|3000",
+      "blanks: E9.2-c|Cu K|1000",
+      "blanks: E9.2-c|Cu K|3000",
+      "blanks: E9.2-c|Ni K|1000",
+      "blanks: E9.2-c|Ni K|3000"
+     ],
+     "area_method": "larch:scatter=full/each=0/bg=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "xeray:win=2/wt=0",
+      "pyxrf:bgw=0.5/wt=data/esc=1"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "larch:scatter=full/each=0/bg=1": {
+       "false_alarm": {
+        "distance": 0.05,
+        "se": 0.0,
+        "value": 0.0,
+        "n": 16
+       },
+       "detection_power": {
+        "distance": 0.95,
+        "se": 0.01814,
+        "value": 0.05,
+        "n": 16
+       },
+       "calibration": {
+        "distance": 0.9389,
+        "se": 0.00742,
+        "value": 0.9389,
+        "n": 16
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.0008839,
+        "value": 0.0,
+        "n": 16
+       }
+      },
+      "xeray:win=2/wt=0": {
+       "false_alarm": {
+        "distance": 0.05,
+        "se": 0.0,
+        "value": 0.0,
+        "n": 16
+       },
+       "detection_power": {
+        "distance": 0.995,
+        "se": 0.003536,
+        "value": 0.005,
+        "n": 16
+       },
+       "calibration": {
+        "distance": 0.6025,
+        "se": 0.003573,
+        "value": 0.6025,
+        "n": 16
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.0008839,
+        "value": 0.0,
+        "n": 16
+       }
+      },
+      "pyxrf:bgw=0.5/wt=data/esc=1": {
+       "false_alarm": {
+        "distance": 0.0675,
+        "se": 0.01163,
+        "value": 0.11,
+        "n": 16
+       },
+       "detection_power": {
+        "distance": 0.545,
+        "se": 0.01958,
+        "value": 0.455,
+        "n": 16
+       },
+       "calibration": {
+        "distance": 0.5,
+        "se": 0.0,
+        "value": 0.5,
+        "n": 16
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.0008839,
+        "value": 0.0,
+        "n": 16
+       }
+      }
+     },
+     "reason": "any conditions: Larch, elastic and Compton peaks, Larch's own background, the series' sum then each spectrum (`larch:scatter=full/each=0/bg=1`), which had the smallest 1 − detection power (median 0.95 ± 0.0181) on 16 matching tuning conditions, among the 2 tied with the best within the standard error on |false alarms − 0.05|; 9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), tied with 2 other methods on every score of the error bar; chosen by the smaller KS distance (median 0.5), then the id; a type with no pull score: report the area method's own error",
+     "gate": "9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest |false alarms − 0.05| (median 0.178) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.319, pass it; a type with no pull score: its own error"
+      },
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest |false alarms − 0.05| (median 0.338) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.375, pass it; a type with no pull score: its own error"
+      }
+     ],
+     "cell": "overall"
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 12,
+     "own": true,
+     "scores": [
+      "false_alarm",
+      "detection_power",
+      "calibration",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "calibration"
+     ],
+     "conditions": [
+      "blanks: E10-f|Cu K|1000",
+      "blanks: E10-f|Cu K|3000",
+      "blanks: E10-f|Zn K|1000",
+      "blanks: E10-f|Zn K|3000",
+      "blanks: E6.1-c|La L|1000",
+      "blanks: E6.1-c|La L|3000",
+      "blanks: E6.1-c|Ti K|1000",
+      "blanks: E6.1-c|Ti K|3000",
+      "blanks: E9.2-c|Cu K|1000",
+      "blanks: E9.2-c|Cu K|3000",
+      "blanks: E9.2-c|Ni K|1000",
+      "blanks: E9.2-c|Ni K|3000"
+     ],
+     "area_method": "xeray:win=2/wt=0",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "larch:scatter=full/each=0/bg=1",
+      "pyxrf:bgw=0.5/wt=data/esc=1"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "xeray:win=2/wt=0": {
+       "false_alarm": {
+        "distance": 0.05,
+        "se": 0.0,
+        "value": 0.0,
+        "n": 12
+       },
+       "detection_power": {
+        "distance": 0.955,
+        "se": 0.008507,
+        "value": 0.045,
+        "n": 12
+       },
+       "calibration": {
+        "distance": 0.6025,
+        "se": 0.003573,
+        "value": 0.6025,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.0008839,
+        "value": 0.0,
+        "n": 12
+       }
+      },
+      "larch:scatter=full/each=0/bg=1": {
+       "false_alarm": {
+        "distance": 0.05,
+        "se": 0.0,
+        "value": 0.0,
+        "n": 12
+       },
+       "detection_power": {
+        "distance": 0.95,
+        "se": 0.03536,
+        "value": 0.05,
+        "n": 12
+       },
+       "calibration": {
+        "distance": 1.0,
+        "se": 6.066e-07,
+        "value": 1.0,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.0008839,
+        "value": 0.0,
+        "n": 12
+       }
+      },
+      "pyxrf:bgw=0.5/wt=data/esc=1": {
+       "false_alarm": {
+        "distance": 0.0675,
+        "se": 0.01163,
+        "value": 0.11,
+        "n": 12
+       },
+       "detection_power": {
+        "distance": 0.545,
+        "se": 0.01958,
+        "value": 0.455,
+        "n": 12
+       },
+       "calibration": {
+        "distance": 0.5,
+        "se": 0.0,
+        "value": 0.5,
+        "n": 12
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.0008839,
+        "value": 0.0,
+        "n": 12
+       }
+      }
+     },
+     "reason": "middling counts, far from the excitation scatter, a detector with tails, a series whose scatter stays the same: XeRay, box of ± 2 FWHM, unweighted (`xeray:win=2/wt=0`), which had the smallest KS distance (median 0.602 ± 0.00357) on 12 matching tuning conditions, among the 2 tied with the best within the standard error on |false alarms − 0.05|, then 1 − detection power; 9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), tied with 1 other method on every score of the error bar; chosen by the smaller KS distance (median 0.5), then the id; a type with no pull score: report the area method's own error",
+     "gate": "9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest |false alarms − 0.05| (median 0.495) on the same 12 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.213, pass it; a type with no pull score: its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "near",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "tailed",
+      "calibration": "unknown",
+      "series": "stable"
+     },
+     "n_conditions": 2,
+     "own": false,
+     "scores": [
+      "false_alarm",
+      "detection_power",
+      "calibration",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "calibration"
+     ],
+     "conditions": [
+      "blanks: E6.1-c|Cr K|1000",
+      "blanks: E6.1-c|Cr K|3000"
+     ],
+     "area_method": "larch:scatter=full/each=0/bg=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "xeray:win=2/wt=0",
+      "pyxrf:bgw=0.5/wt=data/esc=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, near the excitation scatter, a detector with tails, a series whose scatter stays the same: only 2 matching tuning conditions (fewer than 3), so the type's overall best: Larch, elastic and Compton peaks, Larch's own background, the series' sum then each spectrum (`larch:scatter=full/each=0/bg=1`), which had the smallest 1 − detection power (median 0.95 ± 0.0181) on 16 matching tuning conditions, among the 2 tied with the best within the standard error on |false alarms − 0.05|; 9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), tied with 2 other methods on every score of the error bar; chosen by the smaller KS distance (median 0.5), then the id; a type with no pull score: report the area method's own error",
+     "gate": "9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest |false alarms − 0.05| (median 0.178) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.319, pass it; a type with no pull score: its own error"
+      },
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest |false alarms − 0.05| (median 0.338) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.375, pass it; a type with no pull score: its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "gaussian",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "false_alarm",
+      "detection_power",
+      "calibration",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "calibration"
+     ],
+     "conditions": [
+      "smooth"
+     ],
+     "area_method": "larch:scatter=full/each=0/bg=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "xeray:win=2/wt=0",
+      "pyxrf:bgw=0.5/wt=data/esc=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a Gaussian detector, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Larch, elastic and Compton peaks, Larch's own background, the series' sum then each spectrum (`larch:scatter=full/each=0/bg=1`), which had the smallest 1 − detection power (median 0.95 ± 0.0181) on 16 matching tuning conditions, among the 2 tied with the best within the standard error on |false alarms − 0.05|; 9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), tied with 2 other methods on every score of the error bar; chosen by the smaller KS distance (median 0.5), then the id; a type with no pull score: report the area method's own error",
+     "gate": "9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest |false alarms − 0.05| (median 0.178) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.319, pass it; a type with no pull score: its own error"
+      },
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest |false alarms − 0.05| (median 0.338) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.375, pass it; a type with no pull score: its own error"
+      }
+     ]
+    },
+    {
+     "levels": {
+      "signal": "mid",
+      "scatter_proximity": "far",
+      "family_lines": "unknown",
+      "neighbours": "none",
+      "detector": "tailed",
+      "calibration": "exact",
+      "series": "stable"
+     },
+     "n_conditions": 1,
+     "own": false,
+     "scores": [
+      "false_alarm",
+      "detection_power",
+      "calibration",
+      "failure_rate"
+     ],
+     "error_scores": [
+      "calibration"
+     ],
+     "conditions": [
+      "hard_low"
+     ],
+     "area_method": "larch:scatter=full/each=0/bg=1",
+     "error_method": "pyxrf:bgw=0.5/wt=data/esc=1",
+     "fallback": [
+      "xeray:win=2/wt=0",
+      "pyxrf:bgw=0.5/wt=data/esc=1"
+     ],
+     "error_scale": 1.0,
+     "reason": "middling counts, far from the excitation scatter, no other element's lines, a detector with tails, an exact energy scale, a series whose scatter stays the same: only 1 matching tuning condition (fewer than 3), so the type's overall best: Larch, elastic and Compton peaks, Larch's own background, the series' sum then each spectrum (`larch:scatter=full/each=0/bg=1`), which had the smallest 1 − detection power (median 0.95 ± 0.0181) on 16 matching tuning conditions, among the 2 tied with the best within the standard error on |false alarms − 0.05|; 9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "the most honest error bar: pyxrf:bgw=0.5/wt=data/esc=1 (`pyxrf:bgw=0.5/wt=data/esc=1`), tied with 2 other methods on every score of the error bar; chosen by the smaller KS distance (median 0.5), then the id; a type with no pull score: report the area method's own error",
+     "gate": "9 of the 34 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1p2p3",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's Poisson fit, width fixed at the detector's resolution and escape peaks stripped (`p1p2p3`), the smallest |false alarms − 0.05| (median 0.178) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.319, pass it; a type with no pull score: its own error"
+      },
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits without the width from the detector: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest |false alarms − 0.05| (median 0.338) on the same 16 tuning conditions; no method passes the failure gate (median failure rate at most 10 %): the 1 tied with the lowest, 0.375, pass it; a type with no pull score: its own error"
+      }
+     ]
+    }
+   ]
+  },
+  "exafs": {
+   "kind": "exafs",
+   "benches": [
+    "synthetic"
+   ],
+   "n_conditions": 3,
+   "scores": [
+    "edge_step_bias",
+    "chi_rms",
+    "chi_noise",
+    "failure_rate"
+   ],
+   "error_scores": [],
+   "cells": [
+    {
+     "levels": {},
+     "n_conditions": 3,
+     "own": true,
+     "scores": [
+      "edge_step_bias",
+      "chi_rms",
+      "chi_noise",
+      "failure_rate"
+     ],
+     "error_scores": [],
+     "conditions": [
+      "cu_300",
+      "cu_3000",
+      "zn_1000"
+     ],
+     "area_method": "p1",
+     "error_method": "p1",
+     "fallback": [
+      "p1p3",
+      "p1p3+credible"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "p1": {
+       "edge_step_bias": {
+        "distance": 0.002047,
+        "se": 0.003466,
+        "value": 0.002047,
+        "n": 3
+       },
+       "chi_rms": {
+        "distance": 2.546,
+        "se": 0.06744,
+        "value": 2.546,
+        "n": 3
+       },
+       "chi_noise": {
+        "distance": 2.537,
+        "se": 0.4116,
+        "value": 2.537,
+        "n": 3
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.000625,
+        "value": 0.0,
+        "n": 3
+       }
+      },
+      "p1p3": {
+       "edge_step_bias": {
+        "distance": 0.005283,
+        "se": 0.006455,
+        "value": 0.001346,
+        "n": 3
+       },
+       "chi_rms": {
+        "distance": 2.547,
+        "se": 0.06975,
+        "value": 2.547,
+        "n": 3
+       },
+       "chi_noise": {
+        "distance": 2.552,
+        "se": 0.4139,
+        "value": 2.552,
+        "n": 3
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.000625,
+        "value": 0.0,
+        "n": 3
+       }
+      },
+      "p1p3+credible": {
+       "edge_step_bias": {
+        "distance": 0.005283,
+        "se": 0.006455,
+        "value": 0.001346,
+        "n": 3
+       },
+       "chi_rms": {
+        "distance": 2.547,
+        "se": 0.06975,
+        "value": 2.547,
+        "n": 3
+       },
+       "chi_noise": {
+        "distance": 2.552,
+        "se": 0.4139,
+        "value": 2.552,
+        "n": 3
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.000625,
+        "value": 0.0,
+        "n": 3
+       }
+      }
+     },
+     "reason": "any conditions: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), tied with 2 other methods on every score; chosen by the smaller |edge-step bias| (median 0.00205 ± 0.00347), then the id, on 3 matching tuning conditions; 7 of the 31 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "no score of the error bar for this type; a type with no pull score: report the area method's own error",
+     "gate": "7 of the 31 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest failure rate (median 0) on the same 3 tuning conditions, tied on every score and chosen by the id; a type with no pull score: its own error"
+      }
+     ],
+     "cell": "overall"
+    },
+    {
+     "levels": {
+      "signal": "unknown",
+      "scatter_proximity": "unknown",
+      "family_lines": "unknown",
+      "neighbours": "unknown",
+      "detector": "unknown",
+      "calibration": "unknown",
+      "series": "unknown"
+     },
+     "n_conditions": 3,
+     "own": true,
+     "scores": [
+      "edge_step_bias",
+      "chi_rms",
+      "chi_noise",
+      "failure_rate"
+     ],
+     "error_scores": [],
+     "conditions": [
+      "cu_300",
+      "cu_3000",
+      "zn_1000"
+     ],
+     "area_method": "p1",
+     "error_method": "p1",
+     "fallback": [
+      "p1p3",
+      "p1p3+credible"
+     ],
+     "error_scale": 1.0,
+     "medians": {
+      "p1": {
+       "edge_step_bias": {
+        "distance": 0.002047,
+        "se": 0.003466,
+        "value": 0.002047,
+        "n": 3
+       },
+       "chi_rms": {
+        "distance": 2.546,
+        "se": 0.06744,
+        "value": 2.546,
+        "n": 3
+       },
+       "chi_noise": {
+        "distance": 2.537,
+        "se": 0.4116,
+        "value": 2.537,
+        "n": 3
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.000625,
+        "value": 0.0,
+        "n": 3
+       }
+      },
+      "p1p3": {
+       "edge_step_bias": {
+        "distance": 0.005283,
+        "se": 0.006455,
+        "value": 0.001346,
+        "n": 3
+       },
+       "chi_rms": {
+        "distance": 2.547,
+        "se": 0.06975,
+        "value": 2.547,
+        "n": 3
+       },
+       "chi_noise": {
+        "distance": 2.552,
+        "se": 0.4139,
+        "value": 2.552,
+        "n": 3
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.000625,
+        "value": 0.0,
+        "n": 3
+       }
+      },
+      "p1p3+credible": {
+       "edge_step_bias": {
+        "distance": 0.005283,
+        "se": 0.006455,
+        "value": 0.001346,
+        "n": 3
+       },
+       "chi_rms": {
+        "distance": 2.547,
+        "se": 0.06975,
+        "value": 2.547,
+        "n": 3
+       },
+       "chi_noise": {
+        "distance": 2.552,
+        "se": 0.4139,
+        "value": 2.552,
+        "n": 3
+       },
+       "failure_rate": {
+        "distance": 0.0,
+        "se": 0.000625,
+        "value": 0.0,
+        "n": 3
+       }
+      }
+     },
+     "reason": "any conditions: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), tied with 2 other methods on every score; chosen by the smaller |edge-step bias| (median 0.00205 ± 0.00347), then the id, on 3 matching tuning conditions; 7 of the 31 methods left out by the failure gate (median failure rate above 10 %)",
+     "error_reason": "no score of the error bar for this type; a type with no pull score: report the area method's own error",
+     "gate": "7 of the 31 methods left out by the failure gate (median failure rate above 10 %)",
+     "reader_fallback": [
+      {
+       "method": "p1",
+       "error_scale": 1.0,
+       "reason": "the best of the reader's own fits: The reader's line fit by Poisson likelihood, the default from 2026-11-24 to 2026-11-26 (`p1`), the smallest failure rate (median 0) on the same 3 tuning conditions, tied on every score and chosen by the id; a type with no pull score: its own error"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

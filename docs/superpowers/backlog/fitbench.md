@@ -485,3 +485,91 @@ All to be fixed before the types grid runs.
 10. The synthetic types runs feed XFNTR's pulls: say so in their experiments.
 11. A per-point EXAFS assertion could not fail: replaced.
 12. Plain words: the missing pulls message, the −inf threshold, the rate sections' side-by-side titles.
+
+## From phase 6 (the hybrid recommender), second review, 2026-11-30
+
+All to be fixed before the held-out runs.
+
+1. **Important.** The reader could run almost nothing in the table (every time-series and XFNTR cell fell back
+   with the noise unset); every XFNTR choice was a template fit, which needs a measured blank the reader does
+   not have. Fix: a template fit is eligible only where a blank is stated; each reader cell ends with the best
+   of the reader's own fits by the same rule.
+2. **Important.** The error scale (the area method's own pull SD) was withheld unless another method was nearer
+   honest. Fix: scale whenever the area method's pull SD is not honest.
+3. **Important.** The pages and C87 scored the bench's recommender as if it were the reader's option. Fix: a
+   reader-equivalent contestant (only the reader's fits, neighbours not stated, the noise gate) in the held-out
+   runs; "lies between" dropped.
+4. The Qz test called repeat scans an XFNTR curve: real repeat scans differ in Qz by more than its 3e-5. Fix:
+   count distinct Qz levels above a step set by real XFNTR steps; the no-Q branch guarded.
+5. A noise set before `noise_set` existed was read as unset. Fix: absent key means set when it differs from
+   the default; the message says "not set", not "the default".
+6. A fallback that raised ended the loop. Fix: each fit tried on its own; the failure recorded.
+7. The detector axis was recognised with the assumed noise. Fix: unknown when the noise is not set.
+8. Plain words: the command and notify name what ran; "unknown" not "not told"; plain labels for ids and
+   levels; the tooltip says when the line check is off.
+9. A stale Sherpa sentence on the recommender page.
+10. Error scales rounded.
+11. The tuning-half provenance of WIDER_ABOVE, OVERLAP_FWHM and BESIDE_FWHM; the calibration axis reads most
+    real blanks as offset (stated on the page).
+12. Tests: a window test running a chosen method through the committed table; the tuning-recognition file
+    current; `mcaExperimentType`'s failure branch; `noise_set` unchanged by other options.
+
+## Requested by the owner, 2026-11-30: recommendations for experiments, from the limits of every fit
+
+Turn the bench's results into advice for planning measurements: what to record, and how much, so that the
+fit's limits do not set the result. Each item is answered by a study on the bench, with its own page.
+
+1. **When is a Qz-sweep blank on clean water needed for XFNTR?** For a 10 keV beam and a target sensitivity
+   (say 1 % of the curve), for which elements' lines, or up to what energy below the excitation, does fitting
+   without a measured blank miss the sensitivity?
+   - Sweep the line energy under the excitation scatter (elastic and Compton at 10 keV) and the line's share of
+     the box, on XFNTR curves.
+   - Score the worst point and χ² of the curve shape, with and without a measured blank (the template fit and
+     Sherpa's W), against the best fit without one.
+   - Answer: a map of line energy (or distance from the Compton peak) × signal per point, with the region where
+     the blank is needed for 1 % (and 0.5 %, 2 %) marked.
+2. **How does the moving excitation line affect EXAFS in fluorescence?** As the incident energy rises across the
+   scan, the elastic and Compton peaks move toward and past the line, and the signal-to-background falls at
+   higher energies.
+   - Extend the EXAFS bench across the targets and edge energies, and across beam offsets above the edge.
+   - Score χ(k)'s noise and bias as a function of k for each method. The fits that hold the scatter at each
+     point's beam are compared with those that do not.
+   - Answer: the k range each method keeps usable, and which methods carry it furthest (Larch's failure as the
+     Compton peak crosses Cu Kβ is one known case).
+3. **The XFNTR calibration data set.** XFNTR needs a calibration where there is no surface enhancement and all
+   the signal is from the element solvated in the bulk.
+   - Add a bulk-only calibration curve to the synthetic XFNTR bench (synthetic.xfntr: bulk ions only).
+   - Score how the calibration's own fit error propagates into the surface excess: the calibration and the
+     sample fitted by the same and by different methods.
+   - Answer: how long to count the calibration, for a given sensitivity of the surface excess.
+4. **Extending the benchmark for XFNTR sensitivity and accuracy.**
+   - XFNTR curves with known surface excess (the surface + bulk model of synthetic.xfntr), scored by the surface
+     excess recovered and its honest error, not only the curve's shape.
+   - Measured blanks along Qz (the template fit with a blank per Qz point, on the synthetic bench and, when
+     contributed, on real water sweeps).
+   - Per-point pulls (series_robust.csv) used to judge each method's error bars along the curve.
+   - The detection limit of the surface excess: the smallest excess each method finds at 5 % false alarm.
+   - Real data: a contributed clean-water Qz sweep at 10 keV would make items 1 and 4 real; record it in
+     docs/DATA_NEEDS.md.
+
+## From phase 6's held-out runs, 2026-11-30
+
+1. The detection limit is scored differently on the two halves: the table by the types runs' detection scores,
+   the held-out run by the grid's false signal. The recommender came last there. Fix: a types run on the
+   held-out half, and score both halves the same way.
+2. The trend runs' conditions carry no condition levels, so the time series has one table cell with every axis
+   unknown. Fix: levels for the trend (and detect) condition names in `fitbench/levels.py`.
+3. One single-spectrum cell's last reader fallback (`readereach:m=p1p3`) carries an error scale of 17: check
+   whether that pull SD is real or a few degenerate series.
+
+Status, 2026-11-30:
+
+1. Code in place: `heldout_types_synthetic` and `heldout_types_blanks` (fitbench.grid.heldout_types_args, GRID_RUNS),
+   each recommender id on its own type's series only (xrf_tune.tool_methods), its choices in each tool's
+   recommend_log.csv; the page reads them in sections of their own beside the grid's. **The two runs are still to be
+   made** (the commands are on recommender.md), and the grid's held-out runs again, since the table changed (items 2
+   and 3).
+2. Done: fitbench.levels.type_levels; the time series has a cell of its own (the real blanks' middling, far, tailed:
+   12 conditions) beside the overall one, the detection limit too.
+3. Done: degenerate fits on 6 of the 9 conditions (pull SDs 13 to 33) beside 1.5 to 1.9 on the other 3. The reader's
+   fallback now skips a fit whose median pull SD is beyond 3 (or below 1/3): rules step 8, the pull bound.

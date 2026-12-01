@@ -50,3 +50,28 @@ def test_sum_all_keeps_its_plain_recipe(loaded, qapp, dataset, recorder):
     qapp.processEvents()
     assert 'fit_lines' not in w.recipe(w.fluorescenceScript)
     assert recorder.exceptions == []
+
+
+def test_a_fit_chosen_from_the_conditions_remakes_the_same_rows(loaded, qapp, dataset, recorder, monkeypatch):
+    """With the preference 'mca_fit_recommended' on, the recipe records what ran: the check of the sum's line and
+    the table's error scale (fit_lines' credible and error_scale), so the remake gives the window's rows."""
+    from lss_core import fluorescence as fluo, xrf_conditions as xc
+    cell = dict(cell='overall', levels={}, n_conditions=10, own=True, area_method='p1p3', error_method='p1p3',
+                fallback=[], error_scale=1.5, reason='any conditions: a test table', error_reason='')
+    table = dict(min_conditions=3, unknown=xc.UNKNOWN, axes=list(xc.AXES),
+                 types={t: dict(cells=[cell]) for t in fluo.RECOMMEND_TYPES})
+    real = fluo.fit_line_series_recommended
+    monkeypatch.setattr(fluo, 'fit_line_series_recommended', lambda *a, **k: real(*a, rules=table, **k))
+    w = loaded
+    w.prefs['auto_save'] = False
+    w.prefs['mca_fit_recommended'] = True
+    sweep.state_mca_frames(w, qapp, dataset)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert 'p1p3' in w.command and 'errors times 1.5' in w.command and "no check of the sum's line" in w.command
+    assert w.mcaLinesFit['error_scale'] == 1.5 and w.mcaLinesFit['credible'] is False
+    recipe = w.recipe(w.fluorescenceScript)
+    assert 'credible=False' in recipe and 'error_scale=1.5' in recipe
+    call, res, used, pts = live.remake(recipe, w.mcaSumScript[0], Experiment(dataset))
+    assert np.allclose(np.asarray(res.rows, float), np.asarray(w.mcaIntData, float), equal_nan=True, rtol=1e-9)
+    assert recorder.exceptions == []

@@ -335,6 +335,42 @@ def _types_run(bench, sources, experiments, part=1):
                        ', run with the interpreter of Sherpa\'s own environment, %s' % env))
 
 
+def _heldout_run(bench, sources, experiments):
+    """The recommender's held-out run of a bench (phase 6, fitbench.grid.heldout_args)."""
+    sub = _grid.heldout_folder(bench)
+    half = ('the synthetic conditions and XFNTR curves held out' if bench == 'synthetic' else
+            'the real blanks held out')
+    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.heldout_args(bench),
+               seed=COMMITTED_SEED, sources=sources, experiments=experiments,
+               methods=tuple(_grid.heldout_methods(bench)),
+               note='Made by the stage grid of xrf_tune.py (the bench in args), which writes into the sub-folder '
+                    "%s/ of --out (the committed --out is %s), with the recommender's choices in "
+                    "recommend_log.csv. The hybrid recommender beside every engine's base and best variant "
+                    "(fitbench.grid.HELDOUT_SIDE; Sherpa's rows are the grid's part 4, in its own environment), "
+                    "on %s of the rule table's split only (fitbench.grid.HELDOUT_CONDITIONS), on the committed "
+                    'draws, with robust.csv. Read by fitbench.recommend_report, not by the equal-terms page nor the '
+                    'rule table.' % (sub, EQ.rstrip('/'), half))
+
+
+def _heldout_types_run(bench, sources, experiments):
+    """The recommender's held-out types run of a bench (phase 6, fitbench.grid.heldout_types_args)."""
+    sub = _grid.heldout_types_folder(bench)
+    half = ("the held-out half of each types tool's conditions (the trend's tau3x series, the detection limit's "
+            "hard and measured, the EXAFS scans cu_1000, zn_300 and zn_3000, the XFNTR curves held out)"
+            if bench == 'synthetic' else 'the real blanks held out')
+    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.heldout_types_args(bench),
+               seed=COMMITTED_SEED, sources=sources, experiments=experiments,
+               methods=tuple(_grid.heldout_types_methods(bench)),
+               note='Made by the stage types of xrf_tune.py (the bench in args), which writes into the sub-folder '
+                    "%s/ of --out (the committed --out is %s), one sub-folder per tool, each with the recommender's "
+                    "choices in recommend_log.csv. The hybrid recommender (each id on its own type's series only) "
+                    "beside every engine's base and best variant of the types sections (fitbench.grid."
+                    "HELDOUT_TYPES_SIDE; Sherpa's rows are the types runs' part 4, in its own environment), on %s of "
+                    "the rule table's split only (fitbench.grid.HELDOUT_TYPES_CONDITIONS), on the committed draws. "
+                    'Read by fitbench.recommend_report, not by the equal-terms page nor the rule table.'
+                    % (sub, EQ.rstrip('/'), half))
+
+
 _SYN_GRID_X = ('time_series', 'single_spectrum', 'xfntr')
 _BLANK_GRID_X = ('time_series', 'single_spectrum', 'detection_limit')
 # 'xfntr': the synthetic types runs supply XFNTR's pulls per point only (xfntr/series_robust.csv); its other
@@ -352,4 +388,11 @@ GRID_RUNS = (
     _grid_run('blanks', BLANK, _BLANK_GRID_X, part=4),
     # phase 5: the experiment types' own series, one run per grid part and bench (fitbench.grid.types_command)
 ) + tuple(_types_run(bench, src, x, part) for part in _grid.PARTS
-          for bench, src, x in (('synthetic', SYN, _SYN_TYPES_X), ('blanks', BLANK, _BLANK_TYPES_X)))
+          for bench, src, x in (('synthetic', SYN, _SYN_TYPES_X), ('blanks', BLANK, _BLANK_TYPES_X))) + (
+    # phase 6: the recommender on the held-out half of each bench (fitbench.grid.heldout_command)
+    _heldout_run('synthetic', SYN, _SYN_GRID_X),
+    _heldout_run('blanks', BLANK, _BLANK_GRID_X),
+    # the recommender on the held-out half of each types tool (fitbench.grid.heldout_types_command)
+    _heldout_types_run('synthetic', SYN, _SYN_TYPES_X),
+    _heldout_types_run('blanks', BLANK, _BLANK_TYPES_X),
+)

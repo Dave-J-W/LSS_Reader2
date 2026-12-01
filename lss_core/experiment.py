@@ -211,7 +211,7 @@ class FluorescenceResult:
             fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
-                  pymca=False, pymca_group=None, pymca_mode='series'):
+                  pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -220,11 +220,17 @@ class FluorescenceResult:
         channels (lss_core.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
         _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
         nearest the line fitted); ``pymca_mode``: 'series' (the default: shapes from the series' sum) or 'each'
-        (each spectrum alone; for series where the line changes a lot), lss_core.xrf_pymca."""
+        (each spectrum alone; for series where the line changes a lot), lss_core.xrf_pymca. ``credible``: the
+        check of the sum's line (fit_line_series'; on by default); ``error_scale``: the reader's fit's errors
+        times this (1 by default: as fitted). The window records both when its fit was chosen from the
+        conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit."""
         from . import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
-                                    detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes)
+                                    detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
+                                    credible=credible)
+        if error_scale != 1.0 and both['each']:
+            both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']
         nan = float('nan')
         rows = []

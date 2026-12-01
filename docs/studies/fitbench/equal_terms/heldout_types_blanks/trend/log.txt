@@ -1,0 +1,39 @@
+xrf_trend 2026-11-30 14:58:27: bench blanks, 10 conditions, methods recommender:type=time_series,recommender:type=time_series/reader=1,p1p3,xeray:win=2/wt=0,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=0,template:win=2/series=1,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/prior=jeffreys, 20 series of 10 points, 8 jobs
+2/40 tasks, 38 s
+4/40 tasks, 39 s
+6/40 tasks, 48 s
+8/40 tasks, 53 s
+10/40 tasks, 59 s
+12/40 tasks, 65 s
+14/40 tasks, 66 s
+16/40 tasks, 72 s
+18/40 tasks, 74 s
+20/40 tasks, 75 s
+22/40 tasks, 77 s
+24/40 tasks, 81 s
+26/40 tasks, 84 s
+28/40 tasks, 85 s
+30/40 tasks, 87 s
+32/40 tasks, 90 s
+34/40 tasks, 98 s
+36/40 tasks, 99 s
+38/40 tasks, 101 s
+40/40 tasks, 104 s
+recommender:type=time_series: 0.00764 s a spectrum
+recommender:type=time_series/reader=1: 0.00751 s a spectrum
+p1p3: 0.00135 s a spectrum
+xeray:win=2/wt=0: 0.0025 s a spectrum
+xeray:series=1: 0.000874 s a spectrum
+xeray: 0.00242 s a spectrum
+pymca:tails=0/bg=s30: 0.0074 s a spectrum
+pymca:tails=0/bg=s30/range=narrow: 0.00394 s a spectrum
+pymca:tails=0/bg=c2: 0.00594 s a spectrum
+pyxrf:bgw=0.5/wt=data: 0.0854 s a spectrum
+pyxrf:bgw=0.5/wt=data/range=narrow: 0.0244 s a spectrum
+pyxrf:bgw=0.5/wt=data/esc=1: 0.162 s a spectrum
+larch:scatter=full/each=0: 0.0231 s a spectrum
+template:win=2/series=1: 0.0014 s a spectrum
+template:win=2/series=1/terr=1: 0.00165 s a spectrum
+bayes:win=2/series=1: 0.0287 s a spectrum
+bayes:win=2/series=1/prior=jeffreys: 0.0298 s a spectrum
+done in 105 s

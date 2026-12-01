@@ -210,7 +210,8 @@ def run_trend(args):
     for rep in reps:
         rng = np.random.default_rng([seed(tc.bench), TREND_OFFSET + ti, rep])
         counts = tc.draw(spectra, rng)
-        with ts.replicate(rep):
+        # a recommender among the methods: its log's condition and replicate, and each method it runs calibrated
+        with ts.replicate(rep), xt.recommend_context(name, tc.cond, rep, methods):
             for m in methods:
                 t0 = time.time()
                 try:

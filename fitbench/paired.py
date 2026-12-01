@@ -597,6 +597,12 @@ def _bench_of(run):
     return 'blanks' if 'blanks' in run.args else 'synthetic'
 
 
+def is_heldout(run):
+    """True for a held-out run of the recommender (phase 6, ``grid.heldout_folder``, ``grid.heldout_types_folder``):
+    it is not a grid part, and neither this page nor the rule table reads it (fitbench.recommend_report does)."""
+    return run.id in tuple(f(b) for b in grid.BENCHES for f in (grid.heldout_folder, grid.heldout_types_folder))
+
+
 def _is_types(run):
     """True for an experiment types' run (xrf_tune.py stage 'types', phase 5)."""
     a = list(run.args)
@@ -618,13 +624,13 @@ def _place(run_id):
 def grid_runs(bench):
     """The bench's grid runs as ``[(run, part)]``, in GRID_RUNS order (the first grid first)."""
     from fitbench.runs import GRID_RUNS
-    return [(r, _part_of(r)) for r in GRID_RUNS if _bench_of(r) == bench and not _is_types(r)]
+    return [(r, _part_of(r)) for r in GRID_RUNS if _bench_of(r) == bench and not _is_types(r) and not is_heldout(r)]
 
 
 def types_runs(bench):
     """The bench's experiment types' runs as ``[(run, part)]``, in GRID_RUNS order (part 1 first)."""
     from fitbench.runs import GRID_RUNS
-    return [(r, _part_of(r)) for r in GRID_RUNS if _bench_of(r) == bench and _is_types(r)]
+    return [(r, _part_of(r)) for r in GRID_RUNS if _bench_of(r) == bench and _is_types(r) and not is_heldout(r)]
 
 
 def runs_for(kind, bench):
@@ -1090,9 +1096,9 @@ def _levels(kind, d, pair):
     d = d or {}
     if kind == 'series':
         return L.curve(None, pair['condition'], 'xfntr')
-    if kind in TYPE_KINDS:           # the types' conditions are not broken down by the condition axes
-        return L.curve(None, pair['condition'], None)
     conds = {r['condition']: r for r in d.get('conditions.csv') or []}
+    if kind in TYPE_KINDS:           # a trend's and a detection limit's: their base's (fitbench.levels.type_levels)
+        return L.type_levels(kind, pair['condition'], conds.get(pair['condition']))
     return L.levels(None, conds.get(pair['condition'], {}))
 
 
@@ -1596,7 +1602,7 @@ def page(data):
                               PART_WORDS[part].split(' (')[0]))
     lines += _table(('Engine', 'Base', 'Runnable changes from it (synthetic / blanks)', 'Grid run'), base_rows)
     lines += ['', '## The runs', '']
-    for r in GRID_RUNS:
+    for r in [r for r in GRID_RUNS if not is_heldout(r)]:
         bench, part = _bench_of(r), _part_of(r)
         d = data.get(r.id)
         files = ([TYPE_FILES[t] for t in grid.types_tools(bench) if t in TYPE_FILES] + [PULLS]
@@ -1702,8 +1708,12 @@ def page(data):
     lines += _table(('Engine', 'Options it declares', 'Why'),
                     [(labels.get(e, e), '; '.join(opts), why) for (e, why), opts in planned.items()])
     only = _recommender_only()
-    lines += ['', 'The two recommenders, also planned, declare every option, since they hand each fit to an '
+    status = {g.id: g.status for g in ENGINES}
+    lines += ['', 'The two recommenders (%s) declare every option, since they hand each fit to an '
                   'engine; %s; the catalog lists them all ([catalog.md](catalog.md)).' % (
+                      'also planned' if status.get('recommender') == 'planned' else
+                      'the hybrid one in the repository, scored on its own page (recommender.md); the learned one '
+                      'planned',
                       'the options only they declare are ' + '; '.join(_setting(c, o) for c, o in only)
                       if only else 'no option is declared by them alone')]
     lines += ['', '## How a verdict is made', '',
@@ -1824,7 +1834,7 @@ def _appendix(data, base_choices, nearest):
     out += ['', 'The runs (from the repository root, with the interpreter of the environment named: the fitting '
                 'environment, or Sherpa\'s own, xrf-sherpa, made as docs/notes/2026-11-30-sherpa-environment.md '
                 'says):', '']
-    for r in GRID_RUNS:
+    for r in [r for r in GRID_RUNS if not is_heldout(r)]:
         env = grid.environment(_part_of(r))
         out += ['- `%s` (%s), seed %d, %s: `python %s --out %s %s`' % (
             r.id, BENCH_LABEL[_bench_of(r)], r.seed,
@@ -1835,9 +1845,11 @@ def _appendix(data, base_choices, nearest):
 
 
 def default_data():
-    """{run id: load(folder, run id) or None} for every grid run's committed folder."""
+    """{run id: load(folder, run id) or None} for every grid and types run's committed folder (not the recommender's
+    held-out runs: ``is_heldout``)."""
     from fitbench.runs import GRID_RUNS
-    return {r.id: load(ROOT / r.folder, r.id) if (ROOT / r.folder).is_dir() else None for r in GRID_RUNS}
+    return {r.id: load(ROOT / r.folder, r.id) if (ROOT / r.folder).is_dir() else None for r in GRID_RUNS
+            if not is_heldout(r)}
 
 
 def main(argv=None):
@@ -1857,7 +1869,7 @@ def main(argv=None):
     ap.add_argument('--out', default=None, help='the page to write (default %s)' % PAGE)
     a = ap.parse_args(argv)
     from fitbench.runs import GRID_RUNS
-    ids = [r.id for r in GRID_RUNS]
+    ids = [r.id for r in GRID_RUNS if not is_heldout(r)]
     data = default_data()
     for spec in a.run:
         run_id, sep, folder = spec.partition('=')

@@ -1,10 +1,11 @@
 # tests/test_fitbench_paired.py: the equal-terms grid (fitbench.grid) and its paired table and page
 # (fitbench.paired). No engine is needed: the page is made from a small fixture.
 import csv
+import math
 
 import pytest
 
-from fitbench import adapters, grid, paired
+from fitbench import adapters, grid, paired, rules
 from fitbench.runs import GRID_RUNS, RUNS
 
 V = grid.Variant('pymca', 'shape', 'tails', 'pymca:tails=0/bg=s30', 'pymca:tails=1/bg=s30')
@@ -108,7 +109,10 @@ def test_the_grid_runs_are_kept_out_of_the_committed_runs():
                                          # phase 5: the experiment types' runs, one per grid part and bench
                                          'types_synthetic', 'types_blanks', 'types_synthetic_2', 'types_blanks_2',
                                          'types_synthetic_3', 'types_blanks_3', 'types_synthetic_4',
-                                         'types_blanks_4']
+                                         'types_blanks_4',
+                                         # phase 6: the recommender's held-out runs (not grid parts)
+                                         'heldout_synthetic', 'heldout_blanks',
+                                         'heldout_types_synthetic', 'heldout_types_blanks']
     ids = {r.id for r in RUNS}
     folders = {r.folder for r in RUNS}
     for r in GRID_RUNS:
@@ -1423,3 +1427,34 @@ def test_the_types_xfntr_rerun_equals_the_committed_grid_rows(tmp_path):
                / 'series_scores.csv')
     key = ('xfntr_smooth', 'p1p3')
     assert list(new) == [key] and new[key] == old[key]
+
+
+def test_the_trend_and_detection_limit_conditions_have_their_bases_levels():
+    """Backlog (phase 6 held-out runs, item 2): a trend's and a detection limit's condition takes its base
+    condition's levels (the bench's first grid run's conditions.csv row), the signal the trend's mean photons over
+    its points or the detection power's line (fitbench.levels.type_levels)."""
+    from fitbench import levels as L
+    assert L.DETECT_PHOTONS == paired.POWER_PHOTONS
+    rows = {r['condition']: r for r in paired.default_data()['types_synthetic']['conditions.csv']}
+    g = {r['condition']: r for r in paired.default_data()['grid_synthetic']['conditions.csv']}
+    lv = L.type_levels('trend', 'hard|tau3x', rows['hard|tau3x'])
+    assert dict(lv, signal=None) == dict(L.levels(None, g['hard']), signal=None)
+    assert L.trend_photons(rows['hard|tau3x']) == pytest.approx(1000 * sum(
+        math.exp(-t / 30) for t in range(10)) / 10)
+    assert lv['signal'] == 'mid' and lv['detector'] == 'tailed'
+    # counts_300 draws counts_1000's spectrum (xrf_trend.SYNTHETIC)
+    assert L.base_of('trend', 'counts_300|tau1x') == 'counts_1000'
+    assert L.type_levels('trend', 'counts_300|tau1x', rows['counts_300|tau1x'])['calibration'] == 'exact'
+    assert L.type_levels('detect', 'hard')['detector'] == 'tailed'
+    # the real blanks: the trend's base is the grid's condition; the detection limit's any of its ratios
+    assert L.base_of('trend', 'E6.1-d|Cr K|1000|3|tau1x') == 'E6.1-d|Cr K|1000|3'
+    b = L.type_levels('detect', 'E6.1-d|Cr K|3000')
+    assert b['scatter_proximity'] == 'near' and b['signal'] == 'mid' and b['series'] == 'stable'
+    assert L.type_levels('trend', 'E6.1-d|Cr K|1000|3|tau1x', None)['signal'] == L.UNKNOWN   # no row: no photons
+    assert all(v == L.UNKNOWN for v in L.type_levels('exafs', 'cu_300').values())
+    assert all(v == L.UNKNOWN for v in L.type_levels('trend', 'nosuch|tau1x', {}).values())
+    # the rule table's time series and detection limit now have cells of their own beside the overall one
+    t = rules.read()
+    for x in ('time_series', 'detection_limit'):
+        own = [c for c in t.types[x]['cells'][1:] if c['own']]
+        assert own and any(v != L.UNKNOWN for v in own[0]['levels'].values()), x

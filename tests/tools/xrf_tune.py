@@ -28,6 +28,11 @@ committed ones are untouched):
   bkg=poly|template/win=W/series=0|1`` (``xrf_sherpa.sherpa_t``; Sherpa runs in its own environment, and its ids
   are skipped where it does not import) and ``bayes:win=W/series=0|1/prior=flat|jeffreys/width=sum|detector/
   esc=0|1`` (``xrf_bayes.bayes_t``: the posterior of the line's photons).
+- phase 6's hybrid recommender, ``recommender:type=time_series|single_spectrum|xfntr|detection_limit``
+  (``xrf_recommend.recommend_t``): it recognises the conditions, looks up the committed rule table and runs the
+  methods it names through ``run_method``. With it among the methods, the workers run it inside
+  ``xrf_recommend.context`` (each method it runs calibrated as the bench calibrates every engine), and the stage
+  'grid' writes its choices to ``recommend_log.csv`` beside the scores.
 
 **Tune.** Every variant on every condition, 100 spectra each, drawn with seed 20261129 (the committed
 run's is 20261125). Per library the pick is the variant accurate (|bias| < 2 %) in the most conditions,
@@ -66,6 +71,7 @@ for _v in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_v, '1')
 
 import argparse
+import contextlib
 import json
 import math
 import sys
@@ -81,6 +87,7 @@ import xrf_bayes                 # noqa: E402
 import xrf_sherpa                # noqa: E402
 import xrf_template              # noqa: E402
 import xrf_template_source         # noqa: E402
+import xrf_recommend             # noqa: E402  (phase 6: the hybrid recommender; it imports this module lazily)
 
 TUNE_SEED = 20261129
 ROBUST_ARGS = []                 # ['--robust'] when asked: passed on to every xs.main / xb.main call
@@ -529,7 +536,8 @@ def larch_t(cond, spectra, counts, scatter='full', each='0', bg='0', width='fixe
 
 _ORIGINAL = xs.run_method
 TUNED = {'xeray': xeray_t, 'pymca': pymca_t, 'pyxrf': pyxrf_t, 'larch': larch_t, 'readereach': reader_each,
-         'template': xrf_template.template_t, 'sherpa': xrf_sherpa.sherpa_t, 'bayes': xrf_bayes.bayes_t}
+         'template': xrf_template.template_t, 'sherpa': xrf_sherpa.sherpa_t, 'bayes': xrf_bayes.bayes_t,
+         'recommender': xrf_recommend.recommend_t}
 
 
 def run_method(method, cond, spectra, counts):
@@ -544,9 +552,10 @@ _available = xs.available
 
 
 # a tuned library's packages are checked through the plain id that needs the same ones; the template fit and the
-# Bayesian fit need only numpy and scipy (as the reader's p1)
+# Bayesian fit need only numpy and scipy (as the reader's p1). So does the recommender itself: it checks each method
+# it delegates to as it runs it (one whose packages do not import here gives no number, and it falls back)
 _PLAIN_OF = {'xeray': 'xeray', 'pymca': 'pymca', 'pyxrf': 'pyxrf', 'larch': 'larch', 'readereach': 'p1',
-             'template': 'p1', 'bayes': 'p1'}
+             'template': 'p1', 'bayes': 'p1', 'recommender': 'p1'}
 
 
 def _sherpa_imports():
@@ -591,22 +600,113 @@ xs.available = available
 _ORIGINAL_BLOCK = xs.run_block
 _ORIGINAL_SERIES = xs.run_series
 _ORIGINAL_BLANK = []             # xrf_blanks.run_blank, once blanks() has wrapped it
-# the tuned libraries whose fits read the replicate (the measured blank's); a call with none of them runs whole
-_BY_REPLICATE = ('template:', 'sherpa:')
+# the tuned libraries whose fits read the replicate (the measured blank's; the recommender may delegate to them, and
+# logs the replicate); a call with none of them runs whole
+_RECOMMENDER = 'recommender:'
+_BY_REPLICATE = ('template:', 'sherpa:', _RECOMMENDER)
+_ORIGINAL_CALIBRATE = xs.calibrate
+_K = {}                          # this process's calibrations for the recommender: (condition, method) -> k
+
+
+def _k_of(name, cond):
+    """The bench's calibration of any method on the condition (xrf_shootout.calibrate, exactly as the bench
+    calibrates each engine), for the recommender, which divides each method it runs by that method's k."""
+    def k(method):
+        if (name, method) not in _K:
+            _K[(name, method)] = _ORIGINAL_CALIBRATE(name, cond, [method])[1][method][0]
+        return _K[(name, method)]
+    return k
+
+
+def _recommends(methods):
+    return any(str(m).startswith(_RECOMMENDER) for m in methods)
+
+
+def _condition_of(item):
+    """The XCond of a worker's item: a condition, an XFNTR curve (SeriesCond) or a real-blank condition (BlankCond)."""
+    return item if isinstance(item, xs.XCond) else item.cond
 
 
 def _each_replicate(run, args):
     """``run(args)`` one replicate at a time, each inside ``replicate(rep)``, where a method of the call reads the
     replicate (``_BY_REPLICATE``); else once with every replicate, which builds the expected spectra once. The rows
-    are the same either way (the originals loop replicates outermost, methods within), but for the seconds."""
+    are the same either way (the originals loop replicates outermost, methods within), but for the seconds. With a
+    recommender among the methods, each replicate also runs inside ``xrf_recommend.context`` (the condition and
+    replicate for its log, and the bench's calibration of the methods it runs)."""
     name, cond, methods, reps, ci = args
     if not any(str(m).startswith(_BY_REPLICATE) for m in methods):
         return run(args)
+    rec = _recommends(methods)
+    k = _k_of(name, _condition_of(cond)) if rec else None
     rows = []
     for rep in reps:
-        with xrf_template_source.replicate(rep):
+        with xrf_template_source.replicate(rep), (
+                xrf_recommend.context(condition=name, replicate=rep, purpose='data', k_of=k) if rec
+                else contextlib.nullcontext()):
             rows += run((name, cond, methods, [rep], ci))
     return rows
+
+
+def calibrate(name, cond, methods):
+    """xrf_shootout.calibrate; with a recommender among the methods, inside ``xrf_recommend.context`` (so the
+    recommender divides each method it runs on the twin by that method's own k, and its own k is 1)."""
+    if not _recommends(methods):
+        return _ORIGINAL_CALIBRATE(name, cond, methods)
+    with xrf_recommend.context(condition=name, replicate='', purpose='calibration', k_of=_k_of(name, cond)):
+        return _ORIGINAL_CALIBRATE(name, cond, methods)
+
+
+@contextlib.contextmanager
+def recommend_context(name, cond, rep, methods):
+    """For the experiment types' tools (xrf_trend, xrf_detect), around one replicate's fits of condition ``name``
+    (``cond``: what the methods are told): with a recommender among ``methods``, ``xrf_recommend.context`` (the
+    condition and replicate for its log, and the bench's calibration of each method it runs on ``cond``'s clean
+    twin, as the grid's workers give it); else nothing, so no other method's numbers can move."""
+    if not _recommends(methods):
+        yield
+        return
+    with xrf_recommend.context(condition=name, replicate=rep, purpose='data', k_of=_k_of(name, cond)):
+        yield
+
+
+# the experiment type a types tool scores, for the recommender's ids (``tool_methods``): EXAFS has no recommender type
+TOOL_TYPE = {'trend': 'time_series', 'detect': 'detection_limit', 'exafs': None, 'xfntr': 'xfntr'}
+
+
+def tool_methods(methods, tool):
+    """``methods`` (comma separated) for one types tool: every id but a recommender's of another type than the
+    tool scores (``TOOL_TYPE``), so a held-out types run fits each recommender only on its own type's series."""
+    keep = []
+    for m in str(methods or '').split(','):
+        if not m:
+            continue
+        if m.startswith(_RECOMMENDER):
+            typ = dict(kv.partition('=')[::2] for kv in m[len(_RECOMMENDER):].split('/')).get('type')
+            if typ != TOOL_TYPE[tool]:
+                continue
+        keep.append(m)
+    return ','.join(keep)
+
+
+@contextlib.contextmanager
+def recommend_log(folder, methods):
+    """With a recommender among ``methods`` (comma separated): the workers' log parts go to ``folder``
+    (xrf_recommend.LOG_ENV), joined into its recommend_log.csv at the end; else nothing."""
+    if not _recommends(str(methods or '').split(',')):
+        yield
+        return
+    os.makedirs(folder, exist_ok=True)
+    xrf_recommend.clear_parts(folder)
+    old = os.environ.get(xrf_recommend.LOG_ENV)
+    os.environ[xrf_recommend.LOG_ENV] = os.path.abspath(folder)
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop(xrf_recommend.LOG_ENV, None)
+        else:
+            os.environ[xrf_recommend.LOG_ENV] = old
+        xrf_recommend.merge_logs(folder)
 
 
 def run_block(args):
@@ -633,6 +733,7 @@ def _wrap_blanks(xb):
 
 xs.run_block = run_block         # xs.main submits them by name; the workers re-import this module
 xs.run_series = run_series
+xs.calibrate = calibrate         # xs.main and xrf_blanks.main map it by name too
 
 
 def library(method):
@@ -739,9 +840,10 @@ def blanks(a):
         # with the committed seed; the draws follow the full ten-blank design
         os.environ['XRF_BLANKS_SEED'] = '20261125'
         xb.SEED = 20261125
-        xb.main(['--out', os.path.join(a.out, a.grid_name or 'grid_blanks'), '--replicates', str(a.blank_replicates),
-                 '--jobs', str(a.jobs), '--methods', a.methods]
-                + (only or ['--blanks', ','.join(HELD_OUT)]) + ROBUST_ARGS)
+        out = os.path.join(a.out, a.grid_name or 'grid_blanks')
+        with recommend_log(out, a.methods):     # a recommender's choices: recommend_log.csv beside the scores
+            xb.main(['--out', out, '--replicates', str(a.blank_replicates), '--jobs', str(a.jobs),
+                     '--methods', a.methods] + (only or ['--blanks', ','.join(HELD_OUT)]) + ROBUST_ARGS)
     if 'types' in stages:
         types(a, 'blanks')
 
@@ -751,7 +853,8 @@ def types_slice(conditions):
     whole design, every tool's None). Each tool gets the names it knows: the trend a trend name or its first
     field (smooth, smooth|tau1x), the detection limit its own conditions (xrf_detect.CONDITIONS), EXAFS its scans
     (cu_300, ...), the XFNTR curves the shootout's series (xfntr_smooth, ...). A tool that knows none is not run
-    (an empty list)."""
+    (an empty list). A base name the slice also asks for as a full trend name (``hard`` beside ``hard|tau3x``: the
+    detection limit's condition and a trend series) selects no other trend series of that base."""
     if not conditions:
         return dict(trend=None, detect=None, exafs=None, xfntr=None)
     import xrf_trend
@@ -759,8 +862,10 @@ def types_slice(conditions):
     import xrf_exafs
     want = [w for w in conditions.split(',') if w]
     trend = list(xrf_trend.synthetic_design())
-    trend_ok = set(trend) | {n.split('|')[0] for n in trend}
-    return dict(trend=[w for w in want if w in trend_ok], detect=[w for w in want if w in xrf_detect.CONDITIONS],
+    full = [w for w in want if w in trend]
+    named = {w.split('|')[0] for w in full}
+    bases = {n.split('|')[0] for n in trend} - named
+    return dict(trend=[w for w in want if w in full or w in bases], detect=[w for w in want if w in xrf_detect.CONDITIONS],
                 exafs=[w for w in want if w in xrf_exafs.conditions()],
                 xfntr=[w for w in want if w in xs.series_conditions()])
 
@@ -789,21 +894,29 @@ def types(a, bench):
     def cond(tool):
         names = sl[tool]
         return [] if names is None else ['--conditions', ','.join(names)]
+
+    def run(tool, main, args):
+        """One tool with its own methods (``tool_methods``: a recommender only on its own type's series), its
+        choices in recommend_log.csv in its sub-folder; a tool left with no method is not run."""
+        ms = tool_methods(a.methods, tool)
+        if not ms:
+            return
+        sub = os.path.join(out, tool)
+        with recommend_log(sub, ms):
+            main(['--out', sub, '--methods', ms] + args)
     if sl['trend'] != []:
-        xrf_trend.main(['--out', os.path.join(out, 'trend'), '--bench', bench, '--methods', a.methods,
-                        '--replicates', str(a.trend_replicates), '--points', str(a.trend_points)] + jobs + only
-                       + cond('trend'))
+        run('trend', xrf_trend.main, ['--bench', bench, '--replicates', str(a.trend_replicates), '--points',
+                                      str(a.trend_points)] + jobs + only + cond('trend'))
     if sl['detect'] != []:
-        xrf_detect.main(['--out', os.path.join(out, 'detect'), '--bench', bench, '--methods', a.methods,
-                         '--replicates', str(a.detect_replicates)] + jobs + only + cond('detect'))
+        run('detect', xrf_detect.main, ['--bench', bench, '--replicates', str(a.detect_replicates)] + jobs + only
+            + cond('detect'))
     if bench == 'synthetic':
         import xrf_exafs
         if sl['exafs'] != []:
-            xrf_exafs.main(['--out', os.path.join(out, 'exafs'), '--methods', a.methods,
-                            '--replicates', str(a.exafs_replicates)] + jobs + cond('exafs'))
+            run('exafs', xrf_exafs.main, ['--replicates', str(a.exafs_replicates)] + jobs + cond('exafs'))
         if sl['xfntr'] != []:
-            xs.main(['--out', os.path.join(out, 'xfntr'), '--design', 'series', '--series-replicates',
-                     str(a.series_replicates), '--methods', a.methods, '--robust'] + jobs + cond('xfntr'))
+            run('xfntr', xs.main, ['--design', 'series', '--series-replicates', str(a.series_replicates),
+                                   '--robust'] + jobs + cond('xfntr'))
 
 
 def main(argv=None):
@@ -900,9 +1013,10 @@ def main(argv=None):
     if 'grid' in stages:            # the equal-terms grid (fitbench.grid): the given methods, as the test stage
         os.environ['XRF_SHOOTOUT_SEED'] = str(xs.COMMITTED_SEED)
         xs.SEED = xs.COMMITTED_SEED
-        xs.main(['--out', os.path.join(a.out, a.grid_name or 'grid_synthetic'), '--replicates', str(a.replicates),
-                 '--series-replicates', str(a.series_replicates), '--jobs', str(a.jobs),
-                 '--methods', a.methods] + cond + ROBUST_ARGS)
+        out = os.path.join(a.out, a.grid_name or 'grid_synthetic')
+        with recommend_log(out, a.methods):     # a recommender's choices: recommend_log.csv beside the scores
+            xs.main(['--out', out, '--replicates', str(a.replicates), '--series-replicates',
+                     str(a.series_replicates), '--jobs', str(a.jobs), '--methods', a.methods] + cond + ROBUST_ARGS)
     if 'types' in stages:           # the experiment types' own series (fitbench.grid.types_command)
         types(a, 'synthetic')
     if 'cross' in stages:           # the real-blank picks on the synthetic test (those not already in test/)
