@@ -623,6 +623,15 @@ TOOLS = (
          data='public', defaults={'--out': OUT, '--boot': '40'},
          repo_out='docs/studies/excess_scatter/released', seconds=10.0),
 
+    Tool('pilatus1m_reflection', 'Pilatus 1M: where the specular spot lands, frame by frame (hand-off 12)', 'refl',
+         'data', 'tests/tools/pilatus1m_reflection.py',
+         'Every frame of the 1M reflectivity scans you give it, reduced as Experiment.reflectivity reduces it: the '
+         'found spot against D tan 2a / p (#238), its strength, whether the 15 px search stopped at its edge, and '
+         'per scan the measured over the predicted displacement near and far out. Public tables carry anonymous '
+         'labels and pixel offsets only; the key stays private. For the data sessions (hand-off 12).',
+         docs=('docs/handoff_out/12-pilatus-1m-reflection.md', 'docs/notes/2026-11-29-pilatus-1m-orientation.md'),
+         data='private', defaults={'--out': OUT}, spec_option='--spec'),
+
     Tool('guard_error_study', 'The guard\'s error: why join error bars are too small on real data', 'refl', 'figures',
          'tests/tools/guard_error_study.py',
          'Study A\'s six joins with hidden per-point scatter (0-3 %): today\'s error rule against inflating by the '
