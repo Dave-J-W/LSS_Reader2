@@ -220,7 +220,9 @@ def test_rapid_clicks_in_the_image_list_are_drawn_once(loaded, qapp, dataset,
     """With the selection delay on (the program's default is 150 ms), nine
     quick clicks give one redraw, of the final selection."""
     from PyQt5.QtTest import QTest
-    monkeypatch.setenv('LSS_READER_SELECTION_DELAY_MS', '100')
+    # 1 s, not the program's 150 ms: the nine clicks below must all land before the timer fires, and on a busy
+    # CI runner they once took more than 100 ms (PR #316, 2026-12-01). The property tested is unchanged
+    monkeypatch.setenv('LSS_READER_SELECTION_DELAY_MS', '1000')
     sweep._select_scans(loaded, qapp, [0])
     lw = loaded.ui.imageListWidget
     lw.blockSignals(True)                    # Select All (on by default, #295) selected every frame: none, to click
@@ -236,7 +238,7 @@ def test_rapid_clicks_in_the_image_list_are_drawn_once(loaded, qapp, dataset,
         qapp.processEvents()
     assert calls == []                       # nothing drawn while clicking
     import time
-    deadline = time.monotonic() + 3.0        # the 100 ms timer, however busy the machine (it failed at 300 ms
+    deadline = time.monotonic() + 6.0        # the 1 s timer, however busy the machine (it failed at 300 ms
     while not calls and time.monotonic() < deadline:   # beside the sweep and once on a busy container)
         QTest.qWait(20)
     QTest.qWait(250)                         # and no second draw after it
