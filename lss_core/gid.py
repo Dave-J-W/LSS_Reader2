@@ -43,6 +43,11 @@ the GID worksheet (F61). Where each one acts:
   ``join_estimator``: the scans' and levels' factors by likelihood ('ml',
   the default since 2026-11-23, P46) or as the inverse-variance mean of the
   bins' ratios ('ivw', before; biased low when bins hold few counts);
+  ``join_method``: 'chain' (the default: each scan joined to the scans
+  before it on rows-summed 2θ profiles, each level to the levels below it
+  on β profiles) or 'joint' (#263, an option: every (level, scan) unit's
+  factor refitted at once on the map's (2θ, β) cells, by one multinomial
+  likelihood; pinhole.joint_scales);
   ``unmatched_levels``: a Qz level whose rows share no β with the levels
   below it cannot be joined (nothing to fit its factor on); 'refuse' (the
   default) stops the patch, 'unscaled' (a stopgap, owner, 2026-11-26) adds
@@ -80,6 +85,7 @@ class GIDParams:
     apply_joins: bool = True          # False: scan and level factors fitted and reported, not applied (as collected)
     angles: str = 'exact'             # pinhole map binning: 'exact' per pixel, or 'per_axis' (before 2026-11-19; C21)
     join_estimator: str = 'ml'        # scan and level factors: 'ml' (likelihood, P46, 2026-11-23) or 'ivw' (before)
+    join_method: str = 'chain'        # 'chain' (pairwise joins) or 'joint' (every scan and level refitted at once; #263)
     unmatched_levels: str = 'refuse'  # a level with no β overlap: 'refuse', or 'unscaled' (stopgap, seam marked)
     normalise: str = 'monitor'        # each frame per monitor ('monitor', as collected), × A(n) ('absorbers') or per
     #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
@@ -584,7 +590,7 @@ def pinhole_patch(frames, params, log=None, progress=None):
         tt, beta, I, S, jinfo = pinhole.join_levels(infos, transverse=gp.transverse, log=log,
                                                     labels=[LEVEL_NAMES[k] for k in range(len(byqz))],
                                                     apply=gp.apply_joins, estimator=gp.join_estimator,
-                                                    unmatched=gp.unmatched_levels)
+                                                    unmatched=gp.unmatched_levels, method=gp.join_method)
     except ValueError as e:
         hint = ''
         if 'does not overlap in beta' in str(e) and gp.unmatched_levels == 'refuse':
