@@ -639,6 +639,8 @@ MENUS = [
         C('actionOpen_Spec_File', 'Open SPEC file…'),
         NEW('file_export', 'Export…', 'action', 'Writes text or HDF5 files from a saved result (D61): the only '
             'route to exporting in ngui; no Export buttons in the tabs'),
+        C('actionExportAll', 'Export all…', note='#287: several saved results at once, the formats ticked, into '
+          'extracted_data beside the SPEC file (lss_core.export); built in the main window'),
         C('actionPreferences', 'Preferences…', note='In the prototype: the settings that stay in the dialog'),
         C('actionGiveUpWriteAccess', "Give up the workbook's write access",
           note="D1, the owner's revised Q5: one click, and the next reader of the SPEC file takes the workbook"),
@@ -815,6 +817,18 @@ EXPORT = [
     G('', 'Dialog', [
         ROW(NEW('export_write', 'Write files…', 'button', 'Asks for the file name, then writes'),
             NEW('export_close', 'Close', 'button', '')),
+    ]),
+    # #287 (2026-12-01): File > Export all…, built in the main window (exportall.ExportAllDialog): several saved
+    # results at once; this prototype's single Export… is to follow it
+    G('Export all… (main window, #287)', '', [
+        C('exportAllDialog', 'Export all', kind='dialog'),
+        C('exportAllFolderLabel', 'Into …/extracted_data'),
+        C('exportAllListWidget', 'R0007 reflectivity S# 6–9 R v2 …', kind='list', note='click, Ctrl-click, Shift-click'),
+        ROW(C('exportAllSelectAllPushButton', 'Select all'), C('exportAllShownPushButton', 'The one on show')),
+        ROW(C('exportAllFormatRefCheckBox', '_ref.txt'), C('exportAllFormatRrfCheckBox', '_rrf.txt'),
+            C('exportAllFormatOrtCheckBox', '.ort (ORSO)'), C('exportAllFormatCovCheckBox', '+ covariance'),
+            C('exportAllFormatTxtCheckBox', 'columns (.txt)')),
+        C('exportAllButtonBox', 'Export | Cancel', kind='button'),
     ]),
 ]
 

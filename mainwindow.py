@@ -281,6 +281,7 @@ class MainWindow (QMainWindow):
         self.initMonitorGainOption()
         self.initAbsFacFromEnergy()
         self.initPreferences()
+        self.initExportAll()
         self.initToolsMenu()
         self.initPilDisplay()
         self.initPilMovie()
@@ -9705,28 +9706,16 @@ class MainWindow (QMainWindow):
         self.saveFileName=self.exportStem(self.saveFileName,('_ref.txt','_rrf.txt'))   # a name given with an ending
         self.setPreference('export_folder',os.path.dirname(os.path.abspath(self.saveFileName)))
         if self.det=='Pilatus':
-            reffile=self.saveFileName+'_ref.txt'
-            rrffile=self.saveFileName+'_rrf.txt'
-            existed=self.existingFiles([reffile,rrffile])
-            # Qz, R, dR: a one-scan patch keeps more columns (signal and background apart), which the
-            # three-column format could not write (found by the crash sweep's random walk, 2026-11-23)
-            np.savetxt(reffile,np.asarray(self.normRefData,dtype=float)[:,:3],fmt='%.4e\t%.4e\t%.4e')
-            written,missing=[reffile],''
-            try:
-                np.savetxt(rrffile,np.asarray(self.RrfData,dtype=float)[:,:3],fmt='%.4e\t%.4e\t%.4e')
-                written.append(rrffile)
-            except Exception:
-                missing=('No _rrf.txt: R/R_F could not be made with this Qc and Qoff'
-                         +(' (the %s beside it is an earlier one)' % os.path.basename(rrffile) if rrffile in existed else ''))
-            if self.refOrsoCheckBox.isChecked():       # F25, #148
-                ortfile=self.saveFileName+'.ort'
-                existed=set(existed)|set(self.existingFiles([ortfile]))
-                try:
-                    self.writeRefOrso(ortfile)
-                    written.append(ortfile)
-                except Exception as e:
-                    missing=(missing+'. ' if missing else '')+'No .ort: %s' % e
-            self.exportNotice(written,existed,missing)
+            # #286: the result on show is saved to the workbook first, then the files are written from that
+            # saved row by lss_core.export (Qz, R, dR: a one-scan patch's extra columns are left out, as before),
+            # and the export is recorded in the workbook. _ref.txt and _rrf.txt always (owner, 2026-11-26).
+            from lss_core import export as exportmod
+            rec,wb=self.refExportRecord()
+            formats=['ref','rrf']+(['ort'] if self.refOrsoCheckBox.isChecked() else [])     # F25, #148
+            done=exportmod.export(rec,self.saveFileName,formats,self.exportOptions(),getattr(self,'specFileName',None))
+            missing='. '.join('No %s: %s' % (exportmod.FORMATS[f][0],why) for f,why in done.missing)
+            self.exportNotice(done.files,done.replaced,missing)
+            self.recordExport(wb,rec,done)
             if self.refCovarianceCheckBox.isChecked():
                 self.saveRefCovariance(self.saveFileName)
             self.scriptLine(self.reflectivityScript(self.saveFileName))
@@ -10196,33 +10185,6 @@ class MainWindow (QMainWindow):
         if getattr(self,'refMaskUsed',None):
             out.append('points dropped (the workbook mask): %s' % self.refMaskUsed)
         return out
-
-    def writeRefOrso(self,path):
-        """Write <name>.ort for the reflectivity on show (lss_core.orso; F25, #148)."""
-        import datetime
-        import lss_core
-        from lss_core import orso, timing
-        if not orso.available():
-            raise RuntimeError('orsopy is not installed')
-        scans=self.refResultScans()
-        par=self.specPar.get(min(scans),{}) if scans else {}
-        wl=par.get('Wavelength') if isinstance(par,dict) else None
-        if not isinstance(wl,(int,float)) or wl<=0:
-            raise RuntimeError('the wavelength of scan %s is not known (no #W line)' % (min(scans) if scans else '?'))
-        start=None
-        try:
-            start=datetime.datetime(1970,1,1)+datetime.timedelta(seconds=timing.parse_date(par['Date']))
-        except Exception:
-            pass
-        call=self.reflectivityScript(os.path.basename(path)[:-4])
-        qc,beta=self.refEdgeSubphase(float(wl))
-        orso.write_ort(path,np.asarray(self.normRefData,float),self.specFileName,scans,float(wl),start_date=start,
-                       sqz='edge',qc=qc,beta=beta,
-                       owner_name=self.prefs.get('orso_owner_name',''),
-                       owner_affiliation=self.prefs.get('orso_owner_affiliation',''),
-                       sample_name=self.exportSample(),corrections=self.refCorrections(),
-                       call='' if call.lstrip().startswith('#') else call,version=lss_core.__version__)
-        return path
 
     def refEdgeSubphase(self,wavelength):
         """(Qc, beta) for the edge fit behind the .ort's sQz (#168): Qc from the
@@ -12544,6 +12506,7 @@ class MainWindow (QMainWindow):
         settings=dict(command=str(getattr(self,'command','')))
         if getattr(self,'refpatchindex',0)==1 and getattr(self,'refResultJoins',None):
             settings['joins']=[dict(r) for r in self.refResultJoins]
+        settings.update(self.refExportSettings())        # #286: what its export needs, without the window
         items=[dict(scans=scans,data=d,columns=cols,label='R',settings=settings,
                     recipe=self.recipe(self.reflectivityScript))]
         rrf=getattr(self,'RrfData',None)
@@ -12551,6 +12514,159 @@ class MainWindow (QMainWindow):
             r=np.asarray(rrf,float)
             items.append(dict(scans=scans,data=r,columns=['Qz','R/RF','d(R/RF)','dQz'][:r.shape[1]],label='R/RF'))
         return items
+
+    def refExportSettings(self):
+        """#286: what an export of the reflectivity on show needs that its data do not hold: the Qc and Qoff its
+        R/R_F is made with, and the .ort's header (the wavelength, the first scan's date, the subphase's beta, the
+        sample, the reduction in words). Kept in the saved result's settings, so that lss_core.export writes the
+        same files later without the window. Never raises (a save must not fail on a header)."""
+        from lss_core import timing
+        out={}
+        try:
+            out['qc']=float(getattr(self,'refQc',None) if getattr(self,'refQc',None) is not None
+                            else self.ui.refQcLineEdit.text())
+            out['qoff']=float(getattr(self,'refQoff',None) if getattr(self,'refQoff',None) is not None
+                              else self.ui.refQoffLineEdit.text())
+        except (TypeError,ValueError):
+            pass
+        try:
+            scans=self.refResultScans()
+            par=self.specPar.get(min(scans),{}) if scans else {}
+            par=par if isinstance(par,dict) else {}
+            wl=par.get('Wavelength')
+            o=dict(wavelength=float(wl) if isinstance(wl,(int,float)) and wl>0 else None,start=None,
+                   sample=self.exportSample(),corrections=self.refCorrections())
+            try:
+                o['start']=float(timing.parse_date(par['Date']))
+            except Exception:
+                pass
+            if o['wavelength']:
+                o['qc'],o['beta']=self.refEdgeSubphase(o['wavelength'])
+            out['orso']=o
+        except Exception as e:
+            self.log.info('the export settings of the reflectivity were not all found: %s',e,exc_info=True)
+        return out
+
+    def refExportRecord(self):
+        """#286 (the owner, 2026-11-30: "what's on the screen (save it to the workbook first)"): the reflectivity
+        on show as the workbook holds it. It is saved first, quietly as an automatic save is, and not again when
+        the workbook already has it; then read back. Returns (lss_core.export.Record, the workbook or None); when
+        the workbook cannot be written (read-only, D1), the record is made from what is on show and nothing is
+        recorded."""
+        from lss_core import export as exportmod
+        items=self.refWorkbookItems()
+        key=workbookmod.content_key('reflectivity',**items[0])
+        try:
+            wb=self.openWorkbook()
+            rid=wb.find_content(key)
+            if rid is None and not getattr(wb,'read_only',False):
+                self.saveToWorkbook('reflectivity',[dict(it) for it in items],auto=True)
+                self.updateRefProvenance()
+                wb=self.openWorkbook()
+                rid=wb.find_content(key)
+            if rid is not None:
+                return exportmod.Record.from_workbook(wb,rid),(None if getattr(wb,'read_only',False) else wb)
+        except Exception as e:
+            self.workbookCache=None
+            self.log.info('export: the workbook was not used: %s',e,exc_info=True)
+        return exportmod.Record.from_item('reflectivity',items[0]),None
+
+    def exportOptions(self):
+        """The export options from the Preferences (the .ort's owner)."""
+        return dict(owner_name=self.prefs.get('orso_owner_name',''),
+                    owner_affiliation=self.prefs.get('orso_owner_affiliation',''))
+
+    def recordExport(self,wb,rec,done):
+        """#286: the export ``done`` recorded in the workbook (a Saved row of kind 'export'); quiet."""
+        from lss_core import export as exportmod
+        if wb is None or not rec.rid:
+            return None
+        try:
+            rid=exportmod.record_step(wb,rec,done,self.exportOptions())
+            self.saveWorkbook(wb)
+            return rid
+        except Exception as e:
+            self.workbookCache=None
+            self.log.info('export not recorded in the workbook: %s',e,exc_info=True)
+            return None
+
+    # ---- #287 (the owner, 2026-11-30): File > Export all..., the saved results into extracted_data ----
+
+    def initExportAll(self):
+        from PyQt5.QtWidgets import QAction
+        act=QAction('Export all...',self)
+        act.setObjectName('actionExportAll')
+        act.setToolTip('Write saved results of this SPEC file\'s workbook to files, several at once, in the formats '
+                       'you tick, into the extracted_data folder beside the SPEC file (made if missing). The files are '
+                       'written from the saved results (#286), so nothing is reduced again; each export is recorded '
+                       'in the workbook')
+        self.ui.menuFile.insertAction(getattr(self.ui,'actionPreferences',None) or self.ui.actionQuit,act)
+        act.triggered.connect(self.exportAll)
+        self.ui.actionExportAll=act
+
+    def exportAll(self):
+        """File > Export all...: choose saved results and formats (exportall.ExportAllDialog), then export them
+        (exportAllRun)."""
+        from lss_core import export as exportmod
+        from exportall import ExportAllDialog
+        from PyQt5.QtWidgets import QDialog
+        spec=getattr(self,'specFileName',None)
+        title='Export all'
+        if not spec:
+            self.notify('Open a SPEC file first: Export all writes the results saved in its workbook.',title=title)
+            return
+        if not os.path.exists(self.workbookPath()):
+            self.notify('Nothing is saved for %s yet (no workbook %s): reduce something, and it is saved, or press '
+                        'Save.' % (os.path.basename(spec),os.path.basename(self.workbookPath())),title=title)
+            return
+        try:
+            rows=exportmod.exportable(self.openWorkbook())
+        except Exception as e:
+            self.workbookCache=None
+            self.notify('The workbook %s could not be read: %s' % (self.workbookPath(),e),title=title)
+            return
+        if not rows:
+            self.notify('Nothing to export: the workbook %s holds no saved result.' % os.path.basename(self.workbookPath()),
+                        title=title)
+            return
+        shown=str((getattr(self,'shownResults',None) or {}).get('reflectivity') or '')
+        want=self.prefs.get('export_all_formats') or ['ref','rrf','txt']
+        dialog=ExportAllDialog(rows,shown,want,exportmod.extracted_folder(spec),self)
+        self.exportAllDialog=dialog
+        if dialog.exec_()==QDialog.Accepted:
+            self.exportAllRun(dialog.chosen(),dialog.formats())
+
+    def exportAllRun(self,rids,formats):
+        """Export the saved results ``rids`` as ``formats`` into extracted_data (lss_core.export.export_all): a
+        message per result, one for a folder made, the exports recorded in the workbook (not when it is read-only),
+        and the script line."""
+        from lss_core import export as exportmod
+        title='Export all'
+        spec=self.specFileName
+        self.setPreference('export_all_formats',list(formats))
+        try:
+            wb=self.openWorkbook()
+            ro=bool(getattr(wb,'read_only',False))
+            folder,made,dones=exportmod.export_all(wb,list(rids),tuple(formats),None,spec,self.exportOptions(),
+                                                   record=not ro,save=False)
+            if not ro and any(d.recorded for d in dones):
+                self.saveWorkbook(wb)
+        except Exception as e:
+            self.workbookCache=None
+            self.log.info('Export all failed: %s',e,exc_info=True)
+            self.notify('Export all failed: %s' % e,title=title)
+            return []
+        if made:
+            self.notify('Made the folder %s beside the SPEC file, for Export all.' % folder,title=title,level='info')
+        for d in dones:
+            self.notify(d.text(),title=title,level='warning' if d.missing and not d.files else 'info')
+        if ro:
+            self.notify('The exports were not recorded in the workbook: %s.' % self.readerLockText(),title=title,
+                        level='info')
+        self.scriptLine('from lss_core import export, workbook\n'
+                        'export.export_all(workbook.Workbook(%r), %r, %r, spec_file=exp.specfile)'
+                        % (self.workbookPath(),list(rids),tuple(formats)))
+        return dones
 
     def refResultScans(self):
         """The scans of the reflectivity on show: those of the Ref Patch (less

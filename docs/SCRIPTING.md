@@ -320,6 +320,34 @@ Series, stale results and remakes (2026-11-22):
     kind, items = live.item_for(call, res, used)
     X, Y, V, E = wb.map(rid)                               # a saved GID map, as a grid
 
+## Exporting a saved result (2026-12-01, #286)
+
+The window's Export writes from a saved result too, so a script, "Export all..." and the window give the same
+files from the same workbook row (`lss_core.export`):
+
+    from lss_core import export, workbook
+    wb = workbook.Workbook(workbook.path_for(spec, out_dir))
+    for row in export.exportable(wb):                      # the latest version of each result, newest first
+        print(row['id'], row['kind'], row['scans'], row['label'], export.formats_for(row['kind']))
+    done = export.export_result(wb, 'R0003', 'extracted_data/20260923_S6-9', ('ref', 'rrf', 'ort'),
+                                options={'owner_name': 'A. Name'}, spec_file=spec)
+    done.files, done.replaced, done.missing                # what was written, what it replaced, what it could not
+    export.exports_of(wb, 'R0003')                         # the export records of R0003 (Saved rows of kind 'export')
+
+- **Formats:**
+  - a reflectivity has `ref` (`_ref.txt`), `rrf` (`_rrf.txt`, made from R with the Qc and Qoff it was saved
+    with), `ort` and `cov`. The `cov` sidecars are made again from the recipe, so they need `spec_file`; they
+    are written only when the patch made again is the saved one.
+  - Every other kind has `txt`: the saved columns, under a line of their names.
+- **The record:** `export_result` records the export in the workbook and saves it. Pass `record=False` to
+  leave the workbook alone, or use `export.export(export.Record.from_workbook(wb, rid), base, formats)`.
+- **Several at once** (File > Export all..., #287): `export.export_all(wb, ['R0003', 'R0007'], ('ref', 'rrf',
+  'txt'), spec_file=spec)` writes into the `extracted_data` folder beside the SPEC file (made when missing; pass
+  `folder=` for another). Names follow F105 (`export.base_for`), and each export is recorded. It returns
+  `(folder, made, [Exported])`.
+- **Precision:** the workbook keeps about 16 significant digits, so a value read back can differ from the
+  reduction's by one unit in the last place. The `%.4e` files are the same bytes.
+
 ## Peaks (2026-11-21)
 
     from lss_core import peaks

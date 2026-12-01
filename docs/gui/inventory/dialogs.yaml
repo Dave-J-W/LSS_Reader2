@@ -2646,3 +2646,125 @@
   shown: "Plot options..."
   tooltip: true
   notes: "Added 2026-11-27 (F114, owner: the comprehensive plot customization). Kept per tab between sessions (preference plot_options; a plot's entry under plots, keyed <canvas>:<n>)."
+# File > Export all... (#287, 2026-12-01): exportall.ExportAllDialog, opened by MainWindow.exportAll
+- id: exportAllDialog
+  kind: dialog
+  label: "Export all"
+  where: "File > Export all..."
+  handler: exportAll
+  does: "Chooses saved results and formats for Export all; the window writes them (exportAllRun)"
+  workflows: [session, reflectivity]
+  needs: "a SPEC file with saved results"
+  shown: "File > Export all..."
+  tooltip: false
+  notes: "Code-built (exportall.ExportAllDialog, #287)."
+- id: exportAllFolderLabel
+  kind: label
+  label: "Into <folder>/extracted_data"
+  where: "Export all > top"
+  handler: ""
+  does: "Where the files go: extracted_data beside the SPEC file (made if missing)"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: ""
+- id: exportAllListWidget
+  kind: list
+  label: "R0003   reflectivity   S# 6,7,8,9   R   v2   ..."
+  where: "Export all"
+  handler: chosen
+  does: "The workbook's saved results, the latest version of each, newest first (lss_core.export.exportable); click picks one, Ctrl-click adds or removes; the result on show is picked first"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Notes and export records are not listed; a reflectivity's R/R_F is written with its R."
+- id: exportAllSelectAllPushButton
+  kind: button
+  label: "Select all"
+  where: "Export all > under the list"
+  handler: selectAll
+  does: "Picks every result"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: ""
+- id: exportAllShownPushButton
+  kind: button
+  label: "The one on show"
+  where: "Export all > under the list"
+  handler: pick_shown
+  does: "Picks only the result on show (the saved reflectivity on the Reflectivity tab)"
+  workflows: [session, reflectivity]
+  needs: "a reflectivity on show and saved"
+  shown: always
+  tooltip: true
+  notes: ""
+- id: exportAllFormatRefCheckBox
+  kind: checkbox
+  label: "_ref.txt"
+  where: "Export all > Formats"
+  handler: formats
+  does: "Writes <name>_ref.txt for a reflectivity"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Greyed out when no picked result has the format; kept ticked for next time."
+- id: exportAllFormatRrfCheckBox
+  kind: checkbox
+  label: "_rrf.txt"
+  where: "Export all > Formats"
+  handler: formats
+  does: "Writes <name>_rrf.txt for a reflectivity, from its R and the Qc and Qoff saved with it"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: ""
+- id: exportAllFormatOrtCheckBox
+  kind: checkbox
+  label: ".ort (ORSO)"
+  where: "Export all > Formats"
+  handler: formats
+  does: "Writes <name>.ort for a reflectivity (orsopy), its header from the saved settings"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Results saved before 2026-12-01 have no header saved: said in Messages."
+- id: exportAllFormatCovCheckBox
+  kind: checkbox
+  label: "+ covariance"
+  where: "Export all > Formats"
+  handler: formats
+  does: "Writes the covariance sidecars of a Ref Patch, the patch made again from its recipe on the SPEC file"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Nothing is written when the patch made again is not the saved one."
+- id: exportAllFormatTxtCheckBox
+  kind: checkbox
+  label: "columns (.txt)"
+  where: "Export all > Formats"
+  handler: formats
+  does: "Writes the saved columns of any other kind of result, under a line of their names"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: ""
+- id: exportAllButtonBox
+  kind: button
+  label: "Export | Cancel"
+  where: "Export all > bottom"
+  handler: exportAllRun
+  does: "Export writes the ticked formats of the picked results; Cancel closes"
+  workflows: [session, reflectivity]
+  needs: "a result picked and a format that applies"
+  shown: always
+  tooltip: true
+  notes: ""
