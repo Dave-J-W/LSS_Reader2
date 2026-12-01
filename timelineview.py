@@ -12,6 +12,12 @@ design is docs/gui/timeline/research.md section 5: lanes on one time axis
   scan holds no reflected beam.
 - Scans: bars from start to end, coloured by kind; aborted scans paler.
 
+Labels and thumbnails keep their size at every zoom, so on a long file they
+would pile up: in each row only those that clear the one before are shown, and
+zooming in brings the others back (#306, the owner, 2026-12-01: "The timeline
+looks like garbage"). Their details stay in the tooltips of the lines, ticks
+and markers, which are always drawn.
+
 The wheel zooms the time axis only (about the cursor); drag pans;
 double-click or "Fit all" shows everything. A click on a scan bar or an sh
 scan selects that scan in the scan list. Tooltips everywhere (rule 9).
@@ -36,6 +42,7 @@ KIND_COLOURS = {'reflectivity': '#1f77b4', 'gid': '#2ca02c', 'height': '#9467bd'
 EVENT_COLOURS = {'set-zero': '#d00000', 'reset': '#e08000', 'abort': '#555555', 'macro': '#9a9a9a',
                  'session': '#000000'}
 TICK_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400)
+CROWD_GAP = 4                                 # px kept between two labels or thumbnails of one row (#306)
 
 
 def lane_top(key):
@@ -182,6 +189,7 @@ class TimelineView(QGraphicsView):
         self.reduced = []                # phase 1d: lss_core.timeline.Reduced items, the reduced lane
         self.env = None                  # phase 2: a lss_core.timeline.ColumnTrack, the environment lane
         self._sx_y = None
+        self.crowd = []                  # #306: labels and thumbnails shown only where they do not overlap
 
     # ---- building
 
@@ -191,6 +199,7 @@ class TimelineView(QGraphicsView):
         sc.clear()
         self.items = {'scans': {}, 'heights': {}, 'events': [], 'steps': [], 'gaps': [], 'notes': [], 'set_zero': [],
                       'dose': [], 'reduced': [], 'env': []}
+        self.crowd = []
         self.timeline = tl
         self.notes = list(notes)
         self.answer_of = timelinemod.answers(self.notes)
@@ -229,7 +238,9 @@ class TimelineView(QGraphicsView):
     def _x(self, t):
         return t - self.t0
 
-    def _label(self, text, x, y, colour='#333333', tip='', size=8, bold=False):
+    def _label(self, text, x, y, colour='#333333', tip='', size=8, bold=False, crowd=False):
+        """A label of fixed size at scene (x, y); ``crowd``: one of many along a row, shown only where it clears
+        the one before it at the current zoom (#306)."""
         item = QGraphicsSimpleTextItem(text)
         f = QFont()
         f.setPointSize(size)
@@ -241,7 +252,33 @@ class TimelineView(QGraphicsView):
         if tip:
             item.setToolTip(tip)
         self.scene().addItem(item)
+        if crowd:
+            self.crowd.append(item)
         return item
+
+    def declutter(self):
+        """#306: from left to right, an item is shown only if its box (in pixels) clears, by CROWD_GAP, every item
+        already shown that it could reach: labels at different heights (the sx values sit at their own height)
+        are compared too. The items keep their pixel size, so only the zoom changes their spacing: called after
+        every zoom and resize."""
+        m = self.transform().m11()
+        boxes = []
+        for item in self.crowd:
+            try:
+                p = item.scenePos()
+                r = item.boundingRect()
+            except RuntimeError:                       # the scene was cleared
+                continue
+            boxes.append((p.x() * m, p.y(), r.width(), r.height(), item))
+        boxes.sort(key=lambda b: b[0])
+        shown = []                                     # (left, top, right, bottom) of the items shown, in reach
+        g = CROWD_GAP
+        for x, y, w, h, item in boxes:
+            shown = [b for b in shown if b[2] + g > x]   # the ones ending before x can no longer overlap
+            free = all(not (y < b[3] and b[1] < y + h) for b in shown)
+            item.setVisible(free)
+            if free:
+                shown.append((x, y, x + w, y + h))
 
     def _marker(self, x, y, r, colour, tip, data=None, outline=None):
         item = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r)
@@ -296,13 +333,19 @@ class TimelineView(QGraphicsView):
             else:
                 tip = 'S# %d, sample-height scan: %s. Click: open the scan.' % (hs.scan, f.message)
                 text = 'no beam'
+            tick = self.scene().addLine(x, y + 4, x, y + 4 + THUMB_H, self._pen('#c5b0e0' if f.ok else '#d0d0d0', 1.0))
+            tick.setToolTip(tip)                       # #306: every scan marked, whether or not its thumbnail fits
+            tick.setData(0, ('scan', hs.scan))
+            tick.setZValue(-1)
             item = HeightThumb(hs.x, hs.y, f.model if f.ok else None, f.ok)
             item.setPos(x, y + 4)
             item.setToolTip(tip)
             item.setData(0, ('scan', hs.scan))
             item.setCursor(Qt.PointingHandCursor)
             self.scene().addItem(item)
-            self._label(text, x, y + 4 + THUMB_H + 2, colour='#333333' if f.ok else '#8c8c8c', tip=tip, size=7)
+            self.crowd.append(item)
+            self._label(text, x, y + 4 + THUMB_H + 2, colour='#333333' if f.ok else '#8c8c8c', tip=tip, size=7,
+                        crowd=True)
             self.items['heights'][hs.scan] = item
 
     def _steps(self, tl, motor='Sample_X'):
@@ -330,12 +373,18 @@ class TimelineView(QGraphicsView):
                         'scans is dated only to the interval between them (research §3)' % (lo, hi))
         self.scene().addItem(item)
         self.items['sx_path'] = item
-        self._label('%g' % track[0][2], self._x(track[0][1]), ypos(track[0][2]) - 14, colour='#666666')
+        self._label(self.mm(track[0][2]), self._x(track[0][1]), ypos(track[0][2]) - 14, colour='#666666', crowd=True)
         for st in tl.steps:
             tip = ('sx %g → %g mm before S# %d, between %s and %s (local clock); a large sx move calls for a new '
                    'sample-height scan (owner, F78)' % (st.old, st.new, st.scan, self.clock(st.t_before, True),
                                                        self.clock(st.t_after, True)))
-            self.items['steps'].append(self._label('%g' % st.new, self._x(st.t_after), ypos(st.new) - 14, tip=tip))
+            self.items['steps'].append(self._label(self.mm(st.new), self._x(st.t_after), ypos(st.new) - 14, tip=tip,
+                                                   crowd=True))
+
+    @staticmethod
+    def mm(v):
+        """An sx label: millimetres to 10 µm (24.0001 → 24.00; the tooltip keeps every digit)."""
+        return '%.2f' % float(v)
 
     def set_reduced(self, items):
         """The reduced lane's items (lss_core.timeline.reduced_items), redrawn."""
@@ -345,6 +394,7 @@ class TimelineView(QGraphicsView):
             self.set_timeline(self.timeline, self.notes)
             self.setTransform(keep[0])
             self.horizontalScrollBar().setValue(keep[1])
+            self.declutter()
 
     def _reduced(self):
         """Each saved result as a thumbnail at its scans' start, a bar under it
@@ -378,6 +428,7 @@ class TimelineView(QGraphicsView):
             thumb.setData(0, data)
             thumb.setCursor(Qt.PointingHandCursor)
             self.scene().addItem(thumb)
+            self.crowd.append(thumb)
             self.items['reduced'].append(thumb)
 
     def set_env(self, track):
@@ -388,6 +439,7 @@ class TimelineView(QGraphicsView):
             self.set_timeline(self.timeline, self.notes)
             self.setTransform(keep[0])
             self.horizontalScrollBar().setValue(keep[1])
+            self.declutter()
 
     def _env(self):
         """The chosen column as a strip chart, one line per scan (no line drawn
@@ -432,6 +484,7 @@ class TimelineView(QGraphicsView):
             self.set_timeline(self.timeline, self.notes)
             self.setTransform(keep[0])
             self.horizontalScrollBar().setValue(keep[1])
+            self.declutter()
 
     def _dose(self, tl):
         """Each scan's span over the sx line, coloured by its spot's dose so far
@@ -481,7 +534,7 @@ class TimelineView(QGraphicsView):
                         ('Answered: %s.' % answer) if answer else 'Not answered yet: a guess to confirm.'))
                 line.setToolTip(tip)
                 line.setData(0, ('set-zero', len(self.items['set_zero'])))
-                lab = self._label(answer or 'new sample?', x + 0, y + 2, colour=colour, tip=tip, bold=True)
+                lab = self._label(answer or 'new sample?', x + 0, y + 2, colour=colour, tip=tip, bold=True, crowd=True)
                 lab.setData(0, ('set-zero', len(self.items['set_zero'])))
                 self.items['set_zero'].append((e, line, lab))
                 self.items['events'].append(line)
@@ -489,10 +542,12 @@ class TimelineView(QGraphicsView):
                 tip = ('%s at %s (after scan %d): re-referenced by %+.1f µm' %
                        (e.text, local, e.after_scan, 1000.0 * (e.shift or 0.0)))
                 self.items['events'].append(self._marker(x, y + 26, 3.5, colour, tip))
-                self._label('%+.1f µm' % (1000.0 * (e.shift or 0.0)), x, y + 30, colour=colour, tip=tip, size=7)
+                self._label('%+.1f µm' % (1000.0 * (e.shift or 0.0)), x, y + 30, colour=colour, tip=tip, size=7,
+                            crowd=True)
             elif e.kind == 'abort':
                 tip = '%s at %s (scan %d)' % (e.text, local, e.after_scan)
-                self.items['events'].append(self._label('×', x, y + 16, colour=colour, tip=tip, size=10, bold=True))
+                self.items['events'].append(self._label('×', x, y + 16, colour=colour, tip=tip, size=10, bold=True,
+                                                        crowd=True))
             elif e.kind == 'session':
                 line = self.scene().addLine(x, AXIS_H, x, total_height(), self._pen(colour, 1.0, Qt.DotLine))
                 line.setToolTip('%s before scan %d' % (e.text, e.after_scan + 1))
@@ -514,7 +569,7 @@ class TimelineView(QGraphicsView):
                 r = self.scene().addRect(QRectF(x, y + 4, n.t1 - n.t0, h - 8), QPen(Qt.NoPen),
                                          QBrush(QColor(255, 230, 120, 120)))
                 r.setToolTip(tip)
-            box = self._label(n.label[:40], x, y + 8, colour='#5a4500', tip=tip)
+            box = self._label(n.label[:40], x, y + 8, colour='#5a4500', tip=tip, crowd=True)
             box.setData(0, ('note', n.rid))
             self.items['notes'].append(box)
 
@@ -546,12 +601,14 @@ class TimelineView(QGraphicsView):
         self.setTransform(QTransform.fromScale(w / (1.04 * self.span), 1.0))
         self.horizontalScrollBar().setValue(self.horizontalScrollBar().minimum())
         self.centerOn(self.span / 2.0, total_height() / 2.0)
+        self.declutter()
         self.viewport().update()
 
     def zoom(self, factor):
         m = self.transform().m11()
         factor = max(min(factor, 2000.0 / m), 1e-4 / m)             # 1 px per 2 ms down to 1 px per 3 h
         self.scale(factor, 1.0)
+        self.declutter()
         self.viewport().update()
 
     def wheelEvent(self, ev):

@@ -858,6 +858,11 @@ Each line: feature — where — default — script — notes entry (date).
 - Earlier files on disk are still loaded on the Reflectivity tab.
 
 ### The Timeline tab (F83, 2026-11-24)
+- **Labels on a long file** (the owner, 2026-12-01, #306): labels and thumbnails keep their size at every
+  zoom, so only those that do not overlap the ones already shown are drawn. Zoom in (the wheel) and the
+  others appear; hover any line, tick or marker for its details. Every sample-height scan keeps a thin tick
+  even when its thumbnail is hidden. sx values are shown to 10 µm (24.00, not 24.0001); the tooltip keeps
+  every digit.
 - The last tab shows the session on one time axis, on the file's local
   clock. From top to bottom:
   - **Events:** a red dashed line marked "new sample?" where the sample
