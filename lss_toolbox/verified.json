@@ -2023,8 +2023,8 @@
   "verdict": "same"
  },
  "mca_fit_demo": {
-  "commit": "0c800305ec",
-  "date": "2026-11-25",
+  "commit": "d66e6dc68d",
+  "date": "2026-12-01",
   "environment": {
    "PIL": "12.3.0",
    "PyQt5": "5.15.11 (Qt 5.15.14)",
@@ -2037,29 +2037,29 @@
    "matplotlib": "3.11.2",
    "numpy": "2.5.3",
    "numpy_simd": "AVX512_SPR",
-   "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+   "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
    "python": "3.13.18",
    "scipy": "1.18.1"
   },
   "modified": [],
   "modules": {
-   "lss_core/__init__.py": "ad2e13b69c4fc1fd",
-   "lss_core/absorbers.py": "67c5f42ec563b55a",
-   "lss_core/errors.py": "d27198194bdf392d",
-   "lss_core/fluorescence.py": "401d3a54d0b52375",
-   "lss_core/peaks.py": "821faa95240f76ae",
+   "lss_core/__init__.py": "9f57300cffd8feeb",
+   "lss_core/absorbers.py": "6c09c9beabbb80b6",
+   "lss_core/errors.py": "5b2fb022113bb549",
+   "lss_core/fluorescence.py": "99c5004ad26fa915",
+   "lss_core/peaks.py": "9ddf11c2659ad23e",
    "tests/synth.py": "250df39115a651b9",
    "tests/synthetic/__init__.py": "ad2e13b69c4fc1fd",
    "tests/synthetic/mca.py": "0033620d515b781b",
    "tests/synthetic/xfntr.py": "af9438726f995fa9",
-   "tests/synthetic/xrr.py": "db051afb068198cc",
+   "tests/synthetic/xrr.py": "d76edb2dc8ca70e2",
    "tests/tools/mca_fit_demo.py": "1c99f608ec66087b",
    "tests/tools/mca_fit_gauntlet.py": "2d6cf290fb66a37f"
   },
   "products": {
-   "docs/figures/mca_fit_demo/beam_energy.csv": "eed59ca9f020b0ae",
+   "docs/figures/mca_fit_demo/beam_energy.csv": "296ee2074142b97d",
    "docs/figures/mca_fit_demo/beam_energy.png": "71d3cfb45ecc210c",
-   "docs/figures/mca_fit_demo/numbers.json": "c5be9f0e89752c90"
+   "docs/figures/mca_fit_demo/numbers.json": "d3e289b951199dcc"
   },
   "reads": {},
   "unverified": [],
