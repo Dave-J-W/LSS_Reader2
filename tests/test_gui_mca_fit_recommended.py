@@ -157,7 +157,7 @@ def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
     fit, why = fluo.reader_method(mid, 1)
     assert fit is not None, why
     assert ('(%s)' % mid) in cmd and "the reader's fit (default)" not in cmd
-    data = [np.asarray(w.nomMcaData[n], float) for n in nums]
+    data = [w.mcaKeV(n) for n in nums]
     lo = w.mcaLineOptions()
     o = w.mcaLinesFit['options']
     plain = fluo.fit_line_series(data, o, noise_kev=lo['noise_kev'], **fit)

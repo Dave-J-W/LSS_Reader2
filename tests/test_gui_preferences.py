@@ -68,7 +68,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'plot_options': {},                                   # F112 no tab's plot options set (2026-11-26)
                       'export_folder': '',                                  # F105: no export folder yet (2026-11-25)
                       'export_all_formats': ['ref', 'rrf', 'txt'],          # #287: File > Export all's ticks (2026-12-01)
-                      'mca_range': '1:1000', 'mca_split': []}               # the MCA Range and split, kept (2026-12-01)
+                      'mca_range': '0:100000', 'mca_split': []}               # the MCA Range and split, kept (2026-12-01)
     assert preferences.load() == stored
     assert recorder.exceptions == []
 

@@ -3131,6 +3131,7 @@ class MainWindow (QMainWindow):
             self.ui.statusBar.clearMessage()
             self.ui.mcaPlotMplWidget.canvas.ax.clear()
             self.nomMcaData={}
+            self.mcaKeVData={}          # the same spectra in the core's keV, for the sums, fits and recipes
             self.mcaPlotFactors={}      # each spectrum's Offset factor, for its fits (drawMcaFitCurves)
             fact=1.0
 
@@ -3155,7 +3156,6 @@ class MainWindow (QMainWindow):
 
             for i in self.selectedMcaScanNums:
                 y=pl.array(self.mcaData[i]['Vortex'],dtype='float')
-                x=pl.arange(1,len(y)+1)
                 if self.ui.mcaCalibCheckBox.checkState()!=0:
                     self.ui.mcaCalibConLineEdit.setText(str(self.mcaPar[i]['Calib'][0]))
                     self.ui.mcaCalibLinLineEdit.setText(str(self.mcaPar[i]['Calib'][1]))
@@ -3163,8 +3163,6 @@ class MainWindow (QMainWindow):
                 con=float(self.ui.mcaCalibConLineEdit.text())
                 lin=float(self.ui.mcaCalibLinLineEdit.text())
                 qua=float(self.ui.mcaCalibQuaLineEdit.text())
-                kcon,klin,kqua=fluorescence.kev_calibration((con,lin,qua))     # an eV calibration drawn in keV
-                x=kcon+klin*x+kqua*x**2
                 if self.mcaMonitor()!='None':
                     monitor=self.mcaMonitor()
                     n=self.mcaData[i][monitor]
@@ -3182,6 +3180,10 @@ class MainWindow (QMainWindow):
                     tc=1
                     a=1.0       # raw counts: no absorber factor
                     self.nomMcaData[i]=fluorescence.normalise_spectrum(self.mcaData[i]['Vortex'],self.mcaPar[i],None,(con,lin,qua))
+                self.mcaScale=self.mcaEnergyScale((con,lin,qua))
+                self.mcaKeVData[i]=np.array(self.nomMcaData[i],float)
+                self.nomMcaData[i][:,0]*=self.mcaScale      # the tab works in eV (owner, 2026-12-01); the core in keV
+                x=self.nomMcaData[i][:,0]
                 self.mcaLabel=str(i+1)+' Qz='+'%.4f'%self.mcaPar[i]['Q'][2]
                 if self.ui.mcaOffsetCheckBox.checkState()!=0:
                     fact=fact*float(self.ui.mcaOffsetLineEdit.text())
@@ -3235,7 +3237,7 @@ class MainWindow (QMainWindow):
         self.mcaGrid=self.ui.mcaGridCheckBox.checkState()
         self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('linear')
         self.ui.mcaPlotMplWidget.canvas.ax.set_yscale('linear')
-        self.ui.mcaPlotMplWidget.canvas.ax.set_xlabel('Energy')
+        self.ui.mcaPlotMplWidget.canvas.ax.set_xlabel('Energy (eV)' if self.mcaTabScale()!=1.0 else 'Channel')
         self.ui.mcaPlotMplWidget.canvas.ax.set_ylabel('Intensity')
         self.ui.mcaPlotMplWidget.canvas.ax.set_title('Fluorescence Spectrum')
 
@@ -3328,12 +3330,13 @@ class MainWindow (QMainWindow):
             self.redrawMcaKeepingView()
         try:
             for i in range(len(self.selectedMcaScanNums)):
-                data=self.nomMcaData[self.selectedMcaScanNums[i]]
+                data=self.mcaKeV(self.selectedMcaScanNums[i])     # the core's keV: the sum the script makes
+                k=self.mcaTabScale()
                 u=None
                 mon=self.mcaMonitor()
                 if self.errorModel.budget and mon!='None':
                     u=float(self.errorModel.monitor.relative(self.mcaData[self.selectedMcaScanNums[i]][mon]))
-                inten,error,ini,fin=fluorescence.window_sum(data,float(str(self.ui.mcaRanLineEdit.text()).split(':')[0]),float(str(self.ui.mcaRanLineEdit.text()).split(':')[1]),u)
+                inten,error,ini,fin=fluorescence.window_sum(data,float(str(self.ui.mcaRanLineEdit.text()).split(':')[0])/k,float(str(self.ui.mcaRanLineEdit.text()).split(':')[1])/k,u)
                 frame=self.selectedMcaScanNums[i]+1
                 qz=self.mcaPar[self.selectedMcaScanNums[i]]['Q'][2]
                 try:
@@ -3352,7 +3355,8 @@ class MainWindow (QMainWindow):
             self.updateMcaIntPlot()
             self.keepMcaRange()
             rng=str(self.ui.mcaRanLineEdit.text()).split(':')
-            self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(rng[0]),float(rng[1]),
+            k=self.mcaTabScale()               # the recipe's window in the core's keV
+            self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(rng[0])/k,float(rng[1])/k,
                                len(self.selectedMcaScanNums)==self.ui.imageListWidget.count())
             self.mcaLinesFit=None   # window sums, not Fit lines (#145)
             self.mcaMerges=[]       # Merge actions since this Sum All, for the Script pane
@@ -3374,8 +3378,9 @@ class MainWindow (QMainWindow):
         except:
             energy=10
        # print self.fitpeakpara
-        inten=self.fitpeakpara[0][1]*self.fitpeakpara[0][2]
-        error=np.sqrt(self.fitpeakpara[0][1]**2*self.fiterror[2]**2+self.fitpeakpara[0][2]**2*self.fiterror[1]**2)
+        k=self.mcaTabScale()          # height x width with the width in keV, as before the tab went to eV
+        inten=self.fitpeakpara[0][1]*self.fitpeakpara[0][2]/k
+        error=np.sqrt(self.fitpeakpara[0][1]**2*self.fiterror[2]**2+self.fitpeakpara[0][2]**2*self.fiterror[1]**2)/k
        # print frame, qc, energy, inten, error
         rows=[list(r) for r in self.mcaIntData]     # a Merge leaves an array (release push, 2026-11-26)
         row=[frame, qz, energy, inten, error]
@@ -10783,8 +10788,8 @@ class MainWindow (QMainWindow):
                        'wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), '
                        'with their escapes. Below 10 keV the elastic\'s escape lies under Zn Kα.<br>'
                        'Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF '
-                       'studies). Labels that would overlap are hidden and come back when you zoom in. The energies '
-                       'assume the axis is calibrated in keV.')
+                       'studies). Labels that would overlap are hidden and come back when you zoom in. The lines are '
+                       'drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).')
         self.ui.horizontalLayout_34.insertWidget(2,box)
         box.currentIndexChanged.connect(lambda _i: self.redrawMcaLineMarkers())
         self.mcaLinesComboBox=box
@@ -10829,6 +10834,8 @@ class MainWindow (QMainWindow):
             return []
         beam,src=self.mcaBeamEnergy()
         marks=xrf_lines.markers(None if choice=='scatter' else choice,beam,beam_from=src)
+        k=self.mcaTabScale()                       # keV lines on the tab's eV axis
+        marks=[dict(m,energy=m['energy']*k) for m in marks]
         self.mcaMarkerArtists=mplwidget.line_markers(self.ui.mcaPlotMplWidget.canvas.ax,marks)
         return marks
 
@@ -13149,7 +13156,8 @@ class MainWindow (QMainWindow):
         if not nums or not all(n in self.nomMcaData for n in nums):
             self.messageBox('Select and plot MCA spectra first.')
             return
-        data=[np.asarray(self.nomMcaData[n],float) for n in nums]
+        k=self.mcaTabScale()
+        data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         if any(len(d)!=len(data[0]) or not np.allclose(d[:,0],data[0][:,0]) for d in data):
             self.messageBox('The selected spectra have different energy axes; fit them in groups with the same axis.')
             return
@@ -13158,7 +13166,7 @@ class MainWindow (QMainWindow):
         o=self.mcaFitOptions
         if o.x_range is None:
             try:
-                lo,hi=(float(t) for t in str(self.ui.mcaRanLineEdit.text()).split(':'))
+                lo,hi=(float(t)/k for t in str(self.ui.mcaRanLineEdit.text()).split(':'))     # typed in eV
                 o=dataclasses.replace(o,x_range=(lo,hi))
             except ValueError:
                 pass
@@ -13176,11 +13184,11 @@ class MainWindow (QMainWindow):
             else:
                 both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
         except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
-            # a Range with no line in it raised in the fit (1:1000 on an eV axis: the owner's file, 2026-12-01)
+            # a Range with no line in it made the fit raise (an SVD that did not converge; #353)
             self.log.info('Fit lines failed',exc_info=True)
             lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
-            self.notify('Fit lines: no fit in the range %.6g:%.6g (%s). Is the line inside the Range, in keV?'
-                        % (lo,hi,str(e).split('\n')[0][:80]),title='Fit lines')
+            self.notify('Fit lines: no fit in the range %.6g:%.6g (%s). Is the line inside the Range (eV)?'
+                        % (lo*k,hi*k,str(e).split('\n')[0][:80]),title='Fit lines')
             return
         base=self.restoreMcaListToolTip()
         if 'method' in both:            # the choice and why, then what the list always says
@@ -13264,11 +13272,33 @@ class MainWindow (QMainWindow):
         curves=[]
         for kind,fits in (('reader',list(zip(nums,each or []))),
                           ('xeray',[(n,f) for n,f in zip(nums,xr) if f.ok])):
+            k=self.mcaTabScale()
             for n,f in fits[:self.MCA_FIT_CURVES]:
-                xx=self.mcaFitAxis(self.nomMcaData[n][:,0],f.window)
+                xx=self.mcaFitAxis(self.mcaKeV(n)[:,0],f.window)              # the fit's keV
                 if len(xx):
-                    curves.append((n,kind,xx,np.asarray(f.model(xx),float)))
+                    curves.append((n,kind,xx*k,np.asarray(f.model(xx),float)))   # drawn on the tab's eV
         return dict(curves=curves,spectra={n:np.array(self.nomMcaData[n],float) for n in nums})
+
+    @staticmethod
+    def mcaEnergyScale(calibration):
+        """The MCA tab's energy unit for a calibration, as a factor on the core's keV: 1000 (eV; the owner,
+        2026-12-01: "We prefer to type in a range in eV"), or 1 for the channel axis (0, 1, 0: "Calib=" unticked)."""
+        try:
+            a,b,c=(float(v) for v in calibration)
+        except (TypeError,ValueError):
+            return 1000.0
+        return 1.0 if (a,b,c)==(0.0,1.0,0.0) else 1000.0
+
+    def mcaKeV(self,n):
+        """Spectrum ``n`` as on show, with its energies in the core's keV (energy, value, error)."""
+        d=(getattr(self,'mcaKeVData',None) or {}).get(n)
+        if d is None:
+            d=np.asarray(self.nomMcaData[n],float)*[1.0/self.mcaTabScale(),1.0,1.0]
+        return np.array(d,float)
+
+    def mcaTabScale(self):
+        """The factor of the spectra on show (``mcaEnergyScale``): eV unless the axis is the channels."""
+        return float(getattr(self,'mcaScale',1000.0) or 1000.0)
 
     @staticmethod
     def mcaFitAxis(energy,window,per_channel=8,least=300,most=40000):
@@ -13368,8 +13398,8 @@ class MainWindow (QMainWindow):
         r=u.mcaRanLineEdit
         r.setText(self.mcaRangeKept())
         r.editingFinished.connect(self.keepMcaRange)
-        r.setToolTip('The window, min:max in the units of the spectrum\'s axis (keV when calibrated; a calibration in '
-                     'eV, gain above 0.5 per channel, is drawn in keV too), for Sum All, '
+        r.setToolTip('The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or '
+                     'keV; in channels when "Calib=" is unticked and the calibration is 0, 1, 0), for Sum All, '
                      'Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value '
                      'for all files, not one per scan. Return draws the range lines.')
 

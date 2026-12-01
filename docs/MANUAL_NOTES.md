@@ -1238,6 +1238,11 @@ stable (burn tests), the confident 5 % time.
   - **Range** (min:max) is kept between SPEC files and sessions: one value for all, not per scan (preference
     `mca_range`). It is kept when typed (Return, or leaving the field) and when Sum All or Fit lines uses it. A text
     that is not two numbers is not kept; Sum All then puts back the kept value.
-  - **eV calibrations** (#353): a file whose `#@CALIB` is in eV (gain above 0.5 per channel, a Dante readout for
-    example) is drawn and fitted in keV, like every other. The Calib= fields still show the file's numbers, in eV.
-    Type the Range in keV. The channel axis (0, 1, 0, "Calib=" unticked) stays in channels.
+  - **The MCA tab is in eV** (#353, the owner's choice): every spectrum is drawn in eV, whether its `#@CALIB` is
+    in eV (gain above 0.5 per channel) or in keV. Type the Range, and the legacy Fit dialog's range, in eV;
+    `_mca.txt` and the workbook spectra are in eV. Fit options' line energies stay in keV, as do scripts
+    (`exp.fluorescence(window=...)` in keV). The Calib= fields show the file's numbers as written. The channel axis
+    (0, 1, 0, "Calib=" unticked) stays in channels; line markers mean nothing there.
+  - **Channels from the file's first** (#353): the calibration counts channels from the first one in the file's
+    `#@CHANN` header (0 in the files seen), so energies are one channel lower than before 2026-12-01. A file
+    without `#@CHANN` counts from 1, as before.

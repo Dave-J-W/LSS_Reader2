@@ -54,7 +54,7 @@ def test_6_kev_scans_use_the_al_factor_at_their_energy(window, qapp, recorder, t
     assert w.absfac == 4.0924 and w.ui.AbsFacLineEdit.text() == '4.0924'
     assert any('Absorber factor 4.0924 per unit: 50 um Al at 6.21 keV' in m for m in recorder.messages)
     sweep._select_images(w, qapp, None)
-    w.ui.mcaRanLineEdit.setText('5.6:7.2')
+    w.ui.mcaRanLineEdit.setText('5600:7200')
     w.ui.mcaSumAllPushButton.click()
     qapp.processEvents()
     assert w.mcaAbsfacUsed == 4.0924

@@ -64,7 +64,7 @@ def _load(w, qapp, spec, tmp_path, rows):
 
 
 def _sum(w, qapp):
-    w.ui.mcaRanLineEdit.setText('5.6:7.2')
+    w.ui.mcaRanLineEdit.setText('5600:7200')
     w.ui.mcaSumAllPushButton.click()
     qapp.processEvents()
     return np.array(w.mcaIntData)

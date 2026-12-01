@@ -885,11 +885,11 @@ def run_xfntr(app, ctx):
         img = grab_window(w, app)
         save_png(crop(img, rect_in(w, w.ui.PlotWidget)), '71_mca_all_spectra.png', 'MCA tab with all spectra selected',
                  'Synthetic XFNTR; all 9 spectra selected')
-        w.ui.mcaRanLineEdit.setText('5.6:7.2')
+        w.ui.mcaRanLineEdit.setText('5600:7200')
         w.ui.mcaSumAllPushButton.click()
         settle(app)
         save_png(grab_window(w, app), '72_mca_sum_all_integral.png', 'MCA tab after Sum All over the fluorescence window (integral vs Qz)',
-                 'Synthetic XFNTR; window 5.6:7.2 keV; Sum All; whole window')
+                 'Synthetic XFNTR; window 5600:7200 eV; Sum All; whole window')
         w.ui.mcaXAxisComboBox.setCurrentIndex(1)
         settle(app)
         save_png(crop(grab_window(w, app), rect_in(w, w.ui.PlotWidget)), '72b_mca_integral_vs_qz.png', 'MCA tab, integral vs Qz',
@@ -904,13 +904,13 @@ def run_xfntr(app, ctx):
                            'Synthetic XFNTR; frame 5; Fit clicked', skip=[w])
         try:
             pf = w.uipeakfit
-            pf.rangeLineEdit.setText('5.6:7.2')
-            for j, v in enumerate((6.3, 1e-2, 0.1)):
+            pf.rangeLineEdit.setText('5600:7200')
+            for j, v in enumerate((6300, 1e-2, 100)):
                 pf.peakTW.item(0, j).setText(str(v))
             settle(app)
             pf.fitPushButton.click()
             settle(app)
-            save_png(pf.grab(), '74_mca_peak_fit_dialog_fitted.png', 'MCA peak-fit window after Fit', 'Range 5.6:7.2, guess 6.3 keV')
+            save_png(pf.grab(), '74_mca_peak_fit_dialog_fitted.png', 'MCA peak-fit window after Fit', 'Range 5600:7200 eV, guess 6300 eV')
             pf.close()
         except Exception as e:
             PROBLEMS.append(('mca peak fit', 'tool step failed', str(e)))

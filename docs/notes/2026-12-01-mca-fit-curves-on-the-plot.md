@@ -28,20 +28,11 @@
   The synthetic XFNTR set was used (line at 6.40 keV): run, not the owner's data. Whether this is the shift the owner
   saw is not known: it is, if the Range was wide when Fit lines ran (the default 1:1000), and the shifted curve was
   the red dotted one (XeRay's).
-- **On the owner's own file** (later the same day; a private, eV-calibrated series, used in the session only and not
-  committed in any form; run with the reader's normalisation, `fit_line_series` and the drawing code):
-  - At the default Range, 1:1000, the old drawing put XeRay's curve top about 0.39 keV **below** its fitted centre:
-    the owner's symptom. The new drawing puts it within 0.3 eV of the centre. With a Range around the line, the old
-    drawing was within about 1 eV.
-  - The file's `#@CALIB` is in eV. On an eV axis the reader's fit was refused on every spectrum, because its widths
-    and checks count in keV. So the integrals' circles (the reader's fit) were all NaN: the "reduced data
-    disappear" of the lower pane. XeRay's centre was held within ±0.2 eV, not keV, of the highest channel. Since #353
-    an eV calibration is read in keV (`OUTPUT_DECISIONS`, 2026-12-01). Then the reader's fit runs on that file as on
-    any other.
-  - At 1:1000 on the eV axis the fit raised (an SVD that did not converge: no line in 1–1000 eV). Fit lines now says
-    "no fit in the range" instead.
-  - Open, for the owner: the file numbers channels from 0 (`#@CHANN n 0 n−1 1`), and the reader counts them from 1.
-    Every MCA energy is then one channel (about 5 eV here) high. The studies saw the elastic line 4 to 51 eV high with
-    the files' calibrations (`docs/studies/mca_scatter/summary.md` section 6). Not changed: the owner's call.
-- **Numbers that changed:** the drawing fixes change no number. The eV reading changes eV files only:
-  `OUTPUT_DECISIONS` 2026-12-01.
+- **Found while checking this** (#353, reading and synthetic tests):
+  - A `#@CALIB` given in eV made Fit lines count a keV line width as eV. Then the reader's fit was refused on every
+    spectrum, so the integrals' circles were all NaN (the lower pane's "reduced data disappear"), and XeRay's centre
+    was held within ±0.2 eV, not keV. Since #353 the core reads an eV calibration in keV; the MCA tab shows eV for
+    every file (`docs/notes/2026-12-01-mca-channel-origin-and-ev.md`).
+  - A Range with no line in it made the fit raise; Fit lines now says "no fit in the range".
+- **Numbers that changed:** the drawing fixes change no number. The calibration and unit changes: `OUTPUT_DECISIONS`,
+  the rows of 2026-12-01.

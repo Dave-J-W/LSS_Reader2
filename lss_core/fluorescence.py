@@ -27,16 +27,26 @@ EV_GAIN = 0.5      # a calibration gain above this per channel is in eV (no keV 
 
 
 def kev_calibration(calibration):
-    """The energy calibration (a, b, c of E = a + b·ch + c·ch²) in keV. Some files give #@CALIB in eV (a Dante's
-    readout: gain 4.86 eV per channel; ``docs/studies/mca_scatter``); a gain |b| above ``EV_GAIN`` is taken as eV and
+    """The energy calibration (a, b, c of E = a + b·ch + c·ch²) in keV. Some files give #@CALIB in eV (a gain of a
+    few eV per channel; ``docs/studies/mca_scatter``); a gain |b| above ``EV_GAIN`` is taken as eV and
     divided by 1000, as the studies do (``tests/tools/mca_scatter.energy_axis``). Fit lines' line widths, the check of
     the sum's line, XeRay's ±0.2 keV and the line markers all count in keV; on an eV axis the reader's fit was refused
-    on every spectrum (owner's file, 2026-12-01: a "204 keV" wide line). (0, 1, 0) is the channel number itself (the
+    on every spectrum (#353: a 0.2 keV line read as 200 "keV" wide). (0, 1, 0) is the channel number itself (the
     MCA tab's default with "Calib=" unticked) and is left as it is."""
     a, b, c = (float(v) for v in calibration)
     if abs(b) > EV_GAIN and (a, b, c) != (0.0, 1.0, 0.0):
         return a / 1000.0, b / 1000.0, c / 1000.0
     return a, b, c
+
+
+def first_channel(par):
+    """The number of a spectrum's first channel, which the calibration counts from: the second number of SPEC's
+    ``#@CHANN n first last reduction`` (``Par['FirstChannel']``, 0 in the files seen), else 1, as the reader always
+    counted (owner, 2026-12-01: count from the file's first channel; #353)."""
+    try:
+        return int(par.get('FirstChannel', 1))
+    except (AttributeError, TypeError, ValueError):
+        return 1
 
 
 def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, absorber=1.0, gain=1.0):
@@ -50,9 +60,11 @@ def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, abs
     to normalised spectra (value and error); the foils are before the sample
     and the monitor upstream of them (owner, 2026-11-17). ``gain``: the
     monitor-gain factor S_ref/S (lss_core.monitor), when that option is on.
-    The energy axis is in keV, an eV calibration converted (``kev_calibration``)."""
+    The energy axis is in keV, an eV calibration converted (``kev_calibration``), the channels numbered from the
+    file's first (``first_channel``)."""
     y = np.array(counts, dtype='float')
-    x = np.arange(1, len(y) + 1)
+    first = first_channel(par)
+    x = np.arange(first, first + len(y))
     con, lin, qua = kev_calibration(calibration)
     x = con + lin * x + qua * x ** 2
     if monitor_value is None:
