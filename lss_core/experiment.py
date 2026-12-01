@@ -639,7 +639,7 @@ class Experiment:
         return sorted(masked)
 
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
-            absfac=None, errors=None, monitor_gain=False, distance=None, db_pos=None,
+            absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
@@ -800,7 +800,7 @@ class Experiment:
         res.warnings = warnings
         return res
 
-    def curve(self, scan, x, y, monitor=None, monitor_gain=False, per_photon=False, fit=False):
+    def curve(self, scan, x, y, monitor=None, monitor_gain=True, per_photon=False, fit=False):
         """Column ``y`` of ``scan`` against column ``x``, as the window's SpecPlot plots and saves it (#145):
         divided by column ``monitor`` (times the Monc gain factor or per incident photon, as the window's
         options) when one is given; ``fit``: the scan-shape fit of the SpecPlot (a peak, an edge or a box;
@@ -1087,7 +1087,7 @@ class Experiment:
         return out
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
-                     calibration=None, errors=None, absfac=None, monitor_gain=False,
+                     calibration=None, errors=None, absfac=None, monitor_gain=True,
                      per_photon=False, channels=None):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
@@ -1099,7 +1099,9 @@ class Experiment:
         n the scan's absorber setting (``Scan.parameters['Absorber']``; for
         getandsave_mca scans the last #A above them). ``monitor_gain``: also
         divide by the `Monc` gain, i.e. by M·S/S_ref instead of M
-        (lss_core.monitor; only with monitor='Monc'); scans whose gain is
+        (lss_core.monitor; only with monitor='Monc'); on by default since
+        2026-12-01, as in the window (the owner, #333; False: as before,
+        divided by M alone); scans whose gain is
         unknown get no factor and are listed in ``result.unknown_gain``.
         ``per_photon``: divide by the incident photons instead (F54;
         lss_core.flux.photon_factor: xray_fluxor route D, Monc dark 50 Hz,
