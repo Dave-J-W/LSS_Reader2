@@ -85,7 +85,7 @@
   where: "Left panel, under the scan list"
   handler: nextStepClicked
   does: "Names the reduction that fits the selected series (Ref Patch, GID Patch, Burn test, Fit lines) and does what its button does; hidden when the kind is unknown or mixed"
-  workflows: [reflectivity, gid, burn, xfntr]
+  workflows: [reflectivity, gid, burn-ref, xfntr]
   needs: "scans of one known series kind"
   shown: "scans of one known kind selected"
   tooltip: true

@@ -12912,6 +12912,9 @@ class MainWindow (QMainWindow):
         b=QPushButton('',self)
         b.setObjectName('nextStepPushButton')
         b.setStyleSheet('text-align: left; padding: 2px 6px;')
+        sp=b.sizePolicy()
+        sp.setRetainSizeWhenHidden(True)    # its room is kept: the scan list does not jump when it shows
+        b.setSizePolicy(sp)
         b.setVisible(False)
         b.clicked.connect(self.nextStepClicked)
         lay=self._layoutHolding(self.ui.scanListWidget)
