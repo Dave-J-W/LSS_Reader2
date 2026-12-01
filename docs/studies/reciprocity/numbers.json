@@ -8,23 +8,23 @@
     0.89
    ],
    "weight_dose": 1.0,
-   "p_dose": 0.004408358121853626,
-   "p_time": 1.0235491686819969e-154,
+   "p_dose": 0.0044013388013662,
+   "p_time": 1.1216810133235461e-154,
    "rates": [
     [
      "scan 14",
      133919630759.97968,
-     1.089864863614476e-05,
-     7.898639088117443e-07
+     1.0898723449058975e-05,
+     7.899127958085243e-07
     ],
     [
      "scan 15",
      627032104986.744,
-     4.026860629554299e-05,
-     7.775828219404335e-07
+     4.02663828733478e-05,
+     7.776152701049391e-07
     ]
    ],
-   "note": "neither the dose nor time alone: the rate goes as flux^0.85. 2 burns, fluxes \u00d74.68 apart; \u03b2 = 0.85 [0.80, 0.89] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 1.00 (p 0.0044 and 1e-154)",
+   "note": "neither the dose nor time alone: the rate goes as flux^0.85. 2 burns, fluxes \u00d74.68 apart; \u03b2 = 0.85 [0.80, 0.89] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 1.00 (p 0.0044 and 1.1e-154)",
    "with_10pc_strip": {
     "verdict": "dose",
     "beta_ci": [
@@ -41,21 +41,21 @@
     1.3,
     4.0
    ],
-   "weight_dose": 0.9999999957985519,
-   "p_dose": 0.1131751986095106,
-   "p_time": 1.4575159010485948e-10,
+   "weight_dose": 0.999999995767171,
+   "p_dose": 0.1132819374221437,
+   "p_time": 1.4697732244092447e-10,
    "rates": [
     [
      "scan 14",
      133919630759.97968,
-     4.594499664332217e-06,
-     0.00010043377970713453
+     4.596768788167917e-06,
+     0.00010043665198191645
     ],
     [
      "scan 15",
      627032104986.744,
-     0.0007736422366012816,
-     6.563875480176884e-05
+     0.0007734476114146805,
+     6.562189728801127e-05
     ]
    ],
    "note": "the change follows the dose (beam damage). 2 burns, fluxes \u00d74.68 apart; \u03b2 = 3.32 [1.30, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 1.00 (p 0.11 and 1.5e-10)",
@@ -65,41 +65,41 @@
      1.15,
      4.0
     ],
-    "note": "the change follows the dose (beam damage). 2 burns, fluxes \u00d74.68 apart; \u03b2 = 3.32 [1.15, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 1.00 (p 0.21 and 2.2e-06); strip scatter 7.74e-05"
+    "note": "the change follows the dose (beam damage). 2 burns, fluxes \u00d74.68 apart; \u03b2 = 3.32 [1.15, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 1.00 (p 0.21 and 2.2e-06); strip scatter 7.73e-05"
    }
   },
   "intensity": {
    "verdict": "no change",
-   "beta": -0.35,
+   "beta": -0.34,
    "beta_ci": [
     -1.0,
     4.0
    ],
-   "weight_dose": 0.4302197106238589,
-   "p_dose": 0.4112329534038258,
-   "p_time": 0.7363913646623426,
+   "weight_dose": 0.43018215650527725,
+   "p_dose": 0.4114116315165076,
+   "p_time": 0.7373137942637045,
    "rates": [
     [
      "scan 14",
      133919630759.97968,
-     -0.00011746661824723965,
-     0.00012405056551445206
+     -0.00011746887192343025,
+     0.0001240552656106346
     ],
     [
      "scan 15",
      627032104986.744,
-     -6.889066685945803e-05,
-     7.371174245856797e-05
+     -6.906543818459427e-05,
+     7.372714062675253e-05
     ]
    ],
-   "note": "cannot tell: no burn changes by 3 \u03c3. 2 burns, fluxes \u00d74.68 apart; \u03b2 = -0.35 [\u2264 -1.00, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 0.43 (p 0.41 and 0.74)",
+   "note": "cannot tell: no burn changes by 3 \u03c3. 2 burns, fluxes \u00d74.68 apart; \u03b2 = -0.34 [\u2264 -1.00, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 0.43 (p 0.41 and 0.74)",
    "with_10pc_strip": {
     "verdict": "no change",
     "beta_ci": [
      -1.0,
      4.0
     ],
-    "note": "cannot tell: no burn changes by 3 \u03c3. 2 burns, fluxes \u00d74.68 apart; \u03b2 = -0.35 [\u2264 -1.00, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 0.43 (p 0.41 and 0.74); strip scatter 1.17e-05"
+    "note": "cannot tell: no burn changes by 3 \u03c3. 2 burns, fluxes \u00d74.68 apart; \u03b2 = -0.34 [\u2264 -1.00, \u2265 4.00] (\u0394\u03c7\u00b2 = 1), weight of the dose against time 0.43 (p 0.41 and 0.74); strip scatter 1.17e-05"
    }
   }
  },
