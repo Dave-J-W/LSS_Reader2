@@ -733,6 +733,26 @@ Each line: feature — where — default — script — notes entry (date).
   - It is not applied with the legacy mean of Sum All, nor to background-subtracted frames, and it says so.
   - It is off by default and greyed out while Sum All is off.
 
+### The GID tab and the Burn test tab (#302, 2026-11-30)
+- **GID tab** (after Pilatus). Select the frames of a static-angle GID scan (a GID burn test) and the GID tab
+  comes to the front, not SpecPlot. It shows:
+  - the first and last frames in Q, with the band of Qz that is summed into each frame's line cut shaded;
+  - under each, its line cut with the fit the burn test makes of it: the peak, the shoulder and the straight
+    background (the "shoulder separated" reading), the window fitted shaded, χ²/dof in the title. The image and
+    its cut share the Qxy axis.
+- **Changing the band:** type Qz from/to, or drag across either image; the fits are redone at once. "From the
+  mean frame" goes back to the burn test's own choice (the rows where the mean frame's signal is). A band set
+  here is used by the Burn test for that scan.
+- **Burn test tab** (after GID): the burn test's page, a tab instead of a dock. Burn test (GID tab) or Burn Test
+  (Pilatus tab) opens it and measures every frame: the panels appear at once, each frame's points as its fit
+  comes in, then each quantity's trends, then the full plot with the summary. Changing a setting while it
+  measures starts it again.
+- **Frame fits** (a page of the Burn test tab): any frame's line cut and its fit, with a slider, and its
+  intensity, position and FWHM: how the burn test's numbers are made.
+- **Caveats:** the GID tab measures with the burn options of the Burn test (estimator, bad pixels, direct beam),
+  without the companion reading; a reflectivity burn has no line cut to show (each frame's value is the Ref
+  Patch boxes' net intensity).
+
 ### Burn test: Compare models (#219, 2026-11-29)
 - **What it is for:** seeing every trend model side by side instead of worrying about which to trust (the owner,
   2026-11-29). It is a tab of the burn dialog.
@@ -838,6 +858,11 @@ Each line: feature — where — default — script — notes entry (date).
 - Earlier files on disk are still loaded on the Reflectivity tab.
 
 ### The Timeline tab (F83, 2026-11-24)
+- **Labels on a long file** (the owner, 2026-12-01, #306): labels and thumbnails keep their size at every
+  zoom, so only those that do not overlap the ones already shown are drawn. Zoom in (the wheel) and the
+  others appear; hover any line, tick or marker for its details. Every sample-height scan keeps a thin tick
+  even when its thumbnail is hidden. sx values are shown to 10 µm (24.00, not 24.0001); the tooltip keeps
+  every digit.
 - The last tab shows the session on one time axis, on the file's local
   clock. From top to bottom:
   - **Events:** a red dashed line marked "new sample?" where the sample

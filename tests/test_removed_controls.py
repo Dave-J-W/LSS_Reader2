@@ -55,7 +55,7 @@ def test_the_apex_tab_is_gone_and_the_roi_image_uses_the_pilatus_colour_map(load
     follows the Pilatus tab's colour map."""
     import sweep
     tabs = [loaded.ui.PlotWidget.tabText(i) for i in range(loaded.ui.PlotWidget.count())]
-    assert 'Apex' not in tabs and tabs[:3] == ['SpecPlot', 'Pilatus', 'Reflectivity']
+    assert 'Apex' not in tabs and tabs[:5] == ['SpecPlot', 'Pilatus', 'GID', 'Burn test', 'Reflectivity']   # #302
     assert not hasattr(loaded.ui, 'apexTab') and not hasattr(loaded.ui, 'gixCMapComboBox')
     sweep._select_scans(loaded, qapp, [0])
     sweep._select_images(loaded, qapp)

@@ -1,9 +1,9 @@
 """The frequent windows are docks (F95 B10; owner, 2026-11-23, Q-UI-B10:
 "Dock the frequent ones (burn, worksheet, fit options as docks or side
-panels)"): the burn test under the tab area, tabbed with the panes; the
-GID worksheet and the fit options on the right, tabbed together; each in a
+panels)"): the GID worksheet and the fit options on the right, tabbed together; each in a
 scroll area, so a dock never forces the window wider; Close hides the dock;
-a dock can float as a window of its own."""
+a dock can float as a window of its own. The burn test was a dock under the tab area until 2026-11-30; it is a
+tab of its own since (the owner, #302: "Let's make it a full-fledged tab instead")."""
 import pytest
 from PyQt5.QtCore import Qt
 
@@ -24,33 +24,32 @@ def _burn(w, qapp, tmp_path):
     qapp.processEvents()
 
 
-def test_the_burn_test_is_docked_under_the_tabs(window, qapp, recorder, tmp_path):
+def test_the_burn_test_is_a_tab_after_gid(window, qapp, recorder, tmp_path):
+    """#302: the burn test's page in the Burn test tab, after Pilatus and GID, in a scroll area; built again by
+    each Burn Test, in the same tab; no Close button (another tab is chosen instead); no dock."""
     w = window
     _burn(w, qapp, tmp_path)
-    dock = w.docks['burn']
-    host = w.paneHost
-    assert dock.isVisible() and w.uipdburn.isVisible() and not dock.isFloating()
-    assert host.dockWidgetArea(dock) == Qt.BottomDockWidgetArea          # alone: the panes are hidden
-    assert dock.windowTitle() == 'Burn test' and w.uipdburn.isWindow() is False
-    assert dock.minimumSizeHint().width() < 600                           # the scroll area: not 1943 px
+    tabs = w.ui.PlotWidget
+    k = tabs.indexOf(w.ui.pilatusTab)
+    assert [tabs.tabText(k + 1), tabs.tabText(k + 2)] == ['GID', 'Burn test']
+    assert tabs.currentWidget() is w.burnTab and w.burnTab.widget() is w.uipdburn
+    assert w.uipdburn.isWindow() is False and not w.uipdburn.closePushButton.isVisible()
+    assert w.burnTab.minimumSizeHint().width() < 600                     # the scroll area: not 1943 px
+    assert 'burn' not in getattr(w, 'docks', {})
     first = w.uipdburn
-    w.uipdburn.closePushButton.click()                                    # Close hides the dock
+    tabs.setCurrentWidget(w.ui.pilatusTab)
+    w.ui.pilBurnPushButton.click()                                        # again: the same tab, a new page in it
     qapp.processEvents()
-    assert not dock.isVisible()
-    w.ui.pilBurnPushButton.click()                                        # again: the same dock, a new window in it
-    qapp.processEvents()
-    assert w.docks['burn'] is dock and dock.isVisible() and dock.widget().widget() is w.uipdburn
-    assert w.uipdburn is not first
+    assert tabs.currentWidget() is w.burnTab and w.burnTab.widget() is w.uipdburn and w.uipdburn is not first
     assert recorder.exceptions == []
 
 
-def test_with_the_panes_on_show_the_burn_test_is_tabbed_with_them(window, qapp, recorder, tmp_path):
+def test_with_the_panes_on_show_the_burn_test_leaves_them_alone(window, qapp, recorder, tmp_path):
     w = window
     w.messageDock.show()
     qapp.processEvents()
     _burn(w, qapp, tmp_path)
-    assert w.docks['burn'] in w.paneHost.tabifiedDockWidgets(w.messageDock)
-    assert w.docks['burn'].isVisible()
+    assert w.messageDock.isVisible() and w.ui.PlotWidget.currentWidget() is w.burnTab
     assert recorder.exceptions == []
 
 
