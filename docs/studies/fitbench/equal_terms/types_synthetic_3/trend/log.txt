@@ -1,0 +1,36 @@
+xrf_trend 2026-11-30 10:38:38: bench synthetic, 6 conditions, methods template:win=2/series=1,template:win=2/series=0,template:win=2/series=1/exp=10,template:win=2/series=1/smooth=5,template:win=2/series=1/terr=1,bayes:win=2/series=1,bayes:win=2/series=1/width=detector,bayes:win=2/series=1/esc=0,bayes:win=2/series=0,bayes:win=2/series=1/prior=jeffreys, 20 series of 10 points, 10 jobs
+1/24 tasks, 13 s
+2/24 tasks, 13 s
+3/24 tasks, 13 s
+4/24 tasks, 14 s
+5/24 tasks, 14 s
+6/24 tasks, 14 s
+7/24 tasks, 14 s
+8/24 tasks, 14 s
+9/24 tasks, 25 s
+10/24 tasks, 25 s
+11/24 tasks, 27 s
+12/24 tasks, 28 s
+13/24 tasks, 37 s
+14/24 tasks, 38 s
+15/24 tasks, 38 s
+16/24 tasks, 38 s
+17/24 tasks, 38 s
+18/24 tasks, 38 s
+19/24 tasks, 38 s
+20/24 tasks, 39 s
+21/24 tasks, 40 s
+22/24 tasks, 40 s
+23/24 tasks, 47 s
+24/24 tasks, 48 s
+template:win=2/series=1: 0.0274 s a spectrum
+template:win=2/series=0: 0.016 s a spectrum
+template:win=2/series=1/exp=10: 0.024 s a spectrum
+template:win=2/series=1/smooth=5: 0.00209 s a spectrum
+template:win=2/series=1/terr=1: 0.00331 s a spectrum
+bayes:win=2/series=1: 0.0375 s a spectrum
+bayes:win=2/series=1/width=detector: 0.036 s a spectrum
+bayes:win=2/series=1/esc=0: 0.0349 s a spectrum
+bayes:win=2/series=0: 0.0588 s a spectrum
+bayes:win=2/series=1/prior=jeffreys: 0.04 s a spectrum
+done in 49 s

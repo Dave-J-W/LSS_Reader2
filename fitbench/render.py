@@ -28,6 +28,14 @@ SCORE_LABELS = {
     'detection_power': 'detection power',
     'failure_rate': 'failure rate',
     'time': 'time',
+    'rate_bias': "bias of the rate (the line's decay over the series)",
+    'rate_precision': 'precision of the rate (its SD over series)',
+    'rate_pull_sd': 'pull SD of the rate (is its error bar honest?)',
+    'false_alarm': 'false alarms at the stated 5 %',
+    'calibration': 'calibration of the stated p-values (Kolmogorov-Smirnov distance from uniform)',
+    'edge_step_bias': 'bias of the edge step',
+    'chi_rms': 'RMS of k² χ(k) against the truth',
+    'chi_noise': 'noise in k² χ(k)',
 }
 SOURCE_STATUS = {'in_repo': 'in the repository', 'contributions': 'contributions wanted'}
 ENGINE_STATUS = {'in_repo': 'in the repository', 'planned': 'planned'}

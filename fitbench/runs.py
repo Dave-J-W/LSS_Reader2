@@ -314,8 +314,33 @@ def _grid_run(bench, sources, experiments, part=1):
                     'robust.csv.' % (sub, EQ.rstrip('/'), what))
 
 
+def _types_run(bench, sources, experiments, part=1):
+    """The experiment types' run of a grid part (phase 5): the part's methods by xrf_tune.py's stage 'types'."""
+    sub = _grid.types_folder(bench, part)
+    tools = {'trend': 'xrf_trend.py (20 series of 10 points per condition)',
+             'detect': 'xrf_detect.py (20 replicates of 10 spectra per condition and level)',
+             'exafs': 'xrf_exafs.py (20 scans of 80 points per condition; its own seed, 20261203)',
+             'xfntr': 'xrf_shootout.py (the XFNTR curves again, the series design alone with --robust, 10 repeats: '
+                      'their pulls per point, series_robust.csv; for XFNTR this run supplies the pulls only, its '
+                      'other scores are the grid run\'s)'}
+    env = _grid.environment(part)
+    return Run(id=sub, study='equal_terms', folder=EQ + sub, tool=TUNE_TOOL, args=_grid.types_args(bench, part),
+               seed=COMMITTED_SEED, sources=sources, experiments=experiments,
+               methods=tuple(_grid.methods(bench, part)), env=None if env == 'fitting' else env,
+               note='Made by the stage types of xrf_tune.py (the bench in args), which writes into the sub-folder '
+                    '%s/ of --out (the committed --out is %s), one sub-folder per tool: %s. The methods of the '
+                    'grid run %s (fitbench.grid.methods), on each experiment type\'s own series%s.'
+                    % (sub, EQ.rstrip('/'), '; '.join(tools[t] for t in _grid.types_tools(bench)),
+                       _grid.folder(bench, part), '' if env == 'fitting' else
+                       ', run with the interpreter of Sherpa\'s own environment, %s' % env))
+
+
 _SYN_GRID_X = ('time_series', 'single_spectrum', 'xfntr')
 _BLANK_GRID_X = ('time_series', 'single_spectrum', 'detection_limit')
+# 'xfntr': the synthetic types runs supply XFNTR's pulls per point only (xfntr/series_robust.csv); its other
+# scores are the grid runs' (fitbench.paired.with_pulls)
+_SYN_TYPES_X = ('time_series', 'detection_limit', 'exafs', 'xfntr')
+_BLANK_TYPES_X = ('time_series', 'detection_limit')
 GRID_RUNS = (
     _grid_run('synthetic', SYN, _SYN_GRID_X),
     _grid_run('blanks', BLANK, _BLANK_GRID_X),
@@ -325,4 +350,6 @@ GRID_RUNS = (
     _grid_run('blanks', BLANK, _BLANK_GRID_X, part=3),
     _grid_run('synthetic', SYN, _SYN_GRID_X, part=4),
     _grid_run('blanks', BLANK, _BLANK_GRID_X, part=4),
-)
+    # phase 5: the experiment types' own series, one run per grid part and bench (fitbench.grid.types_command)
+) + tuple(_types_run(bench, src, x, part) for part in _grid.PARTS
+          for bench, src, x in (('synthetic', SYN, _SYN_TYPES_X), ('blanks', BLANK, _BLANK_TYPES_X)))

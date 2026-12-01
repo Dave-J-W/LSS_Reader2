@@ -1,0 +1,7 @@
+condition,target,describe,edge_kev,n0,points,beam_lo_kev,beam_hi_kev,elastic,background,angle,compton_ratio,line_kev,fwhm_kev,box,seed_index
+cu_300,Cu K,"Cu K across its K edge, N0 = 300 above the edge",8.9789,300,80,8.8289,9.5789,10000,1,91.2,2,8.04105,0.162855,2,0
+cu_1000,Cu K,"Cu K across its K edge, N0 = 1000 above the edge",8.9789,1000,80,8.8289,9.5789,10000,1,91.2,2,8.04105,0.162855,2,1
+cu_3000,Cu K,"Cu K across its K edge, N0 = 3000 above the edge",8.9789,3000,80,8.8289,9.5789,10000,1,91.2,2,8.04105,0.162855,2,2
+zn_300,Zn K,"Zn K across its K edge, N0 = 300 above the edge",9.6586,300,80,9.5086,10.2586,10000,1,91.2,2,8.63106,0.167803,2,3
+zn_1000,Zn K,"Zn K across its K edge, N0 = 1000 above the edge",9.6586,1000,80,9.5086,10.2586,10000,1,91.2,2,8.63106,0.167803,2,4
+zn_3000,Zn K,"Zn K across its K edge, N0 = 3000 above the edge",9.6586,3000,80,9.5086,10.2586,10000,1,91.2,2,8.63106,0.167803,2,5

@@ -28,6 +28,12 @@ def _score(x, a, b, name):
     return next(s for s in paired.judge(x, _pair(a, b))['scores'] if s['score'] == name)
 
 
+def _cmp(a, b, name):
+    """One score of a pair, whatever type scores it (the rules are the score's own)."""
+    p = _pair(a, b)
+    return paired.compare(name, p['a'], p['b'])
+
+
 # ---- the grid -------------------------------------------------------------------------------------------------
 
 def test_the_bases_are_valid_runnable_tuned_ids():
@@ -98,7 +104,11 @@ def test_the_command_runs_the_tune_stage_grid_robustly():
 
 def test_the_grid_runs_are_kept_out_of_the_committed_runs():
     assert [r.id for r in GRID_RUNS] == ['grid_synthetic', 'grid_blanks', 'grid_synthetic_2', 'grid_blanks_2',
-                                         'grid_synthetic_3', 'grid_blanks_3', 'grid_synthetic_4', 'grid_blanks_4']
+                                         'grid_synthetic_3', 'grid_blanks_3', 'grid_synthetic_4', 'grid_blanks_4',
+                                         # phase 5: the experiment types' runs, one per grid part and bench
+                                         'types_synthetic', 'types_blanks', 'types_synthetic_2', 'types_blanks_2',
+                                         'types_synthetic_3', 'types_blanks_3', 'types_synthetic_4',
+                                         'types_blanks_4']
     ids = {r.id for r in RUNS}
     folders = {r.folder for r in RUNS}
     for r in GRID_RUNS:
@@ -211,7 +221,7 @@ def test_pairs_across_two_runs_never_mix_runs():
     r1 = [_row(ESC.base, 'c1', 'grid_synthetic', bias='0.02'), _row(ESC.method, 'c1', 'grid_synthetic'),
           _row(EACH_WIDTH.method, 'c1', 'grid_synthetic')]
     r2 = [_row(m, 'c1', 'grid_synthetic_2') for m in (ESC.base, ESC.method, EACH_WIDTH.base, EACH_WIDTH.method)]
-    got = paired._judged('time_series', 'scores', [('grid_synthetic', 1, {'scores.csv': r1}),
+    got = paired._judged('single_spectrum', 'scores', [('grid_synthetic', 1, {'scores.csv': r1}),
                                                    ('grid_synthetic_2', 2, {'scores.csv': r2})])
     assert got and all(p['a']['run'] == p['b']['run'] == p['run'] for p, _, _ in got)
     assert {(p['method'], p['run']) for p, _, _ in got} == {(ESC.method, 'grid_synthetic_2'),
@@ -234,7 +244,7 @@ def test_the_second_run_supersedes_the_first_where_a_change_is_in_both():
     rows = [ESC.base, ESC.method, first_only.base, first_only.method]
     runs = [('grid_blanks', 1, {'scores.csv': [_row(m, 'c1', 'grid_blanks') for m in rows]}),
             ('grid_blanks_2', 2, {'scores.csv': [_row(m, 'c1', 'grid_blanks_2') for m in rows]})]
-    got = {(p['method'], p['run']) for p, _, _ in paired._judged('time_series', 'scores', runs)}
+    got = {(p['method'], p['run']) for p, _, _ in paired._judged('single_spectrum', 'scores', runs)}
     assert got == {(ESC.method, 'grid_blanks_2'), (first_only.method, 'grid_blanks')}
 
 
@@ -242,30 +252,30 @@ def test_the_second_run_supersedes_the_first_where_a_change_is_in_both():
 
 def test_bias_in_each_direction_and_its_threshold():
     # threshold 2 * sqrt(0.001^2 + 0.001^2) = 0.00283
-    assert _score('time_series', {}, dict(bias='0.005'), 'bias')['verdict'] == 'helps'
-    assert _score('time_series', {}, dict(bias='-0.015'), 'bias')['verdict'] == 'hinders'
-    assert _score('time_series', {}, dict(bias='0.0125'), 'bias')['verdict'] == 'no clear change'
-    assert _score('time_series', {}, dict(bias='0.0130'), 'bias')['verdict'] == 'hinders'
+    assert _cmp({}, dict(bias='0.005'), 'bias')['verdict'] == 'helps'
+    assert _cmp({}, dict(bias='-0.015'), 'bias')['verdict'] == 'hinders'
+    assert _cmp({}, dict(bias='0.0125'), 'bias')['verdict'] == 'no clear change'
+    assert _cmp({}, dict(bias='0.0130'), 'bias')['verdict'] == 'hinders'
 
 
 def test_precision_needs_ten_percent_and_the_spread():
     # se of an SD of 1000 fits: sd / sqrt(1998); 0.1 -> 0.0022, spread about 0.0064
-    assert _score('time_series', {}, dict(sd='0.08'), 'precision')['verdict'] == 'helps'
-    assert _score('time_series', {}, dict(sd='0.12'), 'precision')['verdict'] == 'hinders'
-    assert _score('time_series', {}, dict(sd='0.105'), 'precision')['verdict'] == 'no clear change'  # < 10 %
+    assert _cmp({}, dict(sd='0.08'), 'precision')['verdict'] == 'helps'
+    assert _cmp({}, dict(sd='0.12'), 'precision')['verdict'] == 'hinders'
+    assert _cmp({}, dict(sd='0.105'), 'precision')['verdict'] == 'no clear change'  # < 10 %
     # 20 % relative but within the spread of 12 fits
-    s = _score('time_series', dict(n='12'), dict(n='12', sd='0.12'), 'precision')
+    s = _cmp(dict(n='12'), dict(n='12', sd='0.12'), 'precision')
     assert s['verdict'] == 'no clear change' and abs(s['change']) > s['relative'] and abs(s['change']) < s['threshold']
 
 
 def test_pull_sd_is_judged_against_one_and_robustly_where_half_fail():
-    assert _score('time_series', dict(pull_sd='1.5'), dict(pull_sd='1.1'), 'pull_sd')['verdict'] == 'helps'
-    assert _score('time_series', dict(pull_sd='0.95'), dict(pull_sd='0.6'), 'pull_sd')['verdict'] == 'hinders'
-    assert _score('time_series', dict(pull_sd='0.8'), dict(pull_sd='1.2'), 'pull_sd')['verdict'] == 'no clear change'
+    assert _cmp(dict(pull_sd='1.5'), dict(pull_sd='1.1'), 'pull_sd')['verdict'] == 'helps'
+    assert _cmp(dict(pull_sd='0.95'), dict(pull_sd='0.6'), 'pull_sd')['verdict'] == 'hinders'
+    assert _cmp(dict(pull_sd='0.8'), dict(pull_sd='1.2'), 'pull_sd')['verdict'] == 'no clear change'
     # 600 of 1000 failed: the robust pull SD is used, and without robust.csv it is not scored
     half = dict(failed='600', pull_sd='5')
-    assert _score('time_series', half, half, 'pull_sd')['verdict'] == 'not scored'
-    s = _score('time_series', dict(half, robust_pull_sd='2.0'), dict(half, robust_pull_sd='1.0'), 'pull_sd')
+    assert _cmp(half, half, 'pull_sd')['verdict'] == 'not scored'
+    s = _cmp(dict(half, robust_pull_sd='2.0'), dict(half, robust_pull_sd='1.0'), 'pull_sd')
     assert s['verdict'] == 'helps' and 'robust' in s['a'][3]
 
 
@@ -273,44 +283,44 @@ def test_robust_or_plain_pull_sd_is_decided_once_per_pair():
     # only the variant has half its fits failed: the robust pull SD for both, not plain against robust
     a = dict(pull_sd='3.0', robust_pull_sd='1.0')
     b = dict(failed='600', pull_sd='5.0', robust_pull_sd='1.02')
-    s = _score('time_series', a, b, 'pull_sd')
+    s = _cmp(a, b, 'pull_sd')
     assert s['a'][0] == 1.0 and s['b'][0] == 1.02 and s['verdict'] == 'no clear change'
     assert 'robust pull SD for both' in s['note']
     # the same with the base mostly failed
-    s = _score('time_series', b, a, 'pull_sd')
+    s = _cmp(b, a, 'pull_sd')
     assert s['a'][0] == 1.02 and s['b'][0] == 1.0
     # robust mode with the robust pull SD missing on one side, on a run without robust scores: not scored
-    s = _score('time_series', dict(pull_sd='3.0'), b, 'pull_sd')
+    s = _cmp(dict(pull_sd='3.0'), b, 'pull_sd')
     assert s['verdict'] == 'not scored' and 'missing' in s['note'] and 'no robust scores' in s['note']
-    s = _score('time_series', a, dict(failed='600', pull_sd='5.0'), 'pull_sd')
+    s = _cmp(a, dict(failed='600', pull_sd='5.0'), 'pull_sd')
     assert s['verdict'] == 'not scored'
     # ... on a run with robust scores: the one-sided rule (the side without it is worse)
     rf = dict(robust_file='1')
-    s = _score('time_series', dict(rf, pull_sd='3.0'), dict(rf, **b), 'pull_sd')
+    s = _cmp(dict(rf, pull_sd='3.0'), dict(rf, **b), 'pull_sd')
     assert s['verdict'] == 'helps' and s['missing'] == 'base' and s['note'] == 'the base gives no robust pull SD'
-    s = _score('time_series', dict(rf, **a), dict(rf, failed='600', pull_sd='5.0'), 'pull_sd')
+    s = _cmp(dict(rf, **a), dict(rf, failed='600', pull_sd='5.0'), 'pull_sd')
     assert s['verdict'] == 'hinders' and s['missing'] == 'variant'
     # missing on both sides: not scored even so
-    s = _score('time_series', dict(rf, failed='600'), dict(rf, failed='600'), 'pull_sd')
+    s = _cmp(dict(rf, failed='600'), dict(rf, failed='600'), 'pull_sd')
     assert s['verdict'] == 'not scored' and 'both sides' in s['note']
     # robust_file comes from robust.csv having rows of the run
     rows = paired.merged([_row(V.base, run='r1'), _row(V.base, run='r2')],
                          [dict(run='r1', condition='other', method=V.base, robust_pull_sd='1')])
     assert [r.get('robust_file') for r in rows] == ['1', None]
     # neither mostly failed: the plain pull SD for both, even where robust.csv is joined
-    s = _score('time_series', dict(failed='499', pull_sd='1.5', robust_pull_sd='1.0'),
+    s = _cmp(dict(failed='499', pull_sd='1.5', robust_pull_sd='1.0'),
                dict(pull_sd='1.0', robust_pull_sd='1.5'), 'pull_sd')
     assert s['verdict'] == 'helps' and s['a'][0] == 1.5
 
 
 def test_a_score_only_one_side_gives_counts_against_the_other():
-    s = _score('time_series', {}, dict(bias=''), 'bias')
+    s = _cmp({}, dict(bias=''), 'bias')
     assert s['verdict'] == 'hinders' and s['missing'] == 'variant' and s['note'] == 'the variant gives no bias'
-    s = _score('time_series', dict(pull_sd='nan'), {}, 'pull_sd')
+    s = _cmp(dict(pull_sd='nan'), {}, 'pull_sd')
     assert s['verdict'] == 'helps' and s['missing'] == 'base' and s['note'] == 'the base gives no pull SD'
-    s = _score('time_series', dict(sd=''), dict(sd=''), 'precision')
+    s = _cmp(dict(sd=''), dict(sd=''), 'precision')
     assert s['verdict'] == 'not scored' and s['missing'] is None
-    assert paired.verdict('time_series', _pair({}, dict(bias=''))) == 'hinders'
+    assert paired.verdict('single_spectrum', _pair({}, dict(bias=''))) == 'hinders'
 
 
 def test_coverage_is_judged_against_068():
@@ -325,19 +335,20 @@ def test_curve_scores_and_failures_and_false_signal():
                   'worst_point')['verdict'] == 'helps'
     assert _score('xfntr', dict(worst='0.05', chi2_dof='1.0'), dict(worst='0.05', chi2_dof='2.5'),
                   'shape_chi2')['verdict'] == 'hinders'
-    # 0 against 300 of 1000 failed: the precision of the fitted is unchanged, but the failures rise clearly
+    # 0 against 300 of 1000 failed: the bias of the fitted is unchanged, but the failures rise clearly
     p = _pair(dict(failed='0'), dict(failed='300'))
-    j = paired.judge('time_series', p)
+    j = paired.judge('single_spectrum', p)
     by = {s['score']: s['verdict'] for s in j['scores']}
-    assert by['precision'] == 'no clear change' and by['failure_rate'] == 'hinders' and j['verdict'] == 'hinders'
-    assert {s['score'] for s in j['scores']} == {'bias', 'precision', 'pull_sd', 'failure_rate'}
+    assert by['bias'] == 'no clear change' and by['failure_rate'] == 'hinders' and j['verdict'] == 'hinders'
+    assert {s['score'] for s in j['scores']} == {'bias', 'coverage', 'pull_sd', 'failure_rate'}
+    assert paired.compare('precision', p['a'], p['b'])['verdict'] == 'no clear change'
     assert _score('single_spectrum', dict(failed='300'), dict(failed='0'), 'failure_rate')['verdict'] == 'helps'
-    assert _score('time_series', dict(failed='10'), dict(failed='12'), 'failure_rate')['verdict'] == 'no clear change'
-    x = 'detection_limit'
-    assert _score(x, dict(false_per100='10', false_sd='1'), dict(false_per100='-2', false_sd='1'),
-                  'false_signal')['verdict'] == 'helps'
-    assert _score(x, dict(false_per100='1', false_sd='1'), dict(false_per100='20', false_sd='1'),
-                  'false_signal')['verdict'] == 'hinders'
+    assert _cmp(dict(failed='10'), dict(failed='12'), 'failure_rate')['verdict'] == 'no clear change'
+    # the false signal on bare blanks (zero.csv): no type scores it since phase 5, its rule stands
+    assert _cmp(dict(false_per100='10', false_sd='1'), dict(false_per100='-2', false_sd='1'),
+                'false_signal')['verdict'] == 'helps'
+    assert _cmp(dict(false_per100='1', false_sd='1'), dict(false_per100='20', false_sd='1'),
+                'false_signal')['verdict'] == 'hinders'
 
 
 def test_the_detection_threshold_folds_failures_in_as_zeros():
@@ -371,7 +382,7 @@ def test_the_false_signal_falls_steadily_as_refusals_rise():
     ts = [paired.threshold(var(f))[0] for f in range(190, 201)]
     assert all(b <= a for a, b in zip(ts, ts[1:])), ts
     assert ts[-3:] == [0.0, 0.0, 0.0] and ts[-4] > 0                          # 198..200 at 0, 197 above
-    verdicts = [_score(x, base, var(f), 'false_signal')['verdict'] for f in (197, 198, 199, 200)]
+    verdicts = [_cmp(base, var(f), 'false_signal')['verdict'] for f in (197, 198, 199, 200)]
     assert verdicts == ['helps'] * 4
 
 
@@ -437,35 +448,35 @@ def test_refusals_on_the_weakest_line_count_as_failures():
         ('A', 'b|t|1000|0.1', '10'), ('B', 'b|t|1000|0.1', '400')]
     v = grid.Variant('reader', 'refusal', 'refuse_not_credible', 'A', 'B')
     p = paired.pairs(rows, variants=[v])[0]
-    j = paired.judge('detection_limit', p)
-    by = {s['score']: s['verdict'] for s in j['scores']}
-    assert by == {'false_signal': 'no clear change', 'detection_power': 'not scored', 'failure_rate': 'hinders'}
-    assert j['verdict'] == 'hinders'
+    by = {s: paired.compare(s, p['a'], p['b'])['verdict'] for s in ('false_signal', 'failure_rate')}
+    assert by == {'false_signal': 'no clear change', 'failure_rate': 'hinders'}
 
 
 def test_mixed_and_combined_verdicts():
-    p = _pair({}, dict(bias='0.001', sd='0.2'))
-    assert paired.verdict('time_series', p) == 'mixed'
+    p = _pair({}, dict(bias='0.001', pull_sd='2.0'))
+    assert paired.verdict('single_spectrum', p) == 'mixed'
     p = _pair({}, dict(bias='0.001'))
-    assert paired.verdict('time_series', p) == 'helps'
-    assert paired.verdict('time_series', _pair({}, {})) == 'no clear change'
+    assert paired.verdict('single_spectrum', p) == 'helps'
+    assert paired.verdict('single_spectrum', _pair({}, {})) == 'no clear change'
 
 
 def test_a_missing_column_is_not_scored():
     a = {k: v for k, v in _row(V.base).items() if k not in ('bias', 'sd', 'pull_sd')}
     b = {k: v for k, v in _row(V.method).items() if k not in ('bias', 'sd', 'pull_sd')}
     p = paired.pairs([a, b], variants=[V])[0]
-    j = paired.judge('time_series', p)
+    j = paired.judge('single_spectrum', p)
     assert [s['verdict'] for s in j['scores']] == ['not scored'] * 3 + ['no clear change']   # + failure rate
     assert j['verdict'] == 'no clear change'
     # without the counts too, nothing is scored
     a = {k: v for k, v in a.items() if k not in ('n', 'failed')}
     b = {k: v for k, v in b.items() if k not in ('n', 'failed')}
-    assert paired.verdict('time_series', paired.pairs([a, b], variants=[V])[0]) == 'not scored'
+    assert paired.verdict('single_spectrum', paired.pairs([a, b], variants=[V])[0]) == 'not scored'
     # an empty or non-finite value on both sides too
-    assert _score('time_series', dict(bias=''), dict(bias=''), 'bias')['verdict'] == 'not scored'
-    assert _score('time_series', dict(bias='nan'), dict(bias='inf'), 'bias')['verdict'] == 'not scored'
-    assert paired.verdict('exafs', _pair({}, {})) == 'not scored'
+    assert _cmp(dict(bias=''), dict(bias=''), 'bias')['verdict'] == 'not scored'
+    assert _cmp(dict(bias='nan'), dict(bias='inf'), 'bias')['verdict'] == 'not scored'
+    # rows of another kind give none of a type's own scores (EXAFS: the edge step and chi), only the failures
+    j = paired.judge('exafs', _pair({}, {}))
+    assert [s['verdict'] for s in j['scores']] == ['not scored'] * 3 + ['no clear change']
 
 
 def test_inappropriate_choices_are_marked_not_recommended():
@@ -556,9 +567,9 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     assert ' scatter' not in main.replace('excitation scatter', '')
     assert 'does not apply' in main
     assert '√(max(p (1 − p), 1/n) / n)' in main and 'independent' in main
-    assert 'variant gives no' in main and '|M| + 3 S' in main
+    assert 'variant gives no' in main and '0.5 / √n' not in main
     xf = main.split('## XFNTR')[1].split('## Burn test')[0]
-    assert 'number of curves' in xf and 'level columns are empty' in xf and 'no pull column' in xf
+    assert 'number of curves' in xf and 'level columns are empty' in xf and 'after the curve' in xf
     assert 'pymca:tails=1/bg=s30' in text.split('## Appendix')[1]
     run_line = next(t for t in text.splitlines() if t.startswith('- `grid_synthetic`'))
     assert '--replicates 20' in run_line and '--blank-replicates' not in run_line
@@ -578,9 +589,31 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     assert 'catalog.md' in main and 'only they declare' in main
     # what each type judges, and what not
     burn = main.split('## Burn test')[1].split('## Single spectrum')[0]
-    assert 'Judged here:' in burn and 'no trend' in burn
+    assert 'Judged here:' in burn and "the rate's pull SD" in burn and 'Not judged yet' not in burn
+    assert 'Not run yet: no pairs' in burn                    # the types runs are not in the fixture
     det = main.split('## Detection limit')[1].split('## EXAFS')[0]
-    assert 'calibrated p-values and detection power' in det and 'weakest line' in det
+    assert 'Kolmogorov–Smirnov distance' in det and 'at 100 photons' in det and 'Not judged yet' not in det
+    # the grid runs' verdicts kept as sections of their own, each saying what it is judged from
+    grid_burn = burn.split("### Each spectrum's estimate (the grid runs)")[1]
+    assert 'Judged from the grid runs (scores.csv' in grid_burn and 'This is not the trend' in grid_burn
+    assert "the relative bias (the mean of estimate/truth − 1), the SD of estimate/truth − 1, the pull SD, the "            "failure rate of each spectrum's estimate" in grid_burn
+    row = next(t for t in grid_burn.split('#### Synthetic')[1].splitlines() if t.startswith('| PyMca, line shape'))
+    assert [c.strip() for c in row.split('|')[2:4]] == ['1', '0']             # counts_100: the bias falls
+    assert burn.index("### The rate over the series (the experiment types' runs)") < burn.index(
+        "### Each spectrum's estimate (the grid runs)")
+    assert "Judged from the experiment types' runs (trend/trend_scores.csv)" in burn
+    grid_det = det.split('### The false signal (the grid runs)')[1]
+    assert 'zero.csv' in grid_det and 'Refusing every blank therefore scores well on false signal' in grid_det
+    assert 'the failure rate (on the weakest line)' in grid_det
+    assert 'This bench has no data of this type in this section.' in grid_det.split('#### Synthetic')[1]
+    assert '| PyMca, line shape' in grid_det.split('#### Real blanks')[1]
+    assert 'unbounded with Gaussian errors' in det and 'conditional on the empirical threshold' in det
+    assert 'refuses ≥ 95 % of blanks' in det
+    side = main.split('## All engines side by side')[1].split('## Not runnable')[0]
+    assert "### Burn test, each spectrum's estimate (the grid runs), synthetic spectra" in side
+    assert '### Detection limit, the false signal (the grid runs), real blanks with a synthetic line' in side
+    assert 'detection threshold (photons per 100 background counts' in side
+    assert "The detection threshold (the grid runs' false signal) is |M| + 3 S" in main
     # plain words: the glossary before the first type, settings not knobs, relative units
     assert main.index('## Words used here') < main.index('## XFNTR')
     for word in ('**Pull**', '**The series step**', '**Base**', '**Variant**', '**One factor**', '**Setting**',
@@ -591,7 +624,9 @@ def test_the_page_renders_from_a_small_fixture(tmp_path):
     assert 'fraction of the truth' in main and 'except the series-length conditions' in main
     assert 'except the error, which comes from the fit' in main
     assert 'ν/(ν − 2)' in main
-    assert 'No data yet' in text.split('## EXAFS')[1]
+    exafs = main.split('## EXAFS')[1].split('\n## ')[0]
+    assert 'Not run yet: no pairs' in exafs and 'fit each point of the scan alone' in exafs
+    assert 'This bench has no data of this type.' in exafs.split('### Real blanks')[1]
     for word in ('C:\\', '/Users/', 'python.exe', '.venvs'):
         assert word not in text
 
@@ -725,15 +760,15 @@ def test_side_by_side_from_a_fixture():
             _row('bayes:win=2/series=1', 'c1', 'grid_synthetic_3', bias='0.05'),
             _row('bayes:win=2/series=1', 'c2', 'grid_synthetic_3', bias='0.5')]
     runs = [('grid_synthetic_3', 3, {'scores.csv': rows})]
-    judged = paired._judged(paired.EXPERIMENTS[1], 'scores', runs)
-    sb = paired.side_by_side('time_series', 'scores', runs, judged)
+    judged = paired._judged('single_spectrum', 'scores', runs)
+    sb = paired.side_by_side('single_spectrum', 'scores', runs, judged)
     assert [(e, w, m) for e, w, m, _ in sb['entries']] == [
         ('template', 'base', TEMPLATE_EACH.base), ('template', 'best variant', TEMPLATE_EACH.method),
         ('bayes', 'base', 'bayes:win=2/series=1')]
     bias = dict((n, (k, c)) for n, k, c in sb['scores'])['bias']
     assert bias[0] == 2 and bias[1] == [(0.2, 0), (0.1, 2), (0.275, 0)]
     assert sb['conditions'] == 2
-    assert paired.side_by_side('time_series', 'scores', [('grid_synthetic_3', 3, None)], []) is None
+    assert paired.side_by_side('single_spectrum', 'scores', [('grid_synthetic_3', 3, None)], []) is None
 
 
 def test_the_best_variant_is_from_the_base_recommended_and_helps_more_than_it_hinders():
@@ -814,6 +849,17 @@ def test_the_grid_knows_where_the_longer_blank_cannot_be_made():
     assert grid.blank_asked('sherpa:stat=cash/bkg=poly') is None and grid.blank_asked(SHERPA_W.method) == {}
 
 
+def test_the_grid_reads_the_types_runs_names():
+    """The detection limit's names (blank|line|background: its bare blank) and the trend's
+    (blank|line|background|N0 ratio|tau) are asked of the blank's source as the grid's are: the ten times longer
+    blank cannot be made at 3000 counts of E10-k's Cu K box, and it can at the trend's 1000."""
+    why = grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Cu K|3000')
+    assert why and 'too few counts' in why
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Cu K|1000') is None
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Cu K|1000|3|tau1x') is None
+    assert grid.input_missing('blanks', TEMPLATE_EXP.method, 'E10-k|Zn K|1000|3|tau3x') is None
+
+
 def _not_run_fixture(tmp_path):
     d = tmp_path / 'grid_blanks_3'
     d.mkdir()
@@ -835,7 +881,7 @@ def test_a_variant_whose_input_cannot_be_made_is_not_run_here(tmp_path):
     Where it can be made, its failures count as any method's."""
     data = _not_run_fixture(tmp_path)
     runs = [('grid_blanks_3', 3, data['grid_blanks_3'])]
-    judged = paired._judged('time_series', 'scores', runs)
+    judged = paired._judged('single_spectrum', 'scores', runs)
     got = {p['condition']: (j['verdict'], p.get('not_run')) for p, j, _ in judged}
     verdict, why = got['E10-k|Cu K|3000|0.1']
     assert verdict == paired.NOT_RUN_HERE and 'too few counts' in why
@@ -843,10 +889,10 @@ def test_a_variant_whose_input_cannot_be_made_is_not_run_here(tmp_path):
     det = paired._judged('detection_limit', 'detection', runs)
     assert [(p['condition'], j['verdict']) for p, j, _ in det] == [('E10-k|Cu K|3000|0', paired.NOT_RUN_HERE)]
     # without the reason (a method that ran and failed) the zero condition's false signal would read "helps"
-    fs = next(x for x in paired.judge('detection_limit', det[0][0])['scores'] if x['score'] == 'false_signal')
+    fs = paired.compare('false_signal', det[0][0]['a'], det[0][0]['b'])
     assert fs['verdict'] == paired.HELPS
     text = paired.page(data)
-    ts = text.split('## Burn test / time series')[1].split('\n## ')[0].split('### Real blanks')[1]
+    ts = text.split('## Single spectrum')[1].split('\n## ')[0].split('### Real blanks')[1]
     row = next(t for t in ts.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
     cells = [c.strip() for c in row.split('|')[1:-1]]
     assert cells[1:6] == ['0', '1', '0', '0', '0'] and 'not run here on 1' in cells[-1]
@@ -854,10 +900,6 @@ def test_a_variant_whose_input_cannot_be_made_is_not_run_here(tmp_path):
     assert 'counted neither as failures nor as helps' in apart
     line = next(t for t in apart.splitlines() if r'E10-k\|Cu K\|3000' in t)
     assert 'too few counts' in line and '| 1 |' in line
-    dl = text.split('## Detection limit')[1].split('\n## ')[0]
-    row = next(t for t in dl.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
-    assert [c.strip() for c in row.split('|')[2:7]] == ['0', '0', '0', '0', '0']
-    assert r'E10-k\|Cu K\|3000' in dl.split('Not run here: ')[1]
 
 
 def test_the_side_by_side_leaves_out_a_condition_where_a_row_is_not_run(tmp_path):
@@ -867,7 +909,517 @@ def test_the_side_by_side_leaves_out_a_condition_where_a_row_is_not_run(tmp_path
     v = TEMPLATE_EXP
     helps = [(dict(engine=v.engine, choice=v.choice, option=v.option, base=v.base, method=v.method),
               dict(verdict=paired.HELPS, recommended=True), None)]
-    sb = paired.side_by_side('time_series', 'scores', runs, helps)
+    sb = paired.side_by_side('single_spectrum', 'scores', runs, helps)
     assert [(e, w, m) for e, w, m, _ in sb['entries']] == [('template', 'base', v.base),
                                                           ('template', 'best variant', v.method)]
     assert sb['conditions'] == 1 and sb['not_run'] == 1
+
+
+# ---- phase 5: the experiment types' own scores -------------------------------------------------------------------
+
+TREND = dict(points='10', n_series='20', failed_points='0', failed_series='0', rate_bias='0.01',
+             rate_bias_se='0.01', rate_sd='0.1', n_pull='20', rate_pull_sd='1.0')
+DETECT = dict(n='200', failed='0', replicates='20', false_alarm_05='0.05', false_alarm_05_se='0.01', ks_distance='0.05',
+              ks_distance_se='0.025', power_empirical_100='0.8', power_empirical_100_se='0.02', z_threshold='1.7',
+              n_10='200', failed_10='0', n_30='200', failed_30='0', n_100='200', failed_100='0', n_300='200',
+              failed_300='0')
+EXAFS = dict(status='ok', per_point='0', scans='10', points='80', failed_points='0', failed_scans='0',
+             step_bias='0.01', step_bias_se='0.005', chi_rms='1.0', chi_rms_se='0.05', chi_rms_nf='0.2',
+             chi_noise='0.5')
+
+
+def _typed(kind, **kw):
+    """A row of a types file as ``load`` gives it (with its n and failed)."""
+    r = dict(dict(trend=TREND, detect=DETECT, exafs=EXAFS)[kind], **{k: str(v) for k, v in kw.items()})
+    paired._type_counts(kind, r)
+    return r
+
+
+def _tcmp(kind, a, b, name):
+    ra, rb = _typed(kind, **a), _typed(kind, **b)
+    return paired.compare(name, dict(ra, run='r', condition='c', method=V.base),
+                          dict(rb, run='r', condition='c', method=V.method))
+
+
+def test_each_type_scores_what_its_type_needs():
+    assert paired.scored('time_series') == ('rate_bias', 'rate_precision', 'rate_pull_sd', 'failure_rate')
+    assert paired.scored('detection_limit') == ('false_alarm', 'detection_power', 'calibration', 'failure_rate')
+    assert paired.scored('exafs') == ('edge_step_bias', 'chi_rms', 'chi_noise', 'failure_rate')
+    assert paired.scored('xfntr') == ('worst_point', 'shape_chi2', 'pull_sd', 'failure_rate')
+    assert paired.scored('single_spectrum') == ('bias', 'coverage', 'pull_sd', 'failure_rate')    # unchanged
+    assert paired.DATA == {'time_series': {'synthetic': 'trend', 'blanks': 'trend'},
+                           'single_spectrum': {'synthetic': 'scores', 'blanks': 'scores'},
+                           'xfntr': {'synthetic': 'series'},
+                           'detection_limit': {'synthetic': 'detect', 'blanks': 'detect'},
+                           'exafs': {'synthetic': 'exafs'}}
+    for x in ('time_series', 'detection_limit', 'exafs'):
+        for s in paired.scored(x):
+            assert s in paired.SCORE_WORDS and s in paired.SCORE_UNITS and s in paired.DISTANCE_WORDS, s
+
+
+def test_the_rate_scores_directions_and_standard_errors():
+    # rate bias: |bias|, the file's SE, the 2-sigma rule alone (2 x sqrt(2) x 0.01 = 0.0283)
+    v, d, se, _ = paired.score('rate_bias', _typed('trend', rate_bias='-0.04'))
+    assert (v, d, se) == (-0.04, 0.04, 0.01)
+    assert _tcmp('trend', dict(rate_bias='0.05'), dict(rate_bias='-0.01'), 'rate_bias')['verdict'] == 'helps'
+    assert _tcmp('trend', dict(rate_bias='0.01'), dict(rate_bias='0.035'), 'rate_bias')['verdict'] == 'no clear change'
+    assert _tcmp('trend', dict(rate_bias='0.01'), dict(rate_bias='0.045'), 'rate_bias')['verdict'] == 'hinders'
+    # rate precision: the SD itself, SE SD / sqrt(2 (series fitted - 1)), the failed series left out
+    v, d, se, _ = paired.score('rate_precision', _typed('trend', rate_sd='0.1', failed_series='4'))
+    assert (v, d) == (0.1, 0.1) and se == pytest.approx(0.1 / (2 * 15) ** 0.5)
+    assert _tcmp('trend', {}, dict(rate_sd='0.05'), 'rate_precision')['verdict'] == 'helps'
+    assert _tcmp('trend', {}, dict(rate_sd='0.105'), 'rate_precision')['verdict'] == 'no clear change'
+    # rate pull SD: |pull SD - 1|, SE from its n_pull series
+    v, d, se, _ = paired.score('rate_pull_sd', _typed('trend', rate_pull_sd='0.6', n_pull='11'))
+    assert (v, d) == (0.6, pytest.approx(0.4)) and se == pytest.approx(0.6 / (2 * 10) ** 0.5)
+    assert _tcmp('trend', dict(rate_pull_sd='2.0'), dict(rate_pull_sd='1.05'), 'rate_pull_sd')['verdict'] == 'helps'
+    assert paired.score('rate_pull_sd', _typed('trend', rate_pull_sd='')) is None   # unweighted: no pull
+    # the failure rate: every point of every series
+    r = _typed('trend', failed_points='50')
+    assert (r['n'], r['failed']) == ('200.0', '50.0')
+    v, d, se, _ = paired.score('failure_rate', r)
+    assert v == 0.25 and se == pytest.approx((0.25 * 0.75 / 200) ** 0.5)
+    assert _tcmp('trend', {}, dict(failed_points='50'), 'failure_rate')['verdict'] == 'hinders'
+
+
+def test_the_detection_scores_directions_and_standard_errors():
+    # false alarms: |fraction - 0.05| at the stated 5 %, the file's SE (over the replicates)
+    v, d, se, _ = paired.score('false_alarm', _typed('detect', false_alarm_05='0.2'))
+    assert (v, se) == (0.2, 0.01) and d == pytest.approx(0.15)
+    assert _tcmp('detect', dict(false_alarm_05='0.2'), {}, 'false_alarm')['verdict'] == 'helps'
+    assert _tcmp('detect', {}, dict(false_alarm_05='0.0'), 'false_alarm')['verdict'] == 'hinders'    # too few
+    assert _tcmp('detect', {}, dict(false_alarm_05='0.06'), 'false_alarm')['verdict'] == 'no clear change'
+    # detection power at 100 photons at the empirical threshold: 1 - power, the file's SE
+    v, d, se, note = paired.score('detection_power', _typed('detect', power_empirical_100='0.6'))
+    assert (v, se) == (0.6, 0.02) and d == pytest.approx(0.4) and '1.7' in note
+    assert paired.POWER_PHOTONS == 100 and '100 photons' in paired.SCORE_WORDS['detection_power']
+    assert _tcmp('detect', dict(power_empirical_100='0.5'), {}, 'detection_power')['verdict'] == 'helps'
+    assert _tcmp('detect', {}, dict(power_empirical_100='0.78'), 'detection_power')['verdict'] == 'no clear change'
+    # calibration: the KS distance itself, SE the file's ks_distance_se (xrf_detect's bootstrap over the
+    # replicates: the series of 10 bare spectra share their fit, so whole series are resampled)
+    v, d, se, _ = paired.score('calibration', _typed('detect', ks_distance='0.3', ks_distance_se='0.03'))
+    assert (v, d, se) == (0.3, 0.3, 0.03)
+    assert paired.score('calibration', _typed('detect', ks_distance='0.3', ks_distance_se=''))[2] is None
+    assert not hasattr(paired, 'KS_SE')                  # no 0.5 / sqrt(replicates) bound any more
+    # 0.30 -> 0.05 with SEs 0.025: a change of 0.25 against 2 x sqrt(2) x 0.025 = 0.071, clear (with the old bound
+    # 0.5 / sqrt(20) = 0.11 it was not: 0.32)
+    assert _tcmp('detect', dict(ks_distance='0.3'), {}, 'calibration')['verdict'] == 'helps'
+    assert _tcmp('detect', dict(ks_distance='0.1'), {}, 'calibration')['verdict'] == 'no clear change'
+    assert _tcmp('detect', dict(ks_distance='0.3', ks_distance_se='0.2'), {}, 'calibration')['verdict'] == \
+        'no clear change'                                # the file's SE is what decides
+    # the failure rate: the spectra with a line only (a refusal on a bare blank is right); the bare counts apart
+    r = _typed('detect', failed='200', failed_10='200')
+    assert (r['n'], r['failed'], r['n_bare'], r['failed_bare']) == ('800.0', '200.0', '200', '200')
+    assert paired.score('failure_rate', r)[0] == pytest.approx(0.25)
+    assert paired.score('failure_rate', _typed('detect', failed='200'))[0] == 0      # refusing every blank: no failure
+    assert _tcmp('detect', {}, dict(failed_10='200', failed_30='200'), 'failure_rate')['verdict'] == 'hinders'
+    # a method that refuses at least 95 % of the blanks: its threshold -inf, said in words
+    note = paired.score('detection_power', _typed('detect', z_threshold='-inf'))[3]
+    assert note == 'no threshold: it refuses ≥ 95 % of blanks, so any number it gives counts as a detection'
+
+
+def test_the_exafs_scores_directions_and_standard_errors():
+    v, d, se, _ = paired.score('edge_step_bias', _typed('exafs', step_bias='-0.03'))
+    assert (v, d, se) == (-0.03, 0.03, 0.005)
+    assert _tcmp('exafs', dict(step_bias='0.05'), {}, 'edge_step_bias')['verdict'] == 'helps'
+    assert _tcmp('exafs', {}, dict(step_bias='-0.015'), 'edge_step_bias')['verdict'] == 'no clear change'
+    v, d, se, note = paired.score('chi_rms', _typed('exafs'))
+    assert (v, d, se) == (1.0, 1.0, 0.05) and 'noise-free 0.2' in note
+    assert _tcmp('exafs', {}, dict(chi_rms='1.5'), 'chi_rms')['verdict'] == 'hinders'
+    assert _tcmp('exafs', {}, dict(chi_rms='1.08'), 'chi_rms')['verdict'] == 'no clear change'   # < 10 %
+    v, d, se, _ = paired.score('chi_noise', _typed('exafs', failed_scans='1'))
+    assert (v, d) == (0.5, 0.5) and se == pytest.approx(0.5 / (2 * 8) ** 0.5)
+    assert _tcmp('exafs', {}, dict(chi_noise='0.2'), 'chi_noise')['verdict'] == 'helps'
+    r = _typed('exafs', failed_points='80')
+    assert (r['n'], r['failed']) == ('800.0', '80.0') and paired.score('failure_rate', r)[0] == 0.1
+
+
+def test_xfntr_pulls_per_point_are_judged_from_the_types_runs_series_robust(tmp_path):
+    """The grid's curves get their pulls per point from the types run of the same part (its
+    xfntr/series_robust.csv, the same curves fitted again with --robust); a grid run's own series_robust.csv is not
+    read; without the types run's file the pull SD is not judged, and the page says so."""
+    syn, _ = _fixture(tmp_path)
+    v = V
+    pulls = [dict(series='xfntr_smooth', method=m, reps=10, n_pull=30, pull_mean=0, pull_sd=p, median_pull=0,
+                  robust_pull_sd=p) for m, p in ((v.base, 2.0), (v.method, 1.1))]
+    _write(syn / 'series_robust.csv', pulls)                   # the grid run's own: not read
+    types = tmp_path / 'types_synthetic'
+    (types / 'xfntr').mkdir(parents=True)
+    d = paired.load(syn, 'grid_synthetic')
+    assert all('pull_sd' not in r and 'robust_file' not in r for r in d['series_scores.csv'])
+    data = paired.with_pulls({'grid_synthetic': d, 'types_synthetic': paired.load(types, 'types_synthetic')})
+    assert 'pulls_from' not in data['grid_synthetic']
+    text = paired.page(data)
+    x = text.split('## XFNTR')[1].split('\n## ')[0]
+    assert paired.NO_PULLS in x and 'Not judged yet: the pull SD per point' in x
+    assert 'Judged here: the worst point of the curve, the chi-squared of its shape, the failure rate.' in x
+    _write(types / 'xfntr' / 'series_robust.csv', pulls)
+    t = paired.load(types, 'types_synthetic')
+    assert t[paired.PULLS] is not None and paired.PULLS == 'xfntr/series_robust.csv'
+    data = paired.with_pulls({'grid_synthetic': d, 'types_synthetic': t})
+    assert data['grid_synthetic']['pulls_from'] == 'types_synthetic'
+    assert all('pull_sd' not in r for r in d['series_scores.csv'])          # the loaded rows are not changed
+    rows = {r['method']: r for r in data['grid_synthetic']['series_scores.csv']}
+    assert rows[v.base]['pull_sd'] == '2.0' and rows[v.base]['robust_file'] == '1'
+    s = paired.score('pull_sd', rows[v.base])
+    assert s[:2] == (2.0, 1.0) and s[2] == pytest.approx(2.0 / (2 * 29) ** 0.5)       # from its 30 pulls
+    p = paired.pairs(data['grid_synthetic']['series_scores.csv'], variants=[v])[0]
+    by = {x['score']: x['verdict'] for x in paired.judge('xfntr', p)['scores']}
+    assert by['pull_sd'] == 'helps'
+    x = paired.page(data).split('## XFNTR')[1].split('\n## ')[0]
+    assert paired.NO_PULLS not in x and 'the pull SD' in x.split('Judged here: ')[1].split('\n')[0]
+    assert 'judged from the pulls of the experiment types\' run of the same part' in x
+
+
+EXAFS_NOT_RUN = ("not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not "
+                 "make for a condition outside the shootout's designs")
+T_BASE, T_EXP = TEMPLATE_EXP.base, TEMPLATE_EXP.method
+
+
+def _types_fixture(tmp_path):
+    """A synthetic and a blanks types run of part 3 (the template fit), each tool in its own sub-folder, as the
+    stage 'types' writes them: two trend conditions, a detection condition on each bench (on the blanks one at a
+    background where the ten times longer blank cannot be made) and the EXAFS scans with the template not run."""
+    syn, bl = tmp_path / 'types_synthetic_3', tmp_path / 'types_blanks_3'
+    for d in (syn / 'trend', syn / 'detect', syn / 'exafs', bl / 'trend', bl / 'detect'):
+        d.mkdir(parents=True)
+
+    def trend(cond, bench, m, **kw):
+        return dict(dict(condition=cond, bench=bench, method=m, tau=10, rate_true=0.1, **TREND), **kw)
+    _write(syn / 'trend' / 'trend_scores.csv', [
+        trend('smooth|tau1x', 'synthetic', T_BASE, rate_bias=0.08), trend('smooth|tau1x', 'synthetic', T_EXP),
+        trend('hard|tau1x', 'synthetic', T_BASE), trend('hard|tau1x', 'synthetic', T_EXP, rate_pull_sd=2.0)])
+    _write(syn / 'trend' / 'conditions.csv', [dict(condition='smooth|tau1x', bench='synthetic', describe='x'),
+                                              dict(condition='hard|tau1x', bench='synthetic', describe='x')])
+    _write(syn / 'detect' / 'detect_scores.csv', [
+        dict(dict(condition='hard', bench='synthetic', base='hard', target='Zn K', method=m, **DETECT), **kw)
+        for m, kw in ((T_BASE, dict(false_alarm_05=0.3)), (T_EXP, {}))])
+    exafs = [dict(condition='cu_300', target='Cu K', n0=300, method=m, **EXAFS)
+             for m in ('p1p3', 'pymca:tails=0/bg=s30')]
+    exafs[1]['per_point'] = '1'
+    exafs += [dict({k: '' for k in exafs[0]}, condition='cu_300', target='Cu K', n0=300, method=m, status=EXAFS_NOT_RUN,
+                   per_point=0) for m in (T_BASE, T_EXP)]
+    _write(syn / 'exafs' / 'exafs_scores.csv', exafs)
+    _write(bl / 'trend' / 'trend_scores.csv', [trend('E10-k|Zn K|1000|3|tau1x', 'blanks', m) for m in (T_BASE, T_EXP)])
+    _write(bl / 'detect' / 'detect_scores.csv', [
+        dict(dict(condition='E10-k|Cu K|3000', bench='blanks', base='E10-k', target='Cu K', method=m, **DETECT), **kw)
+        for m, kw in ((T_BASE, {}), (T_EXP, dict(failed=200, **{'failed_%d' % n: 200 for n in (10, 30, 100, 300)})))])
+    _write(bl / 'detect' / 'conditions.csv', [dict(condition='E10-k|Cu K|3000', bench='blanks', base='E10-k',
+                                                   target='Cu K', background=3000)])
+    return {'types_synthetic_3': paired.load(syn, 'types_synthetic_3'),
+            'types_blanks_3': paired.load(bl, 'types_blanks_3')}
+
+
+def test_a_types_row_whose_status_is_not_ok_is_not_run_here_with_its_reason(tmp_path):
+    data = _types_fixture(tmp_path)
+    rows = {r['method']: r for r in data['types_synthetic_3']['exafs_scores.csv']}
+    why = paired.row_not_run('synthetic', T_BASE, rows[T_BASE])
+    assert why.startswith('needs a no-line blank') and not why.startswith('not run here')
+    assert paired.row_not_run('synthetic', 'p1p3', rows['p1p3']) is None
+    assert 'n' not in rows[T_BASE] and rows['p1p3']['n'] == '800.0'       # no counts where it did not run
+    assert paired.row_not_run('synthetic', 'x', dict(condition='c', status='skipped')) == 'skipped'
+    runs = [('types_synthetic_3', 3, data['types_synthetic_3'])]
+    got = paired._judged('exafs', 'exafs', runs)
+    assert [(p['method'], j['verdict']) for p, j, _ in got] == [(T_EXP, paired.NOT_RUN_HERE)]
+    assert got[0][1]['reason'].startswith('needs a no-line blank')
+    # the side-by-side leaves the never-run template out and keeps the others' conditions
+    sb = paired.side_by_side('exafs', 'exafs', runs, got)
+    assert [m for _, _, m, _ in sb['entries']] == ['p1p3', 'pymca:tails=0/bg=s30']
+    assert sb['conditions'] == 1 and sb['never_run'] == sorted([T_BASE, T_EXP])
+    # on the real blanks the detection limit's ten times longer blank where it cannot be made (3000 counts)
+    det = paired._judged('detection_limit', 'detect', [('types_blanks_3', 3, data['types_blanks_3'])])
+    assert [(p['condition'], j['verdict']) for p, j, _ in det] == [('E10-k|Cu K|3000', paired.NOT_RUN_HERE)]
+    assert 'too few counts' in det[0][0]['not_run']
+
+
+def test_the_page_renders_the_types_from_fixtures(tmp_path):
+    data = _types_fixture(tmp_path)
+    text = paired.page(data)
+    assert text == paired.page(data)
+    main = text.split('## Appendix')[0]
+    for word in ('None', 'fitbench.', 'xrf_tune'):
+        assert word not in main, word
+    for word in ('C:\\', '/Users/', 'python.exe', '.venvs'):
+        assert word not in text, word
+    assert 'Synthetic spectra, the experiment types\' series, with the methods of the third grid run: scored ' \
+           'below.' in main
+    assert 'Real blanks with a synthetic line, the experiment types\' series, with the methods of the first grid ' \
+           'run: not run yet.' in main
+    burn = main.split('## Burn test')[1].split('\n## ')[0]
+    row = next(t for t in burn.split('### Synthetic')[1].split('###')[0].splitlines()
+               if t.startswith('| Template fit, a setting that is not a choice: a ten'))
+    # smooth: the rate bias falls (helps); hard: the rate pull SD moves away from 1 (hinders)
+    assert [c.strip() for c in row.split('|')[2:7]] == ['1', '1', '0', '0', '0']
+    assert 'a number of series conditions' in burn and 'level columns are empty' in burn
+    det = main.split('## Detection limit')[1].split('\n## ')[0]
+    syn_det = det.split('### Synthetic')[1].split('###')[0]
+    row = next(t for t in syn_det.splitlines() if t.startswith('| Template fit, a setting that is not a choice: a ten'))
+    assert [c.strip() for c in row.split('|')[2:7]] == ['1', '0', '0', '0', '0']      # fewer false alarms
+    bl_det = det.split('### Real blanks')[1]
+    assert 'not run here on 1' in bl_det and 'too few counts' in bl_det.split('Not run here: ')[1]
+    exafs = main.split('## EXAFS')[1].split('\n## ')[0]
+    assert 'fit each point of the scan alone' in exafs and 'per_point' in exafs
+    assert 'not run here on 1' in exafs and 'needs a no-line blank' in exafs.split('Not run here: ')[1]
+    # the side-by-side tables give the types' scores, the photon level of the power stated
+    side = main.split('## All engines side by side')[1].split('## Not runnable')[0]
+    ex = side.split('### EXAFS in fluorescence, synthetic spectra')[1].split('###')[0]
+    assert '|edge-step bias|' in ex and 'χ(k) RMS' in ex and 'not in the table: `template:' in ex
+    dl = side.split('### Detection limit, synthetic spectra')[1].split('###')[0]
+    assert '1 − detection power' in dl and '|false alarms − 0.05|' in dl and 'KS distance' in dl
+    assert 'detection power at 100 photons' in main and '0.5 / √n' not in main
+    assert 'bootstrap of 200 resamples of whole series' in main
+    app = text.split('## Appendix')[1]
+    t3 = next(t for t in app.splitlines() if t.startswith('- `types_synthetic_3`'))
+    assert '--stage types' in t3 and '--exafs-replicates 20' in t3 and 'the fitting environment' in t3
+    assert '--series-replicates 10' in t3
+    t4 = next(t for t in app.splitlines() if t.startswith('- `types_blanks_4`'))
+    assert "Sherpa's environment (xrf-sherpa)" in t4 and '--exafs-replicates' not in t4
+
+
+NO_STEP = ("step_bias, step_bias_se, step_sd: every scan's pre-edge taken as 0 (no numbers below the edge), so no "
+           "step to score")
+
+
+def test_a_row_not_scored_here_is_left_out_of_its_side_by_side_column_only(tmp_path):
+    """Plain PyXRF gives no edge step (no numbers below the edge, marked "not scored here"): it is left out of the
+    edge-step column, which keeps the other rows' conditions, and is counted in the header and named under the
+    table; a missing step not so marked (XeRay on cu_300) still drops that condition for every row."""
+    syn = tmp_path / 'types_synthetic'
+    (syn / 'exafs').mkdir(parents=True)
+    ex = []
+    for cond, steps in (('cu_300', ('0.01', '0.03', '')), ('cu_1000', ('0.02', '0.01', '0.05')),
+                        ('zn_300', ('0.04', '0.02', '0.03'))):
+        # PyMca's tails, level with its base (so no best variant), to give the page a pair to judge
+        for m, step in zip(('p1p3', V.base, 'xeray:win=2/wt=0', V.method), steps + (steps[1],)):
+            ex.append(dict(EXAFS, condition=cond, target='Cu K', n0=300, method=m, step_bias=step, not_scored=''))
+        ex.append(dict(EXAFS, condition=cond, target='Cu K', n0=300, method='pyxrf:bgw=0.5/wt=data', step_bias='',
+                       step_bias_se='', not_scored=NO_STEP, chi_rms='0.5'))
+    _write(syn / 'exafs' / 'exafs_scores.csv', ex)
+    data = {'types_synthetic': paired.load(syn, 'types_synthetic')}
+    runs = [('types_synthetic', 1, data['types_synthetic'])]
+    sb = paired.side_by_side('exafs', 'exafs', runs, paired._judged('exafs', 'exafs', runs))
+    ms = [m for _, _, m, _ in sb['entries']]
+    assert ms == ['p1p3', 'xeray:win=2/wt=0', 'pymca:tails=0/bg=s30', 'pyxrf:bgw=0.5/wt=data']
+    by = {n: (k, c) for n, k, c in sb['scores']}
+    # the edge step: over cu_1000 and zn_300 (cu_300 lost to XeRay's unmarked blank), PyXRF out of the column
+    k, cells = by['edge_step_bias']
+    assert k == 2
+    assert cells[0] == (0.03, 0) and cells[1] == (0.04, 0) and cells[2] == (0.015, 2) and cells[3] == (None, 0)
+    assert sb['not_scored'] == {'edge_step_bias': {3: "every scan's pre-edge taken as 0 (no numbers below the "
+                                                      "edge), so no step to score"}}
+    # the χ(k) RMS: every row on all three conditions, PyXRF the best on each
+    k, cells = by['chi_rms']
+    assert k == 3 and cells[3] == (0.5, 3) and cells[0] == (1.0, 0)
+    side = paired.page(data).split('## All engines side by side')[1].split('## Not runnable')[0]
+    table = side.split('### EXAFS in fluorescence, synthetic spectra')[1].split('###')[0]
+    lines = [t for t in table.splitlines() if t.startswith('|')]
+    assert '|edge-step bias| (fraction of the true step; 2 scan conditions, 1 row not scored here)' in lines[0]
+    assert 'χ(k) RMS (k² χ, Å⁻²; 3 scan conditions)' in lines[0]
+    pyxrf = next(t for t in lines if t.startswith('| PyXRF | base'))
+    assert [c.strip() for c in pyxrf.split('|')[3:5]] == ['not scored here: no numbers below the edge', '0.5 (3)']
+    assert ('Left out of the |edge-step bias| column, not scored here (a missing input, not a failure): PyXRF, '
+            "base (every scan's pre-edge taken as 0 (no numbers below the edge), so no step to score).") in table
+    assert 'Left out of the χ(k) RMS' not in table
+
+
+def test_the_command_reads_any_run_by_its_id(tmp_path):
+    from fitbench.__main__ import main
+    _types_fixture(tmp_path)
+    out = tmp_path / 'page.md'
+    assert main(['equal-terms', '--run', 'types_synthetic_3=%s' % (tmp_path / 'types_synthetic_3'),
+                 '--out', str(out)]) == 0
+    assert 'the methods of the third grid run: scored below' in out.read_text(encoding='utf-8')
+    with pytest.raises(SystemExit):
+        main(['equal-terms', '--run', 'nonesuch=%s' % tmp_path, '--out', str(out)])
+
+
+def test_the_types_runs_run_each_parts_methods_by_the_stage_types():
+    from fitbench.runs import GRID_RUNS
+    runs = {r.id: r for r in GRID_RUNS}
+    for bench in grid.BENCHES:
+        for part in grid.PARTS:
+            r = runs[grid.types_folder(bench, part)]
+            g = runs[grid.folder(bench, part)]
+            assert r.args == grid.types_args(bench, part) and r.methods == g.methods == tuple(grid.methods(bench, part))
+            assert r.env == g.env and r.seed == g.seed and r.sources == g.sources
+            assert r.folder == 'docs/studies/fitbench/equal_terms/' + grid.types_folder(bench, part)
+            cmd = grid.types_command(bench, 'OUT', part)
+            assert cmd[:3] == ['tests/tools/xrf_tune.py', '--out', 'OUT']
+            assert cmd[cmd.index('--stage') + 1] == 'types' and cmd[cmd.index('--bench') + 1] == bench
+            assert cmd[cmd.index('--types-name') + 1] == grid.types_folder(bench, part)
+            assert cmd[cmd.index('--trend-replicates') + 1] == '20' and cmd[cmd.index('--trend-points') + 1] == '10'
+            assert cmd[cmd.index('--detect-replicates') + 1] == '20'
+            assert cmd[cmd.index('--methods') + 1] == ','.join(grid.methods(bench, part))
+            if bench == 'synthetic':
+                assert cmd[cmd.index('--exafs-replicates') + 1] == '20'
+                assert cmd[cmd.index('--series-replicates') + 1] == '10'
+                # xfntr: the pulls per point only (the grid run's curves give the other scores)
+                assert set(r.experiments) == {'time_series', 'detection_limit', 'exafs', 'xfntr'}
+                assert 'for XFNTR this run supplies the pulls only' in r.note
+            else:
+                assert '--exafs-replicates' not in cmd and 'exafs' not in r.experiments
+                assert 'xfntr' not in r.experiments
+                assert '--series-replicates' not in cmd
+            assert '--robust' not in cmd
+    # the curves' repeats are the synthetic grid's own argument, not a copy of it
+    syn = grid.BENCH_ARGS['synthetic']
+    assert grid.TYPES_XFNTR_ARGS == ('--series-replicates', syn[syn.index('--series-replicates') + 1])
+    assert grid.types_tools('synthetic') == ['trend', 'detect', 'exafs', 'xfntr'] and grid.types_tools(
+        'blanks') == ['trend', 'detect']
+    assert runs['types_synthetic_4'].env == runs['types_blanks_4'].env == 'xrf-sherpa'
+    assert [r.id for r, _ in paired.types_runs('blanks')] == ['types_blanks'] + [
+        'types_blanks_%d' % p for p in (2, 3, 4)]
+    assert all(not paired._is_types(r) for r, _ in paired.grid_runs('synthetic'))
+
+
+def test_the_stage_types_runs_each_tool_with_the_parts_methods(tmp_path, monkeypatch):
+    """xrf_tune.py's stage 'types' as grid.types_command gives it: each tool with the part's methods, its replicates
+    and its own sub-folder; the trend and the detection limit on the held-out blanks; EXAFS on the synthetic bench
+    only. The tools themselves are not run here (their own tests do)."""
+    import os
+    import sys
+    tools = str(paired.ROOT / 'tests' / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import xrf_blanks as xb
+    import xrf_detect
+    import xrf_exafs
+    import xrf_shootout as xs
+    import xrf_trend
+    import xrf_tune as xt
+    for v in ('XRF_SHOOTOUT_SEED', 'XRF_BLANKS_SEED'):
+        monkeypatch.setenv(v, '1')
+    monkeypatch.setattr(xs, 'SEED', xs.SEED)
+    monkeypatch.setattr(xb, 'SEED', xb.SEED)
+    calls = []
+    for name, mod in (('trend', xrf_trend), ('detect', xrf_detect), ('exafs', xrf_exafs), ('xfntr', xs)):
+        monkeypatch.setattr(mod, 'main', lambda argv, name=name: calls.append((name, argv)))
+    for bench in grid.BENCHES:
+        calls.clear()
+        xt.main(['--out', str(tmp_path), '--jobs', '2'] + list(grid.types_args(bench, 3)))
+        assert [c[0] for c in calls] == grid.types_tools(bench)
+        ms = ','.join(grid.methods(bench, 3))
+        for name, argv in calls:
+            assert argv[argv.index('--out') + 1] == os.path.join(str(tmp_path), grid.types_folder(bench, 3), name)
+            assert argv[argv.index('--methods') + 1] == ms and argv[argv.index('--jobs') + 1] == '2'
+            assert '--conditions' not in argv                         # no slice: every tool's whole design
+            if name == 'xfntr':                 # the curves again: the series design alone, robust, 10 repeats
+                assert argv[argv.index('--design') + 1] == 'series' and '--robust' in argv
+                assert argv[argv.index('--series-replicates') + 1] == '10'
+                continue
+            reps = argv[argv.index('--replicates') + 1]
+            assert reps == {'trend': '20', 'detect': '20', 'exafs': '20'}[name]
+            if name != 'exafs':
+                assert argv[argv.index('--bench') + 1] == bench
+            if bench == 'blanks':
+                assert argv[argv.index('--blanks') + 1] == ','.join(xt.HELD_OUT)
+            else:
+                assert '--blanks' not in argv
+        trend = dict(calls)['trend']
+        assert trend[trend.index('--points') + 1] == '10'
+        assert os.environ['XRF_SHOOTOUT_SEED'] == os.environ['XRF_BLANKS_SEED'] == str(xs.COMMITTED_SEED)
+    # a slice of the synthetic bench reaches each tool as the names it knows; a tool that knows none is not run
+    calls.clear()
+    xt.main(['--out', str(tmp_path), '--jobs', '2', '--conditions', 'smooth|tau3x,hard,cu_300,xfntr_smooth']
+            + list(grid.types_args('synthetic', 3)))
+    got = {name: argv[argv.index('--conditions') + 1] for name, argv in calls}
+    assert got == {'trend': 'smooth|tau3x,hard', 'detect': 'hard', 'exafs': 'cu_300', 'xfntr': 'xfntr_smooth'}
+    calls.clear()
+    xt.main(['--out', str(tmp_path), '--jobs', '2', '--conditions', 'zn_1000'] + list(grid.types_args('synthetic', 3)))
+    assert [(name, argv[argv.index('--conditions') + 1]) for name, argv in calls] == [('exafs', 'zn_1000')]
+    # on the blanks the slice is a list of blank ids, passed to the trend and the detection limit
+    calls.clear()
+    xt.main(['--out', str(tmp_path), '--jobs', '2', '--blanks', 'E10-f'] + list(grid.types_args('blanks', 3)))
+    assert [(name, argv[argv.index('--blanks') + 1]) for name, argv in calls] == [('trend', 'E10-f'),
+                                                                                ('detect', 'E10-f')]
+    with pytest.raises(SystemExit):
+        xt.main(['--out', str(tmp_path), '--stage', 'types'])                  # needs --methods
+
+
+def test_a_slice_of_a_types_run_runs_only_its_conditions(tmp_path):
+    """The runner's command for a slice of a types run carries the slice (the tool takes it), and the trend tool
+    given it runs those conditions only (two series of one cheap method)."""
+    import csv
+    import sys
+    from fitbench import runner
+    from fitbench.runs import GRID_RUNS
+    run = next(r for r in GRID_RUNS if r.id == 'types_synthetic')
+    assert runner.can_slice(run) == (True, False)
+    cmd = runner.command(run, tmp_path, conditions=['smooth|tau1x'])
+    assert cmd[cmd.index('--conditions') + 1] == 'smooth|tau1x' and '--stage' in cmd
+    blanks = next(r for r in GRID_RUNS if r.id == 'types_blanks')
+    cmd = runner.command(blanks, tmp_path, conditions=['E10-f'])
+    assert cmd[cmd.index('--blanks') + 1] == 'E10-f'
+    tools = str(paired.ROOT / 'tests' / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import xrf_tune as xt
+    assert xt.types_slice('smooth|tau1x')['detect'] == []                  # the detection limit is not run
+    import xrf_trend
+    out = tmp_path / 'trend'
+    xrf_trend.main(['--out', str(out), '--methods', 'window', '--replicates', '2', '--jobs', '1',
+                    '--conditions', ','.join(xt.types_slice('smooth|tau1x')['trend'])])
+    with open(out / 'trend_scores.csv', encoding='utf-8', newline='') as f:
+        assert [r['condition'] for r in csv.DictReader(f)] == ['smooth|tau1x']
+    for name in ('trend/trend_scores.csv', 'detect/detect_scores.csv', 'exafs/exafs_scores.csv',
+                 'xfntr/series_robust.csv'):
+        assert name in runner.SCORE_FILES and name in runner.FILE_LABELS
+    assert runner.KEYS['xfntr/series_robust.csv'] == ('series', 'method')
+    assert runner.KEYS['trend/trend_scores.csv'] == runner.KEYS['detect/detect_scores.csv'] == ('condition',
+                                                                                                'method')
+
+
+def test_the_grid_and_types_runs_are_not_reachable_from_check():
+    """What runner's docstring says: check and check-quick take fitbench.runs.RUNS only, and no grid or types run
+    is among them, so `python -m fitbench check types_synthetic` refuses it (the types runs are made by
+    grid.types_command, by hand)."""
+    from fitbench import __main__ as cli, runner
+    ids = {r.id for r in RUNS}
+    assert not ids & {r.id for r in GRID_RUNS}
+    assert {grid.types_folder(b, p) for b in grid.BENCHES for p in grid.PARTS} <= {r.id for r in GRID_RUNS}
+    with pytest.raises(SystemExit, match="no run 'types_synthetic'"):
+        cli._run('types_synthetic')
+    assert 'not checked here' in runner.__doc__.replace('\n', ' ').lower() or \
+        'neither ``check`` nor' in runner.__doc__.replace('\n', ' ')
+    assert 'grid.types_command' in runner.__doc__.replace('\n', ' ')
+
+
+def _fitting_env():
+    for lib in ('PyMca5', 'skbeam', 'larch'):
+        try:
+            __import__(lib)
+        except Exception:
+            return False
+    return True
+
+
+@pytest.mark.skipif(not _fitting_env(), reason='needs the fitting environment (PyMca5, scikit-beam, larch), where '
+                                               'the committed grid ran')
+def test_the_types_xfntr_rerun_equals_the_committed_grid_rows(tmp_path):
+    """The types stage's XFNTR rerun (the curves again, the series design with --robust, the grid's repeats) of
+    one curve and one cheap method, as grid.types_args gives it, writes the committed grid run's row of that curve
+    and method: the same draws, the same fit (about 15 s)."""
+    import os
+    import sys
+    tools = str(paired.ROOT / 'tests' / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    import xrf_tune as xt
+    args = list(grid.types_args('synthetic', 1))
+    args[args.index('--methods') + 1] = 'p1p3'
+    assert xt.types_slice('xfntr_smooth') == dict(trend=[], detect=[], exafs=[], xfntr=['xfntr_smooth'])
+    cwd = os.getcwd()
+    try:
+        os.chdir(paired.ROOT)
+        xt.main(['--out', str(tmp_path), '--jobs', '2', '--conditions', 'xfntr_smooth'] + args)
+    finally:
+        os.chdir(cwd)
+
+    def rows(path):
+        with open(path, encoding='utf-8', newline='') as f:
+            return {(r['series'], r['method']): r for r in csv.DictReader(f)}
+    new = rows(tmp_path / grid.types_folder('synthetic', 1) / 'xfntr' / 'series_scores.csv')
+    old = rows(paired.ROOT / 'docs' / 'studies' / 'fitbench' / 'equal_terms' / grid.folder('synthetic', 1)
+               / 'series_scores.csv')
+    key = ('xfntr_smooth', 'p1p3')
+    assert list(new) == [key] and new[key] == old[key]

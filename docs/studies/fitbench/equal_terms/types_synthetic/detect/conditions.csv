@@ -1,0 +1,5 @@
+condition,bench,base,target,beam_kev,line_kev,fwhm_kev,elastic,box_bare_counts,seed_index,photons,series
+smooth,synthetic,smooth,Zn K,10,8.63106,0.185714,1e+06,599.105,1,0/10/30/100/300,10
+hard,synthetic,hard,Zn K,10,8.63106,0.185714,1e+06,7230.81,2,0/10/30/100/300,10
+hard_low,synthetic,hard_low,Zn K,10,8.63106,0.185714,300000,2221.74,4,0/10/30/100/300,10
+measured,synthetic,measured,Zn K,10,8.63106,0.167803,1e+06,17982.9,40,0/10/30/100/300,10

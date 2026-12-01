@@ -1,0 +1,19 @@
+xrf_shootout 2026-11-30 08:22:11: 0 conditions, 8 series, methods p1p3,p1p2p3,p1,readereach:m=p1p3,p1p3+credible,xeray:win=2/wt=0,xeray:win=2/wt=1,xeray:series=1,xeray,pymca:tails=0/bg=s30,pymca:tails=0/bg=s30/range=narrow,pymca:tails=0/bg=c2,pymca:tails=1/bg=s30,pymca:tails=0/bg=s30/width=free,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/esc=1,pyxrf:bgw=0.5/wt=model,larch:scatter=full/each=0,larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/width=free,larch:scatter=full/each=1,larch, 100 replicates (10 for series), 10 jobs
+calibrated 8 conditions in 20 s
+1/16 tasks, 85 s
+2/16 tasks, 88 s
+3/16 tasks, 96 s
+4/16 tasks, 105 s
+5/16 tasks, 107 s
+6/16 tasks, 111 s
+7/16 tasks, 113 s
+8/16 tasks, 115 s
+9/16 tasks, 172 s
+10/16 tasks, 173 s
+11/16 tasks, 179 s
+12/16 tasks, 182 s
+13/16 tasks, 188 s
+14/16 tasks, 191 s
+15/16 tasks, 238 s
+16/16 tasks, 251 s
+done in 252 s

@@ -1,0 +1,81 @@
+xrf_exafs 2026-11-30 09:33:24: 6 conditions, methods readereach:m=p1p3,readereach:m=p1p2p3,readereach:m=p1,p1p3,readereach:m=p1p3+credible,pyxrf:bgw=0.5/wt=data,pyxrf:bgw=0.5/wt=data/esc=1,larch:scatter=full/each=1,larch:scatter=full/each=1/bg=1,larch:scatter=full/each=1/width=free,larch:scatter=full/each=0, 20 scans of 80 points each, 10 jobs, seed 20261203
+truth (synthetic): {'pre': 0.0, 'pre_slope': 0.0, 'step': 1.0, 'post_slope': -0.1, 'gamma_ev': 1.0, 'shells': ((0.5, 2.55, 0.0085), (0.25, 3.61, 0.012))}
+calibrated 6 conditions in 206 s
+6/66 tasks, 537 s
+12/66 tasks, 675 s
+18/66 tasks, 836 s
+24/66 tasks, 1119 s
+30/66 tasks, 1135 s
+36/66 tasks, 1455 s
+42/66 tasks, 1577 s
+48/66 tasks, 1738 s
+54/66 tasks, 1882 s
+60/66 tasks, 2055 s
+66/66 tasks, 2180 s
+calibration cu_300 readereach:m=p1p3: k = 0.864416 (0.7 s)
+calibration cu_300 readereach:m=p1p2p3: k = 0.834307 (0.0 s)
+calibration cu_300 readereach:m=p1: k = 0.864416 (0.0 s)
+calibration cu_300 p1p3: k = 0.864416 (0.0 s)
+calibration cu_300 readereach:m=p1p3+credible: k = 0.864416 (0.0 s)
+calibration cu_300 pyxrf:bgw=0.5/wt=data: k = 0.00572107 at the top beam, k(E) at each point's beam, largest / smallest 1 (13.5 s)
+calibration cu_300 pyxrf:bgw=0.5/wt=data/esc=1: k = 0.00572107 at the top beam, k(E) at each point's beam, largest / smallest 1 (27.7 s)
+calibration cu_300 larch:scatter=full/each=1: k = 9.67652e-05 at the top beam, k(E) at each point's beam, largest / smallest 9.68 (55.8 s)
+calibration cu_300 larch:scatter=full/each=1/bg=1: k = 9.89751e-05 at the top beam, k(E) at each point's beam, largest / smallest 9.9 (18.8 s)
+calibration cu_300 larch:scatter=full/each=1/width=free: k = 0.000105728 at the top beam, k(E) at each point's beam, largest / smallest 10.6 (25.3 s)
+calibration cu_300 larch:scatter=full/each=0: k = 9.75242e-05 at the top beam, k(E) at each point's beam, largest / smallest 1.17 (53.8 s)
+calibration cu_1000 readereach:m=p1p3: k = 0.864416 (0.7 s)
+calibration cu_1000 readereach:m=p1p2p3: k = 0.834307 (0.0 s)
+calibration cu_1000 readereach:m=p1: k = 0.864416 (0.0 s)
+calibration cu_1000 p1p3: k = 0.864416 (0.0 s)
+calibration cu_1000 readereach:m=p1p3+credible: k = 0.864416 (0.0 s)
+calibration cu_1000 pyxrf:bgw=0.5/wt=data: k = 0.00572107 at the top beam, k(E) at each point's beam, largest / smallest 1 (13.4 s)
+calibration cu_1000 pyxrf:bgw=0.5/wt=data/esc=1: k = 0.00572107 at the top beam, k(E) at each point's beam, largest / smallest 1 (27.5 s)
+calibration cu_1000 larch:scatter=full/each=1: k = 9.67652e-05 at the top beam, k(E) at each point's beam, largest / smallest 9.68 (56.1 s)
+calibration cu_1000 larch:scatter=full/each=1/bg=1: k = 9.89751e-05 at the top beam, k(E) at each point's beam, largest / smallest 9.9 (18.7 s)
+calibration cu_1000 larch:scatter=full/each=1/width=free: k = 0.000105728 at the top beam, k(E) at each point's beam, largest / smallest 10.6 (25.3 s)
+calibration cu_1000 larch:scatter=full/each=0: k = 9.75242e-05 at the top beam, k(E) at each point's beam, largest / smallest 1.17 (53.8 s)
+calibration cu_3000 readereach:m=p1p3: k = 0.864416 (0.7 s)
+calibration cu_3000 readereach:m=p1p2p3: k = 0.834307 (0.0 s)
+calibration cu_3000 readereach:m=p1: k = 0.864416 (0.0 s)
+calibration cu_3000 p1p3: k = 0.864416 (0.0 s)
+calibration cu_3000 readereach:m=p1p3+credible: k = 0.864416 (0.0 s)
+calibration cu_3000 pyxrf:bgw=0.5/wt=data: k = 0.00572107 at the top beam, k(E) at each point's beam, largest / smallest 1 (13.4 s)
+calibration cu_3000 pyxrf:bgw=0.5/wt=data/esc=1: k = 0.00572107 at the top beam, k(E) at each point's beam, largest / smallest 1 (26.9 s)
+calibration cu_3000 larch:scatter=full/each=1: k = 9.67652e-05 at the top beam, k(E) at each point's beam, largest / smallest 9.68 (56.1 s)
+calibration cu_3000 larch:scatter=full/each=1/bg=1: k = 9.89751e-05 at the top beam, k(E) at each point's beam, largest / smallest 9.9 (18.7 s)
+calibration cu_3000 larch:scatter=full/each=1/width=free: k = 0.000105728 at the top beam, k(E) at each point's beam, largest / smallest 10.6 (25.4 s)
+calibration cu_3000 larch:scatter=full/each=0: k = 9.75242e-05 at the top beam, k(E) at each point's beam, largest / smallest 1.17 (53.8 s)
+calibration zn_300 readereach:m=p1p3: k = 0.862452 (0.7 s)
+calibration zn_300 readereach:m=p1p2p3: k = 0.830857 (0.0 s)
+calibration zn_300 readereach:m=p1: k = 0.862452 (0.0 s)
+calibration zn_300 p1p3: k = 0.862452 (0.0 s)
+calibration zn_300 readereach:m=p1p3+credible: k = 0.862452 (0.0 s)
+calibration zn_300 pyxrf:bgw=0.5/wt=data: k = 0.00570517 at the top beam, k(E) at each point's beam, largest / smallest 1 (15.3 s)
+calibration zn_300 pyxrf:bgw=0.5/wt=data/esc=1: k = 0.00570517 at the top beam, k(E) at each point's beam, largest / smallest 1 (31.5 s)
+calibration zn_300 larch:scatter=full/each=1: k = 0.000100393 at the top beam, k(E) at each point's beam, largest / smallest 10 (58.0 s)
+calibration zn_300 larch:scatter=full/each=1/bg=1: k = 0.000102922 at the top beam, k(E) at each point's beam, largest / smallest 10.3 (19.9 s)
+calibration zn_300 larch:scatter=full/each=1/width=free: k = 0.000109997 at the top beam, k(E) at each point's beam, largest / smallest 11 (24.6 s)
+calibration zn_300 larch:scatter=full/each=0: k = 0.000100869 at the top beam, k(E) at each point's beam, largest / smallest 1.17 (55.1 s)
+calibration zn_1000 readereach:m=p1p3: k = 0.862452 (0.7 s)
+calibration zn_1000 readereach:m=p1p2p3: k = 0.830857 (0.0 s)
+calibration zn_1000 readereach:m=p1: k = 0.862452 (0.0 s)
+calibration zn_1000 p1p3: k = 0.862452 (0.0 s)
+calibration zn_1000 readereach:m=p1p3+credible: k = 0.862452 (0.0 s)
+calibration zn_1000 pyxrf:bgw=0.5/wt=data: k = 0.00570517 at the top beam, k(E) at each point's beam, largest / smallest 1 (15.4 s)
+calibration zn_1000 pyxrf:bgw=0.5/wt=data/esc=1: k = 0.00570517 at the top beam, k(E) at each point's beam, largest / smallest 1 (30.2 s)
+calibration zn_1000 larch:scatter=full/each=1: k = 0.000100393 at the top beam, k(E) at each point's beam, largest / smallest 10 (57.7 s)
+calibration zn_1000 larch:scatter=full/each=1/bg=1: k = 0.000102922 at the top beam, k(E) at each point's beam, largest / smallest 10.3 (19.9 s)
+calibration zn_1000 larch:scatter=full/each=1/width=free: k = 0.000109997 at the top beam, k(E) at each point's beam, largest / smallest 11 (24.6 s)
+calibration zn_1000 larch:scatter=full/each=0: k = 0.000100869 at the top beam, k(E) at each point's beam, largest / smallest 1.17 (55.0 s)
+calibration zn_3000 readereach:m=p1p3: k = 0.862452 (0.7 s)
+calibration zn_3000 readereach:m=p1p2p3: k = 0.830857 (0.0 s)
+calibration zn_3000 readereach:m=p1: k = 0.862452 (0.0 s)
+calibration zn_3000 p1p3: k = 0.862452 (0.0 s)
+calibration zn_3000 readereach:m=p1p3+credible: k = 0.862452 (0.0 s)
+calibration zn_3000 pyxrf:bgw=0.5/wt=data: k = 0.00570517 at the top beam, k(E) at each point's beam, largest / smallest 1 (15.4 s)
+calibration zn_3000 pyxrf:bgw=0.5/wt=data/esc=1: k = 0.00570517 at the top beam, k(E) at each point's beam, largest / smallest 1 (30.0 s)
+calibration zn_3000 larch:scatter=full/each=1: k = 0.000100393 at the top beam, k(E) at each point's beam, largest / smallest 10 (57.7 s)
+calibration zn_3000 larch:scatter=full/each=1/bg=1: k = 0.000102922 at the top beam, k(E) at each point's beam, largest / smallest 10.3 (19.9 s)
+calibration zn_3000 larch:scatter=full/each=1/width=free: k = 0.000109997 at the top beam, k(E) at each point's beam, largest / smallest 11 (24.5 s)
+calibration zn_3000 larch:scatter=full/each=0: k = 0.000100869 at the top beam, k(E) at each point's beam, largest / smallest 1.17 (55.0 s)
+done in 2181 s
