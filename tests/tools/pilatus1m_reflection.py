@@ -1,27 +1,29 @@
-"""Where the specular spot lands on Pilatus 1M frames, frame by frame, against where the reader looks for it (#238,
+"""Where the specular spot lands on Pilatus 1M frames, frame by frame, and how the reader's search follows it (#238,
 hand-off 12, `docs/handoff_out/12-pilatus-1m-reflection.md`).
 
-On the 1M the detector does not follow the reflection: the spot sits on the beam's row, D tan 2α / p columns
-from the direct beam (``lss_core.reflectivity.spot_shift``). The reflectivity box is put at the brightest pixel
-within ``SEARCH_1M`` pixels of that prediction (``frame_row(axis='columns')``). On real frames (#236) the
-prediction held to 1 px up to 55 px out and fell 3–13 px short further out. This runner measures, on every 1M
-scan it is given:
+On the 1M the spot moves along the beam's row, but by how much and which way depends on the run: with the detector
+still, D tan 2α / p from the beam (``lss_core.reflectivity.spot_shift``) toward smaller reader columns in a 2026
+run; the other way and by 450 px per Å⁻¹ before 2019; and in specular scans above Qz 0.2 not at all, the 1M's stage
+following the reflection, except on the first frame (#335, #338). So the reader finds the spot frame by frame
+(``SpotTrack``, used by ``Experiment.reflectivity`` and the window's Ref Patch): it searches from the beam pixel to
+where the spot would be if it went on as before, and seeds the next frame with what it found. This runner reduces
+every 1M scan it is given exactly as ``Experiment.reflectivity`` does (same slit, background, direction, errors and
+search) and measures:
 
-- each frame's offset of the found spot from the prediction (dx along the row, dy across it), the spot's strength
-  (net / error) and whether the search stopped at its edge (the box then sits on something else);
-- per scan: how far the box follows the spot (the last Qz with a clear spot), and the ratio of the measured to the
-  predicted displacement (an effective distance over the header's), near (≤ 55 px) and far out.
-
-It reduces each frame exactly as ``Experiment.reflectivity`` does (same slit, background offset, direction, errors,
-search window), so the numbers are the reader's own.
+- each frame: the spot's offset from the beam pixel along the row and across it, the still detector's
+  prediction there, how far the spot was from where the track expected it, whether it was found, its strength
+  (net / error), and whether it sat at the edge of the search (the box may then be on something else);
+- per scan: the kind (the spot moving with Qz, or followed: within 6 px of the beam after the first frame), the
+  offsets per Å⁻¹ along and across, the motion over the still detector's (1: still; negative: the other way;
+  near 0: followed), the first frame's lag in a followed scan, and the track's largest miss.
 
     python tests/tools/pilatus1m_reflection.py --spec SPEC [SPEC ...] --out DIR [--scans N ...]
 
 Writes into DIR: ``public_frames.csv`` and ``public_scans.csv`` (anonymous labels R1M-01..., energy, Qz and pixel
-offsets only: no file names, scan numbers, dates or images) and ``key_private.csv`` (label -> SPEC file and scan:
-keep it private). DIR must be outside the repository or under ``sample_data/private/``; copy the two public
-tables to ``docs/studies/pilatus1m/`` after reading them. Tested on synthetic 1M frames
-(``tests/test_pilatus1m_reflection.py``)."""
+offsets from the beam only, which are geometry: no file names, scan numbers, dates or images) and
+``key_private.csv`` (label -> SPEC file and scan: keep it private). DIR must be outside the repository or under
+``sample_data/private/``; copy the two public tables to ``docs/studies/pilatus1m/`` after reading them. Tested on
+synthetic 1M frames of the three kinds (``tests/test_pilatus1m_reflection.py``)."""
 import argparse
 import csv
 import math
@@ -34,7 +36,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 
 CLEAR_SNR = 5.0        # a frame's spot is clear when its net signal is 5 errors or more
-NEAR_PX = 55.0         # up to here the prediction held to 1 px on real frames (#236)
+FOLLOWED_PX = 6.0      # a scan is followed when every clear spot after the first is this near the beam (real: 3-4)
+EDGE_PX = 2            # a spot this near the search rectangle's border is "at the edge"
 HC_KEV_A = 12.398419843   # h c in keV Å
 
 
@@ -64,46 +67,53 @@ def is_1m_reflectivity(exp, scan):
 
 
 def measure_scan(exp, scan, slit=(21, 11), bg_offset=0.5, direction='H', errors=None):
-    """Every frame of ``scan``: (qz, predicted px, dx, dy, net / error, at the search's edge), reduced as
-    ``Experiment.reflectivity`` reduces it."""
+    """Every frame of ``scan``, reduced as ``Experiment.reflectivity`` reduces it: a dict per frame with qz, still
+    (the still detector's offset, px), along and across (the spot's offset from the beam pixel), dx and dy (from
+    where the track expected it), found, snr and edge."""
     from TwoDDetector import TwoDDetector
     from lss_core import reflectivity as refl
     from lss_core.errors import as_model
     det = TwoDDetector('Pilatus')
     det.errors = as_model(errors)
     sp = exp.scans[scan].parameters
-    rows, first = [], True
+    track, rows, first = None, [], True
     for f in exp.frames([scan]):
         det.openFile(f.path)
-        pred = refl.spot_shift(f.qz, sp['Wavelength'], f.distance)
+        if track is None:
+            track = refl.SpotTrack(sp['Wavelength'], f.distance)
+        beam = refl.beam_pixel(det.imageData, f.beam_xy)
         row, info = refl.frame_row(det, det.imageData, det.errorData, f.monitor, f.beam_xy, f.qz, slit, bg_offset,
-                                   direction, f.distance, low_qz_slit=first, axis='columns', shift=pred,
-                                   search=refl.SEARCH_1M)
+                                   direction, f.distance, low_qz_slit=first, axis='columns', track=track)
         first = False
-        dx, dy = (float(v) for v in info['offset'])
-        snr = float(row[1] / row[2]) if row[2] > 0 else float('nan')
-        edge = max(abs(dx), abs(dy)) >= refl.SEARCH_1M
-        rows.append((float(f.qz), float(pred), dx, dy, snr, bool(edge)))
+        (cx, cy), (c0, c1, r0, r1) = info['centre'], info['search']
+        edge = min(cx - c0, c1 - cx, cy - r0, r1 - cy) < EDGE_PX
+        rows.append(dict(qz=float(f.qz), still=float(refl.spot_shift(f.qz, sp['Wavelength'], f.distance)),
+                         along=float(cx - beam[0]), across=float(cy - beam[1]),
+                         dx=float(info['offset'][0]), dy=float(info['offset'][1]), found=bool(info['found']),
+                         snr=float(row[1] / row[2]) if row[2] > 0 else float('nan'), edge=bool(edge)))
     return rows
 
 
 def summarise(rows):
-    """Per scan: frames, clear frames, frames at the search's edge, median and largest |dx| of the clear ones, the
-    last Qz with a clear spot, and the measured over the predicted displacement (all, near, far)."""
-    clear = [r for r in rows if np.isfinite(r[4]) and r[4] >= CLEAR_SNR and not r[5]]
+    """Per scan: frames, found, clear (found, 5 errors, not at the edge), at the edge; the kind; the offsets per
+    Å⁻¹ along and across (least squares through the beam, clear frames after the first); the motion over the
+    still detector's; the first frame's lag when followed; the track's largest miss after the first two frames."""
+    clear = [r for r in rows if r['found'] and np.isfinite(r['snr']) and r['snr'] >= CLEAR_SNR and not r['edge']]
+    later = [r for r in clear if r is not rows[0]]
+    followed = bool(later) and all(abs(r['along']) <= FOLLOWED_PX for r in later)
 
-    def ratio(sel):
-        pred = np.array([r[1] for r in sel])
-        meas = pred + np.array([r[2] for r in sel])
-        return float(np.sum(meas * pred) / np.sum(pred * pred)) if len(sel) and np.any(pred) else float('nan')
-    near = [r for r in clear if abs(r[1]) <= NEAR_PX]
-    far = [r for r in clear if abs(r[1]) > NEAR_PX]
-    adx = [abs(r[2]) for r in clear]
-    return dict(frames=len(rows), clear=len(clear), at_edge=sum(r[5] for r in rows),
-                median_abs_dx=float(np.median(adx)) if adx else float('nan'),
-                max_abs_dx=float(max(adx)) if adx else float('nan'),
-                qz_last_clear=max((r[0] for r in clear), default=float('nan')),
-                ratio_all=ratio(clear), ratio_near=ratio(near), ratio_far=ratio(far), far=len(far))
+    def per(sel, key, by='qz'):
+        x = np.array([r[by] for r in sel], float)
+        y = np.array([r[key] for r in sel], float)
+        return float(np.sum(x * y) / np.sum(x * x)) if len(sel) and np.any(x) else float('nan')
+    lag = rows[0]['along'] - later[0]['along'] if followed and rows[0] in clear else float('nan')
+    miss = [math.hypot(r['dx'], r['dy']) for r in clear if r is not rows[0] and r is not rows[1]] if len(rows) > 2 \
+        else []
+    return dict(frames=len(rows), found=sum(r['found'] for r in rows), clear=len(clear),
+                at_edge=sum(r['edge'] for r in rows), kind='followed' if followed else ('moving' if later else 'unclear'),
+                along_per_qz=per(later, 'along'), across_per_qz=per(later, 'across'),
+                over_still=per(later, 'along', by='still'), first_lag=lag,
+                max_miss=float(max(miss)) if miss else float('nan'))
 
 
 def main(argv=None):
@@ -132,26 +142,27 @@ def main(argv=None):
             energy = HC_KEV_A / float(exp.scans[scan].parameters['Wavelength'])
             key.append((label, os.path.basename(spec), scan))
             for r in rows:
-                frames_out.append((label, '%.2f' % energy, '%.5f' % r[0], '%.2f' % r[1], '%.1f' % r[2], '%.1f' % r[3],
-                                   '%.1f' % r[4], int(r[5])))
+                frames_out.append((label, '%.2f' % energy, '%.5f' % r['qz'], '%.1f' % r['still'], '%.0f' % r['along'],
+                                   '%.0f' % r['across'], '%.0f' % r['dx'], '%.0f' % r['dy'], int(r['found']),
+                                   '%.1f' % r['snr'], int(r['edge'])))
             s = summarise(rows)
-            scans_out.append((label, '%.2f' % energy, s['frames'], s['clear'], s['at_edge'],
-                              '%.2f' % s['median_abs_dx'], '%.1f' % s['max_abs_dx'], '%.5f' % s['qz_last_clear'],
-                              '%.4f' % s['ratio_all'], '%.4f' % s['ratio_near'], '%.4f' % s['ratio_far'], s['far']))
-            print('%s: %d frames, %d clear, %d at the edge, measured/predicted %.3f (near %.3f, far %.3f, %d far)'
-                  % (label, s['frames'], s['clear'], s['at_edge'], s['ratio_all'], s['ratio_near'], s['ratio_far'],
-                     s['far']))
+            scans_out.append((label, '%.2f' % energy, s['frames'], s['found'], s['clear'], s['at_edge'], s['kind'],
+                              '%.0f' % s['along_per_qz'], '%.0f' % s['across_per_qz'], '%.3f' % s['over_still'],
+                              '%.0f' % s['first_lag'], '%.1f' % s['max_miss']))
+            print('%s: %d frames, %d found, %d clear, %d at the edge; %s, %s px per 1/A along, %s across, %s of a '
+                  'still detector' % (label, s['frames'], s['found'], s['clear'], s['at_edge'], s['kind'],
+                                      '%.0f' % s['along_per_qz'], '%.0f' % s['across_per_qz'], '%.3f' % s['over_still']))
 
     def write(name, header, rows):
         with open(os.path.join(out, name), 'w', newline='', encoding='utf-8') as f:
             w = csv.writer(f, lineterminator='\n')
             w.writerow(header)
             w.writerows(rows)
-    write('public_frames.csv', ['label', 'energy_kev', 'qz', 'predicted_px', 'dx_px', 'dy_px', 'snr', 'at_edge'],
-          frames_out)
-    write('public_scans.csv', ['label', 'energy_kev', 'frames', 'clear', 'at_edge', 'median_abs_dx_px',
-                               'max_abs_dx_px', 'qz_last_clear', 'measured_over_predicted', 'near', 'far', 'far_frames'],
-          scans_out)
+    write('public_frames.csv', ['label', 'energy_kev', 'qz', 'still_px', 'along_px', 'across_px', 'dx_px', 'dy_px',
+                                'found', 'snr', 'at_edge'], frames_out)
+    write('public_scans.csv', ['label', 'energy_kev', 'frames', 'found', 'clear', 'at_edge', 'kind',
+                               'along_px_per_inv_a', 'across_px_per_inv_a', 'over_still', 'first_lag_px',
+                               'max_miss_px'], scans_out)
     write('key_private.csv', ['label', 'spec_file', 'scan'], key)
     print('%d scan%s; tables in %s (key_private.csv stays private)' % (n, '' if n == 1 else 's', out))
     return scans_out

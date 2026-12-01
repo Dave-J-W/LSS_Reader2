@@ -418,8 +418,16 @@ A summed cut that leaves out the pixels of a frame that Poisson cannot explain f
 Pilatus 1M scans (F17, 2026-11-29): a scan whose header has `#B5 x y distance 0` takes its frames from
 `pilatus1m/` beside the SPEC file and its beam pixel and distance from `#B5`; `exp.image_folder(scan)` says where.
 `exp.frames`, and what is built on it, then read them as the 100K's. The beam pixel is right (#236). On the 1M the
-reflection moves along columns, off the beam: `exp.reflectivity` follows it there (#238; `reflectivity.spot_shift`,
-`frame_row(axis='columns')`), while `detector_qoff` and the window's own reflectivity still assume rows (F18).
+reflection moves along columns, either way or not at all (the 1M's stage may follow it), so `exp.reflectivity` finds
+the spot on each frame from the scan's frames before it (#238, `reflectivity.SpotTrack`, `frame_row(axis='columns',
+track=)`), as the window's Ref Patch does; `r.spots[(scan, point)]` is (column, row, found) of each 1M frame's box.
+`detector_qoff` still assumes rows (F18).
+
+    from lss_core import reflectivity as refl
+    track = refl.SpotTrack(wavelength, distance)          # one per scan, fed its frames in order
+    row, info = refl.frame_row(det, image, error, monitor, beam_xy, qz, (21, 11), 0.5, 'H', distance, False,
+                               axis='columns', track=track)
+    info['centre'], info['expected'], info['found'], info['search']
 
 Det_Th positions for a patched GID scan (F32, 2026-11-29): a frame of an earlier scan is the template (its slits,
 distances, incidence), and each 2θ bin of the range is seen at least `looks` times (24, NX 11's):

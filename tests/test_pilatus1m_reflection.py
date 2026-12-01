@@ -1,7 +1,8 @@
 """The 1M runner of hand-off 12 (tests/tools/pilatus1m_reflection.py, #238) on synthetic 1M frames with a known
-answer: four frames, the spot D tan 2α / p from the beam and, on the third, 5 px nearer the beam than predicted
-(as #236 measured far out). The runner reduces each frame as Experiment.reflectivity does, reports every offset
-(the reduction keeps only those over 2 px), labels the scans anonymously and keeps names in a private key."""
+answer. The runner reduces each frame as Experiment.reflectivity does (SpotTrack), and reports where each spot sat
+from the beam and how far it was from where the track expected it. It tells the three real kinds apart (moving
+with a still detector, followed, moving the other way), labels the scans anonymously and keeps names in a private
+key."""
 import csv
 import os
 import sys
@@ -20,23 +21,50 @@ def _read(path):
 
 
 def test_the_offsets_are_measured_frame_by_frame(tmp_path):
+    """Four frames, the spot D tan 2α / p from the beam and, on the third, 5 px nearer the beam (as #236 measured far
+    out): the offsets from the beam are the truth, and the track's misses are the short frame and the step back."""
     spec, qz, _ = _write_1m_reflectivity(str(tmp_path / 'data'))
     out = tmp_path / 'out'
     runner.main(['--spec', spec, '--out', str(out)])
     frames = _read(out / 'public_frames.csv')
     assert [f['label'] for f in frames] == ['R1M-01'] * 4
     assert np.allclose([float(f['qz']) for f in frames], qz)
-    dx = np.array([float(f['dx_px']) for f in frames])
-    assert np.all(np.abs(dx[[0, 1, 3]]) <= 1.0) and dx[2] == pytest.approx(5.0, abs=1.0)
-    assert all(abs(float(f['dy_px'])) <= 1.0 and f['at_edge'] == '0' and float(f['snr']) > 5 for f in frames)
+    still = np.array([float(f['still_px']) for f in frames])
+    along = np.array([float(f['along_px']) for f in frames])
+    assert np.all(still < 0) and still[0] == pytest.approx(-27.5, abs=0.1)   # smaller column index, as in 2026
+    assert np.all(np.abs((along - still)[[0, 1, 3]]) <= 1.0) and (along - still)[2] == pytest.approx(5.0, abs=1.0)
+    assert [float(f['dx_px']) for f in frames] == [-28, 1, 5, -7]           # from the beam, then from the track
+    assert all(f['found'] == '1' and f['at_edge'] == '0' and abs(float(f['across_px'])) <= 1 and float(f['snr']) > 5
+               for f in frames)
     s = _read(out / 'public_scans.csv')[0]
-    assert s['frames'] == '4' and s['clear'] == '4' and s['at_edge'] == '0'
-    pred = np.array([float(f['predicted_px']) for f in frames])
-    assert np.all(pred < 0) and pred[0] == pytest.approx(-27.5, abs=0.1)   # smaller column index, as on real frames
-    meas = pred + dx
-    assert float(s['measured_over_predicted']) == pytest.approx(np.sum(meas * pred) / np.sum(pred * pred), abs=1e-3)
-    assert float(s['measured_over_predicted']) < 1.0                        # the short frame pulls it below 1
-    assert float(s['energy_kev']) == pytest.approx(10.0, abs=0.1)
+    assert (s['frames'], s['found'], s['clear'], s['at_edge'], s['kind']) == ('4', '4', '4', '0', 'moving')
+    assert 0.9 < float(s['over_still']) < 1.0                               # the short frame pulls it below 1
+    assert float(s['max_miss_px']) == pytest.approx(7.0, abs=1.0)
+    assert s['first_lag_px'] == 'nan' and float(s['energy_kev']) == pytest.approx(10.0, abs=0.1)
+
+
+def test_the_three_real_kinds_are_told_apart(tmp_path):
+    """The synthetic frames of #338: a still detector's spot (over_still 1, about -740 px per Å⁻¹), a followed one
+    (its first frame 148 px out), and the pre-2019 one moving the other way (+450 along, +47 across per Å⁻¹, in
+    the reader's frame)."""
+    from synthetic import pilatus1m as p1m
+    spec, truth = p1m.make_run(str(tmp_path / 'data'))
+    out = tmp_path / 'out'
+    runner.main(['--spec', spec, '--out', str(out)])
+    s = {r['label']: r for r in _read(out / 'public_scans.csv')}
+    frames = _read(out / 'public_frames.csv')
+    assert len(frames) == len(truth) and all(f['found'] == '1' and f['at_edge'] == '0' for f in frames)
+    for f, t in zip(frames, truth):
+        assert abs(float(f['along_px']) - (t.reader_col - (p1m.H - 1 - p1m.PRESETS[t.kind].beam[1]))) <= 1
+    moving, followed, reverse = s['R1M-01'], s['R1M-02'], s['R1M-03']
+    assert moving['kind'] == 'moving' and float(moving['over_still']) == pytest.approx(1.0, abs=0.02)
+    assert -760 < float(moving['along_px_per_inv_a']) < -720
+    assert followed['kind'] == 'followed' and abs(float(followed['over_still'])) < 0.05
+    assert float(followed['first_lag_px']) == pytest.approx(-p1m.still_shift(0.2, 0.4, 2000.0) + 3.5, abs=1.5)
+    assert reverse['kind'] == 'moving' and float(reverse['over_still']) < 0
+    assert float(reverse['along_px_per_inv_a']) == pytest.approx(450, abs=10)
+    assert float(reverse['across_px_per_inv_a']) == pytest.approx(47, abs=5)
+    assert all(float(r['max_miss_px']) < 3 for r in (moving, reverse))       # the track's prediction holds
 
 
 def test_names_stay_in_the_private_key(tmp_path):

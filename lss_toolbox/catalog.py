@@ -625,10 +625,11 @@ TOOLS = (
 
     Tool('pilatus1m_reflection', 'Pilatus 1M: where the specular spot lands, frame by frame (hand-off 12)', 'refl',
          'data', 'tests/tools/pilatus1m_reflection.py',
-         'Every frame of the 1M reflectivity scans you give it, reduced as Experiment.reflectivity reduces it: the '
-         'found spot against D tan 2a / p (#238), its strength, whether the 15 px search stopped at its edge, and '
-         'per scan the measured over the predicted displacement near and far out. Public tables carry anonymous '
-         'labels and pixel offsets only; the key stays private. For the data sessions (hand-off 12).',
+         'Every frame of the 1M reflectivity scans you give it, reduced as Experiment.reflectivity reduces it (the '
+         'spot found frame by frame, #238): its offset from the beam, how far it was from where the search expected '
+         'it, its strength, whether it sat at the search\'s edge; per scan the kind (moving or followed), the offsets '
+         'per 1/A and over a still detector\'s. Public tables carry anonymous labels and pixel offsets only; the key '
+         'stays private. For the data sessions (hand-off 12).',
          docs=('docs/handoff_out/12-pilatus-1m-reflection.md', 'docs/notes/2026-11-29-pilatus-1m-orientation.md'),
          data='private', defaults={'--out': OUT}, spec_option='--spec'),
 

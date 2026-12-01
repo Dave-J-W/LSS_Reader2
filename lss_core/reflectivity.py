@@ -21,12 +21,16 @@ Per frame (the window's ``pilRefPatchData``):
    model (``detector.errors``, lss_core.errors) σ² = counting part
    + (net · u_M)², the monitor term applied once to the net signal.
 
-**The Pilatus 1M** (#238, measured on real frames in #236): its frames are turned 90° from the 100K's in the
-reader, and its detector does not follow the reflection. The specular spot stays on the beam's row and sits
-D tan 2α / p columns from the direct beam, at smaller column index (``spot_shift``; within 1 px up to 55 px,
-3–13 px short of it further out). ``frame_row(axis='columns', shift=…)`` looks for it there, within
-``SEARCH_1M`` pixels, and turns the slit and the background direction with the frame. The slit is given as
-for the 100K (across the reflection, then along it), and 'H' still means beside the spot.
+**The Pilatus 1M** (#238): its frames are turned 90° from the 100K's in the reader, so the reflection moves along
+the beam's row (``frame_row(axis='columns')`` turns the slit and the background direction with the frame; the slit
+is given as for the 100K, across the reflection then along it, and 'H' still means beside the spot). Where along
+the row is not fixed (real frames, #236, #335): with the detector still, the spot sits D tan 2α / p from the beam
+(``spot_shift``), at smaller column index in a 2026 run (742–758 px per Å⁻¹) but at larger index and 450 px per
+Å⁻¹, drifting sideways, in a run before 2019; in specular scans above Qz 0.2 the 1M's stage follows the
+reflection and the spot stays 3–4 px from the beam, except on the first frame (about 144 px out, the stage not yet
+moved). SPEC does not say which. So ``SpotTrack`` finds the spot on every frame of a scan, seeded by the frames
+before it: it searches from the beam pixel to where the spot would be if it went on as before, ``SEARCH_1M``
+pixels beyond, for the brightest 3 × 3 box, and peakLocate centres the box there.
 """
 import math
 
@@ -88,8 +92,10 @@ def roi_bad_pixel_pass(image, centre, slit, bg, direction, factor, iterations=1)
 
 
 AXES = ('rows', 'columns')
-SEARCH_1M = 15        # pixels searched about the predicted spot on a 1M frame (it fell up to 13 px short, #236)
-SPOT_SIGN_1M = -1     # the 1M's spot sits at smaller column index than the direct beam (#236, beamtime B)
+SEARCH_1M = 15        # pixels searched beyond the 1M spot's possible span (#238; it fell up to 13 px short, #236)
+SPOT_SIGN_1M = -1     # a 2026 run's 1M spot sat at smaller column index than the beam (#236); before 2019, larger
+SPOT_BOX = 3          # the box summed to find a 1M spot: one hot pixel can't outshine a spot 1-2 px wide
+SPOT_SIGMAS = 5.0     # a frame's brightest box must beat the search region's median by this many sigma (Poisson)
 
 
 def spot_shift(qz, wavelength, distance, sign=SPOT_SIGN_1M):
@@ -99,8 +105,100 @@ def spot_shift(qz, wavelength, distance, sign=SPOT_SIGN_1M):
     return sign * float(distance) * math.tan(2 * alpha) / PIXEL_MM
 
 
+def beam_pixel(image, beam_xy):
+    """The direct beam's (column, row) in the reader's frame: the header's X mirrored, NCOLS − X − 1."""
+    return [image.shape[1] - beam_xy[0] - 1, beam_xy[1]]
+
+
+class SpotTrack:
+    """The specular spot found frame by frame through one scan on the Pilatus 1M (#238), whose spot may move
+    either way along the beam's row, by an amount set by the run's geometry, or stay by the beam when the 1M's
+    stage follows the reflection, and SPEC does not say which (module docstring).
+
+    One track per scan, fed its frames in order (``frame_row(track=…)`` or ``follow``). On each frame:
+
+    - **predict:** the spot's offset from the beam pixel, the last frame's scaled by Qz / its Qz (a moving spot's
+      offset, along the row and sideways, goes as Qz; a followed one stays within a pixel or two of where it was);
+      on the first frame, the beam pixel;
+    - **search:** the brightest ``SPOT_BOX`` × ``SPOT_BOX`` sum of counts (masked pixels as 0) in a rectangle
+      covering the beam pixel, the last frame's spot and the prediction, ``margin`` pixels beyond. On the first
+      frame it covers D tan 2α / p either way along the row (a detector that partly follows moves the spot less):
+      that holds the first frame of a scan whose stage has not moved yet, and the later frames come back to the
+      beam within the rectangle;
+    - **found:** that box beats the rectangle's median box by ``SPOT_SIGMAS`` Poisson sigma. Then peakLocate
+      centres the ROI there, and the frame's spot seeds the next. Otherwise (a dark frame) the ROI goes to the
+      prediction and the track keeps its last spot.
+
+    A brighter thing in the rectangle than the reflection (a direct beam passing the sample) would be taken for
+    it; ``frame_row``'s info says where it looked ('search') and whether it found ('found')."""
+
+    def __init__(self, wavelength, distance, margin=SEARCH_1M, box=SPOT_BOX, sigmas=SPOT_SIGMAS):
+        self.wavelength, self.distance = float(wavelength), float(distance)
+        self.margin, self.box, self.sigmas = int(margin), int(box), float(sigmas)
+        self.history = []          # (qz, dcol, drow): each found spot's offset from the beam pixel, in order
+
+    def predict(self, qz):
+        """The spot's expected (dcol, drow) from the beam pixel at ``qz``."""
+        if not self.history:
+            return 0.0, 0.0
+        q0, dc, dr = self.history[-1]
+        k = float(qz) / q0 if q0 > 0 and qz > 0 else 1.0
+        return dc * k, dr * k
+
+    def region(self, beam, qz, shape):
+        """The rectangle searched, (col0, col1, row0, row1) inclusive, within a frame of ``shape`` (rows, cols)."""
+        pc, pr = self.predict(qz)
+        if self.history:
+            _, lc, lr = self.history[-1]
+            cs, rs = (0.0, lc, pc), (0.0, lr, pr)
+        else:
+            s = abs(spot_shift(qz, self.wavelength, self.distance)) if self.distance > 0 else 0.0
+            cs, rs = (-s, s), (0.0,)
+        m = self.margin
+        c0 = max(int(math.floor(beam[0] + min(cs))) - m, 0)
+        c1 = min(int(math.ceil(beam[0] + max(cs))) + m, shape[1] - 1)
+        r0 = max(int(math.floor(beam[1] + min(rs))) - m, 0)
+        r1 = min(int(math.ceil(beam[1] + max(rs))) + m, shape[0] - 1)
+        return c0, c1, r0, r1
+
+    def seed(self, image, beam, qz):
+        """(col, row) where peakLocate starts on this frame, whether the spot was found there, and the region."""
+        pc, pr = self.predict(qz)
+        guess = [int(round(beam[0] + pc)), int(round(beam[1] + pr))]
+        c0, c1, r0, r1 = reg = self.region(beam, qz, image.shape)
+        b = self.box
+        sub = np.nan_to_num(np.asarray(image[r0:r1 + 1, c0:c1 + 1], float), nan=0.0, posinf=0.0, neginf=0.0)
+        sub[sub < 0] = 0.0                                   # the 1M's gaps and bad pixels (-1, -2)
+        if sub.shape[0] < b or sub.shape[1] < b:
+            return guess, False, reg
+        cum = np.zeros((sub.shape[0] + 1, sub.shape[1] + 1))
+        cum[1:, 1:] = sub.cumsum(0).cumsum(1)
+        sums = cum[b:, b:] - cum[:-b, b:] - cum[b:, :-b] + cum[:-b, :-b]
+        r, c = np.unravel_index(int(np.argmax(sums)), sums.shape)
+        med = float(np.median(sums))
+        if not sums[r, c] > med + self.sigmas * math.sqrt(max(med, 1.0)):
+            return guess, False, reg
+        return [c0 + int(c) + b // 2, r0 + int(r) + b // 2], True, reg
+
+    def add(self, qz, centre, beam):
+        """Record this frame's spot (reader col, row) as the next frame's seed."""
+        self.history.append((float(qz), float(centre[0] - beam[0]), float(centre[1] - beam[1])))
+
+    def follow(self, detector, image, error, monitor, beam_xy, qz, search=3):
+        """Find this frame's spot and record it, without summing an ROI (to bring a track up to a later frame):
+        the centre peakLocate gives, or None when the frame had no spot."""
+        beam = beam_pixel(image, beam_xy)
+        start, found, _ = self.seed(image, beam, qz)
+        if not found:
+            return None
+        cen = detector.peakLocate(image, error, cen=start, mon=monitor, window=search)
+        self.add(qz, cen, beam)
+        return cen
+
+
 def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
-              direction, distance, low_qz_slit, roi_bad_pixel_factor=None, axis='rows', shift=0.0, search=3):
+              direction, distance, low_qz_slit, roi_bad_pixel_factor=None, axis='rows', shift=0.0, search=3,
+              track=None):
     """One reflectivity point from one frame (see module docstring).
 
     Returns (row, info); info holds the beam centre found, the expected
@@ -113,17 +211,29 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     'rows' (the 100K, whose arm follows it: the spot at the beam pixel) or
     'columns' (the Pilatus 1M, #238: the spot ``shift`` pixels from the beam
     along the row, ``spot_shift``; the slit and direction turned with the
-    frame); ``search``: the half-width searched for the spot.
+    frame); ``search``: the half-width searched for the spot. ``track``: a
+    ``SpotTrack`` (axis 'columns'), which finds the spot from the scan's earlier
+    frames instead of ``shift`` (#238; the 1M's scans in ``Experiment.reflectivity``
+    and the window's Ref Patch): 'expected' is then its prediction, and info
+    adds 'found' and 'search' (the rectangle searched).
     """
     if axis not in AXES:
         raise ValueError('axis: %s' % ', '.join(AXES))
-    ncols = image.shape[1]
-    scen = [ncols - beam_xy[0] - 1, beam_xy[1]]
+    if track is not None and axis != 'columns':
+        raise ValueError("a SpotTrack follows the 1M's spot: axis='columns'")
+    beam = beam_pixel(image, beam_xy)
+    scen = list(beam)
+    start, found, region = scen, None, None
     if axis == 'columns':
-        scen = [int(round(scen[0] + shift)), scen[1]]
         slit = (slit[1], slit[0])
         direction = 'V' if direction == 'H' else 'H'
-    cenx, ceny = detector.peakLocate(image, error, cen=scen, mon=monitor, window=search)
+        if track is None:
+            scen = start = [int(round(scen[0] + shift)), scen[1]]
+        else:
+            pc, pr = track.predict(qz)
+            scen = [int(round(beam[0] + pc)), int(round(beam[1] + pr))]
+            start, found, region = track.seed(image, beam, qz)
+    cenx, ceny = detector.peakLocate(image, error, cen=start, mon=monitor, window=search)
     slitx, slity = slit
     if direction == 'H':
         bg = bg_offset_deg * distance * np.pi / 180 / PIXEL_MM / slitx
@@ -138,7 +248,7 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
             error = np.array(error, float, copy=True)
             for c, r in corrected:
                 error[r, c] = np.sqrt(max(image[r, c], 0.0))
-            cenx, ceny = detector.peakLocate(image, error, cen=scen, mon=monitor, window=search)   # detector's arrays from the corrected frame
+            cenx, ceny = detector.peakLocate(image, error, cen=start, mon=monitor, window=search)   # detector's arrays from the corrected frame
     sig, sigerr, lbg, lbgerr, rbg, rbgerr = detector.sumROI(slit=use, cen=[cenx, ceny],
                                                            dir=direction, bg=bg)
     net, neterr = detector.netROI()     # legacy: sqrt(sigerr² + (lbgerr² + rbgerr²)/4)
@@ -146,6 +256,10 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     info = {'centre': (cenx, ceny), 'expected': tuple(scen), 'slit': use, 'bg': bg,
             'offset': (cenx - scen[0], ceny - scen[1]), 'roi_corrected': corrected,
             'parts': error_parts(detector, monitor)}
+    if track is not None:
+        info.update(found=found, search=region)
+        if found:
+            track.add(qz, (cenx, ceny), beam)
     return row, info
 
 
