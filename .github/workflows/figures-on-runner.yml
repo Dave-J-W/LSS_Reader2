@@ -28,9 +28,6 @@ jobs:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
       ITEMS: ${{ inputs.items }}
-      LSS_READER_TOOLS_DIR: ${{ runner.temp }}/out/runs
-      LSS_READER_LOG_DIR: ${{ runner.temp }}/logs
-      LSS_READER_PREFS: ${{ runner.temp }}/prefs.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +51,11 @@ jobs:
           } > "$RUNNER_TEMP/out/runner.txt" 2>&1
           cat "$RUNNER_TEMP/out/runner.txt"
       - name: audit on the runner
-        run: python -m lss_toolbox --audit --only $ITEMS --report "$RUNNER_TEMP/out/audit.md"
+        run: |
+          # the runner context is not available in a job's env, so the folders are set here
+          export LSS_READER_TOOLS_DIR="$RUNNER_TEMP/out/runs" LSS_READER_LOG_DIR="$RUNNER_TEMP/logs" \
+                 LSS_READER_PREFS="$RUNNER_TEMP/prefs.json"
+          python -m lss_toolbox --audit --only $ITEMS --report "$RUNNER_TEMP/out/audit.md"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
