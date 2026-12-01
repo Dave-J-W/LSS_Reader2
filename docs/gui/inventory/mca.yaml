@@ -279,8 +279,8 @@
   workflows: [xfntr, exafs]
   needs: ""
   shown: always
-  tooltip: false
-  notes: "No unit; default suits channels, not the calibrated axis shown by default. Window cannot be dragged on the plot."
+  tooltip: true
+  notes: "No unit; default suits channels, not the calibrated axis shown by default. Window cannot be dragged on the plot. Since 2026-12-01 (#349) one value for all SPEC files, kept between sessions (preference mca_range)."
 - id: mcaAcceptPushButton
   kind: button
   label: "Accept"

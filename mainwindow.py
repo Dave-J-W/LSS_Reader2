@@ -3110,6 +3110,7 @@ class MainWindow (QMainWindow):
         self.selectedMcaScans=self.ui.imageListWidget.selectedItems()
         self.selectedMcaScanNums=[self.ui.imageListWidget.row(items) for items in self.selectedMcaScans]
         self.mcafitplotstatus=0
+        self.mcaFitCurves=None          # Fit lines' curves belong to the spectra they were fitted on
         try:
             self.ui.PlotWidget.setCurrentWidget(self.ui.mcaTab)
             self.updateMcaPlotData()
@@ -3130,6 +3131,7 @@ class MainWindow (QMainWindow):
             self.ui.statusBar.clearMessage()
             self.ui.mcaPlotMplWidget.canvas.ax.clear()
             self.nomMcaData={}
+            self.mcaPlotFactors={}      # each spectrum's Offset factor, for its fits (drawMcaFitCurves)
             fact=1.0
 
             if len(self.selectedMcaScanNums) > 10:
@@ -3182,6 +3184,7 @@ class MainWindow (QMainWindow):
                 self.mcaLabel=str(i+1)+' Qz='+'%.4f'%self.mcaPar[i]['Q'][2]
                 if self.ui.mcaOffsetCheckBox.checkState()!=0:
                     fact=fact*float(self.ui.mcaOffsetLineEdit.text())
+                self.mcaPlotFactors[i]=fact
                 self.mcaPlot(x,y,n,tc,fact,a)
                 if len(self.selectedMcaScanNums) > 10:
                     self.progressDialog.setLabelText('Reading MCA Frame #' + str(i))
@@ -3245,8 +3248,10 @@ class MainWindow (QMainWindow):
 
 
         self.ui.mcaPlotMplWidget.canvas.ax.grid(visible=False)
+        self.drawMcaFitCurves(self.ui.mcaPlotMplWidget.canvas.ax)        # Fit lines' curves, at every redraw
         mcalines=[l for l in self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
-                  if getattr(l,'_lss_tip',None) is None]                 # (the line markers, #170, are not data)
+                  if getattr(l,'_lss_tip',None) is None and getattr(l,'_lss_mca_fit',None) is None]
+                  # (the line markers, #170, and the fits are not data)
         if self.mcaLogX!=0 and any(np.any(np.asarray(l.get_xdata(),dtype=float)>0) for l in mcalines):
             self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('log')
         if self.mcaLogY!=0 and any(np.any(np.asarray(l.get_ydata(),dtype=float)>0) for l in mcalines):
@@ -3287,10 +3292,12 @@ class MainWindow (QMainWindow):
     def mcaPeakFit(self):  #fit the mca spectrum
         self.mcafitstatus=1 #let self.peakfit know it's mca fit
         self.mcafitallstatus=0
+        self.mcaFitCurves=None          # the legacy fit's curve replaces Fit lines'
         self.peakFit()
         
     def mcaPeakFitAll(self): #fit all selected spectrum
         self.mcafitallstatus=1
+        self.mcaFitCurves=None
         self.peakFit()
  
     # def mcaSum(self):  # sum one selected spectrum with given range
@@ -3315,6 +3322,9 @@ class MainWindow (QMainWindow):
             pass
         self.mcaIntData=[]
         self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # window sums: no fit chosen
+        if getattr(self,'mcaFitCurves',None):
+            self.mcaFitCurves=None      # window sums: Fit lines' curves no longer go with the list
+            self.redrawMcaKeepingView()
         try:
             for i in range(len(self.selectedMcaScanNums)):
                 data=self.nomMcaData[self.selectedMcaScanNums[i]]
@@ -3339,6 +3349,7 @@ class MainWindow (QMainWindow):
                     string='%.4f'%energy+'\t'+'%.4e'%inten+'\t'+'%.4e'%error
                 self.ui.mcaDataListWidget.addItem(string)
             self.updateMcaIntPlot()
+            self.keepMcaRange()
             rng=str(self.ui.mcaRanLineEdit.text()).split(':')
             self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(rng[0]),float(rng[1]),
                                len(self.selectedMcaScanNums)==self.ui.imageListWidget.count())
@@ -3347,7 +3358,7 @@ class MainWindow (QMainWindow):
             self.command='Flu Sum, scans=['+listText(np.sort(self.selectedScanNums))+'], energy range=['+str(ini)+':'+str(fin)+']'
         except:
             self.messageBox('Please input the proper sum range in the format of "min:max"!')
-            self.ui.mcaRanLineEdit.setText('1:1000')
+            self.ui.mcaRanLineEdit.setText(self.mcaRangeKept())
             return
     
     def mcaAcceptPeak(self,num=0): #accecpt the fitting result, save the data, and update the mca integral plot 
@@ -3380,8 +3391,14 @@ class MainWindow (QMainWindow):
         self.ui.mcaDataListWidget.addItem(string)
         self.updateMcaIntPlot()
         
-    def updateMcaIntPlot(self):
+    def updateMcaIntPlot(self,keep_fixed=False):
+        """The MCA integrals (the lower pane). Autoscaled to show every point drawn (the owner, 2026-12-01: "autoscale
+        the lower pane to show all the new reduced data"): a fixed range of Plot options (This plot) applies only when
+        ``keep_fixed``, the redraw that follows a change of the plot options."""
+        import mplwidget
         self.ui.mcaIntPlotMplWidget.canvas.ax.clear()
+        if not keep_fixed:
+            mplwidget.skip_fixed_ranges(self.ui.mcaIntPlotMplWidget.canvas.ax)
         self.ui.mcaIntPlotMplWidget.canvas.ax.set_ylabel('Integral Intensity')
         try:
             data=np.array(self.mcaIntData)
@@ -10743,6 +10760,7 @@ class MainWindow (QMainWindow):
             self.saveButtons[name]=self.addSaveButton(export,handler,name)
         self.setupRefCovarianceBox()
         self.setupMcaLineMarkers()
+        self.setupMcaLayout()
 
     def setupMcaLineMarkers(self):
         """#170: the MCA tab's "Lines" choice, after the legend's place:
@@ -11407,6 +11425,7 @@ class MainWindow (QMainWindow):
         """Keep tab ``key``'s options (all 'as drawn': none kept) and redraw its plots."""
         import copy
         import mplwidget
+        moved=self.plotRangesChanged(self.plotOptions(key),opts)
         allopts=copy.deepcopy(self.prefs.get('plot_options') or {})
         if mplwidget.plot_options_set(opts):
             allopts[key]=copy.deepcopy(dict(opts))   # never the window's own objects: an edit in place would not be saved
@@ -11416,9 +11435,44 @@ class MainWindow (QMainWindow):
         self.plotOptionsTabChanged()
         for i in range(self.ui.PlotWidget.count()):
             if self.plotTabKey(i)==key:
+                views=self.plotTabViews(i)               # the zoom the user is looking at (owner, 2026-12-01)
                 for c in self.plotTabCanvases(i):        # what ax.clear() would keep of the earlier choice
                     mplwidget.reset_plot_options(c.figure)
                 self.redrawPlotTab(i)
+                self.restorePlotTabViews(i,views,moved)
+
+    @staticmethod
+    def plotRangesChanged(old,new):
+        """The plot ids whose fixed ranges (This plot) differ between the options ``old`` and ``new``."""
+        a,b=(old or {}).get('plots') or {},(new or {}).get('plots') or {}
+        return {p for p in set(a)|set(b)
+                if any(((a.get(p) or {}).get(k) or None)!=((b.get(p) or {}).get(k) or None) for k in ('xlim','ylim'))}
+
+    def plotTabViews(self,i):
+        """The view of every plot of tab ``i`` now: per canvas, [(plot id, x scale, y scale, x limits, y limits)]."""
+        import mplwidget
+        out=[]
+        for c in self.plotTabCanvases(i):
+            out.append((c,[(mplwidget.plot_id(c.plot_name(),k),ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),
+                            ax.get_ylim()) for k,ax in enumerate(mplwidget.main_axes(c.figure))]))
+        return out
+
+    def restorePlotTabViews(self,i,views,skip=()):
+        """Put back the views ``plotTabViews`` took before a redraw for a change of plot options, which changes
+        the style and not the data (the owner, 2026-12-01: "the plot loses its zoom due to redraw"). A plot keeps
+        the redraw's view where its fixed ranges just changed (``skip``), its axes' scales changed, or the redraw
+        made a different number of plots."""
+        import mplwidget
+        for c,before in views:
+            axes=mplwidget.main_axes(c.figure)
+            if len(axes)!=len(before):
+                continue
+            for ax,(pid,xs,ys,xl,yl) in zip(axes,before):
+                if pid in skip or (ax.get_xscale(),ax.get_yscale())!=(xs,ys):
+                    continue
+                ax.set_xlim(xl)
+                ax.set_ylim(yl)
+            c.draw_idle()
 
     def copyPlotOptionsToAllTabs(self,opts):
         """F114: the tab-wide options of ``opts`` to every tab with plots;
@@ -11457,7 +11511,7 @@ class MainWindow (QMainWindow):
                 self.log.exception('plot options: the %s tab was not redrawn',key)
         if key=='mcaTab' and len(getattr(self,'mcaIntData',[]) or [])>0:
             try:
-                self.updateMcaIntPlot()
+                self.updateMcaIntPlot(keep_fixed=True)
             except Exception:
                 self.log.exception('plot options: the MCA integrals were not redrawn')
         for c in self.plotTabCanvases(i):
@@ -13147,18 +13201,13 @@ class MainWindow (QMainWindow):
         self.mcaLineFits=(ref,each,nums) if each else None
         self.mcaXeRayFits=(xr,nums)
         self.mcaPymca=self.mcaPymcaFit(data,both,o)
+        self.keepMcaRange()
         self.updateMcaInt()
+        self.mcaFitCurves=self.mcaFitCurvesOf(nums,each,xr)
         try:
-            ax=self.ui.mcaPlotMplWidget.canvas.ax
-            for r in (each or [])[:20]:
-                xx=np.linspace(r.window[0],r.window[1],300)
-                ax.plot(xx,r.model(xx),'k--',lw=0.8)
-            for f in [f for f in xr if f.ok][:20]:
-                xx=np.linspace(f.window[0],f.window[1],300)
-                ax.plot(xx,f.model(xx),':',color='#d23',lw=0.9)
-            self.ui.mcaPlotMplWidget.canvas.draw()
+            self.redrawMcaKeepingView()
         except Exception:
-            pass
+            self.log.exception('Fit lines: the fits were not drawn')
         o_used=both['options']
         bad=sum(not f.ok for f in xr)
         line='line at %.4g' % ref.peaks[j].centre if each and j is not None else 'line'
@@ -13191,6 +13240,128 @@ class MainWindow (QMainWindow):
                     title='Fit lines',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.findChild(QLabel,'mcaFitResultLabel').setText(self.mcaFitSummary())
+
+    MCA_FIT_CURVES=20       # Fit lines draws the fits of the first 20 spectra of each kind
+    MCA_FIT_STYLE={         # (owner, 2026-12-01: "double the line width of the fitted function": 0.8 and 0.9 before)
+        'reader':dict(color='k',linestyle='--',linewidth=1.6,name="reader's fit"),
+        'xeray':dict(color='#d23',linestyle=':',linewidth=1.8,name='XeRay fit'),
+    }
+
+    def mcaFitCurvesOf(self,nums,each,xr):
+        """Fit lines' curves, kept so that every redraw of the spectra draws them again (Plot options, the log and
+        legend boxes; the owner, 2026-12-01: the fit vanished when a curve's width was changed): per spectrum n, the
+        reader's fit (``each``) and XeRay's (``xr``), each over its window (``mcaFitAxis``), with the spectrum's values as
+        fitted (energy, value, error: ``spectra``), so that a fit is drawn only on the spectrum it was made on."""
+        curves=[]
+        for kind,fits in (('reader',list(zip(nums,each or []))),
+                          ('xeray',[(n,f) for n,f in zip(nums,xr) if f.ok])):
+            for n,f in fits[:self.MCA_FIT_CURVES]:
+                xx=self.mcaFitAxis(self.nomMcaData[n][:,0],f.window)
+                if len(xx):
+                    curves.append((n,kind,xx,np.asarray(f.model(xx),float)))
+        return dict(curves=curves,spectra={n:np.array(self.nomMcaData[n],float) for n in nums})
+
+    @staticmethod
+    def mcaFitAxis(energy,window,per_channel=8,least=300,most=40000):
+        """Where a fit is drawn: its ``window`` cut to the spectrum's energies, at ``per_channel`` points per channel
+        (at least ``least``). XeRay's window is the Range field's, 1:1000 by default: 300 points across it put one
+        point every 3.3 keV, so a 0.2 keV line was drawn as a few straight strokes with its top off the fitted
+        centre (owner, 2026-12-01: the fit "plotted lower in energy than the fit result would suppose")."""
+        e=np.asarray(energy,float)
+        e=e[np.isfinite(e)]
+        if not len(e) or not all(np.isfinite(window)):
+            return np.zeros(0)
+        lo,hi=max(min(window),float(e.min())),min(max(window),float(e.max()))
+        if not hi>lo:
+            return np.zeros(0)
+        channels=int(np.sum((e>=lo)&(e<=hi)))
+        return np.linspace(lo,hi,int(min(max(least,per_channel*channels),most)))
+
+    def drawMcaFitCurves(self,ax):
+        """Draw Fit lines' curves (``mcaFitCurvesOf``) on the spectra plot ``ax``, each on the energy axis of the data
+        and times its spectrum's Offset factor, as the spectrum is drawn (``mcaPlot``). A fit is left out when its
+        spectrum is not on show, or its values changed since the fit (another monitor, absorber or calibration).
+        The first curve of each kind carries the legend's name; all are named for Plot options' curve styles."""
+        for a in getattr(self,'mcaFitArtists',None) or []:
+            if a.axes is not None:          # gone already when the axes were cleared
+                a.remove()
+        self.mcaFitArtists=[]
+        fc=getattr(self,'mcaFitCurves',None)
+        if not fc:
+            return
+        shown=set(getattr(self,'selectedMcaScanNums',None) or [])
+        factors=getattr(self,'mcaPlotFactors',None) or {}
+        named=set()
+        for n,kind,xx,yy in fc['curves']:
+            d=self.nomMcaData.get(n) if isinstance(getattr(self,'nomMcaData',None),dict) else None
+            if n not in shown or d is None or not np.array_equal(np.asarray(d,float),fc['spectra'].get(n)):
+                continue
+            st=self.MCA_FIT_STYLE[kind]
+            line,=ax.plot(xx,factors.get(n,1.0)*yy,linestyle=st['linestyle'],color=st['color'],
+                          linewidth=st['linewidth'],label=st['name'] if kind not in named else '_nolegend_',zorder=2.5)
+            named.add(kind)
+            line._lss_name=st['name']
+            line._lss_mca_fit=(n,kind)
+            self.mcaFitArtists.append(line)
+
+    def redrawMcaKeepingView(self):
+        """Redraw the spectra plot's extras (the range lines, the fits, the legend) on the spectra as drawn, keeping
+        the view the user is looking at (a zoom on the line stays)."""
+        ax=self.ui.mcaPlotMplWidget.canvas.ax
+        view=(ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),ax.get_ylim())
+        self.updateMCAPlotVline()
+        if (ax.get_xscale(),ax.get_yscale())==view[:2]:
+            ax.set_xlim(view[2])
+            ax.set_ylim(view[3])
+            self.ui.mcaPlotMplWidget.canvas.draw_idle()
+
+    def mcaRangeKept(self):
+        """The MCA Range kept between SPEC files and sessions (preference 'mca_range'; one for all files, the owner,
+        2026-12-01)."""
+        return str(self.prefs.get('mca_range') or prefs_store.DEFAULTS['mca_range'])
+
+    def keepMcaRange(self):
+        """Keep the MCA Range field's text when it reads min:max (two numbers); otherwise leave the kept one."""
+        text=str(self.ui.mcaRanLineEdit.text()).strip()
+        try:
+            lo,hi=(float(t) for t in text.split(':'))
+        except ValueError:
+            return False
+        if not (np.isfinite(lo) and np.isfinite(hi)):
+            return False
+        self.setPreference('mca_range',text)
+        return True
+
+    def setupMcaLayout(self):
+        """The MCA tab (owner, 2026-12-01): the spectra and the integrals below them in a splitter, its split kept
+        between sessions (preference 'mca_split'); the Range field kept between SPEC files and sessions."""
+        from PyQt5.QtWidgets import QSplitter
+        u=self.ui
+        lay=u.gridLayout_4
+        top,bottom=u.mcaPlotMplWidget,u.mcaIntPlotMplWidget
+        for w in (top,u.line_3,bottom):
+            lay.removeWidget(w)
+        u.line_3.hide()                 # the splitter's handle is the divide now
+        split=QSplitter(Qt.Vertical,u.mcaTab)
+        split.setObjectName('mcaPlotSplitter')
+        split.setChildrenCollapsible(False)
+        split.addWidget(top)
+        split.addWidget(bottom)
+        split.setHandleWidth(7)
+        split.setToolTip('')
+        split.handle(1).setToolTip('Drag to share the height between the spectra (above) and their integrals (below); '
+                                   'kept between sessions')
+        lay.addWidget(split,0,0,3,1)
+        sizes=[int(v) for v in (self.prefs.get('mca_split') or []) if isinstance(v,(int,float))]
+        split.setSizes(sizes if len(sizes)==2 and min(sizes)>0 else [1000,1000])
+        split.splitterMoved.connect(lambda *_a:self.setPreference('mca_split',[int(v) for v in split.sizes()]))
+        self.mcaPlotSplitter=split
+        r=u.mcaRanLineEdit
+        r.setText(self.mcaRangeKept())
+        r.editingFinished.connect(self.keepMcaRange)
+        r.setToolTip('The window, min:max in the units of the spectrum\'s axis (keV when calibrated), for Sum All, '
+                     'Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value '
+                     'for all files, not one per scan. Return draws the range lines.')
 
     def mcaPymcaFit(self,data,both,o):
         """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;
