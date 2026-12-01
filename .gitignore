@@ -23,3 +23,9 @@ docs/studies/xrf_shootout/pathologies/chi2_rows.csv
 .fitbench_cache/
 # fitbench: the full results table is made locally (python -m fitbench.render), about 24 MB
 docs/studies/fitbench/results.csv
+
+# a reduction run from the repository root writes beside it: never commit these (2026-12-01 root clean-up)
+/S# *_sumcut.txt
+/temp_ref.txt
+/temp1.ref
+/_*.txt

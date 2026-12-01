@@ -130,6 +130,7 @@ References (cited from memory; DOIs not re-checked in this session):
 - `build/`, `.idea/`, the `.pyd` and `attachments.zip` should not be tracked.
 - Two README files; no install or run instructions.
 - No `requirements.txt` / `pyproject.toml`.
+- *Done since:* `build/` and `.idea/` untracked, one README, `requirements*.txt` and `pyproject.toml` added; on 2026-12-01 the root's other leftovers went: the `.pyd`, `TwoD_Integrate.f90` / `.pyf` (defect 18; in git history), `attachments.zip`, the `S# *_sumcut.txt` and `temp*` outputs, the two `.xpyqt` IDE projects and `mpl2Dwidget1.py`; the drawing sources moved to `packaging/artwork/`.
 
 ## 5. Suggested order of work
 

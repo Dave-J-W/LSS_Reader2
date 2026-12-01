@@ -37,7 +37,7 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
   could), never merge your own pull request, and run `git status` before each commit so that nothing from
   `sample_data/bu/` or `sample_data/private/`, and no private peaks, curves or images, is ever staged. Ask the
   owner only when you can't tell whether something is private.
-- **No other branches** (no `wip/`, no personal ones).
+- **No other branches** (no `wip/`, no personal ones). One exception (owner, 2026-12-01): the workflow "figures on the runner" pushes its own `claude/figures-on-runner` and opens a pull request with figures made on GitHub's runner; main man merges it once the quick run it starts there is green.
 
 ## Sessions and coordination
 
