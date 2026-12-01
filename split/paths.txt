@@ -1,0 +1,68 @@
+# git filter-repo --paths-from-file split/paths.txt
+#
+# The fitbench closure in LSS_Reader2, in two parts. filter-repo reads the lines in order: a plain line (or a
+# 'regex:' line) keeps the paths it matches, by their OLD names; a line with 'old==>new' only renames. So part 1
+# lists every path kept, as it is named in LSS_Reader2, and part 2 renames them into the new layout (a folder
+# renames everything under it; '\1' is the regex group). Every commit that touches none of these paths is dropped;
+# the others keep their history, renamed. Comments ('#') and blank lines are ignored.
+#
+# Left out on purpose (split/README.md, "What stays behind"): the reader's GUI, the rest of lss_core, the
+# reader's own tests (test_xrf_pymca, test_xrf_lines, test_peaks, test_fluorescence_*), tests/conftest.py (the
+# reader's Qt fixtures; rewrite.py writes the bench's own), the other tools and generators, sample_data/ (never),
+# and every other study folder.
+
+# ==== part 1: what is kept (old names) ==========================================================================
+
+# the library
+fitbench/
+# the tools (engines/)
+regex:^tests/tools/xrf_[^/]+\.py$
+tests/tools/mca_scatter.py
+tests/tools/mca_fit_gauntlet.py
+# the synthetic generators the tools import (synthetic/); xfntr.py imports the older writers of tests/synth.py
+tests/synthetic/__init__.py
+tests/synthetic/mca.py
+tests/synthetic/mca_more.py
+tests/synthetic/xfntr.py
+tests/synthetic/xrr.py
+tests/synthetic/data/
+tests/synth.py
+# the pinned reader modules (reader_core/; PINNED.md: LSS_Reader2 is their master)
+lss_core/__init__.py
+lss_core/absorbers.py
+lss_core/errors.py
+lss_core/fluorescence.py
+lss_core/peaks.py
+lss_core/xrf_conditions.py
+lss_core/data/fit_rules.json
+# data: the clean real blanks (public)
+tests/reference/mca_scatter/
+# results and their pages: the record, kept at their paths
+docs/studies/fitbench/
+docs/studies/xrf_shootout/
+docs/studies/xrf_models/
+docs/studies/mca_scatter/
+docs/studies/mca_fit/
+docs/comparisons_data/mca_fit_gauntlet/
+# docs: the spec, the plans (the backlog among them), the notes, the generators' catalogue
+docs/superpowers/specs/2026-11-29-xrf-fitbench-design.md
+regex:^docs/superpowers/plans/[^/]*fitbench[^/]*\.md$
+regex:^docs/notes/[^/]*fitbench[^/]*\.md$
+docs/notes/2026-11-30-sherpa-environment.md
+docs/notes/2026-11-29-reader-fit-change-below-detection-limit.md
+docs/fitbench/
+docs/SYNTHETIC_DATA.md
+# tests: the bench's (the reader's own stay behind)
+regex:^tests/test_fitbench[^/]*\.py$
+regex:^tests/test_xrf_(?!pymca\.py$|lines\.py$)[^/]+\.py$
+tests/test_mca_scatter.py
+
+# ==== part 2: the renames into the new layout ===================================================================
+
+regex:^tests/tools/(xrf_[^/]+\.py)$==>engines/\1
+tests/tools/mca_scatter.py==>engines/mca_scatter.py
+tests/tools/mca_fit_gauntlet.py==>engines/mca_fit_gauntlet.py
+tests/synthetic/==>synthetic/
+tests/synth.py==>synthetic/synth.py
+lss_core/==>reader_core/
+tests/reference/mca_scatter/==>data/mca_scatter/
