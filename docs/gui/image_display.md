@@ -32,8 +32,8 @@ offscreen on the public NX school file `sample_data/NX_school/2026sep/20260923`
 | — | Apex tab (`gix*`) | hidden | — | Detector defunct. Its colour-map box `gixCMapComboBox` is still read by view E's "w Corr" panel, and the user cannot reach it [R] |
 
 The widgets are `mplwidget.py` and `mpl2dwidget.py`: one bare `FigureCanvas`
-plus the standard matplotlib toolbar each. `mpl2Dwidget1.py` is PyQt4 and
-unused. No widget has a mouse handler: `mpl_connect` appears nowhere in the
+plus the standard matplotlib toolbar each. `mpl2Dwidget1.py`, PyQt4 and
+unused, was removed on 2026-12-01. No widget has a mouse handler: `mpl_connect` appears nowhere in the
 application, and no `RectangleSelector` or `SpanSelector` is used. The only
 interaction is the toolbar's pan and zoom, and the status-bar readout [R].
 
