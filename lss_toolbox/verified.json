@@ -2709,8 +2709,8 @@
   "verdict": "same"
  },
  "reciprocity_real": {
-  "commit": "f13ef0d7ee",
-  "date": "2026-11-25",
+  "commit": "8753c97a6d",
+  "date": "2026-12-01",
   "environment": {
    "PIL": "12.3.0",
    "PyQt5": "5.15.11 (Qt 5.15.14)",
@@ -2723,13 +2723,13 @@
    "matplotlib": "3.11.2",
    "numpy": "2.5.3",
    "numpy_simd": "AVX512_SPR",
-   "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+   "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
    "python": "3.13.18",
    "scipy": "1.18.1"
   },
   "modified": [],
   "modules": {
-   "lss_core/__init__.py": "ad2e13b69c4fc1fd",
+   "lss_core/__init__.py": "9f57300cffd8feeb",
    "lss_core/reciprocity.py": "617ab5d4e0cfc06f",
    "tests/synthetic/__init__.py": "ad2e13b69c4fc1fd",
    "tests/synthetic/burn_pairs.py": "3e0ae56730cfbb38",
