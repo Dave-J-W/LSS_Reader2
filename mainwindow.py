@@ -189,6 +189,10 @@ class MainWindow (QMainWindow):
     def __init__ (self, parent = None):
         QMainWindow.__init__(self, parent)
         import mplwidget
+        # the owner (2026-11-30, #299): the tabs at the menu bar's size. On Windows the menu bar has the system
+        # menu font (Segoe UI 9 pt) and tab bars the dialog font (about 8 pt); every tab bar now takes the menu
+        # bar's, and the plots' text follows (F111, from the tab bars' font)
+        QApplication.setFont(QApplication.font('QMenuBar'),'QTabBar')
         self.plotFontPt=mplwidget.match_plot_fonts()   # owner, 2026-11-26: plot text at least the tabs' size
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
@@ -2628,6 +2632,7 @@ class MainWindow (QMainWindow):
         with the detail in their tooltips (rule 9). A setting away from its
         default is drawn amber. Preferences > Display chooses on, on when not
         default, or off. Clicking a badge opens its setting."""
+        self.initMessageRow()           # #301: the latest warning beside the badges
         self.badges={}
         for key in ('errors','norm','patch'):
             lab=QLabel(self.ui.statusBar)
@@ -3649,7 +3654,7 @@ class MainWindow (QMainWindow):
         self.messageView.setMinimumHeight(60)
         self.messageDock.setWidget(self.messageView)
         self.paneHost.addDockWidget(Qt.BottomDockWidgetArea,self.messageDock)
-        self.messageDock.hide()   # appears with the first warning (owner, Q11: raises only on warnings)
+        self.messageDock.hide()   # opened with the Messages button of the status bar (#301; Q11 opened it on warnings)
 
     def initScriptPane(self):
         """A dock showing, for actions that have one, the Python that does the
@@ -3866,10 +3871,10 @@ class MainWindow (QMainWindow):
         return time.strftime('%H:%M:%S')
 
     def notify(self,text,title='Warning',level='warning',show=None):
-        """Tell the user something without stopping them, and log it. The
-        Messages pane shows itself (and comes to the front) only for warnings
-        and errors (owner, 2026-11-23, Q11); an 'info' notice is kept in the
-        pane and shown in the status bar. ``show`` overrides."""
+        """Tell the user something without stopping them, and log it. Every message is kept in the Messages
+        pane. A warning or an error goes to the message row beside the badges, its red dot flashing twice;
+        the pane no longer opens by itself (the owner, 2026-11-30, #301; before, Q11 opened it on warnings).
+        An 'info' notice shows in the status bar for a moment. ``show`` overrides the level."""
         text=str(text)
         stamp=self.messageStamp()
         self.messages.append((stamp,title,text))
@@ -3879,20 +3884,97 @@ class MainWindow (QMainWindow):
         try:
             self.messageView.appendPlainText(stamp+'  '+text.replace('\n','\n          '))
             if show:
-                self.messageDock.show()
-                self.messageDock.raise_()
+                self.showLastMessage(stamp,text,level)
             else:
                 self.ui.statusBar.showMessage(text.split('\n')[0],8000)
         except RuntimeError:   # window already being destroyed
             pass
 
+    FLASH_MS=333          # #301: the dot on 333 ms, off 333 ms, twice: 1.5 Hz
+
+    def initMessageRow(self):
+        """#301 (the owner, 2026-11-30): "Put the error messages in the same row as the GUI badges with a pop-up
+        button to enlarge the terminal/warning outputs. Do not auto-expand the warning terminal, just flash a red
+        circle twice at ~1.5 Hz next to the new error message in that bottom row." In the status bar, left of the
+        badges: a dot, the latest warning or error (its whole text in the tooltip) and a Messages button."""
+        from PyQt5.QtWidgets import QLabel, QToolButton
+        sb=self.ui.statusBar
+        dot=QLabel(sb)
+        dot.setObjectName('messageDotLabel')
+        dot.setFixedSize(12,12)
+        dot.setToolTip('Flashes twice when a new warning or error arrives')
+        lab=QLabel(sb)
+        lab.setObjectName('lastMessageLabel')
+        lab.setMinimumWidth(120)
+        lab.setMaximumWidth(700)
+        lab.setStyleSheet('QLabel { color: #a40000; }')
+        lab.setToolTip('The latest warning or error. Every message, with its time, is in the Messages pane '
+                       '(the button on the right)')
+        btn=QToolButton(sb)
+        btn.setObjectName('messagesToolButton')
+        btn.setText('Messages \u25b4')
+        btn.setAutoRaise(True)
+        btn.setToolTip('Open the Messages pane, larger, under the tabs: every message of this session with its '
+                       'time, the warnings and errors and the notices. Click again to close it. The pane no '
+                       'longer opens by itself (the owner, 2026-11-30)')
+        btn.clicked.connect(self.toggleMessagesPane)
+        for wdg in (dot,lab,btn):
+            sb.addPermanentWidget(wdg)
+        self.messageDotLabel,self.lastMessageLabel,self.messagesToolButton=dot,lab,btn
+        self.messageFlashSteps=0
+        self.messageFlashTimer=QTimer(self)
+        self.messageFlashTimer.setInterval(self.FLASH_MS)
+        self.messageFlashTimer.timeout.connect(self.messageFlashStep)
+        self.messageDotOn(False)
+
+    def messageDotOn(self,on):
+        self.messageDotLabel.setStyleSheet('QLabel { background: %s; border-radius: 6px; }'
+                                           % ('#d62728' if on else 'transparent'))
+        self.messageDotOnNow=bool(on)
+
+    def messageFlashStep(self):
+        """One step of the flash after the first on: off, on, off (two flashes in all), then the dot stays off."""
+        self.messageFlashSteps-=1
+        self.messageDotOn(self.messageFlashSteps%2==1)
+        if self.messageFlashSteps<=0:
+            self.messageFlashTimer.stop()
+            self.messageDotOn(False)
+
+    def showLastMessage(self,stamp,text,level):
+        """The message row: the first line of the latest warning or error, elided to the room there, its whole
+        text in the tooltip; the dot flashes twice."""
+        lab=getattr(self,'lastMessageLabel',None)
+        if lab is None:
+            return
+        first=text.split('\n')[0]
+        lab.setText(lab.fontMetrics().elidedText(first,Qt.ElideRight,max(lab.maximumWidth()-8,60)))
+        lab.setToolTip('%s  %s\n\nEvery message, with its time, is in the Messages pane (the button on the right).'
+                       % (stamp,text))
+        self.lastMessageText=text
+        self.messageFlashSteps=3                # on now; then off, on, off: two flashes
+        self.messageDotOn(True)
+        self.messageFlashTimer.start()
+
+    def toggleMessagesPane(self):
+        """The Messages button: the pane open (a third of the window high, at least) and in front, or closed."""
+        d=self.messageDock
+        if d.isVisible() and not d.visibleRegion().isEmpty():
+            d.hide()
+            self.messagesToolButton.setText('Messages \u25b4')
+            return
+        d.show()
+        d.raise_()
+        try:
+            self.paneHost.resizeDocks([d],[max(d.height(),self.height()//3)],Qt.Vertical)
+        except Exception:
+            pass
+        self.messageView.verticalScrollBar().setValue(self.messageView.verticalScrollBar().maximum())
+        self.messagesToolButton.setText('Messages \u25be')
+
     def reportFailure(self,text):
         """Called by the process-wide exception handler (reader_log)."""
-        self.notify(text,title='Error',level='info',show=True)   # the traceback is logged separately; an error shows the pane
-        try:
-            self.ui.statusBar.showMessage(text.split('. Details')[0])
-        except RuntimeError:
-            pass
+        # the traceback is logged separately; the error goes to the message row, its dot flashing (#301)
+        self.notify(text,title='Error',level='info',show=True)
 
     def sessionContext(self):
         """What was loaded and selected; added to every logged exception."""
@@ -4238,6 +4320,8 @@ class MainWindow (QMainWindow):
 #            self.messageBox('Warning:: Some scans maybe missing')
             
     def updatePilMaxSlider(self):
+        self.pilSliderTimer.stop()
+        self.pilResumeLayout()
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         v=display.slider_value(self.ui.pilMaxHorizontalSlider.value(),self.imageMin,self.imageMax,log)
         self.ui.pilMaxLineEdit.setText('%.6g' % v)
@@ -4247,6 +4331,8 @@ class MainWindow (QMainWindow):
     def updatePilMinSlider(self):
         # the slider runs from imageMin to imageMax, evenly in log10 on a log scale (before
         # 2026-11-23: slider x (max - min) / 100, without min; lss_core.display.slider_value)
+        self.pilSliderTimer.stop()
+        self.pilResumeLayout()
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         v=display.slider_value(self.ui.pilMinHorizontalSlider.value(),self.imageMin,self.imageMax,log)
         self.ui.pilMinLineEdit.setText('%.6g' % v)
@@ -4379,8 +4465,8 @@ class MainWindow (QMainWindow):
     # ---- the Pilatus frames display (F69, F70, F88; lss_core.display) ----
     # Owner, 2026-11-23 (docs/gui/questions.md): display settings and zoom do not change between
     # redraws, scans or sessions and reset only on a new SPEC file (Q9); log for scattering frames,
-    # linear for direct beam and dark, the top at the 99.9th percentile with the direct beam masked
-    # (Q8); one shared scale on per-Monc, absorber-corrected values (Q-IMG-4); nearest pixels and
+    # linear for direct beam and dark, the top at the 99.999th percentile with the direct beam masked
+    # (Q8 had the 99.9th; 100x higher on reflectivity frames since 2026-11-30, #300); one shared scale on per-Monc, absorber-corrected values (Q-IMG-4); nearest pixels and
     # viridis (Q-IMG-8, 14). The image is redrawn in place (set_data, set_norm): the axes, and so
     # the zoom, survive every redraw.
 
@@ -4402,18 +4488,45 @@ class MainWindow (QMainWindow):
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
                  'Show the whole frame. The remembered zoom stays: Home brings it back. (The toolbar\'s house '
                  'icon does the same as Fit all.)'),
-                ('pilAutoScalePushButton','Auto scale',self.pilAutoScale,
-                 'Forget the typed Min and Max of this kind of frame and go back to the automatic limits: the '
-                 'top at the 99.9th percentile of the selected frames with the direct beam left out, the bottom '
-                 'at the 1st percentile (of the positive pixels on a log scale), one scale for the whole '
-                 'selection (owner, 2026-11-23, Q8, Q-IMG-4). Typed limits are kept per kind of frame '
-                 '(reflectivity, GID, direct beam ...)')):
+                ):
             b=QPushButton(text,self)
             b.setObjectName(name)
             b.setToolTip(tip)
             b.clicked.connect(slot)
             tb.addWidget(b)
             setattr(self.ui,name,b)
+        # the colour scale's buttons beside its limits, apart from the view's (the owner, 2026-11-30, #300)
+        row=self.ui.horizontalLayout_28
+        for name,text,slot,tip in (
+                ('pilAutoScalePushButton','Auto scale',self.pilAutoScale,
+                 'Forget the typed Min and Max of this kind of frame and go back to the automatic limits: the '
+                 'top at the 99.999th percentile of the selected frames with the direct beam left out (the '
+                 'brightest pixel or so of a frame left out, so that one hot pixel cannot set the scale; the '
+                 '99.9th until 2026-11-30, which saturated the reflected spot), the bottom at the 1st percentile '
+                 '(of the positive pixels on a log scale), one scale for the whole selection (owner, Q8, '
+                 'Q-IMG-4, #300). Typed limits are kept per kind of frame (reflectivity, GID, direct beam ...)'),
+                ('pilFullScalePushButton','Full scale',self.pilFullScale,
+                 'The colour scale over the whole range of the selected frames: from their smallest value (the '
+                 'smallest positive one on a log scale) to their largest, the direct beam included, the ends '
+                 'of the sliders. Kept for this kind of frame, like a typed Min and Max, until Auto scale')):
+            b=QPushButton(text,self)
+            b.setObjectName(name)
+            b.setToolTip(tip)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+            setattr(self.ui,name,b)
+        # the sliders redraw the image while they move (#300: 65 ms for the colour limits alone against
+        # 120-180 ms for a whole redraw, measured on NX frames); the limits are kept when they are released
+        self.pilSliderTimer=QTimer(self)
+        self.pilSliderTimer.setSingleShot(True)
+        self.pilSliderTimer.setInterval(30)
+        self.pilSliderTimer.timeout.connect(self.pilSlidersLive)
+        for s in (self.ui.pilMinHorizontalSlider,self.ui.pilMaxHorizontalSlider):
+            s.sliderMoved.connect(lambda _v: self.pilSliderTimer.start())
+            s.setToolTip('Drag to set the %s of the colour scale: the image follows as you drag, and the value is '
+                         'kept for this kind of frame when you let go. On a log scale the slider moves evenly in '
+                         'log10 between the smallest and largest values of the frames'
+                         % ('bottom' if s is self.ui.pilMinHorizontalSlider else 'top'))
         for a in tb.actions():
             if a.text()=='Home':        # matplotlib's Home went to a view the in-place redraws no longer have
                 try:
@@ -4429,6 +4542,13 @@ class MainWindow (QMainWindow):
         for box in (self.ui.pilCMapComboBox,self.ui.pilAspectComboBox,self.ui.pilAxesComboBox):
             box.currentIndexChanged.connect(self.pilRememberDisplay)
         self.ui.pilMplWidget.canvas.mpl_connect('button_release_event',self.pilViewReleased)
+        # #300 (the owner, 2026-11-30): a real-space choice, last: pixels times the pixel size
+        self.ui.pilAxesComboBox.addItem(self.REAL_AXES)
+        self.ui.pilAxesComboBox.setToolTip('The frames\' axes: Pixels (Pixel X, Pixel Y), Angles (2θ, β), Q (Qxy, '
+                                           'Qz), or Real space: millimetres on the detector from the direct beam, '
+                                           'the pixels times the pixel size (%g mm). The GID map and GISAXS '
+                                           'use Angles or Q; line cuts take pixels when the frames are in '
+                                           'millimetres' % float(self.pilatus.pix_size))
         self.ui.pilLogIntCheckBox.setToolTip(
             'Log scale. The default depends on the kind of frame: log for reflectivity, GID and GISAXS frames, '
             'linear for the direct beam and dark frames (owner, 2026-11-23, Q8). Your choice is kept per kind, '
@@ -4442,6 +4562,20 @@ class MainWindow (QMainWindow):
                          'of frame until Auto scale or another SPEC file' % end)
         self.pilDisplay=dict(self.prefs.get('pil_display') or {})
         self.pilApplyDisplay()
+
+    REAL_AXES='Real space (mm)'
+
+    def pilFigureReset(self):
+        """The Pilatus figure cleared for another view (the GID map, GISAXS), its layout engine dropped: the frames'
+        constrained layout (#300) and those views' tight layout or colour bars cannot be mixed (matplotlib refuses
+        a new engine once a colour bar exists)."""
+        fig=self.ui.pilMplWidget.canvas.fig
+        fig.clf()
+        try:
+            fig.set_layout_engine(None)
+        except Exception:
+            pass
+        self.pilView=None                 # the frames' view is rebuilt when it comes back
 
     def pilApplyDisplay(self):
         """The remembered colour map, aspect and Axes into their boxes (no redraw)."""
@@ -4558,7 +4692,7 @@ class MainWindow (QMainWindow):
         if self.pilLimitsCache[0]!=key:
             arrays=[disp[i] for i in frames]
             masks=[self.pilBeamMask(j,a.shape) for j,a in enumerate(arrays)]
-            self.pilLimitsCache=(key,display.robust_limits(arrays,log,masks))
+            self.pilLimitsCache=(key,display.robust_limits(arrays,log,masks,top=display.FRAME_TOP_PERCENTILE))
         return self.pilLimitsCache[1]
 
     def pilGeometry(self):
@@ -4599,10 +4733,17 @@ class MainWindow (QMainWindow):
         pilXMax=float(self.pilatus.NCOLS)*np.ones(n)-1
         pilYMax=float(self.pilatus.NROWS)*np.ones(n)-1
         pilXCen=np.asarray(self.xcenter,dtype=float)*np.ones(n)
-        xlabel='PixX'
-        ylabel='PixY'
+        xlabel='Pixel X'
+        ylabel='Pixel Y'
         self.distance=np.array(self._pilDistance0)
-        if axes=='Angles':
+        if axes==self.REAL_AXES:              # #300: pixels times the pixel size, from the direct beam
+            p=float(self.pilatus.pix_size)
+            xlabel='X from the direct beam [mm]'
+            ylabel='Y from the direct beam [mm]'
+            pilXMin,pilXMax=(pilXMin-pilXCen)*p,(pilXMax-pilXCen)*p
+            pilYMin,pilYMax=(pilYMin-self.ycenter)*p,(pilYMax-self.ycenter)*p
+            pilXCen=0.0*pilXCen
+        elif axes=='Angles':
             xlabel=r'$2\theta$'+' '+r'$[\deg]$'
             ylabel=r'$\beta$'+' '+r'$[\deg]$'
             pilYMin=((pilYMin-self.ycenter)*self.pilatus.pix_size/self.distance+np.arcsin(2*np.sin(self.alpha)-np.sin(self.truealpha)))*180/np.pi
@@ -4762,6 +4903,10 @@ class MainWindow (QMainWindow):
         v=self.pilView
         if v is None or v['key']!=key or not v['axes'] or v['axes'][0] not in fig.axes:
             fig.clf()
+            try:      # #300: the axis labels and the two titles laid out from their text, never cut off or overlapping
+                fig.set_layout_engine('constrained')
+            except Exception:
+                pass
             n=len(shown)
             rows=1 if n<=3 else 2
             cols=int(np.ceil(n/float(rows)))
@@ -4989,6 +5134,58 @@ class MainWindow (QMainWindow):
         else:
             self.notify('Auto scale applies to the frames; the GID map and GISAXS views keep their own range.',
                         level='info')
+
+    def pilSliderValues(self):
+        """(vmin, vmax) where the two sliders are, the top never below the bottom."""
+        log=self.ui.pilLogIntCheckBox.checkState()!=0
+        lo=display.slider_value(self.ui.pilMinHorizontalSlider.sliderPosition(),self.imageMin,self.imageMax,log)
+        hi=display.slider_value(self.ui.pilMaxHorizontalSlider.sliderPosition(),self.imageMin,self.imageMax,log)
+        return display.safe_limits(lo,max(hi,lo),log)
+
+    def pilSlidersLive(self):
+        """While a slider moves (#300): the colour limits of the images drawn and the Min and Max fields, no
+        recomputation; the limits are kept when the slider is released (updatePilMinSlider/updatePilMaxSlider)."""
+        v=getattr(self,'pilView',None)
+        if not v or not v.get('images') or not hasattr(self,'imageMax'):
+            return
+        vmin,vmax=self.pilSliderValues()
+        self.ui.pilMinLineEdit.setText('%.6g' % vmin)
+        self.ui.pilMaxLineEdit.setText('%.6g' % vmax)
+        fig=self.ui.pilMplWidget.canvas.fig
+        eng=fig.get_layout_engine()
+        if eng is not None and type(eng).__name__=='ConstrainedLayoutEngine':
+            self._pilPausedLayout=eng         # only the colours change: the layout waits (60 ms a draw) until release
+            fig.set_layout_engine('none')
+        try:
+            for im in v['images']:
+                im.set_clim(vmin,vmax)
+            if v.get('cbar') is not None:
+                v['cbar'].update_normal(v['images'][0])
+            self.ui.pilMplWidget.canvas.draw_idle()
+        except (ValueError,RuntimeError):
+            pass                              # a log scale with a bottom at 0 waits for the release
+
+    def pilResumeLayout(self):
+        """The layout paused while a slider moved, back for the redraw."""
+        eng=getattr(self,'_pilPausedLayout',None)
+        if eng is not None:
+            self._pilPausedLayout=None
+            try:
+                self.ui.pilMplWidget.canvas.fig.set_layout_engine(eng)
+            except Exception:
+                pass
+
+    def pilFullScale(self,*args):
+        """The colour scale over the frames' whole range, the ends of the sliders (#300), kept like a typed one."""
+        if not (self.pilGIDshow==0 and self.pilGISAXSshow==0 and len(self.selectedPilFramesNums)!=0):
+            self.notify('Full scale applies to the frames; the GID map and GISAXS views keep their own range.',
+                        level='info')
+            return
+        log=self.ui.pilLogIntCheckBox.checkState()!=0
+        vmin,vmax=display.safe_limits(self.imageMin,self.imageMax,log)
+        self.pilDisplay.setdefault('limits',{})[self.pilKind]=[vmin,vmax]
+        self.pilSaveDisplay()
+        self.pilDrawFrames()
 
     def pilLimitsTyped(self):
         """Min or Max typed (Enter) or set by a slider: kept for this kind of frame (F88)."""
@@ -6685,7 +6882,7 @@ class MainWindow (QMainWindow):
                     self.distance = np.array(self.pilSelected_Dist)
                     self.xcenter = np.array(self.pilatus.NCOLS - self.pilSelectedX)
                     self.ycenter = np.array(self.pilSelectedY)
-            self.ui.pilMplWidget.canvas.fig.clf()
+            self.pilFigureReset()
             cmap = str(self.ui.pilCMapComboBox.currentText())
             vmax = float(self.ui.pilMaxLineEdit.text())
             vmin = float(self.ui.pilMinLineEdit.text())
@@ -7279,13 +7476,13 @@ class MainWindow (QMainWindow):
         if self.pilGIDshow==0:
             # self.disconnect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.disconnect(self.update2dPlots)
-            if self.ui.pilAxesComboBox.currentIndex()==0:
+            if str(self.ui.pilAxesComboBox.currentText()) not in ('Angles','Q'):   # Pixels or mm (#300): Q
                 self.ui.pilAxesComboBox.setCurrentIndex(2)
             # self.connect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.pilGIDshow=1
         self.pilGISAXSshow=0
-        self.ui.pilMplWidget.canvas.fig.clf()
+        self.pilFigureReset()
         gp=self.gidEffectiveParams()
         self.gidJoinLog=[]
         self.gidLevels=[]
@@ -7460,7 +7657,7 @@ class MainWindow (QMainWindow):
         return gidmod.cal_area(areainfo,dth,float(self.ui.pilHSlitLineEdit.text()),self.gidParams.hard_slit_offset_mm)
 
     def pilGIDPlot(self):
-        self.ui.pilMplWidget.canvas.fig.clf()
+        self.pilFigureReset()
         aspect=str(self.ui.pilAspectComboBox.currentText())
         vmax=float(self.ui.pilMaxLineEdit.text())
         vmin=float(self.ui.pilMinLineEdit.text())
@@ -7716,7 +7913,7 @@ class MainWindow (QMainWindow):
         aspect=str(self.ui.pilAspectComboBox.currentText())
         vmax=float(self.ui.pilMaxLineEdit.text())
         vmin=float(self.ui.pilMinLineEdit.text())
-        self.ui.pilMplWidget.canvas.fig.clf()
+        self.pilFigureReset()
         self.pilxleft=self.xcenter-(float(self.ui.pilHSlitLineEdit.text())-1)/2
         self.pilxright=self.xcenter+(float(self.ui.pilHSlitLineEdit.text())-1)/2
         self.pilhintDatadic={}
@@ -9849,7 +10046,10 @@ class MainWindow (QMainWindow):
         """The axes argument of lss_core.cuts.frame_cut: the diffuse axis chosen, or the image's Axes."""
         box=getattr(self,'cutAxisComboBox',None)
         key=box.currentData() if box is not None else None
-        return key if key else str(self.ui.pilAxesComboBox.currentText())
+        if key:
+            return key
+        axes=str(self.ui.pilAxesComboBox.currentText())
+        return 'Pixels' if axes==self.REAL_AXES else axes     # #300: no millimetres in the cuts; pixels
 
     def cutXLabel(self,d):
         """The cut plot's x label: the Q cuts' x is Q unless a diffuse axis is chosen (frame_cut)."""

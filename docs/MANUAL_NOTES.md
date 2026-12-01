@@ -398,6 +398,16 @@ Each line: feature — where — default — script — notes entry (date).
     tables are offered; more need xraylib (`tests/tools/xrf_tables.py`).
 
 ### Pilatus images, cuts
+- **Colour scale and view** (the owner, 2026-11-30, #300):
+  - The automatic top of the colour scale is the 99.999th percentile of the frames (the direct beam left
+    out): a reflected spot is no longer saturated (about 100× higher than before on reflectivity frames).
+  - **Auto scale** and **Full scale** sit at the end of the Min/Max row. Full scale spans the frames' whole
+    range, the sliders' ends, and is kept like typed limits. **Home** and **Fit all** stay in the image
+    toolbar with the zoom: the view, apart from the colours.
+  - The Min and Max sliders redraw the image while you drag. The limits are kept when you let go.
+  - Axes: Pixels (labelled Pixel X, Pixel Y), Angles, Q, and **Real space (mm)** last: millimetres on the
+    detector from the direct beam (pixels × 0.172 mm). Line cuts stay in pixels in that view; the GID map
+    uses Angles or Q.
 - "Fit peaks" and "Fit options..." beside the cut plot (D52): every plotted cut
   fitted at once (peaks found by significance over a running-median background,
   Gaussian / Lorentzian / pseudo-Voigt with a polynomial background, weighted by
@@ -881,8 +891,8 @@ Each line: feature — where — default — script — notes entry (date).
 
 ### Saturation cue on the frames (F97, 2026-11-24, Q-IMG-10)
 - On the Pilatus tab, pixels counting faster than **1e5 counts per second**
-  are drawn amber, and faster than **1.5e5** red: there an absorber is
-  needed. A small red label in the frame's corner says how many pixels ("3 px > 1.5e5 cps:
+  are drawn amber, and faster than **1.1e6** red (1.5e5 until 2026-11-30, the owner, #298): there an
+  absorber is needed. A small red label in the frame's corner says how many pixels ("3 px > 1.1e6 cps:
   absorber needed"), and the tooltip over the frames explains the colours.
 - Counts per second are the raw counts of the frame over its point's
   counting time (SPEC Seconds), not the per-monitor values the colour scale
@@ -1005,6 +1015,11 @@ Each line: feature — where — default — script — notes entry (date).
 - **Ctrl+click** on Ref Patch or on Fit lines runs the other path once and
   writes a line in the Messages pane saying so; no dialog.
 
+### Tab labels (the owner, 2026-11-30, #299)
+- The tabs of the window (SpecPlot, Pilatus, ...) use the menu bar's font size. On Windows the tab labels
+  were smaller than the menus (the dialog font against the system menu font). The plots' text follows the
+  tabs (F111), so it grows with them.
+
 ### State badges (F85, 2026-11-23)
 - At the right of the status bar, three short labels show the settings that
   change numbers everywhere: the **error model** (legacy or budget errors),
@@ -1019,11 +1034,12 @@ Each line: feature — where — default — script — notes entry (date).
 - **Messages, Script, Errors** sit under the tabs only, so the scan and
   frame lists on the left keep the window's full height. All three are
   hidden at start and shown from the **View** menu, which remembers the
-  choice between sessions. The Script pane never shows itself; Messages
-  shows itself (and comes to the front) only for a warning or an error.
-  Notices that are not warnings ("Saved to the workbook", "Covariance
-  written") go to the Messages pane without opening it and are shown for a
-  few seconds in the status bar.
+  choice between sessions. No pane shows itself (since 2026-11-30, the owner, #301).
+- **The message row** (#301): the latest warning or error stands in the status bar, left of the badges,
+  and a red dot beside it flashes twice when a new one arrives. Hover for its whole text and time. The
+  **Messages ▴** button there opens the Messages pane, larger, with every message of the session; click it
+  again to close it. Notices that are not warnings ("Saved to the workbook", "Covariance written") go to
+  the Messages pane without opening it and are shown for a few seconds in the status bar.
 
 ### Menus (2026-11-23)
 - Help > Documentation opens the quick-start guide (`docs/manual/quick_start.md`; 2026-11-26), the

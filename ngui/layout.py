@@ -208,9 +208,10 @@ FRAMES = {
             C('pilAspectComboBox', 'Aspect'),
             ROW(C('pilMinHorizontalSlider', 'Low %'), C('pilMinLineEdit', '')),
             ROW(C('pilMaxHorizontalSlider', 'High %'), C('pilMaxLineEdit', '')),
+            ROW(C('pilAutoScalePushButton', 'Auto scale', note='Automatic limits again (F88)'),
+                C('pilFullScalePushButton', 'Full scale', note='The frames\' whole range (#300)')),
             ROW(C('pilHomePushButton', 'Home', note='The remembered zoom (F88)'),
-                C('pilFitAllPushButton', 'Fit all', note='The whole frame (F88)'),
-                C('pilAutoScalePushButton', 'Auto scale', note='Automatic limits again (F88)')),
+                C('pilFitAllPushButton', 'Fit all', note='The whole frame (F88); apart from the colour buttons (#300)')),
             CAPTION('Zoom, map, scale and limits stay put while frames play (F70)'),
         ]),
         G('Views', 'Views', [
@@ -674,6 +675,10 @@ PANES = [
 STATUS = [
     C('statusBar', '', kind='pane'),
     C('progressDialog', '', kind='progress', note='Progress in the status bar, with Abort, instead of a window'),
+    # the main window's message row (#301, 2026-11-30), drawn here as badges too
+    C('messageDotLabel', '●', kind='badge', note='Flashes twice for a new warning'),
+    C('lastMessageLabel', 'the latest warning', kind='badge'),
+    C('messagesToolButton', 'Messages ▴', kind='badge', note='Opens the Messages pane'),
     # the main window's state badges (F85, built there 2026-11-23); STATUS[2:] are drawn as badges
     C('errorsBadgeLabel', 'legacy errors', kind='badge'),
     C('normBadgeLabel', '/ Monc / gain', kind='badge', note='A click opens the Monitor menu (#292)'),

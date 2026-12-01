@@ -74,12 +74,12 @@
   label: "Axes:"
   where: "Pilatus"
   handler: update2dPlots
-  does: "Image axes in Pixels, Angles or Q"
+  does: "Image axes in Pixels (Pixel X, Pixel Y), Angles, Q or Real space (mm from the direct beam, the pixel size 0.172 mm; last)"
   workflows: [gid, gisaxs, cuts, reflectivity]
   needs: "frames selected"
   shown: always
-  tooltip: false
-  notes: "Kept between sessions until another SPEC file is opened (F88, 2026-11-24); the zoom follows a change of Axes onto the same pixels. GISAXS switches it to Q silently (the Movie no longer does, F69). Cut directions in pixels or Q are chosen separately in pilCutDirComboBox, not linked to this."
+  tooltip: true
+  notes: "Real space (mm) added 2026-11-30 (the owner, #300); the pixel labels were PixX and PixY. The GID map switches Pixels or mm to Q; line cuts take pixels when the frames are in mm. Kept between sessions until another SPEC file is opened (F88, 2026-11-24); the zoom follows a change of Axes onto the same pixels. GISAXS switches it to Q silently (the Movie no longer does, F69). Cut directions in pixels or Q are chosen separately in pilCutDirComboBox, not linked to this."
 - id: pilCMapComboBox
   kind: combo
   label: "CMap:"
@@ -182,14 +182,25 @@
 - id: pilAutoScalePushButton
   kind: button
   label: "Auto scale"
-  where: "Pilatus (image toolbar)"
+  where: "Pilatus, after the Max field (the colour scale's row)"
   handler: pilAutoScale
   does: "Forgets the typed Min and Max of this kind of frame: automatic limits again"
   workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid, general]
   needs: "frames shown"
   shown: always
   tooltip: true
-  notes: "F88/F70: automatic = 99.9th percentile of the selection per Monc with the direct beam masked, 1st percentile at the bottom (owner Q8, Q-IMG-4; lss_core.display.robust_limits)."
+  notes: "F88/F70: automatic = the 99.999th percentile (display.FRAME_TOP_PERCENTILE; the 99.9th until 2026-11-30, #300) of the selection per Monc with the direct beam masked, 1st percentile at the bottom (owner Q8, Q-IMG-4; lss_core.display.robust_limits). In the image toolbar beside Home and Fit all until 2026-11-30; moved by the colour limits, apart from the view's buttons (the owner, #300)."
+- id: pilFullScalePushButton
+  kind: button
+  label: "Full scale"
+  where: "Pilatus, after Auto scale"
+  handler: pilFullScale
+  does: "The colour scale over the frames' whole range (smallest, positive on log, to largest; the sliders' ends), kept like typed limits"
+  workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid, general]
+  needs: "frames shown"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (the owner, #300)."
 - id: pilLogIntCheckBox
   kind: checkbox
   label: "Log Int"

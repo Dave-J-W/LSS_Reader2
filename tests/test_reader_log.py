@@ -44,11 +44,11 @@ def test_application_survives_a_raising_handler(tmp_path):
     out = run_program(PATCH + START + (
         "w.ui.pilRefPatchPushButton.click(); app.processEvents()\n"
         "w.ui.refAnalyzePushButton.click(); app.processEvents()\n"
-        "print('survived', len(w.messages), w.messageDock.isVisible())\n"
+        "print('survived', len(w.messages), w.messageDock.isVisible(), 'row:', w.lastMessageLabel.text())\n"
         "print('TEXT', w.messageView.toPlainText().replace(chr(10), ' / '))\n"),
         tmp_path)
     assert out.returncode == 0, out.stderr[-2000:]
-    assert 'survived 2 True' in out.stdout
+    assert 'survived 2 False row: Please select a Qz' in out.stdout   # #301: the row (the latest), not the pane
     assert 'Operation failed: AttributeError' in out.stdout
     assert 'pilRefPatchData' in out.stdout
     logs = glob.glob(str(tmp_path / 'logs' / 'session-*[0-9].log'))
@@ -116,7 +116,8 @@ def test_messages_do_not_block_and_are_kept(window, qapp, recorder):
     window.messageBox('Warning: something minor')
     qapp.processEvents()
     assert recorder.dialogs == []                 # no modal dialog was run
-    assert window.messageDock.isVisible()
+    assert not window.messageDock.isVisible()     # #301: the row says it; the pane waits for its button
+    assert window.lastMessageLabel.text() == 'Warning: something minor'
     assert 'something minor' in window.messageView.toPlainText()
     assert window.messages[-1][1:] == ('Warning', 'Warning: something minor')
     assert recorder.messages == ['Warning: something minor']
