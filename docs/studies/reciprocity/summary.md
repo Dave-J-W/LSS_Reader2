@@ -173,7 +173,7 @@ calibrated foils; 15 was measured after 14, on the same spot):
 | Quantity | rates (per s) | β | verdict, counting errors | with a 10 % strip scatter |
 |---|---|---|---|---|
 | position | 1.09e-5 and 4.03e-5 Å⁻¹ | **0.85 [0.80, 0.89]** | neither (Akaike weight 1.00 on the dose; p 0.004 for β = 1, 10⁻¹⁵⁴ for β = 0) | **dose** [0.63, 1.15] |
-| width | 0 ± 1.0e-4 and 7.7e-4 | 3.3 [1.3, ≥ 4] | dose (β = 1 passes at p 0.09, β = 0 fails) | dose |
+| width | 0 ± 1.0e-4 and 7.7e-4 | 3.3 [1.3, ≥ 4] | dose (β = 1 passes at p 0.11, β = 0 fails) | dose |
 | intensity | −1.2e-4 ± 1.2e-4 and −0.7e-4 ± 0.7e-4 | — | no change | no change |
 
 - **The position drifts with the dose, not with time.** β = 0 is excluded
