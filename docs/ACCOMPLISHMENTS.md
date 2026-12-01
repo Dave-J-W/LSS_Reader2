@@ -258,6 +258,10 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **Pilatus 1M scans are read** (2026-11-29, F17, #147): `#B5` gives the beam pixel and distance, and the frames come
   from `pilatus1m/` (`spec_routines`, `Experiment.image_folder`; `tests/test_pilatus_1m.py` on synthetic files from
   the owner's header skeletons). The window's own folder and the 1M's orientation are next.
+- **Feldman and Cousins's unified confidence intervals as a library** (2026-12-01, `lss_core.confidence`): a
+  Gaussian with a boundary (Table X: all 248 cells), a Poisson signal on a background (Tables I–IX: every lower
+  end, 1645 of 1680 upper ends; Table XII), the flip-flop undercoverage, and the general Monte Carlo
+  construction; for upper limits near zero (#261).
 - **The Pilatus 1M's reflection is found frame by frame** (2026-12-01, #238, C90): `reflectivity.SpotTrack` searches
   from the beam pixel to where the spot would be if it went on as before, seeded by the frame before, in scripts
   and in the window's Ref Patch. It follows all three kinds seen on real frames (a still detector, a following

@@ -22,6 +22,8 @@ hidden = ['mplwidget', 'mpl2dwidget', 'matplotlib.backends.backend_qt5agg']
 hidden += ['ngui', 'ngui.window', 'ngui.layout', 'ngui.theme', 'ngui.inventory_text']
 # the Plot options window (F112), imported inside MainWindow.showPlotOptions only
 hidden += ['plotoptions']
+# Feldman-Cousins intervals (2026-12-01): a library for scripts, imported by nothing in the window yet
+hidden += ['lss_core.confidence']
 # the ORSO export (F25, #148), imported inside lss_core.orso's functions only
 hidden += ['orsopy', 'orsopy.fileio', 'yaml']
 # PyMca beside the line fit (the owner's option, 2026-11-29, #144), imported inside lss_core.xrf_pymca only; its

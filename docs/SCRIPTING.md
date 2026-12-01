@@ -763,3 +763,22 @@ is summed over the run's signal rows, and the peaks of the run's mean profile
 are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
 line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives
 the five frames the tab's line-cut panel shows by default.
+
+## Confidence intervals near a boundary (Feldman and Cousins, 2026-12-01)
+
+`lss_core.confidence` gives intervals that turn by themselves from an upper limit into a two-sided interval as
+a signal grows, and cover at their stated level. It follows Feldman and Cousins, Phys. Rev. D 57, 3873 (1998);
+`docs/notes/2026-12-01-feldman-cousins-in-code.md` says what is checked against the paper.
+
+    from lss_core import confidence as fc
+    fc.gaussian_interval(x0, 0.95, sigma=s)          # (µ1, µ2) for a measurement x0 ± s of a mean ≥ 0
+    fc.gaussian_upper_limit(-0.4, 0.95)              # 1.58: an upper limit, never empty, for an unphysical x0
+    fc.gaussian_intervals(values, 0.95, sigma=errs)  # many at once
+    fc.poisson_interval(n0, b, 0.90)                 # n0 counts on a known background b (Tables II-IX)
+    fc.poisson_sensitivity(b, 0.90)                  # the mean upper limit with no signal (§VI)
+    fc.gaussian_gof(x0), fc.poisson_gof(n0, b)       # P(as low or lower | no signal): below 1 %, distrust the data
+    # any model: simulate(theta, rng) -> data; statistic(data, theta) = -2 ln R, best fit physical (Eq. 5.4)
+    fc.mc_region(thetas, data, simulate, statistic, cl=0.90)   # the accepted parameter points (Eq. 5.7)
+
+Quote the measured value and its error beside the interval (the paper's §VII), and the sensitivity when fewer
+counts are seen than the background predicts.
