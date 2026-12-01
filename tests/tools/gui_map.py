@@ -269,6 +269,11 @@ def check_window(entries, report):
             w.buildCutFitDialog(which)
         except Exception:                    # noqa: BLE001
             pass
+    try:                                     # File > Export all's dialog (exportall.py), built when it is chosen
+        from exportall import ExportAllDialog
+        w._guiMapExportAll = ExportAllDialog([], parent=w)       # kept, so its widgets are found below
+    except Exception as e:                   # noqa: BLE001
+        report.note('--window: ExportAllDialog not built without data (%s)' % type(e).__name__)
     names = {o.objectName() for o in w.findChildren(QObject) if o.objectName()}
     for top in app.allWidgets():
         if top.objectName():
