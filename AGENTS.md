@@ -229,4 +229,5 @@ clean up after themselves; `-n0` runs in one process, for a debugger. On the own
   root after a sweep, delete them; do not commit them.
 - Synthetic data formats in `tests/synth.py` were reverse-engineered from
   the readers and then confirmed against the real NX school SPEC header.
-  Pilatus 1M and per-point MCA files have no synthetic equivalent yet.
+  Per-point MCA files have no synthetic equivalent yet; Pilatus 1M scans do
+  (`tests/synthetic/pilatus1m.py`, #338).
