@@ -88,7 +88,7 @@ def test_reader_takes_the_last_gain_above_a_scan(xf, tmp_path):
 
 def test_script_option_divides_by_the_gain(xf):
     exp = Experiment(xf)
-    off = np.array(exp.fluorescence(MCA, window=(5.6, 7.2)).rows)
+    off = np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=False).rows)
     res = exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=True)
     on = np.array(res.rows)
     assert on[:, 3] == pytest.approx(off[:, 3] * EXPECT, rel=1e-12)
@@ -96,7 +96,23 @@ def test_script_option_divides_by_the_gain(xf):
     assert res.unknown_gain == []
     # only for Monc
     other = np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor=None, monitor_gain=True).rows)
-    assert np.array_equal(other, np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor=None).rows))
+    assert np.array_equal(other, np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor=None,
+                                                          monitor_gain=False).rows))
+
+
+def test_scripts_follow_the_window_and_old_recipes_keep_their_numbers(xf):
+    """#333 (the owner, 2026-12-01): a script with no monitor_gain= divides by the gain, as the window does since
+    #294; a recipe saved before then, with no monitor_gain= (it meant off), is remade off (lss_core.live.remake)."""
+    from lss_core import live
+    exp = Experiment(xf)
+    on = exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=True).rows
+    assert exp.fluorescence(MCA, window=(5.6, 7.2)).rows == on
+    off = exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=False).rows
+    value = lambda rows: [r[3] for r in rows]                      # noqa: E731 (remake also keeps legacy errors)
+    call, res, used, pts = live.remake('flu = exp.fluorescence(%r, window=(5.6, 7.2))' % MCA, MCA, exp)
+    assert 'monitor_gain' not in call.kwargs and value(res.rows) == value(off) != value(on)
+    call, res, used, pts = live.remake('flu = exp.fluorescence(%r, window=(5.6, 7.2), monitor_gain=True)' % MCA, MCA, exp)
+    assert value(res.rows) == value(on)
 
 
 def test_unknown_gain_is_listed_and_gets_no_factor(tmp_path):
@@ -104,7 +120,7 @@ def test_unknown_gain_is_listed_and_gets_no_factor(tmp_path):
     exp = Experiment(spec)
     res = exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=True)
     assert res.unknown_gain == MCA
-    assert res.rows == exp.fluorescence(MCA, window=(5.6, 7.2)).rows
+    assert res.rows == exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=False).rows
 
 
 def _menu(w, action, on=True):
@@ -153,6 +169,11 @@ def test_window_option_mca(window, qapp, recorder, xf, tmp_path):
     qapp.processEvents()
     assert not w.monitorGain and w.badges['norm'].text() == '/ Monc'
     assert total()[:, 3] == pytest.approx(off[:, 3], rel=1e-12)
+    recorder.save_name = str(tmp_path / 'gui_off')
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    last = [x for x in w.scriptView.toPlainText().splitlines() if 'exp.fluorescence(' in x][-1]
+    assert 'monitor_gain=False' in last           # #333: scripts apply the gain unless told not to
     assert recorder.exceptions == []
 
 

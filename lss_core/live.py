@@ -172,6 +172,8 @@ def remake(recipe, scans, exp, then=None, now=None):
     if call.method in ('cut', 'fluorescence') and 'absfac' not in kw:
         from .absorbers import ABSFAC_10KEV
         kw['absfac'] = ABSFAC_10KEV  # written before 2026-11-29, when no absfac= meant 50 um Al at 10 keV (absorber_model)
+    if call.method in ('cut', 'fluorescence', 'curve') and 'monitor_gain' not in kw and 'per_photon' not in kw:
+        kw['monitor_gain'] = False   # written before 2026-12-01, when no monitor_gain= meant off (#333)
     if call.method == 'burn' and 'estimator' not in kw:
         kw['estimator'] = 'stretched'   # written before 2026-11-28, when it was the default (lss_core.burn.DEFAULT_ESTIMATOR)
     raw = kw.pop('points', None)
