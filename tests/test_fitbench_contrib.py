@@ -421,3 +421,95 @@ def test_the_check_never_writes(contribution, tmp_path, monkeypatch):
         monkeypatch.undo()
     assert writes == []
     assert _tree(tmp_path) == before
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the MCA parser: the reader's format, and the reader's counts where the reader is here
+
+def _mca_text(path, text):
+    pathlib.Path(path).write_text(text, encoding='utf-8')
+    return path
+
+
+def test_the_parser_reads_counts_chann_and_calib(tmp_path):
+    p = _mca_text(tmp_path / 'a_mca', '#F a\n\n#S 3 mca_save_point Point:1\n#@MCA %32C\n#@CHANN 20 0 19 1\n'
+                  '#@CHANNEL 2\n#@CTIME 1 1 1\n#@CALIB 0.01 0.02 0\n@A ' + ' '.join(map(str, range(10))) +
+                  '\\\n' + ' '.join(map(str, range(10, 20))) + '\n\n')
+    (b,) = C.read_mca_blocks(p)
+    assert b['counts'] == list(range(20))
+    assert b['chann'] == [20, 0, 19, 1]            # #@CHANN, not the element line #@CHANNEL
+    assert b['calib'] == [0.01, 0.02, 0]
+    assert b['scan'].startswith('3 mca_save_point')
+
+
+def test_the_parser_reads_several_blocks_and_ends_a_spectrum_at_the_file_end(tmp_path):
+    p = _mca_text(tmp_path / 'b_mca', '#F b\n\n#S 1 x\n@A 1 2\\\n3 4\n\n#S 2 x\n#@CALIB 0 1 0\n@A 5 6\\\n7')
+    blocks = C.read_mca_blocks(p)
+    assert [b['counts'] for b in blocks] == [[1, 2, 3, 4], [5, 6, 7]]
+    assert [b['chann'] for b in blocks] == [None, None] and blocks[1]['calib'] == [0, 1, 0]
+
+
+def test_the_parser_holds_no_block_without_the_header_and_refuses_a_word(tmp_path):
+    assert C.read_mca_blocks(_mca_text(tmp_path / 'c_mca', 'hello\n#S 1\n@A 1 2\n\n')) == []
+    with pytest.raises(ValueError):
+        C.read_mca_blocks(_mca_text(tmp_path / 'd_mca', '#F d\n\n#S 1\n@A 1 two\\\n3\n\n'))
+
+
+def test_a_spectrum_with_a_word_in_it_fails_the_check(contribution):
+    m, root = contribution
+    bad = _mca_text(root / 'spectra' / 'word_mca', '#F w\n\n#S 1 x\n@A 1 2\\\nthree 4\n\n')
+    m['files'][0].update(path='spectra/word_mca', sha256=_sha(bad))
+    _one(C.check(m, root), 'files[0]', 'cannot be read as mca')
+
+
+def _reader():
+    """lss_core.mcafiles.read_mca where the reader is here (LSS_Reader2); the test skips where it is not (the
+    bench's own repository)."""
+    mcafiles = pytest.importorskip('lss_core.mcafiles', reason="the reader's MCA reader is not here")
+    return mcafiles.read_mca
+
+
+def _reader_blocks(read_mca, path):
+    data, par = read_mca(str(path), cache=False)
+    return [(list(data[i]['Vortex']), par[i].get('Calib')) for i in range(data.get('NumOfScans', 0))
+            if 'Vortex' in data.get(i, {})]
+
+
+@pytest.mark.parametrize('lengths', [(17,), (256,), (4096,), (32, 1024, 2048)])
+def test_the_parser_gives_the_reader_s_counts_on_synthetic_files(tmp_path, lengths):
+    read_mca = _reader()
+    synth = pytest.importorskip('synth')
+    spectra = [[(7 * k + 3 * (k % 5) + j) % 997 for k in range(n)] for j, n in enumerate(lengths)]
+    spectra[0][0] = 0
+    p = synth.write_mca(str(tmp_path / 'synth_mca'), spectra)
+    ours = [(b['counts'], b['calib']) for b in C.read_mca_blocks(p)]
+    assert ours == _reader_blocks(read_mca, p)
+    assert [c for c, _ in ours] == spectra
+
+
+def _public_mca_files():
+    """The committed MCA files of the repository (git's tracked files only, never sample_data/private or
+    sample_data/bu): those that start with #F and hold an @A line."""
+    import subprocess
+    root = pathlib.Path(C.__file__).resolve().parent.parent
+    done = subprocess.run(['git', '-C', str(root), 'grep', '-l', '-I', '-e', '^@A', '--', '.',
+                           ':!sample_data/private', ':!sample_data/bu'], capture_output=True, text=True)
+    out = []
+    for rel in done.stdout.split('\n') if done.returncode == 0 else []:
+        if not rel or rel.startswith(('sample_data/private', 'sample_data/bu')):
+            continue
+        p = root / rel
+        with open(p, 'rb') as f:
+            if f.read(2) == b'#F':
+                out.append(p)
+    return out
+
+
+def test_the_parser_gives_the_reader_s_counts_on_the_committed_mca_files():
+    read_mca = _reader()
+    files = _public_mca_files()
+    if not files:
+        pytest.skip('no MCA file is committed here')
+    for p in files:
+        ours = [(b['counts'], b['calib']) for b in C.read_mca_blocks(p)]
+        assert ours == _reader_blocks(read_mca, p), p.name

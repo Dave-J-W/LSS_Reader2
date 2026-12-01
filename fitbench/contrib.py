@@ -10,7 +10,9 @@ is good into a ``fitbench.registry.DataSource``, without its data.
 The check only reads. It never writes a file, a cache or a log, and it never repeats a machine path or the
 machine's account name in its problems: a problem names the field, not the value.
 
-Standard library only; MCA files are read by the reader's own MCA reader, imported when the first one is read.
+Standard library only. MCA files are read by ``read_mca_blocks``, a small parser of the SPEC MCA files the reader
+reads (the reader's ``mca_routines.mcaread``, through ``lss_core.mcafiles.read_mca``); a test holds its counts
+equal to the reader's where the reader is importable. The bench carries no copy of the reader's MCA reader.
 """
 import hashlib
 import json
@@ -334,19 +336,70 @@ def _sha256(path):
     return h.hexdigest()
 
 
+# numbers as the reader parses them (lss_core.numbers.spec_number): an int for an integer, else a float
+_INT = re.compile(r'[+-]?\d+\Z')
+_FLOAT = re.compile(r'[+-]?(?:\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)\Z')
+
+
+def _number(token):
+    if _INT.match(token):
+        return int(token)
+    if _FLOAT.match(token):
+        return float(token)
+    raise ValueError('not a number')            # the token itself is not repeated: it is the file's text
+
+
+def read_mca_blocks(path):
+    """The blocks of a SPEC MCA file, one dict per ``#S`` block that holds a spectrum:
+    ``{'scan': the #S line's words after '#S', 'counts': [...], 'chann': [...] or None, 'calib': [...] or None}``.
+
+    The format, as the reader reads it (``mca_routines.mcaread``): the file starts with ``#F``; a block starts at
+    a ``#S`` line; header lines follow (``#@CHANN n first last step``, ``#@CALIB a b c``, and others, not read
+    here; ``#@CHANNEL`` names a detector element and is not ``#@CHANN``); the spectrum starts on the line that
+    begins with ``@A`` and continues on the lines that follow, each ending in a backslash but the last, up to a
+    blank line. A file that does not start with ``#F`` holds no block (``[]``). A token in the spectrum that is
+    not a number raises ValueError, as it does in the reader.
+
+    Where the reader is stricter, this parser also ends a spectrum at the end of the file or at the next ``#``
+    line (the reader needs the blank line), and reads a one-line spectrum whole (the reader drops that line's
+    last two characters, taking them for a continuation)."""
+    with open(path, 'r', encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    if not lines or not lines[0].startswith('#F'):
+        return []
+    out, i = [], 0
+    while i < len(lines):
+        if not lines[i].startswith('#S'):
+            i += 1
+            continue
+        block = {'scan': lines[i][2:].strip(), 'counts': None, 'chann': None, 'calib': None}
+        i += 1
+        while i < len(lines) and not lines[i].startswith(('@A', '#S')):
+            ln = lines[i]
+            if ln.startswith('#@CHANN') and not ln.startswith('#@CHANNEL'):
+                block['chann'] = [_number(t) for t in ln[7:].split()]
+            elif ln.startswith('#@CALIB'):
+                block['calib'] = [_number(t) for t in ln[7:].split()]
+            i += 1
+        if i < len(lines) and lines[i].startswith('@A'):
+            counts = []
+            ln = lines[i][2:]
+            while True:
+                ln = ln.rstrip()
+                more = ln.endswith('\\')
+                counts += [_number(t) for t in (ln[:-1] if more else ln).split()]
+                i += 1
+                if i >= len(lines) or not lines[i].strip() or lines[i].startswith('#'):
+                    break
+                ln = lines[i]
+            block['counts'] = counts
+            out.append(block)
+    return out
+
+
 def _read_mca(path):
-    """The spectra of a SPEC MCA file, as lists of counts, by the reader's MCA reader (uncached: nothing is
-    kept)."""
-    try:
-        from lss_core.mcafiles import read_mca
-    except ImportError:
-        try:
-            from reader_core.mcafiles import read_mca      # the new repository's pinned copy of the reader
-        except ImportError:
-            raise RuntimeError("the reader's MCA reader cannot be imported here") from None
-    data, par = read_mca(str(path), cache=False)
-    n = data.get('NumOfScans', 0)
-    return [list(data[i]['Vortex']) for i in range(n) if 'Vortex' in data.get(i, {})]
+    """The spectra of a SPEC MCA file, as lists of counts (``read_mca_blocks``; nothing is kept)."""
+    return [b['counts'] for b in read_mca_blocks(path)]
 
 
 def _read_csv(path):
