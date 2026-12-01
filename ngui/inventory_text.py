@@ -76,6 +76,8 @@ INVENTORY = {
     'prefMcaPymcaEachCheckBox': ('checkbox', 'PyMca beside: each spectrum alone', 'Preferences > Reduction options', "Off (default): PyMca beside fits with the series step (shapes from the series' sum); on: each spectrum alone"),
     'prefBurnLegacyCheckBox': ('checkbox', 'Burn test: show the Legacy tab', 'Preferences > Reduction options', 'Off: the burn dialog shows Trends only; on: also its Legacy tab (the REF button and GID list still open it)'),
     'prefBadgesComboBox': ('combo', 'State badges: on / when not default / off', 'Preferences > Layout', 'Chooses whether the status-bar state badges are shown always, only when a setting differs from its default, or never'),
+    'prefOrsoNameLineEdit': ('lineedit', 'ORSO header: Name', 'Preferences > ORSO header', "The owner's name written in the ORSO header of every .ort file (Reflectivity Export with '+ ORSO')"),
+    'prefOrsoAffiliationLineEdit': ('lineedit', 'ORSO header: Affiliation', 'Preferences > ORSO header', "The owner's affiliation written in the ORSO header of every .ort file"),
     'prefClosePushButton': ('button', 'Close', 'Preferences', 'Closes the dialog'),
     'refpatchsamescan': ('dialog', 'Dialog', 'Dialog (identical scans)', 'Shown before patching when scans with the same Qz range and length are found: merge, drop, or keep each group'),
     'refpatchsamescan.mergePushButton': ('button', 'Merge', 'Dialog (identical scans)', 'Merges the scans of the group into one: counts and monitors summed point by point, then normalised once (ΣN/ΣM, F81, 2026-11-23)'),
