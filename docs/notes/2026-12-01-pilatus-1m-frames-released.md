@@ -38,3 +38,15 @@
 - **In the 2026 run's specular scans above Qz 0.2, the detector arm follows the reflection** (derived numbers only; the frames are private).
   - The spot stays 3–4 px from the beam pixel.
   - The first frame of each such scan is the exception: it sits about 144 px out, as if the arm had not yet moved.
+- **What follows the reflection is the 1M's own stage,** `PD1M_X` and `PD1M_Z`, not the arm motors. (Read in the beamline's count macro, not measured.)
+  - When the macro's 1M-tracking option is on, it moves them before each point:
+    - `PD1M_X` from 2θ;
+    - `PD1M_Z` from the incidence angle and the distance.
+
+    That keeps the reflected beam at a fixed place on the detector.
+  - **The SPEC file can't tell the two kinds of scan apart:**
+    - it gives `PD1M_X` and `PD1M_Z` only at each scan's start, on its `#P8` line, not per point;
+    - it doesn't record whether tracking was on;
+    - in the 2026 run, the start values change with Qz in moving scans as well as following ones.
+
+    So the reader can't tell a following scan from a moving one from the file. It has to search for the spot, seeded by the previous frame. A next scan's `#P8` shows only where the stage ended.
