@@ -79,6 +79,17 @@
   shown: always
   tooltip: true
   notes: "Rows tinted by series kind (blue ref, green GID, orange XFNTR, purple energy, red burn, grey alignment) with a tooltip per row; no legend for the tints. Observed: each row carries the #S line's trailing newline, so every scan takes two text lines; at 1000 px window height the list is 100 px tall and shows two scans (the Script dock below takes the height, D59). Double-click scan info is undiscoverable. The list-level tooltip is the .ui's 'Spec Scans', overridden per row."
+- id: nextStepPushButton
+  kind: button
+  label: "▸ Ref Patch   S# 6-9"
+  where: "Left panel, under the scan list"
+  handler: nextStepClicked
+  does: "Names the reduction that fits the selected series (Ref Patch, GID Patch, Burn test, Fit lines) and does what its button does; hidden when the kind is unknown or mixed"
+  workflows: [reflectivity, gid, burn, xfntr]
+  needs: "scans of one known series kind"
+  shown: "scans of one known kind selected"
+  tooltip: true
+  notes: "Code-built (initNextStep; F60, #336, 2026-12-01). Greyed out with the reason when the button it presses is. Nothing runs by itself."
 - id: AbsFacLineEdit
   kind: lineedit
   label: "Absorber Ratio:"

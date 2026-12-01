@@ -282,6 +282,7 @@ class MainWindow (QMainWindow):
         self.initAbsFacFromEnergy()
         self.initPreferences()
         self.initExportAll()
+        self.initNextStep()
         self.initToolsMenu()
         self.initPilDisplay()
         self.initPilMovie()
@@ -12899,6 +12900,71 @@ class MainWindow (QMainWindow):
         kinds.discard('alignment')
         return kinds.pop() if len(kinds)==1 else None
 
+    # ---- F60 (owner, 2026-11-18; #336): offer the reduction that fits the selected scans ----
+
+    NEXT_STEPS={'reflectivity':('Ref Patch','pilRefPatchPushButton'),'gid':('GID Patch','gidPatchPushButton'),
+                'burn':('Burn test','pilBurnPushButton'),'xfntr':('Fit lines','mcaFitLinesPushButton')}
+
+    def initNextStep(self):
+        """The "next step" button under the scan list (F60): it names the reduction that fits the selected
+        series and does what that reduction's own button does; hidden when the kind is unknown or mixed."""
+        from PyQt5.QtWidgets import QPushButton
+        b=QPushButton('',self)
+        b.setObjectName('nextStepPushButton')
+        b.setStyleSheet('text-align: left; padding: 2px 6px;')
+        b.setVisible(False)
+        b.clicked.connect(self.nextStepClicked)
+        lay=self._layoutHolding(self.ui.scanListWidget)
+        if lay is not None:
+            lay.insertWidget(lay.indexOf(self.ui.scanListWidget)+1,b)
+        self.nextStepPushButton=b
+
+    def nextStepTarget(self):
+        """(label, the button it presses, the series) for the selected scans, or None."""
+        kind=self.selectionKind()
+        step=self.NEXT_STEPS.get(kind)
+        if step is None:
+            return None
+        w=getattr(self.ui,step[1],None) or getattr(self,step[1],None)
+        if w is None:
+            return None
+        where=getattr(self,'seriesWhere',{}) or {}
+        nums=[n for n in (getattr(self,'selectedScanNums',[]) or []) if n in where and where[n][2]!='alignment']
+        series=where[nums[0]][0] if nums else None
+        return step[0],w,series
+
+    def updateNextStep(self):
+        b=getattr(self,'nextStepPushButton',None)
+        if b is None:
+            return
+        target=self.nextStepTarget()
+        if target is None:
+            b.setVisible(False)
+            return
+        label,w,series=target
+        nums=sorted(int(n) for n in self.selectedScanNums)
+        b.setText('▸ %s   S# %s' % (label,scanRanges(nums)))
+        how=('guessed by the reader from the scans\' commands' if getattr(series,'inferred',False)
+             else 'named by its #U Series line')
+        status=str(getattr(series,'status','') or '').replace('_',' ')
+        why=getattr(series,'why','')
+        b.setToolTip('Offered because the selected scans are a %s series (%s, %s; status %s%s). A click does what '
+                     '"%s" does, on these scans; nothing runs by itself (F60).%s'
+                     % (self.selectionKind(),getattr(series,'id','?'),how,status or '?',' — '+why if why else '',
+                        w.text() if hasattr(w,'text') else label,
+                        '' if w.isEnabled() else ' Its button is greyed out now: %s' % w.toolTip()))
+        b.setEnabled(w.isEnabled())
+        b.setVisible(True)
+
+    def nextStepClicked(self):
+        target=self.nextStepTarget()
+        if target is None:
+            return
+        label,w,_series=target
+        if label=='Fit lines' and getattr(self.ui,'mcaTab',None) is not None:
+            self.ui.PlotWidget.setCurrentWidget(self.ui.mcaTab)
+        w.click()
+
     def updateToolAvailability(self):
         """Grey out the Pilatus tools that do not fit the selected series kind, saying why in the tooltip.
         Only when the kind is known and one of reflectivity, GID, burn or GISAXS; otherwise all stay enabled,
@@ -12916,6 +12982,7 @@ class MainWindow (QMainWindow):
             w.setEnabled(ok)
             w.setToolTip(base if ok else 'Greyed out: the selected scans are a %s series; this needs %s. %s'
                          % (kind,self.TOOL_NEEDS[fits],base))
+        self.updateNextStep()
 
     def ctrlClicked(self):
         """True when Ctrl is held: a Ctrl+click runs an action's other path once (F86)."""
