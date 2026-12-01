@@ -108,6 +108,73 @@ def window_sum(data, lo, hi, u=None):
     return total, np.sqrt(counting + (total * u) ** 2), ini, fin
 
 
+def window_net(data, lo, hi, side=None):
+    """A plain check of a line fit (#354): the sum over the window [lo, hi] minus a straight background from two side
+    bands, [lo − side, lo) and (hi, hi + side] (``side`` default: half the window's width). The background under the
+    window is the straight line through the two bands' mean values at their centres, summed over the window's
+    channels; for bands of equal width either side it is n_w × (mean_left + mean_right) / 2. The error is the
+    window's counting error and the bands' error on that background, in quadrature: σ² = Σ_w σ² + (n_w/2)²
+    (Σ_L σ²/n_L² + Σ_R σ²/n_R²). Returns (net, error, background), in the window sum's units (Sum All's: a sum over
+    channels), or NaNs where a band holds no channel. ``data``: (N, 3) energy, value, σ."""
+    d = np.asarray(data, float)
+    e, y, s = d[:, 0], d[:, 1], d[:, 2]
+    lo, hi = float(min(lo, hi)), float(max(lo, hi))
+    side = 0.5 * (hi - lo) if side is None else float(side)
+    w = (e >= lo) & (e <= hi)
+    left, right = (e >= lo - side) & (e < lo), (e > hi) & (e <= hi + side)
+    nan = float('nan')
+    if not (w.any() and left.any() and right.any()):
+        return nan, nan, nan
+    xl, xr = e[left].mean(), e[right].mean()
+    ml, mr = y[left].mean(), y[right].mean()
+    slope = (mr - ml) / (xr - xl)
+    bg = float(np.sum(ml + slope * (e[w] - xl)))
+    # the background's error: the line through two means, summed over the window
+    t = (e[w] - xl) / (xr - xl)                           # 0 at the left band's centre, 1 at the right's
+    var_l, var_r = np.sum(s[left] ** 2) / left.sum() ** 2, np.sum(s[right] ** 2) / right.sum() ** 2
+    var_bg = float(np.sum(1 - t)) ** 2 * var_l + float(np.sum(t)) ** 2 * var_r
+    net = float(np.sum(y[w])) - bg
+    return net, float(np.sqrt(np.sum(s[w] ** 2) + var_bg)), bg
+
+
+def partner_line(centre_kev, tolerance_kev=0.15):
+    """The line a fitted line belongs to, and its partner (#354): for a K line Kα and Kβ, for an L line Lα and Lβ1,
+    from ``xrf_lines.TABLE``. Returns dict(element ('Zn K'), family ('K' or 'L'), main, main_kev, partner,
+    partner_kev) for the table's Kα or Lα nearest ``centre_kev`` within ``tolerance_kev``, else None. A line's
+    energy is its strongest component's (Ka1, Kb1, La1, Lb1)."""
+    from . import xrf_lines
+    best = None
+    for name, (_z, _edge, lines) in xrf_lines.TABLE.items():
+        fam = name.split()[-1]
+        main, partner = ('Ka1', 'Kb1') if fam == 'K' else ('La1', 'Lb1')
+        if main not in lines or partner not in lines:
+            continue
+        d = abs(lines[main] - float(centre_kev))
+        if d <= tolerance_kev and (best is None or d < best[0]):
+            best = (d, dict(element=name, family=fam, main='Kα' if fam == 'K' else 'Lα', main_kev=lines[main],
+                            partner='Kβ' if fam == 'K' else 'Lβ1', partner_kev=lines[partner]))
+    return None if best is None else best[1]
+
+
+def table_ratio(element):
+    """The tabulated partner/main ratio of ``element`` ('Zn K'): Kβ/Kα, the emission rates of the KM and KN lines over
+    those of the KL lines, from PyMca's tables (``PyMca5.PyMcaPhysics.xrf.Elements``; #354). Emission only: the
+    detector's efficiency and the absorption on the way out differ between the two lines and are not in it. None for
+    an L line (its subshells' vacancies would be needed), or where PyMca5 is not installed."""
+    sym, fam = element.split()[0], element.split()[-1]
+    if fam != 'K':
+        return None
+    try:
+        from PyMca5.PyMcaPhysics.xrf import Elements
+        el = Elements.Element[sym]
+        rates = {line: el[line]['rate'] for line in el['K xrays']}
+    except Exception:                                  # PyMca5 missing, or the element not in its table
+        return None
+    kl = sum(r for line, r in rates.items() if line.startswith('KL'))
+    km = sum(r for line, r in rates.items() if line.startswith('KM') or line.startswith('KN') or line.startswith('KO'))
+    return km / kl if kl > 0 else None
+
+
 def save_flu(name, rows, command, x='qz'):
     """Write <name>_flu.txt as the window does. ``rows``: [frame, qz,
     energy, intensity, error]; ``x``: 'frame', 'qz' or 'energy'."""

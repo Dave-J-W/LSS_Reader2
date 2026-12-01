@@ -1246,3 +1246,18 @@ stable (burn tests), the confident 5 % time.
   - **Channels from the file's first** (#353): the calibration counts channels from the first one in the file's
     `#@CHANN` header (0 in the files seen), so energies are one channel lower than before 2026-12-01. A file
     without `#@CHANN` counts from 1, as before.
+- MCA tab, sub-tabs (2026-12-01, #354, the owner's): **Spectra** holds the spectra and the integrals as before;
+  **Fit check** checks Fit lines four ways, drawn only while shown:
+  - (a) the sum of the selected spectra as fitted (escapes stripped), log y, the fit window and the partner's
+    shaded, the line, its partner, the elastic and their Si escapes marked;
+  - (b) one fit with its error bars, the fit, its background dashed, χ²/dof, and the pulls below. After Fit lines
+    it steps through every fit, 250 ms each, as the legacy Fit All did; **Play** does it again. The **spectrum**
+    box, or a click on a point of (c), picks one;
+  - (c) the result, the reader's fit, with XeRay (×) and a window sum minus side bands (+) beside it; passes over
+    the Qz range (a repeat starts where Qz steps back down) in their own colours, and Qc dotted on the Qz axis;
+  - (d) the partner line's ratio, Kβ/Kα or Lβ1/Lα, with PyMca's tabulated ratio for K lines, and repeat − first
+    in σ. **partner ±** sets the partner's fit window (default 300 eV).
+  - Caveats: the side-band sum reads low when a partner line sits in a band. The ratio is a check, not a
+    measurement: the partner's width is the line's scaled by the detector model, and the line's tail adds a little
+    (0.005 on the synthetic series). The table's ratio is emission only, with no detector efficiency or absorption,
+    and there is none for L lines.

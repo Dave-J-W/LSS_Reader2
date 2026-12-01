@@ -402,3 +402,36 @@
   shown: always
   tooltip: false
   notes: "No label."
+- id: mcaCheckSpectrumSpinBox
+  kind: spinbox
+  label: "spectrum"
+  where: "MCA > Fit check sub-tab, top"
+  handler: mcaCheckPick
+  does: "Picks the spectrum shown in the Fit check's single-fit panel (b); a click on a point of the result panel (c) picks it too"
+  workflows: [xfntr]
+  needs: "Fit lines run on the selected spectra"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-01 (#354). Stops Play."
+- id: mcaCheckPlayPushButton
+  kind: button
+  label: "Play"
+  where: "MCA > Fit check sub-tab, top"
+  handler: mcaCheckPlay
+  does: "Steps the single-fit panel through every fit, 250 ms each, as the legacy Fit All drew them; Fit lines does it by itself while the sub-tab is on show"
+  workflows: [xfntr]
+  needs: "Fit lines run on the selected spectra"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-01 (#354; the owner: 'the legacy fit dialog showed every fit as it came in and i expect to see the same in the sub-tab')."
+- id: mcaCheckPartnerSpinBox
+  kind: spinbox
+  label: "partner ±"
+  where: "MCA > Fit check sub-tab, top"
+  handler: mcaCheckChanged
+  does: "Half the window (eV) in which the partner line (Kβ, Lβ1) is fitted for the ratio panel (d), about its tabulated energy; default 300 eV"
+  workflows: [xfntr]
+  needs: "a fitted line within 0.15 keV of a Kα or Lα of the table"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-01 (#354). The partner's width is held at the line's, scaled by the detector model; the line's tail adds a little to the ratio (0.005 on the synthetic series)."
