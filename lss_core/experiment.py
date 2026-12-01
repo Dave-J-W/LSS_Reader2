@@ -210,7 +210,7 @@ class FluorescenceResult:
         if self.pymca and len(self.pymca['fits']) == len(self.rows):
             fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
 
-    def fit_lines(self, options=None, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
+    def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,

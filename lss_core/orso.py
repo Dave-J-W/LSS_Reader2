@@ -29,7 +29,9 @@ Fresnel curve with absorption, smeared by a Gaussian of σ_Q, over 0.6 Qc to
 in Qz because the angular divergence it measures gives δQ = (4π/λ) cos α δα,
 and cos α > 0.997 up to Qz 0.7 Å⁻¹ at 10 keV; the wavelength spread's part,
 Qz δλ/λ, which grows with Qz, is not in it (the header says so; with
-Si(111)'s 1.3 × 10⁻⁴ it is a tenth of a typical σ_Q at Qz 0.7). Where the
+1.4 × 10⁻⁴ FWHM it is a tenth of a typical σ_Q at Qz 0.7). The header's wavelength
+carries that spread as its error (``DLAMBDA_OVER_LAMBDA_FWHM``, an estimate; #290), so a
+fitter can add it. Where the
 fit is flagged (σ_Q at its bound, too few points on a side of the edge,
 ill-conditioned) or fails, the file has no sQz column and the header says
 why. σ_Q on a real edge is fragile: it rests on the few points beside the
@@ -48,6 +50,13 @@ INSTRUMENT = '15-ID-C ChemMatCARS liquid surface spectrometer'
 FACILITY = 'Advanced Photon Source'
 SQZ_REFUSED_BY = ('sigma_q at its bound', 'few points below the edge', 'few points above the edge', 'ill-conditioned')
 SQZ_BOOTSTRAP = 100      # replicates for σ_Q's error in the header (under a second)
+# The monochromator's relative bandwidth, written as the wavelength's error in the header (#290). The owner,
+# 2026-12-01 (docs/notes/2026-12-01-dlambda-over-lambda-estimate.md): 1.4e-4 FWHM, an ESTIMATE (Si(111)'s
+# intrinsic bandwidth from memory; not measured at ChemMatCARS, no energy or crystal dependence assumed). Kept as
+# the FWHM given: a σ would assume a Gaussian line, and Si(111)'s is not one.
+DLAMBDA_OVER_LAMBDA_FWHM = 1.4e-4
+DLAMBDA_COMMENT = ('estimate, not measured: the Si(111) monochromator\'s intrinsic relative bandwidth, '
+                   'dlambda/lambda = 1.4e-4 FWHM, taken as independent of energy (the owner, 2026-12-01)')
 
 
 def available():
@@ -66,6 +75,18 @@ def incident_angles(qz, wavelength):
     s = np.clip(q * float(wavelength) / (4 * math.pi), -1, 1)
     a = np.degrees(np.arcsin(s))
     return float(np.min(a)), float(np.max(a))
+
+
+def wavelength_value(wavelength):
+    """The header's wavelength (Å) with its spread: error_value λ·dλ/λ (FWHM, ``DLAMBDA_OVER_LAMBDA_FWHM``),
+    error_type 'resolution', marked as an estimate (#290). Readers that need it (Refl1D reads
+    ``wavelength.error.error_value``, #280) find it; the sQz column does not include it."""
+    from orsopy import fileio as fo
+    from orsopy.fileio.base import ErrorValue
+    lam = float(wavelength)
+    return fo.Value(lam, 'angstrom', error=ErrorValue(float('%.4g' % (lam * DLAMBDA_OVER_LAMBDA_FWHM)),
+                                                    error_type='resolution',
+                                                    value_is='FWHM', comment=DLAMBDA_COMMENT))
 
 
 def header(data, spec_file, scans, wavelength, start_date=None, owner_name='', owner_affiliation='',
@@ -90,7 +111,7 @@ def header(data, spec_file, scans, wavelength, start_date=None, owner_name='', o
         measurement=fo.Measurement(
             instrument_settings=fo.InstrumentSettings(
                 incident_angle=fo.ValueRange(round(lo, 6), round(hi, 6), 'deg'),
-                wavelength=fo.Value(float(wavelength), 'angstrom')),
+                wavelength=wavelength_value(wavelength)),
             data_files=[fo.File(file=base or str(spec_file), comment='scans %s' % ', '.join(str(s) for s in scans))],
             scheme='angle-dispersive'))
     reduction = fo.Reduction(

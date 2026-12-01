@@ -380,7 +380,9 @@ decision of 2026-11-26, revised the same day), and so can a script:
 The reader's fit is Poisson, with the Si escapes stripped
 (`strip_escapes=True`) and the line's position and width from the sum of
 the series; `detector_width=True` (with `noise_kev`) fixes the width at the
-detector model's instead, which needs the detector's own noise. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
+detector model's instead, which needs the detector's own noise. The default, `detector_width=None`
+(since 2026-12-01, the owner, #334), takes the detector's width for a single spectrum and the sum's
+for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
 reader's fit gives no number: `both['each']` is empty and `both['refused']` says why (`credible=False` keeps the
 old behaviour). XeRay is one

@@ -332,7 +332,7 @@ def credible_line(ref, j, centre, noise_kev=0.12):
     return ''
 
 
-def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
+def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
@@ -354,6 +354,11 @@ def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev
       shootout (C65), but about 6 % low with real line shapes (C69) and far
       off where the real width differs from the model's (0.68 of the area
       on the synthetic XFNTR set, whose line is 1.65 × the model's width).
+      ``detector_width`` None (the default since 2026-12-01; the owner, #334):
+      the detector's width for a single spectrum, whose own width the fit can
+      only take from noise (fitbench phases 3–4: it helped on 84 of 96
+      real-blank conditions and never hindered), and the width from the sum
+      for a series, as before; True or False chooses either for any data.
     - **XeRay** (``xeray_fit``) on each spectrum as it is, in the window
       ``options.x_range`` around the element's line ``options.centres[0]``.
 
@@ -372,6 +377,8 @@ def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev
     xr = [xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre) for d in data]
     fdata = [strip_escape(d) for d in data] if strip_escapes else list(data)
     o, width_at = options, None
+    if detector_width is None:                        # #334: the detector's width for one spectrum
+        detector_width = len(data) == 1
     if detector_width:
         found = [f.centre for f in xr if f.ok]
         width_at = centre if centre is not None else (float(np.median(found)) if found else None)
