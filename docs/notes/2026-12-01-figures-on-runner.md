@@ -23,6 +23,7 @@
 - **How it is known:**
   - run: the workflow's log (the audit table and `runner.txt`);
   - runs in this container: `tests/tools/burn_figures.py` under each setting above, compared with `cmp`.
-- **Numbers that changed:** none. The runner's figures are kept in the workflow's artifact `figures-on-runner`
-  (14 days), to replace the committed PNGs once they can be fetched (the session's network refused the artifact
-  host).
+- **Numbers that changed:** none. The runner's figures replace the committed PNGs through the workflow itself
+  (owner, 2026-12-01: "let the workflow open the PR with the figures"; this session's network refuses the
+  artifact host): it commits the images the audit calls 'environment' on `claude/figures-on-runner` and
+  opens a pull request. The tables stay as committed.
