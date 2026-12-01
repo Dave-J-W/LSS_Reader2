@@ -77,6 +77,15 @@ description: Keep LSS_Reader2's committed figures and tables in step with the co
 - Git-ignored products (`docs/comparisons_data/*_map.csv`) are compared too when present on disk: refresh
   the local copies, and add only tracked files (`git add -u`), since naming an ignored file aborts `git add`.
 
+## Figures a release test compares on GitHub's runner
+
+- `tests/test_toolbox_gui.py`'s release test reruns `burn_figures` on the runner and wants its committed
+  figures pixel for pixel; figures drawn in a cloud container differ there by 5-6 % (2026-12-01, #309).
+- Make them on the runner: start the workflow **figures on the runner** with the items, download its
+  artifact `figures-on-runner`, read `audit.md` (only 'environment' lets the runner's figures replace the
+  committed ones) and `runner.txt`, and commit the PNGs from the run folder. Keep the tables made here when
+  they differ only in their last digits (a BLAS kernel's), and say so in the commit.
+
 ## Costs (this container)
 
 - The whole audit takes about 50 min; the gauntlets and the screenshots are most of it.
