@@ -313,6 +313,11 @@ BURN = {
             C('burnFrameSlider', 'Frame'),
             C('burnFramePlotWidget', 'The frame\'s line cut and fit', kind='plot'),
         ]),
+        G('Compare models', 'Reduce', [
+            CAPTION('Every model per quantity, side by side (#219)'),
+            C('burnCompareTable', 'Models: support, chi2/dof, change time', kind='table',
+              note='Double-click a row to use that model for the limit'),
+        ]),
         G('Dose or time', 'Dose or time', [
             CAPTION('Two or more burns at different absorbers (F76)'),
             ROW(C('burnVerdictQuantityComboBox', 'Compare'), C('burnStripSpinBox', 'Strip scatter ρ (%)')),
@@ -713,6 +718,7 @@ PREFERENCES = [
     # not for removing the off switch or the note question; retiring them waits on the owner
     G('Saving', '', [
         C('prefAutoSaveCheckBox', 'Save results automatically', note='On by default (D56); off for quick looks'),
+        C('prefRestoreSettingsCheckBox', 'Restore a file\'s settings when it is opened', note='On by default (#145)'),
         C('prefSaveNoteCheckBox', 'Save… asks for a note', note='Shift-click skips the question'),
     ]),
     G('Plot options (per tab, F112)', '', [
@@ -768,6 +774,7 @@ PREFERENCES = [
         C('prefMcaFitDataWeightsCheckBox', 'Fit lines: data weights (legacy)', note='F90: P1 (Poisson) the default since 2026-11-24'),
         C('prefMcaPymcaCheckBox', 'Fit lines: PyMca beside (SNIP 15)', note='Owner, 2026-11-29: an option only (C78)'),
         C('prefMcaPymcaEachCheckBox', 'PyMca beside: each spectrum alone', note='Off: the series step (C83)'),
+        C('prefMcaFitRecommendedCheckBox', 'Fit method from the conditions (experimental)', note='Off; #275'),
         C('prefBurnLegacyCheckBox', 'Burn: Legacy tab'),
         C('prefOrsoNameLineEdit', 'ORSO header: Name', note='F25, #148: written in every .ort header'),
         C('prefOrsoAffiliationLineEdit', 'ORSO header: Affiliation', note='F25, #148'),

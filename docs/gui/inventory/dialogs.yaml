@@ -206,6 +206,17 @@
   shown: always
   tooltip: true
   notes: "Observed: in the Analyze path each Accept is a reduction, so one version per point is stored. Cue: status-bar text for 8 s only."
+- id: prefRestoreSettingsCheckBox
+  kind: checkbox
+  label: "Restore a file's settings when it is opened"
+  where: "Preferences > Saving"
+  handler: setPreference('restore_workbook_settings')
+  does: "On (default): opening a SPEC file applies the settings its workbook recorded at the last save, and one message lists those that changed; off: the file opens with the current settings"
+  workflows: [session]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-27 (#145; owner: on by default). Several of the restored settings change output numbers."
 - id: prefNguiCheckBox
   kind: checkbox
   label: "ngui (new layout, prototype)"
@@ -294,6 +305,17 @@
   shown: always
   tooltip: true
   notes: "Owner, 2026-11-29, after the like-for-like shootout (#251, C83): both offered, the series step the default."
+- id: prefMcaFitRecommendedCheckBox
+  kind: checkbox
+  label: "Choose the fit method from the conditions (experimental)"
+  where: "Preferences > Reduction options"
+  handler: setPreference('mca_fit_recommended')
+  does: "Off (default): Fit lines runs the reader's fit as set; on: it recognises the spectra's conditions and runs the fit bench's rule-table choice among the reader's own fits"
+  workflows: [general]
+  needs: "the detector noise set in the Fit options, for the fits that take the width from the detector"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-11-30 (#275, fitbench phase 6). Experimental and off; whether it becomes the default is the owner's (#308 item 3)."
 - id: prefBurnLegacyCheckBox
   kind: checkbox
   label: "Burn test: show the Legacy tab"
@@ -622,6 +644,17 @@
   shown: always
   tooltip: true
   notes: "The Legacy controls (REF, GID combo, Qxy range) and Close sit below both tabs."
+- id: burnCompareTable
+  kind: table
+  label: "Compare models: one row per quantity and model"
+  where: "Burn test dock > Compare models"
+  handler: "double-click: use that model for its quantity's limit; again: back to the best supported"
+  does: "Every model fitted to each quantity side by side: support (Akaike weight), chi2/dof, the change time it gives, its parameters and a note"
+  workflows: [burn-ref, burn-gid]
+  needs: ""
+  shown: "Burn test dock > Compare models"
+  tooltip: true
+  notes: "Added 2026-11-29 (#219; owner: compare the models rather than stress about which to trust). The plot beside it is burnComparePlotWidget."
 - id: burnConstantCheckBox
   kind: checkbox
   label: "constant"
