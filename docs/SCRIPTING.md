@@ -341,6 +341,10 @@ files from the same workbook row (`lss_core.export`):
   - Every other kind has `txt`: the saved columns, under a line of their names.
 - **The record:** `export_result` records the export in the workbook and saves it. Pass `record=False` to
   leave the workbook alone, or use `export.export(export.Record.from_workbook(wb, rid), base, formats)`.
+- **Several at once** (File > Export all..., #287): `export.export_all(wb, ['R0003', 'R0007'], ('ref', 'rrf',
+  'txt'), spec_file=spec)` writes into the `extracted_data` folder beside the SPEC file (made when missing; pass
+  `folder=` for another). Names follow F105 (`export.base_for`), and each export is recorded. It returns
+  `(folder, made, [Exported])`.
 - **Precision:** the workbook keeps about 16 significant digits, so a value read back can differ from the
   reduction's by one unit in the last place. The `%.4e` files are the same bytes.
 

@@ -281,6 +281,7 @@ class MainWindow (QMainWindow):
         self.initMonitorGainOption()
         self.initAbsFacFromEnergy()
         self.initPreferences()
+        self.initExportAll()
         self.initToolsMenu()
         self.initPilDisplay()
         self.initPilMovie()
@@ -12582,6 +12583,84 @@ class MainWindow (QMainWindow):
             self.workbookCache=None
             self.log.info('export not recorded in the workbook: %s',e,exc_info=True)
             return None
+
+    # ---- #287 (the owner, 2026-11-30): File > Export all..., the saved results into extracted_data ----
+
+    def initExportAll(self):
+        from PyQt5.QtWidgets import QAction
+        act=QAction('Export all...',self)
+        act.setObjectName('actionExportAll')
+        act.setToolTip('Write saved results of this SPEC file\'s workbook to files, several at once, in the formats '
+                       'you tick, into the extracted_data folder beside the SPEC file (made if missing). The files are '
+                       'written from the saved results (#286), so nothing is reduced again; each export is recorded '
+                       'in the workbook')
+        self.ui.menuFile.insertAction(getattr(self.ui,'actionPreferences',None) or self.ui.actionQuit,act)
+        act.triggered.connect(self.exportAll)
+        self.ui.actionExportAll=act
+
+    def exportAll(self):
+        """File > Export all...: choose saved results and formats (exportall.ExportAllDialog), then export them
+        (exportAllRun)."""
+        from lss_core import export as exportmod
+        from exportall import ExportAllDialog
+        from PyQt5.QtWidgets import QDialog
+        spec=getattr(self,'specFileName',None)
+        title='Export all'
+        if not spec:
+            self.notify('Open a SPEC file first: Export all writes the results saved in its workbook.',title=title)
+            return
+        if not os.path.exists(self.workbookPath()):
+            self.notify('Nothing is saved for %s yet (no workbook %s): reduce something, and it is saved, or press '
+                        'Save.' % (os.path.basename(spec),os.path.basename(self.workbookPath())),title=title)
+            return
+        try:
+            rows=exportmod.exportable(self.openWorkbook())
+        except Exception as e:
+            self.workbookCache=None
+            self.notify('The workbook %s could not be read: %s' % (self.workbookPath(),e),title=title)
+            return
+        if not rows:
+            self.notify('Nothing to export: the workbook %s holds no saved result.' % os.path.basename(self.workbookPath()),
+                        title=title)
+            return
+        shown=str((getattr(self,'shownResults',None) or {}).get('reflectivity') or '')
+        want=self.prefs.get('export_all_formats') or ['ref','rrf','txt']
+        dialog=ExportAllDialog(rows,shown,want,exportmod.extracted_folder(spec),self)
+        self.exportAllDialog=dialog
+        if dialog.exec_()==QDialog.Accepted:
+            self.exportAllRun(dialog.chosen(),dialog.formats())
+
+    def exportAllRun(self,rids,formats):
+        """Export the saved results ``rids`` as ``formats`` into extracted_data (lss_core.export.export_all): a
+        message per result, one for a folder made, the exports recorded in the workbook (not when it is read-only),
+        and the script line."""
+        from lss_core import export as exportmod
+        title='Export all'
+        spec=self.specFileName
+        self.setPreference('export_all_formats',list(formats))
+        try:
+            wb=self.openWorkbook()
+            ro=bool(getattr(wb,'read_only',False))
+            folder,made,dones=exportmod.export_all(wb,list(rids),tuple(formats),None,spec,self.exportOptions(),
+                                                   record=not ro,save=False)
+            if not ro and any(d.recorded for d in dones):
+                self.saveWorkbook(wb)
+        except Exception as e:
+            self.workbookCache=None
+            self.log.info('Export all failed: %s',e,exc_info=True)
+            self.notify('Export all failed: %s' % e,title=title)
+            return []
+        if made:
+            self.notify('Made the folder %s beside the SPEC file, for Export all.' % folder,title=title,level='info')
+        for d in dones:
+            self.notify(d.text(),title=title,level='warning' if d.missing and not d.files else 'info')
+        if ro:
+            self.notify('The exports were not recorded in the workbook: %s.' % self.readerLockText(),title=title,
+                        level='info')
+        self.scriptLine('from lss_core import export, workbook\n'
+                        'export.export_all(workbook.Workbook(%r), %r, %r, spec_file=exp.specfile)'
+                        % (self.workbookPath(),list(rids),tuple(formats)))
+        return dones
 
     def refResultScans(self):
         """The scans of the reflectivity on show: those of the Ref Patch (less

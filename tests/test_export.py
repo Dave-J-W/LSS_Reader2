@@ -147,3 +147,76 @@ def test_the_windows_export_goes_through_the_workbook(window, qapp, recorder, da
     assert _read(later + '_ref.txt') == _read(ref) and _read(later + '_rrf.txt') == _read(rrf)
     assert not done.missing
     assert recorder.exceptions == []
+
+
+def test_export_all_writes_several_results_into_extracted_data(dataset, tmp_path):
+    """#287's scripted form: several saved results, the formats that apply to each, F105 names, the folder made
+    beside the SPEC file, every export recorded."""
+    res, wb, rid = _saved(tmp_path, dataset)
+    d = np.column_stack([np.linspace(0.0, 1.0, 4), np.arange(4.0) + 1, np.ones(4)])
+    cut = wb.add_result('line cut', [1], data=d, columns=['Qz x', 'I', 'dI'], label='summed cuts')
+    folder, made, dones = export.export_all(wb, [rid, cut], ('ref', 'rrf', 'txt'), spec_file=dataset)
+    assert made and folder == os.path.join(os.path.dirname(dataset), 'extracted_data')
+    assert [os.path.basename(p) for p in dones[0].files] == ['sample_S1-2_ref.txt', 'sample_S1-2_rrf.txt']
+    assert [os.path.basename(p) for p in dones[1].files] == ['sample_S1_line_cut_summed_cuts.txt']
+    script = str(tmp_path / 'script')
+    res.save(script)
+    assert _read(dones[0].files[0]) == _read(script + '_ref.txt')
+    again = workbook.Workbook(wb.path)
+    assert {st['result'] for _r, st in export.exports_of(again)} == {rid, cut}
+    _f, made, dones = export.export_all(again, [cut], ('ort',), spec_file=dataset)      # nothing that applies
+    assert not made and not dones[0].files and 'none of the formats ticked' in dones[0].text()
+
+
+@pytest.mark.gui
+def test_file_export_all(window, qapp, recorder, dataset, tmp_path):
+    """File > Export all...: the saved results listed, the one on show picked, Ctrl-click adds another, formats
+    that do not apply greyed out; the files in extracted_data beside the SPEC file, a message per result and one
+    for the folder made; the script line writes the same bytes."""
+    from test_ref_export_golden import reduce_and_save
+    w = window
+    w.openSpecFile(fname=dataset)
+    w.directory = str(tmp_path / 'out')
+    os.makedirs(w.directory)
+    qapp.processEvents()
+    assert w.ui.actionExportAll.toolTip() and w.ui.actionExportAll in w.ui.menuFile.actions()
+    w.exportAll()
+    assert any('Nothing is saved' in m for m in recorder.messages)          # no workbook yet
+    os.makedirs(str(tmp_path / 'exp'))
+    reduce_and_save(w, qapp, recorder, str(tmp_path / 'exp' / 'win'), [0, 1])
+    wb = w.openWorkbook()
+    d = np.column_stack([np.linspace(0.0, 1.0, 4), np.arange(4.0) + 1, np.ones(4)])
+    cut = wb.add_result('line cut', [1], data=d, columns=['Qz x', 'I', 'dI'], label='S# 1 F# 0')
+    w.saveWorkbook(wb)
+    recorder.messages.clear()
+    w.exportAll()
+    dlg = w.exportAllDialog
+    rows = {dlg.listWidget.item(k).data(256): dlg.listWidget.item(k) for k in range(dlg.listWidget.count())}
+    ref = w.shownResults['reflectivity']
+    assert set(rows) == {ref, cut} and dlg.chosen() == [ref]                # the one on show, picked
+    assert dlg.formatBoxes['ref'].isEnabled() and not dlg.formatBoxes['txt'].isEnabled()
+    rows[cut].setSelected(True)                                            # Ctrl-click adds the cut
+    assert sorted(dlg.chosen()) == sorted([ref, cut]) and dlg.formatBoxes['txt'].isEnabled()
+    dlg.formatBoxes['ort'].setChecked(False)
+    assert dlg.formats() == ('ref', 'rrf', 'txt')
+    dones = w.exportAllRun(dlg.chosen(), dlg.formats())
+    folder = os.path.join(os.path.dirname(dataset), 'extracted_data')
+    assert any('Made the folder %s' % folder in m for m in recorder.messages)
+    names = sorted(os.listdir(folder))
+    assert names == ['sample_S1-2_ref.txt', 'sample_S1-2_rrf.txt', 'sample_S1_line_cut_S_1_F_0.txt']
+    assert sum('exported' in m for m in recorder.messages) == 2 and len(dones) == 2
+    assert w.prefs['export_all_formats'] == ['ref', 'rrf', 'txt']
+    assert _read(os.path.join(folder, 'sample_S1-2_ref.txt')) == _read(str(tmp_path / 'exp' / 'win_ref.txt'))
+    book = workbook.Workbook(w.workbookPath())
+    assert len(export.exports_of(book, ref)) == 2 and len(export.exports_of(book, cut)) == 1
+    # the script line, run as written, gives the same files (into another folder)
+    line = w.scriptView.toPlainText().strip().split('\n')[-2:]
+    assert line[0] == 'from lss_core import export, workbook' and 'export.export_all(' in line[1]
+    other = str(tmp_path / 'scripted')
+    export.export_all(workbook.Workbook(w.workbookPath()), [ref, cut], ('ref', 'rrf', 'txt'), folder=other,
+                      spec_file=dataset, record=False)
+    for n in names:
+        assert _read(os.path.join(other, n)) == _read(os.path.join(folder, n)), n
+    w.exportAllRun([ref], ('ref',))                                        # again: the replaced file is said
+    assert any('replaced the earlier sample_S1-2_ref.txt' in m for m in recorder.messages)
+    assert recorder.exceptions == []

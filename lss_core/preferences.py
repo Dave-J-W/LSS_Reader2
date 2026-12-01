@@ -87,6 +87,8 @@ DEFAULTS = {
     # the folder the last reflectivity Export went to, proposed for the next one (F105, Q-REF-6: straight into
     # XModFit's working folder); '' until the first Export
     'export_folder': '',
+    # File > Export all... (#287): the formats ticked last (lss_core.export.FORMATS)
+    'export_all_formats': ['ref', 'rrf', 'txt'],
 }
 
 

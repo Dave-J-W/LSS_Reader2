@@ -368,3 +368,54 @@ def exports_of(wb, rid=None):
         if rid is None or st.get('result') == rid:
             out.append((r, st))
     return out
+
+
+# ---- #287 (the owner, 2026-11-30): "an 'export all' function that has selectable output formats, and allows
+# selecting [...] manually"; the saved results, into the 'extracted_data' folder beside the SPEC file ----
+
+EXTRACTED = 'extracted_data'          # the owner, 2026-11-30: "the folder is called 'extracted_data'"
+
+
+def extracted_folder(spec_file):
+    """The ``extracted_data`` folder beside the SPEC file (where the NX school sample keeps its reductions)."""
+    return os.path.join(os.path.dirname(os.path.abspath(str(spec_file))), EXTRACTED)
+
+
+def base_for(spec_file, rec):
+    """F105's name for ``rec``'s files, without a folder or an ending: <SPEC file>_<sample>_S<scans>."""
+    from . import naming
+    return naming.export_base(spec_file, rec.scans, ((rec.settings or {}).get('orso') or {}).get('sample', ''))
+
+
+def export_all(wb, rids, formats=None, folder=None, spec_file=None, options=None, record=True, save=True):
+    """Export each saved result ``rids`` of ``wb`` into ``folder`` (default: ``extracted_folder(spec_file)``,
+    made when missing), named by ``base_for``. ``formats``: the formats to write where a result's kind has them
+    (default: each kind's ``default_formats``); a result none of whose formats is asked for is said so in its
+    ``missing``. Each export is recorded (``record``) and the workbook saved once (``save``). Returns (folder,
+    whether it was made, [Exported] in the order of ``rids``)."""
+    if folder is None:
+        if not spec_file:
+            raise ValueError('give the folder, or the SPEC file whose extracted_data folder it is')
+        folder = extracted_folder(spec_file)
+    made = not os.path.isdir(folder)
+    os.makedirs(folder, exist_ok=True)
+    out = []
+    for rid in rids:
+        rec = Record.from_workbook(wb, rid)
+        if formats is None:
+            fm = default_formats(rec.kind)
+        else:
+            fm = tuple(f for f in formats if f in formats_for(rec.kind))
+        base = os.path.join(folder, base_for(spec_file or '', rec))
+        if fm:
+            done = export(rec, base, fm, options, spec_file)
+        else:
+            done = Exported(rec.rid, base, ())
+            done.missing.append(('-', 'none of the formats ticked applies to a %s result (it has %s)'
+                                 % (rec.kind, ', '.join(formats_for(rec.kind)))))
+        if record and done.files:
+            record_step(wb, rec, done, options)
+        out.append(done)
+    if record and save and any(d.recorded for d in out):
+        wb.save()
+    return folder, made, out

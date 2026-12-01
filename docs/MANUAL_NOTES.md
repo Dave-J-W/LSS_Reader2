@@ -265,6 +265,22 @@ Each line: feature — where — default — script — notes entry (date).
     written as `.ort`.
   - "+ covariance" still makes the sidecars from the patch in the window.
   - A read-only workbook (the yellow light) still exports, but records nothing.
+- **File > Export all...** (the owner, 2026-11-30, #287) writes saved results to files, several at once.
+  - **Picking:** the dialog lists the results saved in the workbook, the latest version of each, newest
+    first. Click picks one; Ctrl-click adds or removes one; Shift-click picks a run. "Select all" and "The one
+    on show" are shortcuts, and the result on show is picked when the dialog opens.
+  - **Formats:** tick them (`_ref.txt`, `_rrf.txt`, `.ort`, "+ covariance" for a reflectivity; "columns (.txt)"
+    for every other kind). A format no picked result has is greyed out. The ticks are remembered.
+  - **Where the files go:** the **extracted_data** folder beside the SPEC file, made when it is missing (Messages
+    says so). Each result is named `<SPEC file>_<sample>_S<scans>` (F105) plus the format's ending. Another
+    kind adds its kind and label, e.g. `_line_cut_S_1_F_0.txt`.
+  - **Messages and records:** Messages gets one line per result: the files written, any it replaced, and any
+    format it could not write and why. Each export is recorded in the workbook; nothing is reduced again.
+  - **Caveats:**
+    - "+ covariance" needs the SPEC file's frames, because the patch is made again from the recipe.
+    - A reflectivity saved before 2026-12-01 has no `.ort` header saved.
+    - Kinds other than reflectivity are written as their saved columns, not yet in the formats their own
+      Export buttons write (`_flu.txt`, GID maps).
 - Plot text (F111, 2026-11-26): tick labels, axis labels and legends are
   at least as large as the tab labels, whatever the display scaling (the
   reader sizes matplotlib's text from the tab font when it starts).
