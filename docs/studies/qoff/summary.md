@@ -158,14 +158,14 @@ NX school scans 6–9 (DPPC on water, 10 keV), at Qc 0.0217 (figure Q5):
 | Estimator | Qoff (Å⁻¹) | as an angle |
 |---|---|---|
 | edge (default) | −0.00028 ± 0.00001 | −0.0016° |
-| smooth | −0.00028 ± 0.00005 | −0.0016° |
+| smooth | −0.00028 ± 0.00004 | −0.0016° |
 | smooth, least squares | −0.00031 | −0.0017° |
-| edge, Qc free | +0.00246 at Qc 0.0244 (correlation +0.92) | unusable |
+| edge, Qc free | +0.00243 at Qc 0.0244 (correlation +0.91) | unusable |
 
 - **The GUI's preset is 0.** At 0 the first point above the edge sits 5 %
   above its neighbours (the spike in figure Q5). At −0.00028 R/R_F rises
   smoothly from the plateau into the monolayer's shape.
-- The two estimators agree to 3 × 10⁻⁶ Å⁻¹ (−0.000280 and −0.000278).
+- The two estimators agree to 3 × 10⁻⁷ Å⁻¹ (−0.000278 and −0.000278; regenerated 2026-12-01, #309: the edge fit read −0.000280 before, with 7 points down-weighted instead of 8).
 - **Resolution or angle?** About half each (updated 2026-11-25, with the
   resolution #68 measured). The beamline's ΔQ at the edge is 8.9 × 10⁻⁴ Å⁻¹
   FWHM at 10 keV (`docs/studies/qz_resolution/summary.md`, 378 real scans;
