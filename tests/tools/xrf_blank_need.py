@@ -917,14 +917,19 @@ def cells(scores, design_rows, targets=TARGETS):
 
 
 def answer(rows, target):
-    """The plain answer for one target: dict(low, high, elements, gaussians, per_energy, gaps, z, sentence). A line
-    needs a blank at a signal where the cell is NEEDED or NEEDED_MORE (every fit without a blank misses, and the
-    blank fit meets or is surely better); X and Y are the lowest and highest such energies, Z the highest such
-    signal at any of them."""
+    """The plain answer for one target: dict(low, high, elements, gaussians, per_energy, gaps, z, undecided,
+    n_cells, counts, refused, left_out, sentence, counts_line, details, elsewhere). A line needs a blank at a signal
+    where the cell is NEEDED or NEEDED_MORE (every fit without a blank misses, and the blank fit meets or is surely
+    better); X and Y are the lowest and highest such energies, Z the highest such signal at any of them.
+    ``sentence`` is the short answer; ``counts_line`` counts every cell; ``details`` (markdown lines) names the
+    undecided cells, the cells the blank does no better, the refusals and the methods left out at the cap;
+    ``elsewhere`` says where no blank is needed and names the exceptions. ``block`` is all four, for the page."""
     tag = '%g%%' % (100 * target)
+    signals = sorted({r['signal'] for r in rows})
     by_e = {}
     for r in rows:
         by_e.setdefault((r['energy_kev'], r['family'], r['kind']), []).append(r)
+    known = (NEEDED, NEEDED_MORE, NO_HELP, 'not decided', 'no blank needed')
     per = []
     for (e, fam, kind), rs in sorted(by_e.items()):
         rs = sorted(rs, key=lambda r: r['signal'])
@@ -935,48 +940,49 @@ def answer(rows, target):
                         blank_more=[s_ for s_, v in cell.items() if v == NEEDED_MORE],
                         no_help=[s_ for s_, v in cell.items() if v == NO_HELP],
                         not_decided=[s_ for s_, v in cell.items() if v == 'not decided'],
-                        meets=[s_ for s_, v in cell.items() if v == 'no blank needed']))
-    n_cells = sum(len(p['blank_meets']) + len(p['blank_more']) + len(p['no_help']) + len(p['not_decided'])
-                  + len(p['meets']) for p in per)
-    other = [(r['family'], r['signal'], r['cell %s' % tag]) for r in rows
-             if r['cell %s' % tag] not in (NEEDED, NEEDED_MORE, NO_HELP, 'not decided', 'no blank needed')]
-    n_cells += len(other)
+                        meets=[s_ for s_, v in cell.items() if v == 'no blank needed'],
+                        no_fit=[s_ for s_, v in cell.items() if v not in known]))
+    other = [(r['family'], r['signal'], r['cell %s' % tag]) for r in rows if r['cell %s' % tag] not in known]
     refused = [(r['family'], r['signal'], r['refused %s' % tag]) for r in rows
                if r.get('refused %s' % tag) and r['cell %s' % tag] != 'no blank needed']
     out = [(r['family'], r['signal'], r['left out %s' % tag]) for r in rows if r.get('left out %s' % tag)]
-    tail = _tally(per, other, n_cells, refused, out)
-    head = SYSTEMATIC % tag
+    counts = dict(needed=sum(len(p['blank_meets']) + len(p['blank_more']) for p in per),
+                  needed_more=sum(len(p['blank_more']) for p in per),
+                  meets=sum(len(p['meets']) for p in per),
+                  not_decided=sum(len(p['not_decided']) for p in per),
+                  no_help=sum(len(p['no_help']) for p in per),
+                  no_fit=len(other), refused=len(refused))
+    n_cells = counts['needed'] + counts['meets'] + counts['not_decided'] + counts['no_help'] + counts['no_fit']
+    counts['cells'] = n_cells
+    head = SYSTEMATIC % ('%g %%' % (100 * target))
     hit = [p for p in per if p['needed_up_to'] is not None]
+    res = dict(per_energy=per, undecided=_cells_of(per, 'not decided'), n_cells=n_cells, counts=counts,
+               refused=refused, left_out=out)
     if not hit:
-        return dict(low=None, high=None, elements=[], gaussians=[], per_energy=per, gaps=[], z=None,
-                    undecided=_cells_of(per, 'not decided'), n_cells=n_cells, refused=refused, left_out=out,
-                    sentence='%s, no cell tried is shown to need a blank: at no energy and signal do all the fits '
-                             'without one miss the target where a fit with one meets it or does surely better. %s'
-                             % (head, tail))
-    low, high = hit[0]['energy_kev'], hit[-1]['energy_kev']
-    elements = [p['family'] for p in hit if p['kind'] == 'element']
-    gaussians = ['%.2f' % p['energy_kev'] for p in hit if p['kind'] == 'gaussian']
-    gaps = [p for p in per if low <= p['energy_kev'] <= high and p['needed_up_to'] is None]
-    z = max(p['needed_up_to'] for p in hit)
-    top = max(r['signal'] for r in rows)
-    if z >= top:
-        upto = ('at every signal tried up to the highest, %s photons at the curve\'s peak (so the boundary lies '
-                'higher)' % _n(z))
+        res.update(low=None, high=None, elements=[], gaussians=[], gaps=[], z=None,
+                   sentence='%s, no cell tried is shown to need a blank.' % head)
     else:
-        upto = 'at signals up to %s photons at the curve\'s peak' % _n(z)
-    sentence = ('%s, a Qz-sweep blank on clean water is needed for lines between '
-                '%.2f and %.2f keV (%s%s) %s; the scored points of such a curve hold %s photons and more. There '
-                'every fit without a blank misses the target, and the fit with one meets it or does surely better. %s'
-                % (head, low, high, ', '.join(elements) or 'no tabulated element',
-                   ('; Gaussian lines at %s keV' % ', '.join(gaussians)) if gaussians else '', upto,
-                   _n(z * WEAKEST_SCORED), tail))
-    return dict(low=low, high=high, elements=elements, gaussians=gaussians, per_energy=per, gaps=gaps, z=z,
-                undecided=_cells_of(per, 'not decided'), n_cells=n_cells, refused=refused, left_out=out,
-                sentence=sentence)
+        low, high = hit[0]['energy_kev'], hit[-1]['energy_kev']
+        elements = [p['family'] for p in hit if p['kind'] == 'element']
+        gaussians = ['%.2f' % p['energy_kev'] for p in hit if p['kind'] == 'gaussian']
+        gaps = [p for p in per if low <= p['energy_kev'] <= high and p['needed_up_to'] is None]
+        z = max(p['needed_up_to'] for p in hit)
+        if z >= signals[-1]:
+            upto = 'at signals up to the highest tried, %s photons at the curve\'s peak' % _n(z)
+        else:
+            upto = 'at signals up to %s photons at the curve\'s peak' % _n(z)
+        res.update(low=low, high=high, elements=elements, gaussians=gaussians, gaps=gaps, z=z,
+                   sentence='%s, a Qz-sweep blank on clean water is needed for lines from %.2f to %.2f keV (%s) %s.'
+                            % (head, low, high, _which(hit, per), upto))
+    res['counts_line'] = _counts_line(counts)
+    res['details'] = _details(res, signals)
+    res['elsewhere'] = _elsewhere(res, signals)
+    res['block'] = [res['sentence'], '', res['counts_line'], ''] + res['details'] + ['', res['elsewhere']]
+    return res
 
 
-SYSTEMATIC = ('For a 10 keV beam and a %s target on the systematic error (the worst scored point\'s bias after one '
-              'free scale; the counting noise is not included)')
+SYSTEMATIC = ('For a 10 keV beam and a %s target on the systematic error (the worst point\'s bias after one free '
+              'scale; counting noise not included)')
 
 
 def design_note(target, design=DESIGN_TARGET):
@@ -996,52 +1002,192 @@ def _cells_of(per, key):
     return [(p['family'], p[k]) for p in per if p[k]]
 
 
-def _named(groups):
-    return '; '.join('%s at %s' % (fam, ', '.join(_n(s) for s in sig)) for fam, sig in groups)
+def _join(xs):
+    xs = list(xs)
+    return xs[0] if len(xs) == 1 else ', '.join(xs[:-1]) + ' and ' + xs[-1]
 
 
-def _tally(per, other, n_cells, refused=(), out=()):
-    """The rest of an answer's sentence: every cell counted, the undecided ones named, the cells where a miss is a
-    refusal (a method gave no number: ``refused``, (line, signal, methods)) counted and named, and the methods left
-    out of a verdict at the cap of repeats (``out``) named. 'Not needed' only where a fit without a blank meets the
-    target."""
-    meets = sum(len(p['meets']) for p in per)
-    und = _cells_of(per, 'not decided')
-    n_und = sum(len(s) for _, s in und)
-    nohelp = _cells_of(per, 'no_help')
-    n_nohelp = sum(len(s) for _, s in nohelp)
-    need = sum(len(p['blank_meets']) + len(p['blank_more']) for p in per)
-    parts = ['Of the %d cells (line x signal): blank needed in %d; no blank needed (a fit without one meets the '
-             'target) in %d' % (n_cells, need, meets)]
-    parts.append('not decided in %d (%s)' % (n_und, _named(und) if und else 'none'))
-    if n_nohelp:
-        parts.append('every fit misses and the blank does no better in %d (%s)' % (n_nohelp, _named(nohelp)))
-    if other:
-        parts.append('no fit with a blank in %d (%s)' % (len(other), '; '.join('%s at %s' % (f, _n(s))
-                                                                                for f, s, _ in other)))
-    parts.append('a miss that is a refusal (a method gave no number at a scored point, counted as a miss) in %d '
-                 '(%s)' % (len(refused), '; '.join('%s at %s: %s' % (f, _n(s), m.replace(',', ', '))
-                                                   for f, s, m in refused) or 'none'))
-    if out:
-        parts.append('left out of the verdict, still not decided at the cap of repeats: %s'
-                     % '; '.join('%s at %s' % (m.replace(',', ', '), _cells_list(fs))
-                                 for m, fs in _by_method(out)))
-    return '; '.join(parts) + '. Photons at the curve\'s peak.'
+def _which(hit, per):
+    """The lines needing a blank, compactly: the tabulated ones by name, the Gaussian ones as a span of energies
+    where they are every Gaussian line in it."""
+    elements = [p['family'] for p in hit if p['kind'] == 'element']
+    g = [p['energy_kev'] for p in hit if p['kind'] == 'gaussian']
+    parts = list(elements)
+    if g:
+        every = [p['energy_kev'] for p in per if p['kind'] == 'gaussian' and g[0] <= p['energy_kev'] <= g[-1]]
+        if len(g) >= 3 and every == g:
+            parts.append('the Gaussian lines at %.2f–%.2f keV' % (g[0], g[-1]))
+        else:
+            parts.append('the Gaussian line%s at %s keV' % ('s' if len(g) > 1 else '',
+                                                           ', '.join('%.2f' % e for e in g)))
+    return _join(parts)
 
 
-def _by_method(out):
-    """[(methods, [(line, signal)])] of the cells ``out`` ((line, signal, methods)), grouped by the methods."""
+def _counts_line(c):
+    more = ' (%d of them needing more counts too)' % c['needed_more'] if c['needed_more'] else ''
+    nofit = '; every fit without a blank misses, no fit with one %d' % c['no_fit'] if c['no_fit'] else ''
+    return ('**Cells** (line x signal, %d in all): blank needed %d%s; no blank needed %d; not decided %d; every fit '
+            'misses and the blank does no better %d%s; a refusal counted as a miss %d (each also counted before).'
+            % (c['cells'], c['needed'], more, c['meets'], c['not_decided'], c['no_help'], nofit, c['refused']))
+
+
+def _span(sigs, grid):
+    """Signals compactly: a run of 3 or more neighbours in the grid tried as 'a–b', the rest listed."""
+    idx = sorted(grid.index(s) for s in sigs)
+    runs, cur = [], [idx[0]]
+    for i in idx[1:]:
+        if i == cur[-1] + 1:
+            cur.append(i)
+        else:
+            runs.append(cur)
+            cur = [i]
+    runs.append(cur)
+    out = []
+    for r in runs:
+        if len(r) >= 3:
+            out.append('%s–%s' % (_n(grid[r[0]]), _n(grid[r[-1]])))
+        else:
+            out += [_n(grid[i]) for i in r]
+    return ', '.join(out)
+
+
+def _lines_text(lines, per):
+    """Lines compactly: 'every line from A to B keV but C, D' where the lines are (nearly) every line in a span of
+    energy, else by name."""
+    order = [p['family'] for p in per]
+    idx = sorted(order.index(f) for f in lines)
+    if len(idx) >= 4:
+        span = order[idx[0]:idx[-1] + 1]
+        missing = [f for f in span if f not in lines]
+        if len(missing) <= max(1, len(idx) // 3):
+            lo, hi = per[idx[0]]['energy_kev'], per[idx[-1]]['energy_kev']
+            if idx[0] == 0 and idx[-1] == len(order) - 1:
+                text = 'every line'
+            elif idx[0] == 0:
+                text = 'every line up to %.2f keV' % hi
+            else:
+                text = 'every line from %.2f to %.2f keV' % (lo, hi)
+            return text + (' but %s' % ', '.join(missing) if missing else '')
+    return ', '.join(order[i] for i in idx)
+
+
+def cell_groups(cells, by='line'):
+    """[(signals, lines)] of the cells ``cells`` ((line, signal)): by='line', the lines sharing the same signals
+    together; by='signal', the signals sharing the same lines. Either way every cell is in exactly one group."""
+    if by == 'signal':
+        by_sig = {}
+        for f, s in cells:
+            by_sig.setdefault(s, set()).add(f)
+        groups = {}
+        for s, fs in by_sig.items():
+            groups.setdefault(frozenset(fs), []).append(s)
+        return [(tuple(sorted(ss)), sorted(fs)) for fs, ss in groups.items()]
+    by_line = {}
+    for f, s in cells:
+        by_line.setdefault(f, set()).add(s)
+    groups = {}
+    for f, ss in by_line.items():
+        groups.setdefault(tuple(sorted(ss)), []).append(f)
+    return list(groups.items())
+
+
+def _cells_text(cells, per, grid):
+    """Cells compactly: '300–3 000 photons on every line up to 7.47 keV; 30 000 photons on Zn K', grouped by
+    line or by signal, whichever is shorter."""
+    if not cells:
+        return 'none'
+    order = [p['family'] for p in per]
+    texts = []
+    for by in ('line', 'signal'):
+        groups = sorted(cell_groups(cells, by), key=lambda g: (g[0][0], min(order.index(f) for f in g[1])) if
+                        by == 'signal' else (min(order.index(f) for f in g[1]), g[0]))
+        texts.append('; '.join('%s photons on %s' % (_span(list(ss), grid), _lines_text(fs, per))
+                               for ss, fs in groups))
+    return min(texts, key=len)
+
+
+METHOD_NAMES = {'bayes': 'Bayesian fit', 'template': 'Template fit with a blank',
+                'sherpa': 'Sherpa\'s W fit with a blank'}
+
+
+def _method(m):
+    name = METHOD_NAMES.get(m.split(':')[0])
+    return '%s (`%s`)' % (name, m) if name else '`%s`' % m
+
+
+def by_method(entries):
+    """{method: [(line, signal)]} of ``entries`` ((line, signal, 'm1,m2')), each method on its own."""
     by = {}
-    for f, s, m in out:
-        by.setdefault(m, []).append((f, s))
-    return sorted(by.items())
+    for f, s, ms in entries:
+        for m in ms.split(','):
+            if m:
+                by.setdefault(m, []).append((f, s))
+    return by
 
 
-def _cells_list(fs):
-    by = {}
-    for f, s in fs:
-        by.setdefault(f, []).append(s)
-    return ', '.join('%s (%s)' % (f, ', '.join(_n(s) for s in sorted(v))) for f, v in by.items())
+def _details(a, grid):
+    per = a['per_energy']
+    cells = lambda k: [(p['family'], s) for p in per for s in p[k]]
+    L = ['Signals in photons at the curve\'s peak.', '',
+         '- **Not decided**: %s.' % _cells_text(cells('not_decided'), per, grid),
+         '- **Every fit misses and the blank does no better**: %s.' % _cells_text(cells('no_help'), per, grid)]
+    if a['counts']['no_fit']:
+        L.append('- **Every fit without a blank misses, no fit with one**: %s.'
+                 % _cells_text(cells('no_fit'), per, grid))
+    ref, out = by_method(a['refused']), by_method(a['left_out'])
+    L.append('- **Refusals** (a method gave no number at a scored point; counted as a miss)%s'
+             % (', by method:' if ref else ': none.'))
+    L += ['    - %s: %s.' % (_method(m), _cells_text(ref[m], per, grid)) for m in sorted(ref)]
+    L.append('- **Left out at the cap of repeats** (still not decided at %s repeats; out of their group\'s verdict)%s'
+             % (_n(MAX_REPLICATES), ', by method:' if out else ': none.'))
+    L += ['    - %s: %s.' % (_method(m), _cells_text(out[m], per, grid)) for m in sorted(out)]
+    if a['z'] is not None:
+        L.append('- **Scored points**: at %s photons at the curve\'s peak, the scored points of a curve hold %s '
+                 'photons and more.' % (_n(a['z']), _n(a['z'] * WEAKEST_SCORED)))
+    return L
+
+
+def _exceptions(ps, grid):
+    out = []
+    for p in ps:
+        bits = [(k, p[key]) for k, key in (('blank needed', 'blank_meets'), ('blank needed, and more counts',
+                                                                           'blank_more'),
+                                           ('not decided', 'not_decided'), ('the blank does no better', 'no_help'),
+                                           ('no fit with a blank', 'no_fit')) if p[key]]
+        if bits:
+            out.append('%s (%s)' % (p['family'], '; '.join('%s at %s' % (k, _span(v, grid)) for k, v in bits)))
+    return out
+
+
+def _elsewhere(a, grid):
+    """Where no blank is needed: the lines below X (and above Y), the cells a fit without a blank meets there,
+    the exceptions by name."""
+    per = a['per_energy']
+    if a['low'] is None:
+        parts = [('At every line', per)]
+    else:
+        parts = [('Below %.2f keV (%s, the lowest line needing a blank)' % (a['low'], a['per_energy'][
+            [p['energy_kev'] for p in per].index(a['low'])]['family']), [p for p in per if p['energy_kev'] < a['low']]),
+                 ('Above %.2f keV' % a['high'], [p for p in per if p['energy_kev'] > a['high']])]
+    say = ['**Where no blank is needed.**']
+    for lead, ps in parts:
+        if not ps:
+            continue
+        n = sum(len(p[k]) for p in ps for k in ('blank_meets', 'blank_more', 'no_help', 'not_decided', 'meets',
+                                                 'no_fit'))
+        m = sum(len(p['meets']) for p in ps)
+        ex = _exceptions(ps, grid)
+        most = ('at every signal tried' if m == n else 'at most signals' if m > n / 2 else
+                'at some signals' if m else 'at no signal tried')
+        who = 'the %d lines meet' % len(ps) if len(ps) > 1 else 'the one line meets'
+        say.append('%s, %s the target without a blank %s: a fit without one meets in %d of %s %d cells.'
+                   % (lead, who, most, m, 'their' if len(ps) > 1 else 'its', n))
+        if ex:
+            say.append('The exceptions: %s.' % '; '.join(ex))
+    if a['gaps']:
+        say.append('Between %.2f and %.2f keV, %s are not shown to need a blank (per line in the tables below).'
+                   % (a['low'], a['high'], ', '.join(p['family'] for p in a['gaps'])))
+    return ' '.join(say)
 
 
 def _n(v):
@@ -1088,9 +1234,13 @@ def render(folder, page=PAGE):
     L.append('')
     ans = {t: answer(rows, t) for t in TARGETS}
     for t in TARGETS:
-        L.append('- ' + ans[t]['sentence'])
+        L.append('### %g %% target' % (100 * t))
+        L.append('')
+        L += ans[t]['block']
+        L.append('')
+    L.append('### How each number is found')
     L.append('')
-    L.append('How each number is found: **X** and **Y** are the lowest and highest line energies at which, at '
+    L.append('**X** and **Y** are the lowest and highest line energies at which, at '
              'some signal tried, every fit without a blank misses the target while the fit with a blank meets it or '
              'does surely better (its upper bound below their lower bounds); **Z** is the highest signal tried at '
              'which that still happens at any of those energies (per line in the tables below). **The target is on '
@@ -1335,7 +1485,7 @@ def main(argv=None):
     if a.render:
         rows, ans = render(a.render, a.page)
         for t in TARGETS:
-            print(ans[t]['sentence'])
+            print('\n'.join(ans[t]['block']) + '\n')
         return
     if not a.out:
         ap.error('--out or --render')

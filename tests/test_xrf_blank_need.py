@@ -276,7 +276,9 @@ def test_the_answer_names_the_range_the_elements_and_the_signal(tmp_path):
     assert a['elements'] == ['Zn K'] and a['gaussians'] == ['9.25']
     assert a['z'] == 1000.0                    # 3 % at 1000 misses; 1 % +- 10 % at 3000 is not decided
     assert ans[0.02]['z'] == 1000.0 and ans[0.005]['z'] == 3000.0
-    assert 'between 8.63 and 9.25 keV (Zn K; Gaussian lines at 9.25 keV) at signals up to 1 000' in a['sentence']
+    assert ('needed for lines from 8.63 to 9.25 keV (Zn K and the Gaussian line at 9.25 keV) at signals up to '
+            "1 000 photons at the curve's peak.") in a['sentence']
+    _assert_short(a['sentence'], 0.01)
     text = page.read_text(encoding='utf-8')
     assert (tmp_path / 'design' / bn.TABLE).is_file()
     for want in ('## The answer', '## The map', '## The chain', 'How each number is found', 'Fe K'):
@@ -288,9 +290,11 @@ def test_no_miss_says_so(tmp_path):
     _fake_run(tmp_path / 'run', 0.3)
     _, ans = bn.render(str(tmp_path / 'run'), str(tmp_path / 'p.md'))
     a = ans[0.01]
-    assert a['z'] is None and 'no cell tried is shown to need a blank' in a['sentence']
-    assert 'Of the 9 cells (line x signal): blank needed in 0; no blank needed (a fit without one meets the target) in 9' in a['sentence']
-    assert 'not decided in 0 (none)' in a['sentence']
+    assert a['z'] is None and a['sentence'].endswith(', no cell tried is shown to need a blank.')
+    assert a['sentence'].startswith(bn.SYSTEMATIC % '1 %')
+    assert ('(line x signal, 9 in all): blank needed 0; no blank needed 9; not decided 0; every fit misses and the '
+            'blank does no better 0; a refusal counted as a miss 0') in a['counts_line']
+    assert '- **Not decided**: none.' in a['details']
 
 
 def test_undecided_cells_are_counted_and_named_never_called_not_needed(tmp_path):
@@ -304,8 +308,9 @@ def test_undecided_cells_are_counted_and_named_never_called_not_needed(tmp_path)
     _, ans = bn.render(str(folder), str(tmp_path / 'p.md'))
     a = ans[0.01]
     assert a['undecided'] == [('Zn K', [300.0, 1000.0])]
-    assert 'not decided in 2 (Zn K at 300, 1 000)' in a['sentence']
-    assert 'no blank needed (a fit without one meets the target) in 7' in a['sentence']
+    assert '- **Not decided**: 300, 1 000 photons on Zn K.' in a['details']
+    assert 'no blank needed 7; not decided 2;' in a['counts_line']
+    assert 'Zn K' not in a['sentence']
     zn = next(p for p in a['per_energy'] if p['family'] == 'Zn K')
     assert zn['meets'] == [3000.0] and zn['not_decided'] == [300.0, 1000.0]
 
@@ -482,9 +487,9 @@ def test_a_method_undecided_at_the_cap_is_left_out_of_the_group_and_named(tmp_pa
     assert zn['without 1%'] == 'misses' and zn['cell 1%'] == bn.NEEDED
     assert zn['left out 1%'] == 'bayes:win=2/series=1/width=detector'
     assert ans[0.01]['z'] == 1000.0
-    want = ('left out of the verdict, still not decided at the cap of repeats: bayes:win=2/series=1/width=detector'
-            ' at Fe K (300, 1 000, 3 000), Zn K (300, 1 000, 3 000)')
-    assert want in ans[0.01]['sentence']
+    assert (next(x for x in ans[0.01]['details'] if 'Bayesian' in x) ==
+            '    - Bayesian fit (`bayes:win=2/series=1/width=detector`): 300–3 000 photons on Fe K, Zn K, Line9.25 K.')
+    assert 'bayes' not in ans[0.01]['sentence']
     text = (tmp_path / 'p.md').read_text(encoding='utf-8')
     assert 'sized for a 1 % design target' in text and '0.67 x this 0.5 % target' in text
     # every blank fit left out at the cap: the cell is not decided, not "the blank does no better"
@@ -511,11 +516,10 @@ def test_refusals_are_counted_and_named_and_the_target_is_on_the_systematic_erro
     assert fe['without 1%'] == 'misses' and fe['refused 1%'] == 'p1p3'
     a = ans[0.01]
     assert a['refused'] == [('Fe K', 300.0, 'p1p3')]
-    want = ('a miss that is a refusal (a method gave no number at a scored point, counted as a miss) in 1 '
-            '(Fe K at 300: p1p3)')
-    assert want in a['sentence']
-    assert a['sentence'].startswith('For a 10 keV beam and a 1% target on the systematic error (the worst scored '
-                                    "point's bias after one free scale; the counting noise is not included)")
+    assert a['counts_line'].endswith('a refusal counted as a miss 1 (each also counted before).')
+    assert '    - `p1p3`: 300 photons on Fe K.' in a['details']
+    assert a['sentence'].startswith('For a 10 keV beam and a 1 % target on the systematic error (the worst '
+                                    "point's bias after one free scale; counting noise not included)")
 
 
 def test_the_repeats_use_the_design_weights_as_the_noise_free_fit():
@@ -535,3 +539,119 @@ def test_the_repeats_use_the_design_weights_as_the_noise_free_fit():
     nf = [('c', k, 'p1p3', (1 + tilt[k]) * T[k], T[k], w[k]) for k in range(QZ)]
     s2, _ = bn.score_curve(_rows(R, T), QZ, nf, 'p1p3')
     assert s2['scale'] == pytest.approx(want, rel=1e-9)
+
+
+
+def _assert_short(sentence, target):
+    """The answer's first line: one short sentence, on the systematic error, naming the range, the lines and the
+    highest signal, and no undecided cell, refusal or method."""
+    assert sentence.startswith(bn.SYSTEMATIC % ('%g %%' % (100 * target)))
+    assert sentence.count('. ') == 0 and sentence.endswith('.') and len(sentence.split()) <= 70
+    assert ' a Qz-sweep blank on clean water is needed for lines from ' in sentence
+    assert "photons at the curve's peak." in sentence
+    for word in ('not decided', 'refus', 'left out', 'p1p3', 'bayes', 'template', 'Of the'):
+        assert word not in sentence
+
+
+def _expand(text, per, grid):
+    """The cells (line, signal) a compact list ('300–3 000 photons on every line up to 7.47 keV but Ca K; ...')
+    stands for: the inverse of the page's grouping."""
+    order = [p['family'] for p in per]
+    energy = {p['family']: p['energy_kev'] for p in per}
+    cells = set()
+    if text == 'none':
+        return cells
+    for group in text.split('; '):
+        sigs, lines = group.split(' photons on ')
+        ss = []
+        for tok in sigs.split(', '):
+            if '–' in tok:
+                a, b = (float(x.replace(' ', '')) for x in tok.split('–'))
+                ss += [g for g in grid if a <= g <= b]
+            else:
+                ss.append(float(tok.replace(' ', '')))
+        if lines.startswith('every line'):
+            head, _, but = lines.partition(' but ')
+            lo, hi = -1.0, 99.0
+            if ' up to ' in head:
+                hi = float(head.split(' up to ')[1].split()[0])
+            elif ' from ' in head:
+                lo, hi = (float(x) for x in head.split(' from ')[1].replace(' keV', '').split(' to '))
+            fs = [f for f in order if lo - 0.005 <= energy[f] <= hi + 0.005 and f not in but.split(', ')]
+        else:
+            fs = lines.split(', ')
+        cells |= {(f, s) for f in fs for s in ss}
+    return cells
+
+
+def _item(details, lead):
+    line = next(x for x in details if x.startswith(lead))
+    return line[len(lead):].rstrip('.')
+
+
+def test_the_compact_lists_stand_for_exactly_their_cells():
+    per = [dict(family='L%d' % i, energy_kev=3.0 + 0.25 * i) for i in range(12)]
+    grid = [100.0, 300.0, 1000.0, 3000.0, 10000.0]
+    rng = np.random.default_rng(3)
+    for trial in range(200):
+        n = int(rng.integers(1, 40))
+        cells = {(per[int(rng.integers(0, 12))]['family'], grid[int(rng.integers(0, 5))]) for _ in range(n)}
+        if trial % 3 == 0:          # a block of every line at some signals, with a few holes
+            cells |= {(p['family'], s) for p in per[:9] for s in grid[1:4]} - {('L4', 300.0), ('L7', 1000.0)}
+        text = bn._cells_text(sorted(cells), per, grid)
+        assert _expand(text, per, grid) == cells, text
+    assert bn._cells_text([], per, grid) == 'none'
+    assert bn._span([300.0, 1000.0, 3000.0, 100000.0], grid + [30000.0, 100000.0]) == '300–3 000, 100 000'
+    assert bn._lines_text(['L0', 'L1', 'L2', 'L4', 'L5'], per) == 'every line up to 4.25 keV but L3'
+
+
+def test_the_answer_is_short_then_counts_then_lists_and_every_cell_is_on_the_page(tmp_path):
+    """The short sentence, then one line of counts, then the lists (undecided, the blank no better, refusals and
+    left-out methods by method), then where no blank is needed: every such cell is on the page."""
+    folder = tmp_path / 'run'
+    _fake_run(folder, 30.0)
+    rows = bn.read_csv(str(folder / 'scores_main.csv'))
+    for r in rows:
+        if r['curve'] == 'Zn K|3000' and r['method'] == 'p1p3':
+            r.update(worst=0.01, lower=0.001, upper=0.03)                         # not decided
+        if r['curve'] == 'Fe K|300':
+            r.update(worst=0.05, lower=0.04, upper=0.06)                          # the blank no better
+        if r['curve'] == 'Line9.25 K|300' and r['method'] == 'p1p3':
+            r.update(worst='', lower='', upper='', why='fails: 3 scored point(s) without a number')
+    extra = [dict(r, method='bayes:win=2/series=1/width=detector', worst=0.01, lower=0.001, upper=0.03, capped=1)
+             for r in rows if r['method'] == 'p1p3' and r['curve'] in ('Fe K|1000', 'Fe K|3000', 'Zn K|1000')]
+    bn.write_csv(str(folder / 'scores_main.csv'), rows + extra)
+    page = tmp_path / 'p.md'
+    cells, ans = bn.render(str(folder), str(page))
+    text = page.read_text(encoding='utf-8')
+    a = ans[0.01]
+    _assert_short(a['sentence'], 0.01)
+    assert a['block'][0] == a['sentence'] and a['block'][2] == a['counts_line']
+    c = a['counts']
+    assert c['cells'] == 9 == c['needed'] + c['meets'] + c['not_decided'] + c['no_help'] + c['no_fit']
+    assert a['counts_line'] == ('**Cells** (line x signal, 9 in all): blank needed %d; no blank needed %d; not '
+                                'decided %d; every fit misses and the blank does no better %d; a refusal counted '
+                                'as a miss %d (each also counted before).'
+                                % (c['needed'], c['meets'], c['not_decided'], c['no_help'], c['refused']))
+    assert (c['not_decided'], c['no_help'], c['refused']) == (2, 1, 1)
+    per, grid = a['per_energy'], sorted({r['signal'] for r in cells})
+    want = {'- **Not decided**: ': {(p['family'], s) for p in per for s in p['not_decided']},
+            '- **Every fit misses and the blank does no better**: ': {(p['family'], s) for p in per
+                                                                       for s in p['no_help']},
+            '    - `p1p3`: ': {(f, s) for f, s, m in a['refused'] if 'p1p3' in m.split(',')},
+            '    - Bayesian fit (`bayes:win=2/series=1/width=detector`): ': {(f, s) for f, s, m in a['left_out']
+                                                                             if 'bayes' in m}}
+    assert want['- **Not decided**: '] == {('Zn K', 3000.0), ('Line9.25 K', 3000.0)}
+    assert want['    - `p1p3`: '] == {('Line9.25 K', 300.0)}
+    assert want['    - Bayesian fit (`bayes:win=2/series=1/width=detector`): '] == {
+        ('Fe K', 1000.0), ('Fe K', 3000.0), ('Zn K', 1000.0)}
+    for lead, cells_ in want.items():
+        assert _expand(_item(a['details'], lead), per, grid) == cells_, lead
+    for line in a['block']:
+        assert line in text                                                       # all of it on the page
+    assert a['elsewhere'].startswith('**Where no blank is needed.** Below 8.63 keV (Zn K, the lowest line needing '
+                                     'a blank), the one line meets the target')
+    assert 'Fe K (the blank does no better at 300)' in a['elsewhere']
+    sec = text[text.index('### 1 % target'):text.index('### 2 % target')]
+    assert sec.index(a['sentence']) < sec.index(a['counts_line']) < sec.index(a['details'][2]) < sec.index(
+        a['elsewhere'])
