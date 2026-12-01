@@ -539,9 +539,12 @@ def pinhole_frames(frames, params):
     return out
 
 
-def pinhole_patch(frames, params, log=None):
+def pinhole_patch(frames, params, log=None, progress=None):
     """GID patch in pinhole geometry (F45, F62; lss_core.pinhole). Returns
-    (patch, levels, level_info, join_info)."""
+    (patch, levels, level_info, join_info). ``progress`` (#303, the window
+    patches in the background): called as ``progress('level', k, n)`` once
+    Qz level k of n is mapped, ``progress('joined', n, n)`` once the levels are
+    joined; without it nothing changes."""
     from . import pinhole
     gp = params
     byqz = pinhole_frames(frames, params)
@@ -575,6 +578,8 @@ def pinhole_patch(frames, params, log=None):
         level_info.append(dict(level=LEVEL_NAMES[k], **info))
         infos.append(info)
         levels.append((LEVEL_NAMES[k], scans, len(level), float(tt.min()), float(tt.max())))
+        if progress is not None:
+            progress('level', k, len(byqz))
     try:
         tt, beta, I, S, jinfo = pinhole.join_levels(infos, transverse=gp.transverse, log=log,
                                                     labels=[LEVEL_NAMES[k] for k in range(len(byqz))],
@@ -587,6 +592,8 @@ def pinhole_patch(frames, params, log=None):
                     'its seam marked; its scale is then not checked against the level below.')
         raise GIDError('The Qz levels could not be joined: %s.%s' % (e, hint))
     patch = [np.vstack((np.full(len(beta), t), beta, I[b], S[b])).T for b, t in enumerate(tt)]
+    if progress is not None:
+        progress('joined', len(byqz), len(byqz))
     return patch, levels, level_info, jinfo
 
 
