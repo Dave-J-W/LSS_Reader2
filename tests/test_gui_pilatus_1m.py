@@ -56,3 +56,34 @@ def test_a_missing_1m_folder_is_asked_for_alone(window, qapp, recorder, tmp_path
     sweep._select_scans(w, qapp, [w.scanRow(2)])
     assert w.ui.imageListWidget.count() == 0                  # the 1M scan: its folder was not chosen
     assert recorder.exceptions == []
+
+
+def test_ref_patch_finds_the_1m_spot_as_scripts_do(window, qapp, recorder, tmp_path):
+    """#238 in the window: Ref Patch on a 1M scan finds the spot frame by frame as Experiment.reflectivity does
+    (the same SpotTrack), here a following scan whose first frame lags 148 px; the ROI close-up of each frame puts
+    its box where Ref Patch summed."""
+    from synthetic import pilatus1m as p1m
+    from lss_core.experiment import Experiment
+    spec, truth = p1m.make_run(str(tmp_path / 'data'), kinds=('following',))
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    w.prefs['auto_save'] = False
+    sweep._select_scans(w, qapp, [w.scanRow(1)])
+    sweep._select_images(w, qapp)
+    w.ui.pilRefPatchPushButton.click()
+    qapp.processEvents()
+    mine = np.asarray(w.scanqzframe[1])
+    ref = Experiment(spec).reflectivity([1], errors=w.errorModel, rrf=False)
+    theirs = ref.per_scan[1]
+    assert mine.shape == theirs.shape == (len(truth), 7)
+    assert np.allclose(mine[:, [0, 1, 3, 5, 6]], theirs[:, [0, 1, 3, 5, 6]], rtol=1e-12, atol=0)
+    assert np.all(mine[:, 1] > 0.5 * mine[:, 3])                # the box holds the spot, not background
+    frames = list(w.selectedPilFramesNums)
+    settings = w.pilRoiSettings()
+    for p, i in enumerate(frames):
+        roi = w.pilRoiOf(i, p, settings)
+        assert isinstance(roi, dict), roi
+        col, row, _ = ref.spots[(1, int(w.pilFrameNum[i]))]
+        sb = dict(roi['boxes'])['signal']                       # rows r0:r1, columns c0:c1
+        assert sb[0] <= row < sb[1] and sb[2] <= col < sb[3]
+    assert recorder.exceptions == []

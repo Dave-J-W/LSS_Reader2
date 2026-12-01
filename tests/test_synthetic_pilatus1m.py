@@ -7,8 +7,7 @@
 - They look like the real frames: the same statistics measured on real frames (``CALIBRATION``) fall in the real
   ranges.
 - The mask is the 1M's, and the output is deterministic.
-- The reader's 1M box: it follows the moving spot today; strict xfails for the following and reversed kinds, which
-  the #238 fix must find.
+- The reader's 1M box (#238, ``SpotTrack``) follows all three kinds, frame by frame.
 """
 import math
 
@@ -170,14 +169,27 @@ def _box_holds_the_spot(spec, truth, scan):
     return np.allclose(net / net[0], counts / counts[0], rtol=0.05) and net.min() > 0
 
 
-@pytest.mark.xfail(strict=True, reason='#238: the box always takes the still-detector shift; in a following '
-                                        'scan the spot stays by the beam pixel, beyond the ±15 px search')
 def test_the_reader_follows_a_following_scan(clean):
+    """#238 fixed: the spot stays by the beam pixel after a first frame 148 px out (the stage not yet moved)."""
     assert _box_holds_the_spot(*clean, 2)
 
 
-@pytest.mark.xfail(strict=True, reason='#238: the box assumes the spot moves toward smaller reader columns by '
-                                        'D tan 2α / p; in the pre-2019 series it moves the other way, by less, and '
-                                        'sideways')
 def test_the_reader_follows_a_reversed_scan(clean):
+    """#238 fixed: the pre-2019 spot moves the other way, by less, and sideways."""
     assert _box_holds_the_spot(*clean, 3)
+
+
+@pytest.mark.parametrize('seed', [0, 1, 2])
+@pytest.mark.parametrize('lag', [True, False])
+def test_every_frames_spot_is_found_where_the_truth_puts_it(tmp_path, seed, lag):
+    """With noise, each kind, the first frame of a following scan lagging or not: the ROI's centre is the true
+    spot's nearest pixel (within 1 px; 0.75 px at worst over seeds 0-5 when measured, 2026-12-01)."""
+    spec, truth = p1m.make_run(str(tmp_path), seed=seed, first_frame_lag=lag)
+    exp = Experiment(spec)
+    spots = {}
+    for n in (1, 2, 3):                        # the kinds don't overlap in Qz: one scan at a time
+        spots.update(exp.reflectivity([n], errors='legacy', rrf=False, low_qz_slit=False).spots)
+    assert len(spots) == len(truth)
+    for f in truth:
+        col, row, found = spots[(f.scan, f.point)]
+        assert found and abs(col - f.reader_col) <= 1 and abs(row - f.reader_row) <= 1, (f, col, row)

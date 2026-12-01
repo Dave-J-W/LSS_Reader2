@@ -756,6 +756,17 @@ Each line: feature — where — default — script — notes entry (date).
 - **Caveat:** a 1M scan has no S4 pinhole distance, so its frames use the sample–detector distance. Scans with
   different columns are still listed one at a time.
 
+### Pilatus 1M reflectivity: the box finds the spot (#238, 2026-12-01)
+- On a Pilatus 1M scan, Ref Patch and the ROI close-up find the reflection on each frame: it moves along the beam's
+  row, either way and by an amount set by the run, or stays by the beam when the 1M's stage follows it. The box
+  starts from where the scan's earlier frames put it, so frames are taken in their order within the scan, and
+  the background boxes turn with the frame ('H' still means beside the spot). Scripts do the same.
+- The ROI close-up's tooltip says where the box was expected and where it went; Ref Patch's beam-offset message
+  lists the frames where the spot was more than 2 px from that.
+- **Caveat:** anything brighter than the reflection between the beam pixel and the spot (a direct beam passing
+  the sample) would be taken for it; check the close-up on the first frames. A frame with no spot keeps the box
+  where the earlier frames predicted.
+
 ### Reject outliers, beside Sum All (F40, #234, 2026-11-30)
 - With "Sum All" ticked, "Reject outliers" leaves out of the sum each pixel of a frame that Poisson counting
   cannot explain from the other frames, such as a cosmic ray, a zinger or a flash of a hot pixel. The image,

@@ -5690,9 +5690,12 @@ class MainWindow (QMainWindow):
             first=next(j for j in frames if self.pilScanNum[j]==self.pilScanNum[i])==i
             low=first or self.ui.pilLowQzCorCheckBox.checkState()!=0     # as Ref Patch (P18)
             qz=float(self.pilFileQzs[i])
+            geo=self.pilSpotGeometry(i,frames,det)     # #238: a 1M frame's spot found from its scan's frames before it
             row,info=reflectivity.frame_row(det,self.pilData[i],self.pilErrorData[i],self.pilMonc[i],
                                             (self.pilX[i],self.pilY[i]),qz,list(slit),bg_deg,direction,
-                                            self.pil_Dist[i],low_qz_slit=low)
+                                            self.pil_Dist[i],low_qz_slit=low,**geo)
+            if geo:
+                direction='V' if direction=='H' else 'H'   # turned with the 1M's frame, as frame_row sums it
             sums=tuple(float(x) for x in det.roiParts['values'])+(float(row[1]),float(row[2]))
             boxes=display.roi_boxes(info['slit'],info['centre'],info['bg'],direction)
             moved=tuple(info['centre'])!=tuple(info['expected'])
@@ -5716,11 +5719,13 @@ class MainWindow (QMainWindow):
         centres=', '.join('%s %g' % (n,(b[2]+b[3]-1)/2.0 if direction=='H' else (b[0]+b[1]-1)/2.0)
                           for n,b in boxes[1:])
         tip=('Frame by frame as Ref Patch sums it (lss_core.reflectivity.frame_row). Centre found by peakLocate: '
-             'column %d, row %d; SPEC beam position %d, %d%s. Slit typed %d,%d%s, summed %d × %d px (slit − 2, '
+             'column %d, row %d; %s %d, %d%s. Slit typed %d,%d%s, summed %d × %d px (slit − 2, '
              'PHYSICS_ISSUES P12). BG offset %g° = %.1f px typed; the background boxes are centred at %s '
              '(sumROI: int(centre ± offset × (slit − 2)/slit)). Units: counts per Monc, before the absorber and '
              'join factors of Ref Patch.'
-             % (info['centre'][0],info['centre'][1],info['expected'][0],info['expected'][1],
+             % (info['centre'][0],info['centre'][1],
+                ('Pilatus 1M: the spot searched for from the frames before it in its scan (SpotTrack, #238), '
+                 'expected at' if 'found' in info else 'SPEC beam position'),info['expected'][0],info['expected'][1],
                 ' (dashed boxes)' if moved else '',slit[0],slit[1],
                 ', height 5 at 0.02 < Qz < 0.03 (low-Qz slit, as Ref Patch)' if list(info['slit'])!=list(slit) else '',
                 sb[3]-sb[2],sb[1]-sb[0],bg_deg,
@@ -5730,6 +5735,22 @@ class MainWindow (QMainWindow):
                 'sums':sums,'rates':rates,'cues':cues,'saturated':saturated,'beam':beam,'kind':kind,
                 'title':'%s · Qz %.4f' % (self.pilTitle(i),qz),'units':'counts / Monc (as Ref Patch sums)',
                 'tip':tip,'cmap':getattr(self,'pilCmap',None),'frame':i}
+
+    def pilSpotGeometry(self,i,frames,det):
+        """frame_row's keywords for frame ``i`` (#238): {} on the 100K; on the Pilatus 1M, axis 'columns' and a
+        SpotTrack brought up to frame ``i`` through the frames of its scan before it in ``frames`` (the selection,
+        in order), as Ref Patch meets them."""
+        n=self.pilScanNum[i]
+        if (self.specPar.get(n,{}) or {}).get('DetectorModel')!='Pilatus 1M':
+            return {}
+        track=reflectivity.SpotTrack(self.pil_Wavelength[i],self.pil_Dist[i])
+        for j in frames:
+            if j==i:
+                break
+            if self.pilScanNum[j]==n:
+                track.follow(det,self.pilData[j],self.pilErrorData[j],self.pilMonc[j],(self.pilX[j],self.pilY[j]),
+                             float(self.pilFileQzs[j]))
+        return dict(axis='columns',track=track)
 
     def pilRoiPatches(self,ax):
         """Three outlines (signal, two backgrounds) on a frame's axes, hidden until a ROI is drawn (R2)."""
@@ -8719,15 +8740,21 @@ class MainWindow (QMainWindow):
         self.refFlagsPending=[]
         self.refErrorModel=self.errorModel   # recorded for the Script pane
         self.refRoiFactorUsed=self.refRoiBadPixelFactor()   # F95 B3, for the Script pane
+        tracks={}               # scan -> the 1M's SpotTrack (#238), as Experiment.reflectivity keeps them
         for i in self.selectedPilFramesNums:
             # one point per frame: the same code a script uses (lss_core.reflectivity)
             qkey=self.pilScanNum[i]
             first=qkey not in self.scanqzframe
+            geo={}
+            if (self.specPar.get(qkey,{}) or {}).get('DetectorModel')=='Pilatus 1M':
+                if qkey not in tracks:
+                    tracks[qkey]=reflectivity.SpotTrack(self.pil_Wavelength[i],self.pil_Dist[i])
+                geo=dict(axis='columns',track=tracks[qkey])
             row,info=reflectivity.frame_row(self.pilatus,self.pilData[i],self.pilErrorData[i],
                 self.pilMonc[i],(self.pilX[i],self.pilY[i]),self.pilFileQzs[i],[slitx,slity],bg,
                 self.dir,self.pil_Dist[i],
                 low_qz_slit=first or self.ui.pilLowQzCorCheckBox.checkState()!=0,   # as coded: always on the first frame (PHYSICS_ISSUES P18)
-                roi_bad_pixel_factor=self.refRoiBadPixelFactor())                     # F95 B3: off unless set
+                roi_bad_pixel_factor=self.refRoiBadPixelFactor(),**geo)               # F95 B3: off unless set
             (cenx,ceny),(scenx,sceny)=info['centre'],info['expected']
             self.slit,self.bg=info['slit'],info['bg']
             if np.abs(cenx-scenx)>2:
