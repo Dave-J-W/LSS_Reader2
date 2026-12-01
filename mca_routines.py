@@ -46,6 +46,11 @@ class mcaread:
                         except ValueError:
                             pass
                 while line[:2]!='@A':
+                    if line[:8]=='#@CHANN ':         # channels: number, first, last, reduction ('#@CHANNEL' is the element)
+                        try:
+                            self.Par[i]['FirstChannel']=int(float(line[8:].split()[1]))
+                        except (ValueError,IndexError):
+                            pass
                     if line[:10]=='#@CHANNEL ':      # detector element of a multi-element file
                         try:
                             self.Par[i]['Channel']=int(line[10:].split()[0])

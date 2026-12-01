@@ -101,7 +101,7 @@ def test_fit_lines_reports_the_elements_line_not_the_tallest(loaded, qapp, datas
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert recorder.exceptions == []
-    step = float(np.median(np.diff(loaded.nomMcaData[loaded.selectedMcaScanNums[0]][:, 0])))
+    step = float(np.median(np.diff(loaded.mcaKeV(loaded.selectedMcaScanNums[0])[:, 0])))
     assert [r[3] for r in loaded.mcaIntData] == pytest.approx([line.area / step] * n)   # the reader's fit (F110,
     assert 'line at 6.4' in loaded.command                                               # revised: the default)
 
@@ -153,7 +153,7 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
         seen['fwhm'], seen['first'] = options.fwhm, np.array(spectra[0])
         return real(x, spectra, sigmas, options, **kw)
     monkeypatch.setattr(peaks, 'fit_series', spy)
-    stripped = fluorescence.strip_escape(loaded.nomMcaData[loaded.selectedMcaScanNums[0]])
+    stripped = fluorescence.strip_escape(loaded.mcaKeV(loaded.selectedMcaScanNums[0]))
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert seen['fwhm'] == pytest.approx(fluorescence.detector_fwhm(centre, 0.15))

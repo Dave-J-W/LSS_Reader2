@@ -1,0 +1,185 @@
+"""The MCA tab's sub-tabs and the "Fit check" layout (#354; the owner, 2026-12-01: "shaded fit windows, k_beta/K_alpha
+ratio plot, a place to put a single fit for close inspection with residuals, and the requisite xfntr result", and
+"the legacy fit dialog showed every fit as it came in and i expect to see the same in the sub-tab"). Synthetic
+XFNTR spectra only: a line at 6.40 keV (Fe Kα in the table) on a flat background, with a Kβ added at 0.12 of its
+area."""
+import numpy as np
+import pytest
+
+import mcacheck
+import sweep
+import synth
+from lss_core import fluorescence as fl
+
+pytestmark = pytest.mark.gui
+
+WINDOW = '5600:7200'
+
+
+KB_RATIO = 0.12                                       # the Kβ put into the spectra, as a fraction of the line's area
+KB_CHANNEL = 7.058 / synth.XF_CALIB[1]                # Fe Kβ, the partner of the 6.40 keV line
+
+
+def _open(window, qapp, tmp_path):
+    spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    window.prefs['auto_save'] = False
+    window.ui.PlotWidget.setCurrentWidget(window.ui.mcaTab)
+    sweep._select_scans(window, qapp, None)
+    sweep._select_images(window, qapp, None)
+    window.ui.mcaRanLineEdit.setText(WINDOW)
+    return window
+
+
+@pytest.fixture
+def xf(window, qapp, tmp_path):
+    """The synthetic XFNTR series as it is: one line, no Kβ."""
+    return _open(window, qapp, tmp_path)
+
+
+@pytest.fixture
+def xf_kb(window, qapp, tmp_path, monkeypatch):
+    plain = synth.xfntr_spectrum
+
+    def with_kb(qz):                                  # the same spectra with a Kβ of known area beside the line
+        raw, line = plain(qz)
+        ch = np.arange(1, synth.XF_CHANNELS + 1)
+        kb = np.exp(-(ch - KB_CHANNEL) ** 2 / 2.0 / synth.XF_PEAK_SIGMA ** 2)
+        kb = np.round(KB_RATIO * line.sum() * kb / kb.sum())
+        return raw + kb, line
+    monkeypatch.setattr(synth, 'xfntr_spectrum', with_kb)
+    return _open(window, qapp, tmp_path)
+
+
+def _check(w):
+    return w.mcaCheckPages[0]
+
+
+def test_sub_tabs_and_the_layouts_list(xf, qapp, recorder):
+    w = xf
+    tabs = w.mcaSubTabs
+    assert [tabs.tabText(i) for i in range(tabs.count())] == ['Spectra'] + [l.name for l in mcacheck.LAYOUTS]
+    assert tabs.widget(0) is w.mcaPlotSplitter and tabs.currentIndex() == 0     # today's plots, first
+    assert all(tabs.tabToolTip(i) for i in range(tabs.count()))
+    e = _check(w)
+    for b in (e['pick'], e['play'], e['half']):
+        assert b.toolTip()
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert e['dirty'] and e.get('state') is None                                # not drawn while hidden
+    tabs.setCurrentIndex(1)
+    qapp.processEvents()
+    assert not e['dirty'] and e['state'] and len(e['state']['fits']) == len(synth.XF_QZ)
+    assert recorder.exceptions == []
+
+
+def test_the_four_panels(xf_kb, qapp, recorder):
+    w = xf_kb
+    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    e = _check(w)
+    st, ax = e['state'], e['axes']
+    n = len(synth.XF_QZ)
+    # (a) the sum, log y, the fit window and the partner's shaded, markers
+    assert ax['a'].get_yscale() == 'log' and len(ax['a'].patches) == 2
+    labels = {t.get_text() for t in ax['a'].texts}
+    assert {'line', 'Kβ', 'elastic', 'line esc', 'elastic esc'} <= labels
+    assert st['partner']['element'] == 'Fe K'                                  # 6.40 keV: Fe Kα in the table
+    # (b) the picked fit with its pulls; the curve is the fit's model on the tab's eV axis
+    f = st['fits'][st['picked']]
+    fit = [l for l in ax['b'].lines if str(l.get_label()).startswith('fit, χ²/dof')]
+    assert len(fit) == 1
+    x = np.asarray(fit[0].get_xdata()) / 1000.0
+    assert np.allclose(fit[0].get_ydata(), f.model(x))
+    assert any('background' == l.get_label() for l in ax['b'].lines)
+    pulls = [l for l in ax['pulls'].lines if len(l.get_xdata()) > 1]
+    assert pulls and np.isfinite(pulls[-1].get_ydata()).all()
+    # (c) the result: the reader's fit with XeRay and the side-band sum beside it
+    r = st['rows']
+    assert len(r['x']) == n and r['xname'] == 'frame'
+    assert np.all(np.isfinite(r['net'])) and np.all(np.isfinite(r['xeray']))
+    assert sum(1 for l in ax['c'].lines if l.get_marker() == 'x') and sum(1 for l in ax['c'].lines if l.get_marker() == '+')
+    # (d) Kβ/Kα: the Kβ put in at 0.12 of the line's area is read back (rounded counts, its own fit window)
+    p = st['partner']
+    assert len(p['ratio']) == n and np.all(np.isfinite(p['ratio_err'])) and np.all(p['ratio_err'] > 0)
+    assert np.all(np.abs(p['ratio'] - KB_RATIO) < 4 * p['ratio_err'] + 0.1 * KB_RATIO)   # the width scaled by the model: +4 %
+    assert len(ax['d'].lines) >= 1
+    assert p['table'] is None or p['table'] == pytest.approx(fl.table_ratio('Fe K'))
+    assert recorder.exceptions == []
+
+
+def test_one_line_alone_the_three_agree_and_no_ratio(xf, qapp, recorder):
+    """Without a Kβ the reader's fit, XeRay and the side-band sum agree, and the Kβ/Kα ratio is about 0: 0.005, the
+    line's own tail in the partner window (this synthetic line is 1.65 × the detector's width).
+    (With the Kβ 0.66 keV above, as in xf_kb, it lies in the right side band and the side-band sum reads 12 % low:
+    the check shows a partner line next to the window.)"""
+    w = xf
+    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    st = _check(w)['state']
+    r = st['rows']
+    assert np.allclose(r['net'], r['y'], rtol=0.03) and np.allclose(r['xeray'], r['y'], rtol=0.03)
+    p = st['partner']
+    assert np.all(np.abs(p['ratio']) < 0.01)          # the line's tail in the partner window: 0.005 (4 % of 0.13)
+    assert recorder.exceptions == []
+
+
+def test_every_fit_shown_as_it_comes_in(xf, qapp, recorder):
+    """As the legacy Fit All: after Fit lines the single-fit panel steps through every fit, from the first."""
+    w = xf
+    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaCheckTimer.timeout.disconnect()                                       # stepped by hand (a timer races)
+    e = _check(w)
+    w.mcaFitLinesPushButton.click()
+    assert w.mcaCheckTimer.isActive() and w.mcaCheckPicked == 0
+    seen = [e['pick'].value()]
+    for _ in range(len(synth.XF_QZ) + 2):
+        w.mcaCheckStep()
+        seen.append(e['pick'].value())
+    assert seen[:len(synth.XF_QZ)] == list(range(1, len(synth.XF_QZ) + 1))
+    assert not w.mcaCheckTimer.isActive() and w.mcaCheckPicked == len(synth.XF_QZ) - 1
+    assert '(b) spectrum %d of %d' % (len(synth.XF_QZ), len(synth.XF_QZ)) in e['axes']['b'].get_title()
+    e['play'].click()                                                          # Play: again from the first
+    assert w.mcaCheckPicked == 0 and w.mcaCheckTimer.isActive()
+    e['pick'].setValue(4)                                                      # the spin box picks, and stops it
+    assert w.mcaCheckPicked == 3 and not w.mcaCheckTimer.isActive()
+    assert '(b) spectrum 4 of' in e['axes']['b'].get_title()
+    assert recorder.exceptions == []
+
+
+def test_a_click_in_the_result_picks_the_spectrum(xf, qapp, recorder):
+    w = xf
+    w.resize(1400, 1000)
+    w.mcaSubTabs.setCurrentIndex(1)
+    w.mcaFitLinesPushButton.click()
+    w.mcaCheckTimer.stop()
+    e = _check(w)
+    e['canvas'].draw()
+    ax = e['axes']['c']
+    r = e['state']['rows']
+    px, py = ax.transData.transform((r['x'][6], r['y'][6]))
+
+    class Ev:
+        inaxes, x, y, xdata = ax, px, py, r['x'][6]
+    w.mcaCheckClicked(e, Ev)
+    assert w.mcaCheckPicked == 6 and e['pick'].value() == 7
+    assert recorder.exceptions == []
+
+
+def test_core_checks():
+    e = np.arange(0.0, 10.0, 0.01)
+    y = 2.0 + 0.1 * e + np.where(np.abs(e - 5.0) < 0.2, 10.0, 0.0)
+    d = np.column_stack([e, y, np.full_like(e, 0.1)])
+    net, err, bg = fl.window_net(d, 4.7, 5.3)
+    assert net == pytest.approx(10.0 * 39)                                     # the line's 39 channels, background off
+    assert err > np.sqrt(np.sum(d[(e >= 4.7) & (e <= 5.3), 2] ** 2))           # the bands' error added
+    assert np.isnan(fl.window_net(d, 0.0, 0.5)[0])                             # no left band
+    assert fl.partner_line(8.64)['partner_kev'] == pytest.approx(9.572)        # Zn Kα -> Kβ
+    assert fl.partner_line(4.65)['partner'] == 'Lβ1'                           # La Lα -> Lβ1
+    assert fl.partner_line(3.0) is None
+    t = fl.table_ratio('Zn K')
+    assert t is None or 0.12 < t < 0.15                                        # PyMca's Kβ/Kα for Zn, 0.137
+    assert fl.table_ratio('Pb L') is None

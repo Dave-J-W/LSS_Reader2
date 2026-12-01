@@ -123,7 +123,7 @@ def test_budget_mca_sum(window, qapp, recorder, tmp_path):
     for mode in ('legacy', 'budget'):
         if mode == 'budget':
             _budget(w, qapp)
-        w.ui.mcaRanLineEdit.setText('5.6:7.2')
+        w.ui.mcaRanLineEdit.setText('5600:7200')
         w.ui.mcaSumAllPushButton.click()
         qapp.processEvents()
         rows = np.array(w.mcaIntData)

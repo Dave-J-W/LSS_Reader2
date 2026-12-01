@@ -538,9 +538,11 @@ FLUORESCENCE = {
             ROW(C('mcaCalibCheckBox', 'E ='), C('mcaCalibConLineEdit', ''), C('mcaCalibLinLineEdit', '· ch +'),
                 C('mcaCalibQuaLineEdit', '· ch²')),
             ROW(C('mcaNormComboBox', 'Normalise by', items=['Monc', 'Monc Photons', 'Monb', 'Mond', 'None']),),
-            C('mcaRanLineEdit', 'Window (keV, a – b)'),
+            C('mcaRanLineEdit', 'Window (eV, a – b)'),
             ROW(C('mcaSumAllPushButton', 'Sum window'), C('mcaFitLinesPushButton', 'Fit lines')),
             C('mcaFitOptionsPushButton', 'Line fit options…', note='The same options as Frames > Peak fit'),
+            ROW(C('mcaCheckSpectrumSpinBox', 'Fit check: spectrum'), C('mcaCheckPlayPushButton', 'Play'),   # #354
+                C('mcaCheckPartnerSpinBox', 'partner ±')),
         ]),
         G('Display', 'Display', [
             C('mcaXAxisComboBox', 'Integral against', items=['Qz', 'Frame', 'Energy']),

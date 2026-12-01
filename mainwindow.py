@@ -3110,6 +3110,7 @@ class MainWindow (QMainWindow):
         self.selectedMcaScans=self.ui.imageListWidget.selectedItems()
         self.selectedMcaScanNums=[self.ui.imageListWidget.row(items) for items in self.selectedMcaScans]
         self.mcafitplotstatus=0
+        self.mcaFitCurves=None          # Fit lines' curves belong to the spectra they were fitted on
         try:
             self.ui.PlotWidget.setCurrentWidget(self.ui.mcaTab)
             self.updateMcaPlotData()
@@ -3130,6 +3131,8 @@ class MainWindow (QMainWindow):
             self.ui.statusBar.clearMessage()
             self.ui.mcaPlotMplWidget.canvas.ax.clear()
             self.nomMcaData={}
+            self.mcaKeVData={}          # the same spectra in the core's keV, for the sums, fits and recipes
+            self.mcaPlotFactors={}      # each spectrum's Offset factor, for its fits (drawMcaFitCurves)
             fact=1.0
 
             if len(self.selectedMcaScanNums) > 10:
@@ -3153,7 +3156,6 @@ class MainWindow (QMainWindow):
 
             for i in self.selectedMcaScanNums:
                 y=pl.array(self.mcaData[i]['Vortex'],dtype='float')
-                x=pl.arange(1,len(y)+1)
                 if self.ui.mcaCalibCheckBox.checkState()!=0:
                     self.ui.mcaCalibConLineEdit.setText(str(self.mcaPar[i]['Calib'][0]))
                     self.ui.mcaCalibLinLineEdit.setText(str(self.mcaPar[i]['Calib'][1]))
@@ -3161,7 +3163,6 @@ class MainWindow (QMainWindow):
                 con=float(self.ui.mcaCalibConLineEdit.text())
                 lin=float(self.ui.mcaCalibLinLineEdit.text())
                 qua=float(self.ui.mcaCalibQuaLineEdit.text())
-                x=con+lin*x+qua*x**2
                 if self.mcaMonitor()!='None':
                     monitor=self.mcaMonitor()
                     n=self.mcaData[i][monitor]
@@ -3179,9 +3180,14 @@ class MainWindow (QMainWindow):
                     tc=1
                     a=1.0       # raw counts: no absorber factor
                     self.nomMcaData[i]=fluorescence.normalise_spectrum(self.mcaData[i]['Vortex'],self.mcaPar[i],None,(con,lin,qua))
+                self.mcaScale=self.mcaEnergyScale((con,lin,qua))
+                self.mcaKeVData[i]=np.array(self.nomMcaData[i],float)
+                self.nomMcaData[i][:,0]*=self.mcaScale      # the tab works in eV (owner, 2026-12-01); the core in keV
+                x=self.nomMcaData[i][:,0]
                 self.mcaLabel=str(i+1)+' Qz='+'%.4f'%self.mcaPar[i]['Q'][2]
                 if self.ui.mcaOffsetCheckBox.checkState()!=0:
                     fact=fact*float(self.ui.mcaOffsetLineEdit.text())
+                self.mcaPlotFactors[i]=fact
                 self.mcaPlot(x,y,n,tc,fact,a)
                 if len(self.selectedMcaScanNums) > 10:
                     self.progressDialog.setLabelText('Reading MCA Frame #' + str(i))
@@ -3231,7 +3237,7 @@ class MainWindow (QMainWindow):
         self.mcaGrid=self.ui.mcaGridCheckBox.checkState()
         self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('linear')
         self.ui.mcaPlotMplWidget.canvas.ax.set_yscale('linear')
-        self.ui.mcaPlotMplWidget.canvas.ax.set_xlabel('Energy')
+        self.ui.mcaPlotMplWidget.canvas.ax.set_xlabel('Energy (eV)' if self.mcaTabScale()!=1.0 else 'Channel')
         self.ui.mcaPlotMplWidget.canvas.ax.set_ylabel('Intensity')
         self.ui.mcaPlotMplWidget.canvas.ax.set_title('Fluorescence Spectrum')
 
@@ -3245,8 +3251,10 @@ class MainWindow (QMainWindow):
 
 
         self.ui.mcaPlotMplWidget.canvas.ax.grid(visible=False)
+        self.drawMcaFitCurves(self.ui.mcaPlotMplWidget.canvas.ax)        # Fit lines' curves, at every redraw
         mcalines=[l for l in self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
-                  if getattr(l,'_lss_tip',None) is None]                 # (the line markers, #170, are not data)
+                  if getattr(l,'_lss_tip',None) is None and getattr(l,'_lss_mca_fit',None) is None]
+                  # (the line markers, #170, and the fits are not data)
         if self.mcaLogX!=0 and any(np.any(np.asarray(l.get_xdata(),dtype=float)>0) for l in mcalines):
             self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('log')
         if self.mcaLogY!=0 and any(np.any(np.asarray(l.get_ydata(),dtype=float)>0) for l in mcalines):
@@ -3270,6 +3278,8 @@ class MainWindow (QMainWindow):
         self.ui.mcaPlotMplWidget.canvas.ax.autoscale(tight=True)
         self.drawMcaLineMarkers()       # #170, after the limits: markers never change them
         self.ui.mcaPlotMplWidget.canvas.draw()
+        if getattr(self,'mcaCheckPages',None):
+            self.mcaCheckChanged()      # #354: the sub-tabs follow the spectra
             
     def saveMcaData(self):
         self.saveMcaFileName=QFileDialog.getSaveFileName(caption='Export MCA spectra (the name gets <frame>_<Qz>_mca.txt)',
@@ -3287,10 +3297,12 @@ class MainWindow (QMainWindow):
     def mcaPeakFit(self):  #fit the mca spectrum
         self.mcafitstatus=1 #let self.peakfit know it's mca fit
         self.mcafitallstatus=0
+        self.mcaFitCurves=None          # the legacy fit's curve replaces Fit lines'
         self.peakFit()
         
     def mcaPeakFitAll(self): #fit all selected spectrum
         self.mcafitallstatus=1
+        self.mcaFitCurves=None
         self.peakFit()
  
     # def mcaSum(self):  # sum one selected spectrum with given range
@@ -3315,14 +3327,18 @@ class MainWindow (QMainWindow):
             pass
         self.mcaIntData=[]
         self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # window sums: no fit chosen
+        if getattr(self,'mcaFitCurves',None):
+            self.mcaFitCurves=None      # window sums: Fit lines' curves no longer go with the list
+            self.redrawMcaKeepingView()
         try:
             for i in range(len(self.selectedMcaScanNums)):
-                data=self.nomMcaData[self.selectedMcaScanNums[i]]
+                data=self.mcaKeV(self.selectedMcaScanNums[i])     # the core's keV: the sum the script makes
+                k=self.mcaTabScale()
                 u=None
                 mon=self.mcaMonitor()
                 if self.errorModel.budget and mon!='None':
                     u=float(self.errorModel.monitor.relative(self.mcaData[self.selectedMcaScanNums[i]][mon]))
-                inten,error,ini,fin=fluorescence.window_sum(data,float(str(self.ui.mcaRanLineEdit.text()).split(':')[0]),float(str(self.ui.mcaRanLineEdit.text()).split(':')[1]),u)
+                inten,error,ini,fin=fluorescence.window_sum(data,float(str(self.ui.mcaRanLineEdit.text()).split(':')[0])/k,float(str(self.ui.mcaRanLineEdit.text()).split(':')[1])/k,u)
                 frame=self.selectedMcaScanNums[i]+1
                 qz=self.mcaPar[self.selectedMcaScanNums[i]]['Q'][2]
                 try:
@@ -3339,15 +3355,17 @@ class MainWindow (QMainWindow):
                     string='%.4f'%energy+'\t'+'%.4e'%inten+'\t'+'%.4e'%error
                 self.ui.mcaDataListWidget.addItem(string)
             self.updateMcaIntPlot()
+            self.keepMcaRange()
             rng=str(self.ui.mcaRanLineEdit.text()).split(':')
-            self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(rng[0]),float(rng[1]),
+            k=self.mcaTabScale()               # the recipe's window in the core's keV
+            self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(rng[0])/k,float(rng[1])/k,
                                len(self.selectedMcaScanNums)==self.ui.imageListWidget.count())
             self.mcaLinesFit=None   # window sums, not Fit lines (#145)
             self.mcaMerges=[]       # Merge actions since this Sum All, for the Script pane
             self.command='Flu Sum, scans=['+listText(np.sort(self.selectedScanNums))+'], energy range=['+str(ini)+':'+str(fin)+']'
         except:
             self.messageBox('Please input the proper sum range in the format of "min:max"!')
-            self.ui.mcaRanLineEdit.setText('1:1000')
+            self.ui.mcaRanLineEdit.setText(self.mcaRangeKept())
             return
     
     def mcaAcceptPeak(self,num=0): #accecpt the fitting result, save the data, and update the mca integral plot 
@@ -3362,8 +3380,9 @@ class MainWindow (QMainWindow):
         except:
             energy=10
        # print self.fitpeakpara
-        inten=self.fitpeakpara[0][1]*self.fitpeakpara[0][2]
-        error=np.sqrt(self.fitpeakpara[0][1]**2*self.fiterror[2]**2+self.fitpeakpara[0][2]**2*self.fiterror[1]**2)
+        k=self.mcaTabScale()          # height x width with the width in keV, as before the tab went to eV
+        inten=self.fitpeakpara[0][1]*self.fitpeakpara[0][2]/k
+        error=np.sqrt(self.fitpeakpara[0][1]**2*self.fiterror[2]**2+self.fitpeakpara[0][2]**2*self.fiterror[1]**2)/k
        # print frame, qc, energy, inten, error
         rows=[list(r) for r in self.mcaIntData]     # a Merge leaves an array (release push, 2026-11-26)
         row=[frame, qz, energy, inten, error]
@@ -3380,8 +3399,14 @@ class MainWindow (QMainWindow):
         self.ui.mcaDataListWidget.addItem(string)
         self.updateMcaIntPlot()
         
-    def updateMcaIntPlot(self):
+    def updateMcaIntPlot(self,keep_fixed=False):
+        """The MCA integrals (the lower pane). Autoscaled to show every point drawn (the owner, 2026-12-01: "autoscale
+        the lower pane to show all the new reduced data"): a fixed range of Plot options (This plot) applies only when
+        ``keep_fixed``, the redraw that follows a change of the plot options."""
+        import mplwidget
         self.ui.mcaIntPlotMplWidget.canvas.ax.clear()
+        if not keep_fixed:
+            mplwidget.skip_fixed_ranges(self.ui.mcaIntPlotMplWidget.canvas.ax)
         self.ui.mcaIntPlotMplWidget.canvas.ax.set_ylabel('Integral Intensity')
         try:
             data=np.array(self.mcaIntData)
@@ -3416,6 +3441,8 @@ class MainWindow (QMainWindow):
                 self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(data1[:,0],data1[:,1],data1[:,2],fmt='o',label='#'+str(self.selectedmcafiles_rows[i]+1))
         self.ui.mcaIntPlotMplWidget.canvas.ax.legend(loc=2,frameon=False,scatterpoints=0,numpoints=1)
         self.ui.mcaIntPlotMplWidget.canvas.draw()
+        if getattr(self,'mcaCheckPages',None):
+            self.mcaCheckChanged()      # #354: the result panel follows the integrals
     
     def updateMcaInt(self):
         try:
@@ -10743,6 +10770,7 @@ class MainWindow (QMainWindow):
             self.saveButtons[name]=self.addSaveButton(export,handler,name)
         self.setupRefCovarianceBox()
         self.setupMcaLineMarkers()
+        self.setupMcaLayout()
 
     def setupMcaLineMarkers(self):
         """#170: the MCA tab's "Lines" choice, after the legend's place:
@@ -10764,8 +10792,8 @@ class MainWindow (QMainWindow):
                        'wavelength): the elastic line at the beam energy and the Compton line at 90° (dash-dot), '
                        'with their escapes. Below 10 keV the elastic\'s escape lies under Zn Kα.<br>'
                        'Hover over a line for its energies and their source (xraylib 4.3.0, the table of the XRF '
-                       'studies). Labels that would overlap are hidden and come back when you zoom in. The energies '
-                       'assume the axis is calibrated in keV.')
+                       'studies). Labels that would overlap are hidden and come back when you zoom in. The lines are '
+                       'drawn on the eV axis; they mean nothing on the channel axis ("Calib=" unticked, 0, 1, 0).')
         self.ui.horizontalLayout_34.insertWidget(2,box)
         box.currentIndexChanged.connect(lambda _i: self.redrawMcaLineMarkers())
         self.mcaLinesComboBox=box
@@ -10810,6 +10838,8 @@ class MainWindow (QMainWindow):
             return []
         beam,src=self.mcaBeamEnergy()
         marks=xrf_lines.markers(None if choice=='scatter' else choice,beam,beam_from=src)
+        k=self.mcaTabScale()                       # keV lines on the tab's eV axis
+        marks=[dict(m,energy=m['energy']*k) for m in marks]
         self.mcaMarkerArtists=mplwidget.line_markers(self.ui.mcaPlotMplWidget.canvas.ax,marks)
         return marks
 
@@ -11407,6 +11437,7 @@ class MainWindow (QMainWindow):
         """Keep tab ``key``'s options (all 'as drawn': none kept) and redraw its plots."""
         import copy
         import mplwidget
+        moved=self.plotRangesChanged(self.plotOptions(key),opts)
         allopts=copy.deepcopy(self.prefs.get('plot_options') or {})
         if mplwidget.plot_options_set(opts):
             allopts[key]=copy.deepcopy(dict(opts))   # never the window's own objects: an edit in place would not be saved
@@ -11416,9 +11447,44 @@ class MainWindow (QMainWindow):
         self.plotOptionsTabChanged()
         for i in range(self.ui.PlotWidget.count()):
             if self.plotTabKey(i)==key:
+                views=self.plotTabViews(i)               # the zoom the user is looking at (owner, 2026-12-01)
                 for c in self.plotTabCanvases(i):        # what ax.clear() would keep of the earlier choice
                     mplwidget.reset_plot_options(c.figure)
                 self.redrawPlotTab(i)
+                self.restorePlotTabViews(i,views,moved)
+
+    @staticmethod
+    def plotRangesChanged(old,new):
+        """The plot ids whose fixed ranges (This plot) differ between the options ``old`` and ``new``."""
+        a,b=(old or {}).get('plots') or {},(new or {}).get('plots') or {}
+        return {p for p in set(a)|set(b)
+                if any(((a.get(p) or {}).get(k) or None)!=((b.get(p) or {}).get(k) or None) for k in ('xlim','ylim'))}
+
+    def plotTabViews(self,i):
+        """The view of every plot of tab ``i`` now: per canvas, [(plot id, x scale, y scale, x limits, y limits)]."""
+        import mplwidget
+        out=[]
+        for c in self.plotTabCanvases(i):
+            out.append((c,[(mplwidget.plot_id(c.plot_name(),k),ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),
+                            ax.get_ylim()) for k,ax in enumerate(mplwidget.main_axes(c.figure))]))
+        return out
+
+    def restorePlotTabViews(self,i,views,skip=()):
+        """Put back the views ``plotTabViews`` took before a redraw for a change of plot options, which changes
+        the style and not the data (the owner, 2026-12-01: "the plot loses its zoom due to redraw"). A plot keeps
+        the redraw's view where its fixed ranges just changed (``skip``), its axes' scales changed, or the redraw
+        made a different number of plots."""
+        import mplwidget
+        for c,before in views:
+            axes=mplwidget.main_axes(c.figure)
+            if len(axes)!=len(before):
+                continue
+            for ax,(pid,xs,ys,xl,yl) in zip(axes,before):
+                if pid in skip or (ax.get_xscale(),ax.get_yscale())!=(xs,ys):
+                    continue
+                ax.set_xlim(xl)
+                ax.set_ylim(yl)
+            c.draw_idle()
 
     def copyPlotOptionsToAllTabs(self,opts):
         """F114: the tab-wide options of ``opts`` to every tab with plots;
@@ -11457,7 +11523,7 @@ class MainWindow (QMainWindow):
                 self.log.exception('plot options: the %s tab was not redrawn',key)
         if key=='mcaTab' and len(getattr(self,'mcaIntData',[]) or [])>0:
             try:
-                self.updateMcaIntPlot()
+                self.updateMcaIntPlot(keep_fixed=True)
             except Exception:
                 self.log.exception('plot options: the MCA integrals were not redrawn')
         for c in self.plotTabCanvases(i):
@@ -13094,7 +13160,8 @@ class MainWindow (QMainWindow):
         if not nums or not all(n in self.nomMcaData for n in nums):
             self.messageBox('Select and plot MCA spectra first.')
             return
-        data=[np.asarray(self.nomMcaData[n],float) for n in nums]
+        k=self.mcaTabScale()
+        data=[self.mcaKeV(n) for n in nums]             # the fits count in keV
         if any(len(d)!=len(data[0]) or not np.allclose(d[:,0],data[0][:,0]) for d in data):
             self.messageBox('The selected spectra have different energy axes; fit them in groups with the same axis.')
             return
@@ -13103,22 +13170,30 @@ class MainWindow (QMainWindow):
         o=self.mcaFitOptions
         if o.x_range is None:
             try:
-                lo,hi=(float(t) for t in str(self.ui.mcaRanLineEdit.text()).split(':'))
+                lo,hi=(float(t)/k for t in str(self.ui.mcaRanLineEdit.text()).split(':'))     # typed in eV
                 o=dataclasses.replace(o,x_range=(lo,hi))
             except ValueError:
                 pass
         fit=dict(poisson=self.mcaFitPoisson(),detector_width=lopt['detector_width'],strip_escapes=lopt['strip_escape'])
         typed=''
-        if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
-            par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
-            kind,kind_why=self.mcaExperimentType(nums)
-            both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
-                                                          beam_kev=par.get('Energy'),experiment_type=kind,
-                                                          noise_set=self.mcaNoiseSet(lopt),**fit)
-            fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
-            typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
-        else:
-            both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+        try:
+            if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
+                par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
+                kind,kind_why=self.mcaExperimentType(nums)
+                both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
+                                                              beam_kev=par.get('Energy'),experiment_type=kind,
+                                                              noise_set=self.mcaNoiseSet(lopt),**fit)
+                fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
+                typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
+            else:
+                both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+        except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+            # a Range with no line in it made the fit raise (an SVD that did not converge; #353)
+            self.log.info('Fit lines failed',exc_info=True)
+            lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
+            self.notify('Fit lines: no fit in the range %.6g:%.6g (%s). Is the line inside the Range (eV)?'
+                        % (lo*k,hi*k,str(e).split('\n')[0][:80]),title='Fit lines')
+            return
         base=self.restoreMcaListToolTip()
         if 'method' in both:            # the choice and why, then what the list always says
             self.ui.mcaDataListWidget.setToolTip(typed+fluorescence.recommended_words(both)+('\n\n'+base if base else ''))
@@ -13145,20 +13220,17 @@ class MainWindow (QMainWindow):
                               credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)))
         self.mcaMerges=[]
         self.mcaLineFits=(ref,each,nums) if each else None
+        self.mcaLineJ=j
         self.mcaXeRayFits=(xr,nums)
         self.mcaPymca=self.mcaPymcaFit(data,both,o)
+        self.keepMcaRange()
         self.updateMcaInt()
+        self.mcaFitCurves=self.mcaFitCurvesOf(nums,each,xr)
         try:
-            ax=self.ui.mcaPlotMplWidget.canvas.ax
-            for r in (each or [])[:20]:
-                xx=np.linspace(r.window[0],r.window[1],300)
-                ax.plot(xx,r.model(xx),'k--',lw=0.8)
-            for f in [f for f in xr if f.ok][:20]:
-                xx=np.linspace(f.window[0],f.window[1],300)
-                ax.plot(xx,f.model(xx),':',color='#d23',lw=0.9)
-            self.ui.mcaPlotMplWidget.canvas.draw()
+            self.redrawMcaKeepingView()
         except Exception:
-            pass
+            self.log.exception('Fit lines: the fits were not drawn')
+        self.mcaCheckChanged(play=True)         # #354: the Fit check shows each fit as it comes in
         o_used=both['options']
         bad=sum(not f.ok for f in xr)
         line='line at %.4g' % ref.peaks[j].centre if each and j is not None else 'line'
@@ -13191,6 +13263,446 @@ class MainWindow (QMainWindow):
                     title='Fit lines',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.findChild(QLabel,'mcaFitResultLabel').setText(self.mcaFitSummary())
+
+    MCA_FIT_CURVES=20       # Fit lines draws the fits of the first 20 spectra of each kind
+    MCA_FIT_STYLE={         # (owner, 2026-12-01: "double the line width of the fitted function": 0.8 and 0.9 before)
+        'reader':dict(color='k',linestyle='--',linewidth=1.6,name="reader's fit"),
+        'xeray':dict(color='#d23',linestyle=':',linewidth=1.8,name='XeRay fit'),
+    }
+
+    def mcaFitCurvesOf(self,nums,each,xr):
+        """Fit lines' curves, kept so that every redraw of the spectra draws them again (Plot options, the log and
+        legend boxes; the owner, 2026-12-01: the fit vanished when a curve's width was changed): per spectrum n, the
+        reader's fit (``each``) and XeRay's (``xr``), each over its window (``mcaFitAxis``), with the spectrum's values as
+        fitted (energy, value, error: ``spectra``), so that a fit is drawn only on the spectrum it was made on."""
+        curves=[]
+        for kind,fits in (('reader',list(zip(nums,each or []))),
+                          ('xeray',[(n,f) for n,f in zip(nums,xr) if f.ok])):
+            k=self.mcaTabScale()
+            for n,f in fits[:self.MCA_FIT_CURVES]:
+                xx=self.mcaFitAxis(self.mcaKeV(n)[:,0],f.window)              # the fit's keV
+                if len(xx):
+                    curves.append((n,kind,xx*k,np.asarray(f.model(xx),float)))   # drawn on the tab's eV
+        return dict(curves=curves,spectra={n:np.array(self.nomMcaData[n],float) for n in nums})
+
+    @staticmethod
+    def mcaEnergyScale(calibration):
+        """The MCA tab's energy unit for a calibration, as a factor on the core's keV: 1000 (eV; the owner,
+        2026-12-01: "We prefer to type in a range in eV"), or 1 for the channel axis (0, 1, 0: "Calib=" unticked)."""
+        try:
+            a,b,c=(float(v) for v in calibration)
+        except (TypeError,ValueError):
+            return 1000.0
+        return 1.0 if (a,b,c)==(0.0,1.0,0.0) else 1000.0
+
+    def mcaKeV(self,n):
+        """Spectrum ``n`` as on show, with its energies in the core's keV (energy, value, error)."""
+        d=(getattr(self,'mcaKeVData',None) or {}).get(n)
+        if d is None:
+            d=np.asarray(self.nomMcaData[n],float)*[1.0/self.mcaTabScale(),1.0,1.0]
+        return np.array(d,float)
+
+    def mcaTabScale(self):
+        """The factor of the spectra on show (``mcaEnergyScale``): eV unless the axis is the channels."""
+        return float(getattr(self,'mcaScale',1000.0) or 1000.0)
+
+    @staticmethod
+    def mcaFitAxis(energy,window,per_channel=8,least=300,most=40000):
+        """Where a fit is drawn: its ``window`` cut to the spectrum's energies, at ``per_channel`` points per channel
+        (at least ``least``). XeRay's window is the Range field's, 1:1000 by default: 300 points across it put one
+        point every 3.3 keV, so a 0.2 keV line was drawn as a few straight strokes with its top off the fitted
+        centre (owner, 2026-12-01: the fit "plotted lower in energy than the fit result would suppose")."""
+        e=np.asarray(energy,float)
+        e=e[np.isfinite(e)]
+        if not len(e) or not all(np.isfinite(window)):
+            return np.zeros(0)
+        lo,hi=max(min(window),float(e.min())),min(max(window),float(e.max()))
+        if not hi>lo:
+            return np.zeros(0)
+        channels=int(np.sum((e>=lo)&(e<=hi)))
+        return np.linspace(lo,hi,int(min(max(least,per_channel*channels),most)))
+
+    def drawMcaFitCurves(self,ax):
+        """Draw Fit lines' curves (``mcaFitCurvesOf``) on the spectra plot ``ax``, each on the energy axis of the data
+        and times its spectrum's Offset factor, as the spectrum is drawn (``mcaPlot``). A fit is left out when its
+        spectrum is not on show, or its values changed since the fit (another monitor, absorber or calibration).
+        The first curve of each kind carries the legend's name; all are named for Plot options' curve styles."""
+        for a in getattr(self,'mcaFitArtists',None) or []:
+            if a.axes is not None:          # gone already when the axes were cleared
+                a.remove()
+        self.mcaFitArtists=[]
+        fc=getattr(self,'mcaFitCurves',None)
+        if not fc:
+            return
+        shown=set(getattr(self,'selectedMcaScanNums',None) or [])
+        factors=getattr(self,'mcaPlotFactors',None) or {}
+        named=set()
+        for n,kind,xx,yy in fc['curves']:
+            d=self.nomMcaData.get(n) if isinstance(getattr(self,'nomMcaData',None),dict) else None
+            if n not in shown or d is None or not np.array_equal(np.asarray(d,float),fc['spectra'].get(n)):
+                continue
+            st=self.MCA_FIT_STYLE[kind]
+            line,=ax.plot(xx,factors.get(n,1.0)*yy,linestyle=st['linestyle'],color=st['color'],
+                          linewidth=st['linewidth'],label=st['name'] if kind not in named else '_nolegend_',zorder=2.5)
+            named.add(kind)
+            line._lss_name=st['name']
+            line._lss_mca_fit=(n,kind)
+            self.mcaFitArtists.append(line)
+
+    def redrawMcaKeepingView(self):
+        """Redraw the spectra plot's extras (the range lines, the fits, the legend) on the spectra as drawn, keeping
+        the view the user is looking at (a zoom on the line stays)."""
+        ax=self.ui.mcaPlotMplWidget.canvas.ax
+        view=(ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),ax.get_ylim())
+        self.updateMCAPlotVline()
+        if (ax.get_xscale(),ax.get_yscale())==view[:2]:
+            ax.set_xlim(view[2])
+            ax.set_ylim(view[3])
+            self.ui.mcaPlotMplWidget.canvas.draw_idle()
+
+    def mcaRangeKept(self):
+        """The MCA Range kept between SPEC files and sessions (preference 'mca_range'; one for all files, the owner,
+        2026-12-01)."""
+        return str(self.prefs.get('mca_range') or prefs_store.DEFAULTS['mca_range'])
+
+    def keepMcaRange(self):
+        """Keep the MCA Range field's text when it reads min:max (two numbers); otherwise leave the kept one."""
+        text=str(self.ui.mcaRanLineEdit.text()).strip()
+        try:
+            lo,hi=(float(t) for t in text.split(':'))
+        except ValueError:
+            return False
+        if not (np.isfinite(lo) and np.isfinite(hi)):
+            return False
+        self.setPreference('mca_range',text)
+        return True
+
+    def setupMcaLayout(self):
+        """The MCA tab (owner, 2026-12-01): the spectra and the integrals below them in a splitter, its split kept
+        between sessions (preference 'mca_split'); the Range field kept between SPEC files and sessions."""
+        from PyQt5.QtWidgets import QSplitter
+        u=self.ui
+        lay=u.gridLayout_4
+        top,bottom=u.mcaPlotMplWidget,u.mcaIntPlotMplWidget
+        for w in (top,u.line_3,bottom):
+            lay.removeWidget(w)
+        u.line_3.hide()                 # the splitter's handle is the divide now
+        split=QSplitter(Qt.Vertical,u.mcaTab)
+        split.setObjectName('mcaPlotSplitter')
+        split.setChildrenCollapsible(False)
+        split.addWidget(top)
+        split.addWidget(bottom)
+        split.setHandleWidth(7)
+        split.setToolTip('')
+        split.handle(1).setToolTip('Drag to share the height between the spectra (above) and their integrals (below); '
+                                   'kept between sessions')
+        self.setupMcaSubTabs(lay,split)          # #354: the spectra are the first sub-tab
+        sizes=[int(v) for v in (self.prefs.get('mca_split') or []) if isinstance(v,(int,float))]
+        split.setSizes(sizes if len(sizes)==2 and min(sizes)>0 else [1000,1000])
+        split.splitterMoved.connect(lambda *_a:self.setPreference('mca_split',[int(v) for v in split.sizes()]))
+        self.mcaPlotSplitter=split
+        r=u.mcaRanLineEdit
+        r.setText(self.mcaRangeKept())
+        r.editingFinished.connect(self.keepMcaRange)
+        r.setToolTip('The window, min:max in eV (the spectra are drawn in eV, whether the file calibrates in eV or '
+                     'keV; in channels when "Calib=" is unticked and the calibration is 0, 1, 0), for Sum All, '
+                     'Fit lines and the two range lines on the plot. Kept between SPEC files and sessions: one value '
+                     'for all files, not one per scan. Return draws the range lines.')
+
+    # ---- #354: the MCA tab's sub-tabs (mcacheck.LAYOUTS) ----
+
+    MCA_CHECK_STEP_MS=250       # Fit lines' fits shown one after another in (b), as the legacy Fit All drew them
+
+    def setupMcaSubTabs(self,lay,split):
+        """#354 (the owner, 2026-12-01): sub-tabs in the MCA tab. The first, "Spectra", holds the spectra and the
+        integrals as before; then one per layout of ``mcacheck.LAYOUTS`` ("Fit check" first), each a figure with a row
+        of controls: the spectrum shown in the single-fit panel, Play (step through every fit), and the partner line's
+        half window. A layout draws only while it is shown, from ``mcaCheckState``."""
+        import mcacheck
+        from PyQt5.QtWidgets import QTabWidget, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSpinBox, QDoubleSpinBox
+        from mplwidget import MplCanvas
+        from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
+        tabs=QTabWidget(self.ui.mcaTab)
+        tabs.setObjectName('mcaSubTabWidget')
+        tabs.setDocumentMode(True)
+        tabs.addTab(split,'Spectra')
+        tabs.setTabToolTip(0,'The spectra and, below them, their integrals (Sum All, Fit lines)')
+        self.mcaCheckPages=[]
+        for n,layout in enumerate(mcacheck.LAYOUTS):
+            page=QWidget()
+            page.setObjectName('mcaCheckPage%d' % n)
+            v=QVBoxLayout(page)
+            v.setContentsMargins(2,2,2,2)
+            row=QHBoxLayout()
+            pick=QSpinBox(page)
+            pick.setObjectName('mcaCheckSpectrumSpinBox' if n==0 else 'mcaCheckSpectrumSpinBox%d' % n)
+            pick.setRange(1,1)
+            pick.setPrefix('spectrum ')
+            pick.setToolTip('The spectrum shown in the single-fit panel, counted in the order of the selection; '
+                            'clicking a point of the result panel picks it too')
+            play=QPushButton('Play',page)
+            play.setObjectName('mcaCheckPlayPushButton' if n==0 else 'mcaCheckPlayPushButton%d' % n)
+            play.setToolTip('Show every fit in the single-fit panel, one after another (%d ms each), as the legacy Fit '
+                            'All did; Fit lines does this by itself when this sub-tab is on show' % self.MCA_CHECK_STEP_MS)
+            half=QDoubleSpinBox(page)
+            half.setObjectName('mcaCheckPartnerSpinBox' if n==0 else 'mcaCheckPartnerSpinBox%d' % n)
+            half.setRange(50.0,2000.0)
+            half.setSingleStep(50.0)
+            half.setDecimals(0)
+            half.setValue(300.0)
+            half.setPrefix('partner ± ')
+            half.setSuffix(' eV')
+            half.setToolTip('Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted, about its '
+                            'tabulated energy, for the ratio panel. The fit is Fit lines\' (shape, background, '
+                            'weights, escapes), its width held at the line\'s fitted width scaled to the partner\'s '
+                            'energy by the detector model. The line\'s own tail in this window adds a little: on '
+                            'the synthetic series, a line 1.65 x the detector\'s width, Kβ/Kα reads 0.005 with no '
+                            'Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, '
+                            'not a measurement of the ratio')
+            row.addWidget(pick)
+            row.addWidget(play)
+            row.addWidget(half)
+            row.addStretch(1)
+            v.addLayout(row)
+            host=QWidget(page)
+            host.setObjectName('mcaCheckPlot%d' % n)
+            hv=QVBoxLayout(host)
+            hv.setContentsMargins(0,0,0,0)
+            canvas=MplCanvas()
+            canvas.figure.clear()               # the layout builds its own axes
+            canvas.plot_options=(lambda:self.plotOptions('mcaTab'))
+            hv.addWidget(canvas)
+            hv.addWidget(NavigationToolbar2QT(canvas,host))
+            v.addWidget(host,1)
+            axes=layout.build(canvas.figure)
+            canvas.ax=axes.get('a') or canvas.figure.axes[0]
+            tabs.addTab(page,layout.name)
+            tabs.setTabToolTip(n+1,layout.tip)
+            entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True)
+            self.mcaCheckPages.append(entry)
+            pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
+            play.clicked.connect(lambda _c=False,e=entry:self.mcaCheckPlay(e))
+            half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
+            canvas.mpl_connect('button_press_event',lambda ev,e=entry:self.mcaCheckClicked(e,ev))
+        lay.addWidget(tabs,0,0,3,1)
+        self.mcaSubTabs=tabs
+        self.mcaCheckPicked=0
+        self.mcaCheckCache={}
+        self.mcaCheckTimer=QTimer(self)
+        self.mcaCheckTimer.setInterval(self.MCA_CHECK_STEP_MS)
+        self.mcaCheckTimer.timeout.connect(self.mcaCheckStep)
+        tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
+        self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
+
+    def mcaCheckShown(self):
+        """The layout entry on show (the MCA tab and that sub-tab current), else None."""
+        tabs=getattr(self,'mcaSubTabs',None)
+        if tabs is None or self.ui.PlotWidget.currentWidget() is not self.ui.mcaTab or tabs.currentIndex()<1:
+            return None
+        return self.mcaCheckPages[tabs.currentIndex()-1]
+
+    def mcaCheckChanged(self,play=False):
+        """The spectra, the fits or a setting changed: every layout is to be redrawn; the one on show now. ``play``
+        (after Fit lines): step through the fits in the single-fit panel."""
+        for e in getattr(self,'mcaCheckPages',[]):
+            e['dirty']=True
+        self.mcaCheckTimer.stop() if getattr(self,'mcaCheckTimer',None) is not None else None
+        e=self.mcaCheckShown()
+        if e is None:
+            return
+        if play:
+            self.mcaCheckPicked=0
+        self.mcaCheckRefresh()
+        if play:
+            self.mcaCheckPlay(e)
+
+    def mcaCheckRefresh(self):
+        e=self.mcaCheckShown()
+        if e is None or not e['dirty']:
+            return
+        st=self.mcaCheckState(e)
+        n=len(st.get('spectra') or []) if st else 0
+        e['pick'].blockSignals(True)
+        e['pick'].setRange(1,max(n,1))
+        self.mcaCheckPicked=min(self.mcaCheckPicked,max(n-1,0))
+        e['pick'].setValue(self.mcaCheckPicked+1)
+        e['pick'].blockSignals(False)
+        if st:
+            st['picked']=self.mcaCheckPicked
+        e['state']=st
+        e['layout'].draw(e['axes'],st)
+        e['dirty']=False
+        e['canvas'].draw_idle()
+
+    def mcaCheckPick(self,e,i,stop=True):
+        """Show spectrum ``i`` (from 0) in the single-fit panel."""
+        if stop:
+            self.mcaCheckTimer.stop()
+        self.mcaCheckPicked=int(i)
+        if e['pick'].value()!=self.mcaCheckPicked+1:      # the spin box shows what is picked, however it was picked
+            e['pick'].blockSignals(True)
+            e['pick'].setValue(self.mcaCheckPicked+1)
+            e['pick'].blockSignals(False)
+        st=e.get('state')
+        if not st or e['dirty']:
+            self.mcaCheckRefresh()
+            return
+        st['picked']=self.mcaCheckPicked
+        e['layout'].draw(e['axes'],st,part='b')
+        e['canvas'].draw_idle()
+
+    def mcaCheckPlay(self,e):
+        """Step through every fit, from the first, one each MCA_CHECK_STEP_MS."""
+        st=e.get('state')
+        if not st or not st.get('fits'):
+            return
+        self.mcaCheckPlaying=e
+        e['pick'].blockSignals(True)
+        e['pick'].setValue(1)
+        e['pick'].blockSignals(False)
+        self.mcaCheckPick(e,0,stop=False)
+        if len(st['fits'])>1:
+            self.mcaCheckTimer.start()
+
+    def mcaCheckStep(self):
+        e=getattr(self,'mcaCheckPlaying',None)
+        st=e.get('state') if e else None
+        if not st or self.mcaCheckShown() is not e or self.mcaCheckPicked+1>=len(st.get('fits') or []):
+            self.mcaCheckTimer.stop()
+            return
+        e['pick'].blockSignals(True)
+        e['pick'].setValue(self.mcaCheckPicked+2)
+        e['pick'].blockSignals(False)
+        self.mcaCheckPick(e,self.mcaCheckPicked+1,stop=False)
+        if self.mcaCheckPicked+1>=len(st['fits']):
+            self.mcaCheckTimer.stop()
+
+    def mcaCheckClicked(self,e,ev):
+        """A click on a point of the result panel picks its spectrum."""
+        st=e.get('state')
+        if not st or ev.inaxes is not e['axes'].get('c') or ev.xdata is None or st.get('rows') is None:
+            return
+        x=np.asarray(st['rows']['x'],float)
+        if not len(x):
+            return
+        y=np.asarray(st['rows']['y'],float)
+        ax=e['axes']['c']
+        pts=ax.transData.transform(np.column_stack([x,np.where(np.isfinite(y),y,0.0)]))
+        i=int(np.argmin(np.hypot(pts[:,0]-ev.x,pts[:,1]-ev.y)))
+        e['pick'].blockSignals(True)
+        e['pick'].setValue(i+1)
+        e['pick'].blockSignals(False)
+        self.mcaCheckPick(e,i)
+
+    def mcaFitsCurrent(self):
+        """Fit lines' results when they still belong to the spectra on show (the same spectra, the same values)."""
+        fc=getattr(self,'mcaFitCurves',None)
+        lf=getattr(self,'mcaLineFits',None)
+        xr=getattr(self,'mcaXeRayFits',None)
+        if not fc or xr is None:
+            return None
+        nums=list(xr[1])
+        for n in nums:
+            d=self.nomMcaData.get(n) if isinstance(getattr(self,'nomMcaData',None),dict) else None
+            if d is None or not np.array_equal(np.asarray(d,float),fc['spectra'].get(n)):
+                return None
+        return dict(nums=nums,xeray=list(xr[0]),ref=lf[0] if lf else None,each=list(lf[1]) if lf else [],
+                    j=getattr(self,'mcaLineJ',None))
+
+    def mcaCheckState(self,e=None):
+        """The shared state of the MCA layouts (mcacheck): the selected spectra as fitted (keV, escapes stripped as
+        Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
+        side-band window sum beside them, and the partner line's ratio. None without spectra."""
+        from lss_core import xrf_lines
+        cur=self.mcaFitsCurrent()
+        nums=cur['nums'] if cur else [n for n in (getattr(self,'selectedMcaScanNums',None) or [])
+                                       if n in (getattr(self,'nomMcaData',None) or {})]
+        if not nums:
+            return None
+        lf=getattr(self,'mcaLinesFit',None) or {}
+        strip=bool(lf.get('strip_escapes',self.mcaLineOptions().get('strip_escape',True)))
+        spectra=[fluorescence.strip_escape(self.mcaKeV(n)) if strip else self.mcaKeV(n) for n in nums]
+        e_kev=spectra[0][:,0]
+        same=all(len(d)==len(spectra[0]) for d in spectra)
+        k=self.mcaTabScale()
+        st=dict(k=k,xlabel='Energy (eV)' if k!=1.0 else 'Channel',e=e_kev,
+                sum=np.sum([d[:,1] for d in spectra],axis=0) if same else spectra[0][:,1],spectra=spectra,nums=nums,
+                labels=['%d Qz=%.4f' % (n+1,self.mcaPar[n]['Q'][2]) for n in nums],
+                scans=[getattr(self,'mcaScanOf',{}).get(n) for n in nums],picked=self.mcaCheckPicked,
+                qz=[self.mcaPar[n]['Q'][2] for n in nums],
+                fits=[],windows=[],markers=[])
+        beam,_src=self.mcaBeamEnergy()
+        if beam:
+            st['markers']+= [(beam,'elastic'),(xrf_lines.escape_kev(beam),'elastic esc')]
+        try:
+            st['qc']=float(self.ui.refQcLineEdit.text())
+        except (ValueError,AttributeError):
+            st['qc']=None
+        if not cur or not cur['each'] or cur['j'] is None:
+            st['partner_why']='run Fit lines (the reader\'s fit) for the ratio'
+            return st
+        each,j=cur['each'],cur['j']
+        st['fits']=each
+        main=each[0].peaks[j]
+        st['windows'].append((each[0].window[0],each[0].window[1],'tab:blue','fit window'))
+        st['markers']+= [(main.centre,'line'),(xrf_lines.escape_kev(main.centre),'line esc')]
+        rows=np.asarray(getattr(self,'mcaIntData',[]) or [],float)
+        xi=self.ui.mcaXAxisComboBox.currentIndex()
+        if rows.ndim==2 and len(rows)==len(nums) and rows.shape[1]>=7:
+            net=np.array([fluorescence.window_net(d,*each[0].window)[0] for d in spectra])
+            st['rows']=dict(x=rows[:,min(xi,2)],y=rows[:,3],dy=rows[:,4],xeray=rows[:,5],net=net,
+                            xname=('frame','qz','energy')[min(xi,2)],
+                            xlabel=('Frame',r'$Q_z$ $[\AA^{-1}]$','Energy (keV)')[min(xi,2)])
+        pl=fluorescence.partner_line(main.centre)
+        if pl is None:
+            st['partner_why']='no Kα or Lα in the table within 0.15 keV of the line at %.4g keV' % main.centre
+        elif st.get('rows') is None:
+            st['partner_why']='the result rows no longer match the fits (a merge or an edit)'
+        else:
+            half=(e['half'].value() if e else 300.0)/1000.0
+            st['markers'].append((pl['partner_kev'],pl['partner']))
+            st['windows'].append((pl['partner_kev']-half,pl['partner_kev']+half,'tab:orange','%s window' % pl['partner']))
+            p=self.mcaPartnerFits(nums,spectra,pl,half,main.fwhm,main.centre)
+            if p is None:
+                st['partner_why']='the %s fit at %.4g keV gave no number' % (pl['partner'],pl['partner_kev'])
+            else:
+                a1=np.array([f.peaks[j].area for f in each]); e1=np.array([f.peaks[j].area_err for f in each])
+                a2,e2=p
+                with np.errstate(all='ignore'):
+                    ratio=a2/a1
+                    err=np.abs(ratio)*np.hypot(e2/a2,e1/a1)
+                st['partner']=dict(pl,ratio=ratio,ratio_err=err,table=fluorescence.table_ratio(pl['element']))
+        lo=min([w[0] for w in st['windows']]+[m[0] for m in st['markers']])
+        hi=max([w[1] for w in st['windows']]+[m[0] for m in st['markers']])
+        st['view']=(lo-0.3,hi+0.3)
+        return st
+
+    def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev):
+        """The partner line's areas and errors per spectrum, by Fit lines' fit in its own window (cached), or None.
+        Its width is held at the main line's fitted width scaled to the partner's energy by the detector model
+        (``fluorescence.detector_fwhm``, Fano and noise): in a window of ±0.3 keV, about ±2.5 σ, a free width trades
+        against the background and read a Kβ of 0.12 as 0.18 on the synthetic series (#354)."""
+        lf=getattr(self,'mcaLinesFit',None) or {}
+        key=(id(getattr(self,'mcaLineFits',None)),pl['element'],round(half,6))
+        if key in self.mcaCheckCache:
+            return self.mcaCheckCache[key]
+        o=lf.get('options') or self.mcaFitOptions
+        noise=lf.get('noise_kev',0.12)
+        width=main_fwhm*fluorescence.detector_fwhm(pl['partner_kev'],noise)/fluorescence.detector_fwhm(main_kev,noise)
+        po=dataclasses.replace(o,centres=(pl['partner_kev'],),n_peaks=1,fwhm=float(width),
+                               x_range=(pl['partner_kev']-half,pl['partner_kev']+half))
+        out=None
+        try:
+            both=fluorescence.fit_line_series([self.mcaKeV(n) for n in nums],po,poisson=lf.get('poisson',True),
+                                              detector_width=False,noise_kev=noise,
+                                              strip_escapes=lf.get('strip_escapes',True),credible=False)
+            if both['each'] and both['j'] is not None:
+                out=(np.array([f.peaks[both['j']].area for f in both['each']]),
+                     np.array([f.peaks[both['j']].area_err for f in both['each']]))
+        except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError):
+            self.log.info('Fit check: the partner fit failed',exc_info=True)
+        self.mcaCheckCache={key:out}
+        return out
 
     def mcaPymcaFit(self,data,both,o):
         """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;

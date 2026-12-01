@@ -11,7 +11,7 @@ import synth
 
 pytestmark = pytest.mark.gui
 
-WINDOW = '5.6:7.2'                                  # keV, about the synthetic fluorescence line
+WINDOW = '5600:7200'                                  # eV, about the synthetic fluorescence line
 
 
 @pytest.fixture
@@ -48,7 +48,7 @@ def test_mca_fit_shows_its_residuals_behind_the_switch(xf, qapp, recorder):
     (pts,) = _points(ax._lss_residuals)
     x, r, red = w.peakFitResiduals
     assert np.array_equal(pts.get_xdata(), x) and np.allclose(pts.get_ydata(), r)
-    assert 5.6 <= x.min() and x.max() <= 7.2                                # the fit range only
+    assert 5600 <= x.min() and x.max() <= 7200                              # the fit range only (eV)
     assert np.sum(r ** 2) / (len(r) - 4) == pytest.approx(red, rel=1e-12)  # I45: 3 peak + 1 background parameter
     assert float(d.chiLineEdit.text()) == pytest.approx(red, abs=1e-3)
     assert any('χ²/dof' in str(l.get_label()) for l in ax.lines)

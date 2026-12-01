@@ -133,7 +133,7 @@ def test_window_fit_lines_reports_both_and_exports_both(loaded, qapp, dataset, r
     j = 0
     for r, fit in zip(rows, each):
         assert r[3] == pytest.approx(fit.peaks[j].area / float(np.median(np.diff(
-            loaded.nomMcaData[loaded.selectedMcaScanNums[0]][:, 0]))))                  # the reader's fit first
+            loaded.mcaKeV(loaded.selectedMcaScanNums[0])[:, 0]))))                  # the reader's fit first
     assert rows[1][3] == pytest.approx(2 * rows[0][3], rel=0.02)                    # the second spectrum is × 2
     assert rows[1][5] == pytest.approx(2 * rows[0][5], rel=0.05)
     assert 'XeRay ' in loaded.ui.mcaDataListWidget.item(0).text()

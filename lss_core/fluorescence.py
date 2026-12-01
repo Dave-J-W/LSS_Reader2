@@ -23,6 +23,32 @@ from .absorbers import Foils, attenuation
 from .errors import as_model
 
 
+EV_GAIN = 0.5      # a calibration gain above this per channel is in eV (no keV detector has 0.5 keV channels)
+
+
+def kev_calibration(calibration):
+    """The energy calibration (a, b, c of E = a + b·ch + c·ch²) in keV. Some files give #@CALIB in eV (a gain of a
+    few eV per channel; ``docs/studies/mca_scatter``); a gain |b| above ``EV_GAIN`` is taken as eV and
+    divided by 1000, as the studies do (``tests/tools/mca_scatter.energy_axis``). Fit lines' line widths, the check of
+    the sum's line, XeRay's ±0.2 keV and the line markers all count in keV; on an eV axis the reader's fit was refused
+    on every spectrum (#353: a 0.2 keV line read as 200 "keV" wide). (0, 1, 0) is the channel number itself (the
+    MCA tab's default with "Calib=" unticked) and is left as it is."""
+    a, b, c = (float(v) for v in calibration)
+    if abs(b) > EV_GAIN and (a, b, c) != (0.0, 1.0, 0.0):
+        return a / 1000.0, b / 1000.0, c / 1000.0
+    return a, b, c
+
+
+def first_channel(par):
+    """The number of a spectrum's first channel, which the calibration counts from: the second number of SPEC's
+    ``#@CHANN n first last reduction`` (``Par['FirstChannel']``, 0 in the files seen), else 1, as the reader always
+    counted (owner, 2026-12-01: count from the file's first channel; #353)."""
+    try:
+        return int(par.get('FirstChannel', 1))
+    except (AttributeError, TypeError, ValueError):
+        return 1
+
+
 def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, absorber=1.0, gain=1.0):
     """(N, 3) energy, normalised counts, error, as ``updateMcaPlotData``.
     ``errors``: error model (``errors.as_model``; None: the default, the
@@ -33,10 +59,13 @@ def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, abs
     ``absorber``: the nominal absorber factor absfac**n of the scan, applied
     to normalised spectra (value and error); the foils are before the sample
     and the monitor upstream of them (owner, 2026-11-17). ``gain``: the
-    monitor-gain factor S_ref/S (lss_core.monitor), when that option is on."""
+    monitor-gain factor S_ref/S (lss_core.monitor), when that option is on.
+    The energy axis is in keV, an eV calibration converted (``kev_calibration``), the channels numbered from the
+    file's first (``first_channel``)."""
     y = np.array(counts, dtype='float')
-    x = np.arange(1, len(y) + 1)
-    con, lin, qua = calibration
+    first = first_channel(par)
+    x = np.arange(first, first + len(y))
+    con, lin, qua = kev_calibration(calibration)
     x = con + lin * x + qua * x ** 2
     if monitor_value is None:
         return np.vstack((x, y, np.sqrt(y))).transpose()
@@ -77,6 +106,73 @@ def window_sum(data, lo, hi, u=None):
     total = np.sum(part[:, 1])
     counting = np.sum(np.clip(part[:, 2] ** 2 - (part[:, 1] * u) ** 2, 0, None))
     return total, np.sqrt(counting + (total * u) ** 2), ini, fin
+
+
+def window_net(data, lo, hi, side=None):
+    """A plain check of a line fit (#354): the sum over the window [lo, hi] minus a straight background from two side
+    bands, [lo − side, lo) and (hi, hi + side] (``side`` default: half the window's width). The background under the
+    window is the straight line through the two bands' mean values at their centres, summed over the window's
+    channels; for bands of equal width either side it is n_w × (mean_left + mean_right) / 2. The error is the
+    window's counting error and the bands' error on that background, in quadrature: σ² = Σ_w σ² + (n_w/2)²
+    (Σ_L σ²/n_L² + Σ_R σ²/n_R²). Returns (net, error, background), in the window sum's units (Sum All's: a sum over
+    channels), or NaNs where a band holds no channel. ``data``: (N, 3) energy, value, σ."""
+    d = np.asarray(data, float)
+    e, y, s = d[:, 0], d[:, 1], d[:, 2]
+    lo, hi = float(min(lo, hi)), float(max(lo, hi))
+    side = 0.5 * (hi - lo) if side is None else float(side)
+    w = (e >= lo) & (e <= hi)
+    left, right = (e >= lo - side) & (e < lo), (e > hi) & (e <= hi + side)
+    nan = float('nan')
+    if not (w.any() and left.any() and right.any()):
+        return nan, nan, nan
+    xl, xr = e[left].mean(), e[right].mean()
+    ml, mr = y[left].mean(), y[right].mean()
+    slope = (mr - ml) / (xr - xl)
+    bg = float(np.sum(ml + slope * (e[w] - xl)))
+    # the background's error: the line through two means, summed over the window
+    t = (e[w] - xl) / (xr - xl)                           # 0 at the left band's centre, 1 at the right's
+    var_l, var_r = np.sum(s[left] ** 2) / left.sum() ** 2, np.sum(s[right] ** 2) / right.sum() ** 2
+    var_bg = float(np.sum(1 - t)) ** 2 * var_l + float(np.sum(t)) ** 2 * var_r
+    net = float(np.sum(y[w])) - bg
+    return net, float(np.sqrt(np.sum(s[w] ** 2) + var_bg)), bg
+
+
+def partner_line(centre_kev, tolerance_kev=0.15):
+    """The line a fitted line belongs to, and its partner (#354): for a K line Kα and Kβ, for an L line Lα and Lβ1,
+    from ``xrf_lines.TABLE``. Returns dict(element ('Zn K'), family ('K' or 'L'), main, main_kev, partner,
+    partner_kev) for the table's Kα or Lα nearest ``centre_kev`` within ``tolerance_kev``, else None. A line's
+    energy is its strongest component's (Ka1, Kb1, La1, Lb1)."""
+    from . import xrf_lines
+    best = None
+    for name, (_z, _edge, lines) in xrf_lines.TABLE.items():
+        fam = name.split()[-1]
+        main, partner = ('Ka1', 'Kb1') if fam == 'K' else ('La1', 'Lb1')
+        if main not in lines or partner not in lines:
+            continue
+        d = abs(lines[main] - float(centre_kev))
+        if d <= tolerance_kev and (best is None or d < best[0]):
+            best = (d, dict(element=name, family=fam, main='Kα' if fam == 'K' else 'Lα', main_kev=lines[main],
+                            partner='Kβ' if fam == 'K' else 'Lβ1', partner_kev=lines[partner]))
+    return None if best is None else best[1]
+
+
+def table_ratio(element):
+    """The tabulated partner/main ratio of ``element`` ('Zn K'): Kβ/Kα, the emission rates of the KM and KN lines over
+    those of the KL lines, from PyMca's tables (``PyMca5.PyMcaPhysics.xrf.Elements``; #354). Emission only: the
+    detector's efficiency and the absorption on the way out differ between the two lines and are not in it. None for
+    an L line (its subshells' vacancies would be needed), or where PyMca5 is not installed."""
+    sym, fam = element.split()[0], element.split()[-1]
+    if fam != 'K':
+        return None
+    try:
+        from PyMca5.PyMcaPhysics.xrf import Elements
+        el = Elements.Element[sym]
+        rates = {line: el[line]['rate'] for line in el['K xrays']}
+    except Exception:                                  # PyMca5 missing, or the element not in its table
+        return None
+    kl = sum(r for line, r in rates.items() if line.startswith('KL'))
+    km = sum(r for line, r in rates.items() if line.startswith('KM') or line.startswith('KN') or line.startswith('KO'))
+    return km / kl if kl > 0 else None
 
 
 def save_flu(name, rows, command, x='qz'):
