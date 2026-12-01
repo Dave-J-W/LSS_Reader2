@@ -263,7 +263,7 @@ flowchart TD
     ref_frames["frames: Select all frames of the series (NX 6-9 - 96 frames) with S…"]
     ref_check["check: Optionally check the ROI frame by frame - Reflectivity open…"]
     ref_options(["options: Set the options that change the per-frame signal (low-Qz sl…"])
-    ref_errors(["errors: Choose the error model (Legacy default, or Budget with a mo…"])
+    ref_errors(["errors: Choose the error model (Budget default since 2026-11-28, co…"])
     ref_patch(["patch: Ref Patch - one point per frame (ROI minus background per M…"])
     ref_same["same: When identical scans (same Qz range and points) are found -…"]
     ref_same_d{"Identical scans found?"}
@@ -310,13 +310,13 @@ flowchart TD
 | ref.frames (shared.frames) | Select all frames of the series (NX 6-9 - 96 frames) with Select All | left panel (image list, labelled 'Pilatus:' or 'Vortex:') | `imageListWidget`, `imageSelectAllCheckBox` | all frames (usual) or a subset (left out of the reduction, kept in remakes) | no | Ref Patch takes every frame of the selected scans itself (one action fewer) | test tests/test_real_nx_school.py; owner 2026-11-23 | Selecting all frames draws every frame as a tile on the Pilatus tab (owner 2026-11-22: more than 6 tiles is too many, F69)<br>Selecting frames switches to the Pilatus tab (2) or the MCA tab (5) (code) |
 | ref.check | Optionally check the ROI frame by frame - Reflectivity opens the Ref tab with the frames by Qz, the ROI image, Analyze / Accept / Analyze All | Pilatus tab > Reflectivity; Reflectivity tab | `pilRefPushButton`, `refQzListWidget`, `refSlitLineEdit`, `refBGOffLineEdit`, `refBGDirComboBox`, `refCenCheckBox`, `refCenLineEdit`, `refSeaWinLineEdit`, `refBPCFacLineEdit`, `refAnalyzePushButton`, `refAcceptPushButton`, `refAnalyzeAllPushButton` | ROI size, background offset and direction, centre (from SPEC or typed), search window | no | a movie of the frames zoomed to the region around the ROI, on a log or other nonlinear scale, keeping zoom and colour mode while it plays (owner 2026-11-23: 'If there was a slick way to show a movie of it ... we might do it more often'); ROI close-up with the box and background boxes drawn, flags on frames whose beam is off by > 2 px (F71) | code (refPlotWin, refAnalyze); owner 2026-11-23 (done, but mostly when something is weird and the data must be verified; the routine path is Ref Patch) | Two entry points with similar names: 'Reflectivity' (frame-by-frame analysis) and 'Ref Patch' (the reduction); the ROI fields used by both live on the Reflectivity tab<br>The ROI default in the .ui is 61,31 and is overwritten to 21,11 when a Pilatus file opens (code); the script default is 21,11 |
 | ref.options | Set the options that change the per-frame signal (low-Qz slit correction, merge same Qz, bad-pixel correction, DB position) | Pilatus tab | `pilLowQzCorCheckBox`, `pilMergeSameQzCheckBox`, `pilBPCiteSpinBox`, `pilBPCfacSpinBox`, `pilSpecCheckBox`, `pilDBPosLineEdit` | usually the defaults (guess) | yes |  | code | Low Qz Corr. is applied to the first frame of each scan regardless of the box (P18, as coded) |
-| ref.errors (shared.errors) | Choose the error model (Legacy default, or Budget with a monitor model) | Errors pane (dock) | `errorModeComboBox`, `monitorKindComboBox`, `errorModel_sigma` | Legacy (default, byte-identical files) or Budget | yes |  | owner 2026-11-17 (D20, D22, D26); code | A global setting in a dock, far from the reductions it changes; which default the export should use is open (TODO B) |
+| ref.errors (shared.errors) | Choose the error model (Budget default since 2026-11-28, counting part x 1.12; or Legacy) | Errors pane (dock) | `errorModeComboBox`, `monitorKindComboBox`, `errorModel_sigma`, `countingScaleLineEdit` | Budget (default; its counting scale, 1.12) or Legacy (the byte-identical legacy files) | yes |  | owner 2026-11-17 (D20, D22, D26); code | A global setting in a dock, far from the reductions it changes; which default the export should use is open (TODO B) |
 | ref.patch | Ref Patch - one point per frame (ROI minus background per Monc), scans sorted by Qz; pop-ups for beams > 2 px off and bad pixels in the ROI | Pilatus tab > Ref Patch | `pilRefPatchPushButton` |  | yes | offer Ref Patch when a reflectivity series is selected (F60) | code (pilRefPatchData); test tests/test_real_nx_school.py | The beam-offset and bad-pixel tables were modal dialogs that interrupted the patch; since 2026-11-24 (F95) one message, marks on the curve and the Bad Pixels list (refBadPixListWidget) |
 | ref.same | When identical scans (same Qz range and points) are found - merge them, drop some, or patch them regularly | identical-scans dialog | `refpatchsamescan.mergePushButton`, `refpatchsamescan.dropPushButton`, `refpatchsamescan.dropLineEdit`, `refpatchsamescan.nextPushButton` | merge (repeats), drop, or patch (default) | no | merge repeats by default when they agree within errors | code (pilRefPatchData, pilRefSameScan) | Announced by a message, then a dialog; the default ('regular patch') is stated only in the message |
 | ref.join | For each join: the overlap plotted with the factor that Next will use (joint fit), the known foil ratio offered; drop points; Next / Finish! | Ref Patch dialog (one per join) | `refpatch.nextPushButton`, `refpatch.dropPushButton`, `refpatch.dropLineEdit`, `refpatch.restoreAllPushButton`, `refpatch.knownRatioCheckBox`, `refpatch.knownRatioLabel`, `refpatch.backPushButton`, `refpatch.cancelPushButton`, `refpatch.joinTableWidget`, `prefPatchMethodComboBox`, `prefPatchAutoCheckBox`, `prefPatchThresholdSpinBox` | accept the fitted factor or use the known ratio; which points to drop (typed indices) | partly | accept every join whose fit passes its guard and agrees with the foils, and show only the doubtful ones (owner 2026-11-18 F58 - known ratio automatic where plainly better) | owner 2026-11-18 (F58), owner 2026-11-22 (joint fit default); test tests/test_gui_workflows.py, tests/test_known_ratio_patch.py | One dialog per join (3 for NX 6-9); the method preference is in File > Preferences, not in the dialog<br>Dropped points are typed as indices (F16); Back undoes a drop or a join and Cancel says so (F96, 2026-11-24); since 2026-11-25 a finished patch's drops are kept as the workbook's mask, left out of the next patch from the start, drawn as grey crosses, and Restore all brings them back (F92, D2). A second reader keeps no mask (D1). Not yet: click to drop (F94) |
-| ref.compare | Compare the saved reflectivities of this file: overlaid by series, time or sx, with ratios to the first; new ones appear as they are saved | Compare tab | `compareTab`, `compareListWidget`, `comparePlotWidget`, `compareOrderComboBox`, `compareRatioCheckBox`, `compareRrfCheckBox`, `compareFollowCheckBox`, `compareInfoLabel` | which curves to compare; the order | partly | tick every curve of the selected series at once | owner 2026-11-23 (F80, Q-REF-5); test tests/test_gui_compare.py | Export with a proposed name and the hand-over to xmodfit (Q-REF-6) not yet built |
+| ref.compare | Compare the saved reflectivities of this file: overlaid by series, time or sx, with ratios to the first; new ones appear as they are saved | Compare tab | `compareTab`, `compareListWidget`, `comparePlotWidget`, `compareOrderComboBox`, `compareRatioCheckBox`, `compareRrfCheckBox`, `compareFollowCheckBox`, `compareInfoLabel` | which curves to compare; the order | partly | tick every curve of the selected series at once | owner 2026-11-23 (F80, Q-REF-5); test tests/test_gui_compare.py | Export proposes <SPEC file>_<sample>_S<scans> in the last Export's folder (XModFit's), with both text files and, with + covariance, the sidecar (F105, Q-REF-6, built 2026-11-25; #146). The owner confirmed the name without the series id, 2026-11-27 (#167) |
 | ref.view | The patched curve on the Reflectivity tab - R or R/R_F, Qc, Qoff, log, Qz^2, normalisation factor; compare with reference files | Reflectivity tab (Ref / Norm Ref lists, plot) | `refDataListWidget`, `refNormRefListWidget`, `refProvenanceLabel`, `refRRFCheckBox`, `refQcLineEdit`, `refQcSubphaseToolButton`, `refQoffLineEdit`, `refQoffProposePushButton`, `refLogYCheckBox`, `refQzSqrCheckBox`, `refNormFacCheckBox`, `refNormLineEdit`, `refDelPushButton`, `refRefFileListWidget`, `refAddFilePushButton`, `refRemoveFilePushButton`, `refLegendCheckBox` | Qc (0.0217 preset: water, the same Qc at every energy, physics_notes 2026-11-23; changed for lighter or denser subphases); Qoff tweaked until R/R_F is continuous apart from one or two outliers (owner 2026-11-23); reference curves to compare | partly | Qoff proposed and Qc from the subphase are offered by Propose and Subphase (F79, 2026-11-25), never applied by themselves (rule 12: a default only after real-data checks); Qoff from the sh-scan images (F42) | code (updateRefPlotData, proposeRefQoff); tests tests/test_gui_workflows.py (tab 3 after Finish), tests/test_gui_fresnel_propose.py; owner 2026-11-23 | Qc and Qoff change the R/R_F file but are typed fields among display options<br>Qoff is found by trial: type, press Enter, look, repeat (eased 2026-11-25: Propose offers the fitted value) |
-| ref.export | Export - <name>_ref.txt and <name>_rrf.txt (Q, R, sigma); the Script pane records exp.reflectivity(...) | Reflectivity tab > Export | `refExportPushButton`, `refCovarianceCheckBox` | file name; whether to write the covariance sidecars (+ covariance, off by default) | no | name from the sample and series (guess) | code (saveRefData, saveRefCovariance); tests/test_ref_export_golden.py, tests/test_gui_covariance_export.py; docs docs/SCRIPTING.md | The covariance sidecars (F24) exist since 2026-11-22 behind '+ covariance', which sits after the workbook Save although it modifies Export; the contract's corrected/legacy pair is for scripts only (TODO B2) |
+| ref.export | Export - <name>_ref.txt and <name>_rrf.txt (Q, R, sigma); the Script pane records exp.reflectivity(...) | Reflectivity tab > Export | `refExportPushButton`, `refCovarianceCheckBox`, `refOrsoCheckBox` | file name; whether to write the covariance sidecars (+ covariance, off by default) | no | name from the sample and series (guess) | code (saveRefData, saveRefCovariance); tests/test_ref_export_golden.py, tests/test_gui_covariance_export.py; docs docs/SCRIPTING.md | The covariance sidecars (F24) exist since 2026-11-22 behind '+ covariance', which sits after the workbook Save although it modifies Export; the contract's corrected/legacy pair is for scripts only (TODO B2) |
 | ref.save (shared.workbook) | The finished reduction is saved into <SPEC file>_reader.xlsx automatically; Save stores a version with a note | Save button beside each Export; GID menu 'Save to workbook' | `refSaveWorkbookPushButton` | whether to add a 'user' version with a note | yes |  | test tests/test_real_nx_school.py (reflectivity saved to the workbook) | Automatic saves report in the status bar only; there is no view of the workbook inside the reader<br>A second reader of the same SPEC file saves nothing (D1, 2026-11-25): the yellow light says so, and it saves again once the first closes |
 | ref.compare | Compare reduced curves from different places on the sample and over time, to check that it is stable | Reflectivity tab (Add Files: the exported _ref.txt files) | `refAddFilePushButton`, `refRefFileListWidget`, `refRemoveFilePushButton` | whether the sample is stable | no | the workbook's saved reflectivities overlaid by series, time or sx in one action, with ratios to the first (F80) | owner 2026-11-23 (the need; which tab is used is a guess) | Comparing means exporting, then adding the files back |
 | ref.live (shared.live) | With Live on, the open Reflectivity curve follows its series as segments arrive (remade from the recipe) | left panel, beside Update Specfile | `liveCheckBox`, `speUpSpeFilePushButton` | live on or off | partly | turn Live on when the file is still growing (a series 'in progress') | test tests/test_gui_live.py (the open reflectivity follows its series) | Live stops by itself only for series with #U Series lines (L4); guessed series need a manual untick |
@@ -436,7 +436,7 @@ flowchart TD
 | xfntr.open (shared.open) | Open the SPEC file (File > Open Spec File); the scans, the series and the detector folders are read | File menu | `actionOpen_Spec_File` | which SPEC file | partly | reopen the last file and its workbook settings (F66 to-do); offer the series' reductions at once (F60) | code; run 2026-11-22 | Opening a file with Pilatus images presets the reflectivity ROI (21,11), the background offset (0.5), Qc (0.0217) and the absorber factor (code, openSpecFile ~l.744); nothing on screen says so<br>A missing detector folder opens a directory chooser (F27) |
 | xfntr.detector | For the 7-element detector choose the central element (Centre = element 1) | File > Preferences > Fluorescence detector | `actionPreferences`, `prefMcaCentrePushButton`, `prefMcaAllPushButton`, `prefMcaChannel1CheckBox` | element(s); default all | no | centre element by default for xfntr series, all for energy series (D49) | owner 2026-11-19 (D49, "the central element is 1"); code | The default (all elements) suits EXAFS, not XFNTR; switching kinds means visiting Preferences each time |
 | xfntr.series (shared.series) | Choose the XFNTR series - the repeats of one run, which the user decides to merge | left panel | `seriesComboBox`, `seriesWholeCheckBox`, `scanListWidget`, `scansLineEdit` | which repeats (one run, wavelength, sample, signal shape - the user's choice, owner 2026-11-19) | partly | select the newest series of the kind the user works on; in live mode follow it (built for whole-series selections, L3) | owner 2026-11-19 (F65 steps 1, 7 left to the user); code | Repeats whose line amplitude changes from repeat to repeat are merged without warning (physics_notes 2026-11-19, private data) |
-| xfntr.spectra (shared.frames) | Select all spectra; the MCA tab overlays them, normalised by Monc x real/live time x absfac^n | left panel (image list, labelled 'Pilatus:' or 'Vortex:') | `imageListWidget`, `imageSelectAllCheckBox`, `mcaNormComboBox`, `mcaGainCheckBox`, `mcaPhotonCheckBox`, `mcaLogYCheckBox`, `mcaOffsetCheckBox`, `mcaOffsetLineEdit` | all frames (usual) or a subset (left out of the reduction, kept in remakes) | no | select all frames of a whole-series selection by default; show a movie instead of tiles (F69) | code; test tests/test_xfntr.py | Dozens of spectra are overlaid in one plot; Offset Factor is the only separation |
+| xfntr.spectra (shared.frames) | Select all spectra; the MCA tab overlays them, normalised by Monc x real/live time x absfac^n | left panel (image list, labelled 'Pilatus:' or 'Vortex:') | `imageListWidget`, `imageSelectAllCheckBox`, `mcaNormComboBox`, `normBadgeLabel`, `mcaLogYCheckBox`, `mcaOffsetCheckBox`, `mcaOffsetLineEdit` | all frames (usual) or a subset (left out of the reduction, kept in remakes) | no | select all frames of a whole-series selection by default; show a movie instead of tiles (F69) | code; test tests/test_xfntr.py | Dozens of spectra are overlaid in one plot; Offset Factor is the only separation |
 | xfntr.calib | Check the energy calibration (from the file, or typed) | MCA tab | `mcaCalibCheckBox`, `mcaCalibConLineEdit`, `mcaCalibLinLineEdit`, `mcaCalibQuaLineEdit` | file calibration (usual) or typed | yes |  | code |  |
 | xfntr.window | Choose the line window (range field; Enter draws it on the spectra) | MCA tab | `mcaRanLineEdit` | the window around the element line (default 1:1000, the whole spectrum) | no | line markers and a proposed window from the element (F47, xraydb); remember the window per sample | code; guess (how users place it) | The default window is the whole spectrum, dominated by the elastic line |
 | xfntr.measure | Sum All (window sum) or Fit lines (Gaussian on a background; the sum fixes position and width) | MCA tab | `mcaSumAllPushButton`, `mcaFitLinesPushButton`, `mcaFitOptionsPushButton`, `mcaFitPushButton`, `mcaFitAllPushButton`, `mcaAcceptPushButton` | window sum or fitted lines (owner D47 - fitted lines are what count); fit options (background order) | no | Fit lines as the default for xfntr (D47) | owner 2026-11-19 (D47, F22a 6); code; test tests/test_xfntr.py, tests/test_gui_workbook.py (Fit lines) | Three fitting paths side by side: Fit / Fit All / Accept (legacy dialog), Fit lines (new) and Sum All |
@@ -575,7 +575,7 @@ flowchart TD
 | Step | Do | Where | Controls | User decides | Automatic | Could be automatic | Known from | Issues |
 |---|---|---|---|---|---|---|---|---|
 | align.select (shared.series) | Click the scan; several sample height scans (places, conditions) are selected together to compare them on one plot (owner 2026-11-23) | left panel | `seriesComboBox`, `seriesWholeCheckBox`, `scanListWidget`, `scansLineEdit` | which series (or scans by number); Whole series on (default) or off | partly | select the newest series of the kind the user works on; in live mode follow it (built for whole-series selections, L3) | owner 2026-11-23; code | The Series list is a combo box with a placeholder first item ('Series: choose to select its scans'); the list of series is not visible at a glance (run 2026-11-22)<br>Guessed series have n unknown ('4/?'); the kind is only a guess until the macros write #U Series (handoff_out/05)<br>Selecting a scan always switches to the SpecPlot tab (code, scanListChanged), whatever the workflow |
-| align.plot | Choose X, Y, Y2 and the normaliser; log, grid, legend, point labels; the fit (peak, edge or plateau) is in the title | SpecPlot tab | `spXComboBox`, `spYComboBox`, `spY2ComboBox`, `spNCheckBox`, `spNComboBox`, `spGainCheckBox`, `spPhotonCheckBox`, `spLogYCheckBox`, `spPointLabelsCheckBox` | columns and normaliser | partly | remember the columns per scan command (sh scan - Pilatus/Monc) | code; test tests/test_gui_workflows.py (motor scan plotted and fitted) |  |
+| align.plot | Choose X, Y, Y2 and the normaliser; log, grid, legend, point labels; the fit (peak, edge or plateau) is in the title | SpecPlot tab | `spXComboBox`, `spYComboBox`, `spY2ComboBox`, `spNCheckBox`, `spNComboBox`, `spPerSecondCheckBox`, `normBadgeLabel`, `spLogYCheckBox`, `spPointLabelsCheckBox` | columns and normaliser | partly | remember the columns per scan command (sh scan - Pilatus/Monc) | code; test tests/test_gui_workflows.py (motor scan plotted and fitted) |  |
 | align.sh-judge | Judge a sample height scan: wide enough, flat-topped (super-Gaussian) rather than Gaussian-like; compare with the sample's earlier sh scans | SpecPlot | `spYComboBox`, `spNCheckBox` | whether to continue at this place, move, or prepare a new sample | no | a super-Gaussian fit (width, exponent) beside the earlier sh scans of the sample (F78); for a half-cut, the edge and beam size (F43) | owner 2026-11-23 | The title shows the fit chosen by fit_scan (peak, edge or plateau), not a flatness measure |
 | align.export | Export or Save | SpecPlot tab | `spExportPushButton`, `specSaveWorkbookPushButton` | file name | no |  | code |  |
 | align.calc | Calculations menu - g_l2, g_l3, absorber ratio from scans | Calculations menu | `actionG_l2`, `actionG_l3`, `actionAbs_ratio` | scans | no |  | code; guess (when used) |  |
@@ -651,7 +651,7 @@ flowchart TD
     session_prefs["prefs: Preferences - foils, Ref Patch method and known ratio, fluo…"]
     session_plotoptions["plotoptions: Plot options of the tab on show - font size, major and mino…"]
     session_absorber(["absorber: Check the absorber factor per unit (from the energy by defa…"])
-    session_errors(["errors: Choose the error model (Legacy default, or Budget with a mo…"])
+    session_errors(["errors: Choose the error model (Budget default since 2026-11-28, co…"])
     session_panes(["panes: Read or copy the equivalent lss_core call from the Script p…"])
     session_workbook(["workbook: The finished reduction is saved into &lt;SPEC file&gt;_reader.xls…"])
     session_open --> session_info
@@ -676,7 +676,7 @@ flowchart TD
 | session.prefs | Preferences - foils, Ref Patch method and known ratio, fluorescence elements, saving | File > Preferences | `actionPreferences`, `prefCalibratedCheckBox`, `prefPatchMethodComboBox`, `prefPatchAutoCheckBox`, `prefMcaCentrePushButton`, `prefSaveNoteCheckBox`, `prefAutoSaveCheckBox`, `prefNguiCheckBox`, `prefClosePushButton` |  | no |  | code | Settings that belong to one workflow (Ref Patch method, MCA elements) sit in a global dialog |
 | session.plotoptions | Plot options of the tab on show - font size, major and minor ticks, tick direction, ticks on all sides, grid (F112) | Plot options... at the right of the tab bar | `plotOptionsToolButton`, `plotOptTabLabel`, `plotOptFontSpinBox`, `plotOptMajorComboBox`, `plotOptMinorComboBox`, `plotOptDirectionComboBox`, `plotOptMirrorComboBox`, `plotOptGridComboBox`, `plotOptIndexCheckBox`, `plotOptAxesToolButton`, `plotOptResetPushButton`, `plotOptPagesTabWidget`, `plotOptTickNumComboBox`, `plotOptLegendComboBox`, `plotOptLegendLocComboBox`, `plotOptLegendFrameComboBox`, `plotOptLineWidthSpinBox`, `plotOptMarkerSizeSpinBox`, `plotOptTitlesComboBox`, `plotOptPlotComboBox`, `plotOptTitleLineEdit`, `plotOptXLabelLineEdit`, `plotOptYLabelLineEdit`, `plotOptXFixedCheckBox`, `plotOptXMinLineEdit`, `plotOptXMaxLineEdit`, `plotOptYFixedCheckBox`, `plotOptYMinLineEdit`, `plotOptYMaxLineEdit`, `plotOptViewPushButton`, `plotOptCurveListWidget`, `plotOptCurveMatchComboBox`, `plotOptCurveColorComboBox`, `plotOptCurveStyleComboBox`, `plotOptCurveWidthSpinBox`, `plotOptCurveMarkerComboBox`, `plotOptCurveSizeSpinBox`, `plotOptCurveResetPushButton`, `plotOptPlotResetPushButton`, `plotOptAllTabsPushButton`, `plotOptClosePushButton` | the look of a tab's plots; kept per tab between sessions | no |  | owner 2026-11-26 (F112) |  |
 | session.absorber (shared.absorber) | Check the absorber factor per unit (from the energy by default, calibrated foils at 9.70-10.30 keV) | left panel; File > Preferences > Absorber foils | `AbsFacLineEdit`, `absFacEnergyCheckBox`, `actionPreferences`, `prefCalibratedCheckBox` | keep 'from E' (default on, D34) or type a factor | yes |  | owner 2026-11-17/18 (D23, D25, D34, F56); code | The field shows 'cal' when calibrated foils are used; what is used where (Ref Patch measures the scale, D21) is only in tooltips |
-| session.errors (shared.errors) | Choose the error model (Legacy default, or Budget with a monitor model) | Errors pane (dock) | `errorModeComboBox`, `monitorKindComboBox`, `errorModel_sigma` | Legacy (default, byte-identical files) or Budget | yes |  | owner 2026-11-17 (D20, D22, D26); code | A global setting in a dock, far from the reductions it changes; which default the export should use is open (TODO B) |
+| session.errors (shared.errors) | Choose the error model (Budget default since 2026-11-28, counting part x 1.12; or Legacy) | Errors pane (dock) | `errorModeComboBox`, `monitorKindComboBox`, `errorModel_sigma`, `countingScaleLineEdit` | Budget (default; its counting scale, 1.12) or Legacy (the byte-identical legacy files) | yes |  | owner 2026-11-17 (D20, D22, D26); code | A global setting in a dock, far from the reductions it changes; which default the export should use is open (TODO B) |
 | session.panes (shared.script) | Read or copy the equivalent lss_core call from the Script pane; messages in the Messages pane | Script and Messages panes (docks), View menu | `scriptView`, `messageView`, `menuView` |  | yes |  | code; docs docs/SCRIPTING.md |  |
 | session.workbook (shared.workbook) | The finished reduction is saved into <SPEC file>_reader.xlsx automatically; Save stores a version with a note | Save button beside each Export; GID menu 'Save to workbook' | `prefAutoSaveCheckBox`, `prefSaveNoteCheckBox`, `readOnlyLightLabel`, `actionGiveUpWriteAccess`, `actionAskWriteAccess` | whether to add a 'user' version with a note | yes |  | owner 2026-11-21/22 (D53, D56), D1; tests tests/test_gui_workbook.py, tests/test_gui_reader_lock.py | Automatic saves report in the status bar only; there is no view of the workbook inside the reader<br>A second reader of the same SPEC file saves nothing (D1, 2026-11-25): the yellow light says so, and it saves again once the first closes |
 
@@ -767,6 +767,7 @@ flowchart TD
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `pdburn` Dialog | i | i |  |  |  |  |  |  |  |  |  |  |  |  |
 | `burnTabWidget` Trends \| Legacy | B | B |  |  |  |  |  |  |  |  |  |  |  |  |
+| `burnCompareTable` Compare models: one row per quantity and model | i | i |  |  |  |  |  |  |  |  |  |  |  |  |
 | `burnConstantCheckBox` constant | B | B |  |  |  |  |  |  |  |  |  |  |  |  |
 | `burnLinearCheckBox` linear | B | B |  |  |  |  |  |  |  |  |  |  |  |  |
 | `burnExponentialCheckBox` exponential | B | B |  |  |  |  |  |  |  |  |  |  |  |  |
@@ -800,6 +801,13 @@ flowchart TD
 | `pdburn.gidComboBox` GID |  | B |  |  |  |  |  |  |  |  |  |  |  |  |
 | `pdburn.rangeLineEdit` Qxy range (single peak only) |  | B |  |  |  |  |  |  |  |  |  |  |  |  |
 | `pdburn.closePushButton` Close | i | i |  |  |  |  |  |  |  |  |  |  |  |  |
+
+### Burn test tab
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `burnFrameSlider` Frame |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
+| `burnFramePlotWidget`  |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
 
 ### Compare
 
@@ -921,11 +929,27 @@ flowchart TD
 | `refpatchsamescan.nextPushButton` Next>> |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refpatchsamescan.plotWidget`  |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 
+### Dynamics
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `dynamicsUsePushButton` Use selected scans |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
+| `dynamicsAxisComboBox` clock (min) |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
+| `dynamicsShapeComboBox` Gaussian |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
+| `dynamicsAllCutsCheckBox` All cuts |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
+| `dynamicsExportPushButton` Export |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
+| `dynamicsSaveWorkbookPushButton` Save |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
+| `dynamicsInfoLabel` 5 GID steps (30 frames), 4 MCA steps (16 spectra); 2 peaks; line 6.405 keV |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
+| `dynamicsCutsPlotWidget`  |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
+| `dynamicsFrameListWidget` S# 9 pt 0 · 0.17 min |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
+| `dynamicsPlotWidget`  |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
+
 ### Errors pane
 
 | Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `errorModeComboBox` Error model | i | i | i | B | i | i |  |  | i |  |  |  | B |  |
+| `countingScaleLineEdit` Counting scale |  |  |  | B |  |  |  |  |  |  |  |  | B |  |
 | `monitorKindComboBox` Monitor model |  |  |  | S |  |  |  |  |  |  |  |  | B |  |
 | `errorModel_sigma` Monitor sigma (%) |  |  |  | S |  |  |  |  |  |  |  |  | B |  |
 | `errorModel_sigma_scan` Scan scatter (%) |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
@@ -935,6 +959,27 @@ flowchart TD
 | `errorModel_sigma_dark` Dark sigma |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `errorModel_g` Quanta per count g |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `errorModelLabel` legacy (per-pixel I/M^2 + I^2/M^3) ... |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
+
+### Export all
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `exportAllFolderLabel` Into <folder>/extracted_data |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllListWidget` R0003   reflectivity   S# 6,7,8,9   R   v2   ... |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllSelectAllPushButton` Select all |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllShownPushButton` The one on show |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllFormatRefCheckBox` _ref.txt |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllFormatRrfCheckBox` _rrf.txt |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllFormatOrtCheckBox` .ort (ORSO) |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllFormatCovCheckBox` + covariance |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllFormatTxtCheckBox` columns (.txt) |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+| `exportAllButtonBox` Export \| Cancel |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
+
+### File
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `exportAllDialog` Export all |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
 
 ### Fluorescence line fit options
 
@@ -960,6 +1005,7 @@ flowchart TD
 | `gidPolCheckBox` Polarisation |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidVJoinKindComboBox` vertical join |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
 | `gidDistanceLabel` sample-detector |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
+| `gidNormaliseComboBox` Normalise |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
 | `gidAbsorberLabel` not applied |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
 | `gidPinholeCheckBox` Pinhole: angle per column |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidPinholeDistSpinBox` S4-detector mm |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
@@ -982,6 +1028,21 @@ flowchart TD
 | `gidPatchPushButton` Patch |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidDefaultsPushButton` Defaults |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidClosePushButton` Close |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
+
+### GID tab
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `gidPlotWidget`  |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
+
+### GID tab, top row
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `gidQzLowSpinBox` Qz summed |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
+| `gidQzHighSpinBox` to |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
+| `gidQzAutoCheckBox` From the mean frame |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
+| `gidBurnPushButton` Burn test |  | i |  |  |  |  |  |  |  |  |  |  |  |  |
 
 ### Left panel
 
@@ -1006,6 +1067,18 @@ flowchart TD
 | `backgroundListWidget`  |  |  |  |  | B |  |  | i | i |  |  |  |  |  |
 | `bgSelectAllCheckBox` Select All |  |  |  |  | B |  |  | i | i |  |  |  |  |  |
 | `removePushButton` Remove |  |  |  |  | B |  |  | i | i |  |  |  |  |  |
+
+### Left panel, after Sum All
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `pilRejectCheckBox` Reject outliers |  |  |  |  | i |  |  | i | i |  |  |  |  |  |
+
+### Left panel, under the scan list
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `nextStepPushButton` ▸ Ref Patch   S# 6-9 | i |  |  | i | i | i |  |  |  |  |  |  |  |  |
 
 ### Line/Area Cuts
 
@@ -1040,13 +1113,14 @@ flowchart TD
 | `mcaOffsetCheckBox` Offset Factor: |  |  |  |  |  | S |  |  |  |  | B |  |  |  |
 | `mcaOffsetLineEdit` 1.0 |  |  |  |  |  | S |  |  |  |  | i |  |  |  |
 | `mcaNormComboBox` Normalized by |  |  | S |  |  | B | i |  |  |  | i |  |  |  |
-| `mcaGainCheckBox` / gain |  |  |  |  |  | B | i |  |  |  | i |  |  |  |
-| `mcaPhotonCheckBox` / photon |  |  |  |  |  | B | i |  |  |  | i |  |  |  |
+| `mcaGainCheckBox` / gain |  |  |  |  |  | i | i |  |  |  | i |  |  |  |
+| `mcaPhotonCheckBox` / photon |  |  |  |  |  | i | i |  |  |  | i |  |  |  |
 | `mcaLogXCheckBox` LogX |  |  |  |  |  | i | i |  |  |  | i |  |  |  |
 | `mcaLogYCheckBox` LogY |  |  |  |  |  | B | i |  |  |  | B |  |  |  |
 | `mcaGridCheckBox` Grid |  |  |  |  |  |  |  |  |  |  | i |  |  |  |
 | `mcaLegendCheckBox` Legend |  |  |  |  |  |  |  |  |  |  | i |  |  |  |
 | `mcaLegendLocComboBox`  |  |  |  |  |  |  |  |  |  |  | i |  |  |  |
+| `mcaLinesComboBox` No lines |  |  |  |  |  |  |  |  |  |  | i |  |  |  |
 | `mcaExportPushButton` Export Spectrum |  |  |  |  |  | i | i |  |  |  | B |  |  |  |
 | `mcaSpectraSaveWorkbookPushButton` Save |  |  |  |  |  | i | i |  |  |  | B |  | i |  |
 | `mcaFitPushButton` Fit |  |  |  |  |  | B |  |  |  |  | B |  |  |  |
@@ -1067,11 +1141,29 @@ flowchart TD
 | `mcaRemoveFilePushButton` Remove Files |  |  |  |  |  | i |  |  |  |  | S | i |  |  |
 | `mcaFileListWidget`  |  |  |  |  |  | i |  |  |  |  | S | i |  |  |
 
+### Main tab area, after GID
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `burnTab` Burn test | i | i |  |  |  |  |  |  |  |  |  |  |  |  |
+
+### Main tab area, after Pilatus
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `gidTab` GID |  | i |  |  | i |  |  |  |  |  |  |  |  |  |
+
 ### Main window (right of the left panel)
 
 | Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `PlotWidget` SpecPlot \| Pilatus \| Reflectivity \| Line/Area Cuts \| MCA \| Plot \| 2D_Plot \| Compare \| Timeline |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+
+### Main window tabs, just left of Compare
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `dynamicsTab` Dynamics |  |  |  |  | i | i |  |  |  |  |  |  |  |  |
 
 ### Main window tabs, just left of Timeline
 
@@ -1116,6 +1208,7 @@ flowchart TD
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `menuFile` File |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `actionOpen_Spec_File` Open Spec File | S | S | S | S | S | S | S |  |  |  |  |  | B |  |
+| `actionExportAll` Export all... |  |  |  | i |  |  |  |  |  |  |  |  | i |  |
 | `actionPreferences` Preferences... |  |  | S | i |  | S | S |  |  |  |  |  | B |  |
 | `actionQuit` Quit |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `menuBeamlines` Beamlines |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
@@ -1143,6 +1236,16 @@ flowchart TD
 | Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `messageView`  |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
+
+### Norm badge menu
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `normMoncAction` Monc |  |  |  |  |  | i |  |  |  | i |  |  |  | i |
+| `normPhotonsAction` Monc Photons (per incident photon) |  |  |  |  |  | i |  |  |  | i |  |  |  | i |
+| `normGainAction` Monc gain correction |  |  |  |  |  | i |  |  |  | i |  |  |  | i |
+| `normSpecAction` Normalize |  |  |  |  |  |  |  |  |  | i |  |  |  | i |
+| `normPerSecondAction` per s |  |  |  |  |  |  |  |  |  | i |  |  |  | i |
 
 ### Peak fit options
 
@@ -1183,6 +1286,7 @@ flowchart TD
 | `pilAspectComboBox` Aspect: |  | S |  |  | i |  |  | i | i |  |  |  |  |  |
 | `pilMplWidget`  | i | i |  | i | i |  |  | i | i |  |  |  |  |  |
 | `pilRoiLogCheckBox` Log | i |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `pilRoiPerSecondCheckBox` per s | i |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `pilRoiCuesLabel` off centre 30 % · clipped 2 % | i |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `pilLogIntCheckBox` Log Int | i | B |  | i | B |  |  | i | i |  |  |  |  |  |
 | `pilPinholeCheckBox` Pinhole |  | i |  |  | B |  |  |  | B |  |  |  |  |  |
@@ -1212,7 +1316,6 @@ flowchart TD
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `pilHomePushButton` Home | i | B |  | i | i |  |  | i | i |  |  |  |  | i |
 | `pilFitAllPushButton` Fit all | i | B |  | i | i |  |  | i | i |  |  |  |  | i |
-| `pilAutoScalePushButton` Auto scale | i | B |  | i | i |  |  | i | i |  |  |  |  | i |
 
 ### Pilatus (movie bar under the image)
 
@@ -1227,6 +1330,18 @@ flowchart TD
 | `pilMovieSpeedComboBox`  | i | B |  | i | i |  |  |  |  |  |  |  |  | i |
 | `pilMovieLoopCheckBox` Loop | i | B |  | i | i |  |  |  |  |  |  |  |  | i |
 | `pilMovieInfoLabel`  | i | B |  | i | i |  |  |  |  |  |  |  |  | i |
+
+### Pilatus, after Auto scale
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `pilFullScalePushButton` Full scale | i | i |  | i | i |  |  | i | i |  |  |  |  | i |
+
+### Pilatus, after the Max field (the colour scale's row)
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `pilAutoScalePushButton` Auto scale | i | B |  | i | i |  |  | i | i |  |  |  |  | i |
 
 ### Pilatus, beside the frame (splitter)
 
@@ -1342,14 +1457,20 @@ flowchart TD
 | `prefMcaCentrePushButton` Centre |  |  | S |  |  | B |  |  |  |  |  |  | S |  |
 | `prefSaveNoteCheckBox` Ask for a note on every Save |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
 | `prefAutoSaveCheckBox` Save every reduction automatically |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
+| `prefRestoreSettingsCheckBox` Restore a file's settings when it is opened |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `prefNguiCheckBox` ngui (new layout, prototype) |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
 | `prefSumAllLegacyCheckBox` Sum All: average of normalised frames (legacy) |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefRepeatsLegacyCheckBox` Ref Patch repeats: average (legacy) |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefGisaxsRawCheckBox` GISAXS: raw counts (legacy) |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefMcaFitLegacyCheckBox` Fluorescence fit: legacy Fit dialog |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefMcaFitDataWeightsCheckBox` Fit lines: data weights (legacy) |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+| `prefMcaPymcaCheckBox` Fit lines: PyMca beside (SNIP 15) |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+| `prefMcaPymcaEachCheckBox` PyMca beside: each spectrum alone |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+| `prefMcaFitRecommendedCheckBox` Choose the fit method from the conditions (experimental) |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefBurnLegacyCheckBox` Burn test: show the Legacy tab |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefBadgesComboBox` State badges: on / when not default / off |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+| `prefOrsoNameLineEdit` ORSO header: Name |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `prefOrsoAffiliationLineEdit` ORSO header: Affiliation |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefClosePushButton` Close |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
 
 ### Reflectivity
@@ -1370,6 +1491,7 @@ flowchart TD
 | `refAnalyzeAllPushButton` Analyze All |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refADDataPlotWidget`  |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `refRoiLogCheckBox` Log |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `refRoiPerSecondCheckBox` per s |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `refRoiCuesLabel` off centre 30 % · clipped 2 % |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `refBadPixListWidget` Bad Pixels: |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `refQLineEdit` Q: |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
@@ -1388,6 +1510,7 @@ flowchart TD
 | `refProvenanceLabel` joint patch · legacy errors · calibrated foils · scans 6, 7, 8, 9 · 2 points dropped · saved v3 |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refExportPushButton` Export |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refCovarianceCheckBox` + covariance |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
+| `refOrsoCheckBox` + ORSO |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refSaveWorkbookPushButton` Save |  |  |  | B |  |  |  |  |  |  |  |  | i |  |
 | `refQcLineEdit` Qc: |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refQoffLineEdit` Qoff: |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
@@ -1460,10 +1583,9 @@ flowchart TD
 | `spXComboBox` X: |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
 | `spYComboBox` Y1: |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
 | `spY2ComboBox` Y2: |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
-| `spNCheckBox`  |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
-| `spNComboBox` N: |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
-| `spGainCheckBox` / gain |  |  |  |  |  | i |  |  |  | B |  |  |  | i |
-| `spPhotonCheckBox` / photon |  |  |  |  |  | i |  |  |  | B |  |  |  | i |
+| `spNCheckBox` Normalize by |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
+| `spGainCheckBox` / gain |  |  |  |  |  | i |  |  |  | i |  |  |  | i |
+| `spPhotonCheckBox` / photon |  |  |  |  |  | i |  |  |  | i |  |  |  | i |
 | `specPlotMplWidget`  |  |  |  |  |  |  |  |  |  | i |  |  |  | i |
 | `spLogXCheckBox` LogX |  |  |  |  |  |  |  |  |  | i |  |  |  | i |
 | `spLogYCheckBox` LogY |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
@@ -1474,12 +1596,38 @@ flowchart TD
 | `spExportPushButton` Export |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
 | `specSaveWorkbookPushButton` Save |  |  |  |  |  |  |  |  |  | B |  |  | i |  |
 
+### SpecPlot, after Normalize by
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `spNComboBox`  |  |  |  |  |  |  |  |  |  | B |  |  |  | i |
+
+### SpecPlot, after the source
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `spPerSecondCheckBox` per s |  |  |  |  |  | i |  |  |  | B |  |  |  | i |
+
+### Status bar, from the norm badge
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `normMenu`  |  |  |  |  |  | i |  |  |  | i |  |  |  | i |
+
+### Status bar, left of the badges
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `messageDotLabel`  |  |  |  |  |  |  |  |  |  |  |  |  | i | i |
+| `lastMessageLabel` (the latest warning) |  |  |  |  |  |  |  |  |  |  |  |  | i | i |
+| `messagesToolButton` Messages ▴ |  |  |  |  |  |  |  |  |  |  |  |  | i | i |
+
 ### Status bar, right
 
 | Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `errorsBadgeLabel` legacy errors \| budget errors |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
-| `normBadgeLabel` / Monc \| / Monc / gain \| / photon |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+| `normBadgeLabel` / Monc / gain \| / Monc \| / Monc Photons |  |  |  |  |  | B |  |  |  | B |  |  |  | i |
 | `patchBadgeLabel` joint patch \| legacy patch |  |  |  | i |  |  |  |  |  |  |  |  |  | i |
 
 ### Status bar, right of the state badges
@@ -1503,6 +1651,8 @@ flowchart TD
 | `timelineDoseCheckBox` Dose |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `timelineEnvComboBox` Environment: none \| <column> |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 | `timelineInfoLabel` 20260923: 15 scans, 09:32 to 11:23, 1 set sh 0 (new sample?) |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
+| `timelineCursorLabel` Wed 23 Sep 2026 10:41:01 · S# 6 reflectivity |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
+| `timelineLegend` ■ reflectivity  ■ GID  ■ sample height  ■ burn test  ■ other  paler: aborted |  |  |  |  |  |  |  |  |  |  |  |  | i |  |
 
 ### Wait
 
