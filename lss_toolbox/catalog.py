@@ -1226,17 +1226,18 @@ TOOLS = (
          "of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's "
          "p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit "
          "and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is "
-         "scored by its worst point after one free scale against 0.5, 1 and 2 %: a method's systematic error is its "
-         "noise-free fit's (the expected counts as the data), checked by its repeats; the Bayesian sampler's is "
-         "decided by its repeats, scaled per curve. Every cell is decided on the methods that run on both kinds of "
-         "line, PyMca shown apart. --render writes the page with the answer per target (the energies and the signal "
-         "below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; "
+         "scored by its worst point after one free scale (the design's weights) against 0.5, 1 and 2 % of systematic "
+         "error: a method without a blank by its noise-free fit (the expected counts as the data), checked by its "
+         "repeats; the Bayesian sampler and the fits with a blank (never given an exact blank) by their repeats, "
+         "scaled per curve with the blank's variance, a method still undecided at the cap left out and named. Every "
+         "cell is decided on the methods that run on both kinds of line, PyMca shown apart; refusals are counted. --render "
+         "writes the page with the answer per target (the energies and the signal below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; "
          "PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study "
-         "takes about 5.5 h on 4 workers, most of it the Bayesian fit's repeats.",
+         "takes about 5.75 h on 4 workers, most of it the Bayesian fit's repeats; Sherpa's part about 2.25 h more.",
          docs=('docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 1: When an XFNTR blank is needed',),
          data='synthetic',
          defaults={'--out': OUT, '--energies': 'Zn K', '--signals': '3000', '--replicates': '3', '--chunk': '3',
-                   '--jobs': '1', '--methods': 'p1p3,template:win=2/series=1'},
+                   '--jobs': '1', '--methods': 'p1p3,template:win=2/series=1', '--max-replicates': '3'},
          inputs=('tests/synthetic/data/xrf_tables.json',),
          repo_ok=False, seconds=None),
     Tool('xrf_exafs_range', 'EXAFS in fluorescence: the usable k range and where the excitation scatter crosses Kbeta',
@@ -1272,7 +1273,7 @@ TOOLS = (
          defaults={'--out': OUT, '--series': 'xfntr_hard', '--methods': 'p1p3,p1p2p3', '--replicates': '10',
                    '--jobs': '1'},
          variations=(
-             V('The study', 'Every default method, 200 replicates: the page\'s numbers (about 30 min per series at 4 '
+             V('The study', 'Every default method, 200 replicates: the page\'s numbers (about 15 min per series at 4 '
                'jobs, in the shootout environment).',
                'docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 3: XFNTR calibration and the '
                'surface excess',

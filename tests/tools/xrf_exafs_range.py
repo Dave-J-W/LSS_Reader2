@@ -710,17 +710,25 @@ def _figure_cross(cross, path):
     plt.close(fig)
 
 
+OUT_OF_SCAN = ('below the scan', 'above the scan')     # a crossing's place outside the scan (``crossing``)
+
+
 def compton_shift_range(cross):
-    """(lowest, highest) keV of the Compton shift, the beam less its Compton peak, at the crossings in
-    ``crossings.csv`` rows: at each crossing the Compton peak sits on the line, so the shift is the beam there less
-    the line (Kβ and Kα). NaNs where no row has a crossing."""
-    sh = []
-    for c in cross:
-        for tag in ('kb', 'ka'):
+    """The Compton shift, the beam less its Compton peak, at the crossings in ``crossings.csv`` rows: at each
+    crossing the Compton peak sits on the line, so the shift is the beam there less the line. Returns {'kb': (lowest,
+    highest) keV over the Kβ crossings inside their scans, 'ka': (lowest, highest) over the Kα crossings (below every
+    scan)}, kept apart: a target's Kα crossing lies at a lower beam than its Kβ one, so its shift is smaller, and it
+    is not a shift any scan sees. NaNs where no row has such a crossing."""
+    out = {}
+    for tag in ('kb', 'ka'):
+        sh = []
+        for c in cross:
             e, line = _f(c.get('%s_cross_kev' % tag)), _f(c.get('%s_kev' % tag))
-            if math.isfinite(e) and math.isfinite(line):
+            inside = c.get('%s_cross_where' % tag) not in OUT_OF_SCAN
+            if math.isfinite(e) and math.isfinite(line) and (tag == 'ka' or inside):
                 sh.append(e - line)
-    return (min(sh), max(sh)) if sh else (math.nan, math.nan)
+        out[tag] = (min(sh), max(sh)) if sh else (math.nan, math.nan)
+    return out
 
 
 def render(run_dir, to):
@@ -763,11 +771,15 @@ def render(run_dir, to):
     L.append('')
     L.append('## The answer')
     L.append('')
-    lo_sh, hi_sh = compton_shift_range(cross)
+    shift = compton_shift_range(cross)
+
+    def _rng(t):
+        lo_, hi_ = shift[t]
+        return '%.2f-%.2f keV' % (lo_, hi_) if math.isfinite(lo_) else 'none in the run'
     L.append('**Where the excitation scatter crosses the lines.** The Compton peak of the excitation scatter sits '
-             'below the beam by E²(1 − cos 2θ)/mc² (%s here, the beam at each crossing less the line it crosses, '
-             'from `crossings.csv`) and moves up with the beam, so along every '
-             % ('%.2f-%.2f keV' % (lo_sh, hi_sh) if math.isfinite(lo_sh) else 'not computed: no crossing in the run')
+             'below the beam by E²(1 − cos 2θ)/mc² (the beam at each crossing less the line it crosses, from '
+             '`crossings.csv`: %s at the Kβ crossings inside the scans; %s at the Kα crossings, all below the '
+             'scans, at lower beams) and moves up with the beam, so along every ' % (_rng('kb'), _rng('ka'))
              + 'scan it passes the family\'s Kβ just above the edge. Kα is crossed far below the edge, never in a '
              'scan. Detector FWHM at Kβ and the scatter\'s counts in the Kα box (± 2 FWHM) are the expected '
              'values of the bench\'s spectra (1e4 elastic photons per point).')

@@ -324,9 +324,9 @@ def test_the_noise_free_fit_decides_whatever_the_repeats():
         assert s['nf_worst'] == pytest.approx(0.008, rel=0.05)
         assert bn.verdict(s, 0.01) == 'meets' and bn.verdict(s, 0.005) == 'misses'
         assert s['lower'] < 0.01 < s['upper']                  # the repeats alone: not decided
-        b, _ = bn.score_curve(_rows(1 + tilt + rng.normal(0, 0.02, (reps, QZ)), T), QZ, nf,
-                              'bayes:win=2/series=1/width=detector')
-        assert b['decided_by'] == 'repeats' and bn.verdict(b, 0.01) == 'not decided'
+        for m in ('bayes:win=2/series=1/width=detector',) + bn.WITH_BLANK:
+            b, _ = bn.score_curve(_rows(1 + tilt + rng.normal(0, 0.02, (reps, QZ)), T), QZ, nf, m)
+            assert b['decided_by'] == 'repeats' and bn.verdict(b, 0.01) == 'not decided', m
     rng = np.random.default_rng(9)
     bent = 1 + 0.05 * np.linspace(-1, 1, QZ)                  # the repeats show 5 %, the noise-free fit 0.8 %
     s, _ = bn.score_curve(_rows(bent + rng.normal(0, 0.002, (40, QZ)), T), QZ, nf, 'p1p3')
@@ -348,8 +348,14 @@ def test_the_scale_variance_is_in_each_points_error():
     r = np.ones((10, QZ))
     r[:3, 4] = np.nan                                          # 7 values at point 4: q for 6 degrees of freedom
     rng = np.random.default_rng(3)
-    s, _ = bn.score_curve(_rows(r + rng.normal(0, 0.01, (10, QZ)), T), QZ)
+    s, pts = bn.score_curve(_rows(r + rng.normal(0, 0.01, (10, QZ)), T), QZ)
     assert s['upper'] is not None
+    n_use = sum(p['q'] is not None for p in pts)
+    assert n_use == s['points']
+    assert pts[4]['q'] == pytest.approx(bn.bound_sds(n_use, 6))
+    for k, p in enumerate(pts):
+        if p['q'] is not None and k != 4:
+            assert p['q'] == pytest.approx(bn.bound_sds(n_use, 9))
 
 
 def test_pymca_is_in_no_verdict_and_shown_apart(tmp_path):
@@ -380,10 +386,152 @@ def test_a_small_run_of_the_reader_and_the_template_fit(tmp_path):
     template fit, 3 repeats: every scored point has a number and the scores are finite."""
     out = tmp_path / 'run'
     bn.main(['--out', str(out), '--energies', 'Zn K', '--signals', '3000', '--replicates', '3', '--chunk', '3',
-             '--jobs', '1', '--methods', 'p1p3,template:win=2/series=1'])
+             '--jobs', '1', '--methods', 'p1p3,template:win=2/series=1', '--max-replicates', '3'])
     rows = bn.read_csv(str(out / 'scores_main.csv'))
     assert {r['method'] for r in rows} == {'p1p3', 'template:win=2/series=1'}
     for r in rows:
         assert r['why'] == '' and math.isfinite(float(r['worst'])) and int(r['reps']) == 3
     d = bn.read_csv(str(out / 'design_main.csv'))[0]
     assert float(d['scatter_box_top']) > float(d['scatter_box_peak']) > 0
+
+
+def test_no_blank_method_is_ever_decided_by_an_exact_blank(monkeypatch):
+    """The fits with a blank are decided by their repeats: no noise-free fit is run for them (an exact blank removes
+    the blank's own noise, the very error a measured blank brings), the template source is never asked for an
+    exact blank, and a noise-free row handed to their score does not decide it."""
+    for m in bn.WITH_BLANK:
+        assert bn.uses_blank(m) and not bn.noise_free_sound(m) and not bn.gets_noise_free_fit(m)
+    for m in ('p1p3', 'p1p2p3', 'pymca:tails=0/bg=s30'):
+        assert bn.noise_free_sound(m) and bn.gets_noise_free_fit(m)
+    assert not bn.noise_free_sound('bayes:win=2/series=1/width=detector')
+    assert bn.ts._ctx.__module__ == 'xrf_template_source'          # the source's own context: nothing adds 'exact'
+    assert not hasattr(bn, 'noise_free')
+    c = bn.design('Zn K', [3000])[0]
+    bn.register(c)
+    assert bn.ts.template_parts(c.sc.cond, None)[3] is True          # the blank a fit gets is a draw
+    called, asked = [], []
+    monkeypatch.setattr(bn.xt, 'run_method', lambda m, cond, spectra, counts: called.append(m) or
+                        [(1.0, 1.0)] * len(spectra))
+    real = bn.ts.template_parts
+    monkeypatch.setattr(bn.ts, 'template_parts', lambda *a, **k: asked.append(a) or real(*a, **k))
+    _, rows = bn.run_noise_free((c, ['p1p3'] + list(bn.WITH_BLANK)))
+    assert called == ['p1p3'] and not asked
+    assert {r[2] for r in rows} == {'p1p3'}
+
+
+def _boxes(line_top, scatter_top):
+    line = np.linspace(3 * line_top, line_top, QZ)
+    return line, np.full(QZ, float(scatter_top))
+
+
+def _n_formula(sd, replicates, cap, chunk, target=bn.DESIGN_TARGET):
+    n = replicates
+    for _ in range(3):
+        q = bn.bound_sds(20, max(n - 1, 1))
+        n = min(max(int(math.ceil((q * sd / (target / 3)) ** 2)), replicates), cap)
+    return int(min(cap, chunk * math.ceil(n / chunk)))
+
+
+def test_repeats_for_at_100_and_100000_photons_the_cap_and_the_chunks(monkeypatch):
+    """The repeats of a method decided by its repeats: from the predicted SD at the weakest scored point (with the
+    blank's variance for a fit with a blank), at least --replicates, at most the cap, rounded up to whole chunks."""
+    c = bn.design('Zn K', [1000])[0]
+    bayes, tmpl = 'bayes:win=2/series=1/width=detector', 'template:win=2/series=1'
+    assert bn.repeats_for('p1p3', c, 40, 1000, 10) == 40              # decided by its noise-free fit: as asked
+    # 100 photons at the peak (33 at the weakest scored point) under 2000 scatter counts: SD 1.4, the cap
+    monkeypatch.setattr(bn, 'point_boxes', lambda c: _boxes(33.0, 2000.0))
+    assert bn.predicted_sd(c) == pytest.approx(math.sqrt(2033.0) / 33.0)
+    assert bn.predicted_sd(c, blank=True) == pytest.approx(math.sqrt(4033.0) / 33.0)
+    assert bn.repeats_for(bayes, c, 40, 1000, 10) == 1000
+    assert bn.repeats_for(tmpl, c, 40, 1000, 10) == 1000
+    assert bn.repeats_for(bayes, c, 40, 995, 10) == 995               # the cap, even off the chunks
+    # 100 000 photons (32 900 at the weakest point): SD 0.0058, the floor of 40
+    monkeypatch.setattr(bn, 'point_boxes', lambda c: _boxes(32900.0, 2000.0))
+    sd = math.sqrt(34900.0) / 32900.0
+    assert _n_formula(sd, 40, 1000, 10) == 40
+    assert bn.repeats_for(bayes, c, 40, 1000, 10) == 40
+    # in between: the formula, rounded up to whole chunks; the blank's variance asks for more
+    monkeypatch.setattr(bn, 'point_boxes', lambda c: _boxes(3290.0, 2000.0))
+    sd, sdb = math.sqrt(5290.0) / 3290.0, math.sqrt(7290.0) / 3290.0
+    nb, nt = bn.repeats_for(bayes, c, 40, 1000, 10), bn.repeats_for(tmpl, c, 40, 1000, 10)
+    assert nb == _n_formula(sd, 40, 1000, 10) and nt == _n_formula(sdb, 40, 1000, 10)
+    assert 40 < nb < nt < 1000 and nb % 10 == 0 and nt % 10 == 0
+    q = bn.bound_sds(20, nb - 1)
+    assert q * sd / math.sqrt(nb) < bn.DESIGN_TARGET / 3               # the design: q SE < 1 % / 3
+    assert bn.repeats_for(bayes, c, 40, 1000, 25) % 25 == 0
+    assert bn.repeats_for(bayes, c, 40, 1000, 7, sd=sd) == _n_formula(sd, 40, 1000, 7)
+
+
+def test_a_method_undecided_at_the_cap_is_left_out_of_the_group_and_named(tmp_path):
+    t = 0.01
+    capped = dict(_row('bayes', 0.03, 0.002), capped=1)
+    assert bn.left_out([capped, _row('a', 0.05, 0.03)], t) == ['bayes']
+    assert bn.group_verdict([_row('a', 0.05, 0.03), _row('b', 0.04, 0.02), capped], t) == ('misses', 'b')
+    assert bn.group_verdict([_row('a', 0.05, 0.03), dict(_row('bayes', 0.03, 0.002))], t)[0] == 'not decided'
+    decides = dict(_row('bayes', 0.05, 0.02), capped=1)                # its lower bound decides: it stays in
+    assert bn.left_out([decides], t) == [] and bn.group_verdict([decides], t)[0] == 'misses'
+    assert bn.group_verdict([capped], t)[0] == 'not decided'           # every method left out: not decided
+    folder = tmp_path / 'run'
+    _fake_run(folder, 30.0)
+    rows = bn.read_csv(str(folder / 'scores_main.csv'))
+    extra = [dict(r, method='bayes:win=2/series=1/width=detector', worst=0.01, lower=0.001, upper=0.03, capped=1)
+             for r in rows if r['method'] == 'p1p3']
+    bn.write_csv(str(folder / 'scores_main.csv'), rows + extra)
+    cells, ans = bn.render(str(folder), str(tmp_path / 'p.md'))
+    zn = next(c for c in cells if c['curve'] == 'Zn K|300')
+    assert zn['without 1%'] == 'misses' and zn['cell 1%'] == bn.NEEDED
+    assert zn['left out 1%'] == 'bayes:win=2/series=1/width=detector'
+    assert ans[0.01]['z'] == 1000.0
+    want = ('left out of the verdict, still not decided at the cap of repeats: bayes:win=2/series=1/width=detector'
+            ' at Fe K (300, 1 000, 3 000), Zn K (300, 1 000, 3 000)')
+    assert want in ans[0.01]['sentence']
+    text = (tmp_path / 'p.md').read_text(encoding='utf-8')
+    assert 'sized for a 1 % design target' in text and '0.67 x this 0.5 % target' in text
+    # every blank fit left out at the cap: the cell is not decided, not "the blank does no better"
+    rows = bn.read_csv(str(folder / 'scores_main.csv'))
+    for r in rows:
+        if r['curve'] == 'Zn K|300' and r['method'] == 'template:win=2/series=1':
+            r.update(worst=0.01, lower=0.001, upper=0.03, capped=1)
+    bn.write_csv(str(folder / 'scores_main.csv'), rows)
+    cells, _ = bn.render(str(folder), str(tmp_path / 'p.md'))
+    zn = next(c for c in cells if c['curve'] == 'Zn K|300')
+    assert zn['without 1%'] == 'misses' and zn['with 1%'] == 'not decided' and zn['cell 1%'] == 'not decided'
+
+
+def test_refusals_are_counted_and_named_and_the_target_is_on_the_systematic_error(tmp_path):
+    folder = tmp_path / 'run'
+    _fake_run(folder, 0.3)
+    rows = bn.read_csv(str(folder / 'scores_main.csv'))
+    for r in rows:
+        if r['curve'] == 'Fe K|300' and r['method'] == 'p1p3':
+            r.update(worst='', lower='', upper='', why='fails: 3 scored point(s) without a number')
+    bn.write_csv(str(folder / 'scores_main.csv'), rows)
+    cells, ans = bn.render(str(folder), str(tmp_path / 'p.md'))
+    fe = next(c for c in cells if c['curve'] == 'Fe K|300')
+    assert fe['without 1%'] == 'misses' and fe['refused 1%'] == 'p1p3'
+    a = ans[0.01]
+    assert a['refused'] == [('Fe K', 300.0, 'p1p3')]
+    want = ('a miss that is a refusal (a method gave no number at a scored point, counted as a miss) in 1 '
+            '(Fe K at 300: p1p3)')
+    assert want in a['sentence']
+    assert a['sentence'].startswith('For a 10 keV beam and a 1% target on the systematic error (the worst scored '
+                                    "point's bias after one free scale; the counting noise is not included)")
+
+
+def test_the_repeats_use_the_design_weights_as_the_noise_free_fit():
+    """One definition of the worst point after one free scale: with the design weights given, the repeats' scale
+    is their weighted mean, and a noise-free row set's own weights are the same."""
+    T = _truth()
+    tilt = 0.02 * np.linspace(-1, 1, QZ)
+    rng = np.random.default_rng(4)
+    R = 1 + tilt + rng.normal(0, 0.001, (40, QZ))
+    w = np.linspace(1.0, 5.0, QZ)
+    s, _ = bn.score_curve(_rows(R, T), QZ, None, 'p1p3', w)
+    scored = T >= bn.SCORED_SHARE * T.max()
+    m = R.mean(axis=0)
+    want = np.sum(np.where(scored, w, 0) * m) / np.sum(np.where(scored, w, 0))
+    assert s['scale'] == pytest.approx(want, rel=1e-9)
+    assert s['worst'] == pytest.approx(np.max(np.abs(m[scored] / want - 1)), rel=1e-9)
+    nf = [('c', k, 'p1p3', (1 + tilt[k]) * T[k], T[k], w[k]) for k in range(QZ)]
+    s2, _ = bn.score_curve(_rows(R, T), QZ, nf, 'p1p3')
+    assert s2['scale'] == pytest.approx(want, rel=1e-9)

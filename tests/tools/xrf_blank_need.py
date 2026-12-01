@@ -49,9 +49,11 @@ any draw of the shootout's (its series are ci 0-7). The template source finds a 
 
 **The score** of one curve x method (``score_curve``), from its repeats: per point the ratio estimate / truth,
 its mean over the repeats and that mean's standard error se; one free scale (the mean ratios' weighted mean over
-the scored points, as ``xrf_shootout.series_score``), so the calibration and any constant bias drop out; then the
-bias of each scored point b = mean / scale - 1, its SE e with the scale's own variance and its covariance with the
-point to first order (``_after_scale``), and
+the scored points, as ``xrf_shootout.series_score``), so the calibration and any constant bias drop out, weighted
+by the design's predicted variance of each point (line² / (line + scatter) in the box; ``noise_free_weights``), so
+the weights depend on no draw and are the noise-free fit's own: one definition of "the worst point after one free
+scale" for both; then the bias of each scored point b = mean / scale - 1, its SE e with the scale's own variance
+and its covariance with the point to first order (``_after_scale``), and
 
 - ``worst``: max |b| (``xrf_shootout.series_score``'s worst point, over the scored points);
 - ``lower`` and ``upper``: max (|b| - q e) and max (|b| + q e) over the scored points, q (``bound_sds``) Student's
@@ -63,56 +65,68 @@ point to first order (``_after_scale``), and
 - ``point_sd``: the median over the scored points of one repeat's SD of the ratio after the scale: one curve's own
   counting noise per point (the target is on the bias; this is what counting longer must bring down).
 
-**The noise-free fit** (``run_noise_free``, ``score_noise_free``): each method fitted once to the curve's expected
-counts as the data (and, with a blank, the expected scatter as the blank: ``noise_free``, the template source's
-``exact``), the standard way to read an estimator's systematic error without the counting noise. It is scored as
-the repeats, but its scale is weighted by the design's predicted variance of each point (line² / (line + scatter)
-in the box; ``noise_free_weights``), so it depends on no draw: ``nf_worst`` is its worst |bias| over the scored
-points.
+**The noise-free fit** (``run_noise_free``, ``score_noise_free``): each method without a blank fitted once to the
+curve's expected counts as the data, the standard way to read an estimator's systematic error without the counting
+noise. It is scored as the repeats, with the same design weights: ``nf_worst`` is its worst |bias| over the scored
+points. **A fit with a blank gets none**: given the exact blank (the expected scatter), its noise-free fit removes
+the very error a measured blank brings, the blank's own counting noise passing through the nonlinear fit (review of
+2026-11-30: the template fit on Zn K at 1000 photons, 0.02 % noise-free against 7.9 % (3.9-12 %) over its repeats;
+on a Gaussian line at 9.25 keV at 3000, 0.00 % against 4.9 %, which had it meet 1 % wrongly).
 
-**The rule** (``verdict``). A method's systematic error is its noise-free fit's, so the number of repeats does not
-set it: against a target t the method **meets** where ``nf_worst`` <= t and **misses** where it is above
-(``decided_by`` = 'noise-free'). The repeats give the noise as context (``point_sd``) and check the noise-free fit:
-it decides only where, at every scored point, the repeats' mean bias (after a scale with the same design weights)
-lies within q e of the noise-free bias (``nf_agrees``), and only for a method whose noise-free fit is a measure of
-its bias (``noise_free_sound``). That is not so for the **Bayesian sampler** (``NOT_NOISE_FREE``): its estimate on
-the expected counts is one Markov chain's posterior median, which carries the chain's own Monte Carlo error and
-the median's offset from the mean over draws. Where the noise-free fit does not decide, the repeats' bounds do:
-**meets** where ``upper`` <= t; **misses** where ``lower`` > t; else **not decided**. So that they can, the Bayesian
-fit's repeats are scaled per curve (``repeats_for``): n with q SE < ``DESIGN_TARGET`` / 3 (1 % / 3) at the weakest
-scored point, from the predicted SD √(line + scatter) / line in its box, which makes n go as 1 / signal where the
-line outweighs the scatter (1 / signal² under it); at least ``--replicates``, at most ``--max-replicates``
-(``MAX_REPLICATES``, 1000). A curve with any scored point without a number in half its repeats or more **fails** (a
-miss, the reason said).
+**The rule** (``verdict``). For a method without a blank, its systematic error is its noise-free fit's, so the
+number of repeats does not set it: against a target t the method **meets** where ``nf_worst`` <= t and **misses**
+where it is above (``decided_by`` = 'noise-free'). The repeats give the noise as context (``point_sd``) and check
+the noise-free fit: it decides only where, at every scored point, the repeats' mean bias lies within q e of the
+noise-free bias (``nf_agrees``), and only for a method whose noise-free fit is a measure of its bias
+(``noise_free_sound``). That is not so (``NOT_NOISE_FREE``) for the **Bayesian sampler** (its estimate on the
+expected counts is one Markov chain's posterior median, which carries the chain's own Monte Carlo error and the
+median's offset from the mean over draws) nor for the **fits with a blank** (above). Where the noise-free fit does
+not decide, the repeats' bounds do: **meets** where ``upper`` <= t; **misses** where ``lower`` > t; else **not
+decided**. So that they can, the repeats of the methods decided by their repeats are scaled per curve
+(``repeats_for``): n with q SE < ``DESIGN_TARGET`` / 3 (1 % / 3, the same for every target: 2/3 of the 0.5 %
+target, 1/3 of 1 %, 1/6 of 2 %) at the weakest scored point, from the predicted SD √(line + scatter) / line in its
+box, and for a fit with a blank √(line + scatter + scatter / ``BLANK_EXPOSURE``) / line (the blank's own variance,
+one spectrum's exposure), which makes n go as 1 / signal where the line outweighs the scatter (1 / signal² under
+it); at least ``--replicates``, at most ``--max-replicates`` (``MAX_REPLICATES``, 1000; ``capped`` where the cap
+is reached). A curve with any scored point without a number in half its repeats or more **fails**: a refusal,
+counted as a miss, the reason said.
 
 **The answer** per cell (energy x signal) and target (``cell_verdict``), **on the methods common to both kinds of
 line** (``in_verdict``: those that run on the tabulated and the Gaussian lines alike, so PyMca, which runs on
-tabulated lines only, is in no verdict and is shown apart on the page): the group without a blank meets if any of
-its methods meets (the best of them is enough), misses if every method misses or fails, else is not decided; the
-group with a blank the same. Where the group without a blank misses, a **blank is needed** if the group with one
-meets, or **needed, and more counts** if it does not meet yet but is surely better (``clearly_better``: its best
-upper bound below the lowest lower bound without one); where it is no surely better, every fit misses for a reason
-that is not the scatter (too few counts, the blank's own noise) and the cell is not counted as needing a blank.
-Per target (``answer``), X and Y are the lowest and highest line energies with a cell needing a blank, the
-elements are the tabulated lines among them, and Z is the highest signal tried at which a cell of theirs needs a
-blank (per line in the page's tables). Every answer counts its cells and names the undecided ones; "no blank
-needed" is said only of a cell where a fit without a blank meets the target.
+tabulated lines only, is in no verdict and is shown apart on the page), and on the methods that can be decided: a
+method still not decided at the cap of repeats is left out of its group's verdict (``left_out``) and named in the
+answer, unless its bounds decide (its lower bound above the target: it misses, and stays in). The group without a
+blank meets if any of its methods meets (the best of them is enough), misses if every method misses or fails, else
+is not decided; the group with a blank the same. Where the group without a blank misses, a **blank is needed** if
+the group with one meets, or **needed, and more counts** if it does not meet yet but is surely better
+(``clearly_better``: its best upper bound below the lowest lower bound without one); where it is no surely better,
+every fit misses for a reason that is not the scatter (too few counts, the blank's own noise) and the cell is not
+counted as needing a blank. Per target (``answer``), X and Y are the lowest and highest line energies with a cell
+needing a blank, the elements are the tabulated lines among them, and Z is the highest signal tried at which a cell
+of theirs needs a blank (per line in the page's tables). Every answer says that its target is on the systematic
+error (the worst point's bias after one free scale, the counting noise not included), counts its cells, names the
+undecided ones, counts and names the cells whose miss is a refusal (``refused``: a method without a number), and
+names the methods left out at the cap; "no blank needed" is said only of a cell where a fit without a blank meets
+the target.
 
 Outputs of a run (``--part``, default ``main``): ``scores_PART.csv`` (one row per curve x method),
-``points_PART.csv`` (every point of every curve x method: truth, mean ratio after the scale, se, SD, the
+``points_PART.csv`` (every point of every curve x method: truth, mean ratio after the scale, se, SD, q, the
 noise-free bias), ``noisefree_PART.csv`` (every noise-free estimate, its truth and the scale's weight),
 ``design_PART.csv`` (the curves: line, energy, signal, seed index, the line's photons and the scatter's counts in
-the box at the peak and at the top of the sweep, the predicted SD at the weakest scored point), ``log_PART.txt``
-(with the seconds per spectrum of each method). All synthetic.
+the box at the peak and at the top of the sweep, the predicted SD at the weakest scored point without and with the
+blank's variance), ``log_PART.txt`` (with the seconds per spectrum of each method). All synthetic.
 
 **The Gaussian lines** are added to ``synthetic.mca_more``'s shared table only inside ``gauss_lines`` (around a
 curve's spectra and fits) and removed on leaving, so the table is as it was after any call of this module.
 
-**Time.** The full study (203 curves, ``--replicates 40``, the default methods but Sherpa) on 4 workers: the
-reader's methods, the template fit and PyMca take about 15 min; the Bayesian fit, its repeats scaled per curve
-(``repeats_for``: 137 040 curve repeats in all, 1000 at every signal up to 3000 photons, 1880 over the 29 lines at
-100 000; about 0.5 s per curve repeat), about 5 h; the noise-free fits are one fit per curve x method (seconds).
-About 5.5 h in all.
+**Time.** The full study (203 curves, ``--replicates 40``) on 4 workers. The main part (the default methods but
+Sherpa): the reader's methods and PyMca, 40 repeats each, about 15 min; the template fit, its repeats now scaled
+per curve with the blank's variance (``repeats_for``: 140 020 curve repeats in all, 1000 at every signal up to 3000
+photons; 0.002 s per spectrum, measured 2026-11-30), about 30 min; the Bayesian fit (137 040 curve repeats, 1000 at
+every signal up to 3000 photons; about 0.5 s per curve repeat), about 5 h; the noise-free fits are one fit per
+curve x method without a blank (seconds). About 5.75 h. Sherpa's W, in its own environment as a second part: the
+same 140 020 curve repeats at about 0.01 s per spectrum (``docs/studies/fitbench/equal_terms/grid_blanks_4``), about
+2.25 h more. About 8 h in all.
 """
 import os
 
@@ -156,8 +170,9 @@ SERIES_SEED = ts.SERIES_SEED
 GAUSS = 'Line'                       # a Gaussian line's family key: 'Line9.25 K'
 FAILED_SHARE = 0.5                   # a scored point without a number in this share of repeats or more: fails
 FAMILY = 0.05                        # the bounds: together, the worst point outside them in 5 % of curves
-NOT_NOISE_FREE = ('bayes:',)         # decided by its repeats, not by its noise-free fit (``noise_free_sound``)
+NOT_NOISE_FREE = ('bayes:', 'template:', 'sherpa:')   # decided by their repeats (``noise_free_sound``)
 DESIGN_TARGET = 0.01                 # such a method's repeats per curve: q SE < this / 3 (``repeats_for``)
+BLANK_EXPOSURE = 1.0                 # the blank's exposure, in the data's (``xrf_template_source``'s default)
 MAX_REPLICATES = 1000                # ... but at most this many
 PAGE = os.path.join('docs', 'studies', 'fitbench', 'design', 'blank_need.md')
 TABLE = 'blank_need.csv'
@@ -399,11 +414,18 @@ def noise_free_weights(c):
         return np.where(line > 0, line ** 2 / np.maximum(line + scatter, 1e-12), 0.0)
 
 
-def predicted_sd(c):
+def predicted_sd(c, blank=False):
     """One repeat's predicted SD of the ratio at the curve's weakest scored point (the top of the sweep), from the
-    expected counts in the box: √(line + scatter) / line."""
+    expected counts in the box: √(line + scatter) / line; with a blank (``blank`` True), the blank's own variance
+    too, scaled to the data's exposure, √(line + scatter + scatter / BLANK_EXPOSURE) / line (the blank's counting
+    noise passes into the estimate once it is subtracted or fitted as the background)."""
     line, scatter = point_boxes(c)
-    return float(math.sqrt(line[-1] + scatter[-1]) / line[-1]) if line[-1] > 0 else math.inf
+    return _sd_from(line[-1], scatter[-1], blank)
+
+
+def _sd_from(line, scatter, blank=False):
+    var = line + scatter + (scatter / BLANK_EXPOSURE if blank else 0.0)
+    return float(math.sqrt(var) / line) if line > 0 else math.inf
 
 
 # ---- running -----------------------------------------------------------------------------------------------------
@@ -428,55 +450,45 @@ def in_verdict(method):
 
 def noise_free_sound(method):
     """True where the noise-free fit (the expected counts as the data) gives the method's systematic error: a fit
-    that is a deterministic function of the counts and accepts non-integer ones. Not the Bayesian sampler
-    (``NOT_NOISE_FREE``): its estimate on the expected counts is one Markov chain's posterior median, which carries
-    the chain's own Monte Carlo error and the median's offset from the mean over draws, so its verdicts come from
-    its repeats, scaled per curve (``repeats_for``)."""
+    that is a deterministic function of the counts, accepts non-integer ones and needs no blank. Not
+    (``NOT_NOISE_FREE``):
+
+    - the Bayesian sampler: its estimate on the expected counts is one Markov chain's posterior median, which
+      carries the chain's own Monte Carlo error and the median's offset from the mean over draws;
+    - the fits with a blank (the template fit, Sherpa's W): with the exact blank, a noise-free fit removes the very
+      error a measured blank brings, its own counting noise passing through the nonlinear fit (Zn K at 1000
+      photons: 0.02 % noise-free against 7.9 % over 200 repeats, review of 2026-11-30). They are not given a
+      noise-free fit at all (``run_noise_free``).
+
+    Their verdicts come from their repeats, scaled per curve (``repeats_for``)."""
     return not method.startswith(NOT_NOISE_FREE)
 
 
-def repeats_for(method, c, replicates, cap, chunk, target=DESIGN_TARGET):
+def gets_noise_free_fit(method):
+    """True for a method fitted once to the expected counts (``run_noise_free``): every method but those with a
+    blank, which would need an exact blank, and an exact blank is not what a measurement has. The Bayesian fit's
+    noise-free fit is context only (``noise_free_sound``)."""
+    return not uses_blank(method)
+
+
+def repeats_for(method, c, replicates, cap, chunk, target=DESIGN_TARGET, sd=None):
     """The repeats of ``method`` on curve ``c``: ``replicates`` for a method decided by its noise-free fit; for one
     decided by its repeats (``noise_free_sound`` False), as many as make q SE < target / 3 at the weakest scored
     point, n = (q x the predicted SD / (target / 3))², q = ``bound_sds`` for 20 points and n repeats; the
-    predicted SD (``predicted_sd``) goes as 1 / √signal where the line outweighs the scatter in its box, so n
-    goes as 1 / signal there (1 / signal² under the scatter). At least ``replicates``, at most ``cap``, rounded up
-    to whole tasks of ``chunk``."""
+    predicted SD (``predicted_sd``; ``sd`` if given) carries the blank's own variance for a method with a blank. It
+    goes as 1 / √signal where the line outweighs the scatter in its box, so n goes as 1 / signal there (1 / signal²
+    under the scatter). At least ``replicates``, at most ``cap``, rounded up to whole tasks of ``chunk`` (and the
+    cap with them)."""
     if noise_free_sound(method):
         return replicates
-    sd = predicted_sd(c)
+    if sd is None:
+        sd = predicted_sd(c, uses_blank(method))
     n = replicates
     for _ in range(3):                   # q depends a little on n
         q = bound_sds(20, max(n - 1, 1))
         n = int(math.ceil((q * sd / (target / 3.0)) ** 2)) if math.isfinite(sd) else cap
         n = min(max(n, replicates), cap)
     return int(min(cap, chunk * math.ceil(n / chunk)))
-
-
-_EXACT = [False]                     # inside ``noise_free``: the template source gives the expected scatter
-_SOURCE_CTX = ts._ctx
-
-
-def _ctx(bench_context):
-    """``xrf_template_source._ctx``; inside ``noise_free`` it adds ``exact`` (the expected scatter, no draw), so the
-    noise-free fit with a blank is given the noise-free blank. Outside it, the source's own."""
-    c = _SOURCE_CTX(bench_context)
-    if _EXACT[0]:
-        c.setdefault('exact', True)
-    return c
-
-
-ts._ctx = _ctx
-
-
-@contextlib.contextmanager
-def noise_free():
-    prev = _EXACT[0]
-    _EXACT[0] = True
-    try:
-        yield
-    finally:
-        _EXACT[0] = prev
 
 
 def run_curve(task):
@@ -494,9 +506,11 @@ def run_curve(task):
 
 
 def run_noise_free(task):
-    """One curve's noise-free fits: each method told the expected counts as the data (and, with a blank, the
-    expected scatter as the blank; ``noise_free``). Rows (name, point, method, estimate, truth, weight)."""
+    """One curve's noise-free fits: each method told the expected counts as the data. Only the methods without a
+    blank (``gets_noise_free_fit``): a fit with a blank is never given an exact blank. Rows (name, point, method,
+    estimate, truth, weight)."""
     c, methods = task
+    methods = [m for m in methods if gets_noise_free_fit(m)]
     register(c)
     rows = []
     with gauss_lines(_lines_of(c)):
@@ -505,7 +519,7 @@ def run_noise_free(task):
         w = noise_free_weights(c)
         counts = [s.expected.copy() for s in spectra]
         for m in methods:
-            with noise_free(), ts.replicate(0):
+            with ts.replicate(0):
                 try:
                     r = list(xt.run_method(m, c.sc.cond, spectra, counts))
                 except Exception:
@@ -566,9 +580,11 @@ def score_noise_free(nf_rows, scored, npts):
     return float(abs(b[j])), j, b, w
 
 
-def score_curve(rows, npts, nf_rows=None, method=''):
+def score_curve(rows, npts, nf_rows=None, method='', weights=None):
     """One curve x method's rows (and its noise-free rows): dict of the score (see the module's docstring) and the
-    per-point list."""
+    per-point list. The free scale's weights are the design's (``weights``, ``noise_free_weights``; else the
+    noise-free rows' own, which are the same), as the noise-free fit's: one definition of "the worst point after
+    one free scale" for both. Only without either (tests on hand-made rows) the inverse of each point's SE²."""
     reps = sorted(set(r[1] for r in rows))
     R = np.full((len(reps), npts), np.nan)
     T = np.zeros(npts)
@@ -598,7 +614,12 @@ def score_curve(rows, npts, nf_rows=None, method=''):
         mean = np.nanmean(R, axis=0)
         sd = np.nanstd(R, axis=0, ddof=1)
         se = sd / np.sqrt(have)
-    w = np.where(scored & np.isfinite(mean) & (se > 0), 1 / np.maximum(se, 1e-12) ** 2, 0.0)
+    if weights is None and nf_rows:
+        weights = nf_wts
+    if weights is not None:
+        w = np.where(scored & np.isfinite(mean), np.asarray(weights, float), 0.0)
+    else:
+        w = np.where(scored & np.isfinite(mean) & (se > 0), 1 / np.maximum(se, 1e-12) ** 2, 0.0)
     if np.sum(w) <= 0:
         out['why'] = 'no scored point with a spread'
         return out, pts
@@ -628,6 +649,7 @@ def score_curve(rows, npts, nf_rows=None, method=''):
     for k in range(npts):
         if np.isfinite(b[k]):
             pts[k].update(ratio=float(mean[k] / scale), se=float(e[k]), sd=float(sd[k] / scale),
+                          q=float(q[k]) if use[k] else None,
                           nf_bias=None if nf_b is None or not np.isfinite(nf_b[k]) else float(nf_b[k]))
     return out, pts
 
@@ -660,12 +682,26 @@ def verdict(row, target):
     return 'not decided'
 
 
+def left_out(rows, target):
+    """The methods of a group left out of its verdict at ``target``: those whose repeats reached the cap
+    (``capped``) and that are still not decided there. A capped method whose bounds decide (its lower bound above
+    the target, or its upper bound at most it) stays in."""
+    return [r['method'] for r in rows if not r.get('not_run') and str(r.get('capped', '')) in ('1', 'True')
+            and verdict(r, target) == 'not decided']
+
+
 def group_verdict(rows, target):
-    """A group of methods on one curve: meets if any meets; misses if every one that ran missed or failed; else
-    not decided. With none run: 'not run'. Returns (verdict, the best method's id: the lowest upper bound)."""
+    """A group of methods on one curve, on the methods that can be decided: those left out (``left_out``: still not
+    decided at the cap of repeats) are set aside and named on the page. Meets if any meets; misses if every one
+    that ran missed or failed; else not decided (so also where every method is left out). With none run: 'not run'.
+    Returns (verdict, the best method's id: the lowest upper bound)."""
     ran = [r for r in rows if not r.get('not_run')]
     if not ran:
         return 'not run', None
+    out = set(left_out(ran, target))
+    if out and len(out) == len(ran):
+        return 'not decided', min(ran, key=lambda r: bounds(r)[1])['method']
+    ran = [r for r in ran if r['method'] not in out]
     vs = [verdict(r, target) for r in ran]
     scored = [r for r in ran if bounds(r) is not None]
     best = min(scored, key=lambda r: bounds(r)[1])['method'] if scored else ran[0]['method']
@@ -745,12 +781,14 @@ def run(a):
            len({c.signal for c in curves}), ','.join(methods), a.replicates, a.max_replicates, a.jobs, a.part))
     for n in notes:
         say(n)
-    design_out, n_reps = [], {}
+    design_out, n_reps, weights = [], {}, {}
     for c in curves:
         with gauss_lines(_lines_of(c)):
             row = dict(curve=c.name, family=c.family, kind=c.kind, energy_kev=c.energy, signal=c.signal, ci=c.ci,
                        **box_counts(c))
             row['predicted_sd_top'] = predicted_sd(c)
+            row['predicted_sd_top_blank'] = predicted_sd(c, blank=True)
+            weights[c.name] = noise_free_weights(c)
             for m in methods:
                 if runs_on(m, c) is None:
                     n_reps[(c.name, m)] = repeats_for(m, c, a.replicates, a.max_replicates, a.chunk)
@@ -765,7 +803,7 @@ def run(a):
             here = [m for m in ms if start < n_reps[(c.name, m)]]
             if here:
                 tasks.append((c, here, range(start, min(start + a.chunk, top))))
-    nf_tasks = [(c, [m for m in methods if runs_on(m, c) is None]) for c in curves]
+    nf_tasks = [(c, [m for m in methods if runs_on(m, c) is None and gets_noise_free_fit(m)]) for c in curves]
     rows, nf, secs = {}, {}, {}
     with ProcessPoolExecutor(a.jobs) as ex:
         futs = [ex.submit(run_noise_free, t) for t in nf_tasks if t[1]]
@@ -792,8 +830,9 @@ def run(a):
                 continue
             r = [x for x in rows.get(c.name, []) if x[3] == m and x[1] < n_reps[(c.name, m)]]
             q = [x for x in nf.get(c.name, []) if x[2] == m]
-            s, pts = score_curve(r, len(c.sc.qz), q, m)
-            scores.append(dict(base, not_run='', **s))
+            s, pts = score_curve(r, len(c.sc.qz), q, m, weights[c.name])
+            capped = not noise_free_sound(m) and n_reps[(c.name, m)] >= a.max_replicates
+            scores.append(dict(base, not_run='', capped=int(capped), **s))
             points += [dict(curve=c.name, method=m, point=k, **p) for k, p in enumerate(pts)]
             nf_out += [dict(curve=c.name, method=m, point=x[1], estimate=x[3], truth=x[4], weight=x[5]) for x in q]
     write_csv(os.path.join(a.out, 'scores_%s.csv' % a.part), scores)
@@ -857,11 +896,20 @@ def cells(scores, design_rows, targets=TARGETS):
             vn, bn = group_verdict(no, t)
             vw, bw = group_verdict(wi, t)
             tag = '%g%%' % (100 * t)
+            out_ = left_out(no, t) + left_out(wi, t)
+            no_t = [r for r in no if r['method'] not in out_]
+            wi_t = [r for r in wi if r['method'] not in out_]
             row['without %s' % tag] = vn
             row['best without %s' % tag] = bn
             row['with %s' % tag] = vw
             row['best with %s' % tag] = bw
-            row['cell %s' % tag] = cell_verdict(vn, vw, clearly_better(no, wi))
+            row['cell %s' % tag] = cell_verdict(vn, vw, clearly_better(no_t, wi_t))
+            ran_w = [r for r in wi if not r.get('not_run')]
+            if vn == 'misses' and ran_w and not [r for r in wi_t if not r.get('not_run')]:
+                # every blank fit left out at the cap: no verdict on the blank
+                row['cell %s' % tag] = 'not decided'
+            row['left out %s' % tag] = ','.join(out_)
+            row['refused %s' % tag] = ','.join(r['method'] for r in no_t + wi_t if verdict(r, t) == 'fails')
             for r in apart:                  # PyMca: tabulated lines only, shown apart, in no verdict
                 row['%s %s' % (r['method'], tag)] = verdict(r, t)
         out.append(row)
@@ -893,14 +941,18 @@ def answer(rows, target):
     other = [(r['family'], r['signal'], r['cell %s' % tag]) for r in rows
              if r['cell %s' % tag] not in (NEEDED, NEEDED_MORE, NO_HELP, 'not decided', 'no blank needed')]
     n_cells += len(other)
-    tail = _tally(per, other, n_cells)
+    refused = [(r['family'], r['signal'], r['refused %s' % tag]) for r in rows
+               if r.get('refused %s' % tag) and r['cell %s' % tag] != 'no blank needed']
+    out = [(r['family'], r['signal'], r['left out %s' % tag]) for r in rows if r.get('left out %s' % tag)]
+    tail = _tally(per, other, n_cells, refused, out)
+    head = SYSTEMATIC % tag
     hit = [p for p in per if p['needed_up_to'] is not None]
     if not hit:
         return dict(low=None, high=None, elements=[], gaussians=[], per_energy=per, gaps=[], z=None,
-                    undecided=_cells_of(per, 'not decided'), n_cells=n_cells,
-                    sentence='For a 10 keV beam and a %s target, no cell tried is shown to need a blank: at no '
-                             'energy and signal do all the fits without one miss the target where a fit with one '
-                             'meets it or does surely better. %s' % (tag, tail))
+                    undecided=_cells_of(per, 'not decided'), n_cells=n_cells, refused=refused, left_out=out,
+                    sentence='%s, no cell tried is shown to need a blank: at no energy and signal do all the fits '
+                             'without one miss the target where a fit with one meets it or does surely better. %s'
+                             % (head, tail))
     low, high = hit[0]['energy_kev'], hit[-1]['energy_kev']
     elements = [p['family'] for p in hit if p['kind'] == 'element']
     gaussians = ['%.2f' % p['energy_kev'] for p in hit if p['kind'] == 'gaussian']
@@ -912,14 +964,30 @@ def answer(rows, target):
                 'higher)' % _n(z))
     else:
         upto = 'at signals up to %s photons at the curve\'s peak' % _n(z)
-    sentence = ('For a 10 keV beam and a %s target, a Qz-sweep blank on clean water is needed for lines between '
+    sentence = ('%s, a Qz-sweep blank on clean water is needed for lines between '
                 '%.2f and %.2f keV (%s%s) %s; the scored points of such a curve hold %s photons and more. There '
                 'every fit without a blank misses the target, and the fit with one meets it or does surely better. %s'
-                % (tag, low, high, ', '.join(elements) or 'no tabulated element',
+                % (head, low, high, ', '.join(elements) or 'no tabulated element',
                    ('; Gaussian lines at %s keV' % ', '.join(gaussians)) if gaussians else '', upto,
                    _n(z * WEAKEST_SCORED), tail))
     return dict(low=low, high=high, elements=elements, gaussians=gaussians, per_energy=per, gaps=gaps, z=z,
-                undecided=_cells_of(per, 'not decided'), n_cells=n_cells, sentence=sentence)
+                undecided=_cells_of(per, 'not decided'), n_cells=n_cells, refused=refused, left_out=out,
+                sentence=sentence)
+
+
+SYSTEMATIC = ('For a 10 keV beam and a %s target on the systematic error (the worst scored point\'s bias after one '
+              'free scale; the counting noise is not included)')
+
+
+def design_note(target, design=DESIGN_TARGET):
+    """What the repeats of the methods decided by their repeats were sized for, against ``target``: q SE < design
+    / 3 at the weakest scored point, so the bounds stand within that of the worst point's bias, a share of this
+    target."""
+    half = design / 3.0
+    return ('The repeats of the methods decided by their repeats (the Bayesian fit and the fits with a blank) were '
+            'sized for a %g %% design target: q SE < %.2g %% at the weakest scored point, %.2g x this %g %% target, '
+            'so a worst point within about %.2g %% of it can stay not decided.'
+            % (100 * design, 100 * half, half / target, 100 * target, 100 * half))
 
 
 def _cells_of(per, key):
@@ -932,24 +1000,48 @@ def _named(groups):
     return '; '.join('%s at %s' % (fam, ', '.join(_n(s) for s in sig)) for fam, sig in groups)
 
 
-def _tally(per, other, n_cells):
-    """The rest of an answer's sentence: every cell counted, the undecided ones named. 'Not needed' only where a
-    fit without a blank meets the target."""
+def _tally(per, other, n_cells, refused=(), out=()):
+    """The rest of an answer's sentence: every cell counted, the undecided ones named, the cells where a miss is a
+    refusal (a method gave no number: ``refused``, (line, signal, methods)) counted and named, and the methods left
+    out of a verdict at the cap of repeats (``out``) named. 'Not needed' only where a fit without a blank meets the
+    target."""
     meets = sum(len(p['meets']) for p in per)
     und = _cells_of(per, 'not decided')
     n_und = sum(len(s) for _, s in und)
     nohelp = _cells_of(per, 'no_help')
     n_nohelp = sum(len(s) for _, s in nohelp)
     need = sum(len(p['blank_meets']) + len(p['blank_more']) for p in per)
-    out = ['Of the %d cells (line x signal): blank needed in %d; no blank needed (a fit without one meets the '
-           'target) in %d' % (n_cells, need, meets)]
-    out.append('not decided in %d (%s)' % (n_und, _named(und) if und else 'none'))
+    parts = ['Of the %d cells (line x signal): blank needed in %d; no blank needed (a fit without one meets the '
+             'target) in %d' % (n_cells, need, meets)]
+    parts.append('not decided in %d (%s)' % (n_und, _named(und) if und else 'none'))
     if n_nohelp:
-        out.append('every fit misses and the blank does no better in %d (%s)' % (n_nohelp, _named(nohelp)))
+        parts.append('every fit misses and the blank does no better in %d (%s)' % (n_nohelp, _named(nohelp)))
     if other:
-        out.append('no fit with a blank in %d (%s)' % (len(other), '; '.join('%s at %s' % (f, _n(s))
-                                                                              for f, s, _ in other)))
-    return '; '.join(out) + '. Photons at the curve\'s peak.'
+        parts.append('no fit with a blank in %d (%s)' % (len(other), '; '.join('%s at %s' % (f, _n(s))
+                                                                                for f, s, _ in other)))
+    parts.append('a miss that is a refusal (a method gave no number at a scored point, counted as a miss) in %d '
+                 '(%s)' % (len(refused), '; '.join('%s at %s: %s' % (f, _n(s), m.replace(',', ', '))
+                                                   for f, s, m in refused) or 'none'))
+    if out:
+        parts.append('left out of the verdict, still not decided at the cap of repeats: %s'
+                     % '; '.join('%s at %s' % (m.replace(',', ', '), _cells_list(fs))
+                                 for m, fs in _by_method(out)))
+    return '; '.join(parts) + '. Photons at the curve\'s peak.'
+
+
+def _by_method(out):
+    """[(methods, [(line, signal)])] of the cells ``out`` ((line, signal, methods)), grouped by the methods."""
+    by = {}
+    for f, s, m in out:
+        by.setdefault(m, []).append((f, s))
+    return sorted(by.items())
+
+
+def _cells_list(fs):
+    by = {}
+    for f, s in fs:
+        by.setdefault(f, []).append(s)
+    return ', '.join('%s (%s)' % (f, ', '.join(_n(s) for s in sorted(v))) for f, v in by.items())
 
 
 def _n(v):
@@ -1001,20 +1093,27 @@ def render(folder, page=PAGE):
     L.append('How each number is found: **X** and **Y** are the lowest and highest line energies at which, at '
              'some signal tried, every fit without a blank misses the target while the fit with a blank meets it or '
              'does surely better (its upper bound below their lower bounds); **Z** is the highest signal tried at '
-             'which that still happens at any of those energies (per line in the tables below). **Each method\'s '
-             'systematic error is its noise-free fit\'s**: the method fitted to the expected counts (and, with a '
-             'blank, to the expected scatter as the blank), the worst |bias| over the scored points after one free '
-             'scale; it meets the target where that is at most the target and misses where it is above, whatever '
-             'the number of repeats. The repeats give the noise as context (one repeat\'s SD per point) and check the '
-             'noise-free fit: where their mean bias differs from it at a scored point by more than its bound (q '
-             'standard errors: Student\'s t of that point\'s repeats, Bonferroni over the scored points, a 5 %% '
-             'chance together; q = 3.2 for 20 points and 40 repeats), or for a method whose noise-free fit is no '
-             'measure of its bias (the Bayesian sampler: its estimate on the expected counts is one chain\'s '
-             'posterior median, with the chain\'s own Monte Carlo error), the cell is decided by the repeats\' '
-             'bounds instead ("misses": the worst point\'s bias above the target by more than its bound; "meets", '
-             'below it by more than that; else **not decided**). The Bayesian fit\'s repeats are scaled per curve so '
-             'that q SE < 1 %% / 3 at the weakest scored point (n goes as 1 / signal where the line outweighs the '
-             'scatter), up to %d. Every cell is decided on the same methods, those that run on both kinds of line '
+             'which that still happens at any of those energies (per line in the tables below). **The target is on '
+             'the systematic error**: the worst |bias| over the scored points after one free scale, the counting '
+             'noise not included. **For a method without a blank, its systematic error is its noise-free fit\'s**: '
+             'the method fitted to the expected counts; it meets the target where that is at most the target and '
+             'misses where it is above, whatever the number of repeats. The repeats give the noise as context (one '
+             'repeat\'s SD per point) and check the noise-free fit: where their mean bias differs from it at a scored '
+             'point by more than its bound (q standard errors: Student\'s t of that point\'s repeats, Bonferroni over '
+             'the scored points, a 5 %% chance together; q = 3.2 for 20 points and 40 repeats), the cell is decided '
+             'by the repeats\' bounds instead ("misses": the worst point\'s bias above the target by more than its '
+             'bound; "meets", below it by more than that; else **not decided**). Both use one free scale, weighted '
+             'by the design\'s predicted variance of each point. **Decided by their repeats only**: the Bayesian '
+             'sampler (its estimate on the expected counts is one chain\'s posterior median, with the chain\'s own '
+             'Monte Carlo error) and **the fits with a blank** (the template fit, Sherpa\'s W): given the exact '
+             'blank, their noise-free fit removes the very error a measured blank brings, its own counting noise '
+             'passing through the nonlinear fit, so they get no noise-free fit at all. Their repeats are scaled per '
+             'curve so that q SE < 1 %% / 3 at the weakest scored point, from the predicted SD with the blank\'s own '
+             'variance for a fit with one (n goes as 1 / signal where the line outweighs the scatter), up to %d. A '
+             'method still not decided at that cap is **left out** of its group\'s verdict, which is made on the '
+             'methods that can be decided, and is named in the answer; one whose bounds decide at the cap stays in. '
+             'A scored point without a number in half the repeats or more is a **refusal**, counted as a miss and '
+             'named in the answer. Every cell is decided on the same methods, those that run on both kinds of line '
              '(%s); PyMca runs on tabulated lines only, so it is shown apart (its own table below) and is in no '
              'verdict. Where every fit misses and the blank does no better, the miss is not the scatter\'s (too few '
              'counts, or the blank\'s own noise) and those cells are left out of X, Y and Z. "No blank needed" is '
@@ -1030,7 +1129,8 @@ def render(folder, page=PAGE):
         L.append('### %s target: per line' % tag)
         L.append('')
         L.append('Signals in photons at the curve\'s peak. "Blank needed": every fit without a blank misses; the '
-                 'blank fit meets, or does surely better but needs more counts too ("and more counts").')
+                 'blank fit meets, or does surely better but needs more counts too ("and more counts"). '
+                 + design_note(t))
         L.append('')
         L.append('| line | keV | kind | blank needed up to | blank needed at | blank needed, and more counts, at | '
                  'every fit misses, the blank no better, at | not decided at | no blank needed at |')
@@ -1127,7 +1227,8 @@ def render(folder, page=PAGE):
              'energy, the detector\'s resolution, the calibration. Without a measured blank: %s. With one: %s, '
              'given a clean-water Qz sweep, an independent draw of the same scatter at every point with no line '
              'and one spectrum\'s exposure (`xrf_template_source`), one sweep per repeat. The noise-free fit of each '
-             'method is told the expected counts as the data and, with a blank, the expected scatter as the blank. '
+             'method without a blank is told the expected counts as the data; a fit with a blank gets no noise-free '
+             'fit (an exact blank is not what a measurement has). '
              'PyMca is not run on a Gaussian line (it fits elements from its own tables), so it is in no verdict '
              'and is shown apart. Methods in this run: %s.'
              % (', '.join('`%s`' % m for m in NO_BLANK), ', '.join('`%s`' % m for m in WITH_BLANK),
@@ -1136,15 +1237,16 @@ def render(folder, page=PAGE):
     L.append('**How each number is scored.** Per point, estimate / truth, its mean over the repeats and the standard '
              'error of that mean; one free scale (their weighted mean over the scored points: the points holding at '
              'least %d %% of the peak\'s photons, 20 of 23), so a constant bias and the calibration drop out; the '
-             'bias of each point after it; each point\'s SE carries the free scale\'s own variance and its covariance '
+             'bias of each point after it (the scale weighted by the design\'s predicted variance of each point, '
+             'line² / (line + scatter) in the box, so it depends on no draw); each point\'s SE carries the free scale\'s own variance and its covariance '
              'with the point (first order). The worst point is the largest |bias|; its bounds are '
              'max(|bias| - q SE) and max(|bias| + q SE) over the points (q per point, from its own number of values '
-             '- 1). The noise-free fit is scored the same way, its scale weighted by the design\'s predicted '
-             'variance of each point (line² / (line + scatter) in the box), so it depends on no draw. Against a '
+             '- 1). The noise-free fit is scored the same way, with the same weights. Against a '
              'target, as above: by the noise-free worst point where it decides, else meets if the upper bound is at '
              'most the target, misses if the lower bound is above it, else not decided. A '
              'curve with a scored point without a number in half its repeats fails (a miss). A group (with or '
-             'without a blank) meets if any of its methods meets, misses if every one misses or fails. The '
+             'without a blank) meets if any of its methods meets, misses if every one misses or fails, on the methods '
+             'that can be decided (one still not decided at the cap of repeats is left out and named). The '
              'chi-squared of the shape, Σ (bias / SE)² / '
              '(points - 1), ideal ν/(ν - 2) for ν = repeats - 1, says whether the bias shows at all at this many '
              'repeats; one repeat\'s SD per point is the curve\'s own counting noise, which the target does not '

@@ -68,8 +68,8 @@ def test_noise_free_curves_give_the_true_gamma(design, mode, cal_range):
 def test_the_stated_error_and_the_calibrations_share_are_honest(design, mode):
     """Gaussian noise of the stated size on both curves, a short calibration below the edge only (so that its share
     is large): the pulls have SD 1, the stated share matches 1 - var(perfect calibration) / var. The errors are
-    stated from the data, sqrt(N), as the bench's methods state theirs (the slope of E² on N over replicates is
-    about 1 for every default method)."""
+    stated from the data, sqrt(N): the Poisson form the model weights take (k = 1 here, so g = 1; a bench method's
+    slope of E² on N is checked against its own g = 1 / k by ``error_slopes``)."""
     d = design
     rng = np.random.default_rng(7)
     n, f, g = 4000, 0.25, 10.0
@@ -92,7 +92,7 @@ def test_threshold_and_crossing():
     assert se.threshold(np.arange(1.0, 101.0)) == 95.0
     assert se.threshold(np.array([np.nan] * 99 + [1.0])) == -math.inf
     assert se.crossing([0, 1, 2], [0.05, 0.5, 1.0], 0.5) == 1.0
-    assert se.crossing([0, 1, 2], [0.05, 0.25, 0.75], 0.5) == pytest.approx(1.5)
+    assert 1.0 < se.crossing([0, 1, 2], [0.05, 0.25, 0.75], 0.5) < 2.0       # one line through all three
     assert math.isnan(se.crossing([0, 1, 2], [0.05, 0.2, 0.4], 0.95))
     # on the probit scale: a Gaussian estimate's power, Phi((G - c) / s), is crossed exactly between any two levels
     from statistics import NormalDist
@@ -103,6 +103,20 @@ def test_threshold_and_crossing():
     assert se.crossing(lv, pw, 0.95) == pytest.approx(c + 1.6448536 * s_, rel=1e-6)
     assert se.crossing(lv, pw, 0.5) == pytest.approx(c, rel=1e-6)
     assert se.crossing([0, 10, 20], [0.05, 0.5, 1.0], 0.95, n=200) < 20      # a power of 1 stays finite
+    # one weighted probit line through the levels strictly inside (0, 1): a level saturated at a power of 1 is left
+    # out, not clipped (clipping pushed the crossing high). An exact Gaussian, c = 6, s = 2: Gamma_95 = 9.29
+    c, s_ = 6.0, 2.0
+    g95 = c + 1.6448536 * s_
+    lv = [0.0, 4.0, 8.0, 10.0, 15.0]
+    pw = [nd.cdf((g - c) / s_) for g in lv]
+    pw_sat = pw[:-1] + [1.0]                                                 # 15 c.A: every curve of 200 detected
+    assert se.crossing(lv, pw_sat, 0.95, n=200) == pytest.approx(g95, rel=0.03)
+    assert se.crossing(lv, pw, 0.95, n=200) == pytest.approx(g95, rel=1e-6)
+    assert se.crossing(lv[:3] + [15.0], pw[:3] + [1.0], 0.95, n=200) == pytest.approx(g95, rel=0.03)
+    # binomial weights: a level near 0.5 counts more than one near 0 or 1 (the probit's variance is smallest there)
+    noisy = [nd.cdf((g - c) / s_) for g in lv]
+    noisy[0] = 0.01                                                           # an outlier at a power near 0
+    assert abs(se.crossing(lv, noisy, 0.95) - g95) < 0.25 * abs(lv[1] - lv[0])
     for g in (25.0, 30.0, 40.0):
         assert g in se.GAMMAS
 
@@ -175,7 +189,7 @@ def test_score_on_a_stub_method(design):
     det = next(r for r in d_rows if r['mode'] == 'fixed' and r['cal_range'] == 'all')
     assert det['false_alarm_stated'] == pytest.approx(0.05, abs=0.015)
     assert det['critical'] == pytest.approx(1.645 * sd0, rel=0.1)
-    assert det['gamma_95'] == pytest.approx(3.29 * sd0, rel=0.12)
+    assert det['gamma_95'] == pytest.approx(3.29 * sd0, rel=0.03)
     assert det['gamma_50'] < det['gamma_95']
 
 
@@ -213,3 +227,80 @@ def test_a_small_run_and_its_page(tmp_path, monkeypatch):
     assert 'not applicable at Γ = 0' in text
     assert not re.search(r'[A-Za-z]:[\\/]|/Users/|/home/|\\Users\\', text)
     assert str(tmp_path) not in text
+
+
+def test_the_background_variance_is_a_per_point_model_not_each_points_own():
+    """bg per point: the median over the replicates of E² - g N, the same for every replicate; a replicate counted
+    high does not get a smaller weight from its own counts."""
+    N = np.array([[100.0, 50.0], [120.0, 40.0], [80.0, 60.0]])
+    E = np.sqrt(N + np.array([10.0, 4.0]))                      # E² = N + bg, g = 1
+    bg = se.background_variance(N, E, np.isfinite(N), 1.0)
+    assert bg == pytest.approx([10.0, 4.0])
+    w = se._model_weights(N, E, np.full_like(N, 100.0), np.isfinite(N), 1.0)
+    assert np.allclose(w[:, 0], w[0, 0])                         # one weight per point at a common model
+    assert se.background_variance(N, np.sqrt(0.5 * N), np.isfinite(N), 1.0) == pytest.approx([0.0, 0.0])
+
+
+def test_the_bias_at_gamma_0_with_a_lower_error_slope():
+    """The reviewer's case: Poisson line plus a background estimated from sidebands, its errors stated from the
+    data; a method whose E² slope on N is 0.7 instead of g = 1 keeps Gamma = 0 unbiased with the per-point model of
+    the background variance (the point's own E² - g N biased it)."""
+    d = se.Design('xfntr_hard')
+    rng = np.random.default_rng(1)
+    n = 20000
+    bg = 0.0074 * d.scatter()
+
+    def curves(slope):
+        m = d.line_photons(0.0, 1.0)
+        T, Sb = rng.poisson(m + bg, (n, len(m))), rng.poisson(2 * bg, (n, len(m)))
+        N = T - Sb / 2.0
+        E2 = T + Sb / 4.0 + (slope - 1.0) * N
+        return N, np.sqrt(np.maximum(E2, 1))
+    for slope in (1.0, 0.7):
+        Nc, Ec = curves(slope)
+        Ns, Es = curves(slope)
+        A, sA = se.fit_calibration(Nc, Ec, d.B, 1.0)
+        gh, var, _ = se.FITS['fixed'](Ns, Es, d.S, d.B, A, sA)
+        assert abs(np.mean(A) / d.A - 1) < 4 * np.std(A) / d.A / math.sqrt(n)
+        assert abs(gh.mean()) < 4 * gh.std() / math.sqrt(n), slope
+
+
+def test_the_sd_ratio_has_a_bootstrap_se_and_its_upper_bound_decides():
+    rng = np.random.default_rng(5)
+    xo = rng.normal(0, 1, 400)
+    x = xo + rng.normal(0, 0.3, 400)                              # SD ratio about 1.04
+    e = se.ratio_se(x, xo, 200)
+    assert 0 < e < 0.02
+    assert math.isnan(se.ratio_se(x[:2], xo[:2]))
+    row = {'sd_ratio_G10': 1.05, 'sd_ratio_G10_se': 0.04}
+    assert se.ratio_upper(row, 'sd_ratio_G10') == pytest.approx(1.05 + 1.6448536 * 0.04)
+    ans = [dict(series='s', mode='fixed', cal_range='all', method='m', f=f, sd_ratio_G10=r, sd_ratio_G10_se=e_)
+           for f, r, e_ in ((0.5, 1.2, 0.01), (1.0, 1.05, 0.04), (2.0, 1.03, 0.01), (4.0, 1.01, 0.01))]
+    assert se._enough_f(ans, 's', 'fixed', 'all', 'm', [0.5, 1.0, 2.0, 4.0], 10.0) == 2.0   # 1.05 + 1.645 x 0.04 > 1.1
+
+
+def test_gamma_0_anchors_the_ratio_at_the_limit_in_fixed_mode_only():
+    def rows(mode):
+        return [dict(mode=mode, gamma=g, sd=sd, sd_perfect_cal=1.0, sd_ratio_se=0.01, share_cal_stated=0.1)
+                for g, sd in ((0.0, 1.3), (10.0, 1.1), (20.0, 1.05))]
+    fixed = se._ratios_at(rows('fixed'), 5.0)
+    assert fixed['sd_ratio_limit'] == pytest.approx(1.2)          # between Gamma = 0 and 10
+    assert fixed['sd_ratio_limit_se'] == pytest.approx(0.01)
+    free = se._ratios_at(rows('free'), 5.0)
+    assert math.isnan(free['sd_ratio_limit']) and free['sd_ratio_G0'] == se.NA_FREE
+
+
+def test_the_error_form_check_compares_the_slope_with_one_over_k(design):
+    """A stub method stating Poisson errors on the raw photons, k = 0.8: in the calibrated scale its slope of E² on
+    N is g = 1 / k = 1.25, and the check gives 1."""
+    d = design
+    rng = np.random.default_rng(2)
+    k, cells = 0.8, {}
+    for g in (0.0, 10.0):
+        m = d.line_photons(g, 1.0) * k
+        raw = rng.poisson(m + 30.0, (400, len(m))) - 30.0
+        cells[(d.name, 'stub', 'sample', g)] = se._arrays(raw, np.sqrt(np.maximum(raw + 30.0, 1)), k)
+    r = se.error_slopes(cells, {d.name: d}, ['stub'], (0.0, 10.0))[0]
+    assert r['g'] == pytest.approx(1.25)
+    assert r['e2_slope'] == pytest.approx(1.25, rel=0.1)
+    assert r['e2_slope_over_g'] == pytest.approx(1.0, rel=0.1)
