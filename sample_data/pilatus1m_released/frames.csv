@@ -1,0 +1,4 @@
+file,set,run,shows,qz_inv_A,exposure_s,beam_x_B5,beam_y_B5,distance_mm,spot_file_row,spot_file_col,spot_reader_row,spot_reader_col,offset_rows_px,offset_cols_px,counts_11x11,background_per_px,pixels_masked
+moving_1_first.tif,moving,before 2019,"reflectivity series: low Qz, spot nearest the beam pixel",0.0250,5,301,818,2809.0,806.7,301.8,301.8,235.3,-11.3,0.8,1462552,3.0,75683
+moving_2_middle.tif,moving,before 2019,reflectivity series: a frame between,0.1600,60,301,818,2809.0,746.0,305.1,305.1,296.0,-72.0,4.1,35281,35.0,75683
+moving_3_last.tif,moving,before 2019,"reflectivity series: high Qz, spot farthest from the beam pixel",0.3000,120,301,818,2809.0,683.1,315.2,315.2,358.9,-134.9,14.2,17252,81.0,75683
