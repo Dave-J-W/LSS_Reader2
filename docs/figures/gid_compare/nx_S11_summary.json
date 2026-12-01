@@ -5,8 +5,8 @@
  ],
  "k": 0.37311907591205207,
  "sigma_ratio_equal_bins_median": {
-  "qxy_profile": 3.8803940731618143,
-  "qz_profile": 3.677555041030514
+  "qxy_profile": 3.880393505207987,
+  "qz_profile": 3.6775545403617773
  },
  "common_qxy": [
   1.235170628803421,
@@ -19,18 +19,18 @@
  "low_level_top_qz": 0.6802285760630852,
  "peaks": {
   "legacy": {
-   "centre": 1.4662795839551865,
-   "centre_err": 0.0003740754818923375,
-   "fwhm": 0.018030482633114197,
-   "fwhm_err": 0.0009116523131854249,
-   "rel_err_at_peak": 0.025509927694423725,
-   "chi2": 1.1444107378131483,
+   "centre": 1.466279583960745,
+   "centre_err": 0.00037407542539069335,
+   "fwhm": 0.018030482595935173,
+   "fwhm_err": 0.0009116521709997471,
+   "rel_err_at_peak": 0.02550992375320144,
+   "chi2": 1.1444110660343074,
    "params": [
-    9.920482683328487,
-    1.4662795839551865,
-    0.007656840985009206,
-    9.475311524099604,
-    -32.166641803121585
+    9.92048269257473,
+    1.466279583960745,
+    0.007656840969220729,
+    9.475311526697546,
+    -32.16664192155284
    ],
    "window": [
     1.424058288814955,
@@ -166,5 +166,5 @@
    "1"
   ]
  ],
- "command": "python tests/tools/gid_compare_figures.py --scans 11 --out docs/figures/gid_compare"
+ "command": "python tests/tools/gid_compare_figures.py --out /tmp/claude-0/-home-user-LSS-Reader2/b8a0de0d-fd74-5ae1-a542-26f69504d716/scratchpad/regen/gid_compare_figures"
 }
