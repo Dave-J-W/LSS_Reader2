@@ -47,6 +47,10 @@ description: Keep LSS_Reader2's committed figures and tables in step with the co
   `inputs` for data files it reads, `repo_out`, `seconds`, and variations citing `path#heading`. Each
   anchor must match exactly one line, so rewording a quoted heading breaks `test_toolbox`.
 - `python -m lss_toolbox --render` rewrites `docs/TOOLS.md`.
+- **`defaults={'--out': OUT}`, never a repository path.** The audit replaces only `OUT`, so an item whose
+  `--out` default names a committed folder is run in place and rewrites the products it should compare
+  (guard_error_study, 2026-12-01: only its `seconds` changed, reverted). A tool that reads its inputs from
+  the folder it writes (xrf_models_compare) needs a separate input option first.
 - **A new item is a new Tools menu action, so regenerate `docs/manual/controls.md`:**
 
       QT_QPA_PLATFORM=offscreen LSS_READER_LOG_DIR=$S/logs LSS_READER_PREFS=$S/prefs.json \
@@ -62,6 +66,16 @@ description: Keep LSS_Reader2's committed figures and tables in step with the co
 - Re-audit just those items (`--only`), then commit `verified.json`.
 - Do not audit while editing files the tools import: fingerprints are taken at the end of each item, so
   an edit made mid-audit gets recorded against a run that never used it.
+
+## Regenerating from an audit
+
+- An audit's run folder already holds the rerun products. When the tool stamps no revision (no
+  `LSS_TOOLS_REVISION`, the verdict is not "stamp"), copy them over the committed files instead of a
+  second long run (qoff_study, 30 min), then fix the text that quotes them. Otherwise rerun with the
+  run's own arguments and `--out` pointing at a scratch folder.
+- Never commit a JSON `command` that names a scratch path (compare_methods' `manifest.json`): revert it.
+- Git-ignored products (`docs/comparisons_data/*_map.csv`) are compared too when present on disk: refresh
+  the local copies, and add only tracked files (`git add -u`), since naming an ignored file aborts `git add`.
 
 ## Costs (this container)
 
