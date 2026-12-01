@@ -7821,6 +7821,7 @@ class MainWindow (QMainWindow):
                 self.pilGeometry()
             except Exception as e:
                 raise ValueError('the frames\' geometry is not known yet (%s); show the frames first' % e)
+        for j,i in enumerate(self.selectedPilFramesNums):
             scan=self.pilScanNum[i]
             out.append(gidmod.GIDFrame(self.pilData[i],self.pilErrorData[i],self.pilMonc[i],self.pil_AbsNum[i],scan,
                                        self.pilFileQzs[i],self.pilAlpha[i],self.pilTrueAlpha[i],self.pil_Dth[i],
