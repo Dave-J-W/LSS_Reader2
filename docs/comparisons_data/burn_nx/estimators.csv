@@ -1,19 +1,27 @@
 scan,kind,estimator,quantity,best,stable,delta_constant_linear,c_hat,criterion,median_frame_chi2,residual_relative,scatter_factor,change_model,change_best_s,change_confident_s
-14,gid,stretched,intensity,constant,True,-1.27,1.0,AICc,1.018,0.031924,0.863,linear,431.31,178.39
-14,gid,stretched,centre,exponential,False,209.82,1.0,AICc,1.018,0.000141,0.947,exponential,76.45,68.83
-14,gid,stretched,fwhm,constant,True,-2.45,1.0,AICc,1.018,0.02156,0.688,linear,11167.43,358.0
-14,gid,moments,intensity,constant,True,-2.44,1.0,AICc,,0.028994,1.798,linear,3814.19,233.6
-14,gid,moments,centre,exponential,False,8.89,1.0,AICc,,0.000383,1.094,exponential,338.05,228.8
-14,gid,moments,fwhm,linear,True,0.12,1.0,AICc,,0.026746,0.979,linear,316.71,155.21
-14,gid,fit,intensity,exponential,False,4.06,1.0,AICc,9.643,0.046213,1.419,exponential,116.32,71.39
-14,gid,fit,centre,exponential,False,74.5,1.0,AICc,9.643,0.000286,1.332,exponential,126.42,106.85
-14,gid,fit,fwhm,linear,True,1.42,1.0,AICc,9.643,0.072438,2.769,linear,110.52,63.56
-15,gid,stretched,intensity,constant,True,-1.46,1.0,AICc,4.38,0.017568,0.934,linear,729.49,283.98
-15,gid,stretched,centre,double exponential,False,20800.55,1.0,AICc,4.38,5e-05,0.593,double exponential,20.92,9.97
-15,gid,stretched,fwhm,exponential,False,155.75,1.0,AICc,4.38,0.016381,0.987,exponential,63.14,56.02
-15,gid,moments,intensity,exponential,True,1.39,1.0,AICc,,0.016157,1.932,exponential,452.92,249.2
+14,gid,separated,intensity,constant,True,-2.46,1.0,AICc,0.995,0.044332,1.05,linear,inf,161.04
+14,gid,separated,centre,exponential,False,211.66,1.0,AICc,0.995,0.000158,1.017,exponential,49.7,44.77
+14,gid,separated,fwhm,constant,True,-2.23,1.0,AICc,0.995,0.044747,1.503,linear,689.17,153.32
+14,gid,separated,shoulder,linear,True,0.43,1.0,AICc,0.995,0.045206,0.918,linear,184.1,97.69
+14,gid,stretched,intensity,constant,True,-1.27,1.0,AICc,1.018,0.031923,0.863,linear,431.3,178.39
+14,gid,stretched,centre,exponential,False,223.58,1.0,AICc,1.018,0.000141,0.918,exponential,76.45,69.05
+14,gid,stretched,fwhm,constant,True,-2.45,1.0,AICc,1.018,0.02156,0.766,linear,11161.41,322.0
+14,gid,moments,intensity,constant,True,-2.44,1.0,AICc,,0.028994,1.771,linear,3814.2,237.38
+14,gid,moments,centre,exponential,False,9.6,1.0,AICc,,0.000383,1.062,exponential,338.06,231.03
+14,gid,moments,fwhm,constant,True,-0.04,1.0,AICc,,0.028425,1.012,linear,316.71,152.59
+14,gid,fit,intensity,exponential,False,4.62,1.0,AICc,9.642,0.046211,1.362,exponential,116.33,72.49
+14,gid,fit,centre,exponential,False,74.49,1.0,AICc,9.642,0.000286,1.332,exponential,126.42,106.85
+14,gid,fit,fwhm,linear,True,1.38,1.0,AICc,9.642,0.072435,2.781,linear,110.53,63.44
+15,gid,separated,intensity,linear,False,20.65,1.0,AICc,2.126,0.037807,1.754,linear,80.65,61.86
+15,gid,separated,centre,double exponential,False,13659.94,1.0,AICc,2.126,6.6e-05,0.977,double exponential,11.38,0.0
+15,gid,separated,fwhm,exponential,False,17.75,1.0,AICc,2.126,0.050982,2.738,exponential,52.77,39.09
+15,gid,separated,shoulder,constant,True,-1.61,1.0,AICc,2.126,0.040151,1.661,linear,377.54,141.41
+15,gid,stretched,intensity,constant,True,-1.45,1.0,AICc,4.378,0.01756,0.934,linear,727.73,283.78
+15,gid,stretched,centre,double exponential,False,20722.15,1.0,AICc,4.378,5e-05,0.594,double exponential,20.91,9.87
+15,gid,stretched,fwhm,exponential,False,155.74,1.0,AICc,4.378,0.016376,0.987,exponential,63.16,56.03
+15,gid,moments,intensity,exponential,True,1.39,1.0,AICc,,0.016157,1.932,exponential,452.92,249.03
 15,gid,moments,centre,double exponential,False,92.63,1.0,AICc,,0.000212,1.248,double exponential,114.35,51.88
-15,gid,moments,fwhm,double exponential,False,80.81,1.0,AICc,,0.012855,1.042,double exponential,170.63,13.85
-15,gid,fit,intensity,double exponential,False,6.66,1.0,AICc,41.348,0.022796,1.439,double exponential,27.81,5.87
-15,gid,fit,centre,double exponential,False,2899.21,1.0,AICc,41.348,0.000126,1.283,double exponential,25.37,0.38
-15,gid,fit,fwhm,double exponential,False,12.8,1.0,AICc,41.348,0.039846,3.471,double exponential,21.04,11.18
+15,gid,moments,fwhm,double exponential,False,80.81,1.0,AICc,,0.012855,1.042,double exponential,170.63,13.86
+15,gid,fit,intensity,double exponential,False,6.66,1.0,AICc,41.33,0.022796,1.438,double exponential,27.83,5.89
+15,gid,fit,centre,double exponential,False,2897.92,1.0,AICc,41.33,0.000126,1.283,double exponential,25.38,0.38
+15,gid,fit,fwhm,double exponential,False,12.8,1.0,AICc,41.33,0.039846,3.47,double exponential,21.07,11.2

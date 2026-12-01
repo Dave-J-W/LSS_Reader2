@@ -769,6 +769,8 @@ PREFERENCES = [
         C('prefMcaPymcaCheckBox', 'Fit lines: PyMca beside (SNIP 15)', note='Owner, 2026-11-29: an option only (C78)'),
         C('prefMcaPymcaEachCheckBox', 'PyMca beside: each spectrum alone', note='Off: the series step (C83)'),
         C('prefBurnLegacyCheckBox', 'Burn: Legacy tab'),
+        C('prefOrsoNameLineEdit', 'ORSO header: Name', note='F25, #148: written in every .ort header'),
+        C('prefOrsoAffiliationLineEdit', 'ORSO header: Affiliation', note='F25, #148'),
         C('prefClosePushButton', 'Close'),
     ]),
 ]
