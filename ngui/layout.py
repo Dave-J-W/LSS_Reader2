@@ -876,6 +876,8 @@ RETIRED = {
     'timelineDoseCheckBox': 'Part of the main window\'s Timeline tab (F107)',
     'timelineEnvComboBox': 'Part of the main window\'s Timeline tab (phase 2, F75)',
     'timelineInfoLabel': 'Part of the main window\'s Timeline tab (F83)',
+    'timelineCursorLabel': 'Part of the main window\'s Timeline tab (#322)',
+    'timelineLegend': 'Part of the main window\'s Timeline tab (#322)',
     'pilRoiPanel': 'One ROI close-up in this layout (Reflectivity > ROI close-up); the main window also has it beside the frame',
     'pilRoiLogCheckBox': 'One ROI close-up in this layout: its Log box is Reflectivity > ROI close-up > Log',
     'pilRoiPerSecondCheckBox': 'One ROI close-up in this layout: its per s box is Reflectivity > ROI close-up > per s',

@@ -131,7 +131,8 @@ def test_the_sample_height_scans_are_drawn_as_thumbnails(nx, qapp, recorder):
     assert th[4].points and not th[4].fit and not th[4].ok          # no beam: the points, no fit, grey
     r = th[10].mapRectToScene(th[10].boundingRect())
     v.zoom(4.0)
-    assert th[10].boundingRect().width() == timelineview.THUMB_W    # ignores the zoom
+    assert th[10].boundingRect().width() == v.thumb[0] >= timelineview.THUMB_W    # ignores the zoom (#322: the
+                                                                                    # lane's size, at least the least)
     assert th[10].data(0) == ('scan', 10)
     assert recorder.exceptions == []
 
@@ -234,4 +235,162 @@ def test_labels_and_thumbnails_show_only_where_they_fit(nx, qapp, recorder):
              and isinstance(it.data(0), tuple) and it.data(0)[0] == 'scan']
     assert len(ticks) == len(v.items['heights'])
     assert v.mm(24.0001) == '24.00' and v.mm(5.99994) == '6.00'
+    assert recorder.exceptions == []
+
+
+# ---- #322 (the owner, 2026-12-01: "Do everything you suggest"): dates, lanes to the tab's height, a legend, a drag
+# along the axis to select, the time under the cursor
+
+def _midnight_spec(tmp_path):
+    """Three reflectivity-like L scans and a sample-height scan either side of midnight (Fri 14 to Sat 15 Nov
+    2025, UTC), 2 s per point; the header's #E is the file's epoch, so the clock is UTC."""
+    import calendar
+    import time
+    import numpy as np
+    import synth
+    cols = ['L', 'Epoch', 'Seconds', 'Monc', 'Pilatus']
+    scans = []
+    for n, when, day in ((1, '23:40:00', 'Fri Nov 14'), (2, '23:52:00', 'Fri Nov 14'), (3, '00:10:00', 'Sat Nov 15'),
+                         (4, '00:40:00', 'Sat Nov 15')):
+        q = np.linspace(0.02 * n, 0.02 * n + 0.03, 6)
+        rows = np.column_stack([q, np.arange(6) * 2.0, q * 0 + 2.0, q * 0 + 1e5, q * 0 + 50.0])
+        cmd = 'hklscan 0 0 0 0 %g %g 5 2' % (q[0], q[-1]) if n < 4 else 'ascan sh -0.1 0.1 5 2'
+        if n == 4:
+            cols4 = ['Sample_H', 'Epoch', 'Seconds', 'Monc', 'Pilatus']
+            x = np.linspace(-0.1, 0.1, 6)
+            rows = np.column_stack([x, np.arange(6) * 2.0, x * 0 + 2.0, x * 0 + 1e5, 50.0 + 1000 * np.exp(-x ** 2 / 0.002)])
+            s = synth.spec_scan(n, 'mid', cols4, rows, command=cmd)
+        else:
+            s = synth.spec_scan(n, 'mid', cols, rows, command=cmd)
+        scans.append(s.replace('#D Sat Nov 14 12:00:00 2026', '#D %s %s 2025' % (day, when), 1))
+    epoch = calendar.timegm(time.strptime('2025-11-14 23:39:00', '%Y-%m-%d %H:%M:%S'))
+    path = str(tmp_path / 'mid')
+    with open(path, 'w') as f:
+        f.write('#F mid\n#E %d\n#D Fri Nov 14 23:39:00 2025\n\n' % epoch + ''.join(scans))
+    return path
+
+
+@pytest.fixture
+def midnight(window, qapp, tmp_path):
+    spec = _midnight_spec(tmp_path)
+    window.resize(1600, 1000)
+    window.show()
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    return window
+
+
+def test_the_axis_and_the_tooltips_give_the_date(midnight, qapp, recorder):
+    """(a) A file crossing midnight: the axis says the date at its left and at the midnight tick; a scan's tooltip
+    and the info line give the date."""
+    tab = _show(midnight, qapp)
+    v = tab.view
+    assert sorted(v.items['scans']) == [1, 2, 3, 4]
+    ticks, left = v.axis_ticks()
+    assert left == 'Fri 14 Nov'
+    days = [text for _x, text, is_day in ticks if is_day]
+    assert days == ['Sat 15 Nov']                                  # the midnight tick, and only it
+    assert all(':' in text for _x, text, is_day in ticks if not is_day)
+    assert 'Sat 15 Nov 2025 00:10:00' in v.items['scans'][3].toolTip()
+    assert 'Fri 14 Nov 23:40 to Sat 15 Nov' in tab.infoLabel.text()
+    v.viewport().repaint()                                         # the axis draws with its dates
+    assert recorder.exceptions == []
+
+
+def test_the_lanes_share_out_the_tabs_height():
+    """(b) The spare height goes to the thumbnail lanes most, none beyond its most; none spare: the old lanes."""
+    base = {k: h for k, _l, h in timelineview.LANES}
+    assert timelineview.lane_heights(0) == timelineview.LANES
+    grown = {k: h for k, _l, h in timelineview.lane_heights(80)}
+    n = len(timelineview.LANE_GROWTH)
+    assert 80 - n < sum(grown.values()) - sum(base.values()) <= 80        # all of it, to a pixel a lane
+    assert grown['height'] - base['height'] == grown['reduced'] - base['reduced'] >= 3 * (grown['sx'] - base['sx']) - 2
+    assert grown['scans'] == base['scans']                                 # the scan bars keep their height
+    most = {k: c for k, _w, c in timelineview.LANE_GROWTH}
+    full = {k: h for k, _l, h in timelineview.lane_heights(5000)}
+    assert all(full[k] - base[k] == most[k] for k in most)                 # capped; the rest stays below
+
+
+@needs_nx
+def test_a_taller_tab_gives_taller_lanes_and_bigger_thumbnails(nx, qapp, recorder):
+    tab = _show(nx, qapp)
+    v = tab.view
+    nx.resize(1600, 700)
+    qapp.processEvents()
+    small = (v.thumb, v.total_height(), tab.laneLabels['height'].height())
+    nx.resize(1600, 1300)
+    qapp.processEvents()
+    assert v.thumb[1] > small[0][1] and v.thumb[0] > small[0][0]
+    assert v.total_height() > small[1] and tab.laneLabels['height'].height() > small[2]
+    assert tab.laneLabels['height'].height() == v.lane_top('height')[1]       # the labels follow the lanes
+    th = v.items['heights'][10]
+    assert th.boundingRect().height() == v.thumb[1]                           # drawn again at the new size
+    assert v.visible_span() == pytest.approx(1.04 * v.span, rel=1e-3)         # still fitted
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_legend_names_the_kinds_present(nx, qapp, recorder):
+    """(c) One entry per kind of scan in the file, its colour and a tooltip saying what makes a scan that kind."""
+    tab = _show(nx, qapp)
+    kinds = {s.kind for s in tab.view.timeline.spans}
+    got = set(tab.legendLabels) - {'aborted'}
+    assert got == {k if k in timelineview.KIND_TIPS else 'other' for k in kinds}
+    lab = tab.legendLabels['reflectivity']
+    assert timelineview.KIND_COLOURS['reflectivity'] in lab.text() and 'Qz ranges' in lab.toolTip()
+    assert 'aborted' in tab.legendLabels and tab.legendLabels['aborted'].toolTip()
+    assert recorder.exceptions == []
+
+
+def _drag(v, qapp, x0, x1, y=8):
+    from PyQt5.QtGui import QMouseEvent
+    from PyQt5.QtCore import QEvent
+    for kind, x, button, buttons in ((QEvent.MouseButtonPress, x0, Qt.LeftButton, Qt.LeftButton),
+                                     (QEvent.MouseMove, (x0 + x1) // 2, Qt.NoButton, Qt.LeftButton),
+                                     (QEvent.MouseMove, x1, Qt.NoButton, Qt.LeftButton),
+                                     (QEvent.MouseButtonRelease, x1, Qt.LeftButton, Qt.NoButton)):
+        ev = QMouseEvent(kind, QPointF(x, y), button, buttons, Qt.NoModifier)
+        {QEvent.MouseButtonPress: v.mousePressEvent, QEvent.MouseMove: v.mouseMoveEvent,
+         QEvent.MouseButtonRelease: v.mouseReleaseEvent}[kind](ev)
+    qapp.processEvents()
+
+
+def test_a_drag_along_the_axis_selects_the_scans_in_it(midnight, qapp, recorder):
+    """(d) Press on the time axis, drag, release: the scans running in that range are selected in the scan list as
+    one action; a drag in the lanes still pans; a range with no scan says so."""
+    midnight.prefs['select_whole_series'] = False
+    tab = _show(midnight, qapp)
+    v = tab.view
+    px = lambda t: int(round(v.mapFromScene(t - v.t0, 50).x()))
+    sp = {s.scan: s for s in v.timeline.spans}
+    _drag(v, qapp, px(sp[2].t0 + 1), px(sp[3].t1 - 1))
+    assert sorted(midnight.selectedScanNums) == [2, 3]
+    assert v._band is None and v._drag is None                    # the band goes when the mouse is let go
+    sel = sorted(midnight.selectedScanNums)
+    _drag(v, qapp, px(sp[1].t0 + 1), px(sp[2].t1), y=v.lane_top('notes')[0] + 10)     # in a lane: a pan
+    assert sorted(midnight.selectedScanNums) == sel
+    gap = (sp[3].t1 + sp[4].t0) / 2.0
+    _drag(v, qapp, px(gap - 30), px(gap + 30))                    # nothing runs there
+    assert sorted(midnight.selectedScanNums) == sel and any('no scan in the list' in m for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+def test_the_time_under_the_cursor_is_read_out(midnight, qapp, recorder):
+    """(e) The date, the clock and the scan running at the cursor, or the scans either side."""
+    from PyQt5.QtGui import QMouseEvent
+    from PyQt5.QtCore import QEvent
+    tab = _show(midnight, qapp)
+    v = tab.view
+    sp = {s.scan: s for s in v.timeline.spans}
+    assert v.describe(sp[3].t0 + 4) == 'Sat 15 Nov 2025 00:10:04 · S# 3 reflectivity'
+    assert v.describe(sp[2].t1 + 60).endswith('· between S# 2 and S# 3')
+    assert v.describe(sp[1].t0 - 30).endswith('before the first scan')
+    assert v.describe(sp[4].t1 + 30).endswith('after the last scan')
+    x = v.mapFromScene(sp[3].t0 + 4 - v.t0, 50).x()
+    v.mouseMoveEvent(QMouseEvent(QEvent.MouseMove, QPointF(x, 100), Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+    assert tab.cursorLabel.text().startswith('Sat 15 Nov 2025 00:10') and 'S# 3' in tab.cursorLabel.text()
+    v.leaveEvent(QEvent(QEvent.Leave))
+    assert tab.cursorLabel.text() == ''
+    assert tab.cursorLabel.toolTip()
     assert recorder.exceptions == []
