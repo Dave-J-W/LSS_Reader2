@@ -3164,8 +3164,8 @@
   "verdict": "same"
  },
  "ref_patch_biased_joins": {
-  "commit": "eb88bdaf78",
-  "date": "2026-11-25",
+  "commit": "d0b8b7a244",
+  "date": "2026-12-01",
   "environment": {
    "PIL": "12.3.0",
    "PyQt5": "5.15.11 (Qt 5.15.14)",
@@ -3178,23 +3178,23 @@
    "matplotlib": "3.11.2",
    "numpy": "2.5.3",
    "numpy_simd": "AVX512_SPR",
-   "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+   "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
    "python": "3.13.18",
    "scipy": "1.18.1"
   },
   "modified": [],
   "modules": {
-   "lss_core/__init__.py": "ad2e13b69c4fc1fd",
-   "lss_core/absorbers.py": "67c5f42ec563b55a",
+   "lss_core/__init__.py": "9f57300cffd8feeb",
+   "lss_core/absorbers.py": "6c09c9beabbb80b6",
    "lss_core/cache.py": "e29039ce0ffa84eb",
    "lss_core/diskcache.py": "029eff4d025290b8",
    "lss_core/images.py": "0b51276ca8d45d76",
-   "lss_core/patching.py": "020dd94c6e8d7230",
-   "lss_core/reflectivity.py": "0fc665fd164c8e61",
+   "lss_core/patching.py": "af5f9ca3f0ec8e7a",
+   "lss_core/reflectivity.py": "8284ffc62a5ea230",
    "lss_core/stitching.py": "af4e152fd36e0dcf",
    "lss_core/uncertainty.py": "9cc2848f5ade825c",
    "tests/synthetic/__init__.py": "ad2e13b69c4fc1fd",
-   "tests/synthetic/xrr.py": "db051afb068198cc",
+   "tests/synthetic/xrr.py": "d76edb2dc8ca70e2",
    "tests/synthetic/xrr_scans.py": "38d2279df5e9ca7f",
    "tests/tools/ref_patch_biased_joins.py": "3a3d945ebf1cae0d",
    "tests/tools/ref_patch_gauntlet.py": "acf2642aba85b0c3"
@@ -3209,8 +3209,8 @@
   "verdict": "same"
  },
  "ref_patch_gauntlet": {
-  "commit": "eb88bdaf78",
-  "date": "2026-11-25",
+  "commit": "d0b8b7a244",
+  "date": "2026-12-01",
   "environment": {
    "PIL": "12.3.0",
    "PyQt5": "5.15.11 (Qt 5.15.14)",
@@ -3223,23 +3223,23 @@
    "matplotlib": "3.11.2",
    "numpy": "2.5.3",
    "numpy_simd": "AVX512_SPR",
-   "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+   "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
    "python": "3.13.18",
    "scipy": "1.18.1"
   },
   "modified": [],
   "modules": {
-   "lss_core/__init__.py": "ad2e13b69c4fc1fd",
-   "lss_core/absorbers.py": "67c5f42ec563b55a",
+   "lss_core/__init__.py": "9f57300cffd8feeb",
+   "lss_core/absorbers.py": "6c09c9beabbb80b6",
    "lss_core/cache.py": "e29039ce0ffa84eb",
    "lss_core/diskcache.py": "029eff4d025290b8",
    "lss_core/images.py": "0b51276ca8d45d76",
-   "lss_core/patching.py": "020dd94c6e8d7230",
-   "lss_core/reflectivity.py": "0fc665fd164c8e61",
+   "lss_core/patching.py": "af5f9ca3f0ec8e7a",
+   "lss_core/reflectivity.py": "8284ffc62a5ea230",
    "lss_core/stitching.py": "af4e152fd36e0dcf",
    "lss_core/uncertainty.py": "9cc2848f5ade825c",
    "tests/synthetic/__init__.py": "ad2e13b69c4fc1fd",
-   "tests/synthetic/xrr.py": "db051afb068198cc",
+   "tests/synthetic/xrr.py": "d76edb2dc8ca70e2",
    "tests/synthetic/xrr_scans.py": "38d2279df5e9ca7f",
    "tests/tools/ref_patch_gauntlet.py": "acf2642aba85b0c3"
   },
