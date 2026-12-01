@@ -868,6 +868,25 @@ Each line: feature — where — default — script — notes entry (date).
 - Earlier files on disk are still loaded on the Reflectivity tab.
 
 ### The Timeline tab (F83, 2026-11-24)
+- **Dates, size, legend, range, readout** (the owner, 2026-12-01, #322: "Do everything you suggest"):
+  - **The date** is at the left end of the time axis, and the tick at each midnight shows the date (in
+    blue, with a faint dotted line down through the lanes). A scan's tooltip gives its date and times, and
+    the line above the lanes gives the dates when the file runs past midnight.
+  - **The lanes fill the tab:** a taller window gives taller lanes. The sample-height and Reduced
+    thumbnails grow most, to about three times their smallest size, then the sx and Environment strip
+    charts; the scan bars keep their height. Past those limits the space stays empty below the lanes.
+  - **The legend** under the toolbar names the colour of each kind of scan in the file (reflectivity, GID,
+    sample height, burn test, …), and "paler: aborted" when a scan was aborted. Hover a kind for what makes a
+    scan that kind, and how many the file holds.
+  - **Drag along the time axis** (the strip of clock times at the top) to select every scan that runs in
+    that range in the scan list, as if you had picked them yourself. "Select whole series" still extends
+    the selection to the series. A drag in the lanes still pans. A range with no scan says so in Messages.
+  - **The readout** at the right of the toolbar gives the date and clock time under the cursor and the scan
+    running then: "between S# 5 and S# 6" in a pause, "before the first scan", "after the last scan".
+  - **Not built**, on purpose (the owner, 2026-12-01):
+    - anything that needs a threshold (automatic flags, a good/bad colour for sample-height scans, sample
+      changes found from the environment readings), set aside in #323;
+    - joining several SPEC files on one axis.
 - **Labels on a long file** (the owner, 2026-12-01, #306): labels and thumbnails keep their size at every
   zoom, so only those that do not overlap the ones already shown are drawn. Zoom in (the wheel) and the
   others appear; hover any line, tick or marker for its details. Every sample-height scan keeps a thin tick
@@ -886,7 +905,7 @@ Each line: feature — where — default — script — notes entry (date).
     and its super-Gaussian fit (purple), with its FWHM and flatness p under
     it; a grey frame and "no beam" when the scan saw no reflected beam.
   - **Scans:** one bar per scan, coloured by kind (reflectivity blue, GID
-    green, sample height purple, burn red); aborted scans are paler.
+    green, sample height purple, burn red; the legend says which); aborted scans are paler.
   - **Notes:** your notes, each at its time (a yellow band when it covers
     a span).
   - Long gaps without scans are hatched across every lane.
