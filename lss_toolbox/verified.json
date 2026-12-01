@@ -1023,6 +1023,57 @@
   ],
   "verdict": "same"
  },
+ "excess_scatter": {
+  "commit": "9351e8e0cd",
+  "date": "2026-12-01",
+  "environment": {
+   "PIL": "12.3.0",
+   "PyQt5": "5.15.11 (Qt 5.15.14)",
+   "contourpy": "1.4.0",
+   "fontTools": "4.68.0",
+   "freetype": "2.14.3 (local)",
+   "kiwisolver": "1.5.1",
+   "lmfit": "1.3.4",
+   "machine": "x86_64",
+   "matplotlib": "3.11.2",
+   "numpy": "2.5.3",
+   "numpy_simd": "AVX512_SPR",
+   "platform": "Linux-6.18.44-fc-v1045-x86_64-with-glibc2.39",
+   "python": "3.13.18",
+   "scipy": "1.18.1"
+  },
+  "modified": [],
+  "modules": {
+   "lss_core/__init__.py": "9f57300cffd8feeb",
+   "lss_core/absorbers.py": "6c09c9beabbb80b6",
+   "lss_core/cache.py": "e29039ce0ffa84eb",
+   "lss_core/diskcache.py": "029eff4d025290b8",
+   "lss_core/images.py": "0b51276ca8d45d76",
+   "lss_core/patching.py": "af5f9ca3f0ec8e7a",
+   "lss_core/reflectivity.py": "8284ffc62a5ea230",
+   "lss_core/stitching.py": "af4e152fd36e0dcf",
+   "lss_core/uncertainty.py": "9cc2848f5ade825c",
+   "tests/synthetic/__init__.py": "ad2e13b69c4fc1fd",
+   "tests/synthetic/xrr.py": "d76edb2dc8ca70e2",
+   "tests/synthetic/xrr_scans.py": "38d2279df5e9ca7f",
+   "tests/tools/excess_scatter.py": "aba63d9168a8f06c",
+   "tests/tools/guard_error_study.py": "bc46c6156d5523f6",
+   "tests/tools/ref_guard_study.py": "f434cad4c1ea0783",
+   "tests/tools/ref_patch_biased_joins.py": "3a3d945ebf1cae0d",
+   "tests/tools/ref_patch_gauntlet.py": "acf2642aba85b0c3"
+  },
+  "products": {
+   "docs/studies/excess_scatter/X1_known_truth.png": "4273055d01dbd040",
+   "docs/studies/excess_scatter/X2_scale_known_truth.png": "d244e223c306a1e7",
+   "docs/studies/excess_scatter/known_truth.csv": "3830f980cb18a598",
+   "docs/studies/excess_scatter/known_truth_scale.csv": "a3d2c3c9279e72db",
+   "docs/studies/excess_scatter/numbers.json": "2a4ce2ba2c7ae8b4",
+   "docs/studies/excess_scatter/pulls.csv": "654a928fe3eb80cd"
+  },
+  "reads": {},
+  "unverified": [],
+  "verdict": "environment"
+ },
  "excess_scatter_released": {
   "commit": "cbf580ff27",
   "date": "2026-12-01",
