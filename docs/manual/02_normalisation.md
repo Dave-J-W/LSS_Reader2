@@ -44,11 +44,13 @@ stack equivalent to n units, and n = 0 means no absorber. The reader multiplies 
 left panel.
 
 - **from E** (ticked by default) sets absfac from the energy of the selected scans (`#W`):
-  - at 9.70–10.30 keV, from the **calibrated foils**: each foil's thickness measured from hundreds of joins
-    of real reflectivity data at 10 keV. The field then reads "cal". (File → Preferences → Absorber foils
-    turns this off.)
-  - otherwise, up to 10.52 keV, from 50 µm of aluminium per unit and aluminium's attenuation at that
-    energy;
+  - up to 10.52 keV (the aluminium foils), from the **calibrated foils**: each of the six foils' own
+    thickness (54.7, 112.2, 218.0, 432.1, 862.7 and 1725.1 µm of aluminium), measured from hundreds of joins
+    of real reflectivity data at 10 keV, with aluminium's attenuation at the scan's energy. The field then
+    reads "cal". The thicknesses were measured at 10 keV; energy scans with absorbers in confirm them at
+    7.1–7.8 keV. Before 2026-12-02 they were used only at 9.70–10.30 keV.
+  - with File → Preferences → Absorber foils turned off: 50 µm of aluminium per unit, with aluminium's
+    attenuation at that energy;
   - elsewhere the foil is not known, so the field keeps its value and a message says so. Untick from E and
     type the factor.
 - The default without an energy is 1.4247: 50 µm of aluminium at 10 keV.

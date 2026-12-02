@@ -1276,5 +1276,5 @@ stable (burn tests), the confident 5 % time.
 
 - **Calibrated foils at every Al energy** (owner, 2026-12-02): with "from E" and the Preferences' "Calibrated
   foils" ticked (the default), the measured foil thicknesses are used at every energy of the Al foils
-  (<= 10.52 keV), not only at 9.70-10.30 keV. The manual's normalisation chapter and glossary say 9.70-10.30
-  keV and should change. Caveat: measured at 10 keV, checked on energy-scan scatter at 7.1-7.8 keV only.
+  (<= 10.52 keV), not only at 9.70-10.30 keV. The normalisation chapter and the glossary are updated
+  (Reflection guy, 2026-12-02). Caveat: measured at 10 keV, checked on energy-scan scatter at 7.1-7.8 keV only.

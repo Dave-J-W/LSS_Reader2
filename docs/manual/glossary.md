@@ -10,7 +10,7 @@
 | **α, β** | The incidence angle and the exit angle, both from the surface. At the specular reflection β = α |
 | **β − α** | The exit angle relative to the specular: the axis for diffuse scattering beside the reflected beam |
 | **burn test** | Repeated exposures at one condition, to see whether the beam changes the sample ([chapter 9](09_burn_tests.md)) |
-| **calibrated foils** | The absorber foils' thicknesses measured from real joins at 10 keV, used at 9.70–10.30 keV ("cal" in the field) |
+| **calibrated foils** | The absorber foils' thicknesses measured from real joins at 10 keV, used at every aluminium-foil energy, up to 10.52 keV ("cal" in the field) |
 | **column response** | How much light each detector column records, relative to the others, for the same scattering; corrected in GID patching ([chapter 6](06_gid.md#the-column-response)) |
 | **counted box** | The signal box (white) and the two background boxes (cyan) summed for each reflectivity frame; Slit(H,V), BG Dir, BG Offset |
 | **Det_Th** | The detector arm's in-plane angle. A GID scan sweeps it |
