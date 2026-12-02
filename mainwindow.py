@@ -2225,7 +2225,7 @@ class MainWindow (QMainWindow):
         box=QCheckBox('from E')
         box.setObjectName('absFacEnergyCheckBox')
         box.setToolTip('Set the absorber factor from the energy of the selected scans (SPEC #W): the calibrated '
-                       'foils at 9.70-10.30 keV (field shows "cal"; File > Preferences), elsewhere 50 um Al per '
+                       'foils at every Al energy, <= 10.52 keV (field shows "cal"; File > Preferences), or with them off 50 um Al per '
                        'unit at <= 10.52 keV, exp(mu/rho rho t) with mu/rho from NIST SRD 126. Untick to type a '
                        'value. Energy scans use the energy in their header.')
         box.setChecked(True)
@@ -2376,8 +2376,9 @@ class MainWindow (QMainWindow):
         gl.addWidget(t)
         rng=QLabel('%.2f-%.2f keV' % absorbers.CAL_RANGE_KEV,g)
         rng.setObjectName('prefFoilRangeLabel')
-        rng.setToolTip('Energies where the calibration is used, with the mu/rho of Al at the energy: no K edge of '
-                       'the usual Al impurities lies in this range. Measured at 10 keV.')
+        rng.setToolTip('Energies where the calibration is used, with the mu/rho of Al at the energy: every energy of the '
+                       'Al foils (owner, 2026-12-02; was 9.70-10.30 keV). Measured at 10 keV; checked on the scatter '
+                       'of energy scans at 7.1-7.8 keV.')
         gl.addWidget(rng)
         lay.addWidget(g)
         g2=QGroupBox('Ref Patch',d)

@@ -288,7 +288,7 @@ the same files. It is also written to the log.
 
 ## Absorbers and the known ratio (2026-11-18)
 
-- `absorbers.calibrated(E_keV)`: the calibrated foils (9.70–10.30 keV),
+- `absorbers.calibrated(E_keV)`: the calibrated foils (every Al energy, ≤ 10.52 keV),
   or None. Pass it as `absfac=` wherever a number was accepted
   (`exp.fluorescence(..., absfac=absorbers.calibrated(10.0))`); the
   factor at setting n is then `foils.factor(n)`.
@@ -410,7 +410,7 @@ water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
 
 The absorber factor (2026-11-29): `exp.cut` and `exp.fluorescence` take each scan's from its energy, as the window's
-"from E" does: the calibrated foils at 9.70–10.30 keV, else 50 µm Al per unit at the energy
+"from E" does: the calibrated foils at every Al energy (≤ 10.52 keV), else 50 µm Al per unit at the energy
 (`exp.absorber_model(scan)`; `absfac=` overrides it, a number per unit or `absorbers.calibrated(10.0)`). Before
 2026-11-29 the default was 1.4247 per unit at any energy; a recipe without `absfac=` written then remakes that way.
 
@@ -691,6 +691,18 @@ The window's Merge: points closer than the window on the x axis are
 merged with weights y/σ² (total counts over total monitor). On the Qz axis
 the Qz jitter (3e-5 1/Å) is added to the errors. Choose scans of one run,
 wavelength, sample and signal shape; the reader does not check.
+
+## EXAFS output (2026-12-01, F36, #150)
+
+    from lss_core import exafs
+    r = exafs.exafs(exp, [12, 13], window=(6.2, 6.6))    # the line's window, keV; all elements summed
+    r.merge().save('scans_12_13.dat')                   # Athena / Larch read it as a column file
+
+Per point of an energy scan: the incident energy (eV, the MCA block's `#Energy`), I0 (the monitor,
+gain-corrected), IF (the line's counts × real/live time × the absorber factor) and mu = IF / I0 with its
+error. `merge` adds scans as ΣIF / ΣI0 at equal energies. The absorber factor is taken at each point's
+energy (the foils' transmission changes along the scan; `absorbers='scan'` for one factor, as
+`fluorescence`). Edge, pre- and post-edge lines, normalisation and χ(k) are Athena's or Larch's.
 
 ## Per-point times (2026-11-19)
 

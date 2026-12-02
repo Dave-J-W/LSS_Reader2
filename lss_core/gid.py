@@ -134,7 +134,7 @@ class GIDError(Exception):
 #   setting has the right shape but its scale is low by A(n), and frames at different settings are combined
 #   without it (absorber_note warns). The default, for now (owner).
 # 'absorbers': × A(n) per frame, the absorbers taken out (lss_core.absorbers: the calibrated foils at
-#   9.70–10.30 keV, else 50 µm Al per unit, or GIDParams.absfac).
+#   every Al energy (<= 10.52 keV), else 50 µm Al per unit, or GIDParams.absfac).
 # 'photons': photons out per photon in: × A(n) × M/N, N the photons through the Monc chamber in the same time
 #   (lss_core.flux.photon_factor, route D; its ±3.6 % bounds below 13 keV are a common scale, not in the error
 #   bars). The monitor's dark rate is not subtracted (the frame's counting time is not carried; Monc's dark
