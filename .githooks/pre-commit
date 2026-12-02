@@ -1,0 +1,4 @@
+#!/bin/sh
+# Privacy guard (owner, 2026-12-02): refuse private data in a commit. Enable once per clone:
+#     git config core.hooksPath .githooks
+exec python "$(dirname "$0")/privacy_guard.py"

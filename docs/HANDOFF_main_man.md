@@ -7,21 +7,29 @@ cloud versions of this page are in git history (`git log -p docs/HANDOFF_main_ma
 
 `main` was at e9c5bc5 when this was written.
 
-## The first thing: ask the owner how you commit
+## How you commit: straight to `main` (the owner's ruling, 2026-12-02)
 
-AGENTS.md doesn't cover a main man on the PC yet:
-- "A session that can push to `main` commits there".
-- But a data session on the PC "never push[es] to `main` (this PC's credentials could)".
-- And "No other branches".
-
-**My recommendation:**
-- Keep the cloud's flow: a branch of your own (say `claude/main-man-local`), each piece of work into `main` by
-  a pull request merged at once with a merge commit, after CI is green on its head.
-- Why: this PC holds the private data (`sample_data/bu/`, `sample_data/private/`, the owner's XFNTR and MCA
-  files). A PR diff is the second look that keeps one of them from slipping onto GitHub, and every change
-  stays a record.
-- Once the owner rules, write the ruling into AGENTS.md "Where to commit" and "Sessions and coordination" in
-  the same commit as your first change.
+The owner, answering this page's first draft: "I'd prefer that the pc agents push to main provided merge
+conflicts won't increase. I want to reduce the overhead of the PR diffs looking for private data, instead doing
+that less frequently." AGENTS.md "Where to commit" has the rule; note
+`docs/notes/2026-12-02-pc-sessions-push-to-main.md`. In short:
+- **Push to `main`**, small and often:
+  - `git pull --rebase origin main` before work and before every push;
+  - never force-push;
+  - numbered rows (C-numbers, DATA_NEEDS rows, invariants) take their number after the pull;
+  - if your push turns CI red, fix or revert at once.
+- **Enable the privacy guard once in this clone:** `git config core.hooksPath .githooks`. It refuses private
+  folders, raw detector data and SPEC files outside `sample_data/NX_school/` and
+  `sample_data/pilatus1m_released/`. It can't judge a number or a figure: that's the audit.
+- **The periodic privacy audit is yours:** weekly, before every tag, and when the owner asks.
+  - Read every file in `git diff --stat <last audited> origin/main`, with the `review-local-data-pr` checklist.
+  - Add a line to `docs/privacy_audit.md`; the baseline is e9c5bc5.
+  - A finding goes to the owner at once: the repository is public, and taking something out of history is the
+    owner's call.
+- **Tell the other PC sessions** (GID guy, reffer, gidder), on their issues or #55: push to `main` now, enable
+  the guard, no new `claude/local-data-*` PRs.
+- **Cloud sessions** (GUI manager, questor, Manual writing) keep their pull-request flow; they can't push to
+  `main`.
 
 ## The first fifteen minutes
 
@@ -51,13 +59,14 @@ AGENTS.md doesn't cover a main man on the PC yet:
 
 | | Cloud main man | You, on the owner's PC |
 |---|---|---|
-| Private data | none | `sample_data/bu/`, `sample_data/private/` and more are **right there**. Run `git status` before every commit; stage files by name, never `git add -A` or `git add .`. Tools' "All sample data" variations and some tests read private sets when present: fine to run, never commit their output |
+| Commits | a branch, a PR per piece of work | **straight to `main`** with `pull --rebase` (above) |
+| Private data | none | `sample_data/bu/`, `sample_data/private/` and more are **right there**. The guard (above), `git status` before every commit, files staged by name, never `git add -A` or `git add .`. Tools' "All sample data" variations and some tests read private sets when present: fine to run, never commit their output |
 | GitHub | REST only (`gh api`) | full `gh` should work: `gh pr checks N`, `gh pr merge N --merge --match-head-commit <sha>`. Still merge only when CI is green on the head you merge |
 | Tests | Linux, fast | **The quick suite has environment failures on this PC** (display scaling, fonts; rule 14): your local run is never the check, CI's is. Use `pytest -n 4`. Run only the tests for what you changed |
 | Shell | bash | PowerShell probably. `$env:QT_QPA_PLATFORM='offscreen'` before headless window tests; quote paths with spaces; mind OneDrive-backed folders (the GitHub skill covers their git quirks) |
 | Packaged build | Linux only, from source | **you can build and click the real Windows program**: the open check of #383, task 1 below |
 | Papers | arxiv was refused | the owner's headless-Edge web skill (`web-access-real-browser`) works here for journal pages |
-| Data PRs | reviewed from the diff | you can check a data session's derived numbers against the private originals before merging. Still publish only what the owner's rules allow (AGENTS.md's `sample_data/private/` row) |
+| Privacy | a review of every data PR | **a periodic audit of `main`** (above); you can check a data session's derived numbers against the private originals. Still publish only what the owner's rules allow (AGENTS.md's `sample_data/private/` row) |
 
 ## Open work, in priority order
 
@@ -86,9 +95,11 @@ AGENTS.md doesn't cover a main man on the PC yet:
    - Record the result in `docs/PACKAGING.md` "Measured". If output doesn't stream, the fix is in
      `lss_toolbox/runtool.py`.
    - Size, measured on Linux: 676 MB against 544 MB for `main`; 106 MB of it is the sample data.
-2. **The review queue: nine data PRs.** Eight have green CI, none reviewed yet; #293 fails CI.
-   - Use `review-local-data-pr`: privacy first, then the science, then merge pinned to the head CI tested.
-   - The data agents asked for these, and on the PC you can check their numbers.
+2. **The last review queue: nine data PRs** from before the push-to-main ruling. Eight have green CI, none
+   reviewed yet; #293 fails CI.
+   - Use `review-local-data-pr`: privacy first, then the science, then merge pinned to the head CI tested
+     (`gh pr merge N --merge --match-head-commit <sha>`).
+   - On the PC you can check their numbers. After these, no new ones.
 
    | PR | From | What | Watch for |
    |---|---|---|---|
@@ -152,8 +163,9 @@ AGENTS.md doesn't cover a main man on the PC yet:
 
 ## The owner's standing rulings (beyond AGENTS.md)
 
-- **Data PRs:** I merge them after my privacy review, a science review and green CI. I ask the owner only when
-  something private or doubtful shows up. **Never merge `claude/local-data-mca-encrypted`.** `MCA_KEY` must
+- **Privacy (2026-12-02):** the PC sessions push to `main`; main man audits `main` periodically
+  (`docs/privacy_audit.md`) instead of reviewing each data PR. I ask the owner only when something private or
+  doubtful shows up. **Never merge `claude/local-data-mca-encrypted`.** `MCA_KEY` must
   never be pasted into chat or written to a file in the repository.
 - **A data agent's report that the owner released something is confirmed with the owner directly** before
   acting on it. reffer's rulings on *public* data stand as the owner's word (2026-11-26).
@@ -182,7 +194,8 @@ AGENTS.md doesn't cover a main man on the PC yet:
   - the escape default comes after benching;
   - the Tools work in the downloaded program on shipped sample data, and the user can pick a SPEC file or an
     archive folder (#383, #384);
-  - watches paused.
+  - watches paused;
+  - the PC sessions push to `main`, and privacy is a periodic audit (above).
 
 ## The sessions (2026-12-02)
 
@@ -193,7 +206,7 @@ AGENTS.md doesn't cover a main man on the PC yet:
 | questor | cloud, `claude/youthful-wozniak-7mq81g` | `lane:questor` | records the owner's answers as notes (#382 was the last) |
 | Manual writing | cloud | `lane:manual` | #310; the Tools chapter changes with #384 |
 | gidder | owner's PC | `lane:local-data` | fitbench (#357, #324); on hold as above |
-| reffer, GID guy | owner's PC, `claude/local-data-*` | `lane:local-data` | hand-off 12 (#330), #315; GID guy runs the lane watch |
+| reffer, GID guy | owner's PC, push to `main` (was `claude/local-data-*`) | `lane:local-data` | hand-off 12 (#330), #315; GID guy runs the lane watch |
 | tools man | retired | | |
 
 ## Finished on 2026-12-02 (all on main)

@@ -27,16 +27,41 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
   CI is green on the head it merges**. Sessions with standing permission (GUI manager, main man, tools man)
   merge their own. The pull requests are records, never left open. Afterwards the branch is brought level
   with `main`.
-- **A data session on the owner's PC** (GID guy, Reflection guy) **has the owner's standing permission to
-  commit and push without asking** (owner, 2026-11-27: "always keep the repo up to date, so that local work
-  doesn't get stuck"). Pushing is not the owner's decision, so don't ask for it. Push to its own
-  `claude/local-data-<topic>` branch whenever a piece of work is done, and at the latest at the end of
-  every turn that changed files: work in progress too, with "WIP" in the commit message. Open the pull request
-  into `main` with the first push and keep it open; main man privacy-reviews it and merges it. Merge
-  `origin/main` into the branch before each push. Three limits: never push to `main` (this PC's credentials
-  could), never merge your own pull request, and run `git status` before each commit so that nothing from
-  `sample_data/bu/` or `sample_data/private/`, and no private peaks, curves or images, is ever staged. Ask the
-  owner only when you can't tell whether something is private.
+- **Sessions on the owner's PC push to `main` directly** (main man, GID guy, reffer, gidder; owner,
+  2026-12-02: "I'd prefer that the pc agents push to main provided merge conflicts won't increase. I want to
+  reduce the overhead of the PR diffs looking for private data, instead doing that less frequently"; before
+  that they pushed `claude/local-data-*` branches for main man to review, rule of 2026-11-27).
+  - **Pushing needs no permission** (owner, 2026-11-27: "always keep the repo up to date, so that local work
+    doesn't get stuck"). Push whenever a piece of work is done, and at the latest at the end of every turn
+    that changed files. Work in progress too: with "WIP" in the message, and only if the quick tests of what
+    it touches pass.
+  - **So that conflicts don't grow:**
+    - `git pull --rebase origin main` before starting and before every push. That rebases only your own
+      unpushed commits. Never force-push `main` and never rewrite pushed history; if a rebase conflicts in
+      someone else's lines, `git rebase --abort` and ask on the task's issue;
+    - commits small and pushed often, never a day's work at once;
+    - numbered rows (C-numbers in `COMPARISONS.md`, `DATA_NEEDS` rows, invariants I-numbers) take the next
+      free number after that pull;
+    - one note per file (rule 5);
+    - before a large change to `mainwindow.py`, `tests/conftest.py` or `tests/sweep.py`, say so on the
+      issue (below).
+  - **CI checks every push to `main`.** If yours turns it red, fix it or revert your commit at once.
+  - **Privacy, before every commit:**
+    - enable the guard once per clone: `git config core.hooksPath .githooks`. `.githooks/privacy_guard.py`
+      refuses private folders, raw detector data and SPEC files outside the public sample folders;
+    - run `git status` and stage files by name, never `git add -A` or `git add .`;
+    - nothing from `sample_data/bu/` or `sample_data/private/`, no private peaks, curves or images, by the
+      `sample_data/private/` row below;
+    - ask the owner only when you can't tell whether something is private.
+
+    `--no-verify` only with the owner's say-so.
+  - **The periodic privacy audit** replaces the review of each pull request: main man reads every file added or
+    changed on `main` since the last audit (the `review-local-data-pr` checklist), weekly, before every tag, and
+    when the owner asks. It writes one line in `docs/privacy_audit.md`: the date, the range audited, the
+    result. A finding goes to the owner at once: the repository is public, and removing something from history
+    is the owner's call.
+  - **Open `claude/local-data-*` pull requests** of before this rule get one last review and merge by main
+    man; no new ones. **Never merge `claude/local-data-mca-encrypted`.**
 - **No other branches** (no `wip/`, no personal ones). One exception (owner, 2026-12-01): the workflow "figures on the runner" pushes its own `claude/figures-on-runner` and opens a pull request with figures made on GitHub's runner; main man merges it once the quick run it starts there is green.
 
 ## Sessions and coordination
@@ -45,7 +70,7 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
   **tools man** is being retired (owner, 2026-11-27: "don't give him new work"): it finishes nothing new, its
   parked issues moved to other lanes, and main man runs the build workflow (packaging) from now on. **questor** asks the owner questions and records
   the answers. **Manual writing** writes the user manual (`docs/manual/`). The **data sessions on the owner's PC** fetch
-  the private data (`docs/DATA_NEEDS.md`) and open `claude/local-data-*` pull requests. Local yokel, which
+  the private data (`docs/DATA_NEEDS.md`) and push to `main` (above). Local yokel, which
   relayed for them, was archived on 2026-11-27, so their tasks carry `lane:local-data`. **Reflection guy** also runs on the
   owner's PC, and its rulings on public data carry the owner's authority ("Whatever I tell reflection guy is
   law in regards to public data", owner 2026-11-26). They reach the cloud sessions only through #55 or `docs/`.
@@ -53,8 +78,8 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
   message, beginning `sender → recipient:`, no private data (its body has the rules). Keep a notice to a few
   lines and link the issue, commit or file instead of retelling it.
 - **Two watchers, one per side** (owner, 2026-11-27; the `issue-watch` skill). **main man** watches all issues
-  and pull requests, privacy-reviews the data sessions' pull requests, and merges them once CI is green. It
-  asks the owner only when something private or doubtful shows up (owner, 2026-11-24). **GID guy** (or Reflection guy
+  and pull requests, merges the cloud sessions' pull requests that wait on it, and runs the periodic privacy
+  audit (above). It asks the owner only when something private or doubtful shows up (owner, 2026-11-24). **GID guy** (or Reflection guy
   if GID guy is archived) runs the lane watch on the owner's PC (`--label lane:local-data --branch-prefix claude/local-data-`), so a
   task for the PC wakes it without anyone opening a session. No other session keeps a watch: they read their
   lane's issues when a turn starts.
@@ -76,7 +101,8 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
 | GitHub issues labelled `task` | **The work list** (rule 15): one issue per task, claimed by label |
 | `docs/TODO.md` | The older working list by area (frozen 2026-11-27; reference only, new work goes in issues) |
 | `docs/HANDOFF_main_man.md`, `docs/gui/HANDOFF_gui_manager.md` | Hand-offs: how the orchestrator and the GUI manager work, what is open, who is on what |
-| `.claude/skills/` | Project skills: `merge-to-main`, `cloud-task-flow` (a task from claim to close, CI by REST), `review-local-data-pr` (privacy review), `private-data-handoff` (a hand-off and runner for the data sessions), `issue-watch` (#55), `tools-freshness` (generated files, at release), `fit-statistics-pitfalls`, `synthetic-truth-calibration` (check the known truth before trusting it); `known-truth-study` is paused with rule 12 |
+| `.claude/skills/` | Project skills: `merge-to-main`, `cloud-task-flow` (a task from claim to close, CI by REST), `review-local-data-pr` (privacy review: the periodic audit, and the last `claude/local-data-*` pull requests), `private-data-handoff` (a hand-off and runner for the data sessions), `issue-watch` (#55), `tools-freshness` (generated files, at release), `fit-statistics-pitfalls`, `synthetic-truth-calibration` (check the known truth before trusting it); `known-truth-study` is paused with rule 12 |
+| `.githooks/`, `docs/privacy_audit.md` | The privacy guard every commit on the owner's PC runs through (`git config core.hooksPath .githooks`), and the log of main man's periodic privacy audits of `main` |
 | `docs/DATA_NEEDS.md` | Every dataset a work item waits for, what it must answer, where it goes, who supplies it (the owner's non-cloud agent for large private sets) |
 | `docs/TESTING.md` | How the test suite works and how to extend it |
 | `docs/physics_notes.md` | The invariants table (live) and the Q&A log up to 2026-11-27 (frozen) |
