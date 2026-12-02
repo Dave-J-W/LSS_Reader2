@@ -143,6 +143,9 @@ class specread:
                 i=i+tmp
                 self.Data[num]={}
                 self.Par[num]={}
+                # every detector the header names, in header order (F53, #147): 'Detector' keeps the
+                # last one, as before, so a scan with both #B0 and #V (Pilatus first) stays a Vortex scan
+                self.Par[num]['Detectors']=[]
                 if fdata[start-1].split()[2]=='getandsave_mca':
                     self.Par[num]['Detector']='Vortex'
                     self.Data[num]['ScanVar']='Empty'
@@ -196,6 +199,8 @@ class specread:
 
                     if line[:2]=='#V':
                         self.Par[num]['Detector']='Vortex'
+                        if 'Vortex' not in self.Par[num]['Detectors']:
+                            self.Par[num]['Detectors'].append('Vortex')
                     if line[:3]=='#B0':
                         # the image name's extension and last field, by splitext: a SPEC
                         # name with a dot (run.v2) hid the scan's images (TODO area L)
@@ -203,6 +208,8 @@ class specread:
                         self.Par[num]['ImageNumber']=len(paths.stem(image).split('_')[-1])
                         if paths.ext(image)=='.tif':
                             self.Par[num]['Detector']='Pilatus'
+                            if 'Pilatus' not in self.Par[num]['Detectors']:
+                                self.Par[num]['Detectors'].append('Pilatus')
                         elif paths.ext(image)=='.sfrm':
                             self.Par[num]['Detector']='Unsupported'   # Bruker CCD (.sfrm) images: no longer supported
                     if line[:3]=='#B1':

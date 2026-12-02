@@ -61,6 +61,13 @@ class Scan:
     columns: dict
     parameters: dict
 
+    @property
+    def detectors(self):
+        """Every detector the scan's header names, in header order (F53, #147): ('Pilatus', 'Vortex') for a scan
+        with both ``#B0`` and ``#V``. ``detector`` is the last one, as the window has always taken it."""
+        found = tuple(self.parameters.get('Detectors') or ())
+        return found or ((self.detector,) if self.detector else ())
+
 
 @dataclass
 class Frame:
@@ -383,12 +390,13 @@ class Experiment:
 
     def frames(self, scans):
         """Frame records of the Pilatus scans ``scans`` that have an image (100K frames in ``pilatus/``, 1M
-        frames in ``pilatus1m/``, by the scan's header)."""
+        frames in ``pilatus1m/``, by the scan's header). A scan with both a Pilatus and a Vortex (F53) counts:
+        its frames are here and its spectra in ``spectra``."""
         out = []
         name = os.path.basename(self.specfile)
         for n in sorted(scans):
             scan = self.scans[n]
-            if scan.detector != 'Pilatus':
+            if 'Pilatus' not in scan.detectors:
                 raise ValueError('scan %d is not a Pilatus scan' % n)
             files = {}
             folder = self.image_folder(n)
