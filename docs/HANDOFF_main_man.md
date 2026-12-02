@@ -1,209 +1,234 @@
-# Hand-off: main man (the orchestrator), 2026-12-02
+# Hand-off: main man (the orchestrator), 2026-12-02 evening, for a main man on the owner's PC
 
-For main man after its context is cleared, or for whoever takes over the orchestrator's role. Read `AGENTS.md`
-first: the rules, the sessions, "Where to commit". This page holds what AGENTS.md doesn't: how the work is run
-day to day, the owner's standing rulings, what is open, and the lessons. The task list itself is the GitHub
-issues labelled `task` (rule 15); this page only points at them. The previous version (2026-11-25) is in git
-history.
+Up to now main man ran in the cloud. **The next one runs locally, on the owner's Windows PC.** This page covers
+what changes with that move, and what is open, in order. Read `AGENTS.md` first (the rules, the sessions, "Where
+to commit"). The task list is the GitHub issues labelled `task` (rule 15); this page only points at them. The
+cloud versions of this page are in git history (`git log -p docs/HANDOFF_main_man.md`).
 
-## Resuming: the first ten minutes
+`main` was at e9c5bc5 when this was written.
 
-1. **The watches are paused** (owner, 2026-12-02: "pause your watches until further notice"). Do not re-arm the
-   `issue-watch` Monitor until the owner says so. Read the issues and #55 by hand when a turn starts.
+## The first thing: ask the owner how you commit
+
+AGENTS.md doesn't cover a main man on the PC yet:
+- "A session that can push to `main` commits there".
+- But a data session on the PC "never push[es] to `main` (this PC's credentials could)".
+- And "No other branches".
+
+**My recommendation:**
+- Keep the cloud's flow: a branch of your own (say `claude/main-man-local`), each piece of work into `main` by
+  a pull request merged at once with a merge commit, after CI is green on its head.
+- Why: this PC holds the private data (`sample_data/bu/`, `sample_data/private/`, the owner's XFNTR and MCA
+  files). A PR diff is the second look that keeps one of them from slipping onto GitHub, and every change
+  stays a record.
+- Once the owner rules, write the ruling into AGENTS.md "Where to commit" and "Sessions and coordination" in
+  the same commit as your first change.
+
+## The first fifteen minutes
+
+1. **Identity and credentials.** The owner's skill `github-access-dave-j-w` (an Anthropic skill on this
+   account) says how this account reaches GitHub from each of the owner's two Windows desktops. They have
+   different credential paths and clone locations, and there is a commit-identity rule that must never be
+   broken. Read it before the first push.
 2. **Catch up:**
-   - `git fetch origin && git log -1 --oneline origin/main` (57d3173 when this was written);
-   - bring the branch level: `git merge --ff-only origin/main`, then push;
-   - read #55 since the last main man comment, 2026-12-01 ~22:20 (the request for the MCA sub-tabs, #354);
-   - list the open PRs: `gh api "repos/Dave-J-W/LSS_Reader2/pulls?state=open"`.
-3. **Read the skills you will use:**
-   - `cloud-task-flow`: a task from claim to close, CI by REST;
-   - `review-local-data-pr`: privacy review;
+   - `git fetch origin`, then `git log -1 --oneline origin/main`;
+   - `git status`: anything there that isn't yours belongs to a data session sharing the clone. Leave it alone.
+3. **The watches are paused** (owner, 2026-12-02: "pause your watches until further notice"). Don't arm
+   `issue-watch` until the owner says so. On the PC, GID guy (or reffer) runs the lane watch for
+   `lane:local-data`. Read the open issues and PRs by hand when a turn starts:
+   `gh api "repos/Dave-J-W/LSS_Reader2/pulls?state=open"`.
+4. **Skills to read:**
+   - `review-local-data-pr`: your main job, see the queue below;
    - `merge-to-main`;
-   - `issue-watch`, for when it is un-paused;
-   - `fit-statistics-pitfalls`, before any new fit or interval;
-   - `tools-freshness`, at a release.
-4. **The scratchpad** may hold a private addendum, `HANDOFF_private_main_man.md`: the owner's private
-   XFNTR check and study scripts. It is never committed, and a reboot can clear it. Nothing on this page depends
-   on it.
+   - `cloud-task-flow`: written for the cloud, but its claim, close and CI parts hold here;
+   - `fit-statistics-pitfalls`: before trusting any fit, interval or verdict;
+   - `private-data-handoff`, `tools-freshness` (at a release), `issue-watch` (when un-paused).
+5. **The private addendum** (the owner's private XFNTR check, two studies' scripts and results) lived in the
+   cloud session's scratchpad, which dies with it. The owner got a copy in chat on 2026-12-02. If it is
+   wanted, the owner puts it somewhere private on the PC, **never in the repository**, not even reduced
+   (owner, 2026-12-01). Nothing on this page depends on it.
 
-## Who I am and how I work
+## What changes on the PC (cloud → local)
 
-- **The session:**
-  - main man, a cloud session on branch `claude/exciting-wozniak-cinzva`. I push only that branch;
-  - each piece of work goes to `main` by a pull request merged at once with a merge commit, **pinned to the head
-    CI tested**: `gh api -X PUT repos/Dave-J-W/LSS_Reader2/pulls/N/merge -f merge_method=merge -f sha=<sha>`;
-  - then the branch is fast-forwarded to `main` and pushed.
-- **GitHub from here is REST only** (`gh api`): `gh pr` and GraphQL are refused.
-  - **CI status:** `gh api repos/Dave-J-W/LSS_Reader2/commits/<sha>/check-runs --jq '[.check_runs[] | select(.name=="quick")][0] | "\(.status) \(.conclusion)"'`.
-    Wait in the background with an `until` loop.
-  - **Starting the nightly by hand:** `gh api -X POST repos/Dave-J-W/LSS_Reader2/actions/workflows/nightly.yml/dispatches -f ref=main -F 'inputs[release]=true'`.
-- **The role:**
-  - orchestrate;
-  - review and merge the data sessions' `claude/local-data-*` PRs: privacy and science, then CI, then merge;
-  - take the core (`lss_core`) side of features whose window side is the GUI manager's;
-  - own the main-man lane's issues;
-  - run the release checks and, since tools man's retirement, the build workflow (`build.yml`, on version tags).
-- **Coordination:**
-  - tasks are issues (claim with `claimed` and the lane label, comment "claimed by main man");
-  - #55 is for short notices, `main man → <who>:`;
-  - questions for the owner go to questor on its issue (#308 was the last round), or to the owner in chat;
-  - every GitHub comment ends with `---` and `_Generated by [Claude Code](https://claude.ai/code)_`;
-  - commits end with the Co-Authored-By and Claude-Session lines the system gives;
-  - no model names in commits or PRs.
-- **Tests:**
-  - run only the tests for what changed (`pytest tests/test_<area>.py`). CI's quick run is the check of record
-    (rule 14);
-  - `-m slow -k <area>` only when real-data reduction changed, and say "slow: N passed on <sha>" in the PR;
-  - the nightly runs slow and the crash sweep.
+| | Cloud main man | You, on the owner's PC |
+|---|---|---|
+| Private data | none | `sample_data/bu/`, `sample_data/private/` and more are **right there**. Run `git status` before every commit; stage files by name, never `git add -A` or `git add .`. Tools' "All sample data" variations and some tests read private sets when present: fine to run, never commit their output |
+| GitHub | REST only (`gh api`) | full `gh` should work: `gh pr checks N`, `gh pr merge N --merge --match-head-commit <sha>`. Still merge only when CI is green on the head you merge |
+| Tests | Linux, fast | **The quick suite has environment failures on this PC** (display scaling, fonts; rule 14): your local run is never the check, CI's is. Use `pytest -n 4`. Run only the tests for what you changed |
+| Shell | bash | PowerShell probably. `$env:QT_QPA_PLATFORM='offscreen'` before headless window tests; quote paths with spaces; mind OneDrive-backed folders (the GitHub skill covers their git quirks) |
+| Packaged build | Linux only, from source | **you can build and click the real Windows program**: the open check of #383, task 1 below |
+| Papers | arxiv was refused | the owner's headless-Edge web skill (`web-access-real-browser`) works here for journal pages |
+| Data PRs | reviewed from the diff | you can check a data session's derived numbers against the private originals before merging. Still publish only what the owner's rules allow (AGENTS.md's `sample_data/private/` row) |
+
+## Open work, in priority order
+
+1. **Windows check of the Tools packaging** (#383 is closed by #385; its open point is Windows).
+   - What #385 did:
+     - the downloaded program runs the Tools demonstrators through itself (`LSS_Reader --run-tool`,
+       `lss_toolbox.runtool`);
+     - it ships `sample_data/NX_school` and `sample_data/pilatus1m_released`;
+     - the build's `--self-test` now runs two tools.
+   - Proven so far, on Linux only: the frozen build's self-test passed, and tools ran through it (note
+     `docs/notes/2026-12-02-tools-in-the-packaged-build.md`).
+   - **Unknown:** whether the windowed Windows build (no console) hands a tool's printed output to the Tools
+     window. `runtool.streams()` reopens the pipes when `sys.stdout` is None. Spawned worker processes are the
+     other Windows-only path.
+   - Do:
+
+         pip install -r packaging/requirements-build.txt
+         pyinstaller --noconfirm packaging/lss_reader.spec
+         $env:LSS_SELFTEST_REPORT="$PWD\selftest.txt"
+         .\dist\LSS_Reader\LSS_Reader.exe --self-test sample_data\NX_school\2026sep\20260923 tests\reference\legacy_export\nx_scans_6-9
+         Get-Content selftest.txt      # want "Tools: monitor_witness.py ran", "Tools: mca_fit_demo.py ran", "self-test passed"
+
+     Then start the exe and open Tools → Fluorescence → "MCA fit demo". Press Run: the log should stream, and
+     the figures should appear on the right.
+   - Also try one SPEC-file item (Burn tests → burn figures) and `monitor_distribution` with a folder.
+   - Record the result in `docs/PACKAGING.md` "Measured". If output doesn't stream, the fix is in
+     `lss_toolbox/runtool.py`.
+   - Size, measured on Linux: 676 MB against 544 MB for `main`; 106 MB of it is the sample data.
+2. **The review queue: nine data PRs.** Eight have green CI, none reviewed yet; #293 fails CI.
+   - Use `review-local-data-pr`: privacy first, then the science, then merge pinned to the head CI tested.
+   - The data agents asked for these, and on the PC you can check their numbers.
+
+   | PR | From | What | Watch for |
+   |---|---|---|---|
+   | #371 | data session | six real scatter blanks at 7.24–20.25 keV (`tests/reference/mca_scatter_new_energies/`) | **Confirm the release with the owner directly** before merging (#335's lesson: a data agent's word that the owner released something isn't the owner's word). If released, they are the first test of #364's escape gate outside 6.1–10 keV |
+   | #367 | data session | F42's absolute Qz route on private height scans (#148), one note | derived numbers only; sh-scan ROI data are unrestricted, images not |
+   | #363 | data session | `lss_core.exafs`: I0, IF, mu for Athena/Larch (#150), 21 files | a code PR: review it as code (tests, OUTPUT_DECISIONS, MANUAL_NOTES for any control) |
+   | #362 | data session | reductus vs the reader on NX 6–9 (#278) | public data; agreement to rounding, overlaps 0.1–0.7 % |
+   | #360 | data session | F53 Sources: a scan with both Pilatus and Vortex (#147) | `Scan.detector` unchanged, so no window change |
+   | #359 | data session | Mantid's normalisation vs the reader (#282), reading only | a note |
+   | #358 | data session | Qc and β vs the SLD calculators (#283) | a note |
+   | #324 | gidder | fitbench phase 7: the split into `xrf-fitbench` | my review on the PR listed blockers: the DATA_NEEDS row clash (the water sweep should become row 27) and a failing toolbox test (`exafs_range*.png`). CI is green now, so recheck both, then merge. **It contains #293**, which fails CI and conflicts: close #293 when #324 merges |
+   | #293 | gidder | experiment-design studies (#276) | superseded by #324 |
+3. **MCA line fitting, the 2.1 candidate** (the owner, 2026-12-02: "a robust MCA fitting candidate for 2.1").
+   - **Done (#364, C92):** `fit_line_series(strip_escapes='auto')` fits the Si escape on the series' sum where
+     it matters, and gives 95 % Feldman–Cousins limits wherever no number is given (`line_limits`,
+     `_flu_limits.txt`).
+     - On the 6.1 keV public blanks Ti K goes from a mean |pull| of 3.22 to 0.41, and the limits' coverage from
+       0.60 to 0.96.
+     - At 9.2 and 10 keV nothing changes.
+     - Note: `docs/notes/2026-12-02-escape-fit-and-limits.md`.
+   - **The owner's decisions, 2026-12-02** (`docs/notes/2026-12-02-fit-lines-never-refuse.md`):
+     - Fit lines **always gives a number, flagged**;
+     - **gidder benches, then a PR**;
+     - **the escape default ('auto' or the strip) is decided after benching**: "How does it work on 10 keV?".
+   - **gidder's `reader_ladder` is ON HOLD** (#357, comments of 2026-12-02 16:40–18:41).
+     - Two reviews of its own study found the case for "fixed width beats free" circular: the bench injects
+       lines with the same detector model.
+     - The small pulls of the revised default (`free=guard/prop=1/shift=scale`) partly come from inflated
+       errors: weak lines on the measured scatter read several times the truth.
+     - Don't adopt either default until gidder's corrected bench and PR arrive. Review that PR with
+       `fit-statistics-pitfalls` open: coverage on many series, not pulls alone; truth independent of the model.
+   - **#365 (mine):** La L reads +22 to +44 % high at strong lines on the broad 6.1 keV blank. The strip has it
+     too, so it isn't the escape alone.
+   - **#366 (GUI):** show the limits and the escape option in the Fit lines window.
+   - **#352 (mine):** PyMca's series mode fails through the critical angle (XFNTR). Wanted: refuse or warn, a
+     synthetic XFNTR-like test, and the constant factor of 'each' mode explained.
+4. **The Tools window's GUI side, #384 (GUI manager).**
+   - It covers a "Shipped sample / SPEC file… / Archive folder…" row built on `lss_toolbox.sources`, a simpler
+     page in the packaged build, and run times shown before Run.
+   - Main man's part: five items run past 5 minutes at their window defaults (`qoff_study`,
+     `patch_demo_figures`, `excess_remedy_study`, `roi_bad_pixel_study`, `xrf_models_scatter`). Add a quick-look
+     variation where the GUI manager asks for one on #384.
+5. **Release 2.1:**
+   - The tag is the owner's call (`docs/notes/2026-12-01-release-21-tag-on-hold.md`).
+   - Release run 4 was green on 51d69c2, but `main` has moved since (#364, #385, the data PRs). Before a tag:
+     - bring generated files current (rule 11: `dump_tooltips`, `gui_map.py`, `python -m lss_toolbox --render`
+       / `--stale`);
+     - start the nightly by hand with "release" ticked;
+     - run the build workflow, whose self-test now covers the Tools.
+   - Then turn `docs/release_notes/2.1-draft.md` into the release text with the owner.
+6. **Umbrellas and parked, mine:**
+   - #143 (paused with rule 12);
+   - #147 (Stage 4; #360 is part);
+   - #148 (Stage 5; #367 is part);
+   - #150 (parked; #363 is part);
+   - #281 (**HELD** by the owner);
+   - #332 (parked).
+   - #278, #282 and #283 close with #362, #359 and #358.
+7. **Untriaged:** #381 (an sh scan before a series isn't listed as an alignment scan; a note merged as #382)
+   has no lane. It is window and series code: the GUI manager's or yours, so ask.
 
 ## The owner's standing rulings (beyond AGENTS.md)
 
-- **Data-session PRs:** I merge them once they pass my privacy review, a science review and green CI. I ask the
-  owner only when something private or doubtful shows up. **Never merge `claude/local-data-mca-encrypted`**;
-  `MCA_KEY` must never be pasted into chat.
-- **reffer** (the owner renamed Reflection guy so on 2026-12-01; a data session on the owner's PC):
-  - its rulings on *public* data are the owner's word (owner, 2026-11-26);
-  - **but a data agent's report that the owner released something is confirmed with the owner directly before
-    acting**. On 2026-12-01 the owner had changed their mind about the 2026 Pilatus 1M frames, and #335 had to
-    be rebuilt.
-- **Pilatus 1M frames:**
-  - three pre-2019 frames are public (`sample_data/pilatus1m_released/`);
-  - **1M frames of 2019 or later stay private** (owner, 2026-12-01);
-  - tests use reffer's synthetic frames (`tests/synthetic/pilatus1m.py`).
-- **Private XFNTR files the owner gave in chat (2026-12-01):** "don't put it in the repo in any form, not even
-  reduced". Nothing derived from them goes into the repo or onto GitHub: no numbers, no element, no file names,
-  no dates. The analysis lives in the scratchpad only, and issues written from it (#351, #352) are generic.
-- **#281 (a worked downstream fit in refnx):** refnx 0.1.68 was installed; then **HOLD**: do nothing further
-  until the owner says.
-- **The 2.1 tag** is the owner's call (`docs/notes/2026-12-01-release-21-tag-on-hold.md`). Release run 4 was
-  all green on 51d69c2 (#309). When the owner tags, the build workflow attaches the builds; check it ran.
-- **Rules 12 and 13 are paused.** tools man is retired: give it no work.
-- **Figures that differ only on GitHub's runner** (fonts, rendering) are remade there by the "figures on the
-  runner" workflow. It pushes `claude/figures-on-runner` and opens a PR, which I merge once its quick run is
-  green (AGENTS.md's branch exception). Don't loosen a release test to tolerate an environment difference: the
-  owner chose the runner-made figures instead.
-- **Network:**
-  - arxiv.org is outside this session's network. Don't route around a refused host;
-  - the owner fetches papers when given a link, and uploads the PDF;
-  - the owner's "headless Edge" web skill runs on the owner's Windows PC only, not in this container.
-- **The owner's decisions of 2026-12-01** (questor's round, #308; notes `docs/notes/2026-12-01-*.md`):
-  - dλ/λ is 1.4e-4 FWHM, an estimate;
-  - a single spectrum's line width defaults to the detector's;
+- **Data PRs:** I merge them after my privacy review, a science review and green CI. I ask the owner only when
+  something private or doubtful shows up. **Never merge `claude/local-data-mca-encrypted`.** `MCA_KEY` must
+  never be pasted into chat or written to a file in the repository.
+- **A data agent's report that the owner released something is confirmed with the owner directly** before
+  acting on it. reffer's rulings on *public* data stand as the owner's word (2026-11-26).
+- **Pilatus 1M:** three pre-2019 frames are public (`sample_data/pilatus1m_released/`); **1M frames of 2019
+  or later stay private** (owner, 2026-12-01).
+- **The private XFNTR files the owner gave in chat (2026-12-01):** "don't put it in the repo in any form, not
+  even reduced". No numbers, no element, no file names, no dates. Issues written from them (#351, #352) stay
+  generic.
+- **#281 (a worked refnx fit): HOLD** until the owner says.
+- **Rules 12 and 13 are paused.** tools man is retired: give it no work. Main man runs the build workflow.
+- **Figures that differ only on GitHub's runner** are remade there by the "figures on the runner" workflow,
+  whose PR from `claude/figures-on-runner` I merge once its quick run is green. Never loosen a release test
+  instead.
+- **2026-12-01 decisions** (#308, `docs/notes/2026-12-01-*.md`):
+  - dλ/λ is 1.4e-4 FWHM;
+  - a single spectrum's width is the detector's;
   - the recommender stays off;
   - scripts' Monc gain follows the window;
-  - #261, #284 and #285 go ahead;
-  - the GID joint join stays an option (#332 parked);
-  - the guard stays at p 0.3 with no clipping;
-  - the covariance box is on by default (#340);
-  - an every-point export option (#341).
+  - the GID joint join stays an option;
+  - the guard stays at p 0.3;
+  - the covariance box is on by default;
+  - there is an every-point export option.
+- **2026-12-02:**
+  - Fit lines never refuses: a number, flagged;
+  - gidder benches, then a PR;
+  - the escape default comes after benching;
+  - the Tools work in the downloaded program on shipped sample data, and the user can pick a SPEC file or an
+    archive folder (#383, #384);
+  - watches paused.
 
 ## The sessions (2026-12-02)
 
-| Session | Where | Lane | Notes |
+| Session | Where | Lane | State |
 |---|---|---|---|
-| main man | cloud, `claude/exciting-wozniak-cinzva` | `lane:main-man` | this page |
-| GUI manager | cloud, `claude/funny-noether-09opxa` | `lane:gui` | merges its own PRs; finished #349, #353, #354 in #350 (the MCA tab's sub-tabs and "Fit check"; eV calibrations read in keV; MCA channels from 0) |
-| questor | cloud | `lane:questor` | asks the owner, records answers as notes; #308 answered in full |
-| Manual writing | cloud | `lane:manual` | #310 |
-| reffer | owner's PC, `claude/local-data-*` | `lane:local-data` | hand-off 12 (#330), revised 2026-12-01 to measure `SpotTrack` on real frames |
-| GID guy | owner's PC | `lane:local-data` | runs the lane watch on the PC; #315 |
+| main man | **owner's PC from now on** (the cloud one was `claude/exciting-wozniak-cinzva`) | `lane:main-man` | this page |
+| GUI manager | cloud, `claude/funny-noether-09opxa` | `lane:gui` | merges its own PRs; has #384, #366, #347, #344, #340, #341, #149 |
+| questor | cloud, `claude/youthful-wozniak-7mq81g` | `lane:questor` | records the owner's answers as notes (#382 was the last) |
+| Manual writing | cloud | `lane:manual` | #310; the Tools chapter changes with #384 |
+| gidder | owner's PC | `lane:local-data` | fitbench (#357, #324); on hold as above |
+| reffer, GID guy | owner's PC, `claude/local-data-*` | `lane:local-data` | hand-off 12 (#330), #315; GID guy runs the lane watch |
 | tools man | retired | | |
 
-## What this session finished on 2026-12-01 (all on main)
+## Finished on 2026-12-02 (all on main)
 
-- **GID:** joins fitted at once, as an option (#313, C88, issue #263).
-- **Release:** the release pass (#311, #312, #314, #316–#318), the figures-on-runner workflow (#319–#321, #327,
-  #328) and the release prep (#348: the GUI map builds Export all; generated docs current). Release run 4 was
-  all green.
-- **Repository:** the root cleaned up and a README of the work done (#326).
-- **Owner decisions applied in code:** scripts' Monc gain on (#328, issue #333); the ORSO wavelength spread
-  (#343, issue #290); a single spectrum's width at the detector's (#343, issue #334).
-- **Pilatus 1M** (#238, closed):
-  - reffer's three real pre-2019 frames (#335) and synthetic frames of the three kinds (#345);
-  - `reflectivity.SpotTrack` finds the spot frame by frame in scripts and in the window's Ref Patch and ROI
-    close-up (#346, C90);
-  - hand-off 12's runner and text revised.
-- **Feldman and Cousins as a library:** `lss_core/confidence.py` (#355; note
-  `2026-12-01-feldman-cousins-in-code.md`; invariant I46).
-  - Checked against all of the paper's tables: Table X, all 248 cells; Table I; Tables II–IX, every lower end and
-    1645 of 1680 upper ends; Table XII.
-  - The 35 other upper limits are 0.01 below the paper's, all at its second pathology. They are documented, and
-    the slow test pins them per table.
-
-## Open threads (main-man lane, in priority order)
-
-1. **#261: an upper limit where Fit lines refuses a line.** The owner wants it. State, all in the issue's
-   comments:
-   - **The construction is ready:** `confidence.gaussian_interval` for one Gaussian estimate, or `mc_region`
-     for a model with nuisance parameters.
-   - **The first design fails its coverage:** the line area from a Poisson fit with fixed centre and width,
-     then the FC upper end. On the 6.1 keV public blanks it reads Ti K down to −4.6σ low, a background-shape bias
-     that grows with counts, and the limit covers 0.69, not 0.95.
-   - **No gate or background model found:** the sum's χ² doesn't flag the biased conditions (no gate), and no
-     background model removes the bias.
-   - **Next:** model the known interferences in the box as free-amplitude templates (the Si escapes of the
-     elastic and the Compton) instead of stripping them, and recheck the coverage with
-     `tests/tools/xrf_blanks.py` at ratios 0, 0.1 and 0.3.
-   - **If 95 % still fails at 6.1 keV:** give no limit where an interference sits under the line ("no number
-     rather than a wrong one", #259), or state the measured coverage.
-   - **Also seen:** on those blanks the reader's default Fit lines for Ti K changes by about 30 % of the line
-     with or without escape stripping. The harness's "truth" is the line family's photons, not the main line's
-     (the box holds 85–88 %; La L about 55 %), so absolute biases there need care before their own issue.
-2. **#352: PyMca's series mode** fails across the critical angle in an XFNTR series. The mode takes its shapes
-   from the sum, and the scatter grows many-fold. 'each' mode is steady but sits a constant factor from the
-   reader's area. Wanted: refuse or warn, a synthetic XFNTR-like test, and that factor explained.
-3. **Data PRs to review when their session says "ready" on #55** (`review-local-data-pr`):
-   - #330 / hand-off 12 (reffer): only the two public tables and a summary in words; the 2026 frames stay
-     private;
-   - #315 (GID guy): GID joins on private sets;
-   - #293 and #324 (fitbench): open, conflicted, marked WIP.
-4. **After the 2.1 tag:** check that the build workflow attached the builds; turn
-   `docs/release_notes/2.1-draft.md` into the release text with the owner.
-5. **Umbrella issues, mine:**
-   - #143 (rule-12 studies, paused with rule 12);
-   - #147 (Stage 4 inputs; the 1M is largely done);
-   - #148 (Stage 5 remainder, e.g. F42's Qz offset for the 1M: `detector_qoff` still fits rows);
-   - #150 (backlog, parked).
-6. **Parked, mine:**
-   - #281 (HELD by the owner);
-   - #278 (reductus on NX);
-   - #282 (Mantid's normalisation);
-   - #283 (Qc against SLD calculators);
-   - #332 (the GID joint join as default, a rule-12 study).
-7. **The GUI lane's open items** (awareness only; they are the GUI manager's):
-   - #347: Analyze on 1M frames should use `SpotTrack` (`MainWindow.pilSpotGeometry` shows how);
-   - #344, #340, #341 (owner decisions);
-   - #149, #279.
+- #356: the cloud hand-off.
+- #364: the escape fit and the 95 % limits (#261 closed).
+- #370: the owner's Fit lines decisions.
+- #385: the Tools in the packaged build (#383 closed), with two items that wrote into `docs/` fixed.
+- Reviewed but not merged: #293 and #324.
 
 ## Gotchas learned the hard way
 
-- **Test a data PR in a worktree** merged with today's main (`git worktree add --detach <scratch>/wtN
-  origin/<branch>`), never by checking out another branch in the main checkout. Remove the worktree after.
-- **Review the science, not only the privacy** (#96/C63, 2026-11-25). And a data agent's word that the owner
-  released something isn't the owner's word (#335).
-- **CI before merge, pinned to the sha:** a 405 means main moved, so merge main and push again. Never merge an
-  untested head.
-- **COMPARISONS numbers clash** when two sessions add rows at once (C90 is mine, C91 the GUI manager's). Take
-  the next free number on main.
-- **Strict xfails:** when a fix makes one pass (XPASS(strict) fails the run), remove the marker in the same
-  commit (rule 2). Change an "as coded" assertion only deliberately, with before and after in the commit and an
-  OUTPUT_DECISIONS row.
-- **The release suite** (`pytest -m release`) checks three things:
-  - `docs/TOOLS.md` is current (`python -m lss_toolbox --render`);
-  - the GUI map (`python tests/tools/gui_map.py --check --window`; it builds the code-built dialogs, Export all
-    included since #348);
-  - the burn figures reproduce on the runner.
-
-  Regenerate `controls.md` and the GUI inventory only before a release (rule 11).
-- **Container and worker restarts** kill Monitors and background jobs without a result: re-create what is still
-  needed, and check `git status` first.
-- **NumPy 2** removed `np.trapz`: use `np.trapezoid`.
-- **Seed Monte Carlo by value, not by position** (`confidence.mc_region`), so a region doesn't depend on the
-  order of its points.
-- **MCA files from the Dante detector** give `#@CALIB` in eV and number channels from 0. Since #350 the core
-  converts the calibration to keV and counts channels from 0 (`fluorescence.kev_calibration`). Their
-  `#@CHANN 1000` header is wrong: blocks hold 4096 values.
-- **Long jobs:** run them in the background with an exit marker in the log, and wait with an `until grep` loop.
-  The quick suite's slowest single tests should stay under ~15 s.
-- **Branches of other sessions** can't be deleted from here: ask their owner on #55.
-- **The owner's PC** fails a few tests on clean main (environment); its local counts are never the check.
+- **Test a data PR in a worktree** merged with today's `main` (`git worktree add --detach <scratch>\wtN
+  origin/<branch>`), never by switching the shared checkout. On the PC the shared checkout may hold a data
+  session's work in progress. Remove the worktree after.
+- **Review the science, not only the privacy** (#96/C63). And see #335 for releases.
+- **CI before merge, pinned to the sha.** A 405 means `main` moved: merge `main`, push, wait again.
+- **COMPARISONS and DATA_NEEDS numbers clash** when two sessions add rows at once. Take the next free number on
+  `main` at merge time (C92 is the latest of mine).
+- **Strict xfails:** remove the marker in the same commit as the fix (rule 2). Change "as coded" numbers only
+  deliberately, with an OUTPUT_DECISIONS row.
+- **A tool run from the window must write only into its run folder** (`{out}`); `test_toolbox_package.py`
+  checks the defaults. In the packaged build the program's folder (`_internal`, the tools' `ROOT`) may be
+  read-only.
+- **Smoke-run the Tools** when changing them: every item at its window defaults through
+  `lss_toolbox.runner.run_item`, with `LSS_READER_TOOLS_DIR` pointed at a scratch folder, a few at a time with
+  a timeout. Then `git status`: anything modified under `docs/` is a bug.
+- **Scripted multi-line edits can eat a function.** On 2026-12-02 a replace-between-markers edit cut
+  `runner.environment()` out unseen. Read `git diff` before committing.
+- **The release suite** (`pytest -m release`) checks `docs/TOOLS.md`, the GUI map and the runner-made burn
+  figures. Regenerate the derived files only before a release (rule 11).
+- **NumPy 2:** `np.trapezoid`, not `np.trapz`. **Seed Monte Carlo by value**, not by position.
+- **Dante MCA files:** `#@CALIB` in eV, channels from 0, and a wrong `#@CHANN 1000` (blocks hold 4096). The
+  core handles all three since #350.
+- **Long jobs:** run them in the background with an exit marker in the log. The quick suite's slowest single
+  tests should stay under ~15 s.
+- **The owner's PC fails a few quick tests on clean `main`** (environment). Never "fix" those by loosening a
+  test. If one starts failing on CI too, it's real.
