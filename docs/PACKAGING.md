@@ -33,9 +33,31 @@ On your own machine (same platform as the build you want):
   PyMca5 (the owner's "PyMca beside" option, `lss_core.xrf_pymca`) with its data tables
   (`collect_data_files`); a build still to be checked: the option should say whether PyMca imports. Exit code 0 when all hold. `$LSS_SELFTEST_REPORT` also writes
   the report to a file (a Windows build has no console).
+- **The Tools collection** (owner, 2026-12-02: the demonstrators work in the built reader without choosing a
+  folder, on the sample data shipped with it). `lss_toolbox/bundle.py` lists what the build carries:
+  - the scripts of every item the packaged build offers (`lss_toolbox.sources.offered`: not the checks of the
+    repository, not the figures made elsewhere, not the items that need the owner's private data), with the
+    generators they import from `tests/` (`tests/synthetic`, `tests/demonstrator`, `tests/synth.py`), as
+    source at their repository paths;
+  - the sample data, `sample_data/NX_school` and `sample_data/pilatus1m_released` (about 110 MB), and the
+    committed tables the items declare they read (`Tool.inputs`: the public MCA blanks, the study tables);
+  - the modules they import that the window does not (hidden imports): `lss_core`, `fitbench`, SciPy's
+    and matplotlib's submodules. Optional engines not installed where the build is made (Sherpa, Larch,
+    scikit-beam) are left out; their items fail with an import error.
+  - The program runs a tool through itself: `LSS_Reader --run-tool tests/tools/<script>.py <args>`
+    (`lss_toolbox.runtool`; `multiprocessing.freeze_support()` first, so that a tool's worker processes
+    start on Windows and macOS). The self-test runs two: `monitor_witness` on the shipped sample, and
+    `mca_fit_demo` on synthetic data with two worker processes ("Tools: … ran").
+  - Docs buttons open the document's page in the public repository (the build carries no documents).
 
 ## Measured
 
+- **2026-12-02, Linux, this container, with the Tools collection (#383):**
+  - Size: 676 MB unpacked; `main` at 04b4a1d built the same way gives 544 MB. The 132 MB more are the sample
+    data (106 MB), the tables and tools (9 MB), and libraries only tools import (xraylib).
+  - The self-test of the built program passed: window with 12 tabs, `_ref.txt` and `_rrf.txt` identical,
+    ORSO read back, and both Tools runs ("Tools: monitor_witness.py ran", "Tools: mca_fit_demo.py ran").
+  - Windows and macOS not yet built: the next run of the build workflow checks them.
 - **2026-11-18, Linux, this container:** a build from this recipe (PyInstaller 6.22.3, Python 3.13), 464 MB
   unpacked; its self-test passed from the repository and from another folder.
 - **2026-11-26, Linux, again** (the code of `main` at d69f054, for the release): 466 MB; the self-test passed

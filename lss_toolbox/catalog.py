@@ -104,6 +104,8 @@ class Tool:
     #                                defaults are a quicker look; None: the defaults made them
     volatile: tuple = ()           # regular expressions: lines of its text products that record how it ran
     #                                (wall times), left out when the audit compares them (2026-11-25)
+    takes_folders: bool = False    # its SPEC option accepts folders and searches them itself (sources.FOLDER)
+    packaged: bool = True          # offered in the packaged build (sources.offered; 2026-12-02)
 
     @property
     def runnable(self):
@@ -913,7 +915,7 @@ TOOLS = (
          data='any', defaults={'paths': NX}, spec_option='paths',
          variations=(ALL_SAMPLE_DATA('paths', 'Part A pooled over every SPEC file the reader can see.',
                                         'docs/physics_notes.md#uncertainty about 3×.'),),
-         inputs=(NX,), seconds=1.9),
+         inputs=(NX,), seconds=1.9, takes_folders=True),
     Tool('monitor_ratio', 'Monc/Monp: beam variation or noise', 'monitor', 'text',
          'tests/tools/monitor_ratio.py',
          'The two monitors\' common scatter (beam variation, cancels in the ratio) against each one\'s own '
@@ -931,7 +933,7 @@ TOOLS = (
          variations=(ALL_SAMPLE_DATA('paths', 'Every gain line the reader cannot read, in every SPEC file it '
                                               'can see (the report\'s table was made this way).',
                                      'docs/reports/monitor_gains.md#Measured on every'),),
-         seconds=0.1),
+         seconds=0.1, takes_folders=True),
     Tool('spec_epoch', 'What the SPEC Epoch column measures', 'monitor', 'text',
          'tests/tools/spec_epoch.py',
          'Epoch of each scan\'s first point against its header time: seconds since the file\'s #E, plus the '
@@ -958,7 +960,7 @@ TOOLS = (
          'Counts only, safe for private files: scans and their kinds, sample-height scans, motor redefinitions, '
          'sx changes, sample-environment columns (research for the timeline tab, F83).',
          docs=('docs/gui/timeline/research.md',), data='any', subcommand='survey',
-         defaults={'paths': NX}, spec_option='paths', inputs=(NX,)),
+         defaults={'paths': NX}, spec_option='paths', inputs=(NX,), takes_folders=True),
 
     # ------------------------------------------------------------ synthetic data
     Tool('synthetic_dataset', 'Open a synthetic data set', 'synthetic', 'dataset',
@@ -1337,7 +1339,7 @@ TOOLS = (
          committed=('docs/studies/xrf_models/scatter/compare.csv', 'docs/studies/xrf_models/scatter/compare_zero.csv',
                     'docs/studies/xrf_models/scatter/compare_summary.csv'),
          docs=('docs/studies/xrf_models/README.md',), data='public', subcommand='compare',
-         defaults={'--out': 'docs/studies/xrf_models/scatter'},
+         defaults={'--out': OUT, '--runs': 'docs/studies/xrf_models/scatter'},
          inputs=('docs/studies/xrf_models/scatter', 'docs/studies/xrf_shootout/run_blanks',
                  'docs/studies/xrf_shootout/run_blanks_options'),
          repo_out='docs/studies/xrf_models/scatter', repo_ok=False, seconds=None),
@@ -1681,7 +1683,7 @@ TOOLS = (
          'and the median share of the total variance of each part by series and Qz band.',
          committed=('docs/studies/error_contributions_real/G1_real_error_contributions.png',),
          docs=('docs/studies/error_contributions_real/summary.md',),
-         data='public', defaults={'--out': 'docs/studies/error_contributions_real'},
+         data='public', defaults={'--out': OUT},
          repo_out='docs/studies/error_contributions_real', repo_ok=True, seconds=5.0),
     Tool('join_miss_explainer', 'What a join that misses is: same-absorber joins first, then the foils', 'refl', 'figures',
          'tests/tools/join_miss_explainer.py',

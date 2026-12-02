@@ -34,11 +34,21 @@ from PyInstaller.utils.hooks import collect_data_files     # noqa: E402
 hidden += ['PyMca5.PyMcaPhysics.xrf.ClassMcaTheory', 'PyMca5.PyMcaPhysics.Elements', 'fisx']
 datas += collect_data_files('PyMca5', subdir='PyMcaData') + collect_data_files('PyMca5', subdir='EPDL97')
 
+# The Tools collection (owner, 2026-12-02): the demonstrators run inside the program (LSS_Reader --run-tool,
+# lss_toolbox.runtool), on synthetic data or on the sample data shipped beside it (sample_data/NX_school and
+# the released Pilatus 1M frames). lss_toolbox.bundle lists the scripts and the generators they import (bundled
+# as source at their repository paths), the public files they read, and the modules they import that the
+# window does not (hidden imports).
+sys.path.insert(0, ROOT)
+from lss_toolbox import bundle                              # noqa: E402
+datas += bundle.pyinstaller_datas(ROOT)
+hidden += bundle.modules(ROOT)
+
 a = Analysis([os.path.join(ROOT, 'LSS_Reader.py')],
              pathex=[ROOT],
              datas=datas,
              hiddenimports=hidden,
-             excludes=['tkinter', 'PyQt6', 'PySide2', 'PySide6', 'IPython', 'pytest'],
+             excludes=['tkinter', 'PyQt6', 'PySide2', 'PySide6', 'IPython', 'pytest'],   # the tools import no pytest
              noarchive=False)
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [],

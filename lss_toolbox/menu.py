@@ -25,8 +25,9 @@ def fill(menu, open_item):
     act.triggered.connect(lambda _=False: open_item(None))
     actions['all'] = act
     menu.addSeparator()
+    from . import packaged, sources
     for cat, name in catalog.CATEGORIES:
-        members = catalog.in_category(cat)
+        members = [t for t in catalog.in_category(cat) if sources.offered(t, packaged())]
         if not members:
             continue
         sub = menu.addMenu(name)
