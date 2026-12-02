@@ -2628,6 +2628,20 @@ class MainWindow (QMainWindow):
         d.prefPatchMethodComboBox=meth
         return d
 
+    def showExperimentLayouts(self):
+        """Open the experiment-layout prototype (expgui/window.py) on the open SPEC file, or raise it."""
+        w=getattr(self,'experimentLayoutsWindow',None)
+        if w is not None:
+            w.show()
+            w.raise_()
+            return w
+        from expgui.window import ExperimentWindow      # lazily: the prototype costs nothing until opened
+        path=getattr(self,'specFileName',None)
+        path=str(path) if path and os.path.exists(str(path)) else None
+        self.experimentLayoutsWindow=ExperimentWindow(self,path)
+        self.experimentLayoutsWindow.show()
+        return self.experimentLayoutsWindow
+
     def setNgui(self,on):
         """Open (on) or close the ngui prototype window (F82), and keep the choice. The window is a child
         of this one (Qt.Window), so it closes and is disposed with it."""
@@ -3825,6 +3839,18 @@ class MainWindow (QMainWindow):
         act.toggled.connect(self.setFitResiduals)
         view.addAction(act)
         self.fitResidualsAction=act
+        view.addSeparator()
+        exp=QAction('Experiment layouts (prototype)...',self)
+        exp.setObjectName('actionExperimentLayouts')
+        exp.setToolTip('A prototype of the layout by experiment type (owner, 2026-12-01): Reflectivity, GID, '
+                       'Fluorescence, GIXOS and diffuse, GISAXS, Alignment, each with Raw data, Reduce and fit, '
+                       'Dynamics and burn, Compare; in two hierarchies to try, by experiment or by stage. The open '
+                       'SPEC file\'s series are routed to their experiment as the scan identification sees them. '
+                       'Mock figures and placeholders: nothing is reduced, this window is unchanged '
+                       '(docs/gui/experiment_layout.md)')
+        exp.triggered.connect(self.showExperimentLayouts)
+        view.addAction(exp)
+        self.experimentLayoutsAction=exp
         self.showErrorModel()
 
     def rememberPane(self,dock,on):
@@ -6124,7 +6150,10 @@ class MainWindow (QMainWindow):
             kw['fit']=dataclasses.replace(self.peakFitOptions,n_peaks=1)
         if self.ui.pilSpecCheckBox.checkState()==0:
             t=str(self.ui.pilDBPosLineEdit.text()).split(',')
-            kw['db_pos']=(float(t[0]),float(t[-1]))
+            try:
+                kw['db_pos']=(float(t[0]),float(t[-1]))
+            except (ValueError,IndexError):     # an empty or half-typed field (the sweep's random walk, 2026-12-02)
+                self.notify('The direct-beam position is not a number: the SPEC values are used.',title='GID')
         if int(self.ui.pilBPCiteSpinBox.value())!=0:
             kw['bad_pixel_iterations']=int(self.ui.pilBPCiteSpinBox.value())
             kw['bad_pixel_factor']=int(self.ui.pilBPCfacSpinBox.value())

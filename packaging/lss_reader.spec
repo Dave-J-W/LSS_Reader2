@@ -20,6 +20,8 @@ datas += [(os.path.join(ROOT, 'lss_core', 'data', 'fit_rules.json'), os.path.joi
 hidden = ['mplwidget', 'mpl2dwidget', 'matplotlib.backends.backend_qt5agg']
 # the ngui prototype window (F82), imported inside MainWindow.setNgui only
 hidden += ['ngui', 'ngui.window', 'ngui.layout', 'ngui.theme', 'ngui.inventory_text']
+# the experiment-layout prototype (2026-12-02), imported inside MainWindow.showExperimentLayouts only
+hidden += ['expgui', 'expgui.window', 'expgui.layout', 'expgui.figures']
 # the Plot options window (F112), imported inside MainWindow.showPlotOptions only
 hidden += ['plotoptions']
 # Feldman-Cousins intervals (2026-12-01): a library for scripts, imported by nothing in the window yet

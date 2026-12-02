@@ -1476,6 +1476,12 @@ TOOLS = (
          'with an index; placeholders only, no data.',
          committed=('docs/gui/prototype/screens',), docs=('docs/gui/prototype.md',), data='synthetic',
          defaults={'--out': OUT}, inputs=('docs/gui/inventory',)),
+    Tool('expgui_screens', 'Screenshots of the experiment-layout prototype', 'gui', 'figures',
+         'tests/tools/expgui_screens.py',
+         'The layout by experiment type (expgui, 2026-12-02) in both hierarchies at 1440 x 900: by experiment and '
+         'by stage, the Session page, the NX school file\'s series routed by kind; mock figures, with an index.',
+         committed=('docs/gui/experiment_layout/screens',), docs=('docs/gui/experiment_layout.md',), data='public',
+         defaults={'--out': OUT}, inputs=('expgui', 'ngui/theme.py')),
     Tool('timeline_mock', 'Sample timeline: the mock tab', 'gui', 'figures',
          'tests/tools/timeline_mock.py',
          'A low-fidelity picture of the proposed sample timeline tab drawn from one SPEC file, with the '
