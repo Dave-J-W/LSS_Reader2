@@ -1027,7 +1027,7 @@ class MainWindow (QMainWindow):
             for i,n in sorted(s.scans.items()):
                 where.setdefault(n,(s,'scan %d of %s' % (i,'?' if s.n is None else s.n),s.kind))
             for n,r in s.aux:
-                where.setdefault(n,(s,r,'alignment' if r=='align' else s.kind))
+                where.setdefault(n,(s,'sh scan (alignment)' if r=='sh' else r,seriesmod.aux_kind(r,s.kind)))
         self.seriesWhere=where          # scan -> (series, role, kind): the tools' availability uses it
         box.setCurrentIndex(0)
         box.setEnabled(bool(self.seriesList))
@@ -4720,7 +4720,7 @@ class MainWindow (QMainWindow):
                 return s.kind
             for m,r in s.aux:
                 if m==n:
-                    return 'alignment' if r=='align' else s.kind
+                    return seriesmod.aux_kind(r,s.kind)
         return None
 
     def pilFrameKind(self,i):

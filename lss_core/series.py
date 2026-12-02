@@ -23,7 +23,8 @@ import re
 from dataclasses import dataclass, field
 
 KINDS = ('reflectivity', 'gid', 'gisaxs', 'xfntr', 'direct_beam', 'alignment', 'burn', 'energy', 'other')
-ROLES = ('data', 'align', 'direct', 'background', 'check')
+ROLES = ('data', 'align', 'sh', 'direct', 'background', 'check')
+ALIGN_ROLES = ('align', 'sh')          # aux roles shown as alignment scans ('sh': the sh scan, #381)
 ABORT = re.compile(r'Scan aborted after (\d+) points')
 # commands whose last-but-one word is the number of intervals (SPEC standard macros)
 INTERVAL_SCANS = {'ascan', 'a2scan', 'a3scan', 'a4scan', 'dscan', 'd2scan', 'd3scan', 'lup', 'dmesh',
@@ -214,6 +215,26 @@ def is_burn(command):
         return False
 
 
+def is_sh_scan(command):
+    """The sh scan, a category of its own (owner, 2026-12-02, #381: "since they are so frequent"): an
+    ``a2scan`` of ``sh`` and ``oh`` with ``sh`` over a range. Only this counts: a range ``ascan`` of ``oh`` or
+    ``ih`` is an ordinary alignment scan, and a single-motor ``ascan sh`` keeps its height-scan handling
+    (``peaks.is_height_scan``)."""
+    w = command.split()
+    if len(w) < 7 or w[0] != 'a2scan' or w[1] != 'sh' or w[4] != 'oh':
+        return False
+    try:
+        return float(w[2]) != float(w[3])
+    except ValueError:
+        return False
+
+
+def aux_kind(role, kind):
+    """The kind an aux scan of ``role`` in a series of ``kind`` is shown as: 'alignment' for the alignment
+    roles (``ALIGN_ROLES``), else the series' kind."""
+    return 'alignment' if role in ALIGN_ROLES else kind
+
+
 def infer(info, growing=False):
     """Series guessed from files without '#U Series' lines (marked
     ``inferred``), for the window's list until SPEC writes the line:
@@ -230,16 +251,51 @@ def infer(info, growing=False):
     - burn: an ``ascan ih`` that does not move (``is_burn``), each its own
       series (owner, 2026-11-21: the standard for burn tests).
 
+    sh scans (``is_sh_scan``) have the role 'sh' and belong to **the series
+    after them** (owner, 2026-12-02, #381: "Generally we do an sh scan and
+    then an experiment right after"); one between two scans of a series
+    stays inside it. Alignment scans right after an sh scan go with it. An
+    sh scan with no series after it joins the series it follows, as
+    before, or else forms an 'alignment' series of its own, so that it is
+    listed.
+
     N is not known for an inferred series (the plan is not in the file), so
     an inferred series is 'complete' unless one of its scans is aborted
     ('partial'), or it is the last one in a growing file ('in_progress')."""
     series, cur = [], None
+    pending = []            # (scan, role): an sh scan and the alignment scans after it, waiting for a series
 
     def close():
         nonlocal cur
         if cur is not None:
             series.append(cur)
         cur = None
+
+    def start(s):
+        # a new series: the sh scans just before it belong to it
+        nonlocal cur
+        close()
+        s.aux.extend(pending)
+        pending.clear()
+        cur = s
+
+    def add(num):
+        # a further data scan of the open series: sh scans between its scans stay inside it
+        cur.scans[len(cur.scans) + 1] = num
+        cur.aux.extend(pending)
+        pending.clear()
+
+    def flush():
+        # sh scans with no series right after them: into the series they follow, else a series of their own
+        if not pending:
+            return
+        if cur is not None:
+            cur.aux.extend(pending)
+        else:
+            sh = [n for n, r in pending if r == 'sh']
+            series.append(Series('inferred-%d' % sh[0], 'alignment', None, {k + 1: n for k, n in enumerate(sh)},
+                                 [(n, r) for n, r in pending if r != 'sh'], inferred=True))
+        pending.clear()
 
     def is_align(x):
         # a scan of a sample-height or angle motor over a range; a fixed
@@ -255,35 +311,38 @@ def infer(info, growing=False):
         if _is_xfntr(x) or _is_energy(x):
             kind = 'xfntr' if _is_xfntr(x) else 'energy'
             if cur is not None and cur.kind == kind:
-                cur.scans[len(cur.scans) + 1] = x.num
+                add(x.num)
             else:
-                close()
-                cur = Series('inferred-%d' % x.num, kind, None, {1: x.num}, inferred=True)
+                start(Series('inferred-%d' % x.num, kind, None, {1: x.num}, inferred=True))
             prev_q = None
         elif _is_l_scan(x):
             lo, hi = min(x.qz), max(x.qz)
             if cur is not None and cur.kind == 'reflectivity' and prev_q is not None and prev_q[0] < lo <= prev_q[1] + 1e-9:
-                cur.scans[len(cur.scans) + 1] = x.num
+                add(x.num)
             else:
-                close()
-                cur = Series('inferred-%d' % x.num, 'reflectivity', None, {1: x.num}, inferred=True)
+                start(Series('inferred-%d' % x.num, 'reflectivity', None, {1: x.num}, inferred=True))
             prev_q = (lo, hi)
         elif w[:2] == ['ascan', 'dth'] and x.detector == 'Pilatus':
             if cur is not None and cur.kind == 'gid':
-                cur.scans[len(cur.scans) + 1] = x.num
+                add(x.num)
             else:
-                close()
-                cur = Series('inferred-%d' % x.num, 'gid', None, {1: x.num}, inferred=True)
+                start(Series('inferred-%d' % x.num, 'gid', None, {1: x.num}, inferred=True))
             prev_q = None
         elif is_burn(x.command):
-            close()
-            series.append(Series('inferred-%d' % x.num, 'burn', None, {1: x.num}, inferred=True))
+            start(Series('inferred-%d' % x.num, 'burn', None, {1: x.num}, inferred=True))
+            close()                                 # each burn scan is its own series
             prev_q = None
+        elif is_sh_scan(x.command):
+            pending.append((x.num, 'sh'))
+        elif pending and is_align(x):
+            pending.append((x.num, 'align'))
         elif cur is not None and is_align(x):
             cur.aux.append((x.num, 'align'))
         else:
+            flush()
             close()
             prev_q = None
+    flush()
     close()
     by_num = {x.num: x for x in info}
     for k, s in enumerate(series):

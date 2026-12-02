@@ -641,7 +641,7 @@ def scan_rows(data, par):
         for pos, num in s.scans.items():
             kinds.setdefault(num, (s.kind, s.id, pos, 'data', s.status))
         for num, role in s.aux:
-            kinds.setdefault(num, ('alignment' if role == 'align' else s.kind, s.id, None, role, s.status))
+            kinds.setdefault(num, (series.aux_kind(role, s.kind), s.id, None, role, s.status))
     rows = []
     for i in info:
         k = kinds.get(i.num)

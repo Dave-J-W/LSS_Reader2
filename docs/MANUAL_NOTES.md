@@ -588,6 +588,14 @@ Each line: feature — where — default — script — notes entry (date).
 ### Scan series (Stage 3, not in the window yet)
 - "Scan i of N" lines and how cancelled runs are shown: proposal
   `docs/handoff_out/05-scan-series-syntax.md`; code `lss_core/series.py`.
+- **sh scans** (2026-12-02, #381, the owner's rulings): an `a2scan` of `sh` and `oh` over a range is an
+  *sh scan*, a kind of alignment scan of its own. In a file without `#U Series` lines it belongs to **the
+  series after it** (usually an sh scan comes right before the experiment); one between two scans of a series
+  stays inside it. The Series list's tooltip lists it as "N (sh)" and the scan row says "sh scan
+  (alignment)". An sh scan with no series after it joins the series it follows, or else is listed on its own
+  as an "alignment" series. A range `ascan oh` or `ascan ih` is an ordinary alignment scan. Caveat: the
+  "time since the macro started" of old files still counts from the series' first data scan, not from the sh
+  scan before it.
 
 ### Live updates (2026-11-22)
 

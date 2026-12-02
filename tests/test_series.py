@@ -16,8 +16,9 @@ NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
 
 
 def _scan(num, npts=5, planned=5, sid=None, i=None, n=None, kind='reflectivity', role=None, aborted=None,
-          end=None, command=None, header='', macro=None):
-    qz = np.linspace(0.02 * num, 0.02 * num + 0.03, npts)
+          end=None, command=None, header='', macro=None, q0=None):
+    q0 = 0.02 * num if q0 is None else q0          # consecutive scan numbers overlap in Qz
+    qz = np.linspace(q0, q0 + 0.03, npts)
     text = synth.spec_scan(num, 's', synth.REF_COLUMNS, synth.ref_rows(qz),
                            command=command or 'hklscan 0 0 0 0 %g %g %d 1' % (qz[0], qz[0] + 0.03, planned - 1))
     head, body = text.split('\n', 1)
@@ -123,9 +124,10 @@ def test_inference_on_files_without_the_line(tmp_path):
     r = specread(spec, data={}, par={})
     got = series.infer(series.scan_info(r.Data, r.Par))
     # scans 1, 3, 4 move up in Qz and overlap (0.02k .. 0.02k+0.03); 5 is a fixed position, not alignment:
-    # a burn scan (ascan ih without movement, the beamline's standard; owner, 2026-11-21)
-    assert [(g.kind, g.data_scans, g.aux) for g in got] == [('reflectivity', [1], [(2, 'align')]),
-                                                            ('reflectivity', [3, 4], []),
+    # a burn scan (ascan ih without movement, the beamline's standard; owner, 2026-11-21). The sh scan 2
+    # belongs to the series after it (owner, 2026-12-02, #381; it was 1's 'align' scan before)
+    assert [(g.kind, g.data_scans, g.aux) for g in got] == [('reflectivity', [1], []),
+                                                            ('reflectivity', [3, 4], [(2, 'sh')]),
                                                             ('burn', [5], []),
                                                             ('reflectivity', [6], [])]
     assert all(g.inferred and g.n is None for g in got)
@@ -137,9 +139,12 @@ def test_inference_on_the_nx_school_file():
     info = series.scan_info(r.Data, r.Par)
     assert [(x.num, x.points, x.planned) for x in info if x.aborted] == [(4, 15, 21), (12, 4, 41)]
     got = [(g.kind, g.data_scans, [a for a, _ in g.aux], g.status) for g in series.infer(info)]
-    assert got == [('reflectivity', [3], [4, 5], 'complete'), ('reflectivity', [6, 7, 8, 9], [10], 'complete'),
-                   ('gid', [11, 12], [13], 'partial'), ('burn', [14], [], 'complete'),
+    # scans 4, 5, 10 and 13 are sh scans (a2scan sh oh): each belongs to the experiment after it (owner,
+    # 2026-12-02, #381); before, each was attached to the series before it
+    assert got == [('reflectivity', [3], [], 'complete'), ('reflectivity', [6, 7, 8, 9], [4, 5], 'complete'),
+                   ('gid', [11, 12], [10], 'partial'), ('burn', [14], [13], 'complete'),
                    ('burn', [15], [], 'complete')]          # burn scans: ascan ih without movement (2026-11-21)
+    assert {r for g in series.infer(info) for _, r in g.aux} == {'sh'}
     assert series.group(info) == []                      # no '#U Series' lines in this file
 
 
@@ -165,7 +170,58 @@ def test_xfntr_and_energy_scans_are_not_reflectivity(tmp_path):
     spec = synth.write_spec(str(tmp_path / 's'), scans)
     r = specread(spec, data={}, par={})
     got = [(g.kind, g.data_scans, g.aux) for g in series.infer(series.scan_info(r.Data, r.Par))]
-    assert got == [('xfntr', [1, 2, 4], [(3, 'align')]), ('reflectivity', [5, 6], []), ('energy', [7, 8], [])]
+    assert got == [('xfntr', [1, 2, 4], [(3, 'sh')]), ('reflectivity', [5, 6], []), ('energy', [7, 8], [])]
+
+
+# ---- sh scans (#381; owner, 2026-12-02) -------------------------------------------
+
+SH = 'a2scan sh -1 1 oh -1 1 4 1'
+
+
+def _infer(tmp_path, scans):
+    spec = synth.write_spec(str(tmp_path / 's'), scans)
+    r = specread(spec, data={}, par={})
+    return [(g.kind, g.data_scans, g.aux) for g in series.infer(series.scan_info(r.Data, r.Par))]
+
+
+@pytest.mark.parametrize('order, want', [
+    # the issue's table: S an sh scan, R reflectivity scans that join one series (each R's Qz overlaps the last)
+    ('S', [('alignment', [1], [])]),                                        # alone: listed, as its own series
+    ('SRR', [('reflectivity', [2, 3], [(1, 'sh')])]),                       # before: the series after it
+    ('RSR', [('reflectivity', [1, 3], [(2, 'sh')])]),                       # between: stays inside
+    ('RRS', [('reflectivity', [1, 2], [(3, 'sh')])]),                       # after, nothing follows: as before
+])
+def test_an_sh_scan_belongs_to_the_series_after_it(tmp_path, order, want):
+    scans, nr = [], 0
+    for k, c in enumerate(order, 1):
+        if c == 'S':
+            scans.append(_scan(k, command=SH))
+        else:
+            nr += 1
+            scans.append(_scan(k, q0=0.02 * nr))
+    assert _infer(tmp_path, scans) == want
+
+
+def test_sh_scan_edges(tmp_path):
+    """An sh scan before a new series goes to it, not to the series before; before a burn it is the burn's;
+    an alignment scan right after it goes with it; only an a2scan of sh and oh over a range is an sh scan."""
+    assert _infer(tmp_path, [_scan(1), _scan(2, command=SH), _scan(3, q0=0.3)]) == [     # 3 starts a series
+        ('reflectivity', [1], []), ('reflectivity', [3], [(2, 'sh')])]
+    assert _infer(tmp_path, [_scan(1, command=SH), _scan(2, command='ascan th -1 1 4 1'), _scan(3)]) == [
+        ('reflectivity', [3], [(1, 'sh'), (2, 'align')])]
+    assert _infer(tmp_path, [_scan(1, command=SH), _scan(2, command='ascan ih 0 0 4 10')]) == [
+        ('burn', [2], [(1, 'sh')])]
+    assert _infer(tmp_path, [_scan(1, command=SH), _scan(2, command='getandsave_mca 10'), _scan(3)]) == [
+        ('alignment', [1], []), ('reflectivity', [3], [])]                # something else in between
+    assert series.is_sh_scan(SH) and series.is_sh_scan('a2scan  sh -2.2785 -2.1185  oh -1.37 -1.05  20 1')
+    for other in ('ascan oh -1 1 4 1', 'ascan ih -1 1 4 1', 'ascan sh -1 1 4 1', 'a2scan sh 1 1 oh -1 1 4 1',
+                  'a2scan oh -1 1 sh -1 1 4 1', 'a2scan sh -1'):
+        assert not series.is_sh_scan(other), other
+    # an ordinary alignment scan keeps its old handling: inside an open series as 'align', else nowhere
+    assert _infer(tmp_path, [_scan(1), _scan(2, command='ascan oh -1 1 4 1'), _scan(3, q0=0.04)]) == [
+        ('reflectivity', [1, 3], [(2, 'align')])]
+    assert series.aux_kind('sh', 'gid') == series.aux_kind('align', 'gid') == 'alignment'
+    assert series.aux_kind('direct', 'gid') == 'gid'
 
 
 def test_lined_and_plain_scans_together(tmp_path):

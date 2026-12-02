@@ -118,7 +118,7 @@ def scans(path):
         for n in s.data_scans:
             kind[n] = (s.kind, s.id)
         for n, role in s.aux:
-            kind.setdefault(n, ('alignment' if role == 'align' else s.kind, s.id))
+            kind.setdefault(n, (series.aux_kind(role, s.kind), s.id))
     out = []
     for x in info:
         d, p = r.Data[x.num], r.Par[x.num]

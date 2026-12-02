@@ -357,7 +357,10 @@ class Experiment:
             for g in groups:
                 members = set(g.scans.values()) | set(n for n, _ in g.aux)
                 if scan in members:
-                    first_date = self.scans[min(members)].parameters.get('Date')
+                    # the sh scans before a series (#381) don't move its start: the time since the macro
+                    # started is as it was before they joined the series
+                    start = set(g.scans.values()) | set(n for n, r in g.aux if r != 'sh')
+                    first_date = self.scans[min(start or members)].parameters.get('Date')
                     break
         return timing.point_times(self.scans[scan].columns, p.get('Date'), offset,
                                   series_t0=p.get('SeriesT0'), series_first_date=first_date)
