@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent       # the bench's repository (this file is in scripts/)
 PIN_DIR = 'reader_core'
 PAGE = PIN_DIR + '/PINNED.md'
-TEMPLATE = Path(__file__).resolve().parent / 'PINNED.md'     # beside this script when it is run from split/
+TEMPLATE = Path(__file__).resolve().parent / 'PINNED.md'     # beside this script when it is run from fitbench/split/
 ROW = re.compile(r'^\|\s*`?([^|`]+?)`?\s*\|\s*`?([^|`]+?)`?\s*\|\s*`?([0-9a-f]{40})`?\s*\|\s*$')
 COMMIT = re.compile(r'^LSS_Reader2 commit:\s*`([0-9a-f]{7,40})`', re.M)
 

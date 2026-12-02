@@ -55,7 +55,7 @@ runner, private data) and 9 (the split).
      the runs read;
    - docs: the spec, the plans, the backlog, the fitbench notes;
    - tests: `tests/test_fitbench*`, `test_xrf_*`, and the conftest pieces they need.
-   - Write it as a path map, old path → new path, in a committed form: `split/paths.txt`, one rename per line in
+   - Write it as a path map, old path → new path, in a committed form: `fitbench/split/paths.txt`, one rename per line in
      `git filter-repo --paths-from-file` syntax.
 2. **The layout:**
    - `fitbench/`;
@@ -70,7 +70,7 @@ runner, private data) and 9 (the split).
    - a `README.md` saying what it is, how to run the quick tests, and that the data are private-first.
 3. **Imports:** the tools import `lss_core`, `synthetic` and each other through `sys.path` tricks. Rewrite them, in
    the new layout only, as package imports.
-   - The import rewrite is done by a script, `split/rewrite.py`, run after the extraction, so the history keeps
+   - The import rewrite is done by a script, `fitbench/split/rewrite.py`, run after the extraction, so the history keeps
      the old files and one commit makes the move.
    - `fitbench.ROOT` and every path constant follow the new layout.
 4. **Prove it:**
@@ -79,7 +79,7 @@ runner, private data) and 9 (the split).
    - run `pytest tests -q -n 4` in the reader venv (numpy and scipy only, engine tests skip);
    - run one small grid command in the fitting environment.
    - Report what failed and what was needed.
-5. **Deliver:** `split/paths.txt`, `split/rewrite.py`, `split/README.md` (how the split is made, step by step),
+5. **Deliver:** `fitbench/split/paths.txt`, `fitbench/split/rewrite.py`, `fitbench/split/README.md` (how the split is made, step by step),
    the `pyproject.toml` and `README.md` templates, and a list of anything that could not move cleanly.
 
 ### Task 2: The extraction and first push (controller, after task 1)

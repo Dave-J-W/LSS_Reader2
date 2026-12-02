@@ -1,4 +1,4 @@
-# git filter-repo --paths-from-file split/paths.txt
+# git filter-repo --paths-from-file fitbench/split/paths.txt
 #
 # The fitbench closure in LSS_Reader2, in two parts. filter-repo reads the lines in order: a plain line (or a
 # 'regex:' line) keeps the paths it matches, by their OLD names; a line with 'old==>new' only renames. So part 1
@@ -6,7 +6,7 @@
 # renames everything under it; '\1' is the regex group). Every commit that touches none of these paths is dropped;
 # the others keep their history, renamed. Comments ('#') and blank lines are ignored.
 #
-# Left out on purpose (split/README.md, "What stays behind"): the reader's GUI, the rest of lss_core, the
+# Left out on purpose (fitbench/split/README.md, "What stays behind"): the reader's GUI, the rest of lss_core, the
 # reader's own tests (test_xrf_pymca, test_xrf_lines, test_peaks, test_fluorescence_*), tests/conftest.py (the
 # reader's Qt fixtures; rewrite.py writes the bench's own), the other tools and generators, sample_data/ (never),
 # and every other study folder.

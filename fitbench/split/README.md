@@ -3,6 +3,11 @@
 Phase 7, task 1 (`docs/superpowers/plans/2026-12-01-fitbench-phase7-split.md`). These files make the new
 repository from LSS_Reader2 with its history. Nothing here is run in a worktree, and nothing is pushed by it.
 
+The split was made from `split/` at the root (commit `b285207`); the folder moved to `fitbench/split/` afterwards
+(#324). It now lies inside the `fitbench/` closure of `paths.txt`, so a rerun from a later commit would carry it
+into the new repository, where the rewrite would treat it as bench code (not tried): delete `fitbench/split/`
+from the extracted clone before step 3.
+
 | file | what it is |
 |---|---|
 | `paths.txt` | the closure, for `git filter-repo --paths-from-file`: what is kept (old names), then the renames |

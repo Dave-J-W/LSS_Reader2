@@ -4,7 +4,9 @@
 - **Topic:** fitbench phase 7 (PR #324). The owner, 2026-12-01: "Yes, create it".
 - **How it is known:** done and checked.
   - The split was made from LSS_Reader2 commit `b285207` (branch `claude/local-data-fitbench-split`) with the
-    procedure in `split/README.md`: `git filter-repo` with `split/paths.txt`, then `split/rewrite.py`.
+    procedure in `fitbench/split/README.md`: `git filter-repo` with `fitbench/split/paths.txt`, then
+    `fitbench/split/rewrite.py`. The folder was `split/` at the root when the split was made; it moved to
+    `fitbench/split/` afterwards (#324).
   - The new repository's `main` starts at `ede0b76`, with 231 commits: 230 extracted, with their history, plus
     one rewrite commit.
 
@@ -29,6 +31,8 @@
 
 ## What follows
 
+- **`xrf-fitbench` is the master of fitbench from now on** (#324): fitbench changes only there, and LSS_Reader2's
+  `fitbench/` and `tests/tools/xrf_*` stay frozen until they are thinned to wrappers.
 - **LSS_Reader2 still holds fitbench unchanged.** Thinning it to wrappers is a later step, once the split is
   settled.
 - **Changes to the reader's fits** come to the bench by syncing `reader_core`, so the pin test fails until they

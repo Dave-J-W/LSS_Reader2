@@ -1,9 +1,9 @@
 """The rewrite after the extraction: the imports and paths of the new layout, made in one commit.
 
-    python split/rewrite.py <extracted repository> --lss <LSS_Reader2 checkout> [--lss-rev REV] [--no-commit]
+    python fitbench/split/rewrite.py <extracted repository> --lss <LSS_Reader2 checkout> [--lss-rev REV] [--no-commit]
                             [--commit-map FILE]
 
-Run it once, in the repository that ``git filter-repo --paths-from-file split/paths.txt`` made. The history keeps
+Run it once, in the repository that ``git filter-repo --paths-from-file fitbench/split/paths.txt`` made. The history keeps
 the old files; this one commit makes the move:
 
 1. **Imports become package imports**, in fitbench/, engines/, synthetic/ and tests/ (never in reader_core/,
@@ -293,7 +293,7 @@ def rewrite(root, lss, lss_rev=None, commit=True, cmap_path=None):
     root = Path(root).resolve()
     for d in CODE_DIRS + ('reader_core',):
         if not (root / d).is_dir():
-            raise SystemExit('%s/ is missing: run the extraction (split/paths.txt) first' % d)
+            raise SystemExit('%s/ is missing: run the extraction (fitbench/split/paths.txt) first' % d)
     if (root / 'engines' / '__init__.py').exists():
         raise SystemExit('engines/__init__.py exists: the rewrite has already run here')
     cmap_path = Path(cmap_path) if cmap_path else root / '.git' / 'filter-repo' / 'commit-map'
@@ -329,7 +329,7 @@ def rewrite(root, lss, lss_rev=None, commit=True, cmap_path=None):
         p = root / rel
         text = _read(p)
         if old not in text:
-            raise SystemExit('EDITS: %s no longer holds the line to change (%s): update split/rewrite.py' % (rel, why))
+            raise SystemExit('EDITS: %s no longer holds the line to change (%s): update fitbench/split/rewrite.py' % (rel, why))
         _write(p, text.replace(old, new))
         counts['by hand: ' + why] = counts.get('by hand: ' + why, 0) + text.count(old)
         touched.add(rel)
@@ -382,7 +382,7 @@ def rewrite(root, lss, lss_rev=None, commit=True, cmap_path=None):
     _git(root, 'add', '-A')
     if commit:
         msg = ('The split: package imports and the new layout\n\n'
-               'Made by split/rewrite.py after git filter-repo --paths-from-file split/paths.txt, from '
+               'Made by fitbench/split/rewrite.py after git filter-repo --paths-from-file fitbench/split/paths.txt, from '
                'LSS_Reader2 %s.\nThe history above keeps the old paths; this commit makes the move.\n' % full)
         # the commit carries the identity of the extracted history's last commit (the account's noreply
         # address), never this machine's git identity
