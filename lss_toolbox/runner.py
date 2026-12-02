@@ -164,8 +164,18 @@ def missing_required(spec, values):
 
 
 def command_text(script, args):
-    """The command as it would be typed at the repository root."""
-    return ' '.join(shlex.quote(x) for x in ['python', script] + list(args))
+    """The command as it would be typed at the repository root (in the
+    packaged build: in the program's folder)."""
+    from . import RUN_TOOL, packaged
+    head = ['LSS_Reader', RUN_TOOL] if packaged() else ['python']
+    return ' '.join(shlex.quote(x) for x in head + [script] + list(args))
+
+
+def launch(script, args):
+    """(program, arguments) that run ``script`` (repository-relative) with
+    ``args`` (``lss_toolbox.python_command``)."""
+    from . import python_command
+    return python_command([os.path.join(ROOT, script)] + list(args))
 
 
 def environment(run_dir, base=None, gui=False):
@@ -420,8 +430,10 @@ def run_item(item, spec, timeout=3600, committed=False, extra_env=None, run_dir=
     with open(os.path.join(run_dir, STDOUT), 'w', encoding='utf-8') as f, \
             open(os.path.join(run_dir, ERRORS), 'w', encoding='utf-8') if split_stderr else _Nothing() as fe:
         try:
-            r = subprocess.run([interpreter(), '-m', 'lss_toolbox.trace', os.path.join(run_dir, TRACE), '--',
-                                os.path.join(ROOT, item.script)] + args, cwd=ROOT, env=env, stdout=f,
+            from . import python_command
+            prog, argv = python_command(['-m', 'lss_toolbox.trace', os.path.join(run_dir, TRACE), '--',
+                                         os.path.join(ROOT, item.script)] + args)
+            r = subprocess.run([prog] + argv, cwd=ROOT, env=env, stdout=f,
                                stderr=fe if split_stderr else subprocess.STDOUT, timeout=timeout)
             code = r.returncode
         except subprocess.TimeoutExpired:

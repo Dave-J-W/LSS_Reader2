@@ -165,7 +165,9 @@ def capture_parsers(paths, timeout=180):
         return {}
     env = dict(os.environ, MPLBACKEND='Agg', QT_QPA_PLATFORM='offscreen')
     full = [p if os.path.isabs(p) else os.path.join(ROOT, p) for p in paths]
-    r = subprocess.run([sys.executable, '-m', 'lss_toolbox.introspect'] + full, cwd=ROOT, env=env,
+    from . import python_command
+    prog, argv = python_command(['-m', 'lss_toolbox.introspect'] + full)
+    r = subprocess.run([prog] + argv, cwd=ROOT, env=env,
                        capture_output=True, text=True, timeout=timeout)
     try:
         got = json.loads(r.stdout.strip().splitlines()[-1])

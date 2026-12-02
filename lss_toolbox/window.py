@@ -22,7 +22,7 @@ import shlex
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtCore import Qt
 
-from . import ROOT, available, catalog, compare, introspect, runner, staleness, texts
+from . import ROOT, available, catalog, compare, introspect, packaged, python_command, runner, sources, staleness, texts
 
 # ---------------------------------------------------------------- parsers
 
@@ -79,8 +79,7 @@ class ParserLoader(QtCore.QObject):
         env.insert('QT_QPA_PLATFORM', 'offscreen')
         self.proc.setProcessEnvironment(env)
         self.proc.finished.connect(lambda *a: self._done(todo))
-        self.proc.start(runner.interpreter(), ['-m', 'lss_toolbox.introspect'] +
-                        [os.path.join(ROOT, s) for s in todo])
+        self.proc.start(*python_command(['-m', 'lss_toolbox.introspect'] + [os.path.join(ROOT, s) for s in todo]))
 
     def _done(self, todo):
         import json
@@ -108,13 +107,24 @@ class Host:
 
 
 def open_path(path):
+    if path.startswith(('http://', 'https://')):
+        QtGui.QDesktopServices.openUrl(QtCore.QUrl(path))
+        return
     QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(path))
+
+
+REPOSITORY = 'https://github.com/Dave-J-W/LSS_Reader2/blob/main/'
 
 
 def doc_file(ref):
     """'docs/x.md#some text' -> absolute path of docs/x.md (catalog.locate
-    finds the line)."""
-    return os.path.join(ROOT, catalog.split_ref(ref)[0])
+    finds the line); the packaged build, which carries no documents, gets
+    the file's page in the public repository instead."""
+    rel = catalog.split_ref(ref)[0]
+    path = os.path.join(ROOT, rel)
+    if packaged() and not os.path.exists(path):
+        return REPOSITORY + rel
+    return path
 
 
 def compare_images(path_a, path_b):
@@ -530,7 +540,7 @@ class ToolPage(QtWidgets.QWidget):
     def repo_allowed(self):
         it = self.item
         return (it.repo_ok and bool(it.committed) and it.runnable and it.data != 'private'
-                and available()[0] and self.at_defaults(committed=True))
+                and available()[0] and not packaged() and self.at_defaults(committed=True))
 
     def _build_args(self, out_dir):
         values = self.values()
@@ -576,6 +586,9 @@ class ToolPage(QtWidgets.QWidget):
 
     # ---- staleness
     def refresh_status(self):
+        if packaged():
+            self.statusLabel.setText('Each run goes to a folder of its own.' if self.item.runnable else '')
+            return
         if not self.item.committed:
             self.statusLabel.setText('No committed products: each run goes to a folder of its own.'
                                      if self.item.runnable else '')
@@ -641,7 +654,7 @@ class ToolPage(QtWidgets.QWidget):
         self.log.appendPlainText('')
         self.runButton.setEnabled(False)
         self.stopButton.setEnabled(True)
-        self.proc.start(runner.interpreter(), [os.path.join(ROOT, it.script)] + args)
+        self.proc.start(*runner.launch(it.script, args))
 
     def _read_out(self):
         if self.proc is None:
@@ -664,7 +677,7 @@ class ToolPage(QtWidgets.QWidget):
 
     def _error(self, err):
         if err == QtCore.QProcess.FailedToStart:
-            self.log.appendPlainText('Could not start %s' % runner.interpreter())
+            self.log.appendPlainText('Could not start %s' % runner.launch(self.item.script, [])[0])
             self._finished(-1, QtCore.QProcess.CrashExit)
 
     def _finished(self, code, status=None):
@@ -713,7 +726,7 @@ class ToolPage(QtWidgets.QWidget):
     # ---- results
     def _sources(self):
         out = [('Run %s' % os.path.basename(d) + self._run_note(d), d) for d in runner.past_runs(self.item.id)]
-        if self.item.committed:
+        if self.item.committed and not packaged():      # the packaged build carries no committed products
             out.insert(0 if not out else 1, ('Committed (repository)', 'committed'))
         return out
 
@@ -877,7 +890,7 @@ class ToolsWindow(QtWidgets.QMainWindow):
         self.tree.setHeaderHidden(True)
         self.items = {}
         for cat, name in catalog.CATEGORIES:
-            members = catalog.in_category(cat)
+            members = [t for t in catalog.in_category(cat) if sources.offered(t, packaged())]
             if not members:
                 continue
             top = QtWidgets.QTreeWidgetItem([name])

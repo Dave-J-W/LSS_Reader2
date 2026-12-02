@@ -69,6 +69,7 @@ def self_test(specfile, reference_prefix):
     except Exception as e:
         say('ORSO: FAILED (%s)' % e)
         ok = False
+    ok = _self_test_tools(say) and ok
     w.close()
     say('self-test %s' % ('passed' if ok else 'FAILED'))
     if os.environ.get('LSS_SELFTEST_REPORT'):
@@ -77,8 +78,53 @@ def self_test(specfile, reference_prefix):
     return 0 if ok else 1
 
 
+# Tools runs of the self-test (2026-12-02): one on the shipped sample data, one on synthetic data whose worker
+# processes start by spawn on Windows and macOS; (script, arguments with {out}, text its output must hold)
+SELF_TEST_TOOLS = (
+    ('tests/tools/monitor_witness.py', [], 'Pooled over'),
+    ('tests/tools/mca_fit_demo.py', ['--out', '{out}', '--replicates', '4', '--workers', '2'], ''),
+)
+
+
+def _self_test_tools(say):
+    """The Tools collection is bundled and runs through the program (``--run-tool``), on the shipped sample
+    and on synthetic data with worker processes. True when every run exits 0 and prints what it should."""
+    import os
+    import subprocess
+    import tempfile
+    try:
+        from lss_toolbox import ROOT, available, runner, sources
+        good, why = available()
+        if not good:
+            say('Tools: FAILED (%s)' % why)
+            return False
+        if not sources.sample_spec():
+            say('Tools: FAILED (the sample data is not beside the program)')
+            return False
+        ok = True
+        for script, args, expect in SELF_TEST_TOOLS:
+            out = tempfile.mkdtemp(prefix='lss_selftest_tool_')
+            prog, argv = runner.launch(script, [a.replace('{out}', out) for a in args])
+            r = subprocess.run([prog] + argv, cwd=ROOT, env=runner.environment(out), capture_output=True,
+                               text=True, timeout=900)
+            good = r.returncode == 0 and expect in r.stdout
+            last = (r.stderr.strip().splitlines() or r.stdout.strip().splitlines() or ['?'])[-1]
+            say('Tools: %s %s' % (os.path.basename(script), 'ran' if good else 'FAILED (exit %d: %s)'
+                                  % (r.returncode, last)))
+            ok = ok and good
+        return ok
+    except Exception as e:
+        say('Tools: FAILED (%s)' % e)
+        return False
+
+
 def main(argv=None):
     argv = sys.argv if argv is None else argv
+    if len(argv) > 1 and argv[1] == '--run-tool':
+        # the packaged build runs the Tools collection through itself (it has no Python of its own;
+        # lss_toolbox.runtool, 2026-12-02)
+        from lss_toolbox import runtool
+        return runtool.main(argv[2:])
     if '--self-test' in argv:
         k = argv.index('--self-test')
         return self_test(argv[k + 1], argv[k + 2])
@@ -88,4 +134,6 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    import multiprocessing
+    multiprocessing.freeze_support()     # a tool's worker processes in the packaged build (lss_toolbox.runtool)
     sys.exit(main())

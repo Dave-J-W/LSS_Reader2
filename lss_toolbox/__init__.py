@@ -33,11 +33,33 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def packaged():
+    """Whether this is the packaged build (PyInstaller): the tools are
+    bundled beside the program and run through the program itself
+    (``LSS_Reader --run-tool``, ``lss_toolbox.runtool``), the committed
+    products and git are not there."""
+    return bool(getattr(sys, 'frozen', False))
+
+
+RUN_TOOL = '--run-tool'
+
+
+def python_command(args):
+    """(program, arguments) that run Python with ``args`` (``[script, ...]``
+    or ``['-m', module, ...]``): this Python in a source checkout; in the
+    packaged build, which has no Python of its own, the program itself with
+    ``--run-tool`` (``lss_toolbox.runtool``)."""
+    if packaged():
+        return sys.executable, [RUN_TOOL] + list(args)
+    return sys.executable, list(args)
+
+
 def available():
     """(True, '') when tools can be run: a source checkout with tests/tools
-    and a Python interpreter (not a packaged build); else (False, why)."""
-    if getattr(sys, 'frozen', False):
-        return False, 'This packaged build holds neither the tools nor Python; run the reader from the repository.'
+    and a Python interpreter, or the packaged build with the tools bundled
+    (2026-12-02); else (False, why)."""
     if not os.path.isdir(os.path.join(ROOT, 'tests', 'tools')):
+        if packaged():
+            return False, 'This build was made without the tools (tests/tools is not beside the program).'
         return False, 'tests/tools is not beside the program (not a source checkout).'
     return True, ''

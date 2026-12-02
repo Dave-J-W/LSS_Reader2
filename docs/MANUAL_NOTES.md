@@ -1219,8 +1219,14 @@ stable (burn tests), the confident 5 % time.
 - Runs go to `~/.lss_reader/tools/<item>/<date-time>` (or
   `$LSS_READER_TOOLS_DIR`) with `run.json` (command, times, exit code, git
   commit); the reader's logs and preferences of a run stay in that folder.
-- A packaged build lists the items but cannot run them (no tools, no Python
-  inside); the tooltip of Run says so.
+- A packaged build runs the items too (2026-12-02; before, it listed them and could not run them). It offers
+  the items that run on synthetic data or on the sample data shipped with it (`sample_data/` beside the
+  program: the NX school file and three Pilatus 1M frames), with nothing to choose; items that take SPEC
+  files run on the shipped NX file unless the user picks a SPEC file, or, for items that take several, a
+  top-level archive folder (every SPEC file below it). It hides the checks of the repository, the figures
+  made elsewhere and the items that need the owner's private data, and shows no committed products; Docs
+  buttons open the document's page on GitHub. The window's data-source selector is the GUI side (its own
+  issue).
 - Manual idea: a page per menu with the figures it makes, taken from a run
   (the figure agent can use the same window, or `python -m lss_toolbox
   --audit`, to get current figures).
