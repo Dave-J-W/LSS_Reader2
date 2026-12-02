@@ -121,6 +121,18 @@ def test_calibrated_range_and_script_form():
     assert f.factor(1) > absorbers.calibrated(10.0).factor(1)
 
 
+def test_each_measured_foil_is_used_away_from_10_kev():
+    """Owner, 2026-12-02: the exact foils (spec master's ABSORBER_RATIOS.md, 389 joins) at every Al energy,
+    each foil's own thickness with Al's mu at the energy, not n x 50 um."""
+    assert absorbers.CAL_FOILS_UM == (54.7, 112.2, 218.0, 432.1, 862.7, 1725.1)
+    f = absorbers.calibrated(7.5)
+    assert f.thickness_um == absorbers.CAL_FOILS_UM and f.energy_kev == 7.5
+    mu = absorbers.al_mu_rho(7.5) * absorbers.AL_DENSITY * 1e-4         # per µm
+    for n, t in ((1, 54.7), (2, 112.2), (3, 54.7 + 112.2), (5, 54.7 + 218.0), (63, sum(absorbers.CAL_FOILS_UM))):
+        assert f.factor(n) == pytest.approx(math.exp(mu * t), rel=1e-12)
+        assert absorbers.attenuation(absorbers.for_energy(7.5)[0], n) == pytest.approx(math.exp(mu * t), rel=1e-12)
+
+
 def test_attenuation_is_the_legacy_arithmetic_for_a_number():
     for a, n in ((1.4247, 0), (1.4247, 7), (4.0924, 31), (1.5, 3)):
         assert absorbers.attenuation(a, n) == a ** n
