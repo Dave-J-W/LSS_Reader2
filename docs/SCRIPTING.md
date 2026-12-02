@@ -385,7 +385,13 @@ detector model's instead, which needs the detector's own noise. The default, `de
 for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
 reader's fit gives no number: `both['each']` is empty and `both['refused']` says why (`credible=False` keeps the
-old behaviour). XeRay is one
+old behaviour). Then (or when the sum shows no line) `both['limits']` holds, per spectrum, the line's area at
+the detector's width and the asked energy with a 95 % Feldman–Cousins interval (`fl.line_limits`, 2026-12-02,
+#261): `upper`, `area`, `error`, `lower`, and `limit` True where the interval reaches zero (quote the upper end
+only). `strip_escapes='auto'` (an option, 2026-12-02, #261) fits the Si escape's size and offset on the series'
+sum where it matters and stands apart from the line (`fl.fit_escape`; `both['escape']` says what was done and
+why), else strips as `True` does; `'fit'` always fits it. On the public 6.1 keV blanks it removes Ti K's −3σ
+bias (`docs/notes/2026-12-02-escape-fit-and-limits.md`). XeRay is one
 Gaussian on a straight line by unweighted least squares, with the error
 √(counts in the window): too small where the background is large (the XRF
 shootout's pull SD 1.92). `fl.merge_rows` merges every (I, σ) pair of a row.
@@ -466,6 +472,10 @@ this line to the Script pane):
     flu = exp.fluorescence([3], window=(5.6, 7.2))
     flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2)))   # rows: the reader's fit, then XeRay's
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
+    flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
+
+Where Fit lines gives no number, `save` also writes zinc_flu_limits.txt: x, the 95 % upper end, the area, its
+error, the lower end, and `limit` or `interval` (#261).
 
 With `flu.fit_lines(..., pymca=True)` (2026-11-29, the owner's option; needs PyMca5) PyMca's area (SNIP 15) is
 kept beside the reader's in `flu.pymca` (`fits`, `group`, `notes`), and `save` adds zinc_flu_pymca.txt. The element
