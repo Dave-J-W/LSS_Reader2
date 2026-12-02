@@ -176,6 +176,20 @@ BLANK_EXPOSURE = 1.0                 # the blank's exposure, in the data's (``xr
 MAX_REPLICATES = 1000                # ... but at most this many
 PAGE = os.path.join('docs', 'studies', 'fitbench', 'design', 'blank_need.md')
 TABLE = 'blank_need.csv'
+# The page's "What follows" (#324's review): a caveat that the run cannot see, written as prose, not remade.
+WHAT_FOLLOWS = [
+    '## What follows',
+    '',
+    '- **These answers are for synthetic excitation scatter.** A real clean-water Qz sweep at 10 keV, row 27 of '
+    '`docs/DATA_NEEDS.md`, is the test of them on real scatter.',
+    '- **"No blank needed" below about 8 keV may be optimistic on real scatter.** The synthetic scatter puts the Si '
+    'escape exactly where Reed\'s fraction puts it, at its size. On the public 6.1 keV blanks the real escape stands '
+    '8-36 eV lower and is 1.26-1.36 x Reed\'s fraction (#364, `docs/notes/2026-12-02-escape-fit-and-limits.md`). '
+    'Wherever an escape sits in a line\'s box, a fit without a blank may miss where this page says it meets.',
+    '- **How much it matters is not measured yet.** A rerun of this tool with the reader\'s fits given '
+    '`strip_escapes=\'auto\'` would show it; it has not been run.',
+    '',
+]
 
 
 # ---- the lines ---------------------------------------------------------------------------------------------------
@@ -1307,6 +1321,7 @@ def render(folder, page=PAGE):
                          % (p['family'], p['energy_kev'], js(p['not_decided']), js(p['no_help']), js(p['meets']))
                          for p in rest))
             L.append('')
+    L += WHAT_FOLLOWS
     L.append('## The map')
     L.append('')
     L.append('One row per line, one column per signal (photons in the line at the curve\'s peak). **B**: a blank is '

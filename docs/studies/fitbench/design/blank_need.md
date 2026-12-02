@@ -179,6 +179,12 @@ Signals in photons at the curve's peak. "Blank needed": every fit without a blan
 | Line9.25 K | 9.250 | Gaussian (stated energy) | 100 000 | 10 000, 30 000, 100 000 | 100, 300, 1 000 | - | 3 000 | - |
 | Line9.50 K | 9.500 | Gaussian (stated energy) | 100 000 | 10 000, 30 000, 100 000 | 100, 300, 1 000 | - | 3 000 | - |
 
+## What follows
+
+- **These answers are for synthetic excitation scatter.** A real clean-water Qz sweep at 10 keV, row 27 of `docs/DATA_NEEDS.md`, is the test of them on real scatter.
+- **"No blank needed" below about 8 keV may be optimistic on real scatter.** The synthetic scatter puts the Si escape exactly where Reed's fraction puts it, at its size. On the public 6.1 keV blanks the real escape stands 8-36 eV lower and is 1.26-1.36 x Reed's fraction (#364, `docs/notes/2026-12-02-escape-fit-and-limits.md`). Wherever an escape sits in a line's box, a fit without a blank may miss where this page says it meets.
+- **How much it matters is not measured yet.** A rerun of this tool with the reader's fits given `strip_escapes='auto'` would show it; it has not been run.
+
 ## The map
 
 One row per line, one column per signal (photons in the line at the curve's peak). **B**: a blank is needed (every fit without one misses, a fit with one meets); **b**: a blank is needed and more counts too (every fit without one misses, the fit with one is surely better but does not meet yet); **X**: every fit misses and the blank does no better; **x**: every fit without a blank misses, no fit with one was run; **.**: some fit without a blank meets; **?**: not decided at this many repeats. Each cell is "1 % / 0.5 % / 2 %".

@@ -44,7 +44,14 @@
 ## What follows
 
 - **These answers are for synthetic excitation scatter.** A real clean-water Qz sweep at 10 keV would test answer 1
-  on real scatter; it is row 26 of `docs/DATA_NEEDS.md`.
+  on real scatter; it is row 27 of `docs/DATA_NEEDS.md`.
+- **Answer 1's "below about 8 keV a fit without a blank meets the target" may be optimistic on real scatter.**
+  - The synthetic scatter puts the Si escape exactly where Reed's fraction puts it, at its size.
+  - On the public 6.1 keV blanks the real escape stands 8–36 eV lower and is 1.26–1.36 × Reed's fraction (#364,
+    `docs/notes/2026-12-02-escape-fit-and-limits.md`).
+  - So wherever an escape sits in a line's box, a fit without a blank may miss where the page says it meets.
+  - Row 27's real water sweep is the test. A rerun of `tests/tools/xrf_blank_need.py` with the reader's fits given
+    `strip_escapes='auto'` would show how much it matters; it has not been run.
 - **The template fit needs a blank at each incident energy,** so it is not run on EXAFS.
 - **Two questions are open:**
   - which of the two detection measures (false alarms on stated errors, against the false-signal threshold) an
