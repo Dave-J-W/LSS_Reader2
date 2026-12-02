@@ -13,7 +13,7 @@
   fit, separation = 2 (α + δ) d / p, for the effective distance d and the angle offset δ. Scans above 4.3 mrad
   and residuals beyond 3 × MAD are left out (10–20 % of the scans); see "Caveats".
 - **Answer:**
-  - **Both spots are on every frame, and their separation grows linearly with α**, as on NX. Residuals are
+  - **Both spots show on the plateau frames, and their separation grows linearly with α**, as on NX. Residuals are
     0.07–0.2 px (MAD) in the clean files.
   - **The effective distance is 486–545 mm per file** (± 3–4 mm), and 417–529 mm per day (the blocks whose fit holds). The header's
     `S2D_Dist` is 551 mm. So the spot-forming point sits 1–24 % short of the sample–detector distance (10 % at the median), in line
