@@ -52,6 +52,12 @@ On your own machine (same platform as the build you want):
 
 ## Measured
 
+- **2026-12-02, Linux, this container, with the Tools collection (#383):**
+  - Size: 676 MB unpacked; `main` at 04b4a1d built the same way gives 544 MB. The 132 MB more are the sample
+    data (106 MB), the tables and tools (9 MB), and libraries only tools import (xraylib).
+  - The self-test of the built program passed: window with 12 tabs, `_ref.txt` and `_rrf.txt` identical,
+    ORSO read back, and both Tools runs ("Tools: monitor_witness.py ran", "Tools: mca_fit_demo.py ran").
+  - Windows and macOS not yet built: the next run of the build workflow checks them.
 - **2026-11-18, Linux, this container:** a build from this recipe (PyInstaller 6.22.3, Python 3.13), 464 MB
   unpacked; its self-test passed from the repository and from another folder.
 - **2026-11-26, Linux, again** (the code of `main` at d69f054, for the release): 466 MB; the self-test passed
