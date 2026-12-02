@@ -48,7 +48,9 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
   - **CI checks every push to `main`.** If yours turns it red, fix it or revert your commit at once.
   - **Privacy, before every commit:**
     - enable the guard once per clone: `git config core.hooksPath .githooks`. `.githooks/privacy_guard.py`
-      refuses private folders, raw detector data and SPEC files outside the public sample folders;
+      refuses private folders, raw detector data and SPEC files outside the public sample folders. On Windows
+      also point it at a real Python, `git config lss.python <path to python.exe>`: a bare `python` can be the
+      Microsoft Store stub, and without a working Python the guard refuses every commit;
     - run `git status` and stage files by name, never `git add -A` or `git add .`;
     - nothing from `sample_data/bu/` or `sample_data/private/`, no private peaks, curves or images, by the
       `sample_data/private/` row below;

@@ -1,4 +1,16 @@
 #!/bin/sh
 # Privacy guard (owner, 2026-12-02): refuse private data in a commit. Enable once per clone:
 #     git config core.hooksPath .githooks
-exec python "$(dirname "$0")/privacy_guard.py"
+# The interpreter: `git config lss.python <path>`, else $LSS_PYTHON, else python3, else python. Each is tried
+# before use, because on Windows a bare `python` can be the Microsoft Store stub, which runs nothing (exit 49).
+# Without a working Python 3 the commit is refused: the guard fails closed.
+guard="$(dirname "$0")/privacy_guard.py"
+for py in "$(git config --get lss.python)" "$LSS_PYTHON" python3 python; do
+    [ -n "$py" ] || continue
+    if "$py" -c "import sys; sys.exit(sys.version_info[0] != 3)" >/dev/null 2>&1; then
+        exec "$py" "$guard"
+    fi
+done
+echo "privacy guard: no working Python 3 found, commit refused. Point the guard at one, once per clone:" >&2
+echo "    git config lss.python <path to python.exe>" >&2
+exit 1
