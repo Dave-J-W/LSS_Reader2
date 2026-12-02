@@ -1,0 +1,199 @@
+energy_kev,example,quantity,value,error,method,n_spectra,evidence
+7.243,E7.24-a,fit_ok,1,,"deviance/dof < 30, no line > 1 % of the elastic, tail off its bound",1,measured
+7.243,E7.24-a,beam_energy_header_keV,7.243,,#Energy of the spectrum blocks,1,read
+7.243,E7.24-a,file_calib_a_keV,0,,#@CALIB a (channel 1 = first channel),1,read
+7.243,E7.24-a,file_calib_b_keV_per_channel,0.01,,#@CALIB b,1,read
+7.243,E7.24-a,gain_vs_file,0.00310676,,elastic + Ar Ka,1,measured
+7.243,E7.24-a,elastic_residual_file_calib_eV,-22.5528,0.620722,"Gaussian on the elastic top, file calibration, minus E0",1,measured
+7.243,E7.24-a,elastic_top_offset_eV,-13.6,,"top of the measured elastic peak (a parabola on the log counts of 7 channels) minus E0, committed energy column (the model's elastic centroid at E0)",1,measured
+7.243,E7.24-a,fwhm_ArKa_keV,0.152804,0.00213341,Gaussian width at 2.957 keV,1,measured
+7.243,E7.24-a,ArKa_residual_file_calib_eV,-9.27849,0.600591,file calibration,1,measured
+7.243,E7.24-a,fano_from_ArKa_and_elastic,0.205408,0.0105477,"two widths (Ar Ka, elastic): F = dFWHM^2/(8 ln2 eps dE)",1,measured
+7.243,E7.24-a,fwhm_elastic_keV,0.202899,0.00158199,model fit (Fano fixed 0.115),1,measured
+7.243,E7.24-a,noise_fwhm_keV_fano_fixed,0.155914,0.00205872,"model fit, Fano 0.115",1,measured
+7.243,E7.24-a,tail,0.118875,0.00582166,model fit,1,measured
+7.243,E7.24-a,tail_slope,0.267666,0.00272818,model fit,1,measured
+7.243,E7.24-a,shelf,7.09646e-15,0.0385258,model fit,1,measured
+7.243,E7.24-a,rtail,0.198529,0.00610019,model fit,1,measured
+7.243,E7.24-a,rtail_slope,0.222108,0.00997971,model fit,1,measured
+7.243,E7.24-a,angle,113.476,2.66514,model fit,1,measured
+7.243,E7.24-a,core,1.06498,0.189464,model fit,1,measured
+7.243,E7.24-a,doppler,0.703482,0.0792623,model fit,1,measured
+7.243,E7.24-a,escape,1.03101,0.0677524,model fit,1,measured
+7.243,E7.24-a,compton_over_elastic_photons,0.603733,0.0637165,model fit,1,measured
+7.243,E7.24-a,deviance_per_dof,6.51539,,Poisson deviance over the fitted region / dof,1,measured
+7.243,E7.24-a,pearson_chi2_per_dof,6.606,,sum (n - mu)^2 / mu over the fitted region / dof,1,measured
+7.243,E7.24-a,fit_region_lo_keV,3.4,,"fitted region, low end (widened to the lowest target - 1.5 keV)",1,read
+7.243,E7.24-a,real_time_s,2,,"#@CTIME real, summed: the preset (the file gives its preset time as both its real and its live time); doubtful (5.9e6 counts per second in the committed channels, 6.8 times E7.24-b's 8.7e5 at the same beam energy; one element of the detector)",1,read; doubtful
+7.243,E7.24-a,live_time_s,,,#@CTIME live: not recorded (the file gives its preset time as both its real and its live time),1,not recorded
+7.243,E7.24-a,dead_time_fraction,,,"1 - sum(live)/sum(real) of #@CTIME: not known, the live time was not recorded",1,not recorded
+7.243,E7.24-a,region_counts,1.1767e+07,,counts in the fitted region,1,read
+7.243,E7.24-a,elastic_photopeak_counts,7.78432e+06,,fitted elastic photons,1,measured
+7.243,E7.24-a,box_resid_rel_TiK,-0.0275138,,(data - fit) / fit in the target box (main line +- 2 FWHM),1,measured
+7.243,E7.24-a,box_counts_TiK,28296,,counts in the target box,1,read
+7.243,E7.24-a,box_resid_rel_LaL,0.00914869,,(data - fit) / fit in the target box (main line +- 2 FWHM),1,measured
+7.243,E7.24-a,box_counts_LaL,30110,,counts in the target box,1,read
+7.243,E7.24-b,fit_ok,1,,"deviance/dof < 30, no line > 1 % of the elastic, tail off its bound",1,measured
+7.243,E7.24-b,beam_energy_header_keV,7.243,,#Energy of the spectrum blocks,1,read
+7.243,E7.24-b,file_calib_a_keV,0,,#@CALIB a (channel 1 = first channel),1,read
+7.243,E7.24-b,file_calib_b_keV_per_channel,0.01,,#@CALIB b,1,read
+7.243,E7.24-b,gain_vs_file,0.00188733,,elastic + Ar Ka,1,measured
+7.243,E7.24-b,elastic_residual_file_calib_eV,0.123509,0.433743,"Gaussian on the elastic top, file calibration, minus E0",1,measured
+7.243,E7.24-b,elastic_top_offset_eV,-9.3,,"top of the measured elastic peak (a parabola on the log counts of 7 channels) minus E0, committed energy column (the model's elastic centroid at E0)",1,measured
+7.243,E7.24-b,fwhm_ArKa_keV,0.133485,0.00115341,Gaussian width at 2.957 keV,1,measured
+7.243,E7.24-b,ArKa_residual_file_calib_eV,8.19738,0.39657,file calibration,1,measured
+7.243,E7.24-b,fano_from_ArKa_and_elastic,0.119234,0.00401486,"two widths (Ar Ka, elastic): F = dFWHM^2/(8 ln2 eps dE)",1,measured
+7.243,E7.24-b,fwhm_elastic_keV,0.167814,0.000484866,model fit (Fano fixed 0.115),1,measured
+7.243,E7.24-b,noise_fwhm_keV_fano_fixed,0.106314,0.000765345,"model fit, Fano 0.115",1,measured
+7.243,E7.24-b,tail,0.0566877,0.00182958,model fit,1,measured
+7.243,E7.24-b,tail_slope,0.306782,0.00415649,model fit,1,measured
+7.243,E7.24-b,shelf,0.000138319,0.00359095,model fit,1,measured
+7.243,E7.24-b,rtail,0.0413519,0.00109494,model fit,1,measured
+7.243,E7.24-b,rtail_slope,0.135261,0.00445068,model fit,1,measured
+7.243,E7.24-b,angle,90.4427,1.82818,model fit,1,measured
+7.243,E7.24-b,core,0.386589,0.0347975,model fit,1,measured
+7.243,E7.24-b,doppler,1.03826,0.0465585,model fit,1,measured
+7.243,E7.24-b,escape,1.21574,0.02668,model fit,1,measured
+7.243,E7.24-b,compton_over_elastic_photons,0.488011,0.0299095,model fit,1,measured
+7.243,E7.24-b,deviance_per_dof,2.58797,,Poisson deviance over the fitted region / dof,1,measured
+7.243,E7.24-b,pearson_chi2_per_dof,2.59638,,sum (n - mu)^2 / mu over the fitted region / dof,1,measured
+7.243,E7.24-b,fit_region_lo_keV,3.4,,"fitted region, low end (widened to the lowest target - 1.5 keV)",1,read
+7.243,E7.24-b,real_time_s,10,,"#@CTIME real, summed",1,read
+7.243,E7.24-b,live_time_s,9.47319,,"#@CTIME live, summed",1,read
+7.243,E7.24-b,dead_time_fraction,0.052681,,1 - sum(live)/sum(real) of #@CTIME,1,read
+7.243,E7.24-b,region_counts,8.73126e+06,,counts in the fitted region,1,read
+7.243,E7.24-b,elastic_photopeak_counts,6.35691e+06,,fitted elastic photons,1,measured
+7.243,E7.24-b,box_resid_rel_TiK,-0.033217,,(data - fit) / fit in the target box (main line +- 2 FWHM),1,measured
+7.243,E7.24-b,box_counts_TiK,23659.1,,counts in the target box,1,read
+18.3,E18.3-a,fit_ok,1,,"deviance/dof < 30, no line > 1 % of the elastic, tail off its bound",16,measured
+18.3,E18.3-a,beam_energy_header_keV,18.3,,#Energy of the spectrum blocks,16,read
+18.3,E18.3-a,file_calib_a_keV,0,,#@CALIB a (channel 1 = first channel),16,read
+18.3,E18.3-a,file_calib_b_keV_per_channel,0.008,,#@CALIB b,16,read
+18.3,E18.3-a,gain_vs_file,0,,"elastic, file gain",16,measured
+18.3,E18.3-a,elastic_residual_file_calib_eV,10.9805,0.761331,"Gaussian on the elastic top, file calibration, minus E0",16,measured
+18.3,E18.3-a,elastic_top_offset_eV,-13.3,,"top of the measured elastic peak (a parabola on the log counts of 7 channels) minus E0, committed energy column (the model's elastic centroid at E0)",16,measured
+18.3,E18.3-a,fwhm_elastic_keV,0.262627,0.00219603,model fit (Fano fixed 0.115),16,measured
+18.3,E18.3-a,noise_fwhm_keV_fano_fixed,0.162413,0.00355104,"model fit, Fano 0.115",16,measured
+18.3,E18.3-a,tail,0.251292,0.0402434,model fit,16,measured
+18.3,E18.3-a,tail_slope,0.621942,0.00620042,model fit,16,measured
+18.3,E18.3-a,shelf,7.97754e-11,0.0859002,model fit,16,measured
+18.3,E18.3-a,rtail,0.0979766,0.0163862,model fit,16,measured
+18.3,E18.3-a,rtail_slope,0.245215,0.0691552,model fit,16,measured
+18.3,E18.3-a,angle,90.9182,0.139545,model fit,16,measured
+18.3,E18.3-a,core,0.144316,0.26024,model fit,16,measured
+18.3,E18.3-a,doppler,0.954328,0.0133266,model fit,16,measured
+18.3,E18.3-a,escape,1.43208,1.08749,model fit,16,measured
+18.3,E18.3-a,compton_over_elastic_photons,5.97893,0.0743037,model fit,16,measured
+18.3,E18.3-a,deviance_per_dof,26.9276,,Poisson deviance over the fitted region / dof,16,measured
+18.3,E18.3-a,pearson_chi2_per_dof,27.2176,,sum (n - mu)^2 / mu over the fitted region / dof,16,measured
+18.3,E18.3-a,fit_region_lo_keV,10.4081,,"fitted region, low end (widened to the lowest target - 1.5 keV)",16,read
+18.3,E18.3-a,real_time_s,240,,"#@CTIME real, summed",16,read
+18.3,E18.3-a,live_time_s,238.1016,,"#@CTIME live, summed",16,read
+18.3,E18.3-a,dead_time_fraction,0.00791,,1 - sum(live)/sum(real) of #@CTIME,16,read
+18.3,E18.3-a,region_counts,2.7239e+07,,counts in the fitted region,16,read
+18.3,E18.3-a,elastic_photopeak_counts,4.48526e+06,,fitted elastic photons,16,measured
+18.3,E18.3-a,box_resid_rel_YK,-0.113756,,(data - fit) / fit in the target box (main line +- 2 FWHM),16,measured
+18.3,E18.3-a,box_counts_YK,172755,,counts in the target box,16,read
+18.3,E18.3-a,box_resid_rel_RbK,0.0484927,,(data - fit) / fit in the target box (main line +- 2 FWHM),16,measured
+18.3,E18.3-a,box_counts_RbK,64899,,counts in the target box,16,read
+18.3,E18.3-a,box_resid_rel_BrK,0.0128473,,(data - fit) / fit in the target box (main line +- 2 FWHM),16,measured
+18.3,E18.3-a,box_counts_BrK,49941,,counts in the target box,16,read
+20,E20-a,fit_ok,1,,"deviance/dof < 30, no line > 1 % of the elastic, tail off its bound",2,measured
+20,E20-a,beam_energy_header_keV,20,,#Energy of the spectrum blocks,2,read
+20,E20-a,file_calib_a_keV,0,,#@CALIB a (channel 1 = first channel),2,read
+20,E20-a,file_calib_b_keV_per_channel,0.008,,#@CALIB b,2,read
+20,E20-a,gain_vs_file,0,,"elastic, file gain",2,measured
+20,E20-a,elastic_residual_file_calib_eV,-7.71896,2.02301,"Gaussian on the elastic top, file calibration, minus E0",2,measured
+20,E20-a,elastic_top_offset_eV,-9.3,,"top of the measured elastic peak (a parabola on the log counts of 7 channels) minus E0, committed energy column (the model's elastic centroid at E0)",2,measured
+20,E20-a,fwhm_elastic_keV,0.260137,0.00194714,model fit (Fano fixed 0.115),2,measured
+20,E20-a,noise_fwhm_keV_fano_fixed,0.145326,0.00348543,"model fit, Fano 0.115",2,measured
+20,E20-a,tail,0.223194,0.0647277,model fit,2,measured
+20,E20-a,tail_slope,0.719473,0.00845933,model fit,2,measured
+20,E20-a,shelf,0.0320684,0.280919,model fit,2,measured
+20,E20-a,rtail,0.0357257,0.03209,model fit,2,measured
+20,E20-a,rtail_slope,1,1.22649,model fit,2,measured
+20,E20-a,angle,88.445,0.0819976,model fit,2,measured
+20,E20-a,core,0.0722264,0.188417,model fit,2,measured
+20,E20-a,doppler,0.977673,0.00796779,model fit,2,measured
+20,E20-a,escape,20,6.96258,model fit,2,measured
+20,E20-a,compton_over_elastic_photons,9.31343,0.0904824,model fit,2,measured
+20,E20-a,deviance_per_dof,6.44109,,Poisson deviance over the fitted region / dof,2,measured
+20,E20-a,pearson_chi2_per_dof,6.54525,,sum (n - mu)^2 / mu over the fitted region / dof,2,measured
+20,E20-a,fit_region_lo_keV,9.04084,,"fitted region, low end (widened to the lowest target - 1.5 keV)",2,read
+20,E20-a,real_time_s,20,,"#@CTIME real, summed",2,read
+20,E20-a,live_time_s,19.71491,,"#@CTIME live, summed",2,read
+20,E20-a,dead_time_fraction,0.0142545,,1 - sum(live)/sum(real) of #@CTIME,2,read
+20,E20-a,region_counts,4.13541e+06,,counts in the fitted region,2,read
+20,E20-a,elastic_photopeak_counts,495181,,fitted elastic photons,2,measured
+20,E20-a,box_resid_rel_YK,0.0153195,,(data - fit) / fit in the target box (main line +- 2 FWHM),2,measured
+20,E20-a,box_counts_YK,9980,,counts in the target box,2,read
+20,E20-a,box_resid_rel_BrK,0.0139177,,(data - fit) / fit in the target box (main line +- 2 FWHM),2,measured
+20,E20-a,box_counts_BrK,6390,,counts in the target box,2,read
+20,E20-a,box_resid_rel_PbL,-0.0171341,,(data - fit) / fit in the target box (main line +- 2 FWHM),2,measured
+20,E20-a,box_counts_PbL,5938,,counts in the target box,2,read
+20,E20-b,fit_ok,0,,"deviance/dof < 30, no line > 1 % of the elastic, tail off its bound",2,measured
+20,E20-b,beam_energy_header_keV,20,,#Energy of the spectrum blocks,2,read
+20,E20-b,file_calib_a_keV,0,,#@CALIB a (channel 1 = first channel),2,read
+20,E20-b,file_calib_b_keV_per_channel,0.008,,#@CALIB b,2,read
+20,E20-b,gain_vs_file,0,,"elastic, file gain",2,measured
+20,E20-b,elastic_residual_file_calib_eV,-7.64223,0.642468,"Gaussian on the elastic top, file calibration, minus E0",2,measured
+20,E20-b,elastic_top_offset_eV,-16.4,,"top of the measured elastic peak (a parabola on the log counts of 7 channels) minus E0, committed energy column (the model's elastic centroid at E0)",2,measured
+20,E20-b,fwhm_elastic_keV,0.260797,0.00183647,model fit (Fano fixed 0.115),2,measured
+20,E20-b,noise_fwhm_keV_fano_fixed,0.146503,0.00326918,"model fit, Fano 0.115",2,measured
+20,E20-b,tail,0.224934,0.0176228,model fit,2,measured
+20,E20-b,tail_slope,0.717439,0.0073727,model fit,2,measured
+20,E20-b,shelf,0.0319869,0.01664,model fit,2,measured
+20,E20-b,rtail,0.0370092,0.00204422,model fit,2,measured
+20,E20-b,rtail_slope,1,0.249381,model fit,2,measured
+20,E20-b,angle,88.9701,0.0735922,model fit,2,measured
+20,E20-b,core,0.0662406,0.159784,model fit,2,measured
+20,E20-b,doppler,0.97476,0.00752394,model fit,2,measured
+20,E20-b,escape,20,1.72451,model fit,2,measured
+20,E20-b,compton_over_elastic_photons,9.51502,0.0791821,model fit,2,measured
+20,E20-b,deviance_per_dof,86.8555,,Poisson deviance over the fitted region / dof,2,measured
+20,E20-b,pearson_chi2_per_dof,88.6785,,sum (n - mu)^2 / mu over the fitted region / dof,2,measured
+20,E20-b,fit_region_lo_keV,9.04084,,"fitted region, low end (widened to the lowest target - 1.5 keV)",2,read
+20,E20-b,real_time_s,300,,"#@CTIME real, summed",2,read
+20,E20-b,live_time_s,295.594,,"#@CTIME live, summed",2,read
+20,E20-b,dead_time_fraction,0.0146867,,1 - sum(live)/sum(real) of #@CTIME,2,read
+20,E20-b,region_counts,6.38738e+07,,counts in the fitted region,2,read
+20,E20-b,elastic_photopeak_counts,7.51006e+06,,fitted elastic photons,2,measured
+20,E20-b,box_resid_rel_YK,0.0278407,,(data - fit) / fit in the target box (main line +- 2 FWHM),2,measured
+20,E20-b,box_counts_YK,156081,,counts in the target box,2,read
+20,E20-b,box_resid_rel_BrK,0.0176125,,(data - fit) / fit in the target box (main line +- 2 FWHM),2,measured
+20,E20-b,box_counts_BrK,99998,,counts in the target box,2,read
+20,E20-b,box_resid_rel_PbL,-0.00974328,,(data - fit) / fit in the target box (main line +- 2 FWHM),2,measured
+20,E20-b,box_counts_PbL,94120,,counts in the target box,2,read
+20.2505,E20.25-a,fit_ok,0,,"deviance/dof < 30, no line > 1 % of the elastic, tail off its bound",1,measured
+20.2505,E20.25-a,beam_energy_header_keV,20.2505,,#Energy of the spectrum blocks,1,read
+20.2505,E20.25-a,file_calib_a_keV,0,,#@CALIB a (channel 1 = first channel),1,read
+20.2505,E20.25-a,file_calib_b_keV_per_channel,0.008,,#@CALIB b,1,read
+20.2505,E20.25-a,gain_vs_file,0,,"elastic, file gain",1,measured
+20.2505,E20.25-a,elastic_residual_file_calib_eV,-5.53993,3.27751,"Gaussian on the elastic top, file calibration, minus E0",1,measured
+20.2505,E20.25-a,elastic_top_offset_eV,-12.7,,"top of the measured elastic peak (a parabola on the log counts of 7 channels) minus E0, committed energy column (the model's elastic centroid at E0)",1,measured
+20.2505,E20.25-a,fwhm_elastic_keV,0.272525,0.00360971,model fit (Fano fixed 0.115),1,measured
+20.2505,E20.25-a,noise_fwhm_keV_fano_fixed,0.164728,0.0059719,"model fit, Fano 0.115",1,measured
+20.2505,E20.25-a,tail,0.3,0.0501076,model fit,1,measured
+20.2505,E20.25-a,tail_slope,0.790417,0.0117701,model fit,1,measured
+20.2505,E20.25-a,shelf,0.0278379,0.120777,model fit,1,measured
+20.2505,E20.25-a,rtail,0.0599121,0.0176466,model fit,1,measured
+20.2505,E20.25-a,rtail_slope,0.309016,0.200909,model fit,1,measured
+20.2505,E20.25-a,angle,87.8312,0.15049,model fit,1,measured
+20.2505,E20.25-a,core,0.904326,0.312501,model fit,1,measured
+20.2505,E20.25-a,doppler,1.00682,0.0182605,model fit,1,measured
+20.2505,E20.25-a,escape,20,4.61113,model fit,1,measured
+20.2505,E20.25-a,compton_over_elastic_photons,7.72272,0.226862,model fit,1,measured
+20.2505,E20.25-a,deviance_per_dof,13.6399,,Poisson deviance over the fitted region / dof,1,measured
+20.2505,E20.25-a,pearson_chi2_per_dof,14.1253,,sum (n - mu)^2 / mu over the fitted region / dof,1,measured
+20.2505,E20.25-a,fit_region_lo_keV,9.04084,,"fitted region, low end (widened to the lowest target - 1.5 keV)",1,read
+20.2505,E20.25-a,real_time_s,30,,"#@CTIME real, summed: the preset, likely the real time (the file gives its preset time as both its real and its live time)",1,read; the preset
+20.2505,E20.25-a,live_time_s,,,#@CTIME live: not recorded (the file gives its preset time as both its real and its live time),1,not recorded
+20.2505,E20.25-a,dead_time_fraction,,,"1 - sum(live)/sum(real) of #@CTIME: not known, the live time was not recorded",1,not recorded
+20.2505,E20.25-a,region_counts,3.91e+06,,counts in the fitted region,1,read
+20.2505,E20.25-a,elastic_photopeak_counts,486160,,fitted elastic photons,1,measured
+20.2505,E20.25-a,box_resid_rel_YK,-0.0684236,,(data - fit) / fit in the target box (main line +- 2 FWHM),1,measured
+20.2505,E20.25-a,box_counts_YK,10267,,counts in the target box,1,read
+20.2505,E20.25-a,box_resid_rel_BrK,0.0802005,,(data - fit) / fit in the target box (main line +- 2 FWHM),1,measured
+20.2505,E20.25-a,box_counts_BrK,6308,,counts in the target box,1,read
+20.2505,E20.25-a,box_resid_rel_PbL,0.0353399,,(data - fit) / fit in the target box (main line +- 2 FWHM),1,measured
+20.2505,E20.25-a,box_counts_PbL,6083,,counts in the target box,1,read
