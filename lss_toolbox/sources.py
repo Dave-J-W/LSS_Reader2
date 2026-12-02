@@ -179,6 +179,13 @@ def arguments(item, spec, choice, paths=(), free=None):
         return {}, ' '.join(shlex.quote(x) for x in [files[0]] + rest)
     if not takes_many(item, spec):
         files = files[:1]
+        a = _action(item, spec)
+        if a is None or a['options']:
+            # one value of an option with a flag: the runner passes the field's text as one argument, unsplit,
+            # so it must not be quoted (shlex.quote quotes every Windows path, for its backslashes: the script
+            # got "'C:\...'"; measured on the owner's PC 2026-12-02). A positional's text is split back by
+            # shlex, which keeps quoted backslashes and spaces, so it stays quoted
+            return {item.spec_option: files[0]}, None
     text = ' '.join(shlex.quote(x) for x in files)
     if len(text) > MAX_COMMAND:
         raise ValueError('%d SPEC files are too many for one run (the command line would hold %d characters); '

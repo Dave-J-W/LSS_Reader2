@@ -47,16 +47,22 @@ def _stream(fd):
 
 def streams():
     """Give the run a stdout and a stderr, line-buffered (the window reads
-    them as they come; a frozen program may ignore PYTHONUNBUFFERED)."""
+    them as they come; a frozen program may ignore PYTHONUNBUFFERED) and in
+    UTF-8, as the window and ``output.txt`` read them (a frozen program may
+    ignore PYTHONIOENCODING: on Windows the windowed build wrote cp1252 into
+    the pipe, measured 2026-12-02)."""
     for fd, name in ((1, 'stdout'), (2, 'stderr')):
         s = getattr(sys, name)
         if s is None:
             setattr(sys, name, _stream(fd))
         else:
             try:
-                s.reconfigure(line_buffering=True)
+                s.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
             except (AttributeError, ValueError):
-                pass
+                try:
+                    s.reconfigure(line_buffering=True)
+                except (AttributeError, ValueError):
+                    pass
 
 
 def main(argv):

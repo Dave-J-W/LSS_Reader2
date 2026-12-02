@@ -191,6 +191,9 @@ def environment(run_dir, base=None, gui=False):
         env['LSS_READER_LOCK_AT_OPEN'] = '0'    # D1: a tool's windows write no workbook lock beside the data (rule 7)
         env['LSS_READER_PREFS'] = os.path.join(run_dir, 'preferences.json')
     env['PYTHONUNBUFFERED'] = '1'
+    # the run's output is read as UTF-8 (output.txt, the window's log); on Windows a child's stdout into a pipe
+    # or file is the ANSI code page otherwise, and every ± or µ broke the read (measured 2026-12-02, main man)
+    env['PYTHONIOENCODING'] = 'utf-8'
     return env
 
 

@@ -5,6 +5,7 @@ a top-level folder"): the data need of every item (``lss_toolbox.sources``), how
 the program running a tool through itself (``lss_toolbox.runtool``, ``LSS_Reader --run-tool``), and what the
 build carries (``lss_toolbox.bundle``)."""
 import os
+import shlex
 import subprocess
 import sys
 import textwrap
@@ -85,12 +86,33 @@ def test_a_choice_becomes_arguments(tmp_path):
     vals, _ = sources.arguments(many, APPEND_SPEC, sources.FOLDER, [str(root)])
     assert len(vals['--spec'].split()) == 3
     # a script that searches folders itself gets the folder
+    # (several values and free text are split back by shlex: compare what the script gets, which on Windows is
+    # quoted text, for the backslashes)
     walk = _item(spec_option='paths', takes_folders=True)
-    assert sources.arguments(walk, PATHS_SPEC, sources.FOLDER, [str(root)]) == ({'paths': str(root)}, None)
+    vals, rest = sources.arguments(walk, PATHS_SPEC, sources.FOLDER, [str(root)])
+    assert rest is None and shlex.split(vals['paths']) == [str(root)]
     # a script without options: the SPEC file is the first free argument, the rest is kept
     free = _item(spec_option='free', free=catalog.NX + ' 6,7,8,9')
-    assert sources.arguments(free, None, sources.FILES, [f]) == ({}, f + ' 6,7,8,9')
+    vals, rest = sources.arguments(free, None, sources.FILES, [f])
+    assert vals == {} and shlex.split(rest) == [f, '6,7,8,9']
     assert sources.arguments(free, None, sources.SAMPLE_CHOICE) == ({}, catalog.NX + ' 6,7,8,9')
+
+
+def test_a_windows_path_reaches_the_script_as_it_is(tmp_path):
+    """A chosen file's path, with backslashes and a space as on Windows, is one argument, unchanged, for an
+    option with a flag, a positional and an append option. Before: shlex.quote wrapped it in quotes, and a
+    one-value option passed the quotes on (measured on the owner's PC 2026-12-02: "'C:\\...\\day3'")."""
+    d = tmp_path / 'Claude Locals'
+    d.mkdir()
+    f = d / 'day3'
+    f.write_text('#F day3\n#E 1\n')
+    path = str(f).replace('/', '\\')
+    for spec, item, key in ((ONE_SPEC, _item(spec_option='--spec'), '--spec'),
+                            (PATHS_SPEC, _item(spec_option='paths'), 'paths'),
+                            (APPEND_SPEC, _item(spec_option='--spec'), '--spec')):
+        vals, _ = sources.arguments(item, spec, sources.FILES, [str(f)])
+        args = runner.build_args(spec, {key: vals[key].replace(str(f), path)}, None)
+        assert path in args, (spec, args)
 
 
 def test_a_choice_that_cannot_be_carried_says_why(tmp_path):
@@ -189,6 +211,23 @@ def test_a_tool_runs_through_the_program(tmp_path, entry):
                        env=dict(os.environ, QT_QPA_PLATFORM='offscreen', MPLBACKEND='Agg'))
     assert r.returncode == 3, r.stderr
     assert 'squares 285 beside' in r.stdout
+
+
+@pytest.mark.parametrize('io_env', ['run', 'none'])
+def test_a_runs_output_is_utf8(tmp_path, io_env):
+    """The window and output.txt read a run's output as UTF-8. On Windows a child writing into a pipe used the
+    ANSI code page: the packaged build wrote ± as b'\\xb1' (measured 2026-12-02), so the log showed '�' and
+    output.txt could not be read. The run's environment asks for UTF-8 (PYTHONIOENCODING), and runtool sets it
+    itself for a program that ignores that variable ('none')."""
+    (tmp_path / 'pm.py').write_text("print('bias 1.3 \\u00b1 0.2 %, 5 \\u00b5m')\n", encoding='utf-8')
+    env = runner.environment(str(tmp_path / 'run'))
+    if io_env == 'none':
+        env.pop('PYTHONIOENCODING')
+        env.pop('PYTHONUTF8', None)
+    r = subprocess.run([sys.executable, '-m', 'lss_toolbox.runtool', str(tmp_path / 'pm.py')], cwd=ROOT,
+                       capture_output=True, timeout=120, env=env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.decode('utf-8').strip() == 'bias 1.3 \u00b1 0.2 %, 5 \u00b5m'
 
 
 def test_a_module_runs_through_the_program():

@@ -52,6 +52,21 @@ On your own machine (same platform as the build you want):
 
 ## Measured
 
+- **2026-12-02, Windows, the owner's PC (main man), the build workflow's Windows artifact** (run 46987264844,
+  `main` at 993c649; 157 MB zipped, 451 MB unpacked):
+  - The self-test passed on GitHub's runner and again on the PC (window with 12 tabs, `_ref.txt` and
+    `_rrf.txt` identical, ORSO read back, both Tools runs).
+  - **A tool's output streams through the windowed build:** a script printing a line a second, run as
+    `LSS_Reader.exe --run-tool` with its output read through a pipe (as the Tools window's QProcess does),
+    delivered each line 1.00 s after the last, stderr too. Worker processes started by spawn work
+    (`mca_fit_demo.py --workers 2`, exit 0, its figure written).
+  - **Two Windows bugs found and fixed:** (1) the child wrote its output in the ANSI code page (cp1252: ± as
+    `\xb1`), which the window and `output.txt` read as UTF-8, so ± and µ showed as '�' or broke the read;
+    the run's environment now sets `PYTHONIOENCODING=utf-8` and `runtool.streams()` switches an existing
+    stdout to UTF-8. (2) A chosen SPEC file reached a one-value option wrapped in quotes (`shlex.quote`
+    quotes every Windows path), so the script couldn't open it; now passed as it is. Tests in
+    `test_toolbox_package.py`. The build measured here predates both fixes.
+  - Not done: clicking through the Tools window by hand (the pipe test above covers what it reads).
 - **2026-12-02, Linux, this container, with the Tools collection (#383):**
   - Size: 676 MB unpacked; `main` at 04b4a1d built the same way gives 544 MB. The 132 MB more are the sample
     data (106 MB), the tables and tools (9 MB), and libraries only tools import (xraylib).
