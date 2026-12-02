@@ -305,7 +305,7 @@ class specread:
                 lm=lattice.l_mismatch(self.Data[num],self.Par[num])
                 if lm is not None:
                     extras['LMismatch']=lm
-                if len(self.Par[num])==1:
+                if len([k for k in self.Par[num] if k!='Detectors'])==1:   # 'Detector' alone (F53's list not counted)
                     self.Par[num]['Message']='No parameters!!'
                 self.Par[num].update(extras)
                 if 'Absorber' in self.Par[num]:
