@@ -682,6 +682,18 @@ merged with weights y/σ² (total counts over total monitor). On the Qz axis
 the Qz jitter (3e-5 1/Å) is added to the errors. Choose scans of one run,
 wavelength, sample and signal shape; the reader does not check.
 
+## EXAFS output (2026-12-01, F36, #150)
+
+    from lss_core import exafs
+    r = exafs.exafs(exp, [12, 13], window=(6.2, 6.6))    # the line's window, keV; all elements summed
+    r.merge().save('scans_12_13.dat')                   # Athena / Larch read it as a column file
+
+Per point of an energy scan: the incident energy (eV, the MCA block's `#Energy`), I0 (the monitor,
+gain-corrected), IF (the line's counts × real/live time × the absorber factor) and mu = IF / I0 with its
+error. `merge` adds scans as ΣIF / ΣI0 at equal energies. The absorber factor is the scan's one number by
+default; `absorbers='point'` takes it at each point's energy, which real scans contradict (C92). Edge, pre- and
+post-edge lines, normalisation and χ(k) are Athena's or Larch's.
+
 ## Per-point times (2026-11-19)
 
     t = exp.point_times(11)

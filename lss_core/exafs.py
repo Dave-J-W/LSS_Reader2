@@ -1,0 +1,144 @@
+"""EXAFS output from energy scans (F36, #150; the owner's Q-EXAFS-1, 2026-11-23): the fluorescence line's
+counts per monitor against the incident energy, with the dead-time and absorber corrections, written as a
+column file that Athena and Larch read.
+
+What the owner asked for, and what is here:
+
+- **Line intensity per Monc against energy:** ``exafs`` sums each point's spectrum over the line's energy
+  ``window`` (keV), the elements in ``channels`` summed (EXAFS: all seven, D49), as the MCA tab's "Sum All"
+  does; the incident energy is each MCA block's ``#Energy``.
+- **Dead time:** × real/live time per point (``#@CTIME``), as ``fluorescence.normalise_spectrum``; the
+  7-element Xspress3 corrects its own (D48), and its real and live times are then equal.
+- **Absorbers:** the counts are multiplied by the scan's absorber factor, one number for the whole scan
+  (``absorbers='scan'``, the default, as ``Experiment.fluorescence``): it scales the curve and leaves its
+  shape alone. ``absorbers='point'`` takes the factor at each point's energy instead
+  (``absorbers.for_energy``: 50 µm Al per unit below 9.70 keV), which is what the reader's model implies if
+  the foils sit after the monitor (owner, 2026-11-17). **On real energy scans it is wrong:** one edge measured
+  at absorber settings 3, 4, 5 and 6 keeps the same step with one factor per scan (3.3-3.8), but with the
+  per-point factor the step falls with the setting (2.2, 1.8, 1.6, 1.4), as it cannot for one sample
+  (``docs/notes/2026-12-01-exafs-output.md``). Which of the model's two assumptions fails (where the foils
+  are, or what a setting means below 9.7 keV) is a question for the owner.
+- **The monitor's gain:** as ``fluorescence`` (``monitor_gain``, the SR570's #M line).
+- **A file for Athena/Larch:** ``ExafsResult.save``: '#' header lines (the provenance), then columns
+  energy (eV), I0, IF, mu = IF / I0 and its error. I0 is the monitor (gain-corrected); IF the line's counts,
+  dead-time and absorber corrected, so that mu is what ``fluorescence`` gives per spectrum.
+
+Not here (fitting, left to Athena or Larch as the owner prefers): the edge energy E0, the pre-edge and
+post-edge lines, the normalisation to the edge step, the background spline and χ(k). ``merge`` adds scans of
+one sample point by point (ΣIF / ΣI0, F81's rule), which Athena would otherwise do.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from . import absorbers as absmod
+from . import fluorescence as fluo
+from .errors import as_model
+
+COLUMNS = ('energy_eV', 'I0', 'IF', 'mu', 'mu_err')
+MERGE_TOL_EV = 0.1           # points of different scans closer than this in energy are merged
+
+
+@dataclass
+class ExafsResult:
+    rows: np.ndarray          # (N, 5): energy (eV), I0, IF, mu, mu_err, as COLUMNS
+    scans: list               # the scan of each row
+    absorber: np.ndarray      # the absorber factor applied to each row's IF
+    window: tuple
+    command: str
+    notes: list = field(default_factory=list)
+
+    def merge(self, tol_ev=MERGE_TOL_EV):
+        """One row per energy: rows of different scans within ``tol_ev`` added as ΣIF / ΣI0 (the counts
+        and monitors summed; mu's error from the summed counts and monitors)."""
+        r = self.rows[np.argsort(self.rows[:, 0], kind='stable')]
+        out, groups = [], []
+        for row in r:
+            if groups and abs(row[0] - groups[-1][0][0]) <= tol_ev:
+                groups[-1].append(row)
+            else:
+                groups.append([row])
+        for g in groups:
+            g = np.array(g)
+            i0, ifl = g[:, 1].sum(), g[:, 2].sum()
+            mu = ifl / i0
+            # σ_mu² = Σ (I0_i σ_mu,i)² / (Σ I0)²: each row's IF error carried into the sum, the monitors
+            # taken as exact in the sum (their own term is in each σ_mu,i)
+            err = np.sqrt(np.sum((g[:, 1] * g[:, 4]) ** 2)) / i0
+            out.append([np.average(g[:, 0], weights=g[:, 1]), i0, ifl, mu, err])
+        return ExafsResult(np.array(out), sorted(set(self.scans)), np.full(len(out), np.nan), self.window,
+                           self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, list(self.notes))
+
+    def save(self, path):
+        """A column file Athena and Larch read (``larch.io.read_ascii``: the last '#' line names the columns)."""
+        with open(path, 'w', newline='\n', encoding='utf-8') as f:
+            f.write('# LSS_Reader EXAFS output (lss_core.exafs)\n')
+            f.write('# %s\n' % self.command)
+            f.write('# line window: %g-%g keV; I0: the monitor (gain-corrected); IF: the line counts, '
+                    'x real/live time, x the absorber factor\n' % tuple(self.window))
+            for n in self.notes:
+                f.write('# %s\n' % n)
+            f.write('# ' + '  '.join(COLUMNS) + '\n')
+            for row in self.rows:
+                f.write('%.3f  %.6g  %.6g  %.6g  %.4g\n' % tuple(row))
+        return path
+
+
+def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
+    p = exp.scans[scan].parameters
+    n = p.get('Absorber')
+    if absfac is not None:
+        return fluo.absorber_factor(absfac, n)
+    if not n:
+        return 1.0
+    if mode == 'scan':
+        return fluo.absorber_factor(exp.absorber_model(scan, calibrated_foils), n)
+    model, why = absmod.for_energy(energy_kev, calibrated_foils)
+    if model is None:
+        raise ValueError('scan %d has absorber %s in, and its factor at %.3f keV is not known (%s): give absfac='
+                         % (scan, n, energy_kev, why))
+    return fluo.absorber_factor(model, n)
+
+
+def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='scan',
+          calibrated_foils=True, absfac=None, errors=None):
+    """The EXAFS curve of the energy scans ``scans`` of ``exp`` (an ``Experiment``): see the module
+    docstring. ``window``: the line's (lo, hi) in keV; ``absorbers``: 'point' or 'scan'; ``absfac``: a fixed
+    factor per unit (or ``absorbers.Foils``) for every point instead; ``errors``: as ``fluorescence`` (the
+    monitor's term from the budget model, or Poisson in 'legacy')."""
+    if absorbers not in ('point', 'scan'):
+        raise ValueError("absorbers: 'point' or 'scan'")
+    from .experiment import monitor_factor
+    model = as_model(errors)
+    rows, owners, factors, notes = [], [], [], []
+    for scan, _num, data, par in exp.spectra(scans, channels):
+        e_kev = float(par.get('Energy'))
+        s = fluo.normalise_spectrum(data['Vortex'], par, None, par['Calib'])     # energy axis, raw counts
+        n_counts = float(fluo.window_sum(s, window[0], window[1])[0])
+        tc = par['Time'][1] / par['Time'][2]
+        a = _absorber(exp, scan, e_kev, absorbers, calibrated_foils, absfac)
+        m = float(data[monitor])
+        g = 1.0
+        if monitor_gain and monitor == 'Monc':
+            g, known = monitor_factor(exp.scans[scan].parameters, True, False, None)
+            if not known:
+                g = 1.0
+                note = 'scan %d: Monc gain unknown, no gain factor' % scan
+                if note not in notes:
+                    notes.append(note)
+        i0 = m / g                                  # the monitor on the reference gain's scale
+        ifl = n_counts * tc * a
+        mu = ifl / i0
+        if model.budget:
+            u = float(model.monitor.relative(m))
+        else:
+            u = 1.0 / np.sqrt(m)
+        rel = np.sqrt(1.0 / max(n_counts, 1.0) + u ** 2)
+        rows.append([e_kev * 1000.0, i0, ifl, mu, mu * rel])
+        owners.append(scan)
+        factors.append(a)
+    command = ('EXAFS, scans=[%s], window=[%g:%g] keV, absorbers=%s, channels=%s'
+               % (', '.join(str(n) for n in sorted(scans)), window[0], window[1],
+                  'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels)))
+    return ExafsResult(np.array(rows, float).reshape(-1, 5), owners, np.array(factors), tuple(window), command,
+                       notes)

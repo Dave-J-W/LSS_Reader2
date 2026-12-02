@@ -196,10 +196,12 @@ def scan_text(num, command, epoch, ctime, motors, columns, rows, image=None, mca
     return '\n'.join(lines) + '\n\n'
 
 
-def mca_file(path, spec_name, scan, epochs, spectra, ctime, monitor, qz=0.0, date='end'):
+def mca_file(path, spec_name, scan, epochs, spectra, ctime, monitor, qz=0.0, date='end', energies=None):
     """One per-point MCA file in the real layout: a short file header, then one block per spectrum. ``epochs``:
     each spectrum's start; ``date``: a block's #D is the end of its counting ('end', what ``lss_core.dynamics``
-    assumes) or its start ('start'). Which one real files write is still open (#207's question 3)."""
+    assumes) or its start ('start'). Which one real files write is still open (#207's question 3).
+    ``energies``: each block's incident energy in keV (an energy scan, F36; default ENERGY_KEV for all);
+    ``monitor``: one value, or one per block."""
     with open(path, 'w', newline='\n') as f:
         f.write('#F ./vortex/%s\n#E %d\n#D %s\n#C synthetic  User = user\n\n' % (os.path.basename(path), int(epochs[0]),
                                                                                  _date(epochs[0])))
@@ -209,7 +211,9 @@ def mca_file(path, spec_name, scan, epochs, spectra, ctime, monitor, qz=0.0, dat
             f.write('#S %d mca_save_point Point:%d Scan:%d Datafile:%s\n' % (k + 1, k, scan, spec_name))
             f.write('#D %s\n#U Epics mca: synth:mca1\n#T %g  (Seconds)\n#Q 0 0 %g\n'
                     % (_date(e + ctime if date == 'end' else e), ctime, qz))
-            f.write('#Energy %g\n#Monc %d %d\n#@MCA %%32C\n#@CHANN %d 0 %d 1\n' % (ENERGY_KEV, monitor, monitor // 4,
+            en = ENERGY_KEV if energies is None else energies[k]
+            mon = int(monitor if np.isscalar(monitor) else monitor[k])
+            f.write('#Energy %g\n#Monc %d %d\n#@MCA %%32C\n#@CHANN %d 0 %d 1\n' % (en, mon, mon // 4,
                                                                                len(y), len(y) - 1))
             f.write('#@CTIME %g %g %g\n#@CALIB %g %g %g\n#N 1\n#L Epics MCA\n' % ((ctime, ctime, 0.95 * ctime) + CALIB))
             chunks = [y[j:j + 32] for j in range(0, len(y), 32)]

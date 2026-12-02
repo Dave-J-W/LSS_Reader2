@@ -1,0 +1,126 @@
+"""lss_core.exafs (F36, #150): the EXAFS curve of an energy scan, and its column file for Athena/Larch.
+
+Known truth: a synthetic energy scan (``escan``) across 6.06-6.68 keV with one absorber unit in, its per-point
+MCA file in the real layout (``synthetic.interleaved.mca_file`` with per-block energies, live time 0.95 of
+real), a line whose counts are mu(E) x monitor / (absorber factor at E) x live/real. The real energy scans on
+the owner's PC have this shape (151-159 points, 2 s, absorber 1-8, the 7-element detector); read there
+(2026-12-01, data session): the header layout and the scan command only.
+
+- ``absorbers='point'`` (the absorber factor at each point's energy) gives mu back to rounding on noiseless
+  counts made with that model.
+- The default, one factor for the scan (as ``Experiment.fluorescence``), keeps the curve's shape as measured: on
+  this truth it is tilted by the foil's change across the scan, 4.54 / 3.13 = 1.45 for one unit of 50 µm Al
+  from 6.06 to 6.68 keV. Real energy scans say the per-point model is wrong (``lss_core.exafs`` docstring), so
+  the default is the one that changes no shape.
+- ``merge`` adds two scans as ΣIF / ΣI0; ``save`` writes a file whose last '#' line names the columns.
+"""
+import os
+
+import numpy as np
+import pytest
+
+from lss_core import absorbers as absmod
+from lss_core import exafs
+from lss_core.experiment import Experiment
+from synthetic import interleaved as il
+
+NAME = 'escan'
+E = np.round(np.linspace(6.06, 6.68, 32), 4)          # keV
+LINE_KEV = 5.0                                         # a line below the edge region: the window 4.8-5.2 keV
+CHAN = int(round(LINE_KEV / il.CALIB[1]))              # channel of the line (0.005 keV per channel)
+COLUMNS = ['en', 'H', 'K', 'L', 'Epoch', 'Seconds', 'Monc', 'Monb', 'Vortex']
+ABSORBER = 1
+
+
+def mu_true(e):
+    """an edge-like step at 6.3 keV with a wiggle above: any smooth shape does."""
+    return 1e-3 * (1.0 + 0.8 / (1.0 + np.exp(-(e - 6.3) / 0.005)) + 0.05 * np.sin((e - 6.3) * 80) * (e > 6.3))
+
+
+def _write(root, scans=(1,), noise=False, seed=0):
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rng = np.random.default_rng(seed)
+    motors = {m: 0.0 for m in il.MOTORS}
+    motors['Absorber'] = ABSORBER
+    text = il.file_header(NAME, il.T0_EPOCH)
+    ctime = 2.0
+    for n in scans:
+        mon = (2e5 * (1 + 0.1 * np.sin(np.arange(len(E)) + n))).astype(int)     # the monitor wanders
+        a = np.array([absmod.for_energy(e)[0] ** ABSORBER for e in E])
+        expected = mu_true(E) * mon / a * 0.95                                 # live / real = 0.95
+        counts = rng.poisson(expected) if noise else np.round(expected * 1000) / 1000
+        spectra = []
+        for c in counts:
+            y = np.zeros(1200)
+            y[CHAN] = c
+            spectra.append(y)
+        epochs = [il.T0_EPOCH + 100 * n + 3.0 * k for k in range(len(E))]
+        mca = '%s_%d_mca' % (NAME, n)
+        # integer counts only in the file (mca_file writes ints): noiseless counts scaled up instead
+        il.mca_file(os.path.join(root, 'vortex', mca), NAME, n, epochs,
+                    [np.rint(s * (1 if noise else 1000)) for s in spectra], ctime, mon * (1 if noise else 1000),
+                    energies=E)
+        rows = [[E[k], 0, 0, 0.016, epochs[k] - il.T0_EPOCH, ctime, mon[k], mon[k], counts[k]] for k in range(len(E))]
+        t = il.scan_text(n, 'escan 6.21 6.06 6.68 2 0.000000', il.T0_EPOCH + 100 * n, ctime, motors, COLUMNS, rows,
+                         mca=mca)
+        text += t.replace('#A Absorber 0', '#A Absorber %d' % ABSORBER).replace(
+            '#W Wavelength %g' % il.WAVELENGTH, '#W Wavelength %g' % (12.398419843320026 / 6.21))
+    path = os.path.join(root, NAME)
+    with open(path, 'w', newline='\n') as f:
+        f.write(text)
+    return path
+
+
+@pytest.fixture(scope='module')
+def clean(tmp_path_factory):
+    return _write(str(tmp_path_factory.mktemp('exafs')), scans=(1, 2))
+
+
+def test_noiseless_mu_comes_back(clean):
+    exp = Experiment(clean)
+    assert exp.scans[1].parameters['Absorber'] == ABSORBER
+    r = exafs.exafs(exp, [1], window=(LINE_KEV - 0.2, LINE_KEV + 0.2), absorbers='point', errors='legacy',
+                    monitor_gain=False)
+    assert r.rows.shape == (len(E), 5)
+    assert np.allclose(r.rows[:, 0], E * 1000)
+    assert np.allclose(r.rows[:, 3], mu_true(E), rtol=1e-4)
+    # the factor applied is one unit's at each point's energy
+    assert r.absorber[0] == pytest.approx(4.5358) and r.absorber[-1] == pytest.approx(3.1329)
+
+
+def test_the_default_one_factor_per_scan_keeps_the_measured_shape(clean):
+    exp = Experiment(clean)
+    r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)   # the default: 'scan'
+    ratio = r.rows[:, 3] / mu_true(E)
+    assert np.allclose(r.absorber, r.absorber[0])               # the #W energy's factor everywhere
+    assert ratio[-1] / ratio[0] == pytest.approx(4.5358 / 3.1329, rel=1e-3)
+
+
+def test_merge_and_the_file(clean, tmp_path):
+    exp = Experiment(clean)
+    one = exafs.exafs(exp, [1], window=(4.8, 5.2), absorbers='point', errors='legacy', monitor_gain=False)
+    both = exafs.exafs(exp, [1, 2], window=(4.8, 5.2), absorbers='point', errors='legacy', monitor_gain=False).merge()
+    assert len(both.rows) == len(E)
+    assert np.allclose(both.rows[:, 3], mu_true(E), rtol=1e-4)
+    assert np.all(both.rows[:, 4] < one.rows[:, 4])            # two scans' counts: a smaller error
+    path = both.save(str(tmp_path / 'e.dat'))
+    lines = open(path, encoding='utf-8').read().splitlines()
+    head = [s for s in lines if s.startswith('#')]
+    assert head[-1].split()[1:] == list(exafs.COLUMNS)
+    data = np.loadtxt(path)
+    assert data.shape == (len(E), 5) and np.allclose(data[:, 3], both.rows[:, 3], rtol=1e-5)
+
+
+def test_errors_cover_the_noise(tmp_path):
+    """Poisson counts: the scatter of mu about the truth, in units of mu_err, is about 1."""
+    path = _write(str(tmp_path), scans=(1,), noise=True, seed=4)
+    r = exafs.exafs(Experiment(path), [1], window=(4.8, 5.2), absorbers='point', errors='legacy', monitor_gain=False)
+    z = (r.rows[:, 3] - mu_true(E)) / r.rows[:, 4]
+    assert 0.6 < np.std(z) < 1.5
+
+
+def test_a_bad_absorber_mode_raises(tmp_path):
+    path = _write(str(tmp_path), scans=(1,))
+    exp = Experiment(path)
+    with pytest.raises(ValueError, match="absorbers: 'point' or 'scan'"):
+        exafs.exafs(exp, [1], window=(4.8, 5.2), absorbers='both')
