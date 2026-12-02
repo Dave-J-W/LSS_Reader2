@@ -46,6 +46,7 @@ def test_the_design_covers_the_grid_with_real_lines_and_marked_gaussians():
     assert all(k.startswith(bn.GAUSS) for _, k, kind in ls if kind == 'gaussian')
 
 
+@pytest.mark.slow                    # about 19 s (#324: over 15 s leaves the quick suite)
 def test_a_gaussian_line_is_one_line_of_its_stated_energy():
     c = bn.curve(9.25, bn.gauss_key(9.25), 'gaussian', 1000)
     with bn.gauss_lines([9.25]) as (key,):
@@ -386,6 +387,7 @@ def test_pymca_is_in_no_verdict_and_shown_apart(tmp_path):
     assert '**`pymca:tails=0/bg=s30` on its own**' in text and 'is in no verdict' in text
 
 
+@pytest.mark.slow                    # about 21 s (#324)
 def test_a_small_run_of_the_reader_and_the_template_fit(tmp_path):
     """The whole path (the design, the workers, the blank, the score) on one curve, the reader's p1p3 and the
     template fit, 3 repeats: every scored point has a number and the scores are finite."""
