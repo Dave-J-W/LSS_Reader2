@@ -733,6 +733,13 @@ TOOLS = (
          docs=('docs/COMPARISONS.md#| C8 |', 'docs/PHYSICS_ISSUES.md'), data='any',
          free=NX + ' 6,7,8,9', free_help='SPEC file, then the scans as 6,7,8,9', spec_option='free',
          seconds=1.3),
+    Tool('reductus_compare', 'reductus against the reader on NX scans 6-9 (#278)', 'refl', 'text',
+         'tests/tools/reductus_compare.py',
+         "NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC "
+         'or Pilatus loader): its normalisation, rescale and join (repeated Qz merged as ΣN/ΣM) against the '
+         "reader's legacy and joint joins, point by point. Needs reductus, in its own environment.",
+         docs=('docs/notes/2026-12-01-reductus-vs-reader-nx.md', 'docs/notes/2026-11-30-reductus-joining-and-errors.md'),
+         data='public', defaults={'--spec': NX, '--out': OUT}, spec_option='--spec', repo_ok=False, seconds=2.2),
     Tool('foil_fit_from_joins', 'Foil thicknesses from the joins table', 'refl', 'text',
          'tests/tools/foil_fit_from_joins.py',
          'Six binary foil thicknesses fitted to the owner\'s 963 measured joins (hand-off 03), and every join\'s '
