@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xrf-fitbench"
+version = "0.1.0"
+description = "A bench for fluorescence-line fitting methods: data sources, conditions, experiment types and scores"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy"]
+
+[project.optional-dependencies]
+# the engines' libraries, each its own extra (the quick tests need none of them)
+pymca = ["PyMca5"]
+skbeam = ["scikit-beam"]
+larch = ["xraylarch"]
+sherpa = ["sherpa"]
+# the line tables of some tools, and the figures
+xraylib = ["xraylib"]
+figures = ["matplotlib"]
+test = ["pytest>=7", "pytest-xdist"]
+
+[tool.setuptools.packages.find]
+include = ["fitbench*", "engines*", "synthetic*", "reader_core*"]
+
+[tool.setuptools.package-data]
+synthetic = ["data/*.json"]
+reader_core = ["data/*.json", "PINNED.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# the packages are imported from the repository root, installed or not
+pythonpath = ["."]
+addopts = "-ra -m 'not slow'"
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
+markers = [
+    "slow: full reruns that take minutes",
+]

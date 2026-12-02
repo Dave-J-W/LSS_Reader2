@@ -1,0 +1,289 @@
+target,top_ev,n0,method,status,k_lo,k_hi,stops,failed_points,scans,kb_cross_kev,kb_cross_d_ev,kb_cross_k,ka_cross_kev,ka_cross_where
+Fe K,600,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,p1p3,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,pymca:tails=0/bg=c2,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,p1p3,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,p1p3,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,600,100000,larch:scatter=full/each=0,ok,3,6,k 6-7: bias,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,p1p3,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,xeray:series=1,ok,5,6,k 6-7: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,pymca:tails=0/bg=c2,ok,3,4,k 4-5: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,p1p3,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,p1p2p3,ok,3,7,k 7-8: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,pymca:tails=0/bg=c2,ok,3,7,k 7-8: bias,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,pyxrf:bgw=0.5/wt=data,ok,3,7,k 7-8: bias,320,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,p1p3,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Fe K,1000,100000,larch:scatter=full/each=0,ok,3,4,k 4-5: bias,0,20,7.15895,46.9514,3.51045,6.48239,below the scan
+Ni K,600,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,p1p3,ok,3,4,k 4-5: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,pymca:tails=0/bg=c2,ok,3,4,k 4-5: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,p1p3,ok,3,9,k 9-10: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,p1p2p3,ok,3,7,k 7-8: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,p1p3,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,600,100000,larch:scatter=full/each=0,ok,3,7,k 7-8: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,p1p3,ok,3,4,k 4-5: noise and bias,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,p1p2p3,ok,3,4,k 4-5: noise and bias,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,xeray:series=1,ok,3,4,k 4-5: noise and bias,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise and bias,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,pymca:tails=0/bg=c2,ok,5,6,k 6-7: noise and bias,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,p1p3,ok,3,7,k 7-8: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,p1p2p3,ok,3,7,k 7-8: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,bayes:win=2/series=1/width=detector,ok,3,7,k 7-8: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,p1p3,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Ni K,1000,100000,larch:scatter=full/each=0,ok,5,6,k 6-7: bias,0,20,8.40346,70.6607,4.30653,7.58552,below the scan
+Cu K,600,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,p1p3,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,pymca:tails=0/bg=c2,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,p1p3,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,p1p3,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise and bias,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,600,100000,larch:scatter=full/each=0,ok,3,7,k 7-8: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,p1p3,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,pymca:tails=0/bg=c2,ok,,,no usable bin (bias; noise; noise and bias),0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,p1p3,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,p1p3,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Cu K,1000,100000,larch:scatter=full/each=0,ok,5,6,k 6-7: bias,0,20,9.06662,87.7151,4.79817,8.17234,below the scan
+Zn K,600,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,p1p3,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,pymca:tails=0/bg=c2,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,p1p3,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise and bias,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,p1p3,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,pymca:tails=0/bg=c2,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,600,100000,larch:scatter=full/each=0,ok,3,7,k 7-8: noise and bias,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,p1p3,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,pymca:tails=0/bg=c2,ok,5,6,k 6-7: noise and bias,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,p1p3,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,pymca:tails=0/bg=c2,ok,3,7,k 7-8: bias,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,p1p3,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,pymca:tails=0/bg=c2,ok,3,11,k 11-12: noise,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,pyxrf:bgw=0.5/wt=data,ok,3,11,k 11-12: noise,320,20,9.75863,100.026,5.12384,8.78251,below the scan
+Zn K,1000,100000,larch:scatter=full/each=0,ok,3,4,k 4-5: bias,0,20,9.75863,100.026,5.12384,8.78251,below the scan
+Ga K,600,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,p1p3,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,pymca:tails=0/bg=c2,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,p1p3,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise and bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,p1p3,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise and bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,600,100000,larch:scatter=full/each=0,ok,3,6,k 6-7: bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,p1p3,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,pymca:tails=0/bg=c2,ok,5,6,k 6-7: noise and bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,p1p3,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,pymca:tails=0/bg=c2,ok,5,6,k 6-7: bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,p1p3,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise and bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,10.4777,110.623,5.38841,9.41645,below the scan
+Ga K,1000,100000,larch:scatter=full/each=0,ok,5,7,k 7-8: noise and bias,0,20,10.4777,110.623,5.38841,9.41645,below the scan
+Br K,600,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,p1p3,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,pymca:tails=0/bg=c2,ok,5,6,k 6-7: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,p1p3,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,pymca:tails=0/bg=c2,ok,3,9,k 9-10: noise and bias,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,p1p3,ok,3,12,k 12-13: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,bayes:win=2/series=1/width=detector,ok,3,12,k 12-13: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,pymca:tails=0/bg=c2,ok,3,12,k 12-13: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,600,100000,larch:scatter=full/each=0,ok,3,7,k 7-8: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,p1p3,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,p1p2p3,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,xeray:series=1,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,bayes:win=2/series=1/width=detector,ok,3,4,k 4-5: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,pymca:tails=0/bg=c2,ok,5,6,k 6-7: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,pyxrf:bgw=0.5/wt=data,ok,3,4,k 4-5: noise,320,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,1000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,p1p3,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,p1p2p3,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,xeray:series=1,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,bayes:win=2/series=1/width=detector,ok,3,9,k 9-10: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,pymca:tails=0/bg=c2,ok,5,7,k 7-8: bias,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,pyxrf:bgw=0.5/wt=data,ok,3,9,k 9-10: noise,320,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,10000,larch:scatter=full/each=0,ok,,,no usable bin (noise; noise and bias),0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,template:win=2/series=1,"not run here: needs a no-line blank for each point of the scan, which xrf_template_source does not make for a condition outside the shootout's designs",,,,,,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,p1p3,ok,3,11,k 11-12: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,p1p2p3,ok,3,11,k 11-12: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,xeray:series=1,ok,3,11,k 11-12: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,bayes:win=2/series=1/width=detector,ok,3,11,k 11-12: noise,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,pymca:tails=0/bg=c2,ok,3,11,k 11-12: bias,0,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,pyxrf:bgw=0.5/wt=data,ok,3,12,k 12-13: noise,320,20,13.6653,191.612,7.09169,12.1983,below the scan
+Br K,1000,100000,larch:scatter=full/each=0,ok,5,7,k 7-8: noise and bias,0,20,13.6653,191.612,7.09169,12.1983,below the scan

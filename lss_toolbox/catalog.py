@@ -1238,6 +1238,73 @@ TOOLS = (
                    '--conditions': 'cu_300'},
          inputs=('tests/synthetic/data/xrf_tables.json',),
          repo_ok=False, seconds=None),
+    Tool('xrf_blank_need', 'When an XFNTR blank is needed: the lines and signals where a fit without a measured '
+         'blank misses the curve\'s target sensitivity', 'fluo', 'data', 'tests/tools/xrf_blank_need.py',
+         "Fitbench design study 1 (#276): the shootout's XFNTR curve (23 Qz points) at a 10 keV beam under the hard "
+         "excitation scatter, the line at every tabulated K or L family between 2.9 and 9.6 keV and at Gaussian lines "
+         "of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's "
+         "p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit "
+         "and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is "
+         "scored by its worst point after one free scale (the design's weights) against 0.5, 1 and 2 % of systematic "
+         "error: a method without a blank by its noise-free fit (the expected counts as the data), checked by its "
+         "repeats; the Bayesian sampler and the fits with a blank (never given an exact blank) by their repeats, "
+         "scaled per curve with the blank's variance, a method still undecided at the cap left out and named. Every "
+         "cell is decided on the methods that run on both kinds of line, PyMca shown apart; refusals are counted. --render "
+         "writes the page with the answer per target (the energies and the signal below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; "
+         "PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study "
+         "takes about 5.75 h on 4 workers, most of it the Bayesian fit's repeats; Sherpa's part about 2.25 h more.",
+         docs=('docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 1: When an XFNTR blank is needed',),
+         data='synthetic',
+         defaults={'--out': OUT, '--energies': 'Zn K', '--signals': '3000', '--replicates': '3', '--chunk': '3',
+                   '--jobs': '1', '--methods': 'p1p3,template:win=2/series=1', '--max-replicates': '3'},
+         committed=('docs/studies/fitbench/design/blank_need.md', 'docs/studies/fitbench/design/blank_need.csv'),
+         inputs=('tests/synthetic/data/xrf_tables.json',),
+         repo_ok=False, seconds=None),
+    Tool('xrf_exafs_range', 'EXAFS in fluorescence: the usable k range and where the excitation scatter crosses Kbeta',
+         'fluo', 'data', 'tests/tools/xrf_exafs_range.py',
+         "Fitbench design study (#276, task 2): xrf_exafs's synthetic energy scan, imported unchanged, for Fe, Ni, "
+         "Cu, Zn, Ga and Br K, beams to 600 and to 1000 eV above the edge (k 12.6 and 16.2 /A, the same counts at the "
+         "common points) and N0 1e3, 1e4, 1e5. Per method, k^2 chi(k)'s noise and bias in 1 /A bins against the "
+         "truth's own RMS, the method's noise-free floor and the bench's floor; the usable k range is where the "
+         "noise is below the truth's RMS and the bias below half of it. Also the incident energy where the Compton "
+         "peak of the excitation scatter crosses the family's Kbeta and Kalpha, and the scatter under the line. "
+         "--render writes docs/studies/fitbench/design/exafs_range.md, its CSV and figures from a run. The "
+         "template fit is not run (no per-point blank). Needs the shootout environment; the full study takes about "
+         "3 h on 4 workers.",
+         docs=('docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 2: EXAFS and the moving excitation line',),
+         data='synthetic',
+         defaults={'--out': OUT, '--targets': 'br', '--n0': '10000', '--ranges': '600', '--methods': 'p1p3',
+                   '--replicates': '3', '--jobs': '2'},
+         committed=('docs/studies/fitbench/design/exafs_range.md', 'docs/studies/fitbench/design/exafs_range.csv',
+                   'docs/studies/fitbench/design/exafs_range*.png'),
+         inputs=('tests/synthetic/data/xrf_tables.json',),
+         repo_ok=False, seconds=None),
+    Tool('xrf_surface_excess', 'XFNTR: the bulk calibration, the surface excess and its detection limit', 'fluo',
+         'data', 'tests/tools/xrf_surface_excess.py',
+         "Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model "
+         "(synthetic.xfntr; Gamma in c x Angstrom) on the shootout's XFNTR series, a bulk-only calibration curve "
+         "counted 0.25 to 4 x the sample's time and sample curves of known surface excess. Every spectrum is fitted "
+         "by each method (xrf_tune.run_method); a weighted least squares of the two-term model takes the bulk's "
+         "scale from the calibration and gives Gamma (bulk fixed or free, the calibration over every point or below "
+         "the critical edge only). Scored by Gamma's bias and pull, the calibration's share of its variance, and the "
+         "detection limit at 5 % false alarm on Gamma = 0 curves, for every pairing of calibration and sample "
+         "methods. --render writes the page and its CSV. The libraries need the shootout environment.",
+         docs=('docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 3: XFNTR calibration and the '
+               'surface excess',),
+         data='synthetic',
+         defaults={'--out': OUT, '--series': 'xfntr_hard', '--methods': 'p1p3,p1p2p3', '--replicates': '10',
+                   '--jobs': '1'},
+         variations=(
+             V('The study', 'Every default method, 200 replicates: the page\'s numbers (about 15 min per series at 4 '
+               'jobs, in the shootout environment).',
+               'docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 3: XFNTR calibration and the '
+               'surface excess',
+               methods='p1p3,p1p2p3,bayes:win=2/series=1,pymca:tails=0/bg=s30/series=1,xeray', replicates='200',
+               jobs='4'),
+         ),
+         committed=('docs/studies/fitbench/design/surface_excess.md', 'docs/studies/fitbench/design/surface_excess.csv'),
+         inputs=('tests/synthetic/data/xrf_tables.json',),
+         repo_ok=False, seconds=25.0),
     Tool('xrf_blanks', 'XRF shootout on real blanks: synthetic lines in measured scatter', 'fluo', 'data',
          'tests/tools/xrf_blanks.py',
          'Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean '

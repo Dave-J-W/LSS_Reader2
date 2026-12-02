@@ -573,3 +573,23 @@ Status, 2026-11-30:
    12 conditions) beside the overall one, the detection limit too.
 3. Done: degenerate fits on 6 of the 9 conditions (pull SDs 13 to 33) beside 1.5 to 1.9 on the other 3. The reader's
    fallback now skips a fit whose median pull SD is beyond 3 (or below 1/3): rules step 8, the pull bound.
+
+## From the design studies (#276), second review, 2026-11-30
+
+All to be fixed before the full runs.
+
+1. **Important.** blank_need judged the blank fits from a noise-free blank, which removes exactly the error a
+   real blank brings (Zn K 1000: 0.02 % noise-free against 7.9 % in the repeats). Fix: blank methods are decided
+   by their repeats, sized with the blank's variance; a test that no blank method is decided by an exact blank.
+2. **Important.** The Bayesian fit's capped repeats left it undecided, which made the whole no-blank group
+   undecided where the reader's fits miss. Fix: a group verdict from the methods that can be decided, an
+   undecided capped method left out and named; the design target stated per target.
+3. **Important.** A refusal (no number) counted as a miss without saying so. Fix: such cells counted and named,
+   and the answer says the target is on the systematic error (bias after one free scale), noise not included.
+4. One definition of "worst after one free scale" for the noise-free fit and the repeats (the design weights).
+5. surface_excess: the error-form check compares the slope with 1/k; the background variance per point from a
+   model, not the point's own error; docstrings corrected.
+6. The probit crossing pushed high by clipped levels: one weighted probit line through the unclipped levels.
+7. The calibration length: Γ = 0 an anchor in fixed mode; the SD ratio's bootstrap SE, its upper bound ≤ 1.10.
+8. Tests that could not fail: q per point, `repeats_for`, the exact blank inside the noise-free context.
+9. EXAFS page: the Compton shift range from the Kβ crossings, the Kα ones apart.
