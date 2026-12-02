@@ -1,0 +1,453 @@
+"""A prototype of the experiment-type layout (``expgui/layout.py``; plan: ``docs/gui/experiment_layout.md``).
+
+The owner, 2026-12-01: "Propose also two designs hierarchies: experiment tab and sub tabs for dynamics and reduced
+data etc, each with multiple figures and an alternative hierarchy where the main tabs are the subtab categories
+(reduced data plotting, dynamics, fitting, raw view) and the subtabs are the experiment types. I want to see and
+try both."
+
+What can be tried:
+  - **Hierarchy**, at the top: "By experiment" (main tabs Reflectivity, GID, ...; sub-tabs Raw data, Reduce & fit,
+    Dynamics & burn, Compare) or "By stage" (the other way round). The same pages fill both; switching keeps the
+    page on show.
+  - **The Data dock** (left): the open SPEC file's series, as ``lss_core.series`` identifies them, each under the
+    experiment it is routed to (``layout.ROUTES``; a burn by its detector angle). Double-click one to go to its
+    page. "Mock session" shows every experiment at once.
+  - **Reduce on arrival**: with it on, every new series is queued and "reduced" (simulated: no reduction runs here),
+    and its result appears in the Compare history of its experiment. "Simulate a new scan" adds one.
+The controls are labels that say where each function lives today; the figures are mock curves (``expgui/figures.py``).
+Nothing here reduces data, and the main window is unchanged.
+"""
+import re
+
+from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtGui import QBrush, QColor
+from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDockWidget, QFrame, QGridLayout,
+                             QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPushButton,
+                             QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QTreeWidget, QTreeWidgetItem,
+                             QVBoxLayout, QWidget)
+
+from . import layout as L
+from ngui import theme
+
+CELL_ROLE = Qt.UserRole + 40
+
+MOCK_SESSION = [   # (series label, scans, routed kind): a session with every experiment in it
+    ('S# 2', [2], 'alignment'), ('S# 3', [3], 'direct_beam'), ('S# 4', [4], 'burn-ref'),
+    ('S# 6–9', [6, 7, 8, 9], 'reflectivity'), ('S# 11–12', [11, 12], 'gid'), ('S# 14', [14], 'burn-gid'),
+    ('S# 16–24', list(range(16, 25)), 'xfntr'), ('S# 26', [26], 'burn-fluo'), ('S# 27–29', [27, 28, 29], 'gixos'),
+    ('S# 31', [31], 'gisaxs'), ('S# 33–36', [33, 34, 35, 36], 'reflectivity'),
+]
+PROVENANCE = {     # the one line under each result (ngui principle 5), as it would read
+    'reflectivity': 'S# 6–9 · joint fit · budget errors · / Monc · saved R0007 v2',
+    'gid': 'S# 11–12 · pinhole map · background patch · 2 peaks, pseudo-Voigt · saved G0003 v1',
+    'fluorescence': 'S# 16–24 · Fit lines, reader\'s fit · escapes stripped · Poisson · saved F0002 v1',
+    'gixos': 'S# 27–29 · cuts against β − α · background subtracted · saved D0001 v1',
+    'gisaxs': 'S# 31 · qy cut at the Yoneda band · saved S0001 v1',
+    'alignment': 'S# 2 · sh fit, Gaussian · FWHM 66 µm · saved A0001 v1',
+}
+RESULT_LETTER = {'reflectivity': 'R', 'gid': 'G', 'fluorescence': 'F', 'gixos': 'D', 'gisaxs': 'S', 'alignment': 'A'}
+
+
+def session_from_spec(path):
+    """The series of the SPEC file ``path`` as (label, scans, routed kind): ``lss_core.series`` identifies them; a
+    burn is routed by its detector angle (``lss_core.display.kind_of``: GID above 2° Det_Th)."""
+    from lss_core import display
+    from lss_core import series as sermod
+    from lss_core.experiment import Experiment
+    exp = Experiment(path)
+    out = []
+    for s in sermod.all_series(sermod.scan_info(exp._data, exp._par)):
+        scans = sorted(set(int(n) for n in s.data_scans)) or sorted(set(int(n) for n in s.scans.values()))
+        kind = s.kind
+        if kind == 'burn':
+            try:
+                dth = float(exp.scans[scans[0]].parameters.get('Det_Th'))
+            except (KeyError, TypeError, ValueError, IndexError):
+                dth = None
+            kind = display.kind_of('burn', dth)
+        label = 'S# %d' % scans[0] if len(scans) == 1 else 'S# %d–%d' % (scans[0], scans[-1])
+        out.append((label, scans, kind))
+    return out
+
+
+class Page(QWidget):
+    """One cell of the table: its left column (groups of controls, each with where it lives today; the history
+    list on a Compare page) and its figures, drawn on first show."""
+
+    def __init__(self, key, cell, window):
+        super().__init__()
+        self.key, self.cell, self.window = key, cell, window
+        self.setObjectName('expPage_%s_%s' % key if key[1] else 'expPage_session')
+        self.drawn = False
+        self.canvases = []
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        left = QWidget()
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(0, 0, 0, 0)
+        exp, stage = key
+        title = QLabel('<b>%s</b>' % (L.EXP_NAME[exp] + ' · ' + L.STAGE_NAME[stage] if stage else 'Session'))
+        title.setToolTip(dict((e[0], e[3]) for e in L.EXPERIMENTS).get(exp, '') + ('\n' + dict(
+            (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
+        lv.addWidget(title)
+        self.history = None
+        if cell.get('history'):
+            box = QGroupBox('History (auto-populated)')
+            bv = QVBoxLayout(box)
+            self.history = QListWidget()
+            self.history.setObjectName('expHistory_%s' % exp)
+            self.history.setSelectionMode(QAbstractItemView.NoSelection)
+            self.history.setToolTip('Every reduced %s result of the session, newest first, ticked to overlay. It '
+                                    'fills by itself as results are made (reduce on arrival) or saved; nothing to '
+                                    'load. Today: the Compare tab, for reflectivity only' % L.EXP_NAME[exp])
+            self.history.setMinimumHeight(120)
+            bv.addWidget(self.history)
+            lv.addWidget(box)
+        for gtitle, items in cell.get('groups', []):
+            box = QGroupBox(gtitle)
+            bv = QVBoxLayout(box)
+            bv.setSpacing(2)
+            for control, was in items:
+                lab = QLabel('• %s' % control)
+                lab.setWordWrap(True)
+                lab.setToolTip('Today: %s.\nPrototype: a placeholder for the control.' % was)
+                bv.addWidget(lab)
+                today = QLabel('<span style="color:%s">today: %s</span>' % (theme.MUTED, was))
+                today.setWordWrap(True)
+                today.setStyleSheet('margin-left: 10px; font-size: 90%;')
+                bv.addWidget(today)
+            lv.addWidget(box)
+        if stage in ('raw', 'reduce', 'dynamics'):
+            auto = L.AUTO_REDUCTION.get({'reduce': exp, 'dynamics': 'burn-ref' if exp == 'reflectivity' else
+                                         'burn-gid' if exp == 'gid' else 'burn-fluo' if exp == 'fluorescence' else
+                                         exp}.get(stage, ''), '')
+            if auto and stage != 'raw':
+                note = QLabel('<i>Reduced on arrival: %s</i>' % auto)
+                note.setWordWrap(True)
+                lv.addWidget(note)
+        lv.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(left)
+        scroll.setMinimumWidth(270)
+        scroll.setMaximumWidth(340)
+        h.addWidget(scroll)
+        right = QWidget()
+        self.grid = QGridLayout(right)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(right, 1)
+        right_v = right
+        self.figures = list(cell.get('figures', []))
+        self.right = right_v
+        if stage == 'reduce':
+            prov = QLabel('<span style="color:%s">provenance: %s · Add a note…</span>' % (theme.MUTED, PROVENANCE[exp]))
+            prov.setToolTip('Every result keeps one line of where it came from (ngui principle 5)')
+            self.provenance = prov
+        else:
+            self.provenance = None
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        if not self.drawn:
+            self.draw()
+
+    def draw(self):
+        """Build the figures (once)."""
+        from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
+        from matplotlib.figure import Figure
+        from . import figures as expfigures
+        n = len(self.figures)
+        cols = 1 if n == 1 else 2
+        for i, (kind, caption) in enumerate(self.figures):
+            card = QFrame()
+            card.setFrameShape(QFrame.StyledPanel)
+            v = QVBoxLayout(card)
+            v.setContentsMargins(4, 4, 4, 4)
+            cap = QLabel(caption)
+            cap.setWordWrap(True)
+            cap.setStyleSheet('font-weight: 600;')
+            v.addWidget(cap)
+            fig = Figure(figsize=(4, 3), layout='constrained')
+            canvas = FigureCanvasQTAgg(fig)
+            canvas.setObjectName('expFig_%s' % kind)
+            canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            canvas.setMinimumHeight(170)
+            import matplotlib
+            with matplotlib.rc_context({'font.size': 8.5}):      # small text: four figures to a page
+                expfigures.draw(fig.add_subplot(111), kind, seed=i)
+            v.addWidget(canvas, 1)
+            span = 2 if (n % 2 == 1 and i == n - 1 and n > 1) else 1
+            self.grid.addWidget(card, i // cols, i % cols, 1, span)
+            self.canvases.append(canvas)
+        if self.provenance is not None:
+            self.grid.addWidget(self.provenance, (n + cols - 1) // cols, 0, 1, cols)
+        self.drawn = True
+
+
+class ExperimentWindow(QMainWindow):
+    """The two hierarchies over one set of pages (``layout.CELLS``), the Data dock with the routed series, and
+    reduce on arrival (simulated)."""
+
+    def __init__(self, parent=None, spec_path=None, hierarchy='experiment'):
+        super().__init__(parent)
+        self.setObjectName('ExperimentLayoutWindow')
+        self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
+        self.resize(1440, 900)
+        theme.apply(self)
+        self.pages = {k: Page(k, cell, self) for k, cell in L.CELLS.items()}
+        self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
+        self.hierarchy = None
+        self.main = None
+        self.current = ('reflectivity', 'reduce')
+        self.session = []           # dicts: label, scans, kind, exp, stage, status, result
+        self.counter = {}
+        central = QWidget()
+        cv = QVBoxLayout(central)
+        cv.setContentsMargins(4, 4, 4, 4)
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel('<b>Hierarchy:</b>'))
+        self.byExp = QRadioButton('By experiment (main tabs) › stage (sub-tabs)')
+        self.byExp.setObjectName('expHierarchyExperimentRadio')
+        self.byExp.setToolTip('Design A: Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam on '
+                              'the main tabs; Raw data, Reduce & fit, Dynamics & burn, Compare inside each')
+        self.byStage = QRadioButton('By stage (main tabs) › experiment (sub-tabs)')
+        self.byStage.setObjectName('expHierarchyStageRadio')
+        self.byStage.setToolTip('Design B: Raw data, Reduce & fit, Dynamics & burn, Compare on the main tabs; the '
+                                'experiments inside each')
+        grp = QButtonGroup(self)
+        grp.addButton(self.byExp)
+        grp.addButton(self.byStage)
+        bar.addWidget(self.byExp)
+        bar.addWidget(self.byStage)
+        bar.addStretch(1)
+        self.auto = QCheckBox('Reduce on arrival')
+        self.auto.setObjectName('expAutoReduceCheckBox')
+        self.auto.setChecked(True)
+        self.auto.setToolTip('Every new series is reduced by its experiment\'s pipeline as soon as its data are on '
+                             'disk, and its result fills the figures it belongs to (simulated here: no reduction '
+                             'runs)')
+        bar.addWidget(self.auto)
+        new = QPushButton('Simulate a new scan')
+        new.setObjectName('expSimulatePushButton')
+        new.setToolTip('Add a series of the next kind to the session, as if it had just been measured')
+        new.clicked.connect(self.simulate_new)
+        bar.addWidget(new)
+        mock = QPushButton('Mock session')
+        mock.setObjectName('expMockPushButton')
+        mock.setToolTip('A session with every experiment in it')
+        mock.clicked.connect(lambda: self.load_session(MOCK_SESSION, 'mock session'))
+        bar.addWidget(mock)
+        cv.addLayout(bar)
+        self.banner = QLabel('')
+        self.banner.setObjectName('expBannerLabel')
+        self.banner.setStyleSheet('background:#fff7d6; border:1px solid #e6d58a; padding:3px;')
+        self.banner.hide()
+        cv.addWidget(self.banner)
+        self.host = QVBoxLayout()
+        cv.addLayout(self.host, 1)
+        self.setCentralWidget(central)
+        dock = QDockWidget('Data: series, routed by kind', self)
+        dock.setObjectName('expDataDock')
+        self.tree = QTreeWidget()
+        self.tree.setObjectName('expDataTree')
+        self.tree.setHeaderLabels(['Series', 'Status'])
+        self.tree.setColumnWidth(0, 170)
+        self.tree.setToolTip('The scans of the session as the scan identification sees them (lss_core.series), each '
+                             'under the experiment it goes to. Double-click: its page. Status: new, queued, '
+                             'reducing, reduced (result and version)')
+        self.tree.itemDoubleClicked.connect(self.tree_clicked)
+        dock.setWidget(self.tree)
+        self.addDockWidget(Qt.LeftDockWidgetArea, dock)
+        self.timer = QTimer(self)
+        self.timer.setInterval(400)
+        self.timer.timeout.connect(self.advance)
+        self.byExp.toggled.connect(lambda on: on and self.set_hierarchy('experiment'))
+        self.byStage.toggled.connect(lambda on: on and self.set_hierarchy('stage'))
+        (self.byExp if hierarchy == 'experiment' else self.byStage).setChecked(True)
+        if spec_path:
+            try:
+                self.load_session(session_from_spec(spec_path), spec_path)
+            except Exception as e:                 # a prototype: say it, fall back to the mock session
+                self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
+        else:
+            self.load_session(MOCK_SESSION, 'mock session')
+
+    # ---- the hierarchies ----
+
+    def set_hierarchy(self, kind):
+        """Build hierarchy ``kind`` ('experiment' or 'stage') from the same pages; the page on show stays."""
+        keep = self.current
+        if self.main is not None:
+            for t in self.main.findChildren(QTabWidget) + [self.main]:
+                while t.count():
+                    t.removeTab(0)
+            for p in self.pages.values():
+                p.setParent(None)
+            self.host.removeWidget(self.main)
+            self.main.deleteLater()
+        self.hierarchy = kind
+        main = QTabWidget()
+        main.setObjectName('expMainTabs')
+        main.addTab(self.pages[('session', '')], 'Session')
+        main.setTabToolTip(0, 'The session: timeline, every result, files, reduce on arrival')
+        outer, inner = (L.EXPERIMENTS, L.STAGES) if kind == 'experiment' else (L.STAGES, L.EXPERIMENTS)
+        for o in outer:
+            sub = QTabWidget()
+            sub.setObjectName('expSubTabs_%s' % o[0])
+            sub.setDocumentMode(True)
+            for i in inner:
+                key = (o[0], i[0]) if kind == 'experiment' else (i[0], o[0])
+                sub.addTab(self.pages[key], i[1].replace('&', '&&'))
+                if kind == 'stage':
+                    sub.setTabIcon(sub.count() - 1, theme.chip_icon(L.EXP_COLOUR[i[0]]))
+                sub.setTabToolTip(sub.count() - 1, i[-1] if kind == 'experiment' else i[3])
+                sub.widget(sub.count() - 1).setProperty('cell', key)
+            sub.currentChanged.connect(self.tab_changed)
+            main.addTab(sub, o[1].replace('&', '&&'))
+            if kind == 'experiment':
+                main.setTabIcon(main.count() - 1, theme.chip_icon(L.EXP_COLOUR[o[0]]))
+            main.setTabToolTip(main.count() - 1, o[-1] if kind == 'stage' else o[3])
+        main.currentChanged.connect(self.tab_changed)
+        self.main = main
+        self.host.addWidget(main)
+        self.goto(*keep)
+
+    def cell_shown(self):
+        """(experiment, stage) on show, or ('session', '')."""
+        w = self.main.currentWidget()
+        if isinstance(w, QTabWidget):
+            w = w.currentWidget()
+        return w.property('cell') if w is not None and w.property('cell') else ('session', '')
+
+    def tab_changed(self, *_a):
+        if self.main is not None:
+            self.current = tuple(self.cell_shown())
+
+    def goto(self, exp, stage):
+        """Show the page (exp, stage) in the hierarchy on show."""
+        if exp == 'session':
+            self.main.setCurrentIndex(0)
+            self.current = ('session', '')
+            return
+        o = L.EXP_IDS.index(exp) if self.hierarchy == 'experiment' else L.STAGE_IDS.index(stage)
+        i = L.STAGE_IDS.index(stage) if self.hierarchy == 'experiment' else L.EXP_IDS.index(exp)
+        self.main.setCurrentIndex(o + 1)
+        self.main.widget(o + 1).setCurrentIndex(i)
+        self.current = (exp, stage)
+
+    # ---- the session: routed series, reduce on arrival ----
+
+    def load_session(self, series, source):
+        self.session = []
+        self.counter = {}
+        for p in self.pages.values():
+            if p.history is not None:
+                p.history.clear()
+        for label, scans, kind in series:
+            self.add_series(label, scans, kind, quiet=True)
+        self.setWindowTitle('LSS Reader — experiment layouts (prototype) — %s' % source)
+        self.refresh_tree()
+        if self.auto.isChecked():
+            self.timer.start()
+
+    def add_series(self, label, scans, kind, quiet=False):
+        exp, stage = L.route(kind)
+        s = dict(label=label, scans=list(scans), kind=kind, exp=exp, stage=stage,
+                 status='queued' if self.auto.isChecked() else 'new', result='')
+        self.session.append(s)
+        if not quiet:
+            self.banner.setText('New %s series %s → %s › %s (%s)' % (kind, label, L.EXP_NAME[exp], L.STAGE_NAME[stage],
+                                                                   s['status']))
+            self.banner.show()
+            self.refresh_tree()
+            if self.auto.isChecked():
+                self.timer.start()
+        return s
+
+    def simulate_new(self):
+        kinds = ['reflectivity', 'gid', 'xfntr', 'burn-ref', 'gisaxs', 'gixos']
+        k = kinds[len(self.session) % len(kinds)]
+        last = max([max(s['scans']) for s in self.session] or [0])
+        n = 3 if k in ('reflectivity', 'xfntr') else 1
+        scans = list(range(last + 2, last + 2 + n))
+        label = 'S# %d' % scans[0] if n == 1 else 'S# %d–%d' % (scans[0], scans[-1])
+        return self.add_series(label, scans, k)
+
+    def advance(self):
+        """One step of the simulated pipeline: a queued series starts reducing, a reducing one is reduced and its
+        result goes into the history of its experiment."""
+        busy = False
+        for s in self.session:
+            if s['status'] == 'reducing':
+                letter = RESULT_LETTER.get(s['exp'], 'X')
+                self.counter[letter] = self.counter.get(letter, 0) + 1
+                s['status'], s['result'] = 'reduced', '%s%04d v1' % (letter, self.counter[letter])
+                self.add_history(s)
+                busy = True
+                break
+        for s in self.session:
+            if s['status'] == 'queued':
+                s['status'] = 'reducing'
+                busy = True
+                break
+        self.refresh_tree()
+        if not busy:
+            self.timer.stop()
+            if self.banner.isVisible() and self.session and self.session[-1]['status'] == 'reduced':
+                self.banner.setText(re.sub(r'\((queued|new|reducing)\)$', '(reduced: %s)' % self.session[-1]['result'],
+                                           self.banner.text()))
+
+    def add_history(self, s):
+        page = self.pages.get((s['exp'], 'compare'))
+        if page is None or page.history is None:
+            return
+        it = QListWidgetItem('%s · %s · %s' % (s['result'], s['label'], s['kind']))
+        it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+        it.setCheckState(Qt.Checked if page.history.count() < 3 else Qt.Unchecked)
+        it.setToolTip('Made on arrival by: %s' % L.AUTO_REDUCTION.get(s['kind'], 'its pipeline'))
+        page.history.insertItem(0, it)
+
+    def refresh_tree(self):
+        self.tree.clear()
+        for exp in L.EXP_IDS:
+            mine = [s for s in self.session if s['exp'] == exp]
+            top = QTreeWidgetItem([L.EXP_NAME[exp], '%d series' % len(mine)])
+            top.setIcon(0, theme.chip_icon(L.EXP_COLOUR[exp]))
+            top.setData(0, CELL_ROLE, (exp, 'reduce'))
+            self.tree.addTopLevelItem(top)
+            for s in mine:
+                it = QTreeWidgetItem(['%s · %s' % (s['label'], s['kind']), s['result'] or s['status']])
+                it.setData(0, CELL_ROLE, (s['exp'], s['stage']))
+                it.setToolTip(0, '%s: scans %s → %s › %s. On arrival: %s' % (
+                    s['kind'], ', '.join(map(str, s['scans'])), L.EXP_NAME[s['exp']], L.STAGE_NAME[s['stage']],
+                    L.AUTO_REDUCTION.get(s['kind'], 'its pipeline')))
+                colour = {'new': '#888888', 'queued': '#b8860b', 'reducing': '#2f6fdf', 'reduced': '#1b7a3a'}
+                it.setForeground(1, QBrush(QColor(colour.get(s['status'], '#000000'))))
+                top.addChild(it)
+            top.setExpanded(True)
+
+    def tree_clicked(self, item, _col=0):
+        cell = item.data(0, CELL_ROLE)
+        if cell:
+            self.goto(*cell)
+
+
+def open_window(parent=None, spec_path=None):
+    """Build and show the window beside ``parent``."""
+    w = ExperimentWindow(parent, spec_path)
+    w.show()
+    return w
+
+
+def main(argv=None):
+    import sys
+    from PyQt5.QtWidgets import QApplication
+    argv = sys.argv if argv is None else argv
+    app = QApplication.instance() or QApplication(argv)
+    w = ExperimentWindow(None, argv[1] if len(argv) > 1 else None)
+    w.show()
+    return app.exec_()
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

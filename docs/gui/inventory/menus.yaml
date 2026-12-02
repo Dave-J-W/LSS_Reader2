@@ -271,3 +271,14 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-24 (F74, owner 2026-11-22: hidden by default). Checkable, kept between sessions (preference fit_residuals). Burn trends since 2026-11-24 too. The Ref Patch join since 2026-11-25: the joint fit's curve is drawn only with the switch on, and the residuals use the fit's Poisson variance (lss_core.reflectivity.join_fit_residuals). The older Fit Peak dialog (Plot and MCA tabs) since 2026-11-25: the residuals its least-squares fit minimised; none during Fit All. Not yet on the MCA line fits."
+- id: actionExperimentLayouts
+  kind: action
+  label: "Experiment layouts (prototype)..."
+  where: "Menu bar > View"
+  handler: showExperimentLayouts
+  does: "Opens the prototype of the layout by experiment type (expgui/window.py): six experiments by four stages, in two hierarchies to try, the open SPEC file's series routed by kind; mock figures, nothing reduced"
+  workflows: [session]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-02 (the owner, 2026-12-01: 'I want to see and try both'). Plan: docs/gui/experiment_layout.md."

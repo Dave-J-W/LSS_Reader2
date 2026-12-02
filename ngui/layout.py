@@ -660,6 +660,8 @@ MENUS = [
           note='F112: the options of the tab on show (font, ticks, grid); in ngui per tab as in the reader'),
         C('actionFitResiduals', 'Residuals above fits',
           note='One switch for every fit plot: the panels drawn here as the Residuals toggle above each fit plot (F74)'),
+        C('actionExperimentLayouts', 'Experiment layouts (prototype)…',
+          note='The layout by experiment type, two hierarchies to try (expgui/window.py, 2026-12-01)'),
     ]},
     {'title': 'Tools', 'replaces': ['menuTools'], 'items': [
         C('actionToolsWindow', 'All tools…', note='The Tools collection (F84, lss_toolbox): every demonstration and '

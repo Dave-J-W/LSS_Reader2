@@ -1185,6 +1185,18 @@ stable (burn tests), the confident 5 % time.
 - **Preferences → Ref Patch → patch factor** (2026-11-22): 'Joint fit' (default) or 'Legacy fit'. The joint fit draws one smooth curve through both scans at a join and fits the factor with it; its errors are honest and it has no interpolation bias (P1). 'Legacy fit' reproduces files made before 2026-11-22 exactly. The patch window's preview shows the factor that Next will use. Where a join has fewer than two points of a scan in the overlap the legacy fit is used and the Messages pane says so. Evidence: `docs/comparisons_data/ref_patch_gauntlet/summary.md`.
 
 - **Preferences → Layout → "ngui (new layout, prototype)"** (2026-11-23, F82): off by default. Ticked, it opens a second window, "LSS Reader — ngui (prototype)", beside the main one: a sketch of the proposed layout (tabs Scans, Frames, Burn, Reflectivity, GID, Fluorescence, Files; the selection panel at full height; Messages, Script and Errors under the tabs). Nothing in it works: every control is a disabled placeholder whose tooltip says where it lives today and what it does; Help > Retired controls lists what the layout drops and why. Unticking closes it; the choice is kept between sessions. Design: `docs/gui/prototype.md`; screenshots: `docs/gui/prototype/screens/`.
+- **View → "Experiment layouts (prototype)…"** (2026-12-02): opens a prototype of the layout by experiment type
+  beside the main window, on the open SPEC file (a mock session when none is open).
+  - Six experiments (Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam), each with four
+    stages (Raw data, Reduce & fit, Dynamics & burn, Compare), and a Session tab.
+  - **Hierarchy** at the top switches between experiments on the main tabs (design A) and stages on the main tabs
+    (design B); the page on show stays.
+  - The **Data** dock lists the file's series under the experiment the scan identification sends them to;
+    double-click one for its page.
+  - **Reduce on arrival** and **Simulate a new scan** show how new data would be reduced and fill the Compare
+    histories (simulated).
+  - Caveat: nothing in it reduces data. Its figures are mock curves, and its controls are labels that say where
+    each function lives today. Plan: `docs/gui/experiment_layout.md`.
 
 ## Tools menu and Tools window (2026-11-23, F84)
 
