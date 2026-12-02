@@ -212,6 +212,9 @@ class FluorescenceResult:
             fluo.save_flu_xeray(name, self.rows, self.command, x=x)
         if self.pymca and len(self.pymca['fits']) == len(self.rows):
             fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
+        lim = (getattr(self, 'lines', None) or {}).get('limits')
+        if lim and len(lim) == len(self.rows):           # Fit lines refused: the upper limits beside (#261)
+            fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], self.command, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0):
@@ -224,7 +227,9 @@ class FluorescenceResult:
         _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
         nearest the line fitted); ``pymca_mode``: 'series' (the default: shapes from the series' sum) or 'each'
         (each spectrum alone; for series where the line changes a lot), lss_core.xrf_pymca. ``credible``: the
-        check of the sum's line (fit_line_series'; on by default); ``error_scale``: the reader's fit's errors
+        check of the sum's line (fit_line_series'; on by default); where it refuses, the 95 % limits are kept in
+        ``lines['limits']`` and saved as _flu_limits.txt (#261). ``strip_escapes``: True, False, 'auto' or
+        'fit' (fit_line_series: 'auto' fits the Si escape where it matters, #261); ``error_scale``: the reader's fit's errors
         times this (1 by default: as fitted). The window records both when its fit was chosen from the
         conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit."""
         from . import peaks

@@ -1272,6 +1272,28 @@ TOOLS = (
          committed_with={'--replicates': '50', '--blanks': 'E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,'
                          'E6.1-c,E6.1-d', '--methods': 'all'},
          repo_out='docs/studies/xrf_shootout/run_blanks', repo_ok=False, seconds=None),
+    Tool('xrf_escape_limits', 'Fit lines: the Si escape fitted, and the upper limit where no line is credible',
+         'fluo', 'data', 'tests/tools/xrf_escape_limits.py',
+         "The reader's Fit lines on the ten public real blanks with synthetic lines of known photons (as "
+         "xrf_blanks), with the Si escape stripped at Reed's place (the default), fitted on the sum where it "
+         "matters ('auto'), or always fitted: the pulls of the series it fits, and the coverage of the 95 % "
+         "Feldman-Cousins interval it gives where it refuses, and on every series (#261). About 30 minutes on 4 "
+         "CPUs as committed.",
+         committed=('docs/studies/xrf_escape_limits',),
+         docs=('docs/notes/2026-12-02-escape-fit-and-limits.md',),
+         data='public',
+         defaults={'--out': OUT, '--replicates': '2', '--blanks': 'E6.1-c,E9.2-a', '--ratios': '0,0.3'},
+         variations=(
+             V('As committed', 'The ten clean blanks, every ratio, 10 series of 10 per condition (about 30 minutes '
+               'on 4 CPUs).', 'docs/notes/2026-12-02-escape-fit-and-limits.md#**The run:**', replicates='10',
+               blanks='E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d',
+               ratios='0,0.1,0.3,1,3'),
+         ),
+         inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv',
+                 'docs/studies/mca_scatter/quantities.csv', 'tests/synthetic/data/xrf_tables.json'),
+         committed_with={'--replicates': '10', '--blanks': 'E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,'
+                         'E6.1-c,E6.1-d', '--ratios': '0,0.1,0.3,1,3'},
+         repo_out='docs/studies/xrf_escape_limits', repo_ok=False, seconds=None),
     Tool('xrf_real_series', 'XRF shootout on real lines: the private burn series', 'fluo', 'data',
          'tests/tools/xrf_real_series.py',
          'Every shootout method on the 19 private burn series (readout A, 10 keV, a line near 8 keV), each '

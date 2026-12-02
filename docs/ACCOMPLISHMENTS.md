@@ -276,6 +276,7 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **Ref Patch join checks** (2026-11-29, #231 on #230's `lss_core.joinchecks`): each join's Note says when its
   step is the monitor's (P29), far off the foils, or its slope changes, with the why in the tooltip; one message
   at the end; a slope change is marked on the Reflectivity plot (`tests/test_gui_ref_join_checks.py`).
+- **Fit lines: the Si escape fitted, and limits where no line is credible** (2026-12-02, #261): on the public 6.1 keV blanks the escape stands 8–36 eV below Reed's place at 1.3 × his fraction, and Ti K read 3σ low; `strip_escapes='auto'` fits it on the sum where it matters (Ti K within 0.4σ; 9.2 and 10 keV unchanged), and where Fit lines gives no number each spectrum gets a 95 % Feldman–Cousins interval (`fluorescence.fit_escape`, `line_limits`; C92; `tests/test_fluorescence_escape.py`).
 - **Fit lines refuses a line that cannot be the element's** (2026-11-29, #259, found by fitbench): near the
   detection limit the sum's fit could lock onto noise and every spectrum read low with tiny errors; now no number,
   with the reason, when the sum's line is outside 0.5–2.5 × the detector's width or off the asked energy
