@@ -16,10 +16,10 @@
   - **Both spots show on the plateau frames, and their separation grows linearly with α**, as on NX. Residuals are
     0.07–0.2 px (MAD) in the clean files.
   - **The effective distance is 486–545 mm per file** (± 3–4 mm), and 417–529 mm per day (the blocks whose fit holds). The header's
-    `S2D_Dist` is 551 mm. So the spot-forming point sits 1–24 % short of the sample–detector distance (10 % at the median), in line
+    `S2D_Dist` is 551 mm. So the spot-forming point sits 1–12 % short of the sample–detector distance per file, 4–24 % per day (corrected in review: the two fits were mixed), in line
     with NX's 518 mm needed for its edge-fit Qoff. Using 551 mm in the absolute route would bias δ.
   - **The angle offset δ is −0.10 to +0.08 mrad per file.** Within one day it is pinned to ± 0.01–0.04 mrad in
-    the best blocks. That is ± 1–3 × 10⁻⁴ Å⁻¹ in Qz at 8–10 keV (4π/λ = 8.1–10.1 Å⁻¹), the size the edge fits
+    the best blocks. That is ± 0.8–4 × 10⁻⁴ Å⁻¹ in Qz (corrected in review: was 1–3) at 8–10 keV (4π/λ = 8.1–10.1 Å⁻¹), the size the edge fits
     need.
   - **Between days δ changes by up to 0.1–0.4 mrad**, more than its errors (χ²/dof 1–10). It is not one
     number per beamtime. A realignment, a new sample or a tilted surface each move it. The relative route

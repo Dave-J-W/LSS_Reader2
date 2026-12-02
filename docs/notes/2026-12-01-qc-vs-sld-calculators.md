@@ -12,7 +12,8 @@
   - **β differs by convention, not by error.** The reader's β comes from the total attenuation, which
     includes coherent and Compton scattering (xraylib `CS_Total_CP`). xraydb's total attenuation agrees with
     it to 0.02 % at every energy here. Periodictable's β (from Henke's f₂) counts photoabsorption only, so
-    it is lower: by 4 % at 8 keV, 8 % at 10 keV and 54 % at 20 keV, for water. At high energy scattering
+    the reader's is higher: by 4 % at 8 keV, 8 % at 10 keV and 54 % at 20 keV, for water (corrected in review:
+    periodictable's is 35 % lower at 20 keV, not 54 %). At high energy scattering
     dominates water's attenuation, so the gap grows.
 - **Table** (the reader's densities used on both sides; reader / calculator − 1):
 
