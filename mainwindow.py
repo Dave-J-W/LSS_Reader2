@@ -6150,7 +6150,10 @@ class MainWindow (QMainWindow):
             kw['fit']=dataclasses.replace(self.peakFitOptions,n_peaks=1)
         if self.ui.pilSpecCheckBox.checkState()==0:
             t=str(self.ui.pilDBPosLineEdit.text()).split(',')
-            kw['db_pos']=(float(t[0]),float(t[-1]))
+            try:
+                kw['db_pos']=(float(t[0]),float(t[-1]))
+            except (ValueError,IndexError):     # an empty or half-typed field (the sweep's random walk, 2026-12-02)
+                self.notify('The direct-beam position is not a number: the SPEC values are used.',title='GID')
         if int(self.ui.pilBPCiteSpinBox.value())!=0:
             kw['bad_pixel_iterations']=int(self.ui.pilBPCiteSpinBox.value())
             kw['bad_pixel_factor']=int(self.ui.pilBPCfacSpinBox.value())
