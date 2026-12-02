@@ -5,6 +5,15 @@ description: "Review and merge a pull request from the owner's local data agent 
 
 # Review and merge a local data agent's pull request
 
+**Since 2026-12-02 the sessions on the owner's PC push to `main` directly** (owner: "reduce the overhead of
+the PR diffs looking for private data, instead doing that less frequently"; AGENTS.md "Where to commit").
+This checklist now serves two uses:
+- **the periodic audit** of what reached `main`: weekly, before every tag, and when the owner asks. Read every
+  file in `git diff --stat <last audited> origin/main` against "What may be published" below, then add a line
+  to `docs/privacy_audit.md`. A finding goes to the owner at once;
+- **the last `claude/local-data-*` pull requests**, opened before the change: review them as below, merge
+  them, and open no new ones.
+
 **The owner's standing rule (2026-11-24):** main man merges these once they pass its privacy review and the
 quick suite in the cloud. It asks the owner only when something private or doubtful shows up. The local agent
 never merges its own. The repository is **public**: whatever reaches a branch or a pull request is visible,
