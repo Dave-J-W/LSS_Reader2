@@ -228,7 +228,10 @@ def test_spec_reader_identical_to_eval_version(path, qapp):
         # lines, which the old reader did not read
         # F37 (2026-11-19): the scan's #D, the file header (#E, #D) above it and
         # #U SeriesT0, for the per-point times (lss_core.timing)
-        for k in ('AbortedAfter', 'Series', 'SeriesMacro', 'SeriesEnd', 'Date', 'FileEpoch', 'FileDate', 'SeriesT0'):
+        # F53 (2026-12-02, #360): every detector a scan has, in header order ('Detector' keeps the last); its
+        # name starts with 'Detector', so it is taken out before the full-motor-name rule below sees it
+        for k in ('AbortedAfter', 'Series', 'SeriesMacro', 'SeriesEnd', 'Date', 'FileEpoch', 'FileDate', 'SeriesT0',
+                  'Detectors'):
             if k in p:
                 assert k not in old.Par[num]
                 del p[k]

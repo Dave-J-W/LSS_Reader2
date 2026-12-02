@@ -10,10 +10,11 @@ What the owner asked for, and what is here:
 - **Dead time:** × real/live time per point (``#@CTIME``), as ``fluorescence.normalise_spectrum``; the
   7-element Xspress3 corrects its own (D48), and its real and live times are then equal.
 - **Absorbers:** ``Monc`` is upstream of the foils (owner, 2026-11-17 and 2026-11-24; measured in hand-off
-  02), and below 10.52 keV a setting n is n × 50 µm Al in six binary-weighted foils (owner, 2026-11-18). So
-  the counts are multiplied by the absorber factor, and **in an energy scan that factor changes along the
-  scan**, because the foils' transmission does: one unit's factor goes from 5.23 to 3.49 across 6.06-6.68
-  keV. ``absorbers='point'`` (the default) takes it at each point's energy (``absorbers.for_energy``);
+  02); the factor at an energy is ``absorbers.for_energy``'s: the calibrated foils by default (extended to
+  2-10.52 keV with #363, owner's "Yes, extend them"), else n × 50 µm Al in six binary-weighted foils (owner,
+  2026-11-18). So the counts are multiplied by the absorber factor, and **in an energy scan that factor
+  changes along the scan**, because the foils' transmission does: one unit's (calibrated foil 0) factor goes
+  from 5.23 to 3.49 across 6.06-6.68 keV. ``absorbers='point'`` (the default) takes it at each point's energy (``absorbers.for_energy``);
   'scan' takes the scan's ``#W`` energy for every point, as ``Experiment.fluorescence`` does, which tilts
   the curve by n × that change. **Checked on real energy scans** (``docs/notes/2026-12-01-exafs-output.md``):
   the elastic and Compton scatter, which has no edge, follows the per-point foil transmission across the
@@ -51,6 +52,7 @@ class ExafsResult:
     window: tuple
     command: str
     notes: list = field(default_factory=list)
+    merged: bool = False
 
     def merge(self, tol_ev=MERGE_TOL_EV):
         """One row per energy: rows of different scans within ``tol_ev`` added as ΣIF / ΣI0 (the counts
@@ -70,11 +72,17 @@ class ExafsResult:
             # taken as exact in the sum (their own term is in each σ_mu,i)
             err = np.sqrt(np.sum((g[:, 1] * g[:, 4]) ** 2)) / i0
             out.append([np.average(g[:, 0], weights=g[:, 1]), i0, ifl, mu, err])
-        return ExafsResult(np.array(out), sorted(set(self.scans)), np.full(len(out), np.nan), self.window,
-                           self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, list(self.notes))
+        return ExafsResult(np.array(out).reshape(-1, 5), sorted(set(self.scans)), np.full(len(out), np.nan),
+                           self.window, self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, list(self.notes),
+                           merged=True)
 
     def save(self, path):
-        """A column file Athena and Larch read (``larch.io.read_ascii``: the last '#' line names the columns)."""
+        """A column file Athena and Larch read (``larch.io.read_ascii``: the last '#' line names the columns).
+        Several scans unmerged would be one file whose energy restarts at each scan, which Athena and Larch
+        read as one scan going back and forth: ``merge()`` them first, or save each scan on its own."""
+        if not self.merged and len(set(self.scans)) > 1:
+            raise ValueError('rows of %d scans: merge() them first, or save each scan on its own'
+                             % len(set(self.scans)))
         with open(path, 'w', newline='\n', encoding='utf-8') as f:
             f.write('# LSS_Reader EXAFS output (lss_core.exafs)\n')
             f.write('# %s\n' % self.command)
@@ -115,13 +123,20 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     from .experiment import monitor_factor
     model = as_model(errors)
     rows, owners, factors, notes = [], [], [], []
-    for scan, _num, data, par in exp.spectra(scans, channels):
-        e_kev = float(par.get('Energy'))
+    no_monitor = {}
+    for scan, num, data, par in exp.spectra(scans, channels):
+        if par.get('Energy') is None:
+            raise ValueError('scan %d, point %s: its MCA block has no #Energy line, so the point has no energy'
+                             % (scan, num))
+        e_kev = float(par['Energy'])
+        m = float(data[monitor])
+        if not m > 0:                               # a beam dump, a gap: the point has no mu; left out, said
+            no_monitor[scan] = no_monitor.get(scan, 0) + 1
+            continue
         s = fluo.normalise_spectrum(data['Vortex'], par, None, par['Calib'])     # energy axis, raw counts
         n_counts = float(fluo.window_sum(s, window[0], window[1])[0])
         tc = par['Time'][1] / par['Time'][2]
         a = _absorber(exp, scan, e_kev, absorbers, calibrated_foils, absfac)
-        m = float(data[monitor])
         g = 1.0
         if monitor_gain and monitor == 'Monc':
             g, known = monitor_factor(exp.scans[scan].parameters, True, False, None)
@@ -137,10 +152,14 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
             u = float(model.monitor.relative(m))
         else:
             u = 1.0 / np.sqrt(m)
-        rel = np.sqrt(1.0 / max(n_counts, 1.0) + u ** 2)
-        rows.append([e_kev * 1000.0, i0, ifl, mu, mu * rel])
+        # the counting error from the counts themselves (at least one), not as mu x a relative error, which
+        # is 0 at a point with no counts (review of #363); the monitor's term as before
+        err = np.sqrt(max(n_counts, 1.0) * (tc * a) ** 2 + (ifl * u) ** 2) / i0
+        rows.append([e_kev * 1000.0, i0, ifl, mu, err])
         owners.append(scan)
         factors.append(a)
+    for scan, k in sorted(no_monitor.items()):
+        notes.append('scan %d: %d point%s with no %s left out' % (scan, k, '' if k == 1 else 's', monitor))
     command = ('EXAFS, scans=[%s], window=[%g:%g] keV, absorbers=%s, channels=%s'
                % (', '.join(str(n) for n in sorted(scans)), window[0], window[1],
                   'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels)))

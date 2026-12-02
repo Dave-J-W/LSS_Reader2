@@ -119,6 +119,39 @@ def test_errors_cover_the_noise(tmp_path):
     assert 0.6 < np.std(z) < 1.5
 
 
+def _edit_mca(path, scan, old, new, count=1):
+    mca = os.path.join(os.path.dirname(path), 'vortex', '%s_%d_mca' % (NAME, scan))
+    text = open(mca, encoding='utf-8').read()
+    assert old in text
+    with open(mca, 'w', newline='\n', encoding='utf-8') as f:
+        f.write(text.replace(old, new, count))
+
+
+def test_edge_cases_found_by_the_review(tmp_path):
+    """Review of #363: a point with no monitor stopped the whole export (ZeroDivisionError); a point with no
+    counts had mu_err 0; a block without #Energy raised TypeError; several unmerged scans saved as one file
+    whose energy restarts. Now: the point is left out and said; the error is one count's; a ValueError names
+    the point; save asks for merge()."""
+    path = _write(str(tmp_path), scans=(1, 2))
+    with open(os.path.join(os.path.dirname(path), 'vortex', '%s_1_mca' % NAME), encoding='utf-8') as f:
+        first_monc = next(l for l in f if l.startswith('#Monc '))
+    _edit_mca(path, 1, first_monc, '#Monc 0 0\n')                       # a beam dump at the first point
+    exp = Experiment(path)
+    r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
+    assert len(r.rows) == len(E) - 1 and any('1 point with no Monc left out' in n for n in r.notes)
+    assert np.all(np.isfinite(r.rows))
+    # no counts in the window: mu is 0 and its error that of one count, not 0
+    z = exafs.exafs(exp, [2], window=(1.0, 1.2), errors='legacy', monitor_gain=False)
+    assert np.all(z.rows[:, 3] == 0)
+    assert np.allclose(z.rows[:, 4], z.absorber / 0.95 / z.rows[:, 1], rtol=1e-3)    # tc x a / I0, tc = 1/0.95
+    with pytest.raises(ValueError, match='merge'):
+        exafs.exafs(exp, [1, 2], window=(4.8, 5.2), errors='legacy', monitor_gain=False).save(str(tmp_path / 'x'))
+    exafs.exafs(exp, [2], window=(4.8, 5.2), errors='legacy', monitor_gain=False).save(str(tmp_path / 'one'))
+    _edit_mca(path, 2, '#Energy ', '#Energx ')
+    with pytest.raises(ValueError, match='scan 2, point .*no #Energy'):
+        exafs.exafs(Experiment(path), [2], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
+
+
 def test_a_bad_absorber_mode_raises(tmp_path):
     path = _write(str(tmp_path), scans=(1,))
     exp = Experiment(path)

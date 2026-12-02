@@ -148,6 +148,7 @@ class specread:
                 self.Par[num]['Detectors']=[]
                 if fdata[start-1].split()[2]=='getandsave_mca':
                     self.Par[num]['Detector']='Vortex'
+                    self.Par[num]['Detectors'].append('Vortex')
                     self.Data[num]['ScanVar']='Empty'
                 else:
                     self.Par[num]['Detector']='Monitor'
