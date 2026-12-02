@@ -1,0 +1,7 @@
+id,beam_keV,readout,targets,partner,half,clean
+E7.24-a,7.243,B,Ti K;La L,,tune,False
+E7.24-b,7.243,B,Ti K,,held_out,False
+E18.3-a,18.3,B,Y K;Rb K;Br K,,held_out,True
+E20-a,20,B,Y K;Br K;Pb L,E20-b,tune,True
+E20-b,20,B,Y K;Br K;Pb L,E20-a,held_out,True
+E20.25-a,20.2505,B,Y K;Br K;Pb L,,held_out,True
