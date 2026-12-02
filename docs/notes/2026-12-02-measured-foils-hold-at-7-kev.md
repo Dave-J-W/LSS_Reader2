@@ -26,12 +26,14 @@
     The last one is not explained.
 - **What it would mean:** the measured foils could be used with Al's μ(E) at all Al energies, not only
   9.70–10.30 keV. That changes the absorber factor of every non-patched value with absorbers in below
-  9.7 keV (cuts, fluorescence, GID, EXAFS) by up to 8 % per step. It is the owner's decision. Nothing is
-  changed here.
+  9.7 keV (cuts, fluorescence, GID, EXAFS): × 1.08 per unit at 7.5 keV, 1.14 at 6.21 keV.
+- **Owner, 2026-12-02:** "Yes, extend them". `absorbers.CAL_RANGE_KEV` is now every Al energy (2.00–10.52 keV);
+  before and after values are in `docs/OUTPUT_DECISIONS.md` (2026-12-02).
 - **Caveats:**
   - the scatter's own energy dependence (the monitor chamber's efficiency, air) is taken as the same at
     every setting, a constant factor of 1.7–1.9 across a scan;
   - one clean group, in one energy range (7.1–7.8 keV).
 - **How it is known:** a run on the private energy scans (scratch scripts, not committed; ratios only); the
   predictions from `absorbers.factor_at` and `absorbers.Foils(energy_kev=E)`.
-- **Numbers that changed:** none.
+- **Numbers that changed:** every unpatched value with absorbers in at an Al energy outside 9.70–10.30 keV
+  (`docs/OUTPUT_DECISIONS.md`, 2026-12-02).

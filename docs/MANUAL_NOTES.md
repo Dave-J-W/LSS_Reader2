@@ -1273,3 +1273,8 @@ stable (burn tests), the confident 5 % time.
     measurement: the partner's width is the line's scaled by the detector model, and the line's tail adds a little
     (0.005 on the synthetic series). The table's ratio is emission only, with no detector efficiency or absorption,
     and there is none for L lines.
+
+- **Calibrated foils at every Al energy** (owner, 2026-12-02): with "from E" and the Preferences' "Calibrated
+  foils" ticked (the default), the measured foil thicknesses are used at every energy of the Al foils
+  (<= 10.52 keV), not only at 9.70-10.30 keV. The manual's normalisation chapter and glossary say 9.70-10.30
+  keV and should change. Caveat: measured at 10 keV, checked on energy-scan scatter at 7.1-7.8 keV only.

@@ -8,8 +8,8 @@ the owner's PC have this shape (151-159 points, 2 s, absorber 1-8, the 7-element
 
 - The default, the absorber factor at each point's energy, gives mu back to rounding on noiseless counts.
 - One factor for the scan (``absorbers='scan'``, as ``Experiment.fluorescence``) tilts it by the foil's change
-  across the scan: 4.54 / 3.13 = 1.45 for one unit of 50 µm Al from 6.06 to 6.68 keV. Real energy scans'
-  scatter follows the per-point factor (``lss_core.exafs`` docstring).
+  across the scan: 5.23 / 3.49 = 1.50 for one unit (the calibrated foil 0, 54.7 µm Al) from 6.06 to 6.68
+  keV. Real energy scans' scatter follows the per-point factor (``lss_core.exafs`` docstring).
 - ``merge`` adds two scans as ΣIF / ΣI0; ``save`` writes a file whose last '#' line names the columns.
 """
 import os
@@ -44,7 +44,7 @@ def _write(root, scans=(1,), noise=False, seed=0):
     ctime = 2.0
     for n in scans:
         mon = (2e5 * (1 + 0.1 * np.sin(np.arange(len(E)) + n))).astype(int)     # the monitor wanders
-        a = np.array([absmod.for_energy(e)[0] ** ABSORBER for e in E])
+        a = np.array([absmod.attenuation(absmod.for_energy(e)[0], ABSORBER) for e in E])
         expected = mu_true(E) * mon / a * 0.95                                 # live / real = 0.95
         counts = rng.poisson(expected) if noise else np.round(expected * 1000) / 1000
         spectra = []
@@ -83,7 +83,7 @@ def test_noiseless_mu_comes_back(clean):
     assert np.allclose(r.rows[:, 0], E * 1000)
     assert np.allclose(r.rows[:, 3], mu_true(E), rtol=1e-4)
     # the factor applied is one unit's at each point's energy
-    assert r.absorber[0] == pytest.approx(4.5358) and r.absorber[-1] == pytest.approx(3.1329)
+    assert r.absorber[0] == pytest.approx(5.2285, rel=1e-4) and r.absorber[-1] == pytest.approx(3.4880, rel=1e-4)
 
 
 def test_one_factor_per_scan_tilts_the_curve(clean):
@@ -93,7 +93,7 @@ def test_one_factor_per_scan_tilts_the_curve(clean):
     assert np.allclose(r.absorber, r.absorber[0])               # the #W energy's factor everywhere
     assert np.allclose(exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False).rows[:, 3],
                        mu_true(E), rtol=1e-4)                  # the default is 'point'
-    assert ratio[-1] / ratio[0] == pytest.approx(4.5358 / 3.1329, rel=1e-3)
+    assert ratio[-1] / ratio[0] == pytest.approx(5.2285 / 3.4880, rel=1e-3)
 
 
 def test_merge_and_the_file(clean, tmp_path):

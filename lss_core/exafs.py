@@ -12,7 +12,7 @@ What the owner asked for, and what is here:
 - **Absorbers:** ``Monc`` is upstream of the foils (owner, 2026-11-17 and 2026-11-24; measured in hand-off
   02), and below 10.52 keV a setting n is n × 50 µm Al in six binary-weighted foils (owner, 2026-11-18). So
   the counts are multiplied by the absorber factor, and **in an energy scan that factor changes along the
-  scan**, because the foils' transmission does: one unit's factor goes from 4.54 to 3.13 across 6.06-6.68
+  scan**, because the foils' transmission does: one unit's factor goes from 5.23 to 3.49 across 6.06-6.68
   keV. ``absorbers='point'`` (the default) takes it at each point's energy (``absorbers.for_energy``);
   'scan' takes the scan's ``#W`` energy for every point, as ``Experiment.fluorescence`` does, which tilts
   the curve by n × that change. **Checked on real energy scans** (``docs/notes/2026-12-01-exafs-output.md``):

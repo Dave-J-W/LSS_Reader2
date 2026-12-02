@@ -1,6 +1,6 @@
 """The owner, 2026-11-29: scripts follow the scan's energy for the absorber
-factor, as the window's "from E" does: the calibrated foils at 9.70-10.30
-keV, else 50 µm Al per unit at the energy (absorbers.for_energy,
+factor, as the window's "from E" does: the calibrated foils at every Al
+energy (owner, 2026-12-02; was 9.70-10.30 keV), else 50 µm Al per unit at the energy (absorbers.for_energy,
 Experiment.absorber_model). A recipe written before, with no absfac=,
 remakes with the old default, 50 µm Al at 10 keV."""
 import numpy as np
@@ -17,7 +17,8 @@ def test_for_energy_is_the_windows_rule():
     assert m == absorbers.calibrated(10.0) and 'calibrated' in why
     m, why = absorbers.for_energy(10.0, calibrated_foils=False)
     assert m == absorbers.factor_at(10.0)[0] == absorbers.ABSFAC_10KEV
-    assert absorbers.for_energy(8.0)[0] == absorbers.factor_at(8.0)[0]          # outside the calibration: nominal
+    assert absorbers.for_energy(8.0)[0] == absorbers.calibrated(8.0)            # every Al energy (2026-12-02)
+    assert absorbers.for_energy(8.0, calibrated_foils=False)[0] == absorbers.factor_at(8.0)[0]
     assert absorbers.for_energy(30.0)[0] is None                                 # Cu: not known
 
 

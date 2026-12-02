@@ -365,7 +365,7 @@ class Experiment:
     def absorber_model(self, scan, calibrated_foils=True):
         """The absorber factor model of scan ``scan``, from its energy (SPEC ``#W``), as the window's "from E"
         (``absorbers.for_energy``; the owner, 2026-11-29: scripts follow the energy as the window does): the
-        calibrated foils at 9.70-10.30 keV, else 50 µm Al per unit at the energy. A scan with no absorber in
+        calibrated foils at every Al energy (<= 10.52 keV), else 50 µm Al per unit at the energy. A scan with no absorber in
         needs none (1.0); one with absorbers in at an energy whose foils are not known raises ValueError (give
         ``absfac=``)."""
         from . import absorbers as absmod

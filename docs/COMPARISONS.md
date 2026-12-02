@@ -19,7 +19,7 @@ scripts (`docs/SCRIPTING.md`); the window has the same switches.
 |---|---|---|---|
 | Error bars | Legacy per-pixel formula | Budget (monitor term on whole sums) | `errors=None` / `errors={'mode': 'budget', ...}` (the Script pane writes the full form); Errors pane |
 | Monitor uncertainty (budget) | counting model (Poisson-like, g) | Gaussian 0.04 % (default), or Student t | the `errors=` dict; Errors pane |
-| Absorber factor | 1.606 typed (original), then 1.4247 | Calibrated foils at 9.70–10.30 keV; nominal Al elsewhere | `absfac=1.4247` / `absfac=absorbers.calibrated(10.0)`; Preferences "calibrated foils", Absorber field "from E" |
+| Absorber factor | 1.606 typed (original), then 1.4247 | Calibrated foils at every Al energy (9.70–10.30 keV until 2026-12-02); nominal Al with the preference off | `absfac=1.4247` / `absfac=absorbers.calibrated(10.0)`; Preferences "calibrated foils", Absorber field "from E" |
 | Patch factor | Fitted on the overlap | Known foil ratio when the fit is poorer | `reflectivity(factors=None)` / `factors={join: (k, σ)}`; Preferences "use known ratio", threshold |
 | Monitor normalisation | Counts M | M·S/(5 µA/V); per incident photon | `monitor_gain=True`, `per_photon=True`; "/ gain", "/ photon" |
 | GID columns | Legacy 3-column patch | Pinhole geometry, angle per column | `exp.gid(scans, params=GIDParams(pinhole=False))` / `exp.gid(scans)`; GID worksheet |

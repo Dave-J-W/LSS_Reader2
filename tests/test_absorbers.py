@@ -109,8 +109,10 @@ def test_calibrated_foils_arithmetic():
 
 def test_calibrated_range_and_script_form():
     assert absorbers.calibrated(10.0) == absorbers.Foils()
-    assert absorbers.calibrated(9.70) is not None and absorbers.calibrated(10.30) is not None
-    for e in (9.66, 9.69, 10.31, 10.52, 7.51, 30.0, None, 0):
+    # every Al energy (owner, 2026-12-02; was 9.70-10.30 keV): the Al table's 2 keV to 10.52 keV
+    for e in (2.0, 6.21, 7.51, 9.66, 9.70, 10.30, 10.31, 10.52):
+        assert absorbers.calibrated(e) is not None
+    for e in (1.99, 10.53, 30.0, None, 0):
         assert absorbers.calibrated(e) is None
     f = absorbers.calibrated(9.95)
     assert repr(f) == 'absorbers.calibrated(9.95)'

@@ -122,10 +122,15 @@ CAL_STEP_SCATTER = 0.005
 CAL_HIGH_QZ = 0.25             # 1/Å
 CAL_HIGH_QZ_SCALE = 3.2
 CAL_ENERGY_KEV = 10.0
-# Used from 9.70 to 10.30 keV with μ of Al at the energy: no K edge of the
-# usual Al impurities lies between Zn (9.66 keV) and Ga (10.37 keV)
-# (reasoning; edge energies from memory). Elsewhere the nominal 50 µm Al.
-CAL_RANGE_KEV = (9.70, 10.30)
+# Used at every energy of the Al foils (the Al table's 2 keV up to 10.52 keV),
+# with μ of Al at the energy (owner, 2026-12-02: "Yes, extend them"). Until
+# then 9.70-10.30 keV only, because nobody knew whether the 10 keV thicknesses
+# carry to other energies (DATA_NEEDS row 25). The scatter of energy scans
+# with absorbers in says they do at 7.1-7.8 keV: slope 1.00 ± 0.02 with these
+# foils, 1.08 ± 0.01 with nominal 50 µm per unit
+# (docs/notes/2026-12-02-measured-foils-hold-at-7-kev.md). Not checked below
+# 7.1 keV, nor across an impurity's K edge other than Fe's.
+CAL_RANGE_KEV = (AL_MU_RHO[0][0], AL_MAX_KEV)
 CAL_PROVENANCE = ('Measured on the owner\'s reflectivity data, 2025-12 to 2026-10: 389 joins at '
                   '10 keV across which Monc/Monp did not change (docs/physics_notes.md, '
                   '2026-11-18; docs/handoff_out/02, 03; PHYSICS_ISSUES P28)')
@@ -200,8 +205,8 @@ def calibrated(energy):
 
 def for_energy(energy, calibrated_foils=True):
     """(absfac, note): the reader's best factor model at ``energy`` (keV), as the window's "from E" (F49): the
-    calibrated foils at 9.70-10.30 keV (``calibrated_foils``, the preference, on by default), else 50 µm Al per
-    unit at the energy (``factor_at``). ``(None, reason)`` where the foils at that energy are not known."""
+    calibrated foils at every Al energy, ``CAL_RANGE_KEV`` (``calibrated_foils``, the preference, on by default),
+    else 50 µm Al per unit at the energy (``factor_at``). ``(None, reason)`` where the foils at that energy are not known."""
     cal = calibrated(energy) if calibrated_foils else None
     if cal is not None:
         return cal, 'calibrated foils at %.2f keV' % cal.energy_kev

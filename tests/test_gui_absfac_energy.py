@@ -49,6 +49,7 @@ def test_on_by_default_and_10_kev_gives_the_calibrated_foils(loaded, qapp, recor
 
 def test_6_kev_scans_use_the_al_factor_at_their_energy(window, qapp, recorder, tmp_path):
     w = window
+    w.setPreference('calibrated_foils', False)              # the nominal 50 um Al per unit at the energy
     spec = _xf(tmp_path, {n: 1.996518 for n in range(1, 10)})       # 6.21 keV (bu 2026oct)
     _open(w, qapp, spec, tmp_path)
     assert w.absfac == 4.0924 and w.ui.AbsFacLineEdit.text() == '4.0924'
@@ -90,6 +91,7 @@ def test_unknown_foil_keeps_the_field_and_says_why(window, qapp, recorder, tmp_p
 
 def test_mixed_energies_are_reported(window, qapp, recorder, tmp_path):
     w = window
+    w.setPreference('calibrated_foils', False)              # the nominal 50 um Al per unit at the energy
     spec = _xf(tmp_path, {1: 1.650036})                             # scan 1 at 7.51 keV, rest 10
     _open(w, qapp, spec, tmp_path, rows=[0, 1])
     assert w.absfac == 2.2589                                        # the first selected scan's
@@ -100,6 +102,7 @@ def test_mixed_energies_are_reported(window, qapp, recorder, tmp_path):
 
 def test_unticked_the_typed_value_stays(window, qapp, recorder, tmp_path):
     w = window
+    w.setPreference('calibrated_foils', False)              # the nominal 50 um Al per unit at the energy
     w.absFacEnergyCheckBox.setChecked(False)
     assert not w.ui.AbsFacLineEdit.isReadOnly()
     w.ui.AbsFacLineEdit.setText('1.5')
@@ -113,11 +116,27 @@ def test_unticked_the_typed_value_stays(window, qapp, recorder, tmp_path):
 
 def test_10_52_kev_is_aluminium(window, qapp, recorder, tmp_path):
     """Owner, 2026-11-18: 10.05 and 10.52 keV use the Al foils (bu
-    2026-09-02 was at 10.52 keV); outside the calibration range (9.70-10.30)
-    the nominal 50 um Al factor at the energy is used."""
+    2026-09-02 was at 10.52 keV). Owner, 2026-12-02: the calibrated foils are
+    used at every Al energy, with Al's mu at the energy; off, the nominal
+    50 um Al factor."""
+    from lss_core import absorbers
     w = window
     spec = _xf(tmp_path, {n: 1.179116 for n in range(1, 10)})
     _open(w, qapp, spec, tmp_path)
+    assert w.absfac == absorbers.calibrated(10.52) and w.ui.AbsFacLineEdit.text() == 'cal'
+    w.setPreference('calibrated_foils', False)
     assert w.absfac == 1.3565 and w.ui.AbsFacLineEdit.text() == '1.3565'
     assert recorder.exceptions == []
 
+
+def test_6_kev_uses_the_calibrated_foils(window, qapp, recorder, tmp_path):
+    """Owner, 2026-12-02 ("Yes, extend them"): the foils measured at 10 keV
+    hold at 7.1-7.8 keV (docs/notes/2026-12-02-measured-foils-hold-at-7-kev.md),
+    so they are used at 6.21 keV too: foil 0 (54.7 um) in place of 50 um."""
+    from lss_core import absorbers
+    w = window
+    spec = _xf(tmp_path, {n: 1.996518 for n in range(1, 10)})       # 6.21 keV
+    _open(w, qapp, spec, tmp_path)
+    assert w.absfac == absorbers.calibrated(6.21) and w.ui.AbsFacLineEdit.text() == 'cal'
+    assert absorbers.attenuation(w.absfac, 1) == pytest.approx(4.0924 ** (54.7 / 50), rel=2e-4)
+    assert recorder.exceptions == []

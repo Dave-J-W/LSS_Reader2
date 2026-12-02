@@ -288,7 +288,7 @@ the same files. It is also written to the log.
 
 ## Absorbers and the known ratio (2026-11-18)
 
-- `absorbers.calibrated(E_keV)`: the calibrated foils (9.70–10.30 keV),
+- `absorbers.calibrated(E_keV)`: the calibrated foils (every Al energy, ≤ 10.52 keV),
   or None. Pass it as `absfac=` wherever a number was accepted
   (`exp.fluorescence(..., absfac=absorbers.calibrated(10.0))`); the
   factor at setting n is then `foils.factor(n)`.
@@ -410,7 +410,7 @@ water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
 
 The absorber factor (2026-11-29): `exp.cut` and `exp.fluorescence` take each scan's from its energy, as the window's
-"from E" does: the calibrated foils at 9.70–10.30 keV, else 50 µm Al per unit at the energy
+"from E" does: the calibrated foils at every Al energy (≤ 10.52 keV), else 50 µm Al per unit at the energy
 (`exp.absorber_model(scan)`; `absfac=` overrides it, a number per unit or `absorbers.calibrated(10.0)`). Before
 2026-11-29 the default was 1.4247 per unit at any energy; a recipe without `absfac=` written then remakes that way.
 
