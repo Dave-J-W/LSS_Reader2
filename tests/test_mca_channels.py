@@ -86,7 +86,7 @@ def test_preferences_selector_reloads_and_is_scripted(window, qapp, recorder, me
     texts = [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]
     assert all(t.endswith('ch 4') for t in texts), (texts, recorder.messages[-3:])
     sweep._select_images(w, qapp, None)
-    w.ui.mcaRanLineEdit.setText('4.9:5.1')
+    w.ui.mcaRanLineEdit.setText('4900:5100')
     w.ui.mcaSumAllPushButton.click()
     qapp.processEvents()
     gui = str(tmp_path / 'gui')

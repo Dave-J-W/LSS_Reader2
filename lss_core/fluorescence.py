@@ -23,6 +23,32 @@ from .absorbers import Foils, attenuation
 from .errors import as_model
 
 
+EV_GAIN = 0.5      # a calibration gain above this per channel is in eV (no keV detector has 0.5 keV channels)
+
+
+def kev_calibration(calibration):
+    """The energy calibration (a, b, c of E = a + b·ch + c·ch²) in keV. Some files give #@CALIB in eV (a gain of a
+    few eV per channel; ``docs/studies/mca_scatter``); a gain |b| above ``EV_GAIN`` is taken as eV and
+    divided by 1000, as the studies do (``tests/tools/mca_scatter.energy_axis``). Fit lines' line widths, the check of
+    the sum's line, XeRay's ±0.2 keV and the line markers all count in keV; on an eV axis the reader's fit was refused
+    on every spectrum (#353: a 0.2 keV line read as 200 "keV" wide). (0, 1, 0) is the channel number itself (the
+    MCA tab's default with "Calib=" unticked) and is left as it is."""
+    a, b, c = (float(v) for v in calibration)
+    if abs(b) > EV_GAIN and (a, b, c) != (0.0, 1.0, 0.0):
+        return a / 1000.0, b / 1000.0, c / 1000.0
+    return a, b, c
+
+
+def first_channel(par):
+    """The number of a spectrum's first channel, which the calibration counts from: the second number of SPEC's
+    ``#@CHANN n first last reduction`` (``Par['FirstChannel']``, 0 in the files seen), else 1, as the reader always
+    counted (owner, 2026-12-01: count from the file's first channel; #353)."""
+    try:
+        return int(par.get('FirstChannel', 1))
+    except (AttributeError, TypeError, ValueError):
+        return 1
+
+
 def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, absorber=1.0, gain=1.0):
     """(N, 3) energy, normalised counts, error, as ``updateMcaPlotData``.
     ``errors``: error model (``errors.as_model``; None: the default, the
@@ -33,10 +59,13 @@ def normalise_spectrum(counts, par, monitor_value, calibration, errors=None, abs
     ``absorber``: the nominal absorber factor absfac**n of the scan, applied
     to normalised spectra (value and error); the foils are before the sample
     and the monitor upstream of them (owner, 2026-11-17). ``gain``: the
-    monitor-gain factor S_ref/S (lss_core.monitor), when that option is on."""
+    monitor-gain factor S_ref/S (lss_core.monitor), when that option is on.
+    The energy axis is in keV, an eV calibration converted (``kev_calibration``), the channels numbered from the
+    file's first (``first_channel``)."""
     y = np.array(counts, dtype='float')
-    x = np.arange(1, len(y) + 1)
-    con, lin, qua = calibration
+    first = first_channel(par)
+    x = np.arange(first, first + len(y))
+    con, lin, qua = kev_calibration(calibration)
     x = con + lin * x + qua * x ** 2
     if monitor_value is None:
         return np.vstack((x, y, np.sqrt(y))).transpose()
@@ -79,6 +108,73 @@ def window_sum(data, lo, hi, u=None):
     return total, np.sqrt(counting + (total * u) ** 2), ini, fin
 
 
+def window_net(data, lo, hi, side=None):
+    """A plain check of a line fit (#354): the sum over the window [lo, hi] minus a straight background from two side
+    bands, [lo − side, lo) and (hi, hi + side] (``side`` default: half the window's width). The background under the
+    window is the straight line through the two bands' mean values at their centres, summed over the window's
+    channels; for bands of equal width either side it is n_w × (mean_left + mean_right) / 2. The error is the
+    window's counting error and the bands' error on that background, in quadrature: σ² = Σ_w σ² + (n_w/2)²
+    (Σ_L σ²/n_L² + Σ_R σ²/n_R²). Returns (net, error, background), in the window sum's units (Sum All's: a sum over
+    channels), or NaNs where a band holds no channel. ``data``: (N, 3) energy, value, σ."""
+    d = np.asarray(data, float)
+    e, y, s = d[:, 0], d[:, 1], d[:, 2]
+    lo, hi = float(min(lo, hi)), float(max(lo, hi))
+    side = 0.5 * (hi - lo) if side is None else float(side)
+    w = (e >= lo) & (e <= hi)
+    left, right = (e >= lo - side) & (e < lo), (e > hi) & (e <= hi + side)
+    nan = float('nan')
+    if not (w.any() and left.any() and right.any()):
+        return nan, nan, nan
+    xl, xr = e[left].mean(), e[right].mean()
+    ml, mr = y[left].mean(), y[right].mean()
+    slope = (mr - ml) / (xr - xl)
+    bg = float(np.sum(ml + slope * (e[w] - xl)))
+    # the background's error: the line through two means, summed over the window
+    t = (e[w] - xl) / (xr - xl)                           # 0 at the left band's centre, 1 at the right's
+    var_l, var_r = np.sum(s[left] ** 2) / left.sum() ** 2, np.sum(s[right] ** 2) / right.sum() ** 2
+    var_bg = float(np.sum(1 - t)) ** 2 * var_l + float(np.sum(t)) ** 2 * var_r
+    net = float(np.sum(y[w])) - bg
+    return net, float(np.sqrt(np.sum(s[w] ** 2) + var_bg)), bg
+
+
+def partner_line(centre_kev, tolerance_kev=0.15):
+    """The line a fitted line belongs to, and its partner (#354): for a K line Kα and Kβ, for an L line Lα and Lβ1,
+    from ``xrf_lines.TABLE``. Returns dict(element ('Zn K'), family ('K' or 'L'), main, main_kev, partner,
+    partner_kev) for the table's Kα or Lα nearest ``centre_kev`` within ``tolerance_kev``, else None. A line's
+    energy is its strongest component's (Ka1, Kb1, La1, Lb1)."""
+    from . import xrf_lines
+    best = None
+    for name, (_z, _edge, lines) in xrf_lines.TABLE.items():
+        fam = name.split()[-1]
+        main, partner = ('Ka1', 'Kb1') if fam == 'K' else ('La1', 'Lb1')
+        if main not in lines or partner not in lines:
+            continue
+        d = abs(lines[main] - float(centre_kev))
+        if d <= tolerance_kev and (best is None or d < best[0]):
+            best = (d, dict(element=name, family=fam, main='Kα' if fam == 'K' else 'Lα', main_kev=lines[main],
+                            partner='Kβ' if fam == 'K' else 'Lβ1', partner_kev=lines[partner]))
+    return None if best is None else best[1]
+
+
+def table_ratio(element):
+    """The tabulated partner/main ratio of ``element`` ('Zn K'): Kβ/Kα, the emission rates of the KM and KN lines over
+    those of the KL lines, from PyMca's tables (``PyMca5.PyMcaPhysics.xrf.Elements``; #354). Emission only: the
+    detector's efficiency and the absorption on the way out differ between the two lines and are not in it. None for
+    an L line (its subshells' vacancies would be needed), or where PyMca5 is not installed."""
+    sym, fam = element.split()[0], element.split()[-1]
+    if fam != 'K':
+        return None
+    try:
+        from PyMca5.PyMcaPhysics.xrf import Elements
+        el = Elements.Element[sym]
+        rates = {line: el[line]['rate'] for line in el['K xrays']}
+    except Exception:                                  # PyMca5 missing, or the element not in its table
+        return None
+    kl = sum(r for line, r in rates.items() if line.startswith('KL'))
+    km = sum(r for line, r in rates.items() if line.startswith('KM') or line.startswith('KN') or line.startswith('KO'))
+    return km / kl if kl > 0 else None
+
+
 def save_flu(name, rows, command, x='qz'):
     """Write <name>_flu.txt as the window does. ``rows``: [frame, qz,
     energy, intensity, error]; ``x``: 'frame', 'qz' or 'energy'."""
@@ -110,6 +206,19 @@ def save_flu_pymca(name, rows, pymca, command, x='qz'):
         for r, v in zip(rows, pymca['fits']):
             if v is not None:
                 f.write(str(r[col]) + '\t' + str(v[0]) + '\t' + str(v[1]) + '\n')
+
+
+def save_flu_limits(name, rows, limits, step, command, x='qz'):
+    """Write <name>_flu_limits.txt where Fit lines gave no number (#261, ``fit_line_series``' ``limits``): per
+    row the 95 % upper end, the area, its error and the lower end (in the units of _flu.txt), and 'limit' where
+    the interval reaches zero (quote the upper end only) or 'interval'. Never a value of the line."""
+    col = {'frame': 0, 'qz': 1, 'energy': 2}[x]
+    with open(name + '_flu_limits.txt', 'w') as f:
+        f.write('#' + str(command) + ' -- no line credible: 95 %% Feldman-Cousins intervals of the line\'s area at '
+                'the detector\'s width (x, upper, area, error, lower, kind)\n')
+        for r, v in zip(rows, limits):
+            f.write('\t'.join([str(r[col])] + [str(v[k] / step) for k in ('upper', 'area', 'error', 'lower')]
+                              + ['limit' if v['limit'] else 'interval']) + '\n')
 
 
 # ---- Merge (the window's MCA "Merge"; owner's XFNTR rule, 2026-11-19) ------------
@@ -332,8 +441,8 @@ def credible_line(ref, j, centre, noise_kev=0.12):
     return ''
 
 
-def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
-                    credible=True):
+def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
+                    credible=True, limits_when_refused=True):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -354,38 +463,79 @@ def fit_line_series(data, options, poisson=True, detector_width=False, noise_kev
       shootout (C65), but about 6 % low with real line shapes (C69) and far
       off where the real width differs from the model's (0.68 of the area
       on the synthetic XFNTR set, whose line is 1.65 × the model's width).
+      ``detector_width`` None (the default since 2026-12-01; the owner, #334):
+      the detector's width for a single spectrum, whose own width the fit can
+      only take from noise (fitbench phases 3–4: it helped on 84 of 96
+      real-blank conditions and never hindered), and the width from the sum
+      for a series, as before; True or False chooses either for any data.
     - **XeRay** (``xeray_fit``) on each spectrum as it is, in the window
       ``options.x_range`` around the element's line ``options.centres[0]``.
+
+    ``strip_escapes``: True ('strip', the default) takes the Si escape off at
+    Reed's fraction and place (``strip_escape``); False ('none') leaves it;
+    'fit' fits the escape's size and offset on the sum (``fit_escape``) and
+    gives each spectrum's fit the escape as a free term; 'auto' does so only
+    where the escape matters and stands apart from the line (``fit_escape``'s
+    gate), else strips (#261: on the public 6.1 keV blanks Ti K's bias went
+    from −3σ to within ±0.5σ, and the 9.2 and 10 keV blanks are unchanged;
+    ``docs/notes/2026-12-02-escape-fit-and-limits.md``).
 
     ``credible`` (default): refuse the reader's fit when the line found in the
     sum cannot be the element's (``credible_line``, #259): no number, the
     reason in ``refused`` and ``ref.message``; XeRay is reported either way.
+    Then (or when the sum shows no line at all), with ``limits_when_refused``
+    (default), each spectrum gets its line
+    area at the detector's width and the asked energy with a 95 %
+    Feldman–Cousins interval (``line_limits``, #261): an upper limit, flagged
+    as such, where the interval reaches zero; never a value of the line.
 
     Returns dict(xeray=[XeRayFit], ref, each, j (the element's line in each
     reader fit), step, options (as used by the reader's fit), width_at
-    (keV; None when the width was left free), refused ('' or why))."""
+    (keV; None when the width was left free), refused ('' or why), escape
+    (``fit_escape``'s result, or None when not tried), escape_mode, limits
+    ([] unless refused or no line was found; ``line_limits``' rows))."""
     import dataclasses
     from . import peaks
     x = np.asarray(data[0], float)[:, 0]
     step = float(np.median(np.abs(np.diff(x))))
     centre = options.centres[0] if options.centres else None
     xr = [xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre) for d in data]
-    fdata = [strip_escape(d) for d in data] if strip_escapes else list(data)
+    mode = escape_mode(strip_escapes)
+    escape = None
+    data = [np.asarray(d, float) for d in data]
+    if mode in ('auto', 'fit') and centre is not None and options.x_range:
+        tot = np.column_stack([x, np.sum([d[:, 1] for d in data], axis=0),
+                               np.sqrt(np.sum([d[:, 2] ** 2 for d in data], axis=0))])
+        escape = fit_escape(tot, centre, detector_fwhm(centre, noise_kev), options.x_range, force=mode == 'fit')
+    templates, scale = None, 0.0
+    if escape is not None and escape['used']:
+        fdata = data
+        templates, scale = [escape_template(d, escape['shift']) for d in data], escape['scale']
+    elif mode == 'none':
+        fdata = list(data)
+    else:                                             # 'strip', or 'auto' where the escape needs no fit
+        fdata = [strip_escape(d) for d in data]
     o, width_at = options, None
+    if detector_width is None:                        # #334: the detector's width for one spectrum
+        detector_width = len(data) == 1
     if detector_width:
         found = [f.centre for f in xr if f.ok]
         width_at = centre if centre is not None else (float(np.median(found)) if found else None)
         if width_at is not None:
             o = dataclasses.replace(o, fwhm=detector_fwhm(width_at, noise_kev))
     ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
-                                 weights='poisson' if poisson else 'data')
+                                 weights='poisson' if poisson else 'data', templates=templates, template_scale=scale)
     j = peaks.line_index(ref, o.centres) if each else None
-    refused = ''
+    refused, limits = '', []
     if credible and each and j is not None:
         refused = credible_line(ref, j, centre, noise_kev)
         if refused:                                   # no number rather than a wrong one (#259)
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
-    return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused)
+    if not each and limits_when_refused and centre is not None and options.x_range:     # refused, or no line found
+        limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), options.x_range,
+                             escape if escape is not None and escape['used'] else None)
+    return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
+                escape=escape, escape_mode=mode, limits=limits)
 
 
 # ---- the fit method chosen from the conditions (experimental; fitbench phase 6, task 4) ----------------------
@@ -801,3 +951,180 @@ def strip_escape(data, scale=1.0):
     d[:, 1] = y - f * yu
     d[:, 2] = np.where(s > 0, np.sqrt(s ** 2 + (f * su) ** 2), 0.0)
     return d
+
+
+# ---- the Si escape fitted, and an upper limit where Fit lines gives no number (#261) ----------------------------
+
+ESCAPE_MODES = ('none', 'strip', 'auto', 'fit')
+ESCAPE_SHIFTS = np.round(np.arange(-0.020, 0.0601, 0.004), 4)    # keV, added to Si Kα: the escape's offset searched
+ESCAPE_GATE = 0.7       # 'auto' uses the escape fitted when Reed's escape at its peak in the box is this × the box's
+#                         median count or more, the fitted line taken off first
+ESCAPE_APART = 0.75     # ... and that peak lies at least this many FWHM from the line (else the two trade, Ni at 9.2 keV)
+ESCAPE_BELOW = 0.30     # keV: the sum's escape fit reaches this far below the escape's peak in the box
+ESCAPE_ABOVE = 0.15     # keV: ... and this far above it
+LIMIT_CL = 0.95         # the confidence level of the limits
+
+
+def escape_mode(strip_escapes):
+    """The escape treatment named by ``fit_line_series``'s ``strip_escapes``: True is 'strip' (Reed's fraction
+    taken off, ``strip_escape``), False 'none', or one of ``ESCAPE_MODES`` by name."""
+    mode = {True: 'strip', False: 'none'}.get(strip_escapes, strip_escapes)
+    if mode not in ESCAPE_MODES:
+        raise ValueError('strip_escapes %r: use True, False or one of %s' % (strip_escapes, ', '.join(ESCAPE_MODES)))
+    return mode
+
+
+def escape_template(data, shift=0.0):
+    """The Si escape spectrum of ``data`` (N, ≥2: energy, value): Reed's fraction (``si_escape_fraction``) of
+    what was counted at E + 1.740 keV + ``shift``, on the data's energies, in the data's units. ``strip_escape``
+    takes this off at ``shift`` 0; ``fit_escape`` fits its size and its offset."""
+    d = np.asarray(data, float)
+    e, y = d[:, 0], d[:, 1]
+    up = e + SI_KA_KEV + shift
+    f = np.array([si_escape_fraction(v) for v in up])
+    order = np.argsort(e)
+    return f * np.interp(up, e[order], y[order], right=0.0)
+
+
+def _unit_gaussian(e, centre, fwhm):
+    """A Gaussian of unit area (per keV): its coefficient in a fit is the line's area, as ``peaks.Peak.area``."""
+    sd = fwhm / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+    return np.exp(-0.5 * ((e - centre) / sd) ** 2) / (sd * np.sqrt(2.0 * np.pi))
+
+
+def _linear_poisson(A, y, s):
+    """A linear model fitted to one spectrum by Poisson maximum likelihood (``peaks._poisson_step``). Returns
+    (coef, cov, deviance in counts). A column of zeros gets coefficient 0."""
+    from . import peaks
+    keep = [k for k in range(A.shape[1]) if np.any(np.abs(A[:, k]) > 0)]
+    coef = np.zeros(A.shape[1])
+    cov = np.full((A.shape[1], A.shape[1]), 0.0)
+    Ak = A[:, keep]
+    s0 = peaks.noise_sigma(y, s)
+    c0 = np.linalg.lstsq(Ak / s0[:, None], y / s0, rcond=None)[0]
+    c, sm = peaks._poisson_step(Ak, y, s0, c0)
+    cv = np.linalg.pinv((Ak / sm[:, None]).T @ (Ak / sm[:, None]))
+    coef[keep] = c
+    cov[np.ix_(keep, keep)] = cv
+    pos = y > 0
+    k = float(np.median(s0[pos] ** 2 / y[pos])) if pos.any() else 1.0
+    n, mu = y / k, np.maximum(Ak @ c, 1e-12 * k) / k
+    dev = 2.0 * float(np.sum(mu - n + np.where(n > 0, n * np.log(np.maximum(n, 1e-300) / mu), 0.0)))
+    return coef, cov, dev
+
+
+def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS):
+    """The Si escape under a line, fitted on a spectrum of many counts (the series' sum), #261.
+
+    On the public 6.1 keV blanks the escape of the elastic and Compton peaks is a bump as high as the continuum,
+    one line width below Ti Kα (4.51 keV) and two below La Lα, and it stands 8–36 eV lower than E − 1.740 keV
+    (the calibration's, or the detector's) and 1.2–1.4 × Reed's fraction. Stripped at Reed's place and size, it
+    leaves a residual of ±2–7σ on the full blank under the line, and the line reads 2–4σ off at 3000 counts in
+    the box (``docs/notes/2026-12-02-escape-fit-and-limits.md``). Fitted here, the residual is flat.
+
+    The fit: the line (a Gaussian of ``fwhm`` at ``centre``), the escape template (``escape_template``) and a
+    cubic, by Poisson likelihood over the box widened to hold the escape's bump, for each offset in ``shifts``;
+    the offset of the least deviance is kept. Without ``force`` the result is used only where the escape matters
+    and can be told from the line (the gate): Reed's escape at its peak in the box is at least ``ESCAPE_GATE`` ×
+    the median of the sum's counts in the box, the fitted line taken off (``escape_ratio``: 0.80–1.46 under Ti K
+    and La L on the 6.1 keV blanks, at most 0.62 at 9.2 and 10 keV, lines from none to 3 × the background), and
+    that peak lies ``ESCAPE_APART`` FWHM or more from the line. At 9.2 and 10 keV a free escape only adds noise (Ni Kα sits on the elastic's escape at 9.2 keV, 0.3
+    FWHM away, and the two trade; Cu K at 10 keV reads worse). The threshold was set on these ten blanks, the
+    only public ones: an assumption elsewhere. Returns
+    dict(used, shift, scale, escape_ratio, apart, window, deviance_gain (against shift 0, Reed's place),
+    peak_ratio (Reed's template at its peak in the box against the box's median), why)."""
+    d = np.asarray(data, float)
+    e, y = d[:, 0], d[:, 1]
+    s = d[:, 2] if d.shape[1] > 2 else None
+    lo, hi = x_range
+    box = (e >= lo) & (e <= hi)
+    out = dict(used=False, shift=0.0, scale=1.0, escape_ratio=0.0, peak_ratio=0.0, apart=float('nan'),
+               window=None, deviance_gain=0.0, why='')
+    t0 = escape_template(d)
+    if not box.any() or not np.any(t0[box] > 0):
+        out['why'] = 'no escape under the box'
+        return out
+    med = float(np.median(y[box]))
+    out['peak_ratio'] = float(t0[box].max() / med) if med > 0 else float('inf')
+    peak = float(e[box][int(np.argmax(t0[box]))])
+    wlo, whi = min(lo, peak - ESCAPE_BELOW), max(hi, peak + ESCAPE_ABOVE)
+    w = (e >= wlo) & (e <= whi)
+    ew = e[w]
+    u = (ew - centre) / max(ew[-1] - ew[0], 1e-9)
+    g = _unit_gaussian(ew, centre, fwhm)
+    poly = [u ** k for k in range(4)]
+    best, dev0 = None, None
+    for sh in shifts:
+        t = escape_template(d, sh)[w]
+        if not np.any(t > 0):
+            continue
+        coef, _, dev = _linear_poisson(np.column_stack([g, t] + poly), y[w], None if s is None else s[w])
+        if abs(sh) < 1e-9:
+            dev0 = dev
+        if best is None or dev < best[0]:
+            best = (dev, float(sh), coef, t)
+    if best is None:
+        out['why'] = 'no escape under the box'
+        return out
+    dev, shift, coef, t = best
+    inbox = (ew >= lo) & (ew <= hi)
+    rest = float(np.median((y[w] - coef[0] * g)[inbox]))   # the box's counts, the fitted line taken off
+    out.update(shift=shift, scale=float(coef[1]), window=(float(wlo), float(whi)),
+               escape_ratio=float(t0[box].max() / rest) if rest > 0 else float('inf'), apart=abs(peak - centre) / fwhm,
+               deviance_gain=float(dev0 - dev) if dev0 is not None else float('nan'))
+    if not force and out['escape_ratio'] < ESCAPE_GATE:
+        out['why'] = 'the escape is %.2f × the box\'s counts at its peak (fitted from %.2f): stripped' % (
+            out['escape_ratio'], ESCAPE_GATE)
+        return out
+    if not force and out['apart'] < ESCAPE_APART:
+        out['why'] = ('the escape lies %.2f FWHM from the line (fitted from %.2f): the two cannot be told apart; '
+                      'stripped' % (out['apart'], ESCAPE_APART))
+        return out
+    out.update(used=True, why='fitted on the sum: %+.0f eV from Reed\'s place, %.2f × his fraction (%.2f × the '
+               'box\'s counts at its peak)' % (1e3 * shift, out['scale'], out['escape_ratio']))
+    return out
+
+
+def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, background='quadratic'):
+    """Each spectrum's line area with its error and its unified (Feldman–Cousins) interval at ``cl`` (#261), for
+    a line whose shape the sum cannot give: the area of a Gaussian of ``fwhm`` (the detector's) at ``centre``
+    (the line asked for), with the box's background and, when ``escape`` (a ``fit_escape`` result) was used,
+    the escape at its fitted offset as a free term (else Reed's strip, as Fit lines). Poisson likelihood
+    (``peaks._poisson_step``), then ``confidence.gaussian_intervals`` for a mean bounded at zero (Feldman and
+    Cousins 1998, §IV B; https://doi.org/10.1103/PhysRevD.57.3873): an upper limit when the interval reaches
+    zero, never empty, also for a negative area. Measured coverage on the public blanks:
+    ``docs/notes/2026-12-02-escape-fit-and-limits.md``. Returns [dict(area, error, lower, upper, limit)], with
+    ``limit`` True when the interval reaches zero (an upper limit: show ``upper`` only, flagged)."""
+    from . import confidence
+    nb = {'constant': 1, 'linear': 2, 'quadratic': 3, 'cubic': 4}[background]
+    rows = []
+    for d in data:
+        d = np.asarray(d, float)
+        use = escape is not None and escape.get('used')
+        dd = d if use else strip_escape(d)
+        e, y = dd[:, 0], dd[:, 1]
+        s = dd[:, 2] if dd.shape[1] > 2 else None
+        m = (e >= x_range[0]) & (e <= x_range[1])
+        if m.sum() < nb + 3:                          # the box holds too few channels for the fit: no interval
+            rows.append(dict(area=float('nan'), error=float('nan')))
+            continue
+        em = e[m]
+        u = (em - centre) / max(x_range[1] - x_range[0], 1e-9)
+        cols = [_unit_gaussian(em, centre, fwhm)] + [u ** k for k in range(nb)]
+        if use:
+            cols.append(escape_template(d, escape['shift'])[m])
+        coef, cov, _ = _linear_poisson(np.column_stack(cols), y[m], None if s is None else s[m])
+        a, sa = float(coef[0]), float(np.sqrt(max(cov[0, 0], 0.0)))
+        rows.append(dict(area=a, error=sa))
+    sig = np.array([r['error'] for r in rows])
+    ok = sig > 0
+    if ok.any():
+        x = np.array([r['area'] for r in rows])[ok] / sig[ok]
+        lo, hi = confidence.gaussian_intervals(x, cl)
+        for r, l, h in zip([r for r, g in zip(rows, ok) if g], lo, hi):
+            r.update(lower=float(l * r['error']), upper=float(h * r['error']), limit=bool(l <= 0.0))
+    for r in rows:
+        r.setdefault('lower', float('nan'))
+        r.setdefault('upper', float('nan'))
+        r.setdefault('limit', False)
+    return rows

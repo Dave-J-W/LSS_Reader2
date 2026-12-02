@@ -11,7 +11,7 @@ import synth
 
 pytestmark = pytest.mark.gui
 
-WINDOW = '5.6:7.2'
+WINDOW = '5600:7200'
 
 
 @pytest.fixture

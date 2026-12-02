@@ -475,7 +475,7 @@ def _poisson_step(A, y, s, coef, iters=20):
     return coef, np.sqrt(k * np.maximum(A @ coef, floor))
 
 
-def fit_series(x, spectra, sigmas=None, options=None, weights='poisson'):
+def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0):
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
@@ -485,13 +485,23 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson'):
     least squares weighted by the given σ (before; it reads a weak line low
     by about 19 counts, −19/N). Without σ the fit is unweighted, errors scaled
     by the residual, either way. Returns (the sum's FitResult, [FitResult
-    per spectrum])."""
+    per spectrum]).
+
+    ``templates`` (one array on ``x`` per spectrum, or None): a shape of known
+    form but unknown size under the lines, such as the Si escape of the
+    scatter (``fluorescence.escape_template``, #261). The sum's fit sees the
+    sum less ``template_scale`` × the summed templates; each spectrum's fit
+    gets its template as one more free linear term beside the background (its
+    size is not returned)."""
     if weights not in WEIGHTS:
         raise ValueError('weights %r: use one of %s' % (weights, ', '.join(WEIGHTS)))
     o = (options or FitOptions()).check()
     Y = np.asarray(spectra, float)
     S = None if sigmas is None else np.asarray(sigmas, float)
+    T = None if templates is None else np.asarray(templates, float)
     tot = Y.sum(axis=0)
+    if T is not None and template_scale:
+        tot = tot - template_scale * T.sum(axis=0)
     st = None if S is None else np.sqrt(np.sum(S ** 2, axis=0))
     ref = fit(x, tot, st, o)
     if not ref.ok or not ref.peaks:
@@ -503,9 +513,12 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson'):
     nb = BACKGROUNDS[o.background] + 1
     u = (xw - ref.x0) / ref.xs
     cols = [_profile(xw, p.centre, p.fwhm, p.eta, p.shape) for p in ref.peaks] + [u ** j for j in range(nb)]
-    A = np.column_stack(cols)
+    A0 = np.column_stack(cols)
     out = []
     for k in range(len(Y)):
+        A = A0
+        if T is not None and np.any(np.abs(T[k][w]) > 0):
+            A = np.column_stack([A0, T[k][w]])
         y = Y[k][w]
         s = noise_sigma(y, None if S is None else S[k][w])
         Aw = A / s[:, None]
@@ -524,7 +537,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson'):
             h, he = float(coef[j]), float(err[j])
             pk.append(Peak(p.centre, 0.0, p.fwhm, 0.0, h, he, _area(h, p.fwhm, p.eta, p.shape),
                            abs(_area(he, p.fwhm, p.eta, p.shape)), p.shape, p.eta))
-        out.append(FitResult(pk, coef[len(ref.peaks):], ref.x0, ref.xs, chi2, ref.window, int(w.sum()), True,
+        out.append(FitResult(pk, coef[len(ref.peaks):len(ref.peaks) + nb], ref.x0, ref.xs, chi2, ref.window, int(w.sum()), True,
                              'centres and widths from the sum of %d spectra%s' % (
                                  len(Y), '; Poisson weights' if S is not None and weights == 'poisson' else ''), o))
     return ref, out

@@ -253,6 +253,34 @@ Each line: feature — where — default — script — notes entry (date).
   fields), whether or not R/RF is ticked; R/RF only chooses what is
   plotted, and whether Save puts R/RF in the workbook. With "+ covariance"
   both sidecars are written too.
+- **Export goes through the workbook** (the owner, 2026-11-30, #286: "do all exporting as a processing step on
+  the main config/save file"). Reflectivity Export first saves the result on show to the workbook, quietly and
+  only if the workbook lacks it, then writes the files from that saved result. The export itself is recorded
+  in the workbook: a Saved row of kind **export** says which result and version, the formats, the files, the
+  folder and the time. So the same result can be written again later, by File > Export all or by a script,
+  without redoing the reduction, and the files are the same bytes.
+  - The saved result now holds what its files need: the Qc and Qoff of its R/R_F, and the `.ort` header
+    (wavelength, date, subphase, sample, the reduction in words).
+  - A result saved before 2026-12-01 gets its R/R_F from the qc and qoff of its recipe; it cannot be
+    written as `.ort`.
+  - "+ covariance" still makes the sidecars from the patch in the window.
+  - A read-only workbook (the yellow light) still exports, but records nothing.
+- **File > Export all...** (the owner, 2026-11-30, #287) writes saved results to files, several at once.
+  - **Picking:** the dialog lists the results saved in the workbook, the latest version of each, newest
+    first. Click picks one; Ctrl-click adds or removes one; Shift-click picks a run. "Select all" and "The one
+    on show" are shortcuts, and the result on show is picked when the dialog opens.
+  - **Formats:** tick them (`_ref.txt`, `_rrf.txt`, `.ort`, "+ covariance" for a reflectivity; "columns (.txt)"
+    for every other kind). A format no picked result has is greyed out. The ticks are remembered.
+  - **Where the files go:** the **extracted_data** folder beside the SPEC file, made when it is missing (Messages
+    says so). Each result is named `<SPEC file>_<sample>_S<scans>` (F105) plus the format's ending. Another
+    kind adds its kind and label, e.g. `_line_cut_S_1_F_0.txt`.
+  - **Messages and records:** Messages gets one line per result: the files written, any it replaced, and any
+    format it could not write and why. Each export is recorded in the workbook; nothing is reduced again.
+  - **Caveats:**
+    - "+ covariance" needs the SPEC file's frames, because the patch is made again from the recipe.
+    - A reflectivity saved before 2026-12-01 has no `.ort` header saved.
+    - Kinds other than reflectivity are written as their saved columns, not yet in the formats their own
+      Export buttons write (`_flu.txt`, GID maps).
 - Plot text (F111, 2026-11-26): tick labels, axis labels and legends are
   at least as large as the tab labels, whatever the display scaling (the
   reader sizes matplotlib's text from the tab font when it starts).
@@ -728,6 +756,17 @@ Each line: feature — where — default — script — notes entry (date).
 - **Caveat:** a 1M scan has no S4 pinhole distance, so its frames use the sample–detector distance. Scans with
   different columns are still listed one at a time.
 
+### Pilatus 1M reflectivity: the box finds the spot (#238, 2026-12-01)
+- On a Pilatus 1M scan, Ref Patch and the ROI close-up find the reflection on each frame: it moves along the beam's
+  row, either way and by an amount set by the run, or stays by the beam when the 1M's stage follows it. The box
+  starts from where the scan's earlier frames put it, so frames are taken in their order within the scan, and
+  the background boxes turn with the frame ('H' still means beside the spot). Scripts do the same.
+- The ROI close-up's tooltip says where the box was expected and where it went; Ref Patch's beam-offset message
+  lists the frames where the spot was more than 2 px from that.
+- **Caveat:** anything brighter than the reflection between the beam pixel and the spot (a direct beam passing
+  the sample) would be taken for it; check the close-up on the first frames. A frame with no spot keeps the box
+  where the earlier frames predicted.
+
 ### Reject outliers, beside Sum All (F40, #234, 2026-11-30)
 - With "Sum All" ticked, "Reject outliers" leaves out of the sum each pixel of a frame that Poisson counting
   cannot explain from the other frames, such as a cosmic ray, a zinger or a flash of a hot pixel. The image,
@@ -1052,6 +1091,13 @@ Each line: feature — where — default — script — notes entry (date).
   When the selected scans are all of one known kind, the tools for other
   kinds are greyed out and their tooltip says what is needed. With no known
   kind, or a mixed selection, everything stays enabled.
+- **The next step** (F60, 2026-12-01, #336). Under the scan list, a button names the reduction that fits the
+  selected scans, for example "▸ Ref Patch   S# 6-9" for a reflectivity series. "▸ GID Patch" is offered for
+  a GID series, "▸ Burn test" for a burn scan and "▸ Fit lines" for XFNTR.
+  - A click does what that reduction's own button does, on the selected scans.
+  - Its tooltip says why it is offered: the series, whether the reader guessed it or a #U Series line named
+    it, and its status.
+  - With no known kind, or a mixed selection, it is hidden. It never runs anything by itself.
 
 ### Reduction options (F86, 2026-11-23)
 - **Preferences > Reduction options** (first on the page) chooses, for each
@@ -1139,6 +1185,18 @@ stable (burn tests), the confident 5 % time.
 - **Preferences → Ref Patch → patch factor** (2026-11-22): 'Joint fit' (default) or 'Legacy fit'. The joint fit draws one smooth curve through both scans at a join and fits the factor with it; its errors are honest and it has no interpolation bias (P1). 'Legacy fit' reproduces files made before 2026-11-22 exactly. The patch window's preview shows the factor that Next will use. Where a join has fewer than two points of a scan in the overlap the legacy fit is used and the Messages pane says so. Evidence: `docs/comparisons_data/ref_patch_gauntlet/summary.md`.
 
 - **Preferences → Layout → "ngui (new layout, prototype)"** (2026-11-23, F82): off by default. Ticked, it opens a second window, "LSS Reader — ngui (prototype)", beside the main one: a sketch of the proposed layout (tabs Scans, Frames, Burn, Reflectivity, GID, Fluorescence, Files; the selection panel at full height; Messages, Script and Errors under the tabs). Nothing in it works: every control is a disabled placeholder whose tooltip says where it lives today and what it does; Help > Retired controls lists what the layout drops and why. Unticking closes it; the choice is kept between sessions. Design: `docs/gui/prototype.md`; screenshots: `docs/gui/prototype/screens/`.
+- **View → "Experiment layouts (prototype)…"** (2026-12-02): opens a prototype of the layout by experiment type
+  beside the main window, on the open SPEC file (a mock session when none is open).
+  - Six experiments (Reflectivity, GID, Fluorescence, GIXOS & diffuse, GISAXS, Alignment & beam), each with four
+    stages (Raw data, Reduce & fit, Dynamics & burn, Compare), and a Session tab.
+  - **Hierarchy** at the top switches between experiments on the main tabs (design A) and stages on the main tabs
+    (design B); the page on show stays.
+  - The **Data** dock lists the file's series under the experiment the scan identification sends them to;
+    double-click one for its page.
+  - **Reduce on arrival** and **Simulate a new scan** show how new data would be reduced and fill the Compare
+    histories (simulated).
+  - Caveat: nothing in it reduces data. Its figures are mock curves, and its controls are labels that say where
+    each function lives today. Plan: `docs/gui/experiment_layout.md`.
 
 ## Tools menu and Tools window (2026-11-23, F84)
 
@@ -1175,3 +1233,43 @@ stable (burn tests), the confident 5 % time.
 - MCA "Fit lines" two ways (2026-11-26, F110, the owner's decision, revised the same day): the reader's fit (Poisson, Si escapes stripped, the width from the sum of the series) is the number plotted (circles, '#0 reader's fit'), merged and exported in `_flu.txt`; XeRay is beside it: squares ('#0 XeRay'), 'XeRay I σ' at the end of each list line, columns I_xeray and dI_xeray in the workbook, and `_flu_xeray.txt` beside `_flu.txt` (same three columns, its header says which fit). The manual should say why both: XeRay is the Lee group's familiar method, but its error √(counts in the window) is too small where the background is large, and on the owner's real data it was rarely within 2 %; the reader's fit error is honest. The black dashed curves over the spectra are the reader's, the red dotted ones XeRay's.
 - MCA Fit options (2026-11-24, F90 P2, P3; for the reader's fit; since 2026-11-26 the escape stripping is on and the detector width off): "width from the detector" fixes the line width at the detector's resolution at the first centre (with "Detector noise (FWHM)", keV; measure it on the detector in use, the 0.12 keV default is an assumption); off, the width comes from the sum of the series; "strip Si escape peaks" subtracts each spectrum's escape spectrum before the fit. Kept in the preference `mca_line_options`; the command recorded with the fit says which was used.
 - MCA "Fit lines", the method from the conditions (2026-11-30, fitbench phase 6, experimental; Preferences, Reduction options, "Choose the fit method from the conditions (experimental)", off by default): Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) and looks up the fit bench's rule table for the experiment type (one spectrum: a single spectrum; spectra at three or more Qz levels, readbacks within 5e-4 1/A being one level: an XFNTR curve; otherwise, and where a Qz is not known, a series in time). It tries the table's method, then its fallbacks in order, and runs the first that is one of the reader's own fits (the width from the detector or the sum, escapes stripped or not, Poisson or data weights, the check of the sum's line); each cell of the table ends with the best of the reader's own fits by the table's rule, so one normally runs; only if all fail, the fit as set in the preferences. Each fit is tried on its own: one that fails is recorded and the next is tried. A fit with the width from the detector is used only once the detector noise has been set in the Fit options (the reader remembers that it was set; options kept before it remembered count as set when the noise differs from the default 0.12 keV): until then that width is an assumption, so the next method is tried instead, the detector is not recognised (unknown), and the tooltip says so. Where the table gives an error scale (its error bars made honest on the bench's tuning half: the errors times the method's own pull SD there), the errors are multiplied by it; the scale and the check of the sum's line are recorded in the fit's recipe (the Script pane, `flu.fit_lines(..., credible=..., error_scale=...)`), so a remake gives the same fit. The fit list's tooltip says the type and why, which methods were tried and why each was passed over, which ran, and what was recognised, followed by the list's usual tooltip. Use it to try the bench's choice on your data; the default fit stays the one to report. Caveats: it needs the beam energy in the MCA file (else it falls back and says so); with no line energy typed it recognises the line the fit finds; no other element's lines are told to it, so that axis is unknown; the bench's best methods for a series (Bayesian, template; a template fit also needs a measured blank) are not in the reader, so on a series it mostly runs the reader's own best; its score on the bench's held-out half is the row "the reader's option" of docs/studies/fitbench/recommender.md; a chosen method without the check of the sum's line can give a number where the default fit refuses one.
+- MCA tab, the plots (2026-12-01, #349, the owner's):
+  - **Fit lines' curves** are twice as wide as before: the reader's fit black dashed, XeRay's red dotted. They are
+    drawn over each fit's window, cut to the spectrum, at 8 points per channel; before, XeRay's curve was coarse when
+    the Range was wide. Each fit is drawn times its spectrum's Offset factor.
+  - **The curves stay** through every redraw: Plot options, the Log and Legend boxes. They go when the selection
+    changes, when Sum All runs, or when the spectra's values change (monitor, absorber, calibration). They are named
+    in the legend once, and Plot options, This plot, lists them as "reader's fit" and "XeRay fit", so a style can be
+    kept by name.
+  - **Plot options keep the zoom:** a change of style redraws the tab with the view the user had. The exception is
+    a plot whose fixed range was just changed: it gets the new range.
+  - **The lower pane** (the integrals) shows all the new points after Sum All, Fit lines, a Merge, a removed row or
+    another x axis. A fixed range set for it in Plot options applies only when the plot options change.
+  - **Splitter:** drag the bar between the spectra and the integrals to share the height. The split is kept between
+    sessions (preference `mca_split`).
+  - **Range** (min:max) is kept between SPEC files and sessions: one value for all, not per scan (preference
+    `mca_range`). It is kept when typed (Return, or leaving the field) and when Sum All or Fit lines uses it. A text
+    that is not two numbers is not kept; Sum All then puts back the kept value.
+  - **The MCA tab is in eV** (#353, the owner's choice): every spectrum is drawn in eV, whether its `#@CALIB` is
+    in eV (gain above 0.5 per channel) or in keV. Type the Range, and the legacy Fit dialog's range, in eV;
+    `_mca.txt` and the workbook spectra are in eV. Fit options' line energies stay in keV, as do scripts
+    (`exp.fluorescence(window=...)` in keV). The Calib= fields show the file's numbers as written. The channel axis
+    (0, 1, 0, "Calib=" unticked) stays in channels; line markers mean nothing there.
+  - **Channels from the file's first** (#353): the calibration counts channels from the first one in the file's
+    `#@CHANN` header (0 in the files seen), so energies are one channel lower than before 2026-12-01. A file
+    without `#@CHANN` counts from 1, as before.
+- MCA tab, sub-tabs (2026-12-01, #354, the owner's): **Spectra** holds the spectra and the integrals as before;
+  **Fit check** checks Fit lines four ways, drawn only while shown:
+  - (a) the sum of the selected spectra as fitted (escapes stripped), log y, the fit window and the partner's
+    shaded, the line, its partner, the elastic and their Si escapes marked;
+  - (b) one fit with its error bars, the fit, its background dashed, χ²/dof, and the pulls below. After Fit lines
+    it steps through every fit, 250 ms each, as the legacy Fit All did; **Play** does it again. The **spectrum**
+    box, or a click on a point of (c), picks one;
+  - (c) the result, the reader's fit, with XeRay (×) and a window sum minus side bands (+) beside it; passes over
+    the Qz range (a repeat starts where Qz steps back down) in their own colours, and Qc dotted on the Qz axis;
+  - (d) the partner line's ratio, Kβ/Kα or Lβ1/Lα, with PyMca's tabulated ratio for K lines, and repeat − first
+    in σ. **partner ±** sets the partner's fit window (default 300 eV).
+  - Caveats: the side-band sum reads low when a partner line sits in a band. The ratio is a check, not a
+    measurement: the partner's width is the line's scaled by the detector model, and the line's tail adds a little
+    (0.005 on the synthetic series). The table's ratio is emission only, with no detector efficiency or absorption,
+    and there is none for L lines.

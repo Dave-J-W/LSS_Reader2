@@ -78,7 +78,7 @@ def _expected(scans):
 
 def test_script_fluorescence_per_photon(xf):
     exp = Experiment(xf)
-    off = np.array(exp.fluorescence(MCA, window=(5.6, 7.2)).rows)
+    off = np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor_gain=False).rows)
     res = exp.fluorescence(MCA, window=(5.6, 7.2), per_photon=True)
     on = np.array(res.rows)
     f = _expected(MCA)
@@ -86,14 +86,16 @@ def test_script_fluorescence_per_photon(xf):
     assert on[:, 4] == pytest.approx(off[:, 4] * f, rel=1e-12)
     assert res.unknown_gain == []
     assert np.array_equal(np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor=None, per_photon=True).rows),
-                          np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor=None).rows))
+                          np.array(exp.fluorescence(MCA, window=(5.6, 7.2), monitor=None,
+                                                    monitor_gain=False).rows))
 
 
 def test_script_fluorescence_unknown_gain_is_listed(tmp_path):
     spec, _ = synth.make_xfntr_dataset(tmp_path / 'u', absorber=None, lead_absorber=0)
     exp = Experiment(spec)
     res = exp.fluorescence(MCA, window=(5.6, 7.2), per_photon=True)
-    assert res.unknown_gain == MCA and res.rows == exp.fluorescence(MCA, window=(5.6, 7.2)).rows
+    assert res.unknown_gain == MCA and res.rows == exp.fluorescence(MCA, window=(5.6, 7.2),
+                                                                    monitor_gain=False).rows
 
 
 def _menu(w, action, on=True):
@@ -113,7 +115,7 @@ def test_window_per_photon_mca(window, qapp, recorder, xf, tmp_path):
     sweep._select_images(w, qapp, None)
 
     def total():
-        w.ui.mcaRanLineEdit.setText('5.6:7.2')
+        w.ui.mcaRanLineEdit.setText('5600:7200')
         w.ui.mcaSumAllPushButton.click()
         qapp.processEvents()
         return np.array(w.mcaIntData)

@@ -258,6 +258,15 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **Pilatus 1M scans are read** (2026-11-29, F17, #147): `#B5` gives the beam pixel and distance, and the frames come
   from `pilatus1m/` (`spec_routines`, `Experiment.image_folder`; `tests/test_pilatus_1m.py` on synthetic files from
   the owner's header skeletons). The window's own folder and the 1M's orientation are next.
+- **Feldman and Cousins's unified confidence intervals as a library** (2026-12-01, `lss_core.confidence`): a
+  Gaussian with a boundary (Table X: all 248 cells), a Poisson signal on a background (Tables I–IX: every lower
+  end, 1645 of 1680 upper ends; Table XII), the flip-flop undercoverage, and the general Monte Carlo
+  construction; for upper limits near zero (#261).
+- **The Pilatus 1M's reflection is found frame by frame** (2026-12-01, #238, C90): `reflectivity.SpotTrack` searches
+  from the beam pixel to where the spot would be if it went on as before, seeded by the frame before, in scripts
+  and in the window's Ref Patch. It follows all three kinds seen on real frames (a still detector, a following
+  stage with a lagging first frame, a pre-2019 run moving the other way), each spot within 1 px on synthetic
+  frames (#338).
 - **A GID scan designer** (2026-11-29, F32, #150): Det_Th positions that see every 2θ bin of a range a chosen
   number of times, from a template frame's pinhole geometry (`lss_core.gid_design`). It reproduces NX scan 11's own
   `ascan dth 14 18 40` from that scan's coverage (`tests/test_gid_design.py`).
@@ -267,6 +276,7 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - **Ref Patch join checks** (2026-11-29, #231 on #230's `lss_core.joinchecks`): each join's Note says when its
   step is the monitor's (P29), far off the foils, or its slope changes, with the why in the tooltip; one message
   at the end; a slope change is marked on the Reflectivity plot (`tests/test_gui_ref_join_checks.py`).
+- **Fit lines: the Si escape fitted, and limits where no line is credible** (2026-12-02, #261): on the public 6.1 keV blanks the escape stands 8–36 eV below Reed's place at 1.3 × his fraction, and Ti K read 3σ low; `strip_escapes='auto'` fits it on the sum where it matters (Ti K within 0.4σ; 9.2 and 10 keV unchanged), and where Fit lines gives no number each spectrum gets a 95 % Feldman–Cousins interval (`fluorescence.fit_escape`, `line_limits`; C92; `tests/test_fluorescence_escape.py`).
 - **Fit lines refuses a line that cannot be the element's** (2026-11-29, #259, found by fitbench): near the
   detection limit the sum's fit could lock onto noise and every spectrum read low with tiny errors; now no number,
   with the reason, when the sum's line is outside 0.5–2.5 × the detector's width or off the asked energy

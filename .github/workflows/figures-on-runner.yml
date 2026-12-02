@@ -114,14 +114,17 @@ jobs:
             echo
             echo "The quick suite is started on this branch by the workflow (a push with its token starts none). Merge once it is green on the head."
           } > "$RUNNER_TEMP/out/body.md"
+          gh workflow run tests.yml --ref "$BRANCH"      # first: the quick run the merge waits for
           n=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&state=open" --jq '.[0].number // empty')
           if [ -z "$n" ]; then
+            # needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests"
+            # (turned on by the owner, 2026-12-01); refused, the branch is still there to open one from
             gh api "repos/$GITHUB_REPOSITORY/pulls" -X POST -f title="Figures made on GitHub's runner ($ITEMS)" \
-              -f head="$BRANCH" -f base=main -F body=@"$RUNNER_TEMP/out/body.md" --jq .html_url
+              -f head="$BRANCH" -f base=main -F body=@"$RUNNER_TEMP/out/body.md" --jq .html_url \
+              || echo "::warning::GitHub refused to open the pull request; open it from $BRANCH: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH"
           else
             gh api "repos/$GITHUB_REPOSITORY/pulls/$n" -X PATCH -F body=@"$RUNNER_TEMP/out/body.md" --jq .html_url
           fi
-          gh workflow run tests.yml --ref "$BRANCH"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

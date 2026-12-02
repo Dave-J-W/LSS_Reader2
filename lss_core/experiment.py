@@ -81,7 +81,8 @@ class ReflectivityResult:
     patched: np.ndarray   # (N, 3) Qz, R, sigma before normalisation
     ref: np.ndarray
     rrf: np.ndarray = None
-    beam_offsets: list = field(default_factory=list)  # (scan, point, dx, dy)
+    beam_offsets: list = field(default_factory=list)  # (scan, point, dx, dy) > 2 px from the expected pixel: the beam
+    #                                                   pixel, or on the 1M the spot's prediction (SpotTrack, #238)
     method: str = refl.DEFAULT_PATCH_METHOD           # how the patch factors were fitted
     notes: list = field(default_factory=list)         # (join, note) left by the fit
     settings: dict = field(default_factory=dict)       # qc, qoff, norm_factor, rrf, drops, factors, method, mask
@@ -89,6 +90,8 @@ class ReflectivityResult:
     masked: list = field(default_factory=list)         # (scan, point) left out by the mask
     frame_parts: dict = field(default_factory=dict)    # (scan, point) -> (qz, counting signal, counting background,
     #                                                    excess, monitor): each frame's error split (#213, error_budget)
+    spots: dict = field(default_factory=dict)          # (scan, point) -> (col, row, found): where the ROI sat on a 1M
+    #                                                    frame, and whether its spot was found there (#238, SpotTrack)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -209,8 +212,11 @@ class FluorescenceResult:
             fluo.save_flu_xeray(name, self.rows, self.command, x=x)
         if self.pymca and len(self.pymca['fits']) == len(self.rows):
             fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
+        lim = (getattr(self, 'lines', None) or {}).get('limits')
+        if lim and len(lim) == len(self.rows):           # Fit lines refused: the upper limits beside (#261)
+            fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], self.command, x=x)
 
-    def fit_lines(self, options=None, poisson=True, detector_width=False, noise_kev=0.12, strip_escapes=True,
+    def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
@@ -221,7 +227,9 @@ class FluorescenceResult:
         _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
         nearest the line fitted); ``pymca_mode``: 'series' (the default: shapes from the series' sum) or 'each'
         (each spectrum alone; for series where the line changes a lot), lss_core.xrf_pymca. ``credible``: the
-        check of the sum's line (fit_line_series'; on by default); ``error_scale``: the reader's fit's errors
+        check of the sum's line (fit_line_series'; on by default); where it refuses, the 95 % limits are kept in
+        ``lines['limits']`` and saved as _flu_limits.txt (#261). ``strip_escapes``: True, False, 'auto' or
+        'fit' (fit_line_series: 'auto' fits the Si escape where it matters, #261); ``error_scale``: the reader's fit's errors
         times this (1 by default: as fitted). The window records both when its fit was chosen from the
         conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit."""
         from . import peaks
@@ -458,11 +466,15 @@ class Experiment:
         or a table of the same form. Each join's X goes into its factor's
         error, so the curve's error column and ``covariance`` both carry it;
         the values never change. The joint patch only. ``settings`` keeps the
-        terms used ('step_terms') and each join's minutes ('join_minutes')."""
+        terms used ('step_terms') and each join's minutes ('join_minutes').
+
+        A scan whose header names the Pilatus 1M has its spot found frame by
+        frame, seeded by its frames before (``reflectivity.SpotTrack``, #238);
+        ``spots`` says where each box sat and whether the spot was found."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
-        per_scan, offsets, mons, pts, parts = {}, [], {}, {}, {}
+        per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
         for f in self.frames(scans):
             if points is not None and f.scan in points and f.index not in points[f.scan]:
                 continue
@@ -471,9 +483,10 @@ class Experiment:
             first = f.scan not in per_scan
             sp = self.scans[f.scan].parameters
             geo = {}
-            if sp.get('DetectorModel') == 'Pilatus 1M':      # #238: the spot moves along the row, off the beam
-                geo = dict(axis='columns', search=refl.SEARCH_1M,
-                           shift=refl.spot_shift(f.qz, sp['Wavelength'], f.distance))
+            if sp.get('DetectorModel') == 'Pilatus 1M':      # #238: the spot found frame by frame along the row
+                if f.scan not in tracks:
+                    tracks[f.scan] = refl.SpotTrack(sp['Wavelength'], f.distance)
+                geo = dict(axis='columns', track=tracks[f.scan])
             row, info = refl.frame_row(det, image, error, f.monitor, f.beam_xy, f.qz,
                                       slit, bg_offset, direction, f.distance,
                                       low_qz_slit=(first or low_qz_slit),
@@ -482,6 +495,8 @@ class Experiment:
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)
             parts[(f.scan, f.index)] = (f.qz,) + tuple(info['parts'])      # #213: the error's parts (error_budget)
+            if 'found' in info:
+                spots[(f.scan, f.index)] = (int(info['centre'][0]), int(info['centre'][1]), bool(info['found']))
             off = info['offset']
             if abs(off[0]) > 2 or abs(off[1]) > 2:
                 offsets.append((f.scan, f.index, off[0], off[1]))
@@ -507,7 +522,7 @@ class Experiment:
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats,
                                        mask=[list(sp) for sp in masked] if mask else None, **extra),
-                                  {k: list(pts[k]) for k in per_scan}, masked, parts)
+                                  {k: list(pts[k]) for k in per_scan}, masked, parts, spots)
 
     def _between_scans(self, per_scan, order, pts, table, method):
         """({join: X}, {join: minutes}) for ``reflectivity(between_scans=)``; ({}, {}) when off."""
@@ -639,7 +654,7 @@ class Experiment:
         return sorted(masked)
 
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
-            absfac=None, errors=None, monitor_gain=False, distance=None, db_pos=None,
+            absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
             pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
@@ -800,7 +815,7 @@ class Experiment:
         res.warnings = warnings
         return res
 
-    def curve(self, scan, x, y, monitor=None, monitor_gain=False, per_photon=False, fit=False):
+    def curve(self, scan, x, y, monitor=None, monitor_gain=True, per_photon=False, fit=False):
         """Column ``y`` of ``scan`` against column ``x``, as the window's SpecPlot plots and saves it (#145):
         divided by column ``monitor`` (times the Monc gain factor or per incident photon, as the window's
         options) when one is given; ``fit``: the scan-shape fit of the SpecPlot (a peak, an edge or a box;
@@ -1087,7 +1102,7 @@ class Experiment:
         return out
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
-                     calibration=None, errors=None, absfac=None, monitor_gain=False,
+                     calibration=None, errors=None, absfac=None, monitor_gain=True,
                      per_photon=False, channels=None):
         """Fluorescence intensity per spectrum, as the window's "Sum All".
 
@@ -1099,7 +1114,9 @@ class Experiment:
         n the scan's absorber setting (``Scan.parameters['Absorber']``; for
         getandsave_mca scans the last #A above them). ``monitor_gain``: also
         divide by the `Monc` gain, i.e. by M·S/S_ref instead of M
-        (lss_core.monitor; only with monitor='Monc'); scans whose gain is
+        (lss_core.monitor; only with monitor='Monc'); on by default since
+        2026-12-01, as in the window (the owner, #333; False: as before,
+        divided by M alone); scans whose gain is
         unknown get no factor and are listed in ``result.unknown_gain``.
         ``per_photon``: divide by the incident photons instead (F54;
         lss_core.flux.photon_factor: xray_fluxor route D, Monc dark 50 Hz,

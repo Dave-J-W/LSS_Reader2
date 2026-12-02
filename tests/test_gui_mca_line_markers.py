@@ -43,10 +43,10 @@ def test_lines_marked_for_an_element(xf, qapp, recorder):
     box.setCurrentIndex(box.findData('Zn K'))
     qapp.processEvents()
     lines, texts = _markers(ax)
-    want = {d['label']: d['energy'] for d in xrf_lines.markers('Zn K', 10.0)}    # the files' #Energy is 10.0
+    want = {d['label']: 1000 * d['energy'] for d in xrf_lines.markers('Zn K', 10.0)}   # #Energy 10.0; the tab in eV
     assert sorted(t.get_text() for t in texts) == sorted(want)
     for line, t in zip(lines, texts):
-        assert line.get_xdata()[0] == want[t.get_text()]
+        assert line.get_xdata()[0] == pytest.approx(want[t.get_text()])
     assert [l for l in ax.lines if l not in lines] == curves                     # no curve changed
     assert (ax.get_xlim(), ax.get_ylim()) == lims                                # nor the limits
     from mplwidget import data_curves
@@ -59,7 +59,7 @@ def test_lines_marked_for_an_element(xf, qapp, recorder):
     # hover over Zn Kα: its tooltip
     canvas.draw()
     ka = [l for l, t in zip(*_markers(ax)) if t.get_text() == 'Zn Kα'][0]
-    px, py = ax.transData.transform((8.6389, np.mean(ax.get_ylim())))
+    px, py = ax.transData.transform((8638.9, np.mean(ax.get_ylim())))
     canvas.show_marker_tip(MouseEvent('motion_notify_event', canvas, px, py))
     assert canvas._lss_shown_tip == ka._lss_tip and '8.639' in ka._lss_tip
     canvas.show_marker_tip(MouseEvent('motion_notify_event', canvas, px + 60, py))
@@ -79,16 +79,16 @@ def test_crowded_labels_are_hidden_and_come_back_on_zoom(xf, qapp, recorder):
     ax = canvas.ax
     w.mcaLinesComboBox.setCurrentIndex(w.mcaLinesComboBox.findData('Zn K'))
     qapp.processEvents()
-    ax.set_xlim(0, 400)                       # wide: many keV per label width
+    ax.set_xlim(0, 400000)                    # wide: many keV per label width (the axis in eV)
     canvas.draw()
     texts = _markers(ax)[1]
     shown = [t.get_text() for t in texts if t.get_visible()]
     assert 'Zn Kα' in shown and len(shown) < len(texts)                 # lines first; some hidden
-    ax.set_xlim(9.4, 10.1)
+    ax.set_xlim(9400, 10100)
     canvas.draw()
-    near = {t.get_text(): t.get_visible() for t in texts if 9.4 <= t.xy[0] <= 10.05}
+    near = {t.get_text(): t.get_visible() for t in texts if 9400 <= t.xy[0] <= 10050}
     assert near == {'Zn Kβ': True, 'Compton': True, 'elastic': True}
-    assert all(not t.get_visible() for t in texts if not 9.4 <= t.xy[0] <= 10.1)     # out of view
+    assert all(not t.get_visible() for t in texts if not 9400 <= t.xy[0] <= 10100)   # out of view
     assert recorder.exceptions == []
 
 

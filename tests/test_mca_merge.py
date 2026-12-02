@@ -91,7 +91,7 @@ def test_window_merge_default_and_script(window, qapp, recorder, xf, tmp_path):
     sweep._select_scans(w, qapp, list(range(1, 1 + len(MCA))))
     sweep._select_images(w, qapp, None)
     w.ui.mcaXAxisComboBox.setCurrentIndex(1)                 # Qz
-    w.ui.mcaRanLineEdit.setText('5.6:7.2')
+    w.ui.mcaRanLineEdit.setText('5600:7200')
     w.ui.mcaSumAllPushButton.click()
     qapp.processEvents()
     rows = [list(r) for r in w.mcaIntData]

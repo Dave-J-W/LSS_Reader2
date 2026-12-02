@@ -116,7 +116,9 @@ def data_curves(ax):
 	"""The curves of a plot that a style can apply to, in drawing order: its
 	lines in data coordinates, but error-bar caps and companion bar lines,
 	reference lines (axhline, axvline: not in data coordinates) and zero
-	lines. Returns (curve, its name: the legend label, or '' for none)."""
+	lines. Returns (curve, its name: the legend label, else ``_lss_name``
+	(a curve kept out of the legend but named for its style: the MCA fits),
+	or '' for none)."""
 	caps, named = set(), {}
 	for c in ax.containers:
 		parts = getattr(c, 'lines', None) or ()
@@ -129,7 +131,7 @@ def data_curves(ax):
 		if (id(l) in caps or getattr(l, '_lss_bar_of', None) is not None or getattr(l, '_lss_zero', False)
 		        or l.get_transform() != ax.transData):
 			continue
-		lab = named.get(id(l)) or str(l.get_label() or '')
+		lab = named.get(id(l)) or getattr(l, '_lss_name', None) or str(l.get_label() or '')
 		out.append((l, '' if lab.startswith('_') else lab))
 	return out
 
@@ -173,6 +175,16 @@ def _fresh(ax):
 	fresh = getattr(ax, '_lss_fresh', True)
 	ax._lss_fresh = False
 	return fresh
+
+
+def skip_fixed_ranges(ax):
+	"""The next draw of ``ax`` leaves the fixed ranges of its plot options
+	(This plot) unapplied, so that it shows all that is drawn now. For a plot
+	whose data were just replaced (the MCA integrals after Sum All or Fit
+	lines; the owner, 2026-12-01: "autoscale the lower pane to show all the
+	new reduced data rather than ... remember some zoom setting"). Call it
+	after ``ax.clear()``."""
+	_fresh(ax)                     # wraps clear() the first time, and marks the axes not fresh
 
 
 def _style_curve(line, rule, companions, tabwide):

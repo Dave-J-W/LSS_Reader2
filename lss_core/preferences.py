@@ -87,6 +87,12 @@ DEFAULTS = {
     # the folder the last reflectivity Export went to, proposed for the next one (F105, Q-REF-6: straight into
     # XModFit's working folder); '' until the first Export
     'export_folder': '',
+    # File > Export all... (#287): the formats ticked last (lss_core.export.FORMATS)
+    'export_all_formats': ['ref', 'rrf', 'txt'],
+    # the MCA tab (owner, 2026-12-01): the Range field (min:max), one for every SPEC file, and the split between the
+    # spectra and their integrals (the splitter's two sizes; [] until it is dragged)
+    'mca_range': '0:100000',          # eV: the whole spectrum (1:1000 was the whole of a keV axis)
+    'mca_split': [],
 }
 
 

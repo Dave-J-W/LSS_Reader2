@@ -79,7 +79,8 @@ HEADERS = {
     'Settings': ['section', 'key', 'value', 'updated'],
 }
 KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'scan', 'peak fit', 'burn test',
-         'note', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83)
+         'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
+#                                         'export': the record of an export of a result (lss_core.export, #286)
 MAX_VALUES = 8
 
 

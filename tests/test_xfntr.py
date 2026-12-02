@@ -23,7 +23,7 @@ BU = os.path.join(ROOT, 'sample_data', 'bu', '2026sep', '20260902')
 UPDATE = bool(os.environ.get('LSS_UPDATE_GOLDEN'))
 
 LIVE = synth.XF_REAL / synth.XF_LIVE          # real / live time
-WINDOW = '5.6:7.2'                            # keV, +-6.7 sigma about 6.40
+WINDOW = '5600:7200'                            # eV (the MCA tab's unit), +-6.7 sigma about 6.40 keV
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def test_spectra_are_listed_and_normalised(xf, recorder):
     assert sorted(w.nomMcaData) == list(range(len(synth.XF_QZ)))
     energy, y, err = w.nomMcaData[0].T
     raw, _ = synth.xfntr_spectrum(synth.XF_QZ[0])
-    assert energy == pytest.approx(0.02 * np.arange(1, synth.XF_CHANNELS + 1))
+    assert energy == pytest.approx(20.0 * np.arange(1, synth.XF_CHANNELS + 1))   # eV (the tab's unit since 2026-12-01)
     # counts / monitor * (real / live)
     assert y == pytest.approx(raw / synth.XF_MONITOR * LIVE)
     # sigma^2 = (N + N^2/M) / M^2, times the same live-time factor
@@ -226,8 +226,8 @@ def test_peak_fit_recovers_the_known_line(xf, qapp, recorder):
     assert recorder.exceptions == [] and recorder.messages == []
     location, height, width = w.fitpeakpara[0]
     raw, line = synth.xfntr_spectrum(synth.XF_QZ[4])
-    assert location == pytest.approx(0.02 * synth.XF_PEAK_CHANNEL, abs=1e-4)
-    assert width == pytest.approx(0.02 * synth.XF_PEAK_SIGMA, rel=1e-3)
+    assert location == pytest.approx(20.0 * synth.XF_PEAK_CHANNEL, abs=0.1)     # eV, the tab's unit since 2026-12-01
+    assert width == pytest.approx(20.0 * synth.XF_PEAK_SIGMA, rel=1e-3)
     assert height == pytest.approx(line.max() / synth.XF_MONITOR * LIVE, rel=1e-3)
     # flat background of 2 counts per channel
     assert w.fitbgpara[0] == pytest.approx(2 / synth.XF_MONITOR * LIVE, rel=0.05)
@@ -250,8 +250,8 @@ def test_accepted_fit_intensity_is_height_times_width_as_coded(xf, qapp,
     area = line.sum() / synth.XF_MONITOR * LIVE * 0.02      # keV * normalised
     assert inten == pytest.approx(area / np.sqrt(2 * np.pi), rel=2e-3)
     location, height, width = w.fitpeakpara[0]
-    assert err == pytest.approx(np.sqrt(height ** 2 * w.fiterror[2] ** 2
-                                        + width ** 2 * w.fiterror[1] ** 2))
+    assert err == pytest.approx(np.sqrt(height ** 2 * w.fiterror[2] ** 2      # the width in keV, as before the tab
+                                        + width ** 2 * w.fiterror[1] ** 2) / 1000)   # went to eV (2026-12-01)
     # as coded: the frame number and Qz stored are those of the first
     # selected spectrum
     assert (frame, qz) == (5, pytest.approx(synth.XF_QZ[4]))
@@ -291,9 +291,9 @@ def test_fit_curve_can_be_saved(xf, qapp, recorder, tmp_path):
     saved = np.loadtxt(str(tmp_path / 'line_fit.txt'))
     assert saved.shape[1] == 2
     # the curve is the fitted Gaussian plus background on the fit range
-    assert 5.6 <= saved[0, 0] and saved[-1, 0] <= 7.2
+    assert 5600 <= saved[0, 0] and saved[-1, 0] <= 7200                          # eV
     peak = saved[np.argmax(saved[:, 1])]
-    assert peak[0] == pytest.approx(6.40, abs=0.02)
+    assert peak[0] == pytest.approx(6400, abs=20)
     assert peak[1] == pytest.approx(w.fitpeakpara[0][1] + w.fitbgpara[0], rel=1e-2)
 
 

@@ -623,6 +623,16 @@ TOOLS = (
          data='public', defaults={'--out': OUT, '--boot': '40'},
          repo_out='docs/studies/excess_scatter/released', seconds=10.0),
 
+    Tool('pilatus1m_reflection', 'Pilatus 1M: where the specular spot lands, frame by frame (hand-off 12)', 'refl',
+         'data', 'tests/tools/pilatus1m_reflection.py',
+         'Every frame of the 1M reflectivity scans you give it, reduced as Experiment.reflectivity reduces it (the '
+         'spot found frame by frame, #238): its offset from the beam, how far it was from where the search expected '
+         'it, its strength, whether it sat at the search\'s edge; per scan the kind (moving or followed), the offsets '
+         'per 1/A and over a still detector\'s. Public tables carry anonymous labels and pixel offsets only; the key '
+         'stays private. For the data sessions (hand-off 12).',
+         docs=('docs/handoff_out/12-pilatus-1m-reflection.md', 'docs/notes/2026-11-29-pilatus-1m-orientation.md'),
+         data='private', defaults={'--out': OUT}, spec_option='--spec'),
+
     Tool('guard_error_study', 'The guard\'s error: why join error bars are too small on real data', 'refl', 'figures',
          'tests/tools/guard_error_study.py',
          'Study A\'s six joins with hidden per-point scatter (0-3 %): today\'s error rule against inflating by the '
@@ -1325,6 +1335,28 @@ TOOLS = (
          committed_with={'--replicates': '50', '--blanks': 'E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,'
                          'E6.1-c,E6.1-d', '--methods': 'all'},
          repo_out='docs/studies/xrf_shootout/run_blanks', repo_ok=False, seconds=None),
+    Tool('xrf_escape_limits', 'Fit lines: the Si escape fitted, and the upper limit where no line is credible',
+         'fluo', 'data', 'tests/tools/xrf_escape_limits.py',
+         "The reader's Fit lines on the ten public real blanks with synthetic lines of known photons (as "
+         "xrf_blanks), with the Si escape stripped at Reed's place (the default), fitted on the sum where it "
+         "matters ('auto'), or always fitted: the pulls of the series it fits, and the coverage of the 95 % "
+         "Feldman-Cousins interval it gives where it refuses, and on every series (#261). About 30 minutes on 4 "
+         "CPUs as committed.",
+         committed=('docs/studies/xrf_escape_limits',),
+         docs=('docs/notes/2026-12-02-escape-fit-and-limits.md',),
+         data='public',
+         defaults={'--out': OUT, '--replicates': '2', '--blanks': 'E6.1-c,E9.2-a', '--ratios': '0,0.3'},
+         variations=(
+             V('As committed', 'The ten clean blanks, every ratio, 10 series of 10 per condition (about 30 minutes '
+               'on 4 CPUs).', 'docs/notes/2026-12-02-escape-fit-and-limits.md#**The run:**', replicates='10',
+               blanks='E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d',
+               ratios='0,0.1,0.3,1,3'),
+         ),
+         inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv',
+                 'docs/studies/mca_scatter/quantities.csv', 'tests/synthetic/data/xrf_tables.json'),
+         committed_with={'--replicates': '10', '--blanks': 'E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,'
+                         'E6.1-c,E6.1-d', '--ratios': '0,0.1,0.3,1,3'},
+         repo_out='docs/studies/xrf_escape_limits', repo_ok=False, seconds=None),
     Tool('xrf_real_series', 'XRF shootout on real lines: the private burn series', 'fluo', 'data',
          'tests/tools/xrf_real_series.py',
          'Every shootout method on the 19 private burn series (readout A, 10 keV, a line near 8 keV), each '
@@ -1529,6 +1561,12 @@ TOOLS = (
          'with an index; placeholders only, no data.',
          committed=('docs/gui/prototype/screens',), docs=('docs/gui/prototype.md',), data='synthetic',
          defaults={'--out': OUT}, inputs=('docs/gui/inventory',)),
+    Tool('expgui_screens', 'Screenshots of the experiment-layout prototype', 'gui', 'figures',
+         'tests/tools/expgui_screens.py',
+         'The layout by experiment type (expgui, 2026-12-02) in both hierarchies at 1440 x 900: by experiment and '
+         'by stage, the Session page, the NX school file\'s series routed by kind; mock figures, with an index.',
+         committed=('docs/gui/experiment_layout/screens',), docs=('docs/gui/experiment_layout.md',), data='public',
+         defaults={'--out': OUT}, inputs=('expgui', 'ngui/theme.py')),
     Tool('timeline_mock', 'Sample timeline: the mock tab', 'gui', 'figures',
          'tests/tools/timeline_mock.py',
          'A low-fidelity picture of the proposed sample timeline tab drawn from one SPEC file, with the '

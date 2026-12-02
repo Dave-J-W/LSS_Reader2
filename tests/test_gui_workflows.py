@@ -144,7 +144,7 @@ def test_mca_frames_are_normalised(loaded, qapp, dataset, recorder):
     x, y, e = loaded.nomMcaData[0].T
     counts = round(500 * 1.0 + 5)                 # channel 120 of synth data
     live = 1.0 / 0.9                              # real / live time
-    assert x[119] == pytest.approx(1.20)          # 0 + 0.01 * channel
+    assert x[119] == pytest.approx(1200.0)        # 0 + 0.01 keV * channel, in eV (the MCA tab's unit since 2026-12-01)
     assert y[119] == pytest.approx(counts / synth.MONITOR * live)
     assert e[119] == pytest.approx(
         np.sqrt(counts + counts ** 2 / synth.MONITOR) / synth.MONITOR * live)

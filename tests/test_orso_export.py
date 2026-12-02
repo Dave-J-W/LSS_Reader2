@@ -46,6 +46,26 @@ def test_written_and_read_back(tmp_path):
     assert np.allclose(ds[0].data, _curve())
 
 
+def test_the_wavelength_carries_its_spread_as_an_estimate(tmp_path):
+    """#290 (the owner, 2026-12-01): dλ/λ = 1.4e-4 FWHM, marked as an estimate, as the wavelength's error. Refl1D
+    1.0.1 read wavelength.error.error_value and crashed on files without it (#280). The columns do not change."""
+    p = orso.write_ort(str(tmp_path / 'x.ort'), _curve(dq=True), 'spec', [6], 1.23984)
+    ds = fo.load_orso(p)[0]
+    w = ds.info.data_source.measurement.instrument_settings.wavelength
+    assert w.magnitude == pytest.approx(1.23984) and w.unit == 'angstrom'
+    assert w.error.error_value == pytest.approx(1.23984 * 1.4e-4, rel=1e-3)
+    assert (w.error.value_is, w.error.error_type) == ('FWHM', 'resolution') and 'estimate' in w.error.comment
+    assert np.allclose(ds.data, _curve(dq=True))                        # sQz takes no wavelength term (#290)
+
+
+def test_refnx_reads_the_file(tmp_path):
+    """A real downstream reader (refnx, #280/#281) loads a reader file: the points and the resolution column."""
+    refnx_dataset = pytest.importorskip('refnx.dataset')
+    p = orso.write_ort(str(tmp_path / 'x.ort'), _curve(dq=True), 'spec', [6], 1.23984)
+    ds = refnx_dataset.ReflectDataset(p)
+    assert len(ds) == 20 and np.allclose(ds.x, _curve()[:, 0]) and np.allclose(ds.x_err, 4e-4)
+
+
 def test_sqz_when_the_reduction_has_it(tmp_path):
     ds = fo.load_orso(orso.write_ort(str(tmp_path / 'y.ort'), _curve(dq=True), 'f', [1], 1.24))
     c = ds[0].info.columns[3]

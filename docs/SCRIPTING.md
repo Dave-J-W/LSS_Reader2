@@ -222,7 +222,7 @@ no factor).
 The normalised value is N · (t_real/t_live) · absfac**n / M per channel:
 proportional to fluorescence per photon on the sample while the monitor
 gain, energy and geometry stay the same (`physics_notes.md`, 2026-11-17;
-`monitor_gain=True` also divides by the
+`monitor_gain=True` (the default since 2026-12-01, as in the window: the owner, #333; give `monitor_gain=False` for the old arithmetic) also divides by the
 `Monc` gain, i.e. by M·S/(5 µA/V), S from `#M Monc Gain` (the last one
 above an MCA scan); scans whose gain is unknown get no factor and are
 listed in `flu.unknown_gain`. `per_photon=True` divides by the incident
@@ -320,6 +320,34 @@ Series, stale results and remakes (2026-11-22):
     kind, items = live.item_for(call, res, used)
     X, Y, V, E = wb.map(rid)                               # a saved GID map, as a grid
 
+## Exporting a saved result (2026-12-01, #286)
+
+The window's Export writes from a saved result too, so a script, "Export all..." and the window give the same
+files from the same workbook row (`lss_core.export`):
+
+    from lss_core import export, workbook
+    wb = workbook.Workbook(workbook.path_for(spec, out_dir))
+    for row in export.exportable(wb):                      # the latest version of each result, newest first
+        print(row['id'], row['kind'], row['scans'], row['label'], export.formats_for(row['kind']))
+    done = export.export_result(wb, 'R0003', 'extracted_data/20260923_S6-9', ('ref', 'rrf', 'ort'),
+                                options={'owner_name': 'A. Name'}, spec_file=spec)
+    done.files, done.replaced, done.missing                # what was written, what it replaced, what it could not
+    export.exports_of(wb, 'R0003')                         # the export records of R0003 (Saved rows of kind 'export')
+
+- **Formats:**
+  - a reflectivity has `ref` (`_ref.txt`), `rrf` (`_rrf.txt`, made from R with the Qc and Qoff it was saved
+    with), `ort` and `cov`. The `cov` sidecars are made again from the recipe, so they need `spec_file`; they
+    are written only when the patch made again is the saved one.
+  - Every other kind has `txt`: the saved columns, under a line of their names.
+- **The record:** `export_result` records the export in the workbook and saves it. Pass `record=False` to
+  leave the workbook alone, or use `export.export(export.Record.from_workbook(wb, rid), base, formats)`.
+- **Several at once** (File > Export all..., #287): `export.export_all(wb, ['R0003', 'R0007'], ('ref', 'rrf',
+  'txt'), spec_file=spec)` writes into the `extracted_data` folder beside the SPEC file (made when missing; pass
+  `folder=` for another). Names follow F105 (`export.base_for`), and each export is recorded. It returns
+  `(folder, made, [Exported])`.
+- **Precision:** the workbook keeps about 16 significant digits, so a value read back can differ from the
+  reduction's by one unit in the last place. The `%.4e` files are the same bytes.
+
 ## Peaks (2026-11-21)
 
     from lss_core import peaks
@@ -352,10 +380,18 @@ decision of 2026-11-26, revised the same day), and so can a script:
 The reader's fit is Poisson, with the Si escapes stripped
 (`strip_escapes=True`) and the line's position and width from the sum of
 the series; `detector_width=True` (with `noise_kev`) fixes the width at the
-detector model's instead, which needs the detector's own noise. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
+detector model's instead, which needs the detector's own noise. The default, `detector_width=None`
+(since 2026-12-01, the owner, #334), takes the detector's width for a single spectrum and the sum's
+for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
 reader's fit gives no number: `both['each']` is empty and `both['refused']` says why (`credible=False` keeps the
-old behaviour). XeRay is one
+old behaviour). Then (or when the sum shows no line) `both['limits']` holds, per spectrum, the line's area at
+the detector's width and the asked energy with a 95 % Feldman–Cousins interval (`fl.line_limits`, 2026-12-02,
+#261): `upper`, `area`, `error`, `lower`, and `limit` True where the interval reaches zero (quote the upper end
+only). `strip_escapes='auto'` (an option, 2026-12-02, #261) fits the Si escape's size and offset on the series'
+sum where it matters and stands apart from the line (`fl.fit_escape`; `both['escape']` says what was done and
+why), else strips as `True` does; `'fit'` always fits it. On the public 6.1 keV blanks it removes Ti K's −3σ
+bias (`docs/notes/2026-12-02-escape-fit-and-limits.md`). XeRay is one
 Gaussian on a straight line by unweighted least squares, with the error
 √(counts in the window): too small where the background is large (the XRF
 shootout's pull SD 1.92). `fl.merge_rows` merges every (I, σ) pair of a row.
@@ -388,8 +424,16 @@ A summed cut that leaves out the pixels of a frame that Poisson cannot explain f
 Pilatus 1M scans (F17, 2026-11-29): a scan whose header has `#B5 x y distance 0` takes its frames from
 `pilatus1m/` beside the SPEC file and its beam pixel and distance from `#B5`; `exp.image_folder(scan)` says where.
 `exp.frames`, and what is built on it, then read them as the 100K's. The beam pixel is right (#236). On the 1M the
-reflection moves along columns, off the beam: `exp.reflectivity` follows it there (#238; `reflectivity.spot_shift`,
-`frame_row(axis='columns')`), while `detector_qoff` and the window's own reflectivity still assume rows (F18).
+reflection moves along columns, either way or not at all (the 1M's stage may follow it), so `exp.reflectivity` finds
+the spot on each frame from the scan's frames before it (#238, `reflectivity.SpotTrack`, `frame_row(axis='columns',
+track=)`), as the window's Ref Patch does; `r.spots[(scan, point)]` is (column, row, found) of each 1M frame's box.
+`detector_qoff` still assumes rows (F18).
+
+    from lss_core import reflectivity as refl
+    track = refl.SpotTrack(wavelength, distance)          # one per scan, fed its frames in order
+    row, info = refl.frame_row(det, image, error, monitor, beam_xy, qz, (21, 11), 0.5, 'H', distance, False,
+                               axis='columns', track=track)
+    info['centre'], info['expected'], info['found'], info['search']
 
 Det_Th positions for a patched GID scan (F32, 2026-11-29): a frame of an earlier scan is the template (its slits,
 distances, incidence), and each 2θ bin of the range is seen at least `looks` times (24, NX 11's):
@@ -428,6 +472,10 @@ this line to the Script pane):
     flu = exp.fluorescence([3], window=(5.6, 7.2))
     flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2)))   # rows: the reader's fit, then XeRay's
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
+    flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
+
+Where Fit lines gives no number, `save` also writes zinc_flu_limits.txt: x, the 95 % upper end, the area, its
+error, the lower end, and `limit` or `interval` (#261).
 
 With `flu.fit_lines(..., pymca=True)` (2026-11-29, the owner's option; needs PyMca5) PyMca's area (SNIP 15) is
 kept beside the reader's in `flu.pymca` (`fits`, `group`, `notes`), and `save` adds zinc_flu_pymca.txt. The element
@@ -725,3 +773,22 @@ is summed over the run's signal rows, and the peaks of the run's mean profile
 are followed frame by frame (`fit=` a `peaks.FitOptions`). Every spectrum's
 line is fitted as "Fit lines" does (`mca_options=`). `run.spread(5)` gives
 the five frames the tab's line-cut panel shows by default.
+
+## Confidence intervals near a boundary (Feldman and Cousins, 2026-12-01)
+
+`lss_core.confidence` gives intervals that turn by themselves from an upper limit into a two-sided interval as
+a signal grows, and cover at their stated level. It follows Feldman and Cousins, Phys. Rev. D 57, 3873 (1998);
+`docs/notes/2026-12-01-feldman-cousins-in-code.md` says what is checked against the paper.
+
+    from lss_core import confidence as fc
+    fc.gaussian_interval(x0, 0.95, sigma=s)          # (µ1, µ2) for a measurement x0 ± s of a mean ≥ 0
+    fc.gaussian_upper_limit(-0.4, 0.95)              # 1.58: an upper limit, never empty, for an unphysical x0
+    fc.gaussian_intervals(values, 0.95, sigma=errs)  # many at once
+    fc.poisson_interval(n0, b, 0.90)                 # n0 counts on a known background b (Tables II-IX)
+    fc.poisson_sensitivity(b, 0.90)                  # the mean upper limit with no signal (§VI)
+    fc.gaussian_gof(x0), fc.poisson_gof(n0, b)       # P(as low or lower | no signal): below 1 %, distrust the data
+    # any model: simulate(theta, rng) -> data; statistic(data, theta) = -2 ln R, best fit physical (Eq. 5.4)
+    fc.mc_region(thetas, data, simulate, statistic, cl=0.90)   # the accepted parameter points (Eq. 5.7)
+
+Quote the measured value and its error beside the interval (the paper's §VII), and the sensitivity when fewer
+counts are seen than the background predicts.

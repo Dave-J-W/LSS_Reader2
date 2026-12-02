@@ -103,7 +103,7 @@ def test_script_reproduces_fluorescence_export(window, qapp, recorder, tmp_path)
     w.directory = str(tmp_path)
     sweep._select_scans(w, qapp, None)
     sweep._select_images(w, qapp, None)
-    _sum(w, qapp, '5.6:7.2')
+    _sum(w, qapp, '5600:7200')
     w.ui.mcaXAxisComboBox.setCurrentIndex(2)          # energy on x
     qapp.processEvents()
     gui = str(tmp_path / 'gui')
