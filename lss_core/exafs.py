@@ -9,15 +9,19 @@ What the owner asked for, and what is here:
   does; the incident energy is each MCA block's ``#Energy``.
 - **Dead time:** × real/live time per point (``#@CTIME``), as ``fluorescence.normalise_spectrum``; the
   7-element Xspress3 corrects its own (D48), and its real and live times are then equal.
-- **Absorbers:** the counts are multiplied by the scan's absorber factor, one number for the whole scan
-  (``absorbers='scan'``, the default, as ``Experiment.fluorescence``): it scales the curve and leaves its
-  shape alone. ``absorbers='point'`` takes the factor at each point's energy instead
-  (``absorbers.for_energy``: 50 µm Al per unit below 9.70 keV), which is what the reader's model implies if
-  the foils sit after the monitor (owner, 2026-11-17). **On real energy scans it is wrong:** one edge measured
-  at absorber settings 3, 4, 5 and 6 keeps the same step with one factor per scan (3.3-3.8), but with the
-  per-point factor the step falls with the setting (2.2, 1.8, 1.6, 1.4), as it cannot for one sample
-  (``docs/notes/2026-12-01-exafs-output.md``). Which of the model's two assumptions fails (where the foils
-  are, or what a setting means below 9.7 keV) is a question for the owner.
+- **Absorbers:** ``Monc`` is upstream of the foils (owner, 2026-11-17 and 2026-11-24; measured in hand-off
+  02), and below 10.52 keV a setting n is n × 50 µm Al in six binary-weighted foils (owner, 2026-11-18). So
+  the counts are multiplied by the absorber factor, and **in an energy scan that factor changes along the
+  scan**, because the foils' transmission does: one unit's factor goes from 4.54 to 3.13 across 6.06-6.68
+  keV. ``absorbers='point'`` (the default) takes it at each point's energy (``absorbers.for_energy``);
+  'scan' takes the scan's ``#W`` energy for every point, as ``Experiment.fluorescence`` does, which tilts
+  the curve by n × that change. **Checked on real energy scans** (``docs/notes/2026-12-01-exafs-output.md``):
+  the elastic and Compton scatter, which has no edge, follows the per-point foil transmission across the
+  scan (a slope of 1.16 ± 0.04 against the model's 1, one run, settings 4-8).
+- **What is not corrected:** the monitor chamber's efficiency and the air between sample and detector both
+  change with energy too. They are smooth across the scan; in the scatter check they leave a factor 1.7-1.9
+  between the scan's ends that is the same at every absorber setting. Athena's or Larch's pre- and post-edge
+  normalisation takes such a smooth factor out.
 - **The monitor's gain:** as ``fluorescence`` (``monitor_gain``, the SR570's #M line).
 - **A file for Athena/Larch:** ``ExafsResult.save``: '#' header lines (the provenance), then columns
   energy (eV), I0, IF, mu = IF / I0 and its error. I0 is the monitor (gain-corrected); IF the line's counts,
@@ -100,7 +104,7 @@ def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
     return fluo.absorber_factor(model, n)
 
 
-def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='scan',
+def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='point',
           calibrated_foils=True, absfac=None, errors=None):
     """The EXAFS curve of the energy scans ``scans`` of ``exp`` (an ``Experiment``): see the module
     docstring. ``window``: the line's (lo, hi) in keV; ``absorbers``: 'point' or 'scan'; ``absfac``: a fixed

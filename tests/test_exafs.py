@@ -6,12 +6,10 @@ real), a line whose counts are mu(E) x monitor / (absorber factor at E) x live/r
 the owner's PC have this shape (151-159 points, 2 s, absorber 1-8, the 7-element detector); read there
 (2026-12-01, data session): the header layout and the scan command only.
 
-- ``absorbers='point'`` (the absorber factor at each point's energy) gives mu back to rounding on noiseless
-  counts made with that model.
-- The default, one factor for the scan (as ``Experiment.fluorescence``), keeps the curve's shape as measured: on
-  this truth it is tilted by the foil's change across the scan, 4.54 / 3.13 = 1.45 for one unit of 50 µm Al
-  from 6.06 to 6.68 keV. Real energy scans say the per-point model is wrong (``lss_core.exafs`` docstring), so
-  the default is the one that changes no shape.
+- The default, the absorber factor at each point's energy, gives mu back to rounding on noiseless counts.
+- One factor for the scan (``absorbers='scan'``, as ``Experiment.fluorescence``) tilts it by the foil's change
+  across the scan: 4.54 / 3.13 = 1.45 for one unit of 50 µm Al from 6.06 to 6.68 keV. Real energy scans'
+  scatter follows the per-point factor (``lss_core.exafs`` docstring).
 - ``merge`` adds two scans as ΣIF / ΣI0; ``save`` writes a file whose last '#' line names the columns.
 """
 import os
@@ -88,11 +86,13 @@ def test_noiseless_mu_comes_back(clean):
     assert r.absorber[0] == pytest.approx(4.5358) and r.absorber[-1] == pytest.approx(3.1329)
 
 
-def test_the_default_one_factor_per_scan_keeps_the_measured_shape(clean):
+def test_one_factor_per_scan_tilts_the_curve(clean):
     exp = Experiment(clean)
-    r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)   # the default: 'scan'
+    r = exafs.exafs(exp, [1], window=(4.8, 5.2), absorbers='scan', errors='legacy', monitor_gain=False)
     ratio = r.rows[:, 3] / mu_true(E)
     assert np.allclose(r.absorber, r.absorber[0])               # the #W energy's factor everywhere
+    assert np.allclose(exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False).rows[:, 3],
+                       mu_true(E), rtol=1e-4)                  # the default is 'point'
     assert ratio[-1] / ratio[0] == pytest.approx(4.5358 / 3.1329, rel=1e-3)
 
 

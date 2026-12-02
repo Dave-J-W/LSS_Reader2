@@ -690,9 +690,9 @@ wavelength, sample and signal shape; the reader does not check.
 
 Per point of an energy scan: the incident energy (eV, the MCA block's `#Energy`), I0 (the monitor,
 gain-corrected), IF (the line's counts × real/live time × the absorber factor) and mu = IF / I0 with its
-error. `merge` adds scans as ΣIF / ΣI0 at equal energies. The absorber factor is the scan's one number by
-default; `absorbers='point'` takes it at each point's energy, which real scans contradict (C92). Edge, pre- and
-post-edge lines, normalisation and χ(k) are Athena's or Larch's.
+error. `merge` adds scans as ΣIF / ΣI0 at equal energies. The absorber factor is taken at each point's
+energy (the foils' transmission changes along the scan; `absorbers='scan'` for one factor, as
+`fluorescence`). Edge, pre- and post-edge lines, normalisation and χ(k) are Athena's or Larch's.
 
 ## Per-point times (2026-11-19)
 

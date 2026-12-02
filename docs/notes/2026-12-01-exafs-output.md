@@ -1,4 +1,4 @@
-# EXAFS output from energy scans, and what real scans say about the absorber factor (F36, #150)
+# EXAFS output from energy scans, with the absorber factor point by point (F36, #150)
 
 - **Date, who:** 2026-12-01, Reflection guy (data session), for #150, at the owner's request. The fitting
   parts of #150 (the edge estimator; E0, pre- and post-edge lines, normalisation, χ(k)) are left to Athena or
@@ -16,20 +16,25 @@
   point), absorber settings 1 to 11, 35–64 scans per run with spectra. Another run's energy scans have no
   spectra, only the scaler columns.
 - **The absorber factor along an energy scan:**
-  - The reader's model says the foils sit after the monitor (owner, 2026-11-17) and one setting unit is 50 µm
-    Al below 9.70 keV. If both held, an energy scan would have to be corrected point by point: one unit's
-    factor goes from 4.54 to 3.13 across 6.06–6.68 keV, and eight units' by a factor 6.
-  - **The real scans say no.** One edge was measured at settings 3, 4, 5 and 6. Its ratio of the
-    high-energy to the low-energy level is 3.65, 3.50, 3.57 and 3.27 with one factor per scan, and 2.22,
-    1.80, 1.56 and 1.45 with the per-point factor. One sample cannot change its edge step with the absorbers,
-    so the per-point model is wrong for these scans. Settings 7 and 8 give 4.9 and 7.4 with one factor too;
-    that is not explained.
-  - **So the default is one factor per scan** (`absorbers='scan'`, at the scan's `#W` energy, as
-    `Experiment.fluorescence`). It scales the curve and leaves its shape as measured. `absorbers='point'`
-    stays as an option, for a beamline where the model holds.
-  - **For the owner** (#150): where are the foils relative to the monitor, and what does a setting n mean
-    below 9.7 keV? The same model sets the absorber factor of XFNTR scans below 9.7 keV.
+  - What the repo already records: `Monc` is upstream of the absorbers (owner, 2026-11-17 and 2026-11-24;
+    measured in `docs/handoff_out/02-absorber-patch-check.md` §3). Below 10.52 keV the foils are Al, and a
+    setting n is n × 50 µm in six binary-weighted foils (owner, 2026-11-18; `lss_core.absorbers`). SPEC's
+    `escan` macro steps the energy only and leaves the absorbers in.
+  - So an energy scan needs its absorber factor point by point. One unit's factor goes from 4.54 to 3.13
+    across 6.06–6.68 keV, and eight units' by a factor 6. The default is `absorbers='point'`; `'scan'` (one
+    factor at `#W`, as `Experiment.fluorescence`) is the option.
+  - **Checked on the real scans with the scatter peak**, which has no edge. Per point: the counts in
+    E − 0.45 … E + 0.15 keV (elastic and Compton) over `Monc`, the last 15 points over the first 15. In one
+    run at 7.1–7.8 keV, settings 4–8, that ratio follows the foils' predicted change: a log-log slope of
+    1.16 ± 0.04, where the per-point model says 1 and no foil dependence would give 0. A second group of
+    settings gives 1.38 ± 0.31; a third, which mixes samples and angles, gives 0.38 ± 0.19.
+  - **Left over:** a smooth factor of 1.7–1.9 between the scan's ends, the same at every setting: the
+    monitor chamber's efficiency falling with energy, and the air between the sample and the detector.
+    Neither is corrected here; Athena's or Larch's pre- and post-edge normalisation takes it out.
+  - **A first check pointed the wrong way, and why.** The fluorescence edge's high-to-low ratio at settings
+    3–6 stayed at 3.3–3.7 with one factor per scan and fell to 1.4–2.2 with the per-point factor. That
+    compared different samples: a more concentrated one needs more absorbers and shows a flatter edge
+    (self-absorption). The scatter has no such dependence on the sample's element.
 - **How it is known:** test `tests/test_exafs.py` (synthetic energy scan with known mu, noiseless and
-  Poisson); a run of `exafs` on the private energy scans with both settings (ratios of mean mu over the last
-  and first 15 points). `synthetic.interleaved.mca_file` takes per-block energies and monitors now.
+  Poisson); a run on the private energy scans: the scatter check above, and `exafs` with both settings. `synthetic.interleaved.mca_file` takes per-block energies and monitors now.
 - **Numbers that changed:** none (a new output).
