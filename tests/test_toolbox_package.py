@@ -112,6 +112,16 @@ def test_a_choice_that_cannot_be_carried_says_why(tmp_path):
         sources.arguments(many, APPEND_SPEC, sources.FOLDER, [str(deep)])
 
 
+def test_a_run_writes_into_its_own_folder():
+    """A run from the window writes into its run folder, never into the repository (the smoke run of
+    2026-12-02 found two items whose default --out was their committed folder); in the packaged build the
+    program's folder may not even be writable."""
+    for t in catalog.TOOLS:
+        for k, v in list(t.defaults.items()) + list(t.scratch_args.items()):
+            if k in ('--out', '--outdir', '--output') and v:
+                assert catalog.OUT in str(v), (t.id, k, v)
+
+
 def test_the_packaged_build_offers_what_it_can_run():
     offered = bundle.items()
     ids = {t.id for t in offered}

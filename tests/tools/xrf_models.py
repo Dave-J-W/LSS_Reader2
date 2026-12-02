@@ -220,14 +220,15 @@ def cmd_compare(a):
             zr[(r['condition'], r['method'])] = r
     rows, zrows = [], []
     runs = [(m, m, real, zr) for m in MODELS]
+    runs_dir = a.runs or a.out                    # the twins' runs (by default beside the tables, as committed)
     for m in MODELS:                              # the floor: a second draw of a twin against the first
-        d0 = os.path.join(a.out, 'run_' + m)
+        d0 = os.path.join(runs_dir, 'run_' + m)
         if os.path.exists(os.path.join(d0, 'scores.csv')):
             runs.append((m + '_redraw', m + '_redraw',
                          {(r['condition'], r['method']): r for r in _read(os.path.join(d0, 'scores.csv'))},
                          {(r['condition'], r['method']): r for r in _read(os.path.join(d0, 'zero.csv'))}))
     for m, run, real, zr in runs:
-        d = os.path.join(a.out, 'run_' + run)
+        d = os.path.join(runs_dir, 'run_' + run)
         if not os.path.exists(os.path.join(d, 'scores.csv')):
             print('no', d)
             continue
@@ -288,6 +289,7 @@ def main(argv=None):
                    help="only a second, independent draw of each twin (twins_<model>_redraw/): the compare's floor")
     c = sub.add_parser('compare')
     c.add_argument('--out', required=True)
+    c.add_argument('--runs', default=None, help="folder holding the twins' runs (run_<model>/); default: --out")
     c.add_argument('--real', default=os.path.join('docs', 'studies', 'xrf_shootout', 'run_blanks') + ',' +
                    os.path.join('docs', 'studies', 'xrf_shootout', 'run_blanks_options'))
     a = ap.parse_args(argv)
