@@ -1,0 +1,36 @@
+xrf_escape_limits: 240 conditions, 10 series of 10 each
+== 10 keV blanks
+strip  fitted series: |pull mean| mean 0.68, max 1.76; pull SD median 1.08 | refused 1120 of 4000 spectra, their 95% coverage 0.934 (13 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.931, min 0.77 | escape fitted in 0% of series
+auto   fitted series: |pull mean| mean 0.68, max 1.76; pull SD median 1.08 | refused 1120 of 4000 spectra, their 95% coverage 0.934 (13 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.931, min 0.77 | escape fitted in 0% of series
+fit    fitted series: |pull mean| mean 0.90, max 3.11; pull SD median 1.13 | refused 1250 of 4000 spectra, their 95% coverage 0.852 (15 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.865, min 0.37 | escape fitted in 100% of series
+== 9.2 keV blanks
+strip  fitted series: |pull mean| mean 1.15, max 4.02; pull SD median 1.05 | refused 1360 of 8000 spectra, their 95% coverage 0.897 (21 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.869, min 0.50 | escape fitted in 0% of series
+auto   fitted series: |pull mean| mean 1.15, max 4.02; pull SD median 1.05 | refused 1360 of 8000 spectra, their 95% coverage 0.897 (21 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.869, min 0.50 | escape fitted in 0% of series
+fit    fitted series: |pull mean| mean 0.82, max 3.46; pull SD median 1.21 | refused 1530 of 8000 spectra, their 95% coverage 0.778 (27 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.756, min 0.17 | escape fitted in 100% of series
+== 6.1 keV blanks
+strip  fitted series: |pull mean| mean 2.62, max 8.04; pull SD median 1.11 | refused 3810 of 12000 spectra, their 95% coverage 0.728 (48 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.681, min 0.07 | escape fitted in 0% of series
+auto   fitted series: |pull mean| mean 1.25, max 11.16; pull SD median 1.07 | refused 2830 of 12000 spectra, their 95% coverage 0.893 (38 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.910, min 0.52 | escape fitted in 67% of series
+fit    fitted series: |pull mean| mean 1.20, max 9.95; pull SD median 1.07 | refused 2830 of 12000 spectra, their 95% coverage 0.841 (38 conditions) | limits on every series (ratio <= 0.3): coverage mean 0.883, min 0.17 | escape fitted in 75% of series
+
+== per line: |pull mean| mean/max of the fitted series (ratio > 0), pull SD median, median relative error at ratio >= 1, coverage of the limits on every series (ratio <= 0.3) mean/min, coverage on the refused spectra, refused spectra
+E10   Cu K  strip  0.82/ 1.49  1.04  +0.006  0.943/0.84  0.931  400
+E10   Cu K  auto   0.82/ 1.49  1.04  +0.006  0.943/0.84  0.931  400
+E10   Cu K  fit    1.25/ 3.11  1.10  -0.048  0.937/0.85  0.951  530
+E10   Zn K  strip  0.54/ 1.76  1.10  -0.003  0.918/0.77  0.935  720
+E10   Zn K  auto   0.54/ 1.76  1.10  -0.003  0.918/0.77  0.935  720
+E10   Zn K  fit    0.53/ 1.45  1.15  +0.007  0.793/0.37  0.766  720
+E9.2  Cu K  strip  0.47/ 1.14  1.05  -0.016  0.910/0.79  0.906  1050
+E9.2  Cu K  auto   0.47/ 1.14  1.05  -0.016  0.910/0.79  0.906  1050
+E9.2  Cu K  fit    0.43/ 1.25  1.12  +0.001  0.856/0.63  0.859  1030
+E9.2  Ni K  strip  1.84/ 4.02  1.03  +0.036  0.828/0.50  0.876  310
+E9.2  Ni K  auto   1.84/ 4.02  1.03  +0.036  0.828/0.50  0.876  310
+E9.2  Ni K  fit    1.20/ 3.46  1.34  -0.029  0.656/0.17  0.675  500
+E6.1  Cr K  strip  1.33/ 2.82  1.04  +0.032  0.849/0.52  0.835  1380
+E6.1  Cr K  auto   1.33/ 2.82  1.04  +0.032  0.849/0.52  0.835  1380
+E6.1  Cr K  fit    1.52/ 4.68  1.04  +0.037  0.768/0.17  0.727  1380
+E6.1  La L  strip  3.17/ 8.04  1.16  +0.181  0.598/0.14  0.592  1320
+E6.1  La L  auto   2.02/11.16  1.08  +0.115  0.925/0.71  0.931  770
+E6.1  La L  fit    1.77/ 9.95  1.09  +0.094  0.925/0.71  0.931  770
+E6.1  Ti K  strip  3.22/ 6.76  1.13  -0.081  0.596/0.07  0.756  1110
+E6.1  Ti K  auto   0.41/ 2.51  1.09  +0.008  0.956/0.91  0.964  680
+E6.1  Ti K  fit    0.35/ 1.63  1.09  +0.008  0.956/0.91  0.964  680
