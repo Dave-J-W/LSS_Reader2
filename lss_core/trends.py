@@ -69,6 +69,18 @@ DRAWS = 2000
 SEED = 20261121
 
 
+def _exp_term(a, k, t):
+    """a·exp(k t) with k t kept within ±700, in place on one temporary (the same floats as
+    ``a * np.exp(np.clip(k * t, -700, 700))``; the change-time grids are thousands of curves of 1500 points)."""
+    e = k * t
+    if not isinstance(e, np.ndarray):
+        return a * np.exp(np.clip(e, -700, 700))
+    np.maximum(e, -700, out=e)
+    np.minimum(e, 700, out=e)
+    np.exp(e, out=e)
+    return a * e
+
+
 def model_value(model, p, t):
     with np.errstate(over='ignore', invalid='ignore'):
         return _value(model, p, t)
@@ -81,13 +93,25 @@ def _value(model, p, t):
     if model == 'linear':
         return p[0] + p[1] * t
     if model == 'exponential':
-        return p[0] * np.exp(np.clip(p[1] * t, -700, 700))
+        return _exp_term(p[0], p[1], t)
     if model == 'double exponential':
-        return p[0] * np.exp(np.clip(p[1] * t, -700, 700)) + p[2] * np.exp(np.clip(p[3] * t, -700, 700))
+        return _exp_term(p[0], p[1], t) + _exp_term(p[2], p[3], t)
     raise ValueError('unknown model %r (one of %s)' % (model, ', '.join(MODELS)))
 
 
 def _f(model):
+    """The model as curve_fit calls it, f(t, *p), without ``model_value``'s per-call checks and ``errstate`` (the
+    caller sets that once around the whole fit): the same floats as ``model_value`` (np.clip is min of max), for
+    the exponentials, which curve_fit evaluates a hundred times per fit (#398)."""
+    if model == 'exponential':
+        def f(t, a, k):
+            return a * np.exp(np.minimum(np.maximum(k * t, -700), 700))
+        return f
+    if model == 'double exponential':
+        def f(t, a1, k1, a2, k2):
+            return a1 * np.exp(np.minimum(np.maximum(k1 * t, -700), 700)) \
+                + a2 * np.exp(np.minimum(np.maximum(k2 * t, -700), 700))
+        return f
     return lambda t, *p: model_value(model, p, t)
 
 
@@ -317,7 +341,8 @@ def _fit_exponential(t, y, s, kmax=math.inf):
     p0 = [best[1], best[2]]
     kw = {} if not np.isfinite(kmax) else dict(bounds=([-np.inf, -kmax], [np.inf, kmax]))
     try:
-        p, cov = curve_fit(_f('exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=20000, **kw)
+        with np.errstate(over='ignore', invalid='ignore'):
+            p, cov = curve_fit(_f('exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=20000, **kw)
     except (RuntimeError, ValueError):
         p, cov = np.array(p0), None
     chi2 = float(np.sum(((y - model_value('exponential', p, t)) / s) ** 2))
@@ -330,6 +355,59 @@ def _fit_exponential(t, y, s, kmax=math.inf):
     return np.asarray(p, float), cov, chi2
 
 
+# The grid's screening: pairs whose batched χ² is within this fraction of the least are fitted again exactly, one
+# at a time, and the loop picks among them. Measured 2026-12-03 (#398): the batched χ² differs from the loop's by
+# at most 4.6e-11 of it, over 150 flat, linear and exponential curves × 820 pairs, condition numbers up to 1e10;
+# 1e-6 leaves a margin of 20 000.
+GRID_TIE = 1e-6
+
+
+def _grid_double_loop(t, y, w, ks, pairs=None):
+    """The grid of rate pairs one at a time: the least χ² (first in the order of ``pairs`` among equals) as
+    (χ², a1, k1, a2, k2), None when no pair has a usable (cond ≤ 1e10) design matrix."""
+    best = None
+    if pairs is None:
+        pairs = [(a, b) for a in range(len(ks)) for b in range(a + 1, len(ks))]
+    for a, b in pairs:
+        k1, k2 = ks[a], ks[b]
+        A = np.column_stack([np.exp(k1 * t), np.exp(k2 * t)])
+        if np.linalg.cond(A * w[:, None]) > 1e10:
+            continue
+        p, _, chi2 = _wls(A, y, w)
+        if best is None or chi2 < best[0]:
+            best = (chi2, p[0], k1, p[1], k2)
+    return best
+
+
+def _grid_double(t, y, w, ks):
+    """The best pair of rates of the grid for the double exponential, amplitudes by linear least squares. All the
+    pairs are screened at once (one batched SVD gives each pair's condition number and χ²), then the pairs
+    within ``GRID_TIE`` of the least are fitted again as before, in the old order, so the choice, and the
+    amplitudes it starts from, are the one-at-a-time loop's bit for bit (2026-12-03, #398)."""
+    I, J = np.triu_indices(len(ks), 1)                   # the pairs in the loop's order
+    with np.errstate(all='ignore'):
+        E = np.exp(ks[:, None] * t[None, :])
+        if not np.all(np.isfinite(E)) or not np.all(np.isfinite(w)):
+            return _grid_double_loop(t, y, w, ks)
+        Aw = np.stack([E[I], E[J]], axis=2) * w[None, :, None]
+        try:
+            U, sv, Vh = np.linalg.svd(Aw, full_matrices=False)
+        except np.linalg.LinAlgError:
+            return _grid_double_loop(t, y, w, ks)
+        cond = sv[:, 0] / sv[:, 1]
+        yw = y * w
+        c = np.einsum('pni,n->pi', U, yw) / sv
+        p = np.einsum('pji,pj->pi', Vh, c)
+        r = yw[None, :] - np.einsum('pni,pi->pn', Aw, p)
+        chi2 = np.einsum('pn,pn->p', r, r)
+        usable = ~(cond > 1e10)                           # as the loop: a NaN condition number is let through
+    if not usable.any() or not np.all(np.isfinite(chi2[usable])):
+        return _grid_double_loop(t, y, w, ks)
+    lo = chi2[usable].min()
+    near = np.flatnonzero(usable & (chi2 <= lo * (1 + GRID_TIE) + 1e-300))
+    return _grid_double_loop(t, y, w, ks, [(I[i], J[i]) for i in near])
+
+
 def _fit_double(t, y, s, kmax=math.inf):
     """a1·exp(k1 t) + a2·exp(k2 t): (k1, k2) on a grid with the amplitudes
     by linear least squares, then refined; k1 is the faster (|k1| ≥ |k2|);
@@ -337,21 +415,14 @@ def _fit_double(t, y, s, kmax=math.inf):
     T = max(t.max() - t.min(), 1e-12)
     w = 1 / s
     ks = _rates(T, 41, kmax)
-    best = None
-    for i, k1 in enumerate(ks):
-        for k2 in ks[i + 1:]:
-            A = np.column_stack([np.exp(k1 * t), np.exp(k2 * t)])
-            if np.linalg.cond(A * w[:, None]) > 1e10:
-                continue
-            p, _, chi2 = _wls(A, y, w)
-            if best is None or chi2 < best[0]:
-                best = (chi2, p[0], k1, p[1], k2)
+    best = _grid_double(t, y, w, ks)
     if best is None:
         raise RuntimeError('no usable pair of rates')
     p0 = list(best[1:])
     kw = {} if not np.isfinite(kmax) else dict(bounds=([-np.inf, -kmax, -np.inf, -kmax], [np.inf, kmax, np.inf, kmax]))
     try:
-        p, cov = curve_fit(_f('double exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=40000, **kw)
+        with np.errstate(over='ignore', invalid='ignore'):
+            p, cov = curve_fit(_f('double exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=40000, **kw)
     except (RuntimeError, ValueError):
         p, cov = np.array(p0), None
     chi2 = float(np.sum(((y - model_value('double exponential', p, t)) / s) ** 2))

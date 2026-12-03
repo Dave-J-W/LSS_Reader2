@@ -197,13 +197,15 @@ def ray_geometry(g, row, col, slit_offset=0.0):
                two_theta=math.atan2(ray[1], ray[0]), beta=math.atan2(ray[2], math.hypot(ray[0], ray[1])))
 
 
-def bin_counts_2d(theta, beta, counts, weights, edges, bedges):
+def bin_counts_2d(theta, beta, counts, weights, edges, bedges, idx=None):
     """I = ΣN/ΣW, σ = √ΣN/ΣW per (2θ bin, β bin); every array (frames, rows,
     cols), angles in the units of the edges; NaN angles count nothing.
-    Returns (I, σ, ΣN, ΣW) of shape (bins, β bins)."""
+    Returns (I, σ, ΣN, ΣW) of shape (bins, β bins). ``idx``: the bins of
+    (theta, beta) already found, (``np.digitize(theta, edges) - 1``,
+    ``np.digitize(beta, bedges) - 1``) of the same frames (a level's scans
+    are binned several times; the result does not change)."""
     nb, nbb = len(edges) - 1, len(bedges) - 1
-    i = np.digitize(theta, edges) - 1
-    j = np.digitize(beta, bedges) - 1
+    i, j = (np.digitize(theta, edges) - 1, np.digitize(beta, bedges) - 1) if idx is None else idx
     ok = np.isfinite(theta) & np.isfinite(beta) & (i >= 0) & (i < nb) & (j >= 0) & (j < nbb)
     flat = (i * nbb + j)[ok]
     sn = np.bincount(flat, weights=np.asarray(counts, float)[ok], minlength=nb * nbb).reshape(nb, nbb)
@@ -536,6 +538,75 @@ def area_fraction(s1h, s1v, s4h, s5h, alpha, sam2d, sli2s, dth):
     return abs(area) / 2 / s1x / s1y
 
 
+def area_fractions(s1h, s1v, s4h, s5h, alpha, sam2d, sli2s, dth):
+    """``area_fraction`` for an array of in-plane angles ``dth`` (rad), element
+    for element the same arithmetic (bit for bit; tests/test_gid_speed.py keeps
+    the scalar function as the reference). Elements are grouped by which
+    footprint edges the two slit rays cross (the clipped polygon's shape), and
+    each group is done as arrays."""
+    dth = np.atleast_1d(np.asarray(dth, float))
+    out = np.empty(dth.shape)
+    s1y = s1h
+    s1x = s1v / np.sin(alpha)
+    if not (s1x != 0 and np.isfinite(s1x) and np.isfinite(s1y)):        # degenerate footprint: the scalar path
+        return np.array([area_fraction(s1h, s1v, s4h, s5h, alpha, sam2d, sli2s, t) for t in dth.ravel()]).reshape(dth.shape)
+    phi = np.arcsin((s4h + s5h) / 2.0 / np.sqrt((s4h + s5h) ** 2 / 4.0 + (sam2d - sli2s) ** 2))
+    dist = (s4h / 2.0 * sam2d + s5h / 2.0 * sli2s) / np.sqrt((s4h + s5h) ** 2 / 4.0 + (sam2d - sli2s) ** 2)
+    seg = [[-s1x / 2.0, s1y / 2.0, -s1x / 2.0, -s1y / 2.0], [-s1x / 2.0, -s1y / 2.0, s1x / 2.0, -s1y / 2.0],
+           [s1x / 2.0, -s1y / 2.0, s1x / 2.0, s1y / 2.0], [s1x / 2.0, s1y / 2.0, -s1x / 2.0, s1y / 2.0]]
+    base = [[-s1x / 2, -s1y / 2], [s1x / 2, -s1y / 2], [s1x / 2, s1y / 2], [-s1x / 2, s1y / 2]]
+    pointb, pointt, okb, okt = [], [], [], []
+    with np.errstate(all='ignore'):
+        for i in range(4):
+            if seg[i][0] == seg[i][2]:
+                x = seg[i][0]
+                yb = (x * np.sin(dth - phi) - dist) / np.cos(dth - phi)
+                yt = (x * np.sin(dth + phi) + dist) / np.cos(dth + phi)
+                pointb.append((np.full(dth.shape, x), yb)); okb.append((-s1y / 2 < yb) & (yb < s1y / 2))
+                pointt.append((np.full(dth.shape, x), yt)); okt.append((-s1y / 2 < yt) & (yt < s1y / 2))
+            else:
+                y = seg[i][1]
+                xb = (y * np.cos(dth - phi) + dist) / np.sin(dth - phi)
+                xt = (y * np.cos(dth + phi) - dist) / np.sin(dth + phi)
+                pointb.append((xb, np.full(dth.shape, y))); okb.append((-s1x / 2 < xb) & (xb < s1x / 2))
+                pointt.append((xt, np.full(dth.shape, y))); okt.append((-s1x / 2 < xt) & (xt < s1x / 2))
+    code = np.zeros(dth.shape, int)
+    for i in range(4):
+        code += okb[i] * (1 << i) + okt[i] * (16 << i)
+    for c in np.unique(code):
+        sel = np.flatnonzero(code == c)
+        listb = [i for i in range(4) if c >> i & 1]
+        listt = [i for i in range(4) if c >> (4 + i) & 1]
+        try:
+            bpop = list(range(listb[0], listb[1])) if listb else []
+            if listt:
+                for t in range(listt[1], listt[0] + 4):
+                    bpop.append(t - 4 if t > 3 else t)
+            corners = [list(cc) for cc in base]
+            for i in sorted(bpop, reverse=True):
+                corners.pop(i)
+        except IndexError:          # a shape the scalar function cannot handle either: it raises as it always did
+            out[sel] = [area_fraction(s1h, s1v, s4h, s5h, alpha, sam2d, sli2s, t) for t in dth[sel]]
+            continue
+        corners += [[pointb[i][0][sel], pointb[i][1][sel]] for i in listb]
+        corners += [[pointt[i][0][sel], pointt[i][1][sel]] for i in listt]
+        m = len(corners)
+        cx = np.empty((len(sel), m))
+        cy = np.empty((len(sel), m))
+        for k, (px, py) in enumerate(corners):
+            cx[:, k], cy[:, k] = px, py
+        ang = np.arctan2(cy, cx)
+        order = np.argsort(ang, axis=1, kind='stable')
+        px = np.take_along_axis(cx, order, axis=1)
+        py = np.take_along_axis(cy, order, axis=1)
+        area = 0.0
+        for i in range(m):
+            j = 0 if i == m - 1 else i + 1
+            area = area + (px[:, i] * py[:, j] - py[:, i] * px[:, j])
+        out[sel] = np.abs(area) / 2 / s1x / s1y
+    return out
+
+
 def polarisation(two_theta, beta):
     """1 − (sin 2θ cos β)² (horizontally polarised beam), as the window."""
     return 1 - (np.sin(two_theta) * np.cos(beta)) ** 2
@@ -561,15 +632,16 @@ def bin_counts(theta, counts, weights, edges):
     return i, s, sn, sw
 
 
-def column_response(theta, counts, weights, edges, iterations=20, scans=None):
+def column_response(theta, counts, weights, edges, iterations=20, scans=None, idx=None):
     """Column response R(c), mean 1, estimated from the data: alternately
     S(2θ) = ΣN/Σ(W·R) on the bins (rows summed) and R(c) = Σ_f N / Σ_f W·S
     (the review's §7.3). ``weights`` without R; arrays as for bin_counts.
     ``scans`` (the scan of each frame; per-pixel angles only): each scan then
     gets its own scale in the same alternation, so that R does not take up a
-    scale between scans (P42; owner, 2026-11-20)."""
+    scale between scans (P42; owner, 2026-11-20). ``idx`` (per-pixel angles):
+    ``np.digitize(theta, edges) - 1`` when the caller has it."""
     if np.ndim(theta) == 3:                                  # per-pixel angles (pixel_angles)
-        return _column_response_pixels(theta, counts, weights, edges, iterations, scans)
+        return _column_response_pixels(theta, counts, weights, edges, iterations, scans, idx)
     n = counts.sum(axis=1)                                   # (frames, cols)
     w = weights.sum(axis=1)
     nb = len(edges) - 1
@@ -587,10 +659,11 @@ def column_response(theta, counts, weights, edges, iterations=20, scans=None):
     return r
 
 
-def _column_response_pixels(theta, counts, weights, edges, iterations=20, scans=None):
+def _column_response_pixels(theta, counts, weights, edges, iterations=20, scans=None, idx=None):
     """column_response with an angle per pixel (frames, rows, cols)."""
     nb = len(edges) - 1
-    idx = np.digitize(theta, edges) - 1
+    if idx is None:
+        idx = np.digitize(theta, edges) - 1
     ok = np.isfinite(theta) & (idx >= 0) & (idx < nb)
     ncol = counts.shape[2]
     cidx = np.broadcast_to(np.arange(ncol), counts.shape)
@@ -603,15 +676,20 @@ def _column_response_pixels(theta, counts, weights, edges, iterations=20, scans=
         sc, nsc = np.zeros(len(n_ok), int), 1
     fs = np.ones(nsc)
     num = np.bincount(c_ok, weights=n_ok, minlength=ncol)
+    sn = np.bincount(i_ok, weights=n_ok, minlength=nb)          # does not depend on the iteration
     r = np.ones(ncol)
     for _ in range(iterations):
-        sn = np.bincount(i_ok, weights=n_ok, minlength=nb)
-        sw = np.bincount(i_ok, weights=w_ok * r[c_ok] * fs[sc], minlength=nb)
+        if nsc > 1:
+            sw = np.bincount(i_ok, weights=w_ok * r[c_ok] * fs[sc], minlength=nb)
+        else:                                                   # fs = [1]: x * 1.0 is x, so leave it out
+            sw = np.bincount(i_ok, weights=w_ok * np.take(r, c_ok), minlength=nb)
         s = np.where(sw > 0, sn / np.where(sw > 0, sw, 1), 0.0)
         if nsc > 1:
             fs = nscan / np.maximum(np.bincount(sc, weights=w_ok * r[c_ok] * s[i_ok], minlength=nsc), 1e-300)
             fs = fs / fs[0]
-        den = np.bincount(c_ok, weights=w_ok * fs[sc] * s[i_ok], minlength=ncol)
+            den = np.bincount(c_ok, weights=w_ok * fs[sc] * s[i_ok], minlength=ncol)
+        else:
+            den = np.bincount(c_ok, weights=w_ok * np.take(s, i_ok), minlength=ncol)
         r = np.where(den > 0, num / np.where(den > 0, den, 1), 1.0)
         r = r / r[den > 0].mean() if (den > 0).any() else r
         r[den <= 0] = 1.0
@@ -1117,7 +1195,7 @@ def frame_weights(g, nrows, ncols, monitor, areainfo, row_lo, row_hi, area=True,
     tt = column_two_theta(ncols, g)
     s1h, s1v, s4h, alpha, d_s, d_p = areainfo
     if area:
-        a = np.array([area_fraction(s1h, s1v, s4h, PIXEL_MM, alpha, d_s, d_s - d_p, t) for t in tt])
+        a = area_fractions(s1h, s1v, s4h, PIXEL_MM, alpha, d_s, d_s - d_p, tt)
     else:
         a = np.ones(ncols)
     if angles is None:
@@ -1293,6 +1371,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     bedges = blo - bstep / 2 + bstep * np.arange(int(math.ceil((bhi - blo) / bstep)) + 2)
     beam = None
     phys = None
+    tidx = None                                     # np.digitize(theta, edges) - 1, found once theta is final
     if response in ('physical', 'physical+fit'):
         cols_f = [frame_columns(f, ncols) for f in frames]
         presp = PhysicalResponse(frames, cols_f)
@@ -1331,9 +1410,14 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     else:
         if response not in ('fit', 'none'):
             raise ValueError("response %r: use 'fit', 'beam', 'physical', 'physical+fit' or 'none'" % (response,))
-        r = (column_response(theta, n, w, edges, scans=[f.scan for f in frames]) if response == 'fit'
+        if response == 'fit':
+            tidx = np.digitize(theta, edges) - 1
+        r = (column_response(theta, n, w, edges, scans=[f.scan for f in frames], idx=tidx) if response == 'fit'
              else np.ones(ncols))
         w = w * r[None, None, :]
+    if tidx is None:
+        tidx = np.digitize(theta, edges) - 1
+    bidx_px = np.digitize(beta_px, bedges) - 1
     scans = sorted(set(f.scan for f in frames))
     factors = {scans[0]: (1.0, 0.0)}
     joined, a_rows, steps, ref_parts = [scans[0]], [], [], []     # the chain of scan joins, for their errors (#245)
@@ -1345,7 +1429,8 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         sel = {sc: np.array([f.scan == sc for f in frames]) for sc in scans}
         prof = {}
         for sc in scans:
-            _, _, sn_, sw_ = bin_counts_2d(theta[sel[sc]], beta_px[sel[sc]], n[sel[sc]], w[sel[sc]], edges, bedges)
+            _, _, sn_, sw_ = bin_counts_2d(theta[sel[sc]], beta_px[sel[sc]], n[sel[sc]], w[sel[sc]], edges, bedges,
+                                           idx=(tidx[sel[sc]], bidx_px[sel[sc]]))
             prof[sc] = (sn_.sum(axis=1), sw_.sum(axis=1))
         ref_n, ref_w = prof[scans[0]][0].copy(), prof[scans[0]][1].copy()
         ref_parts = [ref_w.copy()]
@@ -1389,7 +1474,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                 ref_parts.append(b / fac)
             ref_n = ref_n + a                       # the joined scan joins the reference, on its scale
             ref_w = ref_w + b / fac
-    i, s, sn, sw = bin_counts_2d(theta, beta_px, n, w, edges, bedges)
+    i, s, sn, sw = bin_counts_2d(theta, beta_px, n, w, edges, bedges, idx=(tidx, bidx_px))
     scan_cov, scan_rel, shares = None, np.zeros_like(sw), None
     if len(joined) > 1:
         # #245 (from #244): the scan joins' factor errors, a chain (each scan fitted against those joined before
@@ -1398,15 +1483,21 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         K = len(joined)
         scan_cov = chain_covariance([np.r_[r, np.zeros(K - len(r))] for r in a_rows], steps)
         ssel = {sc: np.array([f.scan == sc for f in frames]) for sc in joined}
-        binned = [bin_counts_2d(theta[ssel[sc]], beta_px[ssel[sc]], n[ssel[sc]], w[ssel[sc]], edges, bedges)
-                  for sc in joined]
+        binned = [bin_counts_2d(theta[ssel[sc]], beta_px[ssel[sc]], n[ssel[sc]], w[ssel[sc]], edges, bedges,
+                                idx=(tidx[ssel[sc]], bidx_px[ssel[sc]])) for sc in joined]
         shares = [b_[3] for b_ in binned]
         scan_counts = [b_[2] for b_ in binned]          # each scan's own counts, for the joint fit (#263)
         scan_rel = factor_rel(shares, scan_cov) * np.where(sw > 0, sum(shares) / np.where(sw > 0, sw, 1.0), 0.0)
         s = np.sqrt(s ** 2 + (i * scan_rel) ** 2)
     consistency = frame_consistency(theta, n, w, edges)
-    bidx = np.digitize(theta, edges) - 1
-    nframes = np.array([int((bidx == k).any(axis=(1, 2)).sum()) for k in range(len(edges) - 1)])
+    # frames with at least one pixel in each 2θ bin (the bins found above: tidx; -1 and nb are outside)
+    nb_ = len(edges) - 1
+    nframes = np.zeros(nb_ + 2, int)
+    for tf in tidx:
+        hit = np.zeros(nb_ + 2, bool)
+        hit[tf.ravel() + 1] = True
+        nframes += hit
+    nframes = nframes[1:nb_ + 1]
     keep = (sw.sum(axis=1) > 0) & (nframes >= min_frames)
     # β: the range every kept 2θ bin covers (each column sees its own β range)
     bkeep = np.all(sw[keep] > 0, axis=0) if keep.any() else np.zeros(sw.shape[1], bool)

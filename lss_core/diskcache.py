@@ -21,6 +21,7 @@ damaged entry) falls back to reading the original file.
 """
 import hashlib
 import os
+import threading
 import time
 
 import numpy as np
@@ -79,7 +80,7 @@ def load(key, reader):
     value = reader(path)
     try:
         os.makedirs(os.path.dirname(entry), exist_ok=True)
-        tmp = entry + '.%d.tmp' % os.getpid()
+        tmp = entry + '.%d.%d.tmp' % (os.getpid(), threading.get_ident())
         with open(tmp, 'wb') as f:
             np.save(f, value, allow_pickle=False)
         os.replace(tmp, entry)             # atomic: never a half-written entry
@@ -96,16 +97,18 @@ def load(key, reader):
 # processes' additions are seen at the next walk, so the limit is soft.
 _KNOWN = {}
 TRIM_TO = 0.9
+_LOCK = threading.Lock()      # threads add entries at once (#398); the walk and the total are one step
 
 
 def _added(folder, nbytes):
-    known = _KNOWN.get(folder)
-    if known is None:
-        _KNOWN[folder] = _trim(folder)
-    elif known + nbytes > limit_bytes():
-        _KNOWN[folder] = _trim(folder, TRIM_TO * limit_bytes())
-    else:
-        _KNOWN[folder] = known + nbytes
+    with _LOCK:
+        known = _KNOWN.get(folder)
+        if known is None:
+            _KNOWN[folder] = _trim(folder)
+        elif known + nbytes > limit_bytes():
+            _KNOWN[folder] = _trim(folder, TRIM_TO * limit_bytes())
+        else:
+            _KNOWN[folder] = known + nbytes
 
 
 def _trim(folder, target=None):
@@ -137,7 +140,8 @@ def _trim(folder, target=None):
 
 def clear():
     folder = cache_dir()
-    _KNOWN.pop(folder, None)
+    with _LOCK:
+        _KNOWN.pop(folder, None)
     if folder and os.path.isdir(folder):
         for root, _dirs, files in os.walk(folder):
             for name in files:

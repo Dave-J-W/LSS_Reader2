@@ -124,6 +124,7 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
 | `.github/workflows/tests.yml` | CI: the quick suite on every pull request into `main` and every push to `main` (rule 14) |
 | `.github/workflows/nightly.yml` | The slow suite and the crash sweep on `main` every night; a failure opens a `nightly` issue (rule 14) |
 | `lss_core/preferences.py` | Preferences kept between sessions (`$LSS_READER_PREFS`; the tests use a temporary file) |
+| `lss_core/progress.py`, `statusprogress.py` | Progress, Cancel and threads without Qt (#398): `Progress` (fraction, stages, cancel), `parallel_map` (results in item order whatever the threads: invariant I47), `BackgroundTask`; the status bar's percent and Cancel (`MainWindow.startProgress`, `runInBackground`, `prefetchFrames`). `LSS_READER_WORKERS` sets the number of threads |
 | `lss_core/series.py`, `timing.py` | Scan series (lines and guesses) and per-point times |
 | `lss_core/workbook.py`, `live.py` | The per-SPEC Excel workbook (saved results, series ties, stale flags); remaking results from their recipes (live updates) |
 | `lss_core/peaks.py`, `trends.py`, `burn.py` | Peak finding and fitting; trends over time; burn tests |
@@ -131,7 +132,7 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
 | `lss_core/pinhole.py`, `gid.py` | Pinhole GID geometry, responses, joins, distance calibration; the GID patch |
 | `tests/` | The suite; `synth.py` (synthetic data), `sweep.py` (GUI driver) |
 | `lss_toolbox/`, `docs/TOOLS.md` | The Tools collection (F84): every demonstration and figure generator of `tests/tools/` as an item of the reader's Tools menu and of its own window (`python -m lss_toolbox`); the catalogue (`catalog.py`) with the documented variations; staleness of committed products (`--stale`: the verified record `verified.json`, else git with prose-only changes ignored) and the audit (`--audit`: rerun and compare pixel for pixel, `docs/reports/tools_audit.md`; `--record` keeps what matched). `TOOLS.md` is generated (`--render`) |
-| `docs/SYNTHETIC_DATA.md`, `tests/synthetic/` | Catalogue of every synthetic-data generator, how to use them (known truth for reflectivity, GID, burn, XFNTR, live files), unmet needs |
+| `docs/SYNTHETIC_DATA.md`, `tests/synthetic/` | Catalogue of every synthetic-data generator, how to use them (known truth for reflectivity, GID, burn, XFNTR, live files), unmet needs. **A whole synthetic beamtime** of every common kind (reflectivity, GID pinhole levels, XFNTR, MCA, burns, sample height, interleaved run, Pilatus 1M, energy scan), small / medium / large, with a manifest of calls and their truth: `synthetic.beamtime.cached('medium')`, or `--kind beamtime` in the Tools data-set writer (#398) |
 | `sample_data/NX_school/` | Real, public data set (committed) |
 | `sample_data/pilatus1m_released/` | Three real Pilatus 1M reflectivity frames from a run before 2019 whose spot moves (`docs/notes/2026-12-01-pilatus-1m-frames-released.md`): anonymous, tags stripped, with `frames.csv` (Qz, `#B5` geometry, the spot); checked by `tests/test_pilatus_1m_released.py`. 1M frames of 2019 or later stay private (owner, 2026-12-01) |
 | `sample_data/bu/` | Real, private data set: git-ignored, never commit or push it |

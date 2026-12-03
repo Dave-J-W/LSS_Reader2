@@ -56,6 +56,17 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-30 (the owner, #301: a pop-up button to enlarge the terminal/warning outputs)."
+- id: statusProgressCancelButton
+  kind: button
+  label: "Cancel"
+  where: "Status bar, right of the progress bar, left of the Messages button"
+  handler: statusprogress.StatusProgress.cancelShown
+  does: "Stops the task shown in the status bar after the step under way (Fit lines, the GID patch, a burn test, remakes, frames read ahead); it cannot be resumed"
+  workflows: [session, general]
+  needs: "a long task running"
+  shown: "while a long task runs, with its label and percent bar"
+  tooltip: true
+  notes: "Added 2026-12-03 (#398, the owner: a working percent complete in the status bar). Loops with a loading window (reading frames, spectra, the SPEC file, Analyze All) stop with its Abort, as before; the bar mirrors them."
 - id: messageView
   kind: pane
   label: ""

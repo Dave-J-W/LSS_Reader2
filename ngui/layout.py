@@ -853,6 +853,8 @@ RETIRED = {
     'burnExportPushButton': 'File > Export… (Burn test) in this layout; the main window puts it beside Save (F95 B9)',
     'mcaSpectraSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it beside Export Spectrum (F95 B9)',
     'plotSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it on the Plot tab (F95 B9)',
+    'statusProgressCancelButton': 'Part of the status bar\'s progress item (progressDialog) in this layout, its Abort; '
+                                  'the main window has it beside its percent bar (#398, 2026-12-03)',
     # the rows' monitor boxes, removed from the main window (the owner, 2026-11-30, #292)
     **{cid: 'Removed 2026-11-30 (the owner, #292): the gain correction is in the Monitor menu (the norm badge\'s), '
             'per incident photon is the source Monc Photons' for cid in (

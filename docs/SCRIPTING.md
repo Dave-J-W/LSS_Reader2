@@ -77,6 +77,13 @@ lock.release_requested()        # the holder: the pending request (who, when, no
 lock.decline_request()          # the holder keeps it; the next acquire() clears any request left
 ```
 
+Reading the frames (2026-12-03, #398): `reflectivity`, `cut`, `gid_frames` and `mean_frame` take
+`workers=None` and read the frames they are about to use concurrently into the memory cache first
+(`lss_core.images.prefetch`; `images.read_many` returns frames read that way), so on a network drive the
+round trips overlap. `None` is `lss_core.progress.workers()` (`LSS_READER_WORKERS`, else the CPUs, at most 8);
+`1` reads one at a time. The values never depend on it. On a local disk (a first read faster than
+`images.FAST_READ_S`) nothing is prefetched: threads do not speed up decoding.
+
 Not yet available from scripts: background images, single-scan export,
 GISAXS. (GID, cuts, peak fits and burn tests followed: sections below.)
 
@@ -483,6 +490,11 @@ is named from the line fitted (`pymca_group='Zn K'` names it). `pymca_mode='seri
 continuum from the series' sum, amplitudes per spectrum) or `'each'` (each spectrum alone, for series where the
 line changes a lot).
 
+`fit_lines`, `fluorescence.fit_line_series`, `fit_line_series_recommended` and `peaks.fit_series` take
+`progress=` (#398): an `lss_core.progress.Progress`, stepped once per spectrum in each part of the fit (XeRay's,
+the reader's, the limits; `fit_series`: the sum, then each spectrum). `progress.cancel()` from another thread makes
+the next step raise `progress.Cancelled`, between two spectra. The numbers do not depend on it.
+
 ## Burn tests (2026-11-21)
 
 ```python
@@ -651,7 +663,9 @@ Distance from single frames: `from lss_core import gid, pinhole;
 level = gid.pinhole_frames(exp.gid_frames([11])[0], gid.GIDParams())[0];
 cal = pinhole.calibrate_distance(level)` (`cal.distance_mm`, `.error_mm`,
 `.reliable`, `.why`), then `GIDParams(pinhole_distance_mm=cal.distance_mm)`.
-`GIDParams(response='physical')` computes the response from the geometry and
+`lss_core.gid.pinhole_patch(frames, params, workers=None)` (what `exp.gid` calls) maps the Qz levels on threads
+(`workers`, else `LSS_READER_WORKERS`, else the CPU count; 1 runs them in turn); the map, the log and any error do
+not depend on it (#398). `GIDParams(response='physical')` computes the response from the geometry and
 a Gaussian beam (`beam_fwhm_um`, `beam_centre_mm` fitted unless given;
 `gid.info['levels'][k]['physical']` holds the beam found), and
 `GIDParams(apply_joins=False)` leaves the data as collected (factors only in

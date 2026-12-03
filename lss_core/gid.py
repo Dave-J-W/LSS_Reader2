@@ -117,7 +117,7 @@ def reduced_chi2(x, y, yerr, fac):
 # for the window and Experiment.gid) ------------------------------------------
 
 import numpy as np                                   # noqa: E402
-from scipy.interpolate import griddata, interp1d    # noqa: E402
+from scipy.interpolate import griddata as _scipy_griddata, interp1d    # noqa: E402
 from scipy.optimize import curve_fit                 # noqa: E402
 
 LEVEL_NAMES = ['low Qz', 'middle Qz', 'high Qz'] + ['Qz level %d' % k for k in range(4, 20)]
@@ -545,13 +545,18 @@ def pinhole_frames(frames, params):
     return out
 
 
-def pinhole_patch(frames, params, log=None, progress=None):
+def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     """GID patch in pinhole geometry (F45, F62; lss_core.pinhole). Returns
     (patch, levels, level_info, join_info). ``progress`` (#303, the window
-    patches in the background): called as ``progress('level', k, n)`` once
-    Qz level k of n is mapped, ``progress('joined', n, n)`` once the levels are
-    joined; without it nothing changes."""
+    patches in the background): called as ``progress('level', k, n)`` as
+    levels are mapped (k counts the levels finished, 0 to n-1), ``progress('joined', n, n)`` once the levels are
+    joined; without it nothing changes. The Qz levels are mapped on threads (#398;
+    ``workers``, else ``LSS_READER_WORKERS`` or the CPU count, see lss_core.progress); the result, the log and
+    the error raised do not depend on the number of workers (the log lists the levels in order, and the
+    error is that of the first level that cannot be mapped)."""
     from . import pinhole
+    from .progress import parallel_map
+    import threading
     gp = params
     byqz = pinhole_frames(frames, params)
     edges = pinhole.shared_edges([f for level in byqz for f in level])
@@ -561,31 +566,47 @@ def pinhole_patch(frames, params, log=None, progress=None):
         raise GIDError('The selected frames lie at %d Qz levels; a GID patch takes at most %d (the frames of '
                        'detector-angle scans at a few Qz), not one frame per Qz as in a reflectivity scan.'
                        % (len(byqz), len(LEVEL_NAMES)))
-    for k, level in enumerate(byqz):
+    lock, finished = threading.Lock(), [0]
+
+    def map_level(k):
+        level, own = byqz[k], []
         scans = sorted(set(int(f.scan) for f in level))
         try:
-            tt, beta, I, S, info = pinhole.level_map(level, gp.row_min, gp.row_max, response=gp.response,
-                                                     area=gp.area_correction, pol=gp.polarisation, log=log,
-                                                     min_frames=gp.min_frames, edges=edges,
-                                                     beam_centre_mm=gp.beam_centre_mm, beam_fwhm_um=gp.beam_fwhm_um or None,
-                                                     beam_h_fwhm_mm=gp.beam_h_fwhm_mm, apply_joins=gp.apply_joins,
-                                                     angles=gp.angles, join_estimator=gp.join_estimator)
-        except ValueError as e:
-            raise GIDError('The %s level (scans %s) could not be mapped: %s.' % (LEVEL_NAMES[k], scans, e))
-        if np.size(tt) == 0:
-            # a level with no column seen by min_frames frames (one frame per Qz: a reflectivity
-            # scan) used to fail on tt.min() with a numpy error (the GUI manager's sweep, 2026-11-24)
-            raise GIDError('The %s level (%d frame%s, scans %s) has no detector column seen by %d frames or more: '
-                           'nothing to patch. A GID patch needs several frames of a detector-angle scan at each '
-                           'Qz; reflectivity frames (one per Qz) cannot be patched.'
-                           % (LEVEL_NAMES[k], len(level), '' if len(level) == 1 else 's', scans, gp.min_frames))
-        for e in log:
+            try:
+                res = pinhole.level_map(level, gp.row_min, gp.row_max, response=gp.response,
+                                        area=gp.area_correction, pol=gp.polarisation, log=own,
+                                        min_frames=gp.min_frames, edges=edges,
+                                        beam_centre_mm=gp.beam_centre_mm, beam_fwhm_um=gp.beam_fwhm_um or None,
+                                        beam_h_fwhm_mm=gp.beam_h_fwhm_mm, apply_joins=gp.apply_joins,
+                                        angles=gp.angles, join_estimator=gp.join_estimator)
+            except ValueError as e:
+                raise GIDError('The %s level (scans %s) could not be mapped: %s.' % (LEVEL_NAMES[k], scans, e))
+            if np.size(res[0]) == 0:
+                # a level with no column seen by min_frames frames (one frame per Qz: a reflectivity
+                # scan) used to fail on tt.min() with a numpy error (the GUI manager's sweep, 2026-11-24)
+                raise GIDError('The %s level (%d frame%s, scans %s) has no detector column seen by %d frames or '
+                               'more: nothing to patch. A GID patch needs several frames of a detector-angle scan '
+                               'at each Qz; reflectivity frames (one per Qz) cannot be patched.'
+                               % (LEVEL_NAMES[k], len(level), '' if len(level) == 1 else 's', scans, gp.min_frames))
+            out = (res, scans, own, None)
+        except GIDError as e:
+            out = (None, scans, own, e)
+        if progress is not None and out[3] is None:
+            with lock:                                # as levels finish: k counts up whichever finishes first
+                progress('level', finished[0], len(byqz))
+                finished[0] += 1
+        return out
+
+    for k, (res, scans, own, err) in enumerate(parallel_map(map_level, range(len(byqz)), workers=workers)):
+        log.extend(own)
+        if err is not None:
+            raise err
+        tt, beta, I, S, info = res
+        for e in (log if k == 0 else own):
             e.setdefault('label', LEVEL_NAMES[k])
         level_info.append(dict(level=LEVEL_NAMES[k], **info))
         infos.append(info)
-        levels.append((LEVEL_NAMES[k], scans, len(level), float(tt.min()), float(tt.max())))
-        if progress is not None:
-            progress('level', k, len(byqz))
+        levels.append((LEVEL_NAMES[k], scans, len(byqz[k]), float(tt.min()), float(tt.max())))
     try:
         tt, beta, I, S, jinfo = pinhole.join_levels(infos, transverse=gp.transverse, log=log,
                                                     labels=[LEVEL_NAMES[k] for k in range(len(byqz))],
@@ -638,6 +659,19 @@ def summed_error(err, parts=None, axis=0):
     return np.sqrt(np.sum(np.asarray(c) ** 2, axis=axis) + np.sum(np.asarray(j), axis=axis) ** 2)
 
 
+def griddata(points, values, xi, method='linear', fill_value=np.nan, triangulation=None):
+    """scipy's ``griddata`` with one addition (#398): ``triangulation``, a dict kept by the caller, holds the
+    Delaunay triangulation of ``points`` for the next call with the same points (it is most of the time of a
+    linear regridding; the map's data, errors and error parts share it). The numbers are scipy's."""
+    if triangulation is None or method != 'linear':
+        return _scipy_griddata(points, values, xi, method=method, fill_value=fill_value)
+    from scipy.spatial import Delaunay
+    from scipy.interpolate import LinearNDInterpolator
+    if 'tri' not in triangulation:
+        triangulation['tri'] = Delaunay(np.column_stack(points) if isinstance(points, tuple) else points)
+    return LinearNDInterpolator(triangulation['tri'], values, fill_value=fill_value)(xi)
+
+
 def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
     """What the window plots and saves for a map: for axes 'Angles' the map
     itself, for 'Q' the map regridded on (Qxy, Qz) (``relax``: the largest
@@ -665,11 +699,12 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
                 raise GIDError('The map\'s rows share no Qxy range, so it cannot be regridded in Q (frames of a '
                                'GID series are needed). GID Patch Relax fills the corners, or show it in Angles.')
             qxy, qz = np.meshgrid(xq[0][r], yq[:, 0])
-            d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear')
-            e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear')
+            tri = {}                                    # one triangulation for every array (#398)
+            d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear', triangulation=tri)
+            e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', triangulation=tri)
             if parts is not None:
-                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear')
-                          for a in parts)
+                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
+                                   triangulation=tri) for a in parts)
         else:
             # as many bins as the first row has columns, scaled by the whole map's Qxy span over that row's:
             # its last − first, in size (it can run backwards), its full span when that is zero, the column
@@ -682,11 +717,14 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
                 n = max(2, int(n * (np.max(xq) - np.min(xq)) / row_span))
             r = np.linspace(np.min(xq), np.max(xq), n)
             qxy, qz = np.meshgrid(r, yq[:, 0])
-            d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
-            e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', fill_value=1e-10)
+            tri = {}
+            d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear', fill_value=1e-10,
+                         triangulation=tri)
+            e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', fill_value=1e-10,
+                         triangulation=tri)
             if parts is not None:
                 pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
-                                   fill_value=f) for a, f in zip(parts, (1e-10, 0.0)))
+                                   fill_value=f, triangulation=tri) for a, f in zip(parts, (1e-10, 0.0)))
         x, y = qxy, qz
     else:
         raise ValueError("axes must be 'Angles' or 'Q'")

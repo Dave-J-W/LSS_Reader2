@@ -13,11 +13,13 @@ sys.path.insert(0, os.path.join(HERE, 'tools'))
 import synthetic_dataset  # noqa: E402
 
 
-@pytest.mark.parametrize('kind', ['xrr', 'xfntr', 'burn', 'mca'])
+@pytest.mark.parametrize('kind', ['xrr', 'xfntr', 'burn', 'mca', 'gid', 'beamtime'])
 def test_each_kind_is_read_back(tmp_path, kind, capsys):
     out = str(tmp_path / kind)
     extra = {'xrr': ['--counts', '0.1', '--fault', 'slits', '--truth', 'water'],
-             'mca': ['--beam', '12', '--spectra', '3']}.get(kind, [])
+             'mca': ['--beam', '12', '--spectra', '3'],
+             'gid': ['--levels', '2', '--points', '9', '--scans-per-level', '2'],
+             'beamtime': ['--size', 'small']}.get(kind, [])
     assert synthetic_dataset.main(['--out', out, '--kind', kind] + extra) == 0
     last = capsys.readouterr().out.strip().splitlines()[-1]
     assert last.startswith('SPEC ')
@@ -36,6 +38,17 @@ def test_each_kind_is_read_back(tmp_path, kind, capsys):
         assert os.path.exists(os.path.join(out, 'truth.csv'))
     if kind == 'xfntr':
         assert len(e.scans) == 18
+    if kind == 'gid':                    # two levels of two scans, read back as GID frames and patched
+        assert len(e.scans) == 4 and len(info['levels']) == 2 and info['true_factors']['1'] == 1.0
+        assert info['true_factors']['3'] == pytest.approx(0.85)
+        res = e.gid(sorted(e.scans))
+        assert len(res.levels) == 2 and res.data.size > 1000
+    if kind == 'beamtime':               # the printed SPEC file is the first reflectivity one; the others are beside it
+        assert os.path.basename(spec) == 'xrr_water' and info['size'] == 'small' and len(info['datasets']) == 12
+        for d in info['datasets']:
+            assert os.path.isfile(os.path.join(out, d['spec']))
+        assert os.path.isfile(os.path.join(out, 'beamtime.json')) and len(e.scans) == 2
+        assert len(e.reflectivity(sorted(e.scans)).per_scan) == 2
     if kind == 'mca':                    # study B's hard case at 12 keV: the box holds the line and a little scatter
         assert (len(e.scans), info['beam_keV'], info['element']) == (3, 12.0, 'Zn')
         lo, hi = info['box_keV']

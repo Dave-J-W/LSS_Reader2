@@ -44,6 +44,8 @@ from lss_core import workbook as workbookmod
 from lss_core import readerlock
 from lss_core import absorbers
 from lss_core import preferences as prefs_store
+from lss_core import progress as progressmod
+import statusprogress
 from lss_core import trends as trendmod
 from lss_core import burn as burnmod
 from lss_core import series as seriesmod
@@ -325,6 +327,7 @@ class MainWindow (QMainWindow):
         self.specFileName=None
         #self.openSpecFile(fname='C:/Users/bu/Desktop/sample_data/sample')
         self.initValidator()
+        self.initStatusProgress()      # #398: the percent complete, left of the badges
         self.initStateBadges()
         self.nguiWindow=None
         if self.prefs.get('ngui',False):
@@ -873,7 +876,11 @@ class MainWindow (QMainWindow):
             progress.setAutoClose(True)
             progress.setAutoReset(True)
             progress.setMinimum(1)
-            self.specRead=specread(self.specFileName,startLineNum=self.startLineNum, endScanNum=self.endScanNum, beamline=self.beamline,data=self.specData,par=self.specPar,progress=progress)
+            mirror=statusprogress.MirroredDialog(progress,self.startProgress('Reading SPEC file'),self.repaintProgress)
+            try:
+                self.specRead=specread(self.specFileName,startLineNum=self.startLineNum, endScanNum=self.endScanNum, beamline=self.beamline,data=self.specData,par=self.specPar,progress=mirror)
+            finally:
+                mirror.finish()
         else:
             self.messageBox('Warning: There is no SPEC loaded!')
             return
@@ -1298,6 +1305,8 @@ class MainWindow (QMainWindow):
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""
+        if getattr(self,'waitingForTask',0):     # #398: not in the middle of a read or a fit; the next tick does it
+            return
         stamp=self.fileStamp()
         if stamp is None or stamp==self.liveStamp:
             return
@@ -1449,20 +1458,34 @@ class MainWindow (QMainWindow):
             job=dict(recipe=recipe,spec=self.specFileName,scans=list(cur.data_scans if cur is not None else saved),
                      then=workbookmod.scan_points_of(first),now=dict(self.scanPoints),series=list(self.seriesAll),
                      members=[(r['id'],r.get('label'),stale[r['id']]) for r in members])
-            if getattr(self,'remakePool',None) is None:
-                self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='remake')
-            self.remakeJobs.append((self.remakePool.submit(runRemake,job),job))
+            if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
+                self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
+                                                                      thread_name_prefix='remake')
+            job['progress']=progressmod.Progress('Remaking %d result%s' % (len(members),'' if len(members)==1 else 's'),
+                                                 track=True)        # #398: a busy bar until it is done
+            self.remakeJobs.append((self.remakePool.submit(self.runRemakeTracked,job),job))
         if self.remakeJobs and not self.remakeTimer.isActive():
             self.remakeTimer.start(100)
         if left:
             self.notify('Live: out of date, not remade: %s' % '; '.join('%s (%s)' % l for l in left),
                         title='Live',level='info')
 
+    def runRemakeTracked(self,job):
+        """In the worker thread: runRemake, then its Progress finished (the status bar's busy bar ends)."""
+        try:
+            job['progress'].check()          # cancelled while it waited for a worker: not started
+            return runRemake(job)
+        finally:
+            job['progress'].finish()
+
     def remakesInFlight(self):
         return {m[0] for _,job in getattr(self,'remakeJobs',[]) for m in job['members']}
 
-    def collectRemakes(self):
-        """In the window's thread: store the remakes that have finished."""
+    def collectRemakes(self,force=False):
+        """In the window's thread: store the remakes that have finished. Not in the middle of a read or a fit
+        (waitForTask; the remake timer comes back), unless ``force`` (finishRemakes)."""
+        if getattr(self,'waitingForTask',0) and not force:
+            return
         done=[(f,job) for f,job in self.remakeJobs if f.done()]
         if not done:
             return
@@ -1517,7 +1540,7 @@ class MainWindow (QMainWindow):
         futures=[f for f,_ in getattr(self,'remakeJobs',[])]
         if futures:
             concurrent.futures.wait(futures,timeout=timeout)
-        self.collectRemakes()
+        self.collectRemakes(force=True)
 
     def selectSeries(self,index):
         """Select the data scans of the chosen series as one action."""
@@ -3201,7 +3224,9 @@ class MainWindow (QMainWindow):
                 self.progressDialog.setMinimum(1)
                 self.progressDialog.setMaximum(len(self.selectedMcaScanNums))
                 self.progressDialog.show()
-
+                mcaProg=self.startProgress('Reading MCA spectra',len(self.selectedMcaScanNums))
+            else:
+                mcaProg=None
             self.mcaMax=0
             self.absfac=self.absorberModel()
             self.mcaAbsfacUsed=self.absfac
@@ -3248,10 +3273,11 @@ class MainWindow (QMainWindow):
                 if len(self.selectedMcaScanNums) > 10:
                     self.progressDialog.setLabelText('Reading MCA Frame #' + str(i))
                     self.updateProgress()
-                    if self.progressDialog.wasCanceled() == True:
+                    if self.stepProgress(mcaProg,text='spectrum #'+str(i)) or self.progressDialog.wasCanceled() == True:
                         break
             if len(self.selectedMcaScanNums) > 10:
                 self.progressDialog.hide()
+                self.finishProgress(mcaProg)
             self.mcaPlotSettings()
             self.ui.statusBar.showMessage('Done')
         
@@ -3338,6 +3364,11 @@ class MainWindow (QMainWindow):
             self.mcaCheckChanged()      # #354: the sub-tabs follow the spectra
             
     def saveMcaData(self):
+        unread=[i for i in self.selectedMcaScanNums if i not in getattr(self,'nomMcaData',{})]
+        if unread:          # a selection refused (its monitor is not in the MCA data) is kept but not read
+            self.messageBox('Not exported: %d of the selected spectra are not read; choose a monitor that the MCA '
+                            'data has.' % len(unread))
+            return
         self.saveMcaFileName=QFileDialog.getSaveFileName(caption='Export MCA spectra (the name gets <frame>_<Qz>_mca.txt)',
                                                          directory=self.directory)[0]
         if self.saveMcaFileName=='':   # dialog cancelled: write nothing
@@ -4177,6 +4208,110 @@ class MainWindow (QMainWindow):
     def updateProgress(self):
         self.progressDialog.setValue(self.progressDialog.value()+1)
 
+    # ---- #398: the status bar's percent complete (statusprogress, lss_core.progress) ----
+
+    def initStatusProgress(self):
+        """The progress widget in the status bar (label, percent bar, Cancel; hidden when nothing runs) and the
+        timer that polls lss_core.progress.tracked() for it from this thread, every 100 ms."""
+        self.statusProgress=statusprogress.StatusProgress(self.ui.statusBar)
+        self.ui.statusBar.addPermanentWidget(self.statusProgress)
+        self.statusProgressTimer=QTimer(self)
+        self.statusProgressTimer.setInterval(100)
+        self.statusProgressTimer.timeout.connect(self.statusProgress.refresh)
+        self.statusProgressTimer.start()
+        self.progressRepaintAt=0.0
+        self.waitingForTask=0          # waitForTask's depth: live updates and remakes wait for it to end
+        self.backgroundLabels=set()
+
+    def startProgress(self,label,total=None,text=''):
+        """A tracked Progress for a loop that runs in this thread: the status bar shows it until it is finished
+        (call finishProgress, in a finally). Step it with stepProgress."""
+        p=progressmod.Progress(label,total=total,text=text,track=True)
+        self.statusProgress.refresh()
+        return p
+
+    def repaintProgress(self,force=False):
+        """Redraw the status bar at once, at most every 100 ms (a loop in this thread stays cheap). It handles no
+        events: a loop in this thread handles them only where it did before #398 (its loading window, for Abort),
+        so that no timer runs in the middle of it. Handling them here let the live and remake timers run inside a
+        frame read, and a remade burn went unshown (test_gui_live under CPU load, 2026-12-03). A wait for a worker
+        thread handles them (waitForTask)."""
+        now=time.monotonic()
+        if force or now-self.progressRepaintAt>=0.1:
+            self.progressRepaintAt=now
+            sp=self.statusProgress
+            sp.refresh()
+            if sp.isVisible():
+                sp.layout().activate()           # parts just shown get their places without the event loop
+                sp.repaint()
+
+    def stepProgress(self,p,n=1,text=None):
+        """One more unit of ``p`` done; True when the user pressed Cancel in the status bar (the loop stops, as
+        for Abort in its loading window)."""
+        if p is None:
+            return False
+        try:
+            p.step(n,text)
+        except progressmod.Cancelled:
+            return True
+        self.repaintProgress()
+        return p.cancelled
+
+    def finishProgress(self,p):
+        if p is not None:
+            p.finish()
+            self.statusProgress.refresh()
+
+    def runInBackground(self,label,fn,*args,**kwargs):
+        """Run ``fn(progress, *args, **kwargs)`` on a worker thread (lss_core.progress.BackgroundTask: no Qt
+        object may be touched in it) while this window keeps handling events and the status bar shows its
+        progress with a Cancel button; returns the result, or raises what ``fn`` raised (``progressmod.Cancelled``
+        when cancelled), so that callers and tests stay synchronous. The same ``label`` pressed again while it
+        runs is refused (a notice) and ``statusprogress.BUSY`` returned."""
+        if label in self.backgroundLabels:
+            self.notify('%s is already running; wait for it or press Cancel in the status bar.' % label,
+                        title=label,level='info')
+            return statusprogress.BUSY
+        self.backgroundLabels.add(label)
+        task=progressmod.BackgroundTask(fn,args,kwargs,label=label)
+        try:
+            self.waitForTask(task)
+        finally:
+            self.backgroundLabels.discard(label)
+        return task.get()
+
+    def waitForTask(self,task,dialog=None):
+        """Wait in this thread for ``task`` (a progressmod.BackgroundTask), handling events every 20 ms: the window
+        paints, and Cancel in the status bar or Abort in ``dialog`` (a loading window) stops the task. Live
+        updates and remakes wait meanwhile for their next tick (liveTick, collectRemakes), because the caller is
+        in the middle of its work. Left by an exception, the task is cancelled (it stops at its next step)."""
+        self.waitingForTask=getattr(self,'waitingForTask',0)+1
+        try:
+            while not task.wait(0.02):
+                if dialog is not None and dialog.wasCanceled():
+                    task.cancel()
+                self.statusProgress.refresh()
+                QApplication.processEvents()
+        finally:
+            self.waitingForTask-=1
+            if not task.done:
+                task.cancel()
+        self.statusProgress.refresh()
+
+    def prefetchFrames(self,paths,dialog=None):
+        """Read the frames ``paths`` concurrently into the memory cache on a worker thread
+        (lss_core.images.prefetch, #398), so that the loop that follows reads them from memory: on a network
+        drive their round trips overlap; on a local disk it returns after the first frame. Abort in ``dialog``
+        (the loading window) or Cancel in the status bar stops it. Returns the number of frames read; never
+        raises: a frame it could not read is read, and its error reported, by the caller's own read."""
+        from lss_core import images
+        if len(paths)<2:
+            return 0
+        task=progressmod.BackgroundTask(lambda progress: images.prefetch(paths,progress=progress),
+                                        label='Reading images',name='lss-prefetch')
+        self.waitForTask(task,dialog)
+        return task.result if task.error is None else 0
+
     def placeOverScans(self,dialog):
         """Put a loading window over the selected scans in the scan list, not over the middle of the window
         where the SPEC plot is (the owner, 2026-11-30, #295): its top left at the first selected row in view,
@@ -4434,6 +4569,8 @@ class MainWindow (QMainWindow):
         self.progressDialog.setMinimum(1)
         self.progressDialog.setMaximum(len(self.selectedPilFramesNums))
         self.progressDialog.show()
+        self.prefetchFrames([self.pilFileNames[i] for i in self.selectedPilFramesNums],self.progressDialog)
+        pilProg=self.startProgress('Reading Pilatus images',len(self.selectedPilFramesNums))
         self.pilbadpixLoc = {}
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames
         for i in self.selectedPilFramesNums:
@@ -4465,9 +4602,10 @@ class MainWindow (QMainWindow):
                 self.xyzformat='x=%.3f,y=%.3f,z=%.2e'
             self.progressDialog.setLabelText('Reading Pilatus Frame #'+str(i))     
             self.updateProgress()
-            if self.progressDialog.wasCanceled()==True:
+            if self.stepProgress(pilProg,text='frame #'+str(i)) or self.progressDialog.wasCanceled()==True:
                 break
         self.progressDialog.close()
+        self.finishProgress(pilProg)
         self.pilFrameNumsWithSameQz={}
         self.pilFrameAbsWithSameQz={} 
         for i in self.selectedPilFramesNums:
@@ -6636,8 +6774,12 @@ class MainWindow (QMainWindow):
             if getattr(self,'uipdburn',None) is u:
                 QTimer.singleShot(0,self.burnTrends)
             return
+        except progressmod.Cancelled:                 # #398: Cancel in the status bar
+            u.burnResultLabel.setText('Cancelled.')
+            return
         finally:
             self._burnRunning=False
+            self.finishProgress(getattr(self,'burnProgress',None))
         if not results:
             self.burnResult,self.burnResults=None,{}
             u.burnResultLabel.setText('Not analysed: %s' % '; '.join(failed))
@@ -6669,6 +6811,8 @@ class MainWindow (QMainWindow):
         live=burnview.LiveTrends(canvas.fig,fontsize=mpl.rcParams['font.size'])
         self.burnLive=live
         last=[0.0]
+        self.finishProgress(getattr(self,'burnProgress',None))
+        prog=self.burnProgress=self.startProgress('Burn test S# %d' % scan)     # #398: frames fitted, in the status bar
 
         def draw(force=False):
             now=_time.monotonic()
@@ -6686,11 +6830,13 @@ class MainWindow (QMainWindow):
         def progress(stage,*a):
             if self._burnRestart or getattr(self,'uipdburn',None) is not u:
                 raise BurnRestart()
+            prog.check()                  # Cancelled when the user pressed Cancel in the status bar
             try:
                 if stage=='start':
                     live.start(a[0],'%s S# %d' % (os.path.basename(self.specFileName),scan))
                     draw(True)
                 elif stage=='fit':
+                    prog.update(done=a[0]+1,total=a[1],text='frame %d of %d' % (a[0]+1,a[1]))
                     live.points(a[2])
                     draw(a[0]==a[1]-1)
                 elif stage=='values':
@@ -8855,6 +9001,7 @@ class MainWindow (QMainWindow):
         self.progressDialog.setMinimum(1)
         self.progressDialog.setMaximum(self.ui.refQzListWidget.count())
         self.progressDialog.show()
+        allProg=self.startProgress('Analyzing images',max(self.ui.refQzListWidget.count()-1,1))
         for i in range(1,self.ui.refQzListWidget.count()):
             # self.disconnect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
             self.ui.refQzListWidget.itemSelectionChanged.disconnect(self.refQzListSelectionChanged)
@@ -8866,9 +9013,10 @@ class MainWindow (QMainWindow):
             self.updateRefDataList()
             self.progressDialog.setLabelText('Reading Frames for Qz= '+str(self.refQzSelected))     
             self.updateProgress()
-            if self.progressDialog.wasCanceled()==True:
+            if self.stepProgress(allProg,text='Qz '+str(self.refQzSelected)) or self.progressDialog.wasCanceled()==True:
                 break
         self.progressDialog.hide()
+        self.finishProgress(allProg)
             
             
         
@@ -13463,13 +13611,25 @@ class MainWindow (QMainWindow):
             if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
                 par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
                 kind,kind_why=self.mcaExperimentType(nums)
-                both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
-                                                              beam_kev=par.get('Energy'),experiment_type=kind,
-                                                              noise_set=self.mcaNoiseSet(lopt),**fit)
+                noiseSet=self.mcaNoiseSet(lopt)
+                beamKeV=par.get('Energy')
+                both=self.runInBackground('Fit lines',            # #398: off the window's thread
+                    lambda progress: fluorescence.fit_line_series_recommended(
+                        data,o,noise_kev=lopt['noise_kev'],beam_kev=beamKeV,experiment_type=kind,
+                        noise_set=noiseSet,progress=progress,**fit))
+                if both is statusprogress.BUSY:
+                    return
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
-                both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+                both=self.runInBackground('Fit lines',            # #398: off the window's thread
+                    lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],
+                                                                  progress=progress,**fit))
+                if both is statusprogress.BUSY:
+                    return
+        except progressmod.Cancelled:
+            self.notify('Fit lines: cancelled; the fits and plots are as they were.',title='Fit lines',level='info')
+            return
         except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
             # a Range with no line in it made the fit raise (an SVD that did not converge; #353)
             self.log.info('Fit lines failed',exc_info=True)
