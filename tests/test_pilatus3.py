@@ -327,6 +327,26 @@ def test_sigma_stat_covers_the_scatter(rate):
     assert np.median(np.mean(sig_dt, axis=0) / np.mean(sig, axis=0)) == pytest.approx(1.0, abs=1.5 * loss + 0.01)
 
 
+@pytest.mark.parametrize('exact', [False, True])
+def test_low_counts_add_no_rounding_variance(exact):
+    """An empty pixel has sigma 0, as sqrt(stored) always gave it. At 9 counts the rate correction moves
+    nothing (c = n), so an exact value's sigma is the counting part alone, FF sqrt(c); a stored value adds
+    the flat field's rounding, (q - 1) c squared (stored 9 for q c = 9.24, say)."""
+    h, tab, ff = _frame_setup()
+    raw = np.zeros(ff.shape)
+    raw[200:210, 100:110] = 9.0
+    stored = pilatus3.simulate_stored(raw, 2, tab, ff)
+    v = pilatus3.exact_flat_field(stored, h) if exact else stored
+    pe = pilatus3.pixel_uncertainty(v, h, exact=exact)
+    empty = (raw == 0) & ~pe.masked
+    assert np.all(pe.sigma_stat[empty] == 0)
+    box = (slice(200, 210), slice(100, 110))
+    expect = ff[box] * 3.0                                        # the value is FF c in both modes
+    if not exact:
+        expect = np.sqrt(expect ** 2 + np.minimum(1 / 12, ((pilatus3.quantise(ff[box]) - 1) * 9) ** 2))
+    assert pe.sigma_stat[box] == pytest.approx(expect, rel=1e-3)   # g sqrt(n): the table's dead time at 4.5 cps
+
+
 def test_every_full_counter_is_flagged_and_the_box_is_a_lower_bound():
     h, tab, ff = _frame_setup()
     raw = np.full(ff.shape, 2000.0)

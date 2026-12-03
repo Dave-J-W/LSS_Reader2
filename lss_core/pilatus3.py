@@ -493,8 +493,10 @@ def pixel_uncertainty(values, header, table=None, exact=None, form='conservative
     - n = T x obs(c / T), the counts the counter saw (the table is one-to-one below its maximum); L = 1 - n / c;
     - sigma of c: ``form`` 'conservative' (default) g sqrt(n), g = d inc / d obs at n / T; 'dead-time'
       sqrt(c / (1 - L)). They agree within 3 % below 1e5 cps; the dispersion test of DATA_NEEDS settles it;
-    - value FF x c; sigma_stat^2 = FF^2 sigma_c^2 + the roundings: (1 + q^2) / 12 for stored values, FF^2 (1/12
-      + max(0, 1 - q)) for exact ones (c's rounding, and the one-count slips where q < 1);
+    - value FF x c; sigma_stat^2 = FF^2 sigma_c^2 + the roundings, each min(1/12, what it corrects^2): zero
+      at low counts, where c = n and stored = c (as sqrt(stored) has always given 0 for an empty pixel), 1/12
+      once the rate correction (c - n) or the flat field (|q - 1| c) moves the value by half a count; for
+      exact values also the one-count slips where q < 1;
     - sigma_rate = k L value, separate;
     - saturated (c >= Count_cutoff - 2): the value is a lower bound, sigma_stat NaN.
     ``mask`` (presented, True = excluded) adds to camserver's -2 pixels.
@@ -534,7 +536,19 @@ def pixel_uncertainty(values, header, table=None, exact=None, form='conservative
         else:
             sig_c = np.sqrt(np.maximum(c, 0.0) / (1.0 - loss))
     value = np.where(good, ff * c, np.nan)
-    rounding = ff ** 2 * (1 / 12 + np.maximum(0.0, 1 - q)) if exact else (1 + q ** 2) / 12
+    # The two roundings. A rounding moves a value only where what it rounds is not already an integer: c =
+    # round(T inc(n / T)) errs by at most the correction c - n, and stored = round(q c) by |q - 1| c. Each
+    # variance is min(1/12, correction^2): 0 at low counts (c = n, stored = c), the uniform 1/12 once the
+    # correction passes half a count. Where q < 1, recovering c slips one count in a fraction 1 - q, once
+    # |q - 1| c reaches half a count.
+    with np.errstate(invalid='ignore'):
+        d1 = np.where(good, c - n, 0.0)
+        d2 = np.where(good, (q - 1.0) * c, 0.0)
+    r1, r2 = np.minimum(1 / 12, d1 ** 2), np.minimum(1 / 12, d2 ** 2)
+    if exact:
+        rounding = ff ** 2 * (r1 + np.maximum(0.0, 1 - q) * np.minimum(1.0, 4 * d2 ** 2))
+    else:
+        rounding = q ** 2 * r1 + r2
     sigma = np.sqrt(ff ** 2 * sig_c ** 2 + rounding)
     sigma = np.where(good & ~sat, sigma, np.nan)
     sigma_rate = np.where(good, k * loss * value, np.nan)
