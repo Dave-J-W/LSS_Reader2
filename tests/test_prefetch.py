@@ -236,3 +236,20 @@ def test_a_fast_first_read_leaves_the_rest_to_the_caller(exp, cold, monkeypatch)
     paths = _paths(exp)
     monkeypatch.setattr(images, 'FAST_READ_S', 10.0)
     assert images.prefetch(paths, workers=4) == 1 and len(cold) == 1
+
+
+def test_a_slow_first_read_alone_does_not_send_a_local_disk_to_the_threads(exp, cold, monkeypatch):
+    """The first read of a process pays one-time costs (PIL's plugins, measured 3.3-3.9 ms against 0.5-1 ms after):
+    a slow first read and a fast second one are a local disk, left to the caller's own reads (the benchmark of
+    2026-12-03 found a local reflectivity 13 % slower when one first read decided)."""
+    paths = _paths(exp)
+    monkeypatch.setattr(images, 'FAST_READ_S', 0.05)
+    real, calls = images._read, []
+
+    def first_slow(path):
+        calls.append(path)
+        if len(calls) == 1:
+            time.sleep(0.1)
+        return real(path)
+    monkeypatch.setattr(images, '_read', first_slow)
+    assert images.prefetch(paths, workers=4) == 2 and len(cold) == 2

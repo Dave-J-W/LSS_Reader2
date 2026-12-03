@@ -24,7 +24,7 @@ from .cache import MemoryCache, file_key
 
 CACHE = MemoryCache()
 SHAPE_100K = (487, 195)          # (rows, columns) as presented; see the module docstring
-FAST_READ_S = 0.004              # prefetch: a first read faster than this (a local disk) is not worth threads; see prefetch
+FAST_READ_S = 0.004              # prefetch: a read faster than this (a local disk) is not worth threads; see prefetch
 PIXEL_MM = 0.172                 # Pilatus pixel (mm); see the module docstring
 
 
@@ -62,9 +62,9 @@ def prefetch(paths, workers=None, progress=None):
     number of frames read.
 
     Threads pay off only when a read waits (a network drive, the first frames over the wire): when the first
-    read takes less than ``FAST_READ_S`` (a local disk, where the time is decoding, which threads do not speed
-    up: measured 1.5 to 2 times slower with threads on the NX frames) the rest is left to the caller's own
-    serial reads."""
+    read, or the second, takes less than ``FAST_READ_S`` (a local disk, where the time is decoding, which
+    threads do not speed up: measured 1.5 to 2 times slower with threads on the NX frames) the rest is left to
+    the caller's own serial reads."""
     from .progress import ensure
     p = ensure(progress)
     seen, todo = set(), []
@@ -89,32 +89,39 @@ def prefetch(paths, workers=None, progress=None):
 
 def _prefetch_uncached(p, todo, uncached, workers):
     from .progress import parallel_map
-    read = 0
-    if uncached:
+    # The first frames are read here, timed. A read faster than FAST_READ_S is a local disk: the caller reads the
+    # rest one by one. The first read of a process also pays one-time costs (PIL's plugins: 3.3-3.9 ms against
+    # 0.5-1 ms after, measured on 100K frames), so a slow first read is checked against a second before the files
+    # are taken for slow ones (#398: a lone first read sent a local disk to the threads, 13 % slower).
+    read, used, first = 0, 0, None
+    for path in uncached[:2]:
+        used += 1
         t0 = time.perf_counter()
         try:
-            first = read_pilatus(uncached[0])
+            frame = read_pilatus(path)
         except Exception:
-            return 0
-        slow = time.perf_counter() - t0 >= FAST_READ_S
+            continue                     # the caller's own read reports it
+        took = time.perf_counter() - t0
+        read += 1
+        first = frame if first is None else first
         p.step()
-        if not slow:                 # a local disk: threads only add their own cost (measured, #398)
-            return 1
-        read = 1
-        room = max(1, int(CACHE.budget // max(1, first.nbytes)) - (len(todo) - len(uncached)))
-        rest = uncached[1:room]
-        if len(rest) < len(uncached) - 1:
-            p.update(total=1 + len(rest))
+        if took < FAST_READ_S:           # a local disk: threads only add their own cost (measured, #398)
+            return read
+    if first is None:
+        return read
+    room = max(used, int(CACHE.budget // max(1, first.nbytes)) - (len(todo) - len(uncached)))
+    rest = uncached[used:room]
+    if len(rest) < len(uncached) - used:
+        p.update(total=used + len(rest))
 
-        def one(path):
-            try:
-                read_pilatus(path)
-            except Exception:
-                pass                     # the caller's own read reports it
-            return None
-        parallel_map(one, rest, workers=workers, progress=p.stage(len(rest), text='Reading images'))
-        read += len(rest)
-    return read
+    def one(path):
+        try:
+            read_pilatus(path)
+        except Exception:
+            pass                         # the caller's own read reports it
+        return None
+    parallel_map(one, rest, workers=workers, progress=p.stage(len(rest), text='Reading images'))
+    return read + len(rest)
 
 
 def read_many(paths, workers=None, progress=None):
