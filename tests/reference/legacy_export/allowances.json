@@ -1,4 +1,4 @@
 {
-  "_about": "Rule 3 (owner, 2026-12-03): each legacy reflectivity export must match its fixture to 1 ppm (relative, every element, before printing); below 1 ppb is great. A larger limit is granted case by case: key '<case>_<kind>' (e.g. 'plain_rrf'), value {\"rel\": limit, \"reason\": why, \"decision\": its docs/OUTPUT_DECISIONS.md row, \"date\": when}. tests/legacy_golden.py reads this.",
+  "_about": "Rule 3 (owner, 2026-12-03): each legacy reflectivity export must match its fixture to 0.18 ppm, about three float32 roundings (relative, every element, before printing); below 1 ppb is great. A larger limit is granted case by case: key '<case>_<kind>' (e.g. 'plain_rrf'), value {\"rel\": limit, \"reason\": why, \"decision\": its docs/OUTPUT_DECISIONS.md row, \"date\": when}. tests/legacy_golden.py reads this.",
   "allowances": {}
 }
