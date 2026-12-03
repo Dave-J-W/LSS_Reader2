@@ -493,6 +493,7 @@ class MainWindow (QMainWindow):
      #    self.connect(self.ui.refQoffLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
         self.ui.refQoffLineEdit.returnPressed.connect(self.updateRefPlotData)
      #    self.connect(self.ui.refRRFCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
+        self.ui.refRRFCheckBox.setChecked(True)      # #429 (owner, 2026-12-03): R/R_F on show by default
         self.ui.refRRFCheckBox.stateChanged.connect(self.updateRefPlotData)
      #    self.connect(self.ui.refLogYCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refLogYCheckBox.stateChanged.connect(self.updateRefPlotData)
@@ -505,7 +506,8 @@ class MainWindow (QMainWindow):
      #    self.connect(self.ui.refExportPushButton,SIGNAL('clicked()'), self.saveRefData)
         self.ui.refExportPushButton.clicked.connect(self.saveRefData)
         self.ui.refRRFCheckBox.setToolTip(
-            'Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field. A display choice: '
+            'Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field (on by default, owner '
+            '2026-12-03, #429). A display choice: '
             'Export always writes both _ref.txt and _rrf.txt (owner, 2026-11-26); Save stores R/RF in the workbook '
             'while this is ticked')
         self.ui.refExportPushButton.setToolTip(
@@ -9191,6 +9193,7 @@ class MainWindow (QMainWindow):
             self.ui.refNormRefListWidget.clear()
             for i in range(len(self.refData)):
                 self.ui.refDataListWidget.addItem('%.4f'%self.refData[i][0]+'\t'+'%.4e'%self.refData[i][1]+'\t'+'%.4e'%self.refData[i][2])
+            self.refAutoProposeQoff()           # #429: a new Ref Patch result, its Qoff proposed before the first draw
         self.updateRefPlotData()
         
     def refAnalyzeAll(self):
@@ -10502,10 +10505,26 @@ class MainWindow (QMainWindow):
                         'makes R/R_F continuous, but it is an angle offset only once R_F is convolved with the '
                         'resolution, which the reader does not do yet (docs/studies/qoff/summary.md)')
         qoff.clicked.connect(self.proposeRefQoff)
+        from PyQt5.QtWidgets import QComboBox
+        mode=QComboBox(self)
+        mode.setObjectName('refQoffModeComboBox')
+        for key,text in self.REF_QOFF_MODES:
+            mode.addItem(text,key)
+        mode.setCurrentIndex(max(0,mode.findData(self.refQoffMode())))
+        mode.setToolTip("How Qoff is proposed by itself when a Ref Patch result appears (owner, 2026-12-03, #429). "
+                        "Edge fit (default): a model fit of the plateau and the drop, its error by bootstrap. "
+                        "Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC "
+                        "file: an edge fit helped by the file's other data (the sh scans, the sample height, the "
+                        "energy, the neighbouring series); not built yet, so the edge fit is used. Manual: nothing is "
+                        "proposed by itself; Propose still offers the values. A Qoff typed into the field is kept; "
+                        "changing the mode proposes again. The value set and its error are in the Messages pane.")
+        mode.currentIndexChanged.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.refQcLineEdit)+1,qc)
             lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,qoff)
+            lay.insertWidget(lay.indexOf(qoff)+1,mode)
         self.refQcSubphaseToolButton,self.refQoffProposePushButton=qc,qoff
+        self.refQoffModeComboBox=mode
         self.refQoffMenu=None
 
     def setRefQc(self,qc,name=''):
@@ -10571,6 +10590,71 @@ class MainWindow (QMainWindow):
         self.refQoffMenu=menu
         self.refQoffProposal=(edge,smooth)
         menu.exec_(self.refQoffProposePushButton.mapToGlobal(self.refQoffProposePushButton.rect().bottomLeft()))
+
+    # #429: how Qoff is proposed by itself (preference 'ref_qoff_mode')
+    REF_QOFF_MODES=(('edge','Edge fit'),('smooth','Roughness'),('informed','Edge fit + SPEC file (not yet)'),
+                    ('manual','Manual'))
+
+    def refQoffMode(self):
+        m=self.prefs.get('ref_qoff_mode','edge')
+        return m if m in dict(self.REF_QOFF_MODES) else 'edge'
+
+    def refQoffModeChanged(self,mode):
+        self.setPreference('ref_qoff_mode',mode)
+        if mode!='manual' and getattr(self,'refpatchindex',0)==1 and len(getattr(self,'refData',[]))>=5:
+            if self.refAutoProposeQoff(force=True):
+                self.updateRefPlotData()
+
+    def refAutoProposeQoff(self,force=False):
+        """#429 (owner, 2026-12-03): Qoff proposed by itself for the reflectivity on show, by the mode of the menu
+        beside Propose (refQoffMode), and put into the field without a redraw (the caller draws). Not in 'Manual',
+        and (unless ``force``) not over a Qoff the user typed since the last automatic one. 'Edge fit + SPEC file'
+        is not built yet (lss_core.qoff_informed): the edge fit is used, and the message says so. The fit runs on a
+        worker. Returns True when the field was changed."""
+        from lss_core import fresnel
+        mode=self.refQoffMode()
+        if mode=='manual':
+            return False
+        try:
+            shown=float(self.ui.refQoffLineEdit.text())
+        except ValueError:
+            shown=None
+        auto=getattr(self,'refQoffAuto',None)
+        if not force and shown is not None and shown!=0.0 and (auto is None or abs(shown-auto)>5e-7):
+            return False                         # typed by the user: kept
+        try:
+            data=np.asarray(self.refData,dtype=float)
+            qc=float(self.ui.refQcLineEdit.text())
+        except (TypeError,ValueError):
+            return False
+        if data.ndim!=2 or len(data)<5 or data.shape[1]<3:
+            return False
+        note=''
+        method=mode
+        if mode=='informed':
+            from lss_core import qoff_informed
+            note=' (%s; the edge fit is used)' % qoff_informed.NOT_YET
+            method='edge'
+        q,r,e=data[:,0],data[:,1],data[:,2]
+        try:
+            prop=self.runInBackground('Propose Qoff',lambda progress:fresnel.propose_qoff(
+                q,r,e,qc=qc,method=method,bootstrap=50 if method=='edge' else 0))
+        except Exception as err:
+            self.log.info('Qoff not proposed by itself: %s',err,exc_info=True)
+            return False
+        if prop is statusprogress.BUSY or not getattr(prop,'ok',False):
+            if getattr(prop,'note',''):
+                self.notify('Qoff not proposed: %s' % prop.note,title='Reflectivity',level='info')
+            return False
+        self.refQoffProposal=(prop,None) if method=='edge' else (None,prop)
+        shown='%.5f' % (round(prop.qoff,5)+0.0)          # never '-0.00000'
+        self.refQoffAuto=float(shown)
+        self.ui.refQoffLineEdit.setText(shown)
+        what=dict(self.REF_QOFF_MODES)[method].lower()
+        self.notify('Qoff %+.5f%s from the %s, set by itself%s; the menu beside Propose sets how, or Manual.'
+                    % (prop.qoff,' +/- %.5f' % prop.sigma if prop.sigma==prop.sigma and prop.sigma else '',
+                       what,note),title='Reflectivity',level='info')
+        return True
 
     def setRefQoff(self,qoff):
         self.ui.refQoffLineEdit.setText('%.5f' % qoff)

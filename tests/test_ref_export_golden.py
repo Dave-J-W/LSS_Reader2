@@ -54,6 +54,8 @@ def reduce_and_save(w, qapp, recorder, out, scan_rows, drops=(), rrf=True,
     """
     if method is not None:
         w.setPreference('ref_patch_method', method)
+    if method == 'legacy' and qoff is None:
+        w.setPreference('ref_qoff_mode', 'manual')   # the fixtures have Qoff 0; it is proposed by itself since #429
     if ff == 'legacy':
         w.setPreference('pilatus_ff_legacy', True)
     if errors == 'legacy':

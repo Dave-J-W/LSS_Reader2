@@ -1459,6 +1459,12 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   - Averaged chain (legacy): as before 2026-12-03, each scan merged into the curve so far.
   - The patch window still steps through the averaged chain; the output is made at Finish. The legacy fit, a known ratio, or a join too short for the joint fit gives the averaged chain, and the Messages pane says so.
   - The script line says `output=` when it is not the default; the provenance line says "stitched" or "every point". The Error contributions window cannot split a between-scan step on a stitched output yet.
+- **Qoff proposed by itself (2026-12-03, #429).** Reflectivity tab, the menu beside Propose: how Qoff is set when a Ref Patch result appears.
+  - Edge fit (default): the model fit of the plateau and the drop, at the Qc in the field; its value and error go to the Messages pane.
+  - Roughness: the smoothness of ln R/R_F near the edge (the by-eye criterion). Edge fit + SPEC file: not built yet, the edge fit is used and the message says so.
+  - Manual: nothing set by itself; Propose still offers both values.
+  - A Qoff typed into the field is kept until a new one is typed or the mode is changed. Set Qc first: a wrong Qc moves Qoff with it.
+  - R/RF is ticked by default. Qoff changes R/R_F and the _rrf.txt and .ort files, not R.
 - **Saturated points left out of Ref Patch (#388).**
   - Preferences, Reduction options: "Ref Patch: keep points with saturated pixels", off by default.
   - Off: a point whose signal or background box holds a saturated pixel is left out before the patch. A

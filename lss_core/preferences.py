@@ -31,6 +31,10 @@ DEFAULTS = {
     # (every factor fitted, then the measured points merged where Qz coincide), 'points' (every point as
     # measured) or 'averaged' (the chain the patch steps through, as before 2026-12-03)
     'ref_patch_output': 'stitched',
+    # Reflectivity tab: how Qoff is proposed by itself for each new Ref Patch result (#429; owner, 2026-12-03):
+    # 'edge' (the edge fit, lss_core.fresnel.propose_qoff), 'smooth' (the roughness), 'informed' (an edge fit
+    # helped by the SPEC file: not yet, the edge fit is used) or 'manual' (nothing proposed by itself)
+    'ref_qoff_mode': 'edge',
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],
