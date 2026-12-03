@@ -19,30 +19,43 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
   - Its `main` is still the split (`ede0b76`).
   - Five pull requests from other sessions (#1–#5) wait unmerged.
   - There is no CI on `main` yet (#1 adds it), so every check is a local run.
-- **Pull request open:** xrf-fitbench **#9** (`claude/fitbench-speed`, no number changes). It waits for a merge;
-  who merges in fitbench was asked on #55.
-  - The PyXRF series-sum fit is kept per process for the methods that share it (`xrf_shootout.sk_sum_fit`):
-    2.03× on six PyXRF methods, every estimate identical. It closes fitbench #7.
-  - The synthetic Gaussian bins are made only within 10 σ of their line (`synthetic/mca.py:_gauss_rows`): the
-    generators 1.95×, all 23,908 arrays identical. This is part of fitbench #6.
-- **Next, in this order** (fitbench issues #6 and #8; each must keep every committed number):
-  1. Larch `each=1` builds the same model again for every spectrum. That is ~18 % of its 0.7 s a spectrum, and it
-     is the largest method cost of the synthetic grid. Build it once per condition, check the estimates bit for
-     bit.
-  2. The rest of #6: the EXAFS scatter is still rebuilt in every worker (now ~23 s). The options are a disk cache
-     or one pool per run. `_response`'s tail term computes both branches of an `np.where` everywhere.
-  3. #8's other items: the calibration made again per run, and the slow family submitted last.
-  4. A durable tool for these checks, committed in fitbench: dump the generators' arrays and the methods'
-     estimates from a checkout, and compare two dumps bit for bit. The scratch versions used so far are
-     `synth_dump.py` and `pyxrf_compare.py` in the scratchpad; they are lost with the container.
+- **Pull request open:** xrf-fitbench **#9** (`claude/fitbench-speed`, head `44a1800`, 8 commits, no number
+  changes). It waits for a merge; who merges in fitbench was asked on #55, with no answer yet. In it:
+  - PyXRF's series-sum fit is kept per process for the methods that share it (`xrf_shootout.sk_sum_fit`). It
+    closes fitbench #7.
+  - The synthetic response (`synthetic/mca.py`): the Gaussian bins only within 10 σ of their line
+    (`_gauss_rows`), and one branch of the tail per channel (fitbench #6).
+  - Larch: xraydb's `material_mu` is kept per process (`xrf_shootout.larch_keep_mu`; fitbench #8).
+  - `scripts/same_numbers.py`, the check below, and a README section on it.
+  - **Measured with the tool** on this machine: 24,012 arrays, none different; the generators 1.92×, 13 methods
+    1.83×.
+  - **Quick suite:** 662 passed; the 3 expected failures below.
+  - **Merging:** each of the five open PRs merges cleanly on top of it.
+  - The PR asks the owner to rerun the check on Windows: the band and the tail assume per-element math gives the
+    same bits wherever an element sits in an array.
+- **What is left in fitbench, and why it waits:**
+  - The EXAFS scatter is still built once per worker: ~20 s a target, 1–3 % of an EXAFS run. Not worth a disk
+    cache yet.
+  - Submitting the slow family first would reorder the rows the scores are averaged over, so last digits could
+    move: not done.
+  - A calibration cache would save about 1–2 % of a run.
+  - The methods not changed are cheap: template 2–3 ms a spectrum, Bayes 38, recommender 11–39, XeRay 14,
+    PyMca 26–32 (already configured once per condition). PyXRF's and Larch's remaining time is their fits
+    themselves.
+  - If the owner wants more: run fitbench's quick suite on each of the five open PRs (there is no CI) and report
+    what fails, or keep looking for repeated work in the runner and the pages.
+  - After #9 merges: level `claude/fitbench-speed` with fitbench's `main`.
 - **How fitbench work is checked:**
-  - **Same numbers:** run the same generators or methods on the same draws in a worktree of `main`
-    (`git -C /home/user/xrf-fitbench worktree add /home/user/fb-main origin/main`) and in the branch, and
-    compare every array or estimate's `repr`. Then run the new tests and fitbench's quick suite in the fitting
-    environment.
+  - **Same numbers:** `scripts/same_numbers.py` (on the branch; in `main` once #9 merges):
+    - `dump` a worktree of `main` (`git -C /home/user/xrf-fitbench worktree add /home/user/fb-main origin/main`;
+      that worktree exists here) with `--root`, and the branch without it, both with `--methods …`;
+    - then `compare`, which exits 1 on any difference.
+    - Then run the new tests and fitbench's quick suite (`pytest tests -q -n 4`) in the fitting environment.
   - **Expected failures:** three `test_xrf_tune_knobs.py::test_the_default_ids_give_the_estimates_of_before`
-    cases fail on `main` too in this environment (its library versions are not the owner's).
-  - **Before opening a PR:** dry-run merges of the five open branches onto the branch; each merged cleanly for #9.
+    cases fail on `main` too here. The libraries are the owner's versions (the baselines' fingerprint), but the
+    owner runs Windows 11; their values are matched to 1e-9.
+  - **Before pushing to a PR:** dry-run merges of the five open branches onto the branch, rechecked after every
+    commit. A README edit first conflicted with #1, and was moved.
 - **The fitting environment:**
   - It is `/tmp/claude-0/-home-user-lss-reader2/c598d78f-b74e-43da-9fc6-9196c096829b/scratchpad/fbenv`, in the
     first scratchpad of this container, kept apart from the reader's packages.
