@@ -1,0 +1,29 @@
+{
+  "_about": "PILATUS detectors whose camserver calibration files are in this folder, keyed by DECTRIS serial (as in the header's Flat_field and Trim_file names). Read by lss_core/pilatus3.py; the sources and the owner's ruling are in README.md.",
+  "2-0325": {
+    "model": "PILATUS3 200K",
+    "control_pc": "dec1775",
+    "sensor_um": 1000,
+    "file_rows": 407,
+    "file_columns": 487,
+    "frame_rows": 195,
+    "frame_module": 1,
+    "ff_row_offset": 212,
+    "ff_row_offset_evidence": "frame pixel (42, 376) is -2 in every frame and is the masked pixel (254, 376) of the camserver mask file (2026-12-02)",
+    "camserver_mask_file_pixels": [[105, 449], [254, 376]],
+    "camserver_mask_md5": "a716e109bcf2c395e079f7c33cf05237",
+    "rate_tables": "dec1775/ContinuousStandard_v1.1",
+    "flat_fields": {
+      "FF_p2-0325_E10000_T4500_vrf_m0p100.tif": {
+        "file": "dec1775/FF_p2-0325_E10000_T4500_vrf_m0p100.npz",
+        "source_md5": "546dfa9aa0316c7c19eea64a9fb6d1e1",
+        "data_sha256": "533e647cefb45186e0edf8de33399c4656451a4aebcb357cb4d6646b5629d968"
+      }
+    }
+  },
+  "100K-A": {
+    "model": "PILATUS3 X 100K-A",
+    "sensor_um": 1000,
+    "pending": "serial, control PC, flat fields, rate tables and mask not yet collected (owner, 2026-12-02: include the incomplete 100K-A in the structure, to be fleshed out later)"
+  }
+}
