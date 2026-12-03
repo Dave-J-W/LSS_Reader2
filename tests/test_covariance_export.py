@@ -4,12 +4,12 @@ synthetic scans (tests/synthetic/xrr_scans.py), and the invariants of the
 covariance under the transforms a reduction applies (docs/physics_notes.md
 I10, I27, I28; design: docs/reports/downstream_covariance.md).
 
-Hand-off test 5 asks for XModJointFit's ``tests/lss_reference.py`` as the
-oracle; it has not been supplied (FEATURE_REQUESTS D13 note), so
 ``_oracle`` below is an independent implementation written from the
-hand-off's text (§3.1–3.4) alone. Test 6 (loading in XModFit itself) needs
-XModFit; ``lss_core.gls.problems`` / ``match_problems`` implement its §2.3
-checks instead."""
+hand-off's text (§3.1–3.4) alone, before XModFit's own was public. Hand-off
+tests 5 and 6 against XModFit's code (its ``lss_reference.py`` oracle and
+its ``covariance_core`` loader, vendored in ``tests/vendor/xmodfit/``) are in
+``test_xmodfit_contract.py`` (#377); ``lss_core.gls.problems`` /
+``match_problems`` implement the §2.3 checks here."""
 import json
 import math
 import os
