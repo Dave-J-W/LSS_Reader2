@@ -1846,6 +1846,19 @@ TOOLS = (
                'docs/studies/excess_remedy_real/causes/summary.md', 'docs/studies/excess_remedy_real/slopes/summary.md',
                'docs/studies/excess_remedy_real/slits/summary.md'),
          data='private', repo_ok=False),
+    Tool('pilatus3_figures', 'PILATUS3 200K: linearity, autogain, the low-count flat field, the mask tiers', 'refl',
+         'figures', 'tests/tools/pilatus3_figures.py',
+         'The PILATUS3 study (#393) from DECTRIS\'s public calibration files: A, the loss at our settings (0.22 % at '
+         '1e4 cps to 17.3 % at 1e6; a log-log plot hides it) and the soft maximum, 1.5e5 cps for 0.5 % left after '
+         'correction; B, the dead time under autogain against threshold (377 to 219 ns); C, a pixel\'s error as '
+         'camserver stores it (its flat field missing at low counts) and after the reader\'s inversion (#390); D, '
+         'the mask tiers of #391.',
+         committed=('docs/studies/pilatus3_detector/A_linearity.png', 'docs/studies/pilatus3_detector/B_autogain.png',
+                    'docs/studies/pilatus3_detector/C_low_count_flat_field.png',
+                    'docs/studies/pilatus3_detector/D_mask_tiers.png',
+                    'docs/studies/pilatus3_detector/numbers.json'),
+         docs=('docs/studies/pilatus3_detector/summary.md',),
+         data='public', defaults={'--out': OUT}, repo_out='docs/studies/pilatus3_detector', seconds=20.0),
 )
 
 BY_ID = {t.id: t for t in TOOLS}

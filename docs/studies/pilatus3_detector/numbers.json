@@ -1,0 +1,50 @@
+{
+ "dead_time_ns": {
+  "3.62 keV": 377.0,
+  "3.90 keV": 296.0,
+  "4.02 keV": 255.0,
+  "4.50 keV": 219.0
+ },
+ "k_rate": 0.15,
+ "left_after_correction_percent": {
+  "1e+04": 0.033,
+  "1e+05": 0.328,
+  "1e+06": 2.596,
+  "4e+05": 1.162
+ },
+ "loss_at_1e5_percent": {
+  "3.62 keV": 3.77,
+  "3.90 keV": 2.96,
+  "4.02 keV": 2.55,
+  "4.50 keV": 2.19
+ },
+ "loss_percent": {
+  "1e+04": 0.22,
+  "1e+05": 2.19,
+  "1e+06": 17.3,
+  "4e+05": 7.75
+ },
+ "low_count": {
+  "exact_bias_percent_largest": 0.00431,
+  "exact_rms_percent_largest": 0.038,
+  "pixels": 70058,
+  "pixels_used": 5000,
+  "slipped_fraction_largest": 0.0052,
+  "stored_rms_percent_at_1000_counts": 0.031,
+  "stored_rms_percent_at_10_counts": 0.707
+ },
+ "settings": {
+  "energy_kev": 10.0,
+  "table": "ContinuousStandard_v1.1",
+  "threshold_kev": 4.5,
+  "vrf": -0.121
+ },
+ "soft_maximum_cps": 154000.0,
+ "tiers": {
+  "0": 1,
+  "1": 2712,
+  "2": 7944,
+  "3": 5109,
+  "4": 76
+ }
+}
