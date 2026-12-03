@@ -355,7 +355,11 @@ def _fit_exponential(t, y, s, kmax=math.inf):
     return np.asarray(p, float), cov, chi2
 
 
-GRID_TIE = 1e-7        # the grid's screening: pairs whose χ² is within this fraction of the least are fitted again exactly
+# The grid's screening: pairs whose batched χ² is within this fraction of the least are fitted again exactly, one
+# at a time, and the loop picks among them. Measured 2026-12-03 (#398): the batched χ² differs from the loop's by
+# at most 4.6e-11 of it, over 150 flat, linear and exponential curves × 820 pairs, condition numbers up to 1e10;
+# 1e-6 leaves a margin of 20 000.
+GRID_TIE = 1e-6
 
 
 def _grid_double_loop(t, y, w, ks, pairs=None):

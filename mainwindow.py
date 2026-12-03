@@ -13495,14 +13495,15 @@ class MainWindow (QMainWindow):
                 both=self.runInBackground('Fit lines',            # #398: off the window's thread
                     lambda progress: fluorescence.fit_line_series_recommended(
                         data,o,noise_kev=lopt['noise_kev'],beam_kev=beamKeV,experiment_type=kind,
-                        noise_set=noiseSet,**fit))
+                        noise_set=noiseSet,progress=progress,**fit))
                 if both is statusprogress.BUSY:
                     return
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
                 both=self.runInBackground('Fit lines',            # #398: off the window's thread
-                    lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit))
+                    lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],
+                                                                  progress=progress,**fit))
                 if both is statusprogress.BUSY:
                     return
         except progressmod.Cancelled:

@@ -15,6 +15,7 @@ a scan that records none; owner, 2026-11-17, F50).
 ``save_flu`` writes the window's ``_flu.txt`` byte for byte.
 """
 import os
+import threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -956,6 +957,7 @@ def si_escape_fraction(e_kev, omega=0.050, jump=0.90, mu_k=350.0):
 
 
 _FRACTIONS = {}
+_FRACTIONS_LOCK = threading.Lock()      # fits run on several threads at once (the window's remakes, #398)
 
 
 def _escape_fractions(up):
@@ -963,13 +965,15 @@ def _escape_fractions(up):
     loop of 800 calls) are worked out once per axis and kept (the last few), the same floats each time (#398)."""
     up = np.ascontiguousarray(up, float)
     key = up.tobytes()
-    f = _FRACTIONS.get(key)
+    with _FRACTIONS_LOCK:
+        f = _FRACTIONS.get(key)
     if f is None:
         f = np.array([si_escape_fraction(v) for v in up])
         f.setflags(write=False)
-        if len(_FRACTIONS) >= 8:
-            _FRACTIONS.pop(next(iter(_FRACTIONS)))
-        _FRACTIONS[key] = f
+        with _FRACTIONS_LOCK:
+            while len(_FRACTIONS) >= 8:
+                _FRACTIONS.pop(next(iter(_FRACTIONS)))
+            _FRACTIONS[key] = f
     return f
 
 
