@@ -320,6 +320,26 @@ def test_saving_before_fitting_or_cancelling_writes_nothing(xf, qapp, recorder,
             or n.endswith('_par.txt')] == []
 
 
+def test_export_after_a_refused_selection_writes_nothing_and_says_why(xf, qapp, recorder, tmp_path):
+    """With a monitor the MCA data lacks, a new selection is refused but kept, so the spectra read are those of the
+    selection before; Export looked for the others (KeyError in saveMcaData, found by the sweep's random walk on
+    2026-12-03)."""
+    w, truth = xf
+    sweep._select_images(w, qapp, [0])
+    assert sorted(w.nomMcaData) == [0]
+    w.ui.mcaNormComboBox.setCurrentIndex(w.ui.mcaNormComboBox.findText('Monb'))     # the files have Monc only
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    assert len(w.selectedMcaScanNums) == len(synth.XF_QZ) and sorted(w.nomMcaData) == [0]
+    recorder.messages.clear()
+    recorder.save_name = str(tmp_path / 'frames')
+    w.ui.mcaExportPushButton.click()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert [n for n in os.listdir(str(tmp_path)) if n.startswith('frames')] == []
+    assert any('Not exported' in m for m in recorder.messages)
+
+
 def test_cancelled_exports_write_nothing(xf, qapp, recorder, tmp_path):
     """With data present and the file chooser cancelled, neither MCA export
     writes a file (they used to write "_flu.txt" and per-frame files into

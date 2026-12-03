@@ -3364,6 +3364,11 @@ class MainWindow (QMainWindow):
             self.mcaCheckChanged()      # #354: the sub-tabs follow the spectra
             
     def saveMcaData(self):
+        unread=[i for i in self.selectedMcaScanNums if i not in getattr(self,'nomMcaData',{})]
+        if unread:          # a selection refused (its monitor is not in the MCA data) is kept but not read
+            self.messageBox('Not exported: %d of the selected spectra are not read; choose a monitor that the MCA '
+                            'data has.' % len(unread))
+            return
         self.saveMcaFileName=QFileDialog.getSaveFileName(caption='Export MCA spectra (the name gets <frame>_<Qz>_mca.txt)',
                                                          directory=self.directory)[0]
         if self.saveMcaFileName=='':   # dialog cancelled: write nothing

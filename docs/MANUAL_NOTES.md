@@ -1339,3 +1339,8 @@ stable (burn tests), the confident 5 % time.
   `LSS_READER_WORKERS` (default: the computer's CPUs, at most 8; 1 turns threads off). Caveat: the fits (burn
   trends, Fit lines) gain little from threads (Python runs one of them at a time); Fit lines runs off the
   window's thread so that the window stays usable, and reports per spectrum.
+
+- **Export Spectrum after a refused selection (2026-12-03).** With a monitor that the MCA data lacks, a new
+  selection of spectra is refused (a warning) and the spectra shown stay those read before; Export Spectrum then
+  writes nothing and says how many selected spectra are not read. Choose a monitor that the data has, and the selection
+  is read.
