@@ -4738,10 +4738,14 @@ class MainWindow (QMainWindow):
         # limits are set by the redraw (pilDrawFrames); here the kind of frame and its log default
         self.pilSetKind()
 #        try:
-        self.ui.PlotWidget.setCurrentWidget(self.ui.pilatusTab)
+        self.pilShowTab()               # #427: only where the selection's kind wants the Pilatus tab
         self.updatePilPlotData()
-        if self.pilMovieOn():            # 3 or more frames: the movie plays (owner Q7)
-            self.pilMoviePlay(True)
+        self.pilMoviePending=False
+        if self.pilMovieOn():            # 3 or more frames: the movie plays (owner Q7) once its tab is on show (#427)
+            if self.ui.PlotWidget.currentWidget() is self.ui.pilatusTab:
+                self.pilMoviePlay(True)
+            else:
+                self.pilMoviePending=True
         if self.pilKind=='burn-gid':     # #302: a static-angle GID burn opens the GID tab, its frames and fits
             try:
                 self.showGidBurn()
@@ -5689,6 +5693,8 @@ class MainWindow (QMainWindow):
         self.pilMovieForce=False
         self.pilMovieTimer=QTimer(self)
         self.pilMovieTimer.timeout.connect(self.pilMovieTick)
+        self.pilMoviePending=False          # #427: a movie waiting for its tab
+        self.ui.PlotWidget.currentChanged.connect(self.pilTabShown)
         host=self.ui.pilMplWidget
         row=QHBoxLayout()
         row.setSpacing(4)
@@ -5794,6 +5800,37 @@ class MainWindow (QMainWindow):
             return int(round(1000.0/float(self.ui.pilMovieSpeedComboBox.currentData())))
         except (TypeError,ValueError,ZeroDivisionError):
             return 500
+
+    # #427 (owner, 2026-12-03): kinds whose selection stays on the tab on show (SpecPlot after a scan is picked):
+    # an sh scan (its frames are the direct beam being cut) and a reflectivity
+    PIL_STAY_KINDS=('ref','direct')
+
+    def pilShowTab(self):
+        """The tab after a new frame selection (#427): the GID tab stays when it is on show, and so does the tab
+        on show for an sh scan or a reflectivity (PIL_STAY_KINDS); a GID burn opens the GID tab (showGidBurn);
+        other kinds open the Pilatus tab, as before."""
+        tabs=self.ui.PlotWidget
+        cur=tabs.currentWidget()
+        if getattr(self,'gidTab',None) is not None and cur is self.gidTab:
+            return
+        if getattr(self,'pilKind','other') in self.PIL_STAY_KINDS+('burn-gid',):
+            return
+        tabs.setCurrentWidget(self.ui.pilatusTab)
+
+    def pilTabShown(self,_index=None):
+        """A movie held while another tab was on show (#427) starts when the Pilatus tab is shown; a movie playing
+        when its tab is left pauses (nothing is drawn unseen) and plays again on the way back."""
+        if self.ui.PlotWidget.currentWidget() is not self.ui.pilatusTab:
+            timer=getattr(self,'pilMovieTimer',None)
+            if timer is not None and timer.isActive():
+                self.pilMoviePlay(False)
+                self.pilMoviePending=True
+            return
+        if not getattr(self,'pilMoviePending',False):
+            return
+        self.pilMoviePending=False
+        if self.pilMovieOn():
+            self.pilMoviePlay(True)
 
     def pilMovieOn(self):
         """True while the canvas shows the frames as a movie."""

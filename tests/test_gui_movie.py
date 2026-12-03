@@ -30,10 +30,34 @@ def _ticks_by_hand(request):
     yield
 
 
-def _all_of_scan_1(w, qapp):
+def _all_of_scan_1(w, qapp, show=True):
+    """All frames of scan 1 (a reflectivity: the window stays on SpecPlot, #427), then (``show``) the Pilatus
+    tab, where the movie starts."""
     sweep._select_scans(w, qapp, [0])
     sweep._select_images(w, qapp)
     w.flushPendingSelection()
+    if show:
+        w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
+        qapp.processEvents()
+
+
+def test_the_movie_waits_for_its_tab(loaded, qapp, recorder):
+    """#427 (owner, 2026-12-03): a reflectivity's frames stay on the SpecPlot tab, the movie held until the
+    Pilatus tab is shown ("often they won't"); leaving the tab pauses it, coming back plays it again."""
+    w = loaded
+    _all_of_scan_1(w, qapp, show=False)
+    assert w.ui.PlotWidget.currentWidget() is w.ui.specPlotTab
+    assert w.pilMode == 'movie' and not w.pilMovieTimer.isActive() and w.pilMoviePending
+    w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
+    qapp.processEvents()
+    assert w.pilMovieTimer.isActive() and not w.pilMoviePending
+    w.ui.PlotWidget.setCurrentWidget(w.ui.specPlotTab)
+    qapp.processEvents()
+    assert not w.pilMovieTimer.isActive() and w.pilMoviePending
+    w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
+    qapp.processEvents()
+    assert w.pilMovieTimer.isActive()
+    assert recorder.exceptions == []
 
 
 def _image_axes(w):
