@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mark: [slow, sweep]
+        mark: [slow, sweep, fitbench]   # fitbench: the frozen copy of xrf-fitbench's tests (#417)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -84,7 +84,7 @@ jobs:
     steps:
       - name: Open or update the nightly-failure issue
         run: |
-          body="The nightly slow/sweep run failed on main at ${GITHUB_SHA::7}: $RUN_URL (the failing job's log names the tests). AGENTS.md rule 15: claim it, fix it, close it with the commit."
+          body="The nightly slow/sweep/fitbench run failed on main at ${GITHUB_SHA::7}: $RUN_URL (the failing job's log names the tests). AGENTS.md rule 15: claim it, fix it, close it with the commit."
           n=$(gh issue list --label nightly --state open --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then
             gh issue comment "$n" --body "Still failing. $body"

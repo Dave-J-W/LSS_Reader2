@@ -142,3 +142,18 @@ def test_a_menu_shown_with_exec_returns_at_once(qapp, recorder):
     assert recorder.menus and recorder.menus[-1] is menu
     assert QtWidgets.QMenu.exec([menu.actions()[0]], QtCore.QPoint(0, 0)) is None    # the static form
     assert recorder.exceptions == []
+
+
+def test_the_frozen_fitbench_copy_runs_nightly_only():
+    """#417 (owner, 2026-12-03): the frozen copy of xrf-fitbench's tests is marked 'fitbench', left out of the
+    quick suite and run by the nightly workflow; the reader's own fit tests stay quick."""
+    import conftest
+    assert conftest.is_fitbench_copy('tests/test_fitbench_runner.py') and conftest.is_fitbench_copy('test_xrf_bayes.py')
+    assert conftest.is_fitbench_copy('tests/test_mca_scatter.py')
+    assert not conftest.is_fitbench_copy('tests/test_xrf_lines.py') and not conftest.is_fitbench_copy('test_xrf_pymca.py')
+    assert not conftest.is_fitbench_copy('tests/test_fluorescence.py')
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, 'pyproject.toml'), encoding='utf-8') as f:
+        assert 'not fitbench' in f.read()
+    with open(os.path.join(root, '.github', 'workflows', 'nightly.yml'), encoding='utf-8') as f:
+        assert 'mark: [slow, sweep, fitbench]' in f.read()

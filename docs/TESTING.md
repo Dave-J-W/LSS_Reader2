@@ -28,6 +28,7 @@ Times measured 2026-11-23 on a 4-CPU, 16 GB cloud container, parallel
 |---|---|---|
 | `pytest` | fast suite: unit tests and GUI workflows on synthetic data | ~5 min (1176 tests, 2026-11-24: 6 min 13 s on 4 workers beside another agent's job, 861 s CPU in all, at most 1.6 GB per worker and 4.9 GB together; ~2 min at 761 tests on 2026-11-23; 9 min 44 s in one process before 2026-11-23) |
 | `pytest -m slow` | regressions on real data in `sample_data/` | ~4 min (487 tests; ~25 min in one process) |
+| `pytest -m fitbench` | the frozen copy of xrf-fitbench's tests (`test_fitbench*`, `test_xrf_*` but `pymca` and `lines`, `test_mca_scatter.py`; `conftest.FITBENCH_COPY`), out of the quick suite since 2026-12-03 (owner, #417): nightly, as their master `Dave-J-W/xrf-fitbench` runs them itself | 637 tests, ~250 s CPU |
 | `pytest -m bench -s` | timing table, rewrites `docs/timings.md` (always in one process) | ~30 s |
 | `pytest -m sweep` | crash inventory (see below); each state shared by 8 tests (`SWEEP_PARTS`), so more CPUs finish it sooner | ~9 min (194 tests, 2026-11-24, each control in a forked copy of the state window; 21 min 26 s building a window per control, `LSS_SWEEP_FORK=0`; ~3 h in one process before 2026-11-23): start it in the background |
 | `LSS_UPDATE_CRASHES=1 pytest -m sweep` | regenerate the crash baselines (always in one process) | longer: one process |

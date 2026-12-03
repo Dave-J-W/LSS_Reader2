@@ -145,6 +145,7 @@ commit with its test, CI green, the legacy export fixtures matched to 0.18 ppm (
     pytest                 # quick suite, ~5 min; CI runs it on every pull request and push to main
     pytest -m slow         # real-data regressions, ~4 min: when real-data reduction or a dialog's input changed
     pytest -m sweep        # crash inventory, ~9 min, in the background: when the window changed
+    pytest -m fitbench     # the frozen copy of xrf-fitbench's tests, nightly only (#417; their master runs them)
     pytest -m release      # generated docs, inventories and committed figures are current (rule 11): before a release
     pytest -m bench -s     # rewrites docs/timings.md
     python -m lss_toolbox  # the Tools window on its own; --render rewrites docs/TOOLS.md, --stale, --audit
