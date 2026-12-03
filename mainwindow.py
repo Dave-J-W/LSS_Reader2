@@ -2457,8 +2457,19 @@ class MainWindow (QMainWindow):
                       'from 1.96 % to 1.72 % (docs/studies/ref_patch_real). The join table says "joint + foils" '
                       'where it was used; the covariance sidecar carries the foils\' shared errors.')
         hl.addWidget(auto)
+        bs=QCheckBox('Between-scan error',g2)
+        bs.setObjectName('prefPatchBetweenScansCheckBox')
+        bs.setChecked(self.prefs['patch_between_scans'])
+        bs.setToolTip('Joint fit: add to each join\'s factor error the step that real joins show between two scans '
+                      'and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins): '
+                      'none below Qz 0.05 1/A, 0.8 % at 0.05-0.25 when the overlap points are a minute or more apart, '
+                      '5.6 % above 0.25. Values and factors do not change, only the errors grow; the script line '
+                      'says between_scans=True. Off by default. Either way the covariance sidecar gives this step '
+                      'as its optional term "between_scan" (in the patch when this is on, offered when off) so a '
+                      'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')
         hl.addWidget(spin)
         hl.addWidget(fp)
+        hl.addWidget(bs)
         meth=QComboBox(g2)
         meth.setObjectName('prefPatchMethodComboBox')
         meth.addItem('Joint fit','joint')
@@ -2689,10 +2700,12 @@ class MainWindow (QMainWindow):
         auto.toggled.connect(lambda on:(spin.setEnabled(on),self.setPreference('patch_auto_known_ratio',bool(on))))
         spin.valueChanged.connect(lambda v:self.setPreference('patch_threshold_percent',float(v)))
         fp.toggled.connect(lambda on:self.setPreference('patch_foil_prior',bool(on)))
+        bs.toggled.connect(lambda on:self.setPreference('patch_between_scans',bool(on)))
         meth.currentIndexChanged.connect(lambda i:self.setPreference('ref_patch_method',str(meth.itemData(i))))
         d.prefCalibratedCheckBox,d.prefFoilTable,d.prefPatchAutoCheckBox,d.prefPatchThresholdSpinBox=cal,t,auto,spin
         d.prefPatchMethodComboBox=meth
         d.prefPatchFoilPriorCheckBox=fp
+        d.prefPatchBetweenScansCheckBox=bs
         return d
 
     def showExperimentLayouts(self):
@@ -9099,6 +9112,8 @@ class MainWindow (QMainWindow):
         self.refMethodUsed=method   # one method for the whole patch (the script line says it)
         self.refFoilPriorUsed=bool(self.prefs['patch_foil_prior']) and method!='legacy'   # #395, the whole patch
         self.refPriors={}      # join number -> (foil step, its error, Monc/Monp): the foil prior, for the covariance
+        self.refBetweenScansUsed=bool(self.prefs['patch_between_scans']) and method!='legacy'   # #375, the whole patch
+        self.refStepTerms={}   # join number -> the between-scan step error X added to its factor (#375)
         self.refKnownOverride={}   # join number -> the user's choice in the patch window
         self.refMerged=[]      # groups merged in the identical-scans dialog
         self.refRepeatsUsed='monitors'   # how they were merged (F81; 'mean' with the legacy preference)
@@ -9331,7 +9346,7 @@ class MainWindow (QMainWindow):
     REF_JOIN_COLUMNS=('Join','Scans','Factor','± %','From','Dropped','Note')
     # what describes the reflectivity on show (Script pane, recipe, provenance line); a cancelled patch puts them back
     REF_RESULT_ATTRS=('refpatchindex','refDrops','refFactors','refMethodUsed','refKnownOverride','refMerged',
-                      'refFoilPriorUsed','refPriors',
+                      'refFoilPriorUsed','refPriors','refBetweenScansUsed','refStepTerms',
                       'refMaskUsed','refMaskedRows',
                       'refRepeatsUsed','refDroppedScans','refScanList','refPoints','slit','dir','command',
                       'refErrorModel','refPatchInput','refPatchOrder','refScale','refResultJoins','refAbsorberUsed',
@@ -9412,6 +9427,7 @@ class MainWindow (QMainWindow):
                     frames={k:np.array(v,copy=True) for k,v in self.scanqzframe.items()},
                     data=None if data is None else np.array(data,copy=True),
                     scale=dict(self.refScale),factors=dict(self.refFactors),priors=dict(getattr(self,'refPriors',{})),
+                    steps=dict(getattr(self,'refStepTerms',{})),
                     drops={k:[list(d) for d in v] for k,v in self.refDrops.items()},
                     known=dict(self.refKnownOverride),joins=[dict(r) for r in self.refJoins])
 
@@ -9436,6 +9452,7 @@ class MainWindow (QMainWindow):
             self.pilrefdata=s['data']
         self.refScale,self.refFactors,self.refDrops=s['scale'],s['factors'],s['drops']
         self.refPriors=s.get('priors',{})
+        self.refStepTerms=s.get('steps',{})
         self.refKnownOverride,self.refJoins=s['known'],s['joins']
         self.refInfoShown=None
         self.uirefpatch.nextPushButton.setText('Next>>')
@@ -9978,6 +9995,14 @@ class MainWindow (QMainWindow):
                     factor=pr['factor']    # with the foil prior (#395)
                 if 'legacy fit used' in info.get('note',''):
                     self.notify('Scans %d and %d: %s.' % (a,b,info['note']),title='Ref Patch',level='warning')
+        if not hasattr(self,'refStepTerms'):
+            self.refStepTerms={}
+        self.refStepTerms.pop(self.pilreforder,None)
+        if factor is not None and getattr(self,'refBetweenScansUsed',False) and self.refActiveMethod()!='legacy':
+            x=self.refStepTerm(self.pilreforder)
+            if x:                     # #375: the step between the scans, in the factor's error only
+                self.refStepTerms[self.pilreforder]=x
+                factor=reflectivity.with_step_term(factor,x)
         if factor is not None:
             self.pilrefdata=stitching.join(old,new,mtype='merge',factor=factor)
         elif self.pilreforder==0:
@@ -9996,6 +10021,22 @@ class MainWindow (QMainWindow):
         self.pilRefPatchPlot()
         
      
+    def refStepTerm(self,j):
+        """The between-scan step error X of join ``j`` (patching.between_scan_term, #375): from the later scan's
+        first Qz and the minutes between the overlap points, as Experiment.reflectivity(between_scans=True) makes
+        them (patching.join_minutes on the unscaled scans and each row's point)."""
+        from lss_core import patching
+        order=list(self.refPatchOrder)
+        inp=self.refPatchInput
+        try:
+            mins=patching.join_minutes({k:inp[k] for k in order[j:j+2]},order[j:j+2],
+                                       getattr(self,'refPatchPoints',None) or {},
+                                       lambda k:self.scanTimes(k).start)[0]
+        except Exception:
+            mins=None
+        q_lo=float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0]))
+        return patching.between_scan_term(q_lo,mins)
+
     def oneDjoin(self,data1, data2, mtype='fac'): #join two 1D data
         return stitching.join(data1,data2,mtype=mtype)
 
@@ -10699,19 +10740,21 @@ class MainWindow (QMainWindow):
             foils=absorbers.calibrated(absorbers.energy_kev(wl))
             if foils is not None:
                 foil_set=(foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder})
+        steps=dict(getattr(self,'refStepTerms',None) or {}) if method!='legacy' else {}
         chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
-                               absorbers=foil_set,prior=priors if method!='legacy' else None)
+                               steps or None,absorbers=foil_set,prior=priors if method!='legacy' else None)
         if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
             raise ValueError('the patch on show is not the one the last Ref Patch made')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
         ref,rrfcd=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
-        ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp)
+        ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp,steps if getattr(self,'refBetweenScansUsed',False) else None)
         out=ce.with_parameters(ref,rrfcd,self.refFitParameters(ref))
         self.refCovCache=(key,out)
         return out
 
-    def refBetweenScans(self,ref,rrf,inp):
+    def refBetweenScans(self,ref,rrf,inp,applied=None):
         """#375: the between-scan step error as the sidecar's optional term (covariance_export.with_between_scans):
+        ``applied`` {join: X} the patch used (the Between-scan error preference: taken out of stitch), else (None)
         offered from BETWEEN_SCANS_17C, with the minutes between the scans from each row's point (refPatchPoints)
         and the points' times (scanTimes), as the script's. Never stops a covariance."""
         from lss_core import covariance_export as ce, patching
@@ -10720,6 +10763,8 @@ class MainWindow (QMainWindow):
             pts=getattr(self,'refPatchPoints',None) or {}
             minutes=patching.join_minutes(inp,order,pts,lambda k:self.scanTimes(k).start)
             q_los={j:float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0])) for j in range(len(order)-1)}
+            if applied is not None:
+                return ce.with_between_scans(ref,rrf,applied,True,minutes,q_los)
             return ce.with_between_scans(ref,rrf,ce.between_scan_steps(inp,order,minutes),False,minutes,q_los)
         except Exception as e:
             self.log.info('the between-scan term of the sidecar was not made: %s',e,exc_info=True)
@@ -10787,6 +10832,8 @@ class MainWindow (QMainWindow):
             kw.append('factors=%r' % {k:(float(v[0]),float(v[1])) for k,v in sorted(self.refFactors.items())})
         if getattr(self,'refMethodUsed','joint')!='legacy' and not getattr(self,'refFoilPriorUsed',True):
             kw.append('foil_prior=False')
+        if getattr(self,'refMethodUsed','joint')!='legacy' and getattr(self,'refBetweenScansUsed',False):
+            kw.append('between_scans=True')
         if self.refMerged:
             kw.append('merge=%r' % self.refMerged)
             if getattr(self,'refRepeatsUsed','monitors')!='monitors':

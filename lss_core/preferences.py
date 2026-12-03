@@ -20,6 +20,9 @@ DEFAULTS = {
     # Ref Patch, joint fit: combine the fitted factor with the calibrated foils' ratio at each join
     # (lss_core.reflectivity.foil_prior; owner, 2026-12-02, #395)
     'patch_foil_prior': True,
+    # Ref Patch, joint fit: add the between-scan step error to each join's factor error
+    # (patching.BETWEEN_SCANS_17C, DATA_NEEDS 17c; the script's between_scans=True; #375). Off by default
+    'patch_between_scans': False,
     # Ref Patch: how the factor at a join is fitted, 'joint' (one curve through both
     # scans, lss_core.patching; default since 2026-11-22, the gauntlet) or 'legacy'
     'ref_patch_method': 'joint',
