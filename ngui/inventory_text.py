@@ -406,6 +406,7 @@ INVENTORY = {
     'messageDotLabel': ('label', '', 'Status bar, left of the badges', 'A red dot that flashes twice at 1.5 Hz (333 ms on, 333 ms off) when a warning or error arrives'),
     'lastMessageLabel': ('label', '(the latest warning)', 'Status bar, left of the badges', 'The first line of the latest warning or error, elided; the whole text and its time in the tooltip'),
     'messagesToolButton': ('button', 'Messages ▴', 'Status bar, left of the badges', 'Opens the Messages pane (at least a third of the window high, scrolled to the end) or closes it'),
+    'statusProgressCancelButton': ('button', 'Cancel', 'Status bar, right of the progress bar, left of the Messages button', 'Stops the task shown in the status bar after the step under way (Fit lines, the GID patch, a burn test, remakes, frames read ahead); it cannot be resumed'),
     'messageView': ('pane', '', 'Messages pane', 'Read-only text of the messages (last 2000 blocks)'),
     'scriptDock': ('pane', 'Script', 'Bottom dock (tabbed with Messages and Errors)', 'Shows, for actions that have one, the lss_core Python that does the same thing, ready to copy (F48)'),
     'scriptView': ('pane', '', 'Script pane', "Read-only Python, starting 'from lss_core.experiment import Experiment'"),

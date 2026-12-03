@@ -140,3 +140,16 @@ behaved). Only a wait for a worker thread handles events (`waitForTask`: Fit lin
 live tick or a remake collection waits for its next tick meanwhile. After the change: 8 of 8 runs under load
 passed. Test: `test_gui_status_progress.py::test_no_live_update_or_remake_runs_in_the_middle_of_a_frame_read`
 (it failed before the change: live and remake ran inside the read).
+
+Two more findings from the same CI runs:
+
+- **The window's minimum height.** Showing or hiding a widget in the status bar makes the whole window lay itself
+  out again, and that applies its minimum height: 930 px here with the timeline tab shown. On `main` nothing does
+  this after a file is opened, so the window can still be made 700 px high, and `test_gui_timeline.py`'s shrink
+  relies on that. The progress widget now keeps a fixed size in the status bar and shows or hides only its
+  parts, so it never lays the window out again. Test: `test_showing_the_progress_never_lays_the_window_out_again`
+  (the old show and hide sent layout requests to the status bar and the window).
+- **An older defect the crash sweep reached anew.** With a monitor that the MCA data lacks, a new selection of
+  spectra is refused but kept, and Export Spectrum then looked for spectra never read (`KeyError` in
+  `saveMcaData`). The new Cancel button changed the random walk's sequence, which found it. Export now writes
+  nothing and says why. Test: `test_xfntr.py::test_export_after_a_refused_selection_writes_nothing_and_says_why`.
