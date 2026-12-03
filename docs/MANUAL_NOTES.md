@@ -115,6 +115,12 @@ Each line: feature — where — default — script — notes entry (date).
   - **"PyMca beside: each spectrum alone"** (Reduction options) fits each spectrum on its own instead. Use it
     for series where the line changes a lot, as an XFNTR curve: there the series step reads the worst point up
     to 27 % off (9 % alone; the reader's fit 1.4 %).
+  - **A warning through the critical angle** (2026-12-02, #352): when the counts in the fit window change more
+    than ×5 across a series (an XFNTR's scatter grows ×40–50 through Qc), the series step adds a note: its shapes
+    from the sum read the line low above the edge (synthetic: up to −35 %), so compare "each spectrum alone".
+    Neither is right there; the reader's own fit is the value to use. Caveat: "each spectrum alone" reads about
+    10–15 % low throughout, because the SNIP strip of 15 channels takes part of the line (synthetic; with 30 it
+    reads right), so compare the curve's shape, not its scale.
 - Fit options are kept between sessions (preferences) and in the workbook.
 
 ### Monitor and absorbers (affect every tab)

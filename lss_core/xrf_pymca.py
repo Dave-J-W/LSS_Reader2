@@ -34,6 +34,17 @@ option's default"):
 - ``'each'``: each spectrum fitted alone, as the tuned shootout scored it (C78): 25 of 96 on real blanks, the
   worst XFNTR point 9 %. For series where the line changes a lot.
 
+**Through the critical angle** (#352; measured 2026-12-02 on the shootout's synthetic XFNTR series, scatter
+growing ×46 through Qc, 4 replicates): the series step reads the line 0.93–1.0 of the truth below the edge, then
+lower and lower above it, 0.63–0.80 at Qz 0.05, with pull SDs of 5–8 (its errors far too small). The cause is the
+shapes and continuum taken from the sum, which is dominated by the spectra above the edge: a free continuum
+amplitude does not help, and a SNIP of 30 turns the deficit into +18 to +54 %. So when a series' counts in the fit
+window change by more than ``SCATTER_CHANGE`` (max / min), the series step says so in its notes and points at
+``'each'``. 'each' is not right there either (0.73–0.90 above the edge), but its worst point is better (0.25–0.27
+off against 0.36 on the hard series). It is a warning, not a switch: the owner chose the series step as the default
+(C83). **'each' mode's constant factor** below the edge (0.85–0.91 of the truth on these series, the same for a
+fixed or a free width) is the SNIP strip of 15 channels taking part of the line: with 30 it reads 0.99–1.05.
+
 PyMca: V. A. Solé et al., Spectrochim. Acta B 62, 63 (2007), https://github.com/silx-kit/pymca. Not needed by the
 reader otherwise; ``available()`` says whether it can be imported.
 """
@@ -44,6 +55,9 @@ import numpy as np
 SNIP = 15                 # channels: the tuned shootout's pick for real scatter (C78)
 LINE_TOLERANCE_KEV = 0.15
 MODES = ('series', 'each')    # the series step (default, C83) or each spectrum alone (C78)
+# window counts max / min across a series above which the series step warns (#352): steady series (blanks, time
+# series) stay within ×1–2, an XFNTR through Qc goes ×40–50. An assumption between the two, not a fitted value
+SCATTER_CHANGE = 5.0
 
 
 def available():
@@ -168,14 +182,21 @@ def fit_series(data, x_range, beam_kev, group, snip=SNIP, noise_kev=None, fano=N
     xmin, xmax = int(round((lo - a) / b)), int(round((hi - a) / b))
     m = _theory(group, beam_kev, (a, b), xmin, xmax, snip, noise_kev, fano)
     ch = np.arange(1, len(x) + 1, dtype=float)
-    out, notes, failed = [], [], 0
+    out, notes, failed, warn = [], [], 0, None
     if mode == 'series':
         ns, ks = zip(*[_counts(d) for d in data])
+        win = (x >= lo) & (x <= hi)
+        sums = [float(np.sum(n[win])) for n in ns if n is not None]
+        change = max(sums) / min(sums) if sums and min(sums) > 0 else None
         try:
             out = _series_step(m, ch, xmin, xmax, a, b, group, list(ns), list(ks))
         except Exception as e:                          # PyMca's fit of the sum failed: said, never raised
             out = [None] * len(data)
             notes.append('PyMca\'s fit of the sum failed (%s)' % e)
+        if change is not None and change > SCATTER_CHANGE:
+            warn = ('the counts in the fit window change x%.0f across the series (scatter through the critical '
+                    'angle?): the series step\'s shapes from the sum misread the spectra far from it (synthetic '
+                    'XFNTR: up to -35 %% above the edge); compare mode=\'each\'' % change)
         failed = sum(v is None for v in out)
         data = []                                       # done: skip the each-spectrum loop below
     for d in data:
@@ -202,6 +223,8 @@ def fit_series(data, x_range, beam_kev, group, snip=SNIP, noise_kev=None, fano=N
         beam_kev, '' if noise_kev is None else ', noise and Fano fixed'))
     if failed:
         notes.append('PyMca failed on %d of %d spectra' % (failed, len(out)))
+    if warn:
+        notes.append(warn)
     return out, notes
 
 

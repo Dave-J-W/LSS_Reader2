@@ -60,6 +60,33 @@ def test_the_series_step_is_the_studys():
         P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target, mode='sum')
 
 
+def test_the_series_step_warns_through_the_critical_angle():
+    """#352: across an XFNTR series the scatter grows many-fold through Qc, and the series step's shapes from the
+    sum read the line low above the edge (measured 2026-12-02 on the shootout's 'xfntr_hard', 23 points, 4
+    replicates: 0.93-1.0 of the truth below, 0.63-0.80 at Qz 0.05). Six of its points: the series step says so
+    and points at 'each'; a steady series (the 'hard' condition repeated) gets no such note."""
+    from dataclasses import replace
+    import xrf_shootout as X
+    sc = replace(X.series_conditions()['xfntr_hard'], qz=(0.006, 0.014, 0.02, 0.03, 0.04, 0.05))
+    c = sc.cond
+    specs, truth = sc.spectra()
+    rng = np.random.default_rng([20261125, 7, 0])
+    data = [X._normalise(s.draw(rng), specs[0].calib) for s in specs]
+    fits, notes = P.fit_series(data, c.fit_range(), c.beam.energy, c.target)
+    r = np.array([f[0] * X.SCALE for f in fits]) / truth
+    assert r[:3].min() > 0.9 and r[-1] < 0.8                  # right below the edge, low far above it
+    assert any('change x' in n and "mode='each'" in n for n in notes), notes
+    assert 'series' in notes[0]                               # the summary note stays first
+    each, notes_each = P.fit_series(data, c.fit_range(), c.beam.energy, c.target, mode='each')
+    assert not any('change x' in n for n in notes_each)
+    steady = X.conditions()['hard']
+    spec = steady.spectrum()
+    rng = np.random.default_rng([20261125, 0, 0])
+    _, notes = P.fit_series([X._normalise(spec.draw(rng), spec.calib) for _ in range(4)], steady.fit_range(),
+                            steady.beam.energy, steady.target)
+    assert not any('change x' in n for n in notes)
+
+
 def test_the_element_is_named_from_the_line():
     assert P.line_group(8.64)[0] == 'Zn K' and P.line_group(6.40)[0] == 'Fe K'
     assert P.line_group(10.551)[0] == 'Pb L' and P.line_group(10.544)[0] == 'As K'   # the near pair: nearest wins
