@@ -4234,11 +4234,11 @@ class MainWindow (QMainWindow):
         now=time.monotonic()
         if force or now-self.progressRepaintAt>=0.1:
             self.progressRepaintAt=now
-            self.statusProgress.refresh()
-            bar=self.ui.statusBar
-            if bar.isVisible():
-                bar.layout().activate()          # a widget just shown gets its place without the event loop
-                bar.repaint()
+            sp=self.statusProgress
+            sp.refresh()
+            if sp.isVisible():
+                sp.layout().activate()           # parts just shown get their places without the event loop
+                sp.repaint()
 
     def stepProgress(self,p,n=1,text=None):
         """One more unit of ``p`` done; True when the user pressed Cancel in the status bar (the loop stops, as

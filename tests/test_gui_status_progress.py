@@ -27,7 +27,7 @@ needs_nx = pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not
 def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, recorder):
     sp = window.statusProgress
     sp.refresh()
-    assert not sp.isVisible() and pg.tracked() == []
+    assert not sp.isShowing() and pg.tracked() == []
     assert sp.cancelButton.text() == 'Cancel'
     assert recorder.exceptions == []
 
@@ -43,11 +43,44 @@ def test_the_widget_keeps_its_own_width_in_a_wide_status_bar(window, qapp, recor
         sp.refresh()
         for _ in range(5):
             qapp.processEvents()
-        assert sp.isVisible()
+        assert sp.isVisible() and sp.isShowing()
         assert sp.width() <= sp.sizeHint().width() + 2
         assert sp.cancelButton.width() <= sp.cancelButton.sizeHint().width() + 2
     finally:
         p.finish()
+    assert recorder.exceptions == []
+
+
+def test_showing_the_progress_never_lays_the_window_out_again(window, qapp, recorder):
+    # Showing or hiding a widget in the status bar made the window lay itself out again and apply its minimum
+    # size, which nothing else does after a file is opened: test_gui_timeline's window, asked for 700 px, kept
+    # 945 (CI, 2026-12-03). The widget keeps a fixed size and shows or hides only its parts.
+    from PyQt5.QtCore import QEvent, QObject
+    window.show()
+    for _ in range(30):                      # the window's own layout after show settles first (~0.6 s)
+        threading.Event().wait(0.02)
+        qapp.processEvents()
+    sp, seen = window.statusProgress, []
+
+    class Spy(QObject):
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.LayoutRequest and obj in (window, window.ui.statusBar):
+                seen.append(type(obj).__name__)
+            return False
+    spy = Spy()
+    qapp.installEventFilter(spy)
+    try:
+        p = pg.Progress('Reading SPEC file', total=4, track=True)
+        for step, showing in ((lambda: None, True), (lambda: p.step(2, 'a much longer stage text ' * 6), True),
+                              (p.finish, False)):
+            step()
+            sp.refresh()
+            for _ in range(3):
+                qapp.processEvents()
+            assert sp.isShowing() == showing
+    finally:
+        qapp.removeEventFilter(spy)
+    assert seen == []
     assert recorder.exceptions == []
 
 
@@ -66,13 +99,13 @@ def test_a_background_task_shows_its_percent_then_hides(window, qapp, recorder):
     task = pg.BackgroundTask(work, label='Demo work')
     assert reached.wait(20)
     sp.refresh()
-    assert sp.isVisibleTo(window) and 'Demo work' in sp.label.text() and 'first of four' in sp.label.text()
+    assert sp.isShowing() and 'Demo work' in sp.label.text() and 'first of four' in sp.label.text()
     assert sp.bar.maximum() == 100 and sp.bar.value() == 25
     assert 'Cancel stops' in sp.toolTip() and 'Elapsed' in sp.toolTip()
     go.set()
     assert task.get(20) == 'ok'
     sp.refresh()
-    assert not sp.isVisible() and pg.tracked() == []
+    assert not sp.isShowing() and pg.tracked() == []
     assert recorder.exceptions == []
 
 
@@ -87,7 +120,7 @@ def test_an_unknown_total_is_a_busy_bar_and_more_tasks_are_counted(window, qapp,
     assert sp.bar.maximum() == 100 and sp.bar.value() == 50 and 'Second job' in sp.label.text()
     b.finish()
     sp.refresh()
-    assert not sp.isVisible()
+    assert not sp.isShowing()
 
 
 def test_cancel_cancels_the_task_shown(window, qapp, recorder):
@@ -108,7 +141,7 @@ def test_cancel_cancels_the_task_shown(window, qapp, recorder):
     sp.cancelButton.click()
     assert task.wait(20) and task.cancelled and isinstance(task.error, pg.Cancelled)
     sp.refresh()
-    assert not sp.isVisible()
+    assert not sp.isShowing()
     assert recorder.exceptions == []
 
 
@@ -237,7 +270,7 @@ def test_reading_pilatus_frames_moves_the_bar_and_leaves_nothing_tracked(window,
     assert all('frame #' in t for _, _, t in mine)
     assert [p for p in pg.tracked() if p.label == 'Reading Pilatus images'] == []
     w.statusProgress.refresh()
-    assert not w.statusProgress.isVisible()
+    assert not w.statusProgress.isShowing()
     assert recorder.exceptions == []
 
 

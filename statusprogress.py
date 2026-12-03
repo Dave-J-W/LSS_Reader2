@@ -3,6 +3,11 @@ displays)"): a short label, a percent bar (a busy bar while the total is not kno
 while a tracked task runs (lss_core.progress.tracked(): every BackgroundTask, and the Progress the window makes
 for its own loops with MainWindow.startProgress) and hidden when none does.
 
+The widget stays in the status bar at a fixed size; only its parts are shown and hidden. Showing or hiding a
+widget in the status bar makes the whole window lay itself out again and apply its minimum size, which nothing
+else does after a file is opened (test_gui_timeline's shrink of the window failed so, 2026-12-03); a widget of
+fixed size passes no such change on to the status bar.
+
 The widget only polls, from the window's thread (``refresh``, called by the window's timer about every 100 ms):
 no Qt object is touched by a worker thread. Cancel calls ``Progress.cancel`` on the task shown; the task stops
 at its next step. ``MirroredDialog`` lets a loop that already drives a QProgressDialog (the SPEC read) mirror
@@ -12,6 +17,9 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QWidget, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy
 
 from lss_core import progress as progressmod
+
+
+LABEL_W = 320       # px: the label's fixed width (a longer text is elided; the tooltip has it whole)
 
 
 def _clock(seconds):
@@ -30,6 +38,7 @@ class StatusProgress(QWidget):
         lay.setSpacing(6)
         self.label = QLabel(self)
         self.label.setObjectName('statusProgressLabel')
+        self.label.setFixedWidth(LABEL_W)
         self.bar = QProgressBar(self)
         self.bar.setObjectName('statusProgressBar')
         self.bar.setFixedWidth(150)
@@ -47,18 +56,26 @@ class StatusProgress(QWidget):
         # the whole widget share that room with the status bar's stretch (a Cancel button 422 px wide)
         self.bar.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.cancelButton.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+        self.setFixedSize(lay.sizeHint())          # fixed: showing its parts never lays the window out again
         self.shown = None              # the Progress drawn now
         self.more = 0
-        self.setVisible(False)
+        self._showParts(False)
+
+    def _showParts(self, on):
+        for w in (self.label, self.bar, self.cancelButton):
+            w.setVisible(on)
+
+    def isShowing(self):
+        """True while a task is shown (its label, bar and Cancel button)."""
+        return not self.label.isHidden()
 
     def refresh(self):
         """Draw the oldest unfinished tracked task (or hide). Cheap: call it as often as every 100 ms."""
         active = [p for p in progressmod.tracked() if not p.finished]
         if not active:
-            if self.shown is not None or self.isVisible():
+            if self.shown is not None or self.isShowing():
                 self.shown, self.more = None, 0
-                self.setVisible(False)
+                self._showParts(False)
             return
         p = active[0]
         self.shown, self.more = p, len(active) - 1
@@ -68,7 +85,7 @@ class StatusProgress(QWidget):
             text += ': ' + s.text
         if s.cancelled:
             text += ' (cancelling)'
-        self.label.setText(text)
+        self.label.setText(self.label.fontMetrics().elidedText(text, Qt.ElideRight, LABEL_W))
         if s.fraction is None:
             if self.bar.maximum() != 0:
                 self.bar.setRange(0, 0)           # busy
@@ -87,8 +104,8 @@ class StatusProgress(QWidget):
         for w in (self, self.label, self.bar):
             w.setToolTip(tip)
         self.cancelButton.setToolTip('Stop this task after the step under way (it cannot be resumed)')
-        if not self.isVisible():
-            self.setVisible(True)
+        if not self.isShowing():
+            self._showParts(True)
 
     def cancelShown(self):
         if self.shown is not None:
