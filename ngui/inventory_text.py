@@ -563,6 +563,7 @@ INVENTORY = {
     'refQoffLineEdit': ('lineedit', 'Qoff:', 'Reflectivity > bottom', 'Qz offset added before dividing by R_F'),
     'refQcSubphaseToolButton': ('button', 'Subphase', 'Reflectivity > bottom, right of Qc', "A menu of subphases (water, D2O, salt solutions) that sets Qc from each one's tabulated density, and 'From an electron density...' for a typed one"),
     'refQoffProposePushButton': ('button', 'Propose', 'Reflectivity > bottom, right of Qoff', 'Fits Qoff on the curve on show at the Qc in the field and offers the edge fit (with its error) and the roughness criterion in a menu; picking one sets Qoff and redraws'),
+    'refQoffModeComboBox': ('combo', 'Edge fit / Roughness / Edge fit + SPEC file (not yet) / Manual', 'Reflectivity > bottom, right of Propose', 'How Qoff is proposed by itself for each new Ref Patch result: the edge fit (default), the roughness, an edge fit helped by the SPEC file (a stub: the edge fit is used), or Manual (nothing by itself); a change proposes again'),
     'refRRFCheckBox': ('checkbox', 'R/RF', 'Reflectivity > bottom', 'Plots R divided by the Fresnel reflectivity R_F(Qz + Qoff); Save puts R/RF in the workbook while it is ticked. Export writes _rrf.txt either way'),
     'refLogYCheckBox': ('checkbox', 'LogY', 'Reflectivity > bottom', 'Log y axis'),
     'refQzSqrCheckBox': ('checkbox', 'Qz^2', 'Reflectivity > bottom', 'Plots against Qz squared'),
