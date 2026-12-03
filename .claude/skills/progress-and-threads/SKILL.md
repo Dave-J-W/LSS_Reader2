@@ -37,6 +37,13 @@ in `docs/SCRIPTING.md`, "Progress, Cancel and threads".
 - **Independent items:** `parallel_map(fn, items, workers=workers, progress=p.stage(...))`.
   - Results come back in item order, and the first error by item order is raised.
   - A `parallel_map` inside another one's worker runs as a plain loop.
+- **Many small fits (pure Python under the GIL): the worker processes, #424.** Use
+  `with closing(procpool.ordered_map(fn, items)) as it:` and take the results in item order. It runs on the pool
+  started with the program when the pool is ready, and on the calling thread otherwise.
+  - `fn` must be module-level in a module without Qt, and the items must pickle.
+  - Make the loop and the pool run the same function, as `burn._measure_frame` does.
+  - Prove that the numbers are the same bit for bit (I48, `tests/test_procpool.py`). For the loop, monkeypatch
+    `procpool._usable` to return None.
 - **Same numbers, any number of workers (I47):** each item is computed alone, by the same code. Prove it in a test:
   `workers=1` against several, `np.array_equal(a, b, equal_nan=True)` and the same dtype. Add the test to I47's
   row in `docs/physics_notes.md`.

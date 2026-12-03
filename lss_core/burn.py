@@ -46,11 +46,13 @@ Which scans are burn scans: by the standard of the beamline (owner,
 ``lss_core.series.is_burn``.
 """
 import math
+from contextlib import closing
 from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from . import peaks as peakmod
+from . import procpool
 from . import trends
 
 QUANTITIES = {'reflectivity': ('intensity',), 'gid': ('intensity', 'centre', 'fwhm')}
@@ -520,6 +522,77 @@ def frame_model(reference, detail, xx):
     return peak + sh + back, (peak, sh, back)
 
 
+def _measure_frame(job):
+    """One frame of ``measure_gid``: ((intensity, error, position, error, FWHM, error, shoulder, error), the frame's
+    detail). ``job`` is (the measurement's context, the frame: its window's rows, or for ``fit`` the whole profile).
+    A module-level function of one frame, so that the worker processes (#424, ``lss_core.procpool``) and the loop
+    run the same code on each frame alone."""
+    ctx, prof = job
+    estimator, xw, step, c_ref = ctx['estimator'], ctx['xw'], ctx['step'], ctx['c_ref']
+    reference, S, o, window = ctx['reference'], ctx['S'], ctx['options'], ctx['window']
+    shape = reference['shape']
+    nan6 = (math.nan,) * 6
+
+    def put(a, ae, c, ce, w, we, b=math.nan, be=math.nan):
+        return (a, ae, c, ce, w, we, b, be)
+    rows = prof[ctx['sel']] if estimator == 'fit' else prof
+    y, s = np.array(rows[:, 1]), np.array(rows[:, 2])      # contiguous, as prof[sel, 1] and prof[sel, 2] were
+    s = np.where(s > 0, s, np.nan)
+    s = np.where(np.isfinite(s), s, np.nanmax(s) if np.any(np.isfinite(s)) else 1.0)
+    if estimator == 'stretched':
+        try:
+            p, pe, chi2, cov = _stretch_fit(xw, y, s, xw, shape, c_ref)
+            # the stretched shape's area is w × the shape's: integrated intensity A·w·area
+            aw = p[0] * p[2]
+            aw_e = math.sqrt(max((p[2] * pe[0]) ** 2 + (p[0] * pe[2]) ** 2 + 2 * p[0] * p[2] * cov[0, 2], 0.0))
+            value = put(aw * reference['area'], aw_e * reference['area'], c_ref + p[1], pe[1],
+                        p[2] * reference['fwhm'], pe[2] * reference['fwhm'])
+            detail = dict(ok=True, chi2_dof=chi2, params=p, errors=pe)
+        except (RuntimeError, ValueError) as e:
+            value = put(*nan6)
+            detail = dict(ok=False, message=str(e))
+    elif estimator in SEPARATED_ESTIMATORS:
+        ref = reference
+        try:
+            p, pe, chi2, cov = _stretch_fit(xw, y, s, xw, ref['peak'], ref['peak_centre'], S,
+                                         extra_free=estimator == 'separated')
+            aw = p[0] * p[2]
+            aw_e = math.sqrt(max((p[2] * pe[0]) ** 2 + (p[0] * pe[2]) ** 2 + 2 * p[0] * p[2] * cov[0, 2], 0.0))
+            free = S is not None and estimator == 'separated'
+            b, be = (p[3] * ref['shoulder_area'], pe[3] * ref['shoulder_area']) if free else (math.nan, math.nan)
+            value = put(aw * ref['peak_area'], aw_e * ref['peak_area'], ref['peak_centre'] + p[1], pe[1],
+                        p[2] * ref['peak_fwhm'], pe[2] * ref['peak_fwhm'], b, be)
+            detail = dict(ok=True, chi2_dof=chi2, params=p, errors=pe,
+                          shoulder=(float(p[3]), float(pe[3])) if free else (1.0, 0.0))
+        except (RuntimeError, ValueError) as e:
+            value = put(*nan6)
+            detail = dict(ok=False, message=str(e))
+    elif estimator == 'fit':
+        fo = replace(o, n_peaks=1, x_range=window, centres=(reference['centre'],), fix_centres=False,
+                     window=0.5 * (window[1] - window[0]))
+        r = peakmod.fit(prof[:, 0], prof[:, 1], prof[:, 2], fo)
+        pk = r.peaks[0] if (r.peaks and r.ok) else None
+        if pk is None:
+            value = put(*nan6)
+        else:
+            value = put(pk.area, pk.area_err, pk.centre, pk.centre_err, pk.fwhm, pk.fwhm_err)
+        detail = dict(ok=pk is not None, chi2_dof=r.chi2_dof, message=r.message, result=r)
+    else:
+        yb = y - _baseline(xw, y)
+        tot = float(np.sum(yb))
+        var = s ** 2
+        cen = float(np.sum(yb * xw) / tot)
+        cen_e = math.sqrt(float(np.sum((xw - cen) ** 2 * var))) / abs(tot)
+        m2 = float(np.sum(yb * (xw - cen) ** 2) / tot)
+        m2_e = math.sqrt(float(np.sum(((xw - cen) ** 2 - m2) ** 2 * var))) / abs(tot)
+        g = 2 * math.sqrt(2 * math.log(2))
+        ok = m2 > 0
+        value = put(tot * step, math.sqrt(float(np.sum(var))) * step, cen, cen_e,
+                    g * math.sqrt(m2) if ok else math.nan, g * m2_e / (2 * math.sqrt(m2)) if ok else math.nan)
+        detail = dict(ok=ok)
+    return value, detail
+
+
 def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched', progress=None):
     """Per-frame intensity, position and FWHM of the strongest peak of the
     profiles ((N, 3) arrays x, I, σ on one x grid).
@@ -613,67 +686,18 @@ def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched', p
             if k in vals:
                 vals[k][0].append(v)
                 vals[k][1].append(e)
-    for k_frame, prof in enumerate(profiles):
-        if progress is not None and k_frame > 0:       # a copy: the caller may keep it (another thread)
-            progress('fit', k_frame - 1, len(profiles), {q: (list(a), list(b)) for q, (a, b) in vals.items()},
-                     reference, details[-1])
-        y, s = prof[sel, 1], prof[sel, 2]
-        s = np.where(s > 0, s, np.nan)
-        s = np.where(np.isfinite(s), s, np.nanmax(s) if np.any(np.isfinite(s)) else 1.0)
-        if estimator == 'stretched':
-            try:
-                p, pe, chi2, cov = _stretch_fit(xw, y, s, xw, shape, c_ref)
-                # the stretched shape's area is w × the shape's: integrated intensity A·w·area
-                aw = p[0] * p[2]
-                aw_e = math.sqrt(max((p[2] * pe[0]) ** 2 + (p[0] * pe[2]) ** 2 + 2 * p[0] * p[2] * cov[0, 2], 0.0))
-                put(aw * reference['area'], aw_e * reference['area'], c_ref + p[1], pe[1],
-                    p[2] * reference['fwhm'], pe[2] * reference['fwhm'])
-                details.append(dict(ok=True, chi2_dof=chi2, params=p, errors=pe))
-            except (RuntimeError, ValueError) as e:
-                put(math.nan, math.nan, math.nan, math.nan, math.nan, math.nan)
-                details.append(dict(ok=False, message=str(e)))
-        elif estimator in SEPARATED_ESTIMATORS:
-            ref = reference
-            try:
-                p, pe, chi2, cov = _stretch_fit(xw, y, s, xw, ref['peak'], ref['peak_centre'], S,
-                                             extra_free=estimator == 'separated')
-                aw = p[0] * p[2]
-                aw_e = math.sqrt(max((p[2] * pe[0]) ** 2 + (p[0] * pe[2]) ** 2 + 2 * p[0] * p[2] * cov[0, 2], 0.0))
-                free = S is not None and estimator == 'separated'
-                b, be = (p[3] * ref['shoulder_area'], pe[3] * ref['shoulder_area']) if free else (math.nan, math.nan)
-                put(aw * ref['peak_area'], aw_e * ref['peak_area'], ref['peak_centre'] + p[1], pe[1],
-                    p[2] * ref['peak_fwhm'], pe[2] * ref['peak_fwhm'], b, be)
-                details.append(dict(ok=True, chi2_dof=chi2, params=p, errors=pe,
-                                    shoulder=(float(p[3]), float(pe[3])) if free else (1.0, 0.0)))
-            except (RuntimeError, ValueError) as e:
-                put(math.nan, math.nan, math.nan, math.nan, math.nan, math.nan)
-                details.append(dict(ok=False, message=str(e)))
-        elif estimator == 'fit':
-            fo = replace(o, n_peaks=1, x_range=window, centres=(reference['centre'],), fix_centres=False,
-                         window=0.5 * (window[1] - window[0]))
-            r = peakmod.fit(prof[:, 0], prof[:, 1], prof[:, 2], fo)
-            pk = r.peaks[0] if (r.peaks and r.ok) else None
-            if pk is None:
-                put(math.nan, math.nan, math.nan, math.nan, math.nan, math.nan)
-            else:
-                put(pk.area, pk.area_err, pk.centre, pk.centre_err, pk.fwhm, pk.fwhm_err)
-            details.append(dict(ok=pk is not None, chi2_dof=r.chi2_dof, message=r.message, result=r))
-        else:
-            yb = y - _baseline(xw, y)
-            tot = float(np.sum(yb))
-            var = s ** 2
-            cen = float(np.sum(yb * xw) / tot)
-            cen_e = math.sqrt(float(np.sum((xw - cen) ** 2 * var))) / abs(tot)
-            m2 = float(np.sum(yb * (xw - cen) ** 2) / tot)
-            m2_e = math.sqrt(float(np.sum(((xw - cen) ** 2 - m2) ** 2 * var))) / abs(tot)
-            g = 2 * math.sqrt(2 * math.log(2))
-            ok = m2 > 0
-            put(tot * step, math.sqrt(float(np.sum(var))) * step, cen, cen_e,
-                g * math.sqrt(m2) if ok else math.nan, g * m2_e / (2 * math.sqrt(m2)) if ok else math.nan)
-            details.append(dict(ok=ok))
-    if progress is not None and details:
-        progress('fit', len(profiles) - 1, len(profiles), {q: (list(a), list(b)) for q, (a, b) in vals.items()},
-                 reference, details[-1])
+    ctx = dict(estimator=estimator, xw=xw, sel=sel, step=step, c_ref=c_ref, reference=reference, S=S, options=o,
+               window=window)
+    jobs = [(ctx, prof if estimator == 'fit' else prof[sel]) for prof in profiles]
+    # #424: the frames on the worker processes when they are running (the moments are too quick to send), else
+    # one by one here; either way each frame by _measure_frame alone, in frame order (the same numbers, I47)
+    with closing(procpool.ordered_map(_measure_frame, jobs, pool=estimator != 'moments')) as frames:
+        for k_frame, (value, detail) in enumerate(frames):
+            put(*value)
+            details.append(detail)
+            if progress is not None:                    # a copy: the caller may keep it (another thread)
+                progress('fit', k_frame, len(profiles), {q: (list(a), list(b)) for q, (a, b) in vals.items()},
+                         reference, detail)
     values = {k: (np.array(a, float), np.array(b, float)) for k, (a, b) in vals.items()}
     return values, reference, window, details
 

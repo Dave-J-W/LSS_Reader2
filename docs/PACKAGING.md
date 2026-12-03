@@ -48,6 +48,9 @@ On your own machine (same platform as the build you want):
     (`lss_toolbox.runtool`; `multiprocessing.freeze_support()` first, so that a tool's worker processes
     start on Windows and macOS). The self-test runs two: `monitor_witness` on the shipped sample, and
     `mca_fit_demo` on synthetic data with two worker processes ("Tools: … ran").
+  - The program's own worker processes (#424, `lss_core.procpool`): the window's process starts them from
+    itself, and `freeze_support()` runs before Qt is imported, so a worker never loads Qt. The self-test starts
+    two and fits NX scan 14's burn on them and in the loop ("Worker processes: … identical to the loop").
   - Docs buttons open the document's page in the public repository (the build carries no documents).
 
 ## Measured

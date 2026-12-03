@@ -306,3 +306,9 @@ clean up after themselves; `-n0` runs in one process, for a debugger. On the own
     again and applies its minimum height; keep such widgets at a fixed size.
   - `warnings.catch_warnings()` is not thread-safe. Results must not depend
     on the number of workers (invariant I47).
+  - Many small fits go to the worker processes started with the program
+    (`lss_core.procpool.ordered_map`, #424; the burn's frames, the σ_Q
+    bootstrap of #411). The function
+    must be module-level in a module without Qt, and its items must pickle.
+    The suite runs with `LSS_READER_PROCESSES=0`; only `test_procpool.py`
+    starts a pool. Results must not depend on the pool (invariant I48).

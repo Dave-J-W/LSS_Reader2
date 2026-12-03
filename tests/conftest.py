@@ -36,6 +36,9 @@ os.environ['LSS_READER_LOCK_AT_OPEN'] = '0'
 os.environ['LSS_READER_PREFS'] = os.path.join(_temp_folder('lss_reader_test_prefs_'), 'preferences.json')
 # never write to the user's disk cache from the tests
 os.environ['LSS_READER_DISK_CACHE'] = _temp_folder('lss_reader_test_cache_')
+# no pool of worker processes (#424) unless a test starts one with its own count (test_procpool.py): every
+# test process of the suite would otherwise start its own
+os.environ['LSS_READER_PROCESSES'] = '0'
 # the image cache's default budget is a quarter of the machine's memory (4 GB
 # here) in every test process; each test's data are new files, never hit again
 os.environ.setdefault('LSS_READER_RAM_CACHE_MB', '512')

@@ -1500,3 +1500,22 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   - rate band;
   - pixel tier (T0–T4);
   - chip boundary.
+
+## Worker processes for many small fits (#424, #411, 2026-12-03)
+
+- **Control:** Preferences, Reduction options, "Fits on worker processes", on by default.
+- **What it does:** when the program opens, it starts a few worker processes in the background. The burn test
+  then fits several frames at once on them. The numbers are the same, bit for bit, and the plot fills in frame by
+  frame as before.
+- **When it matters:** long burns, a few hundred frames, run about 3× faster on 4 CPUs. The short NX school
+  burns gain 20–30 %.
+- **Also the σ_Q bootstrap (#411):** the 100 replicate fits behind σ_Q at the edge (the covariance sidecar's
+  sQz, the ORSO header, the error budget). On NX 6–9 the covariance takes 0.42 s instead of 0.91 s, and the
+  contract export 0.85 s instead of 2.0 s. The same curve is fitted only once: an error budget after a
+  covariance takes its σ_Q from it.
+- **Caveats:**
+  - Each process holds its own copy of numpy and scipy, about 60–100 MB.
+  - The number of processes is the CPUs less one, at most 4. The variable `LSS_READER_PROCESSES` sets another
+    number, and 0 starts none.
+  - Off stops the processes; the frames are then fitted one by one.
+  - A worker that dies is given up quietly, and the rest of the work runs one by one.
