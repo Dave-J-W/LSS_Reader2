@@ -1765,17 +1765,17 @@
   shown: "MCA dialog only"
   tooltip: true
   notes: "0.12 keV default (an assumption for a Vortex); calibrate on a strong peak."
-- id: mcaFitEscapeCheckBox
-  kind: checkbox
-  label: "strip Si escape peaks"
+- id: mcaFitEscapeComboBox
+  kind: combobox
+  label: "Si escapes"
   where: "Fluorescence line fit options"
   handler: apply
-  does: "Subtracts each spectrum's Si K escape spectrum (Reed's fraction) before Fit lines (F90 P3; preference mca_line_options)"
+  does: "The Si K escape peaks in Fit lines: strip (Reed's fraction subtracted; the default), auto (fitted on the sum where the gate passes, else stripped), fitted, or none (F90 P3, #261, #366; preference mca_line_options 'strip_escape': True, False, 'auto' or 'fit')"
   workflows: [xfntr]
-  needs: "spectra on an energy axis"
+  needs: "spectra on an energy axis; auto and fitted need a line centre and a Range"
   shown: "MCA dialog only"
   tooltip: true
-  notes: "An option, not a default (owner, 2026-11-24)."
+  notes: "Was the checkbox mcaFitEscapeCheckBox until 2026-12-02 (#366). The default stays the strip until the owner chooses after gidder's bench (docs/notes/2026-12-02-fit-lines-never-refuse.md)."
 - id: cutFitResultLabel
   kind: label
   label: ""

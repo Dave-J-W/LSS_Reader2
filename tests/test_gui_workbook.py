@@ -141,7 +141,9 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     d.findChild(QDoubleSpinBox, 'mcaFitNoiseSpinBox').setValue(0.15)
     w = d.findChild(QComboBox, 'mcaFitWidthComboBox')
     w.setCurrentIndex(w.findData('detector'))
-    d.findChild(QCheckBox, 'mcaFitEscapeCheckBox').setChecked(True)
+    e = d.findChild(QComboBox, 'mcaFitEscapeComboBox')
+    e.setCurrentIndex(e.findData('none'))
+    e.setCurrentIndex(e.findData('strip'))
     # 'noise_set': the dialog records that the user set the noise (fitbench phase 6: the fit chosen from the
     # conditions uses a width from the detector only then), a deliberate new key
     assert loaded.prefs['mca_line_options'] == {'width': 'detector', 'noise_kev': 0.15, 'strip_escape': True,
@@ -187,6 +189,74 @@ def test_fit_lines_width_choice_defaults_to_auto(loaded, qapp, dataset, recorder
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert loaded.mcaLinesFit['detector_width'] is False
+    assert recorder.exceptions == []
+
+
+
+def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder):
+    """#366: the Si escape is a choice (strip, the default; auto; fitted; none); the value reaches the fit, the
+    command and the Script pane, and a recipe with a string value remakes the same numbers."""
+    from PyQt5.QtWidgets import QComboBox
+    from lss_core.experiment import Experiment
+    import mainwindow
+    assert mainwindow.escape_key(True) == 'strip' and mainwindow.escape_key(False) == 'none'
+    assert mainwindow.escape_key('auto') == 'auto' and mainwindow.escape_key('junk') == 'strip'
+    sweep.state_mca_frames(loaded, qapp, dataset)
+    loaded.showMcaFitOptions()
+    box = loaded.mcaFitDialog.findChild(QComboBox, 'mcaFitEscapeComboBox')
+    assert box.currentData() == 'strip' and 'Auto' in box.toolTip()
+    box.setCurrentIndex(box.findData('auto'))
+    assert loaded.prefs['mca_line_options']['strip_escape'] == 'auto'
+    loaded.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert loaded.mcaLinesFit['strip_escapes'] == 'auto' and 'Si escape: auto' in loaded.command
+    script = loaded.fluorescenceScript('x')
+    assert "strip_escapes='auto'" in script
+    ns = {'exp': Experiment(dataset)}
+    exec(script.rsplit('\n', 1)[0], ns)                 # the recipe, without its save
+    got = [r[3] for r in ns['flu'].rows] if hasattr(ns['flu'], 'rows') else None
+    if got is not None:
+        assert got == pytest.approx([r[3] for r in loaded.mcaIntData], rel=1e-9, nan_ok=True)
+    box.setCurrentIndex(box.findData('none'))
+    assert loaded.prefs['mca_line_options']['strip_escape'] is False
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_limits_where_no_number(loaded, qapp, dataset, recorder, tmp_path, monkeypatch):
+    """#366: where Fit lines gives no number, the list shows each spectrum's 95 % interval (flagged, in another
+    colour, never in the value column's place as a number) and Export writes _flu_limits.txt beside _flu.txt."""
+    from lss_core import fluorescence
+    from PyQt5.QtWidgets import QFileDialog
+    sweep.state_mca_frames(loaded, qapp, dataset)
+    real = fluorescence.fit_line_series
+
+    def refusing(data, options, **kw):
+        out = real(data, options, **kw)
+        if out['each']:
+            n = len(data)
+            out = dict(out, each=[], j=None, refused='a test: no credible line',
+                       limits=[dict(upper=2e-3, area=5e-4, error=7e-4, lower=0.0, limit=True)] * (n - 1)
+                       + [dict(upper=3e-3, area=2e-3, error=5e-4, lower=1e-3, limit=False)])
+        return out
+    monkeypatch.setattr(fluorescence, 'fit_line_series', refusing)
+    loaded.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    texts = [loaded.ui.mcaDataListWidget.item(k).text() for k in range(loaded.ui.mcaDataListWidget.count())]
+    step = loaded.mcaLineLimits[1]
+    assert texts and all('95 %' in t for t in texts)
+    assert ('< %.2e' % (2e-3 / step)) in texts[0] and ('[%.2e, %.2e]' % (1e-3 / step, 3e-3 / step)) in texts[-1]
+    assert 'Feldman-Cousins' in loaded.ui.mcaDataListWidget.item(0).toolTip()
+    assert any('95 % interval' in t for _, _, t in loaded.messages)
+    out = str(tmp_path / 'run')
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: (out, '')))
+    loaded.mcaSaveIntData()
+    lines = open(out + '_flu_limits.txt').read().splitlines()
+    assert lines[0].startswith('#') and lines[1].endswith('limit') and lines[-1].endswith('interval')
+    # a merge makes new rows: the limits no longer apply to them
+    loaded.mcaIntData = list(loaded.mcaIntData)
+    assert loaded.mcaLimitOf(0) is None
     assert recorder.exceptions == []
 
 

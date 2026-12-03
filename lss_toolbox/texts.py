@@ -16,6 +16,16 @@ CONTROLS = (
                         'greyed). {out} stands for this run\'s folder.'),
     ('freeEdit', 'Arguments', 'Arguments typed as on the command line (scripts without options).'),
     ('specButton', 'Open file', "Put the SPEC file open in the reader into the SPEC field."),
+    ('needLabel', 'Data', 'What data the run reads (lss_toolbox.sources, read from the catalogue and the script\'s '
+                          'own parser).'),
+    ('sourceButtons', '', 'Where the data comes from: the sample shipped with the reader (the default), a SPEC '
+                          'file you choose, a top-level folder whose SPEC files are all used (an archive of a '
+                          'whole run), or the SPEC file open in the reader. The choice fills the form.'),
+    ('sourceLabel', '', 'The data this run will read, or why the choice cannot be used (then nothing runs).'),
+    ('timeLabel', '', 'How long a run with these settings took when it was measured (catalogue times; the '
+                      'smoke run of 2026-12-02, #383). While it runs: the time so far. The output streams below.'),
+    ('quickButton', 'Quick look', 'Choose the variation that gives a quick look (fewer replicates or a smoke '
+                                  'run) instead of the full run.'),
     ('commandEdit', 'Command', 'The exact command the run executes from the repository root: copy it to rerun the '
                                'same thing in a terminal.'),
     ('runButton', 'Run', 'Run the script as it is in the repository now, in its own process, into a new folder '
@@ -46,6 +56,9 @@ CONTROLS = (
                           '+ not in the compared set.'),
     ('openFolderButton', 'Folder', 'Open the shown folder in the file manager.'),
     ('openSpecButton', 'Open in the reader', 'Open the SPEC file this run wrote in the reader.'),
+    ('developerCheck', 'Developer', 'Show the developer\'s controls: the committed products, their staleness, '
+                                    'replacing them, and the comparison of runs. Hidden in the packaged build, which '
+                                    'carries no committed products and no git (#384).'),
 )
 
 TIPS = {name: tip for name, _, tip in CONTROLS}

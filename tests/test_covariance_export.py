@@ -4,12 +4,12 @@ synthetic scans (tests/synthetic/xrr_scans.py), and the invariants of the
 covariance under the transforms a reduction applies (docs/physics_notes.md
 I10, I27, I28; design: docs/reports/downstream_covariance.md).
 
-Hand-off test 5 asks for XModJointFit's ``tests/lss_reference.py`` as the
-oracle; it has not been supplied (FEATURE_REQUESTS D13 note), so
 ``_oracle`` below is an independent implementation written from the
-hand-off's text (§3.1–3.4) alone. Test 6 (loading in XModFit itself) needs
-XModFit; ``lss_core.gls.problems`` / ``match_problems`` implement its §2.3
-checks instead."""
+hand-off's text (§3.1–3.4) alone, before XModFit's own was public. Hand-off
+tests 5 and 6 against XModFit's code (its ``lss_reference.py`` oracle and
+its ``covariance_core`` loader, vendored in ``tests/vendor/xmodfit/``) are in
+``test_xmodfit_contract.py`` (#377); ``lss_core.gls.problems`` /
+``match_problems`` implement the §2.3 checks here."""
 import json
 import math
 import os
@@ -540,3 +540,58 @@ def test_a_known_factor_that_is_not_the_foils_stays_independent():
     t = ce.joint_chain(r.per_scan, r.order, factors=both, absorbers=(r.beamline.foils(), setting))
     C = np.array(t.provenance()['step_covariance'])
     assert C[0, 2] != 0 and C[0, 1] == 0 and C[1, 2] == 0
+
+
+# ---- #376: a dark point no longer blocks the sidecar; the joint factor's Qc and variance checks ---------
+
+def test_a_dark_point_gets_one_counts_error_and_the_sidecar_is_written():
+    """#376 (3): a point whose boxes are all empty has σ 0, and XModFit refuses a sidecar with σ_meas 0. Its
+    σ_meas is now one count's (σ_S²/(S/M) of the scan's points with counts), in every path; the patch itself and
+    its error column are unchanged, and the provenance names the scan."""
+    r = _reduced('standard')
+    last = r.order[-1]
+    ps = {k: v.copy() for k, v in r.per_scan.items()}
+    ps[last][-1, 1:] = 0.0
+    lit = ps[last][:-1]
+    one = np.median(lit[:, 4] ** 2 / lit[:, 3])
+    for method in ('legacy', 'joint'):
+        t = ce.tracked_chain(ps, r.order, method=method)
+        assert np.array_equal(t.data, refl.patch(ps, r.order, method=method)[:, :3])
+        cd = t.covdata()
+        assert ce.check(cd) == [] and cd.yerr[-1] == 0.0
+        assert cd.sigma_meas[-1] == pytest.approx(one * t.joins[-1].fac, rel=1e-12)     # on the anchor's scale
+        assert t.provenance()['dark_points_one_count'] == {'S%s' % last: 1}
+    for cd in (ce.corrected_chain(ps, r.order).covdata('total'), ce.joint_covdata(ps, r.order)):
+        assert ce.check(cd) == [] and 'dark_points_one_count' in cd.provenance
+    clean = ce.tracked_chain(r.per_scan, r.order, method='joint')
+    assert 'dark_points_one_count' not in clean.provenance()
+
+
+def _first_join_pulls(profile, plan, seeds, beamline=None, **kw):
+    from lss_core import patching
+    out = {}
+    for seed in seeds:
+        r = xs.measure(profile, plan(), beamline=beamline, seed=seed, errors='counting+monitor')
+        truth = r.true_steps()
+        for j, (ka, kb) in enumerate(zip(r.order, r.order[1:])):
+            a, b = r.per_scan[ka], r.per_scan[kb]
+            jf = patching.joint_factor(patching.Scan(a[:, 0], a[:, 1], a[:, 2]),
+                                       patching.Scan(b[:, 0], b[:, 1], b[:, 2]), **kw)
+            out.setdefault(j, []).append((math.log(jf.factor) - math.log(truth[j])) / jf.err)
+    return {j: np.array(v) for j, v in out.items()}
+
+
+@pytest.mark.filterwarnings('ignore::RuntimeWarning')
+def test_the_joint_factor_needs_neither_the_subphases_qc_nor_a_split_variance():
+    """#376 (1, 2), measured 2026-12-02 (``docs/notes/2026-12-02-joint-factor-qc-and-variance.md``):
+    - the fit's Fresnel baseline is water's whatever the subphase: on one with Qc 0.032 the first join (Qz
+      0.035-0.04) reads the same with water's Qc as with the right one (mean pull within noise of each other);
+    - the Poisson variance scales the whole variance with the model: at 40 % background in the last join's box
+      the factor's pull is still unbiased with SD about 1 (200 draws: +0.00 ± 0.08, SD 1.08)."""
+    heavy = xrr.Profile([], xrr.rho_from_qc(0.032), xrr.BETA_WATER_10KEV, xrr.SIGMA_WATER, 'Qc 0.032')
+    water = _first_join_pulls(heavy, lambda: xs.standard_plan(4), range(24))[0]
+    right = _first_join_pulls(heavy, lambda: xs.standard_plan(4), range(24), qc=0.032)[0]
+    assert abs(water.mean() - right.mean()) < 0.3 and abs(water.mean()) < 0.5 and 0.7 < water.std() < 1.4
+    bg = _first_join_pulls(xrr.film(25.0, 0.39, 3.5), lambda: xs.standard_plan(4), range(60),
+                           beamline=xs.Beamline(background=2.0e-8))[2]
+    assert abs(bg.mean()) < 0.45 and 0.8 < bg.std() < 1.3        # 60 draws: the mean's SE is 0.13
