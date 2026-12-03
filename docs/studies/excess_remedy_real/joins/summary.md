@@ -92,10 +92,45 @@ absorber changes first, then make your weaker absorber argument in another figur
 The clean test alone gives the same values (0.84 % and 5.8 %), so the table stands. Its 0.05–0.25 entry rests
 mostly on foil joins (166 against 29 same-absorber joins, 3 runs).
 
+## Did the sample move between the scans? (#375, 2026-12-03)
+
+*Main man.* The people who ran the later beamtimes moved the sample sideways between scans, so that the beam
+met a fresh spot. The scans' `#P` headers record it. A join counts as **moved** when Sample_X or Tilt changed by
+more than 1e-3 (mm, degrees) between its two scans (`joinchecks.sample_moves`). Sample_H does not count: the
+diffractometer moves it with the angle at every join. The same 825 steady joins, split:
+
+| Qz of the later scan | sample | joins | runs | miss % (95 %) | X 68 % (95 %) | X 95 % | median σ | median minutes |
+|---|---|---|---|---|---|---|---|---|
+| < 0.05 | not moved | 293 | 13 | 0.3 (0–1.3) | 0 | 0 | 0.28 % | 0.6 |
+| 0.05–0.25, < 1 min | not moved | 169 | 11 | 1.2 (0–3.1) | 0 | 0 | 0.22 % | 0.75 |
+| 0.05–0.25, ≥ 1 min | **moved** | 113 | 7 | **24 (14–34)** | **0.94 % (0.43–1.52)** | 7.8 % | 0.31 % | 1.7 |
+| 0.05–0.25, ≥ 1 min | not moved | 82 | 7 | 2.4 (0–5.4) | 0.48 % (0–1.21) | 0.68 % | 0.26 % | 1.6 |
+| ≥ 0.25 | **moved** | 160 | 10 | **32 (19–58)** | **6.9 % (4.2–9.1)** | 12 % | 1.8 % | 3.2 |
+| ≥ 0.25 | not moved | 8 | 1 | 0 of 8 | – | – | – | – |
+
+- **The misses are where the sample moved.** 273 of the 825 joins moved (12 of 14 runs; Sample_X only, median
+  2 mm; Tilt never). Every one is at Qz ≥ 0.05 a minute or more apart: the move takes time. Below that, nothing
+  moved and nothing misses.
+- **Not a matter of minutes:** at 0.05–0.25, a minute or more apart, the moved and the unmoved joins are as far
+  apart in time (median 1.7 and 1.6 min) and as precise (0.31 % and 0.26 %). Yet 24 % of the moved joins miss,
+  against 2.4 % of the unmoved. Within the 12 runs that have both, the shares are the same (24 % and 2.7 %).
+- **The tails are the moved joins':** their 95 % step is 8 × their 68 % step at 0.05–0.25 (7.8 % against 0.94 %).
+  The unmoved joins' 95 % step is 0.68 %, the tail of a Gaussian.
+- **Above 0.25 almost every join moved** (160 of 168). The 8 unmoved, from one run, all hit. So above 0.25, the
+  split cannot tell a spot change from the high-Qz conditions.
+- **What it means:** the between-scan step is mostly a **spot-to-spot** step. The beam meets a fresh spot whose
+  level differs, and the foils' ratio, made for one spot, misses it. The overlap fit measures that level change,
+  so the patched curve has the later spot's level. What is uncertain is which spot's level the curve stands for.
+  The table of `between_scans=True` (0.8 % and 5.6 %) applies it at every join of its Qz and minutes, moved or
+  not. Applying it only where the sample moved is the owner's decision (below).
+- **Figure and numbers:** `C3_sample_moved.png`, `step_term_moved.csv`, `numbers_moved.json`. The generator is private
+  (`split17c_moved.py`, `split17c_moved_all.py`, `split17c_moved_publish.py`).
+
 ## Not known
 - **What changes between scans above 0.25:** the sample, the beam on it, or the background under the ROI.
-  The weak-signal part is in `../causes/`.
+  The weak-signal part is in `../causes/`. Almost all those joins moved the sample (#375, above).
 - **Whether time or Qz drives it above 0.25:** every join there is 2 or more minutes apart.
+- **Whether unmoved joins above 0.25 need a step:** only 8 such joins, all in one run.
 
 | file | what |
 |---|---|
@@ -105,6 +140,7 @@ mostly on foil joins (166 against 29 same-absorber joins, 3 runs).
 | `C2_foil_joins.png` | the same panels for the joins across an absorber change |
 | `released_join.csv` | the released join's two scans (Qz, R, σ), released for figures (owner, 2026-11-25) |
 | `pull_hist.csv` | pooled pull counts: steady same absorber, steady foils, steady all, slit or monitor changed |
+| `C3_sample_moved.png`, `step_term_moved.csv`, `numbers_moved.json` | the steady joins split by whether the sample moved (#375) |
 | `*_same.*`, `*_foils.*` | covariates, step terms, positions and numbers for each kind of truth; unsuffixed: all joins together (and `option_check`) |
 
 **Definitions.**

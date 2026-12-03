@@ -1,0 +1,175 @@
+{
+ "rule": "moved = |ΔSample_X| or |ΔTilt| > 0.001 (mm, deg) between the two scans; Sample_H not counted",
+ "steady": "monitor ratio within 3 %, no slit or gain change, minutes known; 10 keV, later period",
+ "counts": {
+  "steady": 825,
+  "moved": 273,
+  "not_moved": 552,
+  "unknown": 0,
+  "runs_with_moves": 12,
+  "runs": 14,
+  "moved_by": {
+   "Sample_X": 273,
+   "Tilt": 0
+  },
+  "median_abs_dx_mm_when_moved": 2.0,
+  "other_motors_moved": [
+   "Absorber",
+   "AbsorberText",
+   "Chi",
+   "In_Ht",
+   "In_Rot",
+   "Out_Ht",
+   "Out_Rot",
+   "Two_Thet",
+   "Two_Theta",
+   "an_Sam_H"
+  ]
+ },
+ "step_term": [
+  {
+   "cls": "Qz < 0.05",
+   "sample": "moved",
+   "n": 0,
+   "runs": 0,
+   "same_absorber": 0
+  },
+  {
+   "cls": "Qz < 0.05",
+   "sample": "not moved",
+   "n": 293,
+   "runs": 13,
+   "same_absorber": 0,
+   "wild_pct": 0.3412969283276451,
+   "wild_95_pct": [
+    0.0,
+    1.318069306930693
+   ],
+   "median_err_pct": 0.28054608416720006,
+   "median_minutes": 0.6166666666666667,
+   "X68_pct": 0.0,
+   "X68_95_pct": [
+    0.0,
+    0.0
+   ],
+   "X95_pct": 0.0
+  },
+  {
+   "cls": "0.05–0.25, < 1 min",
+   "sample": "moved",
+   "n": 0,
+   "runs": 0,
+   "same_absorber": 0
+  },
+  {
+   "cls": "0.05–0.25, < 1 min",
+   "sample": "not moved",
+   "n": 169,
+   "runs": 11,
+   "same_absorber": 0,
+   "wild_pct": 1.183431952662722,
+   "wild_95_pct": [
+    0.0,
+    3.1088082901554404
+   ],
+   "median_err_pct": 0.22243994554159807,
+   "median_minutes": 0.75,
+   "X68_pct": 0.0,
+   "X68_95_pct": [
+    0.0,
+    0.0
+   ],
+   "X95_pct": 0.0
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "moved",
+   "n": 113,
+   "runs": 7,
+   "same_absorber": 16,
+   "wild_pct": 23.893805309734514,
+   "wild_95_pct": [
+    14.388489208633093,
+    34.28077732144645
+   ],
+   "median_err_pct": 0.3058742427980883,
+   "median_minutes": 1.7083333333333333,
+   "X68_pct": 0.9354030685072712,
+   "X68_95_pct": [
+    0.434776766681019,
+    1.523078403211264
+   ],
+   "X95_pct": 7.813367992349813
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "not moved",
+   "n": 82,
+   "runs": 7,
+   "same_absorber": 13,
+   "wild_pct": 2.4390243902439024,
+   "wild_95_pct": [
+    0.0,
+    5.405405405405405
+   ],
+   "median_err_pct": 0.26095899311481197,
+   "median_minutes": 1.6,
+   "X68_pct": 0.4843138899117104,
+   "X68_95_pct": [
+    0.0,
+    1.210172810160935
+   ],
+   "X95_pct": 0.678527268377636
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "moved",
+   "n": 160,
+   "runs": 10,
+   "same_absorber": 116,
+   "wild_pct": 32.5,
+   "wild_95_pct": [
+    18.65841248303935,
+    57.94040201750482
+   ],
+   "median_err_pct": 1.778456670121544,
+   "median_minutes": 3.183333333333333,
+   "X68_pct": 6.910470061881499,
+   "X68_95_pct": [
+    4.231158041902986,
+    9.058581142355456
+   ],
+   "X95_pct": 12.019563496615373
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "not moved",
+   "n": 8,
+   "runs": 1,
+   "same_absorber": 8
+  }
+ ],
+ "within_mixed_runs": {
+  "runs": 12,
+  "0.05–0.25, ≥ 1 min, moved": {
+   "n": 113,
+   "wild_pct": 23.893805309734514,
+   "X68_pct": 0.9354030685072712
+  },
+  "0.05–0.25, ≥ 1 min, not moved": {
+   "n": 73,
+   "wild_pct": 2.73972602739726,
+   "X68_pct": 0.7178928506787039
+  },
+  "Qz ≥ 0.25, moved": {
+   "n": 160,
+   "wild_pct": 32.5,
+   "X68_pct": 6.910470061881499
+  },
+  "Qz ≥ 0.25, not moved": {
+   "n": 8,
+   "wild_pct": 0.0,
+   "X68_pct": null
+  }
+ }
+}
