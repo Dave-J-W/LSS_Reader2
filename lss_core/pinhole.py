@@ -498,7 +498,14 @@ def area_fraction(s1h, s1v, s4h, s5h, alpha, sam2d, sli2s, dth):
     through slits s4h (at sli2s from the sample) and s5h (at sam2d) at the
     in-plane angle dth (rad): the window's ``calArea`` arithmetic, with its
     inputs explicit (there: S5 is capped at the H slit and moved to the
-    detector). Normalised to the footprint area."""
+    detector). Normalised to the footprint area.
+
+    The footprint is symmetric across the beam, so the fraction at -dth is the one at +dth, and it is worked
+    out at |dth| (#401): the corner bookkeeping below holds for dth ≥ 0 only, where it equals an exact clip of
+    the footprint by the two rays to 1e-9 (tests/test_gid_area.py). At dth < 0 it raised in 0.3 % of plausible
+    geometries ("pop index out of range", a real pinhole series) and was wrong in 0.7-3.4 % at |dth| up to
+    0.06 rad (17 % over ±0.6), nearly always by more than 1 %, some 0 for 1."""
+    dth = abs(dth)
     s1y = s1h
     s1x = s1v / np.sin(alpha)
     phi = np.arcsin((s4h + s5h) / 2.0 / np.sqrt((s4h + s5h) ** 2 / 4.0 + (sam2d - sli2s) ** 2))
@@ -544,7 +551,7 @@ def area_fractions(s1h, s1v, s4h, s5h, alpha, sam2d, sli2s, dth):
     the scalar function as the reference). Elements are grouped by which
     footprint edges the two slit rays cross (the clipped polygon's shape), and
     each group is done as arrays."""
-    dth = np.atleast_1d(np.asarray(dth, float))
+    dth = np.abs(np.atleast_1d(np.asarray(dth, float)))         # #401: as area_fraction, at |dth|
     out = np.empty(dth.shape)
     s1y = s1h
     s1x = s1v / np.sin(alpha)

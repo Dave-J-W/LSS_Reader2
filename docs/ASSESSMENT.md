@@ -167,7 +167,9 @@ Measured, not read. Details and numbers are in `physics_notes.md`.
 - New: the stitching scale factor is biased 1.2–1.3 % low when the two scans
   do not share Q_z points in the overlap.
 - New: `calArea` is not symmetric in ±2θ (2 % at 20°). The symmetry claim in
-  section 2 is therefore an expectation the code does not meet.
+  section 2 is therefore an expectation the code does not meet. *(Fixed 2026-12-03, #401: worked out at |2θ|;
+  the bookkeeping was wrong or raised at negative angles,
+  `docs/notes/2026-12-03-footprint-fraction-negative-angles.md`.)*
 - New: the SpecPlot "FWHM" is the width of a box model, 14 % below the true
   FWHM for a Gaussian.
 - New: a SPEC file with repeated scan numbers leaves the window without
