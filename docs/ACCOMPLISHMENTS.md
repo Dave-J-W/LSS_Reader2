@@ -360,6 +360,15 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   Tools package's import tracer takes 27 s where a memo gives 2 s. In fitbench, the EXAFS generator takes
   45–50 s in every worker, and the PyXRF sum fit is repeated by three variants. Issues #410–#417 and
   xrf-fitbench #6–#8; `notes/2026-12-03-speed-survey.md`; `tests/tools/speed_survey.py`.
+- **Worker processes started with the program (#424, #411; PR #426, `cfcb62f`):** `lss_core/procpool.py` starts a
+  pool in the background when the window opens. Many small fits run on it, in item order, bit for bit as one by
+  one (invariant I48):
+  - the burn test's frames: a burn of 300 frames 3× faster on 3 workers;
+  - the σ_Q bootstrap: kept per curve, and its replicates on the pool. On NX 6–9 the covariance takes
+    0.91 → 0.42 s, the contract export 1.98 → 0.85 s.
+
+  Preferences: "Fits on worker processes"; `LSS_READER_PROCESSES`. The packaged program's `--self-test` checks
+  its workers. `notes/2026-12-03-worker-process-pool.md`, `notes/2026-12-03-edge-fit-memo-and-pool.md`.
 
 ## The Tools menu (2026-11-23, F84)
 
