@@ -165,7 +165,7 @@ def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
     scale = w.mcaLinesFit['error_scale']
     assert on_rows[0][3] == pytest.approx(r.peaks[j].area / step)
     assert on_rows[0][4] == pytest.approx(r.peaks[j].area_err / step * scale)
-    default = dict(poisson=True, detector_width=False, strip_escapes=True, credible=True)
+    default = dict(poisson=True, detector_width=True, strip_escapes=True, credible=True)   # auto, one spectrum (#344)
     if {k: fit[k] for k in ('detector_width', 'strip_escapes', 'poisson')} != \
             {k: default[k] for k in ('detector_width', 'strip_escapes', 'poisson')}:
         assert on_rows[0][3] != off_rows[0][3]           # another fit: another area

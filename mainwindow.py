@@ -187,6 +187,12 @@ class BurnRestart(Exception):
     """#302: a burn test being measured is stopped (a setting changed) to start again."""
 
 
+# the Fit options' line width (#344): the choice -> fit_line_series' detector_width
+MCA_WIDTHS={'auto':None,'detector':True,'sum':False}
+MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'),('detector','from the detector'),
+                ('sum','from the sum'))
+
+
 class MainWindow (QMainWindow):
     """MainWindow inherits QMainWindow"""
 
@@ -2950,9 +2956,17 @@ class MainWindow (QMainWindow):
 
     def mcaLineOptions(self):
         """The MCA "Fit lines" options F90 P2 and P3 (preference
-        'mca_line_options'): detector_width (bool), noise_kev, strip_escape."""
+        'mca_line_options'): width ('auto', 'detector' or 'sum'; #344), detector_width (what
+        fit_line_series takes for it: None, True or False), noise_kev, strip_escape. Options kept before #344
+        hold only detector_width: True reads as 'detector', False (the old box's default) as 'auto'."""
         lo=dict(prefs_store.DEFAULTS['mca_line_options'])
-        lo.update(self.prefs.get('mca_line_options') or {})
+        kept=dict(self.prefs.get('mca_line_options') or {})
+        if 'width' not in kept:
+            kept['width']='detector' if kept.get('detector_width') else 'auto'
+        lo.update(kept)
+        if lo['width'] not in MCA_WIDTHS:
+            lo['width']='auto'
+        lo['detector_width']=MCA_WIDTHS[lo['width']]
         return lo
 
     def mcaFitPoisson(self):
@@ -11795,15 +11809,21 @@ class MainWindow (QMainWindow):
         form.addRow(fix)
         if which=='mca':        # F90 P2, P3: escapes on, detector width off (F110 as revised by the owner, 2026-11-26)
             lo=self.mcaLineOptions()
-            dw=QCheckBox('width from the detector',d); dw.setObjectName('mcaFitDetectorWidthCheckBox')
-            dw.setChecked(lo['detector_width'])
-            dw.setToolTip('The reader\'s fit (not XeRay\'s): fix the line width at the detector\'s resolution at the '
-                          'first centre (the element\'s line), or at the line XeRay found when no centre is given: '
-                          'FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E). Off by default (the owner, 2026-11-26): '
-                          'the width then comes from the sum of the series. Fixed, it needs the detector\'s own noise '
-                          '(measured 0.065 and 0.105 keV on the owner\'s two readouts) and reads about 6 % low with '
-                          'real line shapes (C69), 32 % low where the line is 1.65 x the model\'s width. The Fixed '
-                          'FWHM above is then ignored.')
+            dw=QComboBox(d); dw.setObjectName('mcaFitWidthComboBox')
+            for key,text in MCA_WIDTH_TEXT:
+                dw.addItem(text,key)
+            dw.setCurrentIndex([k for k,_ in MCA_WIDTH_TEXT].index(lo['width']))
+            dw.setToolTip('The reader\'s fit (not XeRay\'s): where the line width comes from. "From the detector" '
+                          'fixes it at the detector\'s resolution at the first centre (the element\'s line), or at the '
+                          'line XeRay found when no centre is given: FWHM = sqrt(noise^2 + 8 ln2 x 3.65 eV x 0.115 x E); '
+                          'the Fixed FWHM above is then ignored. "From the sum" fits it on the sum of the selected '
+                          'spectra and holds it for each. "Auto", the default (the owner, #308 item 2; #334): the '
+                          'detector for one spectrum, the sum for a series (on a public blank with a known line, one '
+                          'spectrum\'s bias went from -8 % to -2 % with honest errors; OUTPUT_DECISIONS 2026-12-01). '
+                          'The detector\'s width needs the detector\'s own noise (measured 0.065 and 0.105 keV on the '
+                          'owner\'s two readouts) and reads about 6 % low with real line shapes (C69), 32 % low where '
+                          'the line is 1.65 x the model\'s width. The Script pane writes detector_width=None, True or '
+                          'False to match.')
             noise=QDoubleSpinBox(d); noise.setObjectName('mcaFitNoiseSpinBox'); noise.setRange(0.0,1.0)
             noise.setDecimals(3); noise.setSingleStep(0.005); noise.setSuffix(' keV'); noise.setValue(lo['noise_kev'])
             noise.setToolTip('The detector\'s electronic noise as a FWHM (keV): calibrate it on a strong peak, '
@@ -11817,7 +11837,7 @@ class MainWindow (QMainWindow):
                            'spectrum: what was measured 1.740 keV higher, times Reed\'s escape fraction (about 0.1 % at '
                            '10 keV; constants from memory). Under 10 keV the elastic\'s escape peak at 8.26 keV sits under '
                            'Zn Ka (C42). On by default.')
-            form.addRow(dw)
+            form.addRow('Line width',dw)
             form.addRow('Detector noise (FWHM)',noise)
             form.addRow(esc)
         lay.addLayout(form)
@@ -11853,7 +11873,7 @@ class MainWindow (QMainWindow):
             setattr(self,attr,new)
             self.setPreference(pref,peaks.options_to_dict(new))          # kept between sessions
             if which=='mca':
-                self.setPreference('mca_line_options',{'detector_width':dw.isChecked(),'noise_kev':noise.value(),
+                self.setPreference('mca_line_options',{'width':dw.currentData(),'noise_kev':noise.value(),
                                                        'strip_escape':esc.isChecked(),'noise_set':noise_set[0]})
         for w in (shape,bg):
             w.currentIndexChanged.connect(apply)
@@ -11863,7 +11883,7 @@ class MainWindow (QMainWindow):
             w.editingFinished.connect(apply)
         fix.toggled.connect(apply)
         if which=='mca':
-            dw.toggled.connect(apply)
+            dw.currentIndexChanged.connect(apply)
             esc.toggled.connect(apply)
             noise.valueChanged.connect(lambda *_: noise_set.__setitem__(0,True))     # the user set it (before apply)
             noise.valueChanged.connect(apply)
@@ -13246,7 +13266,8 @@ class MainWindow (QMainWindow):
         lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
         self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
                            len(nums)==self.ui.imageListWidget.count())      # a recipe: remade live (#145)
-        self.mcaLinesFit=dict(options=o,poisson=fit['poisson'],detector_width=bool(fit['detector_width']),
+        dwu=fit['detector_width']        # None: auto (#344), kept as None so the recipe says auto
+        self.mcaLinesFit=dict(options=o,poisson=fit['poisson'],detector_width=None if dwu is None else bool(dwu),
                               noise_kev=float(lopt['noise_kev']),strip_escapes=bool(fit['strip_escapes']),
                               credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)))
         self.mcaMerges=[]

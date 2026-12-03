@@ -1743,17 +1743,17 @@
   shown: always
   tooltip: true
   notes: ""
-- id: mcaFitDetectorWidthCheckBox
-  kind: checkbox
-  label: "width from the detector"
+- id: mcaFitWidthComboBox
+  kind: combobox
+  label: "Line width"
   where: "Fluorescence line fit options"
   handler: apply
-  does: "Fixes the line width at the detector's resolution at the first centre, from the detector noise (F90 P2; preference mca_line_options)"
+  does: "Where the line width comes from: auto (the detector's resolution for one spectrum, the sum's width for a series; the default), from the detector, or from the sum (F90 P2, #334, #344; preference mca_line_options 'width')"
   workflows: [xfntr]
-  needs: "a centre given (the element's line)"
+  needs: "for 'from the detector': a centre given (the element's line), or XeRay's line"
   shown: "MCA dialog only"
   tooltip: true
-  notes: "An option, not a default (owner, 2026-11-24); overrides the Fixed FWHM field when on."
+  notes: "Was the checkbox mcaFitDetectorWidthCheckBox (off: from the sum) until 2026-12-02 (#344). The detector's width overrides the Fixed FWHM field."
 - id: mcaFitNoiseSpinBox
   kind: spinbox
   label: "Detector noise (FWHM)"

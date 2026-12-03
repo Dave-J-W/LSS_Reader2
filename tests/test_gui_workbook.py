@@ -137,13 +137,14 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     loaded.mcaFitOptions = peaks.FitOptions(centres=(centre,), n_peaks=1, background='quadratic')
     loaded.showMcaFitOptions()
     d = loaded.mcaFitDialog
-    from PyQt5.QtWidgets import QCheckBox, QDoubleSpinBox
+    from PyQt5.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox
     d.findChild(QDoubleSpinBox, 'mcaFitNoiseSpinBox').setValue(0.15)
-    d.findChild(QCheckBox, 'mcaFitDetectorWidthCheckBox').setChecked(True)
+    w = d.findChild(QComboBox, 'mcaFitWidthComboBox')
+    w.setCurrentIndex(w.findData('detector'))
     d.findChild(QCheckBox, 'mcaFitEscapeCheckBox').setChecked(True)
     # 'noise_set': the dialog records that the user set the noise (fitbench phase 6: the fit chosen from the
     # conditions uses a width from the detector only then), a deliberate new key
-    assert loaded.prefs['mca_line_options'] == {'detector_width': True, 'noise_kev': 0.15, 'strip_escape': True,
+    assert loaded.prefs['mca_line_options'] == {'width': 'detector', 'noise_kev': 0.15, 'strip_escape': True,
                                                 'noise_set': True}
     loaded.mcaFitOptions = peaks.FitOptions(centres=(centre,), n_peaks=1, background='quadratic')
     seen = {}
@@ -159,6 +160,33 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     assert seen['fwhm'] == pytest.approx(fluorescence.detector_fwhm(centre, 0.15))
     assert np.allclose(seen['first'], stripped[:, 1])
     assert 'width from the detector' in loaded.command and 'Si escapes stripped' in loaded.command
+    assert recorder.exceptions == []
+
+
+
+def test_fit_lines_width_choice_defaults_to_auto(loaded, qapp, dataset, recorder):
+    """#344: the Fit options' Line width is a choice; 'auto' (the default, the core's of #334) passes
+    detector_width=None, which the Script pane writes; options kept before #344 still read (True: the
+    detector; False, the old box's default: auto); 'from the sum' writes False."""
+    from PyQt5.QtWidgets import QComboBox
+    assert loaded.mcaLineOptions()['width'] == 'auto' and loaded.mcaLineOptions()['detector_width'] is None
+    loaded.setPreference('mca_line_options', {'detector_width': True, 'noise_kev': 0.12, 'strip_escape': True})
+    assert loaded.mcaLineOptions()['width'] == 'detector' and loaded.mcaLineOptions()['detector_width'] is True
+    loaded.setPreference('mca_line_options', {'detector_width': False, 'noise_kev': 0.12, 'strip_escape': True})
+    assert loaded.mcaLineOptions()['width'] == 'auto'
+    sweep.state_mca_frames(loaded, qapp, dataset)
+    loaded.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert loaded.mcaLinesFit['detector_width'] is None
+    assert 'detector_width=None' in loaded.fluorescenceScript('x')
+    loaded.showMcaFitOptions()
+    box = loaded.mcaFitDialog.findChild(QComboBox, 'mcaFitWidthComboBox')
+    assert box.currentData() == 'auto' and box.toolTip()
+    box.setCurrentIndex(box.findData('sum'))
+    assert loaded.prefs['mca_line_options']['width'] == 'sum' and loaded.mcaLineOptions()['detector_width'] is False
+    loaded.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert loaded.mcaLinesFit['detector_width'] is False
     assert recorder.exceptions == []
 
 
