@@ -37,3 +37,14 @@ def test_the_grid_falls_back_to_the_loop_where_the_exponentials_overflow():
     assert (got is None) == (ref is None)
     if ref is not None:
         assert got == ref
+
+
+def test_the_lean_exponential_models_give_the_floats_of_model_value():
+    t = np.linspace(0, 500.0, 37)
+    for p in ((120.0, -0.01), (3.0, 0.02), (1.0, 5.0), (1.0, -5.0)):
+        assert np.array_equal(trends._f('exponential')(t, *p), trends.model_value('exponential', p, t))
+    for p in ((120.0, -0.01, 40.0, 0.003), (3.0, 0.5, -2.0, -2.0), (1.0, 5.0, 1.0, -5.0)):
+        assert np.array_equal(trends._f('double exponential')(t, *p), trends.model_value('double exponential', p, t))
+    P = np.array([[120.0, -0.01], [3.0, 2.0]])
+    ref = np.stack([p0 * np.exp(np.clip(k * t, -700, 700)) for p0, k in P])
+    assert np.array_equal(trends.model_value('exponential', [P[:, :1], P[:, 1:]], t[None, :]), ref)

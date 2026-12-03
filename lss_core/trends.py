@@ -69,6 +69,18 @@ DRAWS = 2000
 SEED = 20261121
 
 
+def _exp_term(a, k, t):
+    """a·exp(k t) with k t kept within ±700, in place on one temporary (the same floats as
+    ``a * np.exp(np.clip(k * t, -700, 700))``; the change-time grids are thousands of curves of 1500 points)."""
+    e = k * t
+    if not isinstance(e, np.ndarray):
+        return a * np.exp(np.clip(e, -700, 700))
+    np.maximum(e, -700, out=e)
+    np.minimum(e, 700, out=e)
+    np.exp(e, out=e)
+    return a * e
+
+
 def model_value(model, p, t):
     with np.errstate(over='ignore', invalid='ignore'):
         return _value(model, p, t)
@@ -81,13 +93,25 @@ def _value(model, p, t):
     if model == 'linear':
         return p[0] + p[1] * t
     if model == 'exponential':
-        return p[0] * np.exp(np.clip(p[1] * t, -700, 700))
+        return _exp_term(p[0], p[1], t)
     if model == 'double exponential':
-        return p[0] * np.exp(np.clip(p[1] * t, -700, 700)) + p[2] * np.exp(np.clip(p[3] * t, -700, 700))
+        return _exp_term(p[0], p[1], t) + _exp_term(p[2], p[3], t)
     raise ValueError('unknown model %r (one of %s)' % (model, ', '.join(MODELS)))
 
 
 def _f(model):
+    """The model as curve_fit calls it, f(t, *p), without ``model_value``'s per-call checks and ``errstate`` (the
+    caller sets that once around the whole fit): the same floats as ``model_value`` (np.clip is min of max), for
+    the exponentials, which curve_fit evaluates a hundred times per fit (#398)."""
+    if model == 'exponential':
+        def f(t, a, k):
+            return a * np.exp(np.minimum(np.maximum(k * t, -700), 700))
+        return f
+    if model == 'double exponential':
+        def f(t, a1, k1, a2, k2):
+            return a1 * np.exp(np.minimum(np.maximum(k1 * t, -700), 700)) \
+                + a2 * np.exp(np.minimum(np.maximum(k2 * t, -700), 700))
+        return f
     return lambda t, *p: model_value(model, p, t)
 
 
@@ -317,7 +341,8 @@ def _fit_exponential(t, y, s, kmax=math.inf):
     p0 = [best[1], best[2]]
     kw = {} if not np.isfinite(kmax) else dict(bounds=([-np.inf, -kmax], [np.inf, kmax]))
     try:
-        p, cov = curve_fit(_f('exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=20000, **kw)
+        with np.errstate(over='ignore', invalid='ignore'):
+            p, cov = curve_fit(_f('exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=20000, **kw)
     except (RuntimeError, ValueError):
         p, cov = np.array(p0), None
     chi2 = float(np.sum(((y - model_value('exponential', p, t)) / s) ** 2))
@@ -392,7 +417,8 @@ def _fit_double(t, y, s, kmax=math.inf):
     p0 = list(best[1:])
     kw = {} if not np.isfinite(kmax) else dict(bounds=([-np.inf, -kmax, -np.inf, -kmax], [np.inf, kmax, np.inf, kmax]))
     try:
-        p, cov = curve_fit(_f('double exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=40000, **kw)
+        with np.errstate(over='ignore', invalid='ignore'):
+            p, cov = curve_fit(_f('double exponential'), t, y, p0=p0, sigma=s, absolute_sigma=True, maxfev=40000, **kw)
     except (RuntimeError, ValueError):
         p, cov = np.array(p0), None
     chi2 = float(np.sum(((y - model_value('double exponential', p, t)) / s) ** 2))
