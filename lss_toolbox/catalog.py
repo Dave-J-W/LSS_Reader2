@@ -1000,6 +1000,18 @@ TOOLS = (
              V('MCA: Zn under a 12 keV beam', 'The beam-energy route: the scatter has moved away, and Fit lines with '
                'Poisson weights (Preferences) finds the line within 1 %.', 'docs/reports/mca_fit_demo.md#4.4 The beam-energy route',
                kind='mca', beam='12'),
+             V('GID pinhole scans, three Qz levels', 'Det_Th scans at three Qz levels (NX school 11 and 12\'s layout, '
+               'Poisson): select them all and run "GID Patch"; the levels\' scales 1, 0.85, 0.7 are what its joins '
+               'find (truth.json).', 'docs/SYNTHETIC_DATA.md#| `gid_pinhole` (2026-12-03, #398)', kind='gid'),
+             V('GID pinhole: seven levels of two scans', 'The reader\'s cap of levels is 19; seven levels with two '
+               'overlapping scans each make a map from 14 frames a level to 7 x 2 x 21.',
+               'docs/SYNTHETIC_DATA.md#| `gid_pinhole` (2026-12-03, #398)', kind='gid', levels='7', scans_per_level='2'),
+             V('A whole beamtime (small)', 'Twelve SPEC files sharing pilatus/, vortex/ and pilatus1m/, about 200 '
+               'frames; the first reflectivity file opens, the others are beside it (beamtime.json).',
+               'docs/SYNTHETIC_DATA.md#A whole synthetic beamtime (2026-12-03, #398)', kind='beamtime'),
+             V('A whole beamtime (medium)', 'About 500 frames and 300 MB, uncompressed as the detector writes '
+               'them: the size the benchmarks time.', 'docs/SYNTHETIC_DATA.md#A whole synthetic beamtime (2026-12-03, #398)',
+               kind='beamtime', size='medium'),
          ),
          repo_ok=False),
 
