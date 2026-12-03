@@ -2420,8 +2420,19 @@ class MainWindow (QMainWindow):
         spin.setValue(self.prefs['patch_threshold_percent'])
         spin.setEnabled(auto.isChecked())
         spin.setToolTip('Relative error of the fitted patch factor above which the known ratio is used')
+        fp=QCheckBox('Foil prior',g2)
+        fp.setObjectName('prefPatchFoilPriorCheckBox')
+        fp.setChecked(self.prefs['patch_foil_prior'])
+        fp.setToolTip('Joint fit: at each join, combine the fitted factor with the absorber ratio of the calibrated '
+                      'foils, each weighted by its error (on by default since 2026-12-02, owner, #395). Not across '
+                      'a slit change (Monc/Monp moved by more than 3 %, or no Monp), nor where the fit and the '
+                      'foils disagree by more than 3 sigma: there the fit alone is used. On real series it moves '
+                      'the factor by more than 1 sigma at 2.4 % of joins and lowers the last scan\'s level error '
+                      'from 1.96 % to 1.72 % (docs/studies/ref_patch_real). The join table says "joint + foils" '
+                      'where it was used; the covariance sidecar carries the foils\' shared errors.')
         hl.addWidget(auto)
         hl.addWidget(spin)
+        hl.addWidget(fp)
         meth=QComboBox(g2)
         meth.setObjectName('prefPatchMethodComboBox')
         meth.addItem('Joint fit','joint')
@@ -2644,9 +2655,11 @@ class MainWindow (QMainWindow):
         cal.toggled.connect(lambda on:self.setPreference('calibrated_foils',bool(on)))
         auto.toggled.connect(lambda on:(spin.setEnabled(on),self.setPreference('patch_auto_known_ratio',bool(on))))
         spin.valueChanged.connect(lambda v:self.setPreference('patch_threshold_percent',float(v)))
+        fp.toggled.connect(lambda on:self.setPreference('patch_foil_prior',bool(on)))
         meth.currentIndexChanged.connect(lambda i:self.setPreference('ref_patch_method',str(meth.itemData(i))))
         d.prefCalibratedCheckBox,d.prefFoilTable,d.prefPatchAutoCheckBox,d.prefPatchThresholdSpinBox=cal,t,auto,spin
         d.prefPatchMethodComboBox=meth
+        d.prefPatchFoilPriorCheckBox=fp
         return d
 
     def showExperimentLayouts(self):
@@ -8901,6 +8914,8 @@ class MainWindow (QMainWindow):
             self.notify('Ctrl+click: this Ref Patch uses the %s fit (Reduction options: %s).' % (method,self.refPatchMethod()),
                         title='Ref Patch',level='info')
         self.refMethodUsed=method   # one method for the whole patch (the script line says it)
+        self.refFoilPriorUsed=bool(self.prefs['patch_foil_prior']) and method!='legacy'   # #395, the whole patch
+        self.refPriors={}      # join number -> (foil step, its error, Monc/Monp): the foil prior, for the covariance
         self.refKnownOverride={}   # join number -> the user's choice in the patch window
         self.refMerged=[]      # groups merged in the identical-scans dialog
         self.refRepeatsUsed='monitors'   # how they were merged (F81; 'mean' with the legacy preference)
@@ -9133,6 +9148,7 @@ class MainWindow (QMainWindow):
     REF_JOIN_COLUMNS=('Join','Scans','Factor','± %','From','Dropped','Note')
     # what describes the reflectivity on show (Script pane, recipe, provenance line); a cancelled patch puts them back
     REF_RESULT_ATTRS=('refpatchindex','refDrops','refFactors','refMethodUsed','refKnownOverride','refMerged',
+                      'refFoilPriorUsed','refPriors',
                       'refMaskUsed','refMaskedRows',
                       'refRepeatsUsed','refDroppedScans','refScanList','refPoints','slit','dir','command',
                       'refErrorModel','refPatchInput','refPatchOrder','refScale','refResultJoins','refAbsorberUsed',
@@ -9212,7 +9228,7 @@ class MainWindow (QMainWindow):
         return dict(order=self.pilreforder,
                     frames={k:np.array(v,copy=True) for k,v in self.scanqzframe.items()},
                     data=None if data is None else np.array(data,copy=True),
-                    scale=dict(self.refScale),factors=dict(self.refFactors),
+                    scale=dict(self.refScale),factors=dict(self.refFactors),priors=dict(getattr(self,'refPriors',{})),
                     drops={k:[list(d) for d in v] for k,v in self.refDrops.items()},
                     known=dict(self.refKnownOverride),joins=[dict(r) for r in self.refJoins])
 
@@ -9236,6 +9252,7 @@ class MainWindow (QMainWindow):
         if s['data'] is not None:
             self.pilrefdata=s['data']
         self.refScale,self.refFactors,self.refDrops=s['scale'],s['factors'],s['drops']
+        self.refPriors=s.get('priors',{})
         self.refKnownOverride,self.refJoins=s['known'],s['joins']
         self.refInfoShown=None
         self.uirefpatch.nextPushButton.setText('Next>>')
@@ -9270,6 +9287,8 @@ class MainWindow (QMainWindow):
             source='known ratio'
         elif self.refActiveMethod()=='legacy' or 'legacy fit used' in note:
             source='legacy'        # the note says when the joint fit was impossible
+        elif (info.get('prior') or {}).get('use'):
+            source='joint + foils'
         else:
             source='joint'
         fe=factor if factor is not None else info.get('patch')
@@ -9385,6 +9404,7 @@ class MainWindow (QMainWindow):
         except Exception:
             patch=None
         known=None
+        step=None
         pa,pb=self.specPar.get(a,{}),self.specPar.get(b,{})
         wl=pb.get('Wavelength')
         if (self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0 and pa.get('Wavelength')==wl
@@ -9395,14 +9415,24 @@ class MainWindow (QMainWindow):
                     qz=float(np.atleast_2d(self.scanqzframe[b])[0][0])   # where the overlap starts
                     r,rel=foils.step(pa['Absorber'],pb['Absorber'],qz=qz)
                     known=(self.refScale.get(a,1.0)*r,rel)
+                    step=(float(r),float(rel))
                 except ValueError:
                     known=None
         mon=self.refMonitorChange(a,b)
         choice=None if patch is None else reflectivity.patch_choice(
             patch,known,mon,auto=self.prefs['patch_auto_known_ratio'],
             threshold=self.prefs['patch_threshold_percent']/100.0)
+        prior=prior_in=None      # #395: the foils' ratio combined with the joint fit's factor
+        if (step is not None and patch is not None and getattr(self,'refFoilPriorUsed',False)
+                and self.refActiveMethod()!='legacy' and not note.startswith('joint fit impossible')):
+            prior_in=(step[0],step[1],mon)
+            prior=reflectivity.foil_prior(patch,known,mon)
+            if prior['use'] and choice is not None:
+                choice=dict(choice,use=False,why='the foil prior is combined with the fit (fit weight %.2f); '
+                            'tick to use the foils alone' % prior['w'])
         checks=self.refJoinChecks(a,b,patch,known,mon,pa,pb)
-        return dict(join=j,a=a,b=b,patch=patch,known=known,monitor=mon,choice=choice,note=note,checks=checks)
+        return dict(join=j,a=a,b=b,patch=patch,known=known,monitor=mon,choice=choice,note=note,checks=checks,
+                    prior=prior,prior_in=prior_in)
 
     def refJoinChecks(self,a,b,patch,known,mon,pa,pb):
         """#231 (the core is lss_core.joinchecks, #230): checks of the join of
@@ -9474,7 +9504,8 @@ class MainWindow (QMainWindow):
         info=self.refInfoShown
         if self.refActiveMethod()=='legacy' or not info or info.get('patch') is None:
             return None
-        return info['patch'][0]
+        pr=info.get('prior')
+        return pr['factor'][0] if pr and pr['use'] else info['patch'][0]
 
     def refShowKnown(self):
         """Set the patch window's known-ratio box for the join on show;
@@ -9751,6 +9782,9 @@ class MainWindow (QMainWindow):
             self.refFactors.pop(self.pilreforder,None)
             if self.refActiveMethod()!='legacy' and info['patch'] is not None:
                 factor=info['patch']       # the joint fit's factor (the legacy one is fitted by join itself)
+                pr=info.get('prior')
+                if pr and pr['use']:
+                    factor=pr['factor']    # with the foil prior (#395)
                 if 'legacy fit used' in info.get('note',''):
                     self.notify('Scans %d and %d: %s.' % (a,b,info['note']),title='Ref Patch',level='warning')
         if factor is not None:
@@ -9761,6 +9795,10 @@ class MainWindow (QMainWindow):
             self.pilrefdata=self.oneDjoin(self.pilrefdata,self.scanqzframe[self.pilrefsort[self.pilreforder+1]],mtype='merge')
         used=factor[0] if factor is not None else (info['patch'][0] if info['patch'] else 1.0)
         self.refScale[b]=used     # fitted against the curve joined so far: already relative to the first scan
+        if info.get('prior_in') is not None:
+            self.refPriors[self.pilreforder]=info['prior_in']
+        else:
+            self.refPriors.pop(self.pilreforder,None)
         self.refJoins.append(self.refJoinRow(info,factor if factor is not None else
                                              ((used,info['patch'][1]) if info['patch'] else None)))
         self.pilreforder=self.pilreforder+1
@@ -10436,12 +10474,13 @@ class MainWindow (QMainWindow):
             method=getattr(self,'refMethodUsed',None) or reflectivity.DEFAULT_PATCH_METHOD
             foil_set=None     # known foil ratios that change the same foil are correlated in the covariance (#373)
             wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
-            if getattr(self,'refFactors',None) and self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0:
+            priors=getattr(self,'refPriors',None) or None
+            if (getattr(self,'refFactors',None) or priors) and self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0:
                 foils=absorbers.calibrated(absorbers.energy_kev(wl))
                 if foils is not None:
                     foil_set=(foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder})
             chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
-                                   absorbers=foil_set)
+                                   absorbers=foil_set,prior=priors if method!='legacy' else None)
             shown=np.asarray(self.refData,dtype=float)
             if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
                 self.notify('No covariance written: the patch on show is not the one the last Ref Patch made.',title=title)
@@ -10484,6 +10523,8 @@ class MainWindow (QMainWindow):
             kw.append('drops=%r' % {k:v for k,v in sorted(self.refDrops.items())})
         if getattr(self,'refFactors',None):
             kw.append('factors=%r' % {k:(float(v[0]),float(v[1])) for k,v in sorted(self.refFactors.items())})
+        if getattr(self,'refMethodUsed','joint')!='legacy' and not getattr(self,'refFoilPriorUsed',True):
+            kw.append('foil_prior=False')
         if self.refMerged:
             kw.append('merge=%r' % self.refMerged)
             if getattr(self,'refRepeatsUsed','monitors')!='monitors':

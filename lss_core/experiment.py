@@ -121,10 +121,11 @@ class ReflectivityResult:
         method = method or self.method
         drops, factors = st.get('drops'), st.get('factors')
         steps = st.get('step_terms') or None
+        prior = st.get('foil_prior') or None
         if method in ('legacy', 'joint'):
             cd = ce.tracked_chain(self.per_scan, self.order, drops, factors, method,
                                   steps if method == 'joint' else None,
-                                  self.absorbers).covdata(error_column or 'legacy')
+                                  self.absorbers, prior if method == 'joint' else None).covdata(error_column or 'legacy')
         elif method == 'corrected':
             if steps:
                 raise ValueError("the 'corrected' chain has no between-scan step error; use 'joint' or 'stitched'")
@@ -134,7 +135,8 @@ class ReflectivityResult:
             if error_column == 'legacy':
                 raise ValueError("the 'stitched' output has no folded error column")
             cd = ce.joint_covdata(self.per_scan, self.order, drops, factors, qc=st.get('qc', 0.0217),
-                                  qoff=st.get('qoff', 0.0), step_terms=steps)
+                                  qoff=st.get('qoff', 0.0), step_terms=steps,
+                                  **ce.chain_prior(self.order, prior, self.absorbers))
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
         return ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
@@ -449,7 +451,8 @@ class Experiment:
                      qc=0.0217, qoff=0.0, norm_factor=None, rrf=True,
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
-                     method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None):
+                     method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
+                     foil_prior=True):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -482,6 +485,13 @@ class Experiment:
         error, so the curve's error column and ``covariance`` both carry it;
         the values never change. The joint patch only. ``settings`` keeps the
         terms used ('step_terms') and each join's minutes ('join_minutes').
+        ``foil_prior`` (default True since 2026-12-02, #395; the window's
+        preference): at each fitted join the calibrated foils' ratio is
+        combined with the fitted factor (``reflectivity.foil_prior``), except
+        across a slit change (Monc/Monp moved by more than 3 %, or no Monp) or
+        where the two disagree by more than 3 sigma. The joint patch only (the
+        legacy files never change); ``settings['foil_prior']`` keeps each
+        join's foil step, its error and Monc/Monp.
 
         A scan whose header names the Pilatus 1M has its spot found frame by
         frame, seeded by its frames before (``reflectivity.SpotTrack``, #238);
@@ -529,16 +539,37 @@ class Experiment:
         order = refl.order_scans(per_scan)
         notes = []
         step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
-        patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms)
+        prior = self._foil_prior(per_scan, order) if foil_prior and method != 'legacy' else {}
+        patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms,
+                             prior=prior)
         ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
                                    qc, qoff, norm_factor, rrf)
         extra = dict(between_scans=between_scans, step_terms=step_terms, join_minutes=minutes) if between_scans else {}
+        if prior:
+            extra['foil_prior'] = prior
         return ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats,
                                        mask=[list(sp) for sp in masked] if mask else None, **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
-                                  self._foil_settings(order) if factors else None)
+                                  self._foil_settings(order) if factors or prior else None)
+
+    def _foil_prior(self, per_scan, order):
+        """{join: (foil step, relative error, Monc/Monp)} for ``reflectivity.patch(prior=)``, as the window's foil
+        prior takes them: the calibrated foils at the scans' energy, joins whose two scans share the wavelength."""
+        fs = self._foil_settings(order)
+        if fs is None:
+            return {}
+        mons, wls = {}, {}
+        for j in range(len(order) - 1):
+            ca, cb = self.scans[order[j]].columns, self.scans[order[j + 1]].columns
+            if all(k in ca and k in cb for k in ('L', 'Monc', 'Monp')):
+                mons[j] = refl.monitor_change(ca['L'], ca['Monc'], ca['Monp'], cb['L'], cb['Monc'], cb['Monp'])
+            wls[j] = (self.scans[order[j]].parameters.get('Wavelength'),
+                      self.scans[order[j + 1]].parameters.get('Wavelength'))
+        first = {k: float(np.atleast_2d(per_scan[k])[0, 0]) for k in order}
+        out = refl.foil_priors(order, fs[0], fs[1], mons, first)
+        return {j: v for j, v in out.items() if wls[j][0] == wls[j][1]}
 
     def _foil_settings(self, order):
         """(the calibrated Foils at the scans' energy, {scan: absorber setting}) for the covariance of known foil

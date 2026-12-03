@@ -17,6 +17,9 @@ DEFAULTS = {
     # when the fit's relative error is above the threshold (lss_core.reflectivity.patch_choice)
     'patch_auto_known_ratio': True,
     'patch_threshold_percent': 3.0,
+    # Ref Patch, joint fit: combine the fitted factor with the calibrated foils' ratio at each join
+    # (lss_core.reflectivity.foil_prior; owner, 2026-12-02, #395)
+    'patch_foil_prior': True,
     # Ref Patch: how the factor at a join is fitted, 'joint' (one curve through both
     # scans, lss_core.patching; default since 2026-11-22, the gauntlet) or 'legacy'
     'ref_patch_method': 'joint',

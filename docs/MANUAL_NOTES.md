@@ -1315,3 +1315,11 @@ stable (burn tests), the confident 5 % time.
   foils" ticked (the default), the measured foil thicknesses are used at every energy of the Al foils
   (<= 10.52 keV), not only at 9.70-10.30 keV. The normalisation chapter and the glossary are updated
   (Reflection guy, 2026-12-02). Caveat: measured at 10 keV, checked on energy-scan scatter at 7.1-7.8 keV only.
+
+- **Foil prior** (Preferences > Ref Patch, on by default since 2026-12-02, owner, #395): with the joint fit, each
+  join's fitted factor is combined with the calibrated foils' ratio, each weighted by its error. The join table's
+  "From" says "joint + foils" where it was used. It is not used across a slit change (Monc/Monp moved by more
+  than 3 %, or no Monp) nor where the fit and the foils disagree by more than 3 sigma: there the fit is used
+  alone. Untick it to get the fit alone (the script line then says `foil_prior=False`). The "Known ratio" box
+  still uses the foils alone at a join. Caveat: each join takes its own prior; the foils' shared errors go into
+  the covariance sidecar, not into the factors.
