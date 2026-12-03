@@ -40,7 +40,7 @@
 - **Numbers that changed** (rule 1): `OUTPUT_DECISIONS` row of 2026-12-03 "the series fit's window covers the box";
   `test_fit_speed` (1844.94 → 1849.17, truth 1851.20), `test_mca_xeray` (0.68 → 0.737), the interleaved run's
   (8.4, 8.9) keV box (`test_dynamics_interleaved`: "no line" (#217) → the line, r 0.988, scale +6.6 % against
-  the ±0.8 keV box; the #217 guard itself is still tested). COMPARISONS C99.
+  the ±0.8 keV box; the #217 guard itself is still tested). COMPARISONS C100.
 
 ## 2. Never refuse: the fallback
 
@@ -90,7 +90,7 @@
   numbers.
 - **Left as it was** (until the review round, section 3): the window's Export wrote `_flu_limits.txt` only for
   rows without a number, and nothing flagged the fallback's rows or files.
-- **Numbers that changed:** `OUTPUT_DECISIONS` row of 2026-12-03 "Fit lines never refuses"; COMPARISONS C100.
+- **Numbers that changed:** `OUTPUT_DECISIONS` row of 2026-12-03 "Fit lines never refuses"; COMPARISONS C101.
 
 ## 3. The review round (#407)
 
@@ -111,7 +111,7 @@
     χ²/dof 10 it acts only at 6.1 keV.
   - **What it changes on the public blanks** (`xrf_escape_limits.py --window 0`, strip and 'auto'): 10 and
     9.2 keV, nothing (the fallback's pull mean −0.07 / +0.41, SD 1.00 / 0.98, 68 % coverage 0.644 / 0.633, as
-    in C100). 6.1 keV: 800 of 7960 fallback spectra with the strip (10 'centre', 790 'scaled'), 600 of 5920 with
+    in C101). 6.1 keV: 800 of 7960 fallback spectra with the strip (10 'centre', 790 'scaled'), 600 of 5920 with
     'auto'; the pull mean (mean over conditions) +0.05 → +0.03 (strip), +0.48 → +0.44 ('auto'), 68 % coverage
     0.41 → 0.43, 0.61 → 0.63. Per condition: E6.1-d Cr K (every ratio ≤ 0.3) pull mean +1.56 → +0.93, SD
     0.97 → 0.59, coverage 0.27 → 0.54 (the errors now carry the background's misfit, so they over-cover the
