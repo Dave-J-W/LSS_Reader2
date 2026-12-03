@@ -19,8 +19,6 @@ from scipy.optimize import curve_fit
 from scipy.interpolate import interp1d
 from interp_compat import interp2d_linear   # scipy's interp2d was removed in SciPy 1.14
 from scipy.interpolate import griddata
-from sympy.solvers import solve 
-from sympy import Symbol
 import scipy as sy
 import pylab as pl
 import numpy as np
@@ -29,7 +27,6 @@ import os
 import glob
 import sys
 import matplotlib as mpl
-from lmfit import minimize, Parameters, Parameter, report_fit, fit_report
 from functools import partial
 import traceback
 import reader_log
@@ -8481,6 +8478,7 @@ class MainWindow (QMainWindow):
                 qzmin=self.pilGIDYAxs_Q[:,0][np.where(self.pilGIDYAxs_Q[:,0]>0)[0][0]]
                 qmin=np.sqrt(qxymin**2+qzmin**2)  # get min q in the 2d plot
                 qmax=np.sqrt(self.pilGIDXAxs_Q[0][-1]**2+self.pilGIDYAxs_Q[-1][0]**2) # get max q in the 2d plot
+                from sympy import Symbol, solve     # here, not at the top: a faster start (#412)
                 x=Symbol('x')
                 anmin=solve((x-qmin*self.formfactor_r)*(x**2-8/3)-2,x)
                 anmax=solve((x-qmax*self.formfactor_r)*(x**2-8/3)-2,x)                
@@ -8500,6 +8498,7 @@ class MainWindow (QMainWindow):
                 qzmin=self.pilGIDYAxs_Q[:,0][np.where(self.pilGIDYAxs_Q[:,0]>0)[0][0]]
                 qmin=np.sqrt(qxymin**2*self.formfactor_rxy**2+qzmin**2*self.formfactor_rz**2) #get min q for ellipsoid
                 qmax=np.sqrt(self.pilGIDXAxs_Q[0][-1]**2*self.formfactor_rxy**2+self.pilGIDYAxs_Q[-1][0]**2*self.formfactor_rz**2) #get max q for ellipsoid
+                from sympy import Symbol, solve     # here, not at the top (#412)
                 x=Symbol('x')
                 anmin=solve((x-qmin)*(x**2-8/3)-2,x)
                 anmax=solve((x-qmax)*(x**2-8/3)-2,x)                
@@ -15112,6 +15111,7 @@ class MainWindow (QMainWindow):
                 else:
                     self.peakbgparadic[i][1]=False
                 
+            from lmfit import minimize, Parameters, fit_report     # here, not at the top: lmfit brings pandas (#412)
             self.peakparameter=Parameters()  #set up the parameter for lmfit
             for i in range(len(self.peakparadic)):
                 self.peakparameter.add(self.peakparaname[i], value=self.peakparadic[i][0],vary=self.peakparadic[i][1],min=self.peakparadic[i][2],max=self.peakparadic[i][3])
