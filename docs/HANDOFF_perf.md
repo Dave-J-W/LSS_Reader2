@@ -1,8 +1,8 @@
 # Hand-off: perf session, 2026-12-03 (kept current every turn: the owner clears this session's context often)
 
 A cloud session. It works on two branches:
-- `claude/perf-progress-threads` in this repository: this page; level with `main` when idle;
-- `claude/fitbench-speed` in `Dave-J-W/xrf-fitbench` (level with its `main`).
+- `claude/perf-progress-threads` in this repository: this page and #424 (PR #426); level with `main` when idle;
+- `claude/fitbench-speed` in `Dave-J-W/xrf-fitbench` (level with its `main` on GitHub; paused).
 
 **A floater** (owner, 2026-12-03, `docs/notes/2026-12-03-three-lanes.md`):
 - it has no lane and no assignments;
@@ -12,7 +12,45 @@ A cloud session. It works on two branches:
 Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, load the project skill
 **`progress-and-threads`**.
 
-## Now: fitbench (the owner, 2026-12-03: "Do all you can in fitbench"; "you can merge fitbench and please do")
+## Now: the reader's worker-process pool, #424 (the owner, 2026-12-03: "prioritize reader's pool improvement? I'd like to test that out with a build soon")
+
+- **Pull request [#426](https://github.com/Dave-J-W/LSS_Reader2/pull/426)** (`claude/perf-progress-threads`, head
+  `e1c022e`, `main` merged in): `lss_core/procpool.py`, the burn's frames on it (`burn._measure_frame`), the start
+  at launch (`LSS_Reader.start_workers`), the Preferences checkbox, the self-test line, I48, the note
+  `docs/notes/2026-12-03-worker-process-pool.md`. No number changes (bit for bit against `main`, 24 cases).
+  - CI ran on it; main man (paused) merges, or the owner says this session may.
+  - A build of the branch was started by hand for the owner (`build.yml`, workflow_dispatch,
+    [run 47175804075](https://github.com/Dave-J-W/LSS_Reader2/actions/runs/47175804075)): its self-test checks
+    the frozen program's workers ("Worker processes: … identical to the loop"); the artifacts are on the run.
+- **Next, if the owner wants more of it:** other many-small-fit loops onto the pool: `dynamics.follow_peaks`
+  (a `peaks.fit` per frame), the per-spectrum fits; `parallel_map(kind='process')` could use the warm pool.
+
+## Paused: fitbench (the owner, 2026-12-03: "pause fitbench work and prioritize reader's pool")
+
+Nothing of this was pushed (the owner paused it; a push of the fitbench branches was refused): two local commits
+in this container only. If the container is gone, redo them from what is written here.
+- **Item 1, repeated work in the runner and the pages:** measured.
+  - The runner's own work (input hashes, the environment's fingerprint) is ~2 s over 27 runs; a check's time is
+    the fitting tools' (8–79 s a run). Nothing to take there.
+  - The pages: local commit `751ee24` on `claude/fitbench-speed` (in `/home/user/xrf-fitbench`): `grid._rows` kept
+    per (bench, part), handed out as new lists; `results._run_rows` keeps each condition's levels; test
+    `tests/test_pages_made_once.py`. Every page byte for byte as `main`'s; render 1.48 → 1.11 s, equal-terms
+    2.98 → 2.00 s, recommender 2.64 → 2.33 s; fitbench's quick suite 905 passed, the 3 known failures.
+    `fitbench/grid.py` is a definition module of the remake plan (`scripts/remake_plan.py`): its change makes the
+    grid's runs "maybe", not remade by default.
+  - Not done: `engines/xrf_blanks.measured` reads its two tables at every `BlankCond` (336 reads a page, ~0.5 s);
+    a memo there touches an engine (46 runs' inputs). The quick suite's slowest item is the EXAFS fixtures
+    (`tests/test_xrf_exafs.py`, 146–161 s set-up with the engines installed; CI skips them): fitbench #6.
+- **Item 2, #5 (series priors):** what blocked it: only the conflicts with `main`. Review 1 is fixed
+  (`docs/superpowers/plans/2026-12-02-series-priors-review1.md`); by the owner's process a second review goes to a
+  backlog, not before the merge. Local commit `b92eddb` on `claude/fitbench-merge-5` (worktree
+  `/home/user/fb-merge5`): `main` + `series-priors` merged, each conflict a union of both sides' entries
+  (`engines/xrf_tune.py`, `fitbench/adapters.py`, `engines.py` with the recommender on `RECOMMENDER_OPTIONS`,
+  `methods.py`, `studies.py` with `new_energy_blanks` then `series_priors`, three tests), `catalog.md` and `gaps.csv`
+  made again, `GAP_ROWS, NEVER_TESTED = 392, 46`. **Not yet run:** fitbench's quick suite on it. Then push, a PR
+  (merge commit), CI, merge pinned to the head, a backlog issue for review 2, and a word on #5.
+
+## Earlier: fitbench (the owner, 2026-12-03: "Do all you can in fitbench"; "you can merge fitbench and please do")
 
 - **Where:** `Dave-J-W/xrf-fitbench`, cloned at `/home/user/xrf-fitbench`. In a new container, attach it with
   `add_repo` (push access) and clone it.
@@ -30,12 +68,9 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
       failed on Linux CI);
     - `GAP_ROWS, NEVER_TESTED = 373, 46` in `tests/test_fitbench.py`.
   - The quick suite on it here: 902 passed, the 3 expected failures below.
-  - **Open: #5** (series priors, head `f230c48`, last touched 09:41 UTC). Against `b6abcc5` it conflicts in 10
-    files (`git merge-tree --write-tree --name-only b6abcc5 f230c48`): the 8 shared registries, plus the generated
-    `catalog.md` and `gaps.csv`, made again by `python -m fitbench render`. It still waits for a review round. Its
-    author must merge `main` into it; this was asked on #55 (no answer by 15:18 UTC).
-  - Branches: `claude/fitbench-speed` is level with `main`. `claude/fitbench-merge-2-4` is merged and could not be
-    deleted.
+  - **Open: #5** (series priors, head `f230c48`): see "Paused" above.
+  - Branches: `claude/fitbench-speed` is level with `main` on GitHub (locally one paused commit ahead, above).
+    `claude/fitbench-merge-2-4` is merged and could not be deleted.
 - **This session's speed work (#9; fitbench #7 closed, #6 and #8 open with what is left):**
   - PyXRF's shared series-sum fit (`xrf_shootout.sk_sum_fit`);
   - the synthetic response's banded Gaussians and one-branch tail (`synthetic/mca.py`);
