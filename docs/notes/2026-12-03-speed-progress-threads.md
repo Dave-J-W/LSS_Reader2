@@ -125,3 +125,18 @@ time the current code alone.
   takes a `Delaunay` object).
   - C. B. Barber, D. P. Dobkin and H. Huhdanpaa, "The Quickhull algorithm for convex hulls", *ACM Trans.
     Math. Softw.* **22**, 469–483 (1996), [doi:10.1145/235815.235821](https://doi.org/10.1145/235815.235821).
+
+## Found by CI: events handled inside the window's own loops
+
+The first version of the status bar redrew it with `QApplication.processEvents()` every 100 ms inside the
+window's loops (reading frames, spectra, the SPEC file, Analyze All). That let every timer run in the middle of
+a loop: a live tick inside the frame read of a live tick, and the remake collection at a moment when the burn
+tab was hidden, so a remade burn went unshown. `test_gui_live.py` failed on GitHub's runner and, here, in 3 of
+6 runs with every CPU busy. On `main`, the same loop handles no events, so the remake is collected after the
+live update ends (traced, 4 of 4 runs under load passed).
+
+The window now redraws the status bar in those loops without handling events (`repaintProgress`, as `main`
+behaved). Only a wait for a worker thread handles events (`waitForTask`: Fit lines, frames read ahead), and a
+live tick or a remake collection waits for its next tick meanwhile. After the change: 8 of 8 runs under load
+passed. Test: `test_gui_status_progress.py::test_no_live_update_or_remake_runs_in_the_middle_of_a_frame_read`
+(it failed before the change: live and remake ran inside the read).

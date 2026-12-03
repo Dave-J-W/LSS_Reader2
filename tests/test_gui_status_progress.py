@@ -317,6 +317,59 @@ def test_abort_in_the_loading_window_stops_the_reading_beforehand(window, qapp, 
 
 
 @needs_nx
+def test_no_live_update_or_remake_runs_in_the_middle_of_a_frame_read(window, qapp, recorder, tmp_path, monkeypatch):
+    # The status bar's repaint handled events inside the window's loops, so the live and remake timers ran in
+    # the middle of a frame read, and a remade burn went unshown (test_gui_live under CPU load, CI, 2026-12-03)
+    from lss_core import images
+    monkeypatch.setenv('LSS_READER_DISK_CACHE', 'off')
+    monkeypatch.setattr(images, 'FAST_READ_S', 0.0)        # the threaded read too, whose wait handles events
+    w = window
+    w.prefs['auto_save'] = False
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [w.scanRow(11)])
+    w.flushPendingSelection()
+    sweep._select_images(w, qapp, None)
+    w.flushPendingSelection()
+    qapp.processEvents()
+    assert len(w.selectedPilFramesNums) > 10
+    real = images._read
+
+    def slow(path):                         # 10 ms a frame: the read lasts many ticks of the timer below
+        threading.Event().wait(0.01)
+        return real(path)
+    monkeypatch.setattr(images, '_read', slow)
+    reading, calls = [False], []
+
+    class Job:                              # a remake in flight: collectRemakes asks whether it is done
+        def done(self):
+            calls.append(('remake', reading[0]))
+            return False
+    monkeypatch.setattr(w, 'liveUpdate', lambda: calls.append(('live', reading[0])))
+    w.remakeJobs = [(Job(), {'members': []})]
+    w.liveStamp = 'before'                  # the file "changed": the next live tick updates
+    timer = QTimer()
+    timer.setInterval(5)
+    timer.timeout.connect(lambda: (w.liveTick(), w.collectRemakes()))
+    images.CACHE.clear()
+    timer.start()
+    reading[0] = True
+    try:
+        w.pilSelectedScanChanged()
+    finally:
+        reading[0] = False
+    for _ in range(5):
+        threading.Event().wait(0.01)
+        qapp.processEvents()
+    timer.stop()
+    w.remakeJobs = []
+    assert [c for c in calls if c[1]] == []                             # nothing ran inside the read
+    assert ('live', False) in calls and ('remake', False) in calls       # both ran once it was over
+    assert recorder.exceptions == []
+
+
+@needs_nx
 def test_the_spec_read_is_mirrored_and_closed(window, qapp, recorder, monkeypatch):
     w = window
     w.prefs['auto_save'] = False

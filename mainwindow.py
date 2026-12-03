@@ -1305,6 +1305,8 @@ class MainWindow (QMainWindow):
 
     def liveTick(self):
         """L1: the file grew: read it again, keep the selection (L3), stop at the end (L4)."""
+        if getattr(self,'waitingForTask',0):     # #398: not in the middle of a read or a fit; the next tick does it
+            return
         stamp=self.fileStamp()
         if stamp is None or stamp==self.liveStamp:
             return
@@ -1479,8 +1481,11 @@ class MainWindow (QMainWindow):
     def remakesInFlight(self):
         return {m[0] for _,job in getattr(self,'remakeJobs',[]) for m in job['members']}
 
-    def collectRemakes(self):
-        """In the window's thread: store the remakes that have finished."""
+    def collectRemakes(self,force=False):
+        """In the window's thread: store the remakes that have finished. Not in the middle of a read or a fit
+        (waitForTask; the remake timer comes back), unless ``force`` (finishRemakes)."""
+        if getattr(self,'waitingForTask',0) and not force:
+            return
         done=[(f,job) for f,job in self.remakeJobs if f.done()]
         if not done:
             return
@@ -1535,7 +1540,7 @@ class MainWindow (QMainWindow):
         futures=[f for f,_ in getattr(self,'remakeJobs',[])]
         if futures:
             concurrent.futures.wait(futures,timeout=timeout)
-        self.collectRemakes()
+        self.collectRemakes(force=True)
 
     def selectSeries(self,index):
         """Select the data scans of the chosen series as one action."""
@@ -4210,6 +4215,7 @@ class MainWindow (QMainWindow):
         self.statusProgressTimer.timeout.connect(self.statusProgress.refresh)
         self.statusProgressTimer.start()
         self.progressRepaintAt=0.0
+        self.waitingForTask=0          # waitForTask's depth: live updates and remakes wait for it to end
         self.backgroundLabels=set()
 
     def startProgress(self,label,total=None,text=''):
@@ -4220,13 +4226,19 @@ class MainWindow (QMainWindow):
         return p
 
     def repaintProgress(self,force=False):
-        """Redraw the status bar and handle events, at most every 100 ms (so that a loop in this thread stays
-        cheap and the window keeps painting)."""
+        """Redraw the status bar at once, at most every 100 ms (a loop in this thread stays cheap). It handles no
+        events: a loop in this thread handles them only where it did before #398 (its loading window, for Abort),
+        so that no timer runs in the middle of it. Handling them here let the live and remake timers run inside a
+        frame read, and a remade burn went unshown (test_gui_live under CPU load, 2026-12-03). A wait for a worker
+        thread handles them (waitForTask)."""
         now=time.monotonic()
         if force or now-self.progressRepaintAt>=0.1:
             self.progressRepaintAt=now
             self.statusProgress.refresh()
-            QApplication.processEvents()
+            bar=self.ui.statusBar
+            if bar.isVisible():
+                bar.layout().activate()          # a widget just shown gets its place without the event loop
+                bar.repaint()
 
     def stepProgress(self,p,n=1,text=None):
         """One more unit of ``p`` done; True when the user pressed Cancel in the status bar (the loop stops, as
@@ -4258,14 +4270,28 @@ class MainWindow (QMainWindow):
         self.backgroundLabels.add(label)
         task=progressmod.BackgroundTask(fn,args,kwargs,label=label)
         try:
-            while not task.wait(0.02):
-                self.repaintProgress()
+            self.waitForTask(task)
         finally:
             self.backgroundLabels.discard(label)
-            if not task.done:
-                task.cancel()                # leaving by an exception in an event handler: stop the worker
-        self.statusProgress.refresh()
         return task.get()
+
+    def waitForTask(self,task,dialog=None):
+        """Wait in this thread for ``task`` (a progressmod.BackgroundTask), handling events every 20 ms: the window
+        paints, and Cancel in the status bar or Abort in ``dialog`` (a loading window) stops the task. Live
+        updates and remakes wait meanwhile for their next tick (liveTick, collectRemakes), because the caller is
+        in the middle of its work. Left by an exception, the task is cancelled (it stops at its next step)."""
+        self.waitingForTask=getattr(self,'waitingForTask',0)+1
+        try:
+            while not task.wait(0.02):
+                if dialog is not None and dialog.wasCanceled():
+                    task.cancel()
+                self.statusProgress.refresh()
+                QApplication.processEvents()
+        finally:
+            self.waitingForTask-=1
+            if not task.done:
+                task.cancel()
+        self.statusProgress.refresh()
 
     def prefetchFrames(self,paths,dialog=None):
         """Read the frames ``paths`` concurrently into the memory cache on a worker thread
@@ -4278,15 +4304,7 @@ class MainWindow (QMainWindow):
             return 0
         task=progressmod.BackgroundTask(lambda progress: images.prefetch(paths,progress=progress),
                                         label='Reading images',name='lss-prefetch')
-        try:
-            while not task.wait(0.02):
-                if dialog is not None and dialog.wasCanceled():
-                    task.cancel()
-                self.repaintProgress()
-        finally:
-            if not task.done:
-                task.cancel()                # leaving by an exception: the worker stops at its next frame
-        self.statusProgress.refresh()
+        self.waitForTask(task,dialog)
         return task.result if task.error is None else 0
 
     def placeOverScans(self,dialog):
