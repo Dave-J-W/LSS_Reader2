@@ -135,10 +135,30 @@ def _table(path):
         return list(csv.DictReader(f))
 
 
-def measured(blank_id):
-    """(Detector, Beam, notes) measured on the blank (mca_scatter's fits)."""
-    fit = {r['id']: r for r in _table(FITS)}[blank_id]
-    q = {r['quantity']: r for r in _table(QUANTITIES) if r['example'] == blank_id}
+def _tables_of(folder):
+    """(scatter fits, quantities) for the blanks of ``folder``: its own tables where it has them (#396: the
+    new-energy blanks, ``tests/reference/mca_scatter_new_energies/``), else mca_scatter's study's."""
+    own = lambda name, default: (os.path.join(folder, name) if os.path.exists(os.path.join(folder, name))
+                                 else default)
+    return own('scatter_fits.csv', FITS), own('quantities.csv', QUANTITIES)
+
+
+def targets_of(blank, folder=BLANKS):
+    """The lines injected on ``blank``: the ``targets`` column of its folder's ``blanks.csv`` where there is one
+    (#396), else ``TARGETS`` by beam energy (the ten clean blanks)."""
+    path = os.path.join(folder, 'blanks.csv')
+    if os.path.exists(path):
+        row = {r['id']: r for r in _table(path)}.get(blank['id'])
+        if row and row.get('targets'):
+            return tuple(t.strip() for t in row['targets'].split(';') if t.strip())
+    return TARGETS[blank['beam']]
+
+
+def measured(blank_id, folder=BLANKS):
+    """(Detector, Beam, notes) measured on the blank (mca_scatter's fits, or its folder's own, ``_tables_of``)."""
+    fits, quantities = _tables_of(folder)
+    fit = {r['id']: r for r in _table(fits)}[blank_id]
+    q = {r['quantity']: r for r in _table(quantities) if r['example'] == blank_id}
     beam = float(fit['beam_keV'])
     fano_row = q.get('fano_from_ArKa_and_elastic')
     if fano_row and fano_row['value']:
@@ -161,8 +181,8 @@ class BlankCond:
     the methods see (the line alone on the blank's channels); ``p`` the
     thinning; ``photons`` the line's photons (0: the false-signal run)."""
 
-    def __init__(self, blank, target, background, ratio, shape='elastic'):
-        det, bm, self.notes = measured(blank['id'])
+    def __init__(self, blank, target, background, ratio, shape='elastic', folder=BLANKS):
+        det, bm, self.notes = measured(blank['id'], folder)
         if shape != 'elastic':
             det = replace(det, **LINE_SHAPES[shape][blank['readout']])
         self.shape = shape
@@ -195,11 +215,11 @@ def design(blanks=CLEAN, folder=BLANKS, shape='elastic'):
     out = {}
     for bid in blanks:
         b = load_blank(os.path.join(folder, bid + '.csv'))
-        for t in TARGETS[b['beam']]:
+        for t in targets_of(b, folder):
             for bg in BACKGROUND:
                 for r in (0.0,) + RATIOS:
                     name = '%s|%s|%d|%g' % (bid, t, bg, r)
-                    out[name] = BlankCond(b, t, bg, r, shape)
+                    out[name] = BlankCond(b, t, bg, r, shape, folder)
     return out
 
 
@@ -215,7 +235,10 @@ def condition_index(name, folder=BLANKS, blanks=CLEAN):
     extra = tuple(b for b in dict.fromkeys(blanks) if b not in CLEAN)
     key = (folder, extra)
     if key not in _ORDER:
-        _ORDER[key] = list(design(CLEAN + extra, folder))
+        if os.path.abspath(folder) == os.path.abspath(BLANKS):
+            _ORDER[key] = list(design(CLEAN + extra, folder))
+        else:                                       # #396: another folder's blanks after the ten clean ones
+            _ORDER[key] = list(design(CLEAN)) + list(design(extra, folder))
     return _ORDER[key].index(name)
 
 

@@ -218,7 +218,8 @@ def _log_join(log, label, kind, x, y, yerr, fac, facerr):
 
 def cal_area(areainfo, dth, hslit_px, hard_slit_offset_mm=32.0):
     """Footprint fraction seen through the slits at detector angle ``dth``
-    (degrees): the window's ``calArea``, unchanged. ``areainfo``: S1 h,
+    (degrees): the window's ``calArea``, worked out at |dth| (#401: its corner bookkeeping holds for dth ≥ 0
+    only; the footprint is symmetric across the beam, see ``pinhole.area_fraction``). ``areainfo``: S1 h,
     S1 v, S4 h, S5 h, true α, sample–detector, slit–detector."""
     s1y = areainfo[0]
     s4h = areainfo[2]
@@ -227,7 +228,7 @@ def cal_area(areainfo, dth, hslit_px, hard_slit_offset_mm=32.0):
     s1x = areainfo[1] / np.sin(alpha)
     sam2d = areainfo[5] - hard_slit_offset_mm
     sli2s = areainfo[5] - areainfo[6]
-    dth = dth * np.pi / 180.0
+    dth = abs(dth) * np.pi / 180.0
     if s5h > float(hslit_px) * PIXEL_MM:
         s5h = float(hslit_px) * PIXEL_MM
         sam2d = areainfo[5]

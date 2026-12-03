@@ -309,3 +309,61 @@ def test_a_scan_at_one_position_is_not_fitted():
     x2 = x.copy()
     x2[5] += 1e-3                                     # any range at all: fitted as before
     assert peaks.fit_scan(x2, y, np.sqrt(y)).kind != 'no range'
+
+
+# ---- #407: the sum's fit does not depend on the optimiser's path ------------------------------------------------
+
+def _collapse_first_start(monkeypatch):
+    """scipy's curve_fit, made to return on its first two calls (one start's unweighted and weighted fits) the
+    collapsed line an AVX-512 runner's OpenBLAS path reached on a real case of #407: height 5e-323, width at
+    5 channels, centre near the window's top; every later call is the real fit."""
+    import scipy.optimize
+    real, calls = scipy.optimize.curve_fit, []
+
+    def fake(f, x, y, p0=None, **k):
+        calls.append(1)
+        if len(calls) <= 2:
+            q = np.array(p0, float)
+            q[0], q[1], q[2] = 4.94e-323, 8.16, 0.05
+            return q, np.eye(len(q))
+        return real(f, x, y, p0=p0, **k)
+    monkeypatch.setattr(scipy.optimize, 'curve_fit', fake)
+    return calls
+
+
+def _line_on_background():
+    x = np.arange(7.69, 8.415, 0.01)
+    mu = 2000.0 + _gauss(x, 8.05, 0.18, 1500.0)
+    y = _poisson(mu, 4075)
+    return x, y, peaks.FitOptions(background='quadratic', n_peaks=1, centres=(8.05,), window=50.0)
+
+
+def test_a_collapsed_line_is_not_ok(monkeypatch):
+    """#407: a fitted height of 5e-323 is no height (``HEIGHT_FLOOR``): before, only a height of 0 or less was
+    flagged, and the collapsed sum was used as the series' shape (pulls of −62)."""
+    x, y, o = _line_on_background()
+    _collapse_first_start(monkeypatch)
+    r = peaks.fit(x, y, np.sqrt(y), o)
+    assert not r.ok and 'has no height' in r.message
+
+
+def test_multistart_recovers_from_a_collapsed_start(monkeypatch):
+    """#407: with ``multistart`` (the series' sum) a start that collapses is passed over for one that is not: the
+    fit is the line's, as with no collapse at all."""
+    x, y, o = _line_on_background()
+    good = peaks.fit(x, y, np.sqrt(y), o, multistart=True)
+    calls = _collapse_first_start(monkeypatch)
+    r = peaks.fit(x, y, np.sqrt(y), o, multistart=True)
+    assert len(calls) > 2 and r.ok and good.ok
+    assert r.peaks[0].centre == pytest.approx(good.peaks[0].centre, abs=1e-6)
+    assert r.peaks[0].area == pytest.approx(good.peaks[0].area, rel=1e-6)
+    assert r.peaks[0].fwhm == pytest.approx(0.18, rel=0.15)
+
+
+def test_multistart_keeps_the_single_starts_fit_where_it_is_the_minimum():
+    """#407: where the first start already reaches the lowest χ² of the starts, multistart changes nothing."""
+    x, y, o = _line_on_background()
+    a = peaks.fit(x, y, np.sqrt(y), o)
+    b = peaks.fit(x, y, np.sqrt(y), o, multistart=True)
+    assert a.ok and b.ok and b.chi2_dof <= a.chi2_dof + 1e-9
+    assert b.peaks[0].area == pytest.approx(a.peaks[0].area, rel=1e-6)

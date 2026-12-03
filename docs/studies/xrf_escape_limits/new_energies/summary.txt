@@ -1,0 +1,126 @@
+xrf_escape_limits: 150 conditions, 20 series of 10 each, window 50, modes strip,auto,fit
+== 20.25 keV blanks
+strip  bias (median rel., ratio >= 1) median +0.005, |max| 0.109; 68% coverage median 0.496 | fallback 1980 spectra: pull mean (mean over conditions) -0.10, pull SD median 0.90, 68% coverage mean 0.554
+strip  fitted series: |pull mean| mean 0.96, max 2.05; pull SD median 1.00 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.900, min 0.72 | escape fitted in 0% of series
+auto   bias (median rel., ratio >= 1) median +0.005, |max| 0.109; 68% coverage median 0.496 | fallback 1980 spectra: pull mean (mean over conditions) -0.10, pull SD median 0.90, 68% coverage mean 0.554
+auto   fitted series: |pull mean| mean 0.96, max 2.05; pull SD median 1.00 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.900, min 0.72 | escape fitted in 0% of series
+fit    bias (median rel., ratio >= 1) median -0.055, |max| 0.295; 68% coverage median 0.410 | fallback 2100 spectra: pull mean (mean over conditions) -0.30, pull SD median 0.91, 68% coverage mean 0.507
+fit    fitted series: |pull mean| mean 2.54, max 14.37; pull SD median 1.13 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.904, min 0.73 | escape fitted in 100% of series
+== 20 keV blanks
+strip  bias (median rel., ratio >= 1) median -0.010, |max| 0.088; 68% coverage median 0.585 | fallback 3190 spectra: pull mean (mean over conditions) -0.11, pull SD median 0.91, 68% coverage mean 0.704
+strip  fitted series: |pull mean| mean 0.58, max 1.92; pull SD median 1.10 | refused 0 of 12000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.950, min 0.85 | escape fitted in 0% of series
+auto   bias (median rel., ratio >= 1) median -0.010, |max| 0.088; 68% coverage median 0.585 | fallback 3190 spectra: pull mean (mean over conditions) -0.11, pull SD median 0.91, 68% coverage mean 0.704
+auto   fitted series: |pull mean| mean 0.58, max 1.92; pull SD median 1.10 | refused 0 of 12000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.950, min 0.85 | escape fitted in 0% of series
+fit    bias (median rel., ratio >= 1) median -0.028, |max| 0.237; 68% coverage median 0.544 | fallback 3120 spectra: pull mean (mean over conditions) -0.25, pull SD median 0.94, 68% coverage mean 0.648
+fit    fitted series: |pull mean| mean 1.61, max 12.32; pull SD median 1.16 | refused 0 of 12000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.949, min 0.82 | escape fitted in 100% of series
+== 18.3 keV blanks
+strip  bias (median rel., ratio >= 1) median -0.039, |max| 0.067; 68% coverage median 0.527 | fallback 1520 spectra: pull mean (mean over conditions) -0.33, pull SD median 0.98, 68% coverage mean 0.653
+strip  fitted series: |pull mean| mean 0.80, max 2.20; pull SD median 1.14 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.938, min 0.81 | escape fitted in 0% of series
+auto   bias (median rel., ratio >= 1) median -0.039, |max| 0.067; 68% coverage median 0.527 | fallback 1520 spectra: pull mean (mean over conditions) -0.33, pull SD median 0.98, 68% coverage mean 0.653
+auto   fitted series: |pull mean| mean 0.80, max 2.20; pull SD median 1.14 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.938, min 0.81 | escape fitted in 0% of series
+fit    bias (median rel., ratio >= 1) median -0.026, |max| 0.259; 68% coverage median 0.530 | fallback 1480 spectra: pull mean (mean over conditions) -0.50, pull SD median 1.01, 68% coverage mean 0.591
+fit    fitted series: |pull mean| mean 1.96, max 13.75; pull SD median 1.19 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.936, min 0.80 | escape fitted in 100% of series
+== 7.24 keV blanks
+strip  bias (median rel., ratio >= 1) median -0.002, |max| 0.022; 68% coverage median 0.635 | fallback 1290 spectra: pull mean (mean over conditions) +0.05, pull SD median 0.96, 68% coverage mean 0.633
+strip  fitted series: |pull mean| mean 0.25, max 0.84; pull SD median 1.08 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.907, min 0.69 | escape fitted in 0% of series
+auto   bias (median rel., ratio >= 1) median -0.002, |max| 0.022; 68% coverage median 0.635 | fallback 1290 spectra: pull mean (mean over conditions) +0.05, pull SD median 0.96, 68% coverage mean 0.633
+auto   fitted series: |pull mean| mean 0.25, max 0.84; pull SD median 1.08 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.907, min 0.69 | escape fitted in 0% of series
+fit    bias (median rel., ratio >= 1) median +0.004, |max| 0.038; 68% coverage median 0.607 | fallback 1460 spectra: pull mean (mean over conditions) -0.12, pull SD median 0.99, 68% coverage mean 0.592
+fit    fitted series: |pull mean| mean 0.31, max 1.21; pull SD median 1.09 | refused 0 of 6000 spectra, their 95% coverage - | limits on every series (ratio <= 0.3): coverage mean 0.900, min 0.69 | escape fitted in 100% of series
+
+== per line: |pull mean| mean/max of the fitted series (ratio > 0), pull SD median, median relative error at ratio >= 1, coverage of the limits on every series (ratio <= 0.3) mean/min, coverage on the refused spectra, refused spectra
+E20.25 Br K  strip  0.65/ 1.41  1.00  +0.019  0.878/0.76  -  0
+E20.25 Br K  auto   0.65/ 1.41  1.00  +0.019  0.878/0.76  -  0
+E20.25 Br K  fit    0.49/ 0.97  1.04  +0.003  0.873/0.73  -  0
+E20.25 Pb L  strip  0.93/ 1.71  0.95  +0.057  0.857/0.72  -  0
+E20.25 Pb L  auto   0.93/ 1.71  0.95  +0.057  0.857/0.72  -  0
+E20.25 Pb L  fit    1.10/ 3.02  1.11  -0.055  0.878/0.76  -  0
+E20.25 Y K   strip  1.22/ 2.05  1.06  -0.062  0.965/0.95  -  0
+E20.25 Y K   auto   1.22/ 2.05  1.06  -0.062  0.965/0.95  -  0
+E20.25 Y K   fit    5.54/14.37  1.14  -0.279  0.961/0.94  -  0
+E20   Br K  strip  0.83/ 1.92  1.02  -0.025  0.960/0.92  -  0
+E20   Br K  auto   0.83/ 1.92  1.02  -0.025  0.960/0.92  -  0
+E20   Br K  fit    0.70/ 1.59  1.02  -0.015  0.959/0.92  -  0
+E20   Pb L  strip  0.23/ 0.56  1.10  -0.004  0.938/0.85  -  0
+E20   Pb L  auto   0.23/ 0.56  1.10  -0.004  0.938/0.85  -  0
+E20   Pb L  fit    0.41/ 0.78  1.14  +0.006  0.936/0.82  -  0
+E20   Y K   strip  0.67/ 1.74  1.14  -0.021  0.953/0.90  -  0
+E20   Y K   auto   0.67/ 1.74  1.14  -0.021  0.953/0.90  -  0
+E20   Y K   fit    3.72/12.32  1.25  -0.216  0.952/0.90  -  0
+E18.3 Br K  strip  0.78/ 1.76  1.08  -0.039  0.958/0.94  -  0
+E18.3 Br K  auto   0.78/ 1.76  1.08  -0.039  0.958/0.94  -  0
+E18.3 Br K  fit    0.53/ 1.22  1.10  -0.026  0.956/0.94  -  0
+E18.3 Rb K  strip  0.56/ 1.08  1.24  -0.021  0.926/0.81  -  0
+E18.3 Rb K  auto   0.56/ 1.08  1.24  -0.021  0.926/0.81  -  0
+E18.3 Rb K  fit    0.49/ 1.19  1.23  +0.014  0.922/0.80  -  0
+E18.3 Y K   strip  1.07/ 2.20  1.16  -0.059  0.931/0.91  -  0
+E18.3 Y K   auto   1.07/ 2.20  1.16  -0.059  0.931/0.91  -  0
+E18.3 Y K   fit    4.85/13.75  1.26  -0.251  0.929/0.90  -  0
+E7.24 La L  strip  0.17/ 0.48  1.07  -0.003  0.932/0.89  -  0
+E7.24 La L  auto   0.17/ 0.48  1.07  -0.003  0.932/0.89  -  0
+E7.24 La L  fit    0.42/ 1.21  1.07  +0.027  0.911/0.84  -  0
+E7.24 Ti K  strip  0.29/ 0.84  1.08  -0.001  0.894/0.69  -  0
+E7.24 Ti K  auto   0.29/ 0.84  1.08  -0.001  0.894/0.69  -  0
+E7.24 Ti K  fit    0.25/ 0.70  1.11  +0.000  0.895/0.69  -  0
+
+== per beam energy and line ratio, the series that read the sum's line (not the fallback): fitted spectra, median relative error (median over conditions), pull mean (mean over conditions), pull SD (median), 68% coverage (median) | fallback spectra (centre, scaled)
+E20.25 strip ratio 0    fitted    50  rel    -    pull mean +1.22  SD 0.69  68% 0.308 | fallback 1150 (0, 0)
+E20.25 strip ratio 0.1  fitted   370  rel +0.701  pull mean +0.23  SD 0.94  68% 0.496 | fallback 830 (0, 0)
+E20.25 strip ratio 0.3  fitted  1200  rel +0.353  pull mean +0.41  SD 1.03  68% 0.412 | fallback 0 (0, 0)
+E20.25 strip ratio 1    fitted  1200  rel +0.047  pull mean +0.07  SD 0.98  68% 0.557 | fallback 0 (0, 0)
+E20.25 strip ratio 3    fitted  1200  rel -0.008  pull mean -0.52  SD 1.00  68% 0.623 | fallback 0 (0, 0)
+E20.25 auto  ratio 0    fitted    50  rel    -    pull mean +1.22  SD 0.69  68% 0.308 | fallback 1150 (0, 0)
+E20.25 auto  ratio 0.1  fitted   370  rel +0.701  pull mean +0.23  SD 0.94  68% 0.496 | fallback 830 (0, 0)
+E20.25 auto  ratio 0.3  fitted  1200  rel +0.353  pull mean +0.41  SD 1.03  68% 0.412 | fallback 0 (0, 0)
+E20.25 auto  ratio 1    fitted  1200  rel +0.047  pull mean +0.07  SD 0.98  68% 0.557 | fallback 0 (0, 0)
+E20.25 auto  ratio 3    fitted  1200  rel -0.008  pull mean -0.52  SD 1.00  68% 0.623 | fallback 0 (0, 0)
+E20.25 fit   ratio 0    fitted    50  rel    -    pull mean +1.09  SD 0.74  68% 0.400 | fallback 1150 (0, 0)
+E20.25 fit   ratio 0.1  fitted   280  rel +0.424  pull mean -0.39  SD 0.94  68% 0.275 | fallback 920 (0, 0)
+E20.25 fit   ratio 0.3  fitted  1170  rel +0.240  pull mean -0.44  SD 1.11  68% 0.448 | fallback 30 (0, 0)
+E20.25 fit   ratio 1    fitted  1200  rel -0.027  pull mean -1.96  SD 1.13  68% 0.593 | fallback 0 (0, 0)
+E20.25 fit   ratio 3    fitted  1200  rel -0.086  pull mean -4.62  SD 1.23  68% 0.220 | fallback 0 (0, 0)
+E20   strip ratio 0    fitted    90  rel    -    pull mean +0.84  SD 0.84  68% 0.500 | fallback 2310 (0, 0)
+E20   strip ratio 0.1  fitted  1520  rel +0.237  pull mean +0.20  SD 1.06  68% 0.575 | fallback 880 (0, 0)
+E20   strip ratio 0.3  fitted  2400  rel +0.019  pull mean -0.05  SD 1.17  68% 0.525 | fallback 0 (0, 0)
+E20   strip ratio 1    fitted  2400  rel -0.003  pull mean -0.25  SD 1.13  68% 0.605 | fallback 0 (0, 0)
+E20   strip ratio 3    fitted  2400  rel -0.015  pull mean -0.65  SD 1.08  68% 0.590 | fallback 0 (0, 0)
+E20   auto  ratio 0    fitted    90  rel    -    pull mean +0.84  SD 0.84  68% 0.500 | fallback 2310 (0, 0)
+E20   auto  ratio 0.1  fitted  1520  rel +0.237  pull mean +0.20  SD 1.06  68% 0.575 | fallback 880 (0, 0)
+E20   auto  ratio 0.3  fitted  2400  rel +0.019  pull mean -0.05  SD 1.17  68% 0.525 | fallback 0 (0, 0)
+E20   auto  ratio 1    fitted  2400  rel -0.003  pull mean -0.25  SD 1.13  68% 0.605 | fallback 0 (0, 0)
+E20   auto  ratio 3    fitted  2400  rel -0.015  pull mean -0.65  SD 1.08  68% 0.590 | fallback 0 (0, 0)
+E20   fit   ratio 0    fitted   120  rel    -    pull mean +0.76  SD 1.00  68% 0.489 | fallback 2280 (0, 0)
+E20   fit   ratio 0.1  fitted  1560  rel +0.211  pull mean +0.13  SD 1.07  68% 0.584 | fallback 840 (0, 0)
+E20   fit   ratio 0.3  fitted  2400  rel -0.032  pull mean -0.44  SD 1.18  68% 0.540 | fallback 0 (0, 0)
+E20   fit   ratio 1    fitted  2400  rel -0.047  pull mean -1.45  SD 1.16  68% 0.530 | fallback 0 (0, 0)
+E20   fit   ratio 3    fitted  2400  rel -0.026  pull mean -3.32  SD 1.18  68% 0.502 | fallback 0 (0, 0)
+E18.3 strip ratio 0    fitted    10  rel    -    pull mean +0.25  SD 0.94  68% 0.700 | fallback 1190 (0, 0)
+E18.3 strip ratio 0.1  fitted   870  rel -0.153  pull mean -0.14  SD 1.18  68% 0.539 | fallback 330 (0, 0)
+E18.3 strip ratio 0.3  fitted  1200  rel -0.084  pull mean -0.28  SD 1.21  68% 0.548 | fallback 0 (0, 0)
+E18.3 strip ratio 1    fitted  1200  rel -0.044  pull mean -0.73  SD 1.13  68% 0.562 | fallback 0 (0, 0)
+E18.3 strip ratio 3    fitted  1200  rel -0.039  pull mean -1.31  SD 1.12  68% 0.410 | fallback 0 (0, 0)
+E18.3 auto  ratio 0    fitted    10  rel    -    pull mean +0.25  SD 0.94  68% 0.700 | fallback 1190 (0, 0)
+E18.3 auto  ratio 0.1  fitted   870  rel -0.153  pull mean -0.14  SD 1.18  68% 0.539 | fallback 330 (0, 0)
+E18.3 auto  ratio 0.3  fitted  1200  rel -0.084  pull mean -0.28  SD 1.21  68% 0.548 | fallback 0 (0, 0)
+E18.3 auto  ratio 1    fitted  1200  rel -0.044  pull mean -0.73  SD 1.13  68% 0.562 | fallback 0 (0, 0)
+E18.3 auto  ratio 3    fitted  1200  rel -0.039  pull mean -1.31  SD 1.12  68% 0.410 | fallback 0 (0, 0)
+E18.3 fit   ratio 0    fitted    30  rel    -    pull mean +0.65  SD 0.97  68% 0.700 | fallback 1170 (0, 0)
+E18.3 fit   ratio 0.1  fitted   890  rel -0.105  pull mean -0.18  SD 1.26  68% 0.498 | fallback 310 (0, 0)
+E18.3 fit   ratio 0.3  fitted  1200  rel -0.061  pull mean -0.66  SD 1.23  68% 0.530 | fallback 0 (0, 0)
+E18.3 fit   ratio 1    fitted  1200  rel -0.025  pull mean -1.82  SD 1.19  68% 0.577 | fallback 0 (0, 0)
+E18.3 fit   ratio 3    fitted  1200  rel -0.026  pull mean -3.86  SD 1.15  68% 0.485 | fallback 0 (0, 0)
+E7.24 strip ratio 0    fitted   180  rel    -    pull mean +0.85  SD 0.89  68% 0.561 | fallback 1020 (0, 0)
+E7.24 strip ratio 0.1  fitted   950  rel +0.114  pull mean +0.39  SD 1.07  68% 0.635 | fallback 250 (0, 0)
+E7.24 strip ratio 0.3  fitted  1180  rel +0.034  pull mean +0.19  SD 1.12  68% 0.617 | fallback 20 (0, 0)
+E7.24 strip ratio 1    fitted  1200  rel +0.001  pull mean -0.02  SD 1.08  68% 0.630 | fallback 0 (0, 0)
+E7.24 strip ratio 3    fitted  1200  rel -0.003  pull mean -0.21  SD 1.06  68% 0.640 | fallback 0 (0, 0)
+E7.24 auto  ratio 0    fitted   180  rel    -    pull mean +0.85  SD 0.89  68% 0.561 | fallback 1020 (0, 0)
+E7.24 auto  ratio 0.1  fitted   950  rel +0.114  pull mean +0.39  SD 1.07  68% 0.635 | fallback 250 (0, 0)
+E7.24 auto  ratio 0.3  fitted  1180  rel +0.034  pull mean +0.19  SD 1.12  68% 0.617 | fallback 20 (0, 0)
+E7.24 auto  ratio 1    fitted  1200  rel +0.001  pull mean -0.02  SD 1.08  68% 0.630 | fallback 0 (0, 0)
+E7.24 auto  ratio 3    fitted  1200  rel -0.003  pull mean -0.21  SD 1.06  68% 0.640 | fallback 0 (0, 0)
+E7.24 fit   ratio 0    fitted   100  rel    -    pull mean +0.72  SD 0.88  68% 0.600 | fallback 1100 (0, 0)
+E7.24 fit   ratio 0.1  fitted   860  rel +0.093  pull mean +0.20  SD 1.09  68% 0.634 | fallback 340 (0, 0)
+E7.24 fit   ratio 0.3  fitted  1180  rel +0.023  pull mean +0.12  SD 1.15  68% 0.597 | fallback 20 (0, 0)
+E7.24 fit   ratio 1    fitted  1200  rel +0.001  pull mean -0.05  SD 1.11  68% 0.610 | fallback 0 (0, 0)
+E7.24 fit   ratio 3    fitted  1200  rel +0.005  pull mean +0.22  SD 1.05  68% 0.603 | fallback 0 (0, 0)

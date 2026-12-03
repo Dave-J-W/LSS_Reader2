@@ -42,7 +42,6 @@ def test_detector_slit_setting_caps_s5(window):
     assert window.calArea(WIDE, 60) == pytest.approx(1.0)
 
 
-@pytest.mark.xfail(strict=True, reason='calArea(-2theta) differs from '
-                   'calArea(+2theta) by 2 % for a symmetric geometry')
 def test_symmetric_in_two_theta(window):
+    """Was a strict xfail (2 % apart at ±20°): fixed by #401, the fraction is worked out at |2θ|."""
     assert window.calArea(NARROW, -20) == pytest.approx(window.calArea(NARROW, 20))

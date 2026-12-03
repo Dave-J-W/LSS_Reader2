@@ -246,13 +246,13 @@ def _groups(found, window_of):
     return groups
 
 
-def fit(x, y, sigma=None, options=None):
+def fit(x, y, sigma=None, options=None, multistart=False):
     """Find (unless ``options.centres``) and fit peaks; returns a
     ``FitResult`` with every peak found. Peaks are fitted in groups that
     share a window; with several groups each has its own background, and
     the result's background is the strongest group's (``results``: use
-    ``fit_all`` for one result per group)."""
-    res = fit_all(x, y, sigma, options)
+    ``fit_all`` for one result per group). ``multistart``: see ``_fit_group``."""
+    res = fit_all(x, y, sigma, options, multistart=multistart)
     if len(res) == 1:
         return res[0]
     good = [r for r in res if r.ok]
@@ -264,7 +264,7 @@ def fit(x, y, sigma=None, options=None):
     return replace(best, peaks=pk, message='; '.join(bad), found=res[0].found)
 
 
-def fit_all(x, y, sigma=None, options=None):
+def fit_all(x, y, sigma=None, options=None, multistart=False):
     """Like ``fit``, one ``FitResult`` per group of peaks sharing a window."""
     o = (options or FitOptions()).check()
     x, y = np.asarray(x, float), np.asarray(y, float)
@@ -314,12 +314,31 @@ def fit_all(x, y, sigma=None, options=None):
         lo = min(d['centre'] - half(d) for d in grp)
         hi = max(d['centre'] + half(d) for d in grp)
         w = (xx >= lo) & (xx <= hi)
-        out.append(_fit_group(xx[w], yy[w], ss[w], given, grp, o, abs(step)))
+        out.append(_fit_group(xx[w], yy[w], ss[w], given, grp, o, abs(step), multistart))
         out[-1].found = found
     return out
 
 
-def _fit_group(x, y, s, weighted, seeds, o, step):
+HEIGHT_FLOOR = 1e-9         # × the largest |count| in the window: a fitted peak below it has no height (#407)
+
+
+def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
+    """One group of peaks sharing a window. ``multistart`` (#407; the sum of a series, ``fit_series``): with the
+    widths free, the fit is also started from a width of 2 channels. Of the starts whose result is of the same
+    kind as the first start's (ok, or not: a width at its limit, a centre at the window's edge), the lowest χ² is
+    kept, the first on a tie within 1e-9. A collapsed result (no height, or χ²/dof above ``MISFIT_CHI2``) is of no
+    kind: any other start replaces it, and where every narrow start collapsed a width of a quarter of the window
+    is tried too.
+
+    Why: a single start keeps whichever local minimum the optimiser's path reaches, and that path depends on the
+    BLAS kernels the CPU selects. On AVX-512 runners a strong line's sum collapsed to zero height (χ²/dof 42 for
+    0.84; pulls −62), and a series with no line took a noise bump 0.7 × the detector's width that the AVX2
+    runners' path missed (its χ² is the higher). The kind is kept because a start that crosses between ok and not
+    ok changes what the credibility check (fluorescence.credible_line) decides: by χ² alone 6 of 350 series of
+    the public blanks changed, 4 of them to a line read where there is none or below the limit; preferring the ok
+    result, 11. The starts stay narrow for the same reason: a wide start finds, with no line, the broad noise
+    bump of lowest χ², which the check accepts; the narrow minima are the ones it refuses, and the fallback then
+    reads the series honestly."""
     from scipy.optimize import curve_fit
     nb = BACKGROUNDS[o.background] + 1
     npk = len(seeds)
@@ -362,43 +381,91 @@ def _fit_group(x, y, s, weighted, seeds, o, step):
             yv = yv + h * _profile(xv, c, fw, eta, o.shape)
         return yv
 
-    p0, lo, hi = [], [], []
+    p0, lo, hi, hidx, widx = [], [], [], [], []
     bg0 = np.polyval(np.asarray(b0)[::-1], u) if b0 else np.zeros_like(x)
+    floor = HEIGHT_FLOOR * max(float(np.abs(y).max()), 1e-300)
     for d in seeds:
         k = int(np.argmin(np.abs(x - d['centre'])))
         h0 = max(float(y[k] - bg0[k]), 1e-12 * max(np.abs(y).max(), 1e-300))
+        hidx.append(len(p0))
         p0.append(h0); lo.append(0.0); hi.append(np.inf)
         if not o.fix_centres:
             p0.append(float(np.clip(d['centre'], x.min(), x.max())))
             lo.append(float(x.min())); hi.append(float(x.max()))
         if not o.fwhm:
+            widx.append(len(p0))
             p0.append(float(np.clip(d['fwhm'], step, span))); lo.append(float(step) * 0.5); hi.append(span * 2)
         if o.shape == 'pseudo-voigt':
             p0.append(0.5); lo.append(0.0); hi.append(1.0)
     p0 += b0
     lo += [-np.inf] * nb
     hi += [np.inf] * nb
-    notes = []
-    unw = None
-    if weighted:                           # an unweighted fit first: a good start where the error bars span orders
-        try:                               # of magnitude, and a fallback if the weighted fit does not converge
-            unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000)
-            p0 = unw[0]
-        except (RuntimeError, ValueError):
-            unw = None
-    try:
-        popt, pcov = curve_fit(model, x, y, p0=p0, sigma=s, absolute_sigma=bool(weighted) and not o.scale_errors,
-                               bounds=(lo, hi), x_scale='jac', max_nfev=20000)
-    except (RuntimeError, ValueError) as e:
-        if unw is None:
-            return FitResult([], np.zeros(0), x0, xs, float('nan'), (float(x.min()), float(x.max())), len(x), False,
-                             'the fit did not converge (%s)' % str(e).split('\n')[0][:80], o)
-        popt, pcov = unw
-        notes.append('the weighted fit did not converge: unweighted result, errors from the scatter')
+
+    def solve(p0):
+        """(popt, pcov, notes) from the start ``p0``, or (None, None, why) where no fit converged."""
+        notes, unw = [], None
+        if weighted:                       # an unweighted fit first: a good start where the error bars span orders
+            try:                           # of magnitude, and a fallback if the weighted fit does not converge
+                unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000)
+                p0 = unw[0]
+            except (RuntimeError, ValueError):
+                unw = None
+        try:
+            popt, pcov = curve_fit(model, x, y, p0=p0, sigma=s,
+                                   absolute_sigma=bool(weighted) and not o.scale_errors,
+                                   bounds=(lo, hi), x_scale='jac', max_nfev=20000)
+        except (RuntimeError, ValueError) as e:
+            if unw is None:
+                return None, None, 'the fit did not converge (%s)' % str(e).split('\n')[0][:80]
+            popt, pcov = unw
+            notes.append('the weighted fit did not converge: unweighted result, errors from the scatter')
+        return popt, pcov, notes
+
+    def chi2_of(popt):
+        return float(np.sum(((y - model(x, *popt)) / s) ** 2) / max(len(x) - len(popt), 1))
+
+    def start_at(fw):
+        q = list(p0)
+        for i in widx:
+            q[i] = float(np.clip(fw, step, span))
+        return q
+
+    tol = 0.02 * span
+    cidx = [i + 1 for i in hidx] if not o.fix_centres else []
+
+    def ok_of(popt):
+        """The fit below would be ok: every peak with a height, a width inside its limits, a centre off the edge of
+        the window (the same tests as its messages)."""
+        return not (any(popt[i] <= floor for i in hidx) or
+                    any(popt[i] <= 0.51 * step or popt[i] >= 1.99 * span for i in widx) or
+                    any(popt[i] - x.min() < tol or x.max() - popt[i] < tol for i in cidx))
+
+    def collapsed(c):
+        return not c[0] <= MISFIT_CHI2 or any(c[1][i] <= floor for i in hidx)
+
+    def best_of(got):
+        """The lowest χ² of ``got``, the first on a tie within 1e-9 (not the last digits' choice)."""
+        low = min(c[0] for c in got)
+        return next(c for c in got if c[0] <= low + 1e-9 * max(1.0, abs(low)))
+
+    got = []
+    for q in [list(p0)] + ([start_at(2.0 * step)] if multistart and widx else []):
+        popt, pcov, notes = solve(q)
+        if popt is not None:
+            got.append((chi2_of(popt), popt, pcov, notes))
+    if multistart and widx and got:
+        if collapsed(got[0]) and all(collapsed(c) for c in got):      # every narrow start collapsed: a wide one
+            popt, pcov, notes = solve(start_at(0.25 * span))
+            if popt is not None:
+                got.append((chi2_of(popt), popt, pcov, notes))
+        if not collapsed(got[0]):                  # the first start's kind (ok or not) is kept; a collapse is not
+            kind = ok_of(got[0][1])
+            got = [c for c in got if ok_of(c[1]) == kind and not collapsed(c)]
+    if not got:
+        return FitResult([], np.zeros(0), x0, xs, float('nan'), (float(x.min()), float(x.max())), len(x), False,
+                         notes, o)
+    chi2, popt, pcov, notes = best_of(got)
     perr = np.sqrt(np.clip(np.diag(pcov), 0, None)) if np.all(np.isfinite(pcov)) else np.full(len(popt), np.nan)
-    resid = (y - model(x, *popt)) / s
-    dof = max(len(x) - len(popt), 1)
-    chi2 = float(np.sum(resid ** 2) / dof)
     pks, b = unpack(popt)
     _, berr = unpack(perr)
     out, i, msgs = [], 0, []
@@ -413,7 +480,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step):
         if o.shape == 'pseudo-voigt':
             i += 1
         area = _area(h, fw, eta, o.shape)
-        ae = abs(area) * math.sqrt((he / h) ** 2 + (fe / fw) ** 2) if h > 0 and fw > 0 else float('nan')
+        ae = abs(area) * math.sqrt((he / h) ** 2 + (fe / fw) ** 2) if h > floor and fw > 0 else float('nan')
         out.append(Peak(float(c), float(ce), float(abs(fw)), float(fe), float(h), float(he), float(area), float(ae),
                         o.shape, float(eta)))
         tol = 0.02 * span
@@ -421,7 +488,7 @@ def _fit_group(x, y, s, weighted, seeds, o, step):
             msgs.append('peak at %.5g is at the edge of its window' % c)
         if not o.fwhm and (fw <= 0.51 * step or fw >= 1.99 * span):
             msgs.append('peak at %.5g has a width at its limit (%.3g)' % (c, fw))
-        if h <= 0:
+        if h <= floor:                     # #407: a height of 5e-323 is none either
             msgs.append('peak at %.5g has no height' % c)
     out.sort(key=lambda p: -p.height)
     if weighted and not o.scale_errors and chi2 > MISFIT_CHI2:
@@ -516,7 +583,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     prog = ensure(progress)
     prog.start(len(Y) + 1, 'Line fits')
     if reference is None:
-        ref = fit(x, tot, st, o)
+        ref = fit(x, tot, st, o, multistart=True)          # #407: the sum's minimum, not the optimiser's path
         prog.step()
         if not ref.ok or not ref.peaks:
             return ref, []

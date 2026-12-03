@@ -39,6 +39,7 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
+      OPENBLAS_CORETYPE: Haswell        # #407: one BLAS kernel on every runner (AVX-512 ones took other minima)
       ITEMS: ${{ inputs.items }}
     steps:
       - uses: actions/checkout@v4
