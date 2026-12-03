@@ -306,6 +306,9 @@ class TrackedChain:
     joins: list
     method: str
     order: list
+    step_covariance: np.ndarray = None    # C_steps (K−1 × K−1, log) where known foil steps are correlated (#373)
+    foil_correlated: list = field(default_factory=list)        # labels of the joins on correlated foil steps
+    known_independent: list = field(default_factory=list)      # labels of known factors taken as independent
 
     def covdata(self, error_column='legacy'):
         """As ``CovData``: ``error_column`` 'legacy' keeps data[:, 2] as the
@@ -335,6 +338,11 @@ class TrackedChain:
         fb = {self.labels[m + 1]: j.linear_fallback for m, j in enumerate(self.joins) if j.linear_fallback}
         if fb:
             p['linear_interpolation_fallback'] = fb
+        if self.step_covariance is not None:
+            p['step_covariance'] = [[float(v) for v in row] for row in self.step_covariance]
+            p['foil_correlated_joins'] = list(self.foil_correlated)
+        if self.known_independent:
+            p['known_factors_independent'] = list(self.known_independent)
         if self.method == 'legacy':
             p['sigma_from'] = ('legacy factors; their error recomputed from counting errors, inflate-only '
                                '(hand-off §3.2 rule applied to the legacy weighted mean)')
@@ -446,7 +454,7 @@ def _actions(drops, j):
     return acts
 
 
-def _chain(per_scan, order, drops, factors, method, step_terms=None):
+def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=None):
     if method not in ('legacy', 'corrected', 'joint'):
         raise ValueError("method %r: 'legacy', 'joint' or 'corrected'" % method)
     drops, factors, step_terms = drops or {}, factors or {}, step_terms or {}
@@ -460,7 +468,7 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None):
     sm = first[:, 2].copy()                              # counting-only error of the merged data
     W = np.zeros((len(first), K))
     W[:, 0] = 1.0
-    joins, a_rows, deltas = [], [], []
+    joins, a_rows, deltas, known = [], [], [], {}
     for j, key in enumerate(order[1:]):
         m = j + 1
         new = np.atleast_2d(np.array(per_scan[key], dtype=float))
@@ -502,6 +510,7 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None):
             # a known ratio (the window's "Known ratio"): k = (level of the previous scan) × foil step,
             # so the step is taken from the previous scan in order, its log error err/k
             fac, ferr, fcnt, chi, fb, source = float(given[0]), float(given[1]), math.nan, None, [], 'known'
+            known[j] = (ferr / fac, float(np.min(np.atleast_2d(np.array(per_scan[key], dtype=float))[:, 0])))
             a = np.zeros(K)
             a[m - 1] = 1.0
         if method == 'corrected':
@@ -531,11 +540,51 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None):
                                 int(len(overlap1)), sorted(set(fb) | set(fb2))))
         a_rows.append(a)
         deltas.append(ferr / fac)
-    Sigma = unc.chain_covariance(a_rows, deltas) if K > 1 else np.zeros((1, 1))
+    C, foil_joins, independent = _step_covariance(order, deltas, known, absorbers)
+    if foil_joins:
+        Sigma = unc.chain_covariance_full(a_rows, C)
+    else:
+        Sigma = unc.chain_covariance(a_rows, deltas) if K > 1 else np.zeros((1, 1))
     out = np.array(data[:, :3], dtype=float)
     if method == 'corrected':
         out[:, 2] = sm
-    return TrackedChain(out, sm, W, Sigma, labels, joins, method, list(order))
+    return TrackedChain(out, sm, W, Sigma, labels, joins, method, list(order),
+                        C if foil_joins else None, [labels[j + 1] for j in foil_joins],
+                        [labels[j + 1] for j in independent])
+
+
+def _step_covariance(order, deltas, known, absorbers):
+    """(C_steps, joins on correlated foil steps, known joins taken as independent) (#373). The steps' log errors on
+    the diagonal, as before. A known factor whose relative error is the calibrated foils' step error at that join
+    (``Foils.step`` of the two scans' settings, at the later scan's first Q_z: what the window's "Known ratio" and
+    a recipe written from it give) is that foil step, and the steps of two such joins that change the same foil
+    are correlated: their covariance from ``patching.foil_step_covariance``. ``absorbers``: (Foils, {scan:
+    setting}), None when not known (every known factor independent, as before)."""
+    from . import patching
+    C = np.diag(np.square(np.asarray(deltas, float)))
+    if not known:
+        return C, [], []
+    foils, setting = absorbers if absorbers else (None, {})
+    found = []
+    for j, (rel, qz) in sorted(known.items()):
+        na, nb = setting.get(order[j]), setting.get(order[j + 1])
+        if foils is None or not isinstance(na, (int, np.integer)) or not isinstance(nb, (int, np.integer)) or na == nb:
+            continue
+        try:
+            step_rel = foils.step(int(na), int(nb), qz=qz)[1]
+        except (ValueError, IndexError):
+            continue
+        if step_rel > 0 and math.isclose(rel, step_rel, rel_tol=1e-9):
+            found.append((j, int(na), int(nb), qz))
+    independent = sorted(set(known) - {f[0] for f in found})
+    if len(found) < 2:                 # a single foil step has no other to be correlated with
+        return C, [], independent
+    Ck = patching.foil_step_covariance(foils, [(a, b) for _, a, b, _ in found], [q for *_, q in found])
+    for p, (jp, *_) in enumerate(found):
+        for q, (jq, *_) in enumerate(found):
+            if p != q:
+                C[jp, jq] = Ck[p, q]
+    return C, [f[0] for f in found], independent
 
 
 def refl_join_factor(d1, d2):
@@ -586,28 +635,29 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
     return fac, fac * e_c * max(1.0, math.sqrt(chi)), fac * e_c, float(chi), a, []
 
 
-def joint_chain(per_scan, order, drops=None, factors=None, step_terms=None):
+def joint_chain(per_scan, order, drops=None, factors=None, step_terms=None, absorbers=None):
     """The default patch since 2026-11-22 (``reflectivity.patch(method=
     'joint')``: each scan against everything joined so far, the factor from
     the joint fit, the overlap averaged, the factor's error folded into the
     points) with W, σ_meas and Σ carried beside it; ``data`` equals that
     patch bit for bit. Σ from the joint factors' counting spread
     (``_joint_counting``)."""
-    return _chain(per_scan, order, drops, factors, 'joint', step_terms)
+    return _chain(per_scan, order, drops, factors, 'joint', step_terms, absorbers)
 
 
-def tracked_chain(per_scan, order, drops=None, factors=None, method='joint', step_terms=None):
-    """``joint_chain`` or ``legacy_chain`` by the patch ``method`` used."""
+def tracked_chain(per_scan, order, drops=None, factors=None, method='joint', step_terms=None, absorbers=None):
+    """``joint_chain`` or ``legacy_chain`` by the patch ``method`` used. ``absorbers``: (Foils, {scan: absorber
+    setting}), so that known foil ratios that change the same foil are correlated in Σ (#373; ``_step_covariance``)."""
     if method == 'legacy':
         if step_terms:
             raise ValueError('a between-scan step error needs the joint patch')
-        return legacy_chain(per_scan, order, drops, factors)
+        return legacy_chain(per_scan, order, drops, factors, absorbers)
     if method == 'joint':
-        return joint_chain(per_scan, order, drops, factors, step_terms)
+        return joint_chain(per_scan, order, drops, factors, step_terms, absorbers)
     raise ValueError("patch method %r: 'joint' or 'legacy'" % method)
 
 
-def legacy_chain(per_scan, order, drops=None, factors=None):
+def legacy_chain(per_scan, order, drops=None, factors=None, absorbers=None):
     """The legacy patch (``reflectivity.patch``: same inputs, same drops and
     known factors) with W, σ_meas and Σ carried beside it. ``data`` equals
     ``reflectivity.patch(...)[:, :3]`` bit for bit (tests). Σ uses the
@@ -616,15 +666,15 @@ def legacy_chain(per_scan, order, drops=None, factors=None):
     own spread, not its ``absolute_sigma=False`` error, which can fall below
     counting noise (hand-off §3.2; ``docs/OUTPUT_DECISIONS.md``). The legacy
     error is in the provenance (``facerr_legacy``)."""
-    return _chain(per_scan, order, drops, factors, 'legacy')
+    return _chain(per_scan, order, drops, factors, 'legacy', absorbers=absorbers)
 
 
-def corrected_chain(per_scan, order, drops=None, factors=None):
+def corrected_chain(per_scan, order, drops=None, factors=None, absorbers=None):
     """The hand-off's corrected chain (§3.1–3.4): the same merge, each
     factor the weighted mean of the overlap ratios against counting errors
     with absolute σ, error inflated by max(1, √χ²_red); only σ_meas is
     carried; the error column is built from the covariance at the end."""
-    out = _chain(per_scan, order, drops, factors, 'corrected')
+    out = _chain(per_scan, order, drops, factors, 'corrected', absorbers=absorbers)
     try:
         leg = legacy_chain(per_scan, order, drops, factors)
         for j, jl in zip(out.joins, leg.joins):

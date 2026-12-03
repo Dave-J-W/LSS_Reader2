@@ -10353,7 +10353,14 @@ class MainWindow (QMainWindow):
             return
         try:
             method=getattr(self,'refMethodUsed',None) or reflectivity.DEFAULT_PATCH_METHOD
-            chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method)
+            foil_set=None     # known foil ratios that change the same foil are correlated in the covariance (#373)
+            wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
+            if getattr(self,'refFactors',None) and self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0:
+                foils=absorbers.calibrated(absorbers.energy_kev(wl))
+                if foils is not None:
+                    foil_set=(foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder})
+            chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
+                                   absorbers=foil_set)
             shown=np.asarray(self.refData,dtype=float)
             if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
                 self.notify('No covariance written: the patch on show is not the one the last Ref Patch made.',title=title)

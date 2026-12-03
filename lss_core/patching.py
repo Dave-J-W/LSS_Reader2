@@ -391,17 +391,23 @@ def known_steps(foils, settings, overlap_qz=None):
     scatter, S = CAL_HIGH_QZ_SCALE at overlaps with Q_z ≥ CAL_HIGH_QZ; its
     diagonal equals ``Foils.step``'s error squared. Joins with equal
     settings get δ_0 = 0 and zero variance (no information: mark them unused)."""
+    pairs = [(settings[m], settings[m + 1]) for m in range(len(settings) - 1)]
+    mean = np.array([math.log(foils.step(a, b)[0]) for a, b in pairs])
+    return mean, foil_step_covariance(foils, pairs, overlap_qz)
+
+
+def foil_step_covariance(foils, pairs, overlap_qz=None):
+    """The covariance (log units) of the foil steps ln(T(n_a)/T(n_b)) of the joins ``pairs`` [(n_a, n_b)], in any
+    order and not only consecutive (``known_steps``, and #373's sidecar): μ² D diag(σ_k²) Dᵀ + s² I, D the signed
+    bit differences, s the step scatter, × CAL_HIGH_QZ_SCALE at overlaps ``overlap_qz`` ≥ CAL_HIGH_QZ. Its
+    diagonal is ``Foils.step``'s error squared; a pair with equal settings has zero variance."""
     from .absorbers import CAL_HIGH_QZ, CAL_HIGH_QZ_SCALE, CAL_STEP_SCATTER
-    n = len(settings) - 1
-    nb = len(foils.thickness_um)
-    D = np.zeros((n, nb))
-    mean = np.zeros(n)
+    n = len(pairs)
+    D = np.zeros((n, len(foils.thickness_um)))
     same = np.zeros(n, bool)
-    for m in range(n):
-        a, b = foils._bits(settings[m]), foils._bits(settings[m + 1])
-        D[m] = np.array(a, float) - np.array(b, float)
-        mean[m] = math.log(foils.step(settings[m], settings[m + 1])[0])
-        same[m] = settings[m] == settings[m + 1]
+    for m, (a, b) in enumerate(pairs):
+        D[m] = np.array(foils._bits(a), float) - np.array(foils._bits(b), float)
+        same[m] = a == b
     mu = foils.mu_per_um
     C = mu ** 2 * D @ np.diag(np.asarray(foils.sigma_um, float) ** 2) @ D.T + CAL_STEP_SCATTER ** 2 * np.eye(n)
     C[same, :] = 0.0
@@ -409,7 +415,7 @@ def known_steps(foils, settings, overlap_qz=None):
     if overlap_qz is not None:
         sc = np.where(np.asarray(overlap_qz, float) >= CAL_HIGH_QZ, CAL_HIGH_QZ_SCALE, 1.0)
         C = sc[:, None] * C * sc[None, :]
-    return mean, C
+    return C
 
 
 # The step error between two scans that a join's own fit cannot see: what changes on the sample or the beam

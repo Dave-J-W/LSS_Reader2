@@ -160,3 +160,49 @@ def test_back_and_drop_keep_the_sidecar_in_step(loaded, qapp, recorder, tmp_path
     qapp.processEvents()
     assert recorder.exceptions == []
     _check(str(tmp_path / 'out_ref.txt'), str(tmp_path / 'out_rrf.txt'))
+
+
+def test_known_foil_ratios_correlated_in_window_and_script(window, qapp, recorder, tmp_path):
+    """#373: four synthetic scans at settings 41, 31, 24, 18 (foil 2 toggles at every join), each join on the
+    known ratio. The window's sidecar carries the foils' step covariance (off-diagonal terms), and the Script
+    pane's line writes the same sidecar."""
+    import json
+    import sweep
+    from lss_core.experiment import Experiment
+    from synthetic import xrr, xrr_images as xi, xrr_scans as xs
+    plan = xs.chain_plan([(0.015, 0.045, 0.0025), (0.04, 0.12, 0.005), (0.10, 0.20, 0.01), (0.17, 0.24, 0.01)],
+                         overlap=3, absorber=[41, 31, 24, 18])
+    spec = xi.render(xs.measure(xrr.bare_water(), plan, seed=4), tmp_path / 'data', 'xrr')
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    window.setPreference('patch_auto_known_ratio', False)
+    window.refCovarianceCheckBox.setChecked(True)
+    sweep._select_scans(window, qapp, [0, 1, 2, 3])
+    sweep._select_images(window, qapp)
+    window.ui.pilRefPatchPushButton.click()
+    qapp.processEvents()
+    for j in range(3):
+        assert window.refInfoShown['known'] is not None, j
+        window.uirefpatch.knownRatioCheckBox.setChecked(True)
+        qapp.processEvents()
+        window.uirefpatch.nextPushButton.click()
+        qapp.processEvents()
+    assert sorted(window.refFactors) == [0, 1, 2]
+    out = str(tmp_path / 'out')
+    recorder.save_name = out
+    window.ui.refExportPushButton.click()
+    qapp.processEvents()
+    with open(out + '_ref.cov.json', encoding='utf-8') as f:
+        prov = next(t for t in json.load(f)['terms'] if t['name'] == 'stitch')['provenance']
+    C = np.array(prov['step_covariance'])
+    assert C.shape == (3, 3) and C[0, 1] != 0 and C[1, 2] != 0 and len(prov['foil_correlated_joins']) == 3
+    script = window.reflectivityScript(str(tmp_path / 'scripted'))
+    assert "covariance='sidecar'" in script and 'factors={0: (' in script
+    exec(compile('exp = Experiment(%r)\n' % window.specFileName + script, 'script', 'exec'), {'Experiment': Experiment})
+    for kind in ('ref', 'rrf'):
+        a = _sidecar_arrays('%s_%s.cov.json' % (out, kind))
+        b = _sidecar_arrays(str(tmp_path / ('scripted_%s.cov.json' % kind)))
+        for u, v in zip(a, b):
+            assert np.allclose(u, v, rtol=1e-12, atol=0)
+    assert recorder.exceptions == []

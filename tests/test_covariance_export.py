@@ -460,3 +460,83 @@ def test_masked_reduction_gets_a_matching_sidecar(dataset, tmp_path, kw):
         sc = gls.load('%s_%s.cov.json' % (name, kind))
         d = np.loadtxt('%s_%s.txt' % (name, kind))
         assert not sc.match_problems(d[:, 0], d[:, 1])
+
+
+# ---- #373: known foil ratios that change the same foil are correlated -------------------------------------
+
+def test_the_full_step_covariance_equals_the_recursion_when_diagonal():
+    rng = np.random.default_rng(3)
+    K = 5
+    a_rows = []
+    for m in range(1, K):
+        a = np.zeros(K)
+        a[:m] = rng.random(m)
+        a_rows.append(a / a.sum())
+    err = 0.01 + 0.02 * rng.random(K - 1)
+    S0 = unc.chain_covariance(a_rows, err)
+    S1 = unc.chain_covariance_full(a_rows, np.diag(err ** 2))
+    assert np.max(np.abs(S1 - S0)) < 1e-18
+
+
+def _foil_mc(r, draws=40000, seed=7):
+    """The cumulative log scale of scans 2..K when every join is the foils' step: each foil's thickness drawn
+    from its run-to-run error, each join's step scatter drawn on its own (× CAL_HIGH_QZ_SCALE above Qz 0.25)."""
+    from lss_core import absorbers as ab
+    foils = r.beamline.foils()
+    rng = np.random.default_rng(seed)
+    t = np.asarray(foils.thickness_um, float) + rng.standard_normal((draws, len(foils.thickness_um))) * \
+        np.asarray(foils.sigma_um, float)
+    steps = []
+    for a, b in zip(r.order, r.order[1:]):
+        na, nb = r.scans[a].absorber, r.scans[b].absorber
+        d = np.array(foils._bits(na), float) - np.array(foils._bits(nb), float)
+        sc = ab.CAL_HIGH_QZ_SCALE if float(r.scans[b].qz[0]) >= ab.CAL_HIGH_QZ else 1.0
+        steps.append(sc * (-foils.mu_per_um * (t @ d) + ab.CAL_STEP_SCATTER * rng.standard_normal(draws)))
+    phi = np.cumsum(np.array(steps), axis=0)
+    return phi.std(axis=1)
+
+
+@pytest.mark.parametrize('settings, today, want', [
+    ((41, 31, 24, 18), (1.55, 1.81, 1.96), (1.55, 1.54, 1.71)),     # foil 2 toggles at all three joins
+    ((6, 3, 1, 0), (0.87, 1.06, 1.25), (0.87, 1.06, 1.09)),
+    ((7, 5, 4, 0), (0.61, 0.90, 1.17), (0.61, 0.90, 1.17)),         # no foil shared: unchanged
+])
+def test_known_foil_ratios_are_correlated(settings, today, want):
+    """#373: every join on the calibrated foils' known ratio (NX-like plan). Without the absorber settings each
+    step is independent (today's numbers, a random walk); with them, joins that toggle the same foil share its
+    thickness error. √diag Σ (%) as the issue's prototype, and within 2 % of a Monte Carlo of the foils; the
+    patch itself is unchanged."""
+    r = xs.measure(xrr.film(25.0, 0.39, 3.5), xs.nx_like_plan(absorber=list(settings)), seed=1,
+                   errors='counting+monitor')
+    fac = {j: (c, c * rel) for j, (c, rel) in r.nominal_join_factors().items()}
+    setting = {k: r.scans[k].absorber for k in r.order}
+    old = ce.joint_chain(r.per_scan, r.order, factors=fac)
+    new = ce.joint_chain(r.per_scan, r.order, factors=fac, absorbers=(r.beamline.foils(), setting))
+    assert np.array_equal(new.data, old.data) and np.array_equal(new.W, old.W)
+    assert 100 * np.sqrt(np.diag(old.Sigma)[1:]) == pytest.approx(today, abs=0.006)
+    sd = np.sqrt(np.diag(new.Sigma)[1:])
+    assert 100 * sd == pytest.approx(want, abs=0.006)
+    assert sd == pytest.approx(_foil_mc(r), rel=0.02)
+    p = new.provenance()
+    assert p['foil_correlated_joins'] == new.labels[1:] and 'known_factors_independent' not in p
+    C = np.array(p['step_covariance'])
+    assert np.allclose(np.diag(C), [rel ** 2 for _, rel in r.nominal_join_factors().values()])
+    off = C[~np.eye(len(C), dtype=bool)]
+    assert np.all(off == 0) == (settings == (7, 5, 4, 0))
+
+
+def test_a_known_factor_that_is_not_the_foils_stays_independent():
+    """A factor given by hand (its error not the foils' step error at that join) keeps its own independent error,
+    and the provenance says which; a fitted join between known ones is not correlated with them."""
+    r = xs.measure(xrr.film(25.0, 0.39, 3.5), xs.nx_like_plan(absorber=[41, 31, 24, 18]), seed=1,
+                   errors='counting+monitor')
+    nom = r.nominal_join_factors()
+    setting = {k: r.scans[k].absorber for k in r.order}
+    fac = {0: (nom[0][0], nom[0][0] * nom[0][1]), 2: (nom[2][0], nom[2][0] * 0.02)}
+    t = ce.joint_chain(r.per_scan, r.order, factors=fac, absorbers=(r.beamline.foils(), setting))
+    p = t.provenance()
+    assert 'step_covariance' not in p and p['known_factors_independent'] == [t.labels[3]]
+    both = {0: (nom[0][0], nom[0][0] * nom[0][1]), 2: (nom[2][0], nom[2][0] * nom[2][1])}
+    t = ce.joint_chain(r.per_scan, r.order, factors=both, absorbers=(r.beamline.foils(), setting))
+    C = np.array(t.provenance()['step_covariance'])
+    assert C[0, 2] != 0 and C[0, 1] == 0 and C[1, 2] == 0

@@ -99,6 +99,8 @@ class ReflectivityResult:
     #                                                    excess, monitor): each frame's error split (#213, error_budget)
     spots: dict = field(default_factory=dict)          # (scan, point) -> (col, row, found): where the ROI sat on a 1M
     #                                                    frame, and whether its spot was found there (#238, SpotTrack)
+    absorbers: tuple = None                            # (Foils, {scan: absorber setting}): known foil ratios'
+    #                                                    correlations in the covariance (#373); None when not known
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -121,11 +123,13 @@ class ReflectivityResult:
         steps = st.get('step_terms') or None
         if method in ('legacy', 'joint'):
             cd = ce.tracked_chain(self.per_scan, self.order, drops, factors, method,
-                                  steps if method == 'joint' else None).covdata(error_column or 'legacy')
+                                  steps if method == 'joint' else None,
+                                  self.absorbers).covdata(error_column or 'legacy')
         elif method == 'corrected':
             if steps:
                 raise ValueError("the 'corrected' chain has no between-scan step error; use 'joint' or 'stitched'")
-            cd = ce.corrected_chain(self.per_scan, self.order, drops, factors).covdata(error_column or 'total')
+            cd = ce.corrected_chain(self.per_scan, self.order, drops, factors,
+                                    self.absorbers).covdata(error_column or 'total')
         elif method == 'stitched':
             if error_column == 'legacy':
                 raise ValueError("the 'stitched' output has no folded error column")
@@ -533,7 +537,20 @@ class Experiment:
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats,
                                        mask=[list(sp) for sp in masked] if mask else None, **extra),
-                                  {k: list(pts[k]) for k in per_scan}, masked, parts, spots)
+                                  {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
+                                  self._foil_settings(order) if factors else None)
+
+    def _foil_settings(self, order):
+        """(the calibrated Foils at the scans' energy, {scan: absorber setting}) for the covariance of known foil
+        ratios (#373), as the window's "Known ratio" takes them; None where the energy or the foils are not known."""
+        from . import absorbers as absmod
+        wl = self.scans[order[0]].parameters.get('Wavelength') if order and order[0] in self.scans else None
+        if not isinstance(wl, (int, float)) or not wl > 0:
+            return None
+        foils = absmod.calibrated(absmod.energy_kev(wl))
+        if foils is None:
+            return None
+        return foils, {k: self.scans[k].parameters.get('Absorber') for k in order if k in self.scans}
 
     def _between_scans(self, per_scan, order, pts, table, method):
         """({join: X}, {join: minutes}) for ``reflectivity(between_scans=)``; ({}, {}) when off."""

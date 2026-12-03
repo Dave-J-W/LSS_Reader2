@@ -51,6 +51,21 @@ def chain_covariance(a_rows, errors):
     return S
 
 
+def chain_covariance_full(a_rows, C_steps):
+    """Σ (K × K, log units) of a chain whose steps have a full covariance ``C_steps`` (K−1 × K−1): φ = Aφ + δ,
+    so Σ = (I − A)⁻¹ C̃ (I − A)⁻ᵀ, A's row m = a_m, C̃ = C_steps with a zero anchor row and column (#373: known
+    foil ratios that change the same foil are correlated). Equals ``chain_covariance`` when C_steps is diagonal."""
+    K = len(a_rows) + 1
+    A = np.zeros((K, K))
+    if K > 1:
+        A[1:] = np.asarray(a_rows, float)
+    C = np.zeros((K, K))
+    C[1:, 1:] = np.asarray(C_steps, float)
+    T = np.linalg.inv(np.eye(K) - A)
+    S = T @ C @ T.T
+    return (S + S.T) / 2.0
+
+
 def steps_to_phi(steps, C_steps):
     """(φ (K), Σ (K × K)) from join steps chained one after the other
     (φ_m = Σ_(k ≤ m) δ_k) and their covariance (K−1 × K−1, may be
