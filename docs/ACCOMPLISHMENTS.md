@@ -354,6 +354,12 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   `notes/2026-12-03-loading-windows-kept.md`).
 - The measurements, before and after: `notes/2026-12-03-speed-progress-threads.md`; to run them again,
   `tests/tools/bench_compare.py`. For scripts: `SCRIPTING.md`, "Progress, Cancel and threads".
+- **The speed survey that followed (#406)**, of the reader and of `xrf-fitbench`, measured: where the time still
+  goes, ranked, each with a fix that keeps the numbers where one exists. The scan-shape fit costs 3 s on a
+  reflectivity scan; the σ_Q bootstrap is made again by each caller; sympy and lmfit cost 0.67 s at start; the
+  Tools package's import tracer takes 27 s where a memo gives 2 s. In fitbench, the EXAFS generator takes
+  45–50 s in every worker, and the PyXRF sum fit is repeated by three variants. Issues #410–#417 and
+  xrf-fitbench #6–#8; `notes/2026-12-03-speed-survey.md`; `tests/tools/speed_survey.py`.
 
 ## The Tools menu (2026-11-23, F84)
 
