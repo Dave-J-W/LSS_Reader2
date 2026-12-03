@@ -4,7 +4,10 @@ all is well, for Fit lines to report.
 - ``chann_mismatch(par, n_channels)``: SPEC's ``#@CHANN n first last reduction`` header against the number of
   channels the spectrum holds.
 - ``channel_width_pattern(counts)``: a periodic pattern in the channel widths (period 2, 3, 4 or 8), tested on a
-  series' sum of RAW counts, where the counts are high.
+  series' sum of RAW counts, where the counts are high. **Not yet fit for real spectra (#419):** it passes every
+  synthetic test, but on a real high-count spectrum with a known period-4 pattern the curvature-significance mask
+  leaves too few channels to see it, and with that mask off the dispersion check refuses. Fit lines does not
+  call it until that is fixed.
 
 The width test. Some readouts' ADC channels alternate in width with a short period, so a smooth spectrum's
 counts per channel carry a periodic modulation c_i = s_i (1 + a_(i mod p)). The method:

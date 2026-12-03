@@ -64,5 +64,12 @@
     together: as 12 in 20 of 20 at 1e7.
   The real case (a few % with period 4 on a Dante-like readout) was seen on private data; no numbers from it
   are given here.
+- **On a real spectrum (gidder, the same day, by a run on the private data):** the width test does **not** yet
+  work there. With the default masks it never finds the known period-4 pattern, because the curvature-significance
+  mask marks nearly every channel of a real spectrum at 1e7 counts or more. With that mask off it finds the pattern
+  clearly at period 4, but the dispersion check then refuses the raw counts as non-Poisson, and on the whole run's
+  sum it reports period 8 and makes periods 2 and 3 significant. The synthetic spectra above are smoother than real
+  ones at the 25 to 100 channel scale. So Fit lines calls only `chann_mismatch` (which fired correctly on that
+  run's header); the width test waits for #419.
 - **Numbers that changed:** none in the reduction (a new check; Fit lines will report the messages in a later
   commit). `mca_routines` keeps a partly unreadable `#@CHANN` field by field and no longer raises on `inf`.
