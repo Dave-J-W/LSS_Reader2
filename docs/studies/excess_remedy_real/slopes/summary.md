@@ -59,6 +59,37 @@ On the foil joins (E2), the only ones with enough joins here (335). The clean te
     needing 0.49 % (against 0.82 % for all).
 - **The clean test points the same way,** too small to judge alone: flagged 6 joins miss 67 % against 43 %.
 
+## The slope check and the sample's move (#375, 2026-12-03)
+
+*Main man.* The same steady joins with the slope fit, split by whether the sample moved between the two scans
+(Sample_X or Tilt, `../joins/summary.md`, "Did the sample move"). Both kinds of truth together, 769 joins
+(`slopes_moved.csv`, `numbers_slopes_moved.json`):
+
+| Qz, minutes | sample | slope | joins (runs) | miss | median step | extra error needed (68 %) |
+|---|---|---|---|---|---|---|
+| 0.05–0.25, ≥ 1 min | moved | flagged | 26 (7) | 42 % | 1.4 % | 3.3 % |
+| 0.05–0.25, ≥ 1 min | moved | not flagged | 87 (5) | 18 % | 0.77 % | 0.80 % |
+| 0.05–0.25, ≥ 1 min | stayed | flagged | 7 (3) | 0 % | 0.92 % | – |
+| 0.05–0.25, ≥ 1 min | stayed | not flagged | 75 (7) | 2.7 % | 0.63 % | 0.48 % |
+| ≥ 0.25 | moved | flagged | 36 (6) | 25 % | 6.0 % | 12 % |
+| ≥ 0.25 | moved | not flagged | 104 (10) | 41 % | 4.0 % | 5.8 % |
+| ≥ 0.25 | stayed | not flagged | 7 (1) | 0 % | 1.5 % | – |
+
+- **The slope flag was mostly finding the move.** At 0.05–0.25 it flags 23 % of the moved joins and 8.5 % of
+  the unmoved ones. The joins it flagged above ("the slope test catches the joins that miss") were mostly moved
+  ones. Where the sample stayed, a flagged join has not missed (0 of 7).
+- **On a moved join it still tells the worst apart:**
+  - at 0.05–0.25, a moved join with a changed slope needs 3.3 % extra, one without it 0.80 %;
+  - the table of `between_scans=True` gives every moved join 0.94 %, so it covers the unflagged ones and is
+    too small for the flagged ones;
+  - a new spot can differ in shape, not only in level, and the scale factor fixes only the level.
+- **Above 0.25 nearly everything moved**, as before. The flagged joins have the biggest steps (6.0 % against
+  4.0 %), and the reader's joint fit already widens their stated error (its χ² guard), so they miss less (25 %
+  against 41 %). They would need 12 % extra, against 5.8 % for the rest.
+- **Not built** (the owner's call): a larger step error where the sample moved *and* the slope changed (about
+  3 % at 0.05–0.25), instead of the slope flag being a report only.
+- **Below one minute or Qz 0.05** (427 joins): nothing moved, and 1.6 % were flagged.
+
 ## What this means
 
 - **At Qz 0.05–0.25 the slope test is a usable flag** for a join where the sample moved on between the scans.
@@ -74,4 +105,5 @@ On the foil joins (E2), the only ones with enough joins here (335). The clean te
 |---|---|
 | `E1_slope_giveaway.png` | the clean test: A step error by slope change; B slope changes by minutes; C misses, slope changes and needed extra by photon dose (above 0.25); D the extra error needed for flagged and unflagged joins |
 | `E2_slope_giveaway_foil_joins.png` | the same for the joins across an absorber change |
+| `slopes_moved.csv`, `numbers_slopes_moved.json` | the slope flag crossed with whether the sample moved (#375) |
 | `slopes.csv`, `numbers.json` | E1's numbers (with the partial correlations); `*_foils.*` E2's |

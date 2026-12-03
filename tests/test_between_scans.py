@@ -3,9 +3,11 @@
 which a join's own fit cannot see. Measured on 825 steady real joins (docs/studies/excess_remedy_real/joins/).
 An option, off by default.
 
-Invariants: off (None, False, {}) changes nothing, bit for bit; on, the values and factors never change, only
-the errors grow; each join's step variance grows by exactly X²; the legacy patch refuses it (its files never
-change)."""
+Invariants: off (None, False, {}) changes nothing, bit for bit; each join's step variance grows by exactly X²; the
+legacy patch refuses it (rule 3: its files stay as they are). As coded, not invariant (2026-12-03, #422): with a step
+at one join only, the values stay exactly as they were and only the errors grow; with steps at two or more joins,
+the later scans move by about 1e-4 of R, because the wider errors weight the next overlap fit. How the errors are
+propagated is still improving, so these are characterisations, changed deliberately when the propagation is."""
 import math
 
 import numpy as np
@@ -88,7 +90,7 @@ LAST_ONLY = ((0.0, 0.25, 0.0, None), (0.25, math.inf, 0.056, None))   # a step a
 
 
 def test_on_values_unchanged_errors_grow(run):
-    """A step at the last join only: the values never change, only the errors grow."""
+    """A step at the last join only: today the values stay exactly as they were, and only the errors grow."""
     exp, scans = run
     base = exp.reflectivity(scans, errors='budget')
     on = exp.reflectivity(scans, errors='budget', between_scans=LAST_ONLY)

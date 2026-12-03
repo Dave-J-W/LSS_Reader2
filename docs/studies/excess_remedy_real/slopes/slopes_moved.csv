@@ -1,0 +1,14 @@
+"# the 17e slope flag crossed with whether the sample moved (#375); steady joins, pooled"
+cls,sample,slope,n,runs,miss_pct,median_abs_step_pct,X68_pct,flagged_pct
+"0.05–0.25, ≥ 1 min",moved,flagged,26,7,42.3,1.44,3.28,
+"0.05–0.25, ≥ 1 min",moved,not flagged,87,5,18.4,0.773,0.799,
+"0.05–0.25, ≥ 1 min",stayed,flagged,7,3,0,0.917,,
+"0.05–0.25, ≥ 1 min",stayed,not flagged,75,7,2.67,0.631,0.484,
+"0.05–0.25, ≥ 1 min",moved,flag share,113,,,,,23
+"0.05–0.25, ≥ 1 min",stayed,flag share,82,,,,,8.54
+Qz ≥ 0.25,moved,flagged,36,6,25,6.01,11.7,
+Qz ≥ 0.25,moved,not flagged,104,10,41.3,4.01,5.83,
+Qz ≥ 0.25,stayed,flagged,0,,,,,
+Qz ≥ 0.25,stayed,not flagged,7,1,0,1.51,,
+Qz ≥ 0.25,moved,flag share,140,,,,,25.7
+Qz ≥ 0.25,stayed,flag share,7,,,,,0

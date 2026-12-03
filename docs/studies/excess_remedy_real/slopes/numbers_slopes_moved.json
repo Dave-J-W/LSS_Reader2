@@ -1,0 +1,113 @@
+{
+ "rule": "steady (no slit or gain change, Monc/Monp within 3 %, minutes known), 10 keV, later period, with the 17e slope fit (>= 3 overlap points a side); flagged |z_slope| >= 3; moved |dSample_X| or |dTilt| > 1e-3",
+ "joins": 769,
+ "rows": [
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "moved",
+   "slope": "flagged",
+   "n": 26,
+   "runs": 7,
+   "miss_pct": 42.30769230769231,
+   "median_abs_step_pct": 1.4389959493150806,
+   "X68_pct": 3.277116381537637
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "moved",
+   "slope": "not flagged",
+   "n": 87,
+   "runs": 5,
+   "miss_pct": 18.39080459770115,
+   "median_abs_step_pct": 0.773380882625839,
+   "X68_pct": 0.7990988589340262
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "stayed",
+   "slope": "flagged",
+   "n": 7,
+   "runs": 3,
+   "miss_pct": 0.0,
+   "median_abs_step_pct": 0.9172444865409579
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "stayed",
+   "slope": "not flagged",
+   "n": 75,
+   "runs": 7,
+   "miss_pct": 2.666666666666667,
+   "median_abs_step_pct": 0.6312195704330614,
+   "X68_pct": 0.4843138897952153
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "moved",
+   "slope": "flag share",
+   "n": 113,
+   "flagged_pct": 23.008849557522122
+  },
+  {
+   "cls": "0.05–0.25, ≥ 1 min",
+   "sample": "stayed",
+   "slope": "flag share",
+   "n": 82,
+   "flagged_pct": 8.536585365853659
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "moved",
+   "slope": "flagged",
+   "n": 36,
+   "runs": 6,
+   "miss_pct": 25.0,
+   "median_abs_step_pct": 6.005934669084616,
+   "X68_pct": 11.732982572448424
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "moved",
+   "slope": "not flagged",
+   "n": 104,
+   "runs": 10,
+   "miss_pct": 41.34615384615385,
+   "median_abs_step_pct": 4.005175535349004,
+   "X68_pct": 5.830202107672069
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "stayed",
+   "slope": "flagged",
+   "n": 0
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "stayed",
+   "slope": "not flagged",
+   "n": 7,
+   "runs": 1,
+   "miss_pct": 0.0,
+   "median_abs_step_pct": 1.5064920756705686
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "moved",
+   "slope": "flag share",
+   "n": 140,
+   "flagged_pct": 25.71428571428571
+  },
+  {
+   "cls": "Qz ≥ 0.25",
+   "sample": "stayed",
+   "slope": "flag share",
+   "n": 7,
+   "flagged_pct": 0.0
+  }
+ ],
+ "below": {
+  "n": 427,
+  "moved": 0,
+  "flagged_pct": 1.639344262295082
+ }
+}

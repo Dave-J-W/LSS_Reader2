@@ -155,7 +155,7 @@ def test_between_scans_tab(window, qapp, recorder):
     assert '24 %' in texts['errBsMissesPlotWidget'] and '2 %' in texts['errBsMissesPlotWidget']
     assert 'X = 5.6 %' in texts['errBsCoveragePlotWidget'] and 'X = 6.9 %' in texts['errBsCoveragePlotWidget']
     m = texts['errBsMatrixPlotWidget']
-    assert '+ 32' in m and '+ 0.88' in m                   # (5.6 %)² + (0.94 %)², and (0.94 %)², in %²
+    assert '+32' in m and '+0.88' in m                     # (5.6 %)² + (0.94 %)², and (0.94 %)², in %²
     inks = {t.get_color() for ax in page.figures['errBsMatrixPlotWidget'].canvas.figure.axes for t in ax.texts}
     assert {errorwindow.STITCH_INK, errorwindow.STEP_INK} <= inks
     ax = page.figures['errBsMatrixPlotWidget'].canvas.figure.axes[0]
@@ -163,4 +163,20 @@ def test_between_scans_tab(window, qapp, recorder):
                                                                   'between_scan: the step']
     assert all(term in page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsHeadLabel').toolTip()
                for term, _ in errorwindow.TERMS)
+    # the owner, 2026-12-03: which situation needs which error, as a table, with what "steady" means
+    tab = page.expectTable
+    assert tab.objectName() == 'errBsExpectTable'
+    assert (tab.rowCount(), tab.columnCount()) == (len(errorwindow.EXPECTED), 6)
+    situations = [tab.item(i, 0).text() for i in range(tab.rowCount())]
+    assert any('moved' in s for s in situations) and any('slope' in s for s in situations)
+    assert any('slit' in s.lower() for s in situations) and any('absorber' in s.lower() for s in situations)
+    extra = {tab.item(i, 0).text(): tab.item(i, 3).text() for i in range(tab.rowCount())}
+    assert extra['Qz 0.05–0.25, ≥ 1 min, sample moved'].startswith('0.94 %')    # = BETWEEN_SCANS_MOVED
+    assert extra['Qz ≥ 0.25, sample moved'].startswith('6.9 %')
+    for i in range(tab.rowCount()):                           # every row points at a study that exists
+        path = tab.item(i, 5).data(errorwindow.EVIDENCE_ROLE)
+        assert path and os.path.exists(path), path
+    label = page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsExpectLabel')
+    assert 'absorber change is allowed' in label.toolTip() and 'Monc/Monp' in label.toolTip()
+    assert errorwindow.STEADY in tab.toolTip()
     assert recorder.exceptions == []

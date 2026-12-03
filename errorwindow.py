@@ -761,7 +761,8 @@ TERMS = (   # the words the tab's captions use, defined once (also in docs/MANUA
     ('true factor', 'known for these real joins: exactly 1 when both scans used the same absorber, else the step '
                     'the calibrated foils predict'),
     ('miss', 'a join whose fitted factor is more than 3 error bars from the true factor'),
-    ('steady', 'no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join'),
+    ('steady', 'no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join: the beam '
+               'and its monitor behaved. An absorber change is allowed (scored against the foils)'),
     ('moved', 'Sample_X or Tilt changed by more than 0.001 between the two scans (the beam is on another spot)'),
     ('X', 'the extra step error between scans, added in quadrature to the factor\'s own error: '
           'σ_new = √(σ² + X²)'),
@@ -770,6 +771,42 @@ TERMS = (   # the words the tab's captions use, defined once (also in docs/MANUA
     ('stitch / between_scan', 'the sidecar\'s two terms: the overlap fits\' own Σ, and the step error\'s Σ, kept '
                               'apart so a fit can switch the second on or off'),
 )
+
+# What to expect at a join (the owner, 2026-12-03: "explain under what situations what errors are expected, perhaps
+# with a table"). Steady joins of the later beamtimes at 10 keV unless said; "miss": more than 3 error bars off the
+# true factor. (situation, what happens, joins (miss), extra error needed 68 % / 95 %, what the reader does, study)
+EXPECTED = (
+    ('Qz < 0.05 (near the edge)', 'the scans line up', '293 (0.3 %)', 'none', 'nothing to add', 'docs/studies/excess_remedy_real/joins'),
+    ('Qz 0.05–0.25, under 1 min apart', 'the scans line up; the sample never moved this fast', '169 (1.2 %)', 'none',
+     'nothing to add', 'docs/studies/excess_remedy_real/joins'),
+    ('Qz 0.05–0.25, ≥ 1 min, sample stayed', 'a small level change at most', '82 (2.4 %)', '0.48 % (0–1.2) / 0.68 %',
+     'Between-scan error: none', 'docs/studies/excess_remedy_real/joins'),
+    ('Qz 0.05–0.25, ≥ 1 min, sample moved', 'the beam is on another spot, at another level', '113 (24 %)',
+     '0.94 % / 7.8 %', 'Between-scan error: 0.94 %; join table: "sample moved"', 'docs/studies/excess_remedy_real/joins'),
+    ('  … and the slope changed (|z| ≥ 3)', 'the shape changes too, which no scale factor can absorb', '26 (42 %)',
+     '3.3 %', 'join table: "slope changes"; 0.94 % is too little for these', 'docs/studies/excess_remedy_real/slopes'),
+    ('  … moved, slope unchanged', 'a level change only', '87 (18 %)', '0.80 %', 'Between-scan error: 0.94 %', 'docs/studies/excess_remedy_real/slopes'),
+    ('  … stayed, slope changed', 'harmless so far', '7 (0 %)', 'none seen', 'join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
+    ('Qz ≥ 0.25, sample moved', 'a spot-to-spot level change, larger with more dose', '160 (32 %)', '6.9 % / 12 %',
+     'Between-scan error: 6.9 %', 'docs/studies/excess_remedy_real/joins'),
+    ('  … and the slope changed', 'the biggest steps (median 6 %); the joint fit\'s χ² guard already widens them',
+     '36 (25 %)', '12 %', 'join table: "slope changes"; Between-scan error: 6.9 %', 'docs/studies/excess_remedy_real/slopes'),
+    ('Qz ≥ 0.25, sample stayed', 'too few to tell (one run)', '8 (0 %)', 'not measured',
+     'Between-scan error: 5.6 % (all joins\' value)', 'docs/studies/excess_remedy_real/joins'),
+    ('Qz ≥ 0.25, by photon dose before the join', 'beam damage: misses 20 → 52 → 56 % by dose tercile',
+     '103 same absorber', '5.5 → 6.9 → 8.5 %', 'not built: a term that grows with dose (the owner\'s call)', 'docs/studies/excess_remedy_real/slopes'),
+    ('A slit blade moved (S0–S4)', 'the beam itself changed: the join measures a real step', '125 (66 % off 1)',
+     'none: the fitted factor is right, "truth 1" is not', 'join table: "slit moved"; not steady', 'docs/studies/excess_remedy_real/joins'),
+    ('Monc/Monp moved > 3 %, no slit seen', 'the monitor missed a change of the beam (P29)', '–',
+     'none for the factor; the foils\' ratio does not apply', 'foil prior off at that join; join table: "P29"',
+     'docs/notes/2026-11-28-join-checks.md'),
+    ('An absorber changed (foils), steady', 'the same step error as with the same absorber, like for like',
+     '1154 (3.9 %)', '0.82 % and 5.6 % (as 0.84 and 5.8 %)', 'foil prior: the fit and the foils weighted', 'docs/studies/excess_remedy_real/joins'),
+)
+STEADY = ('Steady: no slit blade (S0–S4) moved between the two scans\' headers, Monc/Monp across the join within 3 %, '
+          'and the same monitor gain. An absorber change is allowed: such a join is scored against the calibrated '
+          'foils instead of exactly 1. Steady says the beam and its monitor behaved; it says nothing about the '
+          'sample, which is what "moved" and the slope check look at.')
 
 
 def _read_csv(name):
@@ -824,7 +861,10 @@ class BetweenScansPage(QWidget):
                         'default), or Experiment.reflectivity(between_scans=True). The study: '
                         'docs/studies/excess_remedy_real/joins/summary.md.')
         v.addWidget(head)
-        row = QHBoxLayout()
+        split = QSplitter(Qt.Vertical, self)
+        top = QWidget(split)
+        row = QHBoxLayout(top)
+        row.setContentsMargins(0, 0, 0, 0)
         self.figures = {}
         self.captions = {}
         for name, title, caption in self.FIGURES:
@@ -833,6 +873,7 @@ class BetweenScansPage(QWidget):
             t.setWordWrap(True)
             w = MplWidget(self)
             w.setObjectName(name)
+            w.toolbar.hide()                     # explanation figures: the room goes to the figure
             c = QLabel(caption, self)
             c.setObjectName(name.replace('PlotWidget', 'CaptionLabel'))
             c.setWordWrap(True)
@@ -841,7 +882,44 @@ class BetweenScansPage(QWidget):
             col.addWidget(c)
             row.addLayout(col, 1)
             self.figures[name], self.captions[name] = w, c
-        v.addLayout(row, 1)
+        bottom = QWidget(split)
+        bl = QVBoxLayout(bottom)
+        bl.setContentsMargins(0, 0, 0, 0)
+        lab = QLabel('<b>What to expect at a join</b> (steady joins unless said; hover for what "steady" means)', bottom)
+        lab.setObjectName('errBsExpectLabel')
+        lab.setToolTip(STEADY)
+        bl.addWidget(lab)
+        self.expectTable = QTableWidget(len(EXPECTED), 6, bottom)
+        self.expectTable.setObjectName('errBsExpectTable')
+        self.expectTable.setHorizontalHeaderLabels(['Situation at the join', 'What happens', 'Joins (miss)',
+                                                    'Extra error needed (68 % / 95 %)', 'What the reader does',
+                                                    'Study (double-click)'])
+        self.expectTable.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.expectTable.horizontalHeader().setStretchLastSection(True)
+        self.expectTable.verticalHeader().setVisible(False)
+        self.expectTable.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.expectTable.setToolTip(
+            'Which joins need which extra error, from the real joins of the later beamtimes at 10 keV (pooled, '
+            'private data): docs/studies/excess_remedy_real/joins (the move) and .../slopes (the slope check). '
+            'Miss: the fitted factor more than 3 error bars from the true one. Extra error needed: the X for which '
+            '68 % of the joins fall inside 1 error bar (95 % inside 2), σ_new = √(σ² + X²). "…" rows split the row '
+            'above by the slope check (|z_slope| ≥ 3: the curve\'s slope differs across the join), on the joins '
+            'with 3 or more overlap points a side. ' + STEADY)
+        for i, cells in enumerate(EXPECTED):
+            for j, text in enumerate(cells):
+                it = QTableWidgetItem(text)
+                if j == 5:
+                    it.setData(EVIDENCE_ROLE, text)
+                    it.setToolTip('Opens %s' % text)
+                self.expectTable.setItem(i, j, it)
+        self.expectTable.cellDoubleClicked.connect(lambda r, c: open_evidence(self.expectTable, r, c))
+        bl.addWidget(self.expectTable)
+        split.addWidget(top)
+        split.addWidget(bottom)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 1)
+        split.setSizes([600, 220])            # the matrix needs the height; the table scrolls
+        v.addWidget(split, 1)
         self.figures['errBsMissesPlotWidget'].canvas.setToolTip(
             'The 825 steady real joins at 10 keV of 14 later beamtimes (private data, pooled numbers only: '
             'docs/studies/excess_remedy_real/joins/step_term_moved.csv). Miss: |fitted − true| > 3 √(σ² + '
@@ -935,9 +1013,11 @@ class BetweenScansPage(QWidget):
                 x68 = float(rr[0]['X68_pct'])
                 ax.plot(X, c, color=colour, ls=ls, lw=2, label='%s (%s)' % (label, rr[0]['n']))
                 ax.plot([x68], [68.3], 'o', ms=8, color=colour, markeredgecolor='white', markeredgewidth=2)
+                # the stayed curve climbs steeply right of its point: its label sits below, with a pointer
+                off = {'moved': (6, -14), 'not moved': (40, -44)}.get(key, (6, 6))
                 ax.annotate('X = %.1f %%' % x68 if x68 >= 1 else 'X = %.2f %%' % x68, (x68, 68.3),
-                            xytext=(6, -14 if key in ('moved',) else 6), textcoords='offset points', fontsize=8,
-                            color=TOTAL_COLOUR)
+                            xytext=off, textcoords='offset points', fontsize=8, color=TOTAL_COLOUR,
+                            arrowprops=dict(arrowstyle='-', color='#808080', lw=0.6) if key == 'not moved' else None)
             ax.set_ylim(0, 100)
             ax.set_ylabel('inside 1 error bar, %')
             ax.set_title('Qz %s' % cls.replace('Qz ', ''), fontsize=9, loc='left')
@@ -973,31 +1053,29 @@ class BetweenScansPage(QWidget):
         for i in range(K):
             for j in range(K):
                 s, b = parts['stitch'][i, j], parts['between_scan'][i, j]
-                ax.text(j, i - 0.15, '%.2g' % s if s else '0', ha='center', va='center', fontsize=9, color=STITCH_INK)
-                ax.text(j, i + 0.2, '+ %.2g' % b if b else '+ 0', ha='center', va='center', fontsize=9,
+                ax.text(j, i - 0.17, '%.2g' % s if s else '0', ha='center', va='center', fontsize=8, color=STITCH_INK)
+                ax.text(j, i + 0.2, '+%.2g' % b if b else '+0', ha='center', va='center', fontsize=8,
                         color=STEP_INK, fontweight='bold' if b else 'normal')
-        side = []
-        for k in range(K):
-            if k == 0:
-                side.append('S1: the anchor')
-                continue
+        side = ['the anchor']
+        for k in range(1, K):
             r = joins[k - 1]
             mv = 'moved' if r['moved'] == 'True' else 'stayed'
-            side.append('%s: from Qz %.2f, %s, X %.2g %%' % (labels[k], float(r['q_lo']), mv, 100 * float(r['step'])))
+            side.append('Qz %.2f, %s,\nX %.2g %%' % (float(r['q_lo']), mv, 100 * float(r['step'])))
         ax.set_xticks(range(K))
         ax.set_xticklabels(labels)
+        ax.xaxis.tick_top()
         ax.set_yticks(range(K))
-        ax.set_yticklabels(['%s\nσ %.2f %%' % (labels[k], np.sqrt(max(total[k, k], 0))) for k in range(K)], fontsize=8)
+        ax.set_yticklabels(['%s  σ %.2f %%\n%s' % (labels[k], np.sqrt(max(total[k, k], 0)), side[k])
+                            for k in range(K)], fontsize=7)
         ax.tick_params(length=0)
-        ax.set_xlabel('\n'.join(side[1:]), fontsize=7, color='#555555')
-        cb = fig.colorbar(im, ax=ax, shrink=0.8)
-        cb.set_label('cell shade: √(total), % of the level', fontsize=8)
+        ax.set_title('Σ × 10⁴, in %² (√ of a diagonal cell: the level\'s error in %)', fontsize=8)
+        cb = fig.colorbar(im, ax=ax, shrink=0.7)
+        cb.set_label('cell shade: √(total), %', fontsize=7)
         ax.legend(handles=[Line2D([], [], ls='none', marker='$1.2$', ms=14, color=STITCH_INK,
                                   label='stitch: the overlap fits'),
                            Line2D([], [], ls='none', marker='$+3$', ms=14, color=STEP_INK,
                                   label='between_scan: the step')],
-                  loc='upper center', bbox_to_anchor=(0.5, 1.16), ncol=2, fontsize=8, frameon=False,
-                  title='numbers: Σ × 10⁴ (%²)', title_fontsize=8)
+                  loc='upper center', bbox_to_anchor=(0.5, -0.02), ncol=2, fontsize=8, frameon=False)
 
 
 class ErrorContributionsWindow(QMainWindow):
