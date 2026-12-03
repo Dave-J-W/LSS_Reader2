@@ -48,3 +48,15 @@ def test_the_lean_exponential_models_give_the_floats_of_model_value():
     P = np.array([[120.0, -0.01], [3.0, 2.0]])
     ref = np.stack([p0 * np.exp(np.clip(k * t, -700, 700)) for p0, k in P])
     assert np.array_equal(trends.model_value('exponential', [P[:, :1], P[:, 1:]], t[None, :]), ref)
+
+
+def test_the_escape_fractions_kept_per_energy_axis_are_the_scalar_loops():
+    from lss_core import fluorescence as fl
+    e = np.linspace(2.0, 11.0, 300)
+    up = e + fl.SI_KA_KEV
+    ref = np.array([fl.si_escape_fraction(v) for v in up])
+    assert np.array_equal(fl._escape_fractions(up), ref) and np.array_equal(fl._escape_fractions(up.copy()), ref)
+    d = np.column_stack([e, 100 + 0 * e, 10 + 0 * e])
+    out = fl.strip_escape(d, 0.8)
+    assert np.array_equal(out[:, 1], d[:, 1] - 0.8 * ref * np.interp(up, e, d[:, 1], right=0.0))
+    assert not fl._escape_fractions(up).flags.writeable

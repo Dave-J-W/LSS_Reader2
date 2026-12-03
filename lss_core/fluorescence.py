@@ -933,6 +933,24 @@ def si_escape_fraction(e_kev, omega=0.050, jump=0.90, mu_k=350.0):
     return 0.5 * omega * jump * (1.0 - a * np.log1p(1.0 / a))
 
 
+_FRACTIONS = {}
+
+
+def _escape_fractions(up):
+    """``si_escape_fraction`` at each energy of ``up``. A series has one energy axis, so the fractions (a Python
+    loop of 800 calls) are worked out once per axis and kept (the last few), the same floats each time (#398)."""
+    up = np.ascontiguousarray(up, float)
+    key = up.tobytes()
+    f = _FRACTIONS.get(key)
+    if f is None:
+        f = np.array([si_escape_fraction(v) for v in up])
+        f.setflags(write=False)
+        if len(_FRACTIONS) >= 8:
+            _FRACTIONS.pop(next(iter(_FRACTIONS)))
+        _FRACTIONS[key] = f
+    return f
+
+
 def strip_escape(data, scale=1.0):
     """Si escape stripping of a spectrum (N, 3: energy, value, σ), P3: the
     escape of what was measured at E + 1.740 keV, Reed's fraction × ``scale``
@@ -944,7 +962,7 @@ def strip_escape(data, scale=1.0):
     d = np.array(data, dtype=float, copy=True)
     e, y, s = d[:, 0], d[:, 1], d[:, 2]
     up = e + SI_KA_KEV
-    f = scale * np.array([si_escape_fraction(v) for v in up])
+    f = scale * _escape_fractions(up)
     order = np.argsort(e)
     yu = np.interp(up, e[order], y[order], right=0.0)
     su = np.interp(up, e[order], s[order], right=0.0)
@@ -981,7 +999,7 @@ def escape_template(data, shift=0.0):
     d = np.asarray(data, float)
     e, y = d[:, 0], d[:, 1]
     up = e + SI_KA_KEV + shift
-    f = np.array([si_escape_fraction(v) for v in up])
+    f = _escape_fractions(up)
     order = np.argsort(e)
     return f * np.interp(up, e[order], y[order], right=0.0)
 
