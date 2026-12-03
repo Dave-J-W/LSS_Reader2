@@ -72,18 +72,24 @@ commit with its test, CI green, the legacy export fixtures matched to 0.18 ppm (
   three run on the owner's PC, push to `main` and may use the private data (by the `sample_data/private/` row
   below):
   - **main man** (`lane:main-man`): orchestrates, reviews, merges and audits privacy; core reduction and
-    export; the PILATUS detector package (#394); CI and the test infrastructure; speed (perf's issues);
-    releases and packaging; questions to the owner (questor's, asked directly as menus). It stays off MCA
-    and XRF line-fit methods (owner, 2026-12-02);
+    export; the PILATUS detector package (#394); CI and the test infrastructure; releases and packaging;
+    questions to the owner (questor's, asked directly as menus). It stays off MCA and XRF line-fit methods
+    (owner, 2026-12-02);
   - **GUI manager** (`lane:gui`): the window, workflows, drawing speed, and the user manual (`docs/manual/`,
     the Manual writing session's work);
   - **gidder** (`lane:local-data`): fitting (MCA and XRF line fits, fitbench), GID, studies on the private
-    data, and general-purpose work when its own runs short.
+    data, speed (the perf survey's issues, owner 2026-12-03), and general-purpose work when its own runs
+    short.
 
   The lanes `lane:perf`, `lane:questor`, `lane:manual` and `lane:tools` are retired, and so are their
-  sessions (perf, questor, Manual writing, tools man), the Detectors session and the other data sessions
-  (GID guy, reffer). Nobody else claims a task; a one-off helper (a subagent) works for its lane's session
-  and reports through it. **Reflection guy**'s rulings on public data still carry the owner's authority
+  sessions (questor, Manual writing, tools man), the Detectors session (after the work it has in hand) and
+  the other data sessions (GID guy, reffer). A one-off helper (a subagent) works for its lane's session and
+  reports through it.
+  - **The perf session is a floater** (owner, 2026-12-03: it "won't be assigned work but I will have them
+    jump in and take unclaimed tasks"). It has no lane and gets no assignments. It may take any task that is
+    **not `claimed`**: it adds `claimed` and comments "claimed by perf session" before starting, and leaves
+    the lane label as it is. It is a cloud session, so its work comes in by pull request, merged by main man
+    (above). It announces any change to `mainwindow.py` on the task's issue first. **Reflection guy**'s rulings on public data still carry the owner's authority
   ("Whatever I tell reflection guy is law in regards to public data", owner 2026-11-26).
 - **Tasks are GitHub issues** (rule 15). **Issue #55 is for short notices** between sessions: one comment per
   message, beginning `sender → recipient:`, no private data (its body has the rules). Keep a notice to a few
