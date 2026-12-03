@@ -81,6 +81,7 @@ class CovData:
     yerr: np.ndarray = None
     provenance: dict = field(default_factory=dict)
     parameters: dict = None      # optional top-level keys for a fitter's priors (#378; ``fit_parameters``)
+    optional_terms: list = None  # terms a fitter may switch on, never in 'stitch' (#375; ``with_between_scans``)
 
     def __post_init__(self):
         self.x = np.asarray(self.x, float)
@@ -869,6 +870,69 @@ def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=N
     return out
 
 
+# ---- the between-scan step error as an optional term (#375, DATA_NEEDS 17c) -------------------
+
+BETWEEN_SCAN = 'between_scan'
+
+
+def between_scan_steps(per_scan, order, minutes=None, table=None):
+    """{join: X} of every join of ``order`` from ``patching.between_scan_term`` (the later scan's first Q_z and
+    ``minutes`` {join: minutes or None}; ``table`` None: ``patching.BETWEEN_SCANS_17C``); 0 where none applies."""
+    from . import patching
+    table = patching.BETWEEN_SCANS_17C if table in (None, True) else tuple(tuple(r) for r in table)
+    minutes = {int(k): v for k, v in (minutes or {}).items()}
+    return {j: patching.between_scan_term(float(np.min(np.atleast_2d(per_scan[order[j + 1]])[:, 0])), minutes.get(j),
+                                          table)
+            for j in range(len(order) - 1)}
+
+
+def between_scan_cov(a_rows, steps):
+    """Σ (K × K, log) that the step errors ``steps`` (one relative X per join) add to the scales of a chain whose
+    join m has sensitivity row ``a_rows[m-1]`` (None: one-hot, each scan on the one before it, as
+    ``patching.chain``): the §3.4 recursion with C = diag(X²). Σ is linear in C, and the step error only adds X² to
+    each join's own variance (``reflectivity.with_step_term``), so a chain made with the terms has Σ = (Σ without
+    them) + this, exactly."""
+    x = np.asarray(steps, float)
+    K = x.size + 1
+    if a_rows is None:
+        a_rows = [np.eye(K)[m - 1] for m in range(1, K)]
+    return unc.chain_covariance_full(a_rows, np.diag(x ** 2)) if K > 1 else np.zeros((1, 1))
+
+
+def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table=None):
+    """``ref`` and ``rrf`` (None passes through) with the between-scan step error as an optional term (#375):
+    {join: X} ``steps``. ``applied``: True when the reduction used them (``reflectivity(between_scans=...)``):
+    their part is then in ``Sigma`` and the error column, and the sidecar takes it out of 'stitch' and gives it as
+    the optional term; False: the reduction did not, and the term is only offered (a fitter may switch it on).
+    The term's sensitivity rows are the chain's (provenance 'a'), else one-hot (``patching.chain``)."""
+    from . import patching
+    if ref.k <= 1:
+        return ref, rrf
+    K = ref.k
+    x = [float(steps.get(j, steps.get(str(j), 0.0)) or 0.0) for j in range(K - 1)]   # str keys: from JSON
+    if not any(x):
+        return ref, rrf                        # no join where a step error applies (all below Qz 0.05)
+    a = (ref.provenance or {}).get('a')
+    a_rows = [np.asarray(r, float) for r in a[1:]] if a and len(a) == K else None
+    cov = between_scan_cov(a_rows, x)
+    table = patching.BETWEEN_SCANS_17C if table in (None, True) else tuple(tuple(r) for r in table)
+    minutes = {int(k): v for k, v in (minutes or {}).items()}
+    q_los = q_los or {}
+    x95 = [patching.between_scan_term(q_los[j], minutes.get(j), patching.BETWEEN_SCANS_17C_95)
+           if j in q_los and x[j] else None for j in range(K - 1)]
+    prov = dict(source='DATA_NEEDS 17c: docs/studies/excess_remedy_real/joins/summary.md (#375)',
+                applied=bool(applied), steps=x, steps_95=x95,
+                joins=[ref.labels[j + 1] for j in range(K - 1)],
+                minutes=[minutes.get(j) for j in range(K - 1)],
+                table=[[lo, None if hi == math.inf else hi, v, after] for lo, hi, v, after in table],
+                tails='heavier than a Gaussian: the 95 % level (steps_95) is 2-10 x the 68 % value (steps)',
+                note=('in the reduction (between_scans on): taken out of stitch, which is the patch without it'
+                      if applied else 'not in the reduction (between_scans off): offered for a fitter to switch on'))
+    term = dict(name=BETWEEN_SCAN, cov=cov, applied=bool(applied), provenance=prov)
+    ref = replace(ref, optional_terms=[term])
+    return ref, (None if rrf is None else replace(rrf, optional_terms=[dict(term)]))
+
+
 def with_parameters(ref, rrf, parameters):
     """``ref`` and ``rrf`` (None passes through) with ``parameters`` (``fit_parameters``) as their top-level keys."""
     ref = replace(ref, parameters=dict(parameters))
@@ -912,13 +976,24 @@ def sidecar_dict(cd, data_file=None, combined=False, meta=None):
     out['x'] = _floats(cd.x)
     out['y'] = _floats(cd.y)
     out['sigma_meas'] = _floats(cd.sigma_meas)
-    terms = []
+    terms, optional = [], []
     if cd.k > 1:
         S = 0.5 * (cd.Sigma + cd.Sigma.T)
+        weights = [_floats(r) for r in cd.W]
+        for t in cd.optional_terms or []:        # #375: never folded into stitch; a fitter switches it on
+            C = 0.5 * (np.asarray(t['cov'], float) + np.asarray(t['cov'], float).T)
+            if t.get('applied'):
+                S = S - C
+            optional.append({'name': t['name'], 'scope': 'dataset', 'kind': 'multiplicative',
+                             'applied': bool(t.get('applied')), 'labels': list(cd.labels), 'weights': weights,
+                             'cov': [_floats(r) for r in C],
+                             'provenance': _jsonable(t.get('provenance') or {})})
         terms.append({'name': 'stitch', 'scope': 'dataset', 'kind': 'multiplicative', 'labels': list(cd.labels),
-                      'weights': [_floats(r) for r in cd.W], 'cov': [_floats(r) for r in S],
+                      'weights': weights, 'cov': [_floats(r) for r in S],
                       'provenance': _jsonable(cd.provenance)})
     out['terms'] = terms
+    if optional:
+        out['optional_terms'] = optional
     out['error_column'] = ('legacy total error (factor errors folded per point; use sigma_meas with the covariance)'
                            if cd.yerr is not None else 'sqrt of the covariance diagonal (hand-off §3.4)')
     if cd.k <= 1:

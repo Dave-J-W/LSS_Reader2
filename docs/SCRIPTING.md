@@ -639,7 +639,14 @@ fit = gls.fit(sc, model, p0)                     # model(q, *p) -> R/R_F; log sp
 fit.params, fit.errors, fit.chi2 / fit.dof, fit.shifts['stitch']     # shifts: each scan's fitted level error
 gls.fit(sc, model, p0, mode='diagonal', yerr=d[:, 2])   # the same fit with the file's errors, to compare
 gls.chi2(sc, model_curve)                         # GLS chi2 of a curve (Woodbury)
+sc = gls.load('dppc_rrf.cov.json', optional=('between_scan',))   # #375: + the step error between scans
 ```
+
+The between-scan step error (DATA_NEEDS 17c) is never folded into the sidecar's `stitch` term: it is the
+optional term `between_scan` under `optional_terms` (#375), with its steps, their 95 % values and the table in
+its provenance. Made with `between_scans=True`, the reduction used it: `stitch` is Σ without it and the term
+says `applied: true`. Without, `stitch` is Σ and the term is only offered (`applied: false`). A fitter switches
+it on with `gls.load(..., optional=...)`; XModFit ignores the key.
 
 Without Experiment: `covariance_export.tracked_chain(per_scan, order,
 drops, factors, method)` (the patch replayed: 'joint' or 'legacy'),

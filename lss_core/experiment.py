@@ -102,6 +102,8 @@ class ReflectivityResult:
     absorbers: tuple = None                            # (Foils, {scan: absorber setting}): known foil ratios'
     #                                                    correlations in the covariance (#373); None when not known
     energy_kev: float = None                           # the first scan's energy: the sidecar's sQz (#378)
+    join_minutes: dict = None                          # {join: minutes between the overlap points, or None}: the
+    #                                                    between-scan term the sidecar offers (#375)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -141,6 +143,15 @@ class ReflectivityResult:
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
         ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
+        # #375: the between-scan step error as an optional term: taken out of stitch when the patch used it
+        # (between_scans on), else offered from BETWEEN_SCANS_17C for a fitter to switch on
+        applied = bool(st.get('between_scans')) and method in ('joint', 'stitched')
+        table = st.get('between_scans') if applied else None
+        minutes = st.get('join_minutes') or self.join_minutes or {}
+        q_los = {j: float(np.min(np.atleast_2d(np.asarray(self.per_scan[self.order[j + 1]], float))[:, 0]))
+                 for j in range(len(self.order) - 1)}
+        bs = (steps or {}) if applied else ce.between_scan_steps(self.per_scan, self.order, minutes, table)
+        ref, rrf = ce.with_between_scans(ref, rrf, bs, applied, minutes, q_los, table)
         # #378: the fitter's priors as optional top-level keys (normalisation, Qoff as given, the edge's sQz)
         return ce.with_parameters(ref, rrf, ce.fit_parameters(ref, energy_kev=self.energy_kev,
                                                               qc=st.get('qc', 0.0217)))
@@ -550,6 +561,8 @@ class Experiment:
         order = refl.order_scans(per_scan)
         notes = []
         step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
+        if not between_scans:                   # still wanted: the sidecar offers the term (#375)
+            minutes = self._join_minutes(per_scan, order, pts)
         prior = self._foil_prior(per_scan, order) if foil_prior and method != 'legacy' else {}
         patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms,
                              prior=prior)
@@ -564,7 +577,7 @@ class Experiment:
                                        mask=[list(sp) for sp in masked] if mask else None, **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
                                   self._foil_settings(order) if factors or prior else None,
-                                  self._energy_kev(order))
+                                  self._energy_kev(order), minutes)
 
     def _energy_kev(self, order):
         """The first scan's energy (keV) from its wavelength, or None."""
@@ -618,26 +631,10 @@ class Experiment:
         return terms, minutes
 
     def _join_minutes(self, per_scan, order, pts):
-        """{join: minutes from the earlier scan's overlap points to the later's (medians), or None}."""
-        minutes = {}
-        for j in range(len(order) - 1):
-            ka, kb = order[j], order[j + 1]
-            qa, qb = per_scan[ka][:, 0], per_scan[kb][:, 0]
-            mins = None
-            try:
-                ta = np.asarray(self.point_times(ka).start, float)[np.asarray(pts[ka])]
-                tb = np.asarray(self.point_times(kb).start, float)[np.asarray(pts[kb])]
-                ia, ib = qa >= qb.min() - 1e-9, qb <= qa.max() + 1e-9
-                if len(ta) != len(qa) or len(tb) != len(qb):      # rows masked or merged: times not aligned
-                    raise ValueError('point times do not match the rows')
-                if ia.any() and ib.any():
-                    mins = float(np.median(tb[ib]) - np.median(ta[ia])) / 60.0
-                    if not np.isfinite(mins):
-                        mins = None
-            except Exception:                   # no times
-                mins = None
-            minutes[j] = mins
-        return minutes
+        """{join: minutes from the earlier scan's overlap points to the later's (medians), or None}
+        (``patching.join_minutes``)."""
+        from . import patching
+        return patching.join_minutes(per_scan, order, pts, lambda k: self.point_times(k).start)
 
     def join_checks(self, scans, result=None, **kw):
         """Each join of the reflectivity ``scans`` checked (``lss_core.joinchecks``; reports, changes nothing):

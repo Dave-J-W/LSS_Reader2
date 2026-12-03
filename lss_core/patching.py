@@ -429,6 +429,13 @@ BETWEEN_SCANS_17C = ((0.0, 0.05, 0.0, None),
                      (0.25, math.inf, 0.056, None))  # 5.6 % [3.6, 8.5]; every such join was ≥ 2 min apart
 
 
+# The 95 % level of the same steps (relative), for the sidecar's provenance (#375): a Gaussian of the 68 % value
+# does not describe the tails (95 % inside 2σ needs 5.5 % and 12 %: 2-10 × the 68 % value).
+BETWEEN_SCANS_17C_95 = ((0.0, 0.05, 0.0, None),
+                        (0.05, 0.25, 0.055, 1.0),
+                        (0.25, math.inf, 0.12, None))
+
+
 def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_17C):
     """The extra relative step error X of a join whose later scan starts at Qz ``q_lo`` and whose overlap points
     are ``minutes`` apart (None: not known, the term applies), from ``table`` (rows as BETWEEN_SCANS_17C)."""
@@ -438,6 +445,33 @@ def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_17C):
                 return 0.0
             return float(x)
     return 0.0
+
+
+def join_minutes(per_scan, order, points, starts):
+    """{join: minutes from the earlier scan's overlap points to the later's (medians), or None} for
+    ``between_scan_term``. ``points`` {scan: the point number of each row}; ``starts(scan)``: the start time (s)
+    of every point of the scan (``Experiment.point_times(scan).start``, the window's ``scanTimes``). None where
+    the times are missing or do not match the rows (masked or merged)."""
+    minutes = {}
+    for j in range(len(order) - 1):
+        ka, kb = order[j], order[j + 1]
+        qa = np.atleast_2d(np.asarray(per_scan[ka], float))[:, 0]
+        qb = np.atleast_2d(np.asarray(per_scan[kb], float))[:, 0]
+        mins = None
+        try:
+            ta = np.asarray(starts(ka), float)[np.asarray(points[ka])]
+            tb = np.asarray(starts(kb), float)[np.asarray(points[kb])]
+            ia, ib = qa >= qb.min() - 1e-9, qb <= qa.max() + 1e-9
+            if len(ta) != len(qa) or len(tb) != len(qb):      # rows masked or merged: times not aligned
+                raise ValueError('point times do not match the rows')
+            if ia.any() and ib.any():
+                mins = float(np.median(tb[ib]) - np.median(ta[ia])) / 60.0
+                if not np.isfinite(mins):
+                    mins = None
+        except Exception:                   # no times
+            mins = None
+        minutes[j] = mins
+    return minutes
 
 
 def prior_mask(monitor_ratios, z, tol=0.03, z_max=3.0):

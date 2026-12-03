@@ -10705,9 +10705,25 @@ class MainWindow (QMainWindow):
             raise ValueError('the patch on show is not the one the last Ref Patch made')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
         ref,rrfcd=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+        ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp)
         out=ce.with_parameters(ref,rrfcd,self.refFitParameters(ref))
         self.refCovCache=(key,out)
         return out
+
+    def refBetweenScans(self,ref,rrf,inp):
+        """#375: the between-scan step error as the sidecar's optional term (covariance_export.with_between_scans):
+        offered from BETWEEN_SCANS_17C, with the minutes between the scans from each row's point (refPatchPoints)
+        and the points' times (scanTimes), as the script's. Never stops a covariance."""
+        from lss_core import covariance_export as ce, patching
+        order=list(self.refPatchOrder)
+        try:
+            pts=getattr(self,'refPatchPoints',None) or {}
+            minutes=patching.join_minutes(inp,order,pts,lambda k:self.scanTimes(k).start)
+            q_los={j:float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0])) for j in range(len(order)-1)}
+            return ce.with_between_scans(ref,rrf,ce.between_scan_steps(inp,order,minutes),False,minutes,q_los)
+        except Exception as e:
+            self.log.info('the between-scan term of the sidecar was not made: %s',e,exc_info=True)
+            return ref,rrf
 
     def refFitParameters(self,ref):
         """#378: the sidecar's optional keys for a fitter's priors (covariance_export.fit_parameters): the
@@ -10747,7 +10763,8 @@ class MainWindow (QMainWindow):
             self.log.info('the covariance was not saved with the reflectivity: it does not match the reduction')
             return None
         return dict(sigma_meas=ref.sigma_meas,W=ref.W,Sigma=ref.Sigma,labels=list(ref.labels),
-                    provenance={k:v for k,v in ref.provenance.items() if k!='kind'},parameters=ref.parameters)
+                    provenance={k:v for k,v in ref.provenance.items() if k!='kind'},parameters=ref.parameters,
+                    optional_terms=ref.optional_terms)
     
     def reflectivityScript(self,name):
         """The lss_core call that reproduces the last patched reflectivity."""

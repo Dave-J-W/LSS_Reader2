@@ -225,9 +225,12 @@ def problems(d):
     return out
 
 
-def load(source):
+def load(source, optional=()):
     """A ``Sidecar`` from a path or a parsed dictionary; raises ValueError
-    with XModFit's reasons when the file would be refused."""
+    with XModFit's reasons when the file would be refused. ``optional``: the
+    names of the file's ``optional_terms`` to switch on (#375: 'between_scan',
+    the step error between scans; True: all of them), added as terms; a name
+    the file does not have raises ValueError. XModFit ignores the key."""
     if isinstance(source, dict):
         d = source
     else:
@@ -237,7 +240,14 @@ def load(source):
     if p:
         raise ValueError('covariance file refused: ' + '; '.join(p))
     terms = []
-    for t in d.get('terms', []) or []:
+    extra = d.get('optional_terms') or []
+    if optional is True:
+        optional = [t['name'] for t in extra]
+    missing = set(optional or ()) - {t['name'] for t in extra}
+    if missing:
+        raise ValueError('no optional term %s in the file (it has: %s)'
+                         % (', '.join(sorted(missing)), ', '.join(t['name'] for t in extra) or 'none'))
+    for t in list(d.get('terms', []) or []) + [t for t in extra if t['name'] in set(optional or ())]:
         W = None if t['kind'] == 'dense' else np.asarray(t['weights'], float)
         terms.append(Term(t['name'], t['kind'], t.get('scope', 'dataset'), t.get('labels'), W,
                           np.asarray(t['cov'], float), t.get('provenance', {})))

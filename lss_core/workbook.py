@@ -58,7 +58,9 @@ across), 'cov_W' (one row per point, its K weights across; y the point's index),
 Σ's K values across), 'cov_provenance' (the sidecar's provenance as JSON text, in pieces of at most
 ``PROVENANCE_CHUNK`` characters; y the piece's index): the factors and their errors, the step covariance, and
 each join's fit model (``join_models``); and 'cov_parameters' (the sidecar's optional top-level keys for a
-fitter's priors as JSON, #378: normalisation, Qoff, sQz). ``Workbook.covariance`` reads it back; ``lss_core.export`` writes the
+fitter's priors as JSON, #378: normalisation, Qoff, sQz); and 'cov_optional' (the sidecar's optional terms as
+JSON text in pieces like the provenance, #375: the between-scan step error, its K × K Σ and whether the patch
+used it). ``Workbook.covariance`` reads it back; ``lss_core.export`` writes the
 sidecars from it without the SPEC file.
 
 Exports (the legacy text files) are unchanged; the workbook is in
@@ -92,7 +94,8 @@ KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'scan
          'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
 #                                         'export': the record of an export of a result (lss_core.export, #286)
 MAX_VALUES = 8
-COV_PARTS = ('cov_labels', 'cov_sigma_meas', 'cov_W', 'cov_Sigma', 'cov_provenance', 'cov_parameters')
+COV_PARTS = ('cov_labels', 'cov_sigma_meas', 'cov_W', 'cov_Sigma', 'cov_provenance', 'cov_parameters',
+             'cov_optional')
 PROVENANCE_CHUNK = 30000              # an Excel cell holds at most 32767 characters
 
 
@@ -352,6 +355,10 @@ class Workbook:
             ws.append(ident + ['cov_provenance', i // PROVENANCE_CHUNK, text[i:i + PROVENANCE_CHUNK]])
         if cov.get('parameters'):                 # the fitter's priors (#378): a few numbers, one cell
             ws.append(ident + ['cov_parameters', 0, json.dumps(cov['parameters'], default=_json_default)])
+        if cov.get('optional_terms'):             # #375: terms a fitter may switch on (the between-scan step)
+            text = json.dumps(cov['optional_terms'], default=_json_default)
+            for i in range(0, len(text), PROVENANCE_CHUNK):
+                ws.append(ident + ['cov_optional', i // PROVENANCE_CHUNK, text[i:i + PROVENANCE_CHUNK]])
 
     def covariance(self, rid):
         """A reflectivity's covariance as ``add_result(covariance=)`` stored it (a dict: sigma_meas, W, Sigma,
@@ -373,8 +380,10 @@ class Workbook:
         S = np.array([num(v, k) for _, v in sorted(parts['cov_Sigma'], key=lambda t: t[0])], float).reshape(k, k)
         text = ''.join(str(v[0] or '') for _, v in sorted(parts['cov_provenance'], key=lambda t: t[0]))
         par = parts['cov_parameters'][0][1][0] if parts['cov_parameters'] else None
+        opt = ''.join(str(v[0] or '') for _, v in sorted(parts['cov_optional'], key=lambda t: t[0]))
         return dict(sigma_meas=sm, W=W, Sigma=S, labels=[str(v) for v in labels],
-                    provenance=json.loads(text) if text else {}, parameters=json.loads(par) if par else None)
+                    provenance=json.loads(text) if text else {}, parameters=json.loads(par) if par else None,
+                    optional_terms=json.loads(opt) if opt else None)
 
     def _add_map(self, rid, ident, X, Y, V, E):
         X, Y, V, E = (np.asarray(a, float) for a in (X, Y, V, E))

@@ -38,7 +38,7 @@ import datetime
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -309,6 +309,10 @@ def saved_covdata(rec):
         rrf = ce.CovData(r[:, 0], r[:, 1], sm, cv['W'], cv['Sigma'], cv['labels'], r[:, 2], dict(prov, kind='rrf'))
     if cv.get('parameters'):                   # the fitter's priors as saved (#378)
         ref, rrf = ce.with_parameters(ref, rrf, cv['parameters'])
+    if cv.get('optional_terms'):               # the between-scan term as saved (#375)
+        terms = [dict(t, cov=np.asarray(t['cov'], float)) for t in cv['optional_terms']]
+        ref = replace(ref, optional_terms=terms)
+        rrf = None if rrf is None else replace(rrf, optional_terms=[dict(t) for t in terms])
     return ref, rrf
 
 
