@@ -189,6 +189,17 @@ class BurnRestart(Exception):
 
 # the Fit options' line width (#344): the choice -> fit_line_series' detector_width
 MCA_WIDTHS={'auto':None,'detector':True,'sum':False}
+# the Fit options' Si escape (#366): the choice -> fit_line_series' strip_escapes
+MCA_ESCAPES={'none':False,'strip':True,'auto':'auto','fit':'fit'}
+MCA_ESCAPE_TEXT=(('strip','strip (Reed\'s fraction)'),('auto','auto (fitted where it matters)'),('fit','fitted'),
+                 ('none','none'))
+
+
+def escape_key(value):
+    """'none', 'strip', 'auto' or 'fit' for a kept strip_escape (True, False or a name)."""
+    return {True:'strip',False:'none'}.get(value,value) if value in (True,False,'auto','fit','none','strip') else 'strip'
+
+
 MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'),('detector','from the detector'),
                 ('sum','from the sum'))
 
@@ -3476,6 +3487,34 @@ class MainWindow (QMainWindow):
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
     
+    def mcaLimitOf(self,i):
+        """Row ``i``'s 95 % interval where Fit lines gave no number (#366), in the list's units (area per channel
+        width, as _flu.txt), or None: dict(upper, area, error, lower, limit)."""
+        lims=getattr(self,'mcaLineLimits',None)
+        if not lims or getattr(self,'mcaLimitsRows',None) is not self.mcaIntData or i>=len(lims[0]):
+            return None
+        if np.isfinite(self.mcaIntData[i][3]):
+            return None
+        v,step=lims[0][i],lims[1]
+        return dict(upper=v['upper']/step,area=v['area']/step,error=v['error']/step,lower=v['lower']/step,
+                    limit=bool(v['limit']))
+
+    @staticmethod
+    def mcaLimitText(lim):
+        if lim['limit']:
+            return '< %.2e\t(95 %% upper limit)' % lim['upper']
+        return '[%.2e, %.2e]\t(95 %% interval)' % (lim['lower'],lim['upper'])
+
+    @staticmethod
+    def mcaLimitTip(lim):
+        return ('Fit lines gave no number here: the sum shows no line that can be the element\'s (#259), so a '
+                'value would be wrong. Instead, the 95 %% Feldman-Cousins interval of the line\'s area at the detector\'s '
+                'width and the line\'s energy (#261): [%.3g, %.3g], from the area %.3g +- %.3g. %s Measured coverage on '
+                'the public blanks 0.83-0.96 per line (Gaussian-approximation intervals; '
+                'docs/notes/2026-12-02-escape-fit-and-limits.md). Export writes them to <name>_flu_limits.txt, not to '
+                '_flu.txt.' % (lim['lower'],lim['upper'],lim['area'],lim['error'],
+                               'The interval reaches zero: quote the upper end only.' if lim['limit'] else ''))
+
     def updateMcaInt(self):
         try:
             self.ui.mcaDataListWidget.clear()
@@ -3486,12 +3525,20 @@ class MainWindow (QMainWindow):
                     string='%.4f'%self.mcaIntData[i][1]+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4]
                 else:
                     string='%.4f'%self.mcaIntData[i][2]+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4]
+                lim=self.mcaLimitOf(i)
+                if lim is not None:            # #366: no number; the 95 % interval, flagged, never as a value
+                    head=string.split('\t')[0]
+                    string=head+'\t'+self.mcaLimitText(lim)
                 if len(self.mcaIntData[i])>=7:     # F110: XeRay beside the reader's fit
                     string+='\tXeRay %.4e\t%.4e' % (self.mcaIntData[i][5],self.mcaIntData[i][6])
                 pm=self.mcaPymcaAligned()
                 if pm is not None and pm[i] is not None:     # the PyMca option (owner, 2026-11-29)
                     string+='\tPyMca %.4e\t%.4e' % pm[i]
                 self.ui.mcaDataListWidget.addItem(string)
+                if lim is not None:
+                    it=self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1)
+                    it.setForeground(QColor('#a05a00'))
+                    it.setToolTip(self.mcaLimitTip(lim))
             self.updateMcaIntPlot()
         except:
             self.messageBox('no mca integral data to process.')
@@ -3566,6 +3613,11 @@ class MainWindow (QMainWindow):
                 else:
                     fid.write(str(self.mcaIntData[i][2])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
             fid.close()
+            if any(self.mcaLimitOf(i) is not None for i in range(len(self.mcaIntData))):     # #366
+                col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
+                fluorescence.save_flu_limits(self.saveFileName,self.mcaIntData,self.mcaLineLimits[0],
+                                             self.mcaLineLimits[1],self.command,x=('frame','qz','energy')[col])
+                files.append(self.saveFileName+'_flu_limits.txt')
             if len(self.mcaIntData) and len(self.mcaIntData[0])>=7:   # F110: XeRay beside (rows may be an array)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 with open(self.saveFileName+'_flu_xeray.txt','w') as f2:
@@ -3580,7 +3632,7 @@ class MainWindow (QMainWindow):
                     files.append(self.saveFileName+'_flu_pymca.txt')
                 self.exportNotice(files,existed)
             else:
-                self.exportNotice(files[:1],existed)
+                self.exportNotice([f for f in files if not f.endswith('_flu_xeray.txt')],existed)
             self.scriptLine(self.fluorescenceScript(self.saveFileName))
         except Exception as e:      # said, not printed to a console nobody sees (release push, 2026-11-26)
             self.notify('The fluorescence integrals were not exported: %s' % e,title='Export')
@@ -11875,15 +11927,23 @@ class MainWindow (QMainWindow):
                              'Once you change it, the reader remembers that you set it: only then does the fit chosen '
                              'from the conditions (Preferences, experimental) use a fit with the width from the detector.')
             noise_set=[self.mcaNoiseSet(lo)]      # kept as it is when the other options change
-            esc=QCheckBox('strip Si escape peaks',d); esc.setObjectName('mcaFitEscapeCheckBox')
-            esc.setChecked(lo['strip_escape'])
-            esc.setToolTip('The reader\'s fit (not XeRay\'s): before fitting, subtract each spectrum\'s Si K escape '
-                           'spectrum: what was measured 1.740 keV higher, times Reed\'s escape fraction (about 0.1 % at '
-                           '10 keV; constants from memory). Under 10 keV the elastic\'s escape peak at 8.26 keV sits under '
-                           'Zn Ka (C42). On by default.')
+            esc=QComboBox(d); esc.setObjectName('mcaFitEscapeComboBox')
+            for key,text in MCA_ESCAPE_TEXT:
+                esc.addItem(text,key)
+            esc.setCurrentIndex([k for k,_ in MCA_ESCAPE_TEXT].index(escape_key(lo['strip_escape'])))
+            esc.setToolTip('The reader\'s fit (not XeRay\'s): the Si K escape peaks. "Strip", the default until the '
+                           'owner chooses (#261): before fitting, subtract each spectrum\'s escape spectrum, what was '
+                           'measured 1.740 keV higher times Reed\'s escape fraction (about 0.1 % at 10 keV; constants '
+                           'from memory). Under 10 keV the elastic\'s escape peak at 8.26 keV sits under Zn Ka (C42). '
+                           '"Auto": the escape\'s size and offset fitted on the series\' sum, and then kept as a free term '
+                           'of each spectrum, only where it is large under the line\'s box and apart from the line (the '
+                           'gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the '
+                           'Ti K bias from -8 % to +1 % and the limits\' coverage from 0.60 to 0.96; at 9.2 and 10 keV it '
+                           'never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, '
+                           'Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.')
             form.addRow('Line width',dw)
             form.addRow('Detector noise (FWHM)',noise)
-            form.addRow(esc)
+            form.addRow('Si escapes',esc)
         lay.addLayout(form)
         res=QLabel(self.cutFitSummary() if which=='cut' else self.mcaFitSummary(),d)
         res.setObjectName('%sFitResultLabel' % which); res.setWordWrap(True)
@@ -11918,7 +11978,8 @@ class MainWindow (QMainWindow):
             self.setPreference(pref,peaks.options_to_dict(new))          # kept between sessions
             if which=='mca':
                 self.setPreference('mca_line_options',{'width':dw.currentData(),'noise_kev':noise.value(),
-                                                       'strip_escape':esc.isChecked(),'noise_set':noise_set[0]})
+                                                       'strip_escape':MCA_ESCAPES[esc.currentData()],
+                                                       'noise_set':noise_set[0]})
         for w in (shape,bg):
             w.currentIndexChanged.connect(apply)
         for w in (npk,mpk,prom,win,fw):
@@ -11928,7 +11989,7 @@ class MainWindow (QMainWindow):
         fix.toggled.connect(apply)
         if which=='mca':
             dw.currentIndexChanged.connect(apply)
-            esc.toggled.connect(apply)
+            esc.currentIndexChanged.connect(apply)
             noise.valueChanged.connect(lambda *_: noise_set.__setitem__(0,True))     # the user set it (before apply)
             noise.valueChanged.connect(apply)
         go.clicked.connect(lambda: (apply(),self.fitCuts() if which=='cut' else self.mcaFitLines()))
@@ -13312,8 +13373,14 @@ class MainWindow (QMainWindow):
                            len(nums)==self.ui.imageListWidget.count())      # a recipe: remade live (#145)
         dwu=fit['detector_width']        # None: auto (#344), kept as None so the recipe says auto
         self.mcaLinesFit=dict(options=o,poisson=fit['poisson'],detector_width=None if dwu is None else bool(dwu),
-                              noise_kev=float(lopt['noise_kev']),strip_escapes=bool(fit['strip_escapes']),
-                              credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)))
+                              noise_kev=float(lopt['noise_kev']),strip_escapes=MCA_ESCAPES[escape_key(fit['strip_escapes'])],
+                              credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)),
+                              escape_used=bool((both.get('escape') or {}).get('used')))
+        # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
+        # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
+        lims=both.get('limits') or []
+        self.mcaLineLimits=(lims,float(step)) if len(lims)==len(self.mcaIntData) else None
+        self.mcaLimitsRows=self.mcaIntData
         self.mcaMerges=[]
         self.mcaLineFits=(ref,each,nums) if each else None
         self.mcaLineJ=j
@@ -13342,12 +13409,24 @@ class MainWindow (QMainWindow):
                                    (', width from the detector at %.4g keV' % (both['width_at'] or 0),
                                     both['width_at'] is not None),
                                    (', width from the sum',both['width_at'] is None and not o_used.fwhm),
-                                   (', Si escapes stripped',fit['strip_escapes']),
+                                   (', Si escapes stripped',escape_key(fit['strip_escapes'])=='strip'),
+                                   (', Si escape: auto, %s' % ('fitted' if self.mcaLinesFit['escape_used'] else 'stripped'),
+                                    escape_key(fit['strip_escapes'])=='auto'),
+                                   (', Si escape fitted',escape_key(fit['strip_escapes'])=='fit'),
                                    (', no check of the sum\'s line',not fit.get('credible',True)),
                                    (', errors times %.4g' % fit.get('error_scale',1.0),
                                     fit.get('error_scale',1.0)!=1.0)) if on))
         if 'method' in both:
             self.command+=', '+fluorescence.recommended_command(both)
+        esc_fit=both.get('escape')
+        if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
+            self.notify('Fit lines, Si escape (%s): %s' % (both.get('escape_mode',''),esc_fit['why']),
+                        title='Fit lines',level='info')
+        if self.mcaLineLimits:
+            n_lim=sum(1 for v in self.mcaLineLimits[0] if v['limit'])
+            self.notify('Fit lines gave no number (%s): the list shows each spectrum\'s 95 %% interval instead, '
+                        '%d of them upper limits; Export writes them to _flu_limits.txt.'
+                        % (both.get('refused') or 'no line in the sum',n_lim),title='Fit lines',level='info')
         self.notify('Fit lines, %d spectra: %s%s; XeRay beside '
                     'it%s. XeRay\'s error is sqrt(counts in the window), too small where the background is large.'
                     % (len(nums),"the reader's fit (the default; plotted, merged and exported)" if 'method' not in both
@@ -13716,7 +13795,8 @@ class MainWindow (QMainWindow):
         if not nums:
             return None
         lf=getattr(self,'mcaLinesFit',None) or {}
-        strip=bool(lf.get('strip_escapes',self.mcaLineOptions().get('strip_escape',True)))
+        mode=escape_key(lf.get('strip_escapes',self.mcaLineOptions().get('strip_escape',True)))
+        strip=mode=='strip' or (mode=='auto' and not lf.get('escape_used',False))   # as the fit saw them (#366)
         spectra=[fluorescence.strip_escape(self.mcaKeV(n)) if strip else self.mcaKeV(n) for n in nums]
         e_kev=spectra[0][:,0]
         same=all(len(d)==len(spectra[0]) for d in spectra)

@@ -206,7 +206,7 @@ INVENTORY = {
     'cutFitFixCheckBox': ('checkbox', 'fix the centres', 'Peak fit options / Fluorescence line fit options', 'Keeps the given centres fixed'),
     'mcaFitWidthComboBox': ('combobox', 'Line width', 'Fluorescence line fit options', "Where the line width comes from: auto (the detector's resolution for one spectrum, the sum's width for a series; the default), from the detector, or from the sum (F90 P2, #334, #344; preference mca_line_options 'width')"),
     'mcaFitNoiseSpinBox': ('spinbox', 'Detector noise (FWHM)', 'Fluorescence line fit options', "The detector's electronic noise FWHM (keV) for the width from the detector"),
-    'mcaFitEscapeCheckBox': ('checkbox', 'strip Si escape peaks', 'Fluorescence line fit options', "Subtracts each spectrum's Si K escape spectrum (Reed's fraction) before Fit lines (F90 P3; preference mca_line_options)"),
+    'mcaFitEscapeComboBox': ('combobox', 'Si escapes', 'Fluorescence line fit options', "The Si K escape peaks in Fit lines: strip (Reed's fraction subtracted; the default), auto (fitted on the sum where the gate passes, else stripped), fitted, or none (F90 P3, #261, #366; preference mca_line_options 'strip_escape': True, False, 'auto' or 'fit')"),
     'cutFitResultLabel': ('label', '', 'Peak fit options / Fluorescence line fit options', 'Summary of the last fit (mcaFitResultLabel in the fluorescence dialog)'),
     'cutFitNowPushButton': ('button', 'Fit now', 'Peak fit options / Fluorescence line fit options', 'Fits with these options'),
     'cutFitSavePushButton': ('button', 'Export results... / Save to workbook', 'Peak fit options / Fluorescence line fit options', 'Cut dialog: writes the fits as a text table; fluorescence dialog: saves into the workbook'),
