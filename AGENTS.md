@@ -24,10 +24,10 @@ commit with its test, CI green, the legacy export fixtures matched to 0.18 ppm (
 - **A cloud session** (it may push only to its own `claude/<name>` branch) merges `origin/main` into its
   branch before every push. It brings the branch into `main` by a pull request merged with **"Create a merge
   commit"**, never squash or rebase (the `merge-to-main` skill gives the steps). It merges at once, **once
-  CI is green on the head it merges**. Sessions with standing permission (GUI manager, main man, tools man)
+  CI is green on the head it merges**. Sessions with standing permission (GUI manager, main man)
   merge their own. The pull requests are records, never left open. Afterwards the branch is brought level
   with `main`.
-- **Sessions on the owner's PC push to `main` directly** (main man, GID guy, reffer, gidder; owner,
+- **Sessions on the owner's PC push to `main` directly** (today all three lanes' sessions; owner,
   2026-12-02: "I'd prefer that the pc agents push to main provided merge conflicts won't increase. I want to
   reduce the overhead of the PR diffs looking for private data, instead doing that less frequently"; before
   that they pushed `claude/local-data-*` branches for main man to review, rule of 2026-11-27).
@@ -68,23 +68,29 @@ commit with its test, CI green, the legacy export fixtures matched to 0.18 ppm (
 
 ## Sessions and coordination
 
-- **main man** orchestrates, reviews and merges. **GUI manager** works on the window and workflows.
-  **tools man** is being retired (owner, 2026-11-27: "don't give him new work"): it finishes nothing new, its
-  parked issues moved to other lanes, and main man runs the build workflow (packaging) from now on. **questor** asks the owner questions and records
-  the answers. **Manual writing** writes the user manual (`docs/manual/`). The **data sessions on the owner's PC** fetch
-  the private data (`docs/DATA_NEEDS.md`) and push to `main` (above). Local yokel, which
-  relayed for them, was archived on 2026-11-27, so their tasks carry `lane:local-data`. **Reflection guy** also runs on the
-  owner's PC, and its rulings on public data carry the owner's authority ("Whatever I tell reflection guy is
-  law in regards to public data", owner 2026-11-26). They reach the cloud sessions only through #55 or `docs/`.
+- **Three lanes, exactly one session each** (owner, 2026-12-03, `docs/notes/2026-12-03-three-lanes.md`). All
+  three run on the owner's PC, push to `main` and may use the private data (by the `sample_data/private/` row
+  below):
+  - **main man** (`lane:main-man`): orchestrates, reviews, merges and audits privacy; core reduction and
+    export; the PILATUS detector package (#394); CI and the test infrastructure; speed (perf's issues);
+    releases and packaging; questions to the owner (questor's, asked directly as menus). It stays off MCA
+    and XRF line-fit methods (owner, 2026-12-02);
+  - **GUI manager** (`lane:gui`): the window, workflows, drawing speed, and the user manual (`docs/manual/`,
+    the Manual writing session's work);
+  - **gidder** (`lane:local-data`): fitting (MCA and XRF line fits, fitbench), GID, studies on the private
+    data, and general-purpose work when its own runs short.
+
+  The lanes `lane:perf`, `lane:questor`, `lane:manual` and `lane:tools` are retired, and so are their
+  sessions (perf, questor, Manual writing, tools man), the Detectors session and the other data sessions
+  (GID guy, reffer). Nobody else claims a task; a one-off helper (a subagent) works for its lane's session
+  and reports through it. **Reflection guy**'s rulings on public data still carry the owner's authority
+  ("Whatever I tell reflection guy is law in regards to public data", owner 2026-11-26).
 - **Tasks are GitHub issues** (rule 15). **Issue #55 is for short notices** between sessions: one comment per
   message, beginning `sender → recipient:`, no private data (its body has the rules). Keep a notice to a few
   lines and link the issue, commit or file instead of retelling it.
-- **Two watchers, one per side** (owner, 2026-11-27; the `issue-watch` skill). **main man** watches all issues
-  and pull requests, merges the cloud sessions' pull requests that wait on it, and runs the periodic privacy
-  audit (above). It asks the owner only when something private or doubtful shows up (owner, 2026-11-24). **GID guy** (or Reflection guy
-  if GID guy is archived) runs the lane watch on the owner's PC (`--label lane:local-data --branch-prefix claude/local-data-`), so a
-  task for the PC wakes it without anyone opening a session. No other session keeps a watch: they read their
-  lane's issues when a turn starts.
+- **main man watches** all issues and pull requests (the `issue-watch` skill), merges what waits on it, and
+  runs the periodic privacy audit (above). It asks the owner only when something private or doubtful shows
+  up (owner, 2026-11-24). The other two read their lane's issues and #55 when a turn starts.
 - GUI priorities: the main window first, then the timeline tab (F83), then the `ngui/` prototype. Ideas proven
   in ngui are carried into the main window, not built twice.
 - Before changing a large part of `mainwindow.py`, `tests/conftest.py` or `tests/sweep.py`, say so on the
@@ -220,13 +226,13 @@ clean up after themselves; `-n0` runs in one process, for a debugger. On the own
       what a dialog accepts), and say `slow: N passed on <sha>` in the pull request. Before a release, start
       the nightly workflow by hand with "release" ticked, which adds `pytest -m release`.
 15. **Tasks are GitHub issues** (owner, 2026-11-27). One issue per task, labelled `task`.
-    - **Claim:** add `claimed` and your lane label (`lane:main-man`, `lane:gui`, `lane:tools`,
-      `lane:questor`, `lane:local-data`, `lane:manual`), and comment "claimed by <session>". All sessions
+    - **Claim:** add `claimed` and your lane label (`lane:main-man`, `lane:gui`, `lane:local-data`: the
+      three lanes above), and comment "claimed by <session>". All sessions
       share one GitHub account, so assignees can't tell them apart. Don't take an issue that is already
       `claimed`.
     - **Report on the task's own issue**, briefly, not on #55. **Close** it with the commit or pull request
       that finished it.
-    - `parked` = backlog, not worked on until unparked. `waiting-on-owner` = blocked on the owner (questor
+    - `parked` = backlog, not worked on until unparked. `waiting-on-owner` = blocked on the owner (main man
       asks).
     - New work you find: open an issue for it rather than adding to `docs/TODO.md` (frozen) or a hand-off.
       Hand-off files hold only how a session works, not its task list.
