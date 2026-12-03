@@ -12,18 +12,24 @@ A cloud session. It works on two branches:
 Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, load the project skill
 **`progress-and-threads`**.
 
-## Now: the reader's worker-process pool, #424 (the owner, 2026-12-03: "prioritize reader's pool improvement? I'd like to test that out with a build soon")
+## Now: the reader's worker-process pool, #424, and its second user, #411 (the owner, 2026-12-03: "prioritize reader's pool improvement? I'd like to test that out with a build soon")
 
-- **Pull request [#426](https://github.com/Dave-J-W/LSS_Reader2/pull/426)** (`claude/perf-progress-threads`, head
-  `e1c022e`, `main` merged in): `lss_core/procpool.py`, the burn's frames on it (`burn._measure_frame`), the start
-  at launch (`LSS_Reader.start_workers`), the Preferences checkbox, the self-test line, I48, the note
-  `docs/notes/2026-12-03-worker-process-pool.md`. No number changes (bit for bit against `main`, 24 cases).
-  - CI ran on it; main man (paused) merges, or the owner says this session may.
-  - A build of the branch was started by hand for the owner (`build.yml`, workflow_dispatch,
-    [run 47175804075](https://github.com/Dave-J-W/LSS_Reader2/actions/runs/47175804075)): its self-test checks
-    the frozen program's workers ("Worker processes: … identical to the loop"); the artifacts are on the run.
-- **Next, if the owner wants more of it:** other many-small-fit loops onto the pool: `dynamics.follow_peaks`
-  (a `peaks.fit` per frame), the per-spectrum fits; `parallel_map(kind='process')` could use the warm pool.
+- **Pull request [#426](https://github.com/Dave-J-W/LSS_Reader2/pull/426)** (`claude/perf-progress-threads`), two
+  issues, one commit each, no number changed (I48):
+  - **#424:** `lss_core/procpool.py`, the burn's frames on it (`burn._measure_frame`), the start at launch
+    (`LSS_Reader.start_workers`), the Preferences checkbox "Fits on worker processes", the self-test line; note
+    `docs/notes/2026-12-03-worker-process-pool.md`.
+  - **#411:** `fresnel.fit_edge_resolution` kept per curve (32), its 100 replicates on the pool; note
+    `docs/notes/2026-12-03-edge-fit-memo-and-pool.md` (the survey's "save calls it twice" corrected: two curves).
+  - Main man (paused) merges, or the owner, or this session if the owner says so.
+- **Builds for the owner (`build.yml`, workflow_dispatch on the branch):**
+  - [run 47175804075](https://github.com/Dave-J-W/LSS_Reader2/actions/runs/47175804075) (`e1c022e`, #424 only):
+    Windows passed, its self-test "Worker processes: 2 ready (started in 0.7 s); burn S# 14 fitted on them,
+    identical to the loop"; artifact `LSS_Reader-Windows`.
+  - A second run on the head with #411 was started after it (see the PR).
+- **Next, if the owner wants more of it:** other loops of many small fits onto the pool (`dynamics.follow_peaks`,
+  the per-spectrum fits); `parallel_map(kind='process')` could use the warm pool. The other speed issues of the
+  survey are unclaimed (#410, #413, #414, #416).
 
 ## Paused: fitbench (the owner, 2026-12-03: "pause fitbench work and prioritize reader's pool")
 
