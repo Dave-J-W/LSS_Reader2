@@ -51,6 +51,10 @@ class mcaread:
                             self.Par[i]['FirstChannel']=int(float(line[8:].split()[1]))
                         except (ValueError,IndexError):
                             pass
+                        try:                         # all four, for lss_core.mca_checks.chann_mismatch (#408)
+                            self.Par[i]['Chann']=[int(float(v)) for v in line[8:].split()[:4]]
+                        except ValueError:
+                            pass
                     if line[:10]=='#@CHANNEL ':      # detector element of a multi-element file
                         try:
                             self.Par[i]['Channel']=int(line[10:].split()[0])

@@ -169,11 +169,11 @@ def test_mca_reader_identical_to_eval_version(path):
     import mca_routines
     old, new = _legacy('mca_routines_eval').mcaread(path), mca_routines.mcaread(path)
     # deliberate additions (2026-11-19): 'Point' (per-point files) and 'Channel' (#@CHANNEL,
-    # multi-element detectors), which the old reader did not read
+    # multi-element detectors), which the old reader did not read; 'Chann' (#@CHANN's four numbers, #408)
     par = {}
     for k, p in new.Par.items():
         p = dict(p)
-        for key in ('Point', 'Channel'):
+        for key in ('Point', 'Channel', 'Chann'):
             if key in p:
                 assert key not in old.Par[k]
                 del p[key]
