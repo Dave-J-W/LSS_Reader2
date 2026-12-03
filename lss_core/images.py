@@ -14,6 +14,8 @@ sizes follow the frames it has read; this is what it assumes before any.
 ``PIXEL_MM`` is the Pilatus pixel, 0.172 mm square (every Pilatus model):
 the one place the number is written; the modules that use it import it.
 """
+import time
+
 import numpy as np
 from PIL import Image
 
@@ -22,6 +24,7 @@ from .cache import MemoryCache, file_key
 
 CACHE = MemoryCache()
 SHAPE_100K = (487, 195)          # (rows, columns) as presented; see the module docstring
+FAST_READ_S = 0.004              # prefetch: a first read faster than this (a local disk) is not worth threads; see prefetch
 PIXEL_MM = 0.172                 # Pilatus pixel (mm); see the module docstring
 
 
@@ -44,3 +47,78 @@ def read_pilatus(path, cache=True):
     # memory first, then the local disk cache (for network drives), then the file
     return CACHE.get_or_load(path, lambda p: diskcache.load(file_key(p), _read),
                              lambda a: a.nbytes)
+
+
+def prefetch(paths, workers=None, progress=None):
+    """Read the frames of ``paths`` concurrently into the memory cache, so that the serial code that follows
+    finds them there (#398: on a network drive every file costs a round trip, and one after another they add
+    up). The values are what ``read_pilatus`` returns, byte for byte: the same function reads each file.
+
+    Frames already cached are skipped (and count as just used). It never reads more than the cache holds: the
+    first uncached frame is read to learn the size of a frame, then at most the budget's worth of frames, in
+    ``paths`` order, so that what it read is not evicted by what it read after; the rest are left for the
+    caller's own reads. A file that cannot be read is left out here (the caller's read raises its own error).
+    ``progress`` (a ``lss_core.progress.Progress``, or None) gets one step per frame to read. Returns the
+    number of frames read.
+
+    Threads pay off only when a read waits (a network drive, the first frames over the wire): when the first
+    read takes less than ``FAST_READ_S`` (a local disk, where the time is decoding, which threads do not speed
+    up: measured 1.5 to 2 times slower with threads on the NX frames) the rest is left to the caller's own
+    serial reads."""
+    from .progress import ensure, parallel_map
+    p = ensure(progress)
+    seen, todo = set(), []
+    for path in paths:
+        path = str(path)
+        if path not in seen:
+            seen.add(path)
+            todo.append(path)
+    if CACHE.budget <= 0 or len(todo) < 2:
+        p.start(0)
+        p.finish()
+        return 0
+    uncached = [q for q in todo if not CACHE.has(q)]
+    p.start(len(uncached), 'Reading images')
+    read = 0
+    try:
+        read = _prefetch_uncached(p, todo, uncached, workers)
+    finally:
+        p.finish()
+    return read
+
+
+def _prefetch_uncached(p, todo, uncached, workers):
+    from .progress import parallel_map
+    read = 0
+    if uncached:
+        t0 = time.perf_counter()
+        try:
+            first = read_pilatus(uncached[0])
+        except Exception:
+            return 0
+        slow = time.perf_counter() - t0 >= FAST_READ_S
+        p.step()
+        if not slow:                 # a local disk: threads only add their own cost (measured, #398)
+            return 1
+        read = 1
+        room = max(1, int(CACHE.budget // max(1, first.nbytes)) - (len(todo) - len(uncached)))
+        rest = uncached[1:room]
+        if len(rest) < len(uncached) - 1:
+            p.update(total=1 + len(rest))
+
+        def one(path):
+            try:
+                read_pilatus(path)
+            except Exception:
+                pass                     # the caller's own read reports it
+            return None
+        parallel_map(one, rest, workers=workers, progress=p.stage(len(rest), text='Reading images'))
+        read += len(rest)
+    return read
+
+
+def read_many(paths, workers=None, progress=None):
+    """``[read_pilatus(path) for path in paths]``, the files read concurrently first (``prefetch``); the
+    frames are read-only arrays, in ``paths`` order."""
+    prefetch(paths, workers=workers, progress=progress)
+    return [read_pilatus(path) for path in paths]
