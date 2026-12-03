@@ -47,6 +47,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
     assert stored == {'calibrated_foils': False, 'patch_auto_known_ratio': False,
                       'patch_threshold_percent': 5.5, 'mca_channels': [],   # mca_channels: 2026-11-19
                       'ref_patch_method': 'legacy',                         # 2026-11-22 (default 'joint')
+                      'patch_foil_prior': True,                             # the foil prior on (owner, 2026-12-02, #395)
                       # fitting options and saving (owner, 2026-11-21)
                       'peak_fit': {}, 'mca_fit': {'background': 'quadratic', 'n_peaks': 1}, 'save_asks_note': True, 'auto_save': True, 'live_interval_s': 5.0, 'burn': {},
                       'restore_workbook_settings': True,                   # #145: reopening restores a file's settings (2026-11-27)

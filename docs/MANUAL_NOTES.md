@@ -1316,4 +1316,17 @@ stable (burn tests), the confident 5 % time.
   (<= 10.52 keV), not only at 9.70-10.30 keV. The normalisation chapter and the glossary are updated
   (Reflection guy, 2026-12-02). Caveat: measured at 10 keV, checked on energy-scan scatter at 7.1-7.8 keV only.
 
+- **Foil prior** (Preferences > Ref Patch, on by default since 2026-12-02, owner, #395): with the joint fit, each
+  join's fitted factor is combined with the calibrated foils' ratio, each weighted by its error. The join table's
+  "From" says "joint + foils" where it was used. It is not used across a slit change (Monc/Monp moved by more
+  than 3 %, or no Monp) nor where the fit and the foils disagree by more than 3 sigma: there the fit is used
+  alone. Untick it to get the fit alone (the script line then says `foil_prior=False`). The "Known ratio" box
+  still uses the foils alone at a join. Caveat: each join takes its own prior; the foils' shared errors go into
+  the covariance sidecar, not into the factors.
+
+- **The workbook keeps a Ref Patch's covariance** (2026-12-02, #395): saving a Ref Patch stores its covariance
+  (the factors' full covariance, each point's weights and counting error, each join's fit) with the R, so
+  File > Export all can write the covariance sidecars later without the SPEC file. A reflectivity saved before
+  2026-12-02 still needs the SPEC file for them (its patch is made again from its recipe).
+
 - **Status bar progress and Cancel (#398, 2026-12-03).** Left of the badges, a short label ("Reading Pilatus images", "Fit lines", "GID patch", "Burn test S# n", "Remaking n results"), a percent bar (a moving busy bar when the total is not known) and a Cancel button appear while something long runs, and disappear when it ends. With several tasks the oldest is shown, with "(+N more)"; the tooltip gives the elapsed and estimated remaining time. Cancel stops the task after the step under way (the frame, the spectrum, the level); the window is left as it was. Use it when a fit or a patch was started by mistake. The loading windows over the scan list stay; the status bar mirrors their count. Fit lines runs on a worker thread, so the window stays usable; pressing it again while it runs is refused with a notice.

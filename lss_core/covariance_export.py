@@ -224,6 +224,30 @@ def from_stitched(st, labels=None, provenance=None):
     return CovData(st.q, st.y, st.sigma_meas, st.W, st.Sigma, labels, None, dict(provenance or {}))
 
 
+def chain_prior(order, prior, absorbers):
+    """``patching.chain``'s keywords (``prior=(δ_0, C_prior)``, ``monitor_ratios``) for the foil prior of a
+    reduction (``reflectivity.patch(prior=)``'s {join: (foil step, relative error, Monc/Monp)}) and its
+    ``absorbers`` (Foils, {scan: setting}): the steps' correlated prior (``patching.foil_step_covariance``),
+    joins without a foil step given zero variance (unused). {} when there is no prior."""
+    from . import patching
+    if not prior or not absorbers:
+        return {}
+    foils, setting = absorbers
+    K1 = len(order) - 1
+    js = [j for j in range(K1) if j in prior]
+    mean = np.zeros(K1)
+    Cp = np.zeros((K1, K1))
+    if js:
+        mean[js] = [math.log(prior[j][0]) for j in js]
+        pairs = [(int(setting[order[j]]), int(setting[order[j + 1]])) for j in js]
+        rel = np.array([prior[j][1] for j in js])
+        Ck = patching.foil_step_covariance(foils, pairs)
+        d = np.sqrt(np.clip(np.diag(Ck), 0, None))
+        corr = np.divide(Ck, np.outer(d, d), out=np.zeros_like(Ck), where=np.outer(d, d) > 0)
+        Cp[np.ix_(js, js)] = corr * np.outer(rel, rel)     # each join's own error (its Q_z scaling), foils' correlation
+    return dict(prior=(mean, Cp), monitor_ratios=[prior[j][2] if j in prior else None for j in range(K1)])
+
+
 def joint_covdata(per_scan, order, drops=None, factors=None, qc=0.0217, qoff=0.0, merge='coincident', **kw):
     """The joint-fit patch (``patching.chain``, its defaults unless ``kw``)
     of the scans in ``order`` as ``CovData``: every point as measured,
@@ -290,6 +314,7 @@ class JoinRecord:
     source: str = 'fit'
     n_overlap: int = 0
     linear_fallback: list = field(default_factory=list)
+    model: dict = None              # the joint fit's model at this join (order, window, space, ...; #395)
 
 
 @dataclass
@@ -343,6 +368,8 @@ class TrackedChain:
         fb = {self.labels[m + 1]: j.linear_fallback for m, j in enumerate(self.joins) if j.linear_fallback}
         if fb:
             p['linear_interpolation_fallback'] = fb
+        if any(j.model for j in self.joins):
+            p['join_models'] = [None] + [j.model for j in self.joins]      # the joint fit at each join (#395)
         if self.step_covariance is not None:
             p['step_covariance'] = [[float(v) for v in row] for row in self.step_covariance]
             p['foil_correlated_joins'] = list(self.foil_correlated)
@@ -461,12 +488,14 @@ def _actions(drops, j):
     return acts
 
 
-def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=None):
+def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=None, prior=None):
     if method not in ('legacy', 'corrected', 'joint'):
         raise ValueError("method %r: 'legacy', 'joint' or 'corrected'" % method)
-    drops, factors, step_terms = drops or {}, factors or {}, step_terms or {}
+    drops, factors, step_terms, prior = drops or {}, factors or {}, step_terms or {}, prior or {}
     if step_terms and method != 'joint':
         raise ValueError('a between-scan step error needs the joint patch')
+    if prior and method != 'joint':
+        raise ValueError('the foil prior needs the joint patch')
     from . import reflectivity as refl
     K = len(order)
     labels = ['S%s' % k for k in order]
@@ -476,7 +505,8 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
     sm = _one_count_floor(first, labels[0], dark)        # counting-only error of the merged data
     W = np.zeros((len(first), K))
     W[:, 0] = 1.0
-    joins, a_rows, deltas, known = [], [], [], {}
+    joins, a_rows, deltas, known, priors = [], [], [], {}, {}
+    level = 1.0                                          # the earlier scan's level (reflectivity.patch's)
     for j, key in enumerate(order[1:]):
         m = j + 1
         new = np.atleast_2d(np.array(per_scan[key], dtype=float))
@@ -489,6 +519,7 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
         a = W[overlap1].mean(axis=0)
         given = factors.get(j)
         source = 'fit'
+        model = None
         if method == 'legacy':
             fac_l, ferr_l = stitching._fit_factor(x1, d1[:, 1], d1[:, 2], x2, d2[:, 1], d2[:, 2], overlap1)
             if given is None:
@@ -500,13 +531,32 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
             used = given
             if given is None:
                 f_j, e_j, note = refl_join_factor(d1, d2)
-                used = refl.with_step_term((f_j, e_j), step_terms.get(j))
-                if note.startswith('joint fit impossible'):      # reflectivity.join_factor fell back to legacy
+                impossible = note.startswith('joint fit impossible')     # reflectivity.join_factor fell back to legacy
+                pr = None
+                if j in prior and not impossible:
+                    r_k, rel_k, mon_k = prior[j]
+                    pr = refl.foil_prior((f_j, e_j), (level * r_k, rel_k), mon_k)
+                    pr = pr if pr['use'] else None
+                used = refl.with_step_term(pr['factor'] if pr else (f_j, e_j), step_terms.get(j))
+                if impossible:
                     fac, ferr, fcnt, chi, fb = _ratio_counting(x1, d1[:, 1], sm, x2, d2[:, 1], sm2, overlap1, fac=f_j,
                                                                weights=_legacy_weights(d1, d2, overlap1))
                     source = 'legacy fit (joint impossible)'
                 else:
-                    fac, ferr, fcnt, chi, a, fb = _joint_counting(d1, d2, sm, sm2, W, f_j)
+                    fac, ferr, fcnt, chi, a, fb, model = _joint_counting(d1, d2, sm, sm2, W, f_j)
+                if pr:
+                    # the step w (fitted step) + (1 - w) (foil step): the fit's a-row and counting spread weighted
+                    # by w, the foil step's error by 1 - w (its correlation with other joins' foil steps: _step_covariance)
+                    w = pr['w']
+                    e_prev = np.zeros(K)
+                    e_prev[m - 1] = 1.0
+                    a = w * a + (1 - w) * e_prev
+                    rel_post = math.hypot(w * ferr / fac, (1 - w) * rel_k)
+                    rel_cnt = w * fcnt / fac
+                    fac = pr['factor'][0]
+                    ferr, fcnt = fac * rel_post, fac * rel_cnt
+                    priors[j] = (1 - w, float(np.min(np.atleast_2d(np.array(per_scan[key], dtype=float))[:, 0])))
+                    source = 'joint + foil prior (fit weight %.2f)' % w
             elif step_terms.get(j):
                 used = refl.with_step_term(given, step_terms[j])
             merged = stitching.join(d1.copy(), d2.copy(), mtype='merge', factor=used)
@@ -536,6 +586,7 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
                 x_last, y_last = x2[overlap2[-1] + 1:], y2[overlap2[-1] + 1:]
             xm = np.concatenate([x1[:o0], x1[rng], x_last])
             ym = np.concatenate([d1[:o0, 1], y_avg, y_last])
+        level = fac
         sm, W, fb2 = _merge_rows(x1, sm, W, x2, sm2 * fac, m, overlap1, overlap2)
         if method == 'corrected':
             data = np.column_stack([xm, ym, sm])
@@ -544,11 +595,13 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
         if step_terms.get(j):                 # the step error between the scans (DATA_NEEDS 17c), after the fit
             ferr = refl.with_step_term((fac, ferr), step_terms[j])[1]
             source += ' + between-scan %.3g' % step_terms[j]
+        if given is not None:
+            model = None                      # a known factor: no fit was used
         joins.append(JoinRecord(key, fac, ferr, fcnt, chi, a, float(fac_l), float(ferr_l), source,
-                                int(len(overlap1)), sorted(set(fb) | set(fb2))))
+                                int(len(overlap1)), sorted(set(fb) | set(fb2)), model))
         a_rows.append(a)
         deltas.append(ferr / fac)
-    C, foil_joins, independent = _step_covariance(order, deltas, known, absorbers)
+    C, foil_joins, independent = _step_covariance(order, deltas, known, absorbers, priors)
     if foil_joins:
         Sigma = unc.chain_covariance_full(a_rows, C)
     else:
@@ -579,19 +632,26 @@ def _one_count_floor(rows, label, dark):
     return s
 
 
-def _step_covariance(order, deltas, known, absorbers):
+def _step_covariance(order, deltas, known, absorbers, priors=None):
     """(C_steps, joins on correlated foil steps, known joins taken as independent) (#373). The steps' log errors on
     the diagonal, as before. A known factor whose relative error is the calibrated foils' step error at that join
     (``Foils.step`` of the two scans' settings, at the later scan's first Q_z: what the window's "Known ratio" and
     a recipe written from it give) is that foil step, and the steps of two such joins that change the same foil
     are correlated: their covariance from ``patching.foil_step_covariance``. ``absorbers``: (Foils, {scan:
-    setting}), None when not known (every known factor independent, as before)."""
+    setting}), None when not known (every known factor independent, as before). ``priors``: {join: (1 − w, Q_z)},
+    the joins where the foil prior was combined with the fit (#395): their step holds (1 − w) of the foil step,
+    so their covariance with another foil step is (1 − w) times it."""
     from . import patching
     C = np.diag(np.square(np.asarray(deltas, float)))
-    if not known:
+    priors = priors or {}
+    if not known and not priors:
         return C, [], []
     foils, setting = absorbers if absorbers else (None, {})
     found = []
+    for j, (coef, qz) in sorted(priors.items()):
+        na, nb = setting.get(order[j]), setting.get(order[j + 1])
+        if foils is not None and isinstance(na, (int, np.integer)) and isinstance(nb, (int, np.integer)) and na != nb:
+            found.append((j, int(na), int(nb), qz, coef))
     for j, (rel, qz) in sorted(known.items()):
         na, nb = setting.get(order[j]), setting.get(order[j + 1])
         if foils is None or not isinstance(na, (int, np.integer)) or not isinstance(nb, (int, np.integer)) or na == nb:
@@ -601,15 +661,16 @@ def _step_covariance(order, deltas, known, absorbers):
         except (ValueError, IndexError):
             continue
         if step_rel > 0 and math.isclose(rel, step_rel, rel_tol=1e-9):
-            found.append((j, int(na), int(nb), qz))
+            found.append((j, int(na), int(nb), qz, 1.0))
+    found.sort()
     independent = sorted(set(known) - {f[0] for f in found})
     if len(found) < 2:                 # a single foil step has no other to be correlated with
         return C, [], independent
-    Ck = patching.foil_step_covariance(foils, [(a, b) for _, a, b, _ in found], [q for *_, q in found])
-    for p, (jp, *_) in enumerate(found):
-        for q, (jq, *_) in enumerate(found):
+    Ck = patching.foil_step_covariance(foils, [(f[1], f[2]) for f in found], [f[3] for f in found])
+    for p, (jp, *_, cp) in enumerate(found):
+        for q, (jq, *_, cq) in enumerate(found):
             if p != q:
-                C[jp, jq] = Ck[p, q]
+                C[jp, jq] = cp * cq * Ck[p, q]
     return C, [f[0] for f in found], independent
 
 
@@ -636,7 +697,8 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
       counting errors on both sides (the overlap's scatter against counting
       noise, as §3.2).
 
-    Returns (fac, facerr, facerr_counting, χ²_red, a_m, [])."""
+    Returns (fac, facerr, facerr_counting, χ²_red, a_m, [], the fit's model: order, window, space, likelihood,
+    δ and its errors, χ², dof, the points used and the flags)."""
     from . import patching
     oa, ob = np.argsort(d1[:, 0], kind='stable'), np.argsort(d2[:, 0], kind='stable')
     a_used = patching.Scan(d1[:, 0], d1[:, 1], d1[:, 2])
@@ -660,28 +722,33 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
             chi = r['chi2'] / r['dof']
     except (ValueError, np.linalg.LinAlgError):
         pass
-    return fac, fac * e_c * max(1.0, math.sqrt(chi)), fac * e_c, float(chi), a, []
+    model = dict(order=int(jf.order), n_ext=int(jf.n_ext), space=jf.space, likelihood=jf.likelihood,
+                 delta=float(jf.delta), err=float(jf.err), err_counting=float(jf.err_counting), chi2=float(jf.chi2),
+                 dof=int(jf.dof), points_a=int(na), points_b=int(len(jf.ib)), flags=list(jf.flags))
+    return fac, fac * e_c * max(1.0, math.sqrt(chi)), fac * e_c, float(chi), a, [], model
 
 
-def joint_chain(per_scan, order, drops=None, factors=None, step_terms=None, absorbers=None):
+def joint_chain(per_scan, order, drops=None, factors=None, step_terms=None, absorbers=None, prior=None):
     """The default patch since 2026-11-22 (``reflectivity.patch(method=
     'joint')``: each scan against everything joined so far, the factor from
     the joint fit, the overlap averaged, the factor's error folded into the
     points) with W, σ_meas and Σ carried beside it; ``data`` equals that
     patch bit for bit. Σ from the joint factors' counting spread
-    (``_joint_counting``)."""
-    return _chain(per_scan, order, drops, factors, 'joint', step_terms, absorbers)
+    (``_joint_counting``). ``prior``: as ``reflectivity.patch(prior=)`` (the foil prior, #395)."""
+    return _chain(per_scan, order, drops, factors, 'joint', step_terms, absorbers, prior)
 
 
-def tracked_chain(per_scan, order, drops=None, factors=None, method='joint', step_terms=None, absorbers=None):
+def tracked_chain(per_scan, order, drops=None, factors=None, method='joint', step_terms=None, absorbers=None,
+                  prior=None):
     """``joint_chain`` or ``legacy_chain`` by the patch ``method`` used. ``absorbers``: (Foils, {scan: absorber
-    setting}), so that known foil ratios that change the same foil are correlated in Σ (#373; ``_step_covariance``)."""
+    setting}), so that known foil ratios that change the same foil are correlated in Σ (#373; ``_step_covariance``),
+    and so are the joins where the foil ``prior`` was combined with the fit (#395)."""
     if method == 'legacy':
-        if step_terms:
-            raise ValueError('a between-scan step error needs the joint patch')
+        if step_terms or prior:
+            raise ValueError('a between-scan step error or the foil prior needs the joint patch')
         return legacy_chain(per_scan, order, drops, factors, absorbers)
     if method == 'joint':
-        return joint_chain(per_scan, order, drops, factors, step_terms, absorbers)
+        return joint_chain(per_scan, order, drops, factors, step_terms, absorbers, prior)
     raise ValueError("patch method %r: 'joint' or 'legacy'" % method)
 
 

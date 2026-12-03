@@ -499,7 +499,70 @@ def with_step_term(factor, x):
     return (f, abs(f) * math.sqrt((e / f) ** 2 + float(x) ** 2) if f else e)
 
 
-def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD, notes=None, step_terms=None):
+FOIL_PRIOR_Z_MAX = 3.0      # fit and foils further apart than this: the foils don't describe the join (patching.prior_mask)
+
+
+def foil_prior(fit, known, monitor, z_max=FOIL_PRIOR_Z_MAX, tol=None):
+    """The foil prior at one join (#395, on by default since 2026-12-02): the fitted factor and the calibrated
+    foils' ratio combined in ln, each weighted by 1/σ², as ``patching.chain(prior=...)`` combines them, join by
+    join (each join's own prior; the prior's correlation between joins does not move the estimate here, and
+    ``covariance_export`` carries it into Σ).
+
+    ``fit``: (factor, error) fitted at the join; ``known``: (ratio, relative error) on the factor's scale (the
+    earlier scan's level × the foil step, as the window's "Known ratio"), or None; ``monitor``:
+    ``monitor_change()``, or None. Refused, so that the fit is used alone, as ``patching.prior_mask``: no known
+    ratio; Monc/Monp unknown or changed by more than ``tol`` (``MONITOR_TOLERANCE``: a slit change, P29); or fit
+    and foils more than ``z_max`` σ apart. Returns a dict: use, factor ((f, e) to join with: the fit's where
+    refused), w (the fit's weight in ln, 1 where refused), z, why ('' where used)."""
+    tol = MONITOR_TOLERANCE if tol is None else tol
+    f, e = float(fit[0]), float(fit[1])
+    out = dict(use=False, factor=(f, e), w=1.0, z=None, why='')
+    if known is None:
+        out['why'] = 'no known ratio at this energy and setting'
+        return out
+    k, k_rel = float(known[0]), float(known[1])
+    s_f = abs(e / f) if f else math.inf
+    if not (f > 0 and k > 0 and math.isfinite(s_f) and s_f > 0 and k_rel > 0):
+        out['why'] = 'no usable fit or known ratio'
+        return out
+    z = math.log(f / k) / math.hypot(s_f, k_rel)
+    out['z'] = z
+    if monitor is None or not math.isfinite(monitor):
+        out['why'] = 'monitor ratio unknown (no Monp): a slit change cannot be ruled out'
+    elif abs(monitor - 1) > tol:
+        out['why'] = 'Monc/Monp changed x%.3f across the join (slits?): the foil ratio does not apply' % monitor
+    elif abs(z) > z_max:
+        out['why'] = 'fit and foils disagree by %.1f sigma' % z
+    else:
+        w = k_rel ** 2 / (s_f ** 2 + k_rel ** 2)
+        d = w * math.log(f) + (1 - w) * math.log(k)
+        s = 1 / math.sqrt(1 / s_f ** 2 + 1 / k_rel ** 2)
+        out.update(use=True, factor=(math.exp(d), math.exp(d) * s), w=w)
+    return out
+
+
+def foil_priors(order, foils, settings, monitors, first_qz):
+    """{join: (foil step, its relative error, Monc/Monp across the join)} for ``patch(prior=)``: the calibrated
+    foils' step between consecutive scans of ``order`` (``Foils.step`` at the later scan's first Q_z, as the
+    window's "Known ratio"). ``settings``: {scan: absorber setting}; ``monitors``: {join: ``monitor_change()``};
+    ``first_qz``: {scan: its lowest Q_z}. Joins whose settings are not known integers are left out."""
+    out = {}
+    if foils is None:
+        return out
+    for j in range(len(order) - 1):
+        na, nb = settings.get(order[j]), settings.get(order[j + 1])
+        if not all(isinstance(n, (int, np.integer)) and not isinstance(n, bool) for n in (na, nb)):
+            continue
+        try:
+            r, rel = foils.step(int(na), int(nb), qz=float(first_qz[order[j + 1]]))
+        except (ValueError, IndexError, KeyError):
+            continue
+        out[j] = (float(r), float(rel), monitors.get(j))
+    return out
+
+
+def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD, notes=None, step_terms=None,
+          prior=None):
     """Join the scans in ``order`` (legacy chain: each scan against
     everything joined so far, the overlap averaged, the factor's error
     folded into the points, P4). ``drops`` maps the join number (0 for the
@@ -513,13 +576,20 @@ def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD
     ``step_terms``: {join number: X}, an extra relative error between the two
     scans added in quadrature to the factor's error before it is folded into
     the points (DATA_NEEDS 17c; ``patching.between_scan_term``); None or {}
-    changes nothing. Not with the 'legacy' method (its files never change)."""
+    changes nothing. Not with the 'legacy' method (its files never change).
+    ``prior``: {join number: (foil step, relative error, Monc/Monp)} (``foil_priors``): where the factor is
+    fitted, it is combined with the foils' ratio (``foil_prior``: the earlier scan's level × the step) before the
+    step term; None or {} changes nothing. The joint patch only."""
     drops = drops or {}
     factors = factors or {}
     step_terms = step_terms or {}
+    prior = prior or {}
     if step_terms and method == 'legacy':
         raise ValueError('a between-scan step error needs the joint patch (the legacy files never change)')
+    if prior and method == 'legacy':
+        raise ValueError('the foil prior needs the joint patch (the legacy files never change)')
     data = np.array(per_scan[order[0]], dtype=float)
+    level = 1.0                      # the level of the scan before the join, on the first scan's scale
     for j, key in enumerate(order[1:]):
         new = np.array(per_scan[key], dtype=float)
         if j in drops:
@@ -532,8 +602,15 @@ def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD
         if factor is None and method != 'legacy':
             f, e, note = join_factor(data[:, :3], new[:, :3], method)
             factor = (f, e)
+            if j in prior and not note.startswith('joint fit impossible'):
+                r, rel, mon = prior[j]
+                pr = foil_prior(factor, (level * r, rel), mon)
+                if pr['use']:
+                    factor = pr['factor']
+                    note = '; '.join(filter(None, [note, 'foil prior (fit weight %.2f)' % pr['w']]))
             if note and notes is not None:
                 notes.append((j, note))
+        level = factor[0] if factor is not None else level
         if step_terms.get(j):
             factor = with_step_term(factor, step_terms[j])
         data = stitching.join(data, new, mtype='merge', factor=factor)
