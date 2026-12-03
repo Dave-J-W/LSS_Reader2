@@ -25,6 +25,9 @@ in `docs/SCRIPTING.md`, "Progress, Cancel and threads".
   - One Delaunay triangulation is shared by arrays with the same points (`gid.griddata(..., triangulation=)`).
   - The escape fractions are worked out once per energy axis.
   - Never change a float to gain speed (rule 1). An analytic Jacobian was dropped because values moved.
+- **Compiled code (C, C++, Cython, Numba) was not tried in #398.** The measured options and their costs are in
+  `docs/notes/2026-12-03-compiled-code-and-processes.md`. A pool of processes started once ran 1000 small fits
+  3.8 × faster with identical results (`tests/tools/bench_pool_vs_threads.py`); threads made them slower.
 
 ## 2. In `lss_core` (no Qt, ever)
 

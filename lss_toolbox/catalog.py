@@ -59,6 +59,8 @@ HELPERS = {
     'xrf_bayes.py': 'a Bayesian fit of the line area (a Metropolis chain), an engine of xrf_tune (fitbench phase 4)',
     'xrf_recommend.py': 'the hybrid recommender (recognise the conditions, look up the rule table, run its method), '
                         'a contestant of xrf_tune (fitbench phase 6)',
+    'bench_pool_vs_threads.py': 'a command-line benchmark: many small least-squares fits one by one, on threads and on '
+                                'warm processes, and whether the results are identical (#398)',
     'bench_compare.py': 'a command-line benchmark: two checkouts timed case by case on NX and the synthetic beamtime, '
                         'interleaved, each run a fresh process (#398; docs/notes/2026-12-03-speed-progress-threads.md)',
 }
