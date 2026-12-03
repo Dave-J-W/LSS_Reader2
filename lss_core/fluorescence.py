@@ -21,6 +21,7 @@ import numpy as np
 
 from .absorbers import Foils, attenuation
 from .errors import as_model
+from .progress import Cancelled, ensure
 
 
 EV_GAIN = 0.5      # a calibration gain above this per channel is in eV (no keV detector has 0.5 keV channels)
@@ -442,7 +443,7 @@ def credible_line(ref, j, centre, noise_kev=0.12):
 
 
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
-                    credible=True, limits_when_refused=True):
+                    credible=True, limits_when_refused=True, progress=None):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -493,13 +494,24 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     reader fit), step, options (as used by the reader's fit), width_at
     (keV; None when the width was left free), refused ('' or why), escape
     (``fit_escape``'s result, or None when not tried), escape_mode, limits
-    ([] unless refused or no line was found; ``line_limits``' rows))."""
+    ([] unless refused or no line was found; ``line_limits``' rows)).
+
+    ``progress`` (an ``lss_core.progress.Progress``, #398): stepped once per spectrum in each part (XeRay, the
+    reader's fit, the limits), the parts weighted by their share of the time; ``Cancelled`` is raised between
+    spectra once it is cancelled. The result does not depend on it."""
     import dataclasses
     from . import peaks
+    prog = ensure(progress)
+    prog.start(100, 'Fitting lines')
+    n_spectra = len(data)
     x = np.asarray(data[0], float)[:, 0]
     step = float(np.median(np.abs(np.diff(x))))
     centre = options.centres[0] if options.centres else None
-    xr = [xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre) for d in data]
+    xr = []
+    with prog.stage(55, n_spectra, 'XeRay fits') as sp:
+        for d in data:
+            xr.append(xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre))
+            sp.step()
     mode = escape_mode(strip_escapes)
     escape = None
     data = [np.asarray(d, float) for d in data]
@@ -523,8 +535,11 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         width_at = centre if centre is not None else (float(np.median(found)) if found else None)
         if width_at is not None:
             o = dataclasses.replace(o, fwhm=detector_fwhm(width_at, noise_kev))
-    ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
-                                 weights='poisson' if poisson else 'data', templates=templates, template_scale=scale)
+    prog.step(5)                                      # the escape
+    with prog.stage(30, text='Line fits') as sp:
+        ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
+                                     weights='poisson' if poisson else 'data', templates=templates,
+                                     template_scale=scale, progress=sp)
     j = peaks.line_index(ref, o.centres) if each else None
     refused, limits = '', []
     if credible and each and j is not None:
@@ -532,8 +547,10 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         if refused:                                   # no number rather than a wrong one (#259)
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
     if not each and limits_when_refused and centre is not None and options.x_range:     # refused, or no line found
-        limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), options.x_range,
-                             escape if escape is not None and escape['used'] else None)
+        with prog.stage(10, text='Limits') as sp:
+            limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), options.x_range,
+                                 escape if escape is not None and escape['used'] else None, progress=sp)
+    prog.finish()
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
                 escape=escape, escape_mode=mode, limits=limits)
 
@@ -684,13 +701,14 @@ def _level_words(rules, axis, level):
 
 def fit_line_series_recommended(data, options, poisson=True, detector_width=False, noise_kev=0.12,
                                 strip_escapes=True, credible=True, beam_kev=None, experiment_type=None,
-                                rules=None, angle_deg=90.0, noise_set=False):
+                                rules=None, angle_deg=90.0, noise_set=False, progress=None):
     """``fit_line_series`` with its method chosen from the conditions (experimental, off by default in the
     window: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The inputs are
     ``fit_line_series``', plus the beam energy (keV, None when not known), the experiment type
     (``RECOMMEND_TYPES``; default 'time_series' for a series, 'single_spectrum' for one spectrum), the
     scattering angle, and ``noise_set``: True where the user has set the detector's noise (``noise_was_set``).
-    ``fit_line_series`` itself is unchanged.
+    ``fit_line_series`` itself is unchanged. ``progress`` (#398) is passed to each fit tried (it starts again with
+    each); ``Cancelled`` is never caught here.
 
     1. **Recognise the conditions** (lss_core.xrf_conditions.recognise) from what the reader knows: the energy
        axis, the counts (normalised, with their σ), the line (``options.centres[0]``; when none is given, the line
@@ -728,7 +746,7 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
 
     def as_set_fit():
         if not first:                         # the fit as set runs once at most (also for the line's energy)
-            first.append(fit_line_series(data, options, noise_kev=noise_kev, **as_set))
+            first.append(fit_line_series(data, options, noise_kev=noise_kev, progress=progress, **as_set))
         return dict(first[0])
 
     def default(why):
@@ -800,7 +818,9 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                 tried.append((m, 'not run: %s' % why))
                 continue
             try:
-                both = fit_line_series(data, options, noise_kev=noise_kev, **fit)
+                both = fit_line_series(data, options, noise_kev=noise_kev, progress=progress, **fit)
+            except Cancelled:
+                raise
             except Exception as exc:          # this fit alone: the next one is tried
                 tried.append((m, 'failed: %s: %s' % (exc.__class__.__name__, exc)))
                 continue
@@ -829,6 +849,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
         if tried:
             said.append('Tried: %s.' % '; '.join('%s (%s)' % t for t in tried))
         return default('none of the table\'s methods (%s) could be used here' % (', '.join(order) or 'none'))
+    except Cancelled:
+        raise
     except Exception as exc:                  # never worse than the reader's own fit
         return default('the recommender failed (%s: %s)' % (exc.__class__.__name__, exc))
 
@@ -1103,7 +1125,7 @@ def fit_escape(data, centre, fwhm, x_range, force=False, shifts=ESCAPE_SHIFTS):
     return out
 
 
-def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, background='quadratic'):
+def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, background='quadratic', progress=None):
     """Each spectrum's line area with its error and its unified (Feldman–Cousins) interval at ``cl`` (#261), for
     a line whose shape the sum cannot give: the area of a Gaussian of ``fwhm`` (the detector's) at ``centre``
     (the line asked for), with the box's background and, when ``escape`` (a ``fit_escape`` result) was used,
@@ -1116,7 +1138,10 @@ def line_limits(data, centre, fwhm, x_range, escape=None, cl=LIMIT_CL, backgroun
     from . import confidence
     nb = {'constant': 1, 'linear': 2, 'quadratic': 3, 'cubic': 4}[background]
     rows = []
+    prog = ensure(progress)
+    prog.start(len(data))
     for d in data:
+        prog.step()                                   # (Cancelled between spectra)
         d = np.asarray(d, float)
         use = escape is not None and escape.get('used')
         dd = d if use else strip_escape(d)

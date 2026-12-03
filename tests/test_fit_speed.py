@@ -60,3 +60,175 @@ def test_the_escape_fractions_kept_per_energy_axis_are_the_scalar_loops():
     out = fl.strip_escape(d, 0.8)
     assert np.array_equal(out[:, 1], d[:, 1] - 0.8 * ref * np.interp(up, e, d[:, 1], right=0.0))
     assert not fl._escape_fractions(up).flags.writeable
+
+
+# ---- results do not depend on the number of workers; the progress hooks (#398) --------------------------------
+
+import dataclasses       # noqa: E402
+import math              # noqa: E402
+import os                # noqa: E402
+
+from lss_core import fluorescence as fl, peaks, progress     # noqa: E402
+
+NX = os.path.join('sample_data', 'NX_school', '2026sep', '20260923')
+
+
+def _series(n=30, seed=0, escape=False):
+    """n synthetic MCA spectra (energy, normalised counts, sigma): a Zn-like line and a weak neighbour on a sloping
+    background, Poisson noise."""
+    e = np.linspace(4.5, 8.5, 800)
+    rng = np.random.default_rng(seed)
+    out = []
+    for i in range(n):
+        amp = 150.0 * (1 + 0.5 * np.sin(i / 7.0))
+        true = (amp * np.exp(-((e - 6.40) / 0.07) ** 2 / 2) + 0.2 * amp * np.exp(-((e - 7.06) / 0.075) ** 2 / 2)
+                + 20.0 - 2.0 * (e - 6.4) + (30 * np.exp(-((e - 4.66) / 0.09) ** 2 / 2) if escape else 0.0))
+        cnt = rng.poisson(true).astype(float)
+        out.append(np.column_stack([e, cnt / 0.5, np.sqrt(np.maximum(cnt, 1)) / 0.5]))
+    return out
+
+
+OPT = peaks.FitOptions(centres=(6.40,), n_peaks=1, x_range=(6.0, 6.8))
+
+
+def _leaves(obj, out=None, path=''):
+    out = {} if out is None else out
+    if isinstance(obj, np.ndarray) or isinstance(obj, (int, float, str, bool, np.generic)) or obj is None:
+        out[path] = obj
+    elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        for f in dataclasses.fields(obj):
+            _leaves(getattr(obj, f.name), out, path + '.' + f.name)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _leaves(v, out, path + '[%r]' % (k,))
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _leaves(v, out, path + '[%d]' % i)
+    return out
+
+
+def _same(a, b):
+    la, lb = _leaves(a), _leaves(b)
+    assert la.keys() == lb.keys()
+    for k in la:
+        x, y = la[k], lb[k]
+        if isinstance(x, (np.ndarray, float, np.floating)):
+            assert np.array_equal(np.asarray(x), np.asarray(y), equal_nan=True), k
+        else:
+            assert x == y, k
+
+
+def test_line_fits_do_not_depend_on_the_number_of_workers(monkeypatch):
+    data, esc = _series(24), _series(12, escape=True)
+    out = {}
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        a = fl.fit_line_series(data, OPT)
+        b = fl.fit_line_series(esc, OPT, strip_escapes='auto')
+        c = peaks.fit_series(data[0][:, 0], [d[:, 1] for d in data], [d[:, 2] for d in data], OPT)
+        out[w] = (a, b, c)
+    _same(out['1'], out['4'])
+
+
+def test_the_line_fits_keep_their_numbers():
+    b = fl.fit_line_series(_series(30), OPT)
+    p = b['each'][3].peaks[b['j']]
+    assert b['ref'].peaks[0].area == pytest.approx(1844.935305764004, rel=1e-9)
+    assert p.area == pytest.approx(63.38687619683579, rel=1e-9) and p.area_err == pytest.approx(1.0800045515650565,
+                                                                                                    rel=1e-9)
+    assert b['xeray'][3].area == pytest.approx(12534.171839775796, rel=1e-9)
+
+
+def test_trend_comparisons_do_not_depend_on_the_number_of_workers(monkeypatch):
+    out = {}
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        out[w] = [trends.compare(t, y, s, errors=e, t0=0.0) for t, y, s in _curves()[:6] for e in ('given', 'scatter')]
+    _same(out['1'], out['4'])
+
+
+def test_the_nx_burn_does_not_depend_on_the_number_of_workers_and_keeps_its_numbers(monkeypatch):
+    from lss_core.experiment import Experiment
+    out = {}
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        out[w] = Experiment(NX).burn(15)
+    _same(out['1'].trends, out['4'].trends)
+    _same(out['1'].values, out['4'].values)
+    c = out['1'].trends['intensity']
+    assert c.best == 'linear' and out['1'].safe_time()[1] == 'fwhm'
+    assert out['1'].safe_time()[0] == pytest.approx(39.09154419437348, rel=1e-9)
+    assert c.fits['double exponential'].chi2 == pytest.approx(14.820314178697831, rel=1e-9)
+    assert c.fits['exponential'].params[0] == pytest.approx(0.00029537196682025857, rel=1e-9)
+    assert c.change.confident == pytest.approx(61.861101374484655, rel=1e-9)
+
+
+class _Spy(progress.Progress):
+    """A Progress that records every step and the fraction after it."""
+    def __init__(self, cancel_after=None):
+        super().__init__('spy')
+        self.log, self.cancel_after = [], cancel_after
+
+    def step(self, n=1, text=None):
+        super().step(n, text) if not (self.cancel_after is not None and len(self.log) >= self.cancel_after) \
+            else self.cancel()
+        self.log.append((n, self.fraction))
+        self.check()
+
+
+def test_fit_series_steps_once_per_spectrum():
+    data = _series(15)
+    spy = progress.Progress()
+    ref, each = peaks.fit_series(data[0][:, 0], [d[:, 1] for d in data], [d[:, 2] for d in data], OPT, progress=spy)
+    assert len(each) == 15 and spy.total == 16 and spy.done == 16 and spy.fraction == 1.0   # the sum, then each
+
+
+def test_fit_line_series_progress_reaches_one_and_never_goes_back(monkeypatch):
+    data = _series(20)
+    p = progress.Progress()
+    seen = []
+    real = fl.xeray_fit
+
+    def watch(*a, **k):
+        seen.append(p.fraction)
+        return real(*a, **k)
+    monkeypatch.setattr(fl, 'xeray_fit', watch)
+    both = fl.fit_line_series(data, OPT, progress=p)
+    assert len(seen) == 20 and seen == sorted(seen) and seen[0] == 0.0 and 0.4 < seen[-1] < 0.55   # one step each
+    assert p.fraction == 1.0 and p.finished and len(both['each']) == 20
+    monkeypatch.undo()
+    _same(fl.fit_line_series(data, OPT), both)       # watching it changes nothing
+
+
+def test_the_limits_step_per_spectrum_too():
+    data = _series(9)
+    spy = progress.Progress()
+    both = fl.fit_line_series(data, peaks.FitOptions(centres=(5.0,), n_peaks=1, x_range=(4.7, 5.3)), progress=spy)
+    assert len(both['limits']) == 9 and spy.fraction == 1.0
+
+
+def test_cancelling_stops_a_series_between_spectra(monkeypatch):
+    data = _series(40)
+    x = data[0][:, 0]
+    spy = _Spy(cancel_after=6)
+    with pytest.raises(progress.Cancelled):
+        peaks.fit_series(x, [d[:, 1] for d in data], [d[:, 2] for d in data], OPT, progress=spy)
+    assert len(spy.log) < 40
+    p = progress.Progress()
+    p.cancel()
+    with pytest.raises(progress.Cancelled):
+        fl.fit_line_series(data, OPT, progress=p)
+    with pytest.raises(progress.Cancelled):          # the recommender never swallows it
+        fl.fit_line_series_recommended(data, OPT, progress=p)
+    p, calls = progress.Progress(), []
+    real = fl.xeray_fit
+
+    def cancel_at_ten(*a, **k):
+        calls.append(1)
+        if len(calls) == 10:
+            p.cancel()
+        return real(*a, **k)
+    monkeypatch.setattr(fl, 'xeray_fit', cancel_at_ten)
+    with pytest.raises(progress.Cancelled):          # mid-way, in the XeRay part: stops before the next spectrum
+        fl.fit_line_series(data, OPT, progress=p)
+    assert len(calls) == 10

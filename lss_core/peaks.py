@@ -475,7 +475,8 @@ def _poisson_step(A, y, s, coef, iters=20):
     return coef, np.sqrt(k * np.maximum(A @ coef, floor))
 
 
-def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0):
+def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0,
+               progress=None):
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
@@ -492,7 +493,11 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     scatter (``fluorescence.escape_template``, #261). The sum's fit sees the
     sum less ``template_scale`` × the summed templates; each spectrum's fit
     gets its template as one more free linear term beside the background (its
-    size is not returned)."""
+    size is not returned).
+
+    ``progress`` (an ``lss_core.progress.Progress``, #398): started with one unit for the sum's fit and one per
+    spectrum, stepped as each is done; ``Cancelled`` is raised between spectra once it is cancelled."""
+    from .progress import ensure
     if weights not in WEIGHTS:
         raise ValueError('weights %r: use one of %s' % (weights, ', '.join(WEIGHTS)))
     o = (options or FitOptions()).check()
@@ -503,7 +508,10 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     if T is not None and template_scale:
         tot = tot - template_scale * T.sum(axis=0)
     st = None if S is None else np.sqrt(np.sum(S ** 2, axis=0))
+    prog = ensure(progress)
+    prog.start(len(Y) + 1, 'Line fits')
     ref = fit(x, tot, st, o)
+    prog.step()
     if not ref.ok or not ref.peaks:
         return ref, []
     x = np.asarray(x, float)
@@ -516,6 +524,7 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     A0 = np.column_stack(cols)
     out = []
     for k in range(len(Y)):
+        prog.step()
         A = A0
         if T is not None and np.any(np.abs(T[k][w]) > 0):
             A = np.column_stack([A0, T[k][w]])
