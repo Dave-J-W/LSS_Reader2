@@ -28,6 +28,21 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 - **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
   cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
+## Next (the owner asked "What's next?", 2026-12-03; this is the answer, ranked)
+
+1. **#407's red tests** (claimed by gidder; main man on it): they follow the CPU's BLAS kernels (AVX-512 fails,
+   `OPENBLAS_CORETYPE=Haswell` passes; `docs/notes/2026-12-03-fit-lines-depends-on-blas-kernels.md`, posted on
+   #407). `main` stays red until the fit is made robust, and every merge needs the owner's exception. Help find
+   the computation if main man or gidder hands it over.
+2. **#410:** the scan-shape fit only on alignment scans, as the owner decided. It is the largest wait a user still
+   feels: 3 of 3.6 s on each selection of a reflectivity scan. Unclaimed; it touches the window, so announce it
+   on the issue.
+3. **#414:** the SPEC file parsed 1.3–1.7× faster with identical output, and once per window rather than several
+   times (live mode most). Unclaimed.
+4. **#436:** the Tools staleness check's git calls (5.3 s of 13.2 s); developer-facing.
+5. **#413's git memo:** the version found once per process instead of once per saved result.
+6. **fitbench #6, #8:** the EXAFS fixtures (a disk cache), the blanks tables.
+
 ## Done after the pool (2026-12-03, the owner: "Continue"; fitbench resumed by the owner's word)
 
 - **The reader, #416** ([PR #437](https://github.com/Dave-J-W/LSS_Reader2/pull/437), merged `009599a`, with CI red
