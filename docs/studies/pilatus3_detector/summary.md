@@ -74,7 +74,7 @@ readings agree with this order and no other):
 | Counting, on the counts the counter saw | √n | σ = FF · g · √n, with g the rate correction's slope (×1.003 at 1×10⁴ cps, ×1.04 at 1×10⁵, ×1.13 at 4×10⁵ against √value) |
 | Camserver's two roundings | at most 1/12 count² each; 0 at low counts | min(1/12, correction²) |
 | Flat field unapplied at low counts | up to ±1.5 % per pixel | removed by the inversion (#390) |
-| Rate-correction systematic | about 15 % of the loss (INFERRED) | `sigma_rate`, kept apart; correlated between pixels at similar rates. Not exported yet: the sidecar's optional term waits on #375 |
+| Rate-correction systematic | about 15 % of the loss (INFERRED) | `sigma_rate`, kept apart; correlated between pixels at similar rates. Offered in the sidecar as the optional term `rate_correction` (#388): one label, weights σ_rate / value per point, cov [[1]], never in the error column; 0.19 % at Qz 0.02 on NX 6–9 |
 | Saturated pixel (full counter) | its value is a lower bound | flagged, including where FF < 1 reads below `Count_cutoff`; a reflectivity point whose box holds one is left out by default |
 
 The conservative σ form is a choice that a dispersion test would settle (DATA_NEEDS 33).

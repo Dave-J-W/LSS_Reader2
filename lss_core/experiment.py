@@ -110,6 +110,9 @@ class ReflectivityResult:
     #                                                    boxes): points with full counters, lower bounds (#388)
     chip_boundary: list = field(default_factory=list)  # (scan, point) whose signal box touches a PILATUS3 chip
     #                                                    boundary (tier 3: larger pixels, charge sharing; #391)
+    rate_rel: dict = None                              # scan -> the rate correction's relative error of each row of
+    #                                                    per_scan (#388; NaN without camserver's errors), for the
+    #                                                    sidecar's optional term 'rate_correction'
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -164,6 +167,8 @@ class ReflectivityResult:
         bs = (steps or {}) if applied else ce.between_scan_steps(self.per_scan, self.order, minutes, table, moved,
                                                                  slope)
         ref, rrf = ce.with_between_scans(ref, rrf, bs, applied, minutes, q_los, table, moved, slope)
+        if self.rate_rel:                  # #388: the PILATUS3 rate correction's own error, offered, never applied
+            ref, rrf = ce.with_rate_correction(ref, rrf, cd, ce.rate_weights(cd, self.per_scan, self.rate_rel))
         # #378: the fitter's priors as optional top-level keys (normalisation, Qoff as given, the edge's sQz)
         return ce.with_parameters(ref, rrf, ce.fit_parameters(ref, energy_kev=self.energy_kev,
                                                               qc=st.get('qc', 0.0217)))
@@ -568,6 +573,7 @@ class Experiment:
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
         full = []                          # (scan, point, n signal, n background): full counters in the boxes (#388)
         chips = []                         # (scan, point): signal box on a chip boundary (#391)
+        rates = {}                         # (scan, point): the rate correction's relative error (#388)
         frames = [f for f in self.frames(scans)        # one listing of the folders (a round trip each on a share)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         self._prefetch(frames, workers)
@@ -586,7 +592,10 @@ class Experiment:
                                       slit, bg_offset, direction, f.distance,
                                       low_qz_slit=(first or low_qz_slit),
                                       roi_bad_pixel_factor=roi_bad_pixel_factor,
-                                      saturated=pe.saturated if pe is not None else None, **geo)
+                                      saturated=pe.saturated if pe is not None else None,
+                                      sigma_rate=pe.sigma_rate if pe is not None else None, **geo)
+            if 'rate_rel' in info:
+                rates[(f.scan, f.index)] = info['rate_rel']
             nsat = info.get('saturated', (0, 0, 0))
             if any(nsat):
                 full.append((f.scan, f.index, nsat[0], nsat[1] + nsat[2]))
@@ -638,7 +647,9 @@ class Experiment:
                                        **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
                                   self._foil_settings(order) if factors or prior else None,
-                                  self._energy_kev(order), minutes, moved, slope, full, chips)
+                                  self._energy_kev(order), minutes, moved, slope, full, chips,
+                                  {k: np.array([rates.get((k, p), np.nan) for p in pts[k]]) for k in per_scan}
+                                  if rates else None)
 
     def _energy_kev(self, order):
         """The first scan's energy (keV) from its wavelength, or None."""

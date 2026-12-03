@@ -198,7 +198,7 @@ class SpotTrack:
 
 def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
               direction, distance, low_qz_slit, roi_bad_pixel_factor=None, axis='rows', shift=0.0, search=3,
-              track=None, saturated=None, tiers='detector'):
+              track=None, saturated=None, tiers='detector', sigma_rate=None):
     """One reflectivity point from one frame (see module docstring).
 
     Returns (row, info); info holds the beam centre found, the expected
@@ -223,7 +223,11 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     frame; None: every pixel summed), for a caller whose ``detector`` last opened
     another frame (the window); 'detector' (default) keeps the detector's. Tiers 0
     and 1 never enter a box, tier 2 not a background box; info adds
-    'chip_boundary' when the signal box touches tier 3.
+    'chip_boundary' when the signal box touches tier 3. ``sigma_rate``: the
+    frame's rate-correction error per pixel (``pilatus3.PixelErrors.sigma_rate``,
+    #388); info then adds 'sigma_rate', its sum over the signal box (fully
+    correlated, and the background's left out: conservative), and 'rate_rel',
+    that over the net signal (NaN where the net is not positive).
     """
     if not isinstance(tiers, str):
         detector.pixelTiers = tiers
@@ -273,6 +277,16 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     if saturated is not None:
         boxes = (detector.roiParts or {}).get('boxes', [])[:3]
         info['saturated'] = tuple(int(np.sum(saturated[b])) for b in boxes) + (0,) * (3 - len(boxes))
+    if sigma_rate is not None:              # #388: the rate correction's own error, kept apart from the column
+        p = detector.roiParts or {}
+        use = p.get('use') or [(b, 1.0) for b in p.get('boxes', [])]
+        counts = np.asarray(image, float)              # the frame's counts: sigma_rate's units (net is per monitor)
+        sums = [float(np.sum(counts[ix]) * f) for ix, f in use]
+        raw_net = sums[0] - (sum(sums[1:3]) / 2.0 if len(sums) >= 3 else 0.0)
+        ix, f = use[0]
+        sr = float(np.nansum(np.asarray(sigma_rate, float)[ix]) * f)
+        info['sigma_rate'] = sr
+        info['rate_rel'] = sr / raw_net if raw_net > 0 else float('nan')
     if track is not None:
         info.update(found=found, search=region)
         if found:

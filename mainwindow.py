@@ -4646,6 +4646,7 @@ class MainWindow (QMainWindow):
         self.pilbadpixLoc = {}
         self.pilSaturated = {}      # frame -> its full counters (pilatus3, #388), when camserver's errors apply
         self.pilTiers = {}          # frame -> its pixel tiers (pilatus3.mask_tiers, #391), likewise
+        self.pilSigmaRate = {}      # frame -> its rate-correction error per pixel (pilatus3, #388), likewise
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames
         for i in self.selectedPilFramesNums:
             if len(self.ui.backgroundListWidget.selectedItems())==0:
@@ -4657,6 +4658,7 @@ class MainWindow (QMainWindow):
                 self.pilbadpixLoc[i] = self.pilatus.imbadPix
                 if self.pilatus.pixelErrors is not None:
                     self.pilSaturated[i]=self.pilatus.pixelErrors.saturated
+                    self.pilSigmaRate[i]=self.pilatus.pixelErrors.sigma_rate
                 self.pilTiers[i]=self.pilatus.pixelTiers
             else:
                 self.pilatus.openFile(self.pilFileNames[i],bad_pix=bad_pix,bad_fac=bad_fac)
@@ -4664,6 +4666,7 @@ class MainWindow (QMainWindow):
                 self.pilErrorData[i]=self.pilatus.errorData
                 if self.pilatus.pixelErrors is not None:
                     self.pilSaturated[i]=self.pilatus.pixelErrors.saturated
+                    self.pilSigmaRate[i]=self.pilatus.pixelErrors.sigma_rate
                 self.pilTiers[i]=self.pilatus.pixelTiers
                 self.pilatus.sumFiles({i:self.pilData[i]},{i:self.pilErrorData[i]},absfac=self.absfac,absnum=[self.pilSelected_AbsNum[j]],mon=[self.pilSelectedMonc[j]],gain=self.pilGains([self.pilSelectedScanNum[j]])) # For the Normalization Calculation Only!!
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
@@ -9200,6 +9203,7 @@ class MainWindow (QMainWindow):
         self.refFlagsPending=[]
         self.refSaturated=[]    # (scan, point, n signal, n background): full counters in the boxes (#388)
         self.refChipBoundary=[] # (scan, point): signal box on a PILATUS3 chip boundary (#391)
+        self.refRateRel={}      # (scan, point): the rate correction's relative error, the sidecar's term (#388)
         self.refErrorModel=self.errorModel   # recorded for the Script pane
         self.refRoiFactorUsed=self.refRoiBadPixelFactor()   # F95 B3, for the Script pane
         tracks={}               # scan -> the 1M's SpotTrack (#238), as Experiment.reflectivity keeps them
@@ -9217,7 +9221,10 @@ class MainWindow (QMainWindow):
                 self.dir,self.pil_Dist[i],
                 low_qz_slit=first or self.ui.pilLowQzCorCheckBox.checkState()!=0,   # as coded: always on the first frame (PHYSICS_ISSUES P18)
                 roi_bad_pixel_factor=self.refRoiBadPixelFactor(),                     # F95 B3: off unless set
-                saturated=getattr(self,'pilSaturated',{}).get(i),tiers=getattr(self,'pilTiers',{}).get(i),**geo)
+                saturated=getattr(self,'pilSaturated',{}).get(i),tiers=getattr(self,'pilTiers',{}).get(i),
+                sigma_rate=getattr(self,'pilSigmaRate',{}).get(i),**geo)
+            if 'rate_rel' in info:
+                self.refRateRel[(int(qkey),int(self.pilFrameNum[i]))]=info['rate_rel']
             nsat=info.get('saturated',(0,0,0))
             if any(nsat):
                 self.refSaturated.append((int(qkey),int(self.pilFrameNum[i]),nsat[0],nsat[1]+nsat[2]))
@@ -10835,11 +10842,29 @@ class MainWindow (QMainWindow):
         if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
             raise ValueError('the patch on show is not the one the last Ref Patch made')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
-        ref,rrfcd=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+        pre=chain.covdata('legacy')
+        ref,rrfcd=ce.finish(pre,self.refQc,self.refQoff,nf,rrf)
         ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp,steps if getattr(self,'refBetweenScansUsed',False) else None)
+        ref,rrfcd=self.refRateCorrection(ref,rrfcd,inp,pre)
         out=ce.with_parameters(ref,rrfcd,self.refFitParameters(ref))
         self.refCovCache=(key,out)
         return out
+
+    def refRateCorrection(self,ref,rrf,inp,pre):
+        """#388: the PILATUS3 rate correction's own error as the sidecar's optional term 'rate_correction'
+        (covariance_export.with_rate_correction): each point's from its frame (refRateRel, by the rows' points),
+        never in the error column. Nothing without camserver's errors; never stops a covariance."""
+        rates=getattr(self,'refRateRel',None) or {}
+        if not rates:
+            return ref,rrf
+        from lss_core import covariance_export as ce
+        try:
+            pts=getattr(self,'refPatchPoints',None) or {}
+            rel={k:np.array([rates.get((int(k),int(p)),np.nan) for p in pts.get(k,[])]) for k in self.refPatchOrder}
+            return ce.with_rate_correction(ref,rrf,pre,ce.rate_weights(pre,inp,rel))
+        except Exception as e:
+            self.log.info('the rate-correction term of the sidecar was not made: %s',e,exc_info=True)
+            return ref,rrf
 
     def refBetweenScans(self,ref,rrf,inp,applied=None):
         """#375: the between-scan step error as the sidecar's optional term (covariance_export.with_between_scans):

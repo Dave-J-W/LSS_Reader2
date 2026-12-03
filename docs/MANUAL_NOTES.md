@@ -1441,7 +1441,10 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   - A saturated pixel has no error of its own: its value is a lower bound. It keeps sqrt(value).
   - The rate correction's own uncertainty (about 15 % of the counts it adds) is kept apart and offered to
     XModFit as an optional term in the sidecar file: a fitter may switch it on, and it is never in the error
-    column. *(Being added; check the sidecar section before writing it up.)*
+    column. The term is `rate_correction` in `optional_terms` of `<name>_ref.cov.json` / `_rrf.cov.json`:
+    one label, each point's relative error as its weight, fully correlated (cov [[1]]). On NX it is 0.19 %
+    at Qz 0.02 and about 5e-5 at high Qz. Scripts: `lss_core.gls.load(path, optional=('rate_correction',))`;
+    `result.rate_rel` gives it per row. A single scan's sidecar carries it too.
 - **Saturation cue (#389).**
   - For a frame with a camserver header, red marks saturated pixels, and pixels above 0.95 × Count_cutoff /
     Exposure_time. Saturated pixels include full counters that read below Count_cutoff where the flat field
