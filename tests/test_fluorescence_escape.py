@@ -111,17 +111,50 @@ def test_auto_removes_the_ti_k_bias():
 
 
 def test_limits_where_no_line_is():
-    """A bare blank: Fit lines refuses (#259); each spectrum gets a 95 % interval that reaches zero (an upper
-    limit, flagged) and holds the truth, 0: 95 % of them, so at least 53 of 60 (binomial, about 1 % below)."""
+    """A bare blank: the sum's line is not used (#259); each spectrum gets a 95 % interval that reaches zero (an
+    upper limit, flagged) and holds the truth, 0: 95 % of them, so at least 53 of 60 (binomial, about 1 % below).
+    Since #407 the fallback's number stands beside the interval (before: no number)."""
     holds = 0
     for rep in range(6):
         bc, data, o, _ = _series(BARE, rep)
         b = fluo.fit_line_series(data, o, noise_kev=bc.cond.detector.noise)
-        assert not b['each'] and len(b['limits']) == len(data)
+        assert b['fallback'] and b['refused'] == '' and len(b['each']) == len(b['limits']) == len(data)
         assert all(r['upper'] > 0 for r in b['limits'])
         assert all(r['limit'] == (r['lower'] <= 0) for r in b['limits'])
         holds += sum(r['lower'] <= 0 for r in b['limits'])
     assert holds >= 53
+
+
+@pytest.mark.parametrize('name, mode', [(BARE, True), ('E6.1-c|Ti K|3000|0', 'auto')])
+def test_the_fallback_is_the_limits_centre(name, mode):
+    """#407: with the box's quadratic background the fallback is the same fit as the limit's (#261): each
+    spectrum's area and error equal the interval's ``area`` and ``error``, with the escape stripped or fitted."""
+    bc, data, o, _ = _series(name, 0)
+    b = fluo.fit_line_series(data, o, strip_escapes=mode, noise_kev=bc.cond.detector.noise)
+    assert b['fallback'] and len(b['each']) == len(b['limits']) == len(data)
+    for r, lim in zip(b['each'], b['limits']):
+        p = r.peaks[b['j']]
+        assert abs(p.area - lim['area']) < 1e-6 * lim['error'] and p.area_err == pytest.approx(lim['error'], rel=1e-9)
+
+
+def test_the_fallback_reads_a_weak_line_honestly_on_the_10_kev_blank():
+    """#407 on a public real blank: Zn K at 10 % of the background (E10-k), 8 series of 10, against the truth times
+    the fallback's own factor on the clean twin (``xrf_escape_limits.factors``). Measured 2026-12-03 over all ten
+    blanks' Zn K at this level (660 spectra that fell back): pull mean −0.26, SD 1.05. Bounds: |pull mean| below
+    0.6, SD 0.75–1.3, at least 40 spectra fell back."""
+    name = 'E10-k|Zn K|1000|0.1'
+    bc, *_ = _series(name, 0)
+    k = el.factors(bc)['strip'][2]
+    pulls = []
+    for rep in range(8):
+        bc, data, o, truth = _series(name, rep)
+        b = fluo.fit_line_series(data, o, noise_kev=bc.cond.detector.noise)
+        assert b['refused'] == '' and len(b['each']) == len(data)
+        if b['fallback']:
+            pulls += [(r.peaks[b['j']].area - k * truth) / r.peaks[b['j']].area_err for r in b['each']]
+    p = np.array(pulls)
+    assert len(p) >= 40
+    assert abs(p.mean()) < 0.6 and 0.75 < p.std() < 1.3
 
 
 def test_no_limits_when_a_line_is_fitted_or_not_asked():
@@ -149,13 +182,13 @@ def test_limit_coverage_on_a_weak_line():
 
 def test_scripts_save_the_limits(tmp_path):
     """The scripting result (``FluorescenceResult.fit_lines``) keeps the limits and saves them as
-    _flu_limits.txt beside _flu.txt, whose rows stay NaN (no number)."""
+    _flu_limits.txt beside _flu.txt, whose rows hold the fallback's numbers (#407; before: NaN, no number)."""
     from lss_core.experiment import FluorescenceResult
     bc, data, o, _ = _series(BARE, 0)
     res = FluorescenceResult(spectra=data, rows=[[k, 0.01 * k, 0.0, 0.0, 0.0] for k in range(len(data))],
                              command='test')
     both = res.fit_lines(o, noise_kev=bc.cond.detector.noise)
-    assert both['limits'] and all(np.isnan(r[3]) for r in res.rows)
+    assert both['limits'] and both['fallback'] and all(np.isfinite(r[3]) and r[4] > 0 for r in res.rows)
     name = str(tmp_path / 'x')
     res.save(name)
     lines = open(name + '_flu_limits.txt').read().splitlines()

@@ -98,6 +98,11 @@ Each line: feature — where — default — script — notes entry (date).
   - When: near the detection limit, or when the element is absent; the old fit then read low with error bars far
     too small.
   - Caveat: a blank series that used to read "consistent with zero" now reads nothing; no upper limit is given.
+  - **Since 2026-12-03 (#407) it never refuses:** where the sum's line is not credible, or the sum shows none,
+    each spectrum is fitted at the detector's width with the centre at the line asked for, over the whole Range;
+    the area can be negative, with its error, and the Messages pane says it is this fallback and why. The 95 %
+    intervals are still computed beside. Also since #407 the series fit uses the whole Range (before, about
+    ±1.1 line widths around the line, which read high with errors 2–3 × too large).
     A wrong "Detector noise" moves the limits.
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 15)", off by default. With it on, Fit lines also fits each spectrum with PyMca

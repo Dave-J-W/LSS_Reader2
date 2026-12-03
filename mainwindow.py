@@ -13825,7 +13825,14 @@ class MainWindow (QMainWindow):
         if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
             self.notify('Fit lines, Si escape (%s): %s' % (both.get('escape_mode',''),esc_fit['why']),
                         title='Fit lines',level='info')
-        if self.mcaLineLimits:
+        if self.mcaLineLimits and both.get('fallback'):     # #407: never refuse
+            n_lim=sum(1 for v in self.mcaLineLimits[0] if v['limit'])
+            self.notify('Fit lines, fallback: the sum\'s line is %s (%s), so each spectrum was fitted at the '
+                        'detector\'s width and the asked energy (signed areas, flagged); its 95 %% interval is kept '
+                        'beside, %d of them upper limits.'
+                        % ('absent' if both['fallback'].startswith('no line in the sum') else 'not credible',
+                           both['fallback'],n_lim),title='Fit lines',level='info')
+        elif self.mcaLineLimits:
             n_lim=sum(1 for v in self.mcaLineLimits[0] if v['limit'])
             self.notify('Fit lines gave no number (%s): the list shows each spectrum\'s 95 %% interval instead, '
                         '%d of them upper limits; Export writes them to _flu_limits.txt.'

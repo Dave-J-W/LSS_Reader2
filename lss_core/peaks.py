@@ -476,7 +476,7 @@ def _poisson_step(A, y, s, coef, iters=20):
 
 
 def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0,
-               progress=None):
+               progress=None, reference=None):
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
@@ -495,6 +495,11 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     gets its template as one more free linear term beside the background (its
     size is not returned).
 
+    ``reference`` (a ``FitResult``, or None): the shape given instead of fitted on the sum: its peaks' centres,
+    widths and shapes, its ``window``, ``x0`` and ``xs`` (the background's scale) are used as they are. The sum
+    is then fitted linearly like each spectrum (heights of either sign: nothing bounds them), and that fit is
+    returned as the sum's, with ``reference.message`` (#407: Fit lines' fallback at the detector's width).
+
     ``progress`` (an ``lss_core.progress.Progress``, #398): started with one unit for the sum's fit and one per
     spectrum, stepped as each is done; ``Cancelled`` is raised between spectra once it is cancelled."""
     from .progress import ensure
@@ -510,10 +515,13 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     st = None if S is None else np.sqrt(np.sum(S ** 2, axis=0))
     prog = ensure(progress)
     prog.start(len(Y) + 1, 'Line fits')
-    ref = fit(x, tot, st, o)
-    prog.step()
-    if not ref.ok or not ref.peaks:
-        return ref, []
+    if reference is None:
+        ref = fit(x, tot, st, o)
+        prog.step()
+        if not ref.ok or not ref.peaks:
+            return ref, []
+    else:
+        ref = reference
     x = np.asarray(x, float)
     lo, hi = ref.window
     w = (x >= lo) & (x <= hi) & np.isfinite(x)
@@ -522,33 +530,43 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     u = (xw - ref.x0) / ref.xs
     cols = [_profile(xw, p.centre, p.fwhm, p.eta, p.shape) for p in ref.peaks] + [u ** j for j in range(nb)]
     A0 = np.column_stack(cols)
-    out = []
-    for k in range(len(Y)):
-        prog.step()
+    poisson = S is not None and weights == 'poisson'
+
+    def linear(yk, sk, tk, label):
         A = A0
-        if T is not None and np.any(np.abs(T[k][w]) > 0):
-            A = np.column_stack([A0, T[k][w]])
-        y = Y[k][w]
-        s = noise_sigma(y, None if S is None else S[k][w])
+        if tk is not None and np.any(np.abs(tk) > 0):
+            A = np.column_stack([A0, tk])
+        s = noise_sigma(yk, sk)
         Aw = A / s[:, None]
-        coef, *_ = np.linalg.lstsq(Aw, y / s, rcond=None)
-        if S is not None and weights == 'poisson':
-            coef, s = _poisson_step(A, y, s, coef)
+        coef, *_ = np.linalg.lstsq(Aw, yk / s, rcond=None)
+        if sk is not None and weights == 'poisson':
+            coef, s = _poisson_step(A, yk, s, coef)
             Aw = A / s[:, None]
         cov = np.linalg.pinv(Aw.T @ Aw)
-        dof = max(len(y) - A.shape[1], 1)
-        chi2 = float(np.sum(((y - A @ coef) / s) ** 2) / dof)
+        dof = max(len(yk) - A.shape[1], 1)
+        chi2 = float(np.sum(((yk - A @ coef) / s) ** 2) / dof)
         err = np.sqrt(np.clip(np.diag(cov), 0, None))
-        if S is None:                                     # unweighted: scale errors by the residual
+        if sk is None:                                    # unweighted: scale errors by the residual
             err = err * math.sqrt(chi2)
         pk = []
         for j, p in enumerate(ref.peaks):
             h, he = float(coef[j]), float(err[j])
             pk.append(Peak(p.centre, 0.0, p.fwhm, 0.0, h, he, _area(h, p.fwhm, p.eta, p.shape),
                            abs(_area(he, p.fwhm, p.eta, p.shape)), p.shape, p.eta))
-        out.append(FitResult(pk, coef[len(ref.peaks):len(ref.peaks) + nb], ref.x0, ref.xs, chi2, ref.window, int(w.sum()), True,
-                             'centres and widths from the sum of %d spectra%s' % (
-                                 len(Y), '; Poisson weights' if S is not None and weights == 'poisson' else ''), o))
+        return FitResult(pk, coef[len(ref.peaks):len(ref.peaks) + nb], ref.x0, ref.xs, chi2, ref.window,
+                         int(w.sum()), True, label + ('; Poisson weights' if poisson else ''), o)
+
+    given = 'given' if reference is not None else 'from the sum of %d spectra' % len(Y)
+    if reference is not None:                          # the sum, with the shape given: its heights linear too
+        ts = None if T is None else T.sum(axis=0)[w]
+        ref = linear(tot[w], None if st is None else st[w], ts, reference.message or 'centres and widths given')
+        ref = replace(ref, message=reference.message, found=list(reference.found))
+        prog.step()
+    out = []
+    for k in range(len(Y)):
+        prog.step()
+        out.append(linear(Y[k][w], None if S is None else S[k][w], None if T is None else T[k][w],
+                          'centres and widths %s' % given))
     return ref, out
 
 

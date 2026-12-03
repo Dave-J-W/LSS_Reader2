@@ -85,8 +85,9 @@ def test_p1_credible_is_the_apps_fit_line_series_without_escape_stripping():
         lo, hi = cond.box_range()
         o = peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, centres=(cond.line,),
                              x_range=(lo, hi), window=50.0)
+        # fallback=False: fitbench's p1+credible is the refusing rung; the app's fallback (#407) is not part of it
         app = fluo.fit_line_series(data, o, poisson=True, detector_width=False, strip_escapes=False, credible=True,
-                                   noise_kev=cond.detector.noise)
+                                   noise_kev=cond.detector.noise, fallback=False)
         if not app['each']:
             assert checked == [None] * n, rep
             if app['refused']:

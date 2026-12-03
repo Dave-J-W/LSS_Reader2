@@ -409,6 +409,8 @@ def line_not_found(both):
     against 0.19 keV)."""
     from .fluorescence import detector_fwhm
     ref, j = both.get('ref'), both.get('j')
+    if both.get('fallback') and both.get('each'):     # #407: a number at the detector's width (``run`` notes it)
+        return ''
     if both.get('refused'):            # Fit lines' own check of the sum's line (#259) caught it first
         return 'no line found: %s. Widen the window (± %g keV or more) if the line is there' % (
             both['refused'], LINE_HALF_KEV)
@@ -515,6 +517,9 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
         if opts is not None:
             both = flu.fit_lines(opts, **(line_kw or {}))
             why = line_not_found(both)
+            if both.get('fallback') and not why:     # #407: no line of its own in the sum: flagged, not refused
+                res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width and "
+                                 'the asked energy (%s)' % both['fallback'])
             if why:                        # the reader's fit says so instead of a near-zero area (#217)
                 res.notes.append('MCA, the reader\'s fit: %s' % why)
                 for r in flu.rows:

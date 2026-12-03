@@ -417,7 +417,8 @@ decision of 2026-11-26, revised the same day), and so can a script:
     both['xeray']                         # one XeRayFit per spectrum, beside it (_flu_xeray.txt)
     r = fl.xeray_fit(energy, y, sigma, x_range=(8.3, 8.9), centre=8.64)   # XeRay on one spectrum
     r.area, r.area_err, r.centre, r.fwhm, r.ok, r.message
-    both['refused']                       # '' or why the sum's line is not the element's (#259): then no reader number
+    both['fallback']                      # '' or why the sum's line was not used (#259): then the fallback's numbers (#407)
+    both['refused']                       # '' or why there is no reader number (no line energy or no box given)
 
 The reader's fit is Poisson, with the Si escapes stripped
 (`strip_escapes=True`) and the line's position and width from the sum of
@@ -426,8 +427,13 @@ detector model's instead, which needs the detector's own noise. The default, `de
 (since 2026-12-01, the owner, #334), takes the detector's width for a single spectrum and the sum's
 for a series; `False` keeps the free width for one spectrum too. When the line found in the sum cannot be the element's (width outside 0.5–2.5 × the detector model's FWHM at the
 line, or the centre more than half that width from the line asked for; `fl.credible_line`, 2026-11-29, #259), the
-reader's fit gives no number: `both['each']` is empty and `both['refused']` says why (`credible=False` keeps the
-old behaviour). Then (or when the sum shows no line) `both['limits']` holds, per spectrum, the line's area at
+sum's shape is not used (`credible=False` keeps the old behaviour). Then, or when the sum shows no line, every
+spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box (the fallback,
+2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
+their errors, `both['fallback']` says why, `both['refused']` stays ''. Without a line energy or a box, or with
+`fallback=False`, there is no number, as before: `both['each']` is empty and `both['refused']` says why. Since
+#407 the series fit also uses the whole box when `FitOptions.window` is 0 (before, about ±1.1 FWHM around the
+line). Beside the fallback (or where there is no number) `both['limits']` holds, per spectrum, the line's area at
 the detector's width and the asked energy with a 95 % Feldman–Cousins interval (`fl.line_limits`, 2026-12-02,
 #261): `upper`, `area`, `error`, `lower`, and `limit` True where the interval reaches zero (quote the upper end
 only). `strip_escapes='auto'` (an option, 2026-12-02, #261) fits the Si escape's size and offset on the series'
@@ -516,7 +522,7 @@ this line to the Script pane):
     flu.save('zinc', x='qz')            # zinc_flu.txt (the reader's fit) and zinc_flu_xeray.txt
     flu.fit_lines(..., strip_escapes='auto')   # the Si escape fitted where it matters (#261)
 
-Where Fit lines gives no number, `save` also writes zinc_flu_limits.txt: x, the 95 % upper end, the area, its
+Where the sum's line was not used (the fallback, or no number), `save` also writes zinc_flu_limits.txt: x, the 95 % upper end, the area, its
 error, the lower end, and `limit` or `interval` (#261).
 
 With `flu.fit_lines(..., pymca=True)` (2026-11-29, the owner's option; needs PyMca5) PyMca's area (SNIP 15) is
