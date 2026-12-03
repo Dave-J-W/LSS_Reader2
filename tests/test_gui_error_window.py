@@ -50,8 +50,8 @@ def test_nx_example(window, qapp, recorder):
     fax = page.frameWidget.canvas.figure.axes[0]
     assert len(fax.patches) == 3 and 'net' in fax.get_title()
     tabs = w.errorWindow.tabs
-    assert tabs.count() == 5 and tabs.isTabEnabled(1) and tabs.isTabEnabled(2)       # + Between scans (#375)
-    assert not tabs.isTabEnabled(3) and not tabs.isTabEnabled(4)
+    assert tabs.count() == 6 and tabs.isTabEnabled(1) and tabs.isTabEnabled(2)       # + Joins and misses, Between scans
+    assert tabs.isTabEnabled(3) and not tabs.isTabEnabled(4) and not tabs.isTabEnabled(5)
     assert recorder.exceptions == []
 
 
@@ -198,4 +198,38 @@ def test_between_scans_tab(window, qapp, recorder):
     label = page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsExpectLabel')
     assert 'absorber change is allowed' in label.toolTip() and 'Monc/Monp' in label.toolTip()
     assert errorwindow.STEADY in tab.toolTip()
+    assert recorder.exceptions == []
+
+
+def test_joins_and_misses_tab(window, qapp, recorder):
+    """The owner, 2026-12-03: a figure that defines a join that misses, from three replicates: one hit, a miss
+    where the sample moved, a miss where the slope changed. The reader's own fit and slope check make the
+    verdicts; with the reader's X (patching.between_scan_term) the misses are no longer misses."""
+    from lss_core import patching
+    w = window
+    w.actionErrorContributions.trigger()
+    qapp.processEvents()
+    win = w.errorWindow
+    page = win.joinMiss
+    assert win.tabs.tabText(win.tabs.indexOf(page)) == 'Joins and misses'
+    assert win.tabs.indexOf(page) < win.tabs.indexOf(win.betweenScans)
+    assert not page.drawn
+    win.tabs.setCurrentWidget(page)
+    qapp.processEvents()
+    assert page.drawn and len(page.replicates) == 3
+    a, b, c = page.replicates
+    assert (a['verdict'], b['verdict'], c['verdict']) == ('hit', 'miss', 'miss')
+    assert a['off'] < 1 and b['off'] > 3 and c['off'] > 3
+    assert not a['slope_flagged'] and not b['slope_flagged'] and c['slope_flagged']    # the slope check tells C
+    assert b['X'] == patching.between_scan_term(b['q_lo'], None, moved=True, slope=False) == 0.056
+    assert c['X'] == patching.between_scan_term(c['q_lo'], None, moved=True, slope=True) == 0.12
+    assert b['off_with_x'] < 3 and c['off_with_x'] < 3
+    texts = [t.get_text() for ax in page.figure.canvas.figure.axes for t in ax.texts]
+    assert any(t.startswith('hit:') for t in texts) and sum(t.startswith('miss:') for t in texts) == 2
+    assert any('with X = 5.6 %' in t for t in texts) and any('with X = 12 %' in t for t in texts)
+    cap = page.findChild(type(page.caption), 'errJoinMissCaptionLabel').text()
+    for term in ('Join', 'overlap', 'scale factor f', 'Error bar', 'True factor', 'Hit', 'Miss', 'Step d',
+                 'Sample moved', 'Slope changed', 'Extra error X'):
+        assert term in cap, term
+    assert page.figure.canvas.toolTip()
     assert recorder.exceptions == []

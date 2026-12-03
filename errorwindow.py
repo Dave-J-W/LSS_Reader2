@@ -775,7 +775,11 @@ TERMS = (   # the words the tab's captions use, defined once (also in docs/MANUA
     ('scale factor (level)', 'the number a scan is multiplied by so that it lines up with the scan before'),
     ('true factor', 'known for these real joins: exactly 1 when both scans used the same absorber, else the step '
                     'the calibrated foils predict'),
+    ('overlap', 'the Qz range both scans measured: where the factor is fitted'),
+    ('error bar σ (of a factor)', 'how sure the overlap fit is of the factor; 3 σ is the miss threshold'),
+    ('hit', 'a join whose fitted factor is within 3 error bars of the true factor'),
     ('miss', 'a join whose fitted factor is more than 3 error bars from the true factor'),
+    ('step d', 'ln(fitted / true factor): how far off a join is, in % (the Joins and misses tab)'),
     ('steady', 'no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join: the beam '
                'and its monitor behaved. An absorber change is allowed (scored against the foils)'),
     ('moved', 'Sample_X or Tilt changed by more than 0.001 between the two scans (the beam is on another spot)'),
@@ -1122,6 +1126,183 @@ class BetweenScansPage(QWidget):
                   loc='upper center', bbox_to_anchor=(0.5, -0.02), ncol=2, fontsize=8, frameon=False)
 
 
+# ---- the Joins and misses tab (owner, 2026-12-03): what a join, a hit and a miss are, from three replicates -------
+
+# Three made-up replicates of one join above Qz 0.25 (no data: drawn from a fixed seed): the same earlier scan, and
+# a later scan that (A) sits where the true curve says, (B) comes back 7 % brighter (the beam on another spot of the
+# sample), (C) comes back brighter and tilted (another spot whose curve has another slope). The true factor is 1:
+# both scans used the same absorber. (title, level of the later scan, its slope change in d ln R / dQz, moved)
+REPLICATES = (('A. A join that hits', 1.00, 0.0, False),
+              ('B. A miss: the sample moved', 1.07, 0.0, True),
+              ('C. A miss: the slope changed', 1.08, -5.0, True))
+REPLICATE_NOTES = ('same spot: f is the true factor',
+                   'f lines the scans up, but f is not the true factor',
+                   'the shapes cross: no single f lines them up')
+JOIN_Q_EARLIER = np.round(np.arange(0.22, 0.2801, 0.005), 4)
+JOIN_Q_LATER = np.round(np.arange(0.255, 0.3201, 0.005), 4)
+JOIN_ERR = (0.02, 0.015)          # relative error of a point, earlier and later scan
+
+
+def join_replicate(level, slope, seed):
+    """One replicate: the earlier and the later scan (Qz, R, σ) on a smooth true curve, and the join's fit as the
+    reader makes it (the weighted mean of ln(earlier / later) over the shared points, its error inflated by
+    √max(1, χ²/dof)), with the slope check (``joinchecks.slope_change``). R is given relative to the true curve
+    times exp(−30 Qz), so 1 is where the true curve is."""
+    from lss_core import joinchecks as jc, patching
+    rng = np.random.default_rng(seed)
+    true = lambda q: np.exp(-30.0 * q)
+    qa, qb = JOIN_Q_EARLIER, JOIN_Q_LATER
+    ya = true(qa) * (1 + JOIN_ERR[0] * rng.standard_normal(qa.size))
+    yb = true(qb) * level * np.exp(slope * (qb - 0.27)) * (1 + JOIN_ERR[1] * rng.standard_normal(qb.size))
+    sa, sb = JOIN_ERR[0] * true(qa), JOIN_ERR[1] * true(qb) * level * np.exp(slope * (qb - 0.27))
+    ka, kb = np.isin(qa, qb), np.isin(qb, qa)
+    r = np.log(ya[ka]) - np.log(yb[kb])
+    w = 1.0 / (JOIN_ERR[0] ** 2 + JOIN_ERR[1] ** 2) * np.ones(r.size)
+    ln_f = float(np.sum(w * r) / np.sum(w))
+    chi2 = float(np.sum(w * (r - ln_f) ** 2) / (r.size - 1))
+    err = float(np.sqrt(1.0 / np.sum(w)) * np.sqrt(max(1.0, chi2)))
+    sl = jc.slope_change(patching.Scan(qa, ya, sa), patching.Scan(qb, yb, sb))
+    return dict(qa=qa, ya=ya / true(qa), ea=sa / true(qa), qb=qb, yb=yb / true(qb), eb=sb / true(qb),
+                f=float(np.exp(ln_f)), err=err, chi2=chi2, z_slope=None if sl is None else float(sl.z),
+                slope_flagged=bool(sl is not None and sl.flagged), q_lo=float(qb.min()))
+
+
+class JoinMissPage(QWidget):
+    """The Joins and misses tab: one figure of three replicates of a join, each the two scans (top) and the fitted
+    factor against the true one (bottom), with the words the Between scans tab uses written on it (the owner,
+    2026-12-03: "a 'join that misses' definition figure with 3 different replicates ... Use that figure to define
+    other terms that are salient"). Made-up data from a fixed seed; the extra error X is the reader's own
+    (``patching.between_scan_term``)."""
+
+    TITLE = 'What a join is, and when it misses'
+    CAPTION = (
+        '<b>Join</b>: two scans glued where they <b>overlap</b> (grey). The <b>later scan</b> (triangles; hollow: '
+        'as measured) is multiplied by the <b>scale factor f</b> fitted on the shared points, so it lines up with the '
+        '<b>earlier scan</b> (circles). <b>Error bar σ</b>: how sure that fit is. <b>True factor</b>: what f should '
+        'be, known here (both scans used the same absorber: 1). <b>Hit</b>: f within 3 σ of the truth (A). '
+        '<b>Miss</b>: more than 3 σ off (B, C). <b>Step d</b> = ln(f / true): how far off, in %. <b>Sample moved</b>: '
+        'the later scan saw another spot, at another level (B): the fit lines the scans up, but f is no longer the '
+        'true factor. <b>Slope changed</b>: the other spot\'s curve also has another slope (C), which no single '
+        'factor can undo (the slope check: |z_slope| ≥ 3). <b>Extra error X</b>: what the reader adds for such '
+        'joins, σ_new = √(σ² + X²) (green): with it, B and C are no longer misses.')
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('errJoinMissPage')
+        self.drawn = False
+        self.replicates = []
+        v = QVBoxLayout(self)
+        t = QLabel('<b>%s</b>' % self.TITLE, self)
+        t.setObjectName('errJoinMissTitleLabel')
+        v.addWidget(t)
+        self.figure = MplWidget(self)
+        self.figure.setObjectName('errJoinMissPlotWidget')
+        self.figure.toolbar.hide()
+        v.addWidget(self.figure, 1)
+        self.caption = QLabel(self.CAPTION, self)
+        self.caption.setObjectName('errJoinMissCaptionLabel')
+        self.caption.setWordWrap(True)
+        v.addWidget(self.caption)
+        self.figure.canvas.setToolTip(
+            'Made-up data (a fixed seed), not a measurement: one earlier scan and three versions of the later one. '
+            'The join\'s fit is the reader\'s: the weighted mean of ln(earlier / later) over the shared points, '
+            'its error inflated by √max(1, χ²/dof) when the points scatter more than their errors say (C). '
+            '"Miss" is the study\'s word (docs/studies/excess_remedy_real/joins): |fitted − true| > 3 σ. '
+            'X is the reader\'s value for each case (patching.BETWEEN_SCANS_SPLIT, above Qz 0.25): 5.6 % for a '
+            'moved join whose slope did not change (B), 12 % for one whose slope changed (C); a hit (A) is drawn '
+            'without it. The real joins: the Between scans tab.')
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.drawn:
+            self.drawn = True
+            self.refresh()
+
+    def refresh(self):
+        fig = self.figure.canvas.figure
+        try:
+            self.replicates = self.draw(fig)
+        except (ValueError, KeyError) as e:
+            fig.clf()
+            fig.text(0.5, 0.5, 'Not available: %s' % e, ha='center', va='center', wrap=True)
+        self.figure.canvas.draw()
+
+    @staticmethod
+    def draw(fig):
+        """The figure; returns each replicate's numbers (its dict, with 'verdict', 'off', 'X', 'off_with_x')."""
+        from lss_core import patching
+        fig.clf()
+        fig.set_layout_engine('constrained')
+        gs = fig.add_gridspec(2, len(REPLICATES), height_ratios=(2.2, 1))
+        out = []
+        for c, (title, level, slope, moved) in enumerate(REPLICATES):
+            r = join_replicate(level, slope, seed=11)
+            ax, bx = fig.add_subplot(gs[0, c]), fig.add_subplot(gs[1, c])
+            lo, hi = float(r['qb'].min()), float(r['qa'].max())
+            ax.axvspan(lo - 0.0025, hi + 0.0025, color='#e6e6e6', zorder=0)
+            ax.axhline(1.0, color='#b0b0b0', lw=0.8, zorder=1)
+            ax.errorbar(r['qa'], r['ya'], r['ea'], fmt='o', ms=5, color=STILL_COLOUR, mec='white', mew=1, lw=1,
+                        label='earlier scan', zorder=3)
+            ax.plot(r['qb'], r['yb'], '^', ms=5, mfc='none', mec=MOVED_COLOUR, mew=1, label='later, as measured',
+                    zorder=2)
+            ax.errorbar(r['qb'], r['yb'] * r['f'], r['eb'] * r['f'], fmt='^', ms=6, color=MOVED_COLOUR,
+                        mec=MOVED_COLOUR, lw=1, label='later × f', zorder=3)
+            ax.set_ylim(0.72, 1.22)
+            ax.set_xlim(0.215, 0.325)
+            ax.set_title(title, fontsize=9, loc='left')
+            ax.set_xlabel('Qz (1/Å)', fontsize=8)
+            ax.tick_params(labelsize=7)
+            if c == 0:
+                ax.set_ylabel('R ÷ the true curve', fontsize=8)
+                ax.text((lo + hi) / 2, 1.205, 'overlap', ha='center', va='top', fontsize=7, color='#555555')
+                ax.legend(loc='lower left', fontsize=7, frameon=False)
+            right = c < 2                                      # C's later scan runs down the right
+            ax.text(0.98 if right else 0.02, 0.04, REPLICATE_NOTES[c], transform=ax.transAxes,
+                    ha='right' if right else 'left', fontsize=7, color=TOTAL_COLOUR)
+            if r['z_slope'] is not None:
+                ax.text(0.98, 0.96, 'slope check z = %+.1f%s' % (r['z_slope'], ': changed' if r['slope_flagged']
+                                                                 else ': unchanged'),
+                        transform=ax.transAxes, ha='right', va='top', fontsize=7,
+                        color=SLOPE_COLOUR if r['slope_flagged'] else '#555555')
+            if moved and not r['slope_flagged']:              # the fit's pull on the later scan, once
+                q = float(r['qb'][-3])
+                ax.annotate('', (q, float(r['yb'][-3] * r['f'])), (q, float(r['yb'][-3])),
+                            arrowprops=dict(arrowstyle='->', color=TOTAL_COLOUR, lw=0.8))
+                ax.text(q + 0.003, float(r['yb'][-3]), '× f', fontsize=7, va='center')
+            for s in ('top', 'right'):
+                ax.spines[s].set_visible(False)
+            # the factor against the truth
+            f, e = r['f'], r['err'] * r['f']
+            off = abs(f - 1.0) / e
+            verdict = 'miss' if off > 3 else 'hit'
+            X = patching.between_scan_term(r['q_lo'], None, moved=moved, slope=r['slope_flagged']) if moved else 0.0
+            e_x = float(np.hypot(r['err'], X)) * f
+            bx.axvline(1.0, color=TOTAL_COLOUR, lw=1.5)
+            bx.text(1.0, 1.02, 'true factor', transform=bx.get_xaxis_transform(), ha='center', va='bottom',
+                    fontsize=7)
+            bx.errorbar([f], [0.62], xerr=[[3 * e], [3 * e]], fmt='none', ecolor=MOVED_COLOUR, lw=0.8, capsize=4)
+            bx.errorbar([f], [0.62], xerr=[[e], [e]], fmt='o', ms=6, color=MOVED_COLOUR, mec='white', lw=3)
+            bx.text(f, 0.80, 'f ± σ, ± 3 σ', ha='center', fontsize=7, color=MOVED_COLOUR)
+            if X:
+                bx.errorbar([f], [0.25], xerr=[[3 * e_x], [3 * e_x]], fmt='none', ecolor=STEP_INK, lw=0.8, capsize=4)
+                bx.errorbar([f], [0.25], xerr=[[e_x], [e_x]], fmt='o', ms=5, color=STEP_INK, mec='white', lw=3)
+                bx.text(0.02, 0.06, 'with X = %s %%: %.1f σ off' % (_pct(100 * X), abs(f - 1.0) / e_x),
+                        transform=bx.transAxes, fontsize=7, color=STEP_INK)
+            bx.text(0.02, 0.86, '%s: %.1f σ off, step d = %+.1f %%' % (verdict, off, 100 * np.log(f)),
+                    transform=bx.transAxes, fontsize=8, fontweight='bold',
+                    color=SLOPE_COLOUR if verdict == 'miss' else STILL_COLOUR)
+            bx.set_xlim(0.70, 1.20)
+            bx.set_ylim(0, 1.1)
+            bx.set_yticks([])
+            bx.set_xlabel('scale factor f', fontsize=8)
+            bx.tick_params(labelsize=7)
+            for s in ('top', 'right', 'left'):
+                bx.spines[s].set_visible(False)
+            out.append(dict(r, title=title, moved=moved, verdict=verdict, off=off, X=X,
+                            off_with_x=abs(f - 1.0) / e_x if X else None))
+        return out
+
+
 class ErrorContributionsWindow(QMainWindow):
     """The window (module docstring): one tab per experiment type, Reflectivity first."""
 
@@ -1134,6 +1315,10 @@ class ErrorContributionsWindow(QMainWindow):
         self.reflectivity = ReflectivityPage(self.tabs, loaded)
         self.tabs.addTab(self.reflectivity, 'Reflectivity')
         self.tabs.setTabToolTip(0, 'Reflectivity: every contribution to a point\'s error, on NX or the loaded file')
+        self.joinMiss = JoinMissPage(self.tabs)
+        k = self.tabs.addTab(self.joinMiss, 'Joins and misses')
+        self.tabs.setTabToolTip(k, 'Reflectivity, joins: what a join, a hit and a miss are, from three made-up '
+                                   'replicates of one join, with the words the Between scans tab uses')
         self.betweenScans = BetweenScansPage(self.tabs)
         k = self.tabs.addTab(self.betweenScans, 'Between scans')
         self.tabs.setTabToolTip(k, 'Reflectivity, between scans: why the step error between two joined scans '
