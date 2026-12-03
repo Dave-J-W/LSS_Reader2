@@ -663,7 +663,9 @@ Distance from single frames: `from lss_core import gid, pinhole;
 level = gid.pinhole_frames(exp.gid_frames([11])[0], gid.GIDParams())[0];
 cal = pinhole.calibrate_distance(level)` (`cal.distance_mm`, `.error_mm`,
 `.reliable`, `.why`), then `GIDParams(pinhole_distance_mm=cal.distance_mm)`.
-`GIDParams(response='physical')` computes the response from the geometry and
+`lss_core.gid.pinhole_patch(frames, params, workers=None)` (what `exp.gid` calls) maps the Qz levels on threads
+(`workers`, else `LSS_READER_WORKERS`, else the CPU count; 1 runs them in turn); the map, the log and any error do
+not depend on it (#398). `GIDParams(response='physical')` computes the response from the geometry and
 a Gaussian beam (`beam_fwhm_um`, `beam_centre_mm` fitted unless given;
 `gid.info['levels'][k]['physical']` holds the beam found), and
 `GIDParams(apply_joins=False)` leaves the data as collected (factors only in
