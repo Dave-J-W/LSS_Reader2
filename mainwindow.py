@@ -2712,13 +2712,15 @@ class MainWindow (QMainWindow):
                 ('burn_legacy_tab','prefBurnLegacyCheckBox','Burn test: show the Legacy tab',
                  'Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots '
                  '(owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.'),
-                ('worker_processes','prefWorkerProcessesCheckBox','Burn fits: on worker processes',
-                 'On (default, #424): the burn test fits its frames on worker processes that start in the background '
-                 'when the program opens, several frames at once (each frame\'s fit runs in Python, so threads '
-                 'cannot share it out; on 4 warm processes such fits ran 3.8x faster). The numbers are the same, '
-                 'bit for bit, and come back in frame order, so the plots fill in as before. Each process holds '
+                ('worker_processes','prefWorkerProcessesCheckBox','Fits on worker processes',
+                 'On (default, #424): many small fits run on worker processes that start in the background when '
+                 'the program opens: the burn test\'s frames, and the 100 replicates of the σ_Q bootstrap that '
+                 'the reflectivity export\'s covariance and its error budget make (#411). Several at once (each '
+                 'fit runs in Python, so threads '
+                 'cannot share them out; on 4 warm processes such fits ran 3.8x faster). The numbers are the same, '
+                 'bit for bit, and come back in order, so the burn\'s plots fill in as before. Each process holds '
                  'its own numpy and scipy, about 60-100 MB. How many: the CPUs less one, at most 4; the variable '
-                 'LSS_READER_PROCESSES sets another number (0: none). Off: the frames are fitted one by one in the '
+                 'LSS_READER_PROCESSES sets another number (0: none). Off: these fits run one by one in the '
                  'window\'s own process and the worker processes are stopped.')):
             box=QCheckBox(text,g0)
             box.setObjectName(name)

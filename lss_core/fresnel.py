@@ -52,10 +52,16 @@ The proposal is a ``Proposal``: ``qoff``, ``sigma`` (from a parametric
 bootstrap over the counting errors), ``note`` (one line for the window),
 the points used and the points down-weighted as outliers.
 """
+import copy
 import math
+import threading
+from collections import OrderedDict
+from contextlib import closing
 from dataclasses import dataclass, field
 
 import numpy as np
+
+from . import procpool
 
 R_E = 2.8179403262e-5          # Å, classical electron radius (CODATA 2018)
 N_A = 6.02214076e23            # 1/mol (exact since 2019)
@@ -567,6 +573,11 @@ def _edge_res_model(p, q, qc, beta, energy_kev, log=True, roughness=0.0):
     return m if log else np.exp(m)
 
 
+EDGE_FITS_KEPT = 32         # the edge fits kept (#411): each is a fit and its bootstrap, ~0.9 s
+_EDGE_FITS = OrderedDict()  # {_edge_key: EdgeFit}, the oldest first
+_EDGE_LOCK = threading.Lock()
+
+
 def _edge_res_fit(q, ly, s, qc, beta, energy_kev, starts, f_scale, roughness=0.0):
     from scipy.optimize import least_squares
     lo = [-np.inf, QOFF_BOUNDS[0], SIGMA_Q_BOUNDS[0], -np.inf, -np.inf]
@@ -601,7 +612,62 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
     small kink at Qc, which biases σ_Q by −8 to +18 % at σ_Q 1e-4 and less
     than 0.5 % at 3.8e-4 for water's 3 Å, measured on noiseless synthetic
     edges; tests/test_qoff_resolution.py). Returns an ``EdgeFit`` (``ok`` False with a note when the edge is not
-    measured). Nothing here applies the value."""
+    measured). Nothing here applies the value.
+
+    Made once per set of inputs (#411): the same inputs again give a copy of the fit kept from the first time
+    (the bootstrap is seeded, so it is the same bit for bit; ``EDGE_FITS_KEPT`` are kept). The replicates
+    are fitted on the worker processes when they are running (#424), with the same numbers."""
+    key = _edge_key(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale, roughness,
+                    QOFF_BOUNDS, SIGMA_Q_BOUNDS, tuple(SIGMA_Q_STARTS), EDGE_Q_MIN)
+    with _EDGE_LOCK:
+        kept = _EDGE_FITS.get(key)
+        if kept is not None:
+            _EDGE_FITS.move_to_end(key)
+            return copy.deepcopy(kept)
+    fit = _fit_edge_resolution(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale, roughness)
+    with _EDGE_LOCK:
+        _EDGE_FITS[key] = copy.deepcopy(fit)
+        while len(_EDGE_FITS) > EDGE_FITS_KEPT:
+            _EDGE_FITS.popitem(last=False)
+    return fit
+
+
+def clear_edge_fits():
+    """Forget the kept edge fits (for a study that changes this module's constants beyond those in the key)."""
+    with _EDGE_LOCK:
+        _EDGE_FITS.clear()
+
+
+def _edge_key(*args):
+    """The memo's key: an array by its dtype, shape and bytes; a float by its exact bits (``hex``); a tuple item by
+    item; anything else with its type."""
+    out = []
+    for a in args:
+        if a is None or isinstance(a, (str, bool, int)):
+            out.append((type(a).__name__, a))
+        elif isinstance(a, float):
+            out.append(('float', float(a).hex()))
+        elif isinstance(a, tuple):
+            out.append(('tuple', _edge_key(*a)))
+        else:
+            x = np.asarray(a)
+            out.append(('array', x.dtype.str, x.shape, x.tobytes()))
+    return tuple(out)
+
+
+def _edge_boot_one(job):
+    """One bootstrap replicate of ``fit_edge_resolution``: (Qoff, σ_Q) refitted from the best fit's parameters, or
+    None where the fit fails. Module-level, so that the worker processes (#424) and the loop run the same code."""
+    q, yb, s, qc, beta, energy_kev, start, f_scale, roughness = job
+    try:
+        rb = _edge_res_fit(q, yb, s, qc, beta, energy_kev, [start], f_scale, roughness)
+    except (ValueError, np.linalg.LinAlgError):
+        return None
+    return rb.x[1], rb.x[2]
+
+
+def _fit_edge_resolution(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale, roughness):
+    """``fit_edge_resolution`` without its memo."""
     if beta is None:
         beta = subphase_beta(subphase('water'), energy_kev)
     q_min = EDGE_Q_MIN * qc if q_min is None else q_min
@@ -645,14 +711,18 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
     if bootstrap:
         rng = np.random.default_rng(seed)
         bq, bs = [], []
-        for _ in range(int(bootstrap)):
-            yb = ly + s * rng.standard_normal(len(ly))
-            try:
-                rb = _edge_res_fit(q, yb, s, qc, beta, energy_kev, [tuple(p)], f_scale, roughness)
-                bq.append(rb.x[1])
-                bs.append(rb.x[2])
-            except (ValueError, np.linalg.LinAlgError):
-                failed += 1
+        # #411: every replicate drawn first, in the order the loop drew them, then fitted on the worker processes
+        # when they are running (#424), else here one by one: each by _edge_boot_one alone, so the same numbers
+        start = tuple(p)
+        jobs = [(q, ly + s * rng.standard_normal(len(ly)), s, qc, beta, energy_kev, start, f_scale, roughness)
+                for _ in range(int(bootstrap))]
+        with closing(procpool.ordered_map(_edge_boot_one, jobs)) as fits:
+            for got in fits:
+                if got is None:
+                    failed += 1
+                else:
+                    bq.append(got[0])
+                    bs.append(got[1])
         if len(bq) > 2:
             qoff_e, sig_e = float(np.std(bq, ddof=1)), float(np.std(bs, ddof=1))
             corr = float(np.corrcoef(bq, bs)[0, 1]) if sig_e > 0 and qoff_e > 0 else math.nan

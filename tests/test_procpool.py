@@ -210,6 +210,24 @@ def test_the_nx_burn_on_the_pool_is_that_of_the_loop_bit_for_bit(pool, monkeypat
                           {m: (f.params, f.chi2) for m, f in alone.trends[q].fits.items()})
 
 
+def test_the_edge_bootstrap_on_the_pool_is_that_of_the_loop_bit_for_bit(pool, monkeypatch):
+    """#411: the σ_Q bootstrap's replicates fitted on the pool are those of the loop (NX 6-9, a synthetic edge)."""
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, 'tests', 'tools'))
+    import qoff_resolution_study as S
+    from lss_core import fresnel
+    from lss_core.experiment import Experiment
+    d = np.asarray(Experiment(NX).reflectivity([6, 7, 8, 9]).ref, float)
+    q, r, s = S.edge_scan(seed=[5, 3])
+    args = [(d[:, 0], d[:, 1], d[:, 2], fresnel.QC_WATER, None, 10.0, None, fresnel.EDGE_Q_MAX, 100, 0, 2.0, 0.0),
+            (q, r, s, S.QC, S.BETA, 10.0, None, fresnel.EDGE_Q_MAX, 60, 4, 2.0, 0.0)]
+    pooled = [fresnel._fit_edge_resolution(*a) for a in args]
+    _loop(monkeypatch)
+    alone = [fresnel._fit_edge_resolution(*a) for a in args]
+    for p, a in zip(pooled, alone):
+        assert p.ok and np.isfinite(p.sigma_q_err) and _same_bits(vars(p), vars(a))
+
+
 def test_the_program_starts_the_workers_unless_preferences_say_no(monkeypatch):
     import logging
     import LSS_Reader

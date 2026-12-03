@@ -36,7 +36,7 @@ from concurrent.futures.process import BrokenProcessPool
 
 ENV = 'LSS_READER_PROCESSES'
 MAX_DEFAULT = 4                 # each worker holds numpy and scipy (~60-100 MB); $LSS_READER_PROCESSES for more
-WARM = ('numpy', 'scipy.optimize', 'scipy.interpolate', 'lss_core.peaks', 'lss_core.burn')
+WARM = ('numpy', 'scipy.optimize', 'scipy.interpolate', 'lss_core.peaks', 'lss_core.burn', 'lss_core.fresnel')
 MAX_CHUNK = 8                   # items per task at most: a frame's fit is ~5-50 ms, and results come back in order
 
 _lock = threading.Lock()
