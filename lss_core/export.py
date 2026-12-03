@@ -16,9 +16,11 @@ ref       ``<base>_ref.txt``: Qz, R, dR, three tab-separated columns at %.4e, by
 rrf       ``<base>_rrf.txt``: R/R_F, made from the saved R with the Qc and Qoff it was saved with
           (Qz + Qoff, then R and dR divided by the Fresnel reflectivity at Qc), as the window makes it
 ort       ``<base>.ort``: the ORSO text file (orsopy), its header from the settings saved with the result
-cov       ``<base>_ref.cov.json`` and ``_rrf.cov.json``: the covariance sidecars. They need the SPEC file: the
-          patch is made again from the result's recipe (``lss_core.live.remake``), and nothing is written
-          unless it gives the saved R (hand-off T10), to the workbook's precision (WORKBOOK_RTOL)
+cov       ``<base>_ref.cov.json`` and ``_rrf.cov.json``: the covariance sidecars, from the covariance saved
+          with the result (since 2026-12-02, #395: σ_meas, W, Σ and the provenance, ``Workbook.covariance``),
+          with no SPEC file needed. A result saved before then has none: its patch is made again from its
+          recipe on the SPEC file (``lss_core.live.remake``), and nothing is written unless it gives the saved
+          R (hand-off T10), to the workbook's precision (WORKBOOK_RTOL)
 ========  ==============================================================================================
 
 Every other kind (a line cut, a GID cut or map's grid, fluorescence, a SPEC curve, ...) has one format,
@@ -49,7 +51,8 @@ FORMATS = {
     'rrf': ('_rrf.txt', 'R/R_F: Qz + Qoff, R and dR divided by the Fresnel reflectivity at Qc'),
     'ort': ('.ort', 'the ORSO text file, with the reduction in its header (needs orsopy)'),
     'cov': ('_ref.cov.json', 'the covariance sidecars _ref.cov.json and _rrf.cov.json, for a fitter that can use '
-                             'them (needs the SPEC file: the patch is made again from the recipe)'),
+                             'them (from the covariance saved with the result; one saved before 2026-12-02 needs '
+                             'the SPEC file, its patch made again from the recipe)'),
     'txt': ('.txt', 'the saved columns, tab separated (%.6e), under a line of their names'),
 }
 KIND_FORMATS = {'reflectivity': ('ref', 'rrf', 'ort', 'cov')}
@@ -84,6 +87,7 @@ class Record:
     settings: dict = field(default_factory=dict)
     recipe: str = ''
     sibling_rrf: np.ndarray = None      # an R/R_F saved beside an R (before 2026-12-01 the only source of one)
+    covariance: dict = None             # a reflectivity's covariance as saved (Workbook.covariance; #395)
 
     @classmethod
     def from_workbook(cls, wb, rid):
@@ -104,6 +108,8 @@ class Record:
                    and r.get('scans') == row.get('scans') and r.get('saved') == row.get('saved')]
             if sib:
                 rec.sibling_rrf = wb.data(sib[-1]['id'])
+            if hasattr(wb, 'covariance'):
+                rec.covariance = wb.covariance(rid)
         return rec
 
     @classmethod
@@ -111,7 +117,8 @@ class Record:
         """A result not (yet) in a workbook: one ``Workbook.add_result`` item, as the window builds it."""
         return cls(rid, kind, str(item.get('label') or ''), int(version), [int(s) for s in item.get('scans', [])],
                    np.asarray(item.get('data'), float), list(item.get('columns') or []),
-                   dict(item.get('settings') or {}), str(item.get('recipe') or ''))
+                   dict(item.get('settings') or {}), str(item.get('recipe') or ''),
+                   covariance=item.get('covariance'))
 
 
 @dataclass
@@ -276,12 +283,45 @@ def _write_ort(rec, path, spec_file, options):
                    call=rec.recipe, version=lss_core.__version__)
 
 
+def saved_covdata(rec):
+    """(ref, rrf) ``CovData`` of ``rec`` from the covariance saved with it (#395): x, y and the error column are
+    the saved R's (and the R/R_F ``_rrf`` writes, σ_meas divided by the same Fresnel reflectivity; None without a
+    Qc), σ_meas, W, Σ, the labels and the provenance as saved. Raises ValueError when it has none or it does not
+    fit the saved R."""
+    from . import covariance_export as ce
+    from .stitching import fresnel
+    cv = rec.covariance
+    if not cv:
+        raise ValueError('no covariance was saved with %s' % (rec.rid or 'it'))
+    d = _ref(rec)
+    prov = {k: v for k, v in dict(cv.get('provenance') or {}).items() if k != 'kind'}
+    ref = ce.CovData(d[:, 0], d[:, 1], cv['sigma_meas'], cv['W'], cv['Sigma'], cv['labels'], d[:, 2],
+                     dict(prov, kind='ref'))
+    problems = ce.check(ref)
+    if problems:
+        raise ValueError('the saved covariance of %s is not usable: %s' % (rec.rid or 'it', '; '.join(problems)))
+    qc, qoff, _src = edge_of(rec)
+    rrf = None
+    if qc is not None:
+        r = rrf_of(d, qc, qoff)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            sm = np.asarray(cv['sigma_meas'], float) / fresnel(r[:, 0], qc)
+        rrf = ce.CovData(r[:, 0], r[:, 1], sm, cv['W'], cv['Sigma'], cv['labels'], r[:, 2], dict(prov, kind='rrf'))
+    return ref, rrf
+
+
 def _write_cov(rec, base, spec_file):
-    """The sidecars of a Ref Patch, replayed from its recipe on ``spec_file`` and written only when the replay
-    gives the saved R exactly."""
+    """The sidecars of a Ref Patch: from the covariance saved with it (#395), else replayed from its recipe on
+    ``spec_file`` and written only when the replay gives the saved R exactly."""
     from . import covariance_export as ce
     from . import live
     from .experiment import Experiment
+    if rec.covariance:
+        ref, rrf = saved_covdata(rec)
+        out = [ce.write_sidecar(base + '_ref.cov.json', ref, base + '_ref.txt')]
+        if rrf is not None:
+            out.append(ce.write_sidecar(base + '_rrf.cov.json', rrf, base + '_rrf.txt'))
+        return out
     if not rec.recipe:
         raise ValueError('no recipe was saved with %s, so the patch cannot be made again' % (rec.rid or 'it'))
     if not spec_file or not os.path.exists(str(spec_file)):

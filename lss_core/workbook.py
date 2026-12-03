@@ -51,6 +51,15 @@ Settings   the current settings (section, key, value, time), the fitting
            ``masks``, lss_core.masks, F92)
 =========  ================================================================
 
+A reflectivity's **covariance** (owner, 2026-12-02, #395: the workbook stores everything for a reflectivity, so
+that every export is made from it) is kept on the Maps sheet beside its R, under the same id, so that no eighth
+sheet is needed: part 'cov_labels' (the K scans' labels across), 'cov_sigma_meas' (σ_meas of the N points
+across), 'cov_W' (one row per point, its K weights across; y the point's index), 'cov_Sigma' (one row per scan,
+Σ's K values across) and 'cov_provenance' (the sidecar's provenance as JSON text, in pieces of at most
+``PROVENANCE_CHUNK`` characters; y the piece's index): the factors and their errors, the step covariance, and
+each join's fit model (``join_models``). ``Workbook.covariance`` reads it back; ``lss_core.export`` writes the
+sidecars from it without the SPEC file.
+
 Exports (the legacy text files) are unchanged; the workbook is in
 addition. Reading back: ``Workbook.results``, ``Workbook.data``,
 ``Workbook.fits``.
@@ -82,6 +91,21 @@ KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'scan
          'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
 #                                         'export': the record of an export of a result (lss_core.export, #286)
 MAX_VALUES = 8
+COV_PARTS = ('cov_labels', 'cov_sigma_meas', 'cov_W', 'cov_Sigma', 'cov_provenance')
+PROVENANCE_CHUNK = 30000              # an Excel cell holds at most 32767 characters
+
+
+def _json_default(v):
+    """numpy values as JSON (the provenance holds numpy floats and arrays)."""
+    if isinstance(v, np.ndarray):
+        return v.tolist()
+    if isinstance(v, np.integer):
+        return int(v)
+    if isinstance(v, np.floating):
+        return float(v)
+    if isinstance(v, np.bool_):
+        return bool(v)
+    return str(v)
 
 
 def path_for(spec_path, directory):
@@ -257,7 +281,8 @@ class Workbook:
                        if r['kind'] == kind and str(r['scans']) == st and (r['label'] or '') == (label or ''))
 
     def add_result(self, kind, scans, data=None, columns=(), label='', note='', settings=None, fits=(),
-                   map_xyz=None, program=None, trends=(), time_axis='', series=None, recipe='', origin='user'):
+                   map_xyz=None, program=None, trends=(), time_axis='', series=None, recipe='', origin='user',
+                   covariance=None):
         """Store one result and return its id. ``kind``: one of ``KINDS``
         (or another short text); ``scans``: the scan numbers it comes from;
         ``data``: (N, k ≤ 6) array, named by ``columns``; ``fits``: (curve
@@ -266,7 +291,9 @@ class Workbook:
         lss_core.trends.TrendComparison) pairs, over ``time_axis``;
         ``series``: the series the scans belong to (``series_for``: dict with
         id, kind, scans, status); ``recipe``: the lss_core call that remakes
-        the result;
+        the result; ``covariance``: a reflectivity's covariance, a dict with
+        sigma_meas (N), W (N × K), Sigma (K × K), labels (K) and provenance
+        (module docstring: kept on the Maps sheet);
         ``settings``: what produced it (stored as JSON in Saved)."""
         scans = [int(s) for s in scans]
         first = min(scans) if scans else None
@@ -299,7 +326,51 @@ class Workbook:
             self._add_trend(rid, kind, first, st, label, version, quantity, comp, time_axis, now)
         if map_xyz is not None:
             self._add_map(rid, [rid, kind, first, st, label, version], *map_xyz)
+        if covariance is not None:
+            self._add_covariance([rid, kind, first, st, label, version], covariance, npts)
         return rid
+
+    def _add_covariance(self, ident, cov, npts):
+        sm = np.asarray(cov['sigma_meas'], float).ravel()
+        W = np.atleast_2d(np.asarray(cov['W'], float))
+        S = np.atleast_2d(np.asarray(cov['Sigma'], float))
+        labels = [str(v) for v in cov['labels']]
+        k = len(labels)
+        if len(sm) != npts or W.shape != (npts, k) or S.shape != (k, k):
+            raise ValueError('the covariance (sigma_meas %d, W %s, Sigma %s, %d labels) does not fit the %d points'
+                             % (len(sm), W.shape, S.shape, k, npts))
+        ws = self.wb['Maps']
+        ws.append(ident + ['cov_labels', None] + labels)
+        ws.append(ident + ['cov_sigma_meas', None] + [_clean(v) for v in sm])
+        for i, row in enumerate(W):
+            ws.append(ident + ['cov_W', i] + [_clean(v) for v in row])
+        for i, row in enumerate(S):
+            ws.append(ident + ['cov_Sigma', i] + [_clean(v) for v in row])
+        text = json.dumps(cov.get('provenance') or {}, default=_json_default)
+        for i in range(0, len(text), PROVENANCE_CHUNK):
+            ws.append(ident + ['cov_provenance', i // PROVENANCE_CHUNK, text[i:i + PROVENANCE_CHUNK]])
+
+    def covariance(self, rid):
+        """A reflectivity's covariance as ``add_result(covariance=)`` stored it (a dict: sigma_meas, W, Sigma,
+        labels, provenance), or None when it has none (saved before 2026-12-02, or not a Ref Patch)."""
+        parts = {p: [] for p in COV_PARTS}
+        for r in self.wb['Maps'].iter_rows(min_row=2, values_only=True):
+            if r[0] == rid and r[6] in parts:
+                parts[r[6]].append((r[7], list(r[8:])))
+        if not parts['cov_labels']:
+            return None
+        labels = [v for v in parts['cov_labels'][0][1] if v is not None]
+        k = len(labels)
+
+        def num(vals, n):
+            return [np.nan if v is None else float(v) for v in (vals + [None] * n)[:n]]
+        n = len(parts['cov_W'])
+        sm = np.array(num(parts['cov_sigma_meas'][0][1], n), float)
+        W = np.array([num(v, k) for _, v in sorted(parts['cov_W'], key=lambda t: t[0])], float).reshape(n, k)
+        S = np.array([num(v, k) for _, v in sorted(parts['cov_Sigma'], key=lambda t: t[0])], float).reshape(k, k)
+        text = ''.join(str(v[0] or '') for _, v in sorted(parts['cov_provenance'], key=lambda t: t[0]))
+        return dict(sigma_meas=sm, W=W, Sigma=S, labels=[str(v) for v in labels],
+                    provenance=json.loads(text) if text else {})
 
     def _add_map(self, rid, ident, X, Y, V, E):
         X, Y, V, E = (np.asarray(a, float) for a in (X, Y, V, E))

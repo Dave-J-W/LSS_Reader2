@@ -1323,3 +1323,8 @@ stable (burn tests), the confident 5 % time.
   alone. Untick it to get the fit alone (the script line then says `foil_prior=False`). The "Known ratio" box
   still uses the foils alone at a join. Caveat: each join takes its own prior; the foils' shared errors go into
   the covariance sidecar, not into the factors.
+
+- **The workbook keeps a Ref Patch's covariance** (2026-12-02, #395): saving a Ref Patch stores its covariance
+  (the factors' full covariance, each point's weights and counting error, each join's fit) with the R, so
+  File > Export all can write the covariance sidecars later without the SPEC file. A reflectivity saved before
+  2026-12-02 still needs the SPEC file for them (its patch is made again from its recipe).

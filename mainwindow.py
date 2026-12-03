@@ -10466,28 +10466,8 @@ class MainWindow (QMainWindow):
         is written unless the replay equals the saved arrays (hand-off T10)."""
         from lss_core import covariance_export as ce
         title='Covariance'
-        inp=getattr(self,'refPatchInput',None)
-        if self.refpatchindex!=1 or inp is None or len(getattr(self,'refPatchOrder',[]))<2:
-            self.notify('No covariance written: it exists only for a Ref Patch of two or more scans.',title=title)
-            return
         try:
-            method=getattr(self,'refMethodUsed',None) or reflectivity.DEFAULT_PATCH_METHOD
-            foil_set=None     # known foil ratios that change the same foil are correlated in the covariance (#373)
-            wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
-            priors=getattr(self,'refPriors',None) or None
-            if (getattr(self,'refFactors',None) or priors) and self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0:
-                foils=absorbers.calibrated(absorbers.energy_kev(wl))
-                if foils is not None:
-                    foil_set=(foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder})
-            chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
-                                   absorbers=foil_set,prior=priors if method!='legacy' else None)
-            shown=np.asarray(self.refData,dtype=float)
-            if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
-                self.notify('No covariance written: the patch on show is not the one the last Ref Patch made.',title=title)
-                return
-            nf=float(self.ui.refNormLineEdit.text()) if self.ui.refNormFacCheckBox.checkState()>0 else None
-            rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
-            ref,rrfcd=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+            ref,rrfcd=self.refCovData()
             written=[]
             if np.array_equal(ref.array(),np.asarray(self.normRefData,dtype=float)[:,:3]):
                 written.append(ce.write_sidecar(name+'_ref.cov.json',ref,name+'_ref.txt'))
@@ -10503,6 +10483,54 @@ class MainWindow (QMainWindow):
             return
         if written:
             self.notify('Covariance written: '+', '.join(os.path.basename(p) for p in written),title=title,level='info')
+
+    def refCovData(self):
+        """(ref, rrf) CovData of the reflectivity on show (lss_core.covariance_export): the patch replayed from the
+        unscaled scans with the method it was made with (refMethodUsed), the same drops, known factors and foil
+        prior, then the window's normalisation. Raises ValueError when there is none (not a Ref Patch of two or
+        more scans) or the replay is not the patch on show (hand-off T10). Kept until the patch on show changes:
+        the workbook stores it with the result (#395) and the Export writes it."""
+        from lss_core import covariance_export as ce
+        inp=getattr(self,'refPatchInput',None)
+        if self.refpatchindex!=1 or inp is None or len(getattr(self,'refPatchOrder',[]))<2:
+            raise ValueError('it exists only for a Ref Patch of two or more scans')
+        nf=float(self.ui.refNormLineEdit.text()) if self.ui.refNormFacCheckBox.checkState()>0 else None
+        shown=np.asarray(self.refData,dtype=float)
+        key=(shown.tobytes(),shown.shape,float(self.refQc),float(self.refQoff),nf,id(inp))
+        cached=getattr(self,'refCovCache',None)
+        if cached is not None and cached[0]==key:
+            return cached[1]
+        method=getattr(self,'refMethodUsed',None) or reflectivity.DEFAULT_PATCH_METHOD
+        foil_set=None     # known foil ratios that change the same foil are correlated in the covariance (#373)
+        wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
+        priors=getattr(self,'refPriors',None) or None
+        if (getattr(self,'refFactors',None) or priors) and self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0:
+            foils=absorbers.calibrated(absorbers.energy_kev(wl))
+            if foils is not None:
+                foil_set=(foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder})
+        chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
+                               absorbers=foil_set,prior=priors if method!='legacy' else None)
+        if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
+            raise ValueError('the patch on show is not the one the last Ref Patch made')
+        rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
+        out=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+        self.refCovCache=(key,out)
+        return out
+
+    def refCovariancePayload(self):
+        """#395 (owner, 2026-12-02: the workbook stores everything for a reflectivity): the covariance of the R on
+        show as Workbook.add_result(covariance=) takes it (sigma_meas, W, Sigma, labels, provenance), or None
+        (not a Ref Patch, or the replay failed: logged; a save never fails on it)."""
+        try:
+            ref,_=self.refCovData()
+        except Exception as e:
+            self.log.info('the covariance was not saved with the reflectivity: %s',e)
+            return None
+        if not np.array_equal(ref.array(),np.asarray(self.normRefData,dtype=float)[:,:3]):
+            self.log.info('the covariance was not saved with the reflectivity: it does not match the reduction')
+            return None
+        return dict(sigma_meas=ref.sigma_meas,W=ref.W,Sigma=ref.Sigma,labels=list(ref.labels),
+                    provenance={k:v for k,v in ref.provenance.items() if k!='kind'})
     
     def reflectivityScript(self,name):
         """The lss_core call that reproduces the last patched reflectivity."""
@@ -12829,6 +12857,9 @@ class MainWindow (QMainWindow):
         settings.update(self.refExportSettings())        # #286: what its export needs, without the window
         items=[dict(scans=scans,data=d,columns=cols,label='R',settings=settings,
                     recipe=self.recipe(self.reflectivityScript))]
+        cov=self.refCovariancePayload() if getattr(self,'refpatchindex',0)==1 else None
+        if cov is not None and len(cov['sigma_meas'])==len(d):
+            items[0]['covariance']=cov      # #395: the factors' full covariance and each join's fit, with the R
         rrf=getattr(self,'RrfData',None)
         if rrf is not None and len(rrf) and self.ui.refRRFCheckBox.checkState()!=0:   # saved while R/RF is ticked
             r=np.asarray(rrf,float)

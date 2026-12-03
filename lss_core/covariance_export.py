@@ -314,6 +314,7 @@ class JoinRecord:
     source: str = 'fit'
     n_overlap: int = 0
     linear_fallback: list = field(default_factory=list)
+    model: dict = None              # the joint fit's model at this join (order, window, space, ...; #395)
 
 
 @dataclass
@@ -367,6 +368,8 @@ class TrackedChain:
         fb = {self.labels[m + 1]: j.linear_fallback for m, j in enumerate(self.joins) if j.linear_fallback}
         if fb:
             p['linear_interpolation_fallback'] = fb
+        if any(j.model for j in self.joins):
+            p['join_models'] = [None] + [j.model for j in self.joins]      # the joint fit at each join (#395)
         if self.step_covariance is not None:
             p['step_covariance'] = [[float(v) for v in row] for row in self.step_covariance]
             p['foil_correlated_joins'] = list(self.foil_correlated)
@@ -516,6 +519,7 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
         a = W[overlap1].mean(axis=0)
         given = factors.get(j)
         source = 'fit'
+        model = None
         if method == 'legacy':
             fac_l, ferr_l = stitching._fit_factor(x1, d1[:, 1], d1[:, 2], x2, d2[:, 1], d2[:, 2], overlap1)
             if given is None:
@@ -539,7 +543,7 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
                                                                weights=_legacy_weights(d1, d2, overlap1))
                     source = 'legacy fit (joint impossible)'
                 else:
-                    fac, ferr, fcnt, chi, a, fb = _joint_counting(d1, d2, sm, sm2, W, f_j)
+                    fac, ferr, fcnt, chi, a, fb, model = _joint_counting(d1, d2, sm, sm2, W, f_j)
                 if pr:
                     # the step w (fitted step) + (1 - w) (foil step): the fit's a-row and counting spread weighted
                     # by w, the foil step's error by 1 - w (its correlation with other joins' foil steps: _step_covariance)
@@ -591,8 +595,10 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
         if step_terms.get(j):                 # the step error between the scans (DATA_NEEDS 17c), after the fit
             ferr = refl.with_step_term((fac, ferr), step_terms[j])[1]
             source += ' + between-scan %.3g' % step_terms[j]
+        if given is not None:
+            model = None                      # a known factor: no fit was used
         joins.append(JoinRecord(key, fac, ferr, fcnt, chi, a, float(fac_l), float(ferr_l), source,
-                                int(len(overlap1)), sorted(set(fb) | set(fb2))))
+                                int(len(overlap1)), sorted(set(fb) | set(fb2)), model))
         a_rows.append(a)
         deltas.append(ferr / fac)
     C, foil_joins, independent = _step_covariance(order, deltas, known, absorbers, priors)
@@ -691,7 +697,8 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
       counting errors on both sides (the overlap's scatter against counting
       noise, as §3.2).
 
-    Returns (fac, facerr, facerr_counting, χ²_red, a_m, [])."""
+    Returns (fac, facerr, facerr_counting, χ²_red, a_m, [], the fit's model: order, window, space, likelihood,
+    δ and its errors, χ², dof, the points used and the flags)."""
     from . import patching
     oa, ob = np.argsort(d1[:, 0], kind='stable'), np.argsort(d2[:, 0], kind='stable')
     a_used = patching.Scan(d1[:, 0], d1[:, 1], d1[:, 2])
@@ -715,7 +722,10 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
             chi = r['chi2'] / r['dof']
     except (ValueError, np.linalg.LinAlgError):
         pass
-    return fac, fac * e_c * max(1.0, math.sqrt(chi)), fac * e_c, float(chi), a, []
+    model = dict(order=int(jf.order), n_ext=int(jf.n_ext), space=jf.space, likelihood=jf.likelihood,
+                 delta=float(jf.delta), err=float(jf.err), err_counting=float(jf.err_counting), chi2=float(jf.chi2),
+                 dof=int(jf.dof), points_a=int(na), points_b=int(len(jf.ib)), flags=list(jf.flags))
+    return fac, fac * e_c * max(1.0, math.sqrt(chi)), fac * e_c, float(chi), a, [], model
 
 
 def joint_chain(per_scan, order, drops=None, factors=None, step_terms=None, absorbers=None, prior=None):
