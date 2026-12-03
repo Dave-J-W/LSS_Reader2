@@ -5,6 +5,22 @@ import re
 import numpy as np
 from lss_core import lattice, paths
 from lss_core.numbers import spec_number, spec_numbers
+
+# #414: a data row of plain numbers is read with one regular expression and float(), not two regular expressions
+# per value (spec_numbers). Every value is the one spec_numbers gives once the row becomes a float array: the
+# pattern admits only what spec_number reads alike (digits, a point, an exponent; no nan, inf or underscores; at
+# most 300 digits in a run, so no integer too large for a float), and a row holding an integer minus zero ('-0',
+# which spec_number reads as the integer 0, so +0.0) goes the old way, as does any row the pattern refuses.
+_NUM = r'[+-]?(?:\d{1,300}(?:\.\d{0,300})?(?:[eE][+-]?\d{1,300})?|\.\d{1,300}(?:[eE][+-]?\d{1,300})?)'
+_ROW = re.compile(r'\s*(?:%s(?:\s+%s)*)?\s*\Z' % (_NUM, _NUM))
+_MINUS_ZERO_INT = re.compile(r'(?<!\S)-0+(?!\S)')
+
+
+def row_numbers(line):
+    """The numbers of a data row, as spec_numbers(line.split()) gives them once made floats (#414)."""
+    if _ROW.match(line) and not ('-0' in line and _MINUS_ZERO_INT.search(line)):
+        return [float(t) for t in line.split()]
+    return spec_numbers(line.split())
 from lss_core.monitor import parse_gain
 from lss_core.series import parse_series, aborted_after
 
@@ -240,7 +256,7 @@ class specread:
                         self.Data[num]['ScanVar']=scanVar
                     if line[0]!='#':
                         try:
-                            tmpdata.append(spec_numbers(line.split(  )))
+                            tmpdata.append(row_numbers(line))
                         except:
                             self.Data[num]['Message']='Something wrong with Scan Number %d',num,'.Please check the the scan in the specfile.'
                             print ('Something wrong with Scan Number %d',num)
@@ -289,9 +305,15 @@ class specread:
                         # still matched by position, as they always were, but now it is said
                         # (TODO area L, 2026-11-24): (labels, values per row)
                         extras['LabelMismatch']=(len(scanVar),len(tmpdata[0]))
+                    # #414: the table made once; each column a view of it, laid out as before (one table, not one
+                    # copy of it per column)
+                    try:
+                        table=np.array(tmpdata,dtype='float')
+                    except:
+                        table=None
                     for j in range(len(scanVar)):
                         try:
-                            self.Data[num][scanVar[j]]=np.array(tmpdata,dtype='float')[:,j]
+                            self.Data[num][scanVar[j]]=table[:,j]
                         except:
                             self.Data[num][scanVar[j]]=None
                 if absorber_a is not None:
