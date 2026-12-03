@@ -580,6 +580,42 @@ def box_uncertainty(pe, box):
                      saturated_fraction=frac, peak_cps=peak, band=band(peak))
 
 
+_ERRORS = None
+_ERRORS_LOCK = threading.Lock()
+
+
+def _errors_cache():
+    global _ERRORS
+    with _ERRORS_LOCK:
+        if _ERRORS is None:
+            from .cache import MemoryCache, default_budget_bytes
+            _ERRORS = MemoryCache(default_budget_bytes() // 4)
+        return _ERRORS
+
+
+def frame_errors(path, values):
+    """``pixel_uncertainty`` of the frame in ``path`` read with the flat field exact (``values``, as
+    ``images.read_pilatus`` returns it), conservative form, cached per file like the frames: about 5 ms a
+    frame to compute, and the window reads every selected frame again at each selection. ``raw`` and ``loss``
+    are left out (None) to keep the cache small. None for a frame without a camserver header or a flat field
+    in ``lss_core/data/pilatus``."""
+    def load(p):
+        pe = pixel_uncertainty(values, read_header(p), exact=True)
+        if pe is None:
+            return _NO_ERRORS
+        for a in (pe.value, pe.sigma_stat, pe.sigma_rate, pe.saturated, pe.masked):
+            a.setflags(write=False)             # shared through the cache
+        return PixelErrors(value=pe.value, sigma_stat=pe.sigma_stat, sigma_rate=pe.sigma_rate,
+                           saturated=pe.saturated, masked=pe.masked, raw=None, loss=None,
+                           exposure_s=pe.exposure_s, form=pe.form)
+    out = _errors_cache().get_or_load(path, load, lambda e: 0 if e is _NO_ERRORS else sum(
+        a.nbytes for a in (e.value, e.sigma_stat, e.sigma_rate, e.saturated, e.masked)))
+    return None if out is _NO_ERRORS else out
+
+
+_NO_ERRORS = object()
+
+
 # ---- per-pixel mask tiers (#391) ------------------------------------------------------------------------
 
 # Measured on 887 frames (4.5 keV) and the 4.5 keV flat field of the 200K (S/N 2-0325), 2026-12-02. File
