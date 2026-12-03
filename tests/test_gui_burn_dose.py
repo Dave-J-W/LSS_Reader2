@@ -147,7 +147,7 @@ def test_nx_burns_14_and_15_in_the_window(window, qapp, recorder, tmp_path):
     assert sorted(w.burnResults) == [14, 15]
     assert d.burnVerdictLabel.text().startswith('No change')                       # the intensity changes in neither
     d.burnVerdictQuantityComboBox.setCurrentIndex(d.burnVerdictQuantityComboBox.findData('centre'))
-    assert d.burnVerdictLabel.text().startswith('Neither') and 'β = 0.85 [0.80, 0.89]' in d.burnVerdictLabel.text()
+    assert d.burnVerdictLabel.text().startswith('Neither') and 'β = 0.83 [0.79, 0.88]' in d.burnVerdictLabel.text()  # before #390 (frames as stored): 0.85 [0.80, 0.89]
     d.burnStripSpinBox.setValue(10)
     assert d.burnVerdictLabel.text().startswith('Dose:')
     assert w.prefs['burn']['verdict_quantity'] == 'centre' and w.prefs['burn']['strip_relative'] == pytest.approx(0.1)

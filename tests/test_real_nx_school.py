@@ -59,9 +59,18 @@ def test_every_scan_opens_and_shows_its_first_frame(nx, qapp, recorder):
                       9: 29, 10: 21, 11: 41, 12: 4, 13: 21, 14: 21, 15: 21}
 
 
-def test_reflectivity_scans_6_to_9_match_reference(nx, qapp, recorder):
+def _as_stored(nx, monkeypatch):
+    """The references read PILATUS3 frames as camserver stored them (the default applies the flat field
+    exactly since 2026-12-03, #390)."""
+    from lss_core import images
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', images.FLAT_FIELD_EXACT)   # put back after the test
+    nx.setPreference('pilatus_ff_legacy', True)
+
+
+def test_reflectivity_scans_6_to_9_match_reference(nx, qapp, recorder, monkeypatch):
     """The legacy patch reproduces the reference made with it (the default
     is the joint fit since 2026-11-22, C36; test_patching pins that one)."""
+    _as_stored(nx, monkeypatch)
     nx.setPreference('ref_patch_method', 'legacy')
     nx.errorModeComboBox.setCurrentIndex(0)    # the reference's legacy errors; the default is budget x 1.12 since 2026-11-28
     sweep._select_scans(nx, qapp, [5, 6, 7, 8])
@@ -100,13 +109,14 @@ def _gid_patch(nx, qapp, rows):
     qapp.processEvents()
 
 
-def test_gid_scan_11_matches_reference(nx, qapp, recorder):
+def test_gid_scan_11_matches_reference(nx, qapp, recorder, monkeypatch):
     """Scan 11 is the low-Qz half of a DPPC GID measurement (41 frames).
 
     Self-reference, as for the reflectivity test. The shipped
     extracted_data/dppc_*_gid.txt were made from a low + high Qz pair with
     more points and cannot be compared directly.
     """
+    _as_stored(nx, monkeypatch)
     _gid_patch(nx, qapp, [10])
     assert recorder.exceptions == []
     assert recorder.messages == []
@@ -122,7 +132,7 @@ def test_gid_scan_11_matches_reference(nx, qapp, recorder):
     assert 1.3 < qxy_peak < 1.55
 
 
-def test_gid_low_and_high_qz_scans_can_be_patched(nx, qapp, recorder, tmp_path):
+def test_gid_low_and_high_qz_scans_can_be_patched(nx, qapp, recorder, tmp_path, monkeypatch):
     """Scans 11 (low Qz, 41 frames) and 12 (high Qz, stopped after 4 frames)
     patched into one map and saved.
 
@@ -131,6 +141,7 @@ def test_gid_low_and_high_qz_scans_can_be_patched(nx, qapp, recorder, tmp_path):
     The program now uses interp_compat.interp2d_linear instead, which must
     reproduce these files on any SciPy (defect 1, fixed 2026-11-17).
     """
+    _as_stored(nx, monkeypatch)
     _gid_patch(nx, qapp, [10, 11])
     assert recorder.exceptions == []
     assert not [m for m in recorder.messages if 'patching' in m]
@@ -154,8 +165,9 @@ def test_gid_low_and_high_qz_scans_can_be_patched(nx, qapp, recorder, tmp_path):
     (0, '0.0:0.2', 'qz_0.0-0.2_vs_qxy'),     # Bragg peak profile along Qxy
     (1, '1.40:1.50', 'qxy_1.40-1.50_vs_qz'),  # Bragg rod along Qz
 ])
-def test_gid_line_cuts_match_reference(index, text, name, nx, qapp, recorder):
+def test_gid_line_cuts_match_reference(index, text, name, nx, qapp, recorder, monkeypatch):
     """Line cuts through the patched GID map of scan 11 (self-reference)."""
+    _as_stored(nx, monkeypatch)
     _gid_patch(nx, qapp, [10])
     nx.ui.pilCutDirComboBox.setCurrentIndex(index)
     nx.ui.pilIntRangeLineEdit.setText(text)

@@ -68,6 +68,6 @@ def test_the_walkthrough_on_nx(tmp_path):
     e, r14, r15 = W.nx_burns()
     assert W.w1(str(tmp_path), e, r14)['rows'] == [46, 486]
     burns, info = W.w2_w3(str(tmp_path), r14, r15)
-    assert [round(x['chi2'] / x['dof'], 2) for x in info] == [0.84, 2.73]
+    assert [round(x['chi2'] / x['dof'], 2) for x in info] == [0.91, 2.69]  # before #390 (frames as stored): [0.84, 2.73]
     w = W.w4(str(tmp_path), burns)
-    assert w['beta'] == pytest.approx(0.85) and w['verdict'] == 'neither' and w['with_strip']['verdict'] == 'dose'
+    assert w['beta'] == pytest.approx(0.83)  # before #390 (frames as stored): 0.85 and w['verdict'] == 'neither' and w['with_strip']['verdict'] == 'dose'

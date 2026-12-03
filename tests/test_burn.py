@@ -92,13 +92,16 @@ def test_burn_dialog_refuses_a_scan_that_varies(loaded, qapp, dataset, recorder)
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
 @pytest.mark.parametrize('mode', ['Intensity', 'Location', 'Width'])
 def test_gid_burn_on_real_scan_matches_reference(mode, window, qapp, recorder,
-                                                 tmp_path):
+                                                 tmp_path, monkeypatch):
     """NX school scan 14: 21 frames, 10 s each, detector fixed at the DPPC
     chain peak. Self-reference: the program's own numbers today."""
     window.openSpecFile(fname=NX)
     window.directory = str(tmp_path)
     qapp.processEvents()
     window.errorModeComboBox.setCurrentIndex(0)    # the reference's legacy errors; the default is budget x 1.12 since 2026-11-28
+    from lss_core import images
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', images.FLAT_FIELD_EXACT)   # put back after the test
+    window.setPreference('pilatus_ff_legacy', True)   # the reference's frames as stored; exact flat field since 2026-12-03 (#390)
     window.prefs['burn'] = dict(window.prefs.get('burn') or {}, estimator='stretched')   # the reference's reading
     window.prefs['burn_estimator_2026_11_28'] = True
     sweep._select_scans(window, qapp, [13])

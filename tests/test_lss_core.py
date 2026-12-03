@@ -35,7 +35,9 @@ def _sample_images():
 @pytest.mark.parametrize('path', _sample_images(),
                          ids=lambda p: os.path.basename(p))
 def test_fast_reader_is_bit_identical_on_real_images(path):
-    a, b = _old_read(path), read_pilatus(path, cache=False)
+    # the stored values, bit for bit; since #390 (2026-12-03) these frames are read with the flat field exact
+    # by default, which is checked in tests/test_pilatus3.py
+    a, b = _old_read(path), read_pilatus(path, cache=False, exact_flat_field=False)
     assert a.shape == b.shape and a.dtype == b.dtype
     assert np.array_equal(a, b)
 

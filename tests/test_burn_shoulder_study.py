@@ -196,7 +196,7 @@ def test_nx_school_burns_against_a_smoothed_reference():
     assert got[15, 'separated', 'spline']['verdict'] == 'changing'
     assert got[15, 'separated', 'spline']['change'] == pytest.approx(-0.136, abs=0.005)
     assert got[14, 'separated', 'spline']['verdict'] == 'stable' and got[14, 'stretched', 'spline']['verdict'] == 'stable'
-    assert got[14, 'separated', 'spline']['change'] == pytest.approx(-0.055, abs=0.005)
+    assert got[14, 'separated', 'spline']['change'] == pytest.approx(-0.048, abs=0.005)  # before #390 (frames as stored): -0.055
 
 
 @pytest.mark.slow

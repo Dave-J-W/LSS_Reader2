@@ -26,4 +26,4 @@ def test_measured_steps_are_larger_than_nominal():
     assert ratio == pytest.approx([0.788, 0.762, 0.870], abs=1e-3)
     # each is many counting errors from 1: not a 1-2 µm effect
     assert all((1 - x['measured'] / x['nominal']) / (x['error'] / x['nominal']) > 20 for x in s)
-    assert [round(x['extra_um'], 1) for x in s] == [33.6, 38.3, 19.6]
+    assert [round(x['extra_um'], 1) for x in s] == [33.6, 38.4, 19.7]  # before #390 (frames as stored): [33.6, 38.3, 19.6]
