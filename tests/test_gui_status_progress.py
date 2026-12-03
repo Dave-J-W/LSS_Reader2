@@ -32,6 +32,25 @@ def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, reco
     assert recorder.exceptions == []
 
 
+def test_the_widget_keeps_its_own_width_in_a_wide_status_bar(window, qapp, recorder):
+    # A progress bar's own size policy is Expanding, which made the whole widget take half the status bar's
+    # spare room (a Cancel button 422 px wide in a 2705 px window, seen in a screenshot, 2026-12-03)
+    sp = window.statusProgress
+    p = pg.Progress('GID patch', total=5, text='Qz level 1 of 5', track=True)
+    try:
+        window.show()
+        window.resize(max(window.minimumSizeHint().width(), 2000), 900)
+        sp.refresh()
+        for _ in range(5):
+            qapp.processEvents()
+        assert sp.isVisible()
+        assert sp.width() <= sp.sizeHint().width() + 2
+        assert sp.cancelButton.width() <= sp.cancelButton.sizeHint().width() + 2
+    finally:
+        p.finish()
+    assert recorder.exceptions == []
+
+
 def test_a_background_task_shows_its_percent_then_hides(window, qapp, recorder):
     sp = window.statusProgress
     go, reached = threading.Event(), threading.Event()

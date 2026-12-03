@@ -9,7 +9,7 @@ at its next step. ``MirroredDialog`` lets a loop that already drives a QProgress
 its count into the status bar without changing the loop.
 """
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QWidget, QHBoxLayout, QLabel, QProgressBar, QPushButton
+from PyQt5.QtWidgets import QWidget, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy
 
 from lss_core import progress as progressmod
 
@@ -43,6 +43,11 @@ class StatusProgress(QWidget):
         self.cancelButton.clicked.connect(self.cancelShown)
         for w in (self.label, self.bar, self.cancelButton):
             lay.addWidget(w)
+        # Its own width, never the status bar's spare room: a QProgressBar is Expanding by default, which made
+        # the whole widget share that room with the status bar's stretch (a Cancel button 422 px wide)
+        self.bar.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.cancelButton.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         self.shown = None              # the Progress drawn now
         self.more = 0
         self.setVisible(False)
