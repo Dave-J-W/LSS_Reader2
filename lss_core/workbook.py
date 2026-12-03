@@ -117,14 +117,21 @@ def path_for(spec_path, directory):
     return os.path.join(directory, os.path.basename(spec_path) + '_reader.xlsx')
 
 
+_PROGRAM_VERSION = []
+
+
 def program_version():
-    try:
-        import subprocess
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        return subprocess.run(['git', '-C', here, 'describe', '--always', '--dirty'], capture_output=True,
-                              text=True, timeout=5).stdout.strip() or 'unknown'
-    except Exception:
-        return 'unknown'
+    """The program's ``git describe``, asked once per process (#430: it cost 0.09 s at every save)."""
+    if not _PROGRAM_VERSION:
+        try:
+            import subprocess
+            here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            v = subprocess.run(['git', '-C', here, 'describe', '--always', '--dirty'], capture_output=True,
+                               text=True, timeout=5).stdout.strip() or 'unknown'
+        except Exception:
+            v = 'unknown'
+        _PROGRAM_VERSION.append(v)
+    return _PROGRAM_VERSION[0]
 
 
 def _scans_text(scans):

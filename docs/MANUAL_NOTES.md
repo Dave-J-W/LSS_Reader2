@@ -1465,6 +1465,7 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   - Manual: nothing set by itself; Propose still offers both values.
   - A Qoff typed into the field is kept until a new one is typed or the mode is changed. Set Qc first: a wrong Qc moves Qoff with it.
   - R/RF is ticked by default. Qoff changes R/R_F and the _rrf.txt and .ort files, not R.
+- **Typed Qc and Qoff redraw at once (2026-12-03, #430).** Reflectivity tab: Enter in Qc or Qoff redraws the curve at once (NX school: 0.07 s, was 0.4–1.1 s); the automatic save to the workbook follows 1.5 s after the last value typed, so typing several values saves once. The provenance line's "saved" state is read without remaking the covariance.
 - **Saturated points left out of Ref Patch (#388).**
   - Preferences, Reduction options: "Ref Patch: keep points with saturated pixels", off by default.
   - Off: a point whose signal or background box holds a saturated pixel is left out before the patch. A

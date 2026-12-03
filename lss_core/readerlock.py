@@ -42,6 +42,7 @@ returns False with the reason in ``holder``, and the reader carries on
 read-only.
 """
 import getpass
+import itertools
 import json
 import os
 import socket
@@ -79,13 +80,17 @@ def _alive(pid):
     return True
 
 
+_SERIAL = itertools.count(1)     # two locks made in one clock tick of one process still differ (#430)
+
+
 class ReaderLock:
     """The write lock of one workbook (module docstring)."""
 
     def __init__(self, workbook_path, stale_s=STALE_S):
         self.path = str(workbook_path) + LOCK_SUFFIX
         self.stale_s = float(stale_s)
-        self.me = dict(_me(), token='%s-%d-%.6f' % (socket.gethostname(), os.getpid(), time.time()))
+        self.me = dict(_me(), token='%s-%d-%.6f-%d' % (socket.gethostname(), os.getpid(), time.time(),
+                                                                    next(_SERIAL)))
         self.mine = False
         self.holder = None          # who holds it when this reader does not (a dict), or why it could not be taken
         self.request_path = self.path + REQUEST_SUFFIX

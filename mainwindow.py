@@ -489,9 +489,9 @@ class MainWindow (QMainWindow):
      #    #self.connect(self.ui.refDataListWidget,SIGNAL('itemChanged(QListWidgetItem*)'), self.updateRefPlotData)
         self.ui.refDataListWidget.itemChanged.connect(self.updateRefPlotData)
      #    self.connect(self.ui.refQcLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
-        self.ui.refQcLineEdit.returnPressed.connect(self.updateRefPlotData)
+        self.ui.refQcLineEdit.returnPressed.connect(self.refFieldTyped)
      #    self.connect(self.ui.refQoffLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
-        self.ui.refQoffLineEdit.returnPressed.connect(self.updateRefPlotData)
+        self.ui.refQoffLineEdit.returnPressed.connect(self.refFieldTyped)
      #    self.connect(self.ui.refRRFCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refRRFCheckBox.setChecked(True)      # #429 (owner, 2026-12-03): R/R_F on show by default
         self.ui.refRRFCheckBox.stateChanged.connect(self.updateRefPlotData)
@@ -11166,7 +11166,20 @@ class MainWindow (QMainWindow):
         except Exception:
             pass
         try:
-            return ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc)
+            # #430: the edge's sQz is a bootstrap fit (0.6 s on NX school); the same curve, Qc, Qoff and energy
+            # give the same keys, so they are made once (the payload is asked for by the save and the Export)
+            import hashlib,json
+            h=hashlib.sha1()
+            for a in (ref.x,ref.y,ref.error_column()):
+                h.update(np.ascontiguousarray(np.asarray(a,float)).tobytes())
+            h.update(json.dumps(ref.provenance or {},sort_keys=True,default=str).encode())
+            key=(h.hexdigest(),q,err,method,energy,float(self.refQc))
+            cached=getattr(self,'refFitParametersCache',None)
+            if cached is not None and cached[0]==key:
+                return dict(cached[1])
+            out=ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc)
+            self.refFitParametersCache=(key,dict(out))
+            return out
         except Exception as e:                   # the priors never stop a covariance
             self.log.info('the fit parameters of the sidecar were not made: %s',e,exc_info=True)
             return ce.fit_parameters(ref,sqz=False)
@@ -12897,9 +12910,32 @@ class MainWindow (QMainWindow):
                 return out
             setattr(self,name,wrapped)
 
+    # #430 (owner, 2026-12-03: a typed Qoff or Qc "doesn't redraw immediately"): after a value typed into Qc or
+    # Qoff the curve is drawn at once and its automatic save waits this long after the last one, so that typing
+    # several values never waits for the workbook (0.3 s a save on NX school, more with the edge's sQz)
+    REF_TYPED_SAVE_DELAY_MS=1500
+
+    def refFieldTyped(self):
+        """Enter in the Qc or Qoff field: redraw now, save later (REF_TYPED_SAVE_DELAY_MS)."""
+        self.refSaveDeferred=True
+        try:
+            self.updateRefPlotData()
+        finally:
+            self.refSaveDeferred=False
+
     def scheduleAutoSave(self,which):
         if not bool(self.prefs.get('auto_save',True)) or getattr(self,'suppressAutoSave',False):
             return
+        if which=='ref' and getattr(self,'refSaveDeferred',False):
+            timer=getattr(self,'refSaveTimer',None)
+            if timer is None:
+                timer=self.refSaveTimer=QTimer(self)
+                timer.setSingleShot(True)
+                timer.timeout.connect(lambda:self.scheduleAutoSave('ref'))
+            timer.start(self.REF_TYPED_SAVE_DELAY_MS)       # restarted by each value typed
+            return
+        if which=='ref' and getattr(self,'refSaveTimer',None) is not None:
+            self.refSaveTimer.stop()                         # a save now replaces the deferred one
         if which not in self.autoSavePending:
             self.autoSavePending.append(which)
             if len(self.autoSavePending)==1:
@@ -13509,9 +13545,10 @@ class MainWindow (QMainWindow):
         self.saveToWorkbook('reflectivity',self.refWorkbookItems(),auto=getattr(self,'autoSaving',False))
         self.updateRefProvenance()      # 'saved vN' under the plot
 
-    def refWorkbookItems(self):
+    def refWorkbookItems(self,covariance=True):
         """The reflectivity on show as workbook items (R, and R/RF when made);
-        a Ref Patch's join table goes into the settings (F96)."""
+        a Ref Patch's join table goes into the settings (F96). ``covariance=False`` leaves out the covariance
+        payload (#395), which the content key does not read (#430: it refits the edge's sQz)."""
         scans=self.refResultScans()
         d=np.asarray(self.normRefData,float)
         cols=['Qz','R','dR','dQz'][:d.shape[1]]
@@ -13521,7 +13558,7 @@ class MainWindow (QMainWindow):
         settings.update(self.refExportSettings())        # #286: what its export needs, without the window
         items=[dict(scans=scans,data=d,columns=cols,label='R',settings=settings,
                     recipe=self.recipe(self.reflectivityScript))]
-        cov=self.refCovariancePayload() if getattr(self,'refpatchindex',0)==1 else None
+        cov=self.refCovariancePayload() if covariance and getattr(self,'refpatchindex',0)==1 else None
         if cov is not None and len(cov['sigma_meas'])==len(d):
             items[0]['covariance']=cov      # #395: the factors' full covariance and each join's fit, with the R
         rrf=getattr(self,'RrfData',None)
@@ -13715,7 +13752,7 @@ class MainWindow (QMainWindow):
         try:
             if not cached or cached[0]!=self.workbookPath():
                 return '','Saved: not checked (the workbook has not been opened in this session).'
-            items=self.refWorkbookItems()
+            items=self.refWorkbookItems(covariance=False)     # #430: not in the content key, and slow
             wb=cached[2]
             rid=wb.find_content(workbookmod.content_key('reflectivity',**items[0]))
         except Exception as e:
