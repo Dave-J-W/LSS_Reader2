@@ -216,6 +216,36 @@ def _tip(widget, name):
     return widget
 
 
+QUICK_WORDS = ('quick', 'smoke', 'fewer')
+
+
+def quick_variation(item):
+    """Index (1-based, as in the Settings combo) of the item's quick-look variation (a label or text saying
+    quick, smoke or fewer), or None."""
+    for i, v in enumerate(item.variations, start=1):
+        text = (v.label + ' ' + v.shows).lower()
+        if any(w in text for w in QUICK_WORDS):
+            return i
+    return None
+
+
+def duration(seconds):
+    """'about 40 s', 'about 4 min', 'about 1.5 h' (None: '')."""
+    if seconds is None:
+        return ''
+    if seconds < 90:
+        return 'about %.0f s' % max(seconds, 1)
+    if seconds < 5400:
+        return 'about %.0f min' % (seconds / 60.0)
+    return 'about %.1f h' % (seconds / 3600.0)
+
+
+def clock(seconds):
+    m, s = divmod(int(seconds), 60)
+    h, m = divmod(m, 60)
+    return '%d:%02d:%02d' % (h, m, s) if h else '%d:%02d' % (m, s)
+
+
 # ---------------------------------------------------------------- page
 
 class ToolPage(QtWidgets.QWidget):
@@ -250,8 +280,6 @@ class ToolPage(QtWidgets.QWidget):
         lay.addWidget(what)
         facts = QtWidgets.QHBoxLayout()
         bits = [texts.DATA.get(it.data, it.data)]
-        if it.seconds is not None:
-            bits.append('about %s' % ('%.0f s' % it.seconds if it.seconds >= 1 else '1 s'))
         if it.script:
             bits.append(it.script)
         self.factsLabel = QtWidgets.QLabel(' · '.join(bits))
@@ -303,6 +331,24 @@ class ToolPage(QtWidgets.QWidget):
         self.shows = QtWidgets.QLabel('')
         self.shows.setWordWrap(True)
         sl.addWidget(self.shows)
+        # the data-source row (#384): what the run reads, and where from
+        src = QtWidgets.QHBoxLayout()
+        self.needLabel = _tip(QtWidgets.QLabel(''), 'needLabel')
+        self.needLabel.setWordWrap(True)
+        src.addWidget(self.needLabel)
+        self.sourceButtons = _tip(QtWidgets.QWidget(), 'sourceButtons')
+        self.sourceButtonsLayout = QtWidgets.QHBoxLayout(self.sourceButtons)
+        self.sourceButtonsLayout.setContentsMargins(0, 0, 0, 0)
+        self.choiceButtons = {}
+        src.addWidget(self.sourceButtons)
+        src.addStretch(1)
+        sl.addLayout(src)
+        self.sourceLabel = _tip(QtWidgets.QLabel(''), 'sourceLabel')
+        self.sourceLabel.setWordWrap(True)
+        sl.addWidget(self.sourceLabel)
+        self.source_choice = None          # the data choice in force (sources.SAMPLE_CHOICE, FILES, FOLDER)
+        self.source_error = None           # a choice that cannot be carried: its sentence (nothing runs)
+        self.source_paths = []             # the files or folder of that choice
         self.formHost = QtWidgets.QWidget()
         self.formLayout = QtWidgets.QFormLayout(self.formHost)
         self.form = self.formHost
@@ -334,10 +380,21 @@ class ToolPage(QtWidgets.QWidget):
         self.stopButton = _tip(QtWidgets.QPushButton(texts.LABELS['stopButton']), 'stopButton')
         self.stopButton.setEnabled(False)
         self.repoCheck = _tip(QtWidgets.QCheckBox(texts.LABELS['repoCheck']), 'repoCheck')
+        self.timeLabel = _tip(QtWidgets.QLabel(''), 'timeLabel')
+        self.quickButton = _tip(QtWidgets.QPushButton(texts.LABELS['quickButton']), 'quickButton')
+        self.quick_index = quick_variation(it)
+        self.quickButton.setVisible(bool(self.quick_index) and it.runnable)
+        if self.quick_index:
+            self.quickButton.setToolTip(texts.TIPS['quickButton'] + '\n' + it.variations[self.quick_index - 1].label)
         buttons.addWidget(self.runButton)
         buttons.addWidget(self.stopButton)
+        buttons.addWidget(self.timeLabel)
+        buttons.addWidget(self.quickButton)
         buttons.addWidget(self.repoCheck)
         buttons.addStretch(1)
+        self.tick = QtCore.QTimer(self)
+        self.tick.setInterval(1000)
+        self.tick.timeout.connect(self._tick)
         sl.addLayout(buttons)
         ll.addWidget(self.settingsBox, 2)
         self.log = _tip(QtWidgets.QPlainTextEdit(), 'log')
@@ -355,7 +412,8 @@ class ToolPage(QtWidgets.QWidget):
         bar.addWidget(QtWidgets.QLabel(texts.LABELS['runCombo']))
         self.runCombo = _tip(QtWidgets.QComboBox(), 'runCombo')
         bar.addWidget(self.runCombo, 1)
-        bar.addWidget(QtWidgets.QLabel(texts.LABELS['compareCombo']))
+        self.compareLabel = QtWidgets.QLabel(texts.LABELS['compareCombo'])
+        bar.addWidget(self.compareLabel)
         self.compareCombo = _tip(QtWidgets.QComboBox(), 'compareCombo')
         bar.addWidget(self.compareCombo, 1)
         self.diffCheck = _tip(QtWidgets.QCheckBox(texts.LABELS['diffCheck']), 'diffCheck')
@@ -401,7 +459,10 @@ class ToolPage(QtWidgets.QWidget):
         if not ok and it.runnable:
             self.runButton.setEnabled(False)
             self.runButton.setToolTip(why)
-        self.specButton.setVisible(bool(it.spec_option and self.host.spec_file))
+        self.specButton.setVisible(False)          # the open SPEC file is a data choice now (#384)
+        self.developer = not packaged()
+        self.set_developer(self.developer)
+        self.quickButton.clicked.connect(self.use_quick)
         self.variationCombo.currentIndexChanged.connect(self.apply_variation)
         self.sourceButton.clicked.connect(self.open_source)
         self.freeEdit.textChanged.connect(self.update_command)
@@ -417,7 +478,174 @@ class ToolPage(QtWidgets.QWidget):
         self.openFolderButton.clicked.connect(self.open_folder)
         self.openSpecButton.clicked.connect(self.open_written_spec)
         self.refresh_runs()
+        self.fill_sources()
         self.apply_variation()
+
+    # ---- the developer's controls (#384)
+    def set_developer(self, on):
+        """Show or hide the controls that need the repository: replacing and comparing the committed products,
+        their staleness. Never shown in the packaged build."""
+        on = bool(on) and not packaged()
+        self.developer = on
+        for w in (self.repoCheck, self.statusLabel, self.compareLabel, self.compareCombo, self.diffCheck,
+                  self.compareAllButton):
+            w.setVisible(on)
+        if not on and self.compareCombo.currentIndex() != 0:
+            self.compareCombo.setCurrentIndex(0)
+
+    # ---- the data source (#384)
+    def need(self):
+        return sources.need(self.item, self.spec)
+
+    def fill_sources(self):
+        """The data-source row from ``sources``: the need in words, and a button per choice (the default first),
+        plus the SPEC file open in the reader."""
+        it = self.item
+        n = self.need()
+        while self.sourceButtonsLayout.count():
+            w = self.sourceButtonsLayout.takeAt(0).widget()
+            if w is not None:
+                w.deleteLater()
+        self.choiceButtons = {}
+        words = sources.LABELS[n]
+        if n in (sources.NONE, sources.SAMPLE):
+            words += ': nothing to choose'
+        self.needLabel.setText('%s: %s' % (texts.LABELS['needLabel'], words))
+        self.needLabel.setToolTip(texts.TIPS['needLabel'] + '\n' + sources.TIPS[n])
+        self.needLabel.setVisible(it.runnable or it.kind == 'external')
+        offered = list(sources.choices(it, self.spec)) if it.runnable else []
+        for c in offered:
+            b = QtWidgets.QPushButton(sources.CHOICE_LABELS[c])
+            b.setCheckable(True)
+            b.setToolTip(texts.TIPS['sourceButtons'] + '\n' + sources.TIPS[n])
+            b.clicked.connect(lambda _=False, c=c: self.choose_source(c))
+            self.sourceButtonsLayout.addWidget(b)
+            self.choiceButtons[c] = b
+        if offered and self.host.spec_file:
+            b = QtWidgets.QPushButton('Open in the reader')
+            b.setCheckable(True)
+            b.setToolTip(texts.TIPS['sourceButtons'] + '\n' + texts.TIPS['specButton'])
+            b.clicked.connect(lambda _=False: self.choose_source('reader'))
+            self.sourceButtonsLayout.addWidget(b)
+            self.choiceButtons['reader'] = b
+        self.sourceButtons.setVisible(bool(offered))
+        self.source_error = None
+        if n == sources.ABSENT:
+            self.sourceLabel.setText("Needs the owner's private data, which is not distributed: it runs only in a "
+                                     'source checkout that holds it.')
+        elif offered:
+            self._mark_choice(offered[0] if offered[0] == sources.SAMPLE_CHOICE else None)
+            if offered[0] != sources.SAMPLE_CHOICE:
+                self.sourceLabel.setText('No shipped default: choose a SPEC file%s first.'
+                                         % (' or an archive folder' if sources.FOLDER in offered else ''))
+        else:
+            self.sourceLabel.setText('')
+        self.sourceLabel.setVisible(bool(self.sourceLabel.text()))
+
+    def _mark_choice(self, choice, text=None):
+        self.source_choice = choice
+        for c, b in self.choiceButtons.items():
+            b.setChecked(c == choice)
+        if choice == sources.SAMPLE_CHOICE:
+            text = 'Using the shipped sample: %s' % os.path.basename(catalog.NX)
+        if text is not None:
+            self.sourceLabel.setText(text)
+            self.sourceLabel.setVisible(True)
+
+    def pick_paths(self, choice):
+        """Ask for the files or the folder of ``choice`` (a test replaces this). Returns a list of paths."""
+        start = os.path.dirname(self.host.spec_file() or '') if self.host.spec_file else ''
+        if choice == sources.FOLDER:
+            d = QtWidgets.QFileDialog.getExistingDirectory(self, 'Top-level folder of the archive', start)
+            return [d] if d else []
+        if sources.takes_many(self.item, self.spec):
+            got, _ = QtWidgets.QFileDialog.getOpenFileNames(self, 'SPEC files', start)
+            return list(got)
+        got, _ = QtWidgets.QFileDialog.getOpenFileName(self, 'SPEC file', start)
+        return [got] if got else []
+
+    def choose_source(self, choice, paths=None, refill=True):
+        """Carry a data choice into the form (``sources.arguments``). ``paths``: the files or folder (asked for
+        when None). A choice that cannot be carried shows its sentence and stops Run until another is made.
+        ``refill`` False: called while the form is being refilled (no command update)."""
+        it = self.item
+        if choice == 'reader':
+            if paths is None:
+                path = self.host.spec_file() if self.host.spec_file else None
+                if not path:
+                    self.source_error = 'No SPEC file is open in the reader.'
+                    self._show_source_error()
+                    return False
+                paths = [path]
+            choice = sources.FILES
+            shown = 'reader'
+        else:
+            shown = choice
+            if choice != sources.SAMPLE_CHOICE and paths is None:
+                paths = self.pick_paths(choice)
+                if not paths:                       # cancelled: the earlier choice stays
+                    self._mark_choice(self.source_choice)
+                    return False
+        try:
+            values, free = sources.arguments(it, self.spec, choice, paths or (), self.freeEdit.text())
+        except ValueError as e:
+            self.source_error = str(e)
+            self._show_source_error()
+            return False
+        self.source_error = None
+        for key, text in values.items():
+            w = self.fields.get(key)
+            if isinstance(w, QtWidgets.QLineEdit):
+                w.setText(text)
+        if free is not None:
+            self.freeEdit.setText(free)
+        if choice == sources.SAMPLE_CHOICE:
+            self.source_paths = []
+            self._mark_choice(sources.SAMPLE_CHOICE)
+        else:
+            files = [p for p in paths if p]
+            self.source_paths = files
+            what = ('the SPEC file open in the reader: %s' % files[0] if shown == 'reader'
+                    else 'every SPEC file below %s' % files[0] if choice == sources.FOLDER
+                    else files[0] if len(files) == 1 else '%d SPEC files' % len(files))
+            self._mark_choice(shown, 'Using %s' % what)
+        if refill:
+            self.update_command()
+        return True
+
+    def _show_source_error(self):
+        self.sourceLabel.setText('<span style="color:#a00000">%s</span>' % self.source_error)
+        self.sourceLabel.setVisible(True)
+        self.log.appendPlainText(self.source_error)
+
+    # ---- how long
+    def expected_seconds(self):
+        i = self.variationCombo.currentIndex()
+        return self.item.seconds if i == 0 else None
+
+    def show_time(self):
+        it = self.item
+        if not it.runnable:
+            self.timeLabel.setText('')
+            return
+        s = self.expected_seconds()
+        text = duration(s)
+        if self.quick_index and self.variationCombo.currentIndex() == self.quick_index:
+            text = 'a quick look'
+        self.timeLabel.setText(text)
+        self.quickButton.setVisible(bool(self.quick_index) and self.variationCombo.currentIndex() != self.quick_index
+                                    and (s is None or s >= 60))
+
+    def use_quick(self):
+        if self.quick_index:
+            self.variationCombo.setCurrentIndex(self.quick_index)
+
+    def _tick(self):
+        if self.current is None:
+            return
+        so_far = (datetime.datetime.now() - self.current['t0']).total_seconds()
+        s = self.current.get('expected')
+        self.timeLabel.setText('running %s%s' % (clock(so_far), (' of %s' % duration(s)) if s else ''))
 
     # ---- options
     def set_parser(self, spec):
@@ -465,9 +693,7 @@ class ToolPage(QtWidgets.QWidget):
             self.fields[key] = w
             self.formLayout.addRow(label, w)
         self.freeRow.setVisible(not self.spec['actions'] or bool(self.item.free) or self.item.spec_option == 'free')
-        if self.item.spec_option and self.item.spec_option != 'free' and self.item.spec_option in self.fields:
-            self.specButton.setVisible(bool(self.host.spec_file))
-            self.freeRow.setVisible(self.freeRow.isVisible() or bool(self.host.spec_file))
+        self.fill_sources()
         self.apply_variation()
 
     def _merged(self, index=None):
@@ -501,6 +727,12 @@ class ToolPage(QtWidgets.QWidget):
                     given = ' '.join(shlex.quote(str(x)) for x in given)
                 w.setText('' if given is None else str(given))
             w.blockSignals(False)
+        if self.source_choice not in (None, sources.SAMPLE_CHOICE) and self.source_paths:
+            # a chosen SPEC file or folder outlives a change of settings: carried into the new form again
+            self.choose_source(self.source_choice, list(self.source_paths), refill=False)
+        elif sources.SAMPLE_CHOICE in self.choiceButtons:
+            self._mark_choice(sources.SAMPLE_CHOICE)
+        self.show_time()
         self.update_command()
 
     def values(self):
@@ -622,6 +854,9 @@ class ToolPage(QtWidgets.QWidget):
             return
         if self.spec is None:
             self.set_parser(load_parsers([it.script])[it.script])
+        if self.source_error:
+            self.log.appendPlainText('Not run: %s' % self.source_error)
+            return
         into_repo = self.into_repo()
         run_dir = runner.new_run_dir(it.id)
         if into_repo:
@@ -631,12 +866,16 @@ class ToolPage(QtWidgets.QWidget):
         values = self.values()
         missing = [k for k in runner.missing_required(self.spec, values) if runner.OUT not in str(values.get(k, ''))]
         if missing:
-            self.log.appendPlainText('Fill in first: %s' % ', '.join(missing))
+            if it.spec_option in missing and self.choiceButtons:
+                self.log.appendPlainText('Not run: %s' % (self.sourceLabel.text() or 'choose a SPEC file first.'))
+            else:
+                self.log.appendPlainText('Fill in first: %s' % ', '.join(missing))
             return
         args = self._build_args(out)
         started = datetime.datetime.now().isoformat(timespec='seconds')
         self.current = dict(run_dir=run_dir, args=args, started=started, into_repo=into_repo,
-                            stdout=open(os.path.join(run_dir, runner.STDOUT), 'w', encoding='utf-8'), text=[])
+                            stdout=open(os.path.join(run_dir, runner.STDOUT), 'w', encoding='utf-8'), text=[],
+                            t0=datetime.datetime.now(), expected=self.expected_seconds())
         runner.write_record(run_dir, it.id, it.script, args, started, into_repo=into_repo)
         self.proc = QtCore.QProcess(self)
         self.proc.setWorkingDirectory(ROOT)
@@ -654,6 +893,8 @@ class ToolPage(QtWidgets.QWidget):
         self.log.appendPlainText('')
         self.runButton.setEnabled(False)
         self.stopButton.setEnabled(True)
+        self._tick()
+        self.tick.start()
         self.proc.start(*runner.launch(it.script, args))
 
     def _read_out(self):
@@ -695,7 +936,10 @@ class ToolPage(QtWidgets.QWidget):
         if cur['into_repo'] and it.repo_stdout and code == 0:
             with open(os.path.join(ROOT, it.repo_stdout), 'w', encoding='utf-8', newline='\n') as f:
                 f.write(''.join(cur['text']))
-        self.log.appendPlainText('Finished (exit code %d) in %s' % (code, cur['run_dir']))
+        took = (datetime.datetime.now() - cur['t0']).total_seconds()
+        self.tick.stop()
+        self.log.appendPlainText('Finished (exit code %d) in %s, after %s' % (code, cur['run_dir'], clock(took)))
+        self.timeLabel.setText('took %s' % clock(took))
         self.proc.deleteLater()
         self.proc = None
         self.current = None
@@ -926,6 +1170,16 @@ class ToolsWindow(QtWidgets.QMainWindow):
             self.loader.loaded.connect(self._parsers_loaded)
             self.loader.start()
         self.statusBar().showMessage('' if ok else why)
+        self.developerCheck = _tip(QtWidgets.QCheckBox(texts.LABELS['developerCheck']), 'developerCheck')
+        self.developerCheck.setChecked(not packaged())
+        self.developerCheck.setVisible(not packaged())
+        self.developerCheck.toggled.connect(self.set_developer)
+        self.statusBar().addPermanentWidget(self.developerCheck)
+
+    def set_developer(self, on):
+        """The developer's controls on every page (#384)."""
+        for p in self.pages.values():
+            p.set_developer(on)
 
     def _load_overview(self):
         from . import render
@@ -948,6 +1202,7 @@ class ToolsWindow(QtWidgets.QMainWindow):
         if item_id not in self.pages:
             item = catalog.get(item_id)
             p = ToolPage(item, self.host, self)
+            p.set_developer(self.developerCheck.isChecked())
             self.pages[item_id] = p
             self.stack.addWidget(p)
             if item.runnable:

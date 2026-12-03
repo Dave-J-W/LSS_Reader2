@@ -1232,6 +1232,20 @@ stable (burn tests), the confident 5 % time.
   settings that made them). Results: **Show** (a run, or the committed
   products), **Compare with**, **Differences**, **Compare all** (images
   pixel for pixel: = same, ≠ different, + new), **Folder**.
+- **Data** row (2026-12-02, #384): every page says what the run reads: synthetic data or the shipped sample
+  ("nothing to choose"), a SPEC file, SPEC files or an archive folder, or data not distributed. A page that
+  takes SPEC files has buttons **Shipped sample (NX school)** (the default), **SPEC file…**, **Archive folder…**
+  (items that take several files: every SPEC file below the folder is used) and **Open in the reader** (the file
+  open in the reader; it replaces the old Open file button). A choice that cannot be used (not a SPEC file, no
+  SPEC file below the folder, too many files for one command line) says why in red, and Run does nothing until
+  another is made. A chosen file stays when Settings change. An item with no shipped default (your own
+  Pilatus 1M archive) says so before Run.
+- Beside **Run**: how long a run took when measured ("about 4 min"), then the time so far while it runs and the
+  time it took. **Quick look** chooses the item's quick variation (fewer replicates, a smoke run) where a run
+  takes a minute or more.
+- **Developer** (status bar, a source checkout only, on): unticked, the page hides Replace the committed
+  products, the staleness line and the comparison controls. The packaged build always hides them (it
+  carries no committed products and no git).
 - Runs go to `~/.lss_reader/tools/<item>/<date-time>` (or
   `$LSS_READER_TOOLS_DIR`) with `run.json` (command, times, exit code, git
   commit); the reader's logs and preferences of a run stay in that folder.
