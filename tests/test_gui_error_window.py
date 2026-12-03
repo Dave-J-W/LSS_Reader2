@@ -50,7 +50,8 @@ def test_nx_example(window, qapp, recorder):
     fax = page.frameWidget.canvas.figure.axes[0]
     assert len(fax.patches) == 3 and 'net' in fax.get_title()
     tabs = w.errorWindow.tabs
-    assert tabs.count() == 4 and tabs.isTabEnabled(1) and not tabs.isTabEnabled(2) and not tabs.isTabEnabled(3)
+    assert tabs.count() == 5 and tabs.isTabEnabled(1) and tabs.isTabEnabled(2)       # + Between scans (#375)
+    assert not tabs.isTabEnabled(3) and not tabs.isTabEnabled(4)
     assert recorder.exceptions == []
 
 
@@ -109,7 +110,7 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     qapp.processEvents()
     win = w.errorWindow
     assert not win.gidShown
-    win.tabs.setCurrentIndex(1)                              # reduced when first shown
+    win.tabs.setCurrentWidget(win.gid)                       # reduced when first shown
     qapp.processEvents()
     page = win.gid
     b = page.breakdown
@@ -128,4 +129,38 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     assert any('Qxy' in a.get_xlabel() for a in axes for a in [a] + list(getattr(a, 'child_axes', [])))
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))
     assert len(page.mapWidget.canvas.figure.axes) >= 2
+    assert recorder.exceptions == []
+
+
+def test_between_scans_tab(window, qapp, recorder):
+    """#375: the Between scans tab draws its three figures from committed files when first shown: the misses
+    moved / stayed, the coverage curves with the 5.6 % and 6.9 % marked, and the covariance example whose two
+    parts add to the sidecar's Σ (stitch in one ink, between_scan in another, with a legend)."""
+    w = window
+    w.actionErrorContributions.trigger()
+    qapp.processEvents()
+    win = w.errorWindow
+    page = win.betweenScans
+    assert not page.drawn
+    win.tabs.setCurrentWidget(page)
+    qapp.processEvents()
+    assert page.drawn
+    assert win.tabs.tabText(win.tabs.indexOf(page)) == 'Between scans'
+    texts = {}
+    for name, fw in page.figures.items():
+        fig = fw.canvas.figure
+        texts[name] = [t.get_text() for ax in fig.axes for t in ax.texts]
+        assert not any(t.startswith('Not available') for t in [t.get_text() for t in fig.texts]), name
+        assert page.captions[name].text() and fw.canvas.toolTip()
+    assert '24 %' in texts['errBsMissesPlotWidget'] and '2 %' in texts['errBsMissesPlotWidget']
+    assert 'X = 5.6 %' in texts['errBsCoveragePlotWidget'] and 'X = 6.9 %' in texts['errBsCoveragePlotWidget']
+    m = texts['errBsMatrixPlotWidget']
+    assert '+ 32' in m and '+ 0.88' in m                   # (5.6 %)² + (0.94 %)², and (0.94 %)², in %²
+    inks = {t.get_color() for ax in page.figures['errBsMatrixPlotWidget'].canvas.figure.axes for t in ax.texts}
+    assert {errorwindow.STITCH_INK, errorwindow.STEP_INK} <= inks
+    ax = page.figures['errBsMatrixPlotWidget'].canvas.figure.axes[0]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['stitch: the overlap fits',
+                                                                  'between_scan: the step']
+    assert all(term in page.findChild(type(page.captions['errBsMissesPlotWidget']), 'errBsHeadLabel').toolTip()
+               for term, _ in errorwindow.TERMS)
     assert recorder.exceptions == []

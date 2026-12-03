@@ -54,8 +54,12 @@ def test_on_it_is_taken_out_of_stitch_and_given_as_optional(run, tmp_path):
     ref_off, _ = off.covariance()
     term = ref_on.optional_terms[0]
     assert term['name'] == ce.BETWEEN_SCAN and term['applied'] is True
-    # the patch's factors do not depend on the term: Σ_on = Σ_off + the term, exactly (Σ is linear in C)
-    assert np.allclose(ref_on.Sigma, ref_off.Sigma + term['cov'], rtol=1e-10, atol=1e-15)
+    # a step at the last join only leaves every factor as it was: Σ_on = Σ_off + the term, exactly (Σ is linear
+    # in C). With earlier steps too, the later factors move a little (test_between_scans), and Σ_off with them.
+    last = exp.reflectivity(scans, errors='budget', between_scans=((0.0, 0.25, 0.0, None), (0.25, 9.0, 0.056, None)))
+    ref_last, _ = last.covariance()
+    assert np.allclose(ref_last.Sigma, ref_off.Sigma + ref_last.optional_terms[0]['cov'], rtol=1e-10, atol=1e-15)
+    assert np.allclose(ref_on.Sigma, ref_off.Sigma + term['cov'], rtol=1e-2, atol=1e-12)   # a-rows move < 1 %
     for res, applied in ((on, True), (off, False)):
         name = str(tmp_path / ('on' if applied else 'off'))
         res.save(name, covariance='sidecar')
@@ -79,8 +83,8 @@ def test_on_it_is_taken_out_of_stitch_and_given_as_optional(run, tmp_path):
                 assert f.read() == g.read()                              # no text file changes
     # on and off offer the same term (same table, same minutes), and with it off 'stitch' is Σ_off
     d_on, d_off = _side(str(tmp_path / 'on_ref.cov.json')), _side(str(tmp_path / 'off_ref.cov.json'))
-    assert np.allclose(_optional(d_on), _optional(d_off), rtol=1e-12, atol=0)
-    assert np.allclose(_stitch(d_on), _stitch(d_off), rtol=1e-8, atol=1e-15)
+    assert np.allclose(_optional(d_on), _optional(d_off), rtol=1e-2, atol=1e-12)   # same steps; a-rows within 1 %
+    assert np.allclose(_stitch(d_on), _stitch(d_off), rtol=2e-2, atol=1e-12)   # its S2-S3 cell moves 1.4 % here
     prov = d_off['optional_terms'][0]['provenance']
     assert prov['steps'] == [on.settings['step_terms'].get(j, 0.0) for j in range(len(on.order) - 1)]
     assert len(prov['minutes']) == len(on.order) - 1 and 'DATA_NEEDS 17c' in prov['source']

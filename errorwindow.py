@@ -6,6 +6,10 @@ example data figures per experiment type ... start with reflectivity ... Much of
 built." The numbers come from ``lss_core.error_budget`` (main man, #214), which splits each point's error by the
 reduction's own arithmetic; the parts add to the reported errors exactly (``tests/test_error_budget_breakdown.py``).
 
+Between scans tab (#375): three figures with plain titles and captions, from committed pooled files: the misses of
+real joins where the sample moved or stayed, how the extra step error X (the 5.6 %) is read off, and the scale
+factors' covariance of a synthetic run with its two parts (stitch and between_scan) as coloured numbers.
+
 Reflectivity tab:
 - **Figure 1:** each part of σ_R/R against Qz (counting in the signal box, counting in the background boxes, the
   within-scan excess, the monitor, the patch's scale factors), and their shares of each point's variance.
@@ -66,9 +70,10 @@ ROWS = (
     ('bad_pixels', 'Bad pixels in the ROI', 'an option', 'a pixel above factor × its neighbours\' median is replaced',
      'Reflectivity tab: Bad Pixel Correction fac (10 suggested)', ('docs/studies/roi_bad_pixels',)),
     ('between_scans', 'Between scans (step error, 17c)', 'an option, off by default',
-     'X per join into the factors\' covariance: 0 below Qz 0.05; 0.8 % at 0.05–0.25 (joins ≥ 1 min apart); 5.6 % '
-     'above 0.25. Real misses: steady joins miss 38 % above 0.25, with slope changes (dynamics), dose (damage) and S1 '
-     'openings (−18 %)', 'Experiment.reflectivity(between_scans=True), scripting only',
+     'X per join into the factors\' covariance, by whether the sample moved (#375; the Between scans tab): moved, '
+     '0.94 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 6.9 % above 0.25; stayed, 0 below 0.25 and 5.6 % above; 0 '
+     'below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
+     '"Between-scan error"; Experiment.reflectivity(between_scans=True)',
      ('docs/studies/excess_remedy_real',)),
     ('join_checks', 'Join checks (report only)', 'no: they flag a doubtful join, no σ changes',
      'the slope change across each join; the P29 run flag', 'Experiment.join_checks, p29_check (C75)',
@@ -743,6 +748,258 @@ def open_evidence(table, row, col):
                                  QUrl('https://github.com/Dave-J-W/LSS_Reader2/blob/main/' + path))
 
 
+# ---- the Between scans tab (#375): why the step error between scans exists, how big it is, where it goes -------
+
+JOINS_DIR = os.path.join(ROOT, 'docs', 'studies', 'excess_remedy_real', 'joins')
+MOVED_COLOUR, STILL_COLOUR, ALL_COLOUR = STYLE['counting_background']['colour'], STYLE['counting_signal']['colour'], \
+    TOTAL_COLOUR
+STITCH_INK, STEP_INK = '#1f5fa8', '#00701a'     # the matrix's numbers: dark enough to read on its light cells
+
+TERMS = (   # the words the tab's captions use, defined once (also in docs/MANUAL_NOTES.md)
+    ('join', 'where two scans are glued: the later scan is scaled by a factor fitted where they overlap'),
+    ('scale factor (level)', 'the number a scan is multiplied by so that it lines up with the scan before'),
+    ('true factor', 'known for these real joins: exactly 1 when both scans used the same absorber, else the step '
+                    'the calibrated foils predict'),
+    ('miss', 'a join whose fitted factor is more than 3 error bars from the true factor'),
+    ('steady', 'no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join'),
+    ('moved', 'Sample_X or Tilt changed by more than 0.001 between the two scans (the beam is on another spot)'),
+    ('X', 'the extra step error between scans, added in quadrature to the factor\'s own error: '
+          'σ_new = √(σ² + X²)'),
+    ('Σ (covariance)', 'the table of how unsure each scan\'s level is (diagonal) and how much of that doubt two '
+                       'scans share (off the diagonal); in (%)² of the level'),
+    ('stitch / between_scan', 'the sidecar\'s two terms: the overlap fits\' own Σ, and the step error\'s Σ, kept '
+                              'apart so a fit can switch the second on or off'),
+)
+
+
+def _read_csv(name):
+    import csv
+    with open(os.path.join(JOINS_DIR, name), encoding='utf-8') as f:
+        return list(csv.DictReader(r for r in f if not r.startswith('#') and not r.startswith('"#')))
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+class BetweenScansPage(QWidget):
+    """The Between scans tab: three figures with plain titles and captions (the owner, 2026-12-03: "2-3 figures
+    with eli5 titles and captions ... a covariance matrix example with colored numbers and a legend").
+
+    - **Figure 1:** misses of the steady real joins, the sample moved or not (``step_term_moved.csv``, pooled).
+    - **Figure 2:** how the extra error X is read off: the share of joins inside 1 error bar as X grows, 68 %
+      the target (``coverage_moved.csv``, pooled): the 5.6 % and 6.9 % above Qz 0.25.
+    - **Figure 3:** the scale factors' covariance of a synthetic four-scan run, its two parts as coloured
+      numbers (``covariance_example.csv``, ``tests/tools/between_scans_example.py``).
+    Drawn when first shown, from committed files only (no private data)."""
+
+    FIGURES = (
+        ('errBsMissesPlotWidget', 'When the sample moves, the scans stop lining up',
+         'Each bar: real joins (two scans glued together) whose true glue factor is known. A miss: the fitted '
+         'factor is more than 3 error bars off. Orange: the sample was slid sideways between the two scans. Blue: '
+         'it stayed put. Nearly every miss is orange.'),
+        ('errBsCoveragePlotWidget', 'How much extra error makes the error bars honest?',
+         'Add an extra error X to every join and count how many land within one error bar of the truth. Honest '
+         'bars catch 68 of 100. Above Qz 0.25 only 31 do with no extra; X = 5.6 % fixes all 168 joins, 6.9 % '
+         'the 160 where the sample moved.'),
+        ('errBsMatrixPlotWidget', 'Who shares whose doubt: the covariance of the scan levels',
+         'Each cell: how unsure two scans\' levels are together, in %². Blue numbers come from fitting the '
+         'overlaps, green from the step between scans. Green starts where the sample moved (S3) and grows at the '
+         'join above Qz 0.25 (S4, 5.6 %).'),
+    )
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName('errBetweenScansPage')
+        self.drawn = False
+        v = QVBoxLayout(self)
+        head = QLabel('Between scans: the step error that the overlap fit cannot see (DATA_NEEDS 17c, #375)', self)
+        head.setObjectName('errBsHeadLabel')
+        head.setToolTip('What this tab explains, in words used throughout:\n' +
+                        '\n'.join('• %s: %s' % t for t in TERMS) +
+                        '\n\nWhere it is set: Preferences, Reduction options, "Between-scan error" (off by '
+                        'default), or Experiment.reflectivity(between_scans=True). The study: '
+                        'docs/studies/excess_remedy_real/joins/summary.md.')
+        v.addWidget(head)
+        row = QHBoxLayout()
+        self.figures = {}
+        self.captions = {}
+        for name, title, caption in self.FIGURES:
+            col = QVBoxLayout()
+            t = QLabel('<b>%s</b>' % title, self)
+            t.setWordWrap(True)
+            w = MplWidget(self)
+            w.setObjectName(name)
+            c = QLabel(caption, self)
+            c.setObjectName(name.replace('PlotWidget', 'CaptionLabel'))
+            c.setWordWrap(True)
+            col.addWidget(t)
+            col.addWidget(w, 1)
+            col.addWidget(c)
+            row.addLayout(col, 1)
+            self.figures[name], self.captions[name] = w, c
+        v.addLayout(row, 1)
+        self.figures['errBsMissesPlotWidget'].canvas.setToolTip(
+            'The 825 steady real joins at 10 keV of 14 later beamtimes (private data, pooled numbers only: '
+            'docs/studies/excess_remedy_real/joins/step_term_moved.csv). Miss: |fitted − true| > 3 √(σ² + '
+            'σ_true²). Whiskers: 95 % from resampling whole runs. "Moved": Sample_X (or Tilt) changed by more '
+            'than 0.001 between the two scans\' headers; Sample_H is not counted, it follows the angle at every '
+            'join. Below Qz 0.05, and between 0.05 and 0.25 less than a minute apart, the sample never moved. '
+            'Above 0.25, 160 of 168 joins moved; the 8 that did not (one run) all hit.')
+        self.figures['errBsCoveragePlotWidget'].canvas.setToolTip(
+            'X is the extra error at which 68.3 % of the joins fall inside 1 error bar, |fitted − true| < '
+            '√(σ² + σ_true² + X²) (the dot on each curve); its 95 % companion, inside 2 error bars, is 12 % above '
+            'Qz 0.25: the tails are heavier than a Gaussian\'s. 5.6 % is this X for all 168 steady joins above '
+            'Qz 0.25 (95 % from runs: 3.6–8.5 %), the value between_scans used for every such join until '
+            '2026-12-03. Since then (owner, #375) a moved join gets the moved value (6.9 %), an unmoved one keeps '
+            '5.6 % (only 8 unmoved joins: too few for their own value). Pooled curves: coverage_moved.csv.')
+        self.figures['errBsMatrixPlotWidget'].canvas.setToolTip(
+            'A synthetic reflectivity of four scans (known truth; tests/tools/between_scans_example.py), patched '
+            'with between_scans=True, the sample moved 2 mm before S3. Σ is in (ln units)², shown × 10⁴ so a cell '
+            'reads in %²: √ of a diagonal cell is that scan\'s level error in %. S1 is the anchor (0). A scan '
+            'glued onto another inherits its doubt, so the numbers grow down the diagonal and a row shares its '
+            'cells with the scans after it. The cell shade is the total; the legend tells the two parts apart. '
+            'The covariance sidecar (.cov.json) keeps them apart too: "stitch" (blue) and the optional term '
+            '"between_scan" (green), which a fit may switch on (lss_core.gls.load(optional=...)).')
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.drawn:
+            self.drawn = True
+            self.refresh()
+
+    def refresh(self):
+        for name, draw in (('errBsMissesPlotWidget', self.draw_misses), ('errBsCoveragePlotWidget', self.draw_coverage),
+                           ('errBsMatrixPlotWidget', self.draw_matrix)):
+            w = self.figures[name]
+            try:
+                draw(w.canvas.figure)
+            except (OSError, ValueError, KeyError) as e:
+                fig = w.canvas.figure
+                fig.clf()
+                fig.text(0.5, 0.5, 'Not available: %s' % e, ha='center', va='center', wrap=True)
+            w.canvas.draw()
+
+    @staticmethod
+    def draw_misses(fig):
+        """Figure 1: miss % by Qz class, moved and not moved (pooled), with run-resampled 95 % whiskers."""
+        from matplotlib.patches import Patch
+        rows = [r for r in _read_csv('step_term_moved.csv') if _num(r['wild_pct']) is not None]
+        fig.clf()
+        fig.set_layout_engine('constrained')
+        ax = fig.add_subplot(111)
+        y = np.arange(len(rows))
+        for i, r in enumerate(rows):
+            moved = r['sample'] == 'moved'
+            v, lo, hi = _num(r['wild_pct']), _num(r['wild_95_lo']), _num(r['wild_95_hi'])
+            ax.barh(i, v, 0.7, color=MOVED_COLOUR if moved else STILL_COLOUR, hatch='//' if moved else '',
+                    edgecolor='white', linewidth=2)
+            if lo is not None and hi is not None:
+                ax.errorbar(v, i, xerr=[[v - lo], [hi - v]], color=TOTAL_COLOUR, lw=1, capsize=3)
+            ax.text(max(v, hi or v) + 1.5, i, '%.0f %%' % v, va='center', fontsize=8, color=TOTAL_COLOUR)
+        ax.set_yticks(y)
+        ax.set_yticklabels(['Qz %s\n%s joins, %s runs' % (r['cls'].replace('Qz ', ''), r['n'], r['runs'])
+                            for r in rows], fontsize=8)
+        ax.invert_yaxis()
+        ax.set_xlabel('joins that miss, % (whiskers: 95 %)')
+        ax.set_xlim(0, 70)
+        ax.grid(axis='x', color='#e6e6e6', lw=0.6)
+        ax.set_axisbelow(True)
+        for s in ('top', 'right'):
+            ax.spines[s].set_visible(False)
+        ax.legend(handles=[Patch(facecolor=MOVED_COLOUR, hatch='//', edgecolor='white', label='sample moved'),
+                           Patch(facecolor=STILL_COLOUR, label='sample stayed')], loc='upper right', fontsize=8)
+
+    @staticmethod
+    def draw_coverage(fig):
+        """Figure 2: the share inside 1 error bar against X (pooled), 68 % the target, X marked where it is met."""
+        rows = _read_csv('coverage_moved.csv')
+        fig.clf()
+        fig.set_layout_engine('constrained')
+        axes = fig.subplots(2, 1, sharex=True)
+        sets = ((axes[0], 'Qz ≥ 0.25', (('all', ALL_COLOUR, '-', 'all joins'), ('moved', MOVED_COLOUR, '--', 'moved'))),
+                (axes[1], '0.05–0.25, ≥ 1 min', (('moved', MOVED_COLOUR, '--', 'moved'),
+                                                 ('not moved', STILL_COLOUR, '-', 'stayed'))))
+        for ax, cls, curves in sets:
+            ax.axhline(68.3, color='#808080', lw=1, ls=':')
+            ax.text(14.8, 70, '68 %: honest', ha='right', fontsize=7, color='#555555')
+            for key, colour, ls, label in curves:
+                rr = [r for r in rows if r['cls'] == cls and r['sample'] == key]
+                if not rr:
+                    continue
+                X = np.array([float(r['X_pct']) for r in rr])
+                c = 100 * np.array([float(r['inside_1sigma']) for r in rr])
+                x68 = float(rr[0]['X68_pct'])
+                ax.plot(X, c, color=colour, ls=ls, lw=2, label='%s (%s)' % (label, rr[0]['n']))
+                ax.plot([x68], [68.3], 'o', ms=8, color=colour, markeredgecolor='white', markeredgewidth=2)
+                ax.annotate('X = %.1f %%' % x68 if x68 >= 1 else 'X = %.2f %%' % x68, (x68, 68.3),
+                            xytext=(6, -14 if key in ('moved',) else 6), textcoords='offset points', fontsize=8,
+                            color=TOTAL_COLOUR)
+            ax.set_ylim(0, 100)
+            ax.set_ylabel('inside 1 error bar, %')
+            ax.set_title('Qz %s' % cls.replace('Qz ', ''), fontsize=9, loc='left')
+            ax.grid(color='#e6e6e6', lw=0.6)
+            for s in ('top', 'right'):
+                ax.spines[s].set_visible(False)
+            ax.legend(loc='lower right', fontsize=8)
+        axes[1].set_xlabel('extra step error X added to every join, %')
+        axes[1].set_xlim(0, 15)
+
+    @staticmethod
+    def draw_matrix(fig):
+        """Figure 3: Σ of the synthetic example as a grid, each cell its two parts as coloured numbers (×10⁴, %²),
+        shaded by the total, with a legend for the two inks and a colour bar for the shade."""
+        from matplotlib.lines import Line2D
+        rows = _read_csv('covariance_example.csv')
+        joins = [r for r in rows if r['kind'] == 'join']
+        K = len(joins) + 1
+        parts = {}
+        for name in ('stitch', 'between_scan'):
+            M = np.zeros((K, K))
+            for r in rows:
+                if r['kind'] == name:
+                    M[int(r['i']), int(r['j'])] = float(r['value']) * 1e4
+            parts[name] = M
+        total = parts['stitch'] + parts['between_scan']
+        labels = ['S1'] + [r['label'] for r in joins]
+        fig.clf()
+        fig.set_layout_engine('constrained')
+        ax = fig.add_subplot(111)
+        shade = np.sqrt(np.maximum(total, 0))           # by the level error (%) so small cells still show
+        im = ax.imshow(shade, cmap='Blues', vmin=0, vmax=shade.max() * 1.6)   # light enough for the numbers
+        for i in range(K):
+            for j in range(K):
+                s, b = parts['stitch'][i, j], parts['between_scan'][i, j]
+                ax.text(j, i - 0.15, '%.2g' % s if s else '0', ha='center', va='center', fontsize=9, color=STITCH_INK)
+                ax.text(j, i + 0.2, '+ %.2g' % b if b else '+ 0', ha='center', va='center', fontsize=9,
+                        color=STEP_INK, fontweight='bold' if b else 'normal')
+        side = []
+        for k in range(K):
+            if k == 0:
+                side.append('S1: the anchor')
+                continue
+            r = joins[k - 1]
+            mv = 'moved' if r['moved'] == 'True' else 'stayed'
+            side.append('%s: from Qz %.2f, %s, X %.2g %%' % (labels[k], float(r['q_lo']), mv, 100 * float(r['step'])))
+        ax.set_xticks(range(K))
+        ax.set_xticklabels(labels)
+        ax.set_yticks(range(K))
+        ax.set_yticklabels(['%s\nσ %.2f %%' % (labels[k], np.sqrt(max(total[k, k], 0))) for k in range(K)], fontsize=8)
+        ax.tick_params(length=0)
+        ax.set_xlabel('\n'.join(side[1:]), fontsize=7, color='#555555')
+        cb = fig.colorbar(im, ax=ax, shrink=0.8)
+        cb.set_label('cell shade: √(total), % of the level', fontsize=8)
+        ax.legend(handles=[Line2D([], [], ls='none', marker='$1.2$', ms=14, color=STITCH_INK,
+                                  label='stitch: the overlap fits'),
+                           Line2D([], [], ls='none', marker='$+3$', ms=14, color=STEP_INK,
+                                  label='between_scan: the step')],
+                  loc='upper center', bbox_to_anchor=(0.5, 1.16), ncol=2, fontsize=8, frameon=False,
+                  title='numbers: Σ × 10⁴ (%²)', title_fontsize=8)
+
+
 class ErrorContributionsWindow(QMainWindow):
     """The window (module docstring): one tab per experiment type, Reflectivity first."""
 
@@ -755,9 +1012,13 @@ class ErrorContributionsWindow(QMainWindow):
         self.reflectivity = ReflectivityPage(self.tabs, loaded)
         self.tabs.addTab(self.reflectivity, 'Reflectivity')
         self.tabs.setTabToolTip(0, 'Reflectivity: every contribution to a point\'s error, on NX or the loaded file')
+        self.betweenScans = BetweenScansPage(self.tabs)
+        k = self.tabs.addTab(self.betweenScans, 'Between scans')
+        self.tabs.setTabToolTip(k, 'Reflectivity, between scans: why the step error between two joined scans '
+                                   'exists, how big it is (the 5.6 %), and where it goes in the covariance (#375)')
         self.gid = GidPage(self.tabs, loaded_gid)
-        self.tabs.addTab(self.gid, 'GID')
-        self.tabs.setTabToolTip(1, 'GID: the pinhole patch\'s error, per bin and integrated, on NX or the loaded file '
+        k = self.tabs.addTab(self.gid, 'GID')
+        self.tabs.setTabToolTip(k, 'GID: the pinhole patch\'s error, per bin and integrated, on NX or the loaded file '
                                    '(#241, #247)')
         self.gidShown = False
         self.tabs.currentChanged.connect(self.tabShown)

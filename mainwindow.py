@@ -2466,8 +2466,10 @@ class MainWindow (QMainWindow):
                       'It is a step from one spot to another, so it depends on whether the sample moved between the '
                       'scans (Sample_X or Tilt, #375): moved, 0.94 % at Qz 0.05-0.25 1/A when the overlap points '
                       'are a minute or more apart and 6.9 % above 0.25; not moved, none below 0.25 and 5.6 % above; '
-                      'none below 0.05 either way. Values and factors do not change, only the errors grow; the script line '
-                      'says between_scans=True. Off by default. Either way the covariance sidecar gives this step '
+                      'none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R '
+                      'after a second stepped join, whose overlap fit is weighted by the wider errors). The script '
+                      'line says between_scans=True; Help, Error contributions, "Between scans" explains it. Off by '
+                      'default. Either way the covariance sidecar gives this step '
                       'as its optional term "between_scan" (in the patch when this is on, offered when off) so a '
                       'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')
         hl.addWidget(spin)

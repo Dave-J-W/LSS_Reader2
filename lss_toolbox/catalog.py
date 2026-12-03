@@ -1788,6 +1788,16 @@ TOOLS = (
          docs=('docs/studies/excess_remedy_real/joins/summary.md',),
          data='public', defaults={'--out': OUT}, repo_out='docs/studies/excess_remedy_real/joins', repo_ok=False,
          seconds=15.0),
+    Tool('between_scans_example', 'The covariance example of the error window\'s Between scans tab (#375)', 'refl',
+         'figures', 'tests/tools/between_scans_example.py',
+         'A synthetic four-scan reflectivity patched with between_scans=True, the sample moved 2 mm before the '
+         'third scan: the scale factors\' covariance Σ in its two parts, the overlap fits\' own (stitch) and the '
+         'between-scan step (the sidecar\'s optional term), with each join\'s Qz, minutes, move and step. Help, '
+         'Error contributions, Between scans draws it as a grid of coloured numbers.',
+         committed=('docs/studies/excess_remedy_real/joins/covariance_example.csv',),
+         docs=('docs/studies/excess_remedy_real/joins/summary.md',),
+         data='synthetic', defaults={'--out': OUT}, repo_out='docs/studies/excess_remedy_real/joins', repo_ok=True,
+         seconds=5.0),
     Tool('excess_remedy_real','σ × 1.12 on real split tests and foil joins (private data)', 'external', 'external',
          demonstrates="DATA_NEEDS 17a and 17b: C56's real split tests (1109, two interleaved halves of one scan, "
                       "the second × 0.8) and the real joins against the calibrated foils, through C64's arms "
@@ -1800,6 +1810,7 @@ TOOLS = (
                     'docs/studies/excess_remedy_real/numbers.json',
                     'docs/studies/excess_remedy_real/joins/C1_same_absorber_joins.png',
                     'docs/studies/excess_remedy_real/joins/C2_foil_joins.png',
+                    'docs/studies/excess_remedy_real/joins/C3_sample_moved.png',
                     'docs/studies/excess_remedy_real/joins/released_join.csv',
                     'docs/studies/excess_remedy_real/joins/covariates_same.csv',
                     'docs/studies/excess_remedy_real/joins/covariates_foils.csv',

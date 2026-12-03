@@ -481,7 +481,8 @@ def join_minutes(per_scan, order, points, starts):
     """{join: minutes from the earlier scan's overlap points to the later's (medians), or None} for
     ``between_scan_term``. ``points`` {scan: the point number of each row}; ``starts(scan)``: the start time (s)
     of every point of the scan (``Experiment.point_times(scan).start``, the window's ``scanTimes``). None where
-    the times are missing or do not match the rows (masked or merged)."""
+    the times are missing or do not match the rows (masked or merged), or the later scan's points come first
+    (scans whose #D are all the same, as some synthetic files)."""
     minutes = {}
     for j in range(len(order) - 1):
         ka, kb = order[j], order[j + 1]
@@ -496,7 +497,7 @@ def join_minutes(per_scan, order, points, starts):
                 raise ValueError('point times do not match the rows')
             if ia.any() and ib.any():
                 mins = float(np.median(tb[ib]) - np.median(ta[ia])) / 60.0
-                if not np.isfinite(mins):
+                if not np.isfinite(mins) or mins < 0:      # the later scan before the earlier: clocks not known
                     mins = None
         except Exception:                   # no times
             mins = None

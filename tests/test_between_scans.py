@@ -84,12 +84,16 @@ def test_off_changes_nothing(run):
         assert r.settings == base.settings and 'step_terms' not in r.settings
 
 
+LAST_ONLY = ((0.0, 0.25, 0.0, None), (0.25, math.inf, 0.056, None))   # a step at the last join only
+
+
 def test_on_values_unchanged_errors_grow(run):
+    """A step at the last join only: the values never change, only the errors grow."""
     exp, scans = run
     base = exp.reflectivity(scans, errors='budget')
-    on = exp.reflectivity(scans, errors='budget', between_scans=True)
+    on = exp.reflectivity(scans, errors='budget', between_scans=LAST_ONLY)
     terms = on.settings['step_terms']
-    assert terms and set(terms) <= set(range(len(on.order) - 1))
+    assert terms and set(terms) == {len(on.order) - 2}
     assert np.array_equal(on.ref[:, :2], base.ref[:, :2])                  # Qz and R
     assert np.all(on.ref[:, 2] >= base.ref[:, 2] * (1 - 1e-12)) and np.any(on.ref[:, 2] > base.ref[:, 2] * 1.01)
     # the replay with W and Σ beside it gives the curve's own numbers, its error column included
@@ -100,6 +104,22 @@ def test_on_values_unchanged_errors_grow(run):
     o_st, _ = on.covariance('stitched')
     assert np.array_equal(b_st.y, o_st.y) and np.all(o_st.sigma_total() >= b_st.sigma_total() * (1 - 1e-12))
     assert np.any(o_st.sigma_total() > b_st.sigma_total() * 1.02)
+
+
+def test_an_earlier_step_moves_the_later_factors_slightly(run):
+    """As coded (found 2026-12-03, #375): a step at an earlier join widens the merged curve's error column, and
+    the next join's overlap fit weights the curve by it, so the later scans' factors move a little. On this
+    synthetic run (steps at both joins: 0.94 % and 6.9 %) R moves by at most 1e-4 relative, against error bars
+    of several %; the scans before the second join do not move at all."""
+    exp, scans = run
+    base = exp.reflectivity(scans, errors='budget')
+    on = exp.reflectivity(scans, errors='budget', between_scans=True)
+    assert set(on.settings['step_terms']) == {0, 1}
+    assert np.array_equal(on.ref[:, 0], base.ref[:, 0])
+    rel = np.abs(on.ref[:, 1] / base.ref[:, 1] - 1)
+    assert 0 < rel.max() < 1e-4
+    q_second = float(on.per_scan[on.order[2]][:, 0].min())
+    assert np.all(rel[on.ref[:, 0] < q_second - 1e-9] == 0)
 
 
 def test_chain_adds_exactly_x_squared(run):

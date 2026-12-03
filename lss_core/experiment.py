@@ -518,7 +518,10 @@ class Experiment:
         'still' rows, or one set of rows for every join, as
         ``patching.BETWEEN_SCANS_17C``). Each join's X goes into its factor's
         error, so the curve's error column and ``covariance`` both carry it;
-        the values never change. The joint patch only. ``settings`` keeps the
+        the values barely change (a step widens the merged curve's error
+        column, which weights the next join's overlap fit: the scans after
+        a second stepped join move by about 1e-4 of R, #375; with a step at
+        one join only, they never change). The joint patch only. ``settings`` keeps the
         terms used ('step_terms'), each join's minutes ('join_minutes') and
         whether the sample moved ('join_moved').
         ``foil_prior`` (default True since 2026-12-02, #395; the window's

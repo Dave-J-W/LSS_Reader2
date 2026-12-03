@@ -143,6 +143,8 @@ diffractometer moves it with the angle at every join. The same 825 steady joins,
 | `released_join.csv` | the released join's two scans (Qz, R, σ), released for figures (owner, 2026-11-25) |
 | `pull_hist.csv` | pooled pull counts: steady same absorber, steady foils, steady all, slit or monitor changed |
 | `C3_sample_moved.png`, `step_term_moved.csv`, `numbers_moved.json` | the steady joins split by whether the sample moved (#375) |
+| `coverage_moved.csv` | the share of steady joins inside 1 and 2 error bars as the extra step error X grows, by Qz class, moved or not (pooled; drawn in Help, Error contributions, "Between scans") |
+| `covariance_example.csv` | a synthetic four-scan patch's Σ in two parts, stitch and between_scan (`tests/tools/between_scans_example.py`) |
 | `*_same.*`, `*_foils.*` | covariates, step terms, positions and numbers for each kind of truth; unsuffixed: all joins together (and `option_check`) |
 
 **Definitions.**
