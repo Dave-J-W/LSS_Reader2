@@ -157,3 +157,95 @@ def test_a_bad_absorber_mode_raises(tmp_path):
     exp = Experiment(path)
     with pytest.raises(ValueError, match="absorbers: 'point' or 'scan'"):
         exafs.exafs(exp, [1], window=(4.8, 5.2), absorbers='both')
+
+
+def _without_gain(path, scan):
+    """The scan's '#M Monc Gain' line taken out (the synthetic header writes 2 uA/V in every scan)."""
+    with open(path, encoding='utf-8') as f:
+        s = f.read()
+    i = s.index('#S %d ' % scan)
+    j = s.index('#M Monc Gain', i)
+    with open(path, 'w', newline='\n', encoding='utf-8') as f:
+        f.write(s[:j] + s[s.index('\n', j) + 1:])
+
+
+def test_the_defaults_gain_and_budget_errors(tmp_path):
+    """#397: the defaults, ``monitor_gain=True`` and the budget error model. At the header's 2 uA/V, I0 is
+    Monc on the 5 uA/V reference scale (Monc / 2.5), so mu is 2.5 x the counts' mu. A scan without a #M line
+    (and none before it to carry) gets no factor, and the notes say so. The budget's monitor term is never
+    below Poisson's."""
+    path = _write(str(tmp_path), scans=(1, 2))
+    _without_gain(path, 1)
+    exp = Experiment(path)
+    assert exp.scans[1].parameters.get('MoncGain') is None and exp.scans[2].parameters['MoncGain'] == 2e-6
+    plain = exafs.exafs(exp, [1, 2], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
+    dflt = exafs.exafs(exp, [1, 2], window=(4.8, 5.2))
+    one = np.array(plain.scans) == 1
+    assert np.allclose(dflt.rows[~one, 3], 2.5 * plain.rows[~one, 3], rtol=1e-12)
+    assert np.allclose(dflt.rows[one, 3], plain.rows[one, 3], rtol=1e-12)
+    assert dflt.notes == ['scan 1: Monc gain unknown, no gain factor']
+    rel_d, rel_p = dflt.rows[:, 4] / dflt.rows[:, 3], plain.rows[:, 4] / plain.rows[:, 3]
+    assert np.all(rel_d >= rel_p * (1 - 1e-12))
+
+
+def test_a_fixed_factor_and_an_unknown_foil(tmp_path):
+    """#397: ``absfac=`` puts one factor per unit on every point (2 here: mu × 2 / the foil's factor at E);
+    a point at an energy whose foils are not known (12 keV) raises, naming the scan and asking for absfac=."""
+    path = _write(str(tmp_path), scans=(1,))
+    exp = Experiment(path)
+    r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False, absfac=2.0)
+    a = np.array([absmod.attenuation(absmod.for_energy(e)[0], ABSORBER) for e in E])
+    assert np.all(r.absorber == 2.0) and 'absorbers=fixed' in r.command
+    assert np.allclose(r.rows[:, 3], mu_true(E) * 2.0 / a, rtol=1e-4)
+    _edit_mca(path, 1, '#Energy %g\n' % E[0], '#Energy 12\n')
+    with pytest.raises(ValueError, match=r'scan 1 has absorber 1 in, and its factor at 12\.000 keV is not known.*absfac='):
+        exafs.exafs(Experiment(path), [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
+
+
+def _seven_elements(root, calib_of_7='0 0.01 0'):
+    """A 7-element file (one block per element and point, #@CHANNEL, the detector's own dead time), two points
+    at one energy (a fixed-energy scan); element c has 100 c (p + 1) counts in each of 10 channels at 5 keV."""
+    import synth
+    os.makedirs(os.path.join(root, 'vortex'))
+    out, k = ['#F ./vortex/m_1_mca', '#E 0', '#D (date removed)', ''], 1
+    for p in range(2):
+        for c in range(1, 8):
+            y = np.zeros(1000, int)
+            y[495:505] = 100 * c * (p + 1)
+            out += ['#S %d mca_save_point Point:%d Scan:1 Datafile:m' % (k, p), '#Monc 100000 0', '#Q 0 0 0.01',
+                    '#@CHANNEL %d' % c, '#@CTIME 1 1 1', '#@CALIB %s' % (calib_of_7 if c == 7 else '0 0.01 0'),
+                    '#Energy 10']
+            vals = [str(v) for v in y]
+            chunks = [vals[i:i + 32] for i in range(0, len(vals), 32)]
+            out += [('@A ' if i == 0 else '') + ' '.join(ch) + ('\\' if i < len(chunks) - 1 else '')
+                    for i, ch in enumerate(chunks)] + ['']
+            k += 1
+    with open(os.path.join(root, 'vortex', 'm_1_mca'), 'w', newline='\n') as f:
+        f.write('\n'.join(out) + '\n')
+    rows = np.column_stack([np.zeros(2), np.zeros(2), np.full(2, 0.01), np.ones(2), np.full(2, 1e5), np.zeros(2)])
+    head, body = synth.spec_scan(1, 'm', ['H', 'K', 'L', 'Seconds', 'Monc', 'Vortex'], rows,
+                                 command='hklscan 0 0 0 0 0.01 0.01 1 1', image=False).split('\n', 1)
+    return synth.write_spec(os.path.join(root, 'm'), [head + '\n#V vortex data:./vortex/m_1_mca\n' + body])
+
+
+def test_seven_elements_and_a_fixed_energy_merge(tmp_path):
+    """#397: the 7-element detector, all elements summed by default (EXAFS, D49) or those in ``channels``;
+    elements whose calibrations differ are said in the notes and the file; ``merge`` of a fixed-energy scan
+    makes one row of its points and says so."""
+    exp = Experiment(_seven_elements(str(tmp_path / 'a')))
+    every = exafs.exafs(exp, [1], window=(4.9, 5.1), errors='legacy', monitor_gain=False)
+    centre = exafs.exafs(exp, [1], window=(4.9, 5.1), errors='legacy', monitor_gain=False, channels=[4])
+    assert np.allclose(every.rows[:, 2], [28000, 56000]) and np.allclose(centre.rows[:, 2], [4000, 8000])
+    assert "channels=all" in every.command and 'channels=[4]' in centre.command and every.notes == []
+    m = every.merge()
+    assert len(m.rows) == 1 and m.rows[0, 2] == 84000 and m.rows[0, 1] == 2e5
+    assert m.notes == ['scan 1: 2 points within 0.1 eV of another of its own merged into one row '
+                       '(a fixed-energy scan?)']
+    assert any('fixed-energy' in s for s in open(m.save(str(tmp_path / 'm.dat')), encoding='utf-8')
+               if s.startswith('#'))
+    off = exafs.exafs(Experiment(_seven_elements(str(tmp_path / 'b'), '0 0.0102 0')), [1], window=(4.9, 5.1),
+                      errors='legacy', monitor_gain=False)
+    assert off.notes == ["scan 1: 2 points whose elements have different energy calibrations, summed on the first "
+                         "one's axis"]
+    assert any('different energy calibrations' in s for s in open(off.save(str(tmp_path / 'off.dat')),
+                                                                     encoding='utf-8'))

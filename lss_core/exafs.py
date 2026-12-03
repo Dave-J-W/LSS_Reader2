@@ -18,19 +18,26 @@ What the owner asked for, and what is here:
   'scan' takes the scan's ``#W`` energy for every point, as ``Experiment.fluorescence`` does, which tilts
   the curve by n × that change. **Checked on real energy scans** (``docs/notes/2026-12-01-exafs-output.md``):
   the elastic and Compton scatter, which has no edge, follows the per-point foil transmission across the
-  scan (a slope of 1.16 ± 0.04 against the model's 1, one run, settings 4-8).
+  scan: a log-log slope of 1.00 ± 0.02 against the model's 1 with the calibrated foils, 1.08 ± 0.01 with the
+  nominal 50 µm Al (one run, 7.1-7.8 keV, settings 4, 5, 7 and 8, five scans;
+  ``docs/notes/2026-12-02-measured-foils-hold-at-7-kev.md``; a first estimate there, 1.16 ± 0.04, is
+  superseded).
 - **What is not corrected:** the monitor chamber's efficiency and the air between sample and detector both
   change with energy too. They are smooth across the scan; in the scatter check they leave a factor 1.7-1.9
   between the scan's ends that is the same at every absorber setting. Athena's or Larch's pre- and post-edge
   normalisation takes such a smooth factor out.
 - **The monitor's gain:** as ``fluorescence`` (``monitor_gain``, the SR570's #M line).
+- **Several elements:** their spectra are added channel by channel (``fluorescence.combine_channels``). Where
+  their energy calibrations differ, the sum is on the first element's axis, which blurs the line: the result's
+  notes and the file's header say so.
 - **A file for Athena/Larch:** ``ExafsResult.save``: '#' header lines (the provenance), then columns
   energy (eV), I0, IF, mu = IF / I0 and its error. I0 is the monitor (gain-corrected); IF the line's counts,
   dead-time and absorber corrected, so that mu is what ``fluorescence`` gives per spectrum.
 
 Not here (fitting, left to Athena or Larch as the owner prefers): the edge energy E0, the pre-edge and
 post-edge lines, the normalisation to the edge step, the background spline and χ(k). ``merge`` adds scans of
-one sample point by point (ΣIF / ΣI0, F81's rule), which Athena would otherwise do.
+one sample point by point (ΣIF / ΣI0, F81's rule), which Athena would otherwise do; points of one scan that
+fall within its tolerance (a fixed-energy scan) become one row, and its notes say so.
 """
 from dataclasses import dataclass, field
 
@@ -56,14 +63,27 @@ class ExafsResult:
 
     def merge(self, tol_ev=MERGE_TOL_EV):
         """One row per energy: rows of different scans within ``tol_ev`` added as ΣIF / ΣI0 (the counts
-        and monitors summed; mu's error from the summed counts and monitors)."""
-        r = self.rows[np.argsort(self.rows[:, 0], kind='stable')]
-        out, groups = [], []
-        for row in r:
+        and monitors summed; mu's error from the summed counts and monitors). Several points of one scan in a
+        row (a fixed-energy scan, or steps finer than ``tol_ev``) are merged too, and the notes say so."""
+        order = np.argsort(self.rows[:, 0], kind='stable')
+        out, groups, owners = [], [], []
+        for i in order:
+            row = self.rows[i]
             if groups and abs(row[0] - groups[-1][0][0]) <= tol_ev:
                 groups[-1].append(row)
+                owners[-1].append(self.scans[i])
             else:
                 groups.append([row])
+                owners.append([self.scans[i]])
+        notes = list(self.notes)
+        folded = {}
+        for o in owners:
+            for scan in set(o):
+                if o.count(scan) > 1:
+                    folded[scan] = folded.get(scan, 0) + o.count(scan)
+        for scan, k in sorted(folded.items()):
+            notes.append('scan %d: %d points within %g eV of another of its own merged into one row (a '
+                         'fixed-energy scan?)' % (scan, k, tol_ev))
         for g in groups:
             g = np.array(g)
             i0, ifl = g[:, 1].sum(), g[:, 2].sum()
@@ -73,7 +93,7 @@ class ExafsResult:
             err = np.sqrt(np.sum((g[:, 1] * g[:, 4]) ** 2)) / i0
             out.append([np.average(g[:, 0], weights=g[:, 1]), i0, ifl, mu, err])
         return ExafsResult(np.array(out).reshape(-1, 5), sorted(set(self.scans)), np.full(len(out), np.nan),
-                           self.window, self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, list(self.notes),
+                           self.window, self.command + ', merged (sum IF / sum I0, %g eV)' % tol_ev, notes,
                            merged=True)
 
     def save(self, path):
@@ -123,8 +143,10 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
     from .experiment import monitor_factor
     model = as_model(errors)
     rows, owners, factors, notes = [], [], [], []
-    no_monitor = {}
+    no_monitor, mismatch = {}, {}
     for scan, num, data, par in exp.spectra(scans, channels):
+        if par.get('CalibMismatch'):
+            mismatch[scan] = mismatch.get(scan, 0) + 1
         if par.get('Energy') is None:
             raise ValueError('scan %d, point %s: its MCA block has no #Energy line, so the point has no energy'
                              % (scan, num))
@@ -158,6 +180,9 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
         rows.append([e_kev * 1000.0, i0, ifl, mu, err])
         owners.append(scan)
         factors.append(a)
+    for scan, k in sorted(mismatch.items()):
+        notes.append('scan %d: %d point%s whose elements have different energy calibrations, summed on the first '
+                     "one's axis" % (scan, k, '' if k == 1 else 's'))
     for scan, k in sorted(no_monitor.items()):
         notes.append('scan %d: %d point%s with no %s left out' % (scan, k, '' if k == 1 else 's', monitor))
     command = ('EXAFS, scans=[%s], window=[%g:%g] keV, absorbers=%s, channels=%s'

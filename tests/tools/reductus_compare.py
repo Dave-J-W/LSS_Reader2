@@ -178,9 +178,11 @@ def regions(reader):
 
 
 def stats(q, ref, red, regs):
-    """Per region: points, median and max |ΔR/R|, median, min and max σ_reductus/σ_reader."""
+    """Per region: points, median and max |ΔR/R|, median, min and max σ_reductus/σ_reader, median and max
+    |ΔR|/σ_reader."""
     dr = np.abs(red[:, 1] / ref[:, 1] - 1.0)
     sr = red[:, 2] / ref[:, 2]
+    z = np.abs(red[:, 1] - ref[:, 1]) / ref[:, 2]
     inside = np.zeros(len(q), bool)
     rows = []
     for label, lo, hi in regs:
@@ -193,7 +195,8 @@ def stats(q, ref, red, regs):
         if not m.any():
             continue
         out.append(dict(region=label, n=int(m.sum()), med_dR=float(np.median(dr[m])), max_dR=float(np.max(dr[m])),
-                        med_sig=float(np.median(sr[m])), min_sig=float(np.min(sr[m])), max_sig=float(np.max(sr[m]))))
+                        med_sig=float(np.median(sr[m])), min_sig=float(np.min(sr[m])), max_sig=float(np.max(sr[m])),
+                        med_z=float(np.median(z[m])), max_z=float(np.max(z[m]))))
     return out
 
 
@@ -272,12 +275,13 @@ def main(argv=None):
 
     # the joins
     csv_rows = []
+    worst = {}                          # case: the largest |ΔR|/σ_reader in an overlap, either slit mode
     cases = (('legacy', 'legacy', 'legacy'), ('joint', 'joint', 'joint'), ('foils', 'joint', 'foils'))
     for ignore in (False, True):
         tag = 'slits ignored' if ignore else 'slits as recorded'
         print('\nJoined curves, %s: reductus / reader at the reader\'s Qz' % tag)
-        print('  %-8s %-9s %-4s %-12s %-12s %-28s' % ('case', 'region', 'n', 'med |dR/R|', 'max |dR/R|',
-                                                     'sigma ratio median (min-max)'))
+        print('  %-8s %-9s %-4s %-12s %-12s %-28s %s' % ('case', 'region', 'n', 'med |dR/R|', 'max |dR/R|',
+                                                        'sigma ratio median (min-max)', '|dR|/sigma_reader med / max'))
         for case, rmethod, scale in cases:
             ref = reader['methods'][rmethod]['patched']
             red_all = reductus_join(reader, scales[scale], ignore)
@@ -287,13 +291,24 @@ def main(argv=None):
             summary['joins']['%s, %s' % (case, tag)] = dict(stats=st, reductus_points=len(red_all),
                                                            reader_points=len(ref), unmerged=two)
             for s in st:
-                print('  %-8s %-9s %-4d %-12.2e %-12.2e %.3f (%.3f-%.3f)' % (
-                    case, s['region'], s['n'], s['med_dR'], s['max_dR'], s['med_sig'], s['min_sig'], s['max_sig']))
+                print('  %-8s %-9s %-4d %-12.2e %-12.2e %-28s %.2f / %.2f' % (
+                    case, s['region'], s['n'], s['med_dR'], s['max_dR'],
+                    '%.3f (%.3f-%.3f)' % (s['med_sig'], s['min_sig'], s['max_sig']), s['med_z'], s['max_z']))
+                if s['region'] != 'outside':
+                    worst[case] = max(worst.get(case, 0.0), s['max_z'])
             print('  %-8s reductus keeps %d points, the reader %d (%d more: overlap points the reader replaces '
                   'by its average); %d of the reader Qz have two unmerged reductus points (the earlier '
                   'scan compared)' % (case, len(red_all), len(ref), extra, two))
             for row_ref, row_red in zip(ref, red):
                 csv_rows.append((tag, case, row_ref[0], row_ref[1], row_ref[2], row_red[1], row_red[2]))
+
+    fitted = max(worst['legacy'], worst['joint'])
+    summary['headline'] = dict(max_z_fitted=fitted, max_z_foils=worst['foils'])
+    print("\nIn the overlaps, with the reader's fitted factors (legacy and joint), reductus and the reader differ "
+          'by at most %.2f sigma of the reader (%s 1.8); scaled by the nominal foils instead, by up to %.2f sigma.'
+          % (fitted, 'under' if fitted < 1.8 else 'NOT under', worst['foils']))
+    print('Outside the overlaps R agrees to rounding by construction (both are N/M of the same counts): a check of '
+          'the plumbing, not an independent agreement.')
 
     if args.out:
         os.makedirs(args.out, exist_ok=True)
