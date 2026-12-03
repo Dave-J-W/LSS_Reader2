@@ -101,3 +101,122 @@ def test_bin_counts_2d_with_the_bins_found_already():
     b = ph.bin_counts_2d(th, beta, n, w, edges, bedges, idx=(np.digitize(th, edges) - 1, np.digitize(beta, bedges) - 1))
     for x, y in zip(a, b):
         assert np.array_equal(x, y, equal_nan=True)
+
+
+# ---- levels on threads -------------------------------------------------------------------------------------------
+
+NR, NC = 487, 195
+
+
+def make_gid_frames(nlevels=3, dths=None, seed=1, nscans=1, rows=NR):
+    """gid.GIDFrame objects of ``nlevels`` pinhole Qz levels (β0 0.09° upwards in steps of 2°), one detector-angle
+    scan (or ``nscans`` overlapping ones) each, Poisson counts of a smooth truth (a few columns of weak peak)."""
+    rng = np.random.default_rng(seed)
+    dths = np.arange(14.0, 18.01, 0.2) if dths is None else np.asarray(dths, float)
+    truth = lambda t, b: 2e-4 * (1 + 2 * np.exp(-((t - 16.5) / 0.3) ** 2)) * (1 + 0.1 * b)
+    wl, ta = 1.24, math.radians(0.09)
+    params = dict(S1L=1.0, S1R=1.0, S1T=0.05, S1B=0.05, S4L=0.1, S4R=0.1, S5L=3.0, S5R=14.0, g_l1=0.0, g_l2=678.0,
+                  g_l3=556.0)
+    out = []
+    for k in range(nlevels):
+        beta0 = math.radians(0.09 + 2.0 * k)
+        alpha = math.asin((math.sin(beta0) + math.sin(ta)) / 2)
+        qz = 4 * math.pi * math.sin(alpha) / wl
+        for si in range(nscans):
+            part = dths[si * len(dths) // nscans: (si + 1) * len(dths) // nscans + (1 if si + 1 < nscans else 0)]
+            for d in part:
+                g = ph.FrameGeometry(dth=math.radians(d), alpha=ta, beta0=beta0, c0=47.0, r0=53.0, d_sample=551.0,
+                                     d_pinhole=271.0, g_l3=556.0, wavelength=wl)
+                tt, bb = (np.degrees(a) for a in ph.pixel_angles(g, np.arange(rows), np.arange(NC)))
+                data = rng.poisson(1e5 * (1.0 - 0.08 * k) * truth(tt, bb)).astype(float)
+                out.append(gm.GIDFrame(data, np.sqrt(data), 1e5, 0, 10 * (k + 1) + si, qz, alpha, ta, math.radians(d),
+                                       wl, (47.0, 53.0), 551.0, 271.0, 0.0, (2.0, 0.1, 0.2, 17.0), dict(params)))
+    return out
+
+
+def _compare(a, b):
+    """Deep equality of what pinhole_patch returns: arrays bit for bit (NaN equal), everything else by =="""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        assert np.array_equal(np.asarray(a), np.asarray(b), equal_nan=True)
+    elif isinstance(a, dict):
+        assert a.keys() == b.keys()
+        for k in a:
+            _compare(a[k], b[k])
+    elif isinstance(a, (list, tuple)):
+        assert len(a) == len(b)
+        for x, y in zip(a, b):
+            _compare(x, y)
+    elif isinstance(a, float) and a != a:
+        assert b != b
+    else:
+        assert a == b
+
+
+def test_the_patch_does_not_depend_on_the_number_of_workers(monkeypatch):
+    frames = make_gid_frames(3, nscans=2)             # two scans a level: each level logs its scan join
+    gp = gm.GIDParams.for_detector((NR, NC))
+    res = []
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        log = []
+        res.append((gm.pinhole_patch(frames, gp, log=log), log))
+    _compare(res[0], res[1])
+    ranks = [gm.LEVEL_NAMES.index(e['label']) for e in res[0][1] if e.get('label') in gm.LEVEL_NAMES]
+    assert ranks and ranks == sorted(ranks)                              # the log lists the levels in order
+
+
+def test_nx_patch_does_not_depend_on_the_number_of_workers(monkeypatch):
+    frames, _ = Experiment(SPEC).gid_frames([11, 12])
+    gp = gm.GIDParams.for_detector(np.shape(frames[0].data))
+    res = []
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        log = []
+        res.append((gm.pinhole_patch(frames, gp, log=log), log))
+    _compare(res[0], res[1])
+
+
+def test_progress_counts_levels_up_and_ends_joined(monkeypatch):
+    frames = make_gid_frames(3)
+    gp = gm.GIDParams.for_detector((NR, NC))
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        calls = []
+        gm.pinhole_patch(frames, gp, progress=lambda *a: calls.append(a))
+        assert calls == [('level', 0, 3), ('level', 1, 3), ('level', 2, 3), ('joined', 3, 3)]
+
+
+def test_the_first_failing_level_in_level_order_is_the_error(monkeypatch):
+    """Levels 2 and 3 cannot be mapped (one frame each); the error names the middle one, as the serial loop did."""
+    f1 = make_gid_frames(1)
+    rest = make_gid_frames(3)
+    one = [f for f in rest if f.qz != f1[0].qz]
+    seen = set()
+    sparse = [f for f in one if not (f.qz in seen or seen.add(f.qz))]       # one frame at each upper level
+    gp = gm.GIDParams.for_detector((NR, NC))
+    msgs = []
+    for w in ('1', '4'):
+        monkeypatch.setenv('LSS_READER_WORKERS', w)
+        with pytest.raises(gm.GIDError) as e:
+            gm.pinhole_patch(f1 + sparse, gp)
+        msgs.append(str(e.value))
+    assert msgs[0] == msgs[1] and 'middle Qz' in msgs[0]
+
+
+def test_products_equal_the_plain_griddata_ones(monkeypatch):
+    """The Q regridding shares one triangulation among the map, its errors and their parts; scipy's own
+    griddata, called once per array, gives the same numbers bit for bit (also relaxed, with the error parts)."""
+    frames = make_gid_frames(2, dths=np.arange(14.0, 17.01, 0.25))
+    gp = gm.GIDParams.for_detector((NR, NC))
+    patch, _, _, jinfo = gm.pinhole_patch(frames, gp)
+    X, Y, D, E = gm.map_arrays(patch)
+    parts = gm.error_parts(jinfo, D.shape)
+    assert parts is not None
+    args = (X, Y, D, E, 'Q', frames[0].true_alpha, frames[0].wavelength)
+    shared = [gm.products(*args, relax=r, parts=parts) for r in (False, True)]
+    plain = gm._scipy_griddata
+    monkeypatch.setattr(gm, 'griddata', lambda p, v, xi, method='linear', fill_value=np.nan, triangulation=None:
+                        plain(p, v, xi, method=method, fill_value=fill_value))
+    alone = [gm.products(*args, relax=r, parts=parts) for r in (False, True)]
+    for a, b in zip(shared, alone):
+        _compare(a, b)
