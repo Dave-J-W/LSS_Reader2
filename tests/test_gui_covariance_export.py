@@ -30,9 +30,10 @@ def _check(ref, rrf, case=None, rrf_written=True):
                 assert f.read() == g.read(), 'the text file changed'
 
 
-def test_option_is_off_by_default_and_writes_nothing(loaded, qapp, recorder, tmp_path):
-    assert not loaded.refCovarianceCheckBox.isChecked()
-    assert loaded.refCovarianceCheckBox.toolTip()
+def test_option_is_on_by_default_and_unticked_writes_nothing(loaded, qapp, recorder, tmp_path):
+    assert loaded.refCovarianceCheckBox.isChecked()       # owner, 2026-12-01 (#340)
+    assert loaded.refCovarianceCheckBox.toolTip().startswith('On by default')
+    loaded.refCovarianceCheckBox.setChecked(False)
     ref, rrf = reduce_and_save(loaded, qapp, recorder, str(tmp_path / 'out'), [0, 1])
     assert not os.path.exists(ref[:-4] + '.cov.json') and not os.path.exists(rrf[:-4] + '.cov.json')
 

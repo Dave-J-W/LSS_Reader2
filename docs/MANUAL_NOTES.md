@@ -399,7 +399,8 @@ Each line: feature — where — default — script — notes entry (date).
   "Calibrated foils in the reader"; P29 (Monc at narrow slits).
 - Outputs `_ref.txt`, `_rrf.txt` (columns: see `lss_core/reflectivity.py`
   `finish` and the xmodfit contract in `docs/handoff/`).
-- "+ covariance" box beside Export/Save (2026-11-22, off by default):
+- "+ covariance" box beside Export/Save (2026-11-22; on by default since 2026-12-01, owner, #340 — untick it
+  for the text files alone; the sidecar's step error reads about 10 % small, accepted):
   Export also writes `<name>_ref.cov.json` / `_rrf.cov.json` for XModFit
   (σ_meas, W, Σ). The text files are unchanged. Why a fit needs it, how
   to use it, and what the numbers show:

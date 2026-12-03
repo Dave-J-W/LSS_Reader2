@@ -375,7 +375,7 @@
   needs: "a Ref Patch of two or more scans; the patch on show is the one the last Ref Patch made"
   shown: always
   tooltip: true
-  notes: "Added 2026-11-22 by the covariance work (merged after the assessment; built in code by setupRefCovarianceBox, not in the .ui). Off by default; the default is the owner's (TODO B2). A modifier of Export placed after Save: one more 'Export or Save?' ambiguity for phase 1b to resolve. Refuses with a message when the shown patch cannot be replayed exactly."
+  notes: "Added 2026-11-22 by the covariance work (merged after the assessment; built in code by setupRefCovarianceBox, not in the .ui). On by default since 2026-12-01 (owner, #142 B2, #340). A modifier of Export placed after Save: one more 'Export or Save?' ambiguity for phase 1b to resolve. Refuses with a message when the shown patch cannot be replayed exactly."
 - id: refOrsoCheckBox
   kind: checkbox
   label: "+ ORSO"

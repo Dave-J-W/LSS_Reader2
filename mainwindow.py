@@ -10199,8 +10199,9 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QCheckBox
         box=QCheckBox('+ covariance',self)
         box.setObjectName('refCovarianceCheckBox')
-        box.setChecked(False)
-        box.setToolTip('Off by default (the owner decides, TODO area B2). On: Export also writes <name>_ref.cov.json '
+        box.setChecked(True)        # owner, 2026-12-01 (#142 B2, #340): on by default
+        box.setToolTip('On by default (owner, 2026-12-01; the sidecar\'s step error reads about 10 % small, '
+                       'accepted). Export also writes <name>_ref.cov.json '
                        'and <name>_rrf.cov.json beside the text files, for XModFit or any fitter that can use a '
                        'covariance (format: docs/handoff/19, schema v1). The text files do not change. Each sidecar '
                        'holds, point for point, the counting-only error, which scan(s) each point came from, and the '
