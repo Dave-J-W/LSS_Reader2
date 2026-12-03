@@ -1,7 +1,7 @@
 # Hand-off: perf session, 2026-12-03 (kept current every turn: the owner clears this session's context often)
 
 A cloud session. It works on two branches:
-- `claude/perf-progress-threads` in this repository: this page and #424 (PR #426); level with `main` when idle;
+- `claude/perf-progress-threads` in this repository: this page; level with `main` when idle (after #426's merge);
 - `claude/fitbench-speed` in `Dave-J-W/xrf-fitbench` (level with its `main` on GitHub; paused).
 
 **A floater** (owner, 2026-12-03, `docs/notes/2026-12-03-three-lanes.md`):
@@ -12,24 +12,21 @@ A cloud session. It works on two branches:
 Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, load the project skill
 **`progress-and-threads`**.
 
-## Now: the reader's worker-process pool, #424, and its second user, #411 (the owner, 2026-12-03: "prioritize reader's pool improvement? I'd like to test that out with a build soon")
+## Done: the reader's worker-process pool, #424, and its second user, #411 (PR #426, merged `cfcb62f`, 2026-12-03)
 
-- **Pull request [#426](https://github.com/Dave-J-W/LSS_Reader2/pull/426)** (`claude/perf-progress-threads`), two
-  issues, one commit each, no number changed (I48):
-  - **#424:** `lss_core/procpool.py`, the burn's frames on it (`burn._measure_frame`), the start at launch
-    (`LSS_Reader.start_workers`), the Preferences checkbox "Fits on worker processes", the self-test line; note
-    `docs/notes/2026-12-03-worker-process-pool.md`.
-  - **#411:** `fresnel.fit_edge_resolution` kept per curve (32), its 100 replicates on the pool; note
-    `docs/notes/2026-12-03-edge-fit-memo-and-pool.md` (the survey's "save calls it twice" corrected: two curves).
-  - Main man (paused) merges, or the owner, or this session if the owner says so.
-- **Builds for the owner (`build.yml`, workflow_dispatch on the branch):**
-  - [run 47175804075](https://github.com/Dave-J-W/LSS_Reader2/actions/runs/47175804075) (`e1c022e`, #424 only):
-    Windows passed, its self-test "Worker processes: 2 ready (started in 0.7 s); burn S# 14 fitted on them,
-    identical to the loop"; artifact `LSS_Reader-Windows`.
-  - A second run on the head with #411 was started after it (see the PR).
+- Merged on the owner's word with CI red only on #407's three `test_fluorescence_credible` tests (machine-
+  dependent, red on `main` too; main man's). Notice on #55.
+- What it is: `lss_core/procpool.py` (started by `LSS_Reader.start_workers`, stopped at exit), the burn's frames
+  (`burn._measure_frame`), the σ_Q bootstrap (`fresnel._edge_boot_one`, memo of 32 fits), Preferences "Fits on
+  worker processes", `$LSS_READER_PROCESSES` (the suite: 0), invariant I48, the self-test line; notes
+  `docs/notes/2026-12-03-worker-process-pool.md`, `2026-12-03-edge-fit-memo-and-pool.md`.
+- Builds made for the owner from the branch (`build.yml` by hand): runs 47175804075 and 47177825014, Windows
+  passed with "Worker processes: 2 ready …; burn S# 14 fitted on them, identical to the loop".
 - **Next, if the owner wants more of it:** other loops of many small fits onto the pool (`dynamics.follow_peaks`,
-  the per-spectrum fits); `parallel_map(kind='process')` could use the warm pool. The other speed issues of the
-  survey are unclaimed (#410, #413, #414, #416).
+  per-spectrum fits); `parallel_map(kind='process')` on the warm pool. Unclaimed speed issues: #410, #413, #414,
+  #416 (#416 is a memo of the Tools import tracer, identical output: the next one, if asked).
+- **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
+  cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
 ## Paused: fitbench (the owner, 2026-12-03: "pause fitbench work and prioritize reader's pool")
 

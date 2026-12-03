@@ -28,11 +28,44 @@ def _read(path):
         return f.read()
 
 
-def _tree(path):
+_KEPT = {}                  # {('tree' | 'statements', path, mtime_ns, size): the file's parse, or its imports}
+KEPT_MAX = 8192             # entries kept at most (a file's versions; far more than the repository's files)
+
+
+def _version(path):
+    """(path, mtime_ns, size) of the file: what its parse is kept under (#416); OSError when it cannot be read."""
+    st = os.stat(path)
+    return os.path.abspath(path), st.st_mtime_ns, st.st_size
+
+
+def _kept(kind, path, make):
+    """``make(path)`` once per version of the file (#416: the tracer parsed and walked the same files thousands of
+    times). The result is shared: callers only read it."""
+    key = (kind,) + _version(path)
+    got = _KEPT.get(key)
+    if got is None:
+        got = make(path)
+        if len(_KEPT) >= KEPT_MAX:
+            _KEPT.clear()
+        _KEPT[key] = got
+    return got
+
+
+def forget():
+    """Drop every kept parse (tests; nothing else needs it: a changed file is a new version)."""
+    _KEPT.clear()
+
+
+def _parse(path):
     import warnings
     with warnings.catch_warnings():          # invalid escape sequences in old docstrings
         warnings.simplefilter('ignore')
         return ast.parse(_read(path), filename=path)
+
+
+def _tree(path):
+    """The file's syntax tree, parsed once per version (shared: read it, never change it)."""
+    return _kept('tree', path, _parse)
 
 
 def docstring(path):
@@ -190,48 +223,61 @@ def _module_file(name, dirs):
     return None
 
 
+def _statements(path):
+    """The file's import statements, read from its tree in walk order, once per version: ('import', name) and
+    ('from', level, module, (names...))."""
+    out = []
+    for node in ast.walk(_tree(path)):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                out.append(('import', a.name))
+        elif isinstance(node, ast.ImportFrom):
+            out.append(('from', node.level, node.module, tuple(a.name for a in node.names)))
+    return tuple(out)
+
+
 def _imports_of(path, dirs):
-    """Repository files imported by the file at ``path`` (one level)."""
+    """Repository files imported by the file at ``path`` (one level). Which files exist is looked up at each call
+    (a module made since is found); the statements are read once per version of the file."""
     out = set()
     try:
-        tree = _tree(path)
+        statements = _kept('statements', path, _statements)
     except (OSError, SyntaxError):
         return out
     pkg_dir = os.path.dirname(path)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                parts = a.name.split('.')
-                for i in range(1, len(parts) + 1):          # a.b.c imports a, a.b, a.b.c
-                    f = _module_file('.'.join(parts[:i]), dirs)
-                    if f:
-                        out.add(f)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level:                                   # relative: from . import x / from .x import y
-                base = pkg_dir
-                for _ in range(node.level - 1):
-                    base = os.path.dirname(base)
-                here = [base]
-                mod = node.module or ''
-                f = _module_file(mod, here) if mod else os.path.join(base, '__init__.py')
-                if f and os.path.isfile(f):
+    for st in statements:
+        if st[0] == 'import':
+            parts = st[1].split('.')
+            for i in range(1, len(parts) + 1):              # a.b.c imports a, a.b, a.b.c
+                f = _module_file('.'.join(parts[:i]), dirs)
+                if f:
                     out.add(f)
-                for a in node.names:
-                    g = _module_file('.'.join(filter(None, [mod, a.name])), here)
-                    if g:
-                        out.add(g)
-            elif node.module:
-                parts = node.module.split('.')
-                for i in range(1, len(parts) + 1):
-                    f = _module_file('.'.join(parts[:i]), dirs)
-                    if f:
-                        out.add(f)
-                for a in node.names:
-                    g = _module_file(node.module + '.' + a.name, dirs)
-                    if g:
-                        out.add(g)
+            continue
+        _, level, module, names = st
+        if level:                                            # relative: from . import x / from .x import y
+            base = pkg_dir
+            for _ in range(level - 1):
+                base = os.path.dirname(base)
+            here = [base]
+            mod = module or ''
+            f = _module_file(mod, here) if mod else os.path.join(base, '__init__.py')
+            if f and os.path.isfile(f):
+                out.add(f)
+            for name in names:
+                g = _module_file('.'.join(filter(None, [mod, name])), here)
+                if g:
+                    out.add(g)
+        elif module:
+            parts = module.split('.')
+            for i in range(1, len(parts) + 1):
+                f = _module_file('.'.join(parts[:i]), dirs)
+                if f:
+                    out.add(f)
+            for name in names:
+                g = _module_file(module + '.' + name, dirs)
+                if g:
+                    out.add(g)
     return out
-
 
 def repo_imports(path, root=ROOT):
     """Sorted repository-relative paths of the Python files that ``path``
