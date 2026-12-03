@@ -104,7 +104,8 @@ def _step_sigma(result, sigma):
         return np.zeros_like(sigma)
     from . import covariance_export as ce, uncertainty as unc
     st = result.settings
-    chain = ce.tracked_chain(result.per_scan, result.order, st.get('drops'), st.get('factors'), 'joint', steps)
+    chain = ce.tracked_chain(result.per_scan, result.order, st.get('drops'), st.get('factors'), 'joint', steps,
+                             result.absorbers, st.get('foil_prior'))      # the foil prior as reduced (#395)
     if not np.allclose(chain.Sigma, sigma, rtol=1e-12, atol=0):
         raise ValueError('the replayed chain does not give the covariance of the result')
     return unc.chain_covariance([j.a for j in chain.joins], [steps.get(j, 0.0) for j in range(len(chain.joins))])

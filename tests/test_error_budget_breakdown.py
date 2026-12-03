@@ -95,7 +95,8 @@ def test_the_between_scan_step_error_is_its_own_part():
     cd = r.covariance(error_column='total')[0]
     only_second = np.all(cd.W == np.eye(cd.W.shape[1])[1], axis=1)
     assert only_second.any() and np.allclose(b.relative('between_scans')[only_second], x, rtol=1e-9)
-    chain = ce.tracked_chain(r.per_scan, r.order, None, None, 'joint', r.settings['step_terms'])
+    chain = ce.tracked_chain(r.per_scan, r.order, None, None, 'joint', r.settings['step_terms'], r.absorbers,
+                             r.settings.get('foil_prior'))      # the foil prior as reduced (#395)
     fit = [np.sqrt((j.facerr / j.fac) ** 2 - x ** 2) for j in chain.joins]
     sigma_fit = unc.chain_covariance([j.a for j in chain.joins], fit)
     patch = np.abs(b.r) * np.sqrt(np.einsum('ik,kl,il->i', cd.W, sigma_fit, cd.W))

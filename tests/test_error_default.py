@@ -3,6 +3,7 @@ since 2026-11-28 (the owner, after DATA_NEEDS 17a, #204). A recipe saved
 before, which had no errors= because legacy was the default then, still
 remakes with legacy errors, so saved results do not turn stale."""
 import numpy as np
+import pytest
 
 from lss_core import errors as errmod, live
 from lss_core.experiment import Experiment
@@ -17,7 +18,12 @@ def test_the_default_changes_the_errors_not_the_values():
     same = exp.reflectivity([6, 7, 8, 9], errors=errmod.DEFAULT).ref
     assert np.array_equal(new, same)
     assert np.array_equal(new[:, 0], leg[:, 0])
-    assert np.max(np.abs(new[:, 1] / leg[:, 1] - 1)) < 1e-4        # R: only the patch weights move (3e-5 on NX)
+    # R: only the patch weights move. With the fit alone 3e-5 on NX; with the foil prior (the default since
+    # 2026-12-02, #395) the errors also set the fit's weight against the foils at the first join: 1.13e-4
+    assert np.max(np.abs(new[:, 1] / leg[:, 1] - 1)) == pytest.approx(1.13e-4, abs=0.1e-4)
+    leg0 = exp.reflectivity([6, 7, 8, 9], errors='legacy', foil_prior=False).ref
+    new0 = exp.reflectivity([6, 7, 8, 9], foil_prior=False).ref
+    assert np.max(np.abs(new0[:, 1] / leg0[:, 1] - 1)) < 1e-4
     r = new[:, 2] / leg[:, 2]
     assert 1.09 < np.median(r) < 1.12 and r.min() > 0.9 and r.max() < 1.125   # sigma: a median +11 % on NX
 
