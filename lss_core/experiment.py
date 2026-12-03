@@ -518,9 +518,9 @@ class Experiment:
         changes on the sample or beam between them (DATA_NEEDS 17c): None or
         False (default) off; True the measured table, split by whether the
         sample moved between the scans (``patching.BETWEEN_SCANS_SPLIT``, #375:
-        moved, 0.94 % at 0.05–0.25 once the overlap points are a minute or more
-        apart and 6.9 % above 0.25; moved with a changed slope across the join
-        (joinchecks.slope_flagged), 3.3 % and 12 %; not moved, none below 0.25
+        moved with a changed slope across the join (joinchecks.slope_flagged),
+        3.3 % at 0.05–0.25 once the overlap points are a minute or more apart
+        and 12 % above 0.25; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25
         and 5.6 % above; none below Qz 0.05); or a table of the same form (a
         dict of 'moved', 'still' and optionally 'moved_slope' rows, or one set
         of rows for every join, as

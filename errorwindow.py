@@ -70,9 +70,9 @@ ROWS = (
     ('bad_pixels', 'Bad pixels in the ROI', 'an option', 'a pixel above factor × its neighbours\' median is replaced',
      'Reflectivity tab: Bad Pixel Correction fac (10 suggested)', ('docs/studies/roi_bad_pixels',)),
     ('between_scans', 'Between scans (step error, 17c)', 'an option, off by default',
-     'X per join into the factors\' covariance, by whether the sample moved (#375; the Between scans tab): moved, '
-     '0.94 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 6.9 % above 0.25; moved with a changed slope, 3.3 % and '
-     '12 %; stayed, 0 below 0.25 and 5.6 % above; 0 below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
+     'X per join into the factors\' covariance, by whether the sample moved and the slope changed (#375; the '
+     'Between scans tab): moved with a changed slope, 3.3 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 12 % above '
+     '0.25; moved otherwise, 0.80 % and 5.6 %; stayed, 0 below 0.25 and 5.6 % above; 0 below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
      '"Between-scan error"; Experiment.reflectivity(between_scans=True)',
      ('docs/studies/excess_remedy_real',)),
     ('join_checks', 'Join checks (report only)', 'no: they flag a doubtful join, no σ changes',
@@ -751,9 +751,24 @@ def open_evidence(table, row, col):
 # ---- the Between scans tab (#375): why the step error between scans exists, how big it is, where it goes -------
 
 JOINS_DIR = os.path.join(ROOT, 'docs', 'studies', 'excess_remedy_real', 'joins')
+SLOPES_DIR = os.path.join(ROOT, 'docs', 'studies', 'excess_remedy_real', 'slopes')
 MOVED_COLOUR, STILL_COLOUR, ALL_COLOUR = STYLE['counting_background']['colour'], STYLE['counting_signal']['colour'], \
     TOTAL_COLOUR
+SLOPE_COLOUR = '#8f1d5c'     # moved and the slope changed: validated against MOVED and STILL (CVD ΔE ≥ 24)
 STITCH_INK, STEP_INK = '#1f5fa8', '#00701a'     # the matrix's numbers: dark enough to read on its light cells
+
+# the step table's classes (patching.BETWEEN_SCANS_SPLIT) as the figures draw them: colour, hatch, words
+KLASS_STYLE = {'moved, slope changed': (SLOPE_COLOUR, 'xx', 'moved, slope changed'),
+               'moved, other': (MOVED_COLOUR, '//', 'moved, slope unchanged'),
+               'not moved': (STILL_COLOUR, '', 'stayed'),
+               'all': (STILL_COLOUR, '', 'stayed')}          # nothing moved in these classes
+KLASS_ORDER = ('moved, slope changed', 'moved, other', 'not moved')
+
+
+def _pct(x):
+    """A percentage as the tab's tables give it: 12, 3.3, 0.80."""
+    return '%.0f' % x if x >= 9.95 else '%.1f' % x if x >= 0.995 else '%.2f' % x
+
 
 TERMS = (   # the words the tab's captions use, defined once (also in docs/MANUAL_NOTES.md)
     ('join', 'where two scans are glued: the later scan is scaled by a factor fitted where they overlap'),
@@ -764,6 +779,9 @@ TERMS = (   # the words the tab's captions use, defined once (also in docs/MANUA
     ('steady', 'no slit blade moved, Monc/Monp within 3 % and the same monitor gain across the join: the beam '
                'and its monitor behaved. An absorber change is allowed (scored against the foils)'),
     ('moved', 'Sample_X or Tilt changed by more than 0.001 between the two scans (the beam is on another spot)'),
+    ('slope changed', 'the slope check: the curve\'s slope differs across the join by 3 or more of its errors '
+                      '(|z_slope| ≥ 3; the join table\'s "slope changes"); not judged with fewer than 3 overlap '
+                      'points a side'),
     ('X', 'the extra step error between scans, added in quadrature to the factor\'s own error: '
           'σ_new = √(σ² + X²)'),
     ('Σ (covariance)', 'the table of how unsure each scan\'s level is (diagonal) and how much of that doubt two '
@@ -782,15 +800,19 @@ EXPECTED = (
     ('Qz 0.05–0.25, ≥ 1 min, sample stayed', 'a small level change at most', '82 (2.4 %)', '0.48 % (0–1.2) / 0.68 %',
      'Between-scan error: none', 'docs/studies/excess_remedy_real/joins'),
     ('Qz 0.05–0.25, ≥ 1 min, sample moved', 'the beam is on another spot, at another level', '113 (24 %)',
-     '0.94 % / 7.8 %', 'Between-scan error: 0.94 %; join table: "sample moved"', 'docs/studies/excess_remedy_real/joins'),
+     '0.94 % / 7.8 % (all moved)', 'split by the slope check (the next two rows); join table: "sample moved"',
+     'docs/studies/excess_remedy_real/joins'),
     ('  … and the slope changed (|z| ≥ 3)', 'the shape changes too, which no scale factor can absorb', '26 (42 %)',
      '3.3 % / 13 %', 'Between-scan error: 3.3 %; join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
-    ('  … moved, slope unchanged', 'a level change only', '87 (18 %)', '0.80 %', 'Between-scan error: 0.94 %', 'docs/studies/excess_remedy_real/slopes'),
+    ('  … moved, slope unchanged', 'a level change only', '87 (18 %)', '0.80 % / 4.8 %', 'Between-scan error: 0.80 %',
+     'docs/studies/excess_remedy_real/slopes'),
     ('  … stayed, slope changed', 'harmless so far', '7 (0 %)', 'none seen', 'join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
-    ('Qz ≥ 0.25, sample moved', 'a spot-to-spot level change, larger with more dose', '160 (32 %)', '6.9 % / 12 %',
-     'Between-scan error: 6.9 %', 'docs/studies/excess_remedy_real/joins'),
+    ('Qz ≥ 0.25, sample moved', 'a spot-to-spot level change, larger with more dose', '160 (32 %)',
+     '6.9 % / 12 % (all moved)', 'split by the slope check (the next two rows)', 'docs/studies/excess_remedy_real/joins'),
     ('  … and the slope changed', 'the biggest steps (median 6 %); the joint fit\'s χ² guard already widens them',
      '36 (25 %)', '12 % / 23 %', 'Between-scan error: 12 %; join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
+    ('  … moved, slope unchanged or not judged', 'a level change only', '124 (35 %)', '5.6 % / 9.2 %',
+     'Between-scan error: 5.6 %', 'docs/studies/excess_remedy_real/slopes'),
     ('Qz ≥ 0.25, sample stayed', 'too few to tell (one run)', '8 (0 %)', 'not measured',
      'Between-scan error: 5.6 % (all joins\' value)', 'docs/studies/excess_remedy_real/joins'),
     ('Qz ≥ 0.25, by photon dose before the join', 'beam damage: misses 20 → 52 → 56 % by dose tercile',
@@ -809,9 +831,9 @@ STEADY = ('Steady: no slit blade (S0–S4) moved between the two scans\' headers
           'sample, which is what "moved" and the slope check look at.')
 
 
-def _read_csv(name):
+def _read_csv(name, folder=None):
     import csv
-    with open(os.path.join(JOINS_DIR, name), encoding='utf-8') as f:
+    with open(os.path.join(folder or JOINS_DIR, name), encoding='utf-8') as f:
         return list(csv.DictReader(r for r in f if not r.startswith('#') and not r.startswith('"#')))
 
 
@@ -826,9 +848,10 @@ class BetweenScansPage(QWidget):
     """The Between scans tab: three figures with plain titles and captions (the owner, 2026-12-03: "2-3 figures
     with eli5 titles and captions ... a covariance matrix example with colored numbers and a legend").
 
-    - **Figure 1:** misses of the steady real joins, the sample moved or not (``step_term_moved.csv``, pooled).
+    - **Figure 1:** misses of the steady real joins in the step table's three classes: moved and the slope
+      changed, moved otherwise, stayed (``slopes/step_term_slope.csv``, pooled).
     - **Figure 2:** how the extra error X is read off: the share of joins inside 1 error bar as X grows, 68 %
-      the target (``coverage_moved.csv``, pooled): the 5.6 % and 6.9 % above Qz 0.25.
+      the target, one curve per class (``slopes/coverage_slope.csv``, pooled): the table's values.
     - **Figure 3:** the scale factors' covariance of a synthetic four-scan run, its two parts as coloured
       numbers (``covariance_example.csv``, ``tests/tools/between_scans_example.py``).
     Drawn when first shown, from committed files only (no private data)."""
@@ -836,16 +859,17 @@ class BetweenScansPage(QWidget):
     FIGURES = (
         ('errBsMissesPlotWidget', 'When the sample moves, the scans stop lining up',
          'Each bar: real joins (two scans glued together) whose true glue factor is known. A miss: the fitted '
-         'factor is more than 3 error bars off. Orange: the sample was slid sideways between the two scans. Blue: '
-         'it stayed put. Nearly every miss is orange.'),
+         'factor is more than 3 error bars off. Orange: the sample was slid sideways between the two scans. '
+         'Purple: slid, and the curve\'s slope changed across the join too. Blue: it stayed put. Nearly every '
+         'miss is orange or purple.'),
         ('errBsCoveragePlotWidget', 'How much extra error makes the error bars honest?',
          'Add an extra error X to every join and count how many land within one error bar of the truth. Honest '
-         'bars catch 68 of 100. Above Qz 0.25 only 31 do with no extra; X = 5.6 % fixes all 168 joins, 6.9 % '
-         'the 160 where the sample moved.'),
+         'bars catch 68 of 100. Each kind of join gets the X where its curve reaches 68: above Qz 0.25, 12 % '
+         'when the slope changed and 5.6 % otherwise; below, 3.3 % and 0.80 %, and none where the sample stayed.'),
         ('errBsMatrixPlotWidget', 'Who shares whose doubt: the covariance of the scan levels',
          'Each cell: how unsure two scans\' levels are together, in %². Blue numbers come from fitting the '
-         'overlaps, green from the step between scans. Green starts where the sample moved (S3) and grows at the '
-         'join above Qz 0.25 (S4, 5.6 %).'),
+         'overlaps, green from the step between scans. S2: the sample stayed, no step. S3: it moved and the slope '
+         'changed, 3.3 %. S4: it moved again, same slope, above Qz 0.25: 5.6 %.'),
     )
 
     def __init__(self, parent=None):
@@ -922,21 +946,29 @@ class BetweenScansPage(QWidget):
         v.addWidget(split, 1)
         self.figures['errBsMissesPlotWidget'].canvas.setToolTip(
             'The 825 steady real joins at 10 keV of 14 later beamtimes (private data, pooled numbers only: '
-            'docs/studies/excess_remedy_real/joins/step_term_moved.csv). Miss: |fitted − true| > 3 √(σ² + '
-            'σ_true²). Whiskers: 95 % from resampling whole runs. "Moved": Sample_X (or Tilt) changed by more '
-            'than 0.001 between the two scans\' headers; Sample_H is not counted, it follows the angle at every '
-            'join. Below Qz 0.05, and between 0.05 and 0.25 less than a minute apart, the sample never moved. '
-            'Above 0.25, 160 of 168 joins moved; the 8 that did not (one run) all hit.')
+            'docs/studies/excess_remedy_real/slopes/step_term_slope.csv), in the classes the step table uses. '
+            'Miss: |fitted − true| > 3 √(σ² + σ_true²). Whiskers: 95 % from resampling whole runs. "Moved": '
+            'Sample_X (or Tilt) changed by more than 0.001 between the two scans\' headers; Sample_H is not '
+            'counted, it follows the angle at every join. "Slope changed": the slope check flagged the join '
+            '(|z_slope| ≥ 3); a moved join it cannot judge (fewer than 3 overlap points a side: 20 above 0.25) '
+            'counts with "slope unchanged", as the reader does. Below Qz 0.05, and between 0.05 and 0.25 less '
+            'than a minute apart, the sample never moved. Above 0.25, 160 of 168 joins moved; the 8 that did not '
+            '(one run) all hit.')
         self.figures['errBsCoveragePlotWidget'].canvas.setToolTip(
             'X is the extra error at which 68.3 % of the joins fall inside 1 error bar, |fitted − true| < '
-            '√(σ² + σ_true² + X²) (the dot on each curve); its 95 % companion, inside 2 error bars, is 12 % above '
-            'Qz 0.25: the tails are heavier than a Gaussian\'s. 5.6 % is this X for all 168 steady joins above '
-            'Qz 0.25 (95 % from runs: 3.6–8.5 %), the value between_scans used for every such join until '
-            '2026-12-03. Since then (owner, #375) a moved join gets the moved value (6.9 %), an unmoved one keeps '
-            '5.6 % (only 8 unmoved joins: too few for their own value). Pooled curves: coverage_moved.csv.')
+            '√(σ² + σ_true² + X²) (the dot on each curve), read off per class; these are the step table\'s values '
+            '(patching.BETWEEN_SCANS_SPLIT). The 95 % companions, inside 2 error bars, are larger (13 % and 23 % '
+            'where the slope changed, 4.8 % and 9.2 % otherwise): the tails are heavier than a Gaussian\'s. Above '
+            'Qz 0.25 the 8 unmoved joins (one run) are too few for a curve; they get 5.6 %, the X of all 168 '
+            'steady joins there. Between 0.05 and 0.25 the unmoved joins reach 68 % at 0.48 % (0–1.2 % by run) '
+            'but get none (the owner: moved joins only). History: 5.6 % for every join above 0.25 until '
+            '2026-12-03; then 6.9 % for all moved joins; since the slope class, 12 % and 5.6 %. Pooled curves: '
+            'docs/studies/excess_remedy_real/slopes/coverage_slope.csv.')
         self.figures['errBsMatrixPlotWidget'].canvas.setToolTip(
             'A synthetic reflectivity of four scans (known truth; tests/tools/between_scans_example.py), patched '
-            'with between_scans=True, the sample moved 2 mm before S3. Σ is in (ln units)², shown × 10⁴ so a cell '
+            'with between_scans=True. The sample stayed for S2; it moved 2 mm before S3, onto a spot whose curve '
+            'has another slope (the slope check flags that join), and 2 mm more before S4, on a spot like S3\'s. '
+            'Σ is in (ln units)², shown × 10⁴ so a cell '
             'reads in %²: √ of a diagonal cell is that scan\'s level error in %. S1 is the anchor (0). A scan '
             'glued onto another inherits its doubt, so the numbers grow down the diagonal and a row shares its '
             'cells with the scans after it. The cell shade is the total; the legend tells the two parts apart. '
@@ -965,46 +997,55 @@ class BetweenScansPage(QWidget):
     def draw_misses(fig):
         """Figure 1: miss % by Qz class, moved and not moved (pooled), with run-resampled 95 % whiskers."""
         from matplotlib.patches import Patch
-        rows = [r for r in _read_csv('step_term_moved.csv') if _num(r['wild_pct']) is not None]
+        rows = [r for r in _read_csv('step_term_slope.csv', SLOPES_DIR) if _num(r['wild_pct']) is not None]
         fig.clf()
         fig.set_layout_engine('constrained')
         ax = fig.add_subplot(111)
         y = np.arange(len(rows))
         for i, r in enumerate(rows):
-            moved = r['sample'] == 'moved'
+            colour, hatch, _label = KLASS_STYLE.get(r['sample'], KLASS_STYLE['not moved'])
             v, lo, hi = _num(r['wild_pct']), _num(r['wild_95_lo']), _num(r['wild_95_hi'])
-            ax.barh(i, v, 0.7, color=MOVED_COLOUR if moved else STILL_COLOUR, hatch='//' if moved else '',
-                    edgecolor='white', linewidth=2)
+            ax.barh(i, v, 0.7, color=colour, hatch=hatch, edgecolor='white', linewidth=2)
             if lo is not None and hi is not None:
                 ax.errorbar(v, i, xerr=[[v - lo], [hi - v]], color=TOTAL_COLOUR, lw=1, capsize=3)
             ax.text(max(v, hi or v) + 1.5, i, '%.0f %%' % v, va='center', fontsize=8, color=TOTAL_COLOUR)
         ax.set_yticks(y)
-        ax.set_yticklabels(['Qz %s\n%s joins, %s runs' % (r['cls'].replace('Qz ', ''), r['n'], r['runs'])
-                            for r in rows], fontsize=8)
+        ax.set_yticklabels(['Qz %s%s\n%s joins, %s runs' % (r['cls'].replace('Qz ', ''),
+                                                            '' if r['sample'] == 'all' else
+                                                            ': ' + KLASS_STYLE[r['sample']][2], r['n'], r['runs'])
+                            for r in rows], fontsize=7)
         ax.invert_yaxis()
-        ax.set_xlabel('joins that miss, % (whiskers: 95 %)')
+        ax.set_xlabel('joins that miss, % (95 % whiskers)', fontsize=8)
         ax.set_xlim(0, 70)
         ax.grid(axis='x', color='#e6e6e6', lw=0.6)
         ax.set_axisbelow(True)
         for s in ('top', 'right'):
             ax.spines[s].set_visible(False)
-        ax.legend(handles=[Patch(facecolor=MOVED_COLOUR, hatch='//', edgecolor='white', label='sample moved'),
-                           Patch(facecolor=STILL_COLOUR, label='sample stayed')], loc='upper right', fontsize=8)
+        fig.legend(handles=[Patch(facecolor=c, hatch=h, edgecolor='white', label=lab)
+                            for c, h, lab in (KLASS_STYLE[k] for k in KLASS_ORDER)], loc='outside lower center',
+                   ncol=3, fontsize=7, frameon=False, handlelength=1.5, columnspacing=1.0)
 
     @staticmethod
     def draw_coverage(fig):
         """Figure 2: the share inside 1 error bar against X (pooled), 68 % the target, X marked where it is met."""
-        rows = _read_csv('coverage_moved.csv')
+        rows = _read_csv('coverage_slope.csv', SLOPES_DIR)
         fig.clf()
         fig.set_layout_engine('constrained')
         axes = fig.subplots(2, 1, sharex=True)
-        sets = ((axes[0], 'Qz ≥ 0.25', (('all', ALL_COLOUR, '-', 'all joins'), ('moved', MOVED_COLOUR, '--', 'moved'))),
-                (axes[1], '0.05–0.25, ≥ 1 min', (('moved', MOVED_COLOUR, '--', 'moved'),
-                                                 ('not moved', STILL_COLOUR, '-', 'stayed'))))
-        for ax, cls, curves in sets:
+        lines = {'moved, slope changed': '-.', 'moved, other': '--', 'not moved': '-'}
+        sets = ((axes[0], 'Qz ≥ 0.25', ('moved, slope changed', 'moved, other')),
+                (axes[1], '0.05–0.25, ≥ 1 min', ('moved, slope changed', 'moved, other', 'not moved')))
+        # where each X label sits (points from its dot) and where the legend goes, per panel: clear of the curves
+        offsets = ({'moved, slope changed': (6, -14, 'left'), 'moved, other': (-6, 6, 'right')},
+                   {'moved, slope changed': (6, -14, 'left'), 'moved, other': (20, -30, 'left'),
+                    'not moved': (40, -46, 'left')})
+        legend_at = ((0.33, 0.02), 'lower right')
+        from matplotlib.lines import Line2D
+        honest = Line2D([], [], color='#808080', lw=1, ls=':', label='68 %: honest')
+        for panel, (ax, cls, curves) in enumerate(sets):
             ax.axhline(68.3, color='#808080', lw=1, ls=':')
-            ax.text(14.8, 70, '68 %: honest', ha='right', fontsize=7, color='#555555')
-            for key, colour, ls, label in curves:
+            for key in curves:
+                colour, ls, label = KLASS_STYLE[key][0], lines[key], KLASS_STYLE[key][2]
                 rr = [r for r in rows if r['cls'] == cls and r['sample'] == key]
                 if not rr:
                     continue
@@ -1014,17 +1055,19 @@ class BetweenScansPage(QWidget):
                 ax.plot(X, c, color=colour, ls=ls, lw=2, label='%s (%s)' % (label, rr[0]['n']))
                 ax.plot([x68], [68.3], 'o', ms=8, color=colour, markeredgecolor='white', markeredgewidth=2)
                 # the stayed curve climbs steeply right of its point: its label sits below, with a pointer
-                off = {'moved': (6, -14), 'not moved': (40, -44)}.get(key, (6, 6))
-                ax.annotate('X = %.1f %%' % x68 if x68 >= 1 else 'X = %.2f %%' % x68, (x68, 68.3),
-                            xytext=off, textcoords='offset points', fontsize=8, color=TOTAL_COLOUR,
-                            arrowprops=dict(arrowstyle='-', color='#808080', lw=0.6) if key == 'not moved' else None)
+                off = offsets[panel][key]
+                ax.annotate('X = %s %%' % _pct(x68), (x68, 68.3), xytext=off[:2], ha=off[2],
+                            textcoords='offset points', fontsize=8, color=TOTAL_COLOUR,
+                            arrowprops=(dict(arrowstyle='-', color='#808080', lw=0.6)
+                                        if off[1] < -20 else None))
             ax.set_ylim(0, 100)
-            ax.set_ylabel('inside 1 error bar, %')
             ax.set_title('Qz %s' % cls.replace('Qz ', ''), fontsize=9, loc='left')
             ax.grid(color='#e6e6e6', lw=0.6)
             for s in ('top', 'right'):
                 ax.spines[s].set_visible(False)
-            ax.legend(loc='lower right', fontsize=8)
+            ax.legend(handles=ax.get_legend_handles_labels()[0] + ([honest] if panel else []), loc=legend_at[panel],
+                      fontsize=7)
+        fig.supylabel('joins inside 1 error bar, %', fontsize=9)
         axes[1].set_xlabel('extra step error X added to every join, %')
         axes[1].set_xlim(0, 15)
 
@@ -1059,8 +1102,9 @@ class BetweenScansPage(QWidget):
         side = ['the anchor']
         for k in range(1, K):
             r = joins[k - 1]
-            mv = 'moved' if r['moved'] == 'True' else 'stayed'
-            side.append('Qz %.2f, %s,\nX %.2g %%' % (float(r['q_lo']), mv, 100 * float(r['step'])))
+            mv = ('moved, slope\nchanged' if r.get('slope') == 'True' else 'moved') if r['moved'] == 'True' \
+                else 'stayed'
+            side.append('Qz %.2f, %s,\nX %s %%' % (float(r['q_lo']), mv, _pct(100 * float(r['step']))))
         ax.set_xticks(range(K))
         ax.set_xticklabels(labels)
         ax.xaxis.tick_top()

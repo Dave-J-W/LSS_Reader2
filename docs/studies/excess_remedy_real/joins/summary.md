@@ -124,7 +124,9 @@ diffractometer moves it with the angle at every join. The same 825 steady joins,
   Until 2026-12-03 the table of `between_scans=True` (0.8 % and 5.6 %) applied it at every join of its Qz and
   minutes, moved or not. **Since then it depends on the move** (owner, #375; `patching.BETWEEN_SCANS_SPLIT`):
   moved, 0.94 % at 0.05–0.25 and 6.9 % above 0.25; not moved, none below 0.25 and 5.6 % above, since only 8
-  unmoved joins exist there. A file whose headers do not give Sample_X or Tilt counts as moved.
+  unmoved joins exist there. A file whose headers do not give Sample_X or Tilt counts as moved. **Later the same
+  day the moved joins were split by the slope check** (`../slopes/summary.md`, C103): moved with a changed slope
+  3.3 % and 12 %, moved otherwise 0.80 % and 5.6 %.
 - **Figure and numbers:** `C3_sample_moved.png`, `step_term_moved.csv`, `numbers_moved.json`. The generator is private
   (`split17c_moved.py`, `split17c_moved_all.py`, `split17c_moved_publish.py`).
 

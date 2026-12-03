@@ -88,9 +88,13 @@ On the foil joins (E2), the only ones with enough joins here (335). The clean te
   against 41 %). They would need 12 % extra, against 5.8 % for the rest.
 - **Built** (owner, 2026-12-03: "Yes, build it"): `between_scans=True` gives a moved join whose slope changed
   3.3 % at 0.05–0.25 and 12 % above (`patching.BETWEEN_SCANS_MOVED_SLOPE`, C103, `numbers_slope_table.json`).
-  Those joins go from 46 % to 69 % inside 1σ at 0.05–0.25 and from 58 % to 69 % above; every other join keeps
-  its value. The 95 % steps are 13 % and 23 %. With 6–7 runs per class the values are rough: by run, 1.8–11 %
-  and 5.6–16 % (16–84 %).
+  Those joins go from 46 % to 69 % inside 1σ at 0.05–0.25 and from 58 % to 69 % above. The 95 % steps are 13 %
+  and 23 %. With 6–7 runs per class the values are rough: by run, 1.8–11 % and 5.6–16 % (16–84 %).
+- **And the other moved joins re-derived without them** (owner: "keep it all consistent or confusion will
+  result"): moved with the slope unchanged or not judged, 0.80 % (87 joins) and 5.6 % (124 joins, 20 of them
+  not judged), down from 0.94 % and 6.9 %, which had the slope-changed joins in. Each class's X is now its own
+  joins' 68 % value, and the error contributions window's Between scans tab draws these classes
+  (`step_term_slope.csv`, `coverage_slope.csv`).
 - **Not changed:** an unmoved join at 0.05–0.25 gets no step whatever its slope (the owner's "moved joins only"),
   though those joins sit at 60 % inside 1σ (0.48 % would bring them to 68 %).
 - **Below one minute or Qz 0.05** (427 joins): nothing moved, and 1.6 % were flagged.
@@ -110,6 +114,7 @@ On the foil joins (E2), the only ones with enough joins here (335). The clean te
 |---|---|
 | `E1_slope_giveaway.png` | the clean test: A step error by slope change; B slope changes by minutes; C misses, slope changes and needed extra by photon dose (above 0.25); D the extra error needed for flagged and unflagged joins |
 | `E2_slope_giveaway_foil_joins.png` | the same for the joins across an absorber change |
+| `step_term_slope.csv`, `coverage_slope.csv` | the 825 steady joins in the step table's three classes (moved and the slope changed; moved otherwise; stayed): misses, X at 68 % and 95 %, by-run ranges, and the coverage curves the Between scans tab draws. Generator: `sample_data/private/xr/scripts/split17c_slope_publish.py <dir>` (private data) |
 | `numbers_slope_table.json` | the moved+flagged class built into the table: its X at 68 % and 95 %, by run, and the coverage before and after (C103) |
 | `slopes_moved.csv`, `numbers_slopes_moved.json` | the slope flag crossed with whether the sample moved (#375) |
 | `slopes.csv`, `numbers.json` | E1's numbers (with the partial correlations); `*_foils.*` E2's |

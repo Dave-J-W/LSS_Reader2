@@ -34,9 +34,9 @@ def test_the_split_by_whether_the_sample_moved():
     """#375 (owner, 2026-12-03): the default applies the step where the sample moved; not known counts as moved."""
     t = patching.between_scan_term
     assert t(0.03, 30.0, moved=True) == 0.0 and t(0.03, 30.0, moved=False) == 0.0
-    assert t(0.10, 2.0, moved=True) == 0.0094 and t(0.10, 2.0) == 0.0094 and t(0.10, 2.0, moved=False) == 0.0
+    assert t(0.10, 2.0, moved=True) == 0.008 and t(0.10, 2.0) == 0.008 and t(0.10, 2.0, moved=False) == 0.0
     assert t(0.10, 0.5, moved=True) == 0.0
-    assert t(0.30, 3.0, moved=True) == 0.069 and t(0.30, 3.0, moved=None) == 0.069
+    assert t(0.30, 3.0, moved=True) == 0.056 and t(0.30, 3.0, moved=None) == 0.056    # slope unchanged: 5.6 %
     assert t(0.30, 3.0, moved=False) == 0.056                     # 8 unmoved joins only: the all-joins value
     assert patching.between_scan_table(True) is patching.BETWEEN_SCANS_SPLIT
     as_json = {'moved': [list(r) for r in patching.BETWEEN_SCANS_MOVED],
@@ -45,7 +45,7 @@ def test_the_split_by_whether_the_sample_moved():
     assert patching.between_scan_table(as_json) == patching.BETWEEN_SCANS_SPLIT
     two = patching.between_scan_table({k: as_json[k] for k in ('moved', 'still')})
     assert set(two) == {'moved', 'still'}                         # an older table: no third class
-    assert t(0.10, 2.0, two, moved=True, slope=True) == 0.0094    # ... so a changed slope takes the moved rows
+    assert t(0.10, 2.0, two, moved=True, slope=True) == 0.008     # ... so a changed slope takes the moved rows
 
 
 def test_a_moved_join_whose_slope_changed_gets_more():
@@ -54,7 +54,7 @@ def test_a_moved_join_whose_slope_changed_gets_more():
     moved join whose slope cannot be judged (None) keeps the moved rows; not known whether it moved counts as moved."""
     t = patching.between_scan_term
     assert t(0.10, 2.0, moved=True, slope=True) == 0.033 and t(0.30, 3.0, moved=True, slope=True) == 0.12
-    assert t(0.10, 2.0, moved=True, slope=False) == 0.0094 and t(0.10, 2.0, moved=True, slope=None) == 0.0094
+    assert t(0.10, 2.0, moved=True, slope=False) == 0.008 and t(0.10, 2.0, moved=True, slope=None) == 0.008
     assert t(0.10, 2.0, moved=False, slope=True) == 0.0 and t(0.30, 3.0, moved=False, slope=True) == 0.056
     assert t(0.10, 2.0, moved=None, slope=True) == 0.033
     assert t(0.10, 0.5, moved=True, slope=True) == 0.0 and t(0.03, 30.0, moved=True, slope=True) == 0.0
@@ -79,7 +79,8 @@ def test_slope_flagged_from_the_unscaled_rows():
 
 
 def test_a_moved_sample_gets_the_moved_step(tmp_path):
-    """The same scans with Sample_X moved before the last scan, or not: only the term of that join changes."""
+    """The same scans with Sample_X moved before the second scan, or not: only the term of that join changes
+    (0.05–0.25: 0.80 % moved, none stayed; above 0.25 moved and stayed both get 5.6 % since the slope class)."""
     d = xs.measure(xrr.bare_water(), xs.chain_plan([(0.015, 0.06, 0.0025), (0.05, 0.28, 0.005), (0.26, 0.4, 0.01)],
                                                    overlap=3), seed=5)
     spec = xi.render(d, tmp_path, 'xrr')
@@ -88,12 +89,13 @@ def test_a_moved_sample_gets_the_moved_step(tmp_path):
         exp = Experiment(spec)
         ks = sorted(exp.scans)
         for i, k in enumerate(ks):
-            exp.scans[k].parameters.update(Sample_X=0.0 if i < 2 else dx, Tilt=0.0)
+            exp.scans[k].parameters.update(Sample_X=0.0 if i < 1 else dx, Tilt=0.0)
         r = exp.reflectivity(ks, errors='budget', between_scans=True)
-        assert r.settings['join_moved'] == {0: False, 1: dx != 0}
+        assert r.settings['join_moved'] == {0: dx != 0, 1: False}
+        assert r.settings['join_slope'][0] is None     # 3 overlap points: not judged, so the moved rows apply
         terms[dx] = r.settings['step_terms']
-    assert terms[0.0].get(1) == 0.056 and terms[2.0].get(1) == 0.069
-    assert terms[0.0].get(0) == terms[2.0].get(0) is None          # the first join: not moved either way
+    assert terms[0.0].get(0) is None and terms[2.0].get(0) == 0.008
+    assert terms[0.0].get(1) == terms[2.0].get(1) == 0.056         # the second join: not moved either way
 
 
 def test_with_step_term_adds_in_quadrature():
@@ -145,7 +147,7 @@ def test_on_values_unchanged_errors_grow(run):
 def test_an_earlier_step_moves_the_later_factors_slightly(run):
     """As coded (found 2026-12-03, #375): a step at an earlier join widens the merged curve's error column, and
     the next join's overlap fit weights the curve by it, so the later scans' factors move a little. On this
-    synthetic run (steps at both joins: 0.94 % and 6.9 %) R moves by at most 1e-4 relative, against error bars
+    synthetic run (steps at both joins: 0.80 % and 5.6 %) R moves by at most 1e-4 relative, against error bars
     of several %; the scans before the second join do not move at all."""
     exp, scans = run
     base = exp.reflectivity(scans, errors='budget')

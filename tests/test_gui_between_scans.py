@@ -115,5 +115,6 @@ def test_back_forgets_the_step(three_scans, qapp, recorder):
     qapp.processEvents()
     assert w.ui.PlotWidget.currentWidget() is w.ui.refTab
     assert w.refJoinMoved(w.refPatchOrder[1], w.refPatchOrder[2]) is None     # synthetic headers: no Sample_X
-    assert w.refStepTerms.get(1) == pytest.approx(0.069)                      # not known counts as moved (#375)
+    assert w.refStepTerms.get(1) == pytest.approx(0.056)                      # above 0.25, slope unchanged
+    assert w.refStepTerms.get(0) == pytest.approx(0.008)                      # not known counts as moved (#375)
     assert recorder.exceptions == []

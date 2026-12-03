@@ -1,0 +1,10 @@
+# DATA_NEEDS 17c steady joins in the step table's classes (#375): moved and the slope changed (|z_slope| >= 3); moved otherwise (unchanged or not judged); not moved. Pooled
+cls,sample,n,runs,moved,slope_judged,wild_pct,wild_95_lo,wild_95_hi,X68_pct,X68_95_lo,X68_95_hi,X95_pct
+Qz < 0.05,all,293,13,0,258,0.341,0,1.32,0,0,0,0
+"0.05–0.25, < 1 min",all,169,11,0,169,1.18,0,3.11,0,0,0,0
+"0.05–0.25, ≥ 1 min","moved, slope changed",26,7,26,26,42.3,30,64.7,3.28,1.51,18.4,13.4
+"0.05–0.25, ≥ 1 min","moved, other",87,5,87,87,18.4,10.7,26,0.799,0.334,0.851,4.78
+"0.05–0.25, ≥ 1 min",not moved,82,7,0,82,2.44,0,5.41,0.484,0,1.21,0.679
+Qz ≥ 0.25,"moved, slope changed",36,6,36,36,25,7.32,53.3,11.7,5.2,22,23.2
+Qz ≥ 0.25,"moved, other",124,10,124,104,34.7,20.6,62,5.57,3.51,8,9.19
+Qz ≥ 0.25,not moved,8,1,0,7,0,,,1.18,,,0.886

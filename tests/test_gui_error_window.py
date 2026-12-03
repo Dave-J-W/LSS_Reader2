@@ -134,7 +134,8 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
 
 def test_between_scans_tab(window, qapp, recorder):
     """#375: the Between scans tab draws its three figures from committed files when first shown: the misses
-    moved / stayed, the coverage curves with the 5.6 % and 6.9 % marked, and the covariance example whose two
+    in the step table's three classes, the coverage curves with the table's values marked, and the covariance
+    example (a stayed join, a moved one whose slope changed, a moved one) whose two
     parts add to the sidecar's Σ (stitch in one ink, between_scan in another, with a legend)."""
     w = window
     w.actionErrorContributions.trigger()
@@ -152,10 +153,21 @@ def test_between_scans_tab(window, qapp, recorder):
         texts[name] = [t.get_text() for ax in fig.axes for t in ax.texts]
         assert not any(t.startswith('Not available') for t in [t.get_text() for t in fig.texts]), name
         assert page.captions[name].text() and fw.canvas.toolTip()
-    assert '24 %' in texts['errBsMissesPlotWidget'] and '2 %' in texts['errBsMissesPlotWidget']
-    assert 'X = 5.6 %' in texts['errBsCoveragePlotWidget'] and 'X = 6.9 %' in texts['errBsCoveragePlotWidget']
+    assert {'42 %', '18 %', '2 %', '25 %', '35 %'} <= set(texts['errBsMissesPlotWidget'])
+    # every class's X on the curves is the step table's value (patching.BETWEEN_SCANS_SPLIT): one set of numbers
+    from lss_core import patching
+    t = patching.between_scan_term
+    cov = set(texts['errBsCoveragePlotWidget'])
+    for q, moved, slope in ((0.30, True, True), (0.30, True, False), (0.10, True, True), (0.10, True, False)):
+        assert 'X = %s %%' % errorwindow._pct(100 * t(q, 2.0, moved=moved, slope=slope)) in cov, (q, moved, slope)
+    assert 'X = 0.48 %' in cov                             # stayed: what it would need (it gets none)
     m = texts['errBsMatrixPlotWidget']
-    assert '+32' in m and '+0.88' in m                     # (5.6 %)² + (0.94 %)², and (0.94 %)², in %²
+    assert '+11' in m and '+42' in m                       # (3.3 %)², and (3.3 %)² + (5.6 %)², in %²
+    labels = [t.get_text() for t in page.figures['errBsMatrixPlotWidget'].canvas.figure.axes[0].get_yticklabels()]
+    assert any('slope' in s and 'X 3.3 %' in s for s in labels) and any('X 5.6 %' in s for s in labels)
+    bars = page.figures['errBsMissesPlotWidget'].canvas.figure.axes[0]
+    from matplotlib.colors import to_rgb
+    assert to_rgb(errorwindow.SLOPE_COLOUR) in {tuple(p.get_facecolor()[:3]) for p in bars.patches}
     inks = {t.get_color() for ax in page.figures['errBsMatrixPlotWidget'].canvas.figure.axes for t in ax.texts}
     assert {errorwindow.STITCH_INK, errorwindow.STEP_INK} <= inks
     ax = page.figures['errBsMatrixPlotWidget'].canvas.figure.axes[0]
@@ -170,9 +182,16 @@ def test_between_scans_tab(window, qapp, recorder):
     situations = [tab.item(i, 0).text() for i in range(tab.rowCount())]
     assert any('moved' in s for s in situations) and any('slope' in s for s in situations)
     assert any('slit' in s.lower() for s in situations) and any('absorber' in s.lower() for s in situations)
-    extra = {tab.item(i, 0).text(): tab.item(i, 3).text() for i in range(tab.rowCount())}
-    assert extra['Qz 0.05–0.25, ≥ 1 min, sample moved'].startswith('0.94 %')    # = BETWEEN_SCANS_MOVED
-    assert extra['Qz ≥ 0.25, sample moved'].startswith('6.9 %')
+    does = [(tab.item(i, 0).text(), tab.item(i, 4).text()) for i in range(tab.rowCount())]
+    # what the table says the reader adds is what the reader adds (patching.BETWEEN_SCANS_SPLIT)
+    rows = dict(does)
+    assert rows['  … and the slope changed (|z| ≥ 3)'].startswith('Between-scan error: 3.3 %')
+    assert rows['  … moved, slope unchanged'].startswith('Between-scan error: %s %%' % errorwindow._pct(
+        100 * t(0.10, 2.0, moved=True, slope=False)))
+    assert rows['  … and the slope changed'].startswith('Between-scan error: %s %%' % errorwindow._pct(
+        100 * t(0.30, 2.0, moved=True, slope=True)))
+    assert rows['  … moved, slope unchanged or not judged'].startswith('Between-scan error: %s %%' % errorwindow._pct(
+        100 * t(0.30, 2.0, moved=True, slope=None)))
     for i in range(tab.rowCount()):                           # every row points at a study that exists
         path = tab.item(i, 5).data(errorwindow.EVIDENCE_ROLE)
         assert path and os.path.exists(path), path

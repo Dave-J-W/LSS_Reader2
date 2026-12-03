@@ -441,25 +441,29 @@ BETWEEN_SCANS_17C_95 = ((0.0, 0.05, 0.0, None),
 # minutes). The step is a spot-to-spot step, so it applies where the sample moved: 0.94 % [0.43, 1.52] and 6.9 %
 # [4.2, 9.1]; where it did not, none below 0.25 (0.48 % [0, 1.21]) and above 0.25 the all-joins 5.6 % (only 8
 # unmoved joins there, one run). The default of between_scans=True since 2026-12-03 (owner, #375).
+# The same day the moved rows were re-derived without the moved joins whose slope changed, which have their own
+# rows below (owner: "keep it all consistent"; docs/studies/excess_remedy_real/slopes/step_term_slope.csv): moved
+# and the slope unchanged or not judged, 0.80 % [0.33, 0.85] (87 joins, 5 runs) and 5.6 % [3.5, 8.0] (124, 10
+# runs); before, with the flagged joins in, 0.94 % and 6.9 %.
 BETWEEN_SCANS_MOVED = ((0.0, 0.05, 0.0, None),
-                       (0.05, 0.25, 0.0094, 1.0),
-                       (0.25, math.inf, 0.069, None))
+                       (0.05, 0.25, 0.0080, 1.0),
+                       (0.25, math.inf, 0.056, None))
 BETWEEN_SCANS_STILL = ((0.0, 0.05, 0.0, None),
                        (0.05, 0.25, 0.0, None),
                        (0.25, math.inf, 0.056, None))
 # Moved, and the slope changed across the join (joinchecks.slope_change flagged, |z| >= 3): the new spot differs in
 # shape as well as level, and needs more (owner, 2026-12-03: "Yes, build it"; docs/studies/excess_remedy_real/
 # slopes/summary.md, "The slope check and the sample's move"). 0.05-0.25 a minute apart: 3.3 % (26 joins of 7
-# runs, 42 % missed; by run, 1.8-11 % at 16-84 %); above 0.25: 12 % (36 joins of 6 runs; 5.6-16 %). Inside 1 sigma
-# they go from 46 % to 69 % and from 58 % to 69 %; every other join keeps its X. A moved join whose slope cannot be
-# judged (fewer than 3 overlap points a side) keeps the 'moved' rows; a still one with a changed slope the 'still'
-# rows (0 of 7 such joins missed).
+# runs, 42 % missed; by run, 1.5-18 % at 95 %); above 0.25: 12 % (36 joins of 6 runs; 5.2-22 %). Inside 1 sigma
+# they go from 46 % to 69 % and from 58 % to 69 %. A moved join whose slope cannot be judged (fewer than 3 overlap
+# points a side) takes the 'moved' rows; a still one with a changed slope the 'still' rows (0 of 7 such joins
+# missed).
 BETWEEN_SCANS_MOVED_SLOPE = ((0.0, 0.05, 0.0, None),
                              (0.05, 0.25, 0.033, 1.0),
                              (0.25, math.inf, 0.12, None))
 BETWEEN_SCANS_SPLIT = {'moved': BETWEEN_SCANS_MOVED, 'still': BETWEEN_SCANS_STILL,
                        'moved_slope': BETWEEN_SCANS_MOVED_SLOPE}
-BETWEEN_SCANS_SPLIT_95 = {'moved': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.078, 1.0), (0.25, math.inf, 0.12, None)),
+BETWEEN_SCANS_SPLIT_95 = {'moved': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.048, 1.0), (0.25, math.inf, 0.092, None)),
                           'still': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.0, None), (0.25, math.inf, 0.12, None)),
                           'moved_slope': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.13, 1.0),
                                           (0.25, math.inf, 0.23, None))}

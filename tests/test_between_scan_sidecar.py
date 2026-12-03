@@ -41,7 +41,7 @@ def test_the_term_is_the_chain_with_only_the_steps():
     S = ce.between_scan_cov(None, [0.01, 0.05])
     assert np.allclose(S, [[0, 0, 0], [0, 1e-4, 1e-4], [0, 1e-4, 1e-4 + 2.5e-3]], rtol=1e-12, atol=0)
     assert ce.between_scan_steps({1: np.array([[0.02, 1.0]]), 2: np.array([[0.1, 1.0]]), 3: np.array([[0.3, 1]])},
-                                 [1, 2, 3], {0: 0.5, 1: None}) == {0: 0.0, 1: 0.069}      # not known: moved
+                                 [1, 2, 3], {0: 0.5, 1: None}) == {0: 0.0, 1: 0.056}      # not known: moved
     assert ce.between_scan_steps({1: np.array([[0.02, 1.0]]), 2: np.array([[0.1, 1.0]]), 3: np.array([[0.3, 1]])},
                                  [1, 2, 3], {0: 2.0, 1: 3.0}, moved={0: False, 1: False}) == {0: 0.0, 1: 0.056}
 
