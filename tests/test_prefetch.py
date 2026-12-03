@@ -68,7 +68,7 @@ def test_prefetched_values_equal_serial_reads(exp, cold):
     assert all(np.array_equal(a, b) for a, b in zip(many, serial))
 
 
-def _reflectivity_arrays(exp, workers, prefetch=True, monkeypatch=None):
+def _reflectivity_arrays(exp, workers):
     images.CACHE.clear()
     r = exp.reflectivity([6, 7, 8, 9], workers=workers)
     out = {'ref': np.asarray(r.ref), 'rrf': np.asarray(r.rrf)}
@@ -81,8 +81,9 @@ def test_reflectivity_does_not_depend_on_workers_or_prefetch(exp, cold, monkeypa
     four = _reflectivity_arrays(exp, 4)
     monkeypatch.setattr(images, 'prefetch', lambda *a, **k: 0)         # the code before #398
     plain = _reflectivity_arrays(exp, None)
-    monkeypatch.undo()
+    monkeypatch.undo()                                                 # undoes the autouse fixture too
     monkeypatch.setenv('LSS_READER_DISK_CACHE', 'off')
+    monkeypatch.setattr(images, 'FAST_READ_S', 0.0)
     monkeypatch.setenv('LSS_READER_WORKERS', '4')
     env4 = _reflectivity_arrays(exp, None)
     assert set(one) == set(four) == set(plain) == set(env4)

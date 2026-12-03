@@ -493,11 +493,10 @@ class Experiment:
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
-        self._prefetch([f for f in self.frames(scans)
-                        if points is None or f.scan not in points or f.index in points[f.scan]], workers)
-        for f in self.frames(scans):
-            if points is not None and f.scan in points and f.index not in points[f.scan]:
-                continue
+        frames = [f for f in self.frames(scans)        # one listing of the folders (a round trip each on a share)
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        self._prefetch(frames, workers)
+        for f in frames:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             image, error = det.imageData, det.errorData
             first = f.scan not in per_scan
@@ -797,11 +796,10 @@ class Experiment:
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
         out = []
-        self._prefetch([f for f in self.frames(sorted(scans))
-                        if points is None or f.scan not in points or f.index in points[f.scan]], workers)
-        for f in self.frames(sorted(scans)):
-            if points is not None and f.scan in points and f.index not in points[f.scan]:
-                continue
+        frames = [f for f in self.frames(sorted(scans))
+                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        self._prefetch(frames, workers)
+        for f in frames:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
             p = self.scans[f.scan].parameters
             cols = self.scans[f.scan].columns

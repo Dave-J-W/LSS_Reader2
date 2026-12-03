@@ -4254,6 +4254,28 @@ class MainWindow (QMainWindow):
         self.statusProgress.refresh()
         return task.get()
 
+    def prefetchFrames(self,paths,dialog=None):
+        """Read the frames ``paths`` concurrently into the memory cache on a worker thread
+        (lss_core.images.prefetch, #398), so that the loop that follows reads them from memory: on a network
+        drive their round trips overlap; on a local disk it returns after the first frame. Abort in ``dialog``
+        (the loading window) or Cancel in the status bar stops it. Returns the number of frames read; never
+        raises: a frame it could not read is read, and its error reported, by the caller's own read."""
+        from lss_core import images
+        if len(paths)<2:
+            return 0
+        task=progressmod.BackgroundTask(lambda progress: images.prefetch(paths,progress=progress),
+                                        label='Reading images',name='lss-prefetch')
+        try:
+            while not task.wait(0.02):
+                if dialog is not None and dialog.wasCanceled():
+                    task.cancel()
+                self.repaintProgress()
+        finally:
+            if not task.done:
+                task.cancel()                # leaving by an exception: the worker stops at its next frame
+        self.statusProgress.refresh()
+        return task.result if task.error is None else 0
+
     def placeOverScans(self,dialog):
         """Put a loading window over the selected scans in the scan list, not over the middle of the window
         where the SPEC plot is (the owner, 2026-11-30, #295): its top left at the first selected row in view,
@@ -4511,6 +4533,7 @@ class MainWindow (QMainWindow):
         self.progressDialog.setMinimum(1)
         self.progressDialog.setMaximum(len(self.selectedPilFramesNums))
         self.progressDialog.show()
+        self.prefetchFrames([self.pilFileNames[i] for i in self.selectedPilFramesNums],self.progressDialog)
         pilProg=self.startProgress('Reading Pilatus images',len(self.selectedPilFramesNums))
         self.pilbadpixLoc = {}
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames

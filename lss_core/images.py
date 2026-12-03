@@ -65,7 +65,7 @@ def prefetch(paths, workers=None, progress=None):
     read takes less than ``FAST_READ_S`` (a local disk, where the time is decoding, which threads do not speed
     up: measured 1.5 to 2 times slower with threads on the NX frames) the rest is left to the caller's own
     serial reads."""
-    from .progress import ensure, parallel_map
+    from .progress import ensure
     p = ensure(progress)
     seen, todo = set(), []
     for path in paths:

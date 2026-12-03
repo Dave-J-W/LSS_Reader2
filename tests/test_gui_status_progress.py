@@ -223,6 +223,81 @@ def test_reading_pilatus_frames_moves_the_bar_and_leaves_nothing_tracked(window,
 
 
 @needs_nx
+def test_selected_frames_are_read_concurrently_first_and_shown_the_same(window, qapp, recorder, tmp_path,
+                                                                         monkeypatch):
+    """The window reads the selected frames into the memory cache on a worker thread before its own loop
+    (MainWindow.prefetchFrames, lss_core.images.prefetch); the frames it shows are the frames it showed before."""
+    from lss_core import images
+    monkeypatch.setenv('LSS_READER_DISK_CACHE', 'off')
+    monkeypatch.setattr(images, 'FAST_READ_S', 0.0)        # NX is on a local disk: take the threaded path anyway
+    w = window
+    w.prefs['auto_save'] = False
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    calls, real = [], images.prefetch
+
+    def spy(paths, workers=None, progress=None):
+        n = real(paths, workers=workers, progress=progress)
+        calls.append((list(paths), n, threading.current_thread() is not threading.main_thread()))
+        return n
+    monkeypatch.setattr(images, 'prefetch', spy)
+    images.CACHE.clear()
+    sweep._select_scans(w, qapp, [w.scanRow(11)])
+    w.flushPendingSelection()
+    sweep._select_images(w, qapp, None)
+    w.flushPendingSelection()
+    qapp.processEvents()
+    assert calls and all(on_worker for _, _, on_worker in calls)
+    wanted = {p for paths, _, _ in calls for p in paths}
+    assert len(wanted) > 1 and sum(n for _, n, _ in calls) == len(wanted)      # each frame read once, beforehand
+    assert [w.pilFileNames[i] for i in w.selectedPilFramesNums] == calls[-1][0]
+    shown = {i: np.array(w.pilData[i]) for i in w.selectedPilFramesNums}
+    images.CACHE.clear()
+    monkeypatch.setattr(images, 'prefetch', lambda *a, **k: 0)                  # the code before #398
+    w.pilSelectedScanChanged()
+    assert set(shown) == set(w.selectedPilFramesNums)
+    for i, a in shown.items():
+        assert a.dtype == w.pilData[i].dtype and np.array_equal(a, w.pilData[i], equal_nan=True), i
+    assert [p for p in pg.tracked() if p.label == 'Reading images'] == []
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_abort_in_the_loading_window_stops_the_reading_beforehand(window, qapp, recorder, tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QProgressDialog
+    from lss_core import images
+    monkeypatch.setenv('LSS_READER_DISK_CACHE', 'off')
+    monkeypatch.setattr(images, 'FAST_READ_S', 0.0)
+    w = window
+    w.prefs['auto_save'] = False
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [w.scanRow(11)])
+    w.flushPendingSelection()
+    qapp.processEvents()
+    paths = list(w.pilFileNames)[:40]
+    assert len(paths) > 10
+    real, seen = images._read, []
+
+    def slow(path):                         # a network drive: 50 ms a file (the recorder makes time.sleep a no-op)
+        seen.append(path)
+        threading.Event().wait(0.05)
+        return real(path)
+    monkeypatch.setattr(images, '_read', slow)
+    images.CACHE.clear()
+    dialog = QProgressDialog('Reading Pilatus Images', 'Abort', 0, 100)
+    QTimer.singleShot(150, dialog.cancel)
+    t = time.perf_counter()
+    assert w.prefetchFrames(paths, dialog) == 0                                  # cancelled: nothing claimed
+    assert time.perf_counter() - t < 5 and len(seen) < len(paths)
+    assert [p for p in pg.tracked() if p.label == 'Reading images'] == []
+    dialog.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
 def test_the_spec_read_is_mirrored_and_closed(window, qapp, recorder, monkeypatch):
     w = window
     w.prefs['auto_save'] = False
