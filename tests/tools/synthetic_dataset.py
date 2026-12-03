@@ -8,6 +8,8 @@ generators are those of docs/SYNTHETIC_DATA.md).
     python tests/tools/synthetic_dataset.py --out DIR --kind xfntr
     python tests/tools/synthetic_dataset.py --out DIR --kind burn
     python tests/tools/synthetic_dataset.py --out DIR --kind mca --beam 12   # study B's hard case at 12 keV
+    python tests/tools/synthetic_dataset.py --out DIR --kind gid --levels 3  # GID pinhole scans at three Qz levels
+    python tests/tools/synthetic_dataset.py --out DIR --kind beamtime --size medium   # a whole beamtime
 
 Kinds:
 
@@ -35,6 +37,16 @@ Kinds:
   as the demo's. ``truth.json``: the line's true photopeak counts per
   spectrum (what a fit should find) and in the ±2 FWHM box (what a window
   sum's line part is).
+
+- ``gid`` (2026-12-03, #398): Det_Th scans (``ascan dth 14 18``, NX school scans 11 and 12's header layout) at
+  ``--levels`` Qz levels (the arm raised 3.5° a level; level scales 1, 0.85, 0.7, ... which the patch's joins find),
+  ``--scans-per-level`` scans each of ``--points`` frames, Poisson counts (``synthetic.gid_pinhole``): select every
+  scan and run "GID Patch". ``truth.json``: the levels, the scans, the rods and the scale of every scan.
+- ``beamtime`` (2026-12-03, #398): a whole beamtime (``synthetic.beamtime``): twelve SPEC files sharing ``pilatus/``,
+  ``vortex/`` and ``pilatus1m/`` (reflectivity of water, DPPC and a film, GID, XFNTR, an MCA series, two burns,
+  sample-height scans, an interleaved run, Pilatus 1M, an energy scan) at ``--size`` small, medium or large; the
+  SPEC file printed last is the first reflectivity one, the others are beside it (``beamtime.json`` lists
+  them, with the call that reduces each and the truth files in ``truth/``). ``truth.json`` summarises it.
 
 The SPEC file's path is the last line printed (``SPEC <path>``): the Tools
 window opens it in the reader. Writes only under ``--out``.
@@ -122,10 +134,31 @@ def burn_dataset(out):
                       scans=[1])
 
 
+def gid_dataset(out, levels=3, scans_per_level=1, points=21, seed=0):
+    from synthetic import gid_pinhole as gp
+    spec, t = gp.make_set(out, 'gid', levels=levels, scans_per_level=scans_per_level, points=points, seed=seed,
+                          level_scales=[1.0 - 0.15 * i for i in range(levels)])
+    return spec, dict(kind='gid', seed=seed, scans=t.scan_numbers(), levels=t.levels,
+                      scan_scales={str(n): s['scale'] for n, s in t.scans.items()},
+                      true_factors={str(n): v for n, v in t.true_factors().items()},
+                      rods=[vars(r) for r in t.truth.rods], diffuse=t.truth.diffuse,
+                      note='the map should show scale(first scan) x T(2theta, beta) x mean monitor; the join factors '
+                           'undo scale(scan)/scale(first scan)')
+
+
+def beamtime_dataset(out, size='small', seed=0):
+    from synthetic import beamtime
+    m = beamtime.make_beamtime(out, size, seed)
+    first = m.get('xrr_water')
+    return m.spec_path(first), dict(kind='beamtime', size=size, seed=seed, scans=first.scans, frames=m.frames,
+                                    spectra=m.spectra, bytes=m.bytes,
+                                    datasets=[dict(name=d.name, kind=d.kind, spec=d.spec, call=d.call) for d in m.datasets])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', required=True, help='folder to write into (created)')
-    ap.add_argument('--kind', choices=('xrr', 'xfntr', 'burn', 'mca'), default='xrr')
+    ap.add_argument('--kind', choices=('xrr', 'xfntr', 'burn', 'mca', 'gid', 'beamtime'), default='xrr')
     ap.add_argument('--truth', choices=('film', 'water', 'dppc'), default='film', help='xrr: the true interface')
     ap.add_argument('--thickness', type=float, default=100.0, help='xrr film thickness (Å); fringes of period 2π/d')
     ap.add_argument('--counts', type=float, default=1.0, help='xrr: beam and monitors scaled (1: the NX school rates)')
@@ -144,6 +177,11 @@ def main(argv=None):
     ap.add_argument('--wing', type=float, default=1.0, help="mca: the O 1s Compton wing, × water's (0: none)")
     ap.add_argument('--escape', type=float, default=1.0, help="mca: the Si escape peaks, × Reed's fraction (0: none)")
     ap.add_argument('--spectra', type=int, default=10, help='mca: spectra (one scan each) drawn from the truth')
+    ap.add_argument('--levels', type=int, default=3, help='gid: Qz levels (1 to 19; the arm rises 3.5 deg a level)')
+    ap.add_argument('--scans-per-level', type=int, default=1, help='gid: Det_Th scans per level (overlapping ranges)')
+    ap.add_argument('--points', type=int, default=21, help='gid: frames per scan (NX school: 41 over 14-18 deg)')
+    ap.add_argument('--size', choices=('small', 'medium', 'large'), default='small',
+                    help='beamtime: about 200, 500 or 2500 Pilatus frames (synthetic.beamtime.SIZES)')
     ap.add_argument('--seed', type=int, default=0, help='noise replicate')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
@@ -152,6 +190,10 @@ def main(argv=None):
                                  a.roughness, a.background)
     elif a.kind == 'xfntr':
         spec, info = xfntr_dataset(a.out, a.seed)
+    elif a.kind == 'gid':
+        spec, info = gid_dataset(a.out, a.levels, a.scans_per_level, a.points, a.seed)
+    elif a.kind == 'beamtime':
+        spec, info = beamtime_dataset(a.out, a.size, a.seed)
     elif a.kind == 'mca':
         spec, info = mca_dataset(a.out, a.beam, a.element, a.photons, a.wing, a.escape, a.spectra, a.seed)
     else:
