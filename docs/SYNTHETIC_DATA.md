@@ -24,6 +24,48 @@ session (the NIST site could not be reached).
 
 ## 1. Quick start
 
+### A whole synthetic beamtime (2026-12-03, #398)
+
+One call writes a folder like a real beamtime's: several SPEC files, one per kind of experiment, sharing one
+`pilatus/` (and `vortex/`, `pilatus1m/`), every file named by its SPEC file, with the truth beside each data set
+and a manifest of the `Experiment` calls that reduce them. From Python (`tests/` on `sys.path`, as in the suite):
+
+```python
+from synthetic import beamtime
+m = beamtime.make_beamtime(tmp_path, 'small', seed=0)     # a test: write under tmp_path, ~6 s, ~5 MB compressed
+m = beamtime.cached('medium')                              # a benchmark: built once, reused ($LSS_SYNTHETIC_CACHE)
+for d in m.datasets:                                       # name, kind, spec, scans, call, truth, frames, spectra, bytes
+    print(d.name, d.call)                                  # e.g. exp.gid([1, 2, 3, 4, 5, 6])
+res = m.run('gid')                                         # the call on a fresh Experiment (or m.run(d, exp))
+m.experiment('xrr_film')                                   # an Experiment of one SPEC file
+```
+
+What is in it (written on this machine, 2 of 4 CPUs shared, 2026-12-03; frames deflate-compressed for `small` and
+`large`, uncompressed as the detector writes them for `medium`; the table is `beamtime.SIZES`, and a caller can pass
+a `beamtime.Size` of its own):
+
+| data set (SPEC file) | what | small | medium | large |
+|---|---|---|---|---|
+| `xrr_water`, `xrr_dppc`, `xrr_film` | reflectivity of three samples (the film 200 Å, Kiessig fringes), scans joined by absorbers | 2 scans, 29 frames each | 3 scans, 42 each | 5 scans, 59 each |
+| `gid` | GID pinhole sets, Qz levels × scans × frames | 2 × 1 × 15 | 3 × 2 × 17 | 7 × 3 × 41 |
+| `xfntr` | fluorescence near total reflection, one MCA file per Qz | 8 spectra | 24 | 60 |
+| `mca` | an MCA series, a Zn line decaying on the 12 keV beam's scatter | 8 | 60 | 400 |
+| `burn_xrr`, `burn_gid` | one-spot burns, decay time 400 s, Poisson | 11 frames each | 50 each | 400 each |
+| `sh` | sample-height scans (`a2scan sh oh`), beam height 0.0326 mm | 3 × 11 frames | 4 × 21 | 20 × 21 |
+| `dynamics` | interleaved GID / MCA run (`interleaved`, preset `ordering`) | 21 scans, 38 frames, 10 spectra | 33, 90, 25 | 69, 278, 99 |
+| `p1m` | Pilatus 1M reflectivity (`pilatus1m`) | 1 kind, 3 frames | 3 kinds, 27 | 3 kinds, 27 |
+| `escan` | an energy scan across an edge (`escan`, per-point MCA file) | 1 × 12 points | 2 × 60 | 4 × 150 |
+| **total** | | **213 frames, 38 spectra, 5 MB, 6 s** | **529, 229, 302 MB, 16 s** | **2563, 1159, 90 MB, 125 s** |
+
+`seed` fixes every draw (the same seed gives identical files; `tests/test_synthetic_beamtime.py` hashes them). The
+manifest (`beamtime.json`, relative paths) holds each data set's calls: `exp.reflectivity([...])`,
+`exp.gid([...])`, `exp.fluorescence([...], window=(...), absfac=1.4247)`, `exp.burn(1)`, `exp.beam_height([...])`,
+`dynamics.run(exp, list(exp.scans))`, `exafs.exafs(exp, [...], window=(...))`. The truth files (`truth/<name>.json`,
+`.csv` for a curve) hold what each set was drawn from. `gid_pinhole` alone: `gid_pinhole.make_set(root, levels=3,
+scans_per_level=2, points=21, seed=1)`.
+
+### The first generators
+
 ```python
 from synthetic import xrr, xrr_scans as xs, xrr_images as xi
 
@@ -66,6 +108,7 @@ checks; `seed` may be a `numpy.random.Generator` for Monte Carlo loops
 | `interleaved` (2026-11-28, F115, #206; GID guy) | An **interleaved GID / MCA run** on disk, with known kinetics, for the Dynamics tab (fuller than `dynamics`, the core's one-rod run): a GID-only phase (Det_Th maps, GID steps), then cycles of alignment (`a2scan sh oh`, Det_Th 0), MCA step (`ascan ih` at zero range, per-point MCA file `vortex/<spec>_<scan>_mca`) and GID step (`ascan ih` at zero range, frames at fixed Det_Th), with map + XFNTR (`hklscan` with `#V`) blocks every few cycles and at the end. Presets `ordering`, `two_phase` and `melting` differ in their dynamics, elements (Br/Zn, Fe/Cu, Ga/Ni) and GID peaks (one or two). `Protocol` sets the sizes and times, and `time_unit` stretches the kinetics. `truth.gid` and `truth.mca` give one row per frame or spectrum | The file layout follows real 15-ID-C files: `#P` names with values on the next `#` line, `#W #M #A #B0 #B1 #V`, `Epoch` (seconds since `#E`) and `Seconds`, the last `#L` column the scan's own detector, H = the in-plane Q of Det_Th, and the per-point MCA blocks of `mca_save_point` with `#@CHANN #@CALIB #Energy`. `drop_spectra` gives files with fewer blocks than points, as real files can be; `mca_date` writes each block's `#D` at the end of counting (the core's assumption) or at its start (#207's open question). Everything else is invented and copies no measurement. Peaks are Gaussians in the cut's 4π sin θ/λ on `synth.gid_burn_image`'s rod; spectra are `mca.spectrum`'s; Poisson with `seed` | `test_synthetic_interleaved.py` (also `lss_core.dynamics` on it: every frame and spectrum, one track per peak, times on the truth's) |
 | `pilatus1m` (2026-12-01, #338; Reflection guy) | A SPEC file with Pilatus 1M reflectivity scans and their TIFF frames in `pilatus1m/` (`#B0`, `#B5 x y D 0`, `#W`), one scan per kind: `moving` (a still detector, the spot D tan 2α / p from the beam), `following` (the 1M stage follows: the spot 3.5 px from the beam, the first frame optionally still out), `reversed` (the pre-2019 series: the other way, 450 px per Å⁻¹, 47 px per Å⁻¹ sideways). `truth` gives each frame's spot (file and reader pixels), expected counts and whether the stage tracked; `noise=False` writes the expected counts | One spot (2-D Gaussian) with a streak on the beam's side, a flat background, Poisson; the 1M's module gaps at -1 and 200 seeded bad pixels at -2. Widths, streak share, background and the spot-over-background range are calibrated on real 1M frames (`CALIBRATION`: parameters only, no pixels); the counts' fall with Qz is an effective power law, not physics. The SPEC file cannot tell the kinds apart, as on real files | `test_synthetic_pilatus1m.py` (two strict xfails: the #238 box on the following and reversed kinds) |
 | `gid_pinhole` (2026-12-03, #398) | **GID data on disk with several Qz levels**: a SPEC file of `ascan dth` scans (NX school scans 11/12's header layout, `#G0`, `#P0..#P9`, 17 columns) and Pilatus 100K frames in `pilatus/`, 1-19 Qz levels (`levels=n` raises the arm 3.5° a level, or a list of Qz), one or more scans per level (overlapping Det_Th ranges), per-level and per-scan scales (what the reader's joins fit), optional column response, Poisson with `seed` or float32 expected counts | counts = M · s_unit · A(2θ_c) · P(2θ, β) · R(c) · lit(c) · T(2θ, β), the reader's own weights and exact pixel angles (`lss_core.pinhole`), T two Bragg rods (Gaussian in 2θ, falling with Qz) on smooth diffuse scatter (invented). A flat truth comes back from `Experiment.gid` to 1e-6; with rods the map is the truth binned as the reader bins it (`GIDTruth.binned_map`) to 1 % in 90 % of the cells; level and scan factors within 3 σ (4 % with rods). Frame files are deflate-compressed unless `compress=False` (pixels identical) | `test_synthetic_gid_pinhole.py` (the round trip; I21) |
+| `beamtime` (2026-12-03, #398) | **A whole beamtime in one folder**, `make_beamtime(root, size, seed, kinds)` and `cached(size, seed)`: twelve SPEC files (three reflectivity samples, `gid`, `xfntr`, `mca`, two burns, `sh`, `dynamics`, `p1m`, `escan`) sharing `pilatus/`, `vortex/` and `pilatus1m/`, sized `small`/`medium`/`large` (a `Size` dataclass each), with a `Manifest` (kinds, scans, the `Experiment` call, truth files, frames, spectra, bytes) written as `beamtime.json` | each set by its own generator (`xrr` + `xrr_scans` + `xrr_images`, `gid_pinhole`, `xfntr`, `mca`, `interleaved`, `pilatus1m`); the burns (Poisson, τ = 400 s, `synth`'s images), the height scans (an erf rising edge, σ = 13 µm, NX layout) and the energy scan (as `test_exafs.py`) are written here, parameterised in size, which `synth.make_*_dataset` is not. A beamtime's reductions find the truth: the stitched R(Qz) to 3 % (median), the burn's rate to 15 %, the height to 15 %, fluorescence counts with r > 0.98 | `test_synthetic_beamtime.py`; `test_bench_beamtime.py` (marker `bench`) times the calls |
 | `tests/tools/synthetic_dataset.py` (2026-11-23, a writer, not a generator) | A data set on disk for the reader to open (Tools > Synthetic data sets): `--kind xrr` (four NX-like scans of `--truth` film/water/DPPC, `--thickness`, `--counts`, `--monitor real\|poisson`, `--fault none\|slits\|foil`, rendered by `xrr_images.render`, with `truth.csv` and `truth.json` holding R(Qz) and the true join factors), `--kind xfntr` (18 spectra, `xfntr.measure`), `--kind burn` (`synth.make_burn_dataset`), `--kind mca` (study B's hard case as ten MCA spectra, `mca_fit_gauntlet.hard_case`; 2026-11-24) | the generators' own; choices made here (assumptions, demonstration only): `slits` = Monc registers 70 % of the slit change at scans 3–4 (P29 measured ×1.55–1.62 for ×2.0–2.3), `foil` = scan 3's foils transmit 2 % less than calibrated | `test_synthetic_dataset.py` |
 
 ### 2.2 Old: `tests/synth.py`
@@ -412,11 +455,11 @@ destination SPEC file is empty until the first `advance`.
 | Per-point MCA files, multi-element MCA as a data set | F22, `test_mca_channels` | `synth.write_mca` writes one file of several spectra; multi-element files are built inline in that test |
 | GID data sets on disk (SPEC + frames) with pinhole geometry, several scans and levels | GUI GID tests, hand-off 06 | **met 2026-12-03 by `gid_pinhole`** (1-19 levels, scans per level, Poisson or expected). Still missing: legacy-geometry (non-pinhole) frames on disk, a second 200K module, stray-light streaks (P40b), bad pixels and a `#U Series` recipe on GID scans |
 | Three-level GID through the window | P36, P37 fixes | `gid_levels` is in memory; writing its frames needs a GID SPEC header (`Det_Th`, slits, g_l) |
-| Reflectivity burn with noise | burn dialog, hand-off 07 | `synth.make_burn_dataset` is noise-free; GID burn frames exist since 2026-11-24 (`synth.make_gid_burn_dataset`, Q-BURN-6) |
-| XFNTR series with a `#U Series` recipe; energy scans across an edge | live series, F65 | |
+| Reflectivity burn with noise | burn dialog, hand-off 07 | **met 2026-12-03 by `beamtime`'s `burn_xrr`** (Poisson, any length); `synth.make_burn_dataset` stays noise-free; GID burn frames since 2026-11-24 (`synth.make_gid_burn_dataset`, Q-BURN-6; `burn_gid` is the long, seeded version) |
+| XFNTR series with a `#U Series` recipe; energy scans across an edge | live series, F65 | energy scans met 2026-12-03 by `beamtime`'s `escan` (one line's counts follow mu(E); no EXAFS shells, one element); a `#U Series` recipe is still not written |
 | MCA spectra with the beam's scatter as an XFNTR series the reader opens (`mca.spectrum` along a Qz curve through `mca.write_dataset`) | F90 in the window | partly met 2026-11-24: `synthetic_dataset.py --kind mca` writes study B's hard case as ten spectra of one truth (a Tools variation); a series along Qz is not built (the generator is paused) |
 | Compton profiles from tables (Biggs, Mendelsohn and Mann 1975) instead of the hydrogenic shapes; multiple scattering; pile-up; a measured detector response | F90 against real spectra | the gauntlet's hard case rests on the hydrogenic O 1s wing |
-| Diffuse background, Yoneda wings, sh scans, Qz offset | F42, F59 | `xrr_images` background is flat |
+| Diffuse background, Yoneda wings, Qz offset | F42, F59 | `xrr_images` background is flat. sh scans: met 2026-12-03 by `beamtime`'s `sh` (an erf rising edge; no falling-edge asymmetry, no sample curvature) |
 | Bad pixels, cosmic rays, multiple exposures, stray light | F40, P40 | |
 | Monitor noise with heavy tails (Student t, drifts) | `reports/monitor_noise.md` | `Beamline.monitor_jitter` is Gaussian |
 | **Monc as it is** (owner, 2026-11-22): "monc doesn't have poisson noise, it's more like a strict 0.05% uncertainty" (xray_fluxor) | `xrr_scans.REAL_MONITOR` = `Beamline(monitor_poisson=False, monitor_jitter=0.0005)`; `errors='counting+monitor'` then adds (net × 0.0005)² | the default stays Poisson so that older tests keep their numbers; use `REAL_MONITOR` for anything that judges error models (the gauntlet does) |

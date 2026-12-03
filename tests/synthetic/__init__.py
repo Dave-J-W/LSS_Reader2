@@ -17,6 +17,9 @@ in ``tests/synth.py``, whose outputs must not change.
 - ``gid_pinhole`` (2026-12-03, #398): GID Det_Th scans at 1-19 Qz levels on disk (SPEC file in the NX school
   header layout and Pilatus frames) in pinhole geometry, drawn from a stated truth T(2θ, β) through the reader's own
   geometry; ``GIDTruth.binned_map`` is what a perfect patch returns.
+- ``beamtime`` (2026-12-03, #398): a whole synthetic beamtime in one folder (several SPEC files sharing
+  ``pilatus/``, ``vortex/``, ``pilatus1m/``), sized ``small``, ``medium`` or ``large``, with a manifest of the
+  ``Experiment`` calls that reduce each data set; ``cached(size)`` builds it once for benchmarks.
 - ``growing``: a SPEC file and its images written in steps (live mode).
 - ``mca``: MCA spectra of fluorescence lines with the beam's Rayleigh and
   Compton scatter, the detector's tails, shelves and Si escape peaks, every
