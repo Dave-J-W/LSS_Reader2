@@ -353,6 +353,7 @@ def test_a_saved_result_goes_stale_when_its_series_grows(window, qapp, recorder,
     spec = synth.write_spec(str(tmp_path / 'grow'), [_scan(1), _scan(2)])
     window.openSpecFile(fname=spec)
     window.directory = str(tmp_path)
+    window.liveCheckBox.setChecked(False)     # Update Specfile without Live (on at opening since #434): marked, not remade
     qapp.processEvents()
     sweep._select_scans(window, qapp, [0])
     window.saveButtons['spec'].click()

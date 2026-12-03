@@ -49,6 +49,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'ref_patch_method': 'legacy',                         # 2026-11-22 (default 'joint')
                       'ref_patch_output': 'stitched',                       # the stitched output (owner, 2026-12-02, #379)
                       'ref_qoff_mode': 'edge',                              # Qoff proposed by the edge fit (#429)
+                      'live_on_open': True,                                 # Live on when a file opens (#434)
                       'patch_foil_prior': True,                             # the foil prior on (owner, 2026-12-02, #395)
                       'patch_between_scans': False,                         # the between-scan step error off (#375)
                       'pilatus_ff_legacy': False,                           # PILATUS3 flat field exact (#390)

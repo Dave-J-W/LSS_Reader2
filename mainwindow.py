@@ -804,6 +804,7 @@ class MainWindow (QMainWindow):
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
+        self.liveAtOpen()                     # #434: Live on by default
         # except:
         #     self.specData=specData_old
         #     self.specPar=specPar_old
@@ -1154,9 +1155,15 @@ class MainWindow (QMainWindow):
                        'them) and saved as a new version marked "live"; the old one is marked superseded. A selection '
                        'that was a whole series grows with it. Live mode stops by itself when the followed series '
                        'writes that it is complete (series lines from the macro); otherwise untick it. Results '
-                       'without a recipe (SpecPlot curves, fitted MCA lines, GID cuts) are only marked out of date.'
+                       'without a recipe (SpecPlot curves, fitted MCA lines, GID cuts) are only marked out of date. '
+                       'On by default when a file opens (owner, 2026-12-03, #434); untick it and the next file opens '
+                       'without it, until you tick it again.'
                        % self.liveInterval())
         box.toggled.connect(self.liveToggled)
+        # #434 (the owner, 2026-12-03: "shouldn't 'Live' be enabled by default? If it works then it should"): on
+        # when a file opens, unless the user unticked it last time (a click is remembered; live mode stopping
+        # by itself at the end of a series is not)
+        box.clicked.connect(lambda on:self.setPreference('live_on_open',bool(on)))
         btn=self.ui.speUpSpeFilePushButton
         lay=btn.parentWidget().layout()
         idx=lay.indexOf(btn)
@@ -1186,6 +1193,17 @@ class MainWindow (QMainWindow):
         self.remakePool=None
         self.remakeTimer=QTimer(self)
         self.remakeTimer.timeout.connect(self.collectRemakes)
+
+    def liveAtOpen(self):
+        """#434: a SPEC file just opened is watched (Live ticked) unless the preference 'live_on_open' is off (the
+        user unticked Live). Already on: it watches the new file from now."""
+        box=getattr(self,'liveCheckBox',None)
+        if box is None or not getattr(self,'specFileName',None):
+            return
+        if box.isChecked():
+            self.liveStamp=self.fileStamp()       # the new file, as it is now (not the old file's stamp)
+        elif bool(self.prefs.get('live_on_open',True)):
+            box.setChecked(True)
 
     def liveInterval(self):
         try:
@@ -13285,12 +13303,25 @@ class MainWindow (QMainWindow):
         super().showEvent(event)
         if not getattr(self,'leftPanelSized',False):
             self.leftPanelSized=True
+            self.ui.splitter.splitterMoved.connect(self.leftPanelDragged)
             self.sizeLeftPanel()
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        # #434: until the user drags the left panel's splitter, its proportions follow the window (a first show
+        # at a small size, then maximised, left the lists unequal: the scan panel's minimum had taken over)
+        if getattr(self,'leftPanelSized',False) and not getattr(self,'leftPanelDraggedByUser',False):
+            self.sizeLeftPanel()
+
+    def leftPanelDragged(self,*_):
+        self.leftPanelDraggedByUser=True
 
     def sizeLeftPanel(self):
         """The left panel's splitter when the window first opens: the background section (its button row, a
-        list BACKGROUND_ROWS text rows high, Select All) at its own height, the frame list taking the rest. The
-        splitter can still be dragged; when the window grows, the frame list grows (stretch)."""
+        list BACKGROUND_ROWS text rows high, Select All) at its own height, the scan list and the frame list
+        sharing the rest equally (#434, the owner, 2026-12-03: the scan list the most height, about a third of the
+        sidebar, the frame list about as much; before, the frame list took all the rest). The splitter can still
+        be dragged; when the window grows, both lists grow (stretch)."""
         sp=self.ui.splitter
         bg=self.ui.backgroundListWidget
         if sp.count()!=3 or sp.widget(2) is not bg.parentWidget():
@@ -13304,8 +13335,13 @@ class MainWindow (QMainWindow):
         sizes=sp.sizes()
         total=sum(sizes)
         new_bg=max(0,want+extra)
-        sp.setSizes([sizes[0],max(0,total-sizes[0]-new_bg),new_bg])
-        for k,f in enumerate((0,1,0)):
+        # the two lists equally high (#434): each panel's own rows of labels and buttons (its minimum less its
+        # list's) added to its list's share, so that the lists, not the panels, are equal
+        extra=[max(0,sp.widget(k).minimumSizeHint().height()-lw.minimumSizeHint().height())
+               for k,lw in ((0,self.ui.scanListWidget),(1,self.ui.imageListWidget))]
+        lists=max(0,total-new_bg-sum(extra))
+        sp.setSizes([lists-lists//2+extra[0],lists//2+extra[1],new_bg])
+        for k,f in enumerate((1,1,0)):
             sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):

@@ -71,3 +71,36 @@ def test_the_background_list_opens_four_rows_high(window, qapp, recorder):
     assert 3.6 * row <= bg.viewport().height() <= 4.6 * row
     assert w.ui.imageListWidget.height() > bg.height()          # the frame list has the room
     assert recorder.exceptions == []
+
+
+def test_the_scan_list_and_the_frame_list_share_the_sidebar(window, qapp, recorder):
+    """#434 (owner, 2026-12-03): the scan list gets the most height, the frame list about as much, the background
+    list a few rows; before, the frame list took all the room the background list left."""
+    w = window
+    w.resize(1400, 900)
+    w.show()
+    qapp.processEvents()
+    a, b, c = (x.height() for x in (w.ui.scanListWidget, w.ui.imageListWidget, w.ui.backgroundListWidget))
+    assert abs(a - b) <= max(4, 0.08 * (a + b)) and c < 0.5 * min(a, b)
+    assert [w.ui.splitter.widget(k).sizePolicy().verticalStretch() for k in range(3)] == [1, 1, 0]
+    assert recorder.exceptions == []
+
+
+def test_live_is_on_when_a_file_opens_until_unticked(window, qapp, recorder, dataset, tmp_path):
+    """#434 (owner, 2026-12-03): "shouldn't 'Live' be enabled by default? If it works then it should." It works
+    on a growing file (tests/test_gui_live.py); here: on at opening, and a click that unticks it is remembered."""
+    w = window
+    w.openSpecFile(fname=dataset)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    assert w.liveCheckBox.isChecked() and w.liveTimer.isActive() and w.liveStamp == w.fileStamp()
+    w.liveCheckBox.click()                                      # the user unticks it
+    assert not w.liveCheckBox.isChecked() and w.prefs['live_on_open'] is False
+    w.openSpecFile(fname=dataset)
+    qapp.processEvents()
+    assert not w.liveCheckBox.isChecked()
+    w.liveCheckBox.click()
+    assert w.prefs['live_on_open'] is True
+    w.liveCheckBox.setChecked(False)                            # as live mode stopping by itself does
+    assert w.prefs['live_on_open'] is True                      # not remembered
+    assert recorder.exceptions == []
