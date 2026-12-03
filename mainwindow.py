@@ -3016,14 +3016,36 @@ class MainWindow (QMainWindow):
               'Monc counts M, no gain correction')
         if not getattr(self,'restoringSettings',False):   # #145: the restore lists every change in one message
             self.notify('Monitor normalisation: '+what
-                    +'. Spectra, SPEC plots and background-subtracted images on show are recomputed; cuts, GID and '
+                    +'. Spectra, SPEC plots, the Pilatus frames and the line cut on show are recomputed (#433); GID and '
                     'frames at one Qz use it the next time they are computed. Ref Patch does not use it (it measures '
                     'the scale between scans).',title='Monitor',level='info')
         if self.selectedMcaScanNums is not None and len(self.selectedMcaScanNums)>0 and getattr(self,'mcaData',None):
             self.updateMcaPlotData()
         if self.det=='Pilatus' and len(self.ui.backgroundListWidget.selectedItems())>0:
             self.bgSelectionChanged()       # background and background-subtracted frames
+        elif self.det=='Pilatus' and len(getattr(self,'selectedPilFramesNums',None) if getattr(self,'selectedPilFramesNums',None) is not None else ())>0:
+            self.pilMonitorRedraw()         # #433: the frames on show, and their labels, by the new normalisation
+        keep=self.ui.PlotWidget.currentWidget()
         self.updateSpecPlotData()
+        self.ui.PlotWidget.setCurrentWidget(keep)   # #433: the menu works on any tab, and leaves it in front
+
+    def pilMonitorRedraw(self):
+        """#433 (the owner, 2026-12-03: "when normalization by monitor is changed ... the plot is correct and the
+        axis labels autocorrect to match"): the Pilatus frames on show drawn again with the new monitor mode
+        (their cache's key holds the gains, pilDisplayData), the colour bar's label with them; the line cut on show
+        made again."""
+        keep=self.ui.PlotWidget.currentWidget()
+        try:
+            self.updatePilPlotData()
+        except Exception:
+            self.log.exception('Pilatus frames after a change of monitor')
+        self.ui.PlotWidget.setCurrentWidget(keep)
+        if keep is self.ui.cutAreaTab and getattr(self,'cutData',None):
+            try:
+                self.updateCutData()
+            except Exception:
+                self.log.exception('line cut after a change of monitor')
+            self.ui.PlotWidget.setCurrentWidget(keep)
 
     def monitorGainFactor(self,scannum,column,rate=None):
         """S_ref/S for scan ``scannum`` when the option is on and ``column``
@@ -3214,6 +3236,14 @@ class MainWindow (QMainWindow):
         gain factors it is normalised with (lss_core.cuts.frame_normaliser)."""
         g=self.pilGains([self.pilScanNum[i]])
         return cuts.frame_normaliser(self.pilMonc[i],self.absfac,self.pil_AbsNum[i],1.0 if g is None else g[0])
+
+    def pilPer(self):
+        """#433: what the Pilatus values on show are divided by, for their labels: 'Monc', 'Monc, gain-corrected'
+        (the gain correction on and the file records the gain) or 'incident photon' (Monc Photons)."""
+        mode=self.monitorMode()
+        if mode=='gain' and not self.fileRecordsGain():
+            mode=False                     # nothing to correct: the values are per Monc
+        return display.PER.get(mode,'Monc')
 
     def pilGains(self,scans):
         """Monitor-gain factors for Pilatus frames of ``scans`` (Pilatus
@@ -5402,7 +5432,7 @@ class MainWindow (QMainWindow):
         self.pilUpdateImages(arrays)
         bg=len(self.ui.backgroundListWidget.selectedItems())!=0
         self.pilView['cbar'].update_normal(self.pilView['images'][0])
-        self.pilView['cbar'].set_label(display.units(bg))
+        self.pilView['cbar'].set_label(display.units(bg,self.pilPer()))     # #433: by the monitor mode
         # the file's name, not its whole path (a long path ran off the canvas)
         title=os.path.basename(str(self.specFileName))+'   S# '+listText(np.sort(self.selectedScanNums))
         if mode=='tiles' and display.tiles_title(len(shown),len(frames)):
@@ -14786,7 +14816,7 @@ class MainWindow (QMainWindow):
         self.cutGrid=self.ui.cutGridCheckBox.checkState()
         self.ui.cutPlotMplWidget.canvas.ax.set_xscale('linear')
         self.ui.cutPlotMplWidget.canvas.ax.set_yscale('linear')
-        self.ui.cutPlotMplWidget.canvas.ax.set_ylabel('Intensity')
+        self.ui.cutPlotMplWidget.canvas.ax.set_ylabel('Intensity (counts / %s)' % self.pilPer())   # #433
         self.ui.cutPlotMplWidget.canvas.ax.grid(visible=False)
         title='File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums))
         if self.det=='Pilatus':
