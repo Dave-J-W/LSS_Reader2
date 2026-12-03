@@ -262,10 +262,23 @@ clean up after themselves; `-n0` runs in one process, for a debugger. On the own
 - Some save handlers write files into the working directory even when the
   dialog is cancelled. If stray `_*.txt` files appear in the repository
   root after a sweep, delete them; do not commit them.
-- Synthetic data formats in `tests/synth.py` were reverse-engineered from
-  the readers and then confirmed against the real NX school SPEC header.
-  Per-point MCA files have no synthetic equivalent yet; Pilatus 1M scans do
-  (`tests/synthetic/pilatus1m.py`, #338).
+- NX school is one small beamtime: one detector at one setting, a few
+  kinds of measurement, mostly low rates, and no known truth. A check that
+  passes there may never have met the hard case. `tests/synthetic/` makes
+  data with a known truth for most of what the reader reads (catalogue and
+  limits: `docs/SYNTHETIC_DATA.md`):
+  - a whole beamtime (`synthetic.beamtime.cached('medium')`);
+  - reflectivity scans with their faults (slits, foils);
+  - GID at several Qz levels;
+  - burns at several fluxes;
+  - XFNTR and MCA spectra for any element;
+  - interleaved GID/MCA kinetics, and a run replayed live;
+  - the Pilatus 1M, and PILATUS3 frames as camserver writes them.
+
+  `tests/tools/synthetic_dataset.py` writes any of these to a folder for
+  the GUI. The formats in `tests/synth.py` were reverse-engineered from the
+  readers and confirmed against the real NX school SPEC header. Use them
+  where they help; real data stay the check of record.
 - Long work and threads (#398; the `progress-and-threads` skill has the
   details):
   - Don't call `QApplication.processEvents()` inside a loop that reads or
