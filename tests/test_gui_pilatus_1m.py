@@ -87,3 +87,42 @@ def test_ref_patch_finds_the_1m_spot_as_scripts_do(window, qapp, recorder, tmp_p
         sb = dict(roi['boxes'])['signal']                       # rows r0:r1, columns c0:c1
         assert sb[0] <= row < sb[1] and sb[2] <= col < sb[3]
     assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('kind', ['following', 'reversed'])
+def test_analyze_on_a_1m_frame_finds_the_spot_as_ref_patch_does(window, qapp, recorder, tmp_path, kind):
+    """#347: on a Pilatus 1M frame the Reflectivity tab's Analyze starts from the spot Ref Patch finds (the
+    scan's SpotTrack), with the slit and background direction turned with the 1M's frame; a typed centre still
+    wins. Checked against Experiment.reflectivity's boxes (ref.spots) on a followed and a reversed scan."""
+    from synthetic import pilatus1m as p1m
+    from lss_core.experiment import Experiment
+    spec, truth = p1m.make_run(str(tmp_path / 'data'), kinds=(kind,))
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    w.prefs['auto_save'] = False
+    sweep._select_scans(w, qapp, [w.scanRow(1)])
+    sweep._select_images(w, qapp)
+    w.ui.pilRefPushButton.click()
+    qapp.processEvents()
+    ref = Experiment(spec).reflectivity([1], errors=w.errorModel, rrf=False)
+    typed_dir = str(w.ui.refBGDirComboBox.currentText())
+    checked = 0
+    for row in (1, w.ui.refQzListWidget.count() - 1):
+        w.ui.refQzListWidget.clearSelection()
+        w.ui.refQzListWidget.item(row).setSelected(True)
+        qapp.processEvents()
+        w.ui.refAnalyzePushButton.click()
+        qapp.processEvents()
+        i = w.selFrameNums[0]
+        col, r, found = ref.spots[(1, int(w.pilFrameNum[i]))]
+        assert w.cen == [col, r], (row, w.cen, (col, r))
+        beam = w.pilatus.NCOLS - w.pilX[i] - 1
+        assert w.dir != typed_dir                       # turned with the frame, as frame_row sums it
+        checked += abs(col - beam) > 3
+    assert checked                                      # at least one frame's spot away from the beam pixel
+    w.ui.refCenCheckBox.setChecked(True)                # a typed centre wins
+    w.ui.refCenLineEdit.setText('%d,%d' % (beam, w.pilY[i]))
+    w.ui.refAnalyzePushButton.click()
+    qapp.processEvents()
+    assert w.cen == [beam, w.pilY[i]]
+    assert recorder.exceptions == []

@@ -8645,6 +8645,10 @@ class MainWindow (QMainWindow):
             self.selFrameNums=self.refSortedFrameNums[self.ui.refQzListWidget.row(self.refQzSelectedItems[0])]
             cenx=self.pilatus.NCOLS-self.pilX[self.selFrameNums[0]]-1 #image was flipped left to right
             ceny=self.pilY[self.selFrameNums[0]]
+            spot=self.refSpotStart(self.selFrameNums[0],[slitx,slity],self.bg,self.dir)
+            if spot is not None:        # #347: a 1M frame, as Ref Patch finds and sums it
+                (cenx,ceny),self.slit,self.dir=spot
+                slitx,slity=self.slit
             self.mon=[self.pilMonc[i] for i in self.selFrameNums]
             self.absnum=[self.pil_AbsNum[i] for i in self.selFrameNums]
             self.noteMixedAbsorbers(self.absnum,'The frames at this Qz')
@@ -8681,6 +8685,31 @@ class MainWindow (QMainWindow):
             self.refRoiStart=list(self.cen)       # the boxes before Analyze's peak search (dashed after it)
             self.refRoiShow(self.cen)
 
+
+    def refSpotStart(self,i,slit,bg_deg,direction):
+        """On a Pilatus 1M frame (#347): ((col, row), slit, direction) where Ref Patch finds the spot of frame ``i``
+        and how it sums it: the scan's SpotTrack brought up to the frame through the selection's frames before it
+        (``pilSpotGeometry``), peakLocate from its seed, and the slit and background direction turned with the 1M's
+        frame (``reflectivity.frame_row(axis='columns')``). None on the 100K (its spot at the beam pixel), or
+        when the frame cannot be read. On a scratch detector: the window's own is not touched."""
+        try:
+            if (self.specPar.get(self.pilScanNum[i],{}) or {}).get('DetectorModel')!='Pilatus 1M':
+                return None
+            det=getattr(self,'_refSpotDetector',None)
+            if det is None:
+                det=self._refSpotDetector=TwoDDetector('Pilatus')
+            det.errors=self.pilatus.errors
+            geo=self.pilSpotGeometry(i,list(self.selectedPilFramesNums),det)
+            if not geo:
+                return None
+            _,info=reflectivity.frame_row(det,self.pilData[i],self.pilErrorData[i],self.pilMonc[i],
+                                          (self.pilX[i],self.pilY[i]),float(self.pilFileQzs[i]),list(slit),
+                                          float(bg_deg),direction,self.pil_Dist[i],low_qz_slit=False,**geo)
+        except (ValueError,IndexError,KeyError,TypeError,ZeroDivisionError,AttributeError):
+            self.log.info('Analyze: the 1M spot was not found',exc_info=True)
+            return None
+        turned='V' if direction=='H' else 'H'
+        return [int(info['centre'][0]),int(info['centre'][1])],[int(v) for v in info['slit']],turned
 
     def setupRefBadPixelBox(self):
         """The "on" box of the ROI's own bad-pixel pass (F95 B3; #395), just after its factor field: off by

@@ -765,6 +765,7 @@ Each line: feature — where — default — script — notes entry (date).
   is gone, it falls back to the output folder.
 
 ### Pilatus 1M frames (F17, #237, 2026-11-30)
+- Reflectivity tab, **Analyze** on a 1M frame (2026-12-02, #347): the box starts where Ref Patch finds the spot (the scan's spot track through the selected frames before it), with the slit and the background direction turned as Ref Patch turns them for the 1M (so the R shown and accepted is the one Ref Patch sums). A typed centre (the Cen box) still wins. 100K frames are unchanged.
 - A Pilatus 1M scan (its header has `#B5`) finds its frames in `pilatus1m/` beside the SPEC file. 100K scans keep
   `pilatus/`, and both kinds can be in one file. If either folder is missing, the reader asks for it on its own,
   once.
