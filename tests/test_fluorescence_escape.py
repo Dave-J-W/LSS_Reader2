@@ -164,3 +164,33 @@ def test_scripts_save_the_limits(tmp_path):
     assert len(cols) == 6 and cols[5] in ('limit', 'interval')
     assert float(cols[1]) == pytest.approx(both['limits'][0]['upper'] / both['step'])
     assert os.path.exists(name + '_flu.txt')
+
+
+def test_la_l_reads_right_with_lb1_fitted_apart():
+    """#365: La L on the broadest 6.1 keV blank (E6.1-d) read +22 to +44 % high at strong lines. The box
+    (±2 line widths) ends 0.03 keV below Lβ1 (5.04 keV, 0.58 of Lα), so 40 % of Lβ1 falls inside it; one
+    free-width peak takes part of it, more on the blank's steep background than on the flat twin that
+    calibrates the truth. Noise-free (the thinned blank's expectation plus the line's, the blank alone
+    subtracted), the capture factor on the blank over the twin's: about 1.18 with one peak in the box, within
+    a few % with Lβ1 fitted as a peak of its own (``xrf_escape_limits.edge_lines``; measured 2026-12-02)."""
+    from dataclasses import replace
+    bc = xb.design(('E6.1-d',))['E6.1-d|La L|3000|3']
+    assert el.edge_lines(bc) == pytest.approx([5.042], abs=2e-3)
+    two = el._options(bc)
+    assert two.n_peaks == 2 and two.x_range[0] == bc.cond.box_range()[0] and two.x_range[1] > 5.042 + 0.15
+    one = replace(two, n_peaks=1, centres=two.centres[:1], x_range=bc.cond.box_range())
+    spec = bc.spectra()
+    truth = xb.mm.family_photons(spec, bc.cond.target)
+    blank = bc.blank['counts'].astype(float) * bc.p
+    twin = bc.cond.twin().spectrum().expected
+    noise = bc.cond.detector.noise
+
+    def k(counts, o, photons):
+        data = [xs._normalise(counts.copy(), spec.calib) for _ in range(3)]
+        b = fluo.fit_line_series(data, o, noise_kev=noise, credible=False, limits_when_refused=False)
+        return b['each'][0].peaks[b['j']].area / photons if b['each'] else 0.0
+
+    def ratio(o):
+        return (k(blank + spec.expected, o, truth) - k(blank, o, truth)) / k(twin, o, xs.TWIN_PHOTONS)
+    assert ratio(one) > 1.12
+    assert ratio(two) == pytest.approx(1.0, abs=0.07)

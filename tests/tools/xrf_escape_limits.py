@@ -24,6 +24,10 @@ how often it holds the truth (0.95 is right). Also the limits computed on
 *every* series, refused or not, which tests the limit's construction on many
 more spectra.
 
+**The box.** ±2 line widths around the line; a family line just beyond an edge (La L's Lβ1) is fitted as a
+peak of its own, with the box widened past it (``edge_lines``, #365,
+``docs/notes/2026-12-02-la-l-lb1-at-the-box-edge.md``).
+
 **The truth.** As ``xrf_blanks``: the line family's photons injected, times
 each estimator's own factor measured on the clean twin (the same line on a
 flat count, noise-free), so a method is not blamed for counting Kα only.
@@ -56,9 +60,40 @@ RATIOS = (0.0, 0.1, 0.3, 1.0, 3.0)
 TWIN_SPECTRA = 3
 
 
+EDGE_SPILL = 1.0      # line widths: a family line this close beyond the box spills over 1 % of itself into it
+EDGE_STRENGTH = 0.3   # of the main line group's intensity: weaker spills are left to the background (Ti Kβ, 0.13,
+                      # read worse fitted apart on the 6.1 keV blanks, measured 2026-12-02)
+
+
+def edge_lines(bc):
+    """keV of the target family's line groups just beyond the box (#365): centre within ``EDGE_SPILL`` line
+    widths outside an edge, at least ``EDGE_STRENGTH`` of the strongest group, and the widened box (``_options``)
+    staying ``box`` line widths below the beam (Cr Kβ on the broadest 6.1 keV blank would take the box into the
+    elastic). La L's Lβ1 (5.04 keV, 0.58 of Lα) lies 0.03 keV above its box on E6.1-d, so 40 % of it falls
+    inside: a single free-width peak takes part of it, by an amount that depends on the background's slope, and
+    La L read up to +44 % high there."""
+    c = bc.cond
+    lo, hi = c.box_range()
+    ceiling = c.beam.energy - c.box * c.fwhm
+    groups = {}                                   # lines within 10 eV are one group, at their weighted energy
+    for _, e, i in xb.mm.family_lines(c.target, c.beam.energy):
+        g = groups.setdefault(round(e, 2), [0.0, 0.0])
+        g[0], g[1] = g[0] + e * i, g[1] + i
+    top = max(i for _, i in groups.values())
+    return sorted(ei / i for ei, i in groups.values() if i >= EDGE_STRENGTH * top and
+                  (hi < ei / i <= hi + EDGE_SPILL * c.fwhm or lo - EDGE_SPILL * c.fwhm <= ei / i < lo) and
+                  ei / i + c.fwhm <= ceiling)
+
+
 def _options(bc):
-    return peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, centres=(bc.cond.line,),
-                            x_range=bc.cond.box_range(), window=50.0)
+    """A box of ±``box`` line widths around the line, with any family line cut by an edge fitted as a peak of
+    its own and the box widened to one line width beyond it (``edge_lines``, #365)."""
+    lo, hi = bc.cond.box_range()
+    edges = edge_lines(bc)
+    for e in edges:
+        lo, hi = min(lo, e - bc.cond.fwhm), max(hi, e + bc.cond.fwhm)
+    return peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1 + len(edges),
+                            centres=(bc.cond.line,) + tuple(edges), x_range=(lo, hi), window=50.0)
 
 
 def _mode_arg(mode):
