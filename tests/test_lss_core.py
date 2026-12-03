@@ -238,6 +238,16 @@ def test_spec_reader_identical_to_eval_version(path, qapp):
             if k in p:
                 assert k not in old.Par[num]
                 del p[k]
+        # F17 (2026-11-29, 4a4196e, #147): the old reader did not read a Pilatus 1M scan's #B5. It gives the direct
+        # beam and the distance ('DBPos', 'S2D_Dist'), 'DetectorModel' (a name starting with 'Detector', so taken
+        # out before the full-motor-name rule) and the frames' folder 'ImageFolder' (#403: the private 1M files)
+        if p.get('DetectorModel') == 'Pilatus 1M':
+            for k in ('DBPos', 'S2D_Dist'):
+                if k not in old.Par[num]:
+                    del p[k]
+            for k in ('DetectorModel', 'ImageFolder'):
+                assert k not in old.Par[num]
+                del p[k]
         # area L (2026-11-24): each motor also under its full #O name, with the
         # value of its 8-character #P name; notes on #L/row counts, L against the
         # angles and an Absorber motor that differs from #A (none on these files)
