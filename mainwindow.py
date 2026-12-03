@@ -1836,43 +1836,52 @@ class MainWindow (QMainWindow):
                 yerr=pl.sqrt(np.abs(y))
                 if self.specPerSecond() or self.ui.spNCheckBox.checkState()!=0:
                     y,yerr=self.specYValues(y,n,g,i,ycol)     # F20, Normalize: the fit is made on what is drawn
-            try:
-                # the shape of the scan (lss_core.peaks.fit_scan, owner 2026-11-21; P9 fixed): a peak, an
-                # edge (a half-cut: the edge width is the beam size) or a plateau, whichever the data support
-                yerr_=np.asarray(yerr,float)
-                # a sample-height scan against its own motor: good signal and FWHM > 20 µm or no fit (owner, 2026-11-23)
-                last=self.specData[self.selectedScanNums[-1]]
-                first=next((k for k,v in last.items() if isinstance(v,np.ndarray)),None)
-                kw=peaks.height_scan_options() if (peaks.is_height_scan(last.get('ScanLine',''))
-                                                   and str(self.ui.spXComboBox.currentText())==first) else {}
-                res=peaks.fit_scan(x,y,yerr_ if np.all(yerr_>0) else None,**kw)
-                self.specFit=res
-                self.peakPos='%.4f'%x[np.argmax(y)]
-                if not res.peaks:
-                    raise ValueError(res.message)
-                p=res.peaks[0]
-                self.peakCenter='%.4f'%p.centre
-                self.peakFWHM='%.4f'%p.fwhm
-                if res.kind=='edge':
-                    self.ui.specPlotMplWidget.canvas.ax.set_title(title+'\n'+'Peak= '+self.peakPos+', Edge= '+self.peakCenter+', Edge Width= '+self.peakFWHM)
-                elif res.kind=='box':
-                    self.ui.specPlotMplWidget.canvas.ax.set_title(title+'\n'+'Peak= '+self.peakPos+', Cen= '+self.peakCenter+', Width= '+self.peakFWHM+
-                                                                  ', Edge widths= %.4f, %.4f' % (res.edges[0][1],res.edges[1][1]))
-                else:
-                    self.ui.specPlotMplWidget.canvas.ax.set_title(title+'\n'+'Peak= '+self.peakPos+', Cen= '+self.peakCenter+', FWHM= '+self.peakFWHM)
-                xf=np.linspace(np.min(x),np.max(x),400)
-                lab='Fit (%s)' % res.kind
-                if self.fitResidualsShown():
-                    lab=residuals.chi2_label(lab,res.chi2_dof)
-                self.ui.specPlotMplWidget.canvas.ax.plot(xf,res.model(xf),'g--',label=lab)
-                self.specResidualItems=[(x,y,yerr_,res,'g')]
-                self.scanCenter[self.selectedScanNums[-1]]=float(format(p.centre,'.3f'))
-                if kw:              # a sample-height scan against sh: its width and flatness (F78)
-                    self.specHeightFit=self.drawHeightScanFit(x,y,yerr_)
-            except:
+            self.specFit=None
+            if not self.scanShapeFitApplies(self.selectedScanNums[-1]):
+                # #410 (the owner, 2026-12-03: "We should only use it where it's applicable"): a data scan has no
+                # shape to fit, so no fit line and no Peak/Cen line on its title (3 of 3.6 s on NX scan 7)
+                self.ui.specPlotMplWidget.canvas.ax.set_title(title)
                 self.peakPos='%.4f'%x[np.argmax(y)]
                 self.peakCenter=self.peakPos
                 self.peakFWHM='0'
+            else:
+                try:
+                    # the shape of the scan (lss_core.peaks.fit_scan, owner 2026-11-21; P9 fixed): a peak, an
+                    # edge (a half-cut: the edge width is the beam size) or a plateau, whichever the data support
+                    yerr_=np.asarray(yerr,float)
+                    # a sample-height scan against its own motor: good signal and FWHM > 20 µm or no fit (owner, 2026-11-23)
+                    last=self.specData[self.selectedScanNums[-1]]
+                    first=next((k for k,v in last.items() if isinstance(v,np.ndarray)),None)
+                    kw=peaks.height_scan_options() if (peaks.is_height_scan(last.get('ScanLine',''))
+                                                       and str(self.ui.spXComboBox.currentText())==first) else {}
+                    res=self.scanShapeFit(x,y,yerr_ if np.all(yerr_>0) else None,kw)
+                    self.specFit=res
+                    self.peakPos='%.4f'%x[np.argmax(y)]
+                    if not res.peaks:
+                        raise ValueError(res.message)
+                    p=res.peaks[0]
+                    self.peakCenter='%.4f'%p.centre
+                    self.peakFWHM='%.4f'%p.fwhm
+                    if res.kind=='edge':
+                        self.ui.specPlotMplWidget.canvas.ax.set_title(title+'\n'+'Peak= '+self.peakPos+', Edge= '+self.peakCenter+', Edge Width= '+self.peakFWHM)
+                    elif res.kind=='box':
+                        self.ui.specPlotMplWidget.canvas.ax.set_title(title+'\n'+'Peak= '+self.peakPos+', Cen= '+self.peakCenter+', Width= '+self.peakFWHM+
+                                                                      ', Edge widths= %.4f, %.4f' % (res.edges[0][1],res.edges[1][1]))
+                    else:
+                        self.ui.specPlotMplWidget.canvas.ax.set_title(title+'\n'+'Peak= '+self.peakPos+', Cen= '+self.peakCenter+', FWHM= '+self.peakFWHM)
+                    xf=np.linspace(np.min(x),np.max(x),400)
+                    lab='Fit (%s)' % res.kind
+                    if self.fitResidualsShown():
+                        lab=residuals.chi2_label(lab,res.chi2_dof)
+                    self.ui.specPlotMplWidget.canvas.ax.plot(xf,res.model(xf),'g--',label=lab)
+                    self.specResidualItems=[(x,y,yerr_,res,'g')]
+                    self.scanCenter[self.selectedScanNums[-1]]=float(format(p.centre,'.3f'))
+                    if kw:              # a sample-height scan against sh: its width and flatness (F78)
+                        self.specHeightFit=self.drawHeightScanFit(x,y,yerr_)
+                except:
+                    self.peakPos='%.4f'%x[np.argmax(y)]
+                    self.peakCenter=self.peakPos
+                    self.peakFWHM='0'
         self.drawFitResiduals(self.ui.specPlotMplWidget.canvas.ax,self.specResidualItems)
         self.specPlotSettings()
         if not getattr(self,'specLogKept',''):          # keep the note about a log axis left linear
@@ -5146,6 +5155,44 @@ class MainWindow (QMainWindow):
                 if m==n:
                     return seriesmod.aux_kind(r,s.kind)
         return None
+
+    SCAN_FITS_KEPT=32               # #410: shape fits kept, by their data and options
+
+    def scanShapeFitApplies(self,n):
+        """Whether the scan plot fits scan ``n``'s shape (#410; the owner, 2026-12-03: "The scan shape fit is for
+        sh scans and possibly other alignment scans (slits) ... We should only use it where it's applicable"):
+        an alignment scan of a series (lss_core.series.ALIGN_ROLES), an sh scan, or a scan of one motor over a
+        range that belongs to no series (slits and the like). A data scan (reflectivity, GID, XFNTR, an energy
+        scan, a burn, any scan of a data series) and a scan whose motor does not move are not fitted."""
+        kind=self.scanSeriesKind(n)
+        if kind is not None:
+            return kind=='alignment'
+        command=' '.join(str(self.specData.get(n,{}).get('ScanLine','')).split()[2:])
+        if seriesmod.is_sh_scan(command):
+            return True
+        words=command.split()
+        if len(words)<4 or words[0] not in ('ascan','dscan','lup'):
+            return False
+        try:
+            return float(words[2])!=float(words[3])
+        except ValueError:
+            return False
+
+    def scanShapeFit(self,x,y,sigma,kw):
+        """peaks.fit_scan(x, y, sigma, **kw), kept for a repeat selection of the same scan (#410): the same data
+        and options give the same fit, so it is made once (identical numbers)."""
+        def key(a):
+            a=None if a is None else np.asarray(a)
+            return None if a is None else (a.dtype.str,a.shape,a.tobytes())
+        k=(key(x),key(y),key(sigma),tuple(sorted(kw.items())))
+        kept=getattr(self,'_scanFits',None)
+        if kept is None:
+            kept=self._scanFits={}
+        if k not in kept:
+            if len(kept)>=self.SCAN_FITS_KEPT:
+                kept.clear()
+            kept[k]=peaks.fit_scan(x,y,sigma,**kw)
+        return kept[k]
 
     def pilFrameKind(self,i):
         """Display kind of frame ``i`` (lss_core.display.kind_of)."""

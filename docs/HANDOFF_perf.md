@@ -2,7 +2,7 @@
 
 A cloud session. It works on two branches:
 - `claude/perf-progress-threads` in this repository: this page; level with `main` when idle (after #426's merge);
-- `claude/fitbench-speed` in `Dave-J-W/xrf-fitbench` (level with its `main` on GitHub; paused).
+- `claude/fitbench-speed` in `Dave-J-W/xrf-fitbench` (level with its `main`).
 
 **A floater** (owner, 2026-12-03, `docs/notes/2026-12-03-three-lanes.md`):
 - it has no lane and no assignments;
@@ -28,30 +28,50 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 - **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
   cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
-## Paused: fitbench (the owner, 2026-12-03: "pause fitbench work and prioritize reader's pool")
+## Scheduled (the owner, 2026-12-03: "Schedule 414 and 436 for 535pm")
 
-Nothing of this was pushed (the owner paused it; a push of the fitbench branches was refused): two local commits
-in this container only. If the container is gone, redo them from what is written here.
-- **Item 1, repeated work in the runner and the pages:** measured.
-  - The runner's own work (input hashes, the environment's fingerprint) is ~2 s over 27 runs; a check's time is
-    the fitting tools' (8–79 s a run). Nothing to take there.
-  - The pages: local commit `751ee24` on `claude/fitbench-speed` (in `/home/user/xrf-fitbench`): `grid._rows` kept
-    per (bench, part), handed out as new lists; `results._run_rows` keeps each condition's levels; test
-    `tests/test_pages_made_once.py`. Every page byte for byte as `main`'s; render 1.48 → 1.11 s, equal-terms
-    2.98 → 2.00 s, recommender 2.64 → 2.33 s; fitbench's quick suite 905 passed, the 3 known failures.
-    `fitbench/grid.py` is a definition module of the remake plan (`scripts/remake_plan.py`): its change makes the
-    grid's runs "maybe", not remade by default.
-  - Not done: `engines/xrf_blanks.measured` reads its two tables at every `BlankCond` (336 reads a page, ~0.5 s);
-    a memo there touches an engine (46 runs' inputs). The quick suite's slowest item is the EXAFS fixtures
-    (`tests/test_xrf_exafs.py`, 146–161 s set-up with the engines installed; CI skips them): fitbench #6.
-- **Item 2, #5 (series priors):** what blocked it: only the conflicts with `main`. Review 1 is fixed
-  (`docs/superpowers/plans/2026-12-02-series-priors-review1.md`); by the owner's process a second review goes to a
-  backlog, not before the merge. Local commit `b92eddb` on `claude/fitbench-merge-5` (worktree
-  `/home/user/fb-merge5`): `main` + `series-priors` merged, each conflict a union of both sides' entries
-  (`engines/xrf_tune.py`, `fitbench/adapters.py`, `engines.py` with the recommender on `RECOMMENDER_OPTIONS`,
-  `methods.py`, `studies.py` with `new_energy_blanks` then `series_priors`, three tests), `catalog.md` and `gaps.csv`
-  made again, `GAP_ROWS, NEVER_TESTED = 392, 46`. **Not yet run:** fitbench's quick suite on it. Then push, a PR
-  (merge commit), CI, merge pinned to the head, a backlog issue for review 2, and a word on #5.
+- A scheduled task (`trig_01Ufv6qDVn9DWcRzbEmWUbsh`, by `send_later`) wakes this session at 17:35 America/Chicago
+  (23:35 UTC) with the brief. The owner's time zone is read from the PC sessions' commits (−0600).
+- Then: #414 first (the SPEC parse, identical output, one parse per window), then #436 (one git log for the Tools
+  staleness). Both are claimed by perf session. One pull request each; merge on green, and ask the owner if only
+  #407's three AVX-512 tests are red.
+- #410 is in [PR #438](https://github.com/Dave-J-W/LSS_Reader2/pull/438): merge it first, once its CI is green.
+
+## Next (the owner asked "What's next?", 2026-12-03; this is the answer, ranked)
+
+1. **#407's red tests** (claimed by gidder; main man on it): they follow the CPU's BLAS kernels (AVX-512 fails,
+   `OPENBLAS_CORETYPE=Haswell` passes; `docs/notes/2026-12-03-fit-lines-depends-on-blas-kernels.md`, posted on
+   #407). `main` stays red until the fit is made robust, and every merge needs the owner's exception. Help find
+   the computation if main man or gidder hands it over.
+2. **#410:** the scan-shape fit only on alignment scans, as the owner decided. It is the largest wait a user still
+   feels: 3 of 3.6 s on each selection of a reflectivity scan. Unclaimed; it touches the window, so announce it
+   on the issue.
+3. **#414:** the SPEC file parsed 1.3–1.7× faster with identical output, and once per window rather than several
+   times (live mode most). Unclaimed.
+4. **#436:** the Tools staleness check's git calls (5.3 s of 13.2 s); developer-facing.
+5. **#413's git memo:** the version found once per process instead of once per saved result.
+6. **fitbench #6, #8:** the EXAFS fixtures (a disk cache), the blanks tables.
+
+## Done after the pool (2026-12-03, the owner: "Continue"; fitbench resumed by the owner's word)
+
+- **The reader, #416** ([PR #437](https://github.com/Dave-J-W/LSS_Reader2/pull/437), merged `009599a`, with CI red
+  only on #407's three by the owner's word): `lss_toolbox.introspect` parses each file once per version; the
+  lists are identical; the slowest test went from 72.8 s to 10.4 s. The git half is **#436** (unclaimed).
+- **fitbench, item 1** ([xrf-fitbench#11](https://github.com/Dave-J-W/xrf-fitbench/pull/11), merged `dd78ce5`):
+  - the runner's own work is ~2 s over 27 runs (nothing to take);
+  - the pages make the grid's rows and each condition's levels once: the same pages, 12–33 % faster.
+- **fitbench, item 2, #5 (series priors)**
+  ([xrf-fitbench#12](https://github.com/Dave-J-W/xrf-fitbench/pull/12), merged `d49945b`; #5 shows as merged):
+  - what blocked it was only the conflicts (`docs/notes/2026-12-03-what-blocks-fitbench-5.md`);
+  - each conflict was resolved as a union of both sides' entries;
+  - one test's setup changed: the private-set check drops `series_priors` too, which covers the template
+    background;
+  - review 2 is in the backlog as [xrf-fitbench#13](https://github.com/Dave-J-W/xrf-fitbench/issues/13).
+- fitbench's branches: `claude/fitbench-speed` is level with its `main` (`d49945b`). `claude/fitbench-merge-5` is
+  merged and cannot be deleted from here.
+- **Left in fitbench (#6, #8):**
+  - the EXAFS fixtures, 146–161 s of the quick suite with the engines installed;
+  - the blanks tables read at every `BlankCond` (~0.5 s a page; an engine change).
 
 ## Earlier: fitbench (the owner, 2026-12-03: "Do all you can in fitbench"; "you can merge fitbench and please do")
 

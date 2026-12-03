@@ -1530,3 +1530,20 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
     number, and 0 starts none.
   - Off stops the processes; the frames are then fitted one by one.
   - A worker that dies is given up quietly, and the rest of the work runs one by one.
+
+## The scan plot's shape fit, only on alignment scans (#410, 2026-12-03)
+
+- **What changed:** the scan plot draws its fit (a peak, an edge, a box or a plateau) and the Peak/Cen line of
+  its title only for alignment scans:
+  - sh scans;
+  - alignment scans of a series;
+  - scans of one motor over a range that belong to no series, such as slits.
+- **Not fitted:**
+  - reflectivity, GID, XFNTR and energy scans, burns, and any scan of a data series;
+  - scans whose motor does not move.
+
+  Their title is the file and scan number alone.
+- **Why** (the owner, 2026-12-03): the shape fit is for alignment scans. On a reflectivity scan it took 3 of the
+  3.6 s a selection took, and its numbers meant nothing.
+- **No control:** a script can still fit any scan with `Experiment.curve(scan, x, y, fit=True)`. Selecting a fitted scan
+  again reuses its fit.
