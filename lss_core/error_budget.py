@@ -104,6 +104,9 @@ def _step_sigma(result, sigma):
         return np.zeros_like(sigma)
     from . import covariance_export as ce, uncertainty as unc
     st = result.settings
+    if st.get('output') in ('stitched', 'points'):
+        raise ValueError("the between-scan part is split on the averaged chain only (#379); reduce with "
+                         "output='averaged' to see it")
     chain = ce.tracked_chain(result.per_scan, result.order, st.get('drops'), st.get('factors'), 'joint', steps,
                              result.absorbers, st.get('foil_prior'))      # the foil prior as reduced (#395)
     if not np.allclose(chain.Sigma, sigma, rtol=1e-12, atol=0):

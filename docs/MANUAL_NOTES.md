@@ -1453,6 +1453,12 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
     ≤ 1.5e5, amber ≤ 5e5, red above.
   - The tooltip over the frame gives the bands and what camserver's correction leaves at each.
   - Frames without a header keep the old limits (1e5, 1.1e6). Display only.
+- **Reflectivity output (2026-12-03, #379, #341).** Preferences, Reduction options, "Reflectivity output": the curve Ref Patch gives for the plot, the workbook and Export.
+  - Stitched (default): every join's factor is fitted, then each measured point is scaled by its scan's factor and points at the same Qz are averaged; the error column is √ of the covariance diagonal. The only output whose error bars and correlations are both right.
+  - Every point: the same, but both scans' points are kept in the overlaps (two R values near one Qz).
+  - Averaged chain (legacy): as before 2026-12-03, each scan merged into the curve so far.
+  - The patch window still steps through the averaged chain; the output is made at Finish. The legacy fit, a known ratio, or a join too short for the joint fit gives the averaged chain, and the Messages pane says so.
+  - The script line says `output=` when it is not the default; the provenance line says "stitched" or "every point". The Error contributions window cannot split a between-scan step on a stitched output yet.
 - **Saturated points left out of Ref Patch (#388).**
   - Preferences, Reduction options: "Ref Patch: keep points with saturated pixels", off by default.
   - Off: a point whose signal or background box holds a saturated pixel is left out before the patch. A

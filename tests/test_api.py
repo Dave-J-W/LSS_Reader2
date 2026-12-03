@@ -87,7 +87,9 @@ def test_script_reproduces_window_files_under_the_default_method(drops, window, 
             assert a.read() == b.read(), kind
     legacy = Experiment(dataset).reflectivity([1, 2], method='legacy', **kw)     # the same (default) errors as r
     if drops:     # one point of scan 2 left in the overlap: too few for the joint fit, the legacy one is used
-        assert [j for j, _ in r.notes] == [0] and 'legacy fit used' in r.notes[0][1]
+        assert [j for j, _ in r.notes] == [0, None] and 'legacy fit used' in r.notes[0][1]
+        # and the stitched output (#379) cannot be made: the averaged chain is given, with a note
+        assert r.settings['output'] == 'averaged' and 'averaged chain is the output' in r.notes[1][1]
         assert (legacy.ref == r.ref).all()
         assert any('legacy fit used' in str(m) for m in recorder.messages)    # the window said so
     else:

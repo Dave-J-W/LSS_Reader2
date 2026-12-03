@@ -79,7 +79,7 @@ def test_the_cov_export_needs_no_spec_file(dataset, tmp_path):
                      b.term('stitch').weights), (a.term('stitch').cov, b.term('stitch').cov)):
             assert np.allclose(u, v, rtol=1e-13, atol=0)
     prov = next(t for t in json.load(open(base + '_ref.cov.json'))['terms'] if t['name'] == 'stitch')['provenance']
-    assert prov['join_models'][0] is None and prov['join_models'][1]['order'] >= 1
+    assert prov['merge'] == 'coincident' and prov['joins'][0]['order'] >= 1     # the stitched output's (#379)
     # one saved without it still needs the SPEC file (replayed from its recipe)
     _r, wb2, rid2 = _saved(tmp_path / 'old', dataset, with_covariance=False)
     assert 'SPEC file is needed' in export.export_result(wb2, rid2, base, ('cov',), save=False).missing[0][1]
@@ -103,7 +103,7 @@ def test_the_window_saves_the_covariance_with_the_r(window, qapp, recorder, data
     rid = [r for r in book.results('reflectivity') if r['label'] == 'R'][-1]['id']
     cv = book.covariance(rid)
     assert cv is not None and cv['labels'] == ['S1', 'S2'] and cv['Sigma'].shape == (2, 2)
-    assert cv['provenance']['join_models'][1]['order'] >= 1
+    assert cv['provenance']['joins'][0]['order'] >= 1       # the stitched output's joint fit (#379)
     later = str(tmp_path / 'later' / 'again')
     done = export.export_result(book, rid, later, ('ref', 'rrf', 'cov'))
     assert not done.missing, done.missing

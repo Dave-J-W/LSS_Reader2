@@ -2488,6 +2488,23 @@ class MainWindow (QMainWindow):
                         '(tests/tools/ref_patch_gauntlet.py). Legacy fit: scan b interpolated at the overlap points '
                         'and one ratio fitted, as before; it reproduces older files exactly. Ctrl+click on Ref Patch '
                         'uses the other fit once.')
+        out=QComboBox(g2)
+        out.setObjectName('prefPatchOutputComboBox')
+        for label,key in (('Stitched','stitched'),('Every point','points'),('Averaged chain (legacy)','averaged')):
+            out.addItem(label,key)
+        out.setCurrentIndex(max(0,out.findData(self.refPatchOutput())))
+        out.setToolTip("The curve Ref Patch gives, for the plot, the workbook and Export (the data files and the "
+                       "covariance sidecar alike). Stitched (default since 2026-12-03, owner, #379): every join's "
+                       "factor is fitted first, then every measured point is scaled by its scan's factor, and points "
+                       "at the same Qz are averaged by their inverse variance; the error column is the square root "
+                       "of the covariance diagonal. It is the only output whose errors and correlations both come out "
+                       "right (synthetic plans: the averaged chain's overlap points scatter 1.13-1.32 times more "
+                       "than their sidecar says). Every point: the same, with every point kept as measured, so the "
+                       "overlaps hold both scans' points (owner, #341). Averaged chain: each scan is merged into the "
+                       "curve so far, its overlap points averaged with the next scan interpolated, as before "
+                       "2026-12-03. The patch window always steps through the averaged chain; the output is made when "
+                       "it finishes. The legacy fit and known ratios always give the averaged chain (a message says "
+                       "so). The script line says output=.")
         lay.addWidget(g2)
         g3=QGroupBox('Fluorescence detector',d)
         g3.setToolTip('Multi-element detector (7-element Xspress3): the elements summed into one spectrum per '
@@ -2617,6 +2634,7 @@ class MainWindow (QMainWindow):
                       'says so in the Messages pane (F86).')
         f0=QFormLayout(g0)
         f0.addRow('Reflectivity patch',meth)
+        f0.addRow('Reflectivity output',out)
         legacy={}
         for key,name,text,tip in (
                 ('sum_all_legacy_average','prefSumAllLegacyCheckBox','Sum All: average of normalised frames (legacy)',
@@ -2717,6 +2735,8 @@ class MainWindow (QMainWindow):
         fp.toggled.connect(lambda on:self.setPreference('patch_foil_prior',bool(on)))
         bs.toggled.connect(lambda on:self.setPreference('patch_between_scans',bool(on)))
         meth.currentIndexChanged.connect(lambda i:self.setPreference('ref_patch_method',str(meth.itemData(i))))
+        out.currentIndexChanged.connect(lambda i:self.setPreference('ref_patch_output',str(out.itemData(i))))
+        d.prefPatchOutputComboBox=out
         d.prefCalibratedCheckBox,d.prefFoilTable,d.prefPatchAutoCheckBox,d.prefPatchThresholdSpinBox=cal,t,auto,spin
         d.prefPatchMethodComboBox=meth
         d.prefPatchFoilPriorCheckBox=fp
@@ -9171,6 +9191,8 @@ class MainWindow (QMainWindow):
             self.notify('Ctrl+click: this Ref Patch uses the %s fit (Reduction options: %s).' % (method,self.refPatchMethod()),
                         title='Ref Patch',level='info')
         self.refMethodUsed=method   # one method for the whole patch (the script line says it)
+        self.refOutputUsed='averaged'   # the curve given, set when the patch finishes (#379, refOutputData)
+        self.refOutputCD=None           # its CovData before normalisation (stitched or every point)
         self.refFoilPriorUsed=bool(self.prefs['patch_foil_prior']) and method!='legacy'   # #395, the whole patch
         self.refPriors={}      # join number -> (foil step, its error, Monc/Monp): the foil prior, for the covariance
         self.refBetweenScansUsed=bool(self.prefs['patch_between_scans']) and method!='legacy'   # #375, the whole patch
@@ -9429,7 +9451,7 @@ class MainWindow (QMainWindow):
                       'refMaskUsed','refMaskedRows',
                       'refRepeatsUsed','refDroppedScans','refScanList','refPoints','slit','dir','command',
                       'refErrorModel','refPatchInput','refPatchOrder','refScale','refResultJoins','refAbsorberUsed',
-                      'refRoiFactorUsed')
+                      'refRoiFactorUsed','refOutputUsed','refOutputCD')
 
     def initRefPatchSteps(self,Dialog):
         """Back, Cancel and the join table of the patch window. Every Drop
@@ -9666,6 +9688,65 @@ class MainWindow (QMainWindow):
         """How Ref Patch fits the factor at a join: 'joint' or 'legacy' (preference)."""
         m=self.prefs.get('ref_patch_method',reflectivity.DEFAULT_PATCH_METHOD)
         return m if m in reflectivity.PATCH_METHODS else reflectivity.DEFAULT_PATCH_METHOD
+
+    def refFoilSet(self):
+        """(Foils, {scan: absorber setting}) of the patch's scans for the covariance of the foils (#373), or None
+        (no calibrated foils at the energy, or the preference off), as refCovData takes them."""
+        wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
+        if not (self.prefs['calibrated_foils'] and isinstance(wl,(int,float)) and wl>0):
+            return None
+        foils=absorbers.calibrated(absorbers.energy_kev(wl))
+        if foils is None:
+            return None
+        return foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder}
+
+    def refOutputData(self,chain):
+        """#379, #341 (owner, 2026-12-02): the rows of the curve the finished Ref Patch gives, from the averaged
+        ``chain`` it stepped through. The preference Reflectivity output: 'stitched' (default; every factor fitted,
+        then the measured points merged where Qz coincide) or 'points' (every point kept), made by
+        experiment.output_curve from the unscaled scans with the patch's drops, foil prior and step terms, as
+        Experiment.reflectivity makes it; or 'averaged', the chain itself. The legacy fit and known ratios give
+        the chain, and so does a patch the stitched fit refuses (drops of the merged curve): a message says why.
+        Sets refOutputUsed and refOutputCD."""
+        from lss_core import experiment as expmod
+        self.refOutputCD=None
+        self.refOutputUsed='averaged'
+        want=self.refPatchOutput()
+        method=getattr(self,'refMethodUsed',None) or reflectivity.DEFAULT_PATCH_METHOD
+        used=expmod.output_used(want,method,getattr(self,'refFactors',None))
+        why=None
+        if used!='averaged':
+            try:
+                steps=dict(getattr(self,'refStepTerms',None) or {}) if getattr(self,'refBetweenScansUsed',False) else None
+                cd=expmod.output_curve(self.refPatchInput,self.refPatchOrder,self.refDrops,used,steps,
+                                       getattr(self,'refPriors',None) or None,self.refFoilSet())
+            except Exception as e:
+                why=str(e)
+            else:
+                self.refOutputUsed,self.refOutputCD=used,cd
+                return [list(r) for r in cd.array()]
+        elif want!='averaged' and method!='legacy':
+            why='known ratios are a legacy-patch option (the stitched patch takes the foils as a prior)'
+        if why:
+            self.notify('Ref Patch: the averaged chain is the output, not the %s one: %s.'
+                        % ('every-point' if want=='points' else 'stitched',why),title='Ref Patch',level='info')
+        return chain
+
+    def refOutputShown(self):
+        """refOutputCD when the reflectivity on show is that output (its rows unchanged), else None."""
+        cd=getattr(self,'refOutputCD',None)
+        if cd is None or getattr(self,'refpatchindex',0)!=1 or len(self.refData)==0:
+            return None
+        shown=np.asarray(self.refData,dtype=float)
+        if shown.ndim!=2 or shown.shape[1]<3 or not np.array_equal(shown[:,:3],cd.array()):
+            return None
+        return cd
+
+    def refPatchOutput(self):
+        """The curve Ref Patch gives (preference, #379): 'stitched', 'points' or 'averaged'."""
+        from lss_core import experiment as expmod
+        o=self.prefs.get('ref_patch_output',expmod.DEFAULT_REF_OUTPUT)
+        return o if o in expmod.REF_OUTPUTS else expmod.DEFAULT_REF_OUTPUT
 
     def refActiveMethod(self):
         """The method of the patch in progress (set when it starts), else the preference."""
@@ -9933,7 +10014,7 @@ class MainWindow (QMainWindow):
             self.refResultJoins=list(self.refJoins)   # the join table, kept with the result (F96)
             self.refJoinCheckReport()                 # #231: P29 and slope checks, one message
             self.refRecordMask()                      # F92: the drops kept as the mask
-            self.refData=list(self.pilrefdata)
+            self.refData=self.refOutputData(list(self.pilrefdata))   # #379: the stitched output by default
             self.ui.PlotWidget.setCurrentWidget(self.ui.refTab)
           #  print self.pilrefdata
             self.updateRefDataList()
@@ -10207,6 +10288,11 @@ class MainWindow (QMainWindow):
                     for i in range(len(data[:,0])):
                         self.ui.refNormRefListWidget.addItem('%.4f'%data[i,0]+'\t'+'%.4e'%data[i,1]+'\t'+'%.4e'%data[i,2]+'\t'+'%.4f'%perErr[i])        
             self.normRefData=data[np.argsort(data[:,0])]
+            outcd=self.refOutputShown()
+            if outcd is not None:      # #379: the file's numbers are the output's, √diag C after the normalisation
+                from lss_core import covariance_export as ce
+                nf=float(self.ui.refNormLineEdit.text()) if self.ui.refNormFacCheckBox.checkState()>0 else None
+                self.normRefData=ce.finish(outcd,self.refQc,self.refQoff,nf,False)[0].array()
             # R/R_F of this curve, made whether or not R/RF is ticked: Export always writes both _ref.txt and
             # _rrf.txt (owner, 2026-11-26). The arithmetic of the ticked case, unchanged: Qz + Qoff, then / R_F
             if self.ui.refRRFCheckBox.checkState()!=0:
@@ -10225,6 +10311,8 @@ class MainWindow (QMainWindow):
                     self.RrfData=rrf
                 except Exception:          # never an earlier curve's R/R_F (release push, 2026-11-26)
                     self.RrfData=None
+            if outcd is not None:
+                self.RrfData=ce.finish(outcd,self.refQc,self.refQoff,nf,True)[1].array()
             if self.ui.refQzSqrCheckBox.checkState()!=0:
                 self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                 data[:,0]=data[:,0]**2
@@ -10761,7 +10849,9 @@ class MainWindow (QMainWindow):
         except Exception:
             pass
         if getattr(self,'refpatchindex',0)==1:
-            out.append('scans joined by Ref Patch (%s)' % (getattr(self,'refMethodUsed','') or 'joint fit'))
+            out.append('scans joined by Ref Patch (%s%s)' % (getattr(self,'refMethodUsed','') or 'joint fit',
+                       {'stitched':'; stitched: factors fitted, then points merged',
+                        'points':'; every point as measured'}.get(getattr(self,'refOutputUsed',None),'')))
         if u.refNormFacCheckBox.checkState()!=0:
             out.append('divided by the normalisation factor %s' % u.refNormLineEdit.text().strip())
         else:
@@ -10813,9 +10903,10 @@ class MainWindow (QMainWindow):
             self.notify('Covariance written: '+', '.join(os.path.basename(p) for p in written),title=title,level='info')
 
     def refCovData(self):
-        """(ref, rrf) CovData of the reflectivity on show (lss_core.covariance_export): the patch replayed from the
+        """(ref, rrf) CovData of the reflectivity on show (lss_core.covariance_export): the stitched output's
+        own (refOutputCD, #379), or the averaged chain replayed from the
         unscaled scans with the method it was made with (refMethodUsed), the same drops, known factors and foil
-        prior, then the window's normalisation. Raises ValueError when there is none (not a Ref Patch of two or
+        prior; then the window's normalisation. Raises ValueError when there is none (not a Ref Patch of two or
         more scans) or the replay is not the patch on show (hand-off T10). Kept until the patch on show changes:
         the workbook stores it with the result (#395) and the Export writes it."""
         from lss_core import covariance_export as ce
@@ -10824,7 +10915,8 @@ class MainWindow (QMainWindow):
             raise ValueError('it exists only for a Ref Patch of two or more scans')
         nf=float(self.ui.refNormLineEdit.text()) if self.ui.refNormFacCheckBox.checkState()>0 else None
         shown=np.asarray(self.refData,dtype=float)
-        key=(shown.tobytes(),shown.shape,float(self.refQc),float(self.refQoff),nf,id(inp))
+        key=(shown.tobytes(),shown.shape,float(self.refQc),float(self.refQoff),nf,id(inp),
+             id(getattr(self,'refOutputCD',None)))
         cached=getattr(self,'refCovCache',None)
         if cached is not None and cached[0]==key:
             return cached[1]
@@ -10837,12 +10929,14 @@ class MainWindow (QMainWindow):
             if foils is not None:
                 foil_set=(foils,{k:self.specPar.get(k,{}).get('Absorber') for k in self.refPatchOrder})
         steps=dict(getattr(self,'refStepTerms',None) or {}) if method!='legacy' else {}
-        chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
-                               steps or None,absorbers=foil_set,prior=priors if method!='legacy' else None)
-        if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
-            raise ValueError('the patch on show is not the one the last Ref Patch made')
+        pre=self.refOutputShown()     # #379: the stitched output carries its own covariance
+        if pre is None:
+            chain=ce.tracked_chain(inp,self.refPatchOrder,self.refDrops,getattr(self,'refFactors',None),method,
+                                   steps or None,absorbers=foil_set,prior=priors if method!='legacy' else None)
+            if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
+                raise ValueError('the patch on show is not the one the last Ref Patch made')
+            pre=chain.covdata('legacy')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
-        pre=chain.covdata('legacy')
         ref,rrfcd=ce.finish(pre,self.refQc,self.refQoff,nf,rrf)
         ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp,steps if getattr(self,'refBetweenScansUsed',False) else None)
         ref,rrfcd=self.refRateCorrection(ref,rrfcd,inp,pre)
@@ -10968,6 +11062,11 @@ class MainWindow (QMainWindow):
             kw.append(script_kw(getattr(self,'refErrorModel',self.errorModel)))
         if getattr(self,'refMethodUsed',reflectivity.DEFAULT_PATCH_METHOD)!=reflectivity.DEFAULT_PATCH_METHOD:
             kw.append('method=%r' % self.refMethodUsed)
+        from lss_core import experiment as expmod      # #379: the curve given, when not what the script gives
+        out=getattr(self,'refOutputUsed','averaged')
+        if out!=expmod.output_used(None,getattr(self,'refMethodUsed',reflectivity.DEFAULT_PATCH_METHOD),
+                                   getattr(self,'refFactors',None)):
+            kw.append('output=%r' % out)
         cov=getattr(self,'refCovarianceCheckBox',None)   # the sidecars too, as Export wrote them
         save=('ref.save(%r, covariance=%r)' % (name,'sidecar')) if (cov is not None and cov.isChecked()) else ('ref.save(%r)' % name)
         lines=['ref = exp.reflectivity(%r, %s)' % (scans,', '.join(kw)),save]
@@ -12979,6 +13078,8 @@ class MainWindow (QMainWindow):
         self.suppressAutoSave=True
         try:
             if kind=='reflectivity' and getattr(self,'refpatchindex',0)!=0:
+                self.refOutputUsed=res.settings.get('output','averaged')   # #379: what the recipe gave
+                self.refOutputCD=getattr(res,'output_covdata',None)
                 self.refData=[list(r[:3]) for r in np.asarray(res.patched,float)]
                 self.updateRefPlotData()
             elif kind=='fluorescence':
