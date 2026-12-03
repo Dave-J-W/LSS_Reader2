@@ -4420,6 +4420,32 @@ class MainWindow (QMainWindow):
         self.waitForTask(task,dialog)
         return task.result if task.error is None else 0
 
+    # #428 (owner, 2026-12-03): the Ref Patch window's share of the SpecPlot plot, at least its minimum (px)
+    REF_PATCH_SHARE=(0.6,0.95)
+
+    def placeOverSpecPlot(self,dialog,minimum=(960,760)):
+        """Put a working window (Ref Patch) over the top right of the SpecPlot plot, so that the scan list and
+        the plot's left part stay in view (#428): REF_PATCH_SHARE of the plot's size and at least ``minimum``,
+        its top right at the plot's, kept on the screen."""
+        from PyQt5.QtWidgets import QApplication
+        from PyQt5.QtCore import QPoint
+        host=self.ui.PlotWidget
+        top_right=host.mapToGlobal(QPoint(host.width(),0))
+        w=max(int(minimum[0]),int(self.REF_PATCH_SHARE[0]*host.width()))
+        h=max(int(minimum[1]),int(self.REF_PATCH_SHARE[1]*host.height()))
+        screen=QApplication.screenAt(top_right) or QApplication.primaryScreen()
+        if screen is not None:
+            g=screen.availableGeometry()
+            w,h=min(w,g.width()),min(h,g.height())
+        dialog.resize(w,h)
+        frame=dialog.frameGeometry().width()-dialog.width()     # the title bar and borders, once shown
+        x,y=top_right.x()-w-max(frame,0),top_right.y()
+        if screen is not None:
+            x=max(g.left(),min(x,g.right()-w))
+            y=max(g.top(),min(y,g.bottom()-h))
+        dialog.move(x,y)
+        self.lastRefPatchPlace=(x,y,w,h)
+
     def placeOverScans(self,dialog):
         """Put a loading window over the selected scans in the scan list, not over the middle of the window
         where the SPEC plot is (the owner, 2026-11-30, #295): its top left at the first selected row in view,
@@ -9542,7 +9568,7 @@ class MainWindow (QMainWindow):
                          'kept with the result: in the tooltip of the line under the Reflectivity plot, and in the '
                          'workbook\'s Saved settings when the result is saved.')
         ui.gridLayout.addWidget(table,3,0)
-        Dialog.resize(max(Dialog.width(),720),max(Dialog.height(),620))   # room for the table under the plot
+        self.placeOverSpecPlot(Dialog,(960,760))   # #428: top right of the SpecPlot, room for the plot and the table
         ui.backPushButton,ui.cancelPushButton,ui.joinTableWidget=back,cancel,table
         back.clicked.connect(self.pilRefPatchBack)
         cancel.clicked.connect(Dialog.reject)
@@ -9964,6 +9990,7 @@ class MainWindow (QMainWindow):
         Dialog=QDialog(self)
         self.uirefpatchsamescan=uic.loadUi(resource('refpatchsamescan.ui'), Dialog)
         self.uirefpatchsamescan.show()
+        self.placeOverSpecPlot(Dialog,(960,760))   # #428, as the Ref Patch window
         self.pilrefsamescanorder=0
         # self.connect(self.uirefpatchsamescan.dropPushButton, SIGNAL('clicked()'),self.pilRefSSDrop) #drop scans
         self.uirefpatchsamescan.dropPushButton.clicked.connect(self.pilRefSSDrop)
