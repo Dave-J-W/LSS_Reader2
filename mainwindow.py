@@ -489,10 +489,11 @@ class MainWindow (QMainWindow):
      #    #self.connect(self.ui.refDataListWidget,SIGNAL('itemChanged(QListWidgetItem*)'), self.updateRefPlotData)
         self.ui.refDataListWidget.itemChanged.connect(self.updateRefPlotData)
      #    self.connect(self.ui.refQcLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
-        self.ui.refQcLineEdit.returnPressed.connect(self.updateRefPlotData)
+        self.ui.refQcLineEdit.returnPressed.connect(self.refFieldTyped)
      #    self.connect(self.ui.refQoffLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
-        self.ui.refQoffLineEdit.returnPressed.connect(self.updateRefPlotData)
+        self.ui.refQoffLineEdit.returnPressed.connect(self.refFieldTyped)
      #    self.connect(self.ui.refRRFCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
+        self.ui.refRRFCheckBox.setChecked(True)      # #429 (owner, 2026-12-03): R/R_F on show by default
         self.ui.refRRFCheckBox.stateChanged.connect(self.updateRefPlotData)
      #    self.connect(self.ui.refLogYCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refLogYCheckBox.stateChanged.connect(self.updateRefPlotData)
@@ -505,7 +506,8 @@ class MainWindow (QMainWindow):
      #    self.connect(self.ui.refExportPushButton,SIGNAL('clicked()'), self.saveRefData)
         self.ui.refExportPushButton.clicked.connect(self.saveRefData)
         self.ui.refRRFCheckBox.setToolTip(
-            'Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field. A display choice: '
+            'Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field (on by default, owner '
+            '2026-12-03, #429). A display choice: '
             'Export always writes both _ref.txt and _rrf.txt (owner, 2026-11-26); Save stores R/RF in the workbook '
             'while this is ticked')
         self.ui.refExportPushButton.setToolTip(
@@ -802,6 +804,7 @@ class MainWindow (QMainWindow):
         self.scriptLine('exp = Experiment(%r)' % os.path.abspath(self.specFileName))
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
+        self.liveAtOpen()                     # #434: Live on by default
         # except:
         #     self.specData=specData_old
         #     self.specPar=specPar_old
@@ -1152,9 +1155,15 @@ class MainWindow (QMainWindow):
                        'them) and saved as a new version marked "live"; the old one is marked superseded. A selection '
                        'that was a whole series grows with it. Live mode stops by itself when the followed series '
                        'writes that it is complete (series lines from the macro); otherwise untick it. Results '
-                       'without a recipe (SpecPlot curves, fitted MCA lines, GID cuts) are only marked out of date.'
+                       'without a recipe (SpecPlot curves, fitted MCA lines, GID cuts) are only marked out of date. '
+                       'On by default when a file opens (owner, 2026-12-03, #434); untick it and the next file opens '
+                       'without it, until you tick it again.'
                        % self.liveInterval())
         box.toggled.connect(self.liveToggled)
+        # #434 (the owner, 2026-12-03: "shouldn't 'Live' be enabled by default? If it works then it should"): on
+        # when a file opens, unless the user unticked it last time (a click is remembered; live mode stopping
+        # by itself at the end of a series is not)
+        box.clicked.connect(lambda on:self.setPreference('live_on_open',bool(on)))
         btn=self.ui.speUpSpeFilePushButton
         lay=btn.parentWidget().layout()
         idx=lay.indexOf(btn)
@@ -1184,6 +1193,17 @@ class MainWindow (QMainWindow):
         self.remakePool=None
         self.remakeTimer=QTimer(self)
         self.remakeTimer.timeout.connect(self.collectRemakes)
+
+    def liveAtOpen(self):
+        """#434: a SPEC file just opened is watched (Live ticked) unless the preference 'live_on_open' is off (the
+        user unticked Live). Already on: it watches the new file from now."""
+        box=getattr(self,'liveCheckBox',None)
+        if box is None or not getattr(self,'specFileName',None):
+            return
+        if box.isChecked():
+            self.liveStamp=self.fileStamp()       # the new file, as it is now (not the old file's stamp)
+        elif bool(self.prefs.get('live_on_open',True)):
+            box.setChecked(True)
 
     def liveInterval(self):
         try:
@@ -3023,14 +3043,36 @@ class MainWindow (QMainWindow):
               'Monc counts M, no gain correction')
         if not getattr(self,'restoringSettings',False):   # #145: the restore lists every change in one message
             self.notify('Monitor normalisation: '+what
-                    +'. Spectra, SPEC plots and background-subtracted images on show are recomputed; cuts, GID and '
+                    +'. Spectra, SPEC plots, the Pilatus frames and the line cut on show are recomputed (#433); GID and '
                     'frames at one Qz use it the next time they are computed. Ref Patch does not use it (it measures '
                     'the scale between scans).',title='Monitor',level='info')
         if self.selectedMcaScanNums is not None and len(self.selectedMcaScanNums)>0 and getattr(self,'mcaData',None):
             self.updateMcaPlotData()
         if self.det=='Pilatus' and len(self.ui.backgroundListWidget.selectedItems())>0:
             self.bgSelectionChanged()       # background and background-subtracted frames
+        elif self.det=='Pilatus' and len(getattr(self,'selectedPilFramesNums',None) if getattr(self,'selectedPilFramesNums',None) is not None else ())>0:
+            self.pilMonitorRedraw()         # #433: the frames on show, and their labels, by the new normalisation
+        keep=self.ui.PlotWidget.currentWidget()
         self.updateSpecPlotData()
+        self.ui.PlotWidget.setCurrentWidget(keep)   # #433: the menu works on any tab, and leaves it in front
+
+    def pilMonitorRedraw(self):
+        """#433 (the owner, 2026-12-03: "when normalization by monitor is changed ... the plot is correct and the
+        axis labels autocorrect to match"): the Pilatus frames on show drawn again with the new monitor mode
+        (their cache's key holds the gains, pilDisplayData), the colour bar's label with them; the line cut on show
+        made again."""
+        keep=self.ui.PlotWidget.currentWidget()
+        try:
+            self.updatePilPlotData()
+        except Exception:
+            self.log.exception('Pilatus frames after a change of monitor')
+        self.ui.PlotWidget.setCurrentWidget(keep)
+        if keep is self.ui.cutAreaTab and getattr(self,'cutData',None):
+            try:
+                self.updateCutData()
+            except Exception:
+                self.log.exception('line cut after a change of monitor')
+            self.ui.PlotWidget.setCurrentWidget(keep)
 
     def monitorGainFactor(self,scannum,column,rate=None):
         """S_ref/S for scan ``scannum`` when the option is on and ``column``
@@ -3221,6 +3263,14 @@ class MainWindow (QMainWindow):
         gain factors it is normalised with (lss_core.cuts.frame_normaliser)."""
         g=self.pilGains([self.pilScanNum[i]])
         return cuts.frame_normaliser(self.pilMonc[i],self.absfac,self.pil_AbsNum[i],1.0 if g is None else g[0])
+
+    def pilPer(self):
+        """#433: what the Pilatus values on show are divided by, for their labels: 'Monc', 'Monc, gain-corrected'
+        (the gain correction on and the file records the gain) or 'incident photon' (Monc Photons)."""
+        mode=self.monitorMode()
+        if mode=='gain' and not self.fileRecordsGain():
+            mode=False                     # nothing to correct: the values are per Monc
+        return display.PER.get(mode,'Monc')
 
     def pilGains(self,scans):
         """Monitor-gain factors for Pilatus frames of ``scans`` (Pilatus
@@ -4429,6 +4479,32 @@ class MainWindow (QMainWindow):
         self.waitForTask(task,dialog)
         return task.result if task.error is None else 0
 
+    # #428 (owner, 2026-12-03): the Ref Patch window's share of the SpecPlot plot, at least its minimum (px)
+    REF_PATCH_SHARE=(0.6,0.95)
+
+    def placeOverSpecPlot(self,dialog,minimum=(960,760)):
+        """Put a working window (Ref Patch) over the top right of the SpecPlot plot, so that the scan list and
+        the plot's left part stay in view (#428): REF_PATCH_SHARE of the plot's size and at least ``minimum``,
+        its top right at the plot's, kept on the screen."""
+        from PyQt5.QtWidgets import QApplication
+        from PyQt5.QtCore import QPoint
+        host=self.ui.PlotWidget
+        top_right=host.mapToGlobal(QPoint(host.width(),0))
+        w=max(int(minimum[0]),int(self.REF_PATCH_SHARE[0]*host.width()))
+        h=max(int(minimum[1]),int(self.REF_PATCH_SHARE[1]*host.height()))
+        screen=QApplication.screenAt(top_right) or QApplication.primaryScreen()
+        if screen is not None:
+            g=screen.availableGeometry()
+            w,h=min(w,g.width()),min(h,g.height())
+        dialog.resize(w,h)
+        frame=dialog.frameGeometry().width()-dialog.width()     # the title bar and borders, once shown
+        x,y=top_right.x()-w-max(frame,0),top_right.y()
+        if screen is not None:
+            x=max(g.left(),min(x,g.right()-w))
+            y=max(g.top(),min(y,g.bottom()-h))
+        dialog.move(x,y)
+        self.lastRefPatchPlace=(x,y,w,h)
+
     def placeOverScans(self,dialog):
         """Put a loading window over the selected scans in the scan list, not over the middle of the window
         where the SPEC plot is (the owner, 2026-11-30, #295): its top left at the first selected row in view,
@@ -4747,15 +4823,23 @@ class MainWindow (QMainWindow):
         # limits are set by the redraw (pilDrawFrames); here the kind of frame and its log default
         self.pilSetKind()
 #        try:
-        self.ui.PlotWidget.setCurrentWidget(self.ui.pilatusTab)
+        self.pilShowTab()               # #427: only where the selection's kind wants the Pilatus tab
         self.updatePilPlotData()
-        if self.pilMovieOn():            # 3 or more frames: the movie plays (owner Q7)
-            self.pilMoviePlay(True)
+        self.pilMoviePending=False
+        if self.pilMovieOn():            # 3 or more frames: the movie plays (owner Q7) once its tab is on show (#427)
+            if self.ui.PlotWidget.currentWidget() is self.ui.pilatusTab:
+                self.pilMoviePlay(True)
+            else:
+                self.pilMoviePending=True
         if self.pilKind=='burn-gid':     # #302: a static-angle GID burn opens the GID tab, its frames and fits
             try:
                 self.showGidBurn()
             except Exception:
                 self.log.exception('GID tab')
+            else:                        # #431: and its burn test starts by itself, once this selection is done
+                st=getattr(self,'gidBurnState',{}) or {}
+                if st.get('scan') is not None:
+                    QTimer.singleShot(0,lambda s=st['scan']:self.gidAutoBurn(s))
         elif self.pilKind=='gid':        # #303: a GID series is patched in the background, ready for GID Patch
             try:
                 self.gidBackgroundStart()
@@ -5413,7 +5497,7 @@ class MainWindow (QMainWindow):
         self.pilUpdateImages(arrays)
         bg=len(self.ui.backgroundListWidget.selectedItems())!=0
         self.pilView['cbar'].update_normal(self.pilView['images'][0])
-        self.pilView['cbar'].set_label(display.units(bg))
+        self.pilView['cbar'].set_label(display.units(bg,self.pilPer()))     # #433: by the monitor mode
         # the file's name, not its whole path (a long path ran off the canvas)
         title=os.path.basename(str(self.specFileName))+'   S# '+listText(np.sort(self.selectedScanNums))
         if mode=='tiles' and display.tiles_title(len(shown),len(frames)):
@@ -5736,6 +5820,8 @@ class MainWindow (QMainWindow):
         self.pilMovieForce=False
         self.pilMovieTimer=QTimer(self)
         self.pilMovieTimer.timeout.connect(self.pilMovieTick)
+        self.pilMoviePending=False          # #427: a movie waiting for its tab
+        self.ui.PlotWidget.currentChanged.connect(self.pilTabShown)
         host=self.ui.pilMplWidget
         row=QHBoxLayout()
         row.setSpacing(4)
@@ -5841,6 +5927,37 @@ class MainWindow (QMainWindow):
             return int(round(1000.0/float(self.ui.pilMovieSpeedComboBox.currentData())))
         except (TypeError,ValueError,ZeroDivisionError):
             return 500
+
+    # #427 (owner, 2026-12-03): kinds whose selection stays on the tab on show (SpecPlot after a scan is picked):
+    # an sh scan (its frames are the direct beam being cut) and a reflectivity
+    PIL_STAY_KINDS=('ref','direct')
+
+    def pilShowTab(self):
+        """The tab after a new frame selection (#427): the GID tab stays when it is on show, and so does the tab
+        on show for an sh scan or a reflectivity (PIL_STAY_KINDS); a GID burn opens the GID tab (showGidBurn);
+        other kinds open the Pilatus tab, as before."""
+        tabs=self.ui.PlotWidget
+        cur=tabs.currentWidget()
+        if getattr(self,'gidTab',None) is not None and cur is self.gidTab:
+            return
+        if getattr(self,'pilKind','other') in self.PIL_STAY_KINDS+('burn-gid',):
+            return
+        tabs.setCurrentWidget(self.ui.pilatusTab)
+
+    def pilTabShown(self,_index=None):
+        """A movie held while another tab was on show (#427) starts when the Pilatus tab is shown; a movie playing
+        when its tab is left pauses (nothing is drawn unseen) and plays again on the way back."""
+        if self.ui.PlotWidget.currentWidget() is not self.ui.pilatusTab:
+            timer=getattr(self,'pilMovieTimer',None)
+            if timer is not None and timer.isActive():
+                self.pilMoviePlay(False)
+                self.pilMoviePending=True
+            return
+        if not getattr(self,'pilMoviePending',False):
+            return
+        self.pilMoviePending=False
+        if self.pilMovieOn():
+            self.pilMoviePlay(True)
 
     def pilMovieOn(self):
         """True while the canvas shows the frames as a movie."""
@@ -6471,6 +6588,21 @@ class MainWindow (QMainWindow):
                 newdata=np.vstack((newdata,np.array([np.average(data[:,0][loop[0]*avepoint:loop[0]*avepoint+loop[1]]),np.average(data[:,1][loop[0]*avepoint:loop[0]*avepoint+loop[1]]),np.sqrt(np.sum(data[:,2][loop[0]*avepoint:loop[0]*avepoint+loop[1]]**2))/loop[1]])))
             return newdata[1:]
     
+    def gidAutoBurn(self,scan):
+        """#431 (the owner, 2026-12-03: "The burn test should start processing automatically"): the burn test of a
+        static-angle GID burn just shown on the GID tab, measured in the Burn test tab while the GID tab stays in
+        front. Not when the selection has changed since, nor while a burn test is measuring (its Burn test button
+        starts one)."""
+        if getattr(self,'pilKind','')!='burn-gid' or (getattr(self,'gidBurnState',{}) or {}).get('scan')!=scan:
+            return
+        if getattr(self,'_burnRunning',False):
+            return
+        self.burnStayOnTab=True
+        try:
+            self.pilBurnTest()
+        finally:
+            self.burnStayOnTab=False
+
     def pilBurnTest(self):
         if self.det!='Pilatus' or len(self.selectedPilFramesNums)==0:
             self.messageBox('Please select the Pilatus images of a burn test scan first!')
@@ -6546,7 +6678,8 @@ class MainWindow (QMainWindow):
         if hasattr(dialog,'closePushButton'):
             dialog.closePushButton.hide()           # a tab is left by another tab, not closed
         dialog.show()
-        self.ui.PlotWidget.setCurrentWidget(page)
+        if not getattr(self,'burnStayOnTab',False):  # #431: a burn started by itself leaves the GID tab in front
+            self.ui.PlotWidget.setCurrentWidget(page)
         QApplication.processEvents()
         return page
 
@@ -9175,6 +9308,7 @@ class MainWindow (QMainWindow):
             self.ui.refNormRefListWidget.clear()
             for i in range(len(self.refData)):
                 self.ui.refDataListWidget.addItem('%.4f'%self.refData[i][0]+'\t'+'%.4e'%self.refData[i][1]+'\t'+'%.4e'%self.refData[i][2])
+            self.refAutoProposeQoff()           # #429: a new Ref Patch result, its Qoff proposed before the first draw
         self.updateRefPlotData()
         
     def refAnalyzeAll(self):
@@ -9552,7 +9686,7 @@ class MainWindow (QMainWindow):
                          'kept with the result: in the tooltip of the line under the Reflectivity plot, and in the '
                          'workbook\'s Saved settings when the result is saved.')
         ui.gridLayout.addWidget(table,3,0)
-        Dialog.resize(max(Dialog.width(),720),max(Dialog.height(),620))   # room for the table under the plot
+        self.placeOverSpecPlot(Dialog,(960,760))   # #428: top right of the SpecPlot, room for the plot and the table
         ui.backPushButton,ui.cancelPushButton,ui.joinTableWidget=back,cancel,table
         back.clicked.connect(self.pilRefPatchBack)
         cancel.clicked.connect(Dialog.reject)
@@ -9974,6 +10108,7 @@ class MainWindow (QMainWindow):
         Dialog=QDialog(self)
         self.uirefpatchsamescan=uic.loadUi(resource('refpatchsamescan.ui'), Dialog)
         self.uirefpatchsamescan.show()
+        self.placeOverSpecPlot(Dialog,(960,760))   # #428, as the Ref Patch window
         self.pilrefsamescanorder=0
         # self.connect(self.uirefpatchsamescan.dropPushButton, SIGNAL('clicked()'),self.pilRefSSDrop) #drop scans
         self.uirefpatchsamescan.dropPushButton.clicked.connect(self.pilRefSSDrop)
@@ -10485,10 +10620,26 @@ class MainWindow (QMainWindow):
                         'makes R/R_F continuous, but it is an angle offset only once R_F is convolved with the '
                         'resolution, which the reader does not do yet (docs/studies/qoff/summary.md)')
         qoff.clicked.connect(self.proposeRefQoff)
+        from PyQt5.QtWidgets import QComboBox
+        mode=QComboBox(self)
+        mode.setObjectName('refQoffModeComboBox')
+        for key,text in self.REF_QOFF_MODES:
+            mode.addItem(text,key)
+        mode.setCurrentIndex(max(0,mode.findData(self.refQoffMode())))
+        mode.setToolTip("How Qoff is proposed by itself when a Ref Patch result appears (owner, 2026-12-03, #429). "
+                        "Edge fit (default): a model fit of the plateau and the drop, its error by bootstrap. "
+                        "Roughness: the smoothness of ln R/R_F near the edge, the by-eye criterion. Edge fit + SPEC "
+                        "file: an edge fit helped by the file's other data (the sh scans, the sample height, the "
+                        "energy, the neighbouring series); not built yet, so the edge fit is used. Manual: nothing is "
+                        "proposed by itself; Propose still offers the values. A Qoff typed into the field is kept; "
+                        "changing the mode proposes again. The value set and its error are in the Messages pane.")
+        mode.currentIndexChanged.connect(lambda i:self.refQoffModeChanged(str(mode.itemData(i))))
         if lay is not None:
             lay.insertWidget(lay.indexOf(self.ui.refQcLineEdit)+1,qc)
             lay.insertWidget(lay.indexOf(self.ui.refQoffLineEdit)+1,qoff)
+            lay.insertWidget(lay.indexOf(qoff)+1,mode)
         self.refQcSubphaseToolButton,self.refQoffProposePushButton=qc,qoff
+        self.refQoffModeComboBox=mode
         self.refQoffMenu=None
 
     def setRefQc(self,qc,name=''):
@@ -10554,6 +10705,71 @@ class MainWindow (QMainWindow):
         self.refQoffMenu=menu
         self.refQoffProposal=(edge,smooth)
         menu.exec_(self.refQoffProposePushButton.mapToGlobal(self.refQoffProposePushButton.rect().bottomLeft()))
+
+    # #429: how Qoff is proposed by itself (preference 'ref_qoff_mode')
+    REF_QOFF_MODES=(('edge','Edge fit'),('smooth','Roughness'),('informed','Edge fit + SPEC file (not yet)'),
+                    ('manual','Manual'))
+
+    def refQoffMode(self):
+        m=self.prefs.get('ref_qoff_mode','edge')
+        return m if m in dict(self.REF_QOFF_MODES) else 'edge'
+
+    def refQoffModeChanged(self,mode):
+        self.setPreference('ref_qoff_mode',mode)
+        if mode!='manual' and getattr(self,'refpatchindex',0)==1 and len(getattr(self,'refData',[]))>=5:
+            if self.refAutoProposeQoff(force=True):
+                self.updateRefPlotData()
+
+    def refAutoProposeQoff(self,force=False):
+        """#429 (owner, 2026-12-03): Qoff proposed by itself for the reflectivity on show, by the mode of the menu
+        beside Propose (refQoffMode), and put into the field without a redraw (the caller draws). Not in 'Manual',
+        and (unless ``force``) not over a Qoff the user typed since the last automatic one. 'Edge fit + SPEC file'
+        is not built yet (lss_core.qoff_informed): the edge fit is used, and the message says so. The fit runs on a
+        worker. Returns True when the field was changed."""
+        from lss_core import fresnel
+        mode=self.refQoffMode()
+        if mode=='manual':
+            return False
+        try:
+            shown=float(self.ui.refQoffLineEdit.text())
+        except ValueError:
+            shown=None
+        auto=getattr(self,'refQoffAuto',None)
+        if not force and shown is not None and shown!=0.0 and (auto is None or abs(shown-auto)>5e-7):
+            return False                         # typed by the user: kept
+        try:
+            data=np.asarray(self.refData,dtype=float)
+            qc=float(self.ui.refQcLineEdit.text())
+        except (TypeError,ValueError):
+            return False
+        if data.ndim!=2 or len(data)<5 or data.shape[1]<3:
+            return False
+        note=''
+        method=mode
+        if mode=='informed':
+            from lss_core import qoff_informed
+            note=' (%s; the edge fit is used)' % qoff_informed.NOT_YET
+            method='edge'
+        q,r,e=data[:,0],data[:,1],data[:,2]
+        try:
+            prop=self.runInBackground('Propose Qoff',lambda progress:fresnel.propose_qoff(
+                q,r,e,qc=qc,method=method,bootstrap=50 if method=='edge' else 0))
+        except Exception as err:
+            self.log.info('Qoff not proposed by itself: %s',err,exc_info=True)
+            return False
+        if prop is statusprogress.BUSY or not getattr(prop,'ok',False):
+            if getattr(prop,'note',''):
+                self.notify('Qoff not proposed: %s' % prop.note,title='Reflectivity',level='info')
+            return False
+        self.refQoffProposal=(prop,None) if method=='edge' else (None,prop)
+        shown='%.5f' % (round(prop.qoff,5)+0.0)          # never '-0.00000'
+        self.refQoffAuto=float(shown)
+        self.ui.refQoffLineEdit.setText(shown)
+        what=dict(self.REF_QOFF_MODES)[method].lower()
+        self.notify('Qoff %+.5f%s from the %s, set by itself%s; the menu beside Propose sets how, or Manual.'
+                    % (prop.qoff,' +/- %.5f' % prop.sigma if prop.sigma==prop.sigma and prop.sigma else '',
+                       what,note),title='Reflectivity',level='info')
+        return True
 
     def setRefQoff(self,qoff):
         self.ui.refQoffLineEdit.setText('%.5f' % qoff)
@@ -11065,7 +11281,20 @@ class MainWindow (QMainWindow):
         except Exception:
             pass
         try:
-            return ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc)
+            # #430: the edge's sQz is a bootstrap fit (0.6 s on NX school); the same curve, Qc, Qoff and energy
+            # give the same keys, so they are made once (the payload is asked for by the save and the Export)
+            import hashlib,json
+            h=hashlib.sha1()
+            for a in (ref.x,ref.y,ref.error_column()):
+                h.update(np.ascontiguousarray(np.asarray(a,float)).tobytes())
+            h.update(json.dumps(ref.provenance or {},sort_keys=True,default=str).encode())
+            key=(h.hexdigest(),q,err,method,energy,float(self.refQc))
+            cached=getattr(self,'refFitParametersCache',None)
+            if cached is not None and cached[0]==key:
+                return dict(cached[1])
+            out=ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc)
+            self.refFitParametersCache=(key,dict(out))
+            return out
         except Exception as e:                   # the priors never stop a covariance
             self.log.info('the fit parameters of the sidecar were not made: %s',e,exc_info=True)
             return ce.fit_parameters(ref,sqz=False)
@@ -12796,9 +13025,32 @@ class MainWindow (QMainWindow):
                 return out
             setattr(self,name,wrapped)
 
+    # #430 (owner, 2026-12-03: a typed Qoff or Qc "doesn't redraw immediately"): after a value typed into Qc or
+    # Qoff the curve is drawn at once and its automatic save waits this long after the last one, so that typing
+    # several values never waits for the workbook (0.3 s a save on NX school, more with the edge's sQz)
+    REF_TYPED_SAVE_DELAY_MS=1500
+
+    def refFieldTyped(self):
+        """Enter in the Qc or Qoff field: redraw now, save later (REF_TYPED_SAVE_DELAY_MS)."""
+        self.refSaveDeferred=True
+        try:
+            self.updateRefPlotData()
+        finally:
+            self.refSaveDeferred=False
+
     def scheduleAutoSave(self,which):
         if not bool(self.prefs.get('auto_save',True)) or getattr(self,'suppressAutoSave',False):
             return
+        if which=='ref' and getattr(self,'refSaveDeferred',False):
+            timer=getattr(self,'refSaveTimer',None)
+            if timer is None:
+                timer=self.refSaveTimer=QTimer(self)
+                timer.setSingleShot(True)
+                timer.timeout.connect(lambda:self.scheduleAutoSave('ref'))
+            timer.start(self.REF_TYPED_SAVE_DELAY_MS)       # restarted by each value typed
+            return
+        if which=='ref' and getattr(self,'refSaveTimer',None) is not None:
+            self.refSaveTimer.stop()                         # a save now replaces the deferred one
         if which not in self.autoSavePending:
             self.autoSavePending.append(which)
             if len(self.autoSavePending)==1:
@@ -13098,12 +13350,25 @@ class MainWindow (QMainWindow):
         super().showEvent(event)
         if not getattr(self,'leftPanelSized',False):
             self.leftPanelSized=True
+            self.ui.splitter.splitterMoved.connect(self.leftPanelDragged)
             self.sizeLeftPanel()
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        # #434: until the user drags the left panel's splitter, its proportions follow the window (a first show
+        # at a small size, then maximised, left the lists unequal: the scan panel's minimum had taken over)
+        if getattr(self,'leftPanelSized',False) and not getattr(self,'leftPanelDraggedByUser',False):
+            self.sizeLeftPanel()
+
+    def leftPanelDragged(self,*_):
+        self.leftPanelDraggedByUser=True
 
     def sizeLeftPanel(self):
         """The left panel's splitter when the window first opens: the background section (its button row, a
-        list BACKGROUND_ROWS text rows high, Select All) at its own height, the frame list taking the rest. The
-        splitter can still be dragged; when the window grows, the frame list grows (stretch)."""
+        list BACKGROUND_ROWS text rows high, Select All) at its own height, the scan list and the frame list
+        sharing the rest equally (#434, the owner, 2026-12-03: the scan list the most height, about a third of the
+        sidebar, the frame list about as much; before, the frame list took all the rest). The splitter can still
+        be dragged; when the window grows, both lists grow (stretch)."""
         sp=self.ui.splitter
         bg=self.ui.backgroundListWidget
         if sp.count()!=3 or sp.widget(2) is not bg.parentWidget():
@@ -13117,8 +13382,13 @@ class MainWindow (QMainWindow):
         sizes=sp.sizes()
         total=sum(sizes)
         new_bg=max(0,want+extra)
-        sp.setSizes([sizes[0],max(0,total-sizes[0]-new_bg),new_bg])
-        for k,f in enumerate((0,1,0)):
+        # the two lists equally high (#434): each panel's own rows of labels and buttons (its minimum less its
+        # list's) added to its list's share, so that the lists, not the panels, are equal
+        extra=[max(0,sp.widget(k).minimumSizeHint().height()-lw.minimumSizeHint().height())
+               for k,lw in ((0,self.ui.scanListWidget),(1,self.ui.imageListWidget))]
+        lists=max(0,total-new_bg-sum(extra))
+        sp.setSizes([lists-lists//2+extra[0],lists//2+extra[1],new_bg])
+        for k,f in enumerate((1,1,0)):
             sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):
@@ -13408,9 +13678,10 @@ class MainWindow (QMainWindow):
         self.saveToWorkbook('reflectivity',self.refWorkbookItems(),auto=getattr(self,'autoSaving',False))
         self.updateRefProvenance()      # 'saved vN' under the plot
 
-    def refWorkbookItems(self):
+    def refWorkbookItems(self,covariance=True):
         """The reflectivity on show as workbook items (R, and R/RF when made);
-        a Ref Patch's join table goes into the settings (F96)."""
+        a Ref Patch's join table goes into the settings (F96). ``covariance=False`` leaves out the covariance
+        payload (#395), which the content key does not read (#430: it refits the edge's sQz)."""
         scans=self.refResultScans()
         d=np.asarray(self.normRefData,float)
         cols=['Qz','R','dR','dQz'][:d.shape[1]]
@@ -13420,7 +13691,7 @@ class MainWindow (QMainWindow):
         settings.update(self.refExportSettings())        # #286: what its export needs, without the window
         items=[dict(scans=scans,data=d,columns=cols,label='R',settings=settings,
                     recipe=self.recipe(self.reflectivityScript))]
-        cov=self.refCovariancePayload() if getattr(self,'refpatchindex',0)==1 else None
+        cov=self.refCovariancePayload() if covariance and getattr(self,'refpatchindex',0)==1 else None
         if cov is not None and len(cov['sigma_meas'])==len(d):
             items[0]['covariance']=cov      # #395: the factors' full covariance and each join's fit, with the R
         rrf=getattr(self,'RrfData',None)
@@ -13614,7 +13885,7 @@ class MainWindow (QMainWindow):
         try:
             if not cached or cached[0]!=self.workbookPath():
                 return '','Saved: not checked (the workbook has not been opened in this session).'
-            items=self.refWorkbookItems()
+            items=self.refWorkbookItems(covariance=False)     # #430: not in the content key, and slow
             wb=cached[2]
             rid=wb.find_content(workbookmod.content_key('reflectivity',**items[0]))
         except Exception as e:
@@ -14628,7 +14899,7 @@ class MainWindow (QMainWindow):
         self.cutGrid=self.ui.cutGridCheckBox.checkState()
         self.ui.cutPlotMplWidget.canvas.ax.set_xscale('linear')
         self.ui.cutPlotMplWidget.canvas.ax.set_yscale('linear')
-        self.ui.cutPlotMplWidget.canvas.ax.set_ylabel('Intensity')
+        self.ui.cutPlotMplWidget.canvas.ax.set_ylabel('Intensity (counts / %s)' % self.pilPer())   # #433
         self.ui.cutPlotMplWidget.canvas.ax.grid(visible=False)
         title='File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums))
         if self.det=='Pilatus':

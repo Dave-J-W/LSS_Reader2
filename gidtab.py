@@ -4,8 +4,8 @@ and show the first and last frame detector images, and the fit of the first fram
 the burn testing will use, allow user to change the qz range easily."
 
 The page: the first and last frames in Q (Qxy across, Qz up) with the band of Qz summed into the line cut shaded;
-under each, its line cut with the fit the burn test makes of it (``burnview.draw_frame_fit``), the image and its
-cut sharing the Qxy axis (registered). The band is typed (Qz from, to) or dragged on either image; "From the mean
+under them, both line cuts on one axis with the fits the burn test makes of them (``burnview.draw_first_last``;
+#431, the owner, 2026-12-03: "compare the first and last frames on the same axis"), sharing the images' Qxy axis. The band is typed (Qz from, to) or dragged on either image; "From the mean
 frame" goes back to the burn test's own choice (the rows where the mean frame's signal is, Q-BURN-6). The window
 does the measuring (``MainWindow.showGidBurn``); this page draws (``show_burn``) and reports what the user changes.
 """
@@ -112,8 +112,9 @@ class GidTab(QWidget):
         self.axes = {}
         self.spans = []
         first_img = None
+        cut = None
         for k, ((img, ext, title), prof, det) in enumerate(zip(frames, profiles, details)):
-            ax = fig.add_subplot(gs[0, k], sharey=first_img)
+            ax = fig.add_subplot(gs[0, k], sharey=first_img, sharex=first_img)
             first_img = first_img or ax
             ax.imshow(img, origin='lower', extent=ext, aspect='auto', norm=norm, cmap=cmap, interpolation='nearest')
             ax.axhspan(band[0], band[1], color='w', alpha=0.18, lw=0)
@@ -122,14 +123,17 @@ class GidTab(QWidget):
             ax.set_title(title, fontsize=fontsize, loc='left')
             ax.set_ylabel('$Q_z$ (Å$^{-1}$)', fontsize=fontsize)
             ax.tick_params(axis='x', labelbottom=False)
-            cut = fig.add_subplot(gs[1, k], sharex=ax)
-            burnview.draw_frame_fit(cut, prof, reference, det, 'line cut, rows %d–%d' % tuple(rows),
-                                    fontsize=fontsize, legend=(k == 1))
+            if cut is None:                       # #431: one axis for both line cuts, across the two columns
+                cut = fig.add_subplot(gs[1, :], sharex=ax)
             if reference is not None and 'window' in reference:
                 ax.axvspan(*reference['window'], color='#257de0', alpha=0.10, lw=0)
             self.axes[k] = (ax, cut)
             self.spans.append(SpanSelector(ax, self._dragged, 'vertical', useblit=False, interactive=False,
                                            props=dict(alpha=0.25, facecolor='w')))
+        if cut is not None:
+            tags = [f[2].split(' ', 2)[-1] if f[2].startswith('S# ') else f[2] for f in frames]   # 'pt 1 (first frame)'
+            burnview.draw_first_last(cut, profiles, reference, details, tags,
+                                     'line cuts, rows %d–%d' % tuple(rows), fontsize=fontsize)
         self.band = tuple(band)
         self._quiet = True
         self.loSpin.setValue(float(band[0]))

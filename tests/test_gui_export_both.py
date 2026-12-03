@@ -21,6 +21,8 @@ def _patched(w, qapp):
     qapp.processEvents()
     w.uirefpatch.nextPushButton.click()
     qapp.processEvents()
+    w.ui.refRRFCheckBox.setChecked(False)      # R/RF is on by default since #429 (owner, 2026-12-03): start unticked
+    qapp.processEvents()
 
 
 def test_both_files_whether_or_not_rrf_is_ticked(loaded, qapp, recorder, tmp_path, dataset):

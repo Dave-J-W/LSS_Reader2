@@ -80,7 +80,8 @@ def test_selecting_pilatus_scan_lists_frames(loaded, qapp, dataset, recorder):
 def test_selecting_frame_shows_image(loaded, qapp, dataset, recorder):
     sweep.state_pilatus_one_frame(loaded, qapp, dataset)
     assert recorder.exceptions == []
-    assert loaded.ui.PlotWidget.currentWidget() is loaded.ui.pilatusTab
+    # a reflectivity frame stays on the SpecPlot tab (#427, owner 2026-12-03); its image is read all the same
+    assert loaded.ui.PlotWidget.currentWidget() is loaded.ui.specPlotTab
     img = loaded.pilData[0]
     assert img.shape == (synth.PIL_W, synth.PIL_H)
     # direct-beam column is mirrored: col = NCOLS - X - 1

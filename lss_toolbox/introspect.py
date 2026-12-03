@@ -163,6 +163,8 @@ def capture_one(path):
     here). {'error': text} when it fails or never parses arguments."""
     import argparse
     import runpy
+    if not os.path.isfile(path):             # a packaged build ships only some scripts (lss_toolbox.bundle)
+        return {'error': NOT_IN_BUILD}
     if not uses_argparse(path):
         return {'error': 'no argparse parser'}
 
@@ -189,6 +191,9 @@ def capture_one(path):
          sys.argv[:], sys.path[:]) = saved
 
 
+NOT_IN_BUILD = 'not in this build'
+
+
 def capture_parsers(paths, timeout=180):
     """{path: spec} for every script, in one subprocess (each script's
     imports run there, never in the caller). Paths relative to the
@@ -198,6 +203,11 @@ def capture_parsers(paths, timeout=180):
         return {}
     env = dict(os.environ, MPLBACKEND='Agg', QT_QPA_PLATFORM='offscreen')
     full = [p if os.path.isabs(p) else os.path.join(ROOT, p) for p in paths]
+    out = {p: {'error': NOT_IN_BUILD} for p, f in zip(paths, full) if not os.path.isfile(f)}
+    todo = [(p, f) for p, f in zip(paths, full) if p not in out]     # a missing script never stops the others
+    if not todo:
+        return out
+    paths, full = [p for p, _ in todo], [f for _, f in todo]
     from . import python_command
     prog, argv = python_command(['-m', 'lss_toolbox.introspect'] + full)
     r = subprocess.run([prog] + argv, cwd=ROOT, env=env,
@@ -205,9 +215,11 @@ def capture_parsers(paths, timeout=180):
     try:
         got = json.loads(r.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        return {p: {'error': 'introspection failed: ' + (r.stderr.strip().splitlines() or ['?'])[-1]}
-                for p in paths}
-    return {p: got.get(f, {'error': 'not captured'}) for p, f in zip(paths, full)}
+        out.update({p: {'error': 'introspection failed: ' + (r.stderr.strip().splitlines() or ['?'])[-1]}
+                    for p in paths})
+        return out
+    out.update({p: got.get(f, {'error': 'not captured'}) for p, f in zip(paths, full)})
+    return out
 
 
 # ---------------------------------------------------------------- imports

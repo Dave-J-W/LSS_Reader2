@@ -95,9 +95,13 @@ def default_log(kind):
     return DEFAULT_LOG.get(kind, True)
 
 
-def units(background=False):
-    """The colour bar's label (image_display.md C5)."""
-    text = 'counts / Monc, absorber-corrected'
+PER = {False: 'Monc', 'gain': 'Monc, gain-corrected', 'photons': 'incident photon'}
+
+
+def units(background=False, per='Monc'):
+    """The colour bar's label (image_display.md C5). ``per``: what the counts are divided by, by the window's
+    monitor mode (``PER``; #433, the owner, 2026-12-03: the axis labels follow a change of the normalisation)."""
+    text = 'counts / %s, absorber-corrected' % per
     return text + ', minus background' if background else text
 
 

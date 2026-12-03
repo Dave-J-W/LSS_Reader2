@@ -39,6 +39,8 @@ def free_text(fig, column=0.21):
         if not ax.axison:
             for t in ax.texts:
                 t.set_in_layout(False)
+                if t.get_gid() == burnmod.SUMMARY_GID:        # #432: the burn summary sizes its own lines
+                    continue
                 lines = t.get_text().split('\n')
                 n, longest = len(lines), max((len(x) for x in lines), default=1)
                 fs = min(t.get_fontsize(), 0.8 * H / (1.25 * max(n, 1)), W / (0.62 * max(longest, 1)))   # room for the title
@@ -187,6 +189,44 @@ def draw_frame_fit(ax, profile, reference, detail, title='', fontsize=None, lege
     if legend:
         ax.legend(fontsize=0.8 * fontsize if fontsize else 'small', frameon=False, loc='upper right')
     return chi
+
+
+# #431: the first and the last frame on one axis, each in its colour (the fit a darker line of the same hue)
+FIRST_LAST_COLOURS = (('#2f6db5', '#163d6b'), ('#d0632a', '#8a3510'))
+
+
+def draw_first_last(ax, profiles, reference, details, tags, title='', fontsize=None, legend=True):
+    """The line cuts of two frames (the first and the last of a burn) on one axis, so that they compare at a
+    glance (#431, the owner, 2026-12-03: "compare the first and last frames on the same axis"): points with their
+    errors, and the burn test's fit of each (its total curve), the window fitted shaded once. ``tags``: a name for
+    each ('first frame, pt 1'). Returns the two χ²/dof (nan when none)."""
+    chis = []
+    if reference is not None and reference.get('window', (None, None))[0] is not None:
+        lo, hi = reference['window']
+        ax.axvspan(lo, hi, color='#257de0', alpha=0.08, lw=0, label='window fitted', zorder=0)
+    for prof, det, tag, (c, cfit) in zip(profiles, details, tags, FIRST_LAST_COLOURS):
+        p = np.asarray(prof, float)
+        ax.errorbar(p[:, 0], p[:, 1], p[:, 2], fmt='o', ms=2.5, lw=0.6, color=c, alpha=0.75, label=tag, zorder=2)
+        chi = float('nan')
+        if reference is not None and det is not None:
+            chi = float(det.get('chi2_dof', float('nan')))
+            xx = np.linspace(float(reference['x'][0]), float(reference['x'][-1]), 400)
+            m = burnmod.frame_model(reference, det, xx)
+            curve = m[0] if isinstance(m, tuple) else m
+            if curve is None and det.get('result') is not None:          # the 'fit' estimator
+                r = det['result']
+                xx, curve = getattr(r, 'x', None), getattr(r, 'fit', None)
+            if curve is not None and xx is not None:
+                ax.plot(xx, curve, '-', color=cfit, lw=1.6, zorder=4,
+                        label='fit' + (', χ²/dof %.2f' % chi if chi == chi else ''))
+        chis.append(chi)
+    ax.set_xlabel('$Q_{xy}$ (Å$^{-1}$)', fontsize=fontsize)
+    ax.set_ylabel('I / Monc', fontsize=fontsize)
+    head = title + ''.join('   %s χ²/dof %.2f' % (w, x) for w, x in zip(('first', 'last'), chis) if x == x)
+    ax.set_title(head, fontsize=fontsize, loc='left')
+    if legend:
+        ax.legend(fontsize=0.8 * fontsize if fontsize else 'small', frameon=False, loc='upper right')
+    return chis
 
 
 class FrameFitsPage(QWidget):

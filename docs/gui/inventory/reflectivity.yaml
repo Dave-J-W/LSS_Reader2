@@ -453,6 +453,17 @@
   shown: always
   tooltip: true
   notes: "Added in code (F79, 2026-11-25; core lss_core.fresnel.propose_qoff by tools man, study docs/studies/qoff/summary.md). Never applies by itself (rule 12): the field is unchanged until a menu entry is picked. The edge fit's note goes to Messages. 50 bootstrap replicates for its error (about a second)."
+- id: refQoffModeComboBox
+  kind: combo
+  label: "Edge fit / Roughness / Edge fit + SPEC file (not yet) / Manual"
+  where: "Reflectivity > bottom, right of Propose"
+  handler: refQoffModeChanged
+  does: "How Qoff is proposed by itself for each new Ref Patch result: the edge fit (default), the roughness, an edge fit helped by the SPEC file (a stub: the edge fit is used), or Manual (nothing by itself); a change proposes again"
+  workflows: [reflectivity]
+  needs: "a Ref Patch result of at least 5 points"
+  shown: always
+  tooltip: true
+  notes: "Added in code (#429, owner 2026-12-03). Preference ref_qoff_mode. A Qoff typed into the field is kept. The value and its error go to Messages."
 - id: refRRFCheckBox
   kind: checkbox
   label: "R/RF"

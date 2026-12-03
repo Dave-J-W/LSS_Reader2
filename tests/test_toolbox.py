@@ -185,6 +185,21 @@ def test_capture_never_runs_a_script_past_its_parser(tmp_path):
     assert not flag.exists()
 
 
+def test_a_script_missing_from_the_build_never_stops_the_others(tmp_path):
+    """#435 (owner, 2026-12-03, the packaged build): the Tools window asked for every catalogued script's options
+    in one process; a script the build does not ship (tests/tools/gui_map.py) raised FileNotFoundError there, so
+    no tool got its options and the synthetic data set could not be made."""
+    with_parser = tmp_path / 'with_parser.py'
+    with_parser.write_text('import argparse\nap = argparse.ArgumentParser()\nap.add_argument("--n", type=int, '
+                           'default=3)\nap.parse_args()\n')
+    missing = str(tmp_path / 'not_shipped.py')
+    got = introspect.capture_parsers([missing, str(with_parser)])
+    assert got[missing] == {'error': introspect.NOT_IN_BUILD}
+    assert runner.action_for(got[str(with_parser)], '--n')['default'] == 3
+    assert introspect.capture_one(missing) == {'error': introspect.NOT_IN_BUILD}     # the subprocess's own path
+    assert introspect.main([missing, str(with_parser)]) == 0
+
+
 def test_imports_follow_tool_helpers_into_lss_core():
     deps = introspect.repo_imports('tests/tools/pinhole_figures.py')
     assert {'tests/tools/pinhole_figures.py', 'tests/tools/pinhole_frames.py', 'lss_core/pinhole.py',

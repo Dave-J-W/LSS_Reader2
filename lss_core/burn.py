@@ -816,7 +816,9 @@ def first_frame_notes(res, **compare_kw):
     return out
 
 STYLES = {'constant': ':', 'linear': '--', 'exponential': '-.', 'double exponential': '-'}
-COLOURS = {'intensity': 'C0', 'centre': 'C2', 'fwhm': 'C3'}
+# #432 (the owner, 2026-12-03): "less saturated than pure RGB", and each quantity's colour the same in its panel and
+# in its caption. Before: matplotlib's C0, C2, C3
+COLOURS = {'intensity': '#3f6fa3', 'centre': '#4f8f5c', 'fwhm': '#b5524a'}
 UNITS = {'reflectivity': {'intensity': 'Reflected intensity / Monc'},
          'gid': {'intensity': 'Intensity / Monc', 'centre': r'Position $Q_{xy}$ [$\AA^{-1}$]',
                  'fwhm': r'FWHM [$\AA^{-1}$]'}}
@@ -844,55 +846,64 @@ def normaliser(c, quantity):
 def summary_text(res):
     """The text beside the panels: per quantity the verdict, the best
     model, each model's Δ and the 5 % time; then the limit and the settings."""
+    return '\n'.join(t for _role, t, _q in summary_lines(res))
+
+
+def summary_lines(res):
+    """``summary_text`` as (role, text, quantity) lines, for the plot to set apart (#432, the owner, 2026-12-03:
+    each quantity a larger header, its judgement set apart under it): role 'head' (the quantity), 'verdict'
+    ('stable' or 'changing'), 'body', 'section' (the limit and the settings' first line) or 'blank'."""
     out = []
     for q, c in res.trends.items():
-        out.append(LABELS.get(q, q))
+        out.append(('head', LABELS.get(q, q), q))
         if c.stable is not None:
-            out.append('  %s' % ('stable' if c.stable else 'changing'))
-            out.append('  const − lin %+.1f' % c.delta_constant_linear)
-        out.append('  best: %s' % short(c.best))
+            out.append(('verdict', '  %s' % ('stable' if c.stable else 'changing'), q))
+            out.append(('body', '  const − lin %+.1f' % c.delta_constant_linear, q))
+        out.append(('body', '  best: %s' % short(c.best), q))
         ds = ['%s %.1f' % (short(m), f.delta) for m, f in c.fits.items() if f.ok]
         for i in range(0, len(ds), 2):
-            out.append(('  Δ%s: ' % c.criterion if i == 0 else ' ' * (5 + len(c.criterion))) + ', '.join(ds[i:i + 2]))
+            out.append(('body', ('  Δ%s: ' % c.criterion if i == 0 else ' ' * (5 + len(c.criterion)))
+                        + ', '.join(ds[i:i + 2]), q))
         ch = c.change
         if ch is not None:
             u = res.x_unit() if hasattr(res, 'x_unit') else 's'
             t = '> %.3g %s' % (ch.horizon, u) if math.isinf(ch.confident) else '%.3g %s' % (ch.confident, u)
-            out.append('  %.0f %% in ≥ %s' % (100 * ch.threshold, t))
-            out.append('    (%s%s)' % (short(ch.model), ', extrap.' if ch.extrapolated else ''))
-        out.append('')
+            out.append(('body', '  %.0f %% in ≥ %s' % (100 * ch.threshold, t), q))
+            out.append(('body', '    (%s%s)' % (short(ch.model), ', extrap.' if ch.extrapolated else ''), q))
+        out.append(('blank', '', None))
     t, q = res.safe_time()
     lt = res.limit_trends() if hasattr(res, 'limit_trends') else res.trends
     if q:
-        out.append('Limit (%s): %s' % (', '.join(LABELS.get(x, x).lower() for x in res.limit_quantities
-                                               if x in res.trends), LABELS.get(q, q).lower()))
-        out.append('  %.0f %% in ≥ %.3g %s' % (100 * res.threshold, t, res.x_unit() if hasattr(res, 'x_unit') else 's'))
-        out.append('  (%.0f %% confidence)' % (100 * lt[q].change.confidence))
+        out.append(('section', 'Limit (%s): %s' % (', '.join(LABELS.get(x, x).lower() for x in res.limit_quantities
+                                                            if x in res.trends), LABELS.get(q, q).lower()), None))
+        out.append(('body', '  %.0f %% in ≥ %.3g %s' % (100 * res.threshold, t,
+                                                        res.x_unit() if hasattr(res, 'x_unit') else 's'), None))
+        out.append(('body', '  (%.0f %% confidence)' % (100 * lt[q].change.confidence), None))
         if lt is not res.trends:
-            out.append('  (from %s)' % res.limit_from())
+            out.append(('body', '  (from %s)' % res.limit_from(), None))
     elif res.trends:
-        out.append('No %.0f %% change' % (100 * res.threshold))
-        out.append('  within the horizon')
-    out.append('')
-    out.append('%d frames, %.0f s' % (len(res.t), res.duration()))
-    out.append('time: %s' % res.time)
+        out.append(('section', 'No %.0f %% change' % (100 * res.threshold), None))
+        out.append(('body', '  within the horizon', None))
+    out.append(('blank', '', None))
+    out.append(('body', '%d frames, %.0f s' % (len(res.t), res.duration()), None))
+    out.append(('body', 'time: %s' % res.time, None))
     if getattr(res, 'axis', 'time') == 'dose':
-        out.append('against dose: %.3g %s' % (res.dose_total, res.dose_unit))
+        out.append(('body', 'against dose: %.3g %s' % (res.dose_total, res.dose_unit), None))
     est = (res.reference or {}).get('estimator') if isinstance(res.reference, dict) else None
     if est:
-        out.append('estimator: %s' % est)
+        out.append(('body', 'estimator: %s' % est, None))
     comp = getattr(res, 'companion', None)
     if comp:                                    # the other GID reading, reported beside it (#143)
-        out.append('beside it, %s:' % comp['estimator'])
+        out.append(('body', 'beside it, %s:' % comp['estimator'], None))
         for q, v in verdicts(comp['trends']).items():
-            out.append('  %s %s' % (LABELS.get(q, q).lower(), v))
+            out.append(('body', '  %s %s' % (LABELS.get(q, q).lower(), v), None))
     if getattr(res, 'trend_errors', None):
-        out.append('errors: %s' % res.trend_errors)
+        out.append(('body', 'errors: %s' % res.trend_errors, None))
     if res.window is not None:
-        out.append('Qxy %.3f–%.3f' % tuple(res.window))
+        out.append(('body', 'Qxy %.3f–%.3f' % tuple(res.window), None))
     if getattr(res, 'rows', None) is not None:
-        out.append('rows %d–%d' % tuple(res.rows))
-    return '\n'.join(out)
+        out.append(('body', 'rows %d–%d' % tuple(res.rows), None))
+    return out
 
 
 def _sizes(fontsize):
@@ -920,6 +931,45 @@ def _residual_panel(ax, c, col, fs=None):
     rax.tick_params(labelsize=fs['resid'])
     rax.yaxis.label.set_fontsize(fs['resid'])
     return rax
+
+
+SUMMARY_ROLES = {           # #432: (size × the summary's, weight, style, monospace)
+    'head': (1.45, 'bold', 'normal', False),
+    'verdict': (1.15, 'bold', 'italic', False),
+    'section': (1.15, 'bold', 'normal', False),
+    'body': (1.0, 'normal', 'normal', True),
+    'blank': (0.6, 'normal', 'normal', True),
+}
+SUMMARY_GID = 'burn-summary'      # its texts are sized here, not by burnview.free_text
+
+
+def draw_summary(ax, lines, size, column=0.25):
+    """The summary ``lines`` (``summary_lines``) as a column of texts at the top left of ``ax`` (axes off): each
+    quantity's name a larger header in its colour (COLOURS), its verdict under it in bold italic of the same
+    colour, the details small in grey monospace (#432). Made smaller as a whole when the column (``column``: its
+    fraction of the figure's width) or the figure's height would not hold it. Returns the texts."""
+    fig = ax.figure
+    H = fig.get_figheight() * 72.0 * 0.92
+    W = fig.get_figwidth() * 72.0 * column
+    need = sum(1.25 * SUMMARY_ROLES[r][0] * size for r, _t, _q in lines)
+    wide = max((0.62 * len(t) * SUMMARY_ROLES[r][0] * size for r, t, _q in lines if t), default=1.0)
+    k = min(1.0, H / max(need, 1.0), W / max(wide, 1.0))
+    k = max(k, 5.0 / size) if size > 0 else 1.0
+    out, y = [], 0.0
+    for role, t, q in lines:
+        mult, weight, style, mono = SUMMARY_ROLES[role]
+        fsz = mult * size * k
+        if role != 'blank' and t:
+            colour = COLOURS.get(q, '0.15') if role in ('head', 'verdict') else ('0.15' if role == 'section' else '0.3')
+            txt = ax.annotate(t.strip() if role in ('head', 'verdict') else t, (0.0, 1.0), xycoords='axes fraction',
+                              xytext=(0, -y), textcoords='offset points', va='top', ha='left', fontsize=fsz,
+                              fontweight=weight, fontstyle=style, color=colour,
+                              family='monospace' if mono else None, annotation_clip=False)
+            txt.set_gid(SUMMARY_GID)
+            txt.set_in_layout(False)
+            out.append(txt)
+        y += 1.25 * fsz
+    return out
 
 
 def plot(res, fig, title='', residuals=False, fontsize=None):
@@ -988,8 +1038,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
                    fontsize=fs['legend'], frameon=False, ncol=4, loc='lower left', bbox_to_anchor=(0.0, 1.0))
     text = fig.add_subplot(gs[:, 1])
     text.axis('off')
-    text.text(0.0, 1.0, summary_text(res), va='top', ha='left', fontsize=fs['summary'], family='monospace',
-              transform=text.transAxes)
+    draw_summary(text, summary_lines(res), fs['summary'], column=1.0 / 4.4)
     if title:
         if fontsize is None:
             fig.suptitle(title, fontsize=fs['title'])
