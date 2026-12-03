@@ -77,6 +77,13 @@ lock.release_requested()        # the holder: the pending request (who, when, no
 lock.decline_request()          # the holder keeps it; the next acquire() clears any request left
 ```
 
+Reading the frames (2026-12-03, #398): `reflectivity`, `cut`, `gid_frames` and `mean_frame` take
+`workers=None` and read the frames they are about to use concurrently into the memory cache first
+(`lss_core.images.prefetch`; `images.read_many` returns frames read that way), so on a network drive the
+round trips overlap. `None` is `lss_core.progress.workers()` (`LSS_READER_WORKERS`, else the CPUs, at most 8);
+`1` reads one at a time. The values never depend on it. On a local disk (a first read faster than
+`images.FAST_READ_S`) nothing is prefetched: threads do not speed up decoding.
+
 Not yet available from scripts: background images, single-scan export,
 GISAXS. (GID, cuts, peak fits and burn tests followed: sections below.)
 

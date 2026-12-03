@@ -73,35 +73,63 @@ class MemoryCache:
         self.budget = default_budget_bytes() if budget_bytes is None else budget_bytes
         self._items = OrderedDict()   # key -> (value, nbytes)
         self._by_path = {}            # path -> key currently stored
+        self._inflight = {}           # key -> Event, set when its load ends (see get_or_load)
         self.used = 0
         self.hits = 0
         self.misses = 0
         self._lock = threading.Lock()
 
     def get_or_load(self, path, loader, size_of):
+        """The cached value, or ``loader(path)`` stored. Threads asking for the same key at once wait for the
+        first one's load instead of reading the file again (#398); if that load raises, a waiter loads for
+        itself (and sees its own error) rather than waiting for ever. A value too big for the budget is not
+        stored, so waiters then load it one after the other."""
         key = file_key(path)
+        while True:
+            with self._lock:
+                item = self._items.get(key)
+                if item is not None:
+                    self._items.move_to_end(key)
+                    self.hits += 1
+                    return item[0]
+                event = self._inflight.get(key)
+                if event is None:
+                    event = self._inflight[key] = threading.Event()
+                    break
+            event.wait()
+        try:
+            value = loader(path)
+            nbytes = int(size_of(value))
+            with self._lock:
+                self.misses += 1
+                old = self._by_path.get(key[0])
+                if old is not None and old != key:      # the file changed on disk
+                    self._drop(old)
+                if 0 < nbytes <= self.budget:
+                    if key in self._items:
+                        self._drop(key)
+                    self._items[key] = (value, nbytes)
+                    self._by_path[key[0]] = key
+                    self.used += nbytes
+                    while self.used > self.budget:
+                        self._drop(next(iter(self._items)))
+            return value
+        finally:
+            with self._lock:
+                self._inflight.pop(key, None)
+            event.set()
+
+    def has(self, path):
+        """True when the file's current version is in the cache (it then counts as just used)."""
+        try:
+            key = file_key(path)
+        except OSError:
+            return False
         with self._lock:
-            item = self._items.get(key)
-            if item is not None:
+            if key in self._items:
                 self._items.move_to_end(key)
-                self.hits += 1
-                return item[0]
-        value = loader(path)
-        nbytes = int(size_of(value))
-        with self._lock:
-            self.misses += 1
-            old = self._by_path.get(key[0])
-            if old is not None and old != key:      # the file changed on disk
-                self._drop(old)
-            if 0 < nbytes <= self.budget:
-                if key in self._items:
-                    self._drop(key)
-                self._items[key] = (value, nbytes)
-                self._by_path[key[0]] = key
-                self.used += nbytes
-                while self.used > self.budget:
-                    self._drop(next(iter(self._items)))
-        return value
+                return True
+        return False
 
     def _drop(self, key):
         value, nbytes = self._items.pop(key)

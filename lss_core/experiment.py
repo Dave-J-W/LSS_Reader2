@@ -449,7 +449,7 @@ class Experiment:
                      qc=0.0217, qoff=0.0, norm_factor=None, rrf=True,
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
-                     method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None):
+                     method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None, workers=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -485,11 +485,16 @@ class Experiment:
 
         A scan whose header names the Pilatus 1M has its spot found frame by
         frame, seeded by its frames before (``reflectivity.SpotTrack``, #238);
-        ``spots`` says where each box sat and whether the spot was found."""
+        ``spots`` says where each box sat and whether the spot was found.
+
+        ``workers``: threads that read the frames beforehand (None: lss_core.progress.workers(); 1: one at a
+        time). The values never depend on it (#398)."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
+        self._prefetch([f for f in self.frames(scans)
+                        if points is None or f.scan not in points or f.index in points[f.scan]], workers)
         for f in self.frames(scans):
             if points is not None and f.scan in points and f.index not in points[f.scan]:
                 continue
@@ -683,7 +688,8 @@ class Experiment:
 
     def cut(self, scans, direction, range, axes='Pixels', summed=False, points=None, sum_mode='monitors',
             absfac=None, errors=None, monitor_gain=True, distance=None, db_pos=None,
-            pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False):
+            pinhole=True, bad_pixel_iterations=0, bad_pixel_factor=1, per_photon=False, reject=False,
+            workers=None):
         """Line cuts of the frames of ``scans``, as the window's Line/Area
         Cuts tab with the same settings (lss_core.cuts). ``direction``: one of
         cuts.DIRECTIONS ('Q H', 'Q V', 'Pix H', 'Pix V'); ``range``: (low,
@@ -709,7 +715,7 @@ class Experiment:
         a false-alarm budget p (True: lss_core.stack.P_FALSE), leave out each
         pixel of a frame that Poisson cannot explain from the other frames
         (lss_core.stack.find) before summing; the result's ``rejection`` says
-        what was left out."""
+        what was left out. ``workers``: threads that read the frames beforehand (see ``reflectivity``)."""
         from TwoDDetector import TwoDDetector
         from .errors import MonitorTerms
         det = TwoDDetector('Pilatus')
@@ -721,6 +727,7 @@ class Experiment:
             raise ValueError('no frames with images in scans %s' % list(scans))
         if reject and not (summed and sum_mode == 'monitors'):
             raise ValueError("reject= needs summed=True and sum_mode='monitors' (F40)")
+        self._prefetch(frames, workers)
         data, errs, terms, geoms, labels, norms, counts, afs = [], [], [], [], [], [], [], []
         for k, f in enumerate(frames):
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
@@ -780,15 +787,18 @@ class Experiment:
         return CutResult(out, labels)
 
     def gid_frames(self, scans, points=None, db_pos=None, bad_pixel_iterations=0, bad_pixel_factor=1,
-                   errors=None):
+                   errors=None, workers=None):
         """lss_core.gid.GIDFrame for the frames of ``scans`` (in the window's
         list order), with the values the window takes from the SPEC file;
-        and the detector object the legacy patch sums with."""
+        and the detector object the legacy patch sums with. ``workers``: threads that read the frames
+        beforehand (see ``reflectivity``)."""
         from TwoDDetector import TwoDDetector
         from . import gid as gidmod
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
         out = []
+        self._prefetch([f for f in self.frames(sorted(scans))
+                        if points is None or f.scan not in points or f.index in points[f.scan]], workers)
         for f in self.frames(sorted(scans)):
             if points is not None and f.scan in points and f.index not in points[f.scan]:
                 continue
@@ -1108,10 +1118,17 @@ class Experiment:
         return dosemod.scan_dose(sc.columns, sc.parameters, points, unit=unit, beam_mm=beam_mm, absfac=absfac,
                                  monitor=monitor, scan=scan, shutter=shutter, point_times=pt)
 
-    def mean_frame(self, frames):
+    def _prefetch(self, frames, workers=None, progress=None):
+        """Read the frames' files concurrently into the memory cache (images.prefetch), so that the serial
+        loop that follows reads from memory (#398). Values are unchanged."""
+        from .images import prefetch
+        return prefetch([f.path for f in frames], workers=workers, progress=progress)
+
+    def mean_frame(self, frames, workers=None):
         """The mean of ``frames``' images per monitor count (rows × columns, as
         read; no bad-pixel removal), e.g. for burn.signal_rows."""
         from .images import read_pilatus
+        self._prefetch(frames, workers)
         return np.mean([np.asarray(read_pilatus(f.path), float) / f.monitor for f in frames], axis=0)
 
     def spectra(self, scans, channels=None):
