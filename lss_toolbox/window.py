@@ -69,6 +69,10 @@ class ParserLoader(QtCore.QObject):
 
     def start(self):
         todo = [s for s in self.scripts if cached_parser(s) is None]
+        missing = [s for s in todo if not os.path.isfile(os.path.join(ROOT, s))]   # not shipped in this build
+        if missing:
+            store_parsers({s: {'error': introspect.NOT_IN_BUILD} for s in missing})
+            todo = [s for s in todo if s not in missing]
         if not todo:
             QtCore.QTimer.singleShot(0, lambda: self.loaded.emit({s: cached_parser(s) for s in self.scripts}))
             return
