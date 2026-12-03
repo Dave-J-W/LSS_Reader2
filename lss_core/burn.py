@@ -729,7 +729,8 @@ def verdicts(trends_):
     """{quantity: 'stable' | 'changing' | 'best <model>'} of a trends dict."""
     out = {}
     for q, c in trends_.items():
-        out[q] = ('stable' if c.stable else 'changing') if c.stable is not None else 'best %s' % c.best
+        out[q] = (('stable' if c.stable else 'changing') if c.stable is not None else
+                  'best %s' % c.best if c.best else NO_FIT)
     return out
 
 
@@ -820,6 +821,12 @@ UNITS = {'reflectivity': {'intensity': 'Reflected intensity / Monc'},
          'gid': {'intensity': 'Intensity / Monc', 'centre': r'Position $Q_{xy}$ [$\AA^{-1}$]',
                  'fwhm': r'FWHM [$\AA^{-1}$]'}}
 SHORT = {'constant': 'const', 'linear': 'lin', 'exponential': 'exp', 'double exponential': 'dbl'}
+NO_FIT = 'no model fitted'       # a trend with too few usable frames (#400): said, never a KeyError
+
+
+def short(model):
+    """The short name of a trend model; ``NO_FIT`` for none ('' or None: nothing could be fitted, #400)."""
+    return SHORT.get(model, model) if model else NO_FIT
 
 
 def normaliser(c, quantity):
@@ -843,8 +850,8 @@ def summary_text(res):
         if c.stable is not None:
             out.append('  %s' % ('stable' if c.stable else 'changing'))
             out.append('  const − lin %+.1f' % c.delta_constant_linear)
-        out.append('  best: %s' % SHORT[c.best])
-        ds = ['%s %.1f' % (SHORT[m], f.delta) for m, f in c.fits.items() if f.ok]
+        out.append('  best: %s' % short(c.best))
+        ds = ['%s %.1f' % (short(m), f.delta) for m, f in c.fits.items() if f.ok]
         for i in range(0, len(ds), 2):
             out.append(('  Δ%s: ' % c.criterion if i == 0 else ' ' * (5 + len(c.criterion))) + ', '.join(ds[i:i + 2]))
         ch = c.change
@@ -852,7 +859,7 @@ def summary_text(res):
             u = res.x_unit() if hasattr(res, 'x_unit') else 's'
             t = '> %.3g %s' % (ch.horizon, u) if math.isinf(ch.confident) else '%.3g %s' % (ch.confident, u)
             out.append('  %.0f %% in ≥ %s' % (100 * ch.threshold, t))
-            out.append('    (%s%s)' % (SHORT[ch.model], ', extrap.' if ch.extrapolated else ''))
+            out.append('    (%s%s)' % (short(ch.model), ', extrap.' if ch.extrapolated else ''))
         out.append('')
     t, q = res.safe_time()
     lt = res.limit_trends() if hasattr(res, 'limit_trends') else res.trends

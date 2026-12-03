@@ -27,6 +27,10 @@ DEFAULTS = {
     # Ref Patch: how the factor at a join is fitted, 'joint' (one curve through both
     # scans, lss_core.patching; default since 2026-11-22, the gauntlet) or 'legacy'
     'ref_patch_method': 'joint',
+    # Ref Patch: the curve it gives (lss_core.experiment.REF_OUTPUTS; owner, 2026-12-02, #379, #341): 'stitched'
+    # (every factor fitted, then the measured points merged where Qz coincide), 'points' (every point as
+    # measured) or 'averaged' (the chain the patch steps through, as before 2026-12-03)
+    'ref_patch_output': 'stitched',
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],

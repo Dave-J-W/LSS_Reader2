@@ -59,7 +59,10 @@ def test_default_joint_patch_gets_its_own_sidecar(kw, loaded, qapp, recorder, tm
     assert loaded.refMethodUsed == 'joint'
     _check(ref, rrf)
     t = gls.load(ref[:-4] + '.cov.json').term('stitch')
-    assert t.provenance['method'] == 'joint'
+    if loaded.refOutputUsed == 'averaged':       # a join the joint fit cannot make: the chain (#379)
+        assert t.provenance['method'] == 'joint'
+    else:                                        # the stitched output, the default since #379: its own Σ
+        assert t.provenance['method'].startswith('joint (') and t.provenance['merge'] == 'coincident'
     assert any('Covariance written' in m for _, _, m in loaded.messages)
 
 

@@ -136,7 +136,8 @@ def test_on_values_unchanged_errors_grow(run):
     assert np.all(on.ref[:, 2] >= base.ref[:, 2] * (1 - 1e-12)) and np.any(on.ref[:, 2] > base.ref[:, 2] * 1.01)
     # the replay with W and Σ beside it gives the curve's own numbers, its error column included
     ref_cd, _ = on.covariance()
-    assert np.allclose(ref_cd.y, on.ref[:, 1], rtol=0, atol=0) and np.allclose(ref_cd.yerr, on.ref[:, 2], rtol=1e-12)
+    assert np.allclose(ref_cd.y, on.ref[:, 1], rtol=0, atol=0) and \
+        np.allclose(ref_cd.error_column(), on.ref[:, 2], rtol=1e-12)
     # the stitched covariance carries it too
     b_st, _ = base.covariance('stitched')
     o_st, _ = on.covariance('stitched')
@@ -148,16 +149,21 @@ def test_an_earlier_step_moves_the_later_factors_slightly(run):
     """As coded (found 2026-12-03, #375): a step at an earlier join widens the merged curve's error column, and
     the next join's overlap fit weights the curve by it, so the later scans' factors move a little. On this
     synthetic run (steps at both joins: 0.80 % and 5.6 %) R moves by at most 1e-4 relative, against error bars
-    of several %; the scans before the second join do not move at all."""
+    of several %; the scans before the second join do not move at all. That is the averaged chain's; the stitched
+    output (the default since #379) fits each join on the scans' own points, so its values do not move at all."""
     exp, scans = run
-    base = exp.reflectivity(scans, errors='budget')
-    on = exp.reflectivity(scans, errors='budget', between_scans=True)
+    base = exp.reflectivity(scans, errors='budget', output='averaged')
+    on = exp.reflectivity(scans, errors='budget', between_scans=True, output='averaged')
     assert set(on.settings['step_terms']) == {0, 1}
     assert np.array_equal(on.ref[:, 0], base.ref[:, 0])
     rel = np.abs(on.ref[:, 1] / base.ref[:, 1] - 1)
     assert 0 < rel.max() < 1e-4
     q_second = float(on.per_scan[on.order[2]][:, 0].min())
     assert np.all(rel[on.ref[:, 0] < q_second - 1e-9] == 0)
+    st_base = exp.reflectivity(scans, errors='budget')
+    st_on = exp.reflectivity(scans, errors='budget', between_scans=True)
+    assert np.array_equal(st_on.ref[:, :2], st_base.ref[:, :2])
+    assert np.all(st_on.ref[:, 2] >= st_base.ref[:, 2] * (1 - 1e-12))
 
 
 def test_chain_adds_exactly_x_squared(run):

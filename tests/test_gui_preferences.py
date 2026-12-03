@@ -47,6 +47,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
     assert stored == {'calibrated_foils': False, 'patch_auto_known_ratio': False,
                       'patch_threshold_percent': 5.5, 'mca_channels': [],   # mca_channels: 2026-11-19
                       'ref_patch_method': 'legacy',                         # 2026-11-22 (default 'joint')
+                      'ref_patch_output': 'stitched',                       # the stitched output (owner, 2026-12-02, #379)
                       'patch_foil_prior': True,                             # the foil prior on (owner, 2026-12-02, #395)
                       'patch_between_scans': False,                         # the between-scan step error off (#375)
                       'pilatus_ff_legacy': False,                           # PILATUS3 flat field exact (#390)

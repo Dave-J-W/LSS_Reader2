@@ -113,6 +113,10 @@ class ReflectivityResult:
     rate_rel: dict = None                              # scan -> the rate correction's relative error of each row of
     #                                                    per_scan (#388; NaN without camserver's errors), for the
     #                                                    sidecar's optional term 'rate_correction'
+    chain: np.ndarray = None                           # the averaged chain (reflectivity.patch) the patch stepped
+    #                                                    through; ``patched`` is the output (#379)
+    output_covdata: object = None                      # the stitched output's CovData before normalisation, or
+    #                                                    None for the averaged chain (#379)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -120,9 +124,11 @@ class ReflectivityResult:
         ``CovData`` after the window's normalisation, sort, Q_z offset and
         Fresnel division (rrf None without R/R_F).
 
-        ``method``: None (default) the patch this result was made with
-        (``self.method``: 'joint' or 'legacy'), replayed with W and Σ carried
-        beside it, so x and y are exactly ``self.ref``/``self.rrf``; or
+        ``method``: None (default) the curve this result gives
+        (``settings['output']``, #379: 'stitched' or 'points' the stitched
+        patch below, merged as the output was; 'averaged' the patch it was
+        made with, ``self.method``: 'joint' or 'legacy', replayed with W and
+        Σ carried beside it), so x and y are exactly ``self.ref``/``self.rrf``; or
         'legacy'/'joint' explicitly; 'corrected' (the hand-off's §3.2 chain);
         'stitched' (``lss_core.patching.chain``: every point as measured,
         averaged only where Q_z coincide). ``error_column``: 'legacy' (the
@@ -130,7 +136,8 @@ class ReflectivityResult:
         default 'legacy' for the 'legacy'/'joint' replays, 'total' otherwise."""
         from . import covariance_export as ce
         st = self.settings
-        method = method or self.method
+        out = st.get('output', 'averaged')          # results of before #379 are the averaged chain
+        method = method or ('stitched' if out in ('stitched', 'points') else self.method)
         drops, factors = st.get('drops'), st.get('factors')
         steps = st.get('step_terms') or None
         prior = st.get('foil_prior') or None
@@ -143,6 +150,10 @@ class ReflectivityResult:
                 raise ValueError("the 'corrected' chain has no between-scan step error; use 'joint' or 'stitched'")
             cd = ce.corrected_chain(self.per_scan, self.order, drops, factors,
                                     self.absorbers).covdata(error_column or 'total')
+        elif method == 'stitched' and out in ('stitched', 'points'):    # the output itself (#379)
+            if error_column == 'legacy':
+                raise ValueError("the 'stitched' output has no folded error column")
+            cd = output_curve(self.per_scan, self.order, drops, out, steps, prior, self.absorbers)
         elif method == 'stitched':
             if error_column == 'legacy':
                 raise ValueError("the 'stitched' output has no folded error column")
@@ -231,6 +242,35 @@ class CurveResult:
     label: str
     fit: object = None
     fit_label: str = ''
+
+
+REF_OUTPUTS = ('stitched', 'points', 'averaged')
+DEFAULT_REF_OUTPUT = 'stitched'      # owner, 2026-12-02 (#379): fit every factor, then merge the measured points
+
+
+def output_used(output, method, factors=None):
+    """The curve ``Experiment.reflectivity`` (and the window's Ref Patch) gives for ``output`` (None: the
+    default, 'stitched'): the legacy patch and known ratios (``factors``, which the stitched patch refuses)
+    always give the averaged chain."""
+    output = output or DEFAULT_REF_OUTPUT
+    if output not in REF_OUTPUTS:
+        raise ValueError('output %r: one of %s' % (output, ', '.join(REF_OUTPUTS)))
+    if method == 'legacy' or factors:
+        return 'averaged'
+    return output
+
+
+def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, absorbers=None):
+    """The stitched output before normalisation (#379, #341), as ``CovData``: every factor fitted
+    (``patching.chain``, with the foil prior ``prior`` and the foils ``absorbers`` as the patch took them),
+    every measured point scaled by its scan's factor, then (``output`` 'stitched') averaged where Q_z coincide
+    or ('points') all kept; error column √diag C. ``covariance_export.joint_covdata``, which raises ValueError
+    for drops of the merged curve. The factors are fitted as the patch's joint fits are (``patching``'s Qc and
+    no Qoff, as ``reflectivity.join_factor``), so the output does not move with the reduction's Qc or Qoff."""
+    from . import covariance_export as ce, patching
+    merge = {'stitched': 'coincident', 'points': 'none'}[output]
+    return ce.joint_covdata(per_scan, order, drops, None, qc=patching.QC, qoff=0.0, merge=merge,
+                            step_terms=step_terms or None, **ce.chain_prior(order, prior, absorbers))
 
 
 def ref_centre(lines):
@@ -499,7 +539,7 @@ class Experiment:
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
-                     foil_prior=True, workers=None, saturated='exclude'):
+                     foil_prior=True, workers=None, saturated='exclude', output=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -562,6 +602,14 @@ class Experiment:
         and the module edge (2 pixels) never enter a box, nor the edge ramp (2-7 pixels in) a background box: each
         box is summed over its other pixels times n / m. ``chip_boundary`` lists the points whose signal box
         touches a chip boundary (a warning: larger pixels, charge sharing).
+
+        ``output`` (#379, #341; None is 'stitched', the default since 2026-12-03): the curve ``patched``, ``ref``
+        and ``rrf`` hold. 'stitched': every factor fitted (``patching.chain``), every measured point scaled by its
+        scan's factor, averaged only where Q_z coincide, error column √diag C (owner, 2026-12-02); 'points': the
+        same with every point kept as measured (owner, #142 B2); 'averaged': the chain the patch steps through
+        (``reflectivity.patch``: each scan merged into the curve so far, as before 2026-12-03). The legacy patch,
+        known ratios (``factors``) and drops of the merged curve give 'averaged' (a note says why); the chain is
+        always ``chain``, and ``settings['output']`` says which curve was given.
 
         ``workers``: threads that read the frames beforehand (None: lss_core.progress.workers(); 1: one at a
         time). The values never depend on it (#398)."""
@@ -631,8 +679,25 @@ class Experiment:
         prior = self._foil_prior(per_scan, order) if foil_prior and method != 'legacy' else {}
         patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms,
                              prior=prior)
-        ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
-                                   qc, qoff, norm_factor, rrf)
+        chain = patched
+        used = output_used(output, method, factors)
+        cd = None
+        if used != 'averaged':
+            try:
+                cd = output_curve(per_scan, order, drops, used, step_terms, prior, self._foil_settings(order))
+            except ValueError as e:                # drops of the merged curve: the chain is the output (#379)
+                notes.append((None, 'the averaged chain is the output: %s' % e))
+                used = 'averaged'
+        elif factors and method != 'legacy' and output != 'averaged':
+            notes.append((None, 'the averaged chain is the output: known ratios are a legacy-patch option'))
+        if cd is not None:                         # its own error column, √diag C after the normalisation
+            from . import covariance_export as ce
+            patched = cd.array()
+            rcd, fcd = ce.finish(cd, qc, qoff, norm_factor, rrf)
+            ref, out_rrf = rcd.array(), (fcd.array() if fcd is not None else None)
+        else:
+            ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
+                                       qc, qoff, norm_factor, rrf)
         moved = self._join_moved(order)
         from . import joinchecks
         slope = joinchecks.join_slopes(per_scan, order)
@@ -640,9 +705,9 @@ class Experiment:
                       join_slope=slope) if between_scans else {})
         if prior:
             extra['foil_prior'] = prior
-        return ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
+        res = ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
-                                       factors=factors, method=method, repeats=repeats,
+                                       factors=factors, method=method, repeats=repeats, output=used,
                                        mask=[list(sp) for sp in masked] if mask else None, saturated=saturated,
                                        **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
@@ -650,6 +715,8 @@ class Experiment:
                                   self._energy_kev(order), minutes, moved, slope, full, chips,
                                   {k: np.array([rates.get((k, p), np.nan) for p in pts[k]]) for k in per_scan}
                                   if rates else None)
+        res.chain, res.output_covdata = chain, cd
+        return res
 
     def _energy_kev(self, order):
         """The first scan's energy (keV) from its wavelength, or None."""

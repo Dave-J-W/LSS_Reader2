@@ -46,8 +46,12 @@ def test_the_excess_is_the_counting_scale_and_only_under_budget(nx):
     assert all(p[3] == 0 for p in nx['legacy'].frame_parts.values())
     assert all(p[3] == 0 for p in nx['budget'].frame_parts.values())   # 'budget' alone: scale 1
     d, b = eb.reflectivity(nx[None]), eb.reflectivity(nx['budget'])
-    # the excess is extra: the counting part is the same (to the patch factors, which the weights move by ~3e-5)
-    assert np.allclose(d.parts['counting_signal'], b.parts['counting_signal'], rtol=1e-4)
+    # the excess is extra: the counting part is the same (to the patch factors, which the weights move by ~1e-4)
+    # on points of one scan; where the stitched output (#379) merges two scans' points at one Qz, their inverse
+    # variance weights follow the error model, so those few points move (3 of NX's 9 by up to 1 %)
+    one = (nx[None].covariance()[0].W > 0).sum(axis=1) == 1
+    assert np.allclose(d.parts['counting_signal'][one], b.parts['counting_signal'][one], rtol=1e-4)
+    assert np.allclose(d.parts['counting_signal'], b.parts['counting_signal'], rtol=1e-2)
 
 
 def test_the_monitor_part_follows_the_model(nx):
@@ -87,7 +91,11 @@ def test_the_between_scan_step_error_is_its_own_part():
     assert measured.settings['step_terms'] == {}
     assert np.all(eb.reflectivity(measured).parts['between_scans'] == 0)
     x = 0.02
-    r = exp.reflectivity([6, 7, 8, 9], between_scans=((0.0, np.inf, x, None),))
+    flat = ((0.0, np.inf, x, None),)
+    # the split replays the averaged chain; on the stitched output (#379) it is refused, saying so
+    with pytest.raises(ValueError, match="output='averaged'"):
+        eb.reflectivity(exp.reflectivity([6, 7, 8, 9], between_scans=flat))
+    r = exp.reflectivity([6, 7, 8, 9], between_scans=flat, output='averaged')
     assert r.settings['step_terms'] == {0: x, 1: x, 2: x}
     b = eb.reflectivity(r)
     tot = np.sqrt(sum(b.parts[p] ** 2 for p in eb.PARTS))

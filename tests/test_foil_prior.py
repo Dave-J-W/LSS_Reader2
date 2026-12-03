@@ -198,8 +198,9 @@ def test_window_default_script_and_sidecar(window, qapp, recorder, tmp_path):
         if on:
             with open(out + '_ref.cov.json', encoding='utf-8') as f:
                 prov = next(t for t in json.load(f)['terms'] if t['name'] == 'stitch')['provenance']
-            assert len(prov.get('foil_correlated_joins', [])) == sources.count('joint + foils') or \
-                sources.count('joint + foils') < 2
+            # the stitched output (default since #379): each join's prior in the joint fit's provenance
+            assert prov['merge'] == 'coincident' and '+prior' in prov['method']
+            assert sum(j['prior_used'] for j in prov['joins']) == sources.count('joint + foils')
         script = window.reflectivityScript(str(tmp_path / ('scripted_%s' % on)))
         assert ('foil_prior=False' in script) != on
         exec(compile('exp = Experiment(%r)\n' % window.specFileName + script, 'script', 'exec'),

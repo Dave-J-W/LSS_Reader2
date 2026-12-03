@@ -85,3 +85,22 @@ def test_the_public_burns_are_not_flagged():
     for n in (14, 15):
         r = exp.burn(n)
         assert r.first_frame == {} and not any(x.startswith('first frame') for x in r.notes)
+
+
+def test_a_trend_with_nothing_fitted_is_said_not_raised():
+    """#400 (the GUI manager's smoke run of 2026-12-02): a burn whose trends could not be fitted (here two
+    frames: fewer than 3 points) has an empty best model. summary_text, verdicts and plot say "no model
+    fitted" instead of raising KeyError ''."""
+    t = np.array([5.0, 15.0])
+    res = burn.BurnResult(scan=1, kind='gid', t=t, time='clock', points=[0, 1])
+    res.values = {'intensity': (np.array([1.0, 0.98]), np.array([0.01, 0.01])),
+                  'fwhm': (np.array([0.02, 0.02]), np.array([2e-4, 2e-4]))}
+    res.seconds = np.full(2, 10.0)
+    res.trends = burn.analyse(res.x, res.values, errors='scatter')
+    assert all(not c.best for c in res.trends.values())
+    text = burn.summary_text(res)
+    assert '  best: %s' % burn.NO_FIT in text
+    assert set(burn.verdicts(res.trends).values()) == {burn.NO_FIT}
+    burn.plot(res, matplotlib.figure.Figure(), residuals=True)
+    assert burn.short('linear') == 'lin' and burn.short('') == burn.short(None) == burn.NO_FIT
+
