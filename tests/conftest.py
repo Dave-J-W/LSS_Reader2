@@ -45,6 +45,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
+import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 # ---- parallel by default (2026-11-23) ---------------------------------------
@@ -202,6 +203,20 @@ def _pilatus_reading_restored():
     images.FLAT_FIELD_EXACT = True
     yield
     images.FLAT_FIELD_EXACT = True
+
+
+_NUMPY_ERR = np.geterr()        # numpy's floating-point error mode as the test session started
+
+
+@pytest.fixture(autouse=True)
+def _numpy_error_mode_restored():
+    """Every test starts with numpy's floating-point error mode as the session started. ``MainWindow()`` sets
+    ``np.seterr(invalid='ignore', divide='ignore')`` for the whole process (the program wants it), so without
+    this every test after a window test in the same worker ran with those warnings silenced (owner,
+    2026-12-03: "fix the seterr leak too")."""
+    np.seterr(**_NUMPY_ERR)
+    yield
+    np.seterr(**_NUMPY_ERR)
 
 
 class Recorder:
