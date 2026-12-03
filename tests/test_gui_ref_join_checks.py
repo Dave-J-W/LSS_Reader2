@@ -88,3 +88,18 @@ def test_the_patch_keeps_the_checks_and_reports_once(loaded, qapp, recorder):
     w.refJoinCheckReport()
     w.updateRefPlotData()
     assert recorder.exceptions == []
+
+
+def test_a_moved_sample_is_flagged_and_its_height_is_not(window, recorder):
+    """#375: a join where Sample_X moved says so (the beam on another spot); Sample_H, which follows the angle, does
+    not count."""
+    window.scanqzframe = {1: _scan(Q_A), 2: _scan(Q_B, -40.0, 0.3)}
+    window.refScale = {1: 1.0}
+    pa = {'S1T': 0.1, 'Absorber': 2, 'Sample_X': 3.0, 'Sample_H': 0.1}
+    ck = window.refJoinChecks(1, 2, (0.3, 0.0015), (0.3, 0.005), 1.0, pa, dict(pa, Sample_X=5.0, Sample_H=0.4))
+    assert ck['moved'] == {'Sample_X': pytest.approx(2.0)}
+    tags = dict(window.refCheckTags(ck))
+    assert 'sample moved' in tags and 'Sample_X +2' in tags['sample moved'] and 'Sample_H is not counted' in tags['sample moved']
+    ck = window.refJoinChecks(1, 2, (0.3, 0.0015), (0.3, 0.005), 1.0, pa, dict(pa, Sample_H=0.4))
+    assert ck['moved'] == {} and 'sample moved' not in dict(window.refCheckTags(ck))
+    assert recorder.exceptions == []

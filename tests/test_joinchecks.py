@@ -90,3 +90,15 @@ def test_join_checks_on_a_synthetic_series_change_nothing(tmp_path):
         assert c.slits == {} and c.p29 is None and c.summary().startswith('join %d' % c.join)
     run, used = exp.p29_check()
     assert not run.affected_run and 'not judged' in run.verdict
+
+
+def test_sample_moves_reports_the_translation_and_tilt_not_the_height():
+    """#375: Sample_X and Tilt that moved between two scans' headers; Sample_H follows the angle at every join of a
+    reflectivity series, so it is not a move; a change under SAMPLE_MOVE_TOL is none."""
+    pa = {'Sample_X': 10.0, 'Sample_H': 1.2, 'Tilt': 0.0}
+    pb = {'Sample_X': 11.5, 'Sample_H': 1.9, 'Tilt': 0.0005}
+    assert jc.sample_moves(pa, pb) == {'Sample_X': pytest.approx(1.5)}
+    assert jc.sample_moves(pa, dict(pb, Tilt=0.02))['Tilt'] == pytest.approx(0.02)
+    assert jc.sample_moves(pa, dict(pa)) == {} and jc.sample_moves({}, pb) == {}
+    c = jc.JoinCheck(1, 1, 2, 0.1, 0.12, 0.0, 0.01, moved=jc.sample_moves(pa, pb))
+    assert any(f.startswith('sample moved (Sample_X +1.5)') for f in jc.flags_of(c))

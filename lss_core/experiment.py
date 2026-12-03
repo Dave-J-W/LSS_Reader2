@@ -643,8 +643,8 @@ class Experiment:
         """Each join of the reflectivity ``scans`` checked (``lss_core.joinchecks``; reports, changes nothing):
         the joint fit of each scan against the one before it (as ``patching.chain``), the truth where it is known
         (the calibrated foils' step, or 1 when both scans have the same absorber), the slit blades that moved,
-        Monc/Monp across the join, the minutes between the overlap points, the slope change across the join and the
-        P29 verdict. ``result``: a ``reflectivity`` result of these scans to reuse; ``kw`` go to ``reflectivity``.
+        Monc/Monp across the join, the minutes between the overlap points, the slope change across the join, the
+        sample's motors that moved (Sample_X, Tilt: #375) and the P29 verdict. ``result``: a ``reflectivity`` result of these scans to reuse; ``kw`` go to ``reflectivity``.
         Returns a list of ``joinchecks.JoinCheck``."""
         from . import absorbers, joinchecks as jc, patching
         r = result if result is not None else self.reflectivity(scans, **kw)
@@ -675,6 +675,7 @@ class Experiment:
                 c.step = c.delta - c.known
                 c.z = c.step / math.hypot(c.err, c.known_err)
             c.slits = jc.slit_changes(pa, pb)
+            c.moved = jc.sample_moves(pa, pb)
             ca, cb = self.scans[na].columns, self.scans[nb].columns
             if all(k in ca and k in cb for k in ('L', 'Monc', 'Monp')):
                 c.mon_ratio = refl.monitor_change(ca['L'], ca['Monc'], ca['Monp'], cb['L'], cb['Monc'], cb['Monp'])

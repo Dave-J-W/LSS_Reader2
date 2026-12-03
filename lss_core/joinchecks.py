@@ -15,6 +15,14 @@ error d = ln(fitted) − ln(truth) is about −ln(Monc/Monp change) shows it: on
 beamtimes, d / ln(ratio) was −1.0 with steps of −33 to −45 %, and within a few per cent elsewhere
 (docs/studies/excess_remedy_real/slits/). ``p29_join`` scores one join, ``p29_run`` a set of them.
 
+**The sample moved between the scans** (#375). The people who ran the owner's later beamtimes moved the sample
+sideways between scans, so the beam met a fresh, less dosed spot. ``sample_moves`` reports the change of
+``SAMPLE_MOTORS`` (Sample_X, the translation, and Tilt) between the two scans' ``#P`` headers. Sample_H is left
+out: the diffractometer moves it with the angle (with the arm heights and 2θ), so it changes at every join of a
+reflectivity series (all 95 joins of one of the owner's files, 2026-12-03). A step at such a join is a real
+level change between spots, which the fitted factor measures; what it cannot absorb is a change of shape, which
+the slope check sees.
+
 What it means for a stitched curve: nothing, when the joins are free. The free factor absorbs a constant
 monitor error on the later scan, and the curve is normalised to its plateau. It matters for anything compared
 across slit settings without a join (direct-beam or absolute normalisation, fluorescence or GID at other
@@ -31,6 +39,8 @@ P29_BAND = (-1.5, -0.5)       # d / ln(Monc/Monp change) of a join where Monc mi
 P29_MIN_STEP = 0.10           # and |d| at least this (ln units)
 P29_MIN_JOINS = 3             # joins across a slit change needed to judge a run
 MONITOR_TOLERANCE = 0.03
+SAMPLE_MOTORS = ('Sample_X', 'Tilt')    # sx (mm) and the tilt (deg); not Sample_H, which follows the angle
+SAMPLE_MOVE_TOL = 1e-3                  # a change below this (mm or deg) is not a move
 
 
 @dataclass
@@ -82,6 +92,20 @@ def slit_changes(params_a, params_b, tol=1e-4):
     """{blade: change} of the S0–S4 slit blades between two scans' headers (only those that moved)."""
     out = {}
     for k in SLITS:
+        try:
+            v = float(params_b[k]) - float(params_a[k])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if abs(v) > tol:
+            out[k] = v
+    return out
+
+
+def sample_moves(params_a, params_b, tol=SAMPLE_MOVE_TOL, motors=SAMPLE_MOTORS):
+    """{motor: change} of the sample's position motors (``SAMPLE_MOTORS``) between two scans' headers, only those
+    that moved by more than ``tol`` (#375)."""
+    out = {}
+    for k in motors:
         try:
             v = float(params_b[k]) - float(params_a[k])
         except (KeyError, TypeError, ValueError):
@@ -163,6 +187,7 @@ class JoinCheck:
     slope: JoinSlope = None
     p29: bool = None
     flags: list = field(default_factory=list)
+    moved: dict = field(default_factory=dict)       # the sample's motors that moved (sample_moves, #375)
 
     def summary(self):
         f = '; '.join(self.flags) or 'no flag'
@@ -177,6 +202,9 @@ def flags_of(c):
         out.append('slope changes across the join (z %+.1f): the sample or beam changed between the scans' % c.slope.z)
     if c.slits:
         out.append('slit moved (%s)' % ', '.join(sorted({k[:2] for k in c.slits})))
+    if c.moved:
+        out.append('sample moved (%s): the beam is on another spot' % ', '.join('%s %+.3g' % kv
+                                                                                for kv in sorted(c.moved.items())))
     if c.p29:
         out.append('step ≈ −ln(Monc/Monp ×%.2f): Monc missed part of the added beam (P29)' % c.mon_ratio)
     if c.z is not None and np.isfinite(c.z) and abs(c.z) > 3:

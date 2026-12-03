@@ -9628,7 +9628,7 @@ class MainWindow (QMainWindow):
         import math
         from lss_core import joinchecks as jc, patching
         out=dict(q=None,slits=[],monitor=None if mon is None else float(mon),truth=None,step=None,z=None,
-                 p29=None,slope_z=None,slope_flagged=False)
+                 p29=None,slope_z=None,slope_flagged=False,moved={})
         try:
             da,db=np.atleast_2d(self.scanqzframe[a]),np.atleast_2d(self.scanqzframe[b])
             out['q']=[float(db[:,0].min()),float(da[:,0].max())]
@@ -9637,6 +9637,7 @@ class MainWindow (QMainWindow):
                 out['slope_z'],out['slope_flagged']=float(sl.z),bool(sl.flagged)
             slits=jc.slit_changes(pa,pb)
             out['slits']=sorted({k[:2] for k in slits})
+            out['moved']={k:float(v) for k,v in jc.sample_moves(pa,pb).items()}     # #375: the beam on another spot
             truth,trel=None,0.0
             if known is not None:
                 truth,trel,out['truth']=float(known[0]),float(known[1]),'foils'
@@ -9679,6 +9680,13 @@ class MainWindow (QMainWindow):
                         'lss_core.joinchecks.slope_change): the sample, the beam on it or the background changed '
                         'between the scans, which no factor can absorb. On the owner\'s later beamtimes such joins '
                         'carried the misses (DATA_NEEDS 17c). Marked on the Reflectivity plot.' % ck['slope_z']))
+        if ck.get('moved'):
+            moves=', '.join('%s %+.3g' % kv for kv in sorted(ck['moved'].items()))
+            out.append(('sample moved',
+                        'The sample moved between the scans (%s; mm, Tilt in degrees): the beam is on another, less '
+                        'dosed spot (#375). The fitted factor measures a level change between the spots; a change of '
+                        'shape it cannot absorb, which the slope check looks for. Sample_H is not counted: it '
+                        'follows the angle at every join.' % moves))
         return out
 
     def refPreviewFactor(self):
