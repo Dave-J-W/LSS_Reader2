@@ -288,10 +288,44 @@ the same files. It is also written to the log.
 | `lss_core.fluorescence` | spectrum normalisation, window sum, `_flu.txt` |
 | `lss_core.normalise` | monitor and absorber normalisation of a frame |
 | `lss_core.stitching` | joining two curves (`join`), Fresnel reflectivity |
-| `lss_core.images` | `read_pilatus`: fast, cached, bit-identical image reading |
+| `lss_core.images` | `read_pilatus`: fast, cached, bit-identical image reading; `prefetch` / `read_many`: many frames read ahead on threads (#398) |
+| `lss_core.progress` | progress, Cancel and threads without Qt: `Progress`, `parallel_map`, `BackgroundTask`, `workers` (#398; next section) |
 | `lss_core.cache` | the memory cache (budget from `LSS_READER_RAM_CACHE_MB`) |
 | `lss_core.numbers` | number parsing for SPEC/MCA text, without `eval` |
 | `spec_routines.specread` | the SPEC reader (no Qt needed) |
+
+## Progress, Cancel and threads (2026-12-03, #398)
+
+**How many threads:** a call's `workers=` where it takes one, else `LSS_READER_WORKERS`, else the CPUs (at most 8).
+`1` runs everything on the calling thread. Results never depend on it (invariant I47): each item is computed alone
+by the same code, and the results are put back in item order. Threads pay where the time is a wait: frames on a
+network drive, the GID patch's large arrays. They do not speed up many small fits, because Python runs one thread
+at a time (`docs/notes/2026-12-03-speed-progress-threads.md` has the measurements).
+
+**Two kinds of `progress=`:**
+- **An `lss_core.progress.Progress`**, thread-safe, taken by `fit_lines`, `fluorescence.fit_line_series`,
+  `fit_line_series_recommended`, `peaks.fit_series`, `images.prefetch` and `progress.parallel_map`.
+  `p.snapshot()` (label, fraction, text, elapsed, remaining), `p.fraction` (None while the total is unknown) and
+  `p.text` can be read from any thread. `p.cancel()` makes the work raise `progress.Cancelled` at its next step.
+- **A callback**, the older kind: `exp.burn(..., progress=f)` is called as `f(stage, *args)` (#302, the live
+  drawing), and `gid.pinhole_patch(..., progress=f)` as `f('level', k, n)`, then `f('joined', n, n)` (#303).
+
+A long call on a thread, watched and cancellable, as the window runs Fit lines:
+
+```python
+from lss_core import progress as pg
+flu = exp.fluorescence(scans, window=(8.2, 9.1))
+task = pg.BackgroundTask(lambda p: flu.fit_lines(options, progress=p), label='Fit lines')
+while not task.wait(1.0):                     # task.cancel() stops it between two spectra
+    s = task.progress.snapshot()
+    print(s.label, '…' if s.fraction is None else '%.0f %%' % (100 * s.fraction), s.text)
+fits = task.get()                             # the result, or the error raised in the thread (pg.Cancelled)
+```
+
+`pg.parallel_map(fn, items, workers=None, progress=None)` is `[fn(x) for x in items]` on threads: results in item
+order, and the first error by item order is raised. `pg.ensure(p)` returns `p`, or a silent `Progress` when `p` is
+None, so library code never tests for None. No Qt object may be touched inside the work. The window polls the
+`Progress` from its own thread (`statusprogress.py`), and every `BackgroundTask` shows in its status bar.
 
 ## Absorbers and the known ratio (2026-11-18)
 

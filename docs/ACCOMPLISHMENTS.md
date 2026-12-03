@@ -345,7 +345,15 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
   at 2 and 4 threads, one thread runs Python at a time) and TIFF decoding from a local disk (1.5–2 × slower).
 - **A synthetic beamtime** of every common kind of measurement, small, medium or large, with a manifest of
   calls and their truth, cached for benchmarks (`SYNTHETIC_DATA.md` §1; GID pinhole levels on disk are new).
-- The measurements, before and after: `notes/2026-12-03-speed-progress-threads.md`.
+- **Found and fixed on the way, by CI and the crash sweep:**
+  - The window's loops redraw the status bar without handling events, as before. Handling them had let the live
+    and remake timers run inside a frame read.
+  - The progress keeps a fixed place in the status bar, so showing it never lays the window out again.
+  - An older Export Spectrum `KeyError` after a refused selection is fixed.
+- **The loading windows stay** beside the status bar's progress (the owner, 2026-12-03:
+  `notes/2026-12-03-loading-windows-kept.md`).
+- The measurements, before and after: `notes/2026-12-03-speed-progress-threads.md`; to run them again,
+  `tests/tools/bench_compare.py`. For scripts: `SCRIPTING.md`, "Progress, Cancel and threads".
 
 ## The Tools menu (2026-11-23, F84)
 
