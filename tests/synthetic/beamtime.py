@@ -71,7 +71,7 @@ import time
 from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
-from PIL import Image
+from PIL import Image, TiffImagePlugin
 
 import synth
 from synthetic import gid_pinhole as gp
@@ -278,7 +278,13 @@ def _recompress(root, name):
                 with Image.open(p) as im:
                     im.load()
                     img = im.copy()
-                img.save(p, compression='tiff_adobe_deflate')
+                    desc = im.tag_v2.get(270)          # a camserver header (synthetic.camserver) is kept
+                kw = {}
+                if desc is not None:
+                    info = TiffImagePlugin.ImageFileDirectory_v2()
+                    info[270] = desc
+                    kw['tiffinfo'] = info
+                img.save(p, compression='tiff_adobe_deflate', **kw)
 
 
 def _write_truth(root, name, obj, csv=None):
@@ -294,13 +300,13 @@ def _write_truth(root, name, obj, csv=None):
 
 
 # ---- the data sets ----------------------------------------------------------------------------------------------
-def _xrr(root, size, seed, k, sample):
+def _xrr(root, size, seed, k, sample, camserver=False):
     name = 'xrr_' + sample
     sig = dict(film=lambda: xrr.film(FILM_THICKNESS), water=xrr.bare_water, dppc=xrr.dppc)[sample]()
     plan = xs.nx_like_plan() if size.xrr_plan[0] == 'nx' else xs.standard_plan(size.xrr_plan[1], size.xrr_plan[2])
     bl = replace(xs.Beamline(), **xs.REAL_MONITOR)
     data = xs.measure(sig, plan, beamline=bl, errors='counting+monitor', seed=10 * seed + k)
-    spec = xrr_images.render(data, root, name, seed=10 * seed + k)
+    spec = xrr_images.render(data, root, name, seed=10 * seed + k, camserver=camserver)
     qz = np.linspace(0.01, float(max(r.qz.max() for r in data.scans.values())), 400)
     truth = dict(sample=sample, thickness_A=FILM_THICKNESS if sample == 'film' else None, plan=list(size.xrr_plan),
                  scans=sorted(data.scans), true_join_factors={str(j): float(v) for j, v in data.true_join_factors().items()},
@@ -495,10 +501,10 @@ def _escan(root, size, seed, k):
         scans, ESCAN_LINE_KEV - 0.2, ESCAN_LINE_KEV + 0.2), files, {}
 
 
-def _builders(size):
+def _builders(size, camserver=False):
     out = []
     for i, sample in enumerate(size.xrr_samples):
-        out.append(('xrr_' + sample, 'xrr', lambda r, s, sd, k, smp=sample: _xrr(r, s, sd, k, smp)))
+        out.append(('xrr_' + sample, 'xrr', lambda r, s, sd, k, smp=sample: _xrr(r, s, sd, k, smp, camserver)))
     out += [('gid', 'gid', _gid), ('xfntr', 'xfntr', _xfntr), ('mca', 'mca', _mca),
             ('burn_xrr', 'burn_xrr', lambda r, s, sd, k: _burn(r, s, sd, k, False)),
             ('burn_gid', 'burn_gid', lambda r, s, sd, k: _burn(r, s, sd, k, True)),
@@ -507,9 +513,11 @@ def _builders(size):
     return out
 
 
-def make_beamtime(root, size='small', seed=0, kinds=None):
+def make_beamtime(root, size='small', seed=0, kinds=None, camserver=False):
     """Write the beamtime into ``root`` (created; existing files of the same names are overwritten) and its
     ``beamtime.json``. ``size``: a name of ``SIZES`` or a ``Size``; ``kinds``: a subset of ``KINDS`` (default all).
+    ``camserver``: the reflectivity frames written as the PILATUS3 200K's camserver would (``xrr_images.render``,
+    ``synthetic.camserver``); not part of ``cached``'s key, so ``cached`` data sets never have it.
     Returns the ``Manifest``."""
     sz = resolve(size)
     root = str(root)
@@ -520,7 +528,7 @@ def make_beamtime(root, size='small', seed=0, kinds=None):
     os.makedirs(root, exist_ok=True)
     t00 = time.time()
     datasets = []
-    for k, (name, kind, build) in enumerate(_builders(sz)):
+    for k, (name, kind, build) in enumerate(_builders(sz, camserver)):
         if kind not in kinds:
             continue
         t0 = time.time()

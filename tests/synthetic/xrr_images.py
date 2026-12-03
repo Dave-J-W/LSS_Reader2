@@ -140,16 +140,42 @@ def spec_text(data, name):
     return out
 
 
-def render(data, root, name='xrr', seed=0):
+def render(data, root, name='xrr', seed=0, camserver=False):
     """Write ``root``/``name`` (SPEC) and ``root``/pilatus/ frames for every
-    point of every scan of ``data`` (ReducedScans). Returns the SPEC path."""
+    point of every scan of ``data`` (ReducedScans). Returns the SPEC path.
+
+    ``camserver=True`` (#387-#391): each frame's counts are taken as the
+    incident photons and written as the PILATUS3 200K's camserver would
+    (``synthetic.camserver.detect``, counting time the point's Seconds):
+    the pixel response, the counter's dead time, camserver's rate
+    correction and clamp, the 1/1024 flat field, -2 at the masked pixel,
+    and the camserver header. The reader's default (the flat field applied
+    exactly) then gives back the incident counts to within the roundings,
+    not exactly; the box sums match the reduced rows only without it. A
+    ``<name>_camserver.json`` beside the SPEC file lists, per frame, the
+    peak incident rate, its band, Count_cutoff and the full counters."""
     root = str(root)
     os.makedirs(os.path.join(root, 'pilatus'), exist_ok=True)
     rng = np.random.default_rng(seed)
     integer = _is_integer(data)
     spec = synth.write_spec(os.path.join(root, name), spec_text(data, name))
+    log = []
     for num, r in sorted(data.scans.items()):
         for k in range(len(r.qz)):
-            write_tif(os.path.join(root, 'pilatus', '%s_SCAN-%d_%04d.tif' % (name, num, k)),
-                      frame(r, k, rng, integer), integer)
+            path = os.path.join(root, 'pilatus', '%s_SCAN-%d_%04d.tif' % (name, num, k))
+            img = frame(r, k, rng, integer)
+            if camserver:
+                from lss_core import pilatus3
+                from . import camserver as cs
+                f = cs.detect(img, float(r.seconds[k]))
+                cs.write_frame(path, f)
+                log.append(dict(file=os.path.basename(path), scan=int(num), point=k, exposure_s=f.exposure_s,
+                                count_cutoff=f.cutoff, peak_cps=f.peak_cps, band=pilatus3.band(f.peak_cps),
+                                full_counters=int(f.full.sum())))
+            else:
+                write_tif(path, img, integer)
+    if camserver:
+        import json
+        with open(spec + '_camserver.json', 'w', encoding='utf-8') as fh:
+            json.dump(log, fh, indent=1)
     return spec

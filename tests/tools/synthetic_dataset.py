@@ -68,7 +68,7 @@ FAULTS = ('none', 'slits', 'foil')
 
 
 def xrr_dataset(out, truth='film', thickness=100.0, counts=1.0, monitor='real', fault='none', seed=0,
-                roughness=None, background=1.0):
+                roughness=None, background=1.0, camserver=False):
     from synthetic import xrr, xrr_scans as xs, xrr_images as xi
     sig = {} if roughness is None else {'sigma': float(roughness)}
     profile = {'film': lambda: xrr.film(thickness, **sig), 'water': lambda: xrr.bare_water(**sig),
@@ -84,12 +84,12 @@ def xrr_dataset(out, truth='film', thickness=100.0, counts=1.0, monitor='real', 
     bl = replace(bl, flux=bl.flux * counts, max_rate=bl.max_rate * counts, monc_rate=bl.monc_rate * counts,
                  monp_rate=bl.monp_rate * counts, background=bl.background * background)
     data = xs.measure(profile, xs.nx_like_plan(**faults), beamline=bl, errors='counting+monitor', seed=seed)
-    spec = xi.render(data, out, 'xrr', seed=seed)
+    spec = xi.render(data, out, 'xrr', seed=seed, camserver=camserver)
     qz = np.linspace(0.01, 0.5, 981)
     np.savetxt(os.path.join(out, 'truth.csv'), np.column_stack([qz, data.truth(qz)]), delimiter=',',
                header='true reflectivity of the synthetic data set: Qz (1/A), R', comments='# ')
     info = dict(kind='xrr', truth=truth, thickness_A=thickness if truth == 'film' else None, counts=counts,
-                monitor=monitor, fault=fault, seed=seed, scans=sorted(data.scans),
+                monitor=monitor, fault=fault, seed=seed, scans=sorted(data.scans), camserver=bool(camserver),
                 roughness_A=roughness if roughness is not None else xrr.SIGMA_WATER, background_scale=background,
                 true_join_factors={str(k): float(v) for k, v in data.true_join_factors().items()},
                 kiessig_period=xrr.kiessig_period(thickness) if truth == 'film' else None)
@@ -146,9 +146,9 @@ def gid_dataset(out, levels=3, scans_per_level=1, points=21, seed=0):
                            'undo scale(scan)/scale(first scan)')
 
 
-def beamtime_dataset(out, size='small', seed=0):
+def beamtime_dataset(out, size='small', seed=0, camserver=False):
     from synthetic import beamtime
-    m = beamtime.make_beamtime(out, size, seed)
+    m = beamtime.make_beamtime(out, size, seed, camserver=camserver)
     first = m.get('xrr_water')
     return m.spec_path(first), dict(kind='beamtime', size=size, seed=seed, scans=first.scans, frames=m.frames,
                                     spectra=m.spectra, bytes=m.bytes,
@@ -183,17 +183,20 @@ def main(argv=None):
     ap.add_argument('--size', choices=('small', 'medium', 'large'), default='small',
                     help='beamtime: about 200, 500 or 2500 Pilatus frames (synthetic.beamtime.SIZES)')
     ap.add_argument('--seed', type=int, default=0, help='noise replicate')
+    ap.add_argument('--camserver', action='store_true',
+                    help='xrr, beamtime: write the reflectivity frames as the PILATUS3 200K camserver would (dead '
+                         'time, its rate correction and clamp, the 1/1024 flat field, -2 pixels, its header; #387-#391)')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     if a.kind == 'xrr':
         spec, info = xrr_dataset(a.out, a.truth, a.thickness, a.counts, a.monitor, a.fault, a.seed,
-                                 a.roughness, a.background)
+                                 a.roughness, a.background, a.camserver)
     elif a.kind == 'xfntr':
         spec, info = xfntr_dataset(a.out, a.seed)
     elif a.kind == 'gid':
         spec, info = gid_dataset(a.out, a.levels, a.scans_per_level, a.points, a.seed)
     elif a.kind == 'beamtime':
-        spec, info = beamtime_dataset(a.out, a.size, a.seed)
+        spec, info = beamtime_dataset(a.out, a.size, a.seed, a.camserver)
     elif a.kind == 'mca':
         spec, info = mca_dataset(a.out, a.beam, a.element, a.photons, a.wing, a.escape, a.spectra, a.seed)
     else:
