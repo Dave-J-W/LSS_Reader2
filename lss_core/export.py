@@ -307,6 +307,8 @@ def saved_covdata(rec):
         with np.errstate(divide='ignore', invalid='ignore'):
             sm = np.asarray(cv['sigma_meas'], float) / fresnel(r[:, 0], qc)
         rrf = ce.CovData(r[:, 0], r[:, 1], sm, cv['W'], cv['Sigma'], cv['labels'], r[:, 2], dict(prov, kind='rrf'))
+    if cv.get('parameters'):                   # the fitter's priors as saved (#378)
+        ref, rrf = ce.with_parameters(ref, rrf, cv['parameters'])
     return ref, rrf
 
 

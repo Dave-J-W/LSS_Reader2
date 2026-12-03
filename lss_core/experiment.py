@@ -101,6 +101,7 @@ class ReflectivityResult:
     #                                                    frame, and whether its spot was found there (#238, SpotTrack)
     absorbers: tuple = None                            # (Foils, {scan: absorber setting}): known foil ratios'
     #                                                    correlations in the covariance (#373); None when not known
+    energy_kev: float = None                           # the first scan's energy: the sidecar's sQz (#378)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -139,7 +140,10 @@ class ReflectivityResult:
                                   **ce.chain_prior(self.order, prior, self.absorbers))
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
-        return ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
+        ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
+        # #378: the fitter's priors as optional top-level keys (normalisation, Qoff as given, the edge's sQz)
+        return ce.with_parameters(ref, rrf, ce.fit_parameters(ref, energy_kev=self.energy_kev,
+                                                              qc=st.get('qc', 0.0217)))
 
     def save(self, name, covariance=None, method=None, combined=False):
         """<name>_ref.txt and <name>_rrf.txt as the window writes them.
@@ -552,7 +556,14 @@ class Experiment:
                                        factors=factors, method=method, repeats=repeats,
                                        mask=[list(sp) for sp in masked] if mask else None, **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
-                                  self._foil_settings(order) if factors or prior else None)
+                                  self._foil_settings(order) if factors or prior else None,
+                                  self._energy_kev(order))
+
+    def _energy_kev(self, order):
+        """The first scan's energy (keV) from its wavelength, or None."""
+        from . import absorbers as absmod
+        wl = self.scans[order[0]].parameters.get('Wavelength') if order and order[0] in self.scans else None
+        return absmod.energy_kev(wl) if isinstance(wl, (int, float)) and wl > 0 else None
 
     def _foil_prior(self, per_scan, order):
         """{join: (foil step, relative error, Monc/Monp)} for ``reflectivity.patch(prior=)``, as the window's foil

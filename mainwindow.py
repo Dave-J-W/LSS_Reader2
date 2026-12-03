@@ -10513,9 +10513,35 @@ class MainWindow (QMainWindow):
         if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
             raise ValueError('the patch on show is not the one the last Ref Patch made')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
-        out=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+        ref,rrfcd=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+        out=ce.with_parameters(ref,rrfcd,self.refFitParameters(ref))
         self.refCovCache=(key,out)
         return out
+
+    def refFitParameters(self,ref):
+        """#378: the sidecar's optional keys for a fitter's priors (covariance_export.fit_parameters): the
+        normalisation; Qoff with its method and error (the Propose edge fit's when the field holds its value: its
+        error the larger of the fit's and the 7.8e-5 spread between series, docs/studies/qoff_resolution_real;
+        'user' otherwise, no error); and the edge's sQz, as the .ort's (the subphase of the Qc field)."""
+        from lss_core import absorbers, covariance_export as ce
+        q=float(self.refQoff)
+        method,err=None,None
+        for prop,what in zip(getattr(self,'refQoffProposal',None) or (),('edge fit','roughness')):
+            if getattr(prop,'ok',False) and abs(prop.qoff-q)<5e-6:
+                method=what
+                err=max(float(prop.sigma or 0.0),ce.QOFF_SPREAD_BETWEEN_SERIES)
+                break
+        energy=None
+        try:
+            wl=self.specPar.get(self.refPatchOrder[0],{}).get('Wavelength')
+            energy=absorbers.energy_kev(wl) if isinstance(wl,(int,float)) and wl>0 else None
+        except Exception:
+            pass
+        try:
+            return ce.fit_parameters(ref,qoff=q,qoff_err=err,qoff_method=method,energy_kev=energy,qc=self.refQc)
+        except Exception as e:                   # the priors never stop a covariance
+            self.log.info('the fit parameters of the sidecar were not made: %s',e,exc_info=True)
+            return ce.fit_parameters(ref,sqz=False)
 
     def refCovariancePayload(self):
         """#395 (owner, 2026-12-02: the workbook stores everything for a reflectivity): the covariance of the R on
@@ -10530,7 +10556,7 @@ class MainWindow (QMainWindow):
             self.log.info('the covariance was not saved with the reflectivity: it does not match the reduction')
             return None
         return dict(sigma_meas=ref.sigma_meas,W=ref.W,Sigma=ref.Sigma,labels=list(ref.labels),
-                    provenance={k:v for k,v in ref.provenance.items() if k!='kind'})
+                    provenance={k:v for k,v in ref.provenance.items() if k!='kind'},parameters=ref.parameters)
     
     def reflectivityScript(self,name):
         """The lss_core call that reproduces the last patched reflectivity."""

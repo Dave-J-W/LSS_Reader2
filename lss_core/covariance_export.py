@@ -80,6 +80,7 @@ class CovData:
     labels: list
     yerr: np.ndarray = None
     provenance: dict = field(default_factory=dict)
+    parameters: dict = None      # optional top-level keys for a fitter's priors (#378; ``fit_parameters``)
 
     def __post_init__(self):
         self.x = np.asarray(self.x, float)
@@ -813,7 +814,65 @@ def finish(cd, qc, qoff=0.0, norm_factor=None, rrf=True):
         f = stitching.fresnel(rrf_arr[:, 0], qc)
         out = CovData(rrf_arr[:, 0], rrf_arr[:, 1], sm / f, cd.W.copy(), cd.Sigma, cd.labels,
                       rrf_arr[:, 2] if keep else None, dict(prov, kind='rrf'))
-    return ref, out
+    return with_parameters(ref, out, fit_parameters(ref, sqz=False))
+
+
+# ---- the fitter's priors: optional top-level keys (#378, hand-off §2.6) ----------------------
+
+QOFF_SPREAD_BETWEEN_SERIES = 7.8e-5   # Å⁻¹: the edge fit's Qoff moves this much between series of a run, 6 × its
+#                                       own ± (docs/studies/qoff_resolution_real/summary.md): the honest error
+
+
+def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=None, qc=None, beta=None, sqz=True,
+                   seed=0):
+    """The optional top-level keys of a sidecar for a fitter's priors (#378; hand-off §2.6: no version bump,
+    XModFit ignores keys it does not know), from ``ref`` (the finished R, ``finish``):
+
+    * ``normalisation``: {norm (the highest point below Qc the curve was divided by), norm_rel_err (its counting
+      error), norm_factor (the user's, or None)}: a free overall scale, not a term (§2.6), for a fitter that fixes
+      the scale;
+    * ``qoff``: {value (Å⁻¹, applied to _rrf), error (None when not known), method}: ``qoff`` (default: the
+      provenance's), its ``qoff_err`` and ``qoff_method`` ('user', 'none' for 0 with no method given, 'edge fit'
+      or 'roughness' for a value taken from the window's Propose);
+    * ``sqz`` (with ``sqz`` and ``energy_kev``): {value, error (Å⁻¹), method 'edge', chi2_dof, flag, usable}: the Qz
+      resolution σ_Q fitted at the curve's critical edge (``fresnel.fit_edge_resolution`` at ``qc`` and ``beta``,
+      None: water's), as the .ort's sQz (``orso.edge_sqz``: the same replicates and seed). ``usable`` is False
+      where the .ort writes no sQz (``orso.SQZ_REFUSED_BY``); real edges miss the model (median χ²/dof 40,
+      docs/studies/qoff_resolution_real), so the flags and χ²/dof are passed through."""
+    prov = ref.provenance or {}
+    norm = dict(norm=prov.get('norm'), norm_rel_err=prov.get('norm_rel_err'), norm_factor=prov.get('norm_factor'))
+    q = float(prov.get('qoff', 0.0) if qoff is None else qoff)
+    out = dict(normalisation=norm,
+               qoff=dict(value=q, error=None if qoff_err is None else float(qoff_err),
+                         method=qoff_method or ('user' if q else 'none')))
+    if sqz and energy_kev:
+        from . import fresnel, orso
+        qc = fresnel.QC_WATER if qc is None else float(qc)
+        if beta is None:          # the subphase whose Qc that is, else water (as the window's .ort header)
+            sub = next((s_ for s_ in fresnel.SUBPHASES if abs(s_.qc - qc) < 5e-6), fresnel.subphase('water'))
+            try:
+                beta = fresnel.subphase_beta(sub, float(energy_kev))
+            except (ValueError, KeyError):
+                beta = None
+        try:
+            f = fresnel.fit_edge_resolution(ref.x, ref.y, ref.error_column(), qc=qc, beta=beta,
+                                            energy_kev=float(energy_kev),
+                                            bootstrap=orso.SQZ_BOOTSTRAP, seed=seed)
+            bad = [x for x in f.flags if x in orso.SQZ_REFUSED_BY]
+            usable = bool(f.ok and not bad and np.isfinite(f.sigma_q) and f.sigma_q > 0)
+            out['sqz'] = dict(value=float(f.sigma_q), error=float(f.sigma_q_err), method='edge',
+                              chi2_dof=float(f.chi2_dof), flag=list(f.flags) + ([] if f.ok else [f.note]),
+                              usable=usable)
+        except (ValueError, np.linalg.LinAlgError) as err:
+            out['sqz'] = dict(value=None, error=None, method='edge', chi2_dof=None, flag=['the edge fit failed: %s' % err],
+                              usable=False)
+    return out
+
+
+def with_parameters(ref, rrf, parameters):
+    """``ref`` and ``rrf`` (None passes through) with ``parameters`` (``fit_parameters``) as their top-level keys."""
+    ref = replace(ref, parameters=dict(parameters))
+    return ref, (None if rrf is None else replace(rrf, parameters=dict(parameters)))
 
 
 # ---- writing ----------------------------------------------------------------------------------
@@ -864,6 +923,9 @@ def sidecar_dict(cd, data_file=None, combined=False, meta=None):
                            if cd.yerr is not None else 'sqrt of the covariance diagonal (hand-off §3.4)')
     if cd.k <= 1:
         out['provenance'] = _jsonable(cd.provenance)
+    for key, value in (cd.parameters or {}).items():      # #378: optional top-level keys (hand-off §2.6)
+        if key not in out:
+            out[key] = _jsonable(value)
     if combined:
         m = {'kind': cd.provenance.get('kind')}
         m.update(meta or {})
