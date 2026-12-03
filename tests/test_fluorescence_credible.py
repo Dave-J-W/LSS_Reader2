@@ -110,7 +110,7 @@ def test_fit_lines_fills_the_readers_columns_with_the_fallback_and_keeps_xeray()
 
 # ---- #407: the series fit's window covers the box ------------------------------------------------------------
 
-LINE = 8.05                       # keV: Cu Kα, as the owner's 10 keV run
+LINE = 8.05                       # keV: Cu Kα, a common line at 10 keV
 E_AXIS = np.arange(7.0, 9.1, 0.01)
 
 

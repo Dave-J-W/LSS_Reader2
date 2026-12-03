@@ -62,7 +62,7 @@
   - widths +2, -1, -1 % (period 3): 16 of 50 at 1e5, 50 of 50 at 1e6 and 1e7 (one as 6 at 1e6, through a chance
     period-2 p of 2e-5; no pattern leaked into the other periods' p-values in 200 seeds); periods 3 and 4
     together: as 12 in 20 of 20 at 1e7.
-  The real case (a few % with period 4 on a Dante-like readout) was seen on private data; no numbers from it
+  The real case (a few % with period 4) was seen on private data; no numbers from it
   are given here.
 - **On a real spectrum (gidder, the same day, by a run on the private data):** the width test does **not** yet
   work there. With the default masks it never finds the known period-4 pattern, because the curvature-significance

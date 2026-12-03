@@ -1,6 +1,6 @@
 # Fit lines: the series fit's window covers the box, and a fallback in place of a refusal (#407)
 
-- **Date, who:** 2026-12-03, gidder's report on #407 (found on a private real 10 keV Cu K run; no numbers from it
+- **Date, who:** 2026-12-03, gidder's report on #407 (found on a private real 10 keV run; no numbers from it
   here), implemented by a local-data session for main man.
 
 ## 1. The window covers the box
