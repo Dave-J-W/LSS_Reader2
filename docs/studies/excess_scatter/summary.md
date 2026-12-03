@@ -208,6 +208,10 @@ smoothly over a scan or between scans, so **the true uncertainty of a joined cur
 numbers say**:
 - **A slow drift** during a scan (sample height, evaporation, the beam moving): on known truth a 2 % drift
   adds nothing to the within-scan estimate (figure X1, middle row). It looks like part of the curve.
+- **An error shared by neighbouring points** (C107, 2026-12-03, `docs/studies/within_scan_correlation/`):
+  the 6-point weights filter most of it out, so s counts only the independent part of the excess and is a
+  lower bound on the scatter within a scan. No within-scan statistic can tell the two apart; repeats can
+  (`DATA_NEEDS` row 34).
 - **A change between two scans** (another absorber, background boxes refitted, the sample settling).
   This is what the set-aside between-scan comparison would have measured, if the confounders had been
   recorded.

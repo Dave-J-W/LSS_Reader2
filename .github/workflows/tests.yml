@@ -49,5 +49,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1
       - name: Install
         run: pip install -r requirements-dev.txt
+      # --durations: the 40 slowest test phases over 5 s are listed at the end of the log, so the suite's
+      # growth (#417: 10-18 min a run on 2026-12-03) can be read off CI's own run.
       - name: Quick suite
-        run: python -m pytest -q -p no:cacheprovider -rfE --tb=short
+        run: python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5
