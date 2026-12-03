@@ -82,13 +82,17 @@ def palette():
 
 def apply(top):
     """Fusion style, the palette and the sheet on ``top`` and every widget under it."""
-    from PyQt5.QtWidgets import QStyleFactory, QWidget
+    from PyQt5.QtWidgets import QApplication, QStyleFactory, QWidget
     style = getattr(top, '_ngui_style', None)
     if style is None:
         style = QStyleFactory.create('Fusion')
         if style is not None:
-            style.setParent(top)          # disposed with the window
+            # Not a child of the window: children are deleted in creation order, so the style went before the
+            # widgets that still use it (a matplotlib toolbar's buttons unpolished against it: an access
+            # violation when the window was deleted). It is disposed of after the window instead.
+            style.setParent(QApplication.instance())
             style.setObjectName('ngui_style')
+            top.destroyed.connect(style.deleteLater)
         top._ngui_style = style
     top.setPalette(palette())
     top.setStyleSheet(SHEET)

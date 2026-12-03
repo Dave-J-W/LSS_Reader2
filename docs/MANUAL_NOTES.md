@@ -1212,8 +1212,20 @@ stable (burn tests), the confident 5 % time.
     double-click one for its page.
   - **Reduce on arrival** and **Simulate a new scan** show how new data would be reduced and fill the Compare
     histories (simulated).
-  - Caveat: nothing in it reduces data. Its figures are mock curves, and its controls are labels that say where
-    each function lives today. Plan: `docs/gui/experiment_layout.md`.
+  - Caveat: only Reflectivity reduces data (below). The other experiments' figures are mock curves, and their
+    controls are labels that say where each function lives today. Plan: `docs/gui/experiment_layout.md`.
+  - **Reflectivity, functional** (2026-12-03, #399): `python -m expgui [SPEC file] [--out folder]`, or File ›
+    Open. The file's fullest reflectivity series is reduced when it opens, and again after every change of a
+    setting: slit, background offset, direction, patch method, Qc, Qoff, normalisation, error model, low-Qz
+    slit, ROI bad pixel, between scans. The figures are R, R/RF, the join factors against the calibrated foils,
+    and a joins table with a close-up. Raw shows a frame movie with the ROI boxes (arrow keys step through it).
+    Dynamics runs a burn test. Compare lists the saved curves.
+    - Each result is saved by itself in the output folder's workbook, with the recipe that remakes it. Export
+      writes the files with their covariance sidecars. The provenance line under the figures says how the result
+      on show was made.
+    - Use it to try the layout on real data.
+    - Caveat: a reduction runs on the whole series each time, and Reduce on arrival for real files is not built
+      yet. The default output folder is `~/.lss_reader/experiment_layout/<SPEC file>/`.
 
 ## Tools menu and Tools window (2026-11-23, F84)
 

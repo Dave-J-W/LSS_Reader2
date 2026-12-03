@@ -14,19 +14,24 @@ What can be tried:
     page. "Mock session" shows every experiment at once.
   - **Reduce on arrival**: with it on, every new series is queued and "reduced" (simulated: no reduction runs here),
     and its result appears in the Compare history of its experiment. "Simulate a new scan" adds one.
-The controls are labels that say where each function lives today; the figures are mock curves (``expgui/figures.py``).
-Nothing here reduces data, and the main window is unchanged.
+**Reflectivity is functional** (#399, the owner, 2026-12-02: "one experiment, polished"): its four pages are
+``expgui/refl.py``, over one model that reduces a real SPEC file with ``lss_core.Experiment`` (File › Open). The
+other experiments are still mock pages: their controls are labels that say where each function lives today, their
+figures mock curves (``expgui/figures.py``). The main window is unchanged.
 """
+import os
 import re
 
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QBrush, QColor
-from PyQt5.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QDockWidget, QFrame, QGridLayout,
+from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox, QDockWidget, QFileDialog, QFrame,
+                             QGridLayout,
                              QGroupBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMainWindow, QPushButton,
                              QRadioButton, QScrollArea, QSizePolicy, QTabWidget, QTreeWidget, QTreeWidgetItem,
                              QVBoxLayout, QWidget)
 
 from . import layout as L
+from . import refl as R
 from ngui import theme
 
 CELL_ROLE = Qt.UserRole + 40
@@ -90,6 +95,13 @@ class Page(QWidget):
         title.setToolTip(dict((e[0], e[3]) for e in L.EXPERIMENTS).get(exp, '') + ('\n' + dict(
             (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
         lv.addWidget(title)
+        if exp != 'session':
+            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (Reflectivity is)</span>')
+            mock.setWordWrap(True)
+            mock.setToolTip('The layout of this page as planned (docs/gui/experiment_layout.md): its controls are '
+                            'labels, its figures illustrative curves. Only the Reflectivity experiment reduces real '
+                            'data in this build (#399)')
+            lv.addWidget(mock)
         self.history = None
         if cell.get('history'):
             box = QGroupBox('History (auto-populated)')
@@ -188,14 +200,22 @@ class ExperimentWindow(QMainWindow):
     """The two hierarchies over one set of pages (``layout.CELLS``), the Data dock with the routed series, and
     reduce on arrival (simulated)."""
 
-    def __init__(self, parent=None, spec_path=None, hierarchy='experiment'):
+    def __init__(self, parent=None, spec_path=None, hierarchy='experiment', out_dir=None):
         super().__init__(parent)
         self.setObjectName('ExperimentLayoutWindow')
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
-        self.pages = {k: Page(k, cell, self) for k, cell in L.CELLS.items()}
+        self.refl = R.ReflModel(self)
+        self.out_dir = None
+        self.spec_path = None
+        self.pages = {k: (R.PAGES[k[1]](self.refl) if k[0] == 'reflectivity' else Page(k, cell, self))
+                      for k, cell in L.CELLS.items()}
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
+        self.refl.saved.connect(self.result_saved)
+        self.refl.busy.connect(lambda text: self.statusBar().showMessage(text))
+        self.refl.reduced.connect(self.result_made)
+        self.build_menus()
         self.hierarchy = None
         self.main = None
         self.current = ('reflectivity', 'reduce')
@@ -227,12 +247,12 @@ class ExperimentWindow(QMainWindow):
                              'disk, and its result fills the figures it belongs to (simulated here: no reduction '
                              'runs)')
         bar.addWidget(self.auto)
-        new = QPushButton('Simulate a new scan')
+        new = self.simulateButton = QPushButton('Simulate a new scan')
         new.setObjectName('expSimulatePushButton')
         new.setToolTip('Add a series of the next kind to the session, as if it had just been measured')
         new.clicked.connect(self.simulate_new)
         bar.addWidget(new)
-        mock = QPushButton('Mock session')
+        mock = self.mockButton = QPushButton('Mock session')
         mock.setObjectName('expMockPushButton')
         mock.setToolTip('A session with every experiment in it')
         mock.clicked.connect(lambda: self.load_session(MOCK_SESSION, 'mock session'))
@@ -265,12 +285,85 @@ class ExperimentWindow(QMainWindow):
         self.byStage.toggled.connect(lambda on: on and self.set_hierarchy('stage'))
         (self.byExp if hierarchy == 'experiment' else self.byStage).setChecked(True)
         if spec_path:
-            try:
-                self.load_session(session_from_spec(spec_path), spec_path)
-            except Exception as e:                 # a prototype: say it, fall back to the mock session
-                self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
+            self.open_spec(spec_path, out_dir)
         else:
             self.load_session(MOCK_SESSION, 'mock session')
+
+    # ---- a real file (#399) ----
+
+    def build_menus(self):
+        m = self.menuBar().addMenu('&File')
+        a = QAction('&Open SPEC file…', self)
+        a.setObjectName('expOpenAction')
+        a.setShortcut('Ctrl+O')
+        a.setToolTip('Open a SPEC file: its series are identified and routed; Reflectivity reduces them')
+        a.triggered.connect(self.choose_spec)
+        m.addAction(a)
+        b = QAction('Output &folder…', self)
+        b.setObjectName('expOutputAction')
+        b.setToolTip('Where the workbook (<SPEC file>_reader.xlsx) and exports go; never beside the data')
+        b.triggered.connect(self.choose_out)
+        m.addAction(b)
+        c = QAction('&Reload', self)
+        c.setObjectName('expReloadAction')
+        c.setShortcut('F5')
+        c.setToolTip('Read the SPEC file again (new scans since it was opened)')
+        c.triggered.connect(lambda: self.spec_path and self.open_spec(self.spec_path, self.out_dir))
+        m.addAction(c)
+        m.addSeparator()
+        q = QAction('&Close', self)
+        q.setShortcut('Ctrl+W')
+        q.triggered.connect(self.close)
+        m.addAction(q)
+
+    def choose_spec(self):
+        start = os.path.dirname(self.spec_path) if self.spec_path else ''
+        path, _ = QFileDialog.getOpenFileName(self, 'Open a SPEC file', start)
+        if path:
+            self.open_spec(path, self.out_dir)
+
+    def choose_out(self):
+        d = QFileDialog.getExistingDirectory(self, 'Output folder (workbook and exports)', self.out_dir or '')
+        if d:
+            self.out_dir = d
+            if self.spec_path:
+                self.open_spec(self.spec_path, d)
+
+    def open_spec(self, path, out_dir=None):
+        """Open a real SPEC file: its series routed into the Data dock, Reflectivity's model on it, the first
+        reflectivity series put on show and reduced."""
+        try:
+            series = session_from_spec(path)
+            self.refl.open(path, out_dir, series)
+        except Exception as e:                     # said, and the mock session instead
+            self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
+            self.statusBar().showMessage('Not opened: %s' % e)
+            return False
+        self.spec_path, self.out_dir = path, self.refl.out_dir
+        self.real = True
+        self.load_session(series, path)
+        self.simulateButton.setEnabled(False)
+        self.simulateButton.setToolTip('Only in the mock session: with a real file, reduce on arrival is being built '
+                                       'by another session')
+        self.auto.setToolTip('Reduce on arrival (the plan\'s §5) is being built by another session. Here: the first '
+                             'reflectivity series is reduced when the file opens, and every series you choose')
+        first = sorted(self.refl.reflectivity_series(), key=lambda s: -len(s['scans']))   # the fullest first
+        if first:
+            self.refl.select(first[0]['scans'], first[0]['label'])
+            self.refl.reduce()
+        self.goto('reflectivity', 'reduce')
+        self.statusBar().showMessage('%s: %d series; output in %s' % (os.path.basename(path), len(series),
+                                                                      self.out_dir))
+        return True
+
+    def result_made(self):
+        self.refresh_tree()
+
+    def result_saved(self, rid):
+        for s in self.session:
+            if s['exp'] == 'reflectivity' and s['kind'] == 'reflectivity' and sorted(s['scans']) == self.refl.scans:
+                s['status'], s['result'] = 'reduced', '%s' % rid
+        self.refresh_tree()
 
     # ---- the hierarchies ----
 
@@ -345,9 +438,16 @@ class ExperimentWindow(QMainWindow):
                 p.history.clear()
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
-        self.setWindowTitle('LSS Reader — experiment layouts (prototype) — %s' % source)
+        self.setWindowTitle('LSS Reader — experiment layouts (Reflectivity functional) — %s' % source)
+        real = source == self.spec_path
+        self.real = real
+        if real:                                   # nothing simulated: Reflectivity's series are reduced for real
+            for s in self.session:
+                s['status'] = 'mock' if s['exp'] != 'reflectivity' else 'new'
+        else:
+            self.simulateButton.setEnabled(True)
         self.refresh_tree()
-        if self.auto.isChecked():
+        if self.auto.isChecked() and not real:
             self.timer.start()
 
     def add_series(self, label, scans, kind, quiet=False):
@@ -418,16 +518,28 @@ class ExperimentWindow(QMainWindow):
             for s in mine:
                 it = QTreeWidgetItem(['%s · %s' % (s['label'], s['kind']), s['result'] or s['status']])
                 it.setData(0, CELL_ROLE, (s['exp'], s['stage']))
+                it.setData(0, CELL_ROLE + 1, list(s['scans']))
                 it.setToolTip(0, '%s: scans %s → %s › %s. On arrival: %s' % (
                     s['kind'], ', '.join(map(str, s['scans'])), L.EXP_NAME[s['exp']], L.STAGE_NAME[s['stage']],
                     L.AUTO_REDUCTION.get(s['kind'], 'its pipeline')))
-                colour = {'new': '#888888', 'queued': '#b8860b', 'reducing': '#2f6fdf', 'reduced': '#1b7a3a'}
+                colour = {'new': '#888888', 'queued': '#b8860b', 'reducing': '#2f6fdf', 'reduced': '#1b7a3a',
+                  'mock': '#b0b0b0'}
                 it.setForeground(1, QBrush(QColor(colour.get(s['status'], '#000000'))))
                 top.addChild(it)
             top.setExpanded(True)
 
     def tree_clicked(self, item, _col=0):
         cell = item.data(0, CELL_ROLE)
+        scans = item.data(0, CELL_ROLE + 1)
+        if getattr(self, 'real', False) and scans and cell and cell[0] == 'reflectivity':
+            if cell[1] == 'dynamics':                       # a burn: chosen on the Dynamics page
+                page = self.pages[('reflectivity', 'dynamics')]
+                k = page.combo.findData(scans[0])
+                if k >= 0:
+                    page.combo.setCurrentIndex(k)
+            else:
+                self.refl.select(scans, item.text(0).split(' · ')[0])
+                self.refl.reduce()
         if cell:
             self.goto(*cell)
 
@@ -443,8 +555,17 @@ def main(argv=None):
     import sys
     from PyQt5.QtWidgets import QApplication
     argv = sys.argv if argv is None else argv
-    app = QApplication.instance() or QApplication(argv)
-    w = ExperimentWindow(None, argv[1] if len(argv) > 1 else None)
+    import argparse
+    p = argparse.ArgumentParser(prog='python -m expgui', description='The experiment layout: Reflectivity functional, '
+                                'the other experiments mock (docs/gui/experiment_layout.md)')
+    p.add_argument('spec', nargs='?', help='a SPEC file to open (File › Open otherwise)')
+    p.add_argument('--out', help='output folder for the workbook and exports (default ~/.lss_reader/'
+                                 'experiment_layout/<SPEC file>)')
+    p.add_argument('--hierarchy', choices=('experiment', 'stage'), default='experiment')
+    a = p.parse_args(argv[1:])
+    os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))    # .ui files and icons, as the reader
+    app = QApplication.instance() or QApplication(argv[:1])
+    w = ExperimentWindow(None, a.spec, a.hierarchy, a.out)
     w.show()
     return app.exec_()
 

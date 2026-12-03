@@ -84,7 +84,9 @@ def test_both_hierarchies_hold_every_page_once_and_keep_the_page_on_show(qapp, r
         w.byExp.setChecked(True)
         qapp.processEvents()
         assert w.cell_shown() == ('fluorescence', 'reduce')
-        for p in w.pages.values():                                                     # every figure draws
+        for p in w.pages.values():                                                     # every mock figure draws
+            if not hasattr(p, 'figures'):
+                continue                                   # Reflectivity's functional pages (#399): their own test
             if not p.drawn:
                 p.draw()
             assert len(p.canvases) == len(p.figures)
@@ -118,17 +120,17 @@ def test_the_nx_file_is_routed_by_the_scan_identification(qapp, recorder, tmp_pa
 def test_reduce_on_arrival_fills_the_history(qapp, recorder):
     w = _window(qapp)
     try:
-        hist = w.pages[('reflectivity', 'compare')].history
+        hist = w.pages[('gid', 'compare')].history          # a mock page (Reflectivity's is functional, #399)
         assert all(s['status'] == 'queued' for s in w.session)
         for _ in range(3 * len(w.session)):
             w.advance()
         assert all(s['status'] == 'reduced' and s['result'] for s in w.session)
         n = hist.count()
-        assert n == sum(1 for s in w.session if s['exp'] == 'reflectivity')
+        assert n == sum(1 for s in w.session if s['exp'] == 'gid')
         s = None
-        while s is None or s['exp'] != 'reflectivity':
+        while s is None or s['exp'] != 'gid':
             s = w.simulate_new()                                                       # a new scan arrives
-        assert w.banner.isVisible() and 'Reflectivity' in w.banner.text()
+        assert w.banner.isVisible() and 'GID' in w.banner.text()
         for _ in range(3 * len(w.session)):
             w.advance()
         assert hist.count() == n + 1 and s['result'] in hist.item(0).text()           # newest first

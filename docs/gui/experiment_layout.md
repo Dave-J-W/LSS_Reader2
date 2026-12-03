@@ -10,13 +10,25 @@ the scan identification to steer users to the correct reduction pipeline automat
 reduction as soon as the data is available."
 
 **Try it:** View › **Experiment layouts (prototype)…** in the reader. It opens on the SPEC file that is open; with
-none, it shows a mock session with every experiment. Or run `python -m expgui.window [SPEC file]`.
+none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]
+[--hierarchy stage]`, and File › Open (Ctrl+O) another file.
+- **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
+  fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
+  another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
+  Each result is saved by itself in `<SPEC file>_reader.xlsx` in the output folder (default
+  `~/.lss_reader/experiment_layout/<SPEC file>/`, never beside the data). Export writes `_ref.txt`, `_rrf.txt`
+  and their covariance sidecars. Its four pages:
+  - Raw: a frame movie with the ROI boxes, the counts against Qz, Monc and the absorber;
+  - Reduce & fit: R, R/RF, the join factors against the calibrated foils, and the joins with a close-up;
+  - Dynamics: a burn test of the file's reflectivity-geometry burns;
+  - Compare: every reflectivity saved in the workbook.
+- **Reduce on arrival** for a real file is being built by another session. Its hook is `ReflModel.reduce_series`.
 - **Switch designs:** the "Hierarchy" radio buttons at the top. The page on show stays.
 - **Go to a series' page:** double-click it in the Data dock.
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare history.
-- **What is mock:** the figures are illustrative curves, and the controls are labels that say where each function
-  lives today. Nothing is reduced, and the reader's own window is unchanged.
+- **What is mock:** the other five experiments. Their figures are illustrative curves, their controls labels that
+  say where each function lives today, and each page says "Mock page". The reader's own window is unchanged.
 
 Screenshots: `docs/gui/experiment_layout/screens/` (index in its `README.md`; made by
 `python tests/tools/expgui_screens.py`).

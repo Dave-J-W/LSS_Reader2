@@ -153,7 +153,10 @@ class CompareTab(QWidget):
     def draw(self):
         fig = self.plotWidget.canvas.fig
         fig.clf()
-        shown = [e for e in self.shown() if e.data is not None and e.data.ndim == 2 and len(e.data)]
+        # a saved curve needs Qz and R; one read back with a single column (its R all empty cells, #399's smoke
+        # run) is listed but not drawn, rather than raising
+        shown = [e for e in self.shown() if e.data is not None and e.data.ndim == 2 and len(e.data)
+                 and e.data.shape[1] >= 2]
         ratio = self.ratioCheckBox.isChecked() and len(shown) > 1
         if ratio:
             gs = fig.add_gridspec(2, 1, height_ratios=[3, 1.3], hspace=0.08)
