@@ -1466,6 +1466,7 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   - A Qoff typed into the field is kept until a new one is typed or the mode is changed. Set Qc first: a wrong Qc moves Qoff with it.
   - R/RF is ticked by default. Qoff changes R/R_F and the _rrf.txt and .ort files, not R.
 - **Typed Qc and Qoff redraw at once (2026-12-03, #430).** Reflectivity tab: Enter in Qc or Qoff redraws the curve at once (NX school: 0.07 s, was 0.4–1.1 s); the automatic save to the workbook follows 1.5 s after the last value typed, so typing several values saves once. The provenance line's "saved" state is read without remaking the covariance.
+- **GID burn: first and last line cuts on one axis, the burn test by itself (2026-12-03, #431).** GID tab: under the first and last frames, both line cuts on one plot (first blue, last orange), each with the burn test's fit and its chi2/dof, sharing the images' Qxy axis. Selecting a static-angle GID burn also starts its burn test: the Burn test tab fills in while the GID tab stays in front. Not while another burn test is measuring (press Burn test then).
 - **Saturated points left out of Ref Patch (#388).**
   - Preferences, Reduction options: "Ref Patch: keep points with saturated pixels", off by default.
   - Off: a point whose signal or background box holds a saturated pixel is left out before the patch. A

@@ -32,12 +32,30 @@ def test_a_gid_burn_opens_the_gid_tab_with_its_frames_and_fits(window, qapp, rec
     axes = tab.plot.canvas.fig.axes
     titles = [a.get_title(loc='left') for a in axes]
     assert any('first frame' in t for t in titles) and any('last frame' in t for t in titles)
-    assert sum('line cut' in t for t in titles) == 2 and all('χ²/dof' in t for t in titles if 'line cut' in t)
+    # #431 (owner, 2026-12-03): the first and last line cuts on one axis, each with its fit
+    assert sum('line cut' in t for t in titles) == 1
+    head = next(t for t in titles if 'line cut' in t)
+    assert 'first χ²/dof' in head and 'last χ²/dof' in head
     img, cut = tab.axes[0]
-    assert cut.get_shared_x_axes().joined(img, cut)                      # registered: one Qxy axis
+    assert tab.axes[1][1] is cut and cut.get_shared_x_axes().joined(img, cut)   # registered: one Qxy axis
+    labels = [t.get_text() for t in cut.get_legend().get_texts()]
+    assert any('first frame' in t for t in labels) and any('last frame' in t for t in labels)
+    assert sum(t.startswith('fit') for t in labels) == 2
     assert len(img.images) == 1 and tab.band[0] < tab.band[1]
     assert tab.autoBox.isChecked() and tab.burnButton.isEnabled() and not w.gidBurnState['typed']
     assert 'χ²/dof' in tab.statusLabel.text() and 'rows' in tab.infoLabel.text()
+    assert recorder.exceptions == []
+
+
+def test_the_burn_test_starts_by_itself_and_the_gid_tab_stays(window, qapp, recorder, tmp_path):
+    """#431 (owner, 2026-12-03): "The burn test should start processing automatically"; the GID tab stays."""
+    w = window
+    _open(w, qapp, tmp_path)
+    for _ in range(5):
+        qapp.processEvents()
+    assert w.burnResult is not None and not w._burnRunning
+    assert w.ui.PlotWidget.currentWidget() is w.gidTab
+    assert w.uipdburn.burnTrendPlotWidget.canvas.fig.axes                 # the Burn test tab is filled in
     assert recorder.exceptions == []
 
 

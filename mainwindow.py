@@ -4779,6 +4779,10 @@ class MainWindow (QMainWindow):
                 self.showGidBurn()
             except Exception:
                 self.log.exception('GID tab')
+            else:                        # #431: and its burn test starts by itself, once this selection is done
+                st=getattr(self,'gidBurnState',{}) or {}
+                if st.get('scan') is not None:
+                    QTimer.singleShot(0,lambda s=st['scan']:self.gidAutoBurn(s))
         elif self.pilKind=='gid':        # #303: a GID series is patched in the background, ready for GID Patch
             try:
                 self.gidBackgroundStart()
@@ -6489,6 +6493,21 @@ class MainWindow (QMainWindow):
                 newdata=np.vstack((newdata,np.array([np.average(data[:,0][loop[0]*avepoint:loop[0]*avepoint+loop[1]]),np.average(data[:,1][loop[0]*avepoint:loop[0]*avepoint+loop[1]]),np.sqrt(np.sum(data[:,2][loop[0]*avepoint:loop[0]*avepoint+loop[1]]**2))/loop[1]])))
             return newdata[1:]
     
+    def gidAutoBurn(self,scan):
+        """#431 (the owner, 2026-12-03: "The burn test should start processing automatically"): the burn test of a
+        static-angle GID burn just shown on the GID tab, measured in the Burn test tab while the GID tab stays in
+        front. Not when the selection has changed since, nor while a burn test is measuring (its Burn test button
+        starts one)."""
+        if getattr(self,'pilKind','')!='burn-gid' or (getattr(self,'gidBurnState',{}) or {}).get('scan')!=scan:
+            return
+        if getattr(self,'_burnRunning',False):
+            return
+        self.burnStayOnTab=True
+        try:
+            self.pilBurnTest()
+        finally:
+            self.burnStayOnTab=False
+
     def pilBurnTest(self):
         if self.det!='Pilatus' or len(self.selectedPilFramesNums)==0:
             self.messageBox('Please select the Pilatus images of a burn test scan first!')
@@ -6564,7 +6583,8 @@ class MainWindow (QMainWindow):
         if hasattr(dialog,'closePushButton'):
             dialog.closePushButton.hide()           # a tab is left by another tab, not closed
         dialog.show()
-        self.ui.PlotWidget.setCurrentWidget(page)
+        if not getattr(self,'burnStayOnTab',False):  # #431: a burn started by itself leaves the GID tab in front
+            self.ui.PlotWidget.setCurrentWidget(page)
         QApplication.processEvents()
         return page
 
