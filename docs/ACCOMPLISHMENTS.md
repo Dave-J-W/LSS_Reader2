@@ -328,6 +328,25 @@ the owner, in `docs/gui/`); no GUI code changed for it yet.
 - Three real-data tests failing on `main` since 2026-11-22 found and
   bisected (TODO area I).
 
+## Speed, percent complete and threads (2026-12-03, #398)
+
+- **Percent complete and Cancel in the status bar** (`lss_core/progress.py`, `statusprogress.py`): reading
+  SPEC, Pilatus and MCA files, Analyze All, burn tests, remakes, the background GID patch and Fit lines show a
+  label, a percent bar (a busy bar when the total is unknown) and Cancel, which stops after the step under way
+  and leaves the window as it was. Fit lines runs on a worker thread, so the window stays usable.
+- **Threads where the time is a wait:** the selected frames are read concurrently before the loop that shows
+  them, and scripted reductions take `workers=` (on a network drive the round trips overlap; a local disk is
+  left alone, C95); the GID patch maps its Qz levels on threads. `LSS_READER_WORKERS` sets how many. The
+  numbers never depend on it (invariant I47).
+- **The same floats with less work:** the GID patch about twice as fast (C97); the double exponential's grid
+  of rate pairs screened in one batched SVD (C96); MCA escape fractions once per energy axis; `import
+  TwoDDetector` no longer loads matplotlib.pyplot (0.85 → 0.44 s).
+- **Threads that did not pay, measured and left serial:** many small scipy fits (burn trends, XeRay: slower
+  at 2 and 4 threads, one thread runs Python at a time) and TIFF decoding from a local disk (1.5–2 × slower).
+- **A synthetic beamtime** of every common kind of measurement, small, medium or large, with a manifest of
+  calls and their truth, cached for benchmarks (`SYNTHETIC_DATA.md` §1; GID pinhole levels on disk are new).
+- The measurements, before and after: `notes/2026-12-03-speed-progress-threads.md`.
+
 ## The Tools menu (2026-11-23, F84)
 
 - Every demonstration and figure generator of the repository is an item of

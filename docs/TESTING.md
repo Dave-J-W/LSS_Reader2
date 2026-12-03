@@ -100,6 +100,7 @@ cannot run on a current SciPy.
 | `tools/monitor_noise_mc.py` | Not a test: Monte Carlo behind `docs/reports/monitor_noise.md`. Run with `python3 tests/tools/monitor_noise_mc.py`. |
 | `tools/monitor_ratio.py`, `tools/spec_epoch.py` | Not tests: analyses of the sample SPEC files behind entries in `physics_notes.md` (beam variation vs monitor noise; what the Epoch column measures). |
 | `test_bench_selection.py` | Timing and file-read counts per user action. |
+| `test_prefetch_bench.py`, `test_bench_beamtime.py` | `-m bench`, print only (#398): frame reading one by one vs concurrent (`images.prefetch`) at a simulated network latency (`LSS_PREFETCH_LATENCY`, 0.02 s a file); every call of a synthetic beamtime, cold and warm (`LSS_BENCH_SIZE` small / medium / large, `LSS_BENCH_ONLY`). |
 
 Not listed above until 2026-11-22, by area:
 

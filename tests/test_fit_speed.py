@@ -28,6 +28,38 @@ def test_the_grid_of_rate_pairs_screened_at_once_chooses_as_the_loop_did(use_kma
         assert trends._grid_double(t, y, w, ks) == trends._grid_double_loop(t, y, w, ks)
 
 
+def test_the_screen_holds_where_near_twin_rates_win():
+    """Flat and straight curves measured precisely, where pairs of near-twin rates (or 0 and a slow rate) fit well
+    and their design matrices are nearly singular (condition numbers up to the loop's cut, 1e10). Every usable pair's
+    χ² from one batched SVD is the loop's (``_wls``, lstsq) to far better than ``GRID_TIE``, so the screen always
+    holds the loop's choice (measured 2026-12-03: at most 4.6e-11 of it on 150 curves; asserted here to 1e-8); and
+    the choice is the loop's."""
+    rng = np.random.default_rng(5)
+    worst_cond = 0.0
+    for k in range(16):
+        n = (9, 30, 120, 60)[k % 4]
+        t = np.linspace(0, (1.0, 600.0, 3e4, 50.0)[k % 4], n)
+        y_true = 1e3 * (1 + (0.0, 0.3)[k % 2] * t / t.max())
+        s = np.full(n, 1e3 / 10.0 ** (2 + k % 4))                     # signal to noise 1e2 to 1e5
+        y, w = y_true + rng.normal(0, s), 1 / s
+        ks = trends._rates(t.max(), 41)
+        best = trends._grid_double_loop(t, y, w, ks)
+        assert trends._grid_double(t, y, w, ks) == best
+        I, J = np.triu_indices(len(ks), 1)
+        Aw = np.stack([np.exp(ks[I][:, None] * t), np.exp(ks[J][:, None] * t)], axis=2) * w[None, :, None]
+        U, sv, Vh = np.linalg.svd(Aw, full_matrices=False)
+        p = np.einsum('pji,pj->pi', Vh, np.einsum('pni,n->pi', U, y * w) / sv)
+        chi_b = np.sum((y * w - np.einsum('pni,pi->pn', Aw, p)) ** 2, axis=1)
+        for q in range(len(I)):
+            A = np.column_stack([np.exp(ks[I[q]] * t), np.exp(ks[J[q]] * t)])
+            cond = np.linalg.cond(A * w[:, None])
+            if cond <= 1e10:
+                _, _, chi_l = trends._wls(A, y, w)
+                assert abs(chi_b[q] - chi_l) <= 1e-8 * chi_l, (k, q)
+                worst_cond = max(worst_cond, cond)
+    assert worst_cond > 1e9                   # the nearly singular pairs were among those checked
+
+
 @pytest.mark.filterwarnings("ignore:overflow")
 def test_the_grid_falls_back_to_the_loop_where_the_exponentials_overflow():
     t = np.linspace(0, 1000.0, 20)

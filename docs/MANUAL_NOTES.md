@@ -1330,3 +1330,12 @@ stable (burn tests), the confident 5 % time.
   2026-12-02 still needs the SPEC file for them (its patch is made again from its recipe).
 
 - **Status bar progress and Cancel (#398, 2026-12-03).** Left of the badges, a short label ("Reading Pilatus images", "Fit lines", "GID patch", "Burn test S# n", "Remaking n results"), a percent bar (a moving busy bar when the total is not known) and a Cancel button appear while something long runs, and disappear when it ends. With several tasks the oldest is shown, with "(+N more)"; the tooltip gives the elapsed and estimated remaining time. Cancel stops the task after the step under way (the frame, the spectrum, the level); the window is left as it was. Use it when a fit or a patch was started by mistake. The loading windows over the scan list stay; the status bar mirrors their count. Fit lines runs on a worker thread, so the window stays usable; pressing it again while it runs is refused with a notice.
+
+- **Threads for reading frames and for the GID patch (#398, 2026-12-03).** Selecting frames on a network drive
+  reads them on several threads first ("Reading images" in the status bar), so the waits for the drive overlap;
+  on a local disk the reader sees the first frame come fast and reads the rest one by one, as before. The GID
+  patch maps its Qz levels on threads, and its map in Q shares one triangulation among the map, its errors and
+  their parts (about twice as fast). The numbers never depend on the threads. How many: the environment variable
+  `LSS_READER_WORKERS` (default: the computer's CPUs, at most 8; 1 turns threads off). Caveat: the fits (burn
+  trends, Fit lines) gain little from threads (Python runs one of them at a time); Fit lines runs off the
+  window's thread so that the window stays usable, and reports per spectrum.
