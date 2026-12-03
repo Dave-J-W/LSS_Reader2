@@ -61,6 +61,19 @@ threads. A slow first read is now checked against a second (`images._prefetch_un
 `test_prefetch.py::test_a_slow_first_read_alone_does_not_send_a_local_disk_to_the_threads`); the reading rows
 above, the cold GID and the interleaved run were measured again after that change, the rest are the first run.
 The line fits gain only where escapes are stripped (their fractions are now worked out once per energy axis).
+
+A simple model accounts for the reading rows with a wait. n files, a wait L per file and w threads cost about
+n·L/w plus the local time, against n·L plus the local time read one by one. Checked against the table (w = 4):
+
+| Data | Model after (s) | Measured after (s) | Model before (s) | Measured before (s) |
+|---|---|---|---|---|
+| NX | 96 × 0.02 / 4 + 0.26 = 0.74 | 0.72 | 2.19 | 2.25 |
+| `xrr_water` | 0.38 | 0.40 | 1.01 | 1.06 |
+| `p1m` | 0.89 | 1.00 | 1.28 | 1.51 |
+
+The Pilatus 1M frames sit furthest from the model, because decoding each one is CPU work that the threads
+share.
+
 How to run it again: `git worktree add ../before adba1b0`, then
 `python tests/tools/bench_compare.py --before ../before --repeats 5` (every case above; name some to run only
 those, `--list` lists them; it builds the medium beamtime once and caches it). `pytest -m bench -s
@@ -83,3 +96,32 @@ time the current code alone.
   XeRay's `least_squares` per spectrum, which cannot be made faster without changing their floats; an analytic
   Jacobian for the exponentials was tried and dropped (no faster, and values moved by up to 0.97 relative on
   poorly determined fits).
+
+## References
+
+- **Why threads don't speed up many small fits.** CPython's global interpreter lock lets one thread run Python
+  code at a time. numpy's large array operations and file reads release it while they work. See the Python
+  glossary, ["global interpreter lock"](https://docs.python.org/3/glossary.html#term-global-interpreter-lock).
+- **The double exponential is a separable least-squares problem.** For fixed rates, the amplitudes enter
+  linearly and are the linear least-squares solution, so the fit reduces to a search over the rates alone
+  (variable projection). The grid of rate pairs is that search by brute force, with all 820 pairs' linear
+  problems now solved in one stacked SVD ([`numpy.linalg.svd`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.svd.html)
+  takes a stack of matrices).
+  - G. H. Golub and V. Pereyra, "The differentiation of pseudo-inverses and nonlinear least squares problems
+    whose variables separate", *SIAM J. Numer. Anal.* **10**, 413–432 (1973),
+    [doi:10.1137/0710036](https://doi.org/10.1137/0710036).
+  - Their review, "Separable nonlinear least squares: the variable projection method and its applications",
+    *Inverse Problems* **19**, R1–R26 (2003),
+    [doi:10.1088/0266-5611/19/2/201](https://doi.org/10.1088/0266-5611/19/2/201).
+- **Why the batched χ² can differ from the loop's at all, and why near-twin rates are the test.** Rounding
+  in a least-squares solution and in its residual grows with the condition number of the design matrix
+  (G. H. Golub and C. F. Van Loan, *Matrix Computations*, 4th ed., Johns Hopkins, 2013, §5.3). Measured here:
+  4.6e-11 of χ² at condition numbers up to 1e10. `GRID_TIE` (1e-6) refits every pair within that margin one
+  at a time, so the choice is the loop's.
+- **One triangulation for the map in Q, its errors and their parts.** `griddata(method='linear')` makes a
+  Delaunay triangulation of the points (Qhull), then interpolates linearly within each triangle. The
+  triangulation depends only on the points, so arrays with the same points can share it
+  ([`LinearNDInterpolator`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.LinearNDInterpolator.html)
+  takes a `Delaunay` object).
+  - C. B. Barber, D. P. Dobkin and H. Huhdanpaa, "The Quickhull algorithm for convex hulls", *ACM Trans.
+    Math. Softw.* **22**, 469–483 (1996), [doi:10.1145/235815.235821](https://doi.org/10.1145/235815.235821).
