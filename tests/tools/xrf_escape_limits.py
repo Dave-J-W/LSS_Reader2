@@ -145,15 +145,16 @@ def run_condition(args):
     name, reps = args[:2]
     window = args[2] if len(args) > 2 else 50.0
     modes = args[3] if len(args) > 3 else MODES
+    folder = args[4] if len(args) > 4 else xb.BLANKS
     bid = name.split('|')[0]
-    bc = xb.design((bid,))[name]
+    bc = xb.design((bid,), folder)[name]
     spec = bc.spectra()
     truth = xb.mm.family_photons(spec, bc.cond.target) if bc.photons > 0 else 0.0
     ks = factors(bc, window, modes)
     o = _options(bc, window)
     noise = bc.cond.detector.noise
     fw = fluo.detector_fwhm(bc.cond.line, noise)
-    ci = xb.condition_index(name)
+    ci = xb.condition_index(name, folder, (bid,))
     rows = []
     for rep in reps:
         rng = np.random.default_rng([xb.SEED, 13, ci, rep])
@@ -337,7 +338,10 @@ def main(argv=None):
     ap.add_argument('--out', required=True)
     ap.add_argument('--replicates', type=int, default=20)
     ap.add_argument('--jobs', type=int, default=4)
-    ap.add_argument('--blanks', default=','.join(xb.CLEAN))
+    ap.add_argument('--blanks', default=None, help='blank ids (default: the ten clean ones, or every blank of '
+                    'the blanks.csv of --folder)')
+    ap.add_argument('--folder', default=xb.BLANKS, help='the folder of the blanks (#396: tests/reference/'
+                    'mca_scatter_new_energies; its blanks.csv names the lines, its own scatter fits give the detector)')
     ap.add_argument('--ratios', default=','.join('%g' % r for r in RATIOS))
     ap.add_argument('--window', type=float, default=50.0,
                     help='FitOptions.window, keV (50: covers the box; 0: Fit lines\' own, set by fit_line_series)')
@@ -355,12 +359,17 @@ def main(argv=None):
             f.write(text)
         print(text)
         return
-    blanks = tuple(b for b in a.blanks.split(',') if b)
+    if a.blanks:
+        blanks = tuple(b for b in a.blanks.split(',') if b)
+    elif os.path.abspath(a.folder) == os.path.abspath(xb.BLANKS):
+        blanks = xb.CLEAN
+    else:
+        blanks = tuple(r['id'] for r in xb._table(os.path.join(a.folder, 'blanks.csv')))
     ratios = {float(r) for r in a.ratios.split(',')}
-    names = [n for n in xb.design(blanks) if float(n.split('|')[3]) in ratios]
+    names = [n for n in xb.design(blanks, a.folder) if float(n.split('|')[3]) in ratios]
     os.makedirs(a.out, exist_ok=True)
     modes = tuple(m for m in a.modes.split(',') if m)
-    jobs = [(n, range(a.replicates), a.window, modes) for n in names]
+    jobs = [(n, range(a.replicates), a.window, modes, a.folder) for n in names]
     with ProcessPoolExecutor(a.jobs) as ex:
         rows = [r for rr in ex.map(run_condition, jobs, chunksize=1) for r in rr]
     table = summarise(rows)

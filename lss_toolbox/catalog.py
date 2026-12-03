@@ -1400,6 +1400,11 @@ TOOLS = (
                'on 4 CPUs).', 'docs/notes/2026-12-02-escape-fit-and-limits.md#**The run:**', replicates='10',
                blanks='E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d',
                ratios='0,0.1,0.3,1,3'),
+             V('The new-energy blanks', 'The six blanks at 7.24, 18.3, 20 and 20.25 keV, their lines from their own '
+               'blanks.csv, 20 series of 10 per condition: the gate stays off there (#396).',
+               'docs/notes/2026-12-03-escape-gate-new-energy-blanks.md#**The run:**', replicates='20',
+               folder='tests/reference/mca_scatter_new_energies', ratios='0,0.1,0.3,1,3',
+               blanks='E7.24-a,E7.24-b,E18.3-a,E20-a,E20-b,E20.25-a'),
          ),
          inputs=('tests/reference/mca_scatter', 'docs/studies/mca_scatter/scatter_fits.csv',
                  'docs/studies/mca_scatter/quantities.csv', 'tests/synthetic/data/xrf_tables.json'),
