@@ -607,6 +607,24 @@ TOOLS = (
                'docs/studies/excess_scatter/summary.md## The known-truth check', trials='5', pulls='0'),
          ),
          repo_out='docs/studies/excess_scatter', seconds=900),
+    Tool('within_scan_correlation', 'Correlated error within a scan: what 6-point differences can see (#380, C107)',
+         'refl', 'figures', 'tests/tools/within_scan_correlation.py',
+         'Synthetic reflectivity series (water and DPPC, and a 100 Å film) with C63\'s total excess made '
+         'independent or partly shared by neighbouring points (AR(1), ρ 0.5 and 0.8), a drift or outliers: the '
+         'lag pattern of 6-point differences against its exact prediction for independent errors, the mean z² '
+         'C63\'s scale reads, and the same over every k-th point (figure C1). The real numbers (figure C2) come '
+         'from a private run that imports this tool.',
+         committed=('docs/studies/within_scan_correlation/C1_known_truth.png',
+                    'docs/studies/within_scan_correlation/known_truth.csv',
+                    'docs/studies/within_scan_correlation/known_truth_lags.csv',
+                    'docs/studies/within_scan_correlation/numbers.json'),
+         docs=('docs/studies/within_scan_correlation/summary.md', 'docs/COMPARISONS.md#| C107 |'),
+         defaults={'--out': OUT, '--trials': '10', '--series': '300'},
+         variations=(
+             V('Quick look', '3 estimates of 100 series per case: the pattern of C1 in a few seconds.',
+               'docs/studies/within_scan_correlation/summary.md## The known-truth check', trials='3', series='100'),
+         ),
+         repo_out='docs/studies/within_scan_correlation', seconds=40),
     Tool('excess_scatter_walkthrough', 'Walkthrough: scatter beyond counting, from one scan to the verdict '
          '(DATA_NEEDS row 15, ELI5)', 'refl', 'figures', 'tests/tools/excess_scatter_walkthrough.py',
          'The whole chain of the excess-scatter study (rule 13): one NX school scan with its counting errors; the '
