@@ -28,6 +28,15 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 - **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
   cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
+## Scheduled (the owner, 2026-12-03: "Schedule 414 and 436 for 535pm")
+
+- A scheduled task (`trig_01Ufv6qDVn9DWcRzbEmWUbsh`, by `send_later`) wakes this session at 17:35 America/Chicago
+  (23:35 UTC) with the brief. The owner's time zone is read from the PC sessions' commits (−0600).
+- Then: #414 first (the SPEC parse, identical output, one parse per window), then #436 (one git log for the Tools
+  staleness). Both are claimed by perf session. One pull request each; merge on green, and ask the owner if only
+  #407's three AVX-512 tests are red.
+- #410 is in [PR #438](https://github.com/Dave-J-W/LSS_Reader2/pull/438): merge it first, once its CI is green.
+
 ## Next (the owner asked "What's next?", 2026-12-03; this is the answer, ranked)
 
 1. **#407's red tests** (claimed by gidder; main man on it): they follow the CPU's BLAS kernels (AVX-512 fails,
