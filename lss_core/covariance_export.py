@@ -249,7 +249,9 @@ def joint_covdata(per_scan, order, drops=None, factors=None, qc=0.0217, qoff=0.0
                 else:
                     raise ValueError('drop %d at join %d names a point of the merged legacy curve; give the joint '
                                      'patch drops of single scans' % (d, j))
-    scans = [patching.Scan(data[k][:, 0], data[k][:, 1], data[k][:, 2], label='S%s' % k) for k in order]
+    dark = {}                        # #376: a dark point's σ 0 is one count's error, as in the replayed chains
+    scans = [patching.Scan(data[k][:, 0], data[k][:, 1], _one_count_floor(data[k], 'S%s' % k, dark), label='S%s' % k)
+             for k in order]
     kw.setdefault('qc', qc)
     kw.setdefault('qoff', qoff)
     res = patching.chain(scans, **kw)
@@ -261,6 +263,8 @@ def joint_covdata(per_scan, order, drops=None, factors=None, qc=0.0217, qoff=0.0
                             dof=j.dof, order=j.order, n_ext=j.n_ext, space=j.space, likelihood=j.likelihood,
                             prior=j.prior, prior_used=j.prior_used, z=j.z, why=j.why, flags=list(j.flags))
                        for j in res.joins], merge=merge)
+    if dark:
+        prov['dark_points_one_count'] = dark
     return from_stitched(st, ['S%s' % k for k in order], prov)
 
 
@@ -309,6 +313,7 @@ class TrackedChain:
     step_covariance: np.ndarray = None    # C_steps (K−1 × K−1, log) where known foil steps are correlated (#373)
     foil_correlated: list = field(default_factory=list)        # labels of the joins on correlated foil steps
     known_independent: list = field(default_factory=list)      # labels of known factors taken as independent
+    dark_points: dict = field(default_factory=dict)            # label: points whose σ_meas is one count's (#376)
 
     def covdata(self, error_column='legacy'):
         """As ``CovData``: ``error_column`` 'legacy' keeps data[:, 2] as the
@@ -343,6 +348,8 @@ class TrackedChain:
             p['foil_correlated_joins'] = list(self.foil_correlated)
         if self.known_independent:
             p['known_factors_independent'] = list(self.known_independent)
+        if self.dark_points:
+            p['dark_points_one_count'] = dict(self.dark_points)
         if self.method == 'legacy':
             p['sigma_from'] = ('legacy factors; their error recomputed from counting errors, inflate-only '
                                '(hand-off §3.2 rule applied to the legacy weighted mean)')
@@ -465,14 +472,15 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
     labels = ['S%s' % k for k in order]
     first = np.atleast_2d(np.array(per_scan[order[0]], dtype=float))
     data = first.copy()                                  # legacy: as reflectivity.patch (all columns)
-    sm = first[:, 2].copy()                              # counting-only error of the merged data
+    dark = {}
+    sm = _one_count_floor(first, labels[0], dark)        # counting-only error of the merged data
     W = np.zeros((len(first), K))
     W[:, 0] = 1.0
     joins, a_rows, deltas, known = [], [], [], {}
     for j, key in enumerate(order[1:]):
         m = j + 1
         new = np.atleast_2d(np.array(per_scan[key], dtype=float))
-        sm2 = new[:, 2].copy()
+        sm2 = _one_count_floor(new, labels[m], dark)
         for action in _actions(drops, j):
             (data, sm, W), (new, sm2) = _drop_rows(((data, sm, W), (new, sm2)), action)
         d1, d2 = stitching._three_columns(data.copy()), stitching._three_columns(new.copy())
@@ -550,7 +558,25 @@ def _chain(per_scan, order, drops, factors, method, step_terms=None, absorbers=N
         out[:, 2] = sm
     return TrackedChain(out, sm, W, Sigma, labels, joins, method, list(order),
                         C if foil_joins else None, [labels[j + 1] for j in foil_joins],
-                        [labels[j + 1] for j in independent])
+                        [labels[j + 1] for j in independent], dark)
+
+
+def _one_count_floor(rows, label, dark):
+    """σ_meas of a scan's rows, a dark point's 0 (every box empty, so no counting error) replaced by one count's
+    error (#376: σ_meas 0 makes XModFit refuse the whole sidecar). One count's error is σ_S²/(S/M) of the scan's
+    points with counts in the signal box (columns 3 and 4: 1/M for Poisson counts, the error model's scale
+    included), their median. Only σ_meas: the patch and its error column are unchanged. ``dark`` collects
+    {label: points floored}."""
+    s = rows[:, 2].copy()
+    bad = ~(s > 0)
+    if not bad.any() or rows.shape[1] < 5:
+        return s
+    lit = (rows[:, 3] > 0) & (rows[:, 4] > 0)
+    if not lit.any():
+        return s
+    s[bad] = float(np.median(rows[lit, 4] ** 2 / rows[lit, 3]))
+    dark[label] = int(bad.sum())
+    return s
 
 
 def _step_covariance(order, deltas, known, absorbers):
@@ -621,7 +647,9 @@ def _joint_counting(d1, d2, sm1, sm2, W1, fac):
     ia, ib = oa[jf.ia], ob[jf.ib]
     na = len(jf.ia)
     h_a, h_b = jf.sensitivity[:na], jf.sensitivity[na:]
-    e_c = float(np.sqrt(np.sum(h_a ** 2 * (sm1[ia] / d1[ia, 1]) ** 2) + np.sum(h_b ** 2 * (sm2[ib] / d2[ib, 1]) ** 2)))
+    def rel(s_, y_):                       # σ/y, 0 where y is 0 (a dark point: the fit does not use it, h = 0)
+        return np.divide(s_, y_, out=np.zeros_like(s_), where=y_ != 0)
+    e_c = float(np.sqrt(np.sum(h_a ** 2 * rel(sm1[ia], d1[ia, 1]) ** 2) + np.sum(h_b ** 2 * rel(sm2[ib], d2[ib, 1]) ** 2)))
     a = h_a @ W1[ia]
     a = a / a.sum()
     chi = jf.chi2 / jf.dof if jf.dof > 0 else 1.0
