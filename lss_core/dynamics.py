@@ -518,8 +518,8 @@ def run(exp, scans, rows='mean', fit=None, mca_options=None, channels=None, moni
             both = flu.fit_lines(opts, **(line_kw or {}))
             why = line_not_found(both)
             if both.get('fallback') and not why:     # #407: no line of its own in the sum: flagged, not refused
-                res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width and "
-                                 'the asked energy (%s)' % both['fallback'])
+                res.notes.append("MCA, the reader's fit: the fallback, the line fitted at the detector's width (%s)"
+                                 % both['fallback'])
             if why:                        # the reader's fit says so instead of a near-zero area (#217)
                 res.notes.append('MCA, the reader\'s fit: %s' % why)
                 for r in flu.rows:

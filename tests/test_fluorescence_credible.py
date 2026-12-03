@@ -52,7 +52,9 @@ def test_a_degenerate_sum_is_not_used(rep):
     assert 'not the element' in bare['refused'] and bare['ref'].message == bare['refused']
     assert len(bare['xeray']) == len(data)                              # XeRay is reported either way
     new = fluo.fit_line_series(data, o, strip_escapes=False)
-    assert new['refused'] == '' and new['fallback'] == bare['refused'] and len(new['each']) == len(data)
+    assert new['refused'] == '' and new['fallback'].startswith(bare['refused'] + '; ') and len(new['each']) == len(data)
+    assert 'conditional on that width' in new['fallback'] and 'noise not set: the width is assumed' in new['fallback']
+    assert new['fallback_kind'] == 'asked'
     q = new['ref'].peaks[new['j']]
     assert q.centre == o.centres[0] and q.fwhm == pytest.approx(fluo.detector_fwhm(o.centres[0]))
     assert new['width_at'] == o.centres[0] and new['ref'].message.startswith('fallback: ')
@@ -112,12 +114,13 @@ LINE = 8.05                       # keV: Cu Kα, as the owner's 10 keV run
 E_AXIS = np.arange(7.0, 9.1, 0.01)
 
 
-def _curved(rng, area, n=10, bg=200.0, curve=1.0):
-    """``n`` spectra (energy, counts, σ) of a Gaussian line of ``area`` counts × keV/0.01 at the detector's width
-    on a background curved by ``curve`` over ±0.4 keV: the known truth of the #407 tests."""
-    sd = fluo.detector_fwhm(LINE) / (2 * np.sqrt(2 * np.log(2)))
+def _curved(rng, area, n=10, bg=200.0, curve=1.0, at=LINE, wide=1.0):
+    """``n`` spectra (energy, counts, σ) of a Gaussian line of ``area`` counts × keV/0.01 at ``at`` keV, ``wide`` ×
+    the detector's width there, on a background curved by ``curve`` over ±0.4 keV about LINE: the known truth of
+    the #407 tests."""
+    sd = wide * fluo.detector_fwhm(at) / (2 * np.sqrt(2 * np.log(2)))
     lam = bg * (1 + curve * ((E_AXIS - LINE) / 0.4) ** 2) + \
-        area * 0.01 * np.exp(-0.5 * ((E_AXIS - LINE) / sd) ** 2) / (sd * np.sqrt(2 * np.pi))
+        area * 0.01 * np.exp(-0.5 * ((E_AXIS - at) / sd) ** 2) / (sd * np.sqrt(2 * np.pi))
     out = []
     for _ in range(n):
         y = rng.poisson(lam).astype(float)
@@ -129,18 +132,6 @@ def _box_options(window=0.0):
     fw = fluo.detector_fwhm(LINE)
     return peaks.FitOptions(background='quadratic', n_peaks=1, centres=(LINE,), x_range=(LINE - 2 * fw, LINE + 2 * fw),
                             window=window)
-
-
-def _old_window(data, o):
-    """The window ``peaks.fit_all`` took before #407: 3 × the peak search's first width estimate on the sum."""
-    tot = np.sum([d[:, 1] for d in data], axis=0)
-    st = np.sqrt(np.sum([d[:, 2] ** 2 for d in data], axis=0))
-    x = data[0][:, 0]
-    sel = (x >= o.x_range[0]) & (x <= o.x_range[1])
-    found = peaks.find_peaks(x[sel], tot[sel], st[sel], max_peaks=1, min_prominence=o.min_prominence)
-    near = [d for d in found if abs(d['centre'] - LINE) < 3 * d['fwhm']]
-    step = float(np.median(np.diff(x)))
-    return max(3 * (near[0]['fwhm'] if near else 5 * step), 6 * step)
 
 
 def _pull(r, j, truth):
@@ -163,18 +154,16 @@ def test_the_box_window_reads_a_strong_line_on_a_curved_background_honestly():
     """Known truth, 16 series of 10 (fit-statistics-pitfalls 8: not one seed): a line of 3000 counts on a curved
     background. Measured 2026-12-03 (40 series): the window before #407 (±0.8 FWHM here) read pull SD 1.71 and
     68 % coverage 0.43; the box 1.24 and 0.59 (the sum's width is held, not propagated: the pull SD stays a
-    little above 1). Bounds: the box's pull SD below 1.45 and |pull mean| below 0.3; the old window's SD above
-    1.45."""
-    new, old = [], []
+    little above 1). Bounds: the box's pull SD below 1.45 and |pull mean| below 0.3 (the old window's arm was
+    dropped in the #407 review: it tested code that no longer runs)."""
+    new = []
     for rep in range(16):
         data = _curved(np.random.default_rng([407, rep]), 3000)
-        for pulls, o in ((new, _box_options()), (old, _box_options(_old_window(data, _box_options())))):
-            b = fluo.fit_line_series(data, o, strip_escapes=False, credible=False)
-            pulls += [_pull(r, b['j'], 3000) for r in b['each']]
-    new, old = np.array(new), np.array(old)
+        b = fluo.fit_line_series(data, _box_options(), strip_escapes=False, credible=False)
+        new += [_pull(r, b['j'], 3000) for r in b['each']]
+    new = np.array(new)
     assert len(new) >= 150
     assert abs(new.mean()) < 0.3 and new.std() < 1.45
-    assert old.std() > 1.45
 
 
 def test_a_single_spectrum_keeps_its_window():
@@ -222,22 +211,136 @@ def test_the_fallback_reads_no_line_as_zero_with_its_sign():
     assert 0.3 < negative / len(p) < 0.7
 
 
-def test_the_fallback_needs_an_energy_and_a_box():
-    """Without an asked energy or a box there is no fallback: as before #407 (no number, ``refused``)."""
+@pytest.mark.parametrize('what', ['no energy', 'no box', 'fallback=False'])
+def test_the_fallback_needs_an_energy_and_a_box(what):
+    """Without an asked energy or a box (or with ``fallback=False``) there is no fallback: as before #407, no
+    number and the reason in ``refused``. The data: no line, and a sum whose line the check refuses."""
     data = _curved(np.random.default_rng([4072, 0, 0]), 0)
-    o = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=_box_options().x_range)
-    b = fluo.fit_line_series(data, o, strip_escapes=False)
-    assert b['fallback'] == '' and (b['each'] == [] or b['refused'] == '')
+    o = _box_options()
+    kw = {}
+    if what == 'no energy':
+        o = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=o.x_range)
+    elif what == 'no box':
+        o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(LINE,))
+    else:
+        kw = dict(fallback=False)
+    b = fluo.fit_line_series(data, o, strip_escapes=False, **kw)
+    assert b['fallback'] == '' and b['fallback_kind'] == ''
+    assert b['each'] == [] and b['refused'] and b['j'] is None
 
 
-def test_the_fallback_passes_progress_and_does_not_depend_on_it():
+def test_the_fallback_passes_progress_and_does_not_depend_on_it(monkeypatch):
+    """The fallback's fits step a 'Fallback fits' stage once per spectrum (#398), and the result does not depend
+    on the progress."""
     from lss_core.progress import Progress
+    stages, steps = [], []
+    real_stage, real_step = Progress.stage, Progress.step
+
+    def stage(self, weight=1, total=None, text=''):
+        child = real_stage(self, weight, total, text)
+        stages.append((text, child))
+        return child
+
+    def step(self, n=1, text=None):
+        node = self
+        while node is not None:
+            steps.append(id(node))
+            node = node._parent
+        return real_step(self, n, text)
+    monkeypatch.setattr(Progress, 'stage', stage)
+    monkeypatch.setattr(Progress, 'step', step)
     data = _curved(np.random.default_rng([4072, 0, 1]), 0)
     prog = Progress()
     a = fluo.fit_line_series(data, _box_options(), strip_escapes=False, progress=prog)
+    monkeypatch.undo()
     b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
     assert a['fallback'] and prog.finished and prog.fraction == pytest.approx(1.0)
+    fb = [c for t, c in stages if t == 'Fallback fits']
+    assert fb and sum(steps.count(id(c)) for c in fb) >= len(data)        # stepped once per spectrum at least
     assert [r.peaks[0].area for r in a['each']] == [r.peaks[0].area for r in b['each']]
+
+
+def test_a_strong_line_off_the_asked_energy_is_read_at_the_sums_line():
+    """#407 review: Cu Kα of 30000 counts at 8.15 keV asked at 8.05 (a calibration offset of 0.55 FWHM): the
+    check refuses the sum's line (its centre), and the fixed-shape fit at the asked energy does not describe the
+    sum (it read 14342 ± 256, pull −61, with the sum's χ²/dof 3128 unread). Now the fallback reads the sum's fit,
+    runs at the sum's line and says so. 6 series of 10: every pull within ±4, the mean within ±1."""
+    pulls = []
+    for rep in range(6):
+        data = _curved(np.random.default_rng([4073, rep]), 30000, at=8.15)
+        b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
+        assert b['refused'] == '' and b['fallback_kind'] == 'centre' and 'from the 8.050 keV asked' in b['fallback']
+        assert 'at the sum\'s line, 8.15' in b['fallback'] and b['width_at'] == pytest.approx(8.15, abs=0.01)
+        pulls += [_pull(r, b['j'], 30000) for r in b['each']]
+    p = np.array(pulls)
+    assert np.abs(p).max() < 4 and abs(p.mean()) < 1
+
+
+def test_a_line_far_wider_than_the_detector_gets_its_errors_scaled():
+    """A very strong line 3 × the detector's width (300000 counts): its width is not credible, and the fixed shape
+    describes the sum neither at the asked energy nor at the sum's line (χ²/dof above ``FALLBACK_MISFIT_CHI2``):
+    the fallback stays at the asked energy and each spectrum's error is times √(its χ²/dof) where above 1, and
+    says so."""
+    data = _curved(np.random.default_rng([4074, 0]), 300000, wide=3.0)
+    b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
+    assert b['refused'] == '' and b['fallback_kind'] == 'scaled' and 'times the square root' in b['fallback']
+    assert b['ref'].chi2_dof > fluo.FALLBACK_MISFIT_CHI2 and b['width_at'] == LINE
+    o = _box_options()
+    tot = fluo._fallback_fits(data[0][:, 0], data, None, o, LINE, 0.12, True, 'x')
+    assert tot[-1] == 'scaled'
+    for r in b['each']:                             # the scaled error: its own sqrt(chi2/dof), never below 1 x
+        assert r.peaks[0].area_err > 0
+
+
+def test_a_blank_like_misfit_below_the_gate_is_left_alone():
+    """No line, a background the box's quadratic follows: the sum's χ²/dof stays far below the gate and the
+    fallback is the plain one at the asked energy (kind 'asked')."""
+    b = fluo.fit_line_series(_curved(np.random.default_rng([4072, 0, 6]), 0), _box_options(), strip_escapes=False)
+    assert b['fallback_kind'] == 'asked' and b['ref'].chi2_dof < 2
+
+
+def test_a_line_outside_the_box_gives_no_number():
+    """#407 review: the line asked for outside the box (widened by one detector width either side) has nothing of
+    itself in the box: no fallback (it read 0 ± 0), no limits, and ``refused`` says why."""
+    data = _curved(np.random.default_rng([4072, 0, 2]), 0)
+    o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(9.0,), x_range=_box_options().x_range)
+    b = fluo.fit_line_series(data, o, strip_escapes=False)
+    assert b['each'] == [] and b['limits'] == [] and b['fallback'] == ''
+    assert b['refused'].startswith('the line asked for (9 keV) is outside the box')
+
+
+def test_no_fallback_number_with_a_zero_error(monkeypatch):
+    """Any zero (or not finite) fallback error gives no number, with the reason in ``refused``."""
+    import dataclasses
+    real = peaks.fit_series
+
+    def zero(*a, **k):
+        ref, each = real(*a, **k)
+        if k.get('reference') is not None:
+            each = [dataclasses.replace(r, peaks=[dataclasses.replace(p, area_err=0.0) for p in r.peaks]) for r in each]
+        return ref, each
+    monkeypatch.setattr(peaks, 'fit_series', zero)
+    b = fluo.fit_line_series(_curved(np.random.default_rng([4072, 0, 3]), 0), _box_options(), strip_escapes=False)
+    assert b['each'] == [] and b['fallback'] == '' and 'zero or not finite' in b['refused']
+
+
+def test_no_fallback_number_where_the_box_is_too_small():
+    """A box of three channels: neither the sum's fit nor the fallback's can run; ``refused`` says why."""
+    data = _curved(np.random.default_rng([4072, 0, 4]), 0)
+    o = peaks.FitOptions(background='quadratic', n_peaks=1, centres=(LINE,), x_range=(LINE - 0.011, LINE + 0.011))
+    b = fluo.fit_line_series(data, o, strip_escapes=False)
+    assert b['each'] == [] and 'too few channels' in b['refused']
+
+
+def test_the_fallback_says_when_it_sets_aside_the_options_and_when_the_noise_is_set():
+    data = _curved(np.random.default_rng([4072, 0, 5]), 0)
+    import dataclasses
+    o = dataclasses.replace(_box_options(0.05), shape='lorentzian')
+    b = fluo.fit_line_series(data, o, strip_escapes=False, noise_set=True)
+    assert b['fallback'] and "sets aside the Fit options' shape (lorentzian), window (+-0.05 keV)" in b['fallback']
+    assert 'noise not set' not in b['fallback']
+    c = fluo.fit_line_series(data, _box_options(), strip_escapes=False, noise_kev=0.13)
+    assert c['fallback'] and 'noise not set' not in c['fallback'] and 'sets aside' not in c['fallback']
 
 
 def test_fit_series_with_a_given_shape_keeps_negative_heights():

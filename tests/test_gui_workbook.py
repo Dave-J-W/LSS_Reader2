@@ -260,6 +260,43 @@ def test_fit_lines_limits_where_no_number(loaded, qapp, dataset, recorder, tmp_p
     assert recorder.exceptions == []
 
 
+def test_fit_lines_flags_the_fallback(loaded, qapp, dataset, recorder, tmp_path, monkeypatch):
+    """#407 review: where Fit lines' numbers are its fallback, the rows are flagged (colour and a tooltip with
+    why), _flu.txt's header says ', fallback: <why>', and Export still writes the 95 % intervals beside."""
+    from lss_core import fluorescence
+    from PyQt5.QtWidgets import QFileDialog
+    sweep.state_mca_frames(loaded, qapp, dataset)
+    real = fluorescence.fit_line_series
+
+    def falling_back(data, options, **kw):
+        out = real(data, options, **kw)
+        if out['each']:
+            n = len(data)
+            out = dict(out, fallback='a test: no line in the sum; the fallback\'s words', fallback_kind='asked',
+                       limits=[dict(upper=2e-3, area=5e-4, error=7e-4, lower=0.0, limit=True)] * n)
+        return out
+    monkeypatch.setattr(fluorescence, 'fit_line_series', falling_back)
+    loaded.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    lw = loaded.ui.mcaDataListWidget
+    assert lw.count() and all('95 %' not in lw.item(k).text() for k in range(lw.count()))     # numbers, not limits
+    tip = lw.item(0).toolTip()
+    assert "fallback (#407)" in tip and 'a test: no line in the sum' in tip and '(upper limit)' in tip
+    assert ', fallback: a test: no line in the sum' in loaded.command
+    msgs = [t for _, _, t in loaded.messages if 'fallback' in t]
+    assert msgs and not any('kept beside' in t for t in msgs) and any('_flu_limits.txt' in t for t in msgs)
+    out = str(tmp_path / 'run')
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: (out, '')))
+    loaded.mcaSaveIntData()
+    assert ', fallback: a test' in open(out + '_flu.txt').readline()
+    lines = open(out + '_flu_limits.txt').read().splitlines()
+    assert lines[0].startswith('#') and ', fallback: a test' in lines[0] and lines[1].endswith('limit')
+    loaded.mcaIntData = list(loaded.mcaIntData)          # a merge's new rows: no longer flagged row by row
+    assert loaded.mcaFallbackOf(0) is None
+    assert recorder.exceptions == []
+
+
 def test_fit_options_are_kept_between_sessions(loaded, qapp, recorder):
     loaded.cutFitOptionsPushButton.click()
     d = loaded.cutFitDialog

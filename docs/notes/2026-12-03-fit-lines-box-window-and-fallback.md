@@ -12,7 +12,9 @@
   wide, the areas high, the errors 2–3 × the box fit's, and weak lines were refused (the width at its limit or
   not credible). Now `fit_line_series` sets the window from the box (`options.x_range`) when
   `options.window` is 0: wide enough to reach both edges from the asked line, or the box's width when no line
-  is given. `peaks.fit_all`, used by many other fits, is unchanged.
+  is given and one line is fitted (`n_peaks` 1). With no line given and another number of lines the window is
+  left to `peaks.fit_all` (review of #407: a window as wide as the box made every line found one group).
+  `peaks.fit_all`, used by many other fits, is unchanged.
 - **The single spectrum** (the detector's width, window 3 × FWHM) does not change inside a box of ±3 widths,
   Fit lines' ±2 included (`test_a_single_spectrum_keeps_its_window`). A box wider than 3 widths is now fitted
   whole: the fixed-width XFNTR test read 0.68 → 0.737 of the truth.
@@ -30,7 +32,7 @@
 
   The after-values are those the #261 and #365 studies already measured: they passed a covering window
   (`window=50`). Synthetic Cu Kα of 3000 counts on a curved background, 40 series: pull SD 1.71 → 1.24, 68 %
-  coverage 0.43 → 0.59; at 300 counts refused 37 → 4 of 40.
+  coverage 0.43 → 0.59; a weak line of 300 counts refused 37 → 4 of 40 (that line, not the 3000-count one).
 - **Not better everywhere:** at 6.1 keV the 68 % coverage falls (0.38 → 0.32). The errors halve, so the strip's
   known escape bias under Ti K (#261: use 'auto') and the line-shape biases show more in the pulls. La L with
   'auto' reads +7.2 % at strong lines (was +5.4 %), and 6.1 keV with the strip refuses more (7220 → 7960).
@@ -51,7 +53,9 @@
   height at 0 and so cannot carry an absent line), so the areas keep their sign. The result says `fallback`
   (the check's words, or 'no line in the sum (...)'), `refused` stays '' (consumers read it as "no number"),
   `width_at` is the asked energy, and the 95 % limits (#261) are kept beside. Without an energy or a box, or with
-  `fallback=False`, there is no number, as before.
+  `fallback=False`, there is no number, as before. The review round (section 3) added: the sum's fit is read, a
+  line asked for outside the box gives no number, and the fallback says that its error is conditional on the
+  detector's width.
 - **It is the limit's own fit:** with the box's quadratic background the fallback's area and error are the
   #261 interval's `area` and `error` to 1e-9 σ (`test_the_fallback_is_the_limits_centre`). So its honesty is
   the limit's: measured on the public blanks (`xrf_escape_limits.py --window 0`, strip, the spectra that fall
@@ -64,6 +68,12 @@
   | Fallback pull SD (median) | 1.00 | 0.98 | 0.98 | 0.96 |
   | Fallback 68 % coverage (mean) | 0.64 | 0.63 | 0.41 | 0.61 |
 
+  These pulls are scored against the truth times the fallback's own factor, measured with the same fixed-shape
+  fit on the clean (noise-free) twin (`xrf_escape_limits.factors`), and the blanks' synthetic lines have the
+  detector model's width exactly. So they test the fallback's error given the width, not the width: its error
+  is conditional on the detector's width (the width's own uncertainty is not in it), and a real line wider or
+  narrower than the model moves the area by about the ratio of the widths without moving the error.
+
   Per line the pull means run from −2.44 (Ti K with the strip: the scatter's escape, #261; +0.02 with 'auto')
   to +0.93 (La L, strip; +0.50 with 'auto'), Cr K +0.84, Cu K and Ni K at 9.2 keV +0.4: what the blank's own
   background under the line does to a fixed-shape fit, which the limits always carried. At 10 keV it reads
@@ -74,12 +84,72 @@
   signs.
 - **Consumers:** `FluorescenceResult.fit_lines` fills the rows with the fallback and still saves
   `_flu_limits.txt`; the Dynamics tab keeps the numbers and notes the fallback (`dynamics.line_not_found`
-  returns ''); the recommender (`fit_line_series_recommended`) passes a method that falls back for the next and,
-  where every one falls back, keeps the first, without the table's error scale (calibrated on the method, not
-  the fallback); the window's Fit lines message says the sum's line was not credible or absent and the spectra
-  were fitted at the detector's width. Live remakes run `fit_lines` and get the same numbers.
-- **Left as it was:** the window's Export writes `_flu_limits.txt` only for rows without a number
-  (`mainwindow.mcaLimitOf`), so after a fallback it no longer writes the limits from the window (scripts still
-  do); the list shows the fallback's number, not the interval. That part of `mainwindow.py` was not touched
-  (another session works there).
+  returns ''); the recommender (`fit_line_series_recommended`) passes a method that falls back for the next
+  (where every one falls back: section 3); the window's Fit lines message says the sum's line was not credible
+  or absent and the spectra were fitted at the detector's width. Live remakes run `fit_lines` and get the same
+  numbers.
+- **Left as it was** (until the review round, section 3): the window's Export wrote `_flu_limits.txt` only for
+  rows without a number, and nothing flagged the fallback's rows or files.
 - **Numbers that changed:** `OUTPUT_DECISIONS` row of 2026-12-03 "Fit lines never refuses"; COMPARISONS C99.
+
+## 3. The review round (#407)
+
+- **A strong line off the asked energy.** Before, the fallback ran at the asked energy whatever the sum held:
+  Cu Kα of 30000 counts at 8.15 keV asked at 8.05 (an offset of 0.55 FWHM, which the check refuses) read
+  14342 ± 256 (pull −61), and its fixed-shape fit of the sum had χ²/dof 3128 that nothing read. Now
+  `_fallback_fits` reads it: where the sum's χ²/dof is above `FALLBACK_MISFIT_CHI2` (10, `peaks.MISFIT_CHI2`),
+  it runs at the line the sum's own fit found (the one the check refused), at the detector's width there, if
+  that fit describes the sum and better; else at the asked energy with each spectrum's error times √(its
+  χ²/dof) where above 1 (fit-statistics-pitfalls 4). `fallback` says which, and `fallback_kind` is 'asked',
+  'centre' or 'scaled'. The review's case now reads 29836 ± 256 (truth 30000;
+  `test_a_strong_line_off_the_asked_energy_is_read_at_the_sums_line`: 6 series, every pull within ±4).
+  - **Why not a p-value:** on the public blanks the sum's fixed-shape fit at the asked energy, with no line or a
+    weak one, has χ²/dof above 2 in 55 % of the 523 series that fall back (8 series per condition, ratios ≤ 0.3)
+    and up to 21 (E6.1-d's Cr K box): real backgrounds the box's quadratic does not follow. A gate at p < 1e-3
+    acted on 394 of them; in the full blank run it moved 180 spectra (18 series) at 9.2 keV, ratio 0, onto a
+    bump of the background and scaled the errors of 1280 of the 1560 that fall back at 10 keV, ratio 0. At
+    χ²/dof 10 it acts only at 6.1 keV.
+  - **What it changes on the public blanks** (`xrf_escape_limits.py --window 0`, strip and 'auto'): 10 and
+    9.2 keV, nothing (the fallback's pull mean −0.07 / +0.41, SD 1.00 / 0.98, 68 % coverage 0.644 / 0.633, as
+    in C99). 6.1 keV: 800 of 7960 fallback spectra with the strip (10 'centre', 790 'scaled'), 600 of 5920 with
+    'auto'; the pull mean (mean over conditions) +0.05 → +0.03 (strip), +0.48 → +0.44 ('auto'), 68 % coverage
+    0.41 → 0.43, 0.61 → 0.63. Per condition: E6.1-d Cr K (every ratio ≤ 0.3) pull mean +1.56 → +0.93, SD
+    0.97 → 0.59, coverage 0.27 → 0.54 (the errors now carry the background's misfit, so they over-cover the
+    scatter); E6.1-b Ti K with the strip, ratio 0 (the escape, #261) −2.61 → −1.47, coverage 0.06 → 0.13.
+  - **What it does not catch:** an offset line too weak to push the sum's χ²/dof past 10. On the synthetic
+    curved background (200 counts per channel) with Cu Kα 0.1 keV off, 1000 counts per spectrum gives χ²/dof
+    7.5–9.7 and the fallback at the asked energy reads low (pull mean −5.9 over 6 series); 3000 counts (χ²/dof
+    57) and more are read at the sum's line (pull means +0.05, −1.02, −0.17, +0.11 at 3000, 6000, 10000, 30000
+    counts; at 6000 one series of 6 was 'scaled'). The check's own words in `fallback` still say where the
+    sum's line is.
+  - **A line far wider than the detector's:** 300000 counts at 3 × the width: no line credible, the fixed shape
+    misfits at the asked energy and at the sum's line, so the errors are scaled
+    (`test_a_line_far_wider_than_the_detector_gets_its_errors_scaled`). A box of ±2 detector widths holds
+    little of such a line: the number stays low, flagged.
+- **The line asked for outside the box** (beyond one detector width from either edge): no fallback number, no
+  limits (both read 0 ± 0 before), `refused` = "the line asked for (... keV) is outside the box ...". A zero or
+  non-finite fallback error, and a box too small for the fallback's fit, give no number either, with the reason
+  in `refused`; and wherever there is no number `refused` now says why ('no line in the sum (...)' where it was
+  '').
+- **The fallback says what it is:** its error is conditional on the detector's width (the width's own
+  uncertainty is not in it; the published pulls are scored against the fallback's own noise-free factor, which
+  removes the width's bias, section 2); 'noise not set: the width is assumed' where the detector noise was not
+  set (`noise_set`, from the window's `mcaNoiseSet`, else a noise other than 0.12 keV); and where it sets aside
+  the Fit options' shape, width or window (a Gaussian over the whole box).
+- **The window and the files:** the fallback's rows are in the limits' colour, with a tooltip saying why and
+  how and their 95 % interval (rule 9); Export writes `_flu_limits.txt` beside them; `self.command`, and so
+  `_flu.txt`'s header and the workbook's label and settings, end in ', fallback: <why>'. The scripting path
+  writes the same header (`FluorescenceResult.header`; `command` itself is unchanged). The Dynamics tab's
+  notes, which its export writes as comments, already name the fallback. After a Merge the rows are new and no
+  longer flagged one by one; the header still says it. The message no longer says the interval is "kept
+  beside" the list (it is in the tooltip and in `_flu_limits.txt`).
+- **The recommender** (`fit_line_series_recommended`): where every table method falls back, the reader's fit as
+  set runs (the user's escape and width setting), with its own fallback where it falls back too, its errors as
+  fitted; before, the first table method's fallback stood, described as "the width from the sum".
+- **The window covers the box** only when a line is asked for or one line is fitted (section 1).
+- **Tests:** `tests/test_fluorescence_credible.py` (the offset line, the wide line, outside the box, a zero
+  error, a box too small, the words; `test_the_fallback_needs_an_energy_and_a_box` now asserts no number and a
+  reason for no energy, no box and `fallback=False`; the progress test checks that a 'Fallback fits' stage is
+  stepped once per spectrum; the slow box test lost its arm for the old window, which no longer runs),
+  `tests/test_fluorescence_recommended.py`, `tests/test_fluorescence_escape.py` (the header),
+  `tests/test_gui_workbook.py::test_fit_lines_flags_the_fallback`.

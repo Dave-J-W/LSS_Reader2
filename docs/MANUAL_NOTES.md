@@ -100,8 +100,11 @@ Each line: feature — where — default — script — notes entry (date).
   - Caveat: a blank series that used to read "consistent with zero" now reads nothing; no upper limit is given.
   - **Since 2026-12-03 (#407) it never refuses:** where the sum's line is not credible, or the sum shows none,
     each spectrum is fitted at the detector's width with the centre at the line asked for, over the whole Range;
-    the area can be negative, with its error, and the Messages pane says it is this fallback and why. The 95 %
-    intervals are still computed beside. Also since #407 the series fit uses the whole Range (before, about
+    the area can be negative, with its error, and the Messages pane says it is this fallback. Its rows are in
+    another colour, and their tooltip says why and how (its error is conditional on the detector's width, an
+    assumption when Detector noise is not set; a strong line off the asked energy is read at the sum's line, a
+    misfit gets its errors scaled). Export writes "fallback: <why>" in _flu.txt's header (and the workbook's
+    label) and the 95 % intervals to _flu_limits.txt. A line asked for outside the Range gives no number. Also since #407 the series fit uses the whole Range (before, about
     ±1.1 line widths around the line, which read high with errors 2–3 × too large).
     A wrong "Detector noise" moves the limits.
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >

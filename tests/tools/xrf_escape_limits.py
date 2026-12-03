@@ -42,6 +42,12 @@ spectra are scored apart (``fallback_*``: pull, 68 % coverage), against the trut
 same fixed-shape fit on the clean twin; their 95 % limits are kept beside, as before. Before #407 they had
 no number (``refused``).
 
+The fallback's kind (#407 review): 'asked' (at the asked energy), 'centre' (the fixed-shape fit at the asked
+energy did not describe the sum, so at the sum's line) or 'scaled' (errors times the square root of chi2/dof);
+``fallback_centre`` and ``fallback_scaled`` count the spectra of the last two.
+
+The fits are scored per beam energy and line ratio too (``report``'s last section): weak lines differ.
+
 Outputs: ``conditions.csv`` (one row per condition × mode), ``summary.txt`` (per beam energy, then per line;
 ``--report-only`` rewrites it from ``conditions.csv``).
 """
@@ -125,7 +131,7 @@ def factors(bc, window=50.0, modes=MODES):
     out = {}
     for m in modes:
         b = fluo.fit_line_series(data, o, strip_escapes=_mode_arg(m), noise_kev=noise, credible=False,
-                                 limits_when_refused=False)
+                                 limits_when_refused=False, noise_set=True)
         k_fit = b['each'][0].peaks[b['j']].area / xs.TWIN_PHOTONS if b['each'] else float('nan')
         lim = fluo.line_limits(data[:1], bc.cond.line, fw, o.x_range)
         bf = fluo.fit_line_series(data, ofix, strip_escapes=_mode_arg(m), noise_kev=noise, credible=False,
@@ -153,7 +159,7 @@ def run_condition(args):
         rng = np.random.default_rng([xb.SEED, 13, ci, rep])
         data = [xs._normalise(bc.draw(spec, rng), spec.calib) for _ in range(bc.cond.series)]
         for m in modes:
-            b = fluo.fit_line_series(data, o, strip_escapes=_mode_arg(m), noise_kev=noise)
+            b = fluo.fit_line_series(data, o, strip_escapes=_mode_arg(m), noise_kev=noise, noise_set=True)
             t_fit, t_lim, t_fb = ks[m][0] * truth, ks[m][1] * truth, ks[m][2] * truth
             esc = b['escape']
             used = bool(esc and esc['used'])
@@ -161,7 +167,8 @@ def run_condition(args):
             every = fluo.line_limits(data, bc.cond.line, fw, o.x_range, esc if used else None)
             for i in range(len(data)):
                 r = dict(condition=name, rep=rep, spectrum=i, mode=m, escape_fitted=used,
-                         refused=not b['each'], fallback=fb, truth_fit=t_fb if fb else t_fit, truth_limit=t_lim)
+                         refused=not b['each'], fallback=fb, fallback_kind=b.get('fallback_kind', ''),
+                         truth_fit=t_fb if fb else t_fit, truth_limit=t_lim)
                 if b['each']:
                     p = b['each'][i].peaks[b['j']]
                     r.update(area=p.area, error=p.area_err)
@@ -186,7 +193,10 @@ def summarise(rows):
         fell = [r for r in rr if r.get('fallback') and not r['refused']]
         row = dict(condition=name, blank=bid, target=target, background=int(bg), ratio=float(ratio), mode=m,
                    spectra=len(rr), escape_fitted=float(np.mean([r['escape_fitted'] for r in rr])),
-                   refused=len(refused), fallback=len(fell))
+                   refused=len(refused), fallback=len(fell),
+                   fallback_centre=sum(r.get('fallback_kind') == 'centre' for r in fell),
+                   fallback_scaled=sum(r.get('fallback_kind') == 'scaled' for r in fell),
+                   fitted=len(fitted))
         if fell:
             a = np.array([r['area'] for r in fell])
             s = np.array([r['error'] for r in fell])
@@ -274,6 +284,28 @@ def report(table):
                 beam, target, m, pm.mean() if len(pm) else np.nan, pm.max() if len(pm) else np.nan,
                 np.median(ps) if ps else np.nan, np.median(rel) if rel else np.nan, ec.mean(), ec.min(),
                 '%.3f' % np.mean(rc) if rc else '-', sum(int(r['refused']) for r in rr)))
+    lines.append('')
+    lines.append('== per beam energy and line ratio, the series that read the sum\'s line (not the fallback): '
+                 'fitted spectra, median relative error (median over conditions), pull mean (mean over '
+                 'conditions), pull SD (median), 68% coverage (median) | fallback spectra (centre, scaled)')
+    for beam in sorted({r['blank'].split('-')[0] for r in table}, key=lambda b: -float(b[1:])):
+        for m in modes:
+            for ratio in sorted({float(r['ratio']) for r in table}):
+                rr = [r for r in table if r['mode'] == m and float(r['ratio']) == ratio
+                      and r['blank'].startswith(beam + '-')]
+                nf = sum(int(r.get('fitted') or 0) for r in rr)
+                rel = [float(r['median_rel']) for r in rr if _num(r, 'median_rel')]
+                pm = [float(r['pull_mean']) for r in rr if _num(r, 'pull_mean')]
+                ps = [float(r['pull_sd']) for r in rr if _num(r, 'pull_sd')]
+                c68 = [float(r['coverage_68']) for r in rr if _num(r, 'coverage_68')]
+                lines.append('%-5s %-5s ratio %-4g fitted %5d  rel %s  pull mean %s  SD %s  68%% %s | fallback %d '
+                             '(%d, %d)' % (
+                                 beam, m, ratio, nf, '%+.3f' % np.median(rel) if rel else '   -  ',
+                                 '%+.2f' % np.mean(pm) if pm else '  -  ', '%.2f' % np.median(ps) if ps else ' -  ',
+                                 '%.3f' % np.median(c68) if c68 else '  -  ',
+                                 sum(int(r.get('fallback') or 0) for r in rr),
+                                 sum(int(r.get('fallback_centre') or 0) for r in rr),
+                                 sum(int(r.get('fallback_scaled') or 0) for r in rr)))
     return '\n'.join(lines) + '\n'
 
 
@@ -287,7 +319,7 @@ def read_table(path):
     with open(path, encoding='utf-8') as f:
         out = list(csv.DictReader(f))
     for r in out:
-        for k in ('background', 'spectra', 'refused', 'fallback'):
+        for k in ('background', 'spectra', 'refused', 'fallback', 'fallback_centre', 'fallback_scaled', 'fitted'):
             r[k] = int(r.get(k) or 0)
         for k in ('ratio', 'escape_fitted', 'every_coverage_95'):
             r[k] = float(r[k])

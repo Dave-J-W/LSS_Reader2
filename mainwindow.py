@@ -3570,6 +3570,32 @@ class MainWindow (QMainWindow):
         return dict(upper=v['upper']/step,area=v['area']/step,error=v['error']/step,lower=v['lower']/step,
                     limit=bool(v['limit']))
 
+    def mcaFallbackOf(self,i):
+        """Row ``i``'s Fit lines fallback (#407: the sum's line not used, the line fitted at the detector's width),
+        or None: dict(why, lim), ``lim`` its 95 % interval as mcaLimitOf gives it (None when not kept)."""
+        why=getattr(self,'mcaLineFallback','')
+        if not why or getattr(self,'mcaLimitsRows',None) is not self.mcaIntData or i>=len(self.mcaIntData):
+            return None
+        lims=getattr(self,'mcaLineLimits',None)
+        lim=None
+        if lims and i<len(lims[0]):
+            v,step=lims[0][i],lims[1]
+            lim=dict(upper=v['upper']/step,area=v['area']/step,error=v['error']/step,lower=v['lower']/step,
+                     limit=bool(v['limit']))
+        return dict(why=why,lim=lim)
+
+    @staticmethod
+    def mcaFallbackTip(fb):
+        lim=fb['lim']
+        return ('Fit lines\' fallback (#407): the sum\'s line was not used, so this number is the line fitted at the '
+                'detector\'s width, flagged; its error is conditional on that width. Why and how: %s.%s The '
+                'fallback\'s pulls on the public blanks: SD about 1 (docs/notes/'
+                '2026-12-03-fit-lines-box-window-and-fallback.md). Export writes these rows to _flu.txt with '
+                '"fallback" in its header, and the intervals to _flu_limits.txt.'
+                % (fb['why'],' Its 95 %% Feldman-Cousins interval: %s.' % (
+                    '< %.3g (upper limit)' % lim['upper'] if lim['limit'] else '[%.3g, %.3g]' % (lim['lower'],lim['upper']))
+                   if lim else ''))
+
     @staticmethod
     def mcaLimitText(lim):
         if lim['limit']:
@@ -3606,10 +3632,11 @@ class MainWindow (QMainWindow):
                 if pm is not None and pm[i] is not None:     # the PyMca option (owner, 2026-11-29)
                     string+='\tPyMca %.4e\t%.4e' % pm[i]
                 self.ui.mcaDataListWidget.addItem(string)
-                if lim is not None:
+                fb=self.mcaFallbackOf(i) if lim is None else None
+                if lim is not None or fb is not None:
                     it=self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1)
                     it.setForeground(QColor('#a05a00'))
-                    it.setToolTip(self.mcaLimitTip(lim))
+                    it.setToolTip(self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb))
             self.updateMcaIntPlot()
         except:
             self.messageBox('no mca integral data to process.')
@@ -3684,7 +3711,9 @@ class MainWindow (QMainWindow):
                 else:
                     fid.write(str(self.mcaIntData[i][2])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
             fid.close()
-            if any(self.mcaLimitOf(i) is not None for i in range(len(self.mcaIntData))):     # #366
+            if getattr(self,'mcaLineLimits',None) and any(
+                    self.mcaLimitOf(i) is not None or self.mcaFallbackOf(i) is not None
+                    for i in range(len(self.mcaIntData))):     # #366; beside the fallback too (#407)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 fluorescence.save_flu_limits(self.saveFileName,self.mcaIntData,self.mcaLineLimits[0],
                                              self.mcaLineLimits[1],self.command,x=('frame','qz','energy')[col])
@@ -3739,7 +3768,10 @@ class MainWindow (QMainWindow):
             head+='from lss_core import peaks\n'
             pm=self.mcaPymcaAligned()
             # the fit chosen from the conditions: its check of the line and its error scale, where not the default
+            noise_guess=abs(float(lf['noise_kev'])-fluorescence.NOISE_KEV_DEFAULT)>1e-12
             chosen=''.join(t for t,on in ((', credible=False',not lf.get('credible',True)),
+                                          (', noise_set=%r' % bool(lf.get('noise_set')),     # the fallback's words
+                                           'noise_set' in lf and bool(lf['noise_set'])!=noise_guess),
                                           (', error_scale=%r' % float(lf.get('error_scale',1.0)),
                                            float(lf.get('error_scale',1.0))!=1.0)) if on)
             lines='flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
@@ -13740,6 +13772,7 @@ class MainWindow (QMainWindow):
             else:
                 both=self.runInBackground('Fit lines',            # #398: off the window's thread
                     lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],
+                                                                  noise_set=self.mcaNoiseSet(lopt),
                                                                   progress=progress,**fit))
                 if both is statusprogress.BUSY:
                     return
@@ -13778,12 +13811,14 @@ class MainWindow (QMainWindow):
         self.mcaLinesFit=dict(options=o,poisson=fit['poisson'],detector_width=None if dwu is None else bool(dwu),
                               noise_kev=float(lopt['noise_kev']),strip_escapes=MCA_ESCAPES[escape_key(fit['strip_escapes'])],
                               credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)),
-                              escape_used=bool((both.get('escape') or {}).get('used')))
+                              escape_used=bool((both.get('escape') or {}).get('used')),
+                              noise_set=bool(self.mcaNoiseSet(lopt)))
         # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
         # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
         lims=both.get('limits') or []
         self.mcaLineLimits=(lims,float(step)) if len(lims)==len(self.mcaIntData) else None
         self.mcaLimitsRows=self.mcaIntData
+        self.mcaLineFallback=both.get('fallback') or ''       # #407: flagged on its rows, in the header
         self.mcaMerges=[]
         self.mcaLineFits=(ref,each,nums) if each else None
         self.mcaLineJ=j
@@ -13821,17 +13856,19 @@ class MainWindow (QMainWindow):
                                     fit.get('error_scale',1.0)!=1.0)) if on))
         if 'method' in both:
             self.command+=', '+fluorescence.recommended_command(both)
+        if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
+            self.command+=', fallback: '+both['fallback']
         esc_fit=both.get('escape')
         if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
             self.notify('Fit lines, Si escape (%s): %s' % (both.get('escape_mode',''),esc_fit['why']),
                         title='Fit lines',level='info')
         if self.mcaLineLimits and both.get('fallback'):     # #407: never refuse
             n_lim=sum(1 for v in self.mcaLineLimits[0] if v['limit'])
-            self.notify('Fit lines, fallback: the sum\'s line is %s (%s), so each spectrum was fitted at the '
-                        'detector\'s width and the asked energy (signed areas, flagged); its 95 %% interval is kept '
-                        'beside, %d of them upper limits.'
+            self.notify('Fit lines, fallback: the sum\'s line is %s, so each spectrum was fitted at the detector\'s '
+                        'width (signed areas, flagged; the rows\' tooltips say why). Export writes their 95 %% '
+                        'intervals to _flu_limits.txt, %d of them upper limits.'
                         % ('absent' if both['fallback'].startswith('no line in the sum') else 'not credible',
-                           both['fallback'],n_lim),title='Fit lines',level='info')
+                           n_lim),title='Fit lines',level='info')
         elif self.mcaLineLimits:
             n_lim=sum(1 for v in self.mcaLineLimits[0] if v['limit'])
             self.notify('Fit lines gave no number (%s): the list shows each spectrum\'s 95 %% interval instead, '

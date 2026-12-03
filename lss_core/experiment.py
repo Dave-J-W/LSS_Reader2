@@ -236,19 +236,26 @@ class FluorescenceResult:
 
     pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.xrf_pymca)
 
+    def header(self):
+        """The files' header line: ``command``, and after a ``fit_lines`` whose numbers are its fallback (#407),
+        ', fallback: <why and how>' (``lines['fallback']``), as the window's _flu.txt."""
+        fb = (getattr(self, 'lines', None) or {}).get('fallback')
+        return '%s, fallback: %s' % (self.command, fb) if fb else self.command
+
     def save(self, name, x='qz'):
-        fluo.save_flu(name, self.rows, self.command, x=x)
+        head = self.header()
+        fluo.save_flu(name, self.rows, head, x=x)
         if self.rows and len(self.rows[0]) >= 7:          # after fit_lines: XeRay's beside (F110), as the window
-            fluo.save_flu_xeray(name, self.rows, self.command, x=x)
+            fluo.save_flu_xeray(name, self.rows, head, x=x)
         if self.pymca and len(self.pymca['fits']) == len(self.rows):
-            fluo.save_flu_pymca(name, self.rows, self.pymca, self.command, x=x)
+            fluo.save_flu_pymca(name, self.rows, self.pymca, head, x=x)
         lim = (getattr(self, 'lines', None) or {}).get('limits')
         if lim and len(lim) == len(self.rows):           # the sum's line not used: the 95 % limits beside (#261, #407)
-            fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], self.command, x=x)
+            fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], head, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
-                  progress=None):
+                  progress=None, noise_set=None):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -261,7 +268,9 @@ class FluorescenceResult:
         check of the sum's line (fit_line_series'; on by default); where it fails, or the sum shows no line, the
         rows hold fit_line_series' fallback (#407: the detector's width at the asked energy, flagged in
         ``lines['fallback']``), and the 95 % limits are kept beside in ``lines['limits']`` and saved as
-        _flu_limits.txt (#261). ``strip_escapes``: True, False, 'auto' or
+        _flu_limits.txt (#261); ``save`` then adds ', fallback: <why>' to the files' header (``header``).
+        ``noise_set``: whether the detector noise was set by the user (fit_line_series'; None: a noise other than
+        0.12 keV counts as set; it changes only the fallback's words). ``strip_escapes``: True, False, 'auto' or
         'fit' (fit_line_series: 'auto' fits the Si escape where it matters, #261); ``error_scale``: the reader's fit's errors
         times this (1 by default: as fitted). The window records both when its fit was chosen from the
         conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
@@ -271,7 +280,7 @@ class FluorescenceResult:
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
-                                    credible=credible, progress=progress)
+                                    credible=credible, progress=progress, noise_set=noise_set)
         if error_scale != 1.0 and both['each']:
             both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']

@@ -196,7 +196,8 @@ def test_scripts_save_the_limits(tmp_path):
     cols = lines[1].split('\t')
     assert len(cols) == 6 and cols[5] in ('limit', 'interval')
     assert float(cols[1]) == pytest.approx(both['limits'][0]['upper'] / both['step'])
-    assert os.path.exists(name + '_flu.txt')
+    assert open(name + '_flu.txt').readline().strip() == '#test, fallback: ' + both['fallback']    # #407 review
+    assert lines[0].startswith('#test, fallback: ') and res.command == 'test'
 
 
 def test_la_l_reads_right_with_lb1_fitted_apart():

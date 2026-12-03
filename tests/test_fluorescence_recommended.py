@@ -315,20 +315,38 @@ def test_a_fallback_number_is_passed_over_for_the_next_method(series, monkeypatc
     assert got['tried'][0] == ('p1', "ran and fell back to the detector's width (a test: the sum shows no line)")
 
 
-def test_where_every_method_falls_back_the_first_fallback_stands(series, monkeypatch):
-    """Never refuse (#407): every method falls back, so the first fallback is the result, its errors as fitted
-    (the table's error scale of 2 is the area method's, not the fallback's), and the reason says so."""
+def test_where_every_method_falls_back_the_fit_as_set_runs(series, monkeypatch):
+    """Never refuse (#407; review: the user's escape mode before the first table method's): every table method
+    falls back, so the reader's fit as set runs, with the Fit options' escape setting, its errors as fitted (not
+    times the table's error scale of 2), and the reason says so. Here the fit as set (escapes stripped) reads
+    the sum's line."""
     data, o, beam = series
     t = _one_cell('p1', scale=2.0)
     t['types']['time_series']['cells'][0]['fallback'] = ['fit_data']
     real = fluo.fit_line_series
     monkeypatch.setattr(fluo, 'fit_line_series', _falls_back_without_escapes(real))
     got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
-    assert got['method'] == 'p1' and got['error_scale'] == 1.0 and got['fallback']
-    assert "fallback stands" in got['reason']
+    assert got['method'] == 'default' and got['error_scale'] == 1.0 and not got['fallback']
+    assert 'every table method that ran (p1, fit_data) fell back' in got['reason']
+    assert [m for m, _ in got['tried']] == ['p1', 'fit_data']
     monkeypatch.undo()
-    assert _areas(got) == _areas(fluo.fit_line_series(data, o, strip_escapes=False, detector_width=False,
-                                                      credible=False))
+    assert _areas(got) == _areas(fluo.fit_line_series(data, o))
+
+
+def test_where_the_fit_as_set_falls_back_too_its_fallback_stands(series, monkeypatch):
+    """... and where the fit as set falls back too, its own fallback is the result (never refuse)."""
+    data, o, beam = series
+    t = _one_cell('p1', scale=2.0)
+    real = fluo.fit_line_series
+
+    def always(*a, **k):
+        both = real(*a, **k)
+        both['fallback'] = 'a test: the sum shows no line'
+        return both
+    monkeypatch.setattr(fluo, 'fit_line_series', always)
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, strip_escapes='auto')
+    assert got['method'] == 'default' and got['fallback'] and got['fit']['strip_escapes'] == 'auto'
+    assert got['label'] == "the reader's fit as set" and 'fell back' in got['reason']
 
 
 def test_the_readers_last_fallback_runs_after_the_tables_with_its_own_scale(series):

@@ -90,7 +90,7 @@ def test_p1_credible_is_the_apps_fit_line_series_without_escape_stripping():
                                    noise_kev=cond.detector.noise, fallback=False)
         if not app['each']:
             assert checked == [None] * n, rep
-            if app['refused']:
+            if app['refused'] and not app['refused'].startswith('no line in the sum'):    # #407: no number says why
                 refused += 1
             else:
                 not_fitted += 1

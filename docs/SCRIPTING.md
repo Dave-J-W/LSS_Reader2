@@ -417,8 +417,9 @@ decision of 2026-11-26, revised the same day), and so can a script:
     both['xeray']                         # one XeRayFit per spectrum, beside it (_flu_xeray.txt)
     r = fl.xeray_fit(energy, y, sigma, x_range=(8.3, 8.9), centre=8.64)   # XeRay on one spectrum
     r.area, r.area_err, r.centre, r.fwhm, r.ok, r.message
-    both['fallback']                      # '' or why the sum's line was not used (#259): then the fallback's numbers (#407)
-    both['refused']                       # '' or why there is no reader number (no line energy or no box given)
+    both['fallback']                      # '' or why the sum's line was not used (#259) and how: the fallback's numbers (#407)
+    both['fallback_kind']                 # '', 'asked', 'centre' (at the sum's line) or 'scaled' (errors times sqrt(chi2/dof))
+    both['refused']                       # '' or why there is no reader number (no energy or box, the line outside the box)
 
 The reader's fit is Poisson, with the Si escapes stripped
 (`strip_escapes=True`) and the line's position and width from the sum of
@@ -430,8 +431,15 @@ line, or the centre more than half that width from the line asked for; `fl.credi
 sum's shape is not used (`credible=False` keeps the old behaviour). Then, or when the sum shows no line, every
 spectrum is fitted at the detector's width with the centre fixed at the asked energy, over the box (the fallback,
 2026-12-03, #407; the owner: "Refusal is not an option for fitting"): `both['each']` holds signed areas with
-their errors, `both['fallback']` says why, `both['refused']` stays ''. Without a line energy or a box, or with
-`fallback=False`, there is no number, as before: `both['each']` is empty and `both['refused']` says why. Since
+their errors, `both['fallback']` says why and how, `both['refused']` stays ''. The fallback's error is
+conditional on the detector's width (the width's own uncertainty is not in it; with the noise not set,
+`noise_set=False`, the width is an assumption and `fallback` says so). Where the fixed-shape fit does not describe
+the sum (its χ²/dof above `fl.FALLBACK_MISFIT_CHI2`, 10: a strong line off the asked energy, or far wider than the
+detector's), it runs at the line the sum's own fit found, if that fit does, else each spectrum's errors are times
+√(its χ²/dof) where above 1 (`both['fallback_kind']`). Without a line energy or a box, with the line asked for
+outside the box (by more than a detector width), or with `fallback=False`, there is no number, as before:
+`both['each']` is empty and `both['refused']` says why. After `flu.fit_lines(...)` that falls back,
+`flu.save(...)` writes ', fallback: <why>' in the files' header (`flu.header()`). Since
 #407 the series fit also uses the whole box when `FitOptions.window` is 0 (before, about ±1.1 FWHM around the
 line). Beside the fallback (or where there is no number) `both['limits']` holds, per spectrum, the line's area at
 the detector's width and the asked energy with a 95 % Feldman–Cousins interval (`fl.line_limits`, 2026-12-02,
