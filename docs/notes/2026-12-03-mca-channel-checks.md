@@ -71,5 +71,6 @@
   sum it reports period 8 and makes periods 2 and 3 significant. The synthetic spectra above are smoother than real
   ones at the 25 to 100 channel scale. So Fit lines calls only `chann_mismatch` (which fired correctly on that
   run's header); the width test waits for #419.
-- **Numbers that changed:** none in the reduction (a new check; Fit lines will report the messages in a later
-  commit). `mca_routines` keeps a partly unreadable `#@CHANN` field by field and no longer raises on `inf`.
+- **Numbers that changed:** none in the reduction (a new check). Fit lines reports `chann_series` (each message
+  once per fit, with how many spectra it concerns) in the Messages pane, and `Experiment.fluorescence` keeps it in
+  `checks` (`tests/test_gui_mca_fit_check.py`, `tests/test_mca_checks.py`). `mca_routines` keeps a partly unreadable `#@CHANN` field by field and no longer raises on `inf`.

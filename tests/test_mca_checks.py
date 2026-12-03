@@ -104,6 +104,36 @@ def test_chann_short_or_partly_unreadable():
     assert mc.chann_mismatch({'Chann': '4096 0 4095 1'}, 10) == ''         # not the reader's list: ignored
 
 
+def test_chann_series():
+    """Over a series: each message once, with how many spectra it concerns when not all."""
+    good, bad = {'Chann': [32, 0, 31, 1]}, {'Chann': [30, 0, 29, 1]}
+    assert mc.chann_series([good, good, None, {}], [32, 32, 32, 32]) == ''
+    m = mc.chann_series([bad, good, bad], [32, 32, 32])
+    assert m.count('disagrees') == 1 and m == mc.chann_mismatch(bad, 32) + ' (2 of 3 spectra)'
+    assert mc.chann_series([bad, bad], [32, 32]) == mc.chann_mismatch(bad, 32)
+    m = mc.chann_series([good, good], [32, 30])                     # the spectrum's own count
+    assert m == mc.chann_mismatch(good, 30) + ' (1 of 2 spectra)'
+    assert mc.chann_series([], []) == ''
+
+
+def test_script_reports_the_header(tmp_path):
+    """Experiment.fluorescence keeps what the headers say in ``checks`` (#408): the synthetic files have none,
+    then the same files with a #@CHANN that disagrees with their 512 channels."""
+    import glob
+    from lss_core.experiment import Experiment
+    scans = range(1, len(synth.XF_QZ) + 1)
+    spec, _ = synth.make_xfntr_dataset(tmp_path / 'plain')
+    assert Experiment(spec).fluorescence(scans, window=(5.6, 7.2)).checks == ''
+    spec, _ = synth.make_xfntr_dataset(tmp_path / 'chann')
+    for p in glob.glob(str(tmp_path / 'chann' / 'vortex' / '*_mca')):
+        with open(p) as f:
+            text = f.read()
+        with open(p, 'w') as f:
+            f.write(text.replace('#@CALIB', '#@CHANN 500 0 499 1\n#@CALIB'))
+    m = Experiment(spec).fluorescence(scans, window=(5.6, 7.2)).checks
+    assert m.startswith('#@CHANN 500 0 499 1 disagrees') and 'holds 512' in m and 'spectra)' not in m
+
+
 def _read_with_header(tmp_path, header):
     from mca_routines import mcaread
     p = tmp_path / 'one_mca'

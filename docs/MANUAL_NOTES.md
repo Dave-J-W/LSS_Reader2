@@ -107,6 +107,11 @@ Each line: feature — where — default — script — notes entry (date).
     label) and the 95 % intervals to _flu_limits.txt. A line asked for outside the Range gives no number. Also since #407 the series fit uses the whole Range (before, about
     ±1.1 line widths around the line, which read high with errors 2–3 × too large).
     A wrong "Detector noise" moves the limits.
+  - **The #@CHANN header** (2026-12-03, #408): Fit lines says in the Messages pane, once per fit, when a selected
+    spectrum's `#@CHANN n first last reduction` disagrees with the channels it holds, or gives a reduction other
+    than 1 (the reader numbers the channels one by one from `first`, so the energies may be shifted or
+    stretched). The fit runs as before; the message is a warning. The check of a periodic pattern in the channel
+    widths is not run yet (#419).
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 15)", off by default. With it on, Fit lines also fits each spectrum with PyMca
   and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt` on

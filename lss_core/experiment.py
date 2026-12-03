@@ -233,6 +233,7 @@ class FluorescenceResult:
     rows: list            # [frame, qz, energy, intensity, error] per spectrum
     command: str
     unknown_gain: list = field(default_factory=list)   # scans with no known Monc gain
+    checks: str = ''      # the spectra's #@CHANN headers against their channels (lss_core.mca_checks.chann_series; #408)
 
     pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.xrf_pymca)
 
@@ -1238,10 +1239,13 @@ class Experiment:
         each spectrum's rate Monc / real time; bounds ±3.6 % below 13 keV, a
         common scale not in the errors); includes the gain. Scans where it is
         not known (gain or energy unknown) get no factor and are listed in
-        ``result.unknown_gain``.
+        ``result.unknown_gain``. ``result.checks``: '' or what the spectra's
+        ``#@CHANN`` headers say against the channels they hold
+        (lss_core.mca_checks.chann_series, as the window's Fit lines reports
+        it; #408).
         """
         model = as_model(errors)
-        spectra, rows, unknown = [], [], []
+        spectra, rows, unknown, pars = [], [], [], []
         for k, (scan, num, data, par) in enumerate(self.spectra(scans, channels)):
             cal = calibration if calibration is not None else par['Calib']
             mon = None if monitor is None else data[monitor]
@@ -1263,7 +1267,10 @@ class Experiment:
             inten, err, ini, fin = fluo.window_sum(s, window[0], window[1], u)
             energy = par.get('Energy', 10.0)
             spectra.append(s)
+            pars.append(par)
             rows.append([k + 1, par['Q'][2], energy, inten, err])
         command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
-        return FluorescenceResult(spectra, rows, command, unknown)
+        from . import mca_checks
+        checks = mca_checks.chann_series(pars, [len(s) for s in spectra])
+        return FluorescenceResult(spectra, rows, command, unknown, checks=checks)

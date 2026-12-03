@@ -47,6 +47,7 @@ from lss_core import images
 from lss_core import pilatus3
 from lss_core import preferences as prefs_store
 from lss_core import progress as progressmod
+from lss_core import mca_checks
 import statusprogress
 from lss_core import trends as trendmod
 from lss_core import burn as burnmod
@@ -13744,6 +13745,9 @@ class MainWindow (QMainWindow):
         if any(len(d)!=len(data[0]) or not np.allclose(d[:,0],data[0][:,0]) for d in data):
             self.messageBox('The selected spectra have different energy axes; fit them in groups with the same axis.')
             return
+        chann=mca_checks.chann_series([self.mcaPar[n] for n in nums],[len(d) for d in data])    # #408
+        if chann:
+            self.notify('Fit lines: '+chann,title='Fit lines')
         lopt=self.mcaLineOptions()
         x=data[0][:,0]
         o=self.mcaFitOptions

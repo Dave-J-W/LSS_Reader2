@@ -74,6 +74,25 @@ def test_sub_tabs_and_the_layouts_list(xf, qapp, recorder):
     assert recorder.exceptions == []
 
 
+def test_fit_lines_reports_the_header(xf, qapp, recorder):
+    """#408: Fit lines says, once, when #@CHANN disagrees with the spectra, and fits as before. The synthetic
+    files have no #@CHANN: nothing is said."""
+    w = xf
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert not any('#@CHANN' in m for m in recorder.messages)
+    before = [list(r) for r in w.mcaIntData]
+    for n in w.selectedMcaScanNums:
+        w.mcaPar[n]['Chann'] = [500, 0, 499, 1]
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    said = [m for m in recorder.messages if '#@CHANN' in m]
+    assert len(said) == 1 and said[0].startswith('Fit lines: #@CHANN 500 0 499 1 disagrees'), said
+    assert 'holds 512' in said[0] and 'spectra)' not in said[0]
+    assert np.allclose(np.array(w.mcaIntData, float), np.array(before, float), equal_nan=True)
+    assert recorder.exceptions == []
+
+
 def test_the_four_panels(xf_kb, qapp, recorder):
     w = xf_kb
     w.mcaSubTabs.setCurrentIndex(1)

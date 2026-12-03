@@ -2,7 +2,8 @@
 all is well, for Fit lines to report.
 
 - ``chann_mismatch(par, n_channels)``: SPEC's ``#@CHANN n first last reduction`` header against the number of
-  channels the spectrum holds.
+  channels the spectrum holds; ``chann_series(pars, n_channels)`` the same over a series, each message once. Fit
+  lines reports it (the window's Messages; ``FluorescenceResult.checks`` in a script).
 - ``channel_width_pattern(counts)``: a periodic pattern in the channel widths (period 2, 3, 4 or 8), tested on a
   series' sum of RAW counts, where the counts are high. **Not yet fit for real spectra (#419):** it passes every
   synthetic test, but on a real high-count spectrum with a known period-4 pattern the curvature-significance mask
@@ -122,6 +123,20 @@ def chann_mismatch(par, n_channels):
                      'unreduced channel numbers puts the energies wrong.'
                      % (r, f, f + r, f + (held - 1) * r, f, f + 1, f + held - 1))
     return ' '.join([msg] + notes if msg else notes)
+
+
+def chann_series(pars, n_channels):
+    """``chann_mismatch`` over a series: ``pars`` and ``n_channels`` per spectrum (each spectrum's header against
+    its own count). One string, '' when all is well: each distinct message once, in the order met, with
+    '(k of n spectra)' after it when it does not concern them all. What Fit lines reports (#408)."""
+    pars, counts = list(pars), list(n_channels)
+    seen = {}
+    for p, n in zip(pars, counts):
+        m = chann_mismatch(p, n)
+        if m:
+            seen[m] = seen.get(m, 0) + 1
+    total = len(pars)
+    return ' '.join(m if k == total else '%s (%d of %d spectra)' % (m, k, total) for m, k in seen.items())
 
 
 def _kernel():

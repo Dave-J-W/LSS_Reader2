@@ -236,7 +236,8 @@ listed in `flu.unknown_gain`. `per_photon=True` divides by the incident
 photons instead, N = (M − 50 Hz·t)·q(E)·S/(500 nA/V) (`lss_core.flux`,
 xray_fluxor route D; includes the gain; bounds ±3.6 % below 13 keV, a
 common scale not in the errors); scans where it is not known are listed
-the same way). `flu.spectra` holds the
+the same way). `flu.checks` is '' or what the spectra's `#@CHANN` headers say against the channels they hold
+(`lss_core.mca_checks.chann_series`, #408; as the window's Fit lines reports it). `flu.spectra` holds the
 normalised spectra, `flu.rows` the [frame, Qz, energy, intensity, error]
 rows. Checked byte for byte against the window's `_flu.txt` on synthetic
 and real data.
