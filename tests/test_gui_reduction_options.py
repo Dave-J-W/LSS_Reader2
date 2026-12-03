@@ -27,6 +27,22 @@ def test_the_page_comes_first_and_holds_the_switches(window, recorder):
     assert recorder.exceptions == []
 
 
+def test_the_worker_processes_switch_is_on_and_starts_or_stops_the_pool(window, recorder, monkeypatch):
+    """#424: on by default (unlike the legacy switches), explained in its tooltip; off stops the pool, on starts it."""
+    from lss_core import procpool
+    calls = []
+    monkeypatch.setattr(procpool, 'start', lambda *a, **k: calls.append('start'))
+    monkeypatch.setattr(procpool, 'stop', lambda: calls.append('stop'))
+    d = window.buildPreferences()
+    box = d.prefWorkerProcessesCheckBox
+    assert box.isChecked() and box.parentWidget() is d.prefReductionGroup and 'LSS_READER_PROCESSES' in box.toolTip()
+    box.setChecked(False)
+    assert window.prefs['worker_processes'] is False
+    box.setChecked(True)
+    assert calls == ['stop', 'start'] and window.prefs['worker_processes'] is True
+    assert recorder.exceptions == []
+
+
 def test_the_mca_fit_switch_shows_the_legacy_buttons_and_relabels_fit(window, recorder):
     legacy = (window.ui.mcaFitPushButton, window.ui.mcaFitAllPushButton, window.ui.mcaAcceptPushButton)
     assert [b.isHidden() for b in legacy] == [True, True, True]       # hidden themselves (the MCA tab need not be on show)

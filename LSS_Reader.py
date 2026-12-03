@@ -1,5 +1,11 @@
 import sys
 
+if __name__ == '__main__':
+    # a worker process of the packaged build (the Tools' pools; the worker processes of #424) starts here and
+    # never goes further, so it does not load Qt
+    import multiprocessing
+    multiprocessing.freeze_support()
+
 from PyQt5.QtWidgets import QApplication
 from PyQt5.QtGui import QIcon
 
@@ -72,6 +78,7 @@ def self_test(specfile, reference_prefix):
         say('ORSO: FAILED (%s)' % e)
         ok = False
     ok = _self_test_tools(say) and ok
+    ok = _self_test_workers(say, exp) and ok
     w.close()
     say('self-test %s' % ('passed' if ok else 'FAILED'))
     if os.environ.get('LSS_SELFTEST_REPORT'):
@@ -86,6 +93,33 @@ SELF_TEST_TOOLS = (
     ('tests/tools/monitor_witness.py', [], 'Pooled over'),
     ('tests/tools/mca_fit_demo.py', ['--out', '{out}', '--replicates', '4', '--workers', '2'], ''),
 )
+
+
+def _self_test_workers(say, exp, scan=14, processes=2):
+    """The worker processes start in the packaged program (#424: spawned from the program itself, which
+    ``multiprocessing.freeze_support`` turns into a worker), and a burn test fitted on them gives the numbers of
+    the loop exactly (NX school scan 14, a GID burn). True when both hold."""
+    import numpy as np
+    from lss_core import procpool
+    try:
+        procpool.start(processes)
+        if procpool.wait(300) != 'ready':
+            say('Worker processes: FAILED (%s)' % procpool.describe())
+            return False
+        line = procpool.describe().replace(' worker processes', '')      # '2 ready (started in 0.5 s)'
+        pooled = exp.burn(scan)
+        procpool.stop()
+        alone = exp.burn(scan)
+        same = all(np.array_equal(pooled.values[q][i], alone.values[q][i], equal_nan=True)
+                   for q in alone.values for i in (0, 1)) and pooled.values.keys() == alone.values.keys()
+        say('Worker processes: %s; burn S# %d fitted on them, %s' % (line, scan, 'identical to the loop' if same
+                                                                    else 'DIFFERENT from the loop'))
+        return same
+    except Exception as e:
+        say('Worker processes: FAILED (%s: %s)' % (type(e).__name__, e))
+        return False
+    finally:
+        procpool.stop()
 
 
 def _self_test_tools(say):
@@ -132,10 +166,25 @@ def main(argv=None):
         return self_test(argv[k + 1], argv[k + 2])
     app, w = create_app(argv)
     w.showMaximized()
-    return app.exec_()
+    start_workers(w)
+    try:
+        return app.exec_()
+    finally:
+        from lss_core import procpool
+        procpool.stop()
+
+
+def start_workers(w):
+    """The worker processes for the burn test's frame fits (#424), started in the background so the window does
+    not wait, unless Preferences' "Burn fits: on worker processes" is off. Their number: $LSS_READER_PROCESSES
+    (0: none), else the CPUs less one, at most 4 (lss_core.procpool)."""
+    from lss_core import procpool
+    if not w.prefs.get('worker_processes', True):
+        w.log.info('worker processes: off (Preferences)')
+        return
+    procpool.start(on_ready=lambda state: w.log.info('worker processes: %s', procpool.describe()))
+    w.log.info('worker processes: %s', procpool.describe())
 
 
 if __name__ == '__main__':
-    import multiprocessing
-    multiprocessing.freeze_support()     # a tool's worker processes in the packaged build (lss_toolbox.runtool)
     sys.exit(main())

@@ -107,6 +107,9 @@ DEFAULTS = {
     # spectra and their integrals (the splitter's two sizes; [] until it is dragged)
     'mca_range': '0:100000',          # eV: the whole spectrum (1:1000 was the whole of a keV axis)
     'mca_split': [],
+    # the burn test's frame fits on worker processes started with the program (#424, lss_core.procpool); their
+    # number: $LSS_READER_PROCESSES, else the CPUs less one, at most 4
+    'worker_processes': True,
 }
 
 

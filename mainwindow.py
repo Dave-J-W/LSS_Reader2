@@ -2693,7 +2693,15 @@ class MainWindow (QMainWindow):
                  'runs methods the reader does not have.'),
                 ('burn_legacy_tab','prefBurnLegacyCheckBox','Burn test: show the Legacy tab',
                  'Off (default): the burn dialog shows its Trends tab only. On: also its Legacy tab, the original plots '
-                 '(owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.')):
+                 '(owner, 2026-11-23, Q-BURN-4). The REF button and the GID list still open it.'),
+                ('worker_processes','prefWorkerProcessesCheckBox','Burn fits: on worker processes',
+                 'On (default, #424): the burn test fits its frames on worker processes that start in the background '
+                 'when the program opens, several frames at once (each frame\'s fit runs in Python, so threads '
+                 'cannot share it out; on 4 warm processes such fits ran 3.8x faster). The numbers are the same, '
+                 'bit for bit, and come back in frame order, so the plots fill in as before. Each process holds '
+                 'its own numpy and scipy, about 60-100 MB. How many: the CPUs less one, at most 4; the variable '
+                 'LSS_READER_PROCESSES sets another number (0: none). Off: the frames are fitted one by one in the '
+                 'window\'s own process and the worker processes are stopped.')):
             box=QCheckBox(text,g0)
             box.setObjectName(name)
             box.setChecked(bool(self.prefs.get(key,False)))
@@ -2904,6 +2912,12 @@ class MainWindow (QMainWindow):
             self.applyMcaFitMode()
         if key=='pilatus_ff_legacy':
             images.FLAT_FIELD_EXACT=not value
+        if key=='worker_processes':        # #424: started in the background, or stopped
+            from lss_core import procpool
+            if value:
+                procpool.start(on_ready=lambda state:self.log.info('worker processes: %s',procpool.describe()))
+            else:
+                procpool.stop()
         if key=='burn_legacy_tab' and getattr(self,'uipdburn',None) is not None:
             tabs=getattr(self.uipdburn,'burnTabWidget',None)
             if tabs is not None:
