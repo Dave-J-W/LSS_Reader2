@@ -71,8 +71,8 @@ ROWS = (
      'Reflectivity tab: Bad Pixel Correction fac (10 suggested)', ('docs/studies/roi_bad_pixels',)),
     ('between_scans', 'Between scans (step error, 17c)', 'an option, off by default',
      'X per join into the factors\' covariance, by whether the sample moved (#375; the Between scans tab): moved, '
-     '0.94 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 6.9 % above 0.25; stayed, 0 below 0.25 and 5.6 % above; 0 '
-     'below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
+     '0.94 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 6.9 % above 0.25; moved with a changed slope, 3.3 % and '
+     '12 %; stayed, 0 below 0.25 and 5.6 % above; 0 below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
      '"Between-scan error"; Experiment.reflectivity(between_scans=True)',
      ('docs/studies/excess_remedy_real',)),
     ('join_checks', 'Join checks (report only)', 'no: they flag a doubtful join, no σ changes',
@@ -784,13 +784,13 @@ EXPECTED = (
     ('Qz 0.05–0.25, ≥ 1 min, sample moved', 'the beam is on another spot, at another level', '113 (24 %)',
      '0.94 % / 7.8 %', 'Between-scan error: 0.94 %; join table: "sample moved"', 'docs/studies/excess_remedy_real/joins'),
     ('  … and the slope changed (|z| ≥ 3)', 'the shape changes too, which no scale factor can absorb', '26 (42 %)',
-     '3.3 %', 'join table: "slope changes"; 0.94 % is too little for these', 'docs/studies/excess_remedy_real/slopes'),
+     '3.3 % / 13 %', 'Between-scan error: 3.3 %; join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
     ('  … moved, slope unchanged', 'a level change only', '87 (18 %)', '0.80 %', 'Between-scan error: 0.94 %', 'docs/studies/excess_remedy_real/slopes'),
     ('  … stayed, slope changed', 'harmless so far', '7 (0 %)', 'none seen', 'join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
     ('Qz ≥ 0.25, sample moved', 'a spot-to-spot level change, larger with more dose', '160 (32 %)', '6.9 % / 12 %',
      'Between-scan error: 6.9 %', 'docs/studies/excess_remedy_real/joins'),
     ('  … and the slope changed', 'the biggest steps (median 6 %); the joint fit\'s χ² guard already widens them',
-     '36 (25 %)', '12 %', 'join table: "slope changes"; Between-scan error: 6.9 %', 'docs/studies/excess_remedy_real/slopes'),
+     '36 (25 %)', '12 % / 23 %', 'Between-scan error: 12 %; join table: "slope changes"', 'docs/studies/excess_remedy_real/slopes'),
     ('Qz ≥ 0.25, sample stayed', 'too few to tell (one run)', '8 (0 %)', 'not measured',
      'Between-scan error: 5.6 % (all joins\' value)', 'docs/studies/excess_remedy_real/joins'),
     ('Qz ≥ 0.25, by photon dose before the join', 'beam damage: misses 20 → 52 → 56 % by dose tercile',

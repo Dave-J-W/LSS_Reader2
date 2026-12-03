@@ -86,8 +86,13 @@ On the foil joins (E2), the only ones with enough joins here (335). The clean te
 - **Above 0.25 nearly everything moved**, as before. The flagged joins have the biggest steps (6.0 % against
   4.0 %), and the reader's joint fit already widens their stated error (its χ² guard), so they miss less (25 %
   against 41 %). They would need 12 % extra, against 5.8 % for the rest.
-- **Not built** (the owner's call): a larger step error where the sample moved *and* the slope changed (about
-  3 % at 0.05–0.25), instead of the slope flag being a report only.
+- **Built** (owner, 2026-12-03: "Yes, build it"): `between_scans=True` gives a moved join whose slope changed
+  3.3 % at 0.05–0.25 and 12 % above (`patching.BETWEEN_SCANS_MOVED_SLOPE`, C103, `numbers_slope_table.json`).
+  Those joins go from 46 % to 69 % inside 1σ at 0.05–0.25 and from 58 % to 69 % above; every other join keeps
+  its value. The 95 % steps are 13 % and 23 %. With 6–7 runs per class the values are rough: by run, 1.8–11 %
+  and 5.6–16 % (16–84 %).
+- **Not changed:** an unmoved join at 0.05–0.25 gets no step whatever its slope (the owner's "moved joins only"),
+  though those joins sit at 60 % inside 1σ (0.48 % would bring them to 68 %).
 - **Below one minute or Qz 0.05** (427 joins): nothing moved, and 1.6 % were flagged.
 
 ## What this means
@@ -105,5 +110,6 @@ On the foil joins (E2), the only ones with enough joins here (335). The clean te
 |---|---|
 | `E1_slope_giveaway.png` | the clean test: A step error by slope change; B slope changes by minutes; C misses, slope changes and needed extra by photon dose (above 0.25); D the extra error needed for flagged and unflagged joins |
 | `E2_slope_giveaway_foil_joins.png` | the same for the joins across an absorber change |
+| `numbers_slope_table.json` | the moved+flagged class built into the table: its X at 68 % and 95 %, by run, and the coverage before and after (C103) |
 | `slopes_moved.csv`, `numbers_slopes_moved.json` | the slope flag crossed with whether the sample moved (#375) |
 | `slopes.csv`, `numbers.json` | E1's numbers (with the partial correlations); `*_foils.*` E2's |

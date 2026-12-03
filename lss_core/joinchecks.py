@@ -88,6 +88,24 @@ def slope_change(a, b, flag=SLOPE_FLAG):
     return JoinSlope(float(p[3]), err, z, chi, int(len(q)), float(p[3] * (hi - lo)), bool(abs(z) >= flag))
 
 
+def slope_flagged(a_rows, b_rows, flag=SLOPE_FLAG):
+    """Whether the slope changed across the join of two scans' rows (columns Qz, R, error; unscaled is fine: the
+    fit gives each scan its own level): ``slope_change(...).flagged``, None when it cannot be judged (fewer than 3
+    overlap points a side, or no finite z). For ``patching.between_scan_term(slope=)`` (#375)."""
+    from .patching import Scan
+    try:
+        da, db = np.atleast_2d(np.asarray(a_rows, float)), np.atleast_2d(np.asarray(b_rows, float))
+        sl = slope_change(Scan(da[:, 0], da[:, 1], da[:, 2]), Scan(db[:, 0], db[:, 1], db[:, 2]), flag)
+    except (IndexError, ValueError):
+        return None
+    return None if sl is None or not np.isfinite(sl.z) else bool(sl.flagged)
+
+
+def join_slopes(per_scan, order, flag=SLOPE_FLAG):
+    """{join: ``slope_flagged`` of its two scans} along ``order``."""
+    return {j: slope_flagged(per_scan[order[j]], per_scan[order[j + 1]], flag) for j in range(len(order) - 1)}
+
+
 def slit_changes(params_a, params_b, tol=1e-4):
     """{blade: change} of the S0–S4 slit blades between two scans' headers (only those that moved)."""
     out = {}

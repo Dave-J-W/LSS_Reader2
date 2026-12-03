@@ -447,28 +447,46 @@ BETWEEN_SCANS_MOVED = ((0.0, 0.05, 0.0, None),
 BETWEEN_SCANS_STILL = ((0.0, 0.05, 0.0, None),
                        (0.05, 0.25, 0.0, None),
                        (0.25, math.inf, 0.056, None))
-BETWEEN_SCANS_SPLIT = {'moved': BETWEEN_SCANS_MOVED, 'still': BETWEEN_SCANS_STILL}
+# Moved, and the slope changed across the join (joinchecks.slope_change flagged, |z| >= 3): the new spot differs in
+# shape as well as level, and needs more (owner, 2026-12-03: "Yes, build it"; docs/studies/excess_remedy_real/
+# slopes/summary.md, "The slope check and the sample's move"). 0.05-0.25 a minute apart: 3.3 % (26 joins of 7
+# runs, 42 % missed; by run, 1.8-11 % at 16-84 %); above 0.25: 12 % (36 joins of 6 runs; 5.6-16 %). Inside 1 sigma
+# they go from 46 % to 69 % and from 58 % to 69 %; every other join keeps its X. A moved join whose slope cannot be
+# judged (fewer than 3 overlap points a side) keeps the 'moved' rows; a still one with a changed slope the 'still'
+# rows (0 of 7 such joins missed).
+BETWEEN_SCANS_MOVED_SLOPE = ((0.0, 0.05, 0.0, None),
+                             (0.05, 0.25, 0.033, 1.0),
+                             (0.25, math.inf, 0.12, None))
+BETWEEN_SCANS_SPLIT = {'moved': BETWEEN_SCANS_MOVED, 'still': BETWEEN_SCANS_STILL,
+                       'moved_slope': BETWEEN_SCANS_MOVED_SLOPE}
 BETWEEN_SCANS_SPLIT_95 = {'moved': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.078, 1.0), (0.25, math.inf, 0.12, None)),
-                          'still': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.0, None), (0.25, math.inf, 0.12, None))}
+                          'still': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.0, None), (0.25, math.inf, 0.12, None)),
+                          'moved_slope': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.13, 1.0),
+                                          (0.25, math.inf, 0.23, None))}
+SPLIT_KEYS = ('moved', 'still', 'moved_slope')
 
 
 def between_scan_table(table):
     """``table`` as ``between_scan_term`` takes it: True or None the default (``BETWEEN_SCANS_SPLIT``); a dict
-    {'moved': rows, 'still': rows}; or rows (as ``BETWEEN_SCANS_17C``: every join, moved or not), as tuples."""
+    {'moved': rows, 'still': rows} and optionally 'moved_slope' (moved, and the slope changed); or rows (as
+    ``BETWEEN_SCANS_17C``: every join, moved or not), as tuples."""
     if table is None or table is True:
         return BETWEEN_SCANS_SPLIT
     if isinstance(table, dict):
-        return {k: tuple(tuple(r) for r in table[k]) for k in ('moved', 'still')}
+        return {k: tuple(tuple(r) for r in table[k]) for k in SPLIT_KEYS if k in table or k != 'moved_slope'}
     return tuple(tuple(r) for r in table)
 
 
-def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_SPLIT, moved=None):
+def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_SPLIT, moved=None, slope=None):
     """The extra relative step error X of a join whose later scan starts at Qz ``q_lo`` and whose overlap points
     are ``minutes`` apart (None: not known, the term applies), from ``table`` (rows as BETWEEN_SCANS_17C, or a
-    split {'moved': rows, 'still': rows} as BETWEEN_SCANS_SPLIT, the default). ``moved``: whether the sample moved
-    between the scans (``joinchecks.sample_moved``); None (not known) takes the 'moved' rows."""
+    split {'moved', 'still', 'moved_slope': rows} as BETWEEN_SCANS_SPLIT, the default). ``moved``: whether the
+    sample moved between the scans (``joinchecks.sample_moved``); None (not known) takes the 'moved' rows.
+    ``slope``: whether the slope changed across the join (``joinchecks.slope_flagged``; None not judged): a moved
+    join whose slope changed takes the 'moved_slope' rows, where the table has them."""
     if isinstance(table, dict):
-        table = table['still' if moved is False else 'moved']
+        key = 'still' if moved is False else 'moved_slope' if slope and 'moved_slope' in table else 'moved'
+        table = table[key]
     for lo, hi, x, after in table:
         if lo <= q_lo < hi:
             if after is not None and minutes is not None and minutes < after:

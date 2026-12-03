@@ -69,6 +69,9 @@ def test_on_the_window_and_the_script_agree(three_scans, qapp, recorder, tmp_pat
             assert f.read() == g.read()                   # the error column carries the same step errors
         mine, theirs = '%s_%s.cov.json' % (out, kind), str(tmp_path / ('scripted_%s.cov.json' % kind))
         assert _side(mine)['optional_terms'][0]['applied'] is True
+        pm, pt = (_side(p)['optional_terms'][0]['provenance'] for p in (mine, theirs))
+        assert pm['slope_changed'] == pt['slope_changed'] and len(pm['slope_changed']) == 2   # judged alike
+        assert pm['steps'] == pt['steps']
         for u, v in zip(_arrays(mine), _arrays(theirs)):
             assert np.allclose(u, v, rtol=1e-12, atol=0)
         gls.load(mine, optional=('between_scan',))

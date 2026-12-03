@@ -40,8 +40,42 @@ def test_the_split_by_whether_the_sample_moved():
     assert t(0.30, 3.0, moved=False) == 0.056                     # 8 unmoved joins only: the all-joins value
     assert patching.between_scan_table(True) is patching.BETWEEN_SCANS_SPLIT
     as_json = {'moved': [list(r) for r in patching.BETWEEN_SCANS_MOVED],
-               'still': [list(r) for r in patching.BETWEEN_SCANS_STILL]}
+               'still': [list(r) for r in patching.BETWEEN_SCANS_STILL],
+               'moved_slope': [list(r) for r in patching.BETWEEN_SCANS_MOVED_SLOPE]}
     assert patching.between_scan_table(as_json) == patching.BETWEEN_SCANS_SPLIT
+    two = patching.between_scan_table({k: as_json[k] for k in ('moved', 'still')})
+    assert set(two) == {'moved', 'still'}                         # an older table: no third class
+    assert t(0.10, 2.0, two, moved=True, slope=True) == 0.0094    # ... so a changed slope takes the moved rows
+
+
+def test_a_moved_join_whose_slope_changed_gets_more():
+    """#375 (owner, 2026-12-03, "Yes, build it"): moved and the slope changed across the join: 3.3 % at 0.05-0.25
+    (a minute apart) and 12 % above; a still join with a changed slope keeps the still rows (0 of 7 missed); a
+    moved join whose slope cannot be judged (None) keeps the moved rows; not known whether it moved counts as moved."""
+    t = patching.between_scan_term
+    assert t(0.10, 2.0, moved=True, slope=True) == 0.033 and t(0.30, 3.0, moved=True, slope=True) == 0.12
+    assert t(0.10, 2.0, moved=True, slope=False) == 0.0094 and t(0.10, 2.0, moved=True, slope=None) == 0.0094
+    assert t(0.10, 2.0, moved=False, slope=True) == 0.0 and t(0.30, 3.0, moved=False, slope=True) == 0.056
+    assert t(0.10, 2.0, moved=None, slope=True) == 0.033
+    assert t(0.10, 0.5, moved=True, slope=True) == 0.0 and t(0.03, 30.0, moved=True, slope=True) == 0.0
+    assert t(0.10, 2.0, patching.BETWEEN_SCANS_17C, moved=True, slope=True) == 0.008   # one table: no split
+
+
+def test_slope_flagged_from_the_unscaled_rows():
+    """joinchecks.slope_flagged: a changed slope across the overlap is flagged whatever the scans' levels; the
+    same slope is not; fewer than 3 overlap points a side cannot be judged (None)."""
+    from lss_core import joinchecks as jc
+    q_a, q_b = np.linspace(0.05, 0.10, 11), np.linspace(0.08, 0.13, 11)
+
+    def rows(q, level, slope, q0=0.09):
+        y = level * np.exp(-30 * (q - q0) + slope * (q - q0))
+        return np.column_stack([q, y, 0.002 * y])
+    a = rows(q_a, 1.0, 0.0)
+    assert jc.slope_flagged(a, rows(q_b, 37.0, 0.0)) is False       # a level change only
+    assert jc.slope_flagged(a, rows(q_b, 37.0, 25.0)) is True       # the slope changed
+    assert jc.slope_flagged(a, rows(np.linspace(0.095, 0.13, 11), 1.0, 0.0)) is None   # 2 overlap points of a
+    per = {1: a, 2: rows(q_b, 3.0, 25.0)}
+    assert jc.join_slopes(per, [1, 2]) == {0: True}
 
 
 def test_a_moved_sample_gets_the_moved_step(tmp_path):

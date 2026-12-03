@@ -2462,7 +2462,8 @@ class MainWindow (QMainWindow):
                       'and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). '
                       'It is a step from one spot to another, so it depends on whether the sample moved between the '
                       'scans (Sample_X or Tilt, #375): moved, 0.94 % at Qz 0.05-0.25 1/A when the overlap points '
-                      'are a minute or more apart and 6.9 % above 0.25; not moved, none below 0.25 and 5.6 % above; '
+                      'are a minute or more apart and 6.9 % above 0.25; moved and the slope changed across the join '
+                      '(the join table\'s "slope changes"), 3.3 % and 12 %; not moved, none below 0.25 and 5.6 % above; '
                       'none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R '
                       'after a second stepped join, whose overlap fit is weighted by the wider errors). The script '
                       'line says between_scans=True; Help, Error contributions, "Between scans" explains it. Off by '
@@ -10071,7 +10072,9 @@ class MainWindow (QMainWindow):
         except Exception:
             mins=None
         q_lo=float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0]))
-        return patching.between_scan_term(q_lo,mins,moved=self.refJoinMoved(order[j],order[j+1]))
+        from lss_core import joinchecks as jc
+        return patching.between_scan_term(q_lo,mins,moved=self.refJoinMoved(order[j],order[j+1]),
+                                          slope=jc.slope_flagged(inp[order[j]],inp[order[j+1]]))
 
     def refJoinMoved(self,a,b):
         """Whether the sample moved between scans a and b (joinchecks.sample_moved; None not known, #375)."""
@@ -10805,10 +10808,12 @@ class MainWindow (QMainWindow):
             minutes=patching.join_minutes(inp,order,pts,lambda k:self.scanTimes(k).start)
             q_los={j:float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0])) for j in range(len(order)-1)}
             moved={j:self.refJoinMoved(order[j],order[j+1]) for j in range(len(order)-1)}
+            from lss_core import joinchecks as jc
+            slope=jc.join_slopes(inp,order)
             if applied is not None:
-                return ce.with_between_scans(ref,rrf,applied,True,minutes,q_los,moved=moved)
-            return ce.with_between_scans(ref,rrf,ce.between_scan_steps(inp,order,minutes,moved=moved),False,minutes,
-                                         q_los,moved=moved)
+                return ce.with_between_scans(ref,rrf,applied,True,minutes,q_los,moved=moved,slope=slope)
+            return ce.with_between_scans(ref,rrf,ce.between_scan_steps(inp,order,minutes,moved=moved,slope=slope),
+                                         False,minutes,q_los,moved=moved,slope=slope)
         except Exception as e:
             self.log.info('the between-scan term of the sidecar was not made: %s',e,exc_info=True)
             return ref,rrf

@@ -875,16 +875,18 @@ def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=N
 BETWEEN_SCAN = 'between_scan'
 
 
-def between_scan_steps(per_scan, order, minutes=None, table=None, moved=None):
+def between_scan_steps(per_scan, order, minutes=None, table=None, moved=None, slope=None):
     """{join: X} of every join of ``order`` from ``patching.between_scan_term`` (the later scan's first Q_z,
-    ``minutes`` {join: minutes or None} and ``moved`` {join: the sample moved, None not known}; ``table`` None:
+    ``minutes`` {join: minutes or None}, ``moved`` {join: the sample moved, None not known} and ``slope`` {join:
+    the slope changed, None not judged}; None: ``joinchecks.join_slopes`` of ``per_scan``; ``table`` None:
     ``patching.BETWEEN_SCANS_SPLIT``); 0 where none applies."""
-    from . import patching
+    from . import joinchecks, patching
     table = patching.between_scan_table(table)
     minutes = {int(k): v for k, v in (minutes or {}).items()}
     moved = {int(k): v for k, v in (moved or {}).items()}
+    slope = joinchecks.join_slopes(per_scan, order) if slope is None else {int(k): v for k, v in slope.items()}
     return {j: patching.between_scan_term(float(np.min(np.atleast_2d(per_scan[order[j + 1]])[:, 0])), minutes.get(j),
-                                          table, moved.get(j))
+                                          table, moved.get(j), slope.get(j))
             for j in range(len(order) - 1)}
 
 
@@ -901,12 +903,13 @@ def between_scan_cov(a_rows, steps):
     return unc.chain_covariance_full(a_rows, np.diag(x ** 2)) if K > 1 else np.zeros((1, 1))
 
 
-def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table=None, moved=None):
+def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table=None, moved=None, slope=None):
     """``ref`` and ``rrf`` (None passes through) with the between-scan step error as an optional term (#375):
     {join: X} ``steps``. ``applied``: True when the reduction used them (``reflectivity(between_scans=...)``):
     their part is then in ``Sigma`` and the error column, and the sidecar takes it out of 'stitch' and gives it as
     the optional term; False: the reduction did not, and the term is only offered (a fitter may switch it on).
-    The term's sensitivity rows are the chain's (provenance 'a'), else one-hot (``patching.chain``)."""
+    The term's sensitivity rows are the chain's (provenance 'a'), else one-hot (``patching.chain``). ``slope``
+    {join: the slope changed across it, None not judged}: provenance, and the 95 % level of a moved one."""
     from . import patching
     if ref.k <= 1:
         return ref, rrf
@@ -920,10 +923,11 @@ def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table
     table = patching.between_scan_table(table)
     minutes = {int(k): v for k, v in (minutes or {}).items()}
     moved = {int(k): v for k, v in (moved or {}).items()}
+    slope = {int(k): v for k, v in (slope or {}).items()}
     q_los = q_los or {}
     t95 = (patching.BETWEEN_SCANS_SPLIT_95 if table == patching.BETWEEN_SCANS_SPLIT else
            patching.BETWEEN_SCANS_17C_95 if table == patching.BETWEEN_SCANS_17C else None)
-    x95 = [patching.between_scan_term(q_los[j], minutes.get(j), t95, moved.get(j))
+    x95 = [patching.between_scan_term(q_los[j], minutes.get(j), t95, moved.get(j), slope.get(j))
            if t95 is not None and j in q_los and x[j] else None for j in range(K - 1)]
 
     def rows(t):
@@ -933,6 +937,7 @@ def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table
                 joins=[ref.labels[j + 1] for j in range(K - 1)],
                 minutes=[minutes.get(j) for j in range(K - 1)],
                 sample_moved=[moved.get(j) for j in range(K - 1)],
+                slope_changed=[slope.get(j) for j in range(K - 1)],
                 table=({k: rows(v) for k, v in table.items()} if isinstance(table, dict) else rows(table)),
                 tails='heavier than a Gaussian: the 95 % level (steps_95) is 2-10 x the 68 % value (steps)',
                 note=('in the reduction (between_scans on): taken out of stitch, which is the patch without it'
