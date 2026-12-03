@@ -8939,13 +8939,14 @@ class MainWindow (QMainWindow):
             self.cen=[int(np.floor(self.par[1])), int(np.floor(self.par[3]))]
             bfac=self.refRoiBadPixelFactor()                  # F95 B3: the ROI's own bad-pixel pass, off unless set
             if bfac and len(self.selFrameNums)==1:            # on the frame's counts at the boxes found, then the search again
-                counts,fixed=reflectivity.roi_bad_pixel_pass(self.selData[0],self.cen,self.slit,self.bg,self.dir,bfac)
+                k=self.selFrameNums[0]   # selData is keyed by frame number (#404: [0] raised KeyError, a list no .keys())
+                counts,fixed=reflectivity.roi_bad_pixel_pass(self.selData[k],self.cen,self.slit,self.bg,self.dir,bfac)
                 if fixed:
-                    err=np.array(self.selErrorData[0],float,copy=True)
+                    err=np.array(self.selErrorData[k],float,copy=True)
                     for c,r in fixed:
                         err[r,c]=np.sqrt(max(counts[r,c],0.0))
                         self.ui.refBadPixListWidget.addItem('ROI pass: x %d, y %d' % (c,r))
-                    self.par=self.pilatus.peakFind([counts],[err],slit=self.slit,cen=start,absfac=self.absfac,absnum=self.absnum,
+                    self.par=self.pilatus.peakFind({k:counts},{k:err},slit=self.slit,cen=start,absfac=self.absfac,absnum=self.absnum,
                                                    fac=fac,mon=self.mon,cenfit=self.cenfit,
                                                    gain=self.pilGains([self.pilScanNum[i] for i in self.selFrameNums]))
                     self.cen=[int(np.floor(self.par[1])), int(np.floor(self.par[3]))]

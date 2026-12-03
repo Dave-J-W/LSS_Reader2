@@ -153,3 +153,39 @@ def test_the_window_off_by_default_and_the_script_follows(loaded, qapp, recorder
     w.refBPCCheckBox.setChecked(False)
     assert w.refRoiBadPixelFactor() is None
     assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_reflectivity_tabs_analyze_runs_the_pass_on_any_frame(loaded, qapp, recorder):
+    """#404 (nightly sweep, 2026-12-03): with the ROI pass on, the Reflectivity tab's Analyze read
+    ``selData[0]``, but selData is keyed by frame number (KeyError unless the frame was 0), and searched again
+    on a list (sumFiles reads ``.keys()``). Here on a frame other than 0 with a hot pixel in the signal box: it
+    is listed, and R falls back to the clean frame's."""
+    from test_gui_roi_panel import _all_of
+    w = loaded
+    _all_of(w, qapp, [0])
+    w.ui.pilRefPushButton.click()
+    qapp.processEvents()
+    w.ui.refQzListWidget.clearSelection()
+    w.ui.refQzListWidget.item(2).setSelected(True)
+    qapp.processEvents()
+    k = w.selFrameNums[0]
+    assert len(w.selFrameNums) == 1 and k != 0
+    w.ui.refAnalyzePushButton.click()
+    qapp.processEvents()
+    clean = float(w.ui.refRLineEdit.text())
+    cx, cy = w.cen
+    hot = np.array(w.pilData[k], float, copy=True)
+    hot[cy, cx + 1] += 50 * max(float(np.max(hot)), 1.0)
+    w.pilData[k] = hot
+    w.ui.refAnalyzePushButton.click()
+    qapp.processEvents()
+    dirty = float(w.ui.refRLineEdit.text())
+    w.refBPCCheckBox.setChecked(True)
+    w.ui.refAnalyzePushButton.click()
+    qapp.processEvents()
+    items = [w.ui.refBadPixListWidget.item(i).text() for i in range(w.ui.refBadPixListWidget.count())]
+    assert any(t.startswith('ROI pass:') for t in items), items
+    fixed = float(w.ui.refRLineEdit.text())
+    assert dirty > 2 * clean and fixed == pytest.approx(clean, rel=0.05)
+    assert recorder.exceptions == []
