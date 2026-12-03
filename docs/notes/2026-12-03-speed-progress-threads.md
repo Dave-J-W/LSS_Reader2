@@ -153,3 +153,9 @@ Two more findings from the same CI runs:
   spectra is refused but kept, and Export Spectrum then looked for spectra never read (`KeyError` in
   `saveMcaData`). The new Cancel button changed the random walk's sequence, which found it. Export now writes
   nothing and says why. Test: `test_xfntr.py::test_export_after_a_refused_selection_writes_nothing_and_says_why`.
+- **A caveat of threads: warnings.** `warnings.catch_warnings()` changes the process's filters, so it is not
+  thread-safe ([Python docs](https://docs.python.org/3/library/warnings.html#warnings.catch_warnings)). With the
+  Qz levels on threads, a RuntimeWarning that one level's code suppresses can still be printed while another
+  level runs: once in the second crash sweep's log ("Mean of empty slice", `pinhole.py`, code of 2026-11-21).
+  This is cosmetic. No code in `lss_core` or the window decides anything from warnings (read: no `record=True`
+  or `'error'` filters), and `np.errstate` is per thread, so the numbers do not depend on it (I47's tests).
