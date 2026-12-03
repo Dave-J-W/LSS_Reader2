@@ -193,6 +193,17 @@ def _repo_cwd():
     os.chdir(ROOT)
 
 
+@pytest.fixture(autouse=True)
+def _pilatus_reading_restored():
+    """Every test starts with PILATUS3 frames read exactly (``images.FLAT_FIELD_EXACT``, #390). A window sets the
+    global from its preferences and the self-test switches it off for the legacy files; without this a later test
+    in the same worker read frames as stored (CI, 2026-12-03: the NX burn at its pre-#390 value)."""
+    from lss_core import images
+    images.FLAT_FIELD_EXACT = True
+    yield
+    images.FLAT_FIELD_EXACT = True
+
+
 class Recorder:
     """What the application tried to show or raise during a test."""
 

@@ -56,6 +56,9 @@ DEFAULTS = {
     # PILATUS3 frames: True gives the values as camserver stored them; False (default since 2026-12-03, #390)
     # applies the camserver flat field exactly (lss_core.images.FLAT_FIELD_EXACT, pilatus3.exact_flat_field)
     'pilatus_ff_legacy': False,
+    # Ref Patch: a point whose box holds a saturated PILATUS3 pixel is a lower bound and is left out (#388,
+    # since 2026-12-03); True keeps it
+    'ref_keep_saturated': False,
     # Ref Patch, identical scans: repeats merged by counts and monitors, ΣN/ΣM (F81); True:
     # the legacy mean of the normalised repeats
     'repeats_legacy_average': False,

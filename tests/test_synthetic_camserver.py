@@ -127,6 +127,111 @@ def test_a_reflectivity_data_set_written_by_camserver_reduces_to_the_same_curve(
     assert os.path.exists(os.path.join(str(tmp_path / 'cam'), 'pilatus', log[0]['file']))
 
 
+def _saturate_one_frame(tmp_path):
+    """A camserver reflectivity set whose second scan's first frame is rewritten at 1000 x the flux: the
+    counters at the spot fill. Returns (SPEC path, scans, (scan, point) of that frame)."""
+    plan = xs.chain_plan([(0.015, 0.045, 0.0025), (0.04, 0.12, 0.005)], overlap=3)
+    d = xs.measure(xrr.dppc(), plan, seed=4)
+    cam = xi.render(d, tmp_path / 'cam', 'xrr', camserver=True)
+    log = json.load(open(cam + '_camserver.json', encoding='utf-8'))
+    e = [x for x in log if x['scan'] == sorted(d.scans)[1]][0]
+    path = os.path.join(str(tmp_path / 'cam'), 'pilatus', e['file'])
+    f = cs.detect(images.read_pilatus(path) * 1e3, e['exposure_s'])
+    assert f.full.any()
+    cs.write_frame(path, f)
+    return cam, sorted(d.scans), (e['scan'], e['point'])
+
+
+def test_a_point_with_a_full_counter_is_flagged_and_left_out_of_the_patch(tmp_path, monkeypatch):
+    """#388: a box holding a full counter is a lower bound, so the point is left out before the patch by
+    default (saturated='keep' keeps it); either way it is listed. The legacy reading flags nothing."""
+    cam, scans, (scan, point) = _saturate_one_frame(tmp_path)
+    exp = Experiment(cam)
+    out = exp.reflectivity(scans)
+    assert [s[:2] for s in out.saturated] == [(scan, point)] and out.saturated[0][2] > 0
+    assert out.settings['saturated'] == 'exclude' and point not in out.points[scan]
+    kept = exp.reflectivity(scans, saturated='keep')
+    assert kept.saturated == out.saturated and point in kept.points[scan]
+    assert len(kept.per_scan[scan]) == len(out.per_scan[scan]) + 1
+    with pytest.raises(ValueError):
+        exp.reflectivity(scans, saturated='drop')
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', False)
+    legacy = exp.reflectivity(scans)
+    assert legacy.saturated == [] and point in legacy.points[scan]
+
+
+def test_the_window_leaves_the_saturated_point_out_with_a_message(tmp_path, window, qapp, recorder):
+    import sweep
+    cam, scans, (scan, point) = _saturate_one_frame(tmp_path)
+    window.openSpecFile(fname=cam)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(window, qapp, [s - 1 for s in scans])
+    sweep._select_images(window, qapp)
+    window.ui.pilRefPatchPushButton.click()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert [s[:2] for s in window.refSaturated] == [(scan, point)]
+    assert (scan, point) in [tuple(sp) for sp in window.refMaskUsed]
+    assert any('saturated pixels' in m and 'S%d pt %d' % (scan, point) in m for m in recorder.messages)
+    assert not any('masked point' in m for m in recorder.messages)          # not reported as the workbook's
+
+
+def _tier_frame(tmp_path):
+    """50 photons a pixel, with 1e4 at a module-edge pixel (tier 1, column 0) and at an edge-ramp pixel
+    (tier 2, column 6) of row 300, written by camserver."""
+    inc = np.full(SHAPE, 50.0)
+    inc[300, 0] = inc[300, 6] = 1e4
+    return cs.write_frame(tmp_path / 'tiers.tif', cs.detect(inc, 2.0))
+
+
+def test_excluded_tiers_never_enter_a_box(tmp_path, monkeypatch):
+    """#391: tiers 0 and 1 are left out of every box, tier 2 out of a background box only; the box is summed
+    over its other pixels times n / m. The legacy reading sums every pixel, as before."""
+    from TwoDDetector import TwoDDetector
+    path = _tier_frame(tmp_path)
+    det = TwoDDetector('Pilatus')
+    det.openFile(path)
+    t = det.pixelTiers
+    assert t[300, 0] == 1 and t[300, 6] == 2 and t[376, 152] == 0
+    v = det.imageData
+    # signal box on the edge, columns 0-6, rows 297-303 (slit 8 -> 7 x 7): tier 1 (columns 0-1) left out,
+    # the tier-2 pixel at 1e4 kept
+    sig, sigerr = det.sumROI(slit=[8, 8], cen=[3, 300])[:2]
+    assert sig == pytest.approx(v[297:304, 2:7].sum() * 49 / 35)
+    assert v[300, 6] > 5000 and np.isfinite(sigerr)
+    # background boxes beside a signal box at column 20 (bg 2 box widths: columns 5-11 and 29-35): the left
+    # one leaves the ramp (columns 5-7, the 1e4 pixel among them) out
+    vals = det.sumROI(slit=[8, 8], cen=[20, 300], bg=2, dir='H')
+    assert vals[2] == pytest.approx(v[297:304, 8:12].sum() * 49 / 28)
+    assert vals[4] == pytest.approx(v[297:304, 29:36].sum())
+    # camserver's -2 pixel in a box: left out, never NaN (D11)
+    sig2, err2 = det.sumROI(slit=[8, 8], cen=[152, 376])[:2]
+    assert np.isfinite(sig2) and np.isfinite(err2) and sig2 == pytest.approx(
+        (v[373:380, 149:156].sum() + 2) * 49 / 48)
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', False)          # legacy: every pixel, as before
+    det.openFile(path)
+    assert det.pixelTiers is None
+    assert det.sumROI(slit=[8, 8], cen=[3, 300])[0] == pytest.approx(det.imageData[297:304, 0:7].sum())
+
+
+def test_a_signal_box_on_a_chip_boundary_is_reported(tmp_path):
+    from TwoDDetector import TwoDDetector
+    from lss_core import reflectivity as refl
+    path = cs.write_frame(tmp_path / 'f.tif', cs.detect(np.round(_beam(2e4, row=121, col=97)), 2.0))
+    det = TwoDDetector('Pilatus')
+    det.openFile(path)
+    assert det.pixelTiers[121, 97] == 3                             # presented rows 120-122: a chip boundary
+    args = (det, det.imageData, det.errorData, 1.0, (97, 121), 0.1, (11, 11), 0.5, 'H', 551.0, False)
+    _, on = refl.frame_row(*args)
+    assert on['chip_boundary'] is True
+    # presented, the boundaries are rows 59-61, 120-122, ..., 425-427 and columns 96-98
+    det.openFile(cs.write_frame(tmp_path / 'g.tif', cs.detect(np.round(_beam(2e4, row=150, col=60)), 2.0)))
+    _, off = refl.frame_row(det, det.imageData, det.errorData, 1.0, (134, 150), 0.1, (11, 11), 0.5, 'H',
+                            551.0, False)                          # SPEC's X is mirrored: column 195 - 134 - 1
+    assert off['chip_boundary'] is False and off['centre'] == (60, 150)
+
+
 def test_beamtime_and_the_tools_writer_offer_it(tmp_path):
     from synthetic import beamtime
     m = beamtime.make_beamtime(tmp_path / 'bt', 'small', 0, kinds=['xrr'], camserver=True)

@@ -19,6 +19,7 @@ pylab = _LazyPylab()
 from scipy.optimize import leastsq
 import traceback
 from lss_core.images import read_pilatus, PIXEL_MM
+from lss_core import images as _images
 from lss_core.errors import LEGACY, MonitorTerms
 from lss_core.absorbers import attenuation
   
@@ -41,6 +42,8 @@ class TwoDDetector:
         self.errors=LEGACY
         self.monitorTerms=MonitorTerms()
         self.roiParts=None
+        self.pixelErrors=None   # pilatus3.PixelErrors of the last frame opened, when camserver's errors apply (#388)
+        self.pixelTiers=None    # the last frame's pixel tiers (pilatus3.mask_tiers; negative pixels tier 0), #391
 
     def _setTerms(self, terms):
         self.monitorTerms=terms if terms is not None else MonitorTerms()
@@ -65,12 +68,71 @@ class TwoDDetector:
             self.imageData, self.imbadPix=self.removeBadPix(self.imageData,iteration=bad_pix, factor=bad_fac)
             #self.imageData=np.fliplr(self.imageData)
             self.errorData=np.sqrt(self.imageData)
+            self.pixelErrors=self._camserverErrors(path, frame)
+            self.pixelTiers=self._camserverTiers(path, frame)
             self.NROWS,self.NCOLS=self.imageData.shape
             self.hroi=[0, self.NCOLS-1]
             self.vroi=[0, self.NROWS-1]
            # print self.NCOLS, self.NROWS
            # print self.hroi, self.vroi
             
+    def _camserverErrors(self, path, frame):
+        """#388 (default since 2026-12-03): a PILATUS3 frame whose camserver header and flat field are known
+        gets each pixel's sigma from camserver's arithmetic (``pilatus3.pixel_uncertainty``, conservative form:
+        g sqrt(n) on the counts the counter saw, times the flat field, plus the roundings where they move the
+        value) in place of sqrt(value). Saturated pixels (a lower bound, no sigma), camserver's -2 pixels and
+        pixels the bad-pixel pass replaced keep sqrt(value). Off with ``images.FLAT_FIELD_EXACT`` (the
+        preference "PILATUS3 frames: as camserver stored (legacy)"), which also gives the stored values.
+        Returns the ``PixelErrors`` (None when not used); the saturated pixels flag the points (#388)."""
+        if not _images.FLAT_FIELD_EXACT:
+            return None
+        from lss_core import pilatus3
+        try:
+            pe = pilatus3.frame_errors(path, frame)
+        except (OSError, ValueError):
+            return None
+        if pe is None:
+            return None
+        use = ~pe.masked & ~pe.saturated & (self.imageData == frame)
+        self.errorData = np.where(use, pe.sigma_stat, self.errorData)
+        return pe
+
+    def _camserverTiers(self, path, frame):
+        """#391 (default since 2026-12-03, with the camserver errors): the tier of every pixel of a PILATUS3
+        frame whose detector has a record in ``lss_core/data/pilatus`` (``pilatus3.mask_tiers``), with every
+        negative pixel (camserver's -2) put in tier 0. ``sumROI`` leaves tiers 0 and 1 out of every box and tier 2
+        out of the background boxes; ``reflectivity.frame_row`` warns when a signal box touches tier 3. None
+        (every pixel summed, as before) for other frames and with ``images.FLAT_FIELD_EXACT`` off."""
+        if not _images.FLAT_FIELD_EXACT:
+            return None
+        from lss_core import pilatus3
+        try:
+            tiers = pilatus3.mask_tiers(pilatus3.read_header(path))
+        except (OSError, ValueError):
+            return None
+        if tiers is None or tiers.shape != np.shape(frame):
+            return None
+        neg = np.asarray(frame) < 0
+        if np.any(neg & (tiers != 0)):          # a -2 outside camserver's mask file: this frame's own copy
+            tiers = np.array(tiers)
+            tiers[neg] = 0
+        return tiers                            # shared and read-only otherwise
+
+    def _boxUse(self, b, role):
+        """(index, scale) for summing the box ``b`` (#391): the box itself and 1, or the pixels of it allowed
+        for ``role`` ('signal', 'background') and n / m, so that the sum stands for the whole box: tiers 0 and 1
+        never enter a sum, tier 2 not a background one. A box with no allowed pixel sums to 0."""
+        if self.pixelTiers is None:
+            return b, 1.0
+        from lss_core import pilatus3
+        ex = pilatus3.excluded(self.pixelTiers[b], role)
+        if not ex.any():
+            return b, 1.0
+        r0, c0 = b[0].start or 0, b[1].start or 0
+        rr, cc = np.nonzero(~ex)
+        n, m = ex.size, len(rr)
+        return (rr + r0, cc + c0), (n / m if m else 0.0)
+
     def removeBadPix(self,data,iteration=1,factor=1):
         """
         Do Bad pixel correction of data with given number of iterations
@@ -681,19 +743,25 @@ class TwoDDetector:
         counting=[]
         monitor=[]
         budget=self.errors.budget and len(self.monitorTerms)>0
-        for b in boxes:
-            v=np.sum(self.imageData[b])
-            e=np.sqrt(np.sum(self.errorData[b]**2))
+        use=[]
+        for k,b in enumerate(boxes):
+            ix,f=self._boxUse(b,'signal' if k==0 else 'background')   # #391: excluded tiers left out, f = n / m
+            use.append((ix,f))
+            v=np.sum(self.imageData[ix])*f
+            e=np.sqrt(np.sum(self.errorData[ix]**2))*f
             counting.append(e)
             if budget:
-                amps=self.monitorTerms.amplitudes(b)
+                amps=self.monitorTerms.amplitudes(ix)
+                if f!=1.0:
+                    amps={key: a*f for key,a in amps.items()}
                 monitor.append(amps)
                 e=np.sqrt(e**2+float(np.sum([x*x for x in amps.values()])))
             values+= [v, e]
         self.roiParts={'values': values if len(values)==6 else values+[0.0, 0.0, 0.0, 0.0],
                        'counting': counting+[0.0]*(3-len(counting)),
                        'monitor': monitor+[{}]*(3-len(monitor)), 'budget': budget,
-                       'boxes': boxes}   # the signal box, then the two background boxes (lss_core.error_budget)
+                       'boxes': boxes,   # the signal box, then the two background boxes (lss_core.error_budget)
+                       'use': use}       # each box's summed pixels and scale (#391; the box and 1 when none is left out)
         return tuple(values)
 
     def plotROIImage(self, data,errordata,  det='Pilatus',  slit=[10, 10],  cen=[10, 10],  min=0, max=None, cmap='gray', view='closer', bg=None, dir='h',mon=None,show=1):

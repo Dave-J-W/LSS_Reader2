@@ -198,7 +198,7 @@ class SpotTrack:
 
 def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
               direction, distance, low_qz_slit, roi_bad_pixel_factor=None, axis='rows', shift=0.0, search=3,
-              track=None):
+              track=None, saturated=None, tiers='detector', sigma_rate=None):
     """One reflectivity point from one frame (see module docstring).
 
     Returns (row, info); info holds the beam centre found, the expected
@@ -215,8 +215,22 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     ``SpotTrack`` (axis 'columns'), which finds the spot from the scan's earlier
     frames instead of ``shift`` (#238; the 1M's scans in ``Experiment.reflectivity``
     and the window's Ref Patch): 'expected' is then its prediction, and info
-    adds 'found' and 'search' (the rectangle searched).
+    adds 'found' and 'search' (the rectangle searched). ``saturated``: the
+    frame's full counters (a boolean array, ``pilatus3.PixelErrors.saturated``;
+    #388); info then adds 'saturated', the number of them in the signal box and
+    in the two background boxes. A box holding one is a lower bound.
+    ``tiers``: the frame's pixel tiers (#391, ``TwoDDetector.pixelTiers`` of the
+    frame; None: every pixel summed), for a caller whose ``detector`` last opened
+    another frame (the window); 'detector' (default) keeps the detector's. Tiers 0
+    and 1 never enter a box, tier 2 not a background box; info adds
+    'chip_boundary' when the signal box touches tier 3. ``sigma_rate``: the
+    frame's rate-correction error per pixel (``pilatus3.PixelErrors.sigma_rate``,
+    #388); info then adds 'sigma_rate', its sum over the signal box (fully
+    correlated, and the background's left out: conservative), and 'rate_rel',
+    that over the net signal (NaN where the net is not positive).
     """
+    if not isinstance(tiers, str):
+        detector.pixelTiers = tiers
     if axis not in AXES:
         raise ValueError('axis: %s' % ', '.join(AXES))
     if track is not None and axis != 'columns':
@@ -256,6 +270,23 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     info = {'centre': (cenx, ceny), 'expected': tuple(scen), 'slit': use, 'bg': bg,
             'offset': (cenx - scen[0], ceny - scen[1]), 'roi_corrected': corrected,
             'parts': error_parts(detector, monitor)}
+    tiers = getattr(detector, 'pixelTiers', None)
+    if tiers is not None:                   # #391: a signal box on a chip boundary (larger pixels, charge sharing)
+        b = detector.roiParts['boxes'][0]
+        info['chip_boundary'] = bool(np.any(tiers[b] == 3))
+    if saturated is not None:
+        boxes = (detector.roiParts or {}).get('boxes', [])[:3]
+        info['saturated'] = tuple(int(np.sum(saturated[b])) for b in boxes) + (0,) * (3 - len(boxes))
+    if sigma_rate is not None:              # #388: the rate correction's own error, kept apart from the column
+        p = detector.roiParts or {}
+        use = p.get('use') or [(b, 1.0) for b in p.get('boxes', [])]
+        counts = np.asarray(image, float)              # the frame's counts: sigma_rate's units (net is per monitor)
+        sums = [float(np.sum(counts[ix]) * f) for ix, f in use]
+        raw_net = sums[0] - (sum(sums[1:3]) / 2.0 if len(sums) >= 3 else 0.0)
+        ix, f = use[0]
+        sr = float(np.nansum(np.asarray(sigma_rate, float)[ix]) * f)
+        info['sigma_rate'] = sr
+        info['rate_rel'] = sr / raw_net if raw_net > 0 else float('nan')
     if track is not None:
         info.update(found=found, search=region)
         if found:
@@ -284,9 +315,9 @@ def error_parts(detector, monitor):
     else:
         img, err = detector.imageData, detector.errorData
         cnt, mvar = [], []
-        for b in p.get('boxes', [])[:3]:
-            m = float(np.sum(img[b] ** 2)) / float(monitor)          # sum of I²/M³ over the box, as R = I/M
-            cnt.append(math.sqrt(max(float(np.sum(err[b] ** 2)) - m, 0.0)))
+        for b, f in p.get('use', [(b, 1.0) for b in p.get('boxes', [])])[:3]:   # #391: the pixels summed, n / m
+            m = float(np.sum(img[b] ** 2)) / float(monitor) * f * f  # sum of I²/M³ over the box, as R = I/M
+            cnt.append(math.sqrt(max(float(np.sum(err[b] ** 2)) * f * f - m, 0.0)))
             mvar.append(m)
         cnt += [0.0] * (3 - len(cnt))
         mvar += [0.0] * (3 - len(mvar))

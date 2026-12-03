@@ -34,7 +34,7 @@ monitor reading.
 
 | Symbol | Meaning | Uncertainty, as a symbol | Comment |
 |---|---|---|---|
-| I_i | counts in pixel i | σ_i² = var(I_i) | the detector's noise in whatever form it has: Poisson for an ideal photon counter, modified by count-rate (dead-time) correction, flat-field correction, a replaced bad pixel |
+| I_i | counts in pixel i | σ_i² = var(I_i) | the detector's noise in whatever form it has: Poisson for an ideal photon counter, modified by count-rate (dead-time) correction, flat-field correction, a replaced bad pixel. Sizes for the PILATUS3 200K (2026-12-03, #388, PHYSICS_ISSUES P48–P51): the rate correction's slope raises σ by 0.1 % at 1e4 cps, 4 % at 1e5, 13 % at 4e5; the flat field scales it by FF (σ ≈ √FF × √value at low rates); camserver's two roundings add at most 1/12 count² each, and nothing at low counts; the table's own error, about 15 % of the loss, is a separate, correlated term |
 | c_ij | cov(I_i, I_j) for i ≠ j | | 0 for independent pixels. Not 0 after the bad-pixel correction, which replaces a pixel by the mean of its four neighbours, so it is correlated with them |
 | M | the monitor reading of the frame (`Monc`) | σ_M², or relative u_M = σ_M / M | the monitor's own **measurement** noise. Real changes of the beam are not noise here: the detector sees them too and the division removes them (measured, `physics_notes.md` 2026-11-16) |
 
@@ -66,6 +66,9 @@ or, relative to the value: (σ_r / r)² = (σ_i / I_i)² + u_M².
 `TwoDDetector.openFile`, then `peakLocate` or `sumFiles`:
 
     σ_i² = I_i                                     (errorData = sqrt(imageData))
+
+(Since 2026-12-03, PILATUS3 frames whose camserver flat field the reader has take σ_i from camserver's
+arithmetic instead, `pilatus3.pixel_uncertainty`: FF · g · √n on the counts n the counter saw, #388.)
     var(r_i) = I_i/M² + I_i²/M³
 
 | Term | General | Now |

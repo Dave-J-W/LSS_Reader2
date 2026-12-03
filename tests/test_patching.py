@@ -229,17 +229,17 @@ def test_nx_school_scans_6_to_9():
     r = Experiment(NX).reflectivity([6, 7, 8, 9], errors='budget')
     scans = patching.scans_from_reflectivity(r)
     old = patching.chain(scans, n_ext=4, guard_p=0.01)
-    assert [round(j.factor, 6) for j in old.joins] == [0.022997, 0.064487, 0.103579]  # before #390 (frames as stored): 0.023004, 0.064516, 0.103604
+    assert [round(j.factor, 6) for j in old.joins] == [0.022996, 0.064487, 0.103579]  # before #390 (frames as stored): 0.023004, 0.064516, 0.103604; #390 alone 0.022997
     assert np.sqrt(old.Sigma[3, 3]) == pytest.approx(0.0075, abs=3e-4)
     assert not any(j.flags for j in old.joins)
     res = patching.chain(scans)
-    assert [round(j.factor, 6) for j in res.joins] == [0.022972, 0.064443, 0.103665]  # before #390 (frames as stored): 0.02298, 0.064474, 0.103695
+    assert [round(j.factor, 6) for j in res.joins] == [0.022972, 0.064444, 0.103665]  # before #390 (frames as stored): 0.02298, 0.064474, 0.103695; #390 alone 0.064443
     assert np.sqrt(res.Sigma[3, 3]) == pytest.approx(0.00845, abs=3e-4)
     # 2026-11-24, the default p 0.3 -> 0.7: the same rungs and numbers on NX 6-9; joins 1 and 3 (p 0.67,
     # 0.54) now note that they are the best of the ladder; at p 0.3 they had no note, as pinned before
     assert all('best fit of the ladder' in j.flags[0] for j in res.joins)
     at03 = patching.chain(scans, guard_p=0.3)
-    assert [round(j.factor, 6) for j in at03.joins] == [0.022972, 0.064443, 0.103665]  # before #390 (frames as stored): 0.02298, 0.064474, 0.103695
+    assert [round(j.factor, 6) for j in at03.joins] == [0.022972, 0.064444, 0.103665]  # before #390 (frames as stored): 0.02298, 0.064474, 0.103695; #390 alone 0.064443
     assert not at03.joins[0].flags and not at03.joins[2].flags
     # the note says what the guard did (2026-11-24): an adequate fit that missed p 0.3, inflated ×1.17
     # (it said "no adequate fit (chi2 p < 0.3 everywhere) ... error inflated")

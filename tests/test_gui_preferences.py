@@ -50,6 +50,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'patch_foil_prior': True,                             # the foil prior on (owner, 2026-12-02, #395)
                       'patch_between_scans': False,                         # the between-scan step error off (#375)
                       'pilatus_ff_legacy': False,                           # PILATUS3 flat field exact (#390)
+                      'ref_keep_saturated': False,                          # saturated points out of Ref Patch (#388)
                       # fitting options and saving (owner, 2026-11-21)
                       'peak_fit': {}, 'mca_fit': {'background': 'quadratic', 'n_peaks': 1}, 'save_asks_note': True, 'auto_save': True, 'live_interval_s': 5.0, 'burn': {},
                       'restore_workbook_settings': True,                   # #145: reopening restores a file's settings (2026-11-27)

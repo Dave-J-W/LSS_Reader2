@@ -106,6 +106,13 @@ class ReflectivityResult:
     #                                                    between-scan term the sidecar offers (#375)
     join_moved: dict = None                            # {join: the sample moved between the scans, None not known}
     join_slope: dict = None                            # {join: the slope changed across it, None not judged}
+    saturated: list = field(default_factory=list)      # (scan, point, n in the signal box, n in the background
+    #                                                    boxes): points with full counters, lower bounds (#388)
+    chip_boundary: list = field(default_factory=list)  # (scan, point) whose signal box touches a PILATUS3 chip
+    #                                                    boundary (tier 3: larger pixels, charge sharing; #391)
+    rate_rel: dict = None                              # scan -> the rate correction's relative error of each row of
+    #                                                    per_scan (#388; NaN without camserver's errors), for the
+    #                                                    sidecar's optional term 'rate_correction'
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -160,6 +167,8 @@ class ReflectivityResult:
         bs = (steps or {}) if applied else ce.between_scan_steps(self.per_scan, self.order, minutes, table, moved,
                                                                  slope)
         ref, rrf = ce.with_between_scans(ref, rrf, bs, applied, minutes, q_los, table, moved, slope)
+        if self.rate_rel:                  # #388: the PILATUS3 rate correction's own error, offered, never applied
+            ref, rrf = ce.with_rate_correction(ref, rrf, cd, ce.rate_weights(cd, self.per_scan, self.rate_rel))
         # #378: the fitter's priors as optional top-level keys (normalisation, Qoff as given, the edge's sQz)
         return ce.with_parameters(ref, rrf, ce.fit_parameters(ref, energy_kev=self.energy_kev,
                                                               qc=st.get('qc', 0.0217)))
@@ -490,7 +499,7 @@ class Experiment:
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
-                     foil_prior=True, workers=None):
+                     foil_prior=True, workers=None, saturated='exclude'):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -545,12 +554,26 @@ class Experiment:
         frame, seeded by its frames before (``reflectivity.SpotTrack``, #238);
         ``spots`` says where each box sat and whether the spot was found.
 
+        ``saturated`` (#388, default 'exclude' since 2026-12-03): a point whose signal or background box holds a
+        full counter (a PILATUS3 frame with its camserver header and flat field, read with the flat field exact;
+        ``pilatus3.pixel_uncertainty``) is a lower bound, so it is left out before the patch, as a masked point
+        is; 'keep' keeps it. Either way ``saturated`` lists (scan, point, n in the signal box, n in the
+        background boxes), and ``settings['saturated']`` says which. On such frames (#391) camserver's -2 pixels
+        and the module edge (2 pixels) never enter a box, nor the edge ramp (2-7 pixels in) a background box: each
+        box is summed over its other pixels times n / m. ``chip_boundary`` lists the points whose signal box
+        touches a chip boundary (a warning: larger pixels, charge sharing).
+
         ``workers``: threads that read the frames beforehand (None: lss_core.progress.workers(); 1: one at a
         time). The values never depend on it (#398)."""
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
         det.errors = as_model(errors)
+        if saturated not in ('exclude', 'keep'):
+            raise ValueError("saturated: 'exclude' or 'keep'")
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
+        full = []                          # (scan, point, n signal, n background): full counters in the boxes (#388)
+        chips = []                         # (scan, point): signal box on a chip boundary (#391)
+        rates = {}                         # (scan, point): the rate correction's relative error (#388)
         frames = [f for f in self.frames(scans)        # one listing of the folders (a round trip each on a share)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         self._prefetch(frames, workers)
@@ -564,10 +587,20 @@ class Experiment:
                 if f.scan not in tracks:
                     tracks[f.scan] = refl.SpotTrack(sp['Wavelength'], f.distance)
                 geo = dict(axis='columns', track=tracks[f.scan])
+            pe = det.pixelErrors
             row, info = refl.frame_row(det, image, error, f.monitor, f.beam_xy, f.qz,
                                       slit, bg_offset, direction, f.distance,
                                       low_qz_slit=(first or low_qz_slit),
-                                      roi_bad_pixel_factor=roi_bad_pixel_factor, **geo)
+                                      roi_bad_pixel_factor=roi_bad_pixel_factor,
+                                      saturated=pe.saturated if pe is not None else None,
+                                      sigma_rate=pe.sigma_rate if pe is not None else None, **geo)
+            if 'rate_rel' in info:
+                rates[(f.scan, f.index)] = info['rate_rel']
+            nsat = info.get('saturated', (0, 0, 0))
+            if any(nsat):
+                full.append((f.scan, f.index, nsat[0], nsat[1] + nsat[2]))
+            if info.get('chip_boundary'):
+                chips.append((f.scan, f.index))
             per_scan[f.scan] = row if first else np.vstack((per_scan[f.scan], row))
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)
@@ -588,6 +621,8 @@ class Experiment:
             for m in group[1:]:
                 alias[m] = group[0]
         masked = self._apply_mask(per_scan, pts, alias, mask) if mask else []
+        if full and saturated == 'exclude':          # lower bounds: out of the patch and the fits (#388)
+            self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full])
         order = refl.order_scans(per_scan)
         notes = []
         step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
@@ -608,10 +643,13 @@ class Experiment:
         return ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats,
-                                       mask=[list(sp) for sp in masked] if mask else None, **extra),
+                                       mask=[list(sp) for sp in masked] if mask else None, saturated=saturated,
+                                       **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
                                   self._foil_settings(order) if factors or prior else None,
-                                  self._energy_kev(order), minutes, moved, slope)
+                                  self._energy_kev(order), minutes, moved, slope, full, chips,
+                                  {k: np.array([rates.get((k, p), np.nan) for p in pts[k]]) for k in per_scan}
+                                  if rates else None)
 
     def _energy_kev(self, order):
         """The first scan's energy (keV) from its wavelength, or None."""

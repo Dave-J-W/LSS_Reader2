@@ -943,8 +943,85 @@ def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table
                 note=('in the reduction (between_scans on): taken out of stitch, which is the patch without it'
                       if applied else 'not in the reduction (between_scans off): offered for a fitter to switch on'))
     term = dict(name=BETWEEN_SCAN, cov=cov, applied=bool(applied), provenance=prov)
-    ref = replace(ref, optional_terms=[term])
-    return ref, (None if rrf is None else replace(rrf, optional_terms=[dict(term)]))
+    ref = replace(ref, optional_terms=_with_term(ref.optional_terms, term))
+    return ref, (None if rrf is None else replace(rrf, optional_terms=_with_term(rrf.optional_terms, dict(term))))
+
+
+def _with_term(terms, term):
+    """``terms`` (None: none) with ``term`` added, in place of one of the same name (#388: the between-scan and
+    rate-correction terms are made apart and must not wipe each other out)."""
+    return [t for t in (terms or []) if t.get('name') != term['name']] + [term]
+
+
+RATE_CORRECTION = 'rate_correction'
+
+
+def rate_weights(cd, per_scan, rate_rel, rtol=1e-9):
+    """The relative rate-correction error (#388) of each point of ``cd``, the patch's own points before
+    ``finish`` (its order, unnormalised), from the frame each came from: ``rate_rel`` {scan: one value per row of
+    ``per_scan[scan]``} (``ReflectivityResult.rate_rel``; NaN, no camserver errors, counts as 0). A point is
+    matched to the rows at its Qz; where scans overlap at one Qz, to the row whose y / R is nearest its scan's own
+    (the patch scales each scan by one factor; merged points take the nearer of the two). A point no row
+    matches gets 0."""
+    keys, q, R, rel = [], [], [], []
+    for k, r in (rate_rel or {}).items():
+        if k not in per_scan:
+            continue
+        a = np.atleast_2d(np.asarray(per_scan[k], float))
+        r = np.asarray(r, float)
+        for i in range(min(len(a), len(r))):
+            keys.append(k)
+            q.append(a[i, 0])
+            R.append(a[i, 1])
+            rel.append(r[i])
+    x, y = np.asarray(cd.x, float), np.asarray(cd.y, float)
+    out = np.zeros(len(x))
+    if not keys:
+        return out
+    q, R, rel = np.array(q), np.array(R), np.nan_to_num(np.array(rel), nan=0.0)
+    cands = [np.flatnonzero(np.abs(q - xi) <= rtol * max(1.0, abs(xi))) for xi in x]
+    ratios = {}
+    for i, c in enumerate(cands):
+        if len(c) == 1 and R[c[0]] > 0 and y[i] > 0:
+            ratios.setdefault(keys[c[0]], []).append(y[i] / R[c[0]])
+    fac = {k: float(np.median(v)) for k, v in ratios.items()}
+    for i, c in enumerate(cands):
+        if len(c) == 1:
+            out[i] = rel[c[0]]
+        elif len(c) > 1:
+            score = [abs(np.log(y[i] / R[j] / fac[keys[j]])) if keys[j] in fac and R[j] > 0 and y[i] > 0 else np.inf
+                     for j in c]
+            out[i] = rel[c[int(np.argmin(score))]] if np.isfinite(min(score)) else float(np.max(rel[c]))
+    return out
+
+
+def with_rate_correction(ref, rrf, pre, rel):
+    """``ref`` and ``rrf`` (``finish(pre, ...)``; None passes through) with the PILATUS3 rate correction's own
+    error as the optional term 'rate_correction' (#388): ``rel`` the relative error of each point of ``pre`` (in
+    its order, ``rate_weights``). One multiplicative label, weights ``rel`` (N × 1), cov [[1]]: fully correlated
+    over the dataset, the conservative reading of a systematic that is the same sign at every rate. Never in the
+    reduction, so never taken out of 'stitch': only offered, for a fitter to switch on. Unchanged when every
+    weight is 0 (no frame with camserver's errors)."""
+    from . import pilatus3
+    rel = np.nan_to_num(np.asarray(rel, float), nan=0.0)
+    if len(rel) != len(pre.x) or not np.any(rel > 0):
+        return ref, rrf
+    prov = dict(source='docs/studies/pilatus3_detector/summary.md section 4 (#388)',
+                model='per pixel: k L value, L the fraction camserver\'s rate correction added, k = %g (an '
+                      'assumption: 5-15 %%; DATA_NEEDS 28); per point: the sum over the signal box over the net '
+                      '(the background boxes left out)' % pilatus3.K_RATE,
+                k=pilatus3.K_RATE, max=float(np.max(rel)), median=float(np.median(rel[rel > 0])),
+                applied=False, correlation='fully correlated over the dataset (conservative)',
+                note='not in the reduction nor in the error column: offered for a fitter to switch on')
+
+    def term(w):
+        return dict(name=RATE_CORRECTION, cov=np.ones((1, 1)), applied=False, labels=[RATE_CORRECTION],
+                    weights=np.asarray(w, float).reshape(-1, 1), provenance=dict(prov))
+    perm = np.argsort(np.asarray(pre.x, float))          # finish's order for ref
+    ref = replace(ref, optional_terms=_with_term(ref.optional_terms, term(rel[perm])))
+    if rrf is not None:
+        rrf = replace(rrf, optional_terms=_with_term(rrf.optional_terms, term(rel)))
+    return ref, rrf
 
 
 def with_parameters(ref, rrf, parameters):
@@ -991,17 +1068,24 @@ def sidecar_dict(cd, data_file=None, combined=False, meta=None):
     out['y'] = _floats(cd.y)
     out['sigma_meas'] = _floats(cd.sigma_meas)
     terms, optional = [], []
+    S = 0.5 * (cd.Sigma + cd.Sigma.T)
+    weights = [_floats(r) for r in cd.W]
+    for t in cd.optional_terms or []:            # #375: never folded into stitch; a fitter switches it on
+        own = t.get('labels') is not None        # #388: a term with its own labels and weights (rate_correction)
+        if not own and cd.k <= 1:
+            continue
+        C = 0.5 * (np.asarray(t['cov'], float) + np.asarray(t['cov'], float).T)
+        if t.get('applied'):
+            if own:
+                raise ValueError('optional term %r: only a term on the scans\' labels can be in stitch' % t['name'])
+            S = S - C
+        optional.append({'name': t['name'], 'scope': 'dataset', 'kind': 'multiplicative',
+                         'applied': bool(t.get('applied')), 'labels': list(t['labels']) if own else list(cd.labels),
+                         'weights': ([_floats(r) for r in np.asarray(t['weights'], float).reshape(len(cd.x), -1)]
+                                     if own else weights),
+                         'cov': [_floats(r) for r in C],
+                         'provenance': _jsonable(t.get('provenance') or {})})
     if cd.k > 1:
-        S = 0.5 * (cd.Sigma + cd.Sigma.T)
-        weights = [_floats(r) for r in cd.W]
-        for t in cd.optional_terms or []:        # #375: never folded into stitch; a fitter switches it on
-            C = 0.5 * (np.asarray(t['cov'], float) + np.asarray(t['cov'], float).T)
-            if t.get('applied'):
-                S = S - C
-            optional.append({'name': t['name'], 'scope': 'dataset', 'kind': 'multiplicative',
-                             'applied': bool(t.get('applied')), 'labels': list(cd.labels), 'weights': weights,
-                             'cov': [_floats(r) for r in C],
-                             'provenance': _jsonable(t.get('provenance') or {})})
         terms.append({'name': 'stitch', 'scope': 'dataset', 'kind': 'multiplicative', 'labels': list(cd.labels),
                       'weights': weights, 'cov': [_floats(r) for r in S],
                       'provenance': _jsonable(cd.provenance)})

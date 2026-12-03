@@ -2627,13 +2627,24 @@ class MainWindow (QMainWindow):
                  'normalise once, Sigma N / Sigma M (owner, 2026-11-23; F81). On: the equal-weight mean, as before.'),
                 ('gisaxs_raw_counts','prefGisaxsRawCheckBox','GISAXS: raw counts (legacy)',
                  'Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before.'),
-                ('pilatus_ff_legacy','prefPilatusFfLegacyCheckBox','PILATUS3 flat field: as camserver stored (legacy)',
-                 'Off (default since 2026-12-03, #390): frames of a PILATUS3 whose camserver flat field the reader has '
-                 '(the 200K, S/N 2-0325, at 4.5 keV) get that flat field exactly: FF x round(stored / q). Camserver '
-                 'stores round(q x c) with q the flat field on a 1/1024 grid, so below 34-171 counts per pixel '
-                 '(every count at the module edge) its rounding leaves the flat field unapplied: low-count pixels '
-                 'read up to 1.5 % off (+59 % at the module edge), about +0.3 % for a specular box. On: the values '
-                 'as stored, as before. Applies to frames read after the change.'),
+                ('pilatus_ff_legacy','prefPilatusFfLegacyCheckBox','PILATUS3: as camserver stored, sqrt errors (legacy)',
+                 'Off (default since 2026-12-03, #390, #388): frames of a PILATUS3 whose camserver flat field the '
+                 'reader has (the 200K, S/N 2-0325, at 4.5 keV) get that flat field exactly: FF x round(stored / q). '
+                 'Camserver stores round(q x c) with q the flat field on a 1/1024 grid, so below 34-171 counts per '
+                 'pixel (every count at the module edge) its rounding leaves the flat field unapplied: low-count '
+                 'pixels read up to 1.5 % off (+59 % at the module edge), about +0.3 % for a specular box. Each '
+                 'pixel\'s error then follows camserver\'s arithmetic: the counts the counter saw (before the rate '
+                 'correction), times the correction\'s slope and the flat field, instead of sqrt(value): -1 % to '
+                 '+1.4 % per pixel on NX, +1.7 % at the critical angle where the rate correction is largest. A '
+                 'saturated pixel keeps sqrt(value) (its value is a lower bound). On: the values as stored and '
+                 'sqrt(value) errors, as before. Applies to frames read after the change.'),
+                ('ref_keep_saturated','prefRefKeepSaturatedCheckBox','Ref Patch: keep points with saturated pixels',
+                 'Off (default since 2026-12-03, #388): a point whose signal or background box holds a saturated '
+                 'PILATUS3 pixel (a full counter, found from the camserver header and flat field of the frame: '
+                 'Count_cutoff, and below it where the flat field is under 1) is left out before the patch, with a '
+                 'message: its value is a lower bound, so it would pull the scale factors and fits. Restore all in '
+                 'the patch window brings such points back. On: they are kept, as before. Frames without a '
+                 'camserver flat field in the reader, and the legacy PILATUS3 reading, never flag a point.'),
                 ('mca_fit_legacy','prefMcaFitLegacyCheckBox','Fluorescence fit: legacy Fit dialog',
                  'Off (default): the MCA tab\'s Fit lines runs the line fit (lss_core.peaks), and the legacy Fit, Fit All '
                  'and Accept buttons are hidden. On: Fit runs the legacy fit dialog, and those buttons show (owner, '
@@ -4633,6 +4644,9 @@ class MainWindow (QMainWindow):
         self.prefetchFrames([self.pilFileNames[i] for i in self.selectedPilFramesNums],self.progressDialog)
         pilProg=self.startProgress('Reading Pilatus images',len(self.selectedPilFramesNums))
         self.pilbadpixLoc = {}
+        self.pilSaturated = {}      # frame -> its full counters (pilatus3, #388), when camserver's errors apply
+        self.pilTiers = {}          # frame -> its pixel tiers (pilatus3.mask_tiers, #391), likewise
+        self.pilSigmaRate = {}      # frame -> its rate-correction error per pixel (pilatus3, #388), likewise
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames
         for i in self.selectedPilFramesNums:
             if len(self.ui.backgroundListWidget.selectedItems())==0:
@@ -4642,10 +4656,18 @@ class MainWindow (QMainWindow):
                 self.pilErrorData[i]=self.pilatus.errorData
                 self.xyzformat='x=%.3f,y=%.3f,z=%.2e'
                 self.pilbadpixLoc[i] = self.pilatus.imbadPix
+                if self.pilatus.pixelErrors is not None:
+                    self.pilSaturated[i]=self.pilatus.pixelErrors.saturated
+                    self.pilSigmaRate[i]=self.pilatus.pixelErrors.sigma_rate
+                self.pilTiers[i]=self.pilatus.pixelTiers
             else:
                 self.pilatus.openFile(self.pilFileNames[i],bad_pix=bad_pix,bad_fac=bad_fac)
                 self.pilData[i]=self.pilatus.imageData
                 self.pilErrorData[i]=self.pilatus.errorData
+                if self.pilatus.pixelErrors is not None:
+                    self.pilSaturated[i]=self.pilatus.pixelErrors.saturated
+                    self.pilSigmaRate[i]=self.pilatus.pixelErrors.sigma_rate
+                self.pilTiers[i]=self.pilatus.pixelTiers
                 self.pilatus.sumFiles({i:self.pilData[i]},{i:self.pilErrorData[i]},absfac=self.absfac,absnum=[self.pilSelected_AbsNum[j]],mon=[self.pilSelectedMonc[j]],gain=self.pilGains([self.pilSelectedScanNum[j]])) # For the Normalization Calculation Only!!
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
@@ -6050,7 +6072,8 @@ class MainWindow (QMainWindow):
             geo=self.pilSpotGeometry(i,frames,det)     # #238: a 1M frame's spot found from its scan's frames before it
             row,info=reflectivity.frame_row(det,self.pilData[i],self.pilErrorData[i],self.pilMonc[i],
                                             (self.pilX[i],self.pilY[i]),qz,list(slit),bg_deg,direction,
-                                            self.pil_Dist[i],low_qz_slit=low,**geo)
+                                            self.pil_Dist[i],low_qz_slit=low,
+                                            tiers=getattr(self,'pilTiers',{}).get(i),**geo)   # #391, as Ref Patch
             if geo:
                 direction='V' if direction=='H' else 'H'   # turned with the 1M's frame, as frame_row sums it
             sums=tuple(float(x) for x in det.roiParts['values'])+(float(row[1]),float(row[2]))
@@ -9178,6 +9201,9 @@ class MainWindow (QMainWindow):
         self.refMaskUsed=[]     # (scan, point) left out by the mask (F92)
         self.refMaskedRows={}   # scan -> its rows left out by the mask, drawn apart (F92)
         self.refFlagsPending=[]
+        self.refSaturated=[]    # (scan, point, n signal, n background): full counters in the boxes (#388)
+        self.refChipBoundary=[] # (scan, point): signal box on a PILATUS3 chip boundary (#391)
+        self.refRateRel={}      # (scan, point): the rate correction's relative error, the sidecar's term (#388)
         self.refErrorModel=self.errorModel   # recorded for the Script pane
         self.refRoiFactorUsed=self.refRoiBadPixelFactor()   # F95 B3, for the Script pane
         tracks={}               # scan -> the 1M's SpotTrack (#238), as Experiment.reflectivity keeps them
@@ -9194,7 +9220,16 @@ class MainWindow (QMainWindow):
                 self.pilMonc[i],(self.pilX[i],self.pilY[i]),self.pilFileQzs[i],[slitx,slity],bg,
                 self.dir,self.pil_Dist[i],
                 low_qz_slit=first or self.ui.pilLowQzCorCheckBox.checkState()!=0,   # as coded: always on the first frame (PHYSICS_ISSUES P18)
-                roi_bad_pixel_factor=self.refRoiBadPixelFactor(),**geo)               # F95 B3: off unless set
+                roi_bad_pixel_factor=self.refRoiBadPixelFactor(),                     # F95 B3: off unless set
+                saturated=getattr(self,'pilSaturated',{}).get(i),tiers=getattr(self,'pilTiers',{}).get(i),
+                sigma_rate=getattr(self,'pilSigmaRate',{}).get(i),**geo)
+            if 'rate_rel' in info:
+                self.refRateRel[(int(qkey),int(self.pilFrameNum[i]))]=info['rate_rel']
+            nsat=info.get('saturated',(0,0,0))
+            if any(nsat):
+                self.refSaturated.append((int(qkey),int(self.pilFrameNum[i]),nsat[0],nsat[1]+nsat[2]))
+            if info.get('chip_boundary'):
+                self.refChipBoundary.append((int(qkey),int(self.pilFrameNum[i])))
             (cenx,ceny),(scenx,sceny)=info['centre'],info['expected']
             self.slit,self.bg=info['slit'],info['bg']
             if np.abs(cenx-scenx)>2:
@@ -9221,6 +9256,12 @@ class MainWindow (QMainWindow):
 
         #print(self.scanqzframe)
         #print (self.pilrefsort)
+        if self.refChipBoundary:
+            self.notify('Ref Patch: the signal box touches a PILATUS3 chip boundary in %d point%s (%s): larger pixels '
+                        'and charge sharing there; the points are kept.' % (len(self.refChipBoundary),
+                        's' if len(self.refChipBoundary)!=1 else '',
+                        ', '.join('S%d pt %d' % sp for sp in self.refChipBoundary[:8])
+                        +(' ...' if len(self.refChipBoundary)>8 else '')),title='Ref Patch',level='info')
         self.refPatchChecks()   # beam off centre, bad pixels in the ROI: a message and marks, no modal box (F95)
         if len(self.pilrefsort)==0:
             self.messageBox('Warning: no frame selected!!!')
@@ -10389,6 +10430,9 @@ class MainWindow (QMainWindow):
         (left out, Restore all would be out of reach)."""
         self.refMaskUsed,self.refMaskedRows=[],{}
         mask=self.refMask()
+        full=[(s_,p_) for s_,p_,_,_ in getattr(self,'refSaturated',[])]
+        if full and not self.prefs.get('ref_keep_saturated',False):    # lower bounds: left out (#388)
+            mask=type(mask)(list(mask.pairs())+full)
         if not mask.pairs():
             return
         alias={}
@@ -10428,10 +10472,17 @@ class MainWindow (QMainWindow):
             if k in getattr(self,'scanqzmon',{}) and len(self.scanqzmon[k])==len(rows):
                 self.scanqzmon[k]=[self.scanqzmon[k][i] for i in keep]
         self.refMaskUsed.sort()
-        if self.refMaskUsed:
+        if full:
+            kept=self.prefs.get('ref_keep_saturated',False)
+            self.notify('Ref Patch: %d point%s with saturated pixels in the box (lower bounds): %s; %s.'
+                        % (len(full),'s' if len(full)!=1 else '',', '.join('S%d pt %d' % sp for sp in full),
+                           'kept (Preferences)' if kept else 'left out; Restore all in the patch window brings them back'),
+                        title='Ref Patch',level='info')
+        stored=[sp for sp in self.refMaskUsed if tuple(sp) not in set(full)]     # the workbook's, not the saturated
+        if stored:
             self.notify('Ref Patch: %d masked point%s left out from the start (%s; kept in the workbook). Restore all '
-                        'in the patch window brings them back.' % (len(self.refMaskUsed),'s' if len(self.refMaskUsed)!=1
-                        else '',', '.join('S%d pt %d' % sp for sp in self.refMaskUsed)),title='Ref Patch',level='info')
+                        'in the patch window brings them back.' % (len(stored),'s' if len(stored)!=1
+                        else '',', '.join('S%d pt %d' % sp for sp in stored)),title='Ref Patch',level='info')
 
     def refRecordMask(self):
         """Keep the finished patch's drops as the mask, over raw points
@@ -10791,11 +10842,29 @@ class MainWindow (QMainWindow):
         if shown.ndim!=2 or shown[:,:3].shape!=chain.data.shape or not np.array_equal(shown[:,:3],chain.data):
             raise ValueError('the patch on show is not the one the last Ref Patch made')
         rrf=True      # _rrf.txt is always written (owner, 2026-11-26), so is its sidecar
-        ref,rrfcd=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,rrf)
+        pre=chain.covdata('legacy')
+        ref,rrfcd=ce.finish(pre,self.refQc,self.refQoff,nf,rrf)
         ref,rrfcd=self.refBetweenScans(ref,rrfcd,inp,steps if getattr(self,'refBetweenScansUsed',False) else None)
+        ref,rrfcd=self.refRateCorrection(ref,rrfcd,inp,pre)
         out=ce.with_parameters(ref,rrfcd,self.refFitParameters(ref))
         self.refCovCache=(key,out)
         return out
+
+    def refRateCorrection(self,ref,rrf,inp,pre):
+        """#388: the PILATUS3 rate correction's own error as the sidecar's optional term 'rate_correction'
+        (covariance_export.with_rate_correction): each point's from its frame (refRateRel, by the rows' points),
+        never in the error column. Nothing without camserver's errors; never stops a covariance."""
+        rates=getattr(self,'refRateRel',None) or {}
+        if not rates:
+            return ref,rrf
+        from lss_core import covariance_export as ce
+        try:
+            pts=getattr(self,'refPatchPoints',None) or {}
+            rel={k:np.array([rates.get((int(k),int(p)),np.nan) for p in pts.get(k,[])]) for k in self.refPatchOrder}
+            return ce.with_rate_correction(ref,rrf,pre,ce.rate_weights(pre,inp,rel))
+        except Exception as e:
+            self.log.info('the rate-correction term of the sidecar was not made: %s',e,exc_info=True)
+            return ref,rrf
 
     def refBetweenScans(self,ref,rrf,inp,applied=None):
         """#375: the between-scan step error as the sidecar's optional term (covariance_export.with_between_scans):

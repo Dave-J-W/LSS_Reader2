@@ -493,8 +493,10 @@ def pixel_uncertainty(values, header, table=None, exact=None, form='conservative
     - n = T x obs(c / T), the counts the counter saw (the table is one-to-one below its maximum); L = 1 - n / c;
     - sigma of c: ``form`` 'conservative' (default) g sqrt(n), g = d inc / d obs at n / T; 'dead-time'
       sqrt(c / (1 - L)). They agree within 3 % below 1e5 cps; the dispersion test of DATA_NEEDS settles it;
-    - value FF x c; sigma_stat^2 = FF^2 sigma_c^2 + the roundings: (1 + q^2) / 12 for stored values, FF^2 (1/12
-      + max(0, 1 - q)) for exact ones (c's rounding, and the one-count slips where q < 1);
+    - value FF x c; sigma_stat^2 = FF^2 sigma_c^2 + the roundings, each min(1/12, what it corrects^2): zero
+      at low counts, where c = n and stored = c (as sqrt(stored) has always given 0 for an empty pixel), 1/12
+      once the rate correction (c - n) or the flat field (|q - 1| c) moves the value by half a count; for
+      exact values also the one-count slips where q < 1;
     - sigma_rate = k L value, separate;
     - saturated (c >= Count_cutoff - 2): the value is a lower bound, sigma_stat NaN.
     ``mask`` (presented, True = excluded) adds to camserver's -2 pixels.
@@ -534,7 +536,19 @@ def pixel_uncertainty(values, header, table=None, exact=None, form='conservative
         else:
             sig_c = np.sqrt(np.maximum(c, 0.0) / (1.0 - loss))
     value = np.where(good, ff * c, np.nan)
-    rounding = ff ** 2 * (1 / 12 + np.maximum(0.0, 1 - q)) if exact else (1 + q ** 2) / 12
+    # The two roundings. A rounding moves a value only where what it rounds is not already an integer: c =
+    # round(T inc(n / T)) errs by at most the correction c - n, and stored = round(q c) by |q - 1| c. Each
+    # variance is min(1/12, correction^2): 0 at low counts (c = n, stored = c), the uniform 1/12 once the
+    # correction passes half a count. Where q < 1, recovering c slips one count in a fraction 1 - q, once
+    # |q - 1| c reaches half a count.
+    with np.errstate(invalid='ignore'):
+        d1 = np.where(good, c - n, 0.0)
+        d2 = np.where(good, (q - 1.0) * c, 0.0)
+    r1, r2 = np.minimum(1 / 12, d1 ** 2), np.minimum(1 / 12, d2 ** 2)
+    if exact:
+        rounding = ff ** 2 * (r1 + np.maximum(0.0, 1 - q) * np.minimum(1.0, 4 * d2 ** 2))
+    else:
+        rounding = q ** 2 * r1 + r2
     sigma = np.sqrt(ff ** 2 * sig_c ** 2 + rounding)
     sigma = np.where(good & ~sat, sigma, np.nan)
     sigma_rate = np.where(good, k * loss * value, np.nan)
@@ -564,6 +578,42 @@ def box_uncertainty(pe, box):
     return BoxErrors(value=total, sigma_stat=sig, sigma_rate=float(np.sum(pe.sigma_rate[use])),
                      n_pixels=int(use.sum()), n_saturated=nsat, n_masked=int(np.sum(sel & pe.masked)),
                      saturated_fraction=frac, peak_cps=peak, band=band(peak))
+
+
+_ERRORS = None
+_ERRORS_LOCK = threading.Lock()
+
+
+def _errors_cache():
+    global _ERRORS
+    with _ERRORS_LOCK:
+        if _ERRORS is None:
+            from .cache import MemoryCache, default_budget_bytes
+            _ERRORS = MemoryCache(default_budget_bytes() // 4)
+        return _ERRORS
+
+
+def frame_errors(path, values):
+    """``pixel_uncertainty`` of the frame in ``path`` read with the flat field exact (``values``, as
+    ``images.read_pilatus`` returns it), conservative form, cached per file like the frames: about 5 ms a
+    frame to compute, and the window reads every selected frame again at each selection. ``raw`` and ``loss``
+    are left out (None) to keep the cache small. None for a frame without a camserver header or a flat field
+    in ``lss_core/data/pilatus``."""
+    def load(p):
+        pe = pixel_uncertainty(values, read_header(p), exact=True)
+        if pe is None:
+            return _NO_ERRORS
+        for a in (pe.value, pe.sigma_stat, pe.sigma_rate, pe.saturated, pe.masked):
+            a.setflags(write=False)             # shared through the cache
+        return PixelErrors(value=pe.value, sigma_stat=pe.sigma_stat, sigma_rate=pe.sigma_rate,
+                           saturated=pe.saturated, masked=pe.masked, raw=None, loss=None,
+                           exposure_s=pe.exposure_s, form=pe.form)
+    out = _errors_cache().get_or_load(path, load, lambda e: 0 if e is _NO_ERRORS else sum(
+        a.nbytes for a in (e.value, e.sigma_stat, e.sigma_rate, e.saturated, e.masked)))
+    return None if out is _NO_ERRORS else out
+
+
+_NO_ERRORS = object()
 
 
 # ---- per-pixel mask tiers (#391) ------------------------------------------------------------------------
