@@ -30,8 +30,10 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
       failed on Linux CI);
     - `GAP_ROWS, NEVER_TESTED = 373, 46` in `tests/test_fitbench.py`.
   - The quick suite on it here: 902 passed, the 3 expected failures below.
-  - **Open: #5** (series priors). After #4 it conflicts in 8 files (the shared registries), and it still waits for
-    a review round. Its author must merge `main` into it; this was asked on #55.
+  - **Open: #5** (series priors, head `f230c48`, last touched 09:41 UTC). Against `b6abcc5` it conflicts in 10
+    files (`git merge-tree --write-tree --name-only b6abcc5 f230c48`): the 8 shared registries, plus the generated
+    `catalog.md` and `gaps.csv`, made again by `python -m fitbench render`. It still waits for a review round. Its
+    author must merge `main` into it; this was asked on #55 (no answer by 15:18 UTC).
   - Branches: `claude/fitbench-speed` is level with `main`. `claude/fitbench-merge-2-4` is merged and could not be
     deleted.
 - **This session's speed work (#9; fitbench #7 closed, #6 and #8 open with what is left):**
