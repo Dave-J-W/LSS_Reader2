@@ -379,7 +379,8 @@ REFLECTIVITY = {
         ]),
         G('Result', 'Result', [
             ROW(C('refQcLineEdit', 'Qc (1/Å)'), C('refQcSubphaseToolButton', 'Subphase ▾')),
-            ROW(C('refQoffLineEdit', 'Qoff (1/Å)'), C('refQoffProposePushButton', 'Propose')),
+            ROW(C('refQoffLineEdit', 'Qoff (1/Å)'), C('refQoffProposePushButton', 'Propose'),
+                C('refQoffModeComboBox', 'Proposed by')),            # #429: how Qoff is proposed by itself
             ROW(C('refNormFacCheckBox', 'Divide by'), C('refNormLineEdit', '')),
         ]),
         G('Display', 'Display', [
