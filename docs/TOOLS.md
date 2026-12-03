@@ -90,6 +90,7 @@ container on 2026-11-23 with the defaults shown.
 | [Downstream fits with and without the covariance](#covariance-pulls) | data | Synthetic NX-like scans of a 25 Å film reduced by each patch method and fitted for thickness, density and roughness under four error treatments: pull SD is 1 only with the full covariance. | synthetic (public) | 3 s | `docs/comparisons_data/downstream_covariance` |
 | [Old and new methods as CSV (C2, C10, C11, ...)](#compare-methods) | data | Old and new methods side by side on the same data, as CSV files with a manifest: error models, legacy vs pinhole GID, pinhole distance, exact vs per-axis pinhole angles, the footprint window, absorber factors, "Sum All" as the counts over the monitors vs the mean of the normalised frames, each frame's true incidence (header In_Rot vs α from L). | NX school by default; any SPEC file | 39 s | `docs/comparisons_data/manifest.json`<br>`docs/comparisons_data/C2_*`<br>`docs/comparisons_data/C6_*`<br>`docs/comparisons_data/C10_*`<br>`docs/comparisons_data/C11_*`<br>`docs/comparisons_data/C21_*`<br>`docs/comparisons_data/C24_*`<br>`docs/comparisons_data/C41_*`<br>`docs/comparisons_data/C43_*` |
 | [Absorber steps measured between scans](#absorber-steps) | text | Measured absorber steps between overlapping reflectivity scans against the nominal absfac^-Δn, and the extra Al thickness each implies (P28). | NX school by default; any SPEC file | 1 s | — |
+| [reductus against the reader on NX scans 6-9 (#278)](#reductus-compare) | text | NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC or Pilatus loader): its normalisation, rescale and join (repeated Qz merged as ΣN/ΣM) against the reader's legacy and joint joins, point by point. Needs reductus, in its own environment. | public (NX school or committed tables) | 2 s | — |
 | [Foil thicknesses from the joins table](#foil-fit-from-joins) | text | Six binary foil thicknesses fitted to the owner's 963 measured joins (hand-off 03), and every join's residual: a foil effect separated from a monitor that missed a slit change. | public (NX school or committed tables) | < 1 s | — |
 | [The pieces of the puzzle: the edge, Qoff, the resolution, absorption](#qoff-edge-explainer) | figures | One calculated figure (bare water, 10 keV, no data) that shows what the Qoff and resolution studies mean: a whole reflectivity curve, a close-up of the critical edge shifted by the angle offset and blurred by the resolution, what absorption does to the edge, how a wrong offset tilts R/R_F, and a glossary. | public (NX school or committed tables) | 10 s | `docs/studies/qoff_resolution_real/Q0_the_pieces.png` |
 | [Beam size and Qz resolution: one beam, two views (synthetic)](#beam-size-vs-resolution-synthetic) | figures | Calculated, no data: a focused beam in phase space (height, angle), what a sample-height scan and the critical edge each measure of it, five ways the beam could change between runs with the correlation each would give in 16 runs measured like the owner's, and a known-truth check of the fitted distance between the sample and the focus. | public (NX school or committed tables) | 40 s | `docs/studies/beam_size_vs_resolution/B0_one_beam_two_views.png`<br>`docs/studies/beam_size_vs_resolution/B1_synthetic_cases.png`<br>`docs/studies/beam_size_vs_resolution/synthetic_cases.csv`<br>`docs/studies/beam_size_vs_resolution/synthetic_distance_recovery.json` |
@@ -141,7 +142,11 @@ container on 2026-11-23 with the defaults shown.
 | [XRF burn test: a line that decays over a series, and how well each method finds its rate](#xrf-trend) | data | Fitbench phase 5 (task 1): a series of spectra in time order whose line's photons follow N0 exp(-t/tau), the excitation scatter the same along it, on the shootout's smooth, hard and counts_300 conditions or on the ten clean real blanks (a fresh thinning a point), tau the series length and 3 x it. Each method's estimates are fitted as A exp(-r t) by nonlinear least squares weighted by 1 / error^2: the rate's relative bias and its spread over series, the pull of the rate against the fit's stated error, and a straight line in t as a model-free check. Every grid id of xrf_tune works; the libraries need the shootout's environment. | public (NX school or committed tables) |  | — |
 | [The detection limit: false alarms, calibrated p-values and detection power](#xrf-detect) | data | Each method on spectra with no line and with 10, 30, 100 and 300 photons of one (the shootout's scatter, or the clean real blanks thinned to 1000 or 3000 box counts): the false alarm of its stated p-values (1 - Phi(estimate / error)) at 5 % and 1 %, their Kolmogorov-Smirnov distance from uniform, and its detection power at the stated threshold and at the one that gives 5 % false alarms on the bare spectra. Refusals count as non-detections. Every grid id runs (xrf_tune.run_method); the libraries need the shootout environment (fitbench phase 5, task 2). | public (NX school or committed tables) |  | — |
 | [EXAFS in fluorescence: the edge step and chi(k) from an energy scan across a K edge](#xrf-exafs) | data | Fitbench phase 5 (task 3): a synthetic energy scan of 80 points across the Cu or Zn K edge (150 eV below to 600 eV above), the line's photons following a plainly synthetic mu(E) (an arctangent step and a two-shell chi(k), with no fluorescence below the edge), the excitation scatter at each point's beam energy. Every method's line photons per point are normalised the same way and scored by the edge step's bias and spread, k^2 chi(k)'s RMS against the truth over k 3-10 beside a noise-free run, chi's noise and the failed points. PyMca, PyXRF and Larch, whose models hold the scatter at the beam energy, fit each point alone with its own beam and are calibrated at it (k(E) on the noise-free twin at 9 beams); the other engines fit the scan as one series. The template fit and Sherpa on the measured blank are not run here. Synthetic only; building a target's scan takes about 48 s in each worker. | synthetic (public) |  | — |
+| [When an XFNTR blank is needed: the lines and signals where a fit without a measured blank misses the curve's target sensitivity](#xrf-blank-need) | data | Fitbench design study 1 (#276): the shootout's XFNTR curve (23 Qz points) at a 10 keV beam under the hard excitation scatter, the line at every tabulated K or L family between 2.9 and 9.6 keV and at Gaussian lines of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is scored by its worst point after one free scale (the design's weights) against 0.5, 1 and 2 % of systematic error: a method without a blank by its noise-free fit (the expected counts as the data), checked by its repeats; the Bayesian sampler and the fits with a blank (never given an exact blank) by their repeats, scaled per curve with the blank's variance, a method still undecided at the cap left out and named. Every cell is decided on the methods that run on both kinds of line, PyMca shown apart; refusals are counted. --render writes the page with the answer per target (the energies and the signal below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study takes about 5.75 h on 4 workers, most of it the Bayesian fit's repeats; Sherpa's part about 2.25 h more. | synthetic (public) |  | `docs/studies/fitbench/design/blank_need.md`<br>`docs/studies/fitbench/design/blank_need.csv` |
+| [EXAFS in fluorescence: the usable k range and where the excitation scatter crosses Kbeta](#xrf-exafs-range) | data | Fitbench design study (#276, task 2): xrf_exafs's synthetic energy scan, imported unchanged, for Fe, Ni, Cu, Zn, Ga and Br K, beams to 600 and to 1000 eV above the edge (k 12.6 and 16.2 /A, the same counts at the common points) and N0 1e3, 1e4, 1e5. Per method, k^2 chi(k)'s noise and bias in 1 /A bins against the truth's own RMS, the method's noise-free floor and the bench's floor; the usable k range is where the noise is below the truth's RMS and the bias below half of it. Also the incident energy where the Compton peak of the excitation scatter crosses the family's Kbeta and Kalpha, and the scatter under the line. --render writes docs/studies/fitbench/design/exafs_range.md, its CSV and figures from a run. The template fit is not run (no per-point blank). Needs the shootout environment; the full study takes about 3 h on 4 workers. | synthetic (public) |  | `docs/studies/fitbench/design/exafs_range.md`<br>`docs/studies/fitbench/design/exafs_range.csv`<br>`docs/studies/fitbench/design/exafs_range*.png` |
+| [XFNTR: the bulk calibration, the surface excess and its detection limit](#xrf-surface-excess) | data | Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model (synthetic.xfntr; Gamma in c x Angstrom) on the shootout's XFNTR series, a bulk-only calibration curve counted 0.25 to 4 x the sample's time and sample curves of known surface excess. Every spectrum is fitted by each method (xrf_tune.run_method); a weighted least squares of the two-term model takes the bulk's scale from the calibration and gives Gamma (bulk fixed or free, the calibration over every point or below the critical edge only). Scored by Gamma's bias and pull, the calibration's share of its variance, and the detection limit at 5 % false alarm on Gamma = 0 curves, for every pairing of calibration and sample methods. --render writes the page and its CSV. The libraries need the shootout environment. | synthetic (public) | 25 s | `docs/studies/fitbench/design/surface_excess.md`<br>`docs/studies/fitbench/design/surface_excess.csv` |
 | [XRF shootout on real blanks: synthetic lines in measured scatter](#xrf-blanks) | data | Synthetic fluorescence lines of known photons (Zn, Cu, Ni, Cr, Ti K and La L) injected into the 10 clean real scatter-only blanks the owner allowed (tests/reference/mca_scatter), each thinned to 1000 or 3000 background counts in the line box and given its own measured detector; every method of the shootout scored on them, and the false line each reports on the bare blank. Needs the shootout packages; about 50 minutes on 22 CPUs as committed. | public (NX school or committed tables) |  | `docs/studies/xrf_shootout/run_blanks`<br>`docs/studies/xrf_shootout/run_blanks_options`<br>`docs/studies/xrf_models/scatter/run_full`<br>`docs/studies/xrf_models/scatter/run_generator`<br>`docs/studies/xrf_models/scatter/run_gaussian`<br>`docs/studies/xrf_models/scatter/run_full_redraw`<br>`docs/studies/xrf_models/shape` |
+| [Fit lines: the Si escape fitted, and the upper limit where no line is credible](#xrf-escape-limits) | data | The reader's Fit lines on the ten public real blanks with synthetic lines of known photons (as xrf_blanks), with the Si escape stripped at Reed's place (the default), fitted on the sum where it matters ('auto'), or always fitted: the pulls of the series it fits, and the coverage of the 95 % Feldman-Cousins interval it gives where it refuses, and on every series (#261). About 30 minutes on 4 CPUs as committed. | public (NX school or committed tables) |  | `docs/studies/xrf_escape_limits` |
 | [XRF shootout on real lines: the private burn series](#xrf-real-series) | data | Every shootout method on the 19 private burn series (readout A, 10 keV, a line near 8 keV), each against 20 resampled twins with the series own shape and a known answer, successive-difference pulls and agreement on the sums. Needs the decrypted private bundle (docs/studies/xrf_shootout/README.md, step 2f) and the shootout packages; writes summary values only. | private (not in the repository) |  | `docs/studies/xrf_shootout/run_real` |
 | [Scatter models against the real blanks](#xrf-models-scatter) | data | Every committed blank fitted by three scatter models (the synthetic shootout's generator, a Gaussian detector, the full model with tails and shelf free): the misfit in the boxes a line is fitted in, at full counts and at the shootout's, the nuisance lines each fit puts in, and a model twin of each clean blank drawn from its scatter alone (for xrf_blanks.py --blank-dir). About 4 minutes on 13 CPUs. | public (NX school or committed tables) |  | `docs/studies/xrf_models/scatter/ladder.csv`<br>`docs/studies/xrf_models/scatter/residuals.csv`<br>`docs/studies/xrf_models/scatter/twins_full`<br>`docs/studies/xrf_models/scatter/twins_generator`<br>`docs/studies/xrf_models/scatter/twins_gaussian`<br>`docs/studies/xrf_models/scatter/twins_full_redraw` |
 | [Scatter models: the twins' shootout against the real blanks'](#xrf-models-compare) | data | Every method's bias on the model twins of the blanks against its bias on the real blanks (C66), per condition, and the verdicts: whether a scatter model can stand in for the real scatter in tests of line fits. Reads the runs of xrf_blanks.py on the twins (seconds). | public (NX school or committed tables) |  | `docs/studies/xrf_models/scatter/compare.csv`<br>`docs/studies/xrf_models/scatter/compare_zero.csv`<br>`docs/studies/xrf_models/scatter/compare_summary.csv` |
@@ -170,6 +175,7 @@ container on 2026-11-23 with the defaults shown.
 | [Every control and its tooltip (manual)](#dump-tooltips) | text | Every control of the window and its dialogs with its tooltip, as Markdown: the raw material for the manual (the "why" lives in tooltips). | synthetic (public) | 4 s | `docs/manual/controls.md` |
 | [Check the workflow map against the window](#gui-map) | check | The GUI workflow map and control inventory checked against each other and against a live window; rendered as workflows.md and inventory.md. | synthetic (public) | < 1 s | `docs/gui/workflows.md`<br>`docs/gui/inventory.md` |
 | [Screenshots of the new-layout prototype](#ngui-screens) | figures | The prototype of the new layout (ngui, F82) on each tab, its panes and sketch dialogs, at 1440 x 900, with an index; placeholders only, no data. | synthetic (public) |  | `docs/gui/prototype/screens` |
+| [Screenshots of the experiment-layout prototype](#expgui-screens) | figures | The layout by experiment type (expgui, 2026-12-02) in both hierarchies at 1440 x 900: by experiment and by stage, the Session page, the NX school file's series routed by kind; mock figures, with an index. | public (NX school or committed tables) |  | `docs/gui/experiment_layout/screens` |
 | [Sample timeline: the mock tab](#timeline-mock) | figures | A low-fidelity picture of the proposed sample timeline tab drawn from one SPEC file, with the reflectivity series re-reduced for its thumbnails (F83). | public (NX school or committed tables) |  | `docs/gui/timeline/mock_nx.png` |
 | [Check the prototype's inventory text](#ngui-inventory) | check | The prototype window's tooltips are copied from the control inventory into ngui/inventory_text.py; this checks the copy is current (or rewrites it). | synthetic (public) |  | `ngui/inventory_text.py` |
 
@@ -829,6 +835,19 @@ Measured absorber steps between overlapping reflectivity scans against the nomin
       python tests/tools/absorber_steps.py sample_data/NX_school/2026sep/20260923 6,7,8,9
 
 
+<a id="reductus-compare"></a>
+
+### reductus against the reader on NX scans 6-9 (#278)
+
+NIST's reductus (reflred 1.0.1) given the reader's counts, monitors and scales by hand (it has no SPEC or Pilatus loader): its normalisation, rescale and join (repeated Qz merged as ΣN/ΣM) against the reader's legacy and joint joins, point by point. Needs reductus, in its own environment.
+
+- Menu: Tools > Reflectivity patching; kind: text (a printed report (tables in the output pane)); script: `tests/tools/reductus_compare.py`
+- Explained in: `docs/notes/2026-12-01-reductus-vs-reader-nx.md`, `docs/notes/2026-11-30-reductus-joining-and-errors.md`
+- Run:
+
+      python tests/tools/reductus_compare.py --spec sample_data/NX_school/2026sep/20260923 --out '{out}'
+
+
 <a id="foil-fit-from-joins"></a>
 
 ### Foil thicknesses from the joins table
@@ -916,7 +935,7 @@ The Reflectivity tab's split of each point's error (lss_core.error_budget) on fo
 - Committed products: `docs/studies/error_contributions_real/G1_real_error_contributions.png`; replaced from the window with the settings that made them (into `docs/studies/error_contributions_real`)
 - Run:
 
-      python tests/tools/error_contributions_real.py --out docs/studies/error_contributions_real
+      python tests/tools/error_contributions_real.py --out '{out}'
 
 
 <a id="join-miss-explainer"></a>
@@ -1490,6 +1509,53 @@ Fitbench phase 5 (task 3): a synthetic energy scan of 80 points across the Cu or
       python tests/tools/xrf_exafs.py --out '{out}' --methods window,p1p3 --replicates 3 --jobs 2 --conditions cu_300
 
 
+<a id="xrf-blank-need"></a>
+
+### When an XFNTR blank is needed: the lines and signals where a fit without a measured blank misses the curve's target sensitivity
+
+Fitbench design study 1 (#276): the shootout's XFNTR curve (23 Qz points) at a 10 keV beam under the hard excitation scatter, the line at every tabulated K or L family between 2.9 and 9.6 keV and at Gaussian lines of stated energy on a 0.25 keV grid between them, 100 to 100 000 photons at the curve's peak. The reader's p1p3 and p1p2p3, the Bayesian fit with the width fixed and PyMca fit it without a blank; the template fit and Sherpa's W with a clean-water Qz sweep (the same scatter, no line, an independent draw). Each curve is scored by its worst point after one free scale (the design's weights) against 0.5, 1 and 2 % of systematic error: a method without a blank by its noise-free fit (the expected counts as the data), checked by its repeats; the Bayesian sampler and the fits with a blank (never given an exact blank) by their repeats, scaled per curve with the blank's variance, a method still undecided at the cap left out and named. Every cell is decided on the methods that run on both kinds of line, PyMca shown apart; refusals are counted. --render writes the page with the answer per target (the energies and the signal below which a blank is needed, every undecided cell named) and its table. Every grid id of xrf_tune works; PyMca needs the shootout environment, Sherpa its own (a second part into the same folder). The full study takes about 5.75 h on 4 workers, most of it the Bayesian fit's repeats; Sherpa's part about 2.25 h more.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_blank_need.py`
+- Explained in: `docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 1: When an XFNTR blank is needed`
+- Committed products: `docs/studies/fitbench/design/blank_need.md`, `docs/studies/fitbench/design/blank_need.csv`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_blank_need.py --out '{out}' --energies 'Zn K' --signals 3000 --replicates 3 --chunk 3 --jobs 1 --methods p1p3,template:win=2/series=1 --max-replicates 3
+
+
+<a id="xrf-exafs-range"></a>
+
+### EXAFS in fluorescence: the usable k range and where the excitation scatter crosses Kbeta
+
+Fitbench design study (#276, task 2): xrf_exafs's synthetic energy scan, imported unchanged, for Fe, Ni, Cu, Zn, Ga and Br K, beams to 600 and to 1000 eV above the edge (k 12.6 and 16.2 /A, the same counts at the common points) and N0 1e3, 1e4, 1e5. Per method, k^2 chi(k)'s noise and bias in 1 /A bins against the truth's own RMS, the method's noise-free floor and the bench's floor; the usable k range is where the noise is below the truth's RMS and the bias below half of it. Also the incident energy where the Compton peak of the excitation scatter crosses the family's Kbeta and Kalpha, and the scatter under the line. --render writes docs/studies/fitbench/design/exafs_range.md, its CSV and figures from a run. The template fit is not run (no per-point blank). Needs the shootout environment; the full study takes about 3 h on 4 workers.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_exafs_range.py`
+- Explained in: `docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 2: EXAFS and the moving excitation line`
+- Committed products: `docs/studies/fitbench/design/exafs_range.md`, `docs/studies/fitbench/design/exafs_range.csv`, `docs/studies/fitbench/design/exafs_range*.png`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_exafs_range.py --out '{out}' --targets br --n0 10000 --ranges 600 --methods p1p3 --replicates 3 --jobs 2
+
+
+<a id="xrf-surface-excess"></a>
+
+### XFNTR: the bulk calibration, the surface excess and its detection limit
+
+Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model (synthetic.xfntr; Gamma in c x Angstrom) on the shootout's XFNTR series, a bulk-only calibration curve counted 0.25 to 4 x the sample's time and sample curves of known surface excess. Every spectrum is fitted by each method (xrf_tune.run_method); a weighted least squares of the two-term model takes the bulk's scale from the calibration and gives Gamma (bulk fixed or free, the calibration over every point or below the critical edge only). Scored by Gamma's bias and pull, the calibration's share of its variance, and the detection limit at 5 % false alarm on Gamma = 0 curves, for every pairing of calibration and sample methods. --render writes the page and its CSV. The libraries need the shootout environment.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_surface_excess.py`
+- Explained in: `docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 3: XFNTR calibration and the surface excess`
+- Committed products: `docs/studies/fitbench/design/surface_excess.md`, `docs/studies/fitbench/design/surface_excess.csv`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_surface_excess.py --out '{out}' --series xfntr_hard --methods p1p3,p1p2p3 --replicates 10 --jobs 1
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| The study | Every default method, 200 replicates: the page's numbers (about 15 min per series at 4 jobs, in the shootout environment). | `docs/superpowers/plans/2026-11-30-fitbench-design-studies.md#### Task 3: XFNTR calibration and the surface excess` | `python tests/tools/xrf_surface_excess.py --out '{out}' --series xfntr_hard --methods p1p3,p1p2p3,bayes:win=2/series=1,pymca:tails=0/bg=s30/series=1,xeray --replicates 200 --jobs 4` |
+
 <a id="xrf-blanks"></a>
 
 ### XRF shootout on real blanks: synthetic lines in measured scatter
@@ -1515,6 +1581,29 @@ Variations:
 | The single options | P1+P2 and P1+P3 on the same spectra: which of the two options helps on real scatter (about a minute). | `docs/studies/xrf_shootout/README.md#2e. the reader's single options` | `python tests/tools/xrf_blanks.py --out '{out}' --replicates 50 --blanks E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d --methods p1p2,p1p3` |
 | On model twins of the blanks | The same shootout on twins drawn from the full scatter model fitted to each blank (tests/tools/xrf_models.py scatter): does the model stand in for the real scatter? Also twins_generator and twins_gaussian (about 40 minutes on 12 CPUs each). | `docs/studies/xrf_models/README.md#1b. The twins in the shootout` | `python tests/tools/xrf_blanks.py --out '{out}' --replicates 50 --blanks E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d --methods window,fit_data,p1,p1p3,p1p2p3,xeray,pymca,pyxrf --blank-dir docs/studies/xrf_models/scatter/twins_full` |
 | Real-shaped lines | The lines injected with the shape measured on real lines (readout B: 46 % in a 58 eV tail) instead of the elastic's; also --line-shape gaussian (about 40 minutes on 12 CPUs). | `docs/studies/xrf_models/README.md#2c. Does the line's shape change the verdicts?` | `python tests/tools/xrf_blanks.py --out '{out}' --replicates 50 --blanks E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d --methods window,fit_data,p1,p1p3,p1p2p3,xeray,pymca,pyxrf --line-shape line` |
+
+<a id="xrf-escape-limits"></a>
+
+### Fit lines: the Si escape fitted, and the upper limit where no line is credible
+
+The reader's Fit lines on the ten public real blanks with synthetic lines of known photons (as xrf_blanks), with the Si escape stripped at Reed's place (the default), fitted on the sum where it matters ('auto'), or always fitted: the pulls of the series it fits, and the coverage of the 95 % Feldman-Cousins interval it gives where it refuses, and on every series (#261). About 30 minutes on 4 CPUs as committed.
+
+- Menu: Tools > Fluorescence (MCA); kind: data (tables (CSV) and a summary for later figures); script: `tests/tools/xrf_escape_limits.py`
+- Explained in: `docs/notes/2026-12-02-escape-fit-and-limits.md`
+- Committed products: `docs/studies/xrf_escape_limits`; not replaced from the window
+- Run:
+
+      python tests/tools/xrf_escape_limits.py --out '{out}' --replicates 2 --blanks E6.1-c,E9.2-a --ratios 0,0.3
+
+- The committed products were made with:
+
+      python tests/tools/xrf_escape_limits.py --out '{out}' --replicates 10 --blanks E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d --ratios 0,0.1,0.3,1,3
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| As committed | The ten clean blanks, every ratio, 10 series of 10 per condition (about 30 minutes on 4 CPUs). | `docs/notes/2026-12-02-escape-fit-and-limits.md#**The run:**` | `python tests/tools/xrf_escape_limits.py --out '{out}' --replicates 10 --blanks E10-k,E10-f,E9.2-a,E9.2-b,E9.2-c,E9.2-d,E6.1-a,E6.1-b,E6.1-c,E6.1-d --ratios 0,0.1,0.3,1,3` |
 
 <a id="xrf-real-series"></a>
 
@@ -1569,7 +1658,7 @@ Every method's bias on the model twins of the blanks against its bias on the rea
 - Committed products: `docs/studies/xrf_models/scatter/compare.csv`, `docs/studies/xrf_models/scatter/compare_zero.csv`, `docs/studies/xrf_models/scatter/compare_summary.csv`; not replaced from the window
 - Run:
 
-      python tests/tools/xrf_models.py compare --out docs/studies/xrf_models/scatter
+      python tests/tools/xrf_models.py compare --out '{out}' --runs docs/studies/xrf_models/scatter
 
 
 <a id="xrf-lineshape"></a>
@@ -1845,6 +1934,20 @@ The prototype of the new layout (ngui, F82) on each tab, its panes and sketch di
       python tests/tools/ngui_screens.py --out '{out}'
 
 
+<a id="expgui-screens"></a>
+
+### Screenshots of the experiment-layout prototype
+
+The layout by experiment type (expgui, 2026-12-02) in both hierarchies at 1440 x 900: by experiment and by stage, the Session page, the NX school file's series routed by kind; mock figures, with an index.
+
+- Menu: Tools > The reader's window and manual; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/expgui_screens.py`
+- Explained in: `docs/gui/experiment_layout.md`
+- Committed products: `docs/gui/experiment_layout/screens`; replaced from the window with the settings that made them
+- Run:
+
+      python tests/tools/expgui_screens.py --out '{out}'
+
+
 <a id="timeline-mock"></a>
 
 ### Sample timeline: the mock tab
@@ -2010,6 +2113,11 @@ Opened from the reader (Tools > All tools…, or any item) or on its own (`pytho
 | `form` | Options | The script's own options, read from its argparse parser each time the page opens (never copied, so they cannot go out of date). An empty field uses the script's default (shown greyed). {out} stands for this run's folder. |
 | `freeEdit` | Arguments | Arguments typed as on the command line (scripts without options). |
 | `specButton` | Open file | Put the SPEC file open in the reader into the SPEC field. |
+| `needLabel` | Data | What data the run reads (lss_toolbox.sources, read from the catalogue and the script's own parser). |
+| `sourceButtons` | — | Where the data comes from: the sample shipped with the reader (the default), a SPEC file you choose, a top-level folder whose SPEC files are all used (an archive of a whole run), or the SPEC file open in the reader. The choice fills the form. |
+| `sourceLabel` | — | The data this run will read, or why the choice cannot be used (then nothing runs). |
+| `timeLabel` | — | How long a run with these settings took when it was measured (catalogue times; the smoke run of 2026-12-02, #383). While it runs: the time so far. The output streams below. |
+| `quickButton` | Quick look | Choose the variation that gives a quick look (fewer replicates or a smoke run) instead of the full run. |
 | `commandEdit` | Command | The exact command the run executes from the repository root: copy it to rerun the same thing in a terminal. |
 | `runButton` | Run | Run the script as it is in the repository now, in its own process, into a new folder (~/.lss_reader/tools/<item>/<date-time>, or $LSS_READER_TOOLS_DIR). The reader stays usable while it runs. |
 | `stopButton` | Stop | Stop the running script. |
@@ -2024,6 +2132,7 @@ Opened from the reader (Tools > All tools…, or any item) or on its own (`pytho
 | `fileList` | Files | The images and text files of the shown set; = same as the compared set, ≠ different, + not in the compared set. |
 | `openFolderButton` | Folder | Open the shown folder in the file manager. |
 | `openSpecButton` | Open in the reader | Open the SPEC file this run wrote in the reader. |
+| `developerCheck` | Developer | Show the developer's controls: the committed products, their staleness, replacing them, and the comparison of runs. Hidden in the packaged build, which carries no committed products and no git (#384). |
 
 ## Helpers (not items)
 
