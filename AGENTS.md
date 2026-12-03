@@ -13,7 +13,7 @@ the **GitHub issues labelled `task`** (rule 15). Those labelled `parked` are the
 worked on until unparked. **Rules 12 and 13 are paused** (owner, 2026-11-27): their full text is in
 `docs/rules_paused.md`. A fix for 2.0 users goes on `main` like any other change; a 2.0.x tag is the
 owner's to set. Application code may be changed under the rules below. In short: one defect or feature per
-commit with its test, CI green, the legacy export fixtures byte-identical.
+commit with its test, CI green, the legacy export fixtures matched to 1 ppm (rule 3).
 
 ## Where to commit
 
@@ -160,7 +160,11 @@ clean up after themselves; `-n0` runs in one process, for a debugger. On the own
    (change only deliberately), and `xfail(strict=True)` for behaviour we want but do not have. When you fix a
    defect, remove its `xfail` marker in the same commit.
 3. **The legacy export fixtures never change** (`tests/reference/legacy_export/`), except for the one fix the
-   hand-off permits (Qz², trap T8). They prove that a refactor did not change the reduction.
+   hand-off permits (Qz², trap T8). They prove that a refactor did not change the reduction. **Checked to
+   1 ppm** (owner, 2026-12-03, `docs/notes/2026-12-03-legacy-export-1ppm.md`): every number a legacy
+   `_ref.txt` / `_rrf.txt` is written from must match the fixture's full-precision `full/` file within 1 ppm
+   relative ("below 1 ppb is great", and better is preferred: above 1 ppb the test warns). A larger limit is
+   granted case by case in `allowances.json`, with an `OUTPUT_DECISIONS` row. The legacy reduction stays.
 4. **The crash baselines only shrink.** `tests/known_crashes.json` and `tests/known_crash_sites.json` are
    regenerated with `LSS_UPDATE_CRASHES=1 pytest -m sweep`, never edited by hand. A regenerated file may not
    gain entries unless the commit explains why.

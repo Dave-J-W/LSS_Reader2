@@ -27,23 +27,27 @@ CASES = {                     # fixture name -> keyword arguments
 }
 
 
-def _compare(case, tmp_path, result):
+def _compare(case, tmp_path, result, monkeypatch):
+    """The window's fixtures, to 1 ppm (rule 3, owner 2026-12-03; tests/legacy_golden.py)."""
+    import legacy_golden
+    seen = legacy_golden.capture(monkeypatch)
     out = str(tmp_path / 'out')
     result.save(out)
     for kind in ('ref', 'rrf'):
-        golden = os.path.join(GOLDEN, '%s_%s.txt' % (case, kind))
+        name = '%s_%s' % (case, kind)
         produced = out + '_%s.txt' % kind
-        if not os.path.exists(golden):
+        if not os.path.exists(os.path.join(GOLDEN, name + '.txt')):
             assert not os.path.exists(produced), (case, kind)
             continue
-        with open(golden, 'rb') as a, open(produced, 'rb') as b:
-            assert a.read() == b.read(), '%s %s differs from the window' % (case, kind)
+        if legacy_golden.UPDATE:
+            continue                       # the window's test writes the fixtures
+        legacy_golden.compare(name, produced, seen)
 
 
 @pytest.mark.parametrize('case', list(CASES))
-def test_script_reproduces_window_files_synthetic(case, dataset, tmp_path):
+def test_script_reproduces_window_files_synthetic(case, dataset, tmp_path, monkeypatch):
     exp = Experiment(dataset)
-    _compare(case, tmp_path, exp.reflectivity([1, 2], method='legacy', errors='legacy', **CASES[case]))
+    _compare(case, tmp_path, exp.reflectivity([1, 2], method='legacy', errors='legacy', **CASES[case]), monkeypatch)
 
 
 @pytest.mark.slow
@@ -52,9 +56,9 @@ def test_script_reproduces_window_files_synthetic(case, dataset, tmp_path):
     ('nx_scans_6-9', {}),
     ('nx_scans_6-9_drops', {'drops': {0: [0], 1: [-1], 2: [0, -1]}}),
 ])
-def test_script_reproduces_window_files_real(case, kw, tmp_path):
+def test_script_reproduces_window_files_real(case, kw, tmp_path, monkeypatch):
     exp = Experiment(NX)
-    _compare(case, tmp_path, exp.reflectivity([6, 7, 8, 9], method='legacy', errors='legacy', **kw))
+    _compare(case, tmp_path, exp.reflectivity([6, 7, 8, 9], method='legacy', errors='legacy', **kw), monkeypatch)
 
 
 @pytest.mark.gui
