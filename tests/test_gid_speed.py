@@ -206,8 +206,9 @@ def test_the_first_failing_level_in_level_order_is_the_error(monkeypatch):
 def test_products_equal_the_plain_griddata_ones(monkeypatch):
     """The Q regridding shares one triangulation among the map, its errors and their parts; scipy's own
     griddata, called once per array, gives the same numbers bit for bit (also relaxed, with the error parts)."""
-    frames = make_gid_frames(2, dths=np.arange(14.0, 17.01, 0.25))
-    gp = gm.GIDParams.for_detector((NR, NC))
+    rows = 160                                         # a smaller map (253 × 136): scipy's own path is slow
+    frames = make_gid_frames(2, dths=np.arange(14.0, 17.01, 0.25), rows=rows)
+    gp = gm.GIDParams.for_detector((rows, NC))
     patch, _, _, jinfo = gm.pinhole_patch(frames, gp)
     X, Y, D, E = gm.map_arrays(patch)
     parts = gm.error_parts(jinfo, D.shape)
