@@ -103,7 +103,7 @@ commit with its test, CI green, the legacy export fixtures byte-identical.
 | GitHub issues labelled `task` | **The work list** (rule 15): one issue per task, claimed by label |
 | `docs/TODO.md` | The older working list by area (frozen 2026-11-27; reference only, new work goes in issues) |
 | `docs/HANDOFF_main_man.md`, `docs/gui/HANDOFF_gui_manager.md` | Hand-offs: how the orchestrator and the GUI manager work, what is open, who is on what |
-| `.claude/skills/` | Project skills: `merge-to-main`, `cloud-task-flow` (a task from claim to close, CI by REST), `review-local-data-pr` (privacy review: the periodic audit, and the last `claude/local-data-*` pull requests), `private-data-handoff` (a hand-off and runner for the data sessions), `issue-watch` (#55), `tools-freshness` (generated files, at release), `fit-statistics-pitfalls`, `synthetic-truth-calibration` (check the known truth before trusting it); `known-truth-study` is paused with rule 12 |
+| `.claude/skills/` | Project skills: `merge-to-main`, `cloud-task-flow` (a task from claim to close, CI by REST), `review-local-data-pr` (privacy review: the periodic audit, and the last `claude/local-data-*` pull requests), `private-data-handoff` (a hand-off and runner for the data sessions), `issue-watch` (#55), `tools-freshness` (generated files, at release), `fit-statistics-pitfalls`, `synthetic-truth-calibration` (check the known truth before trusting it), `progress-and-threads` (adding percent complete, Cancel or threads to new work, and the traps of #398); `known-truth-study` is paused with rule 12 |
 | `.githooks/`, `docs/privacy_audit.md` | The privacy guard every commit on the owner's PC runs through (`git config core.hooksPath .githooks`), and the log of main man's periodic privacy audits of `main` |
 | `docs/DATA_NEEDS.md` | Every dataset a work item waits for, what it must answer, where it goes, who supplies it (the owner's non-cloud agent for large private sets) |
 | `docs/TESTING.md` | How the test suite works and how to extend it |
@@ -260,3 +260,18 @@ clean up after themselves; `-n0` runs in one process, for a debugger. On the own
   the readers and then confirmed against the real NX school SPEC header.
   Per-point MCA files have no synthetic equivalent yet; Pilatus 1M scans do
   (`tests/synthetic/pilatus1m.py`, #338).
+- Long work and threads (#398; the `progress-and-threads` skill has the
+  details):
+  - Don't call `QApplication.processEvents()` inside a loop that reads or
+    reduces in the window's thread. Every timer then runs in the middle of
+    it: a live update or a remake inside a frame read, and a remade burn
+    went unshown under load. Step the status bar with `startProgress` /
+    `stepProgress`, which only repaint it. Waits for a worker handle events
+    (`waitForTask`, `gidWaitForJob`), and so does the burn test's live
+    drawing (#302), on purpose.
+  - Hand long core calls to a worker with `runInBackground` (or
+    `waitForTask`). No Qt object may be touched inside the work.
+  - Showing or hiding a widget in the status bar lays the whole window out
+    again and applies its minimum height; keep such widgets at a fixed size.
+  - `warnings.catch_warnings()` is not thread-safe. Results must not depend
+    on the number of workers (invariant I47).

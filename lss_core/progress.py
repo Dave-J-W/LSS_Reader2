@@ -11,8 +11,8 @@ thread still running.
   whole (``stage``), and a cancel flag shared by the whole tree. ``step`` and ``check`` raise ``Cancelled`` once
   the user cancelled.
 - ``ensure(p)``: ``p``, or a silent ``Progress`` when ``p`` is None, so core code never tests for None.
-- ``workers(n)``: how many threads to use: ``n``, else ``$LSS_READER_WORKERS``, else the window's preference
-  (``set_default_workers``), else the CPUs, at most 8.
+- ``workers(n)``: how many threads to use: ``n``, else ``$LSS_READER_WORKERS``, else a default set with
+  ``set_default_workers`` (nothing sets one yet: there is no window preference for it), else the CPUs, at most 8.
 - ``parallel_map(fn, items)``: ``[fn(x) for x in items]`` on a pool of threads (or processes), results in item
   order, the first exception by item order raised, the progress stepped once per item. One worker, one item, or
   a call from inside another ``parallel_map``'s worker: a plain loop on the calling thread.
@@ -34,7 +34,7 @@ from concurrent import futures
 ENV_WORKERS = 'LSS_READER_WORKERS'
 MAX_DEFAULT_WORKERS = 8
 
-_default_workers = None            # the window's preference (set_default_workers); None: the CPUs
+_default_workers = None            # set_default_workers (no caller yet); None: the CPUs
 _pool_thread = threading.local()   # .active: this thread is a parallel_map worker (nested maps run in it)
 _tracked = weakref.WeakSet()
 _tracked_lock = threading.Lock()
@@ -229,13 +229,14 @@ def tracked():
 # --- threads --------------------------------------------------------------------------------------------------
 
 def set_default_workers(n):
-    """The window's preference for the number of worker threads (None: as many as CPUs, at most 8)."""
+    """A default number of worker threads for this process (None: as many as CPUs, at most 8), for a caller such as
+    a future window preference; nothing sets one yet. ``$LSS_READER_WORKERS`` and an explicit ``workers=`` win."""
     global _default_workers
     _default_workers = None if n in (None, 0, '') else max(1, int(n))
 
 
 def workers(n=None):
-    """Worker threads to use: ``n`` if given; else ``$LSS_READER_WORKERS``; else the window's preference; else
+    """Worker threads to use: ``n`` if given; else ``$LSS_READER_WORKERS``; else ``set_default_workers``'s; else
     the CPUs, at most 8. Never below 1."""
     if n is not None:
         return max(1, int(n))

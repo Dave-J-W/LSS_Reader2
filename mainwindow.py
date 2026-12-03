@@ -4301,7 +4301,7 @@ class MainWindow (QMainWindow):
     def prefetchFrames(self,paths,dialog=None):
         """Read the frames ``paths`` concurrently into the memory cache on a worker thread
         (lss_core.images.prefetch, #398), so that the loop that follows reads them from memory: on a network
-        drive their round trips overlap; on a local disk it returns after the first frame. Abort in ``dialog``
+        drive their round trips overlap; on a local disk it stops at the first fast read (one of the first two). Abort in ``dialog``
         (the loading window) or Cancel in the status bar stops it. Returns the number of frames read; never
         raises: a frame it could not read is read, and its error reported, by the caller's own read."""
         from lss_core import images

@@ -55,6 +55,18 @@ run in any order: write only under `tmp_path` (never fixed names in the
 temporary folder, the repository or `sample_data/`), and do not rely on
 state another test left behind.
 
+**Threads and timing (2026-12-03, #398).**
+- In a GUI test, the `recorder` fixture makes `time.sleep` do nothing. To make a worker or a test wait, use
+  `threading.Event().wait(seconds)`.
+- A result computed on threads must not depend on how many: compare `workers=1` with several, bit for bit, NaN
+  equal (invariant I47).
+- A GUI test that fails only on GitHub's runner may be a race. Run it here with every CPU busy: a few
+  `python -c "while True: pass"` processes for the length of the run. That reproduced `test_gui_live.py`'s remake
+  failures in 3 runs of 6.
+- `tests/tools/bench_compare.py` times two checkouts against each other, case by case.
+- Where the private data are present (the owner's PC, or a container that has them), `-m slow` also runs the tests
+  that read them; on GitHub they skip (#403).
+
 **Memory and disk (2026-11-23).** After every test that used Qt,
 `conftest.free_windows` deletes every window and dialog still open, closes
 pyplot figures and collects garbage: before, every window of every test
@@ -100,6 +112,7 @@ cannot run on a current SciPy.
 | `tools/monitor_noise_mc.py` | Not a test: Monte Carlo behind `docs/reports/monitor_noise.md`. Run with `python3 tests/tools/monitor_noise_mc.py`. |
 | `tools/monitor_ratio.py`, `tools/spec_epoch.py` | Not tests: analyses of the sample SPEC files behind entries in `physics_notes.md` (beam variation vs monitor noise; what the Epoch column measures). |
 | `test_bench_selection.py` | Timing and file-read counts per user action. |
+| `test_progress.py`, `test_prefetch.py`, `test_fit_speed.py`, `test_gid_speed.py`, `test_gui_status_progress.py`, `test_synthetic_beamtime.py`, `test_synthetic_gid_pinhole.py` | #398, threads and progress:<br>- `lss_core.progress`: order, the first error, stages, cancelling, background tasks;<br>- frames read ahead: each once, the same arrays, a slow first read alone not taken for a network drive, Abort;<br>- the faster fits and GID patch: the same numbers bit for bit with any number of workers (I47);<br>- the status bar: percent, Cancel, no events handled inside the window's loops, a fixed place, Fit lines in the background;<br>- the synthetic beamtime and the GID pinhole sets. |
 | `test_prefetch_bench.py`, `test_bench_beamtime.py` | `-m bench`, print only (#398): frame reading one by one vs concurrent (`images.prefetch`) at a simulated network latency (`LSS_PREFETCH_LATENCY`, 0.02 s a file); every call of a synthetic beamtime, cold and warm (`LSS_BENCH_SIZE` small / medium / large, `LSS_BENCH_ONLY`). |
 
 Not listed above until 2026-11-22, by area:
