@@ -24,6 +24,18 @@
     accepts.
 
   The narrow minima are the ones the check refuses, and the fallback then reads the series honestly.
+- **What the change did not fix, and the pin** (after the first push): on an AVX-512 runner (EPYC 9V45, probe run
+  47221542628) the box test passes with it, but the no-line series 3 still takes the noise bump. With no line
+  the sum's χ² surface is a field of sub-channel noise spikes, each a fit that is "ok" (width ≥ 0.51 channel):
+  on this PC, from ten starts (0.6–12 channels, 0.1 and 0.25 of the window), χ² 1.2160 (a spike at 8.284 keV),
+  1.2570 (8.035), 1.2892, 1.2871 (the bump), 1.3438, 1.3497. Which one a start reaches is the optimiser's path,
+  so no rule over two or three starts makes the outcome the same on every CPU. A rule that let an ok result
+  give way to a not-ok one of lower χ² was tried and did nothing here: every candidate is ok. **CI pins
+  OpenBLAS's kernel** (`OPENBLAS_CORETYPE: Haswell` in `tests.yml`, `nightly.yml`, `figures-on-runner.yml`; the
+  perf session found it, probe run 47223231232 on an EPYC 9V45 confirmed it: 49 of 49), so every runner computes as the owner's PC (AVX2) does.
+  For users the reader's number on a series with no line still depends on the machine, between two honest
+  answers (the fallback at the detector's width, or a noise bump the check accepts, both with their errors):
+  #441.
 - **How it is known:**
   - test `tests/test_peaks.py::test_a_collapsed_line_is_not_ok`, `::test_multistart_recovers_from_a_collapsed_start`,
     `::test_multistart_keeps_the_single_starts_fit_where_it_is_the_minimum` (the collapse made by a stand-in
