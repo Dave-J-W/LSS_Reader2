@@ -464,7 +464,8 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
       (``width_at`` says which energy was used): best on the synthetic
       shootout (C65), but about 6 % low with real line shapes (C69) and far
       off where the real width differs from the model's (0.68 of the area
-      on the synthetic XFNTR set, whose line is 1.65 × the model's width).
+      on the synthetic XFNTR set, whose line is 1.65 × the model's width;
+      0.74 over its whole ±0.6 keV box since #407).
       ``detector_width`` None (the default since 2026-12-01; the owner, #334):
       the detector's width for a single spectrum, whose own width the fit can
       only take from noise (fitbench phases 3–4: it helped on 84 of 96
@@ -472,6 +473,14 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
       for a series, as before; True or False chooses either for any data.
     - **XeRay** (``xeray_fit``) on each spectrum as it is, in the window
       ``options.x_range`` around the element's line ``options.centres[0]``.
+
+    **The window** (#407): with a box ``options.x_range`` and no ``options.window`` (0, Fit lines' own), the
+    reader's fit uses the whole box: its window is set to reach both edges from the line asked for (from any
+    point of the box when no line is given). Before, ``peaks.fit_all`` took 3 × the peak search's first width
+    estimate, which on the series' sum is well below the real FWHM: the sum was fitted over about ±1.1 FWHM
+    instead of the box, its width came out wide, the areas high, with errors 2–3 × the box fit's. With the
+    width fixed at the detector's the window was 3 × that width, already wider than Fit lines' box of ±2 widths,
+    so those fits do not change; only a box wider than ±3 widths is now fitted whole, as asked.
 
     ``strip_escapes``: True ('strip', the default) takes the Si escape off at
     Reed's fraction and place (``strip_escape``); False ('none') leaves it;
@@ -536,6 +545,9 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         width_at = centre if centre is not None else (float(np.median(found)) if found else None)
         if width_at is not None:
             o = dataclasses.replace(o, fwhm=detector_fwhm(width_at, noise_kev))
+    if options.x_range and not o.window:              # #407: the fit's window covers the whole box
+        lo, hi = min(options.x_range), max(options.x_range)
+        o = dataclasses.replace(o, window=max(abs(centre - lo), abs(hi - centre)) if centre is not None else hi - lo)
     prog.step(5)                                      # the escape
     with prog.stage(30, text='Line fits') as sp:
         ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,

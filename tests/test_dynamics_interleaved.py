@@ -53,15 +53,32 @@ def test_zn_follows_its_truth(ordering):
     assert _r(res.line_xeray[0], zn) > 0.99
 
 
-def test_a_window_too_narrow_says_no_line(ordering):
+def test_a_narrow_window_is_fitted_whole(ordering):
+    """#217 found that a window only about 2.5 line widths wide, (8.4, 8.9) keV, let the search find a spike of a
+    few channels (Zn Kα fitted 0.028 keV wide): no line. That spike came from the fit's own window, 3 × the
+    search's first width estimate, inside the box; since #407 the series fit uses the whole box, finds the line,
+    and follows its truth (measured 2026-12-03: r 0.988, pull SD 1.06, its scale 6.6 % above the ± 0.8 keV fit's
+    of test_zn_follows_its_truth: the narrow box's quadratic takes part of the wings)."""
     exp, truth = ordering
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         res = dynamics.run(exp, list(exp.scans), mca_options=peaks.FitOptions(background='quadratic', n_peaks=1,
                                                                               x_range=(8.4, 8.9)))
-    assert np.all(np.isnan(res.line[0])) and np.all(np.isnan(res.line[1]))
-    assert any('no line found' in n and 'Widen the window' in n for n in res.notes)
+    zn = np.array([row['Zn'] for row in truth.mca])
+    v, e = res.line
+    assert np.all(np.isfinite(v)) and _r(v, zn) > 0.98
+    k = np.sum(v * zn / e ** 2) / np.sum(zn ** 2 / e ** 2)
+    assert 0.4 < np.std((v - k * zn) / e) < 2.0
+    assert not any('no line found' in n for n in res.notes)
     assert np.all(np.isfinite(res.line_xeray[0]))           # XeRay fits each spectrum by itself, and still does
+
+
+def test_the_no_line_guard_still_catches_a_spike():
+    """The #217 guard itself (``dynamics.line_not_found``): a sum's peak narrower than half the detector's FWHM."""
+    from types import SimpleNamespace
+    spike = SimpleNamespace(ok=True, message='', peaks=[SimpleNamespace(centre=ZN, fwhm=0.028)])
+    why = dynamics.line_not_found(dict(ref=spike, j=0, refused='', fallback='', each=[1]))
+    assert 'no line found' in why and 'Widen the window' in why
 
 
 def test_no_options_fit_the_strongest_line(ordering):

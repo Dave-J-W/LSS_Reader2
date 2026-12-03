@@ -165,8 +165,10 @@ def test_line_fits_do_not_depend_on_the_number_of_workers(monkeypatch):
 def test_the_line_fits_keep_their_numbers():
     b = fl.fit_line_series(_series(30), OPT)
     p = b['each'][3].peaks[b['j']]
-    assert b['ref'].peaks[0].area == pytest.approx(1844.935305764004, rel=1e-9)
-    assert p.area == pytest.approx(63.38687619683579, rel=1e-9) and p.area_err == pytest.approx(1.0800045515650565,
+    # #407: the window covers the box (before: 1844.935305764004, 63.38687619683579 ± 1.0800045515650565; truth
+    # 1851.20 and 63.58)
+    assert b['ref'].peaks[0].area == pytest.approx(1849.17091493989, rel=1e-9)
+    assert p.area == pytest.approx(63.174821972788884, rel=1e-9) and p.area_err == pytest.approx(0.9227421053540675,
                                                                                                     rel=1e-9)
     assert b['xeray'][3].area == pytest.approx(12534.171839775796, rel=1e-9)
 

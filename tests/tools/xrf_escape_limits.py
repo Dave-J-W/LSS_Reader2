@@ -2,7 +2,7 @@
 (#261), on the public real blanks with synthetic lines (``xrf_blanks``).
 
     python tests/tools/xrf_escape_limits.py --out <folder> [--replicates 20] [--jobs 4]
-        [--blanks E6.1-a,...] [--ratios 0,0.1,0.3,1,3]
+        [--blanks E6.1-a,...] [--ratios 0,0.1,0.3,1,3] [--modes strip,auto,fit] [--window 50]
 
 Run from the repository root. About 6 minutes on 4 CPUs with the defaults
 (the ten clean blanks, 20 series of 10 spectra per condition).
@@ -31,6 +31,16 @@ peak of its own, with the box widened past it (``edge_lines``, #365,
 **The truth.** As ``xrf_blanks``: the line family's photons injected, times
 each estimator's own factor measured on the clean twin (the same line on a
 flat count, noise-free), so a method is not blamed for counting Kα only.
+
+**The fit's window** (``--window``, keV, the half width of ``FitOptions.window``): 50 (the default) covers the
+box whatever happens; 0 is Fit lines' own setting, where ``fit_line_series`` sets the window (since #407 it
+covers the box; before, the sum's window was 3 x the peak search's first width estimate, about +-1.1 FWHM).
+
+**The fallback** (#407): where the check refuses or the sum shows no line, ``fit_line_series`` now fits every
+spectrum at the detector's width with the centre at the asked energy and flags it (``fallback``). Those
+spectra are scored apart (``fallback_*``: pull, 68 % coverage), against the truth times the factor of the
+same fixed-shape fit on the clean twin; their 95 % limits are kept beside, as before. Before #407 they had
+no number (``refused``).
 
 Outputs: ``conditions.csv`` (one row per condition × mode), ``summary.txt`` (per beam energy, then per line;
 ``--report-only`` rewrites it from ``conditions.csv``).
@@ -85,7 +95,7 @@ def edge_lines(bc):
                   ei / i + c.fwhm <= ceiling)
 
 
-def _options(bc):
+def _options(bc, window=50.0):
     """A box of ±``box`` line widths around the line, with any family line cut by an edge fitted as a peak of
     its own and the box widened to one line width beyond it (``edge_lines``, #365)."""
     lo, hi = bc.cond.box_range()
@@ -93,37 +103,48 @@ def _options(bc):
     for e in edges:
         lo, hi = min(lo, e - bc.cond.fwhm), max(hi, e + bc.cond.fwhm)
     return peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1 + len(edges),
-                            centres=(bc.cond.line,) + tuple(edges), x_range=(lo, hi), window=50.0)
+                            centres=(bc.cond.line,) + tuple(edges), x_range=(lo, hi), window=float(window))
 
 
 def _mode_arg(mode):
     return True if mode == 'strip' else mode
 
 
-def factors(bc):
-    """Per mode: (k of the fit's area, k of the limit's area) per photon, from the clean twin."""
+def factors(bc, window=50.0, modes=MODES):
+    """Per mode: (k of the fit's area, k of the limit's area, k of the fallback's area) per photon, from the
+    clean twin. The fallback's: the same fit with the width fixed at the detector's and the centres fixed
+    (where an edge line is fitted too, it takes the main line's width here: on the noise-free twin that moves
+    the main line's factor by a negligible amount)."""
+    import dataclasses
     tw = bc.cond.twin().spectrum()
     data = [xs._normalise(tw.expected.copy(), tw.calib) for _ in range(TWIN_SPECTRA)]
-    o = _options(bc)
+    o = _options(bc, window)
     noise = bc.cond.detector.noise
+    fw = fluo.detector_fwhm(bc.cond.line, noise)
+    ofix = dataclasses.replace(o, fwhm=fw, fix_centres=True)
     out = {}
-    for m in MODES:
+    for m in modes:
         b = fluo.fit_line_series(data, o, strip_escapes=_mode_arg(m), noise_kev=noise, credible=False,
                                  limits_when_refused=False)
         k_fit = b['each'][0].peaks[b['j']].area / xs.TWIN_PHOTONS if b['each'] else float('nan')
-        lim = fluo.line_limits(data[:1], bc.cond.line, fluo.detector_fwhm(bc.cond.line, noise), o.x_range)
-        out[m] = (k_fit, lim[0]['area'] / xs.TWIN_PHOTONS)
+        lim = fluo.line_limits(data[:1], bc.cond.line, fw, o.x_range)
+        bf = fluo.fit_line_series(data, ofix, strip_escapes=_mode_arg(m), noise_kev=noise, credible=False,
+                                  limits_when_refused=False)
+        k_fb = bf['each'][0].peaks[bf['j']].area / xs.TWIN_PHOTONS if bf['each'] else float('nan')
+        out[m] = (k_fit, lim[0]['area'] / xs.TWIN_PHOTONS, k_fb)
     return out
 
 
 def run_condition(args):
-    name, reps = args
+    name, reps = args[:2]
+    window = args[2] if len(args) > 2 else 50.0
+    modes = args[3] if len(args) > 3 else MODES
     bid = name.split('|')[0]
     bc = xb.design((bid,))[name]
     spec = bc.spectra()
     truth = xb.mm.family_photons(spec, bc.cond.target) if bc.photons > 0 else 0.0
-    ks = factors(bc)
-    o = _options(bc)
+    ks = factors(bc, window, modes)
+    o = _options(bc, window)
     noise = bc.cond.detector.noise
     fw = fluo.detector_fwhm(bc.cond.line, noise)
     ci = xb.condition_index(name)
@@ -131,19 +152,20 @@ def run_condition(args):
     for rep in reps:
         rng = np.random.default_rng([xb.SEED, 13, ci, rep])
         data = [xs._normalise(bc.draw(spec, rng), spec.calib) for _ in range(bc.cond.series)]
-        for m in MODES:
+        for m in modes:
             b = fluo.fit_line_series(data, o, strip_escapes=_mode_arg(m), noise_kev=noise)
-            t_fit, t_lim = ks[m][0] * truth, ks[m][1] * truth
+            t_fit, t_lim, t_fb = ks[m][0] * truth, ks[m][1] * truth, ks[m][2] * truth
             esc = b['escape']
             used = bool(esc and esc['used'])
+            fb = bool(b.get('fallback'))
             every = fluo.line_limits(data, bc.cond.line, fw, o.x_range, esc if used else None)
             for i in range(len(data)):
                 r = dict(condition=name, rep=rep, spectrum=i, mode=m, escape_fitted=used,
-                         refused=not b['each'], truth_fit=t_fit, truth_limit=t_lim)
+                         refused=not b['each'], fallback=fb, truth_fit=t_fb if fb else t_fit, truth_limit=t_lim)
                 if b['each']:
                     p = b['each'][i].peaks[b['j']]
                     r.update(area=p.area, error=p.area_err)
-                else:
+                if b['limits']:
                     lim = b['limits'][i]
                     r.update(lower=lim['lower'], upper=lim['upper'])
                 r.update(every_area=every[i]['area'], every_error=every[i]['error'],
@@ -159,11 +181,23 @@ def summarise(rows):
     out = []
     for (name, m), rr in by.items():
         bid, target, bg, ratio = name.split('|')
-        fitted = [r for r in rr if not r['refused']]
+        fitted = [r for r in rr if not r['refused'] and not r.get('fallback')]
         refused = [r for r in rr if r['refused']]
+        fell = [r for r in rr if r.get('fallback') and not r['refused']]
         row = dict(condition=name, blank=bid, target=target, background=int(bg), ratio=float(ratio), mode=m,
                    spectra=len(rr), escape_fitted=float(np.mean([r['escape_fitted'] for r in rr])),
-                   refused=len(refused))
+                   refused=len(refused), fallback=len(fell))
+        if fell:
+            a = np.array([r['area'] for r in fell])
+            s = np.array([r['error'] for r in fell])
+            t = np.array([r['truth_fit'] for r in fell])
+            p = (a - t) / s
+            lo = np.array([r['lower'] for r in fell])
+            hi = np.array([r['upper'] for r in fell])
+            tl = np.array([r['truth_limit'] for r in fell])
+            row.update(fallback_pull_mean=float(p.mean()), fallback_pull_sd=float(p.std()),
+                       fallback_coverage_68=float(np.mean(np.abs(p) <= 1.0)),
+                       fallback_limit_coverage_95=float(np.mean((tl >= lo) & (tl <= hi))))
         if fitted:
             a = np.array([r['area'] for r in fitted])
             s = np.array([r['error'] for r in fitted])
@@ -193,7 +227,7 @@ def report(table):
     lines = []
     for beam in sorted({r['blank'].split('-')[0] for r in table}, key=lambda b: -float(b[1:])):
         lines.append('== %s keV blanks' % beam[1:])
-        for m in MODES:
+        for m in [m for m in MODES if any(r['mode'] == m for r in table)]:
             rr = [r for r in table if r['mode'] == m and r['blank'].startswith(beam + '-')]
             pm = np.array([r['pull_mean'] for r in rr if 'pull_mean' in r and r['ratio'] > 0])
             ps = np.array([r['pull_sd'] for r in rr if 'pull_sd' in r and r['ratio'] > 0])
@@ -202,6 +236,19 @@ def report(table):
             rc = [r['refused_coverage_95'] for r in rr if 'refused_coverage_95' in r]
             ec = np.array([r['every_coverage_95'] for r in rr if r['ratio'] <= 0.3])
             esc = np.mean([r['escape_fitted'] for r in rr])
+            rel = [float(r['median_rel']) for r in rr if _num(r, 'median_rel') and float(r['ratio']) >= 1]
+            c68 = [float(r['coverage_68']) for r in rr if _num(r, 'coverage_68') and float(r['ratio']) > 0]
+            nfb = sum(int(r.get('fallback') or 0) for r in rr)
+            fpm = [float(r['fallback_pull_mean']) for r in rr if _num(r, 'fallback_pull_mean')]
+            fps = [float(r['fallback_pull_sd']) for r in rr if _num(r, 'fallback_pull_sd')]
+            fc = [float(r['fallback_coverage_68']) for r in rr if _num(r, 'fallback_coverage_68')]
+            lines.append('%-5s  bias (median rel., ratio >= 1) median %+.3f, |max| %.3f; 68%% coverage median %.3f | '
+                         'fallback %d spectra: pull mean (mean over conditions) %s, pull SD median %s, 68%% coverage '
+                         'mean %s' % (
+                             m, np.median(rel) if rel else np.nan, np.abs(rel).max() if rel else np.nan,
+                             np.median(c68) if c68 else np.nan, nfb,
+                             '%+.2f' % np.mean(fpm) if fpm else '-', '%.2f' % np.median(fps) if fps else '-',
+                             '%.3f' % np.mean(fc) if fc else '-'))
             lines.append('%-5s  fitted series: |pull mean| mean %.2f, max %.2f; pull SD median %.2f | refused %d of %d '
                          'spectra, their 95%% coverage %s | limits on every series (ratio <= 0.3): coverage mean %.3f, '
                          'min %.2f | escape fitted in %.0f%% of series' % (
@@ -214,8 +261,9 @@ def report(table):
                  'error at ratio >= 1, coverage of the limits on every series (ratio <= 0.3) mean/min, coverage on '
                  'the refused spectra, refused spectra')
     keys = sorted({(r['blank'].split('-')[0], r['target']) for r in table}, key=lambda k: (-float(k[0][1:]), k[1]))
+    modes = [m for m in MODES if any(r['mode'] == m for r in table)]
     for beam, target in keys:
-        for m in MODES:
+        for m in modes:
             rr = [r for r in table if r['mode'] == m and r['target'] == target and r['blank'].startswith(beam + '-')]
             pm = np.abs([float(r['pull_mean']) for r in rr if _num(r, 'pull_mean') and float(r['ratio']) > 0])
             ps = [float(r['pull_sd']) for r in rr if _num(r, 'pull_sd') and float(r['ratio']) > 0]
@@ -239,11 +287,12 @@ def read_table(path):
     with open(path, encoding='utf-8') as f:
         out = list(csv.DictReader(f))
     for r in out:
-        for k in ('background', 'spectra', 'refused'):
-            r[k] = int(r[k])
+        for k in ('background', 'spectra', 'refused', 'fallback'):
+            r[k] = int(r.get(k) or 0)
         for k in ('ratio', 'escape_fitted', 'every_coverage_95'):
             r[k] = float(r[k])
-        for k in ('pull_mean', 'pull_sd', 'median_rel', 'refused_coverage_95'):
+        for k in ('pull_mean', 'pull_sd', 'median_rel', 'refused_coverage_95', 'coverage_68', 'fallback_pull_mean',
+                  'fallback_pull_sd', 'fallback_coverage_68', 'fallback_limit_coverage_95'):
             if r.get(k) in ('', None):
                 r.pop(k, None)
             else:
@@ -258,6 +307,9 @@ def main(argv=None):
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--blanks', default=','.join(xb.CLEAN))
     ap.add_argument('--ratios', default=','.join('%g' % r for r in RATIOS))
+    ap.add_argument('--window', type=float, default=50.0,
+                    help='FitOptions.window, keV (50: covers the box; 0: Fit lines\' own, set by fit_line_series)')
+    ap.add_argument('--modes', default=','.join(MODES), help='escape modes, of %s' % ','.join(MODES))
     ap.add_argument('--report-only', action='store_true',
                     help='rewrite summary.txt from the conditions.csv already in --out, without fitting')
     a = ap.parse_args(argv)
@@ -275,7 +327,8 @@ def main(argv=None):
     ratios = {float(r) for r in a.ratios.split(',')}
     names = [n for n in xb.design(blanks) if float(n.split('|')[3]) in ratios]
     os.makedirs(a.out, exist_ok=True)
-    jobs = [(n, range(a.replicates)) for n in names]
+    modes = tuple(m for m in a.modes.split(',') if m)
+    jobs = [(n, range(a.replicates), a.window, modes) for n in names]
     with ProcessPoolExecutor(a.jobs) as ex:
         rows = [r for rr in ex.map(run_condition, jobs, chunksize=1) for r in rr]
     table = summarise(rows)
@@ -287,7 +340,8 @@ def main(argv=None):
             w.writerow({k: ('%.4g' % v if isinstance(v, float) else v) for k, v in r.items()})
     text = report(table)
     with open(os.path.join(a.out, 'summary.txt'), 'w', encoding='utf-8') as f:
-        f.write('xrf_escape_limits: %d conditions, %d series of 10 each\n' % (len(names), a.replicates))
+        f.write('xrf_escape_limits: %d conditions, %d series of 10 each, window %g, modes %s\n' % (
+            len(names), a.replicates, a.window, ','.join(modes)))
         f.write(text)
     print(text)
 

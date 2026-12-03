@@ -72,7 +72,8 @@ def test_the_default_reads_a_line_wider_than_the_detector_model():
     the synthetic XFNTR line is σ = 6 channels = 0.12 keV, 1.65 × the width
     the detector model gives at 6.4 keV with 0.12 keV noise. The default
     (width from the sum) reads every frame's true area; the fixed width reads
-    0.68 of it, the reason the owner turned the fixed width off."""
+    0.68 of it, the reason the owner turned the fixed width off (0.74 since #407, when its window became
+    the ±0.6 keV box instead of 3 × the model's width: the misfit is the same lesson)."""
     import synth
     step = 0.02
     e = np.arange(1, synth.XF_CHANNELS + 1) * step
@@ -83,7 +84,7 @@ def test_the_default_reads_a_line_wider_than_the_detector_model():
         truth.append(line.sum())
     pk = synth.XF_PEAK_CHANNEL * step
     o = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(pk - 0.6, pk + 0.6))
-    for kw, want, tol in (({}, 1.0, 0.005), (dict(detector_width=True), 0.68, 0.01)):
+    for kw, want, tol in (({}, 1.0, 0.005), (dict(detector_width=True), 0.737, 0.01)):
         b = fl.fit_line_series(data, o, **kw)
         ours = np.array([r.peaks[b['j']].area / b['step'] for r in b['each']]) / truth
         assert np.allclose(ours, want, atol=tol), (kw, ours)
