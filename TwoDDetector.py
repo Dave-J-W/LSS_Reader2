@@ -3,7 +3,19 @@ from PIL import Image
 import numpy as np
 import os
 import array
-import pylab
+
+
+class _LazyPylab:
+    """``pylab`` imported at its first use: importing it pulls in matplotlib.pyplot (about 0.75 s), which a
+    reduction that never plots (a script, a worker) should not pay (#398). The plotting methods are the only
+    users left; the numerical ones call numpy directly (the same functions pylab re-exports)."""
+
+    def __getattr__(self, name):
+        import pylab as real
+        return getattr(real, name)
+
+
+pylab = _LazyPylab()
 from scipy.optimize import leastsq
 import traceback
 from lss_core.images import read_pilatus, PIXEL_MM
@@ -150,7 +162,7 @@ class TwoDDetector:
             sh=0
         pylab.title('Linear Intensity')
         if log!=0:
-            self.imageData=pylab.log10(self.imageData)
+            self.imageData=np.log10(self.imageData)
             pylab.title('Log Intensity')
         hroi[1]=np.min(np.array([hroi[1], self.NCOLS]))
         vroi[1]=np.min(np.array([vroi[1], self.NROWS]))
@@ -172,8 +184,8 @@ class TwoDDetector:
             elif ax_type=='rec':
                 x=np.arange(hroi[0]-cen[0], hroi[1]-cen[0]+1)*self.pix_size/s2d_dist
                 y=(-np.arange(vroi[0]-cen[1], vroi[1]-cen[1]+1)*self.pix_size-sh)/s2d_dist
-                x=pylab.sin(x/2)*4*pylab.pi/wavelength
-                y=(pylab.sin(y)+pylab.sin(alpha*pylab.pi/180))*2*pylab.pi/wavelength
+                x=np.sin(x/2)*4*np.pi/wavelength
+                y=(np.sin(y)+np.sin(alpha*np.pi/180))*2*np.pi/wavelength
                 pylab.xlabel(r'\textbf{Q_x (\AA^{-1})}')
                 pylab.ylabel(r'\textbf{Q_z (\AA^{-1})}')
             pylab.imshow(self.imageData[vroi[0]:vroi[1]+1, hroi[0]:hroi[1]+1], extent=[x[0], x[-1], y[-1], y[1]], cmap=cmap, interpolation=interpolation,vmin=min, vmax=max)
@@ -202,7 +214,7 @@ class TwoDDetector:
                 y=(np.arctan((np.arange(vroi[0]-cen[1], vroi[1]-cen[1]+1)*self.pix_size)/s2d_dist)+np.arcsin(2*np.sin(alpha)-np.sin(truealpha)))*180/np.pi
             elif ax_type=='Q':
                 y1=np.arctan((np.arange(vroi[0]-cen[1], vroi[1]-cen[1]+1)*self.pix_size)/s2d_dist)
-                y=(np.sin(y1+np.arcsin(2*np.sin(alpha)-np.sin(truealpha)))+np.sin(truealpha))*2*pylab.pi/wavelength
+                y=(np.sin(y1+np.arcsin(2*np.sin(alpha)-np.sin(truealpha)))+np.sin(truealpha))*2*np.pi/wavelength
         self.hintData=np.vstack((y, hint, hinterr)).transpose()
 
     def plotVint(self, data, errordata, absfac=1,absnum=None,  hroi=None,  vroi=None, alpha=None,dth=None, sh=None, wavelength=None, pix_size=PIXEL_MM,cen=None, s2d_dist=None,ax_type='Pixels', mon=None, terms=None, gain=None):
@@ -227,7 +239,7 @@ class TwoDDetector:
                 x=(dth+np.arctan(np.arange(hroi[0]-cen[0], hroi[1]-cen[0]+1)*self.pix_size/s2d_dist))*180/np.pi
             elif ax_type=='Q':
                 x=dth+np.arctan(np.arange(hroi[0]-cen[0], hroi[1]-cen[0]+1)*self.pix_size/s2d_dist)
-                x=pylab.sin(x/2)*4*pylab.pi/wavelength
+                x=np.sin(x/2)*4*np.pi/wavelength
         self.vintData=np.vstack((x,vint,vinterr)).transpose()
 
 
@@ -406,8 +418,8 @@ class TwoDDetector:
         
     
     def peakFun(self, x, y, p):
-        X, Y=pylab.meshgrid(np.array(x,dtype=float), np.array(y,dtype=float))
-        return p[0]*pylab.exp(-(X-p[1])**2/2/p[2]**2-(Y-p[3])**2/2/p[4]**2)+p[5]
+        X, Y=np.meshgrid(np.array(x,dtype=float), np.array(y,dtype=float))
+        return p[0]*np.exp(-(X-p[1])**2/2/p[2]**2-(Y-p[3])**2/2/p[4]**2)+p[5]
 
     def peakRes(self, p, x, y, z, par):
         p0=par
