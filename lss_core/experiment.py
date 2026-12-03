@@ -228,7 +228,8 @@ class FluorescenceResult:
             fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], self.command, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
-                  pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0):
+                  pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
+                  progress=None):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
@@ -242,12 +243,14 @@ class FluorescenceResult:
         ``lines['limits']`` and saved as _flu_limits.txt (#261). ``strip_escapes``: True, False, 'auto' or
         'fit' (fit_line_series: 'auto' fits the Si escape where it matters, #261); ``error_scale``: the reader's fit's errors
         times this (1 by default: as fitted). The window records both when its fit was chosen from the
-        conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit."""
+        conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
+        lss_core.progress.Progress, stepped once per spectrum in each part of the fit (``Cancelled`` stops it
+        between spectra; #398)."""
         from . import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
-                                    credible=credible)
+                                    credible=credible, progress=progress)
         if error_scale != 1.0 and both['each']:
             both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']

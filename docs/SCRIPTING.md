@@ -490,6 +490,11 @@ is named from the line fitted (`pymca_group='Zn K'` names it). `pymca_mode='seri
 continuum from the series' sum, amplitudes per spectrum) or `'each'` (each spectrum alone, for series where the
 line changes a lot).
 
+`fit_lines`, `fluorescence.fit_line_series`, `fit_line_series_recommended` and `peaks.fit_series` take
+`progress=` (#398): an `lss_core.progress.Progress`, stepped once per spectrum in each part of the fit (XeRay's,
+the reader's, the limits; `fit_series`: the sum, then each spectrum). `progress.cancel()` from another thread makes
+the next step raise `progress.Cancelled`, between two spectra. The numbers do not depend on it.
+
 ## Burn tests (2026-11-21)
 
 ```python
