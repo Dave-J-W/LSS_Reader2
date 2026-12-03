@@ -609,7 +609,7 @@ workflows:
       - id: ref.check
         do: Optionally check the ROI frame by frame - Reflectivity opens the Ref tab with the frames by Qz, the ROI image, Analyze / Accept / Analyze All
         where: Pilatus tab > Reflectivity; Reflectivity tab
-        controls: [pilRefPushButton, refQzListWidget, refSlitLineEdit, refBGOffLineEdit, refBGDirComboBox, refCenCheckBox, refCenLineEdit, refSeaWinLineEdit, refBPCFacLineEdit, refAnalyzePushButton, refAcceptPushButton, refAnalyzeAllPushButton]
+        controls: [pilRefPushButton, refQzListWidget, refSlitLineEdit, refBGOffLineEdit, refBGDirComboBox, refCenCheckBox, refCenLineEdit, refSeaWinLineEdit, refBPCFacLineEdit, refBPCCheckBox, refAnalyzePushButton, refAcceptPushButton, refAnalyzeAllPushButton]
         user_decides: ROI size, background offset and direction, centre (from SPEC or typed), search window
         automatic: no
         could_be_automatic: "a movie of the frames zoomed to the region around the ROI, on a log or other nonlinear scale, keeping zoom and colour mode while it plays (owner 2026-11-23: 'If there was a slick way to show a movie of it ... we might do it more often'); ROI close-up with the box and background boxes drawn, flags on frames whose beam is off by > 2 px (F71)"

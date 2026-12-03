@@ -99,7 +99,7 @@
   notes: "Analyze path only."
 - id: refBPCFacLineEdit
   kind: lineedit
-  label: "Bad Pixel Correction fac: (off)"
+  label: "Bad Pixel Correction fac: 10"
   where: "Reflectivity > top"
   handler: refRoiBadPixelFactor
   does: "The ROI's own bad-pixel pass: in Ref Patch and Analyze, a pixel of the ROI's three boxes above 4 x this factor x its neighbours' mean (and the frame's floor) takes that mean, before the sums; the pixels corrected are listed with the result. Empty (the default): no pass"
@@ -107,7 +107,18 @@
   needs: ""
   shown: always
   tooltip: true
-  notes: "Wired 2026-11-25 (F95 B3, owner Q-UI-B3; lss_core.reflectivity.roi_bad_pixel_pass, the arithmetic main man's C62 measured; exp.reflectivity(roi_bad_pixel_factor=)). Off by default until rule 12: C62's candidate is factor 10, waiting for the owner's sparse frames (DATA_NEEDS 16). Was defunct until then (read, never used); its .ui default 10 is now empty."
+  notes: "Wired 2026-11-25 (F95 B3, owner Q-UI-B3; lss_core.reflectivity.roi_bad_pixel_pass, the arithmetic main man's C62 measured; exp.reflectivity(roi_bad_pixel_factor=)). Off by default until rule 12: C62's candidate is factor 10, waiting for the owner's sparse frames (DATA_NEEDS 16). Was defunct until then (read, never used). Since 2026-12-02 (owner, #395) prefilled with 10 and used only when refBPCCheckBox is ticked (off by default)."
+- id: refBPCCheckBox
+  kind: checkbox
+  label: "on"
+  where: "Reflectivity > top, after Bad Pixel Correction fac"
+  handler: refRoiBadPixelFactor
+  does: "Switches the ROI's own bad-pixel pass on at the factor beside it (10); off, the default, no pass"
+  workflows: [reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-02 (owner, #395, from #142 B3): off by default; when used, the recommended factor 10 (C62). Built in code by setupRefBadPixelBox, not in the .ui."
 - id: refAnalyzePushButton
   kind: button
   label: "Analyze"

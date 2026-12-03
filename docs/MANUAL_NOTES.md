@@ -245,11 +245,12 @@ Each line: feature — where — default — script — notes entry (date).
   4). For reflectivity, the ROI pass below is the better choice.
 - "Bad Pixel Correction fac" (Reflectivity tab; F95 B3, 2026-11-25): a
   bad-pixel pass over the reflectivity ROI's three boxes (signal and
-  backgrounds), on the frame's counts before the sums. Empty (the default)
-  means none. Set, its corrections are listed with the result. main man's
-  study (C62) found factor 10 removes 90 % of hot pixels on sparse frames
-  without touching clean ones; it stays off until the owner's own sparse
-  frames are checked (rule 12).
+  backgrounds), on the frame's counts before the sums. Off by default:
+  tick "on" beside the field to use it (since 2026-12-02, owner, #395);
+  the field is prefilled with 10, the recommended factor. Its corrections
+  are listed with the result. main man's study (C62) found factor 10
+  removes 90 % of hot pixels on sparse frames without touching clean ones;
+  factors 3-4 can take real sparse signal.
 - After an Export (2026-11-26), a line in Messages and the status bar
   says which files were written and to which folder, and which replaced
   files of the same name: the save dialog asks only about the name typed,

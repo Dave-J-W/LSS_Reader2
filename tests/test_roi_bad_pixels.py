@@ -130,11 +130,14 @@ def test_the_window_off_by_default_and_the_script_follows(loaded, qapp, recorder
     from lss_core.experiment import Experiment
     w = loaded
     w.prefs['auto_save'] = False
-    assert w.ui.refBPCFacLineEdit.text() == '' and w.refRoiBadPixelFactor() is None
-    assert 'Off until a study' in w.ui.refBPCFacLineEdit.toolTip()
+    # #395 (owner, 2026-12-02): off by default; the field prefilled with the recommended 10
+    assert w.ui.refBPCFacLineEdit.text() == '10' and not w.refBPCCheckBox.isChecked()
+    assert w.refRoiBadPixelFactor() is None and not w.ui.refBPCFacLineEdit.isEnabled()
+    assert 'Off by default' in w.refBPCCheckBox.toolTip() and 'Prefilled with 10' in w.ui.refBPCFacLineEdit.toolTip()
     sweep._select_scans(w, qapp, [0, 1])
     sweep._select_images(w, qapp)
-    w.ui.refBPCFacLineEdit.setText('10')
+    w.refBPCCheckBox.setChecked(True)
+    assert w.ui.refBPCFacLineEdit.isEnabled() and w.refRoiBadPixelFactor() == 10.0
     w.ui.pilRefPatchPushButton.click()
     qapp.processEvents()
     w.uirefpatch.nextPushButton.click()
@@ -145,5 +148,8 @@ def test_the_window_off_by_default_and_the_script_follows(loaded, qapp, recorder
     exec(line, ns)
     assert np.array(w.refData, dtype=float)[:, :3] == pytest.approx(ns['ref'].patched[:, :3], rel=1e-10)
     w.ui.refBPCFacLineEdit.setText('')
+    assert w.refRoiBadPixelFactor() is None
+    w.ui.refBPCFacLineEdit.setText('10')
+    w.refBPCCheckBox.setChecked(False)
     assert w.refRoiBadPixelFactor() is None
     assert recorder.exceptions == []

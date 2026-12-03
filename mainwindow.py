@@ -693,16 +693,19 @@ class MainWindow (QMainWindow):
         for w,tip in ((self.ui.pilBPCiteSpinBox,tip_it),(self.ui.label_20,tip_it),
                       (self.ui.pilBPCfacSpinBox,tip_fac),(self.ui.label_35,tip_fac)):
             w.setToolTip(tip)
-        self.ui.refBPCFacLineEdit.setText('')                     # F95 B3: the ROI's own pass, off by default (rule 12)
-        self.ui.refBPCFacLineEdit.setPlaceholderText('off')
+        # F95 B3: the ROI's own pass, off by default; used, the factor is 10 (owner, 2026-12-02, #395; C62)
+        self.ui.refBPCFacLineEdit.setText('10')
+        self.ui.refBPCFacLineEdit.setPlaceholderText('10')
+        self.setupRefBadPixelBox()
         self.ui.refBPCFacLineEdit.setToolTip(
             'A bad-pixel pass over the ROI\'s three boxes, signal and backgrounds (owner, Q-UI-B3: "a separate '
             'threshold for the ROI"), on the frame\'s counts before the sums: a pixel above 4 × this factor × the '
             'mean of its four neighbours, and above the frame\'s noise floor, takes the neighbours\' mean; the '
-            'pixels corrected are listed with the result. Empty (the default): no pass, the numbers as before. '
-            'Off until a study of the owner\'s sparse high-Qz frames: main man\'s study (C62, 2026-11-25) found '
-            'factor 10 removes 90 % of hot pixels on sparse synthetic frames and never touched a clean frame, '
-            'while factor 3 can take half of a real sparse point (rule 12). Used by Ref Patch and Analyze; '
+            'pixels corrected are listed with the result. Used only when the "on" box beside it is ticked; off (the '
+            'default, the owner, 2026-12-02): no pass, the numbers as before. Prefilled with 10, the factor to use '
+            '(the owner: "off by default; when it is used, use the recommended factor"): main man\'s study (C62, '
+            '2026-11-25) found factor 10 removes 90 % of hot pixels on sparse synthetic frames and never touched a '
+            'clean frame, while factor 3 can take half of a real sparse point. Used by Ref Patch and Analyze; '
             'scripted as exp.reflectivity(..., roi_bad_pixel_factor=)')
         self.ui.refNormLineEdit.setValidator(qdoublevalidator0)
         self.ui.refQcLineEdit.setValidator(qdoublevalidator0)
@@ -8627,10 +8630,44 @@ class MainWindow (QMainWindow):
             self.refRoiShow(self.cen)
 
 
+    def setupRefBadPixelBox(self):
+        """The "on" box of the ROI's own bad-pixel pass (F95 B3; #395), just after its factor field: off by
+        default, the field (prefilled 10) greyed out until it is ticked."""
+        from PyQt5.QtWidgets import QCheckBox
+        box=QCheckBox('on',self)
+        box.setObjectName('refBPCCheckBox')
+        box.setChecked(False)
+        box.setToolTip('The ROI\'s own bad-pixel pass at the factor beside it (10, the recommended factor, C62). '
+                       'Off by default (the owner, 2026-12-02, #395): the ROI then stays as the frame\'s correction '
+                       'left it. The pass is recorded in the recipe as roi_bad_pixel_factor=.')
+        field=self.ui.refBPCFacLineEdit
+        parent=field.parentWidget()
+        lay=parent.layout() if parent is not None else None
+
+        def find(layout):
+            for k in range(layout.count()):
+                it=layout.itemAt(k)
+                if it.widget() is field:
+                    return layout,k
+                if it.layout() is not None:
+                    r=find(it.layout())
+                    if r:
+                        return r
+            return None
+        found=find(lay) if lay is not None else None
+        if found:
+            found[0].insertWidget(found[1]+1,box)
+        field.setEnabled(False)
+        box.toggled.connect(field.setEnabled)
+        self.refBPCCheckBox=box
+
     def refRoiBadPixelFactor(self):
         """The factor of the ROI's own bad-pixel pass (F95 B3), or None: the
-        field empty (the default) leaves the ROI as the frame's correction
-        left it."""
+        "on" box unticked (the default, #395) or the field empty leaves the
+        ROI as the frame's correction left it."""
+        box=getattr(self,'refBPCCheckBox',None)
+        if box is not None and not box.isChecked():
+            return None
         t=str(self.ui.refBPCFacLineEdit.text()).strip()
         try:
             v=float(t) if t else None
