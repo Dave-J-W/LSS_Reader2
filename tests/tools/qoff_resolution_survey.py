@@ -105,7 +105,7 @@ def write_csv(path, rows, cols=None):
     if not rows:
         return
     cols = cols or list(dict.fromkeys(k for r in rows for k in r))
-    with open(path, 'w', newline='') as f:
+    with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore')
         w.writeheader()
         w.writerows(rows)
@@ -122,7 +122,7 @@ def summary(rows, out):
              '| σ_Q | %.3g Å⁻¹ |' % med('sigma_q'), '| FWHM | %.3g Å⁻¹ |' % med('fwhm'),
              '| σ_α | %.3g µrad |' % med('sigma_alpha_urad'), '| χ²/dof | %.3g |' % med('chi2_dof'),
              '| corr(Qoff, σ_Q) | %.2f |' % med('corr')]
-    with open(out, 'w') as f:
+    with open(out, 'w', encoding='utf-8') as f:      # σ, µ, ⁻: not in cp1252, Windows' default
         f.write('\n'.join(lines) + '\n')
 
 
@@ -155,7 +155,7 @@ def main(argv=None):
         except Exception as e:
             log.append('%s: not read: %s: %s' % (s, type(e).__name__, e))
     if a.list:
-        with open(a.list) as f:
+        with open(a.list, encoding='utf-8') as f:
             for line in csv.reader(f):
                 if line and not line[0].startswith('#'):
                     n = int(line[1])
@@ -169,7 +169,7 @@ def main(argv=None):
             log.append('%s: failed: %s: %s' % (label, type(e).__name__, e))
     write_csv(os.path.join(out, 'edges.csv'), rows, COLS)
     summary(rows, os.path.join(out, 'summary.md'))
-    with open(os.path.join(out, 'log.txt'), 'w') as f:
+    with open(os.path.join(out, 'log.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(log) + '\n')
     print('%d edge scans; %s' % (len(rows), '; '.join(log) if log else 'no failures'))
     return rows
