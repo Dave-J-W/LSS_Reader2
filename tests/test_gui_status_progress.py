@@ -1,0 +1,289 @@
+"""The status bar's percent complete (#398, the owner, 2026-12-03: "functional status bar (percent complete
+displays)"; better use of threads): statusprogress.StatusProgress polls lss_core.progress.tracked(); the window
+mirrors its own loops into it (MainWindow.startProgress) and runs heavy computing on a worker thread
+(MainWindow.runInBackground) while it keeps handling events. What the user sees is checked here; the Progress
+object itself is tested in test_progress.py."""
+import os
+import threading
+import time
+
+import numpy as np
+import pytest
+from PyQt5.QtCore import QTimer
+
+import statusprogress
+import sweep
+import synth
+from lss_core import fluorescence
+from lss_core import gid as gidmod
+from lss_core import progress as pg
+
+NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sample_data', 'NX_school',
+                  '2026sep', '20260923')
+pytestmark = pytest.mark.gui
+needs_nx = pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+
+
+def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, recorder):
+    sp = window.statusProgress
+    sp.refresh()
+    assert not sp.isVisible() and pg.tracked() == []
+    assert sp.cancelButton.text() == 'Cancel'
+    assert recorder.exceptions == []
+
+
+def test_a_background_task_shows_its_percent_then_hides(window, qapp, recorder):
+    sp = window.statusProgress
+    go, reached = threading.Event(), threading.Event()
+
+    def work(p):
+        p.start(4, 'starting')
+        p.step(1, 'first of four')
+        reached.set()
+        go.wait(20)
+        p.step(3)
+        return 'ok'
+
+    task = pg.BackgroundTask(work, label='Demo work')
+    assert reached.wait(20)
+    sp.refresh()
+    assert sp.isVisibleTo(window) and 'Demo work' in sp.label.text() and 'first of four' in sp.label.text()
+    assert sp.bar.maximum() == 100 and sp.bar.value() == 25
+    assert 'Cancel stops' in sp.toolTip() and 'Elapsed' in sp.toolTip()
+    go.set()
+    assert task.get(20) == 'ok'
+    sp.refresh()
+    assert not sp.isVisible() and pg.tracked() == []
+    assert recorder.exceptions == []
+
+
+def test_an_unknown_total_is_a_busy_bar_and_more_tasks_are_counted(window, qapp, recorder):
+    sp = window.statusProgress
+    a, b = pg.Progress('First job', track=True), pg.Progress('Second job', total=2, track=True)
+    sp.refresh()
+    assert sp.bar.maximum() == 0 and 'First job' in sp.label.text() and '(+1 more)' in sp.label.text()
+    a.finish()
+    b.step()
+    sp.refresh()
+    assert sp.bar.maximum() == 100 and sp.bar.value() == 50 and 'Second job' in sp.label.text()
+    b.finish()
+    sp.refresh()
+    assert not sp.isVisible()
+
+
+def test_cancel_cancels_the_task_shown(window, qapp, recorder):
+    sp = window.statusProgress
+    started = threading.Event()
+
+    def work(p):
+        p.start(1000)
+        started.set()
+        while True:
+            time.sleep(0.005)
+            p.step()
+
+    task = pg.BackgroundTask(work, label='Long work')
+    assert started.wait(20)
+    sp.refresh()
+    assert sp.cancelButton.isEnabled()
+    sp.cancelButton.click()
+    assert task.wait(20) and task.cancelled and isinstance(task.error, pg.Cancelled)
+    sp.refresh()
+    assert not sp.isVisible()
+    assert recorder.exceptions == []
+
+
+def test_run_in_background_returns_raises_and_refuses_re_entry(window, qapp, recorder):
+    w = window
+    main = threading.get_ident()
+    seen = {}
+
+    def work(p, x, y=0):
+        seen['thread'] = threading.get_ident()
+        return x + y
+
+    assert w.runInBackground('Adding', work, 2, y=3) == 5
+    assert seen['thread'] != main and pg.tracked() == [] and not w.backgroundLabels
+
+    def bad(p):
+        raise ValueError('no good')
+    with pytest.raises(ValueError, match='no good'):
+        w.runInBackground('Failing', bad)
+    assert not w.backgroundLabels
+
+    go, again = threading.Event(), []
+
+    def slow(p):
+        go.wait(20)
+        return 'first'
+
+    def press_again():                                  # the same action pressed while it runs
+        again.append(w.runInBackground('Slow', lambda p: 'second'))
+        go.set()
+    QTimer.singleShot(50, press_again)
+    assert w.runInBackground('Slow', slow) == 'first'
+    assert again == [statusprogress.BUSY]
+    assert any('already running' in m for m in recorder.messages)
+
+    def loop(p):
+        p.start(10 ** 6)
+        while True:
+            time.sleep(0.005)
+            p.step()
+    QTimer.singleShot(50, w.statusProgress.cancelButton.click)   # Cancel in the status bar, while it runs
+    with pytest.raises(pg.Cancelled):
+        w.runInBackground('Looping', loop)
+    assert pg.tracked() == [] and not w.backgroundLabels
+    assert recorder.exceptions == []
+
+
+def _xfntr(window, qapp, tmp_path):
+    spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    window.prefs['auto_save'] = False
+    window.ui.PlotWidget.setCurrentWidget(window.ui.mcaTab)
+    sweep._select_scans(window, qapp, None)
+    sweep._select_images(window, qapp, None)
+    window.ui.mcaRanLineEdit.setText('5600:7200')
+    return window
+
+
+def test_mca_fit_lines_runs_in_the_background_with_the_same_rows(window, qapp, recorder, tmp_path, monkeypatch):
+    w = _xfntr(window, qapp, tmp_path)
+    threads = []
+    real = fluorescence.fit_line_series
+
+    def watch(*a, **k):
+        threads.append(threading.get_ident())
+        return real(*a, **k)
+    monkeypatch.setattr(fluorescence, 'fit_line_series', watch)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert threads and threads[0] != threading.get_ident()
+    rows = np.array(w.mcaIntData, float)
+    assert len(rows) > 1 and np.isfinite(rows[:, 3]).any()
+    # the same, computed on the window's thread (runInBackground replaced by a plain call)
+    monkeypatch.setattr(type(w), 'runInBackground', lambda self, label, fn, *a, **k: fn(pg.Progress(), *a, **k))
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert np.array_equal(rows, np.array(w.mcaIntData, float), equal_nan=True)
+    assert pg.tracked() == [] and recorder.exceptions == []
+
+
+def test_a_cancelled_mca_fit_leaves_the_window_as_it_was(window, qapp, recorder, tmp_path, monkeypatch):
+    w = _xfntr(window, qapp, tmp_path)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    before = [list(r) for r in w.mcaIntData]
+    assert before
+
+    def cancelled(*a, **k):
+        raise pg.Cancelled('cancelled')
+    monkeypatch.setattr(fluorescence, 'fit_line_series', cancelled)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert [list(r) for r in w.mcaIntData] == before
+    assert any('cancelled' in m for m in recorder.messages)
+    assert not w.backgroundLabels and pg.tracked() == []
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_reading_pilatus_frames_moves_the_bar_and_leaves_nothing_tracked(window, qapp, recorder, tmp_path, monkeypatch):
+    w = window
+    w.prefs['auto_save'] = False
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    seen = []
+    real = type(w).stepProgress
+
+    def spy(self, p, n=1, text=None):
+        r = real(self, p, n, text)
+        if p is not None:
+            seen.append((p.label, p.fraction, p.text))
+        return r
+    monkeypatch.setattr(type(w), 'stepProgress', spy)
+    sweep._select_scans(w, qapp, [w.scanRow(11)])
+    w.flushPendingSelection()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    w.flushPendingSelection()
+    qapp.processEvents()
+    mine = [s for s in seen if s[0] == 'Reading Pilatus images']
+    assert len(mine) >= 2 and mine[-1][1] == 1.0
+    fractions = [f for _, f, _ in mine]
+    assert fractions[0] < 1.0 and len(set(fractions)) >= 2          # (a selection may read the frames more than once)
+    assert all('frame #' in t for _, _, t in mine)
+    assert [p for p in pg.tracked() if p.label == 'Reading Pilatus images'] == []
+    w.statusProgress.refresh()
+    assert not w.statusProgress.isVisible()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_spec_read_is_mirrored_and_closed(window, qapp, recorder, monkeypatch):
+    w = window
+    w.prefs['auto_save'] = False
+    seen = []
+    real = statusprogress.MirroredDialog.setValue
+
+    def spy(self, v):
+        seen.append((self.progress.label, self.progress.fraction))
+        return real(self, v)
+    monkeypatch.setattr(statusprogress.MirroredDialog, 'setValue', spy)
+    w.openSpecFile(fname=NX)
+    qapp.processEvents()
+    assert seen and all(l == 'Reading SPEC file' for l, _ in seen)
+    assert pg.tracked() == []
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_path, monkeypatch):
+    w = window
+    w.prefs['auto_save'] = False
+    seen = []
+    real = gidmod.pinhole_patch
+
+    def watch(frames, params, log=None, progress=None):
+        jp = progress.__self__.progress                      # GidPatchJob._progress is a bound method
+        seen.append(('first', jp.fraction, jp in pg.tracked()))
+
+        def p2(stage, k, n):
+            progress(stage, k, n)
+            seen.append((stage, jp.fraction, jp.text))
+        return real(frames, params, log=log, progress=p2)
+    monkeypatch.setattr(gidmod, 'pinhole_patch', watch)
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [w.scanRow(11), w.scanRow(12)])
+    w.flushPendingSelection()
+    qapp.processEvents()
+    job = w.gidJob
+    assert job.wait(120) and job.error is None and job.levels_done == (2, 2)
+    assert seen[0] == ('first', None, True)                  # busy while the levels are not yet known
+    levels = [s for s in seen if s[0] == 'level']
+    assert [round(f, 2) for _, f, _ in levels] == [0.33, 0.67] and 'Qz level 2 of 2' in levels[-1][2]
+    assert job.progress.finished and job.progress.fraction == 1.0 and job.progress not in pg.tracked()
+    assert recorder.exceptions == []
+
+
+def test_a_cancelled_gid_job_ends_cancelled(monkeypatch):
+    import gidbackground
+
+    def patch(frames, params, log=None, progress=None):
+        progress('level', 0, 2)
+        raise AssertionError('not reached')
+    monkeypatch.setattr(gidmod, 'pinhole_patch', patch)
+    real_update = pg.Progress.update
+
+    def cancelling(self, *a, **k):
+        self.cancel()
+        return real_update(self, *a, **k)
+    monkeypatch.setattr(pg.Progress, 'update', cancelling)
+    job = gidbackground.GidPatchJob(('k',), [], None, 0.1, 1.0)
+    assert job.wait(20) and isinstance(job.error, pg.Cancelled) and job.stage == 'cancelled'
+    assert job.progress.finished

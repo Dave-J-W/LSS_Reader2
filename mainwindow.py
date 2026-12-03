@@ -44,6 +44,8 @@ from lss_core import workbook as workbookmod
 from lss_core import readerlock
 from lss_core import absorbers
 from lss_core import preferences as prefs_store
+from lss_core import progress as progressmod
+import statusprogress
 from lss_core import trends as trendmod
 from lss_core import burn as burnmod
 from lss_core import series as seriesmod
@@ -189,6 +191,17 @@ class BurnRestart(Exception):
 
 # the Fit options' line width (#344): the choice -> fit_line_series' detector_width
 MCA_WIDTHS={'auto':None,'detector':True,'sum':False}
+# the Fit options' Si escape (#366): the choice -> fit_line_series' strip_escapes
+MCA_ESCAPES={'none':False,'strip':True,'auto':'auto','fit':'fit'}
+MCA_ESCAPE_TEXT=(('strip','strip (Reed\'s fraction)'),('auto','auto (fitted where it matters)'),('fit','fitted'),
+                 ('none','none'))
+
+
+def escape_key(value):
+    """'none', 'strip', 'auto' or 'fit' for a kept strip_escape (True, False or a name)."""
+    return {True:'strip',False:'none'}.get(value,value) if value in (True,False,'auto','fit','none','strip') else 'strip'
+
+
 MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'),('detector','from the detector'),
                 ('sum','from the sum'))
 
@@ -314,6 +327,7 @@ class MainWindow (QMainWindow):
         self.specFileName=None
         #self.openSpecFile(fname='C:/Users/bu/Desktop/sample_data/sample')
         self.initValidator()
+        self.initStatusProgress()      # #398: the percent complete, left of the badges
         self.initStateBadges()
         self.nguiWindow=None
         if self.prefs.get('ngui',False):
@@ -862,7 +876,11 @@ class MainWindow (QMainWindow):
             progress.setAutoClose(True)
             progress.setAutoReset(True)
             progress.setMinimum(1)
-            self.specRead=specread(self.specFileName,startLineNum=self.startLineNum, endScanNum=self.endScanNum, beamline=self.beamline,data=self.specData,par=self.specPar,progress=progress)
+            mirror=statusprogress.MirroredDialog(progress,self.startProgress('Reading SPEC file'),self.repaintProgress)
+            try:
+                self.specRead=specread(self.specFileName,startLineNum=self.startLineNum, endScanNum=self.endScanNum, beamline=self.beamline,data=self.specData,par=self.specPar,progress=mirror)
+            finally:
+                mirror.finish()
         else:
             self.messageBox('Warning: There is no SPEC loaded!')
             return
@@ -1438,14 +1456,25 @@ class MainWindow (QMainWindow):
             job=dict(recipe=recipe,spec=self.specFileName,scans=list(cur.data_scans if cur is not None else saved),
                      then=workbookmod.scan_points_of(first),now=dict(self.scanPoints),series=list(self.seriesAll),
                      members=[(r['id'],r.get('label'),stale[r['id']]) for r in members])
-            if getattr(self,'remakePool',None) is None:
-                self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=1,thread_name_prefix='remake')
-            self.remakeJobs.append((self.remakePool.submit(runRemake,job),job))
+            if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
+                self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
+                                                                      thread_name_prefix='remake')
+            job['progress']=progressmod.Progress('Remaking %d result%s' % (len(members),'' if len(members)==1 else 's'),
+                                                 track=True)        # #398: a busy bar until it is done
+            self.remakeJobs.append((self.remakePool.submit(self.runRemakeTracked,job),job))
         if self.remakeJobs and not self.remakeTimer.isActive():
             self.remakeTimer.start(100)
         if left:
             self.notify('Live: out of date, not remade: %s' % '; '.join('%s (%s)' % l for l in left),
                         title='Live',level='info')
+
+    def runRemakeTracked(self,job):
+        """In the worker thread: runRemake, then its Progress finished (the status bar's busy bar ends)."""
+        try:
+            job['progress'].check()          # cancelled while it waited for a worker: not started
+            return runRemake(job)
+        finally:
+            job['progress'].finish()
 
     def remakesInFlight(self):
         return {m[0] for _,job in getattr(self,'remakeJobs',[]) for m in job['members']}
@@ -3177,7 +3206,9 @@ class MainWindow (QMainWindow):
                 self.progressDialog.setMinimum(1)
                 self.progressDialog.setMaximum(len(self.selectedMcaScanNums))
                 self.progressDialog.show()
-
+                mcaProg=self.startProgress('Reading MCA spectra',len(self.selectedMcaScanNums))
+            else:
+                mcaProg=None
             self.mcaMax=0
             self.absfac=self.absorberModel()
             self.mcaAbsfacUsed=self.absfac
@@ -3224,10 +3255,11 @@ class MainWindow (QMainWindow):
                 if len(self.selectedMcaScanNums) > 10:
                     self.progressDialog.setLabelText('Reading MCA Frame #' + str(i))
                     self.updateProgress()
-                    if self.progressDialog.wasCanceled() == True:
+                    if self.stepProgress(mcaProg,text='spectrum #'+str(i)) or self.progressDialog.wasCanceled() == True:
                         break
             if len(self.selectedMcaScanNums) > 10:
                 self.progressDialog.hide()
+                self.finishProgress(mcaProg)
             self.mcaPlotSettings()
             self.ui.statusBar.showMessage('Done')
         
@@ -3476,6 +3508,34 @@ class MainWindow (QMainWindow):
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
     
+    def mcaLimitOf(self,i):
+        """Row ``i``'s 95 % interval where Fit lines gave no number (#366), in the list's units (area per channel
+        width, as _flu.txt), or None: dict(upper, area, error, lower, limit)."""
+        lims=getattr(self,'mcaLineLimits',None)
+        if not lims or getattr(self,'mcaLimitsRows',None) is not self.mcaIntData or i>=len(lims[0]):
+            return None
+        if np.isfinite(self.mcaIntData[i][3]):
+            return None
+        v,step=lims[0][i],lims[1]
+        return dict(upper=v['upper']/step,area=v['area']/step,error=v['error']/step,lower=v['lower']/step,
+                    limit=bool(v['limit']))
+
+    @staticmethod
+    def mcaLimitText(lim):
+        if lim['limit']:
+            return '< %.2e\t(95 %% upper limit)' % lim['upper']
+        return '[%.2e, %.2e]\t(95 %% interval)' % (lim['lower'],lim['upper'])
+
+    @staticmethod
+    def mcaLimitTip(lim):
+        return ('Fit lines gave no number here: the sum shows no line that can be the element\'s (#259), so a '
+                'value would be wrong. Instead, the 95 %% Feldman-Cousins interval of the line\'s area at the detector\'s '
+                'width and the line\'s energy (#261): [%.3g, %.3g], from the area %.3g +- %.3g. %s Measured coverage on '
+                'the public blanks 0.83-0.96 per line (Gaussian-approximation intervals; '
+                'docs/notes/2026-12-02-escape-fit-and-limits.md). Export writes them to <name>_flu_limits.txt, not to '
+                '_flu.txt.' % (lim['lower'],lim['upper'],lim['area'],lim['error'],
+                               'The interval reaches zero: quote the upper end only.' if lim['limit'] else ''))
+
     def updateMcaInt(self):
         try:
             self.ui.mcaDataListWidget.clear()
@@ -3486,12 +3546,20 @@ class MainWindow (QMainWindow):
                     string='%.4f'%self.mcaIntData[i][1]+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4]
                 else:
                     string='%.4f'%self.mcaIntData[i][2]+'\t'+'%.4e'%self.mcaIntData[i][3]+'\t'+'%.4e'%self.mcaIntData[i][4]
+                lim=self.mcaLimitOf(i)
+                if lim is not None:            # #366: no number; the 95 % interval, flagged, never as a value
+                    head=string.split('\t')[0]
+                    string=head+'\t'+self.mcaLimitText(lim)
                 if len(self.mcaIntData[i])>=7:     # F110: XeRay beside the reader's fit
                     string+='\tXeRay %.4e\t%.4e' % (self.mcaIntData[i][5],self.mcaIntData[i][6])
                 pm=self.mcaPymcaAligned()
                 if pm is not None and pm[i] is not None:     # the PyMca option (owner, 2026-11-29)
                     string+='\tPyMca %.4e\t%.4e' % pm[i]
                 self.ui.mcaDataListWidget.addItem(string)
+                if lim is not None:
+                    it=self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1)
+                    it.setForeground(QColor('#a05a00'))
+                    it.setToolTip(self.mcaLimitTip(lim))
             self.updateMcaIntPlot()
         except:
             self.messageBox('no mca integral data to process.')
@@ -3566,6 +3634,11 @@ class MainWindow (QMainWindow):
                 else:
                     fid.write(str(self.mcaIntData[i][2])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
             fid.close()
+            if any(self.mcaLimitOf(i) is not None for i in range(len(self.mcaIntData))):     # #366
+                col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
+                fluorescence.save_flu_limits(self.saveFileName,self.mcaIntData,self.mcaLineLimits[0],
+                                             self.mcaLineLimits[1],self.command,x=('frame','qz','energy')[col])
+                files.append(self.saveFileName+'_flu_limits.txt')
             if len(self.mcaIntData) and len(self.mcaIntData[0])>=7:   # F110: XeRay beside (rows may be an array)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 with open(self.saveFileName+'_flu_xeray.txt','w') as f2:
@@ -3580,7 +3653,7 @@ class MainWindow (QMainWindow):
                     files.append(self.saveFileName+'_flu_pymca.txt')
                 self.exportNotice(files,existed)
             else:
-                self.exportNotice(files[:1],existed)
+                self.exportNotice([f for f in files if not f.endswith('_flu_xeray.txt')],existed)
             self.scriptLine(self.fluorescenceScript(self.saveFileName))
         except Exception as e:      # said, not printed to a console nobody sees (release push, 2026-11-26)
             self.notify('The fluorescence integrals were not exported: %s' % e,title='Export')
@@ -4112,6 +4185,75 @@ class MainWindow (QMainWindow):
     def updateProgress(self):
         self.progressDialog.setValue(self.progressDialog.value()+1)
 
+    # ---- #398: the status bar's percent complete (statusprogress, lss_core.progress) ----
+
+    def initStatusProgress(self):
+        """The progress widget in the status bar (label, percent bar, Cancel; hidden when nothing runs) and the
+        timer that polls lss_core.progress.tracked() for it from this thread, every 100 ms."""
+        self.statusProgress=statusprogress.StatusProgress(self.ui.statusBar)
+        self.ui.statusBar.addPermanentWidget(self.statusProgress)
+        self.statusProgressTimer=QTimer(self)
+        self.statusProgressTimer.setInterval(100)
+        self.statusProgressTimer.timeout.connect(self.statusProgress.refresh)
+        self.statusProgressTimer.start()
+        self.progressRepaintAt=0.0
+        self.backgroundLabels=set()
+
+    def startProgress(self,label,total=None,text=''):
+        """A tracked Progress for a loop that runs in this thread: the status bar shows it until it is finished
+        (call finishProgress, in a finally). Step it with stepProgress."""
+        p=progressmod.Progress(label,total=total,text=text,track=True)
+        self.statusProgress.refresh()
+        return p
+
+    def repaintProgress(self,force=False):
+        """Redraw the status bar and handle events, at most every 100 ms (so that a loop in this thread stays
+        cheap and the window keeps painting)."""
+        now=time.monotonic()
+        if force or now-self.progressRepaintAt>=0.1:
+            self.progressRepaintAt=now
+            self.statusProgress.refresh()
+            QApplication.processEvents()
+
+    def stepProgress(self,p,n=1,text=None):
+        """One more unit of ``p`` done; True when the user pressed Cancel in the status bar (the loop stops, as
+        for Abort in its loading window)."""
+        if p is None:
+            return False
+        try:
+            p.step(n,text)
+        except progressmod.Cancelled:
+            return True
+        self.repaintProgress()
+        return p.cancelled
+
+    def finishProgress(self,p):
+        if p is not None:
+            p.finish()
+            self.statusProgress.refresh()
+
+    def runInBackground(self,label,fn,*args,**kwargs):
+        """Run ``fn(progress, *args, **kwargs)`` on a worker thread (lss_core.progress.BackgroundTask: no Qt
+        object may be touched in it) while this window keeps handling events and the status bar shows its
+        progress with a Cancel button; returns the result, or raises what ``fn`` raised (``progressmod.Cancelled``
+        when cancelled), so that callers and tests stay synchronous. The same ``label`` pressed again while it
+        runs is refused (a notice) and ``statusprogress.BUSY`` returned."""
+        if label in self.backgroundLabels:
+            self.notify('%s is already running; wait for it or press Cancel in the status bar.' % label,
+                        title=label,level='info')
+            return statusprogress.BUSY
+        self.backgroundLabels.add(label)
+        task=progressmod.BackgroundTask(fn,args,kwargs,label=label)
+        try:
+            while not task.wait(0.02):
+                self.repaintProgress()
+        finally:
+            self.backgroundLabels.discard(label)
+            if not task.done:
+                task.cancel()                # leaving by an exception in an event handler: stop the worker
+        self.statusProgress.refresh()
+        return task.get()
+
     def placeOverScans(self,dialog):
         """Put a loading window over the selected scans in the scan list, not over the middle of the window
         where the SPEC plot is (the owner, 2026-11-30, #295): its top left at the first selected row in view,
@@ -4369,6 +4511,7 @@ class MainWindow (QMainWindow):
         self.progressDialog.setMinimum(1)
         self.progressDialog.setMaximum(len(self.selectedPilFramesNums))
         self.progressDialog.show()
+        pilProg=self.startProgress('Reading Pilatus images',len(self.selectedPilFramesNums))
         self.pilbadpixLoc = {}
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames
         for i in self.selectedPilFramesNums:
@@ -4400,9 +4543,10 @@ class MainWindow (QMainWindow):
                 self.xyzformat='x=%.3f,y=%.3f,z=%.2e'
             self.progressDialog.setLabelText('Reading Pilatus Frame #'+str(i))     
             self.updateProgress()
-            if self.progressDialog.wasCanceled()==True:
+            if self.stepProgress(pilProg,text='frame #'+str(i)) or self.progressDialog.wasCanceled()==True:
                 break
         self.progressDialog.close()
+        self.finishProgress(pilProg)
         self.pilFrameNumsWithSameQz={}
         self.pilFrameAbsWithSameQz={} 
         for i in self.selectedPilFramesNums:
@@ -6571,8 +6715,12 @@ class MainWindow (QMainWindow):
             if getattr(self,'uipdburn',None) is u:
                 QTimer.singleShot(0,self.burnTrends)
             return
+        except progressmod.Cancelled:                 # #398: Cancel in the status bar
+            u.burnResultLabel.setText('Cancelled.')
+            return
         finally:
             self._burnRunning=False
+            self.finishProgress(getattr(self,'burnProgress',None))
         if not results:
             self.burnResult,self.burnResults=None,{}
             u.burnResultLabel.setText('Not analysed: %s' % '; '.join(failed))
@@ -6604,6 +6752,8 @@ class MainWindow (QMainWindow):
         live=burnview.LiveTrends(canvas.fig,fontsize=mpl.rcParams['font.size'])
         self.burnLive=live
         last=[0.0]
+        self.finishProgress(getattr(self,'burnProgress',None))
+        prog=self.burnProgress=self.startProgress('Burn test S# %d' % scan)     # #398: frames fitted, in the status bar
 
         def draw(force=False):
             now=_time.monotonic()
@@ -6621,11 +6771,13 @@ class MainWindow (QMainWindow):
         def progress(stage,*a):
             if self._burnRestart or getattr(self,'uipdburn',None) is not u:
                 raise BurnRestart()
+            prog.check()                  # Cancelled when the user pressed Cancel in the status bar
             try:
                 if stage=='start':
                     live.start(a[0],'%s S# %d' % (os.path.basename(self.specFileName),scan))
                     draw(True)
                 elif stage=='fit':
+                    prog.update(done=a[0]+1,total=a[1],text='frame %d of %d' % (a[0]+1,a[1]))
                     live.points(a[2])
                     draw(a[0]==a[1]-1)
                 elif stage=='values':
@@ -8593,6 +8745,10 @@ class MainWindow (QMainWindow):
             self.selFrameNums=self.refSortedFrameNums[self.ui.refQzListWidget.row(self.refQzSelectedItems[0])]
             cenx=self.pilatus.NCOLS-self.pilX[self.selFrameNums[0]]-1 #image was flipped left to right
             ceny=self.pilY[self.selFrameNums[0]]
+            spot=self.refSpotStart(self.selFrameNums[0],[slitx,slity],self.bg,self.dir)
+            if spot is not None:        # #347: a 1M frame, as Ref Patch finds and sums it
+                (cenx,ceny),self.slit,self.dir=spot
+                slitx,slity=self.slit
             self.mon=[self.pilMonc[i] for i in self.selFrameNums]
             self.absnum=[self.pil_AbsNum[i] for i in self.selFrameNums]
             self.noteMixedAbsorbers(self.absnum,'The frames at this Qz')
@@ -8629,6 +8785,31 @@ class MainWindow (QMainWindow):
             self.refRoiStart=list(self.cen)       # the boxes before Analyze's peak search (dashed after it)
             self.refRoiShow(self.cen)
 
+
+    def refSpotStart(self,i,slit,bg_deg,direction):
+        """On a Pilatus 1M frame (#347): ((col, row), slit, direction) where Ref Patch finds the spot of frame ``i``
+        and how it sums it: the scan's SpotTrack brought up to the frame through the selection's frames before it
+        (``pilSpotGeometry``), peakLocate from its seed, and the slit and background direction turned with the 1M's
+        frame (``reflectivity.frame_row(axis='columns')``). None on the 100K (its spot at the beam pixel), or
+        when the frame cannot be read. On a scratch detector: the window's own is not touched."""
+        try:
+            if (self.specPar.get(self.pilScanNum[i],{}) or {}).get('DetectorModel')!='Pilatus 1M':
+                return None
+            det=getattr(self,'_refSpotDetector',None)
+            if det is None:
+                det=self._refSpotDetector=TwoDDetector('Pilatus')
+            det.errors=self.pilatus.errors
+            geo=self.pilSpotGeometry(i,list(self.selectedPilFramesNums),det)
+            if not geo:
+                return None
+            _,info=reflectivity.frame_row(det,self.pilData[i],self.pilErrorData[i],self.pilMonc[i],
+                                          (self.pilX[i],self.pilY[i]),float(self.pilFileQzs[i]),list(slit),
+                                          float(bg_deg),direction,self.pil_Dist[i],low_qz_slit=False,**geo)
+        except (ValueError,IndexError,KeyError,TypeError,ZeroDivisionError,AttributeError):
+            self.log.info('Analyze: the 1M spot was not found',exc_info=True)
+            return None
+        turned='V' if direction=='H' else 'H'
+        return [int(info['centre'][0]),int(info['centre'][1])],[int(v) for v in info['slit']],turned
 
     def setupRefBadPixelBox(self):
         """The "on" box of the ROI's own bad-pixel pass (F95 B3; #395), just after its factor field: off by
@@ -8761,6 +8942,7 @@ class MainWindow (QMainWindow):
         self.progressDialog.setMinimum(1)
         self.progressDialog.setMaximum(self.ui.refQzListWidget.count())
         self.progressDialog.show()
+        allProg=self.startProgress('Analyzing images',max(self.ui.refQzListWidget.count()-1,1))
         for i in range(1,self.ui.refQzListWidget.count()):
             # self.disconnect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
             self.ui.refQzListWidget.itemSelectionChanged.disconnect(self.refQzListSelectionChanged)
@@ -8772,9 +8954,10 @@ class MainWindow (QMainWindow):
             self.updateRefDataList()
             self.progressDialog.setLabelText('Reading Frames for Qz= '+str(self.refQzSelected))     
             self.updateProgress()
-            if self.progressDialog.wasCanceled()==True:
+            if self.stepProgress(allProg,text='Qz '+str(self.refQzSelected)) or self.progressDialog.wasCanceled()==True:
                 break
         self.progressDialog.hide()
+        self.finishProgress(allProg)
             
             
         
@@ -11875,15 +12058,23 @@ class MainWindow (QMainWindow):
                              'Once you change it, the reader remembers that you set it: only then does the fit chosen '
                              'from the conditions (Preferences, experimental) use a fit with the width from the detector.')
             noise_set=[self.mcaNoiseSet(lo)]      # kept as it is when the other options change
-            esc=QCheckBox('strip Si escape peaks',d); esc.setObjectName('mcaFitEscapeCheckBox')
-            esc.setChecked(lo['strip_escape'])
-            esc.setToolTip('The reader\'s fit (not XeRay\'s): before fitting, subtract each spectrum\'s Si K escape '
-                           'spectrum: what was measured 1.740 keV higher, times Reed\'s escape fraction (about 0.1 % at '
-                           '10 keV; constants from memory). Under 10 keV the elastic\'s escape peak at 8.26 keV sits under '
-                           'Zn Ka (C42). On by default.')
+            esc=QComboBox(d); esc.setObjectName('mcaFitEscapeComboBox')
+            for key,text in MCA_ESCAPE_TEXT:
+                esc.addItem(text,key)
+            esc.setCurrentIndex([k for k,_ in MCA_ESCAPE_TEXT].index(escape_key(lo['strip_escape'])))
+            esc.setToolTip('The reader\'s fit (not XeRay\'s): the Si K escape peaks. "Strip", the default until the '
+                           'owner chooses (#261): before fitting, subtract each spectrum\'s escape spectrum, what was '
+                           'measured 1.740 keV higher times Reed\'s escape fraction (about 0.1 % at 10 keV; constants '
+                           'from memory). Under 10 keV the elastic\'s escape peak at 8.26 keV sits under Zn Ka (C42). '
+                           '"Auto": the escape\'s size and offset fitted on the series\' sum, and then kept as a free term '
+                           'of each spectrum, only where it is large under the line\'s box and apart from the line (the '
+                           'gate, set on the ten public blanks); elsewhere the strip. On the 6.1 keV blanks it took the '
+                           'Ti K bias from -8 % to +1 % and the limits\' coverage from 0.60 to 0.96; at 9.2 and 10 keV it '
+                           'never fits the escape (C92). "Fitted": always fitted (worse where the line sits on the escape, '
+                           'Ni K at 9.2 keV). "None": no escape treatment. What was done is said in the Messages pane.')
             form.addRow('Line width',dw)
             form.addRow('Detector noise (FWHM)',noise)
-            form.addRow(esc)
+            form.addRow('Si escapes',esc)
         lay.addLayout(form)
         res=QLabel(self.cutFitSummary() if which=='cut' else self.mcaFitSummary(),d)
         res.setObjectName('%sFitResultLabel' % which); res.setWordWrap(True)
@@ -11918,7 +12109,8 @@ class MainWindow (QMainWindow):
             self.setPreference(pref,peaks.options_to_dict(new))          # kept between sessions
             if which=='mca':
                 self.setPreference('mca_line_options',{'width':dw.currentData(),'noise_kev':noise.value(),
-                                                       'strip_escape':esc.isChecked(),'noise_set':noise_set[0]})
+                                                       'strip_escape':MCA_ESCAPES[esc.currentData()],
+                                                       'noise_set':noise_set[0]})
         for w in (shape,bg):
             w.currentIndexChanged.connect(apply)
         for w in (npk,mpk,prom,win,fw):
@@ -11928,7 +12120,7 @@ class MainWindow (QMainWindow):
         fix.toggled.connect(apply)
         if which=='mca':
             dw.currentIndexChanged.connect(apply)
-            esc.toggled.connect(apply)
+            esc.currentIndexChanged.connect(apply)
             noise.valueChanged.connect(lambda *_: noise_set.__setitem__(0,True))     # the user set it (before apply)
             noise.valueChanged.connect(apply)
         go.clicked.connect(lambda: (apply(),self.fitCuts() if which=='cut' else self.mcaFitLines()))
@@ -13275,13 +13467,24 @@ class MainWindow (QMainWindow):
             if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
                 par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
                 kind,kind_why=self.mcaExperimentType(nums)
-                both=fluorescence.fit_line_series_recommended(data,o,noise_kev=lopt['noise_kev'],
-                                                              beam_kev=par.get('Energy'),experiment_type=kind,
-                                                              noise_set=self.mcaNoiseSet(lopt),**fit)
+                noiseSet=self.mcaNoiseSet(lopt)
+                beamKeV=par.get('Energy')
+                both=self.runInBackground('Fit lines',            # #398: off the window's thread
+                    lambda progress: fluorescence.fit_line_series_recommended(
+                        data,o,noise_kev=lopt['noise_kev'],beam_kev=beamKeV,experiment_type=kind,
+                        noise_set=noiseSet,**fit))
+                if both is statusprogress.BUSY:
+                    return
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
-                both=fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit)
+                both=self.runInBackground('Fit lines',            # #398: off the window's thread
+                    lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],**fit))
+                if both is statusprogress.BUSY:
+                    return
+        except progressmod.Cancelled:
+            self.notify('Fit lines: cancelled; the fits and plots are as they were.',title='Fit lines',level='info')
+            return
         except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
             # a Range with no line in it made the fit raise (an SVD that did not converge; #353)
             self.log.info('Fit lines failed',exc_info=True)
@@ -13312,8 +13515,14 @@ class MainWindow (QMainWindow):
                            len(nums)==self.ui.imageListWidget.count())      # a recipe: remade live (#145)
         dwu=fit['detector_width']        # None: auto (#344), kept as None so the recipe says auto
         self.mcaLinesFit=dict(options=o,poisson=fit['poisson'],detector_width=None if dwu is None else bool(dwu),
-                              noise_kev=float(lopt['noise_kev']),strip_escapes=bool(fit['strip_escapes']),
-                              credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)))
+                              noise_kev=float(lopt['noise_kev']),strip_escapes=MCA_ESCAPES[escape_key(fit['strip_escapes'])],
+                              credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)),
+                              escape_used=bool((both.get('escape') or {}).get('used')))
+        # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
+        # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
+        lims=both.get('limits') or []
+        self.mcaLineLimits=(lims,float(step)) if len(lims)==len(self.mcaIntData) else None
+        self.mcaLimitsRows=self.mcaIntData
         self.mcaMerges=[]
         self.mcaLineFits=(ref,each,nums) if each else None
         self.mcaLineJ=j
@@ -13342,12 +13551,24 @@ class MainWindow (QMainWindow):
                                    (', width from the detector at %.4g keV' % (both['width_at'] or 0),
                                     both['width_at'] is not None),
                                    (', width from the sum',both['width_at'] is None and not o_used.fwhm),
-                                   (', Si escapes stripped',fit['strip_escapes']),
+                                   (', Si escapes stripped',escape_key(fit['strip_escapes'])=='strip'),
+                                   (', Si escape: auto, %s' % ('fitted' if self.mcaLinesFit['escape_used'] else 'stripped'),
+                                    escape_key(fit['strip_escapes'])=='auto'),
+                                   (', Si escape fitted',escape_key(fit['strip_escapes'])=='fit'),
                                    (', no check of the sum\'s line',not fit.get('credible',True)),
                                    (', errors times %.4g' % fit.get('error_scale',1.0),
                                     fit.get('error_scale',1.0)!=1.0)) if on))
         if 'method' in both:
             self.command+=', '+fluorescence.recommended_command(both)
+        esc_fit=both.get('escape')
+        if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
+            self.notify('Fit lines, Si escape (%s): %s' % (both.get('escape_mode',''),esc_fit['why']),
+                        title='Fit lines',level='info')
+        if self.mcaLineLimits:
+            n_lim=sum(1 for v in self.mcaLineLimits[0] if v['limit'])
+            self.notify('Fit lines gave no number (%s): the list shows each spectrum\'s 95 %% interval instead, '
+                        '%d of them upper limits; Export writes them to _flu_limits.txt.'
+                        % (both.get('refused') or 'no line in the sum',n_lim),title='Fit lines',level='info')
         self.notify('Fit lines, %d spectra: %s%s; XeRay beside '
                     'it%s. XeRay\'s error is sqrt(counts in the window), too small where the background is large.'
                     % (len(nums),"the reader's fit (the default; plotted, merged and exported)" if 'method' not in both
@@ -13716,7 +13937,8 @@ class MainWindow (QMainWindow):
         if not nums:
             return None
         lf=getattr(self,'mcaLinesFit',None) or {}
-        strip=bool(lf.get('strip_escapes',self.mcaLineOptions().get('strip_escape',True)))
+        mode=escape_key(lf.get('strip_escapes',self.mcaLineOptions().get('strip_escape',True)))
+        strip=mode=='strip' or (mode=='auto' and not lf.get('escape_used',False))   # as the fit saw them (#366)
         spectra=[fluorescence.strip_escape(self.mcaKeV(n)) if strip else self.mcaKeV(n) for n in nums]
         e_kev=spectra[0][:,0]
         same=all(len(d)==len(spectra[0]) for d in spectra)

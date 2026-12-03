@@ -108,10 +108,10 @@ def test_the_type_when_the_qz_is_not_in_the_parameters(xf):
 
 
 def _toggle_escape(w, qapp):
-    from PyQt5.QtWidgets import QCheckBox
+    from PyQt5.QtWidgets import QComboBox
     w.showMcaFitOptions()
-    box = w.mcaFitDialog.findChild(QCheckBox, 'mcaFitEscapeCheckBox')
-    box.setChecked(not box.isChecked())
+    box = w.mcaFitDialog.findChild(QComboBox, 'mcaFitEscapeComboBox')
+    box.setCurrentIndex(box.findData('none' if box.currentData() != 'none' else 'strip'))
     qapp.processEvents()
     return w.prefs['mca_line_options']
 

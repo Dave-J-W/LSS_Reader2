@@ -209,16 +209,116 @@ def test_a_demonstrator_window_starts_and_stops(tools, qapp, recorder):
 
 
 def test_the_open_spec_file_fills_the_spec_option(tools, recorder):
+    """The SPEC file open in the reader is one of the data choices (#384; it was the Open file button)."""
     p = tools.show_item('gid_stray_light')
-    assert p.specButton.isVisibleTo(p)
+    assert 'reader' in p.choiceButtons and not p.specButton.isVisibleTo(p)
     p.fields['--spec'].setText('')
-    p.specButton.click()
+    p.choiceButtons['reader'].click()
     assert p.fields['--spec'].text().endswith(catalog.NX)
+    assert p.choiceButtons['reader'].isChecked() and 'open in the reader' in p.sourceLabel.text()
     p = tools.show_item('monitor_ratio')
     p.freeEdit.setText('')
-    p.specButton.click()
+    p.choiceButtons['reader'].click()
     # the free field quotes a path with a space in it (shlex); compare the path, not the text
     assert shlex.split(p.freeEdit.text())[0].endswith(catalog.NX)
+    assert recorder.exceptions == []
+
+
+def test_the_data_source_row(tools, qapp, recorder, tmp_path):
+    """#384: every page says what data it reads (lss_toolbox.sources); a page that takes a SPEC file offers the
+    shipped sample (the default), a SPEC file, an archive folder where it takes several, and the reader's file.
+    A choice that cannot be used says why and stops Run."""
+    from lss_toolbox import sources
+    p = tools.show_item('pinhole_figures')
+    n = sources.need(p.item, p.spec)
+    assert sources.LABELS[n] in p.needLabel.text()
+    if n in (sources.NONE, sources.SAMPLE):
+        assert 'nothing to choose' in p.needLabel.text() and not p.sourceButtons.isVisibleTo(p)
+    p = tools.show_item('gid_stray_light')
+    offered = sources.choices(p.item, p.spec)
+    assert list(p.choiceButtons)[:len(offered)] == list(offered) and offered[0] == sources.SAMPLE_CHOICE
+    assert p.choiceButtons[sources.SAMPLE_CHOICE].isChecked() and 'shipped sample' in p.sourceLabel.text()
+    assert p.choiceButtons[sources.SAMPLE_CHOICE].text() == sources.CHOICE_LABELS[sources.SAMPLE_CHOICE]
+    # a file that is not a SPEC file: its sentence, and Run does nothing
+    bad = tmp_path / 'notes.txt'
+    bad.write_text('not a spec file')
+    assert not p.choose_source(sources.FILES, [str(bad)])
+    assert 'not a SPEC file' in p.sourceLabel.text() and p.source_error
+    p.run()
+    assert p.proc is None and 'Not run: ' in p.log.toPlainText()
+    # a good SPEC file is used, and outlives a change of settings
+    spec = os.path.join(ROOT, catalog.NX)
+    assert p.choose_source(sources.FILES, [spec])
+    assert p.source_error is None and p.fields['--spec'].text() == spec
+    if p.item.variations:
+        p.variationCombo.setCurrentIndex(1)
+        assert p.fields['--spec'].text() == spec
+        p.variationCombo.setCurrentIndex(0)
+    # the shipped sample again: the field back to its default
+    p.choiceButtons[sources.SAMPLE_CHOICE].click()
+    assert p.choiceButtons[sources.SAMPLE_CHOICE].isChecked() and p.at_defaults()
+    # an archive folder, on an item that takes several files
+    many = [t for t in catalog.TOOLS if t.runnable and sources.FOLDER in sources.choices(t, tools.page(t.id).spec)]
+    if many:
+        q = tools.show_item(many[0].id)
+        empty = tmp_path / 'empty'
+        empty.mkdir()
+        assert not q.choose_source(sources.FOLDER, [str(empty)])
+        assert 'No SPEC file below' in q.sourceLabel.text() or q.item.takes_folders
+        arch = tmp_path / 'archive' / 'run1'
+        arch.mkdir(parents=True)
+        shutil.copy(spec, str(arch / 'a_spec'))
+        assert q.choose_source(sources.FOLDER, [str(tmp_path / 'archive')])
+        assert 'every SPEC file below' in q.sourceLabel.text()
+    # an item with no shipped default (the owner's own Pilatus 1M archive) says so before Run
+    r = tools.show_item('pilatus1m_reflection') if 'pilatus1m_reflection' in tools.items else None
+    if r is not None:
+        assert sources.SAMPLE_CHOICE not in r.choiceButtons and 'No shipped default' in r.sourceLabel.text()
+    assert recorder.exceptions == []
+
+
+def test_run_time_and_quick_look(tools, qapp, recorder):
+    """#384: the time a run takes is shown before Run, and a quick-look variation is offered on a long item."""
+    from lss_toolbox import window
+    assert window.duration(30) == 'about 30 s' and window.duration(274) == 'about 5 min'
+    assert window.duration(5400) == 'about 1.5 h' and window.clock(83) == '1:23'
+    long = [t for t in catalog.TOOLS if t.runnable and (t.seconds or 0) >= 60 and window.quick_variation(t)]
+    assert long
+    p = tools.show_item(long[0].id)
+    assert p.timeLabel.text() == window.duration(long[0].seconds)
+    assert p.quickButton.isVisibleTo(p)
+    p.quickButton.click()
+    assert p.variationCombo.currentIndex() == window.quick_variation(long[0])
+    assert p.timeLabel.text() == 'a quick look' and not p.quickButton.isVisibleTo(p)
+    p.variationCombo.setCurrentIndex(0)
+    assert recorder.exceptions == []
+
+
+def test_the_developer_controls_hide(tools, qapp, recorder):
+    """#384: the comparison bar, the committed products' status and Replace are the developer's; the toggle hides
+    them on every page (the packaged build never shows them)."""
+    p = tools.show_item('gui_map')
+    assert tools.developerCheck.isChecked() and p.compareCombo.isVisibleTo(p) and p.repoCheck.isVisibleTo(p)
+    tools.developerCheck.setChecked(False)
+    for w in (p.repoCheck, p.statusLabel, p.compareCombo, p.diffCheck, p.compareAllButton):
+        assert not w.isVisibleTo(p)
+    q = tools.show_item('pinhole_figures')
+    assert not q.compareCombo.isVisibleTo(q) and q.runCombo.isVisibleTo(q)
+    tools.developerCheck.setChecked(True)
+    assert p.compareCombo.isVisibleTo(p) and q.compareCombo.isVisibleTo(q)
+    assert recorder.exceptions == []
+
+
+def test_the_packaged_page_is_simpler(qapp, recorder, monkeypatch):
+    from lss_toolbox import window
+    monkeypatch.setattr(window, 'packaged', lambda: True)
+    w = window.ToolsWindow()
+    assert not w.developerCheck.isVisibleTo(w)
+    p = w.show_item('pinhole_figures') if 'pinhole_figures' in w.items else w.show_item(next(iter(w.items)))
+    for c in (p.repoCheck, p.statusLabel, p.compareCombo, p.diffCheck, p.compareAllButton):
+        assert not c.isVisibleTo(p)
+    w.close()
+    window.wait_workers()
     assert recorder.exceptions == []
 
 
