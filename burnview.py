@@ -39,6 +39,8 @@ def free_text(fig, column=0.21):
         if not ax.axison:
             for t in ax.texts:
                 t.set_in_layout(False)
+                if t.get_gid() == burnmod.SUMMARY_GID:        # #432: the burn summary sizes its own lines
+                    continue
                 lines = t.get_text().split('\n')
                 n, longest = len(lines), max((len(x) for x in lines), default=1)
                 fs = min(t.get_fontsize(), 0.8 * H / (1.25 * max(n, 1)), W / (0.62 * max(longest, 1)))   # room for the title
