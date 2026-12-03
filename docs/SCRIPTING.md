@@ -36,7 +36,7 @@ Options, with the window's defaults for Pilatus data:
 | `points={7: [0, 1, 3]}` | all points | frames selected in the image list |
 | `mask=[(7, 3), (8, 0)]` | none | dropped points kept in the workbook (F92; `lss_core.masks`) |
 | `roi_bad_pixel_factor=10` | none | the Reflectivity tab's "Bad Pixel Correction fac": a bad-pixel pass over the ROI's three boxes (F95 B3, C62; off by default) |
-| `between_scans=True` | off | an extra step error between two joined scans, for what changes on the sample or beam between them (DATA_NEEDS 17c, `patching.BETWEEN_SCANS_17C`): none below Qz 0.05, 0.8 % at 0.05–0.25 once the overlap points are a minute or more apart, 5.6 % above 0.25; into each factor's error, so the error column and `covariance()` carry it, values unchanged; joint patch only; or a table of the same form; off by default |
+| `between_scans=True` | off | an extra step error between two joined scans, for what changes on the sample or beam between them (DATA_NEEDS 17c, `patching.BETWEEN_SCANS_SPLIT`, by whether the sample moved, Sample_X or Tilt, #375): moved, 0.94 % at 0.05–0.25 once the overlap points are a minute or more apart and 6.9 % above 0.25; not moved, none below 0.25 and 5.6 % above; none below Qz 0.05; headers without the motors count as moved. Into each factor's error, so the error column and `covariance()` carry it, values unchanged; joint patch only; or a table (`{'moved': rows, 'still': rows}`, or rows for every join as `patching.BETWEEN_SCANS_17C`); off by default |
 | `bad_pixel_iterations=0`, `bad_pixel_factor=1` | | BPC iterations, factor |
 
 `result` holds the per-scan points (`per_scan`, columns Qz, net signal,
@@ -259,7 +259,8 @@ ref = exp.reflectivity([6, 7, 8, 9], errors={'mode': 'budget', 'counting_scale':
 #   the counting part of each point's error x 1.12 (C63's within-scan scale; C64; 17a): the default with no errors=
 ref = exp.reflectivity([6, 7, 8, 9], between_scans=True)
 #   and the step error between scans (DATA_NEEDS 17c): ref.settings['step_terms'] holds each join's X,
-#   ref.settings['join_minutes'] the minutes between its overlap points; an option, off by default
+#   ref.settings['join_minutes'] the minutes between its overlap points, ['join_moved'] whether the sample
+#   moved (#375: the step applies where it moved); an option, off by default
 ```
 
 Budget applies the monitor's relative uncertainty once to each whole sum

@@ -19,11 +19,45 @@ from synthetic import xrr, xrr_images as xi, xrr_scans as xs
 
 def test_the_table():
     t = patching.between_scan_term
-    assert t(0.03) == 0.0 and t(0.03, 30.0) == 0.0                 # below Qz 0.05: none
-    assert t(0.10, 0.5) == 0.0                                    # 0.05-0.25 under a minute apart: none
-    assert t(0.10, 2.0) == 0.008 and t(0.10, None) == 0.008       # a minute or more, or not known: 0.8 %
-    assert t(0.30, 0.1) == 0.056                                  # above 0.25: always 5.6 %
+    old = patching.BETWEEN_SCANS_17C                              # every join alike (before 2026-12-03)
+    assert t(0.03, table=old) == 0.0 and t(0.03, 30.0, old) == 0.0   # below Qz 0.05: none
+    assert t(0.10, 0.5, old) == 0.0                               # 0.05-0.25 under a minute apart: none
+    assert t(0.10, 2.0, old) == 0.008 and t(0.10, None, old) == 0.008   # a minute or more, or not known: 0.8 %
+    assert t(0.30, 0.1, old) == 0.056                             # above 0.25: always 5.6 %
     assert t(0.30, table=((0.0, math.inf, 0.01, None),)) == 0.01
+    assert t(0.30, table=((0.0, math.inf, 0.01, None),), moved=False) == 0.01   # one set of rows: moved or not
+
+
+def test_the_split_by_whether_the_sample_moved():
+    """#375 (owner, 2026-12-03): the default applies the step where the sample moved; not known counts as moved."""
+    t = patching.between_scan_term
+    assert t(0.03, 30.0, moved=True) == 0.0 and t(0.03, 30.0, moved=False) == 0.0
+    assert t(0.10, 2.0, moved=True) == 0.0094 and t(0.10, 2.0) == 0.0094 and t(0.10, 2.0, moved=False) == 0.0
+    assert t(0.10, 0.5, moved=True) == 0.0
+    assert t(0.30, 3.0, moved=True) == 0.069 and t(0.30, 3.0, moved=None) == 0.069
+    assert t(0.30, 3.0, moved=False) == 0.056                     # 8 unmoved joins only: the all-joins value
+    assert patching.between_scan_table(True) is patching.BETWEEN_SCANS_SPLIT
+    as_json = {'moved': [list(r) for r in patching.BETWEEN_SCANS_MOVED],
+               'still': [list(r) for r in patching.BETWEEN_SCANS_STILL]}
+    assert patching.between_scan_table(as_json) == patching.BETWEEN_SCANS_SPLIT
+
+
+def test_a_moved_sample_gets_the_moved_step(tmp_path):
+    """The same scans with Sample_X moved before the last scan, or not: only the term of that join changes."""
+    d = xs.measure(xrr.bare_water(), xs.chain_plan([(0.015, 0.06, 0.0025), (0.05, 0.28, 0.005), (0.26, 0.4, 0.01)],
+                                                   overlap=3), seed=5)
+    spec = xi.render(d, tmp_path, 'xrr')
+    terms = {}
+    for dx in (0.0, 2.0):
+        exp = Experiment(spec)
+        ks = sorted(exp.scans)
+        for i, k in enumerate(ks):
+            exp.scans[k].parameters.update(Sample_X=0.0 if i < 2 else dx, Tilt=0.0)
+        r = exp.reflectivity(ks, errors='budget', between_scans=True)
+        assert r.settings['join_moved'] == {0: False, 1: dx != 0}
+        terms[dx] = r.settings['step_terms']
+    assert terms[0.0].get(1) == 0.056 and terms[2.0].get(1) == 0.069
+    assert terms[0.0].get(0) == terms[2.0].get(0) is None          # the first join: not moved either way
 
 
 def test_with_step_term_adds_in_quadrature():

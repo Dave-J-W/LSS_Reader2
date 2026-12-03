@@ -435,10 +435,40 @@ BETWEEN_SCANS_17C_95 = ((0.0, 0.05, 0.0, None),
                         (0.05, 0.25, 0.055, 1.0),
                         (0.25, math.inf, 0.12, None))
 
+# The same joins split by whether the sample moved between the two scans (#375 ask 1; |ΔSample_X| or |ΔTilt|
+# > 1e-3, joinchecks.sample_moved; docs/studies/excess_remedy_real/joins/summary.md, "Did the sample move"): the
+# misses are where it moved (0.05-0.25 a minute apart: 24 % of 113 moved joins, 2.4 % of 82 unmoved, at the same
+# minutes). The step is a spot-to-spot step, so it applies where the sample moved: 0.94 % [0.43, 1.52] and 6.9 %
+# [4.2, 9.1]; where it did not, none below 0.25 (0.48 % [0, 1.21]) and above 0.25 the all-joins 5.6 % (only 8
+# unmoved joins there, one run). The default of between_scans=True since 2026-12-03 (owner, #375).
+BETWEEN_SCANS_MOVED = ((0.0, 0.05, 0.0, None),
+                       (0.05, 0.25, 0.0094, 1.0),
+                       (0.25, math.inf, 0.069, None))
+BETWEEN_SCANS_STILL = ((0.0, 0.05, 0.0, None),
+                       (0.05, 0.25, 0.0, None),
+                       (0.25, math.inf, 0.056, None))
+BETWEEN_SCANS_SPLIT = {'moved': BETWEEN_SCANS_MOVED, 'still': BETWEEN_SCANS_STILL}
+BETWEEN_SCANS_SPLIT_95 = {'moved': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.078, 1.0), (0.25, math.inf, 0.12, None)),
+                          'still': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.0, None), (0.25, math.inf, 0.12, None))}
 
-def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_17C):
+
+def between_scan_table(table):
+    """``table`` as ``between_scan_term`` takes it: True or None the default (``BETWEEN_SCANS_SPLIT``); a dict
+    {'moved': rows, 'still': rows}; or rows (as ``BETWEEN_SCANS_17C``: every join, moved or not), as tuples."""
+    if table is None or table is True:
+        return BETWEEN_SCANS_SPLIT
+    if isinstance(table, dict):
+        return {k: tuple(tuple(r) for r in table[k]) for k in ('moved', 'still')}
+    return tuple(tuple(r) for r in table)
+
+
+def between_scan_term(q_lo, minutes=None, table=BETWEEN_SCANS_SPLIT, moved=None):
     """The extra relative step error X of a join whose later scan starts at Qz ``q_lo`` and whose overlap points
-    are ``minutes`` apart (None: not known, the term applies), from ``table`` (rows as BETWEEN_SCANS_17C)."""
+    are ``minutes`` apart (None: not known, the term applies), from ``table`` (rows as BETWEEN_SCANS_17C, or a
+    split {'moved': rows, 'still': rows} as BETWEEN_SCANS_SPLIT, the default). ``moved``: whether the sample moved
+    between the scans (``joinchecks.sample_moved``); None (not known) takes the 'moved' rows."""
+    if isinstance(table, dict):
+        table = table['still' if moved is False else 'moved']
     for lo, hi, x, after in table:
         if lo <= q_lo < hi:
             if after is not None and minutes is not None and minutes < after:

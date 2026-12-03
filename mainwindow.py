@@ -2461,9 +2461,11 @@ class MainWindow (QMainWindow):
         bs.setObjectName('prefPatchBetweenScansCheckBox')
         bs.setChecked(self.prefs['patch_between_scans'])
         bs.setToolTip('Joint fit: add to each join\'s factor error the step that real joins show between two scans '
-                      'and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins): '
-                      'none below Qz 0.05 1/A, 0.8 % at 0.05-0.25 when the overlap points are a minute or more apart, '
-                      '5.6 % above 0.25. Values and factors do not change, only the errors grow; the script line '
+                      'and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). '
+                      'It is a step from one spot to another, so it depends on whether the sample moved between the '
+                      'scans (Sample_X or Tilt, #375): moved, 0.94 % at Qz 0.05-0.25 1/A when the overlap points '
+                      'are a minute or more apart and 6.9 % above 0.25; not moved, none below 0.25 and 5.6 % above; '
+                      'none below 0.05 either way. Values and factors do not change, only the errors grow; the script line '
                       'says between_scans=True. Off by default. Either way the covariance sidecar gives this step '
                       'as its optional term "between_scan" (in the patch when this is on, offered when off) so a '
                       'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')
@@ -10035,7 +10037,12 @@ class MainWindow (QMainWindow):
         except Exception:
             mins=None
         q_lo=float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0]))
-        return patching.between_scan_term(q_lo,mins)
+        return patching.between_scan_term(q_lo,mins,moved=self.refJoinMoved(order[j],order[j+1]))
+
+    def refJoinMoved(self,a,b):
+        """Whether the sample moved between scans a and b (joinchecks.sample_moved; None not known, #375)."""
+        from lss_core import joinchecks as jc
+        return jc.sample_moved(self.specPar.get(a,{}),self.specPar.get(b,{}))
 
     def oneDjoin(self,data1, data2, mtype='fac'): #join two 1D data
         return stitching.join(data1,data2,mtype=mtype)
@@ -10755,7 +10762,7 @@ class MainWindow (QMainWindow):
     def refBetweenScans(self,ref,rrf,inp,applied=None):
         """#375: the between-scan step error as the sidecar's optional term (covariance_export.with_between_scans):
         ``applied`` {join: X} the patch used (the Between-scan error preference: taken out of stitch), else (None)
-        offered from BETWEEN_SCANS_17C, with the minutes between the scans from each row's point (refPatchPoints)
+        offered from BETWEEN_SCANS_SPLIT, with the minutes between the scans from each row's point (refPatchPoints)
         and the points' times (scanTimes), as the script's. Never stops a covariance."""
         from lss_core import covariance_export as ce, patching
         order=list(self.refPatchOrder)
@@ -10763,9 +10770,11 @@ class MainWindow (QMainWindow):
             pts=getattr(self,'refPatchPoints',None) or {}
             minutes=patching.join_minutes(inp,order,pts,lambda k:self.scanTimes(k).start)
             q_los={j:float(np.min(np.atleast_2d(np.asarray(inp[order[j+1]],float))[:,0])) for j in range(len(order)-1)}
+            moved={j:self.refJoinMoved(order[j],order[j+1]) for j in range(len(order)-1)}
             if applied is not None:
-                return ce.with_between_scans(ref,rrf,applied,True,minutes,q_los)
-            return ce.with_between_scans(ref,rrf,ce.between_scan_steps(inp,order,minutes),False,minutes,q_los)
+                return ce.with_between_scans(ref,rrf,applied,True,minutes,q_los,moved=moved)
+            return ce.with_between_scans(ref,rrf,ce.between_scan_steps(inp,order,minutes,moved=moved),False,minutes,
+                                         q_los,moved=moved)
         except Exception as e:
             self.log.info('the between-scan term of the sidecar was not made: %s',e,exc_info=True)
             return ref,rrf

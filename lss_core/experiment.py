@@ -104,6 +104,7 @@ class ReflectivityResult:
     energy_kev: float = None                           # the first scan's energy: the sidecar's sQz (#378)
     join_minutes: dict = None                          # {join: minutes between the overlap points, or None}: the
     #                                                    between-scan term the sidecar offers (#375)
+    join_moved: dict = None                            # {join: the sample moved between the scans, None not known}
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -144,14 +145,15 @@ class ReflectivityResult:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
         ref, rrf = ce.finish(cd, st.get('qc', 0.0217), st.get('qoff', 0.0), st.get('norm_factor'), st.get('rrf', True))
         # #375: the between-scan step error as an optional term: taken out of stitch when the patch used it
-        # (between_scans on), else offered from BETWEEN_SCANS_17C for a fitter to switch on
+        # (between_scans on), else offered from BETWEEN_SCANS_SPLIT for a fitter to switch on
         applied = bool(st.get('between_scans')) and method in ('joint', 'stitched')
         table = st.get('between_scans') if applied else None
         minutes = st.get('join_minutes') or self.join_minutes or {}
+        moved = st.get('join_moved') or self.join_moved or {}
         q_los = {j: float(np.min(np.atleast_2d(np.asarray(self.per_scan[self.order[j + 1]], float))[:, 0]))
                  for j in range(len(self.order) - 1)}
-        bs = (steps or {}) if applied else ce.between_scan_steps(self.per_scan, self.order, minutes, table)
-        ref, rrf = ce.with_between_scans(ref, rrf, bs, applied, minutes, q_los, table)
+        bs = (steps or {}) if applied else ce.between_scan_steps(self.per_scan, self.order, minutes, table, moved)
+        ref, rrf = ce.with_between_scans(ref, rrf, bs, applied, minutes, q_los, table, moved)
         # #378: the fitter's priors as optional top-level keys (normalisation, Qoff as given, the edge's sQz)
         return ce.with_parameters(ref, rrf, ce.fit_parameters(ref, energy_kev=self.energy_kev,
                                                               qc=st.get('qc', 0.0217)))
@@ -496,13 +498,17 @@ class Experiment:
         (reflectivity.roi_bad_pixel_pass, C62's arithmetic; F95 B3, off by default until rule 12).
         ``between_scans``: an extra step error between two joined scans, what
         changes on the sample or beam between them (DATA_NEEDS 17c): None or
-        False (default) off; True the measured table
-        (``patching.BETWEEN_SCANS_17C``: none below Qz 0.05, 0.8 % at 0.05–0.25
-        once the overlap points are a minute or more apart, 5.6 % above 0.25);
-        or a table of the same form. Each join's X goes into its factor's
+        False (default) off; True the measured table, split by whether the
+        sample moved between the scans (``patching.BETWEEN_SCANS_SPLIT``, #375:
+        moved, 0.94 % at 0.05–0.25 once the overlap points are a minute or more
+        apart and 6.9 % above 0.25; not moved, none below 0.25 and 5.6 % above;
+        none below Qz 0.05); or a table of the same form (a dict of 'moved' and
+        'still' rows, or one set of rows for every join, as
+        ``patching.BETWEEN_SCANS_17C``). Each join's X goes into its factor's
         error, so the curve's error column and ``covariance`` both carry it;
         the values never change. The joint patch only. ``settings`` keeps the
-        terms used ('step_terms') and each join's minutes ('join_minutes').
+        terms used ('step_terms'), each join's minutes ('join_minutes') and
+        whether the sample moved ('join_moved').
         ``foil_prior`` (default True since 2026-12-02, #395; the window's
         preference): at each fitted join the calibrated foils' ratio is
         combined with the fitted factor (``reflectivity.foil_prior``), except
@@ -568,7 +574,9 @@ class Experiment:
                              prior=prior)
         ref, out_rrf = refl.finish(patched[:, :3] if patched.shape[1] > 3 else patched,
                                    qc, qoff, norm_factor, rrf)
-        extra = dict(between_scans=between_scans, step_terms=step_terms, join_minutes=minutes) if between_scans else {}
+        moved = self._join_moved(order)
+        extra = (dict(between_scans=between_scans, step_terms=step_terms, join_minutes=minutes, join_moved=moved)
+                 if between_scans else {})
         if prior:
             extra['foil_prior'] = prior
         return ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
@@ -577,7 +585,7 @@ class Experiment:
                                        mask=[list(sp) for sp in masked] if mask else None, **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
                                   self._foil_settings(order) if factors or prior else None,
-                                  self._energy_kev(order), minutes)
+                                  self._energy_kev(order), minutes, moved)
 
     def _energy_kev(self, order):
         """The first scan's energy (keV) from its wavelength, or None."""
@@ -621,14 +629,24 @@ class Experiment:
             return {}, {}
         if method == 'legacy':
             raise ValueError('a between-scan step error needs the joint patch (the legacy files never change)')
-        table = patching.BETWEEN_SCANS_17C if table is True else tuple(tuple(r) for r in table)
+        table = patching.between_scan_table(table)
         minutes = self._join_minutes(per_scan, order, pts)
+        moved = self._join_moved(order)
         terms = {}
         for j in range(len(order) - 1):
-            x = patching.between_scan_term(float(per_scan[order[j + 1]][:, 0].min()), minutes[j], table)
+            x = patching.between_scan_term(float(per_scan[order[j + 1]][:, 0].min()), minutes[j], table, moved[j])
             if x:
                 terms[j] = x
         return terms, minutes
+
+    def _join_moved(self, order):
+        """{join: whether the sample moved between its two scans (joinchecks.sample_moved), None not known}."""
+        from . import joinchecks as jc
+        out = {}
+        for j in range(len(order) - 1):
+            a, b = self.scans.get(order[j]), self.scans.get(order[j + 1])
+            out[j] = None if a is None or b is None else jc.sample_moved(a.parameters, b.parameters)
+        return out
 
     def _join_minutes(self, per_scan, order, pts):
         """{join: minutes from the earlier scan's overlap points to the later's (medians), or None}

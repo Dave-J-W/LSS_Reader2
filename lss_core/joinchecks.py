@@ -115,6 +115,19 @@ def sample_moves(params_a, params_b, tol=SAMPLE_MOVE_TOL, motors=SAMPLE_MOTORS):
     return out
 
 
+def sample_moved(params_a, params_b, tol=SAMPLE_MOVE_TOL, motors=SAMPLE_MOTORS):
+    """Whether the sample moved between two scans (``sample_moves`` not empty); None when neither header gives
+    any of ``motors`` in both scans (old files): not known (#375; ``patching.between_scan_term(moved=)``)."""
+    known = False
+    for k in motors:
+        try:
+            float(params_a[k]), float(params_b[k])
+            known = True
+        except (KeyError, TypeError, ValueError):
+            pass
+    return bool(sample_moves(params_a, params_b, tol, motors)) if known else None
+
+
 def p29_join(step, mon_ratio, slits, band=P29_BAND, min_step=P29_MIN_STEP):
     """For a join across a slit change with a known truth: True when its step error ``step`` (ln) is about
     −ln(``mon_ratio``), as when Monc missed part of the added beam (P29); False when not; None when it cannot be

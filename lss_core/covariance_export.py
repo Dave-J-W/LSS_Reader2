@@ -875,14 +875,16 @@ def fit_parameters(ref, qoff=None, qoff_err=None, qoff_method=None, energy_kev=N
 BETWEEN_SCAN = 'between_scan'
 
 
-def between_scan_steps(per_scan, order, minutes=None, table=None):
-    """{join: X} of every join of ``order`` from ``patching.between_scan_term`` (the later scan's first Q_z and
-    ``minutes`` {join: minutes or None}; ``table`` None: ``patching.BETWEEN_SCANS_17C``); 0 where none applies."""
+def between_scan_steps(per_scan, order, minutes=None, table=None, moved=None):
+    """{join: X} of every join of ``order`` from ``patching.between_scan_term`` (the later scan's first Q_z,
+    ``minutes`` {join: minutes or None} and ``moved`` {join: the sample moved, None not known}; ``table`` None:
+    ``patching.BETWEEN_SCANS_SPLIT``); 0 where none applies."""
     from . import patching
-    table = patching.BETWEEN_SCANS_17C if table in (None, True) else tuple(tuple(r) for r in table)
+    table = patching.between_scan_table(table)
     minutes = {int(k): v for k, v in (minutes or {}).items()}
+    moved = {int(k): v for k, v in (moved or {}).items()}
     return {j: patching.between_scan_term(float(np.min(np.atleast_2d(per_scan[order[j + 1]])[:, 0])), minutes.get(j),
-                                          table)
+                                          table, moved.get(j))
             for j in range(len(order) - 1)}
 
 
@@ -899,7 +901,7 @@ def between_scan_cov(a_rows, steps):
     return unc.chain_covariance_full(a_rows, np.diag(x ** 2)) if K > 1 else np.zeros((1, 1))
 
 
-def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table=None):
+def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table=None, moved=None):
     """``ref`` and ``rrf`` (None passes through) with the between-scan step error as an optional term (#375):
     {join: X} ``steps``. ``applied``: True when the reduction used them (``reflectivity(between_scans=...)``):
     their part is then in ``Sigma`` and the error column, and the sidecar takes it out of 'stitch' and gives it as
@@ -915,16 +917,23 @@ def with_between_scans(ref, rrf, steps, applied, minutes=None, q_los=None, table
     a = (ref.provenance or {}).get('a')
     a_rows = [np.asarray(r, float) for r in a[1:]] if a and len(a) == K else None
     cov = between_scan_cov(a_rows, x)
-    table = patching.BETWEEN_SCANS_17C if table in (None, True) else tuple(tuple(r) for r in table)
+    table = patching.between_scan_table(table)
     minutes = {int(k): v for k, v in (minutes or {}).items()}
+    moved = {int(k): v for k, v in (moved or {}).items()}
     q_los = q_los or {}
-    x95 = [patching.between_scan_term(q_los[j], minutes.get(j), patching.BETWEEN_SCANS_17C_95)
-           if j in q_los and x[j] else None for j in range(K - 1)]
+    t95 = (patching.BETWEEN_SCANS_SPLIT_95 if table == patching.BETWEEN_SCANS_SPLIT else
+           patching.BETWEEN_SCANS_17C_95 if table == patching.BETWEEN_SCANS_17C else None)
+    x95 = [patching.between_scan_term(q_los[j], minutes.get(j), t95, moved.get(j))
+           if t95 is not None and j in q_los and x[j] else None for j in range(K - 1)]
+
+    def rows(t):
+        return [[lo, None if hi == math.inf else hi, v, after] for lo, hi, v, after in t]
     prov = dict(source='DATA_NEEDS 17c: docs/studies/excess_remedy_real/joins/summary.md (#375)',
                 applied=bool(applied), steps=x, steps_95=x95,
                 joins=[ref.labels[j + 1] for j in range(K - 1)],
                 minutes=[minutes.get(j) for j in range(K - 1)],
-                table=[[lo, None if hi == math.inf else hi, v, after] for lo, hi, v, after in table],
+                sample_moved=[moved.get(j) for j in range(K - 1)],
+                table=({k: rows(v) for k, v in table.items()} if isinstance(table, dict) else rows(table)),
                 tails='heavier than a Gaussian: the 95 % level (steps_95) is 2-10 x the 68 % value (steps)',
                 note=('in the reduction (between_scans on): taken out of stitch, which is the patch without it'
                       if applied else 'not in the reduction (between_scans off): offered for a fitter to switch on'))
