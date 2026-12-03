@@ -147,7 +147,8 @@ def test_nx_two_levels_the_ratio_drifts_along_two_theta():
     joint = gm.pinhole_patch(frames, dataclasses.replace(gp, join_method='joint'), log=log)[3]
     (fc, ec), (fj, ej) = list(chain['factors'].values())[1], list(joint['factors'].values())[1]
     assert joint['join_method'] == 'joint'
-    assert fc == pytest.approx(1.0878, abs=5e-4) and fj == pytest.approx(1.0569, abs=5e-4)
+    # 1.0878 and 1.0569 before the flat field was applied exactly (#390, 2026-12-03): 1.0864 and 1.0555
+    assert fc == pytest.approx(1.0864, abs=5e-4) and fj == pytest.approx(1.0555, abs=5e-4)
     assert ej == pytest.approx(0.0117, abs=5e-4) and ec == pytest.approx(0.0136, abs=5e-4)
     x = joint['joint']
     assert 0.95 < x['chi2_dof'] < 1.05 and x['chi2_2theta_dof'] > 3

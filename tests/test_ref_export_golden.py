@@ -32,8 +32,15 @@ LEGACY_SUFFIX = ''          # becomes '_legacy' once the two-chain export exists
 pytestmark = pytest.mark.gui
 
 
+@pytest.fixture(autouse=True)
+def _restore_flat_field_mode(monkeypatch):
+    """reduce_and_save's ff='legacy' switches lss_core.images.FLAT_FIELD_EXACT off; put it back afterwards."""
+    from lss_core import images
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', images.FLAT_FIELD_EXACT)
+
+
 def reduce_and_save(w, qapp, recorder, out, scan_rows, drops=(), rrf=True,
-                    qz2=False, norm=None, qoff=None, method='legacy', errors='legacy'):
+                    qz2=False, norm=None, qoff=None, method='legacy', errors='legacy', ff='legacy'):
     """Patch the given scans, apply display options, press Export.
 
     ``drops`` holds one text per join (as typed into the patch dialog's drop
@@ -41,10 +48,14 @@ def reduce_and_save(w, qapp, recorder, out, scan_rows, drops=(), rrf=True,
     'legacy' (the fixtures were written with it), or None for the default.
     ``errors``: 'legacy' (the fixtures' error model; the default is budget x
     1.12 since 2026-11-28), or None to keep the window's.
+    ``ff``: 'legacy' (PILATUS3 frames as camserver stored them, as the fixtures were written; the default
+    applies the flat field exactly since 2026-12-03, #390), or None to keep the window's.
     Returns the two file paths.
     """
     if method is not None:
         w.setPreference('ref_patch_method', method)
+    if ff == 'legacy':
+        w.setPreference('pilatus_ff_legacy', True)
     if errors == 'legacy':
         w.errorModeComboBox.setCurrentIndex(0)  # the legacy files; the default is budget x 1.12 since 2026-11-28
         recorder.messages.clear()               # its 'Error model: legacy' note

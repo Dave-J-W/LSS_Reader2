@@ -331,10 +331,34 @@ SOFT_RGBA = (1.0, 0.85, 0.0, 0.85)       # amber: near the limit
 HARD_RGBA = (1.0, 0.0, 0.0, 0.95)        # red: an absorber is needed
 
 
-def saturation(counts, seconds, soft=SOFT_CPS, hard=HARD_CPS):
+def saturation_limits(header=None):
+    """(soft, hard) in counts per second for a frame: for a PILATUS3 frame with a camserver header
+    (``lss_core.pilatus3.Header`` with Count_cutoff and Exposure_time) the owner's choice of 2026-12-02 (#389):
+    soft = the top of the 'target' band, 1.5e5, and hard = 0.95 × Count_cutoff / Exposure_time; else
+    (SOFT_CPS, HARD_CPS)."""
+    from . import pilatus3
+    h = pilatus3.hard_cps(header)
+    return (SOFT_CPS, HARD_CPS) if h is None else (pilatus3.TARGET_CPS, h)
+
+
+def saturation(counts, seconds, soft=None, hard=None, header=None):
     """(above soft, above hard, highest cps) for a frame of raw ``counts``
     counted for ``seconds``; (None, None, None) when the time is not known
-    or not positive. 'Above soft' includes the pixels above hard."""
+    or not positive. 'Above soft' includes the pixels above hard.
+
+    With a camserver ``header`` (#389) the time is its Exposure_time, the limits are ``saturation_limits``'
+    and every saturated pixel (``pilatus3.saturated``: a full counter, which reads below Count_cutoff
+    wherever the flat field is below 1) counts as above hard. ``soft``/``hard`` given override the limits."""
+    from . import pilatus3
+    s0, h0 = saturation_limits(header)
+    soft = s0 if soft is None else soft
+    hard = h0 if hard is None else hard
+    if pilatus3.hard_cps(header) is not None:
+        seconds = header.exposure_s
+        full = pilatus3.saturated(counts, header)
+        if full is not None and np.shape(full) == np.shape(counts):
+            s, h, top = saturation(counts, seconds, soft, hard)
+            return s | full, h | full, top
     try:
         t = float(seconds)
     except (TypeError, ValueError):
@@ -354,18 +378,27 @@ def saturation_rgba(above_soft, above_hard):
     return out
 
 
-def saturation_text(n_soft, n_hard):
-    """The short note for a frame's title ('' when nothing is above the soft limit)."""
+def saturation_text(n_soft, n_hard, soft=SOFT_CPS, hard=HARD_CPS, top_cps=None):
+    """The short note for a frame's title ('' when nothing is above the soft limit). With ``top_cps`` (the
+    peak pixel's rate, PILATUS3 frames with a header, #389) the peak's rate band is named after it."""
+    from . import pilatus3
+    tail = ''
+    if n_soft and not n_hard and top_cps is not None and np.isfinite(top_cps):
+        tail = ' (peak %s: %s)' % (_short(top_cps), pilatus3.band(top_cps))
     if n_hard:
-        return '%d px > %s cps: absorber needed' % (n_hard, _short(HARD_CPS))
+        return '%d px saturated or > %s cps: absorber needed' % (n_hard, _short(hard)) if top_cps is not None \
+            else '%d px > %s cps: absorber needed' % (n_hard, _short(hard))
     if n_soft:
-        return '%d px > %s cps' % (n_soft, _short(SOFT_CPS))
+        return '%d px > %s cps%s' % (n_soft, _short(soft), tail)
     return ''
 
 
 def _short(v):
     """1.1e6 for 1100000, 1e5 for 100000."""
-    m, e = ('%.2g' % v).split('e')
+    t = '%.2g' % v
+    if 'e' not in t:                     # below 1e5 '%.2g' gives a plain number (50, 1.5e+04 aside)
+        return t
+    m, e = t.split('e')
     return '%se%d' % (m, int(e))
 
 

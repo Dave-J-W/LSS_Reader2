@@ -58,7 +58,7 @@ def test_prefetch_fills_the_cache_and_later_reads_are_hits(exp, cold):
 
 def test_prefetched_values_equal_serial_reads(exp, cold):
     paths = _paths(exp)[:30]
-    serial = [images._read(p) for p in paths]
+    serial = [images.read_pilatus(p, cache=False) for p in paths]   # as read without the cache (#390: flat field exact)
     images.prefetch(paths, workers=4)
     for p, ref in zip(paths, serial):
         got = images.read_pilatus(p)
@@ -228,7 +228,7 @@ def test_disk_cache_with_threads(exp, cold, monkeypatch, tmp_path):
     assert not glob.glob(str(tmp_path / 'dc' / '*' / '*.tmp'))
     cold.clear()
     for p in paths:
-        assert np.array_equal(images.read_pilatus(p), images._read(p))
+        assert np.array_equal(images.read_pilatus(p), images.read_pilatus(p, cache=False))
     diskcache.clear()
 
 

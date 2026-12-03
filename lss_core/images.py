@@ -7,6 +7,9 @@ images as float64 — bit for bit identical to the earlier
 ``TwoDDetector.openFile`` code (checked on every image of the sample sets
 in ``tests/test_lss_core.py``), about ten times faster, and cached in
 memory so that selecting a frame again does not read the file again.
+Since 2026-12-03 (#390) a PILATUS3 frame whose camserver flat field is in
+``lss_core/data/pilatus`` gets that flat field exactly (float64; see
+``read_pilatus``); ``exact_flat_field=False`` gives the values as stored.
 
 ``SHAPE_100K`` is the (rows, columns) of a Pilatus 100K frame as presented
 (the file's 487 × 195 pixels rotated: 487 rows, 195 columns). The window's
@@ -26,27 +29,49 @@ CACHE = MemoryCache()
 SHAPE_100K = (487, 195)          # (rows, columns) as presented; see the module docstring
 FAST_READ_S = 0.004              # prefetch: a read faster than this (a local disk) is not worth threads; see prefetch
 PIXEL_MM = 0.172                 # Pilatus pixel (mm); see the module docstring
+# PILATUS3 flat field applied exactly by read_pilatus (#390; the default since 2026-12-03). The window sets it
+# from the preference 'pilatus_ff_legacy'; scripts may set it, or pass exact_flat_field= to read_pilatus.
+FLAT_FIELD_EXACT = True
 
 
 def _read(path):
     with Image.open(path) as im:
         raw = np.asarray(im)
+        text = im.tag_v2.get(270) if hasattr(im, 'tag_v2') else None
+    try:                                  # the camserver header, kept so read_pilatus need not open it again
+        from . import pilatus3
+        pilatus3.remember_header(file_key(path), text)
+    except OSError:
+        pass
     frame = np.ascontiguousarray(np.rot90(raw, 3),
                                  dtype=np.float64 if raw.dtype.kind == 'f' else np.int64)
     frame.setflags(write=False)          # shared through the cache
     return frame
 
 
-def read_pilatus(path, cache=True):
+def read_pilatus(path, cache=True, exact_flat_field=None):
     """The frame in ``path`` as a read-only array (see module docstring).
+
+    ``exact_flat_field`` (None: ``FLAT_FIELD_EXACT``): for a PILATUS3 frame whose camserver flat field is in
+    ``lss_core/data/pilatus``, apply that flat field exactly, FF * round(stored / q) (``pilatus3.
+    exact_flat_field``, #390): camserver's own rounding leaves it unapplied below 34-171 counts per pixel. Such
+    frames are float64; every other frame is as stored, bit for bit. False gives the stored values.
 
     Copy it before changing it in place.
     """
     if not cache:
-        return _read(path)
-    # memory first, then the local disk cache (for network drives), then the file
-    return CACHE.get_or_load(path, lambda p: diskcache.load(file_key(p), _read),
-                             lambda a: a.nbytes)
+        frame = _read(path)
+    else:
+        # memory first, then the local disk cache (for network drives), then the file
+        frame = CACHE.get_or_load(path, lambda p: diskcache.load(file_key(p), _read),
+                                  lambda a: a.nbytes)
+    if FLAT_FIELD_EXACT if exact_flat_field is None else exact_flat_field:
+        from . import pilatus3
+        out = pilatus3.exact_flat_field(frame, pilatus3.read_header(path))
+        if out is not frame:
+            out.setflags(write=False)
+            return out
+    return frame
 
 
 def prefetch(paths, workers=None, progress=None):

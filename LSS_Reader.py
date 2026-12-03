@@ -50,6 +50,8 @@ def self_test(specfile, reference_prefix):
     from lss_core.experiment import Experiment
     out = os.path.join(tempfile.mkdtemp(prefix='lss_selftest_'), 'nx')
     exp = Experiment(specfile)
+    from lss_core import images
+    images.FLAT_FIELD_EXACT = False     # the legacy files: frames as camserver stored them (default since #390: exact)
     res = exp.reflectivity([6, 7, 8, 9], method='legacy', errors='legacy')   # the legacy files (default: budget x 1.12)
     res.save(out)
     ok = True

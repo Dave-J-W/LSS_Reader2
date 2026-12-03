@@ -11,6 +11,7 @@ import sys
 
 import pytest
 
+from lss_core import images
 from lss_core.experiment import Experiment
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,6 +59,7 @@ def test_script_reproduces_window_files_synthetic(case, dataset, tmp_path, monke
 ])
 def test_script_reproduces_window_files_real(case, kw, tmp_path, monkeypatch):
     exp = Experiment(NX)
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', False)   # the fixtures: frames as stored (default exact since #390)
     _compare(case, tmp_path, exp.reflectivity([6, 7, 8, 9], method='legacy', errors='legacy', **kw), monkeypatch)
 
 
@@ -71,7 +73,7 @@ def test_script_reproduces_window_files_under_the_default_method(drops, window, 
     qapp.processEvents()
     window.directory = str(tmp_path)
     ref, rrf = reduce_and_save(window, qapp, recorder, str(tmp_path / 'win'), [0, 1], drops=drops, method=None,
-                               errors=None)                      # the defaults, both the method and the errors
+                               errors=None, ff=None)             # the defaults: method, errors, flat field
     assert recorder.exceptions == []
     line = window.reflectivityScript('x')
     assert 'method=' not in line

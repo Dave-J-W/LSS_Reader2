@@ -23,6 +23,7 @@ import json
 import math
 import os
 import re
+import threading
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -125,19 +126,32 @@ def read_header(path):
         key = file_key(path)
     except OSError:
         return None
-    return _read_header(key)
-
-
-@functools.lru_cache(maxsize=4096)
-def _read_header(key):
+    with _HEADER_LOCK:
+        if key in _HEADERS:
+            return _HEADERS[key]
     from PIL import Image
-    path = key[0]
     try:
-        with Image.open(path) as im:
+        with Image.open(key[0]) as im:
             text = im.tag_v2.get(270) if hasattr(im, 'tag_v2') else None
     except Exception:          # noqa: BLE001 - any unreadable file simply has no header
-        return None
-    return parse_header(text)
+        text = None
+    return remember_header(key, text)
+
+
+def remember_header(key, text):
+    """Store the header ``text`` of the file whose ``cache.file_key`` is ``key`` (so a reader that already has
+    the file open, ``images._read``, saves ``read_header`` a second open). Returns its ``Header``."""
+    h = parse_header(text)
+    with _HEADER_LOCK:
+        if len(_HEADERS) >= _HEADER_MAX:
+            _HEADERS.pop(next(iter(_HEADERS)))
+        _HEADERS[key] = h
+    return h
+
+
+_HEADERS = {}
+_HEADER_MAX = 20000
+_HEADER_LOCK = threading.Lock()
 
 
 # ---- detectors and their calibration files -------------------------------------------------------------
@@ -306,6 +320,329 @@ def camserver_mask(header):
         if off <= r < off + n:
             m[r - off, c] = True
     return m
+
+
+@functools.lru_cache(maxsize=8)
+def _presented_factors(serial, ff_name):
+    """(FF, q) in the presented orientation for a detector and flat-field file, read-only; None if unknown."""
+    h = Header(flat_field=ff_name, trim_file='p%s' % serial)
+    ff = flat_field(h)
+    if ff is None:
+        return None
+    ff = np.ascontiguousarray(presented(ff))
+    q = quantise(ff)
+    ff.setflags(write=False)
+    q.setflags(write=False)
+    return ff, q
+
+
+def exact_flat_field(frame, header):
+    """The frame with camserver's flat field applied exactly (#390): FF * round(stored / q) per pixel.
+
+    Camserver stores round(q * c) with q the flat field on a 1/1024 grid, so wherever c < 1 / (2 |1 - q|)
+    (34-171 counts for FF 0.985-1.013, every count at the module edge) the rounding undoes the flat field and
+    the pixel reads c, not FF * c. round(stored / q) recovers c exactly where q >= 1, and within one count
+    (unbiased) in a fraction |1 - q| of pixels where q < 1; multiplying by the exact FF then applies the flat
+    field at every count and removes the 1/1024 quantisation (simulated over 0-3e5 counts: bias from up to
+    +-1.5 % to 0.000 %).
+
+    ``frame`` is presented (as ``images.read_pilatus`` gives it). Negative pixels (camserver's -2) and pixels
+    with no flat field (FF 0) are left as stored. Returns ``frame`` itself when the frame has no camserver
+    header or its flat field is not in ``data/pilatus`` (other detectors, other thresholds), else a new
+    float64 array.
+    """
+    if header is None or not header.serial or not header.flat_field:
+        return frame
+    f = _presented_factors(header.serial, os.path.basename(header.flat_field))
+    if f is None or f[0].shape != np.shape(frame):
+        return frame
+    ff, q = f
+    s = np.asarray(frame, np.float64)
+    ok = (s >= 0) & (q > 0)
+    out = s.copy()
+    out[ok] = ff[ok] * np.floor(s[ok] / q[ok] + 0.5)
+    return out
+
+
+# ---- saturation and rate bands (#389) -------------------------------------------------------------------
+
+# The owner's choice (2026-12-02, #389, in place of 1.1e6 cps): per frame, HARD = 0.95 x Count_cutoff / T, and
+# bands on the peak pixel's rate. The error left after camserver's correction is modelled as 15 % of the loss
+# it corrects (the table's error taken as 5-15 % of the loss; the 200K at 10 keV, 4.5 keV, Vrf -0.121).
+HARD_FRACTION = 0.95
+BANDS = ((5e4, 'green', 'loss <= 1.1 %, <= 0.16 % left after correction'),
+         (1.5e5, 'target', 'loss <= 3.3 %, <= 0.5 % left after correction'),
+         (5e5, 'amber', 'loss <= 9.3 %, <= 1.4 % left after correction'),
+         (math.inf, 'red', 'loss > 9.3 %, > 1.4 % left after correction'))
+TARGET_CPS = BANDS[1][0]
+
+
+def hard_cps(header):
+    """0.95 x Count_cutoff / Exposure_time (counts/s per pixel), or None without them."""
+    if header is None or not header.count_cutoff or not header.exposure_s:
+        return None
+    return HARD_FRACTION * header.count_cutoff / header.exposure_s
+
+
+def band(rate_cps):
+    """The band ('green', 'target', 'amber', 'red') of a pixel rate (counts/s); None if not finite."""
+    r = float(rate_cps)
+    if not np.isfinite(r):
+        return None
+    for top, name, _ in BANDS:
+        if r <= top:
+            return name
+    return 'red'
+
+
+def band_text(name):
+    for _, n, text in BANDS:
+        if n == name:
+            return text
+    return ''
+
+
+def saturated(values, header, exact=None):
+    """Boolean mask of the pixels whose counter was full (#389), for a presented frame.
+
+    Camserver clamps a full counter at Count_cutoff - 1 and then multiplies by the flat field, so a saturated
+    pixel reads round(q x (C - 1)): below C wherever FF < 1. Exact test (the frame's flat field known): the
+    recovered integer c >= C - 2, where c = values / FF for frames read with the flat field exact (``exact``,
+    default ``images.FLAT_FIELD_EXACT``) and round(values / q) for frames as stored. Otherwise the conservative
+    values >= 0.95 x C. None without a ``Count_cutoff``.
+    """
+    if header is None or not header.count_cutoff:
+        return None
+    v = np.asarray(values, float)
+    cut = header.count_cutoff
+    f = None
+    if header.serial and header.flat_field:
+        f = _presented_factors(header.serial, os.path.basename(header.flat_field))
+    if f is None or f[0].shape != v.shape:
+        return v >= HARD_FRACTION * cut
+    if exact is None:
+        from . import images
+        exact = images.FLAT_FIELD_EXACT
+    ff, q = f
+    with np.errstate(divide='ignore', invalid='ignore'):
+        c = v / ff if exact else np.floor(v / q + 0.5)
+    return np.where(ff > 0, c >= cut - 2, v >= HARD_FRACTION * cut)
+
+
+# ---- counting uncertainty, saturated points included (#388) ---------------------------------------------
+
+K_RATE = 0.15          # the rate-correction systematic as a fraction of the loss corrected (assumption: 5-15 %)
+SIGMA_FORMS = ('conservative', 'dead-time')
+
+
+@dataclass(frozen=True)
+class PixelErrors:
+    """Per-pixel value and uncertainty of a PILATUS3 frame (``pixel_uncertainty``); arrays of the frame's shape.
+
+    ``value`` is FF x c (NaN where masked); ``sigma_stat`` the counting part (NaN where masked or saturated);
+    ``sigma_rate`` the rate-correction systematic, kept apart (correlated between pixels at similar rates);
+    ``saturated`` marks full counters, whose value is a lower bound; ``masked`` camserver's -2 pixels, the
+    mask file's and those without a flat field; ``raw`` the counts the counter saw, n; ``loss`` 1 - n / c.
+    """
+    value: np.ndarray
+    sigma_stat: np.ndarray
+    sigma_rate: np.ndarray
+    saturated: np.ndarray
+    masked: np.ndarray
+    raw: np.ndarray
+    loss: np.ndarray
+    exposure_s: float
+    form: str
+
+
+@dataclass(frozen=True)
+class BoxErrors:
+    """A box's sum (``box_uncertainty``). ``lower_bound`` when any pixel is saturated: then ``sigma_stat`` is
+    NaN, ``saturated_fraction`` is the saturated pixels' share of ``value``, and the point is to be left out of
+    stitching and fits by default (owner, 2026-12-02: "the counting uncertainty on saturated points is
+    estimated and propagated reusably")."""
+    value: float
+    sigma_stat: float
+    sigma_rate: float
+    n_pixels: int
+    n_saturated: int
+    n_masked: int
+    saturated_fraction: float
+    peak_cps: float
+    band: str
+
+    @property
+    def lower_bound(self):
+        return self.n_saturated > 0
+
+
+def _slope(table, obs_rate):
+    """d incoming / d observed of the table at ``obs_rate`` (counts/s), from the table's own segments."""
+    inc, obs = _monotonic(*rate_table(table.vrf, table.thr_over_e, folder=table.folder, retrigger=table.retrigger))
+    i = np.clip(np.searchsorted(obs, obs_rate, side='right'), 1, len(obs) - 1)
+    return (inc[i] - inc[i - 1]) / (obs[i] - obs[i - 1])
+
+
+def pixel_uncertainty(values, header, table=None, exact=None, form='conservative', k=K_RATE, mask=None):
+    """Value and uncertainty of every pixel of a presented PILATUS3 frame (#388), or None when the header or
+    the frame's flat field is missing (the caller then keeps its own errors).
+
+    Per pixel, from camserver's measured arithmetic (module docstring):
+    - c = round(stored / q), or round(value / FF) for frames read with the flat field exact (``exact``,
+      default ``images.FLAT_FIELD_EXACT``);
+    - n = T x obs(c / T), the counts the counter saw (the table is one-to-one below its maximum); L = 1 - n / c;
+    - sigma of c: ``form`` 'conservative' (default) g sqrt(n), g = d inc / d obs at n / T; 'dead-time'
+      sqrt(c / (1 - L)). They agree within 3 % below 1e5 cps; the dispersion test of DATA_NEEDS settles it;
+    - value FF x c; sigma_stat^2 = FF^2 sigma_c^2 + the roundings: (1 + q^2) / 12 for stored values, FF^2 (1/12
+      + max(0, 1 - q)) for exact ones (c's rounding, and the one-count slips where q < 1);
+    - sigma_rate = k L value, separate;
+    - saturated (c >= Count_cutoff - 2): the value is a lower bound, sigma_stat NaN.
+    ``mask`` (presented, True = excluded) adds to camserver's -2 pixels.
+    """
+    if header is None or not header.count_cutoff or not header.exposure_s:
+        return None
+    if form not in SIGMA_FORMS:
+        raise ValueError('form must be one of %s' % (SIGMA_FORMS,))
+    f = _presented_factors(header.serial, os.path.basename(header.flat_field)) \
+        if header.serial and header.flat_field else None
+    s = np.asarray(values, float)
+    if f is None or f[0].shape != s.shape:
+        return None
+    table = table or identify_table(header)
+    if table is None:
+        return None
+    if exact is None:
+        from . import images
+        exact = images.FLAT_FIELD_EXACT
+    ff, q = f
+    t = float(header.exposure_s)
+    masked = (s < 0) | ~(q > 0) | ~np.isfinite(s)
+    if mask is not None:
+        masked |= np.asarray(mask, bool)
+    good = ~masked
+    with np.errstate(divide='ignore', invalid='ignore'):
+        c = np.where(good, np.floor((s / ff if exact else s / q) + 0.5), np.nan)
+    sat = good & (c >= header.count_cutoff - 2)
+    n = np.full(s.shape, np.nan)
+    n[good] = t * table.observed(c[good] / t)
+    with np.errstate(divide='ignore', invalid='ignore'):
+        loss = np.where(good & (c > 0), 1.0 - n / c, 0.0)
+        if form == 'conservative':
+            g = np.ones(s.shape)
+            g[good] = _slope(table, n[good] / t)
+            sig_c = g * np.sqrt(np.maximum(n, 0.0))
+        else:
+            sig_c = np.sqrt(np.maximum(c, 0.0) / (1.0 - loss))
+    value = np.where(good, ff * c, np.nan)
+    rounding = ff ** 2 * (1 / 12 + np.maximum(0.0, 1 - q)) if exact else (1 + q ** 2) / 12
+    sigma = np.sqrt(ff ** 2 * sig_c ** 2 + rounding)
+    sigma = np.where(good & ~sat, sigma, np.nan)
+    sigma_rate = np.where(good, k * loss * value, np.nan)
+    return PixelErrors(value=value, sigma_stat=sigma, sigma_rate=sigma_rate, saturated=sat, masked=masked,
+                       raw=n, loss=loss, exposure_s=t, form=form)
+
+
+def box_uncertainty(pe, box):
+    """Sum of a box of ``PixelErrors`` (#388). ``box`` = (r0, r1, c0, c1) numpy slices, or a boolean mask.
+
+    value = sum of the unmasked pixels; sigma_stat^2 = sum of sigma_stat^2 (NaN when any pixel is saturated:
+    the value is then a lower bound); sigma_rate = sum of sigma_rate (fully correlated, conservative); masked
+    pixels are left out and counted."""
+    if isinstance(box, tuple):
+        sel = np.zeros(pe.value.shape, bool)
+        r0, r1, c0, c1 = box
+        sel[r0:r1, c0:c1] = True
+    else:
+        sel = np.asarray(box, bool)
+    use = sel & ~pe.masked
+    v = pe.value[use]
+    total = float(np.sum(v)) if v.size else 0.0
+    nsat = int(np.sum(pe.saturated[use]))
+    sig = float(np.sqrt(np.sum(pe.sigma_stat[use] ** 2))) if nsat == 0 else math.nan
+    frac = float(np.sum(pe.value[use & pe.saturated]) / total) if nsat and total > 0 else 0.0
+    peak = float(np.max(v)) / pe.exposure_s if v.size else 0.0
+    return BoxErrors(value=total, sigma_stat=sig, sigma_rate=float(np.sum(pe.sigma_rate[use])),
+                     n_pixels=int(use.sum()), n_saturated=nsat, n_masked=int(np.sum(sel & pe.masked)),
+                     saturated_fraction=frac, peak_cps=peak, band=band(peak))
+
+
+# ---- per-pixel mask tiers (#391) ------------------------------------------------------------------------
+
+# Measured on 887 frames (4.5 keV) and the 4.5 keV flat field of the 200K (S/N 2-0325), 2026-12-02. File
+# coordinates of the 195 x 487 module. A pixel takes the lowest tier that applies; 0 = none (TIER_NONE).
+TIER_NONE = 99
+TIERS = {
+    0: 'camserver bad-pixel mask (-2 in every frame): excluded everywhere',
+    1: 'module edge, 2 pixels deep (FF 0.60, 0.75; 1 count wrong in 25-40 % of cases, low counts up to +59 % '
+       'high): excluded everywhere',
+    2: 'edge ramp, 2-7 pixels from the edge (FF 0.86-0.99; large corrections of unknown accuracy): excluded '
+       'from background boxes, allowed in a signal box',
+    3: 'chip-boundary triplets (larger pixels, FF about 0.98, charge sharing): not masked; a warning when a '
+       'signal box touches one',
+    4: 'interior pixel (outside tiers 0-3) with FF > 1.032 or < 0.847: corrected by the flat field; information '
+       'only (76 at 4.5 keV; the 164 of the 2026-12-02 survey included the edge ramp)',
+}
+CHIP_COLUMNS = tuple(c for start in (59, 120, 181, 242, 303, 364, 425) for c in range(start, start + 3))
+CHIP_ROWS = (96, 97, 98)
+EDGE_DEPTH = 2
+RAMP_DEPTH = 8           # tier 2: distance 2..7 from the module edge
+T4_LIMITS = (0.847, 1.032)
+
+
+@functools.lru_cache(maxsize=8)
+def _tiers_file(serial, ff_name):
+    rec = detector(serial)
+    if rec is None:
+        return None
+    n_rows, n_cols = rec['frame_rows'], rec['file_columns']
+    rows = np.arange(n_rows)[:, None]
+    cols = np.arange(n_cols)[None, :]
+    dist = np.minimum(np.minimum(rows, n_rows - 1 - rows), np.minimum(cols, n_cols - 1 - cols))
+    t = np.full((n_rows, n_cols), TIER_NONE, np.int16)
+    h = Header(flat_field=ff_name, trim_file='p%s' % serial)
+    ff = flat_field(h) if ff_name else None
+    if ff is not None:
+        interior = dist >= RAMP_DEPTH
+        t[interior & ((ff > T4_LIMITS[1]) | (ff < T4_LIMITS[0]))] = 4
+    chip = np.zeros_like(t, bool)
+    chip[:, list(CHIP_COLUMNS)] = True
+    chip[list(CHIP_ROWS), :] = True
+    t[chip] = 3
+    t[(dist >= EDGE_DEPTH) & (dist < RAMP_DEPTH)] = 2
+    t[dist < EDGE_DEPTH] = 1
+    cam = camserver_mask(h)
+    if cam is not None:
+        t[cam] = 0
+    t.setflags(write=False)
+    return t
+
+
+def mask_tiers(header, oriented='presented'):
+    """The tier (0-4, ``TIER_NONE`` elsewhere) of every pixel of a frame of this detector, or None for a
+    detector without a record (#391). ``oriented``: 'presented' (as ``images.read_pilatus``) or 'file'."""
+    if header is None or not header.serial:
+        return None
+    t = _tiers_file(header.serial, os.path.basename(header.flat_field) if header.flat_field else '')
+    if t is None:
+        return None
+    return presented(t) if oriented == 'presented' else t
+
+
+def excluded(tiers, role='signal'):
+    """Boolean mask of pixels left out of a box of this ``role`` ('signal' or 'background'): tiers 0 and 1
+    everywhere, tier 2 from background boxes."""
+    t = np.asarray(tiers)
+    if role == 'background':
+        return t <= 2
+    if role == 'signal':
+        return t <= 1
+    raise ValueError("role must be 'signal' or 'background'")
+
+
+def touches_chip_boundary(tiers, box):
+    """True when the box (r0, r1, c0, c1) holds a tier-3 pixel: the warning of #391."""
+    r0, r1, c0, c1 = box
+    return bool(np.any(np.asarray(tiers)[r0:r1, c0:c1] == 3))
 
 
 def presented(a):

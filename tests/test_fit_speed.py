@@ -189,10 +189,12 @@ def test_the_nx_burn_does_not_depend_on_the_number_of_workers_and_keeps_its_numb
     _same(out['1'].values, out['4'].values)
     c = out['1'].trends['intensity']
     assert c.best == 'linear' and out['1'].safe_time()[1] == 'fwhm'
-    assert out['1'].safe_time()[0] == pytest.approx(39.09154419437348, rel=1e-9)
-    assert c.fits['double exponential'].chi2 == pytest.approx(14.820314178697831, rel=1e-9)
-    assert c.fits['exponential'].params[0] == pytest.approx(0.00029537196682025857, rel=1e-9)
-    assert c.change.confident == pytest.approx(61.861101374484655, rel=1e-9)
+    # the flat field applied exactly (#390, 2026-12-03); before: 39.09154419437348, 14.820314178697831,
+    # 0.00029537196682025857, 61.861101374484655
+    assert out['1'].safe_time()[0] == pytest.approx(40.187248132291614, rel=1e-9)
+    assert c.fits['double exponential'].chi2 == pytest.approx(14.848407080537779, rel=1e-9)
+    assert c.fits['exponential'].params[0] == pytest.approx(0.00029504378202069423, rel=1e-9)
+    assert c.change.confident == pytest.approx(60.91605270833415, rel=1e-9)
 
 
 class _Spy(progress.Progress):

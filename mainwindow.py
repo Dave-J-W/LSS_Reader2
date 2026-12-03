@@ -43,6 +43,8 @@ from lss_core import peaks
 from lss_core import workbook as workbookmod
 from lss_core import readerlock
 from lss_core import absorbers
+from lss_core import images
+from lss_core import pilatus3
 from lss_core import preferences as prefs_store
 from lss_core import progress as progressmod
 import statusprogress
@@ -290,6 +292,7 @@ class MainWindow (QMainWindow):
         self.ui.plotMoveUpPushButton.setIcon(QIcon(resource('arrow_up.png')))
         self.ui.plotMoveDownPushButton.setIcon(QIcon(resource('arrow_down.png')))
         self.prefs=prefs_store.load()           # before the signals: the fit controls read their options from it
+        images.FLAT_FIELD_EXACT=not self.prefs.get('pilatus_ff_legacy',False)   # #390: PILATUS3 flat field exactly
         self.wrapReductionsForAutoSave()        # before the signals: every connection reaches the wrapped method
         self.init_signals()
         self.log=reader_log.get_logger()
@@ -2609,6 +2612,13 @@ class MainWindow (QMainWindow):
                  'normalise once, Sigma N / Sigma M (owner, 2026-11-23; F81). On: the equal-weight mean, as before.'),
                 ('gisaxs_raw_counts','prefGisaxsRawCheckBox','GISAXS: raw counts (legacy)',
                  'Off (default): GISAXS sums frames per Monc (Sigma N / Sigma M, F91). On: the raw counts, as before.'),
+                ('pilatus_ff_legacy','prefPilatusFfLegacyCheckBox','PILATUS3 flat field: as camserver stored (legacy)',
+                 'Off (default since 2026-12-03, #390): frames of a PILATUS3 whose camserver flat field the reader has '
+                 '(the 200K, S/N 2-0325, at 4.5 keV) get that flat field exactly: FF x round(stored / q). Camserver '
+                 'stores round(q x c) with q the flat field on a 1/1024 grid, so below 34-171 counts per pixel '
+                 '(every count at the module edge) its rounding leaves the flat field unapplied: low-count pixels '
+                 'read up to 1.5 % off (+59 % at the module edge), about +0.3 % for a specular box. On: the values '
+                 'as stored, as before. Applies to frames read after the change.'),
                 ('mca_fit_legacy','prefMcaFitLegacyCheckBox','Fluorescence fit: legacy Fit dialog',
                  'Off (default): the MCA tab\'s Fit lines runs the line fit (lss_core.peaks), and the legacy Fit, Fit All '
                  'and Accept buttons are hidden. On: Fit runs the legacy fit dialog, and those buttons show (owner, '
@@ -2864,6 +2874,8 @@ class MainWindow (QMainWindow):
             self.updateBadges()
         if key=='mca_fit_legacy':
             self.applyMcaFitMode()
+        if key=='pilatus_ff_legacy':
+            images.FLAT_FIELD_EXACT=not value
         if key=='burn_legacy_tab' and getattr(self,'uipdburn',None) is not None:
             tabs=getattr(self.uipdburn,'burnTabWidget',None)
             if tabs is not None:
@@ -5316,7 +5328,13 @@ class MainWindow (QMainWindow):
     SATURATION_TIP=('Amber pixels: above %s counts per second (the soft limit); red: above %s counts per second, '
                     'an absorber is needed (owner, 2026-11-23, Q-IMG-10). Counts per second are the raw counts over '
                     'the point\'s counting time (SPEC Seconds); whether the detector already corrected its counts '
-                    'for rate is not known here. In a sum, any frame above the limit marks the pixel (F97).')
+                    'for rate is not known here. In a sum, any frame above the limit marks the pixel (F97). '
+                    "PILATUS3 frames with a camserver header (owner, 2026-12-02, #389): the time is the header's "
+                    'Exposure_time; red marks saturated pixels (a full counter reads below Count_cutoff wherever '
+                    'the flat field is below 1) and pixels above 0.95 x Count_cutoff / Exposure_time; amber marks '
+                    "pixels above 1.5e5 counts per second. The peak pixel's band: green up to 5e4 (camserver's "
+                    'correction leaves <= 0.16 %%), target up to 1.5e5 (<= 0.5 %%), amber up to 5e5 (<= 1.4 %%), '
+                    'red above (model: 15 %% of the loss corrected; the 200K at 4.5 keV).')
 
     def pilSeconds(self,i):
         """The counting time of frame i (its point's SPEC 'Seconds'), or None."""
@@ -5325,16 +5343,30 @@ class MainWindow (QMainWindow):
         except (KeyError,IndexError,TypeError,ValueError):
             return None
 
+    def pilHeader(self,i):
+        """The camserver header of frame i (lss_core.pilatus3.Header, cached per file), or None (#389)."""
+        try:
+            return pilatus3.read_header(self.pilFileNames[i])
+        except (AttributeError,IndexError,KeyError,TypeError):
+            return None
+
     def pilSaturationCue(self,overlay,frames,extent):
         """Mark the pixels of ``frames`` above the count-rate limits on
-        ``overlay`` (F97); returns the short note for the title."""
+        ``overlay`` (F97); returns the short note for the title. Frames with a camserver header get the
+        per-frame limits and the saturated pixels (#389)."""
         soft=hard=None
+        limits,top=None,None
         for i in frames:
-            s,h,_=display.saturation(self.pilData[i],self.pilSeconds(i))
+            h0=self.pilHeader(i)
+            s,h,peak=display.saturation(self.pilData[i],self.pilSeconds(i),header=h0)
             if s is None:
                 continue
             soft=s if soft is None else (soft|s)
             hard=h if hard is None else (hard|h)
+            if pilatus3.hard_cps(h0) is not None:
+                lim=display.saturation_limits(h0)
+                limits=lim if limits is None else (lim[0],min(limits[1],lim[1]))
+                top=peak if top is None else max(top,peak)
         n_soft=0 if soft is None else int(soft.sum())
         n_hard=0 if hard is None else int(hard.sum())
         if overlay is not None:
@@ -5344,6 +5376,8 @@ class MainWindow (QMainWindow):
             overlay.set_visible(bool(n_soft))
         self.pilSaturated=getattr(self,'pilSaturated',{})
         self.pilSaturated[tuple(frames)]=(n_soft,n_hard)
+        if limits is not None:
+            return display.saturation_text(n_soft,n_hard,limits[0],limits[1],top_cps=top)
         return display.saturation_text(n_soft,n_hard)
 
     def pilCoordFormatter(self,arr,extent):
@@ -5980,7 +6014,7 @@ class MainWindow (QMainWindow):
         region=display.roi_region(boxes+(old or []),image.shape,direction)
         if region is None:
             return 'No ROI: the boxes are off the frame'
-        soft,hard,_=display.saturation(self.pilData[i],self.pilSeconds(i))
+        soft,hard,_=display.saturation(self.pilData[i],self.pilSeconds(i),header=self.pilHeader(i))
         try:
             beam=display.direct_beam_pixel(float(self.xcenter[p]),float(self.ycenter[p]),float(self.alpha[p]),
                                            float(self.truealpha[p]),float(self.dth[p]),
@@ -6117,7 +6151,7 @@ class MainWindow (QMainWindow):
         kind=self.pilFrameKind(frames[0])
         soft=hard=None
         for i in frames:
-            s,h,_=display.saturation(self.pilData[i],self.pilSeconds(i))
+            s,h,_=display.saturation(self.pilData[i],self.pilSeconds(i),header=self.pilHeader(i))
             if s is not None:
                 soft,hard=(s,h) if soft is None else (soft|s,hard|h)
         try:

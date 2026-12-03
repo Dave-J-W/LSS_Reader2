@@ -115,14 +115,15 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     b = page.breakdown
     assert b is not None and win.gidShown
     j = [x for x in page.result.joins if x.get('applied', True)][0]
-    assert j['factor'] == pytest.approx(1.0878, abs=1e-4) and j['error'] == pytest.approx(0.0136, abs=1e-4)
+    # the join 1.0878 before the flat field was applied exactly (#390, 2026-12-03): 1.0864
+    assert j['factor'] == pytest.approx(1.0864, abs=1e-4) and j['error'] == pytest.approx(0.0136, abs=1e-4)
     per_bin, cnt, lin, quad = page.numbers(b)
     assert per_bin == pytest.approx(0.577, rel=0.01)
     assert cnt == pytest.approx(0.023, abs=0.001)
     assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
     assert np.allclose(np.sqrt(b.parts['counting'] ** 2 + b.parts['level_joins'] ** 2)[np.isfinite(b.err)],
                        b.err[np.isfinite(b.err)], rtol=1e-9)      # the parts add up per bin
-    assert '1.0878' in page.summaryLabel.text()
+    assert '1.0864' in page.summaryLabel.text()
     axes = page.partsWidget.canvas.figure.axes
     assert any('Qxy' in a.get_xlabel() for a in axes for a in [a] + list(getattr(a, 'child_axes', [])))
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))

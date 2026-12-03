@@ -1356,3 +1356,7 @@ stable (burn tests), the confident 5 % time.
   selection of spectra is refused (a warning) and the spectra shown stay those read before; Export Spectrum then
   writes nothing and says how many selected spectra are not read. Choose a monitor that the data has, and the selection
   is read.
+
+- **PILATUS3 flat field (2026-12-03, #390).** Preferences, Reduction options: "PILATUS3 flat field: as camserver stored (legacy)", off by default. Off: frames of the 200K (S/N 2-0325) at 4.5 keV get camserver's flat field exactly, FF × round(stored / q); camserver's own rounding leaves it unapplied below 34–171 counts per pixel, so low-count points (high Qz) read about 0.3 % high as stored. On: the values as stored, as before. It applies to frames read after the change: reselect the scans. Other detectors and thresholds are as stored either way (their flat fields are not in the reader yet).
+
+- **Saturation cue on PILATUS3 frames (2026-12-03, #389).** For a frame with a camserver header, red marks saturated pixels (including full counters that read below Count_cutoff, where the flat field is below 1) and pixels above 0.95 x Count_cutoff / Exposure_time; amber marks pixels above 1.5e5 counts per second, and the note names the peak pixel's rate band (green, target, amber, red). The tooltip over the frame gives the bands and what camserver's rate correction leaves at each. Frames without a header keep the limits of before (1e5, 1.1e6). Display only.

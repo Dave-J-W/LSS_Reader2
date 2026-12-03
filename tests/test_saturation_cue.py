@@ -84,3 +84,23 @@ def test_the_reduced_frame_is_unchanged_by_the_cue(loaded, qapp, dataset, record
     assert np.array_equal(w.pilData[i], raw)
     assert np.array_equal(np.asarray(w.pilView['images'][0].get_array()), shown)
     assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_frame_with_a_camserver_header_gets_its_own_limits(loaded, qapp, dataset, recorder):
+    """#389 (owner, 2026-12-02): with a camserver header the hard limit is 0.95 x Count_cutoff / Exposure_time
+    and the soft one 1.5e5, and the note names the peak pixel's band. The synthetic frame (1e6 counts) is given
+    the header of a 1 s frame of the 200K (Count_cutoff 1,340,952: hard 1.27e6 cps)."""
+    from lss_core import pilatus3
+    from test_pilatus3 import header_text
+    w = loaded
+    head = pilatus3.parse_header(header_text(1, 1340952))
+    w.pilHeader = lambda i: head
+    sweep.state_pilatus_one_frame(w, qapp, dataset)              # scan 1 point 0: 1e6 counts
+    w.pilDrawFrames()
+    note = w.pilView['satnotes'][0]
+    assert note.get_visible()
+    text = note.get_text()
+    assert 'absorber needed' not in text and '> 1.5e5 cps' in text and ': red)' in text, text
+    assert 'Count_cutoff' in w.ui.pilMplWidget.toolTip()
+    assert recorder.exceptions == []

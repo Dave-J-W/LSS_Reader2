@@ -84,7 +84,7 @@ def test_the_window_says_where_qoff_came_from(loaded, qapp, recorder, tmp_path):
     w = loaded
     w.refCovarianceCheckBox.setChecked(True)
     out = str(tmp_path / 'a')
-    reduce_and_save(w, qapp, recorder, out, [0, 1], method=None, errors=None, qoff=0.0004)
+    reduce_and_save(w, qapp, recorder, out, [0, 1], method=None, errors=None, ff=None, qoff=0.0004)
     assert _keys(out + '_ref.cov.json')['qoff'] == {'value': 0.0004, 'error': None, 'method': 'user'}
     w.refQoffProposal = (SimpleNamespace(ok=True, qoff=0.0004, sigma=2e-5), SimpleNamespace(ok=True, qoff=0.0, sigma=0))
     w.refCovCache = None

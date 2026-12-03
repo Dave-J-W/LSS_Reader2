@@ -228,9 +228,9 @@ def test_one_burns_whole_chain_on_nx_15(tmp_path):
     carry no peak position (the same function draws the private burns P1-P4)."""
     import burn_shoulder_walkthrough as W
     got = W.chain_from_file(str(tmp_path), NX, 15, 'NX School GID Burn 15')
-    assert round(100 * got['stretched_intensity']['change'], 1) == -1.5
-    assert round(100 * got['separated_intensity']['change'], 1) == -13.3
-    assert round(100 * got['separated_held_intensity']['change'], 1) == -15.2
+    assert round(100 * got['stretched_intensity']['change'], 1) == -1.6      # -1.5 before #390 (flat field exact)
+    assert round(100 * got['separated_intensity']['change'], 1) == -13.6        # -13.3 before #390
+    assert round(100 * got['separated_held_intensity']['change'], 1) == -15.3   # -15.2 before #390
     assert got['stretched_intensity']['verdict'] == 'stable' and got['separated_intensity']['verdict'] == 'changing'
     assert not any('centre' in k or 'position' in k for k in got)
     assert (tmp_path / 'BC_NX-School-GID-Burn-15.png').exists()

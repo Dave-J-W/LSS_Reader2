@@ -98,7 +98,7 @@ def test_the_window_saves_the_covariance_with_the_r(window, qapp, recorder, data
     w.refCovarianceCheckBox.setChecked(True)
     out = str(tmp_path / 'exp' / 'win')
     os.makedirs(os.path.dirname(out))
-    reduce_and_save(w, qapp, recorder, out, [0, 1], method=None, errors=None)
+    reduce_and_save(w, qapp, recorder, out, [0, 1], method=None, errors=None, ff=None)
     book = workbook.Workbook(w.workbookPath())
     rid = [r for r in book.results('reflectivity') if r['label'] == 'R'][-1]['id']
     cv = book.covariance(rid)
