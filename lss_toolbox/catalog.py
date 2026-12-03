@@ -1864,6 +1864,18 @@ TOOLS = (
                'docs/studies/excess_remedy_real/causes/summary.md', 'docs/studies/excess_remedy_real/slopes/summary.md',
                'docs/studies/excess_remedy_real/slits/summary.md'),
          data='private', repo_ok=False),
+    Tool('within_scan_correlation_real', 'Correlated error within a scan: the real data (private, #380, C107)',
+         'external', 'external',
+         demonstrates="C107 on C63's 384 private series (18 runs, pooled): the lag pattern of 6-point differences "
+                      "over its prediction for independent errors, beside the known truth's cases, and the mean z² "
+                      "of spaced windows relative to k = 1 (figure C2). Made by the owner's PC's private generator "
+                      "(sample_data/private/xr/scripts/scatter_correlation.py, which imports "
+                      "tests/tools/within_scan_correlation.py); not regenerable here; the numbers are the JSON "
+                      "beside the figure.",
+         committed=('docs/studies/within_scan_correlation/C2_real.png',
+                    'docs/studies/within_scan_correlation/real_numbers.json'),
+         docs=('docs/studies/within_scan_correlation/summary.md',),
+         data='private', repo_ok=False),
     Tool('pilatus3_figures', 'PILATUS3 200K: linearity, autogain, the low-count flat field, the mask tiers', 'refl',
          'figures', 'tests/tools/pilatus3_figures.py',
          'The PILATUS3 study (#393) from DECTRIS\'s public calibration files: A, the loss at our settings (0.22 % at '
