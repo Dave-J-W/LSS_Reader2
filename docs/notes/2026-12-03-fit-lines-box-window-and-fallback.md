@@ -153,3 +153,56 @@
   stepped once per spectrum; the slow box test lost its arm for the old window, which no longer runs),
   `tests/test_fluorescence_recommended.py`, `tests/test_fluorescence_escape.py` (the header),
   `tests/test_gui_workbook.py::test_fit_lines_flags_the_fallback`.
+
+## 4. The detector's width as a prior on the sum's: tried, not adopted
+
+- **The question** (the coordinator, from a real 10 keV series; no numbers from it here): with the box window a
+  weak sum's width is poorly known (the line at 3–5 σ in the sum, its width ±14–20 %), and noisy-high widths
+  (1.2–1.5 × the detector's) pass the check (0.5–2.5 ×) and read the areas 1.3–1.8 × high. Would the detector
+  model's width as a prior help?
+- **What was tried** (not committed): after the sum's fit, its FWHM f_s ± σ_s combined with the model's f_d ±
+  σ_d (σ_d a fraction of f_d) by inverse-variance weights, then the series fitted again with that width held
+  (the centre free on the sum), the check of the sum's line run first as before; σ_d 0.10, 0.15 or 0.30 × f_d
+  (0.15 with the noise set and 0.30 without was the proposal). A strong sum (σ_s ≪ σ_d) keeps its own width.
+- **The public blanks** (`xrf_escape_limits.py --window 0`, the strip, 20 series of 10 per condition, the
+  series that read the sum's line; their synthetic lines have the model's width exactly, so the prior can only
+  help here). Median relative error / pull mean / 68 % coverage, prior off → σ_d 0.15 → 0.30:
+
+  | Beam, line ratio | spectra | median rel. error | pull mean | 68 % coverage |
+  |---|---|---|---|---|
+  | 10 keV, 0.1 | 930 | +18.8 % → −1.7 % → +11.6 % | +0.21 → +0.04 → +0.14 | 0.375 → 0.525 → 0.453 |
+  | 10 keV, 0.3 | 1600 | −0.7 % → −1.7 % → −0.9 % | +0.02 → −0.05 → 0.00 | 0.537 → 0.565 → 0.550 |
+  | 10 keV, 1 and 3 | 3200 | +0.3 / −0.4 % unchanged | unchanged | 0.587 / 0.597–0.600 |
+  | 9.2 keV, 0.1 | 2650 | +66.8 % → +49.4 % → +59.2 % | +1.56 → +1.28 → +1.42 | 0.385 → 0.435 → 0.402 |
+  | 9.2 keV, 0.3 | 3200 | +16.2 % → +14.6 % → +15.7 % | +1.26 → +1.18 → +1.23 | 0.485 → 0.497 → 0.493 |
+  | 9.2 keV, 1 and 3 | 6400 | unchanged (+2.6 %, +0.2 %) | unchanged | 0.537–0.552 |
+  | 6.1 keV, 0.1 | 2070 | +16.1 % unchanged | −0.50 → −0.24 → −0.38 | 0.249 → 0.329 → 0.258 |
+  | 6.1 keV, 0.3 | 4230 | +10.5 % unchanged | −0.37 → −0.32 → −0.36 | 0.146 → 0.167 → 0.151 |
+  | 6.1 keV, 1 and 3 | 9600 | unchanged | unchanged | unchanged |
+
+  The pull SD (median) moved by at most 0.04 anywhere (1.03–1.20). The fallback's spectra are not touched.
+- **Synthetic weak series** (the curved background of `tests/test_fluorescence_credible.py`, 200 counts per
+  channel, Cu Kα at 8.05 keV, 60 series of 10, the noise set; the line 1.0 × and 1.4 × the model's width; the
+  series that fall back left out). Median relative error (pull SD, 68 % coverage), prior off → σ_d 0.15 → 0.30:
+
+  | Counts per spectrum | 1.0 × the model | 1.4 × the model |
+  |---|---|---|
+  | 150 | +7.8 % (1.15, 0.58) → +2.6 % (1.00, 0.67) → −0.7 % (1.02, 0.67) | −24 % → −16 % → −24 % (52 of 60 fall back) |
+  | 300 | −2.7 % (1.23, 0.58) → −4.2 % (1.23, 0.64) → −3.0 % (1.13, 0.63) | −15 % (1.30, 0.59) → −33 % (1.01, 0.60) → −29 % (1.08, 0.61) |
+  | 600 | −0.7 % (1.18, 0.61) → −0.9 % (1.06, 0.65) → −1.2 % (1.13, 0.63) | −0.4 % (1.57, 0.46) → −41 % (1.06, 0.31) → −33 % (1.21, 0.45) |
+  | 1500 | +0.1 % (1.14, 0.63) → +0.2 % (1.11, 0.65) → +0.2 % (1.13, 0.63) | −0.5 % (1.43, 0.52) → −26 % (1.07, 0.25) → −11 % (1.24, 0.53) |
+  | 6000 | −0.1 % (1.06, 0.65), unchanged | +0.3 % (1.30, 0.57) → −3.6 % (1.25, 0.53) → −0.8 % (1.29, 0.58) |
+
+  (σ_d 0.10: like 0.15 at 1.0 ×, worse at 1.4 ×: −43 % at 600 counts, −34 % at 1500.)
+- **Answer: not adopted.** Where the real width is the model's, the prior helps the weakest lines (10 keV at
+  ratio 0.1: +18.8 % → −1.7 %; synthetic 150 counts +7.8 % → +2.6 %) and leaves the strong ones alone. But the
+  real line widths on the public data run 0.76–1.65 × the model (C69), and at 1.4 × the prior pulls the width
+  to the model's and reads lines of medium strength 25–41 % low (600–1500 counts per spectrum, σ_d 0.15), with
+  pulls that look honest (SD about 1.06, coverage 0.25–0.31): the sum's width is not yet "≪ σ_d" there. A wider
+  σ_d (0.30) halves that harm and keeps half the gain: still −33 % at 600 counts. It fails the rule set for it
+  (help the weak lines without hurting the strong), so the code is left out. What would help instead: a width
+  measured on the user's own strong line or the detector's own calibration (the noise set from data), so that
+  the prior is centred on the real width; or fitting the width with its uncertainty carried into the areas.
+- **How it is known:** runs, 2026-12-03, of `xrf_escape_limits.py --window 0 --modes strip,auto` with the
+  prior's σ_d as an option (not committed) and of a scratch script of the synthetic series above; the numbers
+  are those runs' summaries.
