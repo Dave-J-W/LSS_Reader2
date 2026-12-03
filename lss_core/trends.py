@@ -330,6 +330,55 @@ def _fit_exponential(t, y, s, kmax=math.inf):
     return np.asarray(p, float), cov, chi2
 
 
+GRID_TIE = 1e-7        # the grid's screening: pairs whose χ² is within this fraction of the least are fitted again exactly
+
+
+def _grid_double_loop(t, y, w, ks, pairs=None):
+    """The grid of rate pairs one at a time: the least χ² (first in the order of ``pairs`` among equals) as
+    (χ², a1, k1, a2, k2), None when no pair has a usable (cond ≤ 1e10) design matrix."""
+    best = None
+    if pairs is None:
+        pairs = [(a, b) for a in range(len(ks)) for b in range(a + 1, len(ks))]
+    for a, b in pairs:
+        k1, k2 = ks[a], ks[b]
+        A = np.column_stack([np.exp(k1 * t), np.exp(k2 * t)])
+        if np.linalg.cond(A * w[:, None]) > 1e10:
+            continue
+        p, _, chi2 = _wls(A, y, w)
+        if best is None or chi2 < best[0]:
+            best = (chi2, p[0], k1, p[1], k2)
+    return best
+
+
+def _grid_double(t, y, w, ks):
+    """The best pair of rates of the grid for the double exponential, amplitudes by linear least squares. All the
+    pairs are screened at once (one batched SVD gives each pair's condition number and χ²), then the pairs
+    within ``GRID_TIE`` of the least are fitted again as before, in the old order, so the choice, and the
+    amplitudes it starts from, are the one-at-a-time loop's bit for bit (2026-12-03, #398)."""
+    I, J = np.triu_indices(len(ks), 1)                   # the pairs in the loop's order
+    with np.errstate(all='ignore'):
+        E = np.exp(ks[:, None] * t[None, :])
+        if not np.all(np.isfinite(E)) or not np.all(np.isfinite(w)):
+            return _grid_double_loop(t, y, w, ks)
+        Aw = np.stack([E[I], E[J]], axis=2) * w[None, :, None]
+        try:
+            U, sv, Vh = np.linalg.svd(Aw, full_matrices=False)
+        except np.linalg.LinAlgError:
+            return _grid_double_loop(t, y, w, ks)
+        cond = sv[:, 0] / sv[:, 1]
+        yw = y * w
+        c = np.einsum('pni,n->pi', U, yw) / sv
+        p = np.einsum('pji,pj->pi', Vh, c)
+        r = yw[None, :] - np.einsum('pni,pi->pn', Aw, p)
+        chi2 = np.einsum('pn,pn->p', r, r)
+        usable = ~(cond > 1e10)                           # as the loop: a NaN condition number is let through
+    if not usable.any() or not np.all(np.isfinite(chi2[usable])):
+        return _grid_double_loop(t, y, w, ks)
+    lo = chi2[usable].min()
+    near = np.flatnonzero(usable & (chi2 <= lo * (1 + GRID_TIE) + 1e-300))
+    return _grid_double_loop(t, y, w, ks, [(I[i], J[i]) for i in near])
+
+
 def _fit_double(t, y, s, kmax=math.inf):
     """a1·exp(k1 t) + a2·exp(k2 t): (k1, k2) on a grid with the amplitudes
     by linear least squares, then refined; k1 is the faster (|k1| ≥ |k2|);
@@ -337,15 +386,7 @@ def _fit_double(t, y, s, kmax=math.inf):
     T = max(t.max() - t.min(), 1e-12)
     w = 1 / s
     ks = _rates(T, 41, kmax)
-    best = None
-    for i, k1 in enumerate(ks):
-        for k2 in ks[i + 1:]:
-            A = np.column_stack([np.exp(k1 * t), np.exp(k2 * t)])
-            if np.linalg.cond(A * w[:, None]) > 1e10:
-                continue
-            p, _, chi2 = _wls(A, y, w)
-            if best is None or chi2 < best[0]:
-                best = (chi2, p[0], k1, p[1], k2)
+    best = _grid_double(t, y, w, ks)
     if best is None:
         raise RuntimeError('no usable pair of rates')
     p0 = list(best[1:])
