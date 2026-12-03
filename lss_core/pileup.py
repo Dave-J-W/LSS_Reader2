@@ -1,8 +1,9 @@
 """Pulse pile-up in MCA spectra: an optional correction, and the resolving time measured from the sum peaks.
 
-Nothing here is applied by default. The reader normalises an MCA spectrum as counts / monitor × real / live
-(``fluorescence.normalise_spectrum``), which corrects the dead time but not the pile-up; a caller that wants
-the pile-up correction multiplies a line's area by ``pileup_correction(rate, tau)``.
+Nothing here is applied by default, and the correction should stay off until the clock model (below) has
+been checked on the processor's own data. The reader normalises an MCA spectrum as counts / monitor ×
+real / live (``fluorescence.normalise_spectrum``), which corrects the dead time but not the pile-up; a caller
+that wants the pile-up correction multiplies a line's area by ``pileup_correction(rate, tau, clock=...)``.
 
 The model
 ---------
@@ -13,57 +14,90 @@ Dead time and pile-up are two different losses in a digital pulse processor (DPP
   time but close enough to spoil each other's energy), the live-time clock is stopped. Real / live corrects
   this loss, and the reader already applies it.
 - **Pile-up proper.** Two photons that arrive within the fast channel's pulse-pair resolving time τ are seen
-  as *one* pulse. The processor records one event at (about) the summed energy and the live-time clock counts
-  it as one event, so real / live does not restore the lost photon. Both photons leave their lines; one event
-  appears at E1 + E2. With a 10 keV beam, elastic + elastic (20 keV), elastic + line and line + line pairs all
-  land above the beam energy, where nothing else is.
+  as *one* pulse. The processor records one event at (about) the summed energy and counts it as one event.
+  With a 10 keV beam, elastic + elastic (20 keV), elastic + line and line + line pairs all land above the beam
+  energy, where (from the sample) nothing else is; the region above the beam is not empty in general, though
+  (below).
 
-Take photon arrivals during live time as Poisson at the input rate R (photons per live second), and an
-extending window: a photon that arrives within τ of the previous one joins its event (Knoll, *Radiation
-Detection and Measurement*, chapter 17, pulse pile-up; Statham, X-Ray Spectrometry 6 (1977), pile-up
-rejection and its residual errors in energy-dispersive spectrometers; both cited from memory, not re-read).
-The gaps between photons are exponential, P(gap < τ) = 1 − e^(−Rτ), so
+Photons arrive as a Poisson process at the input rate R, and the window extends: a photon that arrives within
+τ of the previous photon of an event joins it. The gaps are exponential, P(gap < τ) = 1 − e^(−Rτ). References,
+cited from memory and not checked: Knoll, *Radiation Detection and Measurement*, 4th ed. (Wiley, 2010),
+ch. 4 (dead time: the paralysable and non-paralysable models) and ch. 17 (pulse processing, pile-up);
+Statham, X-Ray Spectrometry 6 (1977), pile-up rejection and its residual errors in energy-dispersive
+spectrometers.
 
-- a photon is recorded alone (neither neighbour within τ) with probability  P0 = e^(−2Rτ);
-- recorded events per live second:  r = R e^(−Rτ)  (one event starts at each gap ≥ τ);
-- the fraction of recorded events that are pile-up events (two or more photons):  1 − e^(−Rτ) = 1 − r/R ≈ Rτ;
-- a line's true counts N_true relate to its recorded counts by  N_rec = N_true e^(−2Rτ), so the correction is
+**Two clock models** (``clock``). How much of the pile-up loss real / live already restores depends on how the
+processor defines its live time (and its input count rate, ICR):
 
-      F = e^(2Rτ) ≈ 1 + 2Rτ.
+- ``'free'``: the live clock runs through the pile-up window (no dead period after a trigger, or live = real,
+  as in the synthetic truth of ``tests/test_pileup.py``). A photon is recorded alone when neither neighbour is
+  within τ, P0 = e^(−2Rτ); recorded events per live second r = R e^(−Rτ) (one event starts at each gap ≥ τ),
+  so R = −W0(−rτ)/τ with W0 the principal Lambert W (R ≈ r(1 + rτ); needs rτ < 1/e). Line loss exponent k = 2.
+- ``'stops_at_trigger'``: the live clock stops at each trigger for a dead period longer than the pile-up
+  window (a few µs). A photon within τ after the trigger falls in that dead time, which real / live already
+  compensates statistically (the triggers are Poisson at R in live time, so r = R: recorded events per live
+  second are the input rate). The one loss real / live does not see is the trigger photon's own: it leaves its
+  line when a follower comes within τ, so line counts per live second are R s e^(−Rτ), k = 1. Checked by a
+  brute-force event loop (R = 2.5e4 /s, τ = 200 ns, 2 µs dead after each trigger, 40 s): the line's survival
+  0.99506 and 0.99518 (two seeds) against e^(−Rτ) 0.99501 and e^(−2Rτ) 0.99005; events per live second / R
+  0.998 and 0.999 (Poisson noise of 1e-3).
 
-These three are exact for the extending-window model. What one sees is r (the recorded total over the live
-time, ``recorded_rate``), not R: R = −W0(−rτ)/τ with W0 the principal Lambert W (R ≈ r(1 + rτ)); this needs
-rτ < 1/e. The error of F from σ_τ, with r held fixed (dR/dτ = R²/(1 − Rτ)):
+So F = e^(kRτ) ≈ 1 + kRτ multiplies a line's area. **The right k must be checked on the processor's own data
+before the correction is turned on**: at a fixed sample, step the rate (attenuators) and fit the line's
+normalised counts (counts / monitor × real / live) against the recorded rate; the slope of ln(counts) is
+−kτ (``clock_exponent``). The two models differ by a factor 2 in the correction, so applying the wrong one
+over- or under-corrects by Rτ (0.5 % at the top rate of #409). The error of F from σ_τ, with r held fixed:
 
-      dF/dτ = 2 R F / (1 − Rτ),   σ_F = |dF/dτ| σ_τ.
+      free:              dF/dτ = k R F / (1 − Rτ)     (dR/dτ = R²/(1 − Rτ))
+      stops_at_trigger:  dF/dτ = k r F                (R = r)
+      σ_F = |dF/dτ| σ_τ.
 
-σ_F is the same τ for every spectrum of a series, so it is fully correlated between them: it scales the
-whole series, and should not be added to each point as if independent when a ratio or a shape is fitted.
+σ_F comes from the same τ for every spectrum of a series, so it is fully correlated between them: it scales
+the whole series, and must not be added to each point as if independent when a ratio or a shape is fitted
+(``correct_counts`` returns it apart from the statistical part).
 
-**The counts above the beam.** A pile-up event's energy is the sum of its photons'. With q = e^(−Rτ) = r/R, a
-recorded event holds k photons with probability (1 − q)^(k−1) q. Its photons are drawn from the spectrum's
-own shape s(E) (normalised), so the expected fraction of recorded events in a window [E_cut, E_max) above
-the beam is, to the three-photon term,
+**The counts above the beam.** A pile-up event's energy is the sum of its photons'. With q = e^(−Rτ), an
+event holds j photons with probability (1 − q)^(j−1) q under both clock models (the chain after its first
+photon is the same). Its photons are drawn from the spectrum's own shape s(E) (normalised), so the expected
+fraction of recorded events in a window [E_cut, E_max) above the beam is
 
       A / N = (1 − q) q · p2 + (1 − q)² · p3,
       p2 = Σ_ij s_i s_j [E_cut ≤ E_i + E_j < E_max],   p3 the same for three photons,
 
-with p2, p3 computed from each spectrum below the cut (``sum_fractions``). A/N ≈ rτ·p2: linear in the rate,
-the slope τ·p2. The three-photon term matters where the window is cut short by the end of the axis: at a
-10 keV beam on a 20 keV axis, triples (≥ 24 keV) land in the overflow bin, and leaving p3 out read τ about
-0.3 % low on the synthetic series of ``tests/test_pileup.py``. ``measure_tau`` fits τ to the counts above
-the beam over a series by Poisson maximum likelihood with this model, through the origin; optionally with
-a constant background rate b above the beam (events per live second, A_i = N_i (…) + b T_i).
+with three or more photons lumped into the p3 term (four or more are a share of about Rτ of those). p2, p3
+are computed from each spectrum below the cut (``sum_fractions``). A/N ≈ Rτ·p2: linear in the rate, the slope
+τ·p2. In terms of the recorded rate the clocks differ only at second order: q = r/R(r) = e^(−rτ − (rτ)² − …)
+for ``'free'``, q = e^(−rτ) for ``'stops_at_trigger'`` (r = R); τ from the counts above the beam is the same to
+about rτ relative (0.5 % at the top rate of #409). The three-photon term matters where the window is cut short
+by the end of the axis: at a 10 keV beam on a 20 keV axis, triples (≥ 24 keV) land in the overflow bin, and
+leaving p3 out read τ about 0.3 % low on the synthetic series of ``tests/test_pileup.py``.
 
-**Where it holds.** P0, r and F are exact for the model. The sum-peak fraction stops at three photons (four
-or more are a share of about (Rτ)² of the pile-ups, counted with p3) and takes the shape from the recorded
-spectrum rather than the true one (second order). Use it for Rτ ≲ 0.05 (5 % pile-up);
-on the silicon-drift detector that prompted this (#409) the line loss at the highest rate was about 1 %
-(2Rτ ≈ 0.01, Rτ ≈ 0.005). Pairs that overlap only partly can be recorded between the line and the sum
-energy; they do not reach the window above the beam, so the τ measured here is the effective one for full
-summing, which is the one that removes photons from their lines without a dead-time record. Photons below
-the detector's threshold that pile on a line photon shift its energy a little but do not remove it, and are
-not counted.
+``measure_tau`` fits τ to the counts above the beam over a series by Poisson maximum likelihood with this
+model, through the origin, optionally with two other sources of counts above the beam, which are not empty
+in general: a constant rate b (events per live second: cosmic rays, a source's tail, A_i += b T_i) and a
+constant fraction h of the recorded events (``harmonic``: harmonics of the beam that pass the monochromator,
+scattered at 2E or 3E, A_i += h N_i). Pile-up goes as N r (∝ r² T), the fraction as N (∝ r T) and the
+background as T: a span of rates tells them apart, a narrow one does not.
+
+**Where it holds.** P0, r and F are exact for each clock model. The sum-peak fraction takes the shape from the
+recorded spectrum rather than the true one (second order). The convolved shape has the electronic noise
+twice (a sum peak √2 × the noise width of a single peak), while a real piled pulse is shaped once and has
+the noise once (width √(noise² + Fano·(E1 + E2))). This matters only for the share of a sum peak that falls
+across an edge of the window: the cut at beam + 3 FWHM or the end of the axis (the elastic + elastic peak at
+20 keV on a 20.47 keV axis); in the middle of the window it does not. Use the model for Rτ ≲ 0.05 (5 %
+pile-up); on the silicon-drift detector that prompted this (#409) the line loss at the highest rate was about
+1 % (Rτ ≈ 0.005).
+
+Pairs resolved neither by the fast channel (which would split them) nor by the rejector (which would throw
+them out) can be recorded with an energy between max(E1, E2) and E1 + E2, not only at the full sum. For
+elastic + elastic and elastic + Cu pairs most of that range is above beam + 3 FWHM, so many partial pairs do
+reach the window; the τ measured here is then an *effective* τ, calibrated against the full-sum geometry of
+p2 and p3. It removes the right number of photons from the lines only insofar as the partial pairs' share in
+the window is the same as the full sums'. Photons below the detector's threshold that pile on a line photon
+shift its energy a little but do not remove it, and are not counted.
+
+**Several detector elements.** An effective τ from a summed-element spectrum corrects a line in the sum only
+while the elements' rate ratios stay fixed over the series; each element's pile-up goes with its own rate.
 """
 from dataclasses import dataclass, field
 
@@ -71,18 +105,30 @@ import numpy as np
 
 LOW_KEV = 0.5            # channels below this (the noise peak, the threshold) are not counted in the rate
 MARGIN_FWHM = 3.0        # the window above the beam starts this many detector FWHM above it
-MIN_ABOVE_COUNTS = 50    # fewer counts above the beam over the series: τ is not measured
-MIN_RATE_RATIO = 2.0     # a smaller span of rates (max / min) over the series: τ is not measured
-MIN_SPECTRA = 3
-MAX_RT = 1.0 / np.e      # r·τ above this has no solution R (the extending model's recorded rate peaks there)
+MIN_ABOVE_COUNTS = 50    # fewer counts above the beam over the series: τ is measured, with a warning
+MIN_RATE_RATIO = 2.0     # a smaller span of rates (max / min) over the series: τ is measured, with a warning
+MIN_SPECTRA = 3          # fewer spectra: τ is measured, with a warning
+MAX_RT = 1.0 / np.e      # r·τ above this has no solution R (the free clock's recorded rate peaks there)
+CAP_RT = 0.3             # τ is capped at CAP_RT / r_max (a window on a line, not pile-up, gives larger τ)
+HIGH_CHI2 = 5.0          # χ²/dof above this: the window may hold a line
+EV_AXIS_ABOVE = 200.0    # an energy axis reaching beyond this is taken to be in eV
+CLOCKS = {'free': 2, 'stops_at_trigger': 1}     # clock model -> the line loss exponent k
 
 
-def input_rate(rate, tau):
-    """The input rate R (photons per live second) from the recorded rate r (events per live second): the
-    principal root of R e^(−Rτ) = r. τ = 0 returns r unchanged. Raises ValueError where rτ ≥ 1/e."""
+def _k(clock):
+    if clock not in CLOCKS:
+        raise ValueError('pile-up: clock must be one of %s, not %r' % (sorted(CLOCKS), clock))
+    return CLOCKS[clock]
+
+
+def input_rate(rate, tau, clock='free'):
+    """The input rate R (photons per live second) from the recorded rate r (events per live second).
+    ``'free'``: the principal root of R e^(−Rτ) = r; raises ValueError where rτ ≥ 1/e.
+    ``'stops_at_trigger'``: R = r. τ = 0 returns r unchanged."""
+    _k(clock)
     r = np.asarray(rate, dtype=float)
     tau = float(tau)
-    if tau == 0.0:
+    if tau == 0.0 or clock == 'stops_at_trigger':
         return r.copy() if r.ndim else float(r)
     y = r * tau
     if np.any(y >= MAX_RT):
@@ -94,41 +140,88 @@ def input_rate(rate, tau):
     return out if out.ndim else float(out)
 
 
-def pileup_correction(rate, tau, sigma_tau=0.0, recorded=True):
-    """The factor F = e^(2Rτ) that multiplies a line's area (counts, or normalised counts) to restore the
+def _q(r, tau, clock):
+    """q = e^(−Rτ), the chance that an event's chain stops after a photon, from the recorded rate."""
+    if clock == 'stops_at_trigger':
+        return np.exp(-r * tau)
+    return r / input_rate(r, tau, clock)
+
+
+def pileup_correction(rate, tau, sigma_tau=0.0, *, clock, recorded=True):
+    """The factor F = e^(kRτ) that multiplies a line's area (counts, or normalised counts) to restore the
     photons pile-up took from it, and its error σ_F from ``sigma_tau``.
 
+    ``clock``: ``'free'`` (k = 2) or ``'stops_at_trigger'`` (k = 1), the processor's live-clock model (module
+    docstring); there is no default, as it must be checked on the processor's data (``clock_exponent``).
     ``rate``: the spectrum's rate, per live second (scalar or array). By default the *recorded* rate
-    (``recorded_rate``: recorded events / live time), from which the input rate R is solved; ``recorded=False``
-    takes it as R itself. ``tau``: the resolving time in seconds (``measure_tau``). τ = 0 gives F = 1 and
-    σ_F = 0 exactly. Returns (F, σ_F), arrays shaped like ``rate``."""
+    (``recorded_rate``: recorded events / live time), from which R is solved; ``recorded=False`` takes it as
+    R itself (e.g. the processor's input count rate, if it is known to be R). ``tau``: the resolving time in
+    seconds (``measure_tau``). τ = 0 gives F = 1 exactly, and σ_F = k R σ_τ (0 only when σ_τ = 0).
+    Returns (F, σ_F), arrays shaped like ``rate``."""
+    k = _k(clock)
     tau = float(tau)
     r = np.asarray(rate, dtype=float)
     if tau == 0.0:
         f = np.ones_like(r)
-        s = np.abs(2.0 * r) * float(sigma_tau)          # dF/dτ at τ = 0 is 2R, and R = r there
+        s = np.abs(k * r) * float(sigma_tau)            # dF/dτ at τ = 0 is kR, and R = r there
         return (f if f.ndim else float(f)), (s if s.ndim else float(s))
-    R = np.asarray(input_rate(r, tau) if recorded else r, dtype=float)
-    f = np.exp(2.0 * R * tau)
-    if recorded:
-        df = 2.0 * R * f / (1.0 - R * tau)
+    R = np.asarray(input_rate(r, tau, clock) if recorded else r, dtype=float)
+    f = np.exp(k * R * tau)
+    if recorded and clock == 'free':
+        df = k * R * f / (1.0 - R * tau)
     else:
-        df = 2.0 * R * f
+        df = k * R * f
     s = np.abs(df) * float(sigma_tau)
     return (f if f.ndim else float(f)), (s if s.ndim else float(s))
 
 
-def correct_counts(counts, sigma, rate, tau, sigma_tau=0.0, recorded=True):
-    """A line's counts (or normalised area) and error corrected for pile-up: (F·c, √((F σ)² + (c σ_F)²)).
-    The σ_F part is common to every spectrum measured with the same τ (see the module docstring)."""
-    f, sf = pileup_correction(rate, tau, sigma_tau, recorded)
+def correct_counts(counts, sigma, rate, tau, sigma_tau=0.0, *, clock, recorded=True):
+    """A line's counts (or normalised area) corrected for pile-up, with the two parts of its error kept apart:
+    (F·c, F·σ, c·σ_F). F·σ is the statistical part, independent from spectrum to spectrum; c·σ_F comes from
+    τ's error and is common to (fully correlated over) every spectrum corrected with the same τ. Add them in
+    quadrature only for a single value; a series fit should take the common part as one scale parameter."""
+    f, sf = pileup_correction(rate, tau, sigma_tau, clock=clock, recorded=recorded)
     c = np.asarray(counts, dtype=float)
     s = np.asarray(sigma, dtype=float)
-    return f * c, np.sqrt((f * s) ** 2 + (c * sf) ** 2)
+    return f * c, f * s, np.abs(c * sf)
+
+
+def clock_exponent(line, sigma, rate, tau, sigma_tau=0.0):
+    """Check the clock model on the processor's own data: k from a series at one sample and different rates.
+
+    ``line``: the line's normalised counts per spectrum (counts / monitor × real / live, which would be flat
+    without pile-up), ``sigma`` their errors, ``rate`` the recorded rates per live second, ``tau`` the
+    resolving time (``measure_tau``). A weighted straight line through ln(line) against the rate has slope
+    −kτ; R ≈ r is used, which reads k high by about rτ relative for the free clock. Returns
+    (k, σ_k, message): k near 2 is the ``'free'`` clock, near 1 ``'stops_at_trigger'``. σ_k includes
+    ``sigma_tau``. The sample must not change over the series (beam damage, height): that would read as k."""
+    y = np.asarray(line, dtype=float)
+    s = np.asarray(sigma, dtype=float)
+    r = np.asarray(rate, dtype=float)
+    ok = (y > 0) & (s > 0) & np.isfinite(y) & np.isfinite(r)
+    if ok.sum() < 2 or float(tau) <= 0:
+        return None, None, 'pile-up clock: need 2 or more positive lines and tau > 0'
+    w = (y[ok] / s[ok]) ** 2                              # 1 / var(ln y)
+    X = np.column_stack([np.ones(ok.sum()), r[ok]])
+    cov = np.linalg.inv(X.T @ (X * w[:, None]))
+    beta = cov @ (X.T @ (w * np.log(y[ok])))
+    dof = ok.sum() - 2
+    chi2 = float(np.sum(w * (np.log(y[ok]) - X @ beta) ** 2))
+    scale = np.sqrt(chi2 / dof) if dof > 0 and chi2 > dof else 1.0
+    k = -beta[1] / tau
+    sk = float(np.hypot(np.sqrt(cov[1, 1]) * scale / tau, k * float(sigma_tau) / tau))
+    near = min(CLOCKS, key=lambda c: (abs(k - CLOCKS[c]), c))
+    msg = ('pile-up clock: k = %.3g +- %.2g from %d spectra (2 = free, 1 = stops_at_trigger); nearest %s'
+           % (k, sk, ok.sum(), near))
+    if sk > 0.5:
+        msg += '; too uncertain to choose: longer counts or a wider span of rates'
+    return float(k), sk, msg
 
 
 def _axes(spectra, energy):
-    y = np.atleast_2d(np.asarray(spectra, dtype=float))
+    y = np.asarray(spectra, dtype=float)
+    if y.ndim == 1:
+        y = y[None, :]
     e = np.asarray(energy, dtype=float)
     e = np.broadcast_to(e, y.shape) if e.ndim == 1 else np.atleast_2d(e)
     if e.shape != y.shape:
@@ -137,9 +230,9 @@ def _axes(spectra, energy):
 
 
 def recorded_rate(spectra, energy, live, low_kev=LOW_KEV):
-    """Recorded events per live second of each spectrum: the counts at and above ``low_kev``, without the last
-    channel (often an overflow bin), over the live time (s). Use the same rate for ``pileup_correction`` as
-    ``measure_tau`` used."""
+    """Recorded events per live second of each spectrum: the counts at and above ``low_kev`` (keV; the axis in
+    keV), without the last channel (often an overflow bin), over the live time (s). Use the same rate for
+    ``pileup_correction`` as ``measure_tau`` used."""
     y, e = _axes(spectra, energy)
     keep = e >= low_kev
     keep[:, -1] = False
@@ -148,9 +241,10 @@ def recorded_rate(spectra, energy, live, low_kev=LOW_KEV):
 
 def sum_fractions(counts, energy, e_cut, e_max, low_kev=LOW_KEV):
     """(p2, p3): the chances that two, and three, photons drawn from the spectrum's shape (its counts from
-    ``low_kev`` up to ``e_cut``) sum to an energy in [e_cut, e_max). The shape is put on a uniform grid of the
-    channel width (from the first selected channel's energy) and convolved with itself; sums are taken at the
-    grid's points, as an event's channel is the one its energy rounds to."""
+    ``low_kev`` up to ``e_cut``) sum to an energy in [e_cut, e_max). Assumes a uniform channel width: the
+    shape is put on a grid of the median channel width from the first selected channel's energy, and
+    convolved with itself; sums are taken at the grid's points, as an event's channel is the one its energy
+    rounds to. A non-linear axis (a quadratic calibration) would put sums at the wrong energies."""
     c = np.asarray(counts, dtype=float)
     e = np.asarray(energy, dtype=float)
     sel = (e >= low_kev) & (e < e_cut)
@@ -179,15 +273,23 @@ def sum_fraction(counts, energy, e_cut, e_max, low_kev=LOW_KEV):
 
 @dataclass
 class TauResult:
-    """``measure_tau``'s result. ``tau`` and ``sigma_tau`` are None when τ was not measured (``message`` says
-    why); the correction then stays off. Per spectrum: ``rate`` (recorded, per live s), ``counts`` (recorded
-    total), ``above`` (counts in the window), ``p`` and ``p3`` (two- and three-photon sum fractions), ``predicted`` (the model's counts above at
-    the fitted τ, and background)."""
+    """``measure_tau``'s result. ``tau`` and ``sigma_tau`` are None only when nothing could be computed (no
+    spectra, an empty window, no pair sums into it); otherwise a number with its error, and ``flags`` lists
+    the warnings that ``message`` spells out: 'few_spectra', 'narrow_span', 'few_counts', 'no_counts',
+    'capped', 'window_on_line', 'high_chi2', 'ev_axis', 'background', 'harmonic' (an unfitted term is
+    significant), 'dropped' (a term was not fitted: too few spectra or collinear columns), 'zero'
+    (τ not above 0 or consistent with 0), 'high_rate' (rτ ≥ 0.05). Per spectrum: ``rate`` (recorded, per
+    live s), ``counts`` (recorded total), ``above`` (counts in the window), ``p`` and ``p3`` (two- and
+    three-photon sum fractions), ``predicted`` (the model's counts above at the fitted values)."""
     tau: float = None
     sigma_tau: float = None
     message: str = ''
+    flags: list = field(default_factory=list)
+    clock: str = 'free'
     background: float = None          # events per live second above the beam (only with background=True)
     sigma_background: float = None
+    harmonic: float = None            # share of the recorded events above the beam (only with harmonic=True)
+    sigma_harmonic: float = None
     chi2_dof: float = None
     window_kev: tuple = None
     rate: np.ndarray = field(default=None, repr=False)
@@ -202,19 +304,18 @@ class TauResult:
         return self.tau is not None
 
 
-def _design(tau, N, r, p2, p3):
-    """Counts above per unit τ at the current τ: N [(1 − q) q p2 + (1 − q)² p3] / τ with q = r/R(τ);
-    → N r p2 as τ → 0."""
+def _design(tau, N, r, p2, p3, clock):
+    """Counts above per unit τ at the current τ: N [(1 − q) q p2 + (1 − q)² p3] / τ; → N r p2 as τ → 0."""
     if tau <= 0:
         return N * r * p2                                # the first order, also for a small negative τ
-    q = r / input_rate(r, tau)
+    q = _q(r, tau, clock)
     return N * ((1.0 - q) * q * p2 + (1.0 - q) ** 2 * p3) / tau
 
 
 def _poisson_fit(A, cols, start):
     """Poisson maximum likelihood of A = X·θ (identity link) by iteratively reweighted least squares: at the
     fixed point Σ (A − μ) x_k / μ = 0, the likelihood's score. Returns θ, its covariance (inverse Fisher
-    information) and Pearson χ²."""
+    information) and Pearson χ². Raises numpy.linalg.LinAlgError for collinear columns."""
     X = np.column_stack(cols)
     theta = np.asarray(start, dtype=float)
     for _ in range(50):
@@ -228,112 +329,210 @@ def _poisson_fit(A, cols, start):
         theta = new
     mu = np.maximum(X @ theta, 0.5)
     fisher = X.T @ (X / mu[:, None])
-    return theta, np.linalg.inv(fisher), float(np.sum((A - mu) ** 2 / mu))
+    cov = np.linalg.inv(fisher)
+    if not np.all(np.isfinite(cov)) or np.any(np.diag(cov) < 0):
+        raise np.linalg.LinAlgError('singular Fisher information')
+    return theta, cov, float(np.sum((A - mu) ** 2 / mu))
 
 
 def measure_tau(spectra, energy, beam_kev, live, rates=None, fwhm_kev=None, margin_fwhm=MARGIN_FWHM,
-                background=False, low_kev=LOW_KEV, min_above=MIN_ABOVE_COUNTS, min_rate_ratio=MIN_RATE_RATIO):
+                background=False, harmonic=False, clock='free', low_kev=LOW_KEV, min_above=MIN_ABOVE_COUNTS,
+                min_rate_ratio=MIN_RATE_RATIO):
     """The pulse-pair resolving time τ ± σ_τ (s) from a series of MCA spectra at different count rates.
 
     ``spectra``: raw counts, one spectrum per row (not normalised: the counts' Poisson statistics are used).
-    ``energy``: the channels' energies in keV (one axis for all, or one row per spectrum). ``beam_kev``: the
-    beam energy. ``live``: live times (s). ``rates``: recorded rates per live second, if the caller has better
-    ones (e.g. the processor's own output count rate); by default ``recorded_rate``.
+    ``energy``: the channels' energies in keV (one axis for all, or one row per spectrum); an axis reaching
+    beyond 200 is taken to be in eV and converted (flag 'ev_axis'). ``beam_kev``: the beam energy in keV; it
+    must lie on the axis. ``live``: live times (s). ``rates``: recorded rates per live second, if the caller
+    has better ones (e.g. the processor's own output count rate); by default ``recorded_rate``. ``clock``:
+    the live-clock model (module docstring); it changes τ only at second order (about rτ relative).
 
     The window above the beam runs from beam + ``margin_fwhm`` × FWHM (``fwhm_kev``; by default the silicon
     detector's at the beam energy, ``fluorescence.detector_fwhm``) to the start of the last channel, which can
     be an overflow bin and is left out. The counts there are fitted, by Poisson likelihood, to the model's
-    N_i [(1 − q_i) q_i p2_i + (1 − q_i)² p3_i], q_i = r_i/R_i(τ) (module docstring), through the origin; with ``background=True`` plus b·T_i, a
-    constant rate b above the beam, which is reported. Whichever is fitted, the other fit's background is
-    checked and the message says if it is significant (over 3σ). σ_τ is the likelihood's, scaled by
-    √(χ²/dof) when that is above 1 (never below).
+    N_i [(1 − q_i) q_i p2_i + (1 − q_i)² p3_i] (module docstring), through the origin; ``background=True``
+    adds b·T_i (a constant rate above the beam), ``harmonic=True`` adds h·N_i (a constant share of the
+    recorded events, e.g. beam harmonics). A term not fitted is checked by a fit with it, and the message says
+    if it is significant (over 3σ). σ_τ is the likelihood's, scaled by √(χ²/dof) when that is above 1.
 
-    τ is not measured (``tau`` None, with the reason in ``message``) when the series has fewer than
-    ``MIN_SPECTRA`` spectra, fewer than ``min_above`` counts above the beam in all, or a span of rates
-    (max / min) under ``min_rate_ratio``. A τ consistent with 0, or below it, is returned as measured, with a
-    word in the message: it is an honest number, and the caller decides whether to apply it."""
+    The fit never refuses where a number can be computed: with 1 or 2 spectra, a span of rates under
+    ``min_rate_ratio``, fewer than ``min_above`` counts above the beam (none: τ = 0 with σ_τ the 68 % upper
+    limit), it returns τ ± σ_τ with a flag and a word in the message. τ is capped at 0.3 / r_max, where a
+    window on a line (a wrong ``beam_kev``) would take it; χ²/dof above 5, or the highest peak near the beam
+    (from beam − 2 FWHM up) lying above beam + 1 FWHM, is flagged as "the window may hold a line; check beam_kev". ``tau`` is None
+    only with no usable spectrum, an empty window or no pair summing into it. A τ consistent with 0, or below
+    it, is returned as measured: it is an honest number, and the caller decides whether to apply it."""
+    _k(clock)
     y, e = _axes(spectra, energy)
-    live = np.asarray(live, dtype=float).reshape(-1)
     n = y.shape[0]
+    res = TauResult(clock=clock)
+    words = []
+    if n == 0 or y.shape[1] < 2:
+        res.message = 'pile-up: no spectra'
+        return res
+    live = np.asarray(live, dtype=float).reshape(-1)
     if live.shape[0] != n:
         raise ValueError('pile-up: %d live times for %d spectra' % (live.shape[0], n))
+    if np.nanmax(e) > EV_AXIS_ABOVE:
+        words.append('energy axis read as eV (it reaches %.4g) and converted to keV' % np.nanmax(e))
+        res.flags.append('ev_axis')
+        e = e / 1000.0
+    beam_kev = float(beam_kev)
+    lo, hi = float(np.nanmin(e)), float(np.nanmax(e))
+    if not lo <= beam_kev <= hi:
+        res.message = ('pile-up: beam_kev = %.4g keV is outside the energy axis, %.4g to %.4g keV%s; '
+                       'give beam_kev in keV' % (beam_kev, lo, hi,
+                                                 ' (converted from eV)' if 'ev_axis' in res.flags else ''))
+        res.flags.append('beam_off_axis')
+        return res
     if fwhm_kev is None:
         from .fluorescence import detector_fwhm
         fwhm_kev = detector_fwhm(beam_kev)
-    e_cut = float(beam_kev) + float(margin_fwhm) * float(fwhm_kev)
+    fwhm_kev = float(fwhm_kev)
+    e_cut = beam_kev + float(margin_fwhm) * fwhm_kev
     keep = e >= low_kev
     keep[:, -1] = False
     N = (y * keep).sum(axis=1)
-    r = N / live if rates is None else np.asarray(rates, dtype=float).reshape(-1)
+    r = N / np.where(live > 0, live, np.inf) if rates is None else np.asarray(rates, dtype=float).reshape(-1)
     e_max = e[:, -1].copy()                       # the last channel is out: the window ends where it starts
-    if e.shape[1] > 1:
-        e_max -= 0.5 * (e[:, -1] - e[:, -2])
+    e_max -= 0.5 * (e[:, -1] - e[:, -2])
     win = (e >= e_cut) & keep
     A = (y * win).sum(axis=1)
+    res.window_kev = (e_cut, float(np.min(e_max)))
+    res.rate, res.counts, res.above = r, N, A
+    if not win.any():
+        res.message = ('pile-up: the window above the beam (from %.3g keV) holds no channel: the axis ends at '
+                       '%.3g keV' % (e_cut, float(np.max(e_max))))
+        return res
+    good = (live > 0) & (N > 0) & (r > 0)
+    if not good.any():
+        res.message = 'pile-up: no spectrum with counts and a live time'
+        return res
     pp = np.array([sum_fractions(y[i], e[i], e_cut, e_max[i], low_kev) for i in range(n)]).reshape(n, 2)
     p, p3 = pp[:, 0], pp[:, 1]
-    res = TauResult(window_kev=(e_cut, float(np.min(e_max))), rate=r, counts=N, above=A, p=p, p3=p3)
-    good = (live > 0) & (N > 0)
-    if good.sum() < MIN_SPECTRA:
-        res.message = 'pile-up: %d usable spectra; at least %d are needed' % (good.sum(), MIN_SPECTRA)
-        return res
-    if A[good].sum() < min_above:
-        res.message = ('pile-up: %d counts above %.2f keV over the series; at least %d are needed'
-                       % (A[good].sum(), e_cut, min_above))
-        return res
-    span = r[good].max() / max(r[good].min(), 1e-300)
-    if span < min_rate_ratio:
-        res.message = ('pile-up: the rates span %.2fx; at least %.1fx is needed to tell pile-up from a background'
-                       % (span, min_rate_ratio))
-        return res
+    res.p, res.p3 = p, p3
     if np.all(p[good] <= 0):
         res.message = 'pile-up: no pair of the spectrum\'s energies sums into the window above the beam'
         return res
     Ag, Ng, rg, pg, p3g, Tg = A[good], N[good], r[good], p[good], p3[good], live[good]
+    ng = len(Ag)
 
-    def fit(with_b):
-        tau = 0.0
-        for _ in range(20):                       # τ enters the design through R(τ): iterate to its fixed point
-            x = _design(tau, Ng, rg, pg, p3g)
-            cols = [x, Tg] if with_b else [x]
-            start = [max(Ag.sum() / x.sum(), 1e-12)] + ([max(Ag.min(), 0.5) / Tg.mean()] if with_b else [])
+    # -- warnings that do not stop the fit
+    if ng < MIN_SPECTRA:
+        res.flags.append('few_spectra')
+        words.append('only %d spectra (%d or more advised)' % (ng, MIN_SPECTRA))
+    span = rg.max() / rg.min()
+    if span < min_rate_ratio:
+        res.flags.append('narrow_span')
+        words.append('the rates span %.3gx (%.3gx or more advised): pile-up and a background are hard to '
+                     'tell apart' % (span, min_rate_ratio))
+    if Ag.sum() < min_above:
+        res.flags.append('few_counts' if Ag.sum() > 0 else 'no_counts')
+        words.append('%d counts above %.3g keV over the series (%d or more advised)'
+                     % (Ag.sum(), e_cut, min_above))
+    best = int(np.argmax(N * good))               # the window check, on the spectrum with most counts
+    near = (e[best] >= beam_kev - 2 * fwhm_kev) & keep[best]
+    if near.any():
+        e_pk = float(e[best][near][np.argmax(y[best][near])])
+        if e_pk > beam_kev + fwhm_kev:
+            res.flags.append('window_on_line')
+            words.append('the highest peak near the beam is at %.4g keV, above beam_kev %.4g keV + 1 FWHM: '
+                         'the window may hold a line; check beam_kev' % (e_pk, beam_kev))
+
+    cap = CAP_RT / rg.max()
+
+    def fit(extra):
+        tau, capped = 0.0, False
+        for _ in range(30):                       # τ enters the design through q(τ): iterate to its fixed point
+            x = _design(tau, Ng, rg, pg, p3g, clock)
+            cols = [x] + [Tg if t == 'b' else Ng for t in extra]
+            start = [max(Ag.sum() / max(x.sum(), 1e-300), 1e-12)] + [0.0] * len(extra)
             theta, cov, chi2 = _poisson_fit(Ag, cols, start)
-            done = abs(theta[0] - tau) <= 1e-9 * max(abs(theta[0]), 1e-15)
-            tau = float(theta[0])
+            new = float(theta[0])
+            capped = new > cap
+            new = min(new, cap)
+            done = abs(new - tau) <= 1e-9 * max(abs(new), 1e-15)
+            tau = new
             if done:
                 break
-        dof = len(Ag) - len(theta)
-        return theta, cov, chi2, dof, cols
+        X = np.column_stack(cols)
+        if capped:
+            theta = theta.copy()
+            theta[0] = cap
+            mu = np.maximum(X @ theta, 0.5)
+            chi2 = float(np.sum((Ag - mu) ** 2 / mu))
+        return theta, cov, chi2, ng - len(theta), X, capped
 
-    with_b = bool(background)
-    theta, cov, chi2, dof, cols = fit(with_b)
+    want = (['b'] if background else []) + (['h'] if harmonic else [])
+    names = {'b': 'background', 'h': 'harmonic'}
+    while True:
+        if len(want) + 1 > ng:
+            dropped, want = want[-1], want[:-1]
+        else:
+            try:
+                theta, cov, chi2, dof, X, capped = fit(want)
+                break
+            except np.linalg.LinAlgError:
+                if not want:
+                    raise
+                dropped, want = want[-1], want[:-1]
+        res.flags.append('dropped')
+        words.append('the %s term was not fitted: too few spectra or rates to tell it from pile-up'
+                     % names[dropped])
     scale = np.sqrt(chi2 / dof) if dof > 0 and chi2 > dof else 1.0
     res.tau = float(theta[0])
     res.sigma_tau = float(np.sqrt(cov[0, 0]) * scale)
+    if Ag.sum() == 0 and not want:
+        res.sigma_tau = float(-np.log(0.32) / X[:, 0].sum())   # zero counts: the 68 % one-sided upper limit
+        words.append('no counts above the beam: sigma is the 68 % upper limit')
     res.chi2_dof = chi2 / dof if dof > 0 else None
     pred = np.full(n, np.nan)
-    pred[good] = np.column_stack(cols) @ theta
+    pred[good] = X @ theta
     res.predicted = pred
-    words = ['pile-up: tau = %.4g +- %.2g s from %d spectra, %d counts above %.2f keV, rates %.3g to %.3g /s'
-             % (res.tau, res.sigma_tau, len(Ag), Ag.sum(), e_cut, rg.min(), rg.max())]
+    for i, t in enumerate(want, start=1):
+        val, sd = float(theta[i]), float(np.sqrt(cov[i, i]) * scale)
+        if t == 'b':
+            res.background, res.sigma_background = val, sd
+            words.append('background above the beam %.3g +- %.2g /s' % (val, sd))
+        else:
+            res.harmonic, res.sigma_harmonic = val, sd
+            words.append('a share of the events above the beam %.3g +- %.2g' % (val, sd))
+    head = ('pile-up: tau = %.4g +- %.2g s (%s clock) from %d spectra, %d counts above %.3g keV, '
+            'rates %.3g to %.3g /s' % (res.tau, res.sigma_tau, clock, ng, Ag.sum(), e_cut, rg.min(), rg.max()))
     if res.chi2_dof is not None:
-        words.append('chi2/dof %.2f%s' % (res.chi2_dof, ' (error scaled)' if scale > 1 else ''))
-    if with_b:
-        res.background = float(theta[1])
-        res.sigma_background = float(np.sqrt(cov[1, 1]) * scale)
-        words.append('background above the beam %.3g +- %.2g /s' % (res.background, res.sigma_background))
-    elif len(Ag) > 2:
-        other = fit(True)
-        b, sb = other[0][1], np.sqrt(other[1][1, 1])
-        if abs(b) > 3 * sb:
-            words.append('a constant background above the beam of %.3g +- %.2g /s is significant: '
-                         'consider background=True' % (b, sb))
+        words.append('chi2/dof %.3g%s' % (res.chi2_dof, ' (error scaled)' if scale > 1 else ''))
+        if res.chi2_dof > HIGH_CHI2:
+            res.flags.append('high_chi2')
+            words.append('chi2/dof above %.3g: the window may hold a line; check beam_kev' % HIGH_CHI2)
+    if capped:
+        res.flags.append('capped')
+        words.append('tau capped at %.3g / r_max = %.3g s: the counts above the beam are far more than pile-up '
+                     'gives; the window may hold a line; check beam_kev' % (CAP_RT, cap))
+    for t in ('b', 'h'):
+        if t in want or ng <= len(want) + 2:
+            continue
+        try:
+            other = fit(want + [t])
+        except np.linalg.LinAlgError:
+            continue
+        j = len(want) + 1
+        v, sv = other[0][j], np.sqrt(other[1][j, j])
+        if abs(v) > 3 * sv:
+            res.flags.append(names[t])
+            if t == 'b':
+                words.append('a constant background above the beam of %.3g +- %.2g /s is significant: '
+                             'consider background=True' % (v, sv))
+            else:
+                words.append('a share of the events above the beam proportional to the counts (harmonics?) of '
+                             '%.3g +- %.2g is significant: consider harmonic=True' % (v, sv))
     if res.tau <= 0:
+        res.flags.append('zero')
         words.append('tau is not above 0: no pile-up seen')
-    elif res.tau < 2 * res.sigma_tau:
+    elif res.tau < 2 * res.sigma_tau and not capped:
+        res.flags.append('zero')
         words.append('tau is consistent with 0')
     if rg.max() * max(res.tau, 0) >= 0.05:
-        words.append('r x tau = %.3f at the highest rate: beyond the first-order range (0.05)'
-                     % (rg.max() * res.tau))
-    res.message = '; '.join(words)
+        res.flags.append('high_rate')
+        words.append('r x tau = %.3f at the highest rate: beyond the range checked (0.05)' % (rg.max() * res.tau))
+    res.message = '; '.join([head] + words)
     return res
