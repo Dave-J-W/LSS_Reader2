@@ -171,7 +171,9 @@ def test_merge_of_repeated_points_as_coded(xf, qapp, recorder):
 @pytest.mark.skipif(not os.path.exists(BU), reason='private bu data not present')
 def test_real_xfntr_export_matches_stored_hash(window, qapp, recorder, tmp_path):
     """Scans 74-79 of bu/2026sep/20260902. The data are private, so only a
-    SHA-256 of the exported file is kept in the repository."""
+    SHA-256 of the exported file is kept in the repository. The Range is typed
+    in eV (since 2026-12-01): 1 to 1000 keV, the script's window=(1, 1000) in
+    test_api.py, which must give the same file (#403)."""
     window.openSpecFile(fname=BU)
     window.directory = str(tmp_path)
     qapp.processEvents()
@@ -181,7 +183,7 @@ def test_real_xfntr_export_matches_stored_hash(window, qapp, recorder, tmp_path)
     assert len(rows) == 6
     sweep._select_scans(window, qapp, rows)
     sweep._select_images(window, qapp, None)
-    data = _sum(window, qapp, '1:1000')
+    data = _sum(window, qapp, '1000:1000000')
     assert recorder.exceptions == [] and len(data) == 6
     window.ui.mcaXAxisComboBox.setCurrentIndex(1)
     recorder.save_name = str(tmp_path / 'out')

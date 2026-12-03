@@ -142,7 +142,9 @@ BU = os.path.join(ROOT, 'sample_data', 'bu', '2026sep', '20260902')
 def test_script_reproduces_window_flu_file_real(tmp_path):
     import hashlib
     import json
-    r = Experiment(BU).fluorescence([74, 75, 76, 77, 78, 79], window=(1, 1000))
+    # these getandsave_mca scans have no #W: the window keeps its Absorber factor field (1.4247) for them, while
+    # the script asks for absfac= (#403); where their energy should come from is #423
+    r = Experiment(BU).fluorescence([74, 75, 76, 77, 78, 79], window=(1, 1000), absfac=1.4247)
     r.save(str(tmp_path / 'out'), x='qz')
     digest = hashlib.sha256(open(str(tmp_path / 'out_flu.txt'), 'rb').read()).hexdigest()
     stored = json.load(open(os.path.join(ROOT, 'tests', 'reference', 'private_hashes.json')))
