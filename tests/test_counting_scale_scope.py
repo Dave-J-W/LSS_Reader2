@@ -3,7 +3,9 @@ reflectivity only. An MCA channel under the default keeps √N/M·tc and gains o
 documented in lss_core/errors.py and fluorescence.normalise_spectrum)."""
 import numpy as np
 
-from lss_core import errors, fluorescence
+from lss_core import errors
+
+from lss_core.fitcore import fluorescence
 
 
 def test_mca_channels_take_no_counting_scale():

@@ -4,7 +4,7 @@
 
 It does what a user's program could do with a spectrum or series and what the user states about it:
 
-1. **Recognise the conditions** (lss_core.xrf_conditions.recognise) from the counts and the stated metadata only,
+1. **Recognise the conditions** (lss_core.fitcore.xrf_conditions.recognise) from the counts and the stated metadata only,
    the same an engine is told: the energy axis (the stated calibration), the line asked for and the stated FWHM
    there, the beam energy and the scattering angle, the stated detector's Fano factor and Si escape multiple, the
    target family's lines and the other elements' lines from the tables (``stated``). Nothing of the truth.
@@ -37,7 +37,7 @@ each worker process also appends its rows to a part file there; ``merge_logs`` j
 ``recommend_log.csv`` beside the scores, sorted, so the file does not depend on the order the workers ran.
 
 **The reader's option** (``recommender:type=<type>/reader=1``, ``reader_option``) is the reader's own code path,
-lss_core.fluorescence.fit_line_series_recommended, on the same spectra: only the reader's fits, through the reader's
+lss_core.fitcore.fluorescence.fit_line_series_recommended, on the same spectra: only the reader's fits, through the reader's
 copy of the table, with no neighbours stated, the noise as set (the bench states the detector) and the reader's
 default (p1p3 with the line check) as the last resort. It is scored beside the bench's recommender, which runs
 methods the reader does not have (the Bayesian and template fits, the other packages). Its log rows say
@@ -60,7 +60,7 @@ for _p in (_ROOT, os.path.join(_ROOT, 'tests')):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 from fitbench import rules                                  # noqa: E402
-from lss_core import xrf_conditions as xc                   # noqa: E402
+from lss_core.fitcore import xrf_conditions as xc                   # noqa: E402
 from synthetic import mca_more as mm                        # noqa: E402
 
 TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
@@ -140,7 +140,7 @@ def choose(tab, type, levels):
     cell's 'unknown' agrees with anything), the one with the most tuning conditions (``_key``) is the choice,
     that cell itself (``rules.choice_of``): the levels it would fill in never select a narrower cell. ``how``:
     'matched', 'matched, the unknown axes taken as any level', or 'the type's overall best'.
-    lss_core.fluorescence.choose_rule is the same lookup (a test holds the two equal)."""
+    lss_core.fitcore.fluorescence.choose_rule is the same lookup (a test holds the two equal)."""
     data = tab.data if isinstance(tab, rules.RuleTable) else tab
     if type not in data['types']:
         raise ValueError('no rule for the type %r (one of %s)' % (type, ', '.join(data['types'])))
@@ -312,7 +312,7 @@ READER_TYPES = ('time_series', 'single_spectrum', 'xfntr')     # the types the r
 def _reader_bench_id(both, type):
     """The bench id of what the reader ran (for its calibration k): the method it names, or for the reader's fit as
     set the id of its options (p1p3+credible by default); on one spectrum at a time, 'readereach:m=...'."""
-    from lss_core import fluorescence as fluo
+    from lss_core.fitcore import fluorescence as fluo
     m = both.get('method')
     if m == 'default':
         f = both['fit']
@@ -325,7 +325,7 @@ def _reader_bench_id(both, type):
 
 
 def reader_option(cond, spectra, counts, type='time_series'):
-    """The reader's option (``recommender:type=<type>/reader=1``): lss_core.fluorescence.fit_line_series_recommended
+    """The reader's option (``recommender:type=<type>/reader=1``): lss_core.fitcore.fluorescence.fit_line_series_recommended
     itself, the code path of the reader's Fit lines with the preference 'Choose the fit method from the conditions'
     on, run on the spectra as the bench's reader fits are (normalised by xrf_shootout._normalise; the line's box
     and the line as the centre, a Gaussian on a quadratic) with what the reader's window passes: the beam energy,
@@ -338,7 +338,7 @@ def reader_option(cond, spectra, counts, type='time_series'):
     divided by the bench's calibration k of the method that ran (``context(k_of=...)``; 1 without it), as the bench's
     recommender does. The reader strips the escapes at Reed's fraction, the bench's p1p3 at the stated detector's
     multiple of it; the k is the bench's method's."""
-    from lss_core import fluorescence as fluo, peaks
+    from lss_core.fitcore import fluorescence as fluo, peaks
     import xrf_shootout as xs
     if type not in READER_TYPES:
         raise ValueError("the reader's option has no type %r (one of %s)" % (type, ', '.join(READER_TYPES)))
@@ -454,7 +454,7 @@ def tuning_recognition(replicates=TUNING_REPLICATES):
     (xrf_shootout.series_conditions, its truth fitbench.levels.curve) and every tuning blank's
     condition with a line (grid_blanks), the bench's own draws (its seeds) for replicates 0 .. n-1, recognised as
     the recommender does (``recognised``), beside the levels its truth implies (fitbench.levels). The recogniser's
-    thresholds were set on these spectra (lss_core/xrf_conditions.py's docstring)."""
+    thresholds were set on these spectra (lss_core/fitcore/xrf_conditions.py's docstring)."""
     from fitbench import levels as L, paired
     import xrf_blanks as xb
     import xrf_shootout as xs

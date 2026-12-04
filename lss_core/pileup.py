@@ -386,7 +386,7 @@ def measure_tau(spectra, energy, beam_kev, live, rates=None, fwhm_kev=None, marg
         res.flags.append('beam_off_axis')
         return res
     if fwhm_kev is None:
-        from .fluorescence import detector_fwhm
+        from .fitcore.fluorescence import detector_fwhm
         fwhm_kev = detector_fwhm(beam_kev)
     fwhm_kev = float(fwhm_kev)
     e_cut = beam_kev + float(margin_fwhm) * fwhm_kev

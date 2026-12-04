@@ -44,7 +44,7 @@ class RecipeError(ValueError):
 
 def _constructors():
     from .gid import GIDParams
-    from .peaks import FitOptions
+    from .fitcore.peaks import FitOptions
     from .absorbers import Foils, calibrated      # absfac=absorbers.calibrated(10.0), as recipes write it (#145)
     return {'GIDParams': GIDParams, 'FitOptions': FitOptions, 'Foils': Foils, 'calibrated': calibrated}
 

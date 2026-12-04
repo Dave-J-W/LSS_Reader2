@@ -239,7 +239,7 @@ def test_a_new_window_starts_with_the_kept_range_and_split(qapp, recorder, tmp_p
 def test_an_ev_calibration_is_read_in_kev():
     """Some readouts write #@CALIB in eV (a few eV per channel; #353). The core's
     axis is in keV either way: Fit lines' widths, the check of the sum's line and XeRay's ±0.2 keV count in keV."""
-    from lss_core import fluorescence as fl
+    from lss_core.fitcore import fluorescence as fl
     assert fl.kev_calibration((-500.0, 5.0, 0.0)) == pytest.approx((-0.5, 0.005, 0.0))
     assert fl.kev_calibration(synth.XF_CALIB) == synth.XF_CALIB                 # keV: untouched
     assert fl.kev_calibration((0, 1, 0)) == (0.0, 1.0, 0.0)                     # channel numbers: untouched
@@ -278,7 +278,7 @@ def test_fit_lines_on_an_ev_calibrated_series(window, qapp, recorder, tmp_path, 
     ref, each, nums = w.mcaLineFits                                             # not refused: the reader's fit
     assert each and ref.peaks[0].centre == pytest.approx(synth.XF_PEAK_CHANNEL * synth.XF_CALIB[1], abs=0.01)
     assert np.all(np.isfinite(np.asarray(w.mcaIntData, float)[:, 3]))
-    from lss_core import fluorescence as fl
+    from lss_core.fitcore import fluorescence as fl
 
     def fails(*a, **k):
         raise np.linalg.LinAlgError('SVD did not converge in Linear Least Squares')

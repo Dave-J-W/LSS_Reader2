@@ -83,7 +83,7 @@ def test_the_lean_exponential_models_give_the_floats_of_model_value():
 
 
 def test_the_escape_fractions_kept_per_energy_axis_are_the_scalar_loops():
-    from lss_core import fluorescence as fl
+    from lss_core.fitcore import fluorescence as fl
     e = np.linspace(2.0, 11.0, 300)
     up = e + fl.SI_KA_KEV
     ref = np.array([fl.si_escape_fraction(v) for v in up])
@@ -100,7 +100,9 @@ import dataclasses       # noqa: E402
 import math              # noqa: E402
 import os                # noqa: E402
 
-from lss_core import fluorescence as fl, peaks, progress     # noqa: E402
+from lss_core import progress
+
+from lss_core.fitcore import fluorescence as fl, peaks     # noqa: E402
 
 NX = os.path.join('sample_data', 'NX_school', '2026sep', '20260923')
 

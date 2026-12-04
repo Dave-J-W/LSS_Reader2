@@ -1,11 +1,11 @@
-"""lss_core.peaks: finding and fitting peaks in line cuts, profiles and
+"""lss_core.fitcore.peaks: finding and fitting peaks in line cuts, profiles and
 spectra (owner, 2026-11-21). Synthetic data with a known truth."""
 import math
 
 import numpy as np
 import pytest
 
-from lss_core import peaks
+from lss_core.fitcore import peaks
 
 G = 2 * math.sqrt(2 * math.log(2))
 
@@ -299,7 +299,7 @@ def test_a_scan_at_one_position_is_not_fitted():
     point at one x. fit_scan says so ('no range') instead of attempting fits whose first background guess, a
     polyfit on an all-zero centred x, handed NaN to LAPACK (the DLASCL warnings on selecting those scans)."""
     import numpy as np
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     x = np.full(21, -0.9945116)
     y = np.random.default_rng(0).poisson(1000, 21).astype(float)
     r = peaks.fit_scan(x, y, np.sqrt(y))

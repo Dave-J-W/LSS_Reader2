@@ -959,7 +959,7 @@ def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None):
     fails or is implausible are left out. Returns an array of rows (Det_Th,
     centre, its error, FWHM, its error), degrees."""
     from dataclasses import replace
-    from . import peaks
+    from .fitcore import peaks
     out = []
     for f in level:
         g = f.geom if distance is None else replace(f.geom, d_pinhole=float(distance))

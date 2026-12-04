@@ -1,4 +1,4 @@
-"""#170: the MCA line markers' energies (lss_core.xrf_lines) against the
+"""#170: the MCA line markers' energies (lss_core.fitcore.xrf_lines) against the
 tables the XRF studies and the synthetic spectra use, and the escape and
 Compton arithmetic."""
 import json
@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from lss_core import fluorescence, xrf_lines
+from lss_core.fitcore import fluorescence, xrf_lines
 
 TABLES = os.path.join(os.path.dirname(__file__), 'synthetic', 'data', 'xrf_tables.json')
 

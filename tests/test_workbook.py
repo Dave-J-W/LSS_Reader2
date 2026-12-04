@@ -5,7 +5,9 @@ import math
 import numpy as np
 import pytest
 
-from lss_core import peaks, workbook
+from lss_core import workbook
+
+from lss_core.fitcore import peaks
 
 
 def _peak_cut():

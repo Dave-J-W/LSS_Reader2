@@ -9,7 +9,7 @@ frame, and its parts (peak, shoulder, floor).
 
 Each estimator of ``lss_core.burn.measure_gid`` (``template``, the
 default; ``moments``, the legacy burn test's arithmetic; ``fit``, a
-Gaussian on a straight background by ``lss_core.peaks``) gives per frame
+Gaussian on a straight background by ``lss_core.fitcore.peaks``) gives per frame
 an intensity, a position and a width, and ``frame_curve`` rebuilds the
 curve it fitted to that frame's line cut:
 

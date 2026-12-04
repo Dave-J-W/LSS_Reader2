@@ -104,7 +104,7 @@ import numpy as np
 sys.path.insert(0, os.getcwd())
 sys.path.insert(0, os.path.join(os.getcwd(), 'tests'))
 
-from lss_core import fluorescence as fluo, peaks           # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks           # noqa: E402
 from synthetic import mca, mca_more as mm, xfntr            # noqa: E402
 
 READER = ('window', 'fit_data', 'p1', 'p1p2p3')

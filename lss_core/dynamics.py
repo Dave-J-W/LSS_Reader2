@@ -8,7 +8,7 @@ and MCA scans of fluorescence spectra. This module puts both on one clock:
   run's signal rows (``burn.signal_rows`` on the mean frame of every GID
   scan, so that every frame is summed over the same rows), per Monc and
   absorber (``Experiment.cut``, 'Pix H' with axes 'Q'). The run's mean
-  profile is fitted (``lss_core.peaks``) and its peaks are followed. Each
+  profile is fitted (``lss_core.fitcore.peaks``) and its peaks are followed. Each
   frame is fitted starting from the mean profile's centres, and a frame's
   peak is the one nearest each reference centre. That gives, per peak and
   frame, the area and height above the background, the Qxy centre, the
@@ -310,7 +310,7 @@ def follow_peaks(profiles, options=None):
     background, up to 3 peaks found), then each frame from the reference's
     centres. A frame's peak for a track is its fitted peak nearest the
     track's reference centre, within the larger of the two FWHMs."""
-    from . import peaks
+    from .fitcore import peaks
     o = options if options is not None else peaks.FitOptions()
     x, Y, S, _ = _on_grid(profiles)
     with np.errstate(all='ignore'):
@@ -364,7 +364,7 @@ def strongest_line(exp, mca, channels=None):
     away from the elastic and Compton lines (below the beam energy less 1 keV,
     above 1 keV): where "Fit lines" starts when the user gave no line. None
     when nothing stands out (``peaks.find_peaks``)."""
-    from . import peaks
+    from .fitcore import peaks
     sp = exp.spectra(mca, channels)
     total, energy, beam = None, None, []
     for scan, num, data, par in sp:
@@ -391,7 +391,7 @@ def strongest_line(exp, mca, channels=None):
 def line_options(energy, half=LINE_HALF_KEV):
     """Fit lines' options for a line at ``energy`` keV: one peak there, a
     quadratic background, ± ``half`` keV."""
-    from . import peaks
+    from .fitcore import peaks
     return peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(energy - half, energy + half),
                             centres=(energy,))
 
@@ -407,7 +407,7 @@ def line_not_found(both):
     lets the background take the line's wings and the search find a spike
     of a few channels (#217: Zn Kα in (8.4, 8.9) keV fitted 0.028 keV wide,
     against 0.19 keV)."""
-    from .fluorescence import detector_fwhm
+    from .fitcore.fluorescence import detector_fwhm
     ref, j = both.get('ref'), both.get('j')
     if both.get('fallback') and both.get('each'):     # #407: a number at the detector's width (``run`` notes it)
         return ''

@@ -237,7 +237,7 @@ photons instead, N = (M − 50 Hz·t)·q(E)·S/(500 nA/V) (`lss_core.flux`,
 xray_fluxor route D; includes the gain; bounds ±3.6 % below 13 keV, a
 common scale not in the errors); scans where it is not known are listed
 the same way). `flu.checks` is '' or what the spectra's `#@CHANN` headers say against the channels they hold
-(`lss_core.mca_checks.chann_series`, #408; as the window's Fit lines reports it). `flu.spectra` holds the
+(`lss_core.fitcore.mca_checks.chann_series`, #408; as the window's Fit lines reports it). `flu.spectra` holds the
 normalised spectra, `flu.rows` the [frame, Qz, energy, intensity, error]
 rows. Checked byte for byte against the window's `_flu.txt` on synthetic
 and real data.
@@ -287,7 +287,8 @@ the same files. It is also written to the log.
 |---|---|
 | `lss_core.experiment` | `Experiment`: scans, frames, reflectivity; `exp.refreshed()`: a new Experiment brought up to date with a file still being written, by reading only what it gained (the same scans as `Experiment(file)`; #414) |
 | `lss_core.reflectivity` | per-frame signal, scan ordering, merging repeats, drops, patching, normalisation, saving |
-| `lss_core.fluorescence` | spectrum normalisation, window sum, `_flu.txt` |
+| `lss_core.fitcore.fluorescence` | spectrum normalisation, window sum, Fit lines, `_flu.txt` |
+| `lss_core.fitcore` | **the fit code, vendored from xrf-fitbench** (#447): `peaks`, `fluorescence`, `xrf_conditions`, `xrf_lines`, `mca_checks`, `xrf_pymca`, `confidence`. The old names (`from lss_core import peaks`) still work and are the same modules, so older scripts and saved recipes run unchanged |
 | `lss_core.normalise` | monitor and absorber normalisation of a frame |
 | `lss_core.stitching` | joining two curves (`join`), Fresnel reflectivity |
 | `lss_core.images` | `read_pilatus`: fast, cached, bit-identical image reading; `prefetch` / `read_many`: many frames read ahead on threads (#398) |
@@ -393,7 +394,7 @@ files from the same workbook row (`lss_core.export`):
 
 ## Peaks (2026-11-21)
 
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     res = peaks.fit(x, y, sigma)                          # find and fit, automatic
     res.peaks[0].centre, res.peaks[0].fwhm, res.peaks[0].area, res.chi2_dof, res.ok, res.message
     res = peaks.fit(x, y, sigma, peaks.FitOptions(shape='pseudo-voigt', background='quadratic', n_peaks=2))
@@ -412,7 +413,7 @@ by the σ given, as before). `peaks.find_peaks` alone gives the candidates.
 The MCA tab's "Fit lines" fits each spectrum two ways (F110, the owner's
 decision of 2026-11-26, revised the same day), and so can a script:
 
-    from lss_core import fluorescence as fl
+    from lss_core.fitcore import fluorescence as fl
     both = fl.fit_line_series(flu.spectra, peaks.FitOptions(centres=(8.64,), x_range=(8.3, 8.9)))
     both['each'][k].peaks[both['j']].area / both['step']   # the reader's fit of spectrum k: the default (_flu.txt)
     both['xeray']                         # one XeRayFit per spectrum, beside it (_flu_xeray.txt)
@@ -799,7 +800,8 @@ Photons/s at the ion chamber's exit plane (xray_fluxor hand-off, route D);
 
 ## Sample-height scans and the sample timeline (2026-11-24)
 
-    from lss_core import peaks, timeline
+    from lss_core import timeline
+    from lss_core.fitcore import peaks
     from lss_core.experiment import Experiment
     exp = Experiment('20260923')
     sc = exp.scans[10]
@@ -838,7 +840,8 @@ the relative errors in quadrature.
 
 ## A run of GID and MCA scans over time (F115, 2026-11-28)
 
-    from lss_core import dynamics, peaks
+    from lss_core import dynamics
+    from lss_core.fitcore import peaks
     from lss_core.experiment import Experiment
     exp = Experiment('20260923')
     line = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2), centres=(6.4,))
@@ -859,11 +862,11 @@ the five frames the tab's line-cut panel shows by default.
 
 ## Confidence intervals near a boundary (Feldman and Cousins, 2026-12-01)
 
-`lss_core.confidence` gives intervals that turn by themselves from an upper limit into a two-sided interval as
+`lss_core.fitcore.confidence` gives intervals that turn by themselves from an upper limit into a two-sided interval as
 a signal grows, and cover at their stated level. It follows Feldman and Cousins, Phys. Rev. D 57, 3873 (1998);
 `docs/notes/2026-12-01-feldman-cousins-in-code.md` says what is checked against the paper.
 
-    from lss_core import confidence as fc
+    from lss_core.fitcore import confidence as fc
     fc.gaussian_interval(x0, 0.95, sigma=s)          # (µ1, µ2) for a measurement x0 ± s of a mean ≥ 0
     fc.gaussian_upper_limit(-0.4, 0.95)              # 1.58: an upper limit, never empty, for an unphysical x0
     fc.gaussian_intervals(values, 0.95, sigma=errs)  # many at once

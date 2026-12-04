@@ -1,4 +1,4 @@
-"""lss_core.confidence against Feldman and Cousins, Phys. Rev. D 57, 3873 (1998) (arXiv:physics/9711021v2): its
+"""lss_core.fitcore.confidence against Feldman and Cousins, Phys. Rev. D 57, 3873 (1998) (arXiv:physics/9711021v2): its
 tables (tests/reference/feldman_cousins/, transcribed from the paper 2026-12-01), the statements in its text, and
 the coverage that defines a confidence interval (Eq. 2.3): exact for the Gaussian, at least the stated level for
 the Poisson."""
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.stats import norm, poisson
 
-from lss_core import confidence as fc
+from lss_core.fitcore import confidence as fc
 
 REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', 'feldman_cousins')
 

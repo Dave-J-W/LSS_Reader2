@@ -502,7 +502,7 @@ def declutter_index_labels(fig, show=True):
 					grid.setdefault((gx, gy), []).append(n)
 
 
-MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.xrf_lines.KINDS)
+MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.fitcore.xrf_lines.KINDS)
 	'line': dict(color='#7b3294', linestyle='-'),
 	'elastic': dict(color='0.25', linestyle='-.'),
 	'compton': dict(color='0.25', linestyle='-.'),
@@ -512,7 +512,7 @@ MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.
 
 def line_markers(ax, markers):
 	"""#170: a labelled vertical line at each of ``markers`` (dicts with
-	energy, label, kind and tip; ``lss_core.xrf_lines.markers``) across the
+	energy, label, kind and tip; ``lss_core.fitcore.xrf_lines.markers``) across the
 	whole height of ``ax``. They are added as artists, so they never change
 	the autoscaled limits, the legend or Plot options' curves. Each label
 	stands at the top of its line, turned upright, and

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import sweep
-from lss_core import fluorescence as fl
+from lss_core.fitcore import fluorescence as fl
 from lss_core.experiment import Experiment
 from test_monitor_gain import MCA, xf  # noqa: F401  (fixture)
 from test_script_console import _run_script

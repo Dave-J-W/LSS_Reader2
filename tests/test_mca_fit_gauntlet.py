@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'tools'))
 import mca_fit_gauntlet as g          # noqa: E402
-from lss_core import peaks            # noqa: E402
+from lss_core.fitcore import peaks            # noqa: E402
 from synthetic import mca             # noqa: E402
 
 

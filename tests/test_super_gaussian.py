@@ -11,7 +11,7 @@ import os
 import numpy as np
 import pytest
 
-from lss_core import peaks
+from lss_core.fitcore import peaks
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')     # the SPEC file

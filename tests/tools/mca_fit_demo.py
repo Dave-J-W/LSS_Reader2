@@ -45,7 +45,7 @@ import matplotlib                                         # noqa: E402
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt                           # noqa: E402
 
-from lss_core import peaks                                # noqa: E402
+from lss_core.fitcore import peaks                                # noqa: E402
 from synthetic import mca                                 # noqa: E402
 import mca_fit_gauntlet as g                              # noqa: E402
 

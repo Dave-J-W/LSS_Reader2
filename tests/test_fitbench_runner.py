@@ -322,7 +322,7 @@ def test_cache_key_holds_no_interpreter_path_but_the_environment(monkeypatch):
 
 def test_hash_inputs_cover_the_imports_and_the_data():
     shoot = runner.hash_inputs(RUN['shootout_run'])
-    for p in ('tests/tools/xrf_shootout.py', 'lss_core/fluorescence.py', 'lss_core/peaks.py',
+    for p in ('tests/tools/xrf_shootout.py', 'lss_core/fitcore/fluorescence.py', 'lss_core/fitcore/peaks.py',
               'lss_core/absorbers.py', 'lss_core/errors.py', 'tests/synthetic/mca.py', 'tests/synthetic/mca_more.py',
               'tests/synthetic/xfntr.py'):
         assert p in shoot, p
@@ -350,7 +350,7 @@ def test_a_source_change_gives_a_new_cache_folder(tmp_path, monkeypatch):
     (tmp_path / run.folder).mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(runner, 'ROOT', tmp_path)
     assert runner.cache_folder(run, ['E10-k'], ['xeray']).name == real          # the copy holds every input
-    for p in ('lss_core/peaks.py', 'tests/reference/mca_scatter/E10-k.csv'):
+    for p in ('lss_core/fitcore/peaks.py', 'tests/reference/mca_scatter/E10-k.csv'):
         f = tmp_path / p
         before = f.read_bytes()
         f.write_bytes(before + b'\n# changed\n')
@@ -1095,7 +1095,7 @@ def test_a_baseline_refuses_a_dirty_tree_unless_forced(tmp_path, monkeypatch):
     run = RUN['blanks_options_run']
     calls = []
     _fake_baseline_rerun(monkeypatch, tmp_path, calls)
-    monkeypatch.setattr(runner, 'uncommitted', lambda paths: ['lss_core/peaks.py'])
+    monkeypatch.setattr(runner, 'uncommitted', lambda paths: ['lss_core/fitcore/peaks.py'])
     with pytest.raises(runner.BaselineRefused, match='uncommitted'):
         runner.make_baseline(run)
     assert calls == [] and not runner.baseline_folder(run).exists()

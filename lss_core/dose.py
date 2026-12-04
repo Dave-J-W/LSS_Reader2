@@ -183,7 +183,7 @@ class RisingEdge:
 def rising_edge(x, y, sigma=None, scan=0, guards=None):
     """The rising edge of a height scan (x the height, y the reflected
     signal per monitor), under ``guards`` (default RISE_GUARDS)."""
-    from . import peaks
+    from .fitcore import peaks
     g = dict(RISE_GUARDS, **(guards or {}))
     x, y = np.asarray(x, float), np.asarray(y, float)
     o = np.argsort(x)
@@ -351,7 +351,7 @@ def slit_profile(x, y, sigma=None, gap_mm=None, scan=0, guards=None):
     within a FWHM of the centre (of each edge, for a box), the centre is
     outside the scan, the gap is as wide as a peak, or χ²/dof (when
     ``sigma`` is given) is above ``chi2_dof``."""
-    from . import peaks
+    from .fitcore import peaks
     g = dict(WIDTH_GUARDS, **(guards or {}))
     x, y = np.asarray(x, float), np.asarray(y, float)
     nan = math.nan

@@ -55,7 +55,7 @@ KIND_COLOURS = {'reflectivity': '#1f77b4', 'gid': '#2ca02c', 'height': '#9467bd'
 EVENT_COLOURS = {'set-zero': '#d00000', 'reset': '#e08000', 'abort': '#555555', 'macro': '#9a9a9a',
                  'session': '#000000'}
 # #322 (c): the legend's words for each scan colour, and what makes a scan that kind (lss_core.series.infer,
-# lss_core.peaks.is_height_scan; a '#U Series kind=...' line, when SPEC writes one, says it outright)
+# lss_core.fitcore.peaks.is_height_scan; a '#U Series kind=...' line, when SPEC writes one, says it outright)
 KIND_TIPS = {
     'reflectivity': ('reflectivity', 'Specular reflectivity: consecutive L scans (hklscan, more than one point, no '
                      'spectrum per point) whose Qz ranges move up and overlap or touch'),

@@ -14,7 +14,8 @@ ROOT = os.path.dirname(SPECPATH)          # SPECPATH: the folder holding this fi
 datas = [(p, '.') for p in sorted(glob.glob(os.path.join(ROOT, '*.ui')))]
 datas += [(os.path.join(ROOT, name), '.') for name in ('logo.png', 'stop.png', 'arrow_up.png', 'arrow_down.png')]
 # the recommender's rule table, read beside lss_core/fluorescence.py (fit_line_series_recommended; fitbench phase 6)
-datas += [(os.path.join(ROOT, 'lss_core', 'data', 'fit_rules.json'), os.path.join('lss_core', 'data'))]
+datas += [(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', 'fit_rules.json'),
+           os.path.join('lss_core', 'fitcore', 'data'))]          # vendored from xrf-fitbench (#447)
 # DECTRIS calibration files of the PILATUS3 detectors (lss_core/pilatus3.py, #387): rate tables, flat fields
 for p in sorted(glob.glob(os.path.join(ROOT, 'lss_core', 'data', 'pilatus', '**', '*.*'), recursive=True)):
     if not p.endswith('.md'):
@@ -28,8 +29,11 @@ hidden += ['ngui', 'ngui.window', 'ngui.layout', 'ngui.theme', 'ngui.inventory_t
 hidden += ['expgui', 'expgui.window', 'expgui.layout', 'expgui.figures']
 # the Plot options window (F112), imported inside MainWindow.showPlotOptions only
 hidden += ['plotoptions']
-# Feldman-Cousins intervals (2026-12-01): a library for scripts, imported by nothing in the window yet
-hidden += ['lss_core.confidence']
+# the fit code, vendored from xrf-fitbench (#447): fitcore's modules, some imported inside functions only, and the
+# old names lss_core.peaks etc., which nothing in the program imports but saved workbook recipes and scripts do
+_FIT = ('peaks', 'fluorescence', 'xrf_conditions', 'xrf_lines', 'mca_checks', 'xrf_pymca', 'confidence')
+hidden += ['lss_core.fitcore', 'lss_core.fitcore._deps'] + ['lss_core.fitcore.' + m for m in _FIT]
+hidden += ['lss_core.' + m for m in _FIT]
 # the PILATUS3 camserver model (#387): header, rate table, flat field; imported by scripts and the reduction
 hidden += ['lss_core.pilatus3']
 # the ORSO export (F25, #148), imported inside lss_core.orso's functions only

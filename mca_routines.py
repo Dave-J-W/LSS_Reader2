@@ -51,7 +51,7 @@ class mcaread:
                             self.Par[i]['FirstChannel']=int(float(line[8:].split()[1]))
                         except (ValueError,IndexError,OverflowError):
                             pass
-                        chann=[]                     # all four, for lss_core.mca_checks.chann_mismatch (#408);
+                        chann=[]                     # all four, for lss_core.fitcore.mca_checks.chann_mismatch (#408);
                         for v in line[8:].split()[:4]:   # one by one, None for a field that is not a finite number
                             try:
                                 chann.append(int(float(v)))

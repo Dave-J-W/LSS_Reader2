@@ -11,7 +11,9 @@ import os
 import numpy as np
 import pytest
 
-from lss_core import fluorescence, normalise
+from lss_core import normalise
+
+from lss_core.fitcore import fluorescence
 from lss_core.errors import ErrorModel, MonitorModel, MonitorTerms, as_model, script_kw
 from TwoDDetector import TwoDDetector
 

@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import absorbers as absmod
-from . import fluorescence as fluo
+from .fitcore import fluorescence as fluo
 from .errors import as_model
 
 COLUMNS = ('energy_eV', 'I0', 'IF', 'mu', 'mu_err')

@@ -31,12 +31,13 @@ from functools import partial
 import traceback
 import reader_log
 from lss_core.resources import resource
-from lss_core import stitching, reflectivity, fluorescence, normalise
+from lss_core import stitching, reflectivity, normalise
+from lss_core.fitcore import fluorescence
 from lss_core import cuts, mcafiles, paths, scanaxes
 from lss_core import residuals
 from lss_core import gid as gidmod
 from lss_core import pinhole
-from lss_core import peaks
+from lss_core.fitcore import peaks
 from lss_core import workbook as workbookmod
 from lss_core import readerlock
 from lss_core import absorbers
@@ -44,7 +45,7 @@ from lss_core import images
 from lss_core import pilatus3
 from lss_core import preferences as prefs_store
 from lss_core import progress as progressmod
-from lss_core import mca_checks
+from lss_core.fitcore import mca_checks
 import statusprogress
 from lss_core import trends as trendmod
 from lss_core import burn as burnmod
@@ -1858,7 +1859,7 @@ class MainWindow (QMainWindow):
                 self.peakFWHM='0'
             else:
                 try:
-                    # the shape of the scan (lss_core.peaks.fit_scan, owner 2026-11-21; P9 fixed): a peak, an
+                    # the shape of the scan (lss_core.fitcore.peaks.fit_scan, owner 2026-11-21; P9 fixed): a peak, an
                     # edge (a half-cut: the edge width is the beam size) or a plateau, whichever the data support
                     yerr_=np.asarray(yerr,float)
                     # a sample-height scan against its own motor: good signal and FWHM > 20 µm or no fit (owner, 2026-11-23)
@@ -1901,7 +1902,7 @@ class MainWindow (QMainWindow):
         
     def drawHeightScanFit(self,x,y,yerr):
         """F78 (owner, 2026-11-23): on a sample-height scan, the
-        super-Gaussian A exp(-|(h-h0)/w|^p) + b (lss_core.peaks.
+        super-Gaussian A exp(-|(h-h0)/w|^p) + b (lss_core.fitcore.peaks.
         fit_super_gaussian) drawn over the data, and its FWHM in µm (sh is in
         mm), p and the Gaussian's χ²/dof on the title's last line: wide and
         flatter than a Gaussian (p > 2) is what a usable scan looks like. No
@@ -2766,7 +2767,7 @@ class MainWindow (QMainWindow):
                  'the patch window brings such points back. On: they are kept, as before. Frames without a '
                  'camserver flat field in the reader, and the legacy PILATUS3 reading, never flag a point.'),
                 ('mca_fit_legacy','prefMcaFitLegacyCheckBox','Fluorescence fit: legacy Fit dialog',
-                 'Off (default): the MCA tab\'s Fit lines runs the line fit (lss_core.peaks), and the legacy Fit, Fit All '
+                 'Off (default): the MCA tab\'s Fit lines runs the line fit (lss_core.fitcore.peaks), and the legacy Fit, Fit All '
                  'and Accept buttons are hidden. On: Fit runs the legacy fit dialog, and those buttons show (owner, '
                  '2026-11-23: one Fit action, the switch picks).'),
                 ('mca_fit_data_weights','prefMcaFitDataWeightsCheckBox','Fit lines: data weights (legacy)',
@@ -3974,7 +3975,7 @@ class MainWindow (QMainWindow):
         lf=getattr(self,'mcaLinesFit',None)
         lines=''
         if lf:                  # after Fit lines (#145): the same fit, the reader's first and XeRay's beside
-            head+='from lss_core import peaks\n'
+            head+='from lss_core.fitcore import peaks\n'
             pm=self.mcaPymcaAligned()
             # the fit chosen from the conditions: its check of the line and its error scale, where not the default
             noise_guess=abs(float(lf['noise_kev'])-fluorescence.NOISE_KEV_DEFAULT)>1e-12
@@ -7327,7 +7328,7 @@ class MainWindow (QMainWindow):
         if res.choices():                                 # the user's models (#219), remade with the recipe
             args['choose']=res.choices()
         extra=script_kw(self.errorModel)
-        head='from lss_core.peaks import FitOptions\n' if 'fit' in args else ''
+        head='from lss_core.fitcore.peaks import FitOptions\n' if 'fit' in args else ''
         self.burnScript=head+'burn = exp.burn(%d%s%s)\nprint(burn.summary())' % (
             scan,''.join(', %s=%r' % (k,v) for k,v in args.items()),', '+extra if extra else '')
 
@@ -11851,7 +11852,7 @@ class MainWindow (QMainWindow):
     
     def setupCutFit(self):
         """"Fit peaks" and "Fit options..." beside the line-cut plot (owner,
-        2026-11-21): every plotted cut fitted automatically (lss_core.peaks)."""
+        2026-11-21): every plotted cut fitted automatically (lss_core.fitcore.peaks)."""
         self.peakFitOptions=peaks.options_from_dict(self.prefs.get('peak_fit'))     # kept between sessions
         self.mcaFitOptions=peaks.options_from_dict(self.prefs.get('mca_fit'),peaks.FitOptions(background='quadratic',n_peaks=1))
         self.cutFitResults=[]
@@ -11862,7 +11863,7 @@ class MainWindow (QMainWindow):
         self.mcaXeRayFits=None
         b=QPushButton('Fit peaks',self)
         b.setObjectName('cutFitPushButton')
-        b.setToolTip('Find and fit the peaks of every plotted cut at once (lss_core.peaks): peaks standing out of a '
+        b.setToolTip('Find and fit the peaks of every plotted cut at once (lss_core.fitcore.peaks): peaks standing out of a '
                      'running-median background by the chosen number of sigma, each fitted with its neighbours and a '
                      'polynomial background, weighted by the error bars. The fits are drawn dashed over the cuts and '
                      'listed in the Messages pane (centre, FWHM, area with errors, chi2/dof). "Fit options..." sets '
@@ -11876,7 +11877,7 @@ class MainWindow (QMainWindow):
         b.clicked.connect(self.fitCuts)
         o.clicked.connect(self.showCutFitOptions)
         self.cutFitPushButton,self.cutFitOptionsPushButton=b,o
-        # MCA: the lines of a series of spectra (lss_core.peaks.fit_series; F22a)
+        # MCA: the lines of a series of spectra (lss_core.fitcore.peaks.fit_series; F22a)
         fl=QPushButton('Fit lines',self)
         fl.setObjectName('mcaFitLinesPushButton')
         fl.setToolTip('Fit the fluorescence line of all selected spectra two ways, within the range in the Sum All field '
@@ -11920,7 +11921,7 @@ class MainWindow (QMainWindow):
         where an element's lines, their Si escapes and the elastic and Compton
         lines fall on the spectrum. Display only, none by default."""
         from PyQt5.QtWidgets import QComboBox
-        from lss_core import xrf_lines
+        from lss_core.fitcore import xrf_lines
         box=QComboBox(self)
         box.setObjectName('mcaLinesComboBox')
         box.addItem('No lines','')
@@ -11968,7 +11969,7 @@ class MainWindow (QMainWindow):
         here; the caller draws). The previous ones are removed first, since the
         plot settings are applied again without clearing the plot."""
         import mplwidget
-        from lss_core import xrf_lines
+        from lss_core.fitcore import xrf_lines
         for a in getattr(self,'mcaMarkerArtists',[]):
             try:
                 a.remove()
@@ -12159,7 +12160,7 @@ class MainWindow (QMainWindow):
         tab.show_result(res)
         self.ui.PlotWidget.setCurrentWidget(tab)
         self.notify('Dynamics: %s' % tab.infoLabel.text(),title='Dynamics',level='info')
-        self.scriptLine('from lss_core import dynamics, peaks\nrun = dynamics.run(exp, %r, fit=peaks.FitOptions(shape=%r), '
+        self.scriptLine('from lss_core import dynamics\nfrom lss_core.fitcore import peaks\nrun = dynamics.run(exp, %r, fit=peaks.FitOptions(shape=%r), '
                         'mca_options=%s, dose=%r)' % (scans,tab.shape(),
                                                       'peaks.%r' % (res.line_options,) if res.line_options is not None
                                                       else None,'photons'))
@@ -12709,7 +12710,7 @@ class MainWindow (QMainWindow):
 
     def drawFitResiduals(self,ax,items):
         """The residual panel above ``ax`` for ``items`` = (x, y, σ,
-        lss_core.peaks.FitResult or a list of them, colour): each fit's
+        lss_core.fitcore.peaks.FitResult or a list of them, colour): each fit's
         residuals inside its window, weighted by σ (lss_core.residuals). No
         panel when the switch is off or nothing is fitted."""
         rax=residuals.panel(ax,self.fitResidualsShown() and bool(items))
@@ -12821,7 +12822,7 @@ class MainWindow (QMainWindow):
         if not any(l=='GID cut' for l,*_ in curves) and getattr(self,'specFileName',None):
             try:
                 text=self.cutScript('fitted').rsplit('\n',1)[0]
-                self.scriptLine('from lss_core import peaks\n'+text+'\nfits = cut.fit(peaks.%r)' % (opts,))
+                self.scriptLine('from lss_core.fitcore import peaks\n'+text+'\nfits = cut.fit(peaks.%r)' % (opts,))
             except Exception:
                 pass
 
@@ -12860,7 +12861,7 @@ class MainWindow (QMainWindow):
 
     def buildCutFitDialog(self,which='cut'):
         """The options of "Fit peaks" (``which`` 'cut') or of the MCA's "Fit
-        lines" ('mca'): lss_core.peaks.FitOptions, kept in the preferences."""
+        lines" ('mca'): lss_core.fitcore.peaks.FitOptions, kept in the preferences."""
         attr,pref={'cut':('peakFitOptions','peak_fit'),'mca':('mcaFitOptions','mca_fit')}[which]
         d=QDialog(self)
         d.setWindowTitle('Peak fit options' if which=='cut' else 'Fluorescence line fit options')
@@ -14106,7 +14107,7 @@ class MainWindow (QMainWindow):
             except ValueError:
                 recipe=''
         if recipe and fits and getattr(self,'cutFitOptionsUsed',None) is not None:   # remade live with its fit (#145)
-            recipe='from lss_core import peaks\n'+recipe+'\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,)
+            recipe='from lss_core.fitcore import peaks\n'+recipe+'\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,)
         for k,(label,x,y,sg,scale) in enumerate(curves):
             if label=='GID cut':
                 scans=sorted({int(n) for lv in getattr(self,'gidLevels',[]) for n in lv[1]})
@@ -14357,9 +14358,9 @@ class MainWindow (QMainWindow):
 
     def mcaFitLines(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the
-        reader's Poisson fit (lss_core.peaks.fit_series: the width from the sum, Si escapes stripped), the
+        reader's Poisson fit (lss_core.fitcore.peaks.fit_series: the width from the sum, Si escapes stripped), the
         default and the value plotted, merged and exported, and XeRay beside it with its error
-        (lss_core.fluorescence.fit_line_series)."""
+        (lss_core.fitcore.fluorescence.fit_line_series)."""
         nums=list(getattr(self,'selectedMcaScanNums',[]) or [])
         if not nums or not all(n in self.nomMcaData for n in nums):
             self.messageBox('Select and plot MCA spectra first.')
@@ -14868,7 +14869,7 @@ class MainWindow (QMainWindow):
         """The shared state of the MCA layouts (mcacheck): the selected spectra as fitted (keV, escapes stripped as
         Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
-        from lss_core import xrf_lines
+        from lss_core.fitcore import xrf_lines
         cur=self.mcaFitsCurrent()
         nums=cur['nums'] if cur else [n for n in (getattr(self,'selectedMcaScanNums',None) or [])
                                        if n in (getattr(self,'nomMcaData',None) or {})]
@@ -14962,10 +14963,11 @@ class MainWindow (QMainWindow):
 
     def mcaPymcaFit(self,data,both,o):
         """PyMca beside the reader's fit when the preference says so (the owner, 2026-11-29: an option only;
-        lss_core.xrf_pymca): dict(fits, group, notes, frames) for the rows just made, or None."""
+        lss_core.fitcore.xrf_pymca): dict(fits, group, notes, frames) for the rows just made, or None."""
         if not self.prefs.get('mca_pymca_beside',False):
             return None
-        from lss_core import experiment as expmod, xrf_pymca
+        from lss_core import experiment as expmod
+        from lss_core.fitcore import xrf_pymca
         if not xrf_pymca.available():
             self.notify('Fit lines: PyMca beside is on, but PyMca5 is not installed (pip install PyMca5).',
                         title='Fit lines')

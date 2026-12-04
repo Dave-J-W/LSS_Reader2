@@ -9,7 +9,9 @@ import matplotlib
 import numpy as np
 import pytest
 
-from lss_core import peaks, residuals
+from lss_core import residuals
+
+from lss_core.fitcore import peaks
 
 
 def test_weighted_by_sigma_when_every_sigma_is_good():

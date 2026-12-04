@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 import sweep
-from lss_core import peaks, preferences, workbook
+from lss_core import preferences, workbook
+from lss_core.fitcore import peaks
 
 pytestmark = pytest.mark.gui
 
@@ -90,7 +91,7 @@ def test_fit_lines_reports_the_elements_line_not_the_tallest(loaded, qapp, datas
     """F90, P5 (2026-11-24): with a second line placed (an escape peak,
     a neighbour) and taller, "Fit lines" still reports the first line
     given. The fit is replaced by a known two-peak result."""
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     sweep.state_mca_frames(loaded, qapp, dataset)
     n = len(loaded.selectedMcaScanNums)
     tall = peaks.Peak(7.0, 0, 0.2, 0, 900.0, 9.0, 900.0 * 0.2 * 1.0645, 9.0, 'gaussian')
@@ -129,7 +130,7 @@ def test_fit_lines_detector_width_and_escape_options(loaded, qapp, dataset, reco
     MCA controls are stored in 'mca_line_options'; with them on, the fit
     gets the detector's FWHM at the first centre and spectra stripped of
     their Si escapes (the command says so)."""
-    from lss_core import fluorescence, peaks
+    from lss_core.fitcore import fluorescence, peaks
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
@@ -226,7 +227,7 @@ def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder)
 def test_fit_lines_limits_where_no_number(loaded, qapp, dataset, recorder, tmp_path, monkeypatch):
     """#366: where Fit lines gives no number, the list shows each spectrum's 95 % interval (flagged, in another
     colour, never in the value column's place as a number) and Export writes _flu_limits.txt beside _flu.txt."""
-    from lss_core import fluorescence
+    from lss_core.fitcore import fluorescence
     from PyQt5.QtWidgets import QFileDialog
     sweep.state_mca_frames(loaded, qapp, dataset)
     real = fluorescence.fit_line_series
@@ -263,7 +264,7 @@ def test_fit_lines_limits_where_no_number(loaded, qapp, dataset, recorder, tmp_p
 def test_fit_lines_flags_the_fallback(loaded, qapp, dataset, recorder, tmp_path, monkeypatch):
     """#407 review: where Fit lines' numbers are its fallback, the rows are flagged (colour and a tooltip with
     why), _flu.txt's header says ', fallback: <why>', and Export still writes the 95 % intervals beside."""
-    from lss_core import fluorescence
+    from lss_core.fitcore import fluorescence
     from PyQt5.QtWidgets import QFileDialog
     sweep.state_mca_frames(loaded, qapp, dataset)
     real = fluorescence.fit_line_series
@@ -464,7 +465,7 @@ def test_mca_save_after_a_merge(loaded, qapp, dataset, recorder):
     array of more than one row refuses ("truth value of an array is
     ambiguous"), so nothing was saved (found 2026-11-26 while building F110;
     the automatic save logged "automatic save (mca) failed")."""
-    from lss_core import fluorescence
+    from lss_core.fitcore import fluorescence
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()

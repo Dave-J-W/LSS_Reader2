@@ -62,7 +62,8 @@ def one(root, case, beamtime_root):
 
     kind = case.split(':')[0]
     if kind in ('bt', 'btwarm', 'btlat', 'btfit'):
-        from lss_core import dynamics, exafs, peaks
+        from lss_core import dynamics, exafs
+        from lss_core.fitcore import peaks
         name = case.split(':')[1]
         with open(os.path.join(beamtime_root, 'beamtime.json'), encoding='utf-8') as f:
             d = next(x for x in json.load(f)['datasets'] if x['name'] == name)
@@ -100,7 +101,7 @@ def one(root, case, beamtime_root):
             sys.path.insert(0, HERE)
             import xrf_blanks as xb
             import xrf_shootout as xs
-            from lss_core import fluorescence as fluo, peaks
+            from lss_core.fitcore import fluorescence as fluo, peaks
             name = 'E10-k|Zn K|1000|1'
             bc = xb.design((name.split('|')[0],))[name]
             spec = bc.spectra()

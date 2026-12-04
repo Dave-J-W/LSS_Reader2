@@ -7,7 +7,7 @@ import os
 import numpy as np
 import pytest
 
-from lss_core import fluorescence as fluo, peaks
+from lss_core.fitcore import fluorescence as fluo, peaks
 from lss_core.experiment import FluorescenceResult
 
 LINE = 8.05                       # keV: Cu Kα

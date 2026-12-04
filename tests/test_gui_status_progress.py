@@ -14,7 +14,7 @@ from PyQt5.QtCore import QTimer
 import statusprogress
 import sweep
 import synth
-from lss_core import fluorescence
+from lss_core.fitcore import fluorescence
 from lss_core import gid as gidmod
 from lss_core import progress as pg
 

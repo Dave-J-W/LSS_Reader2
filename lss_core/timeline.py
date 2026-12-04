@@ -28,7 +28,7 @@ What the file gives, and what this reads:
   scan's #P; a move between scans is dated only to "between the end of
   the one and the start of the next" (research §3).
 - **Sample-height scans**: each with its super-Gaussian fit
-  (lss_core.peaks.fit_super_gaussian, F78) on the Pilatus ROI column over
+  (lss_core.fitcore.peaks.fit_super_gaussian, F78) on the Pilatus ROI column over
   Monc.
 - **Mnemonics**: the command's motor mnemonic (sh) to the #L column name
   (Sample_H), learnt from the file's own scans.
@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import peaks
+from .fitcore import peaks
 from . import series as sermod
 from . import timing
 

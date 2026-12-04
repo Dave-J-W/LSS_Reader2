@@ -1,0 +1,34 @@
+# fitcore: the reader's fit code, mastered here
+
+The owner, 2026-12-04: "We need to vendor peak fitting algorithms from fitbench (put our best stuff in there
+first, then maintain it in that repo)." This decision is xrf-fitbench#14, and the reader's side is
+Dave-J-W/LSS_Reader2#447.
+
+| file | what it is |
+|---|---|
+| `peaks.py` | Peak finding and fitting: the shapes, `fit`, `fit_series` (the sum's shape, then each spectrum). The reader also uses it outside XRF (the burn, pinhole GID, dynamics) |
+| `fluorescence.py` | MCA spectra to line areas: Fit lines (`fit_line_series`), the fallback, the width error, the escape, the limits, the rule table's lookup |
+| `xrf_conditions.py` | Recognising the conditions of a series (the recommender) |
+| `xrf_lines.py` | Line energies and the lines in a box |
+| `mca_checks.py` | Checks of the spectra (`#@CHANN`, the period-4 pattern) |
+| `xrf_pymca.py` | PyMca beside the reader's fit |
+| `confidence.py` | Feldman and Cousins's unified intervals |
+| `data/fit_rules.json` | The rule table, written by `python -m fitbench rules` |
+| `_deps.py` | The names fitcore takes from the reader's `errors`, `absorbers` and `progress` (here from `reader_core/`). **It is not synced**: the reader has its own |
+
+## How a fit change is made
+
+1. **Change it here**, with its test in `tests/`, and the bench's evidence when it changes numbers: the pages
+   the change moves, rerun.
+2. **Merge it** to this repository's `main`.
+3. **Sync it into LSS_Reader2:** `python tests/tools/sync_fitcore.py <xrf-fitbench checkout> --rev <commit>`.
+   That copies every file but `_deps.py` and rewrites `lss_core/fitcore/PINNED.md`.
+   - The reader's commit gives the fitbench commit.
+   - If output numbers change, it adds a row to the reader's `docs/OUTPUT_DECISIONS.md` (its rule 1).
+   - The reader's suite then runs the reader's own tests against the new copy.
+
+The reader's pin test fails when a file in `lss_core/fitcore/` differs from this repository at the pinned commit.
+A fit change made in the reader therefore fails its CI.
+
+`errors.py`, `absorbers.py` and `progress.py` stay mastered in the reader. Fitbench carries them as the pinned
+`reader_core/` (`reader_core/PINNED.md`, `scripts/sync_reader_core.py`).

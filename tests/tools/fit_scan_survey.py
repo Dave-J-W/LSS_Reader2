@@ -1,4 +1,4 @@
-"""The scan-shape fit (lss_core.peaks.fit_scan, what the SpecPlot shows)
+"""The scan-shape fit (lss_core.fitcore.peaks.fit_scan, what the SpecPlot shows)
 on every (scan, column) of a SPEC file, as CSV (C37 in docs/COMPARISONS.md).
 
     python tests/tools/fit_scan_survey.py                          # NX school, new rules
@@ -23,7 +23,7 @@ sys.path.insert(0, ROOT)
 
 import numpy as np  # noqa: E402
 
-from lss_core import peaks  # noqa: E402
+from lss_core.fitcore import peaks  # noqa: E402
 from lss_core.experiment import Experiment  # noqa: E402
 
 HEIGHT_RULES = True
@@ -72,7 +72,7 @@ def main(argv=None):
                                 'C37_fit_scan_%s_nx.csv' % ('old' if a.old else 'new'))
     rows = survey(a.spec)
     with open(out, 'w', newline='') as f:
-        f.write('# C37 scan-shape fit (lss_core.peaks.fit_scan), %s rules, %s; x = first column, height rules on sh scans (new), '
+        f.write('# C37 scan-shape fit (lss_core.fitcore.peaks.fit_scan), %s rules, %s; x = first column, height rules on sh scans (new), '
                 'errors sqrt|y|; chi2dof_background = the background alone; seconds = wall time\n'
                 % ('old (no flat test, 20000 evaluations)' if a.old else 'new (flat test p > %g, %d evaluations)'
                    % (peaks.FLAT_P, peaks.SHAPE_FIT_MAX_NFEV), os.path.relpath(a.spec, ROOT)))

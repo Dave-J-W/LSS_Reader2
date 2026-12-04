@@ -5,7 +5,8 @@ import pytest
 
 import synth
 from synthetic import dynamics as sd
-from lss_core import dynamics, peaks
+from lss_core import dynamics
+from lss_core.fitcore import peaks
 from lss_core.experiment import Experiment
 
 LINE = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(5.6, 7.2), centres=(6.4,))
