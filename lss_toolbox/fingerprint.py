@@ -18,7 +18,7 @@ import hashlib
 import os
 import warnings
 
-from . import ROOT
+from . import ROOT, WARNINGS
 
 _SKIP_DOC = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
@@ -51,7 +51,7 @@ def _canon(node, out):
 def code_bytes(source):
     """What of Python source counts: its syntax tree without docstrings."""
     out = []
-    with warnings.catch_warnings():
+    with WARNINGS, warnings.catch_warnings():                # WARNINGS: one thread at a time (#436)
         warnings.simplefilter('ignore', SyntaxWarning)         # an old escape sequence: still the same code
         tree = ast.parse(source)
     _canon(tree, out)

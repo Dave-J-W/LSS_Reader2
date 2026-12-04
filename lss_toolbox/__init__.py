@@ -29,8 +29,14 @@ Nothing here is imported by ``lss_core``; the GUI-free parts need no Qt.
 """
 import os
 import sys
+import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Held while a parse changes the warnings filters (``warnings.catch_warnings`` is not thread-safe). A staleness
+# pass runs its items side by side in threads (#436): a filter one thread sets or restores must not reach another
+# thread's parse (under ``-W error`` a warning would become a SyntaxError, and a module would count as data).
+WARNINGS = threading.Lock()
 
 
 def packaged():
