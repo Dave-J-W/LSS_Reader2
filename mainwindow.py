@@ -1157,8 +1157,9 @@ class MainWindow (QMainWindow):
                        'series gained scans or points are remade from their recipe (the lss_core call stored with '
                        'them) and saved as a new version marked "live"; the old one is marked superseded. A selection '
                        'that was a whole series grows with it. Live mode stops by itself when the followed series '
-                       'writes that it is complete (series lines from the macro); otherwise untick it. Results '
-                       'without a recipe (SpecPlot curves, fitted MCA lines, GID cuts) are only marked out of date. '
+                       'writes that it is complete (series lines from the macro); otherwise untick it. A result '
+                       'that cannot be remade (one reduced from background-subtracted frames, for example) is only '
+                       'marked out of date. '
                        'On by default when a file opens (owner, 2026-12-03, #434); untick it and the next file opens '
                        'without it, until you tick it again.'
                        % self.liveInterval())
@@ -2405,7 +2406,8 @@ class MainWindow (QMainWindow):
         from PyQt5.QtWidgets import QAction
         act=QAction('Preferences...',self)
         act.setObjectName('actionPreferences')
-        act.setToolTip('Absorber foils and Ref Patch settings, kept between sessions')
+        act.setToolTip('The reduction options, absorber foils, Ref Patch, the fluorescence detector, saving, the ORSO '
+                       'header, layout and plotting; kept between sessions')
         self.ui.menuFile.insertAction(self.ui.actionQuit,act)
         act.triggered.connect(self.showPreferences)
         self.ui.actionPreferences=act
@@ -2554,7 +2556,7 @@ class MainWindow (QMainWindow):
         meth.setCurrentIndex(max(0,meth.findData(self.refPatchMethod())))
         meth.setToolTip('How the scale factor at a join is fitted. Joint fit (default since 2026-11-22): one smooth '
                         'curve in ln(R/R_F) through both scans, the factor fitted with it, from the overlap and up to '
-                        '2 points either side; where its chi-squared is poor (p < 0.3) the window shrinks and the '
+                        '2 points either side; where its chi-squared is poor (p < 0.7) the window shrinks and the '
                         'order rises until it fits, otherwise its error is inflated. Unbiased where the legacy fit '
                         'is not (+5.5 % on a thick film\'s fringes, P1) and with honest errors (the legacy ones are '
                         '1.1-4.8 times too small), measured on synthetic scans '
@@ -3897,7 +3899,8 @@ class MainWindow (QMainWindow):
     def mcaSaveIntData(self):
         try:
             self.saveFileName=QFileDialog.getSaveFileName(
-                caption='Export fluorescence integrals (the name gets _flu.txt, and _flu_xeray.txt after Fit lines)',
+                caption='Export fluorescence integrals (the name gets _flu.txt; after Fit lines also _flu_xeray.txt, '
+                        '_flu_limits.txt and _flu_width.txt)',
                 directory=self.directory)[0]
             if self.saveFileName=='':   # dialog cancelled: write nothing
                 return
@@ -4205,7 +4208,8 @@ class MainWindow (QMainWindow):
         for dock in (self.messageDock,self.scriptDock,self.errorDock):
             act=dock.toggleViewAction()
             act.setToolTip('Show or hide the %s pane, under the tabs. Hidden by default; the choice is kept '
-                           'between sessions. Messages also appears by itself on a warning.' % dock.windowTitle())
+                           'between sessions. Messages never opens by itself: the latest warning stands in the status '
+                           'bar\'s message row, and Messages \u25b4 there opens the pane.' % dock.windowTitle())
             act.triggered.connect(lambda on,d=dock: self.rememberPane(d,on))   # the user's choice only
             view.addAction(act)
             if dock.objectName() in shown:
