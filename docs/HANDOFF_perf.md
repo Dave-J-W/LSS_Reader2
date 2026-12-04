@@ -48,6 +48,14 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
     (0.78 → 0.032); the smooth trend (0.61) and the weak XFNTR curve (0.91) stay wrong in the option alone (likely
     the credibility check's fallback at the detector's width; read, not measured).
 - **Notices:** #55 (gidder, main man) before starting.
+- **#450** (2026-12-04, the owner: testing gidder can do with local data, 2 h, ~20 cores): four checks with scripts
+  in its comments, tested here on public data:
+  - A: the SPEC reader on every real SPEC file;
+  - B: #18's table on the private blank set;
+  - C: the reader before and after #407 on it;
+  - D: the burn pool on real burns.
+
+  Read gidder's summaries there and act on any difference.
 
 ## Done on the owner's schedule (2026-12-03, from 5:35 pm Central: "Schedule 414 and 436 for 535pm")
 
