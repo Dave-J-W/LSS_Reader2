@@ -285,7 +285,7 @@ the same files. It is also written to the log.
 
 | Module | What |
 |---|---|
-| `lss_core.experiment` | `Experiment`: scans, frames, reflectivity |
+| `lss_core.experiment` | `Experiment`: scans, frames, reflectivity; `exp.refreshed()`: a new Experiment brought up to date with a file still being written, by reading only what it gained (the same scans as `Experiment(file)`; #414) |
 | `lss_core.reflectivity` | per-frame signal, scan ordering, merging repeats, drops, patching, normalisation, saving |
 | `lss_core.fluorescence` | spectrum normalisation, window sum, `_flu.txt` |
 | `lss_core.normalise` | monitor and absorber normalisation of a frame |

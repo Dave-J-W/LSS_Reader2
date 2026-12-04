@@ -12,6 +12,7 @@ Frames are matched to image files by the frame number in the file name,
 and images are read through the shared cache (lss_core.images).
 """
 import glob
+import hashlib
 import math
 import os
 from dataclasses import dataclass, field
@@ -424,13 +425,23 @@ class GIDResult:
         return list(((self.info or {}).get('join') or {}).get('unscaled_seams') or [])
 
 
+def _digest(text):
+    """A digest of text read from a SPEC file: whether the part an update goes on from is unchanged (#414)."""
+    return hashlib.blake2b(text.encode('utf-8', 'surrogatepass'), digest_size=16).digest()
+
+
 class Experiment:
     def __init__(self, specfile, image_folder='pilatus', mca_folder='vortex'):
         from spec_routines import specread          # no Qt is needed
         self.specfile = os.path.abspath(specfile)
         self.folder = os.path.join(os.path.dirname(self.specfile), image_folder)
         self.mca_folder = os.path.join(os.path.dirname(self.specfile), mca_folder)
-        r = specread(self.specfile)
+        self._take(specread(self.specfile))
+
+    def _take(self, r):
+        """Hold a reading of the SPEC file (``specread``): its Data and Par, its scans, and where a reading of the
+        file grown since goes on from (``refreshed``: the line of the last scan, and a digest of the lines above
+        it)."""
         self._data, self._par = r.Data, r.Par
         self.scans = {}
         for n in sorted(set(r.Data.get('ScanNums', []))):
@@ -438,6 +449,32 @@ class Experiment:
             cols = {k: v for k, v in d.items() if isinstance(v, np.ndarray)}
             self.scans[n] = Scan(n, d['ScanLine'].split(None, 2)[-1].strip(),
                                  r.Par[n].get('Detector'), cols, r.Par[n])
+        end = getattr(r, 'endLineNum', 0) or 0
+        self._read = (end, _digest(''.join(getattr(r, 'SpecFileFull', ())[:end])))
+
+    def refreshed(self):
+        """This Experiment brought up to date with its SPEC file, as a new Experiment (#414): its scans are those
+        of ``Experiment(specfile)`` read now, bit for bit. When the file has only grown since (a live run), only
+        the last scan read and what follows it are read, as the window's live updates read them; when the lines
+        above it changed, the file is read again in full. This Experiment is left as it was, so a thread still
+        using it is not disturbed. Its folders are this one's."""
+        from spec_routines import specread
+        import copy
+        end, before = self._read
+        r = None
+        if end > 0 and 'NumOfScans' in self._data:
+            data = dict(self._data)                     # the reader adds to these: copies, this one's stay as they are
+            data['ScanNums'] = list(self._data.get('ScanNums', []))
+            try:
+                r = specread(self.specfile, startLineNum=end, endScanNum=data['NumOfScans'], data=data,
+                             par=dict(self._par))
+            except Exception:                           # read in full below, as a new Experiment would
+                r = None
+            if r is not None and (len(r.SpecFileFull) < end or _digest(''.join(r.SpecFileFull[:end])) != before):
+                r = None                                # not grown but changed: what was read may not stand
+        new = copy.copy(self)
+        new._take(r if r is not None else specread(self.specfile))
+        return new
 
     def point_times(self, scan):
         """When each point of ``scan`` was measured (lss_core.timing.PointTimes):
