@@ -1,0 +1,67 @@
+# Data needs, addendum from XModJointFit (the reflectivity error excess)
+
+An addendum to `docs/DATA_NEEDS.md`, written and kept by the XModJointFit side. It adds no
+rows to that file, which this side does not edit. Started 2026-12-04.
+
+**Who keeps it.** Its rows are numbered A1, A2 … so that they never collide with
+`DATA_NEEDS` numbers. When a row is answered, the answering session records it as that file
+asks (a study or note, dated, with how it was verified). It may tick the row here, or tell
+us on the row's issue. Where a row is the same request as one in `DATA_NEEDS`, the
+"`DATA_NEEDS`" column names it; that row stays the master.
+
+**Privacy.** Every number below is derived. No peaks, curves or images. The NX school runs
+are 2025-12 (scans 15–21, 2–30 s counting) and 2026-09 (`sample_data/NX_school/2026sep`
+S6–S9).
+
+## What is already known
+
+The questions are about C63's within-scan excess (`DATA_NEEDS` 15). The default error since
+2026-11-28 scales the counting part by 1.12 (`lss_core/errors.py`). We tested its source on
+the NX DPPC scans, with C63's own `tests/tools/excess_scatter.py` estimators. We did not
+re-implement them.
+
+- **Over all the windows, the excess resembles a constant scale:** s 1.33 [1.20, 1.46], 133
+  windows. A replay with counting noise alone reads 1.16 [1.07, 1.25] on these layouts.
+- **But it rises with brightness.** Below 10⁵ counts per point, s is 1.16–1.17, the same as
+  the replay. At 10⁵–10⁶ counts it is 1.84 [1.65, 2.01], against a replay of 0.95. A
+  constant scale on σ does not reproduce that. A fixed fraction of R per point does, at
+  0.25–0.3 % (C63's two-term model: X 0.31 % [0.23, 0.37], with s 1.07). We are not
+  proposing either as a budget term: the source should be known first.
+- **Ruled out on these data:**
+  - detector pixel statistics and flat field (also #380), the #388 σ, box size and
+    background boxes;
+  - wild points;
+  - spot motion and angle jitter: the centroid moves about 0.004 px between points, and
+    regressing on it removes nothing;
+  - the curve's own shape. The bright windows sit on the smooth stretch, and even truths
+    sharper than the data allow leave z² ≈ 0 there.
+
+  The monitor normalisation adds about 0.13 % per point, a minor part.
+- **Not seen at a fixed position.** The still specular series 2025-12 S13 (Qz 0.5, 84 000
+  counts per 10 s frame) reads s₆ = 0.78. It caps a per-point term at about 0.1 % per frame,
+  where 0.3 % would read s₆ ≈ 1.6. S13 does drift, by about 0.5 % with τ ≳ 80 s. Frame sums
+  to 20, 40 and 80 s show that drift is slow, with no part falling as 1/√T. C63's six-point
+  windows cancel such a drift (C107).
+- **A longer count does not visibly average it out.** At matched counts (≥ 10⁵) the per-point
+  excess is 0.35 % at 2 s and 0.30 % [0, 0.38] at 5–7 s, from 18 and 9 windows. Averaging
+  would predict 0.21 %.
+- **Leading candidate (inferred, not shown):** something that does not repeat when the
+  spectrometer moves from point to point.
+
+Scripts and full tables: the XModJointFit audit (doc 29 there), available on request.
+
+## Rows
+
+| # | Need | Data wanted | Returned as | Goes in | Blocks | `DATA_NEEDS` | Status |
+|---|---|---|---|---|---|---|---|
+| A1 | **Still against moved frames** | 20–40 frames at one specular Qz, 10⁵–10⁶ counts a frame, 2 s, taken twice: once still (as S13), once with the spectrometer driven away and back to the same Qz before every frame (the motors an `hklscan` moves). Motor readbacks per frame where SPEC allows. At two Qz, near 0.05 and near 0.15 Å⁻¹ (footprint) | s₆ under C63's weights for each series. With u²N ≫ 1, s₆² − 1 = u²N gives the per-point u directly. Plus u against each motor's readback | `docs/studies/` (a new folder, or `within_scan_correlation/`) | Whether the excess comes from moving between points, and which motor | — | open; new beamtime |
+| A2 | **Back-to-back repeats through a minimum** | As row 34, with at least one pair at high counts across a Kiessig minimum | As row 34 | As row 34 | As row 34. Also: whether the large bright windows repeat in d at the same Qz (an angle-tied effect) or not (noise). And the curve-shape leakage of C63's own layout, whose bright points sit just past a minimum | 34 (the master) | open |
+| A3 | **One Qz range at two counting times, alternating** | One scan's Qz range at 2 s and at 5–10 s, same absorber, in alternating order (2, 5, 2, 5 s …). Or one scan whose counting time changes partway at constant absorber | The per-point excess X for each counting time at matched counts, each with its own counting-only replay | `docs/studies/` | Whether a longer count averages the excess out: a fast fluctuation predicts X ∝ 1/√T. In the NX scans T is fixed per scan, so it is confounded with scan, Qz and absorber | — | open; partial from the NX scans (above) |
+| A4 | **Short-frame still series at a bright point** | 50 or more frames of 1–2 s at a bright specular Qz (about 0.05–0.10 Å⁻¹, ≥ 10⁵ counts a frame), at a fixed position | The frame-level excess u against summed frame length (1–2 s up to 80 s), with the log-log slope; also on pixel-set ratios within the box, which cancel what the whole spot shares | `docs/studies/` | Sample or beam fluctuations with 2 s ≲ τ ≲ 10 s: a 2 s scan point sees them, but 10 s frames average them out. The 10–80 s range is done (S13) | — (row 31 asks for 0.1–0.5 s bursts for the spot centroid; one series can serve both if its counts are high enough) | open |
+| A5 | **A scan in reverse Qz order** | One series (or one absorber's scan) from high to low Qz, beside the usual order, on the same sample | s and X by counts and by position in the scan, for each order | `docs/studies/` | Whether the excess follows brightness or position in the scan. Bright points always come first, just after an absorber change, so the two cannot be separated now | — | open |
+| A6 | **Bare water and a second film, same layout** | Reflectivity of bare water and of a film other than DPPC, with the NX layout and counting times | s and X per run, by counts | `docs/studies/` | Whether the excess follows the sample (surface motion) or the instrument. Both NX runs are DPPC | — | open |
+| A7 | **The private runs per run** | No new data: C63's runs, each refitted with `estimate_scale` | s, X and their Δln L per run, and whether each run's brightest windows sit near minima | `docs/studies/excess_scatter/` | Whether C63's flat s across counts (1.05–1.14, X 0.10 %) holds run by run. On the NX runs X is 0.31 % with s near 1 | 15 (follow-up) | open; no beamtime, private data |
+| A8 | **Box-sum dispersion** | Row 33's frames | Row 33's per-pixel variance/mean, plus the same for the box sum and the neighbour covariance | As row 33 | The counting scale is applied to box sums, not to pixels | 33 | open (row 33 is worded per pixel) |
+
+**Most informative first:** A1 and A2. Together they bear on every candidate left, for about
+80 frames and one repeated scan. A3–A5 fit into the same beamtime. A7 needs no beamtime.
