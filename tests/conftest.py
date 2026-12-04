@@ -39,6 +39,11 @@ os.environ['LSS_READER_DISK_CACHE'] = _temp_folder('lss_reader_test_cache_')
 # no pool of worker processes (#424) unless a test starts one with its own count (test_procpool.py): every
 # test process of the suite would otherwise start its own
 os.environ['LSS_READER_PROCESSES'] = '0'
+# behaviour that starts by itself is off in the suite (#439, point 4): Live at opening (#434; else every test that
+# opens a file starts a 5 s timer) and the GID burn's automatic burn test (#431; else every test that shows a burn
+# measures every frame). The tests of those features turn them on with monkeypatch.setenv(..., '1').
+os.environ['LSS_READER_LIVE_AT_OPEN'] = '0'
+os.environ['LSS_READER_GID_AUTO_BURN'] = '0'
 # the image cache's default budget is a quarter of the machine's memory (4 GB
 # here) in every test process; each test's data are new files, never hit again
 os.environ.setdefault('LSS_READER_RAM_CACHE_MB', '512')
