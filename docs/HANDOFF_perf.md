@@ -93,8 +93,10 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 
 ## Next (ranked)
 
-0. **Handed to the other sessions on 2026-12-04** (#55; `docs/notes/2026-12-04-private-checks-read.md`): #452,
-   #453 (main man); xrf-fitbench#20, #21, #22 (the supervisor, gidder). Not this session's unless the owner asks.
+0. **Handed to the other sessions on 2026-12-04** (#55; `docs/notes/2026-12-04-private-checks-read.md`):
+   xrf-fitbench#20, #21 and #22 (the supervisor, gidder); a triage of the nightly failure on #454 (main man; this
+   session's #414 part 2 is among the sweep's suspects, so look there first if asked). #452 and #453 were fixed by
+   main man as they were filed. None is this session's unless the owner asks.
    **xrf-fitbench#15** (the supervisor's call; what it takes for "one system" is on #15, 2026-12-04: the mirrors'
    rows on fitcore, the table rebuilt, both recommenders' held-out rows, one sync): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
    without squash", checked first on `main` with #18: 1,064 passed)** the reader's fit code is mastered in fitbench
