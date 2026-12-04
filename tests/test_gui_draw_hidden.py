@@ -68,13 +68,34 @@ def test_a_tab_shown_then_drawn_is_drawn_once(loaded, qapp, recorder, draws):
     w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)      # shown (its first paint would draw)...
     w.updatePilPlotData()                                  # ...and drawn by the code at once
     qapp.processEvents()
-    assert _once(_of(draws, pil))                          # not the old picture first, then the new one
-    del draws[:]
-    pil.draw_idle()                                        # a resize's idle draw, then an explicit draw
-    pil.draw()
-    qapp.processEvents()
-    assert _once(_of(draws, pil))
+    sizes = _of(draws, pil)
+    assert _once(sizes), (sizes, w.ui.PlotWidget.currentWidget().objectName())   # not the old picture, then the new
     assert recorder.exceptions == []
+
+
+def test_an_idle_draw_asked_before_an_explicit_draw_is_not_made(qapp, draws):
+    """A resize's idle draw, then the code's own draw: one draw. On a canvas in a small window of its own, so that
+    nothing of the main window's timing (a tab it returns to, a layout still settling) enters: on Linux CI the main
+    window's Pilatus tab could be left again by then (2026-12-04), and a hidden canvas waits."""
+    from PyQt5 import QtWidgets
+    host = QtWidgets.QWidget()
+    lay = QtWidgets.QVBoxLayout(host)
+    c = mplwidget.MplCanvas()
+    lay.addWidget(c)
+    host.resize(400, 300)
+    host.show()
+    for _ in range(3):
+        qapp.processEvents()
+    c.draw()
+    qapp.processEvents()
+    del draws[:]
+    c.draw_idle()
+    c.draw()
+    for _ in range(3):
+        qapp.processEvents()
+    assert len(_of(draws, c)) == 1, _of(draws, c)
+    host.close()
+    host.deleteLater()
 
 
 def test_drawn_at_once_when_asked_or_not_in_a_shown_window(loaded, qapp, recorder, draws, monkeypatch):
