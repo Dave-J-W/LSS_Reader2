@@ -20,7 +20,7 @@ import os
 import subprocess
 import sys
 
-from . import ROOT
+from . import ROOT, WARNINGS
 
 
 def _read(path):
@@ -58,9 +58,10 @@ def forget():
 
 def _parse(path):
     import warnings
-    with warnings.catch_warnings():          # invalid escape sequences in old docstrings
+    source = _read(path)
+    with WARNINGS, warnings.catch_warnings():   # invalid escape sequences in old docstrings; one thread at a time
         warnings.simplefilter('ignore')
-        return ast.parse(_read(path), filename=path)
+        return ast.parse(source, filename=path)
 
 
 def _tree(path):

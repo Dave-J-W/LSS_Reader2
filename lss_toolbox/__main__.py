@@ -18,12 +18,9 @@ from . import ROOT, catalog
 
 def stale_report():
     from . import staleness
-    rows = []
-    for t in catalog.TOOLS:
-        if not t.committed or not t.runnable:
-            continue
-        s = staleness.product_status(t)
-        rows.append((t, s))
+    items = [t for t in catalog.TOOLS if t.committed and t.runnable]
+    rows = list(zip(items, staleness.product_statuses(items)))        # side by side (#436)
+    for t, s in rows:
         print('%-24s %-8s %s' % (t.id, s.state, s.line()))
         for h, date, subject, files in s.changes[:6]:
             print('    %s %s %s: %s' % (h, date, subject[:60], ', '.join(files)))

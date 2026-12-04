@@ -35,6 +35,7 @@ import datetime
 import json
 import os
 import subprocess
+from concurrent import futures
 
 from . import ROOT
 from . import fingerprint
@@ -51,8 +52,18 @@ def _git(*args, root=ROOT):
     return r.stdout if r.returncode == 0 else None
 
 
+_IN_GIT = set()                 # roots git answered for: asked once per process, not once per item (#436)
+
+
 def git_available(root=ROOT):
-    return _git('rev-parse', '--is-inside-work-tree', root=root) is not None
+    """Whether git answers in ``root``. A yes is kept for the process; a no is asked again (git may be set up
+    since)."""
+    if root in _IN_GIT:
+        return True
+    if _git('rev-parse', '--is-inside-work-tree', root=root) is None:
+        return False
+    _IN_GIT.add(root)
+    return True
 
 
 def head(root=ROOT):
@@ -335,6 +346,26 @@ def _from_record(tool, rec, root):
     elif changed:
         st.state = 'indirect'
     return st
+
+
+PASS_THREADS = 4    # a pass's items side by side: 12.9 s -> 10.3 s on 4 CPUs; 8 threads were slower than 4
+
+
+def product_statuses(tools, root=ROOT, verified=None, threads=PASS_THREADS):
+    """``[product_status(t, root, verified) for t in tools]``, the same Status item by item, faster (#436): the
+    record is read once, and the items run side by side in ``threads`` threads, so that one item's git calls
+    overlap the others' work.
+
+    Each item keeps its own git calls. One log over every item's files, filtered per item, would not give the
+    same answers: git simplifies an item's history by that item's own files (at a merge it follows a parent
+    whose files are the merge's), so a log over more files can follow another parent and meet other commits
+    (``docs/notes/2026-12-03-tools-stale-pass.md``)."""
+    tools = list(tools)
+    rec = load_verified(root) if verified is None else verified
+    if threads <= 1 or len(tools) <= 1:
+        return [product_status(t, root, rec) for t in tools]
+    with futures.ThreadPoolExecutor(max_workers=min(threads, len(tools)), thread_name_prefix='lss-stale') as pool:
+        return list(pool.map(lambda t: product_status(t, root, rec), tools))
 
 
 def product_status(tool, root=ROOT, verified=None):
