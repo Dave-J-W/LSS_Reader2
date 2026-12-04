@@ -1205,8 +1205,9 @@ class DynamicsPage(QWidget):
             t, q = m.burn.safe_time()
             v = {k: w for k, w in burnmod.verdicts(m.burn.trends).items() if w != 'best '}
             head = ', '.join('%s %s' % (burnmod.LABELS.get(k, k), w) for k, w in v.items())
-            limit = ('no 5 %% change within the scan (%.3g %s)' % (m.burn.span(), m.burn.x_unit()) if math.isinf(t)
-                     else '5 %% change of the %s in ≥ %.3g %s' % (q, t, m.burn.x_unit()))
+            limit = ('no limit: no trend fitted' if math.isinf(t) and not m.burn.limit_judged()
+                     else 'no 5 %% change within the scan (%.3g %s)' % (m.burn.span(), m.burn.x_unit())
+                     if math.isinf(t) else '5 %% change of the %s in ≥ %.3g %s' % (q, t, m.burn.x_unit()))
             self.verdict.setText('<b>S# %d: %s</b><br>%s' % (m.burn_scan, head, limit))
             try:
                 self.verdict.setToolTip(burnmod.summary_text(m.burn))

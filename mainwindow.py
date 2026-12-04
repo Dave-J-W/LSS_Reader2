@@ -7654,6 +7654,8 @@ class MainWindow (QMainWindow):
                 100*res.threshold,t,res.x_unit(),burnmod.LABELS[q].lower(),100*ch.confidence,
                 ', extrapolated' if ch.extrapolated else '',
                 ', %s reading' % res.limit_from() if res.limit_trends() is not res.trends else ''))
+        elif res.trends and not res.limit_judged():
+            parts.append('no limit: no trend fitted')
         elif res.trends:
             parts.append('no %.0f %% change within the horizon' % (100*res.threshold))
         return '; '.join(parts)
