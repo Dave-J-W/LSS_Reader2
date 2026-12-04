@@ -47,8 +47,9 @@ def test_a_gid_burn_opens_the_gid_tab_with_its_frames_and_fits(window, qapp, rec
     assert recorder.exceptions == []
 
 
-def test_the_burn_test_starts_by_itself_and_the_gid_tab_stays(window, qapp, recorder, tmp_path):
+def test_the_burn_test_starts_by_itself_and_the_gid_tab_stays(window, qapp, recorder, tmp_path, monkeypatch):
     """#431 (owner, 2026-12-03): "The burn test should start processing automatically"; the GID tab stays."""
+    monkeypatch.setenv('LSS_READER_GID_AUTO_BURN', '1')      # on, as in the program (#439: may be off in the suite)
     w = window
     _open(w, qapp, tmp_path)
     for _ in range(5):

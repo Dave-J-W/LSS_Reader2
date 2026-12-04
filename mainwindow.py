@@ -1199,13 +1199,14 @@ class MainWindow (QMainWindow):
 
     def liveAtOpen(self):
         """#434: a SPEC file just opened is watched (Live ticked) unless the preference 'live_on_open' is off (the
-        user unticked Live). Already on: it watches the new file from now."""
+        user unticked Live). Already on: it watches the new file from now. LSS_READER_LIVE_AT_OPEN=0 never ticks it
+        (#439: the test session, where every opened file would start a timer; its own tests turn it on)."""
         box=getattr(self,'liveCheckBox',None)
         if box is None or not getattr(self,'specFileName',None):
             return
         if box.isChecked():
             self.liveStamp=self.fileStamp()       # the new file, as it is now (not the old file's stamp)
-        elif bool(self.prefs.get('live_on_open',True)):
+        elif bool(self.prefs.get('live_on_open',True)) and os.environ.get('LSS_READER_LIVE_AT_OPEN','1')!='0':
             box.setChecked(True)
 
     def liveInterval(self):
@@ -6694,7 +6695,10 @@ class MainWindow (QMainWindow):
         """#431 (the owner, 2026-12-03: "The burn test should start processing automatically"): the burn test of a
         static-angle GID burn just shown on the GID tab, measured in the Burn test tab while the GID tab stays in
         front. Not when the selection has changed since, nor while a burn test is measuring (its Burn test button
-        starts one)."""
+        starts one). LSS_READER_GID_AUTO_BURN=0 never starts it (#439: the test session, where every test that shows
+        a GID burn would measure every frame; the tests of the burn test turn it on)."""
+        if os.environ.get('LSS_READER_GID_AUTO_BURN','1')=='0':
+            return
         if getattr(self,'pilKind','')!='burn-gid' or (getattr(self,'gidBurnState',{}) or {}).get('scan')!=scan:
             return
         if getattr(self,'_burnRunning',False):

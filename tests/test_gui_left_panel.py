@@ -86,9 +86,10 @@ def test_the_scan_list_and_the_frame_list_share_the_sidebar(window, qapp, record
     assert recorder.exceptions == []
 
 
-def test_live_is_on_when_a_file_opens_until_unticked(window, qapp, recorder, dataset, tmp_path):
+def test_live_is_on_when_a_file_opens_until_unticked(window, qapp, recorder, dataset, tmp_path, monkeypatch):
     """#434 (owner, 2026-12-03): "shouldn't 'Live' be enabled by default? If it works then it should." It works
     on a growing file (tests/test_gui_live.py); here: on at opening, and a click that unticks it is remembered."""
+    monkeypatch.setenv('LSS_READER_LIVE_AT_OPEN', '1')       # on, as in the program (#439: may be off in the suite)
     w = window
     w.openSpecFile(fname=dataset)
     w.directory = str(tmp_path)
