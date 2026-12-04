@@ -11,8 +11,7 @@ when a point's frames differ in monitor). A box of 0 counts has sum 0 and error 
 Writes to ``--out`` (public: aggregates only, runs numbered, never named; no curve, image or Qz of a single run):
   slide0_real_backgrounds.png   background per box at every point (all runs pooled), faint points' background,
                                 and the split run by run
-  real_summary.csv              per run: points, faint points by background (under 1, 1-5, 5 or more counts per box),
-                                points with all three boxes empty
+  real_summary.csv              per run: points, faint points by background (under 1, 1-5, 5 or more counts per box)
 and the per-point table to ``--points`` (private: keep it under sample_data/private/).
 
     python tests/tools/ref_low_counts_real.py [--list FILE] [--share DIR] [--out DIR] [--points CSV]
@@ -101,20 +100,18 @@ def draw(rows, out):
                          'axes.spines.right': False})
     DARK, AMBER, MID, CLEAR = '#b00020', '#d9822b', '#1f4e79', '#444444'
     a = np.array(rows, float)
-    ok = np.all(np.isfinite(a[:, 2:6]), axis=1)
-    n_bad = int((~ok).sum())                 # a box sum or its error not finite: left out, and said so
+    ok = np.all(np.isfinite(a[:, 2:6]), axis=1) & np.any(a[:, 3:6] != 0, axis=1)
+    n_bad = int((~ok).sum())                 # a box sum not finite, or every box empty: left out, and said so
     a = a[ok]
     run, st, qz, S, L, R = (a[:, i] for i in range(6))
     run = run.astype(int)
     B = (L + R) / 2.0
     net = S - B
     sig = np.sqrt(S + (L + R) / 4.0)
-    empty = (S == 0) & (L == 0) & (R == 0)
-    faint = (net < 2 * sig) & ~empty
+    faint = net < 2 * sig
     nf = int(faint.sum())
     zones = (faint & (B < 1), faint & (B >= 1) & (B < 5), faint & (B >= 5))
     p_lo, p_mid, p_hi = (100.0 * z.sum() / max(nf, 1) for z in zones)
-    blank_sets = sorted(set(zip(run[empty], st[empty].astype(int))))
     floor = 0.1
 
     def bplot(y):
@@ -142,16 +139,14 @@ def draw(rows, out):
              'by the reader itself; counts per box recovered from its own box sums. "Faint" = signal less than two '
              'error bars above zero.' % (len(set(run)), len(set(zip(run, st))), len(qz)), fontsize=8.8,
              color='#555555')
-    fig.text(0.04, 0.818, 'Separate finding: the %d points with all three boxes empty lie among bright points '
-             '(panel 3); they are not faint points.' % empty.sum(), fontsize=8.8, color=DARK)
 
     ax = fig.add_subplot(gs[0, 0])
     ax.set_title('1.  Background per box at every point (all runs pooled), against Qz', loc='left', weight='bold')
     lines(ax)
     ax.scatter(qz[~faint], bplot(B[~faint]), s=3, color=CLEAR, alpha=0.2, lw=0, rasterized=True,
-               label='clear points (signal above 2 error bars)')
+               label='clear: signal more than 2 error bars above 0')
     ax.scatter(qz[faint], bplot(B[faint]), s=6, color=DARK, alpha=0.4, lw=0, rasterized=True,
-               label='faint points (%d)' % nf)
+               label='faint: signal less than 2 error bars (%d points)' % nf)
     ax.set_yscale('log')
     ax.set_ylim(floor * 0.6, max(B.max() * 2, 10))
     ax.set_xlabel('Qz (1/A)')
@@ -174,7 +169,16 @@ def draw(rows, out):
     ax.set_ylim(floor * 0.6, max(B.max() * 2, 10))
     ax.set_xlabel('signal counts (signal box minus background; 0.1 or less drawn at the left edge)')
     ax.set_ylabel('background counts per box')
-    ax.text(0.11, 0.97, 'The problem case of slide 1 is the bottom-left corner:\nlittle signal AND little background.',
+    # the line where signal = 2 error bars: x = 2 sqrt(x + 1.5 B), i.e. B = (x^2 - 4x) / 6 (S = x + B, sigma^2 =
+    # S + (L + R)/4); red points lie to its left, grey to its right
+    xs = np.logspace(np.log10(4.05), 8.5, 400)
+    ax.plot(xs, (xs ** 2 - 4 * xs) / 6, color='black', lw=1.3)
+    ax.set_xlim(0.05, 3e8)
+    ax.annotate('signal = 2 error bars\nleft: faint (red)\nright: clear (grey)',
+                xy=(60, (3600 - 240) / 6), xytext=(20, 110), fontsize=8, va='center', ha='right',
+                arrowprops=dict(arrowstyle='->', color='black', lw=0.9),
+                bbox=dict(fc='white', ec='#999999', lw=0.5, alpha=0.9))
+    ax.text(0.11, 0.97, 'Slide 1\'s problem case: bottom left\n(little signal AND little background)',
             transform=ax.transAxes, ha='left', va='top', fontsize=8.5, color=DARK)
 
     ax = fig.add_subplot(gs[1, 0])
@@ -194,11 +198,7 @@ def draw(rows, out):
     ax.set_ylabel('number of faint points')
     ax.set_ylim(0, 2.3 * max(hb.max(), h0, 1))
     ax.text(0.02, 0.97, 'under 1 count per box:  %.1f %%  (%d points)\n1 to 5:  %.1f %%  (%d)\n5 or more:  %.1f %%  '
-            '(%d)\n\nNOT counted above: %d points with all three boxes\nempty, in %d series (%s), lying among\n'
-            'points of tens of thousands of counts.  Most of\ntheir frames hold counts elsewhere: the spot was\n'
-            'not in the boxes (cause not checked).'
-            % (p_lo, zones[0].sum(), p_mid, zones[1].sum(), p_hi, zones[2].sum(), empty.sum(), len(blank_sets),
-               ', '.join('run %d: %d' % (k, int((empty & (run == k) & (st == s)).sum())) for k, s in blank_sets)),
+            '(%d)' % (p_lo, zones[0].sum(), p_mid, zones[1].sum(), p_hi, zones[2].sum()),
             transform=ax.transAxes, ha='left', va='top', fontsize=9, bbox=dict(fc='white', ec='#999999', lw=0.6))
 
     ax = fig.add_subplot(gs[1, 1])
@@ -220,20 +220,18 @@ def draw(rows, out):
     ax.text(1.0, 1.0, 'faint points', transform=ax.transAxes, ha='right', va='bottom', fontsize=7)
     fig.text(0.04, 0.012, 'From private runs; aggregates only (runs numbered, no curve or image).  Counts per box = '
              '(box sum / its counting error)^2 from the reader\'s own reduction: whole counts where they are low;\n'
-             'large values can be "effective" counts when a point\'s frames differ in monitor.  %d points with a '
-             'non-finite box left out.  tests/tools/ref_low_counts_real.py.' % n_bad, fontsize=7.5, color='#666666')
+             'large values can be "effective" counts when a point\'s frames differ in monitor.  %d points left out '
+             '(a non-finite box, or every box empty).  tests/tools/ref_low_counts_real.py.' % n_bad, fontsize=7.5, color='#666666')
     fig.savefig(os.path.join(out, 'slide0_real_backgrounds.png'), dpi=150)
     plt.close(fig)
     with open(os.path.join(out, 'real_summary.csv'), 'w', newline='') as f:
         w = csv.writer(f)
-        w.writerow(['run', 'points', 'faint', 'faint_bg_under_1', 'faint_bg_1_to_5', 'faint_bg_5_or_more',
-                    'all_boxes_empty'])
+        w.writerow(['run', 'points', 'faint', 'faint_bg_under_1', 'faint_bg_1_to_5', 'faint_bg_5_or_more'])
         for k in sorted(set(run)):
             m = run == k
-            w.writerow([k, int(m.sum()), int((faint & m).sum())] + [int((z & m).sum()) for z in zones]
-                       + [int((empty & m).sum())])
-    print('faint %d: under 1 %.1f %%, 1-5 %.1f %%, 5 or more %.1f %%; all boxes empty %d; points %d'
-          % (nf, p_lo, p_mid, p_hi, empty.sum(), len(qz)))
+            w.writerow([k, int(m.sum()), int((faint & m).sum())] + [int((z & m).sum()) for z in zones])
+    print('faint %d: under 1 %.1f %%, 1-5 %.1f %%, 5 or more %.1f %%; points %d; left out %d'
+          % (nf, p_lo, p_mid, p_hi, len(qz), n_bad))
 
 
 def main(argv=None):
