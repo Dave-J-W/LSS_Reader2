@@ -1,0 +1,163 @@
+figure,panel,group,method,value
+F1,A conditions by filling fit,d49945b partner xeray:win=2/wt=0,xeray:win=2/wt=0,19
+F1,A conditions by filling fit,d49945b partner larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/bg=1,5
+F1,A conditions by filling fit,d49945b no partner xeray:win=2/wt=0,xeray:win=2/wt=0,37
+F1,A conditions by filling fit,d49945b no partner larch:scatter=full/each=0/bg=1,larch:scatter=full/each=0/bg=1,11
+F1,A conditions by filling fit,38b71e3 partner template:win=2/series=1/smooth=5,template:win=2/series=1/smooth=5,24
+F1,A conditions by filling fit,38b71e3 no partner pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/range=narrow,37
+F1,A conditions by filling fit,38b71e3 no partner pymca:tails=0/bg=c2,pymca:tails=0/bg=c2,11
+F1,A conditions by filling fit,ad0c255 partner template:win=2/series=1/smooth=5,template:win=2/series=1/smooth=5,24
+F1,A conditions by filling fit,ad0c255 no partner pyxrf:bgw=0.5/wt=data/range=narrow,pyxrf:bgw=0.5/wt=data/range=narrow,37
+F1,A conditions by filling fit,ad0c255 no partner pymca:tails=0/bg=c2,pymca:tails=0/bg=c2,11
+F1,B coverage_68,d49945b partner,recommender:type=detection_limit,0.655
+F1,B coverage_68,d49945b no partner,recommender:type=detection_limit,0.67
+F1,B coverage_68,38b71e3 partner,recommender:type=detection_limit,0.8325
+F1,B coverage_68,38b71e3 no partner,recommender:type=detection_limit,0.005
+F1,B coverage_68,ad0c255 partner,recommender:type=detection_limit,0.8325
+F1,B coverage_68,ad0c255 no partner,recommender:type=detection_limit,0.41500000000000004
+F1,C median bias % (no partner),37 no-partner line conditions,"detection pick at ad0c255, filled by pyxrf:bgw=0.5/wt=data/range=narrow",-15.3512
+F1,C median coverage_68 (no partner),37 no-partner line conditions,"detection pick at ad0c255, filled by pyxrf:bgw=0.5/wt=data/range=narrow",0.53
+F1,C median bias % (no partner),11 no-partner line conditions,"detection pick at ad0c255, filled by pymca:tails=0/bg=c2",-18.489900000000002
+F1,C median coverage_68 (no partner),11 no-partner line conditions,"detection pick at ad0c255, filled by pymca:tails=0/bg=c2",0.055
+F1,C median bias % (no partner),48 no-partner line conditions,bayes:win=2/series=1/width=detector,-5.65194
+F1,C median coverage_68 (no partner),48 no-partner line conditions,bayes:win=2/series=1/width=detector,0.55
+F1,C median bias % (no partner),48 no-partner line conditions,bayes:win=2/series=1,-0.35745799999999994
+F1,C median coverage_68 (no partner),48 no-partner line conditions,bayes:win=2/series=1,0.4475
+F1,C median bias % (no partner),48 no-partner line conditions,xeray:win=2/wt=0,0.5696775000000001
+F1,C median coverage_68 (no partner),48 no-partner line conditions,xeray:win=2/wt=0,0.7075
+F1,C median bias % (no partner),48 no-partner line conditions,p1p2p3,-5.92061
+F1,C median coverage_68 (no partner),48 no-partner line conditions,p1p2p3,0.5725
+F1,C median bias % (no partner),48 no-partner line conditions,p1p3,-1.24099
+F1,C median coverage_68 (no partner),48 no-partner line conditions,p1p3,0.42769250000000003
+F1,C median bias % (no partner),48 no-partner line conditions,pyxrf:bgw=0.5/wt=data/range=narrow,-13.681550000000001
+F1,C median coverage_68 (no partner),48 no-partner line conditions,pyxrf:bgw=0.5/wt=data/range=narrow,0.0075
+F1,C median bias % (no partner),48 no-partner line conditions,pymca:tails=0/bg=c2,-30.447850000000003
+F1,C median coverage_68 (no partner),48 no-partner line conditions,pymca:tails=0/bg=c2,0.0
+F1,C median bias % (no partner),48 no-partner line conditions,larch:scatter=full/each=0,-30.091749999999998
+F1,C median coverage_68 (no partner),48 no-partner line conditions,larch:scatter=full/each=0,0.02
+F2,A. Bare blanks (no line injected),Cu K,bayes:win=2/series=1/width=detector,0.0
+F2,A. Bare blanks (no line injected),Zn K,bayes:win=2/series=1/width=detector,0.0
+F2,A. Bare blanks (no line injected),Er L,bayes:win=2/series=1/width=detector,0.0
+F2,A. Bare blanks (no line injected),Cu K,template:win=2/series=1/smooth=5,0.0
+F2,A. Bare blanks (no line injected),Zn K,template:win=2/series=1/smooth=5,0.0
+F2,A. Bare blanks (no line injected),Er L,template:win=2/series=1/smooth=5,0.0
+F2,A. Bare blanks (no line injected),Cu K,xeray:win=2/wt=0,0.0
+F2,A. Bare blanks (no line injected),Zn K,xeray:win=2/wt=0,0.0
+F2,A. Bare blanks (no line injected),Er L,xeray:win=2/wt=0,0.0
+F2,A. Bare blanks (no line injected),Cu K,pymca:tails=0/bg=c2,0.0
+F2,A. Bare blanks (no line injected),Zn K,pymca:tails=0/bg=c2,0.0
+F2,A. Bare blanks (no line injected),Er L,pymca:tails=0/bg=c2,0.0
+F2,A. Bare blanks (no line injected),Cu K,recommender:type=detection_limit,0.0
+F2,A. Bare blanks (no line injected),Zn K,recommender:type=detection_limit,0.0
+F2,A. Bare blanks (no line injected),Er L,recommender:type=detection_limit,0.0
+F2,A. Bare blanks (no line injected),Cu K,recommender:type=time_series,0.0
+F2,A. Bare blanks (no line injected),Zn K,recommender:type=time_series,0.0
+F2,A. Bare blanks (no line injected),Er L,recommender:type=time_series,0.0
+F2,A. Bare blanks (no line injected),Cu K,recommender:type=time_series/reader=1,0.0
+F2,A. Bare blanks (no line injected),Zn K,recommender:type=time_series/reader=1,0.0
+F2,A. Bare blanks (no line injected),Er L,recommender:type=time_series/reader=1,0.0
+F2,A. Bare blanks (no line injected),Cu K,recommender:type=single_spectrum,0.0
+F2,A. Bare blanks (no line injected),Zn K,recommender:type=single_spectrum,0.0
+F2,A. Bare blanks (no line injected),Er L,recommender:type=single_spectrum,0.0
+F2,A. Bare blanks (no line injected),Cu K,recommender:type=single_spectrum/reader=1,0.0
+F2,A. Bare blanks (no line injected),Zn K,recommender:type=single_spectrum/reader=1,0.0
+F2,A. Bare blanks (no line injected),Er L,recommender:type=single_spectrum/reader=1,0.0
+F2,A. Bare blanks (no line injected),Cu K,p1p3,0.275
+F2,A. Bare blanks (no line injected),Zn K,p1p3,0.65
+F2,A. Bare blanks (no line injected),Er L,p1p3,0.175
+F2,A. Bare blanks (no line injected),Cu K,p1p2p3,0.275
+F2,A. Bare blanks (no line injected),Zn K,p1p2p3,0.15
+F2,A. Bare blanks (no line injected),Er L,p1p2p3,0.1
+F2,A. Bare blanks (no line injected),Cu K,p1p3+credible,0.95
+F2,A. Bare blanks (no line injected),Zn K,p1p3+credible,1.0
+F2,A. Bare blanks (no line injected),Er L,p1p3+credible,0.925
+F2,A. Bare blanks (no line injected),Cu K,readereach:m=p1p3,0.27
+F2,A. Bare blanks (no line injected),Zn K,readereach:m=p1p3,0.425
+F2,A. Bare blanks (no line injected),Er L,readereach:m=p1p3,0.24
+F2,A. Bare blanks (no line injected),Cu K,readereach:m=p1p2p3,0.2275
+F2,A. Bare blanks (no line injected),Zn K,readereach:m=p1p2p3,0.25
+F2,A. Bare blanks (no line injected),Er L,readereach:m=p1p2p3,0.125
+F2,B. With an injected line,Cu K,bayes:win=2/series=1/width=detector,0.01460345
+F2,B. With an injected line,Zn K,bayes:win=2/series=1/width=detector,0.0103023
+F2,B. With an injected line,Er L,bayes:win=2/series=1/width=detector,0.0285432
+F2,B. With an injected line,Cu K,template:win=2/series=1/smooth=5,0.0333804
+F2,B. With an injected line,Zn K,template:win=2/series=1/smooth=5,0.0184426
+F2,B. With an injected line,Er L,template:win=2/series=1/smooth=5,0.05187155
+F2,B. With an injected line,Cu K,xeray:win=2/wt=0,0.4581975
+F2,B. With an injected line,Zn K,xeray:win=2/wt=0,1.926396
+F2,B. With an injected line,Er L,xeray:win=2/wt=0,0.0227895
+F2,B. With an injected line,Cu K,pymca:tails=0/bg=c2,0.1735745
+F2,B. With an injected line,Zn K,pymca:tails=0/bg=c2,0.3565275
+F2,B. With an injected line,Er L,pymca:tails=0/bg=c2,0.38876849999999996
+F2,B. With an injected line,Cu K,recommender:type=detection_limit,0.0333804
+F2,B. With an injected line,Zn K,recommender:type=detection_limit,0.0184426
+F2,B. With an injected line,Er L,recommender:type=detection_limit,0.05187155
+F2,B. With an injected line,Cu K,recommender:type=time_series,0.0333804
+F2,B. With an injected line,Zn K,recommender:type=time_series,0.0184426
+F2,B. With an injected line,Er L,recommender:type=time_series,0.05187155
+F2,B. With an injected line,Cu K,recommender:type=time_series/reader=1,0.0171809
+F2,B. With an injected line,Zn K,recommender:type=time_series/reader=1,0.0133279
+F2,B. With an injected line,Er L,recommender:type=time_series/reader=1,0.036261100000000004
+F2,B. With an injected line,Cu K,recommender:type=single_spectrum,0.0270436
+F2,B. With an injected line,Zn K,recommender:type=single_spectrum,0.01578145
+F2,B. With an injected line,Er L,recommender:type=single_spectrum,0.0324215
+F2,B. With an injected line,Cu K,recommender:type=single_spectrum/reader=1,0.03056615
+F2,B. With an injected line,Zn K,recommender:type=single_spectrum/reader=1,0.01433065
+F2,B. With an injected line,Er L,recommender:type=single_spectrum/reader=1,0.033325549999999995
+F2,B. With an injected line,Cu K,p1p3,0.036655400000000005
+F2,B. With an injected line,Zn K,p1p3,0.019983
+F2,B. With an injected line,Er L,p1p3,0.0710598
+F2,B. With an injected line,Cu K,p1p2p3,0.01886965
+F2,B. With an injected line,Zn K,p1p2p3,0.0167425
+F2,B. With an injected line,Er L,p1p2p3,0.0362752
+F2,B. With an injected line,Cu K,p1p3+credible,0.034237699999999996
+F2,B. With an injected line,Zn K,p1p3+credible,0.0191746
+F2,B. With an injected line,Er L,p1p3+credible,0.07389455
+F2,B. With an injected line,Cu K,readereach:m=p1p3,0.06384519999999999
+F2,B. With an injected line,Zn K,readereach:m=p1p3,0.02339985
+F2,B. With an injected line,Er L,readereach:m=p1p3,0.136778
+F2,B. With an injected line,Cu K,readereach:m=p1p2p3,0.0270436
+F2,B. With an injected line,Zn K,readereach:m=p1p2p3,0.0155344
+F2,B. With an injected line,Er L,readereach:m=p1p2p3,0.0333422
+F2,C. With an injected line,Cu K,bayes:win=2/series=1/width=detector,0.67
+F2,C. With an injected line,Zn K,bayes:win=2/series=1/width=detector,0.665
+F2,C. With an injected line,Er L,bayes:win=2/series=1/width=detector,0.7075
+F2,C. With an injected line,Cu K,template:win=2/series=1/smooth=5,0.47
+F2,C. With an injected line,Zn K,template:win=2/series=1/smooth=5,0.53
+F2,C. With an injected line,Er L,template:win=2/series=1/smooth=5,0.455
+F2,C. With an injected line,Cu K,xeray:win=2/wt=0,0.3525
+F2,C. With an injected line,Zn K,xeray:win=2/wt=0,0.4125
+F2,C. With an injected line,Er L,xeray:win=2/wt=0,0.7324999999999999
+F2,C. With an injected line,Cu K,pymca:tails=0/bg=c2,0.057499999999999996
+F2,C. With an injected line,Zn K,pymca:tails=0/bg=c2,0.0
+F2,C. With an injected line,Er L,pymca:tails=0/bg=c2,0.0
+F2,C. With an injected line,Cu K,recommender:type=detection_limit,0.805
+F2,C. With an injected line,Zn K,recommender:type=detection_limit,0.865
+F2,C. With an injected line,Er L,recommender:type=detection_limit,0.8225
+F2,C. With an injected line,Cu K,recommender:type=time_series,0.47
+F2,C. With an injected line,Zn K,recommender:type=time_series,0.53
+F2,C. With an injected line,Er L,recommender:type=time_series,0.455
+F2,C. With an injected line,Cu K,recommender:type=time_series/reader=1,0.625
+F2,C. With an injected line,Zn K,recommender:type=time_series/reader=1,0.595
+F2,C. With an injected line,Er L,recommender:type=time_series/reader=1,0.66
+F2,C. With an injected line,Cu K,recommender:type=single_spectrum,0.665
+F2,C. With an injected line,Zn K,recommender:type=single_spectrum,0.6225
+F2,C. With an injected line,Er L,recommender:type=single_spectrum,0.6924999999999999
+F2,C. With an injected line,Cu K,recommender:type=single_spectrum/reader=1,0.6675
+F2,C. With an injected line,Zn K,recommender:type=single_spectrum/reader=1,0.655
+F2,C. With an injected line,Er L,recommender:type=single_spectrum/reader=1,0.7
+F2,C. With an injected line,Cu K,p1p3,0.595
+F2,C. With an injected line,Zn K,p1p3,0.5925
+F2,C. With an injected line,Er L,p1p3,0.5874999999999999
+F2,C. With an injected line,Cu K,p1p2p3,0.675
+F2,C. With an injected line,Zn K,p1p2p3,0.651923
+F2,C. With an injected line,Er L,p1p2p3,0.695
+F2,C. With an injected line,Cu K,p1p3+credible,0.595
+F2,C. With an injected line,Zn K,p1p3+credible,0.6
+F2,C. With an injected line,Er L,p1p3+credible,0.605
+F2,C. With an injected line,Cu K,readereach:m=p1p3,0.395
+F2,C. With an injected line,Zn K,readereach:m=p1p3,0.375
+F2,C. With an injected line,Er L,readereach:m=p1p3,0.359293
+F2,C. With an injected line,Cu K,readereach:m=p1p2p3,0.669197
+F2,C. With an injected line,Zn K,readereach:m=p1p2p3,0.6525000000000001
+F2,C. With an injected line,Er L,readereach:m=p1p2p3,0.7
