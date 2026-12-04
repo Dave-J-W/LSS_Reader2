@@ -35,11 +35,18 @@ def _once(sizes):
     return bool(sizes) and all(a != b for a, b in zip(sizes, sizes[1:]))
 
 
+# One frame selected, not the scan's nine: nine frames are the movie, which starts when the Pilatus tab is shown
+# (#427) and draws its next frame at every tick, a new picture at the same size. On Linux CI a tick came inside
+# processEvents (2026-12-04: two draws at (1713, 347)); here, waiting 1.5 s gave four. The movie's draws are
+# right; these tests are about the one picture of a shown tab.
+_ONE_FRAME = [0]
+
+
 def test_a_hidden_tab_is_drawn_when_shown(loaded, qapp, recorder, draws):
     w = loaded
     pil = w.ui.pilMplWidget.canvas
     sweep._select_scans(w, qapp, [0])          # a reflectivity: the window stays on SpecPlot (#427)
-    sweep._select_images(w, qapp)
+    sweep._select_images(w, qapp, _ONE_FRAME)  # one frame: not the movie (see _ONE_FRAME)
     w.flushPendingSelection()
     qapp.processEvents()
     assert w.ui.PlotWidget.currentWidget() is w.ui.specPlotTab
@@ -61,7 +68,7 @@ def test_a_tab_shown_then_drawn_is_drawn_once(loaded, qapp, recorder, draws):
     w = loaded
     pil = w.ui.pilMplWidget.canvas
     sweep._select_scans(w, qapp, [0])
-    sweep._select_images(w, qapp)
+    sweep._select_images(w, qapp, _ONE_FRAME)  # one frame: not the movie (see _ONE_FRAME)
     w.flushPendingSelection()
     qapp.processEvents()
     del draws[:]
