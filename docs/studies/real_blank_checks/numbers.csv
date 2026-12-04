@@ -161,3 +161,35 @@ F2,C. With an injected line,Er L,readereach:m=p1p3,0.359293
 F2,C. With an injected line,Cu K,readereach:m=p1p2p3,0.669197
 F2,C. With an injected line,Zn K,readereach:m=p1p2p3,0.6525000000000001
 F2,C. With an injected line,Er L,readereach:m=p1p2p3,0.7
+F3,B example (synthetic),"1. fit 1 (width free), its own error",coverage_68,0.705
+F3,B example (synthetic),"1. fit 1 (width free), its own error",median_pull,-0.0426
+F3,B example (synthetic),"1. fit 1 (width free), its own error",pull_spread,0.9076
+F3,B example (synthetic),"2. fit 1, its error made 1.5x larger",coverage_68,0.8475
+F3,B example (synthetic),"2. fit 1, its error made 1.5x larger",median_pull,-0.0284
+F3,B example (synthetic),"2. fit 1, its error made 1.5x larger",pull_spread,0.605
+F3,B example (synthetic),"3. fit 2 (width held 0.85x too narrow), its own error",coverage_68,0.2375
+F3,B example (synthetic),"3. fit 2 (width held 0.85x too narrow), its own error",median_pull,-1.7008
+F3,B example (synthetic),"3. fit 2 (width held 0.85x too narrow), its own error",pull_spread,0.9793
+F3,B example (synthetic),"4. fit 2, its error made 2.15x larger (the least that reaches 0.68)",coverage_68,0.695
+F3,B example (synthetic),"4. fit 2, its error made 2.15x larger (the least that reaches 0.68)",median_pull,-0.7911
+F3,B example (synthetic),"4. fit 2, its error made 2.15x larger (the least that reaches 0.68)",pull_spread,0.4555
+F3,B example (synthetic),fit 1,true spread (counts),51.38
+F3,B example (synthetic),fit 1,median stated error (counts),56.72
+F3,B example (synthetic),fit 1,median area - truth (counts),-2.34
+F3,B example (synthetic),fit 2,true spread (counts),44.42
+F3,B example (synthetic),fit 2,median stated error (counts),46.5
+F3,B example (synthetic),fit 2,median area - truth (counts),-79.15
+F3,C arithmetic,bias 0.0 spreads,stated error / spread at 0.68,0.994
+F3,C arithmetic,bias 0.5 spreads,stated error / spread at 0.68,1.121
+F3,C arithmetic,bias 1.0 spreads,stated error / spread at 0.68,1.486
+F3,C arithmetic,bias 2.0 spreads,stated error / spread at 0.68,2.468
+F3,D water10_all,bias < 0.25 spreads,dots,1111
+F3,D water10_all,bias < 0.25 spreads,dots at coverage >= 0.68,504
+F3,D water10_all,bias 0.25-0.75 spreads,dots,1153
+F3,D water10_all,bias 0.25-0.75 spreads,dots at coverage >= 0.68,322
+F3,D water10_all,bias 0.75-1.5 spreads,dots,371
+F3,D water10_all,bias 0.75-1.5 spreads,dots at coverage >= 0.68,32
+F3,D water10_all,bias >= 1.5 spreads,dots,389
+F3,D water10_all,bias >= 1.5 spreads,dots at coverage >= 0.68,50
+F3,D water10_all,formula vs coverage_68,median |difference|,0.0173
+F3,D water10_all,formula vs coverage_68,90th percentile |difference|,0.0477

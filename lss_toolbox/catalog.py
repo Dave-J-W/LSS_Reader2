@@ -1920,7 +1920,10 @@ TOOLS = (
                       "number with and without a measured partner blank, whether its stated error is overstated or "
                       "understated (coverage_68 against 0.68), and each engine's bias without a partner. F2: on 9 "
                       "real 10 keV pure-water blanks, each engine's, recommender's and reader fit option's "
-                      "no-number rate on bare water, bias and coverage on Cu K, Zn K and Er L. "
+                      "no-number rate on bare water, bias and coverage on Cu K, Zn K and Er L. F3: how a fit's bias "
+                      "and the size of its stated error together make its coverage, from two example fits "
+                      "(synthetic) and their replicates, the arithmetic, and F2's water runs as one dot per fit and "
+                      "condition. "
                       "The private data: the blank set is 6 blanks from 5 beamtimes, 2019 to 2022 (at 7.24, 18.3, "
                       "20 and 20.25 keV); F1 uses its 3 clean held-out blanks (one each from 2019, 2021 and 2022; "
                       "1 with a partner), 72 line conditions. water10 is 9 blanks from 2 beamtimes in 2022 (7 tune, "
@@ -1931,6 +1934,7 @@ TOOLS = (
                       "folders; not regenerable here; the numbers are the CSV beside the figures.",
          committed=('docs/studies/real_blank_checks/F1_no_partner.png',
                     'docs/studies/real_blank_checks/F2_water10.png',
+                    'docs/studies/real_blank_checks/F3_bias_coverage.png',
                     'docs/studies/real_blank_checks/numbers.csv'),
          docs=('docs/studies/real_blank_checks/summary.md',),
          data='private', repo_ok=False),
