@@ -1589,3 +1589,15 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   the series, where it cancels. Add it to dI in quadrature for a single number, or to compare with another series.
 - **Caveat:** not shown for the fallback, the detector's width or a fixed width (there is no fitted width), nor
   after a Merge or a deleted row (it belongs to the rows Fit lines made). The row's tooltip says so.
+
+## Preferences > Reflectivity errors: one count more per box on a dark background (#448, 2026-12-04)
+
+- **Control:** Preferences, Reflectivity errors, "One count more per box below 3.5 background counts per box".
+- **What it does:** budget errors only. When a reflectivity point's two background boxes average under the value,
+  each of its three boxes gets one count more in its counting error, sqrt(S+1 + (L+1 + R+1)/4). Values never change.
+  Default 3.5, so a mean of 3 counts is in (two boxes of whole counts average in half counts); 0 turns it off.
+- **When to use it:** leave it. Today's error bar alone holds the truth 30-60 % of the time below 1 background count
+  per box and is 0 when every box is empty; with the count added, 65-69 %. On real runs it changes about 6 % of points,
+  almost all by under 0.01 %.
+- **Caveat:** the legacy model ignores it. The script line carries it as 'low_background' when it is not 3.5. The
+  figures: Tools, Reflectivity patching, "ref_low_counts" (docs/studies/ref_low_counts).

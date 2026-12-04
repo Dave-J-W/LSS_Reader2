@@ -35,6 +35,21 @@ def test_dialog_shows_the_foils_with_tooltips(window, qapp, recorder):
     assert recorder.exceptions == []
 
 
+def test_the_dark_background_threshold_is_a_preference_of_the_error_model(window, qapp, recorder):
+    # #448 (owner, 2026-12-04): 3 counts inclusive, so 3.5 by default; changing it remakes the error model
+    w = window
+    d = _prefs_dialog(w, qapp)
+    assert d.prefLowBackgroundSpinBox.value() == 3.5 and d.prefLowBackgroundSpinBox.toolTip()
+    assert w.errorModel.low_background == 3.5 and w.pilatus.errors is w.errorModel
+    d.prefLowBackgroundSpinBox.setValue(1.0)
+    assert w.errorModel.low_background == 1.0 and w.pilatus.errors is w.errorModel
+    assert 'one count per box below 1 background counts' in w.errorModel.describe()
+    with open(os.environ[preferences.ENV]) as f:
+        assert json.load(f)['ref_low_background'] == 1.0
+    assert preferences.load()['ref_low_background'] == 1.0
+    assert recorder.exceptions == []
+
+
 def test_settings_are_saved_and_read_back(window, qapp, recorder):
     d = _prefs_dialog(window, qapp)
     d.prefPatchThresholdSpinBox.setValue(5.5)
@@ -49,6 +64,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'ref_patch_method': 'legacy',                         # 2026-11-22 (default 'joint')
                       'ref_patch_output': 'stitched',                       # the stitched output (owner, 2026-12-02, #379)
                       'ref_qoff_mode': 'edge',                              # Qoff proposed by the edge fit (#429)
+                      'ref_low_background': 3.5,                            # +1 count per box below 3.5 (#448)
                       'live_on_open': True,                                 # Live on when a file opens (#434)
                       'map_display': 'fast',                                # maps drawn fast on screen (#415)
                       'map_export': 'smooth',                               # ...and smooth in saved figures

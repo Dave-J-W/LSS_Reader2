@@ -131,13 +131,31 @@ class MonitorModel:
                                + ['%r: %r' % (k, getattr(self, k)) for k in keys]) + '}'
 
 
+# #448 (owner, 2026-12-04: "threshold the background and use the best method for it"): below this many
+# background counts per box (the mean of the two background boxes, raw counts, frames summed), a reflectivity
+# point's counting error adds one count's variance to each of its three boxes, sqrt(S+1 + (L+1 + R+1)/4) in
+# counts (the flat-prior posterior mean n+1 for each box's rate). Budget model only; the legacy numbers never
+# change. Measured on synthetic Poisson counts (tests/tools/ref_low_counts.py, docs/studies/ref_low_counts): with
+# today's sqrt(S + (L+R)/4) the worst coverage of net +- sigma over the signal is 30-60 % below 1 count per box,
+# 64 % at 3, 67 % at 5 (aim 68.27 %); with one count added it is 65-69 % up to 3, never 0, and a bright point
+# on a dark background moves by under 1 % once its signal box holds 100 counts.
+# 3.5, not 3 (owner, 2026-12-04: "3 counts inclusive (actually something like 3.5?)"): the mean of two boxes
+# of whole counts moves in half counts, so '< 3.5' takes a mean of 3 and leaves 3.5. A preference
+# ('ref_low_background') and ErrorModel.low_background; 0 turns the rule off.
+LOW_BACKGROUND = 3.5
+
+
 @dataclass
 class ErrorModel:
     mode: str = 'legacy'
     monitor: MonitorModel = None
     counting_scale: float = 1.0
+    low_background: float = LOW_BACKGROUND   # #448: budget only, background counts per box below which +1 count
 
     def __post_init__(self):
+        self.low_background = float(self.low_background)
+        if not self.low_background >= 0:
+            raise ValueError('low_background must be >= 0, not %r' % self.low_background)
         if self.mode not in MODES:
             raise ValueError('error model must be one of %s, not %r' % (MODES, self.mode))
         if self.monitor is None:
@@ -156,19 +174,13 @@ class ErrorModel:
         if not self.budget:
             return 'legacy (per-pixel I/M^2 + I^2/M^3, summed in quadrature)'
         scale = '' if self.counting_scale == 1.0 else '; counting part x %g' % self.counting_scale
+        if self.low_background != LOW_BACKGROUND:
+            scale += ('; one count per box below %g background counts' % self.low_background
+                      if self.low_background > 0 else '; no count added on a dark background')
         return 'budget (monitor on whole sums; %s%s)' % (self.monitor.describe(), scale)
 
 
 LEGACY = ErrorModel('legacy')
-# #448 (owner, 2026-12-04: "threshold the background and use the best method for it"): below this many
-# background counts per box (the mean of the two background boxes, raw counts, frames summed), a reflectivity
-# point's counting error adds one count's variance to each of its three boxes, sqrt(S+1 + (L+1 + R+1)/4) in
-# counts (the flat-prior posterior mean n+1 for each box's rate). Budget model only; the legacy numbers never
-# change. Measured on synthetic Poisson counts (tests/tools/ref_low_counts.py, docs/studies/ref_low_counts): with
-# today's sqrt(S + (L+R)/4) the worst coverage of net +- sigma over the signal is 30-60 % below 1 count per box,
-# 64-65 % at 2-3, 67 % at 5 (aim 68.27 %); with one count added it is 65-69 % below 3, never 0, and a bright point
-# on a dark background moves by under 1 % once its signal box holds 100 counts.
-LOW_BACKGROUND = 3.0
 DEFAULT_COUNTING_SCALE = 1.12   # C63's within-scan scale, confirmed on the real split tests (17a, #204)
 # The reduction's default since 2026-11-28 (the owner): budget errors, the counting part x 1.12. Before, the
 # default was LEGACY (D20); the legacy export fixtures are made with errors='legacy' explicitly.
@@ -188,7 +200,8 @@ def as_model(errors):
         d = dict(errors)
         mode = d.pop('mode', 'budget')
         scale = d.pop('counting_scale', 1.0)
-        return ErrorModel(mode, MonitorModel(**d), scale)
+        low = d.pop('low_background', LOW_BACKGROUND)
+        return ErrorModel(mode, MonitorModel(**d), scale, low)
     return ErrorModel(str(errors))
 
 
@@ -200,6 +213,8 @@ def script_kw(model):
     lit = model.monitor.script()
     if model.counting_scale != 1.0:
         lit = lit[:-1] + ", 'counting_scale': %r}" % model.counting_scale
+    if model.low_background != LOW_BACKGROUND:
+        lit = lit[:-1] + ", 'low_background': %r}" % model.low_background
     return 'errors=' + lit
 
 

@@ -2586,6 +2586,29 @@ class MainWindow (QMainWindow):
                        "it finishes. The legacy fit and known ratios always give the averaged chain (a message says "
                        "so). The script line says output=.")
         lay.addWidget(g2)
+        gl2=QGroupBox('Reflectivity errors',d)
+        hl2=QHBoxLayout(gl2)
+        hl2.addWidget(QLabel('One count more per box below',gl2))
+        lowbg=QDoubleSpinBox(gl2)
+        lowbg.setObjectName('prefLowBackgroundSpinBox')
+        lowbg.setRange(0.0,100.0)
+        lowbg.setSingleStep(0.5)
+        lowbg.setDecimals(1)
+        lowbg.setSuffix(' background counts per box')
+        lowbg.setValue(self.lowBackground())
+        lowbg.setToolTip('Budget errors (#448, 2026-12-04): when a reflectivity point\'s two background boxes hold '
+                         'fewer than this many counts each on average, each of its three boxes gets one count more '
+                         'in its counting error, sqrt(S+1 + (L+1 + R+1)/4). Today\'s error bar alone covers the '
+                         'truth 30-60 % of the time below 1 count per box and 64 % at 3 (aim 68 %), and is 0 when '
+                         'all three boxes are empty; with the count added it covers 65-69 %. Default 3.5: a mean '
+                         'of 3 counts is in, 3.5 is out. 0 turns it off. Values never change, only errors; the '
+                         'legacy model ignores it. Tools, Reflectivity patching, "ref_low_counts" makes the '
+                         'figures (docs/studies/ref_low_counts).')
+        hl2.addWidget(lowbg)
+        hl2.addStretch(1)
+        lowbg.valueChanged.connect(lambda v:self.setPreference('ref_low_background',float(v)))
+        d.prefLowBackgroundSpinBox=lowbg
+        lay.addWidget(gl2)
         g3=QGroupBox('Fluorescence detector',d)
         g3.setToolTip('Multi-element detector (7-element Xspress3): the elements summed into one spectrum per '
                       'point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. '
@@ -3041,6 +3064,8 @@ class MainWindow (QMainWindow):
         self.prefs[key]=value
         if key in ('ref_patch_method','state_badges'):
             self.updateBadges()
+        if key=='ref_low_background' and hasattr(self,'errorFields'):   # #448: the error model takes it at once
+            self.setErrorModel()
         if key=='mca_fit_legacy':
             self.applyMcaFitMode()
         if key=='pilatus_ff_legacy':
@@ -4143,6 +4168,9 @@ class MainWindow (QMainWindow):
         fixed relative sigma (default 0.04 %, owner 2026-11-17), a Student t,
         or the counting form f^2 + (dark/M)^2 + 1/(g M)."""
         self.errorModel=errmod.DEFAULT       # budget, counting part x 1.12, since 2026-11-28 (the owner; #204)
+        if self.lowBackground()!=self.errorModel.low_background:     # #448: the preference
+            from dataclasses import replace as _replace
+            self.errorModel=_replace(self.errorModel,low_background=self.lowBackground())
         self.pilatus.errors=self.errorModel
         self.errorDock=QDockWidget('Errors',self)
         self.errorDock.setObjectName('errorDock')
@@ -4252,6 +4280,15 @@ class MainWindow (QMainWindow):
         (shown.add if on else shown.discard)(dock.objectName())
         self.setPreference('panes_shown',sorted(shown))
 
+    def lowBackground(self):
+        """#448: background counts per box below which a reflectivity point's boxes get one count more
+        (Preferences, 'ref_low_background'; 3.5 by default, so a mean of 3 is in; 0: off)."""
+        try:
+            v=float(self.prefs.get('ref_low_background',errmod.LOW_BACKGROUND))
+        except (TypeError,ValueError):
+            return errmod.LOW_BACKGROUND
+        return v if v>=0 else errmod.LOW_BACKGROUND
+
     def showErrorModel(self):
         """Enable the fields the chosen monitor model uses; describe the model."""
         kind=('gaussian','student_t','counting')[self.monitorKindComboBox.currentIndex()]
@@ -4296,7 +4333,7 @@ class MainWindow (QMainWindow):
         if not scale>0:
             scale=errmod.DEFAULT_COUNTING_SCALE
         self.countingScaleLineEdit.setText(repr(scale))
-        new=ErrorModel(mode,MonitorModel(**vals),scale if mode=='budget' else 1.0)
+        new=ErrorModel(mode,MonitorModel(**vals),scale if mode=='budget' else 1.0,self.lowBackground())
         if new==self.errorModel:
             self.showErrorModel()
             return

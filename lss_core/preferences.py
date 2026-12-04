@@ -35,6 +35,10 @@ DEFAULTS = {
     # 'edge' (the edge fit, lss_core.fresnel.propose_qoff), 'smooth' (the roughness), 'informed' (an edge fit
     # helped by the SPEC file: not yet, the edge fit is used) or 'manual' (nothing proposed by itself)
     'ref_qoff_mode': 'edge',
+    # budget errors: a reflectivity point whose background boxes hold fewer than this many counts each on average
+    # gets one count more in each box's counting error (#448, lss_core.errors.LOW_BACKGROUND; owner, 2026-12-04:
+    # "3 counts inclusive (actually something like 3.5?)"); 0 turns it off
+    'ref_low_background': 3.5,
     # Live ticked when a SPEC file opens (#434; owner, 2026-12-03); a click on Live sets it, so a user who unticks
     # it opens the next file without it
     'live_on_open': True,

@@ -335,17 +335,18 @@ class TwoDDetector:
 
     def countingParts(self):
         """The counting errors (signal box, two background boxes) of the last budget sumROI, before the counting
-        scale. #448: when the background boxes hold fewer than ``errors.LOW_BACKGROUND`` raw counts each on
-        average, each box gets one count's variance more, so a faint point on a dark background has an honest
-        error bar and never σ 0 (a dark point's boxes all empty). Unchanged otherwise, and without background
-        boxes."""
+        scale. #448: when the background boxes hold fewer than the error model's ``low_background`` raw counts
+        each on average (3.5 by default, the preference 'ref_low_background': a mean of 3 is in, 3.5 is out),
+        each box gets one count's variance more, so a faint point on a dark background has an honest error bar
+        and never σ 0 (a dark point's boxes all empty). Unchanged otherwise, and without background boxes."""
         from lss_core.errors import LOW_BACKGROUND
         p=self.roiParts
         cS,cL,cR=p['counting']
         if len(p.get('boxes', ()))<3:
             return cS,cL,cR
-        k=self.countScale()
-        if not k>0 or (p['values'][2]+p['values'][4])/2.0/k>=LOW_BACKGROUND:
+        low=float(getattr(self.errors,'low_background',LOW_BACKGROUND))
+        k=self.countScale() if low>0 else 0.0
+        if not k>0 or (p['values'][2]+p['values'][4])/2.0/k>=low:
             return cS,cL,cR
         use=p.get('use') or [(b, 1.0) for b in p['boxes']]
         return tuple(float(np.sqrt(c*c+(k*f)**2)) for c,(ix,f) in zip((cS,cL,cR), use[:3]))

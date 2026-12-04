@@ -664,9 +664,10 @@ TOOLS = (
     Tool('ref_low_counts', 'A faint point\'s error bar: which error model at which background (#448)', 'refl',
          'figures', 'tests/tools/ref_low_counts.py',
          'Synthetic points (a signal box and two side boxes, Poisson counts, known truth) at backgrounds of 0-100 '
-         'counts per box: how often today\'s error bar, one count added per box, the reader\'s rule (that below 3 '
-         'background counts per box), and Feldman-Cousins\' Gaussian and Poisson intervals hold the truth. Slides '
-         '1-3: today\'s error bar is honest from about 3 counts per box, one count added below; the ranges of each.',
+         'counts per box: how often today\'s error bar, one count added per box, the reader\'s rule (that below 3.5 '
+         'background counts per box, so 3 is in: Preferences, Reflectivity errors), and Feldman-Cousins\' Gaussian '
+         'and Poisson intervals hold the truth. Slides 1-3: today\'s error bar is honest from about 3.5 counts per '
+         'box, one count added below; the ranges of each.',
          committed=('docs/studies/ref_low_counts/slide1_is_the_error_bar_honest.png',
                     'docs/studies/ref_low_counts/slide2_what_could_be_written.png',
                     'docs/studies/ref_low_counts/slide3_ranges_and_the_rule.png',
@@ -680,7 +681,7 @@ TOOLS = (
                '60-65 % at 1-3 counts per box, as today\'s (slide 3).',
                'docs/studies/ref_low_counts/summary.md#A lower threshold', threshold='1'),
          ),
-         repo_out='docs/studies/ref_low_counts', seconds=140.0),
+         repo_out='docs/studies/ref_low_counts', seconds=215.0),
     Tool('ref_low_counts_real', 'On real runs, do faint points sit on a high background? (#448, private data)',
          'refl', 'figures', 'tests/tools/ref_low_counts_real.py',
          'Every reflectivity series (up to 8 per run) of the private runs listed, reduced by the reader, with the raw '

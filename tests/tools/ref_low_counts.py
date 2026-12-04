@@ -395,18 +395,22 @@ def slides(rows, ranges, repeats, threshold, out):
     wd = by_b('D', 2)
     wr = by_b('R', 2)
     lo_bs = bx < threshold
+
+    def span(v):
+        lo, hi = round(100 * np.nanmin(v)), round(100 * np.nanmax(v))
+        return '%d' % lo if lo == hi else '%d-%d' % (lo, hi)
     text = (
         'A  today\'s error bar (signal +- error)\n'
         '   honest from about %g counts per box up: its worst\n'
-        '   case is %.0f-%.0f %% there.  Below 1 count per box it\n'
+        '   case is %s %% there.  Below 1 count per box it\n'
         '   falls to %.0f %%, and up to half the points are written\n'
         '   with an error bar of 0.\n\n'
         'D  one count added to each box\n'
         '   honest or safe below %g counts per box: worst case\n'
-        '   %.0f-%.0f %%, never zero.  Above, a little wide (%.0f %%\n'
+        '   %s %%, never zero.  Above, a little wide (%.0f %%\n'
         '   on average at 5 counts), so it is not used there.\n\n'
         'R  the reader now: D below %g counts per box (measured\n'
-        '   from the side boxes), A above.  Worst case %.0f-%.0f %%\n'
+        '   from the side boxes), A above.  Worst case %s %%\n'
         '   at every background.  A bright point on a dark\n'
         '   background: under 1 %% once its signal box holds\n'
         '   100 counts.\n\n'
@@ -422,9 +426,9 @@ def slides(rows, ranges, repeats, threshold, out):
         'more background counts per box: R changes the error bar\n'
         'of under 5 in 100 faint points.  No more time is\n'
         'needed on this question.'
-        % (threshold, 100 * np.nanmin(wa[~lo_bs]), 100 * np.nanmax(wa[~lo_bs]), 100 * np.nanmin(wa[bx < 1]),
-           threshold, 100 * np.nanmin(wd[lo_bs]), 100 * np.nanmax(wd[lo_bs]),
-           100 * by_b('D', 3)[list(bx).index(5.0)], threshold, 100 * np.nanmin(wr), 100 * np.nanmax(wr),
+        % (threshold, span(wa[~lo_bs]), 100 * np.nanmin(wa[bx < 1]),
+           threshold, span(wd[lo_bs]),
+           100 * by_b('D', 3)[list(bx).index(5.0)], threshold, span(wr),
            100 * by_b('C', 2)[list(bx).index(25.0)]))
     ax.text(0.0, 0.985, text, transform=ax.transAxes, va='top', fontsize=9, linespacing=1.22, family='monospace',
             bbox=dict(fc='#f7f7f7', ec='#bbbbbb', lw=0.6))

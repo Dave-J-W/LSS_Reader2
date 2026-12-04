@@ -153,14 +153,35 @@ def test_a_faint_spot_on_a_dark_background_adds_one_count_to_each_box():
     assert neterr ** 2 == pytest.approx(cnt + net ** 2 * 0.004 ** 2, rel=1e-10)
 
 
-def test_from_three_background_counts_per_box_the_error_is_unchanged():
+def test_from_three_and_a_half_background_counts_per_box_the_error_is_unchanged():
     M = 2e5
     d = _dark_point(BUDGET, peak=2.0, bg=0.06, M=M)          # about 5 counts per box (81 pixels)
     S, L, R = (v * M for v in d.roiParts['values'][0::2])
-    assert (L + R) / 2 >= 3
+    assert (L + R) / 2 >= 3.5
     assert d.countingParts() == tuple(d.roiParts['counting'])
     net, neterr = d.netROI()
     assert neterr ** 2 == pytest.approx((S + (L + R) / 4) / M ** 2 + net ** 2 * U0 ** 2, rel=1e-10)
+
+
+def test_the_threshold_takes_three_counts_and_is_a_setting():
+    # owner, 2026-12-04: "3 counts inclusive (actually something like 3.5?)". Two boxes of whole counts have a
+    # mean in half counts, so '< 3.5' takes a mean of 3 and leaves 3.5; a mean equal to the threshold is out.
+    from lss_core.errors import LOW_BACKGROUND, as_model, script_kw
+    assert LOW_BACKGROUND == 3.5 and BUDGET.low_background == 3.5
+    M = 2e5
+    d = _dark_point(BUDGET, peak=2.0, bg=0.06, M=M)
+    S, L, R = (v * M for v in d.roiParts['values'][0::2])
+    mean = round((L + R) / 2 * 2) / 2                          # whole counts: a multiple of 0.5
+    raw = tuple(d.roiParts['counting'])
+    for low, added in ((mean, False), (mean + 0.5, True), (0.0, False)):
+        d.errors = ErrorModel('budget', MonitorModel(), 1.0, low)
+        assert (d.countingParts() != raw) == added, low
+    m = as_model({'mode': 'budget', 'low_background': 0.0})
+    assert m.low_background == 0.0 and "'low_background': 0.0" in script_kw(m)
+    assert as_model(eval(script_kw(m)[len('errors='):])) == m
+    assert 'low_background' not in script_kw(BUDGET)
+    with pytest.raises(ValueError):
+        ErrorModel('budget', low_background=-1)
 
 
 def test_a_dark_points_error_parts_still_add_up():
