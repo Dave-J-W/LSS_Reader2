@@ -120,7 +120,7 @@ Not listed above until 2026-11-22, by area:
 
 | Files | Purpose |
 |---|---|
-| `test_reader_log.py`, `test_guards_2dplot.py`, `test_guards_reflectivity.py`, `test_guards_remaining.py`, `test_graceful_opening.py`, `test_no_ccd.py` | Stages 0–1: nothing closes the program (real subprocess), every handler guarded before data are loaded, odd SPEC files and folders open quietly, the CCD code gone. |
+| `test_reader_log.py`, `test_guards_2dplot.py`, `test_guards_reflectivity.py`, `test_guards_remaining.py`, `test_graceful_opening.py` | Stages 0–1: nothing closes the program (real subprocess), every handler guarded before data are loaded, odd SPEC files and folders open quietly. |
 | `test_lss_core.py`, `test_api.py`, `test_cut_script.py`, `test_gid_script.py`, `test_script_console.py` | Stage 2: the GUI-free core and scripting; scripted reflectivity, cuts and GID maps write the window's files byte for byte; the Script pane's Python reproduces them. |
 | `test_error_budget.py`, `test_gui_error_budget.py`, `test_monitor_gain.py`, `test_per_photon.py`, `test_flux.py` | Errors and normalisation: the budget error model, monitor gain, values per incident photon (xray_fluxor hand-off examples). |
 | `test_absorbers.py`, `test_absorber_unknown.py`, `test_absorber_steps.py`, `test_handoff_absorber_steps.py`, `test_foil_fit_from_joins.py`, `test_known_ratio_patch.py`, `test_gui_absfac_energy.py`, `test_spec_absorber.py`, `test_fluorescence_absorber.py`, `test_gui_preferences.py` | Absorbers: factor from the energy, calibrated foils, known ratio in Ref Patch, unknown `#A`, settings inherited from the last `#A`, Preferences. |
