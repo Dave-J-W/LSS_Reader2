@@ -74,14 +74,29 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
     under CI's `OPENBLAS_CORETYPE=Haswell` pin. Told main man on #55; a PC session is probing the pin on its own
     branch (`claude/local-data-pin-zen4-probe`). `main`'s CI may go red on such runners until the pin is guarded.
 
+## Now: one system in two repositories (the owner, 2026-12-04)
+
+- **The owner:** "Keep things consistent between fitbench and reader, it's really one system in two repos."
+- **In fitbench** (branch `claude/fitbench-table-copy`, its PR follows the held-out runs):
+  - each table fallback carries its own error scale (`fallback_scales`);
+  - the reader's copy of the table is rebuilt from `rules.json`, and tests hold the two equal;
+  - the held-out recommender rows were run again, the bench's and the reader's option;
+  - note: `docs/notes/2026-12-04-one-system-fallback-scales.md`.
+- **Here, after that merge:** `python tests/tools/sync_fitcore.py <xrf-fitbench> --rev <merge>`, with:
+  - the `OUTPUT_DECISIONS` row: one single-spectrum cell, ×1 → ×1.5;
+  - invariant I50;
+  - `test_the_lookup_is_the_benchs` run on the shipped copy (the frozen bench holds the table of 2026-11-30);
+  - note: `docs/notes/2026-12-04-one-system-fitbench-reader.md`.
+  - Announced on #447, whose step 2 (main man) removes the frozen copy.
+
 ## Next (ranked)
 
 0. **xrf-fitbench#15** (the supervisor's call): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
    without squash", checked first on `main` with #18: 1,064 passed)** the reader's fit code is mastered in fitbench
    (`fitcore/`; the owner, 2026-12-04: "vendor peak fitting algorithms from fitbench"; the reader's side is
    LSS_Reader2#447). #15 brings the bench's mirrors of the reader's fit up to date and reruns the pages. #17 was
-   closed into it, with its measurements. The reader's copy of the table (`fitcore/data/fit_rules.json`) still
-   holds the table of before #18 (said on #15).
+   closed into it, with its measurements. (The reader's copy of the table is brought up to #18's by the work
+   above.)
 1. **#413's git memo** (unclaimed, `lane:local-data`): the version found once per process instead of once per
    saved result; the workbook rewritten whole on every auto-save is its second half.
 2. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low.
