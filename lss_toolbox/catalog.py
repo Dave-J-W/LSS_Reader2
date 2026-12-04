@@ -1883,6 +1883,26 @@ TOOLS = (
                     'docs/studies/within_scan_correlation/real_numbers.json'),
          docs=('docs/studies/within_scan_correlation/summary.md',),
          data='private', repo_ok=False),
+    Tool('real_blank_checks', 'XRF fits on real blanks: the recommender and the reader (private data, #450)',
+         'external', 'external',
+         demonstrates="#450's checks B and C. F1: on the private blank set, which fit gives the detection pick's "
+                      "number with and without a measured partner blank, whether its stated error is overstated or "
+                      "understated (coverage_68 against 0.68), and each engine's bias without a partner. F2: on 9 "
+                      "real 10 keV pure-water blanks, each engine's, recommender's and reader fit option's "
+                      "no-number rate on bare water, bias and coverage on Cu K, Zn K and Er L. "
+                      "The private data: the blank set is 6 blanks from 5 beamtimes, 2019 to 2022 (at 7.24, 18.3, "
+                      "20 and 20.25 keV); F1 uses its 3 clean held-out blanks (one each from 2019, 2021 and 2022; "
+                      "1 with a partner), 72 line conditions. water10 is 9 blanks from 2 beamtimes in 2022 (7 tune, "
+                      "2 held out), each the sum of a 16-point Qz sweep; 270 conditions. Every condition is 20 "
+                      "replicates x 10 spectra, 200 fits. The tests ran on the owner's PC on 2026-12-04, between "
+                      "about 07:07 and 08:04 US Central (13:07 to 14:04 UTC), at xrf-fitbench d49945b, 38b71e3 "
+                      "and ad0c255. Made by docs/studies/real_blank_checks/make_figures.py from those runs' "
+                      "folders; not regenerable here; the numbers are the CSV beside the figures.",
+         committed=('docs/studies/real_blank_checks/F1_no_partner.png',
+                    'docs/studies/real_blank_checks/F2_water10.png',
+                    'docs/studies/real_blank_checks/numbers.csv'),
+         docs=('docs/studies/real_blank_checks/summary.md',),
+         data='private', repo_ok=False),
     Tool('pilatus3_figures', 'PILATUS3 200K: linearity, autogain, the low-count flat field, the mask tiers', 'refl',
          'figures', 'tests/tools/pilatus3_figures.py',
          'The PILATUS3 study (#393) from DECTRIS\'s public calibration files: A, the loss at our settings (0.22 % at '
