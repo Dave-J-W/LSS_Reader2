@@ -224,6 +224,20 @@ def save_flu_limits(name, rows, limits, step, command, x='qz'):
                               + ['limit' if v['limit'] else 'interval']) + '\n')
 
 
+
+def save_flu_width(name, rows, width_err, step, command, x='qz'):
+    """Write <name>_flu_width.txt after Fit lines where the line's width was fitted on the series' sum (#420,
+    ``fit_line_series``' ``width_err``): per row the reader's I and dI (as in _flu.txt) and dI_width, the error from
+    the uncertainty of the sum's width, kept apart (the owner, 2026-12-04). dI_width is common to the series: it
+    cancels in ratios and trends within it; for a single number, or a comparison with another series, add it to dI
+    in quadrature."""
+    col = {'frame': 0, 'qz': 1, 'energy': 2}[x]
+    with open(name + '_flu_width.txt', 'w') as f:
+        f.write('#' + str(command) + ' -- the error from the sum\'s width, common to the series (x, I, dI, dI_width; '
+                'add dI_width in quadrature for a single number, leave it out within the series)\n')
+        for r, v in zip(rows, width_err):
+            f.write('\t'.join([str(r[col]), str(r[3]), str(r[4]), str(v / step)]) + '\n')
+
 # ---- Merge (the window's MCA "Merge"; owner's XFNTR rule, 2026-11-19) ------------
 
 QZ_JITTER = 3e-5        # 1/Å: Qz jitter, added to merged errors on the Qz axis (owner, F65 step 5)
@@ -530,7 +544,11 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     ('' or 'asked', 'centre', 'scaled'), escape (``fit_escape``'s
     result, or None when not tried), escape_mode, limits ([] unless the sum's
     line was not used, or where the line asked for is outside the box;
-    ``line_limits``' rows)).
+    ``line_limits``' rows), width_err (#420: per spectrum, the area's error
+    from the uncertainty of the sum's width, ``width_errors``, in the units
+    of ``each``'s areas and kept apart from their ``area_err``: common to the
+    series; None where the width was not fitted on the sum: the fallback, the
+    detector's width, a fixed ``options.fwhm``, or no number)).
 
     ``noise_set``: True where the user has set the detector's noise
     (``noise_was_set``; None, the default: a ``noise_kev`` other than 0.12
@@ -617,9 +635,55 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         with prog.stage(limit_weight, text='Limits') as sp:
             limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), options.x_range,
                                  escape if escape is not None and escape['used'] else None, progress=sp)
+    width_err = None
+    if each and j is not None and not why_fallback and not o.fwhm:    # #420: the sum's width, fitted, has an error
+        width_err = width_errors(x, fdata, templates, scale, o, ref, j, poisson)
     prog.finish()
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
-                fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits)
+                fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits,
+                width_err=width_err)
+
+
+# #420: the width's step in width_errors is capped at this fraction of the fitted width. Uncapped (±σ_w, the lower
+# width clamped at 0.3 w), the term over-covers where the sum's width is barely determined: on the public blanks'
+# series with σ_w ≥ 0.5 of the model's width, RMS pull 0.57 and 97 % within ±1σ; capped at 0.25, 0.78 and 88 %.
+# Below σ_w = 0.25 w nothing changes (docs/notes/2026-12-04-width-error-column.md).
+WIDTH_ERR_CAP = 0.25
+
+
+def width_errors(x, fdata, templates, scale, o, ref, j, poisson):
+    """#420: each spectrum's line area error from the uncertainty of the width fitted on the series' sum
+    (``fit_line_series``' ``width_err``; the owner, 2026-12-04: its own column, not folded into each error).
+
+    The series is refitted twice with the sum's shape held (``peaks.fit_series(reference=)``: centres, shapes and
+    the other lines' widths as fitted), the element's line (``ref.peaks[j]``) at w + s and at w − s, where w is the
+    sum's FWHM and s its error σ_w, capped at ``WIDTH_ERR_CAP`` × w; the term is half the change of each area, in
+    the units of ``each``'s areas. No area moves.
+
+    It is common to the series: every spectrum's area moves the same way with the width, so it cancels in ratios
+    and trends within one series, and adds (in quadrature with each spectrum's own error) to a single number or a
+    comparison with another series. The centre's uncertainty is not in it. Zeros where σ_w is zero; NaN where it is
+    not finite (the width's error unknown)."""
+    import dataclasses
+    from . import peaks
+    p = ref.peaks[j]
+    n = len(fdata)
+    sw = float(p.fwhm_err)
+    if not np.isfinite(sw):
+        return [float('nan')] * n
+    s = min(sw, WIDTH_ERR_CAP * float(p.fwhm))
+    if s <= 0:
+        return [0.0] * n
+
+    def areas(fw):
+        r = dataclasses.replace(ref, peaks=[dataclasses.replace(q, fwhm=fw) if k == j else q
+                                            for k, q in enumerate(ref.peaks)])
+        _, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
+                                   weights='poisson' if poisson else 'data', templates=templates,
+                                   template_scale=scale, reference=r)
+        return np.array([e.peaks[j].area for e in each])
+
+    return [float(v) for v in 0.5 * np.abs(areas(p.fwhm + s) - areas(p.fwhm - s))]
 
 
 # the fallback's fixed-shape fit of the sum with a χ²/dof above this does not describe it (peaks.MISFIT_CHI2's 10).

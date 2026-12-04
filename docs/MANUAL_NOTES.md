@@ -106,6 +106,12 @@ Each line: feature — where — default — script — notes entry (date).
     misfit gets its errors scaled). Export writes "fallback: <why>" in _flu.txt's header (and the workbook's
     label) and the 95 % intervals to _flu_limits.txt. A line asked for outside the Range gives no number. Also since #407 the series fit uses the whole Range (before, about
     ±1.1 line widths around the line, which read high with errors 2–3 × too large).
+  - **The width's own error** (2026-12-04, #420): where the line's width is fitted on the sum of the series,
+    each spectrum's area also gets dI_width, the error from that width's uncertainty, kept apart from dI
+    (owner: "Keep the error terms separate"). It is the same for the whole series in direction: leave it out
+    when comparing spectra of one series (ratios, trends), add it in quadrature to dI for a single number or a
+    comparison with another series. Scripting `save` writes it to `<name>_flu_width.txt`; it is largest for
+    weak lines and lines wider than the detector's. Not for the fallback (whose width is given).
     A wrong "Detector noise" moves the limits.
   - **The #@CHANN header** (2026-12-03, #408): Fit lines says in the Messages pane, once per fit, when a selected
     spectrum's `#@CHANN n first last reduction` disagrees with the channels it holds, or gives a reduction other

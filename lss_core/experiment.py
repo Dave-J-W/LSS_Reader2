@@ -309,6 +309,9 @@ class FluorescenceResult:
         lim = (getattr(self, 'lines', None) or {}).get('limits')
         if lim and len(lim) == len(self.rows):           # the sum's line not used: the 95 % limits beside (#261, #407)
             fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], head, x=x)
+        we = (getattr(self, 'lines', None) or {}).get('width_err')
+        if we and len(we) == len(self.rows):             # the sum's width fitted: its error beside, apart (#420)
+            fluo.save_flu_width(name, self.rows, we, self.lines['step'], head, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
@@ -329,8 +332,9 @@ class FluorescenceResult:
         ``noise_set``: whether the detector noise was set by the user (fit_line_series'; None: a noise other than
         0.12 keV counts as set; it changes only the fallback's words). ``strip_escapes``: True, False, 'auto' or
         'fit' (fit_line_series: 'auto' fits the Si escape where it matters, #261); ``error_scale``: the reader's fit's errors
-        times this (1 by default: as fitted). The window records both when its fit was chosen from the
-        conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
+        times this (1 by default: as fitted; ``lines['width_err']``, the error from the sum's width, #420, is not
+        scaled and is saved apart as _flu_width.txt, before any merge). The window records both when its fit was
+        chosen from the conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
         lss_core.progress.Progress, stepped once per spectrum in each part of the fit (``Cancelled`` stops it
         between spectra; #398)."""
         from . import peaks
