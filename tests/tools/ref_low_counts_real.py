@@ -99,7 +99,7 @@ def draw(rows, out):
     import matplotlib.pyplot as plt
     plt.rcParams.update({'font.size': 10, 'axes.titlesize': 11, 'axes.spines.top': False,
                          'axes.spines.right': False})
-    DARK, AMBER, MID, GREY = '#b00020', '#d9822b', '#1f4e79', '#bbbbbb'
+    DARK, AMBER, MID, CLEAR = '#b00020', '#d9822b', '#1f4e79', '#444444'
     a = np.array(rows, float)
     ok = np.all(np.isfinite(a[:, 2:6]), axis=1)
     n_bad = int((~ok).sum())                 # a box sum or its error not finite: left out, and said so
@@ -148,22 +148,27 @@ def draw(rows, out):
     ax = fig.add_subplot(gs[0, 0])
     ax.set_title('1.  Background per box at every point (all runs pooled), against Qz', loc='left', weight='bold')
     lines(ax)
-    ax.scatter(qz[~faint], bplot(B[~faint]), s=3, color=GREY, label='clear points (signal above 2 error bars)',
-               rasterized=True)
-    ax.scatter(qz[faint], bplot(B[faint]), s=5, color=DARK, label='faint points (%d)' % nf, rasterized=True)
+    ax.scatter(qz[~faint], bplot(B[~faint]), s=3, color=CLEAR, alpha=0.2, lw=0, rasterized=True,
+               label='clear points (signal above 2 error bars)')
+    ax.scatter(qz[faint], bplot(B[faint]), s=6, color=DARK, alpha=0.4, lw=0, rasterized=True,
+               label='faint points (%d)' % nf)
     ax.set_yscale('log')
     ax.set_ylim(floor * 0.6, max(B.max() * 2, 10))
     ax.set_xlabel('Qz (1/A)')
     ax.set_ylabel('background counts per box (0 drawn at the bottom)')
-    ax.legend(fontsize=8, loc='upper left', markerscale=3)
-    ax.text(0.99, 0.02, 'dashed lines: 1 and 5 counts per box\n(slide 3: today\'s error bar honest from ~3)',
-            transform=ax.transAxes, ha='right', va='bottom', fontsize=8, color='#555555')
+    leg = ax.legend(fontsize=8, loc='upper left', markerscale=3)
+    for h in leg.legend_handles:
+        h.set_alpha(1)
+    ax.text(0.99, 0.02, 'points transparent: dark where many overlap\ndashed lines: 1 and 5 counts per box\n'
+            '(slide 3: today\'s error bar honest from ~3)',
+            transform=ax.transAxes, ha='right', va='bottom', fontsize=8, color='#555555',
+            bbox=dict(fc='white', ec='none', alpha=0.85, pad=1.5))
 
     ax = fig.add_subplot(gs[0, 1])
     ax.set_title('2.  Background per box against the point\'s signal', loc='left', weight='bold')
     lines(ax)
-    ax.scatter(np.clip(net[~faint], 0.1, None), bplot(B[~faint]), s=3, color=GREY, rasterized=True)
-    ax.scatter(np.clip(net[faint], 0.1, None), bplot(B[faint]), s=5, color=DARK, rasterized=True)
+    ax.scatter(np.clip(net[~faint], 0.1, None), bplot(B[~faint]), s=3, color=CLEAR, alpha=0.2, lw=0, rasterized=True)
+    ax.scatter(np.clip(net[faint], 0.1, None), bplot(B[faint]), s=6, color=DARK, alpha=0.4, lw=0, rasterized=True)
     ax.set_xscale('log')
     ax.set_yscale('log')
     ax.set_ylim(floor * 0.6, max(B.max() * 2, 10))
