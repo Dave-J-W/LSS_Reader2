@@ -92,9 +92,23 @@ def test_the_between_scan_step_error_is_its_own_part():
     assert np.all(eb.reflectivity(measured).parts['between_scans'] == 0)
     x = 0.02
     flat = ((0.0, np.inf, x, None),)
-    # the split replays the averaged chain; on the stitched output (#379) it is refused, saying so
-    with pytest.raises(ValueError, match="output='averaged'"):
-        eb.reflectivity(exp.reflectivity([6, 7, 8, 9], between_scans=flat))
+    # the stitched output (#379, the default) splits too (#425): the step terms' one-hot chain, exactly
+    s = exp.reflectivity([6, 7, 8, 9], between_scans=flat)
+    assert s.settings['output'] == 'stitched' and s.settings['step_terms'] == {0: x, 1: x, 2: x}
+    bs = eb.reflectivity(s)
+    assert np.allclose(np.sqrt(sum(bs.parts[p] ** 2 for p in eb.PARTS)), bs.sigma_total, rtol=1e-12)
+    assert bs.notes == []
+    cds = s.covariance(error_column='total')[0]
+    assert np.allclose(bs.sigma_total, cds.sigma_total(), rtol=1e-12)
+    second = np.all(cds.W == np.eye(cds.W.shape[1])[1], axis=1)          # a point of the second scan alone
+    assert second.any() and np.allclose(bs.relative('between_scans')[second], x, rtol=1e-9)
+    last = np.all(cds.W == np.eye(cds.W.shape[1])[3], axis=1)            # the fourth: three joins' X in its scale
+    assert last.any() and np.allclose(bs.relative('between_scans')[last], x * np.sqrt(3), rtol=1e-9)
+    from lss_core.experiment import output_curve       # the fit's share: the output made without the terms
+    bare = output_curve(s.per_scan, s.order, s.settings.get('drops'), 'stitched', None,
+                        s.settings.get('foil_prior') or None, s.absorbers)
+    assert np.allclose(np.abs(bs.r) * np.sqrt(np.einsum('ik,kl,il->i', cds.W, bare.Sigma, cds.W)),
+                       bs.parts['patch'], rtol=1e-9, atol=1e-30)
     r = exp.reflectivity([6, 7, 8, 9], between_scans=flat, output='averaged')
     assert r.settings['step_terms'] == {0: x, 1: x, 2: x}
     b = eb.reflectivity(r)

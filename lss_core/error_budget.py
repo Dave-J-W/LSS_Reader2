@@ -97,16 +97,29 @@ def _frame_shares(result):
 
 def _step_sigma(result, sigma):
     """Σ_step (K × K, log units): the chain covariance of the between-scan
-    step errors alone (zeros when ``between_scans`` was off), on the joins'
-    own sensitivities a_m from the replayed chain."""
+    step errors alone (zeros when ``between_scans`` was off). The averaged
+    chain: on the joins' own sensitivities a_m from the replayed chain. The
+    stitched output (#379, #425): ``patching.chain`` adds X² to each step's
+    variance after the fit and the prior, and Σ is linear in the steps'
+    covariance, so Σ_step is the one-hot chain of the X alone
+    (``covariance_export.between_scan_cov``, the sidecar's optional term);
+    the output replayed without the terms must give Σ − Σ_step."""
     steps = (result.settings or {}).get('step_terms') or {}
     if not steps:
         return np.zeros_like(sigma)
     from . import covariance_export as ce, uncertainty as unc
     st = result.settings
-    if st.get('output') in ('stitched', 'points'):
-        raise ValueError("the between-scan part is split on the averaged chain only (#379); reduce with "
-                         "output='averaged' to see it")
+    out = st.get('output')
+    if out in ('stitched', 'points'):
+        from .experiment import output_curve
+        K = sigma.shape[0]
+        sigma_step = ce.between_scan_cov(None, [float(steps.get(j, 0.0) or 0.0) for j in range(K - 1)])
+        bare = output_curve(result.per_scan, result.order, st.get('drops'), out, None, st.get('foil_prior') or None,
+                            result.absorbers)
+        if not np.allclose(bare.Sigma + sigma_step, sigma, rtol=1e-9, atol=1e-15):
+            raise ValueError('the stitched output replayed without the step terms does not give the covariance of '
+                             'the result less theirs')
+        return sigma_step
     chain = ce.tracked_chain(result.per_scan, result.order, st.get('drops'), st.get('factors'), 'joint', steps,
                              result.absorbers, st.get('foil_prior'))      # the foil prior as reduced (#395)
     if not np.allclose(chain.Sigma, sigma, rtol=1e-12, atol=0):
