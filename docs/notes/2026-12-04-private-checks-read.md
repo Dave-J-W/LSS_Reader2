@@ -1,0 +1,48 @@
+# This morning's private checks (#450), read: what holds, what broke, what is left
+
+- **Date, who:** 2026-12-04, perf session. Asked by the owner: "Take a look at the results from the short run this
+  morning". The run was gidder's: #450's four checks (13:06–13:35 UTC), then three more private grids (to 14:06 UTC,
+  on xrf-fitbench#18).
+- **Answer:**
+  - **The speed work holds on real data.**
+    - #442 and #445: 133 of 134 SPEC files and all 1,761 readable refresh cuts are identical bit for bit. The
+      parse is 1.58 × faster (42.1 s → 26.7 s).
+    - #424: all 56 burns that run are identical bit for bit on the pool (I48). They run 2.1 × faster in all, and a
+      median 2.8 × per burn.
+  - **Three reader failures, none a regression** (each the same at 20205f7):
+    - a header-only scan, and a file read mid-header, make the file unreadable: #452;
+    - a 3-point burn crashes with `IndexError` on an empty curve in the reflectivity finish: #453.
+  - **The reader's option is honest and never refuses on both fresh private sets:** coverage 0.51–0.71,
+    |pull SD − 1| ≤ 0.14.
+  - **"The reader's own fits refuse on bare 10 keV water" describes the bench's mirrors** of the reader of
+    2026-12-02, without #407's fallback (xrf-fitbench#15). The reader's Fit lines now never refuses: the
+    option's rows, which run `fit_line_series`, show 0 failures.
+  - **The bench's detection pick (xrf-fitbench#18) holds where a partner blank exists.** Its threshold is 26.2
+    photons on the fresh private blanks, against 24.1 on the public held-out half.
+  - **Without a partner blank, its fallbacks' areas are biased by −15 to −19 %.**
+    - The public bench never had a blank without one, so the rule table never saw this case.
+    - xrf-fitbench#19's scales widened those fallbacks' errors (coverage 0.005 → 0.415), but no scale removes a
+      bias.
+    - The detection pick is the bench's only. The reader's window asks for a time series, a single spectrum or
+      an XFNTR curve, never a detection limit.
+  - **Public power at 100 photons on real blanks:**
+    - the template 0.588;
+    - the fallbacks 0.51–0.53;
+    - the Bayesian fit with the detector's width 0.37 (0.06 on the synthetic conditions).
+
+    By the rule's own criterion the fallbacks are the right no-template picks. The Bayesian fit is the honest
+    area estimator on fresh real lines, with less power. Deciding between them needs power measured on the private
+    blanks.
+  - **The pick before #18, `xeray:win=2/wt=0`, is biased by 0.46 and 1.93 at 10 keV Cu K and Zn K.** That
+    supports #18's change.
+- **How it is known:**
+  - Read: gidder's posts (#450; xrf-fitbench#18 and #15). They hold derived numbers only.
+  - Measured here: the public power, from the committed `types_blanks*/detect/detect_scores.csv` in xrf-fitbench;
+    `reflectivity.finish` on an empty array raises the `IndexError` (run).
+  - Posted: xrf-fitbench#18, comment of 2026-12-04.
+- **Proposed, not done:**
+  - stage `types` with `--blank-dir`, so that the power can be measured on the private blanks, with a partner and
+    without;
+  - fallbacks ranked among methods that need no blank where the area method needs one;
+  - xrf-fitbench#15.
+- **Numbers that changed:** none.
