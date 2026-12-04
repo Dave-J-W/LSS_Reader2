@@ -2807,11 +2807,15 @@ class MainWindow (QMainWindow):
                  'counts, within 0.2 % of the old weighting at 10^4). On: least squares weighted by each spectrum\'s '
                  'error bars, as before; that reads a weak line low by about 19 counts (-23 % at 100 counts, -5 % '
                  'at 400; docs/reports/mca_fit_demo.md).'),
-                ('mca_pymca_beside','prefMcaPymcaCheckBox','Fit lines: PyMca beside (SNIP 15)',
-                 'Off (default). On: Fit lines also fits each spectrum with PyMca (SNIP background of 15 channels, '
-                 'the whole line family at PyMca\'s ratios, scatter and escapes; the element named from the line '
-                 'fitted) and shows its area beside the reader\'s fit (triangles, "PyMca" in the list, '
-                 '_flu_pymca.txt). The reader\'s fit stays the value plotted, merged and exported. Why (the tuned '
+                ('mca_pymca_beside','prefMcaPymcaCheckBox','Fit lines: PyMca beside (SNIP 0.15 keV)',
+                 'Off (default). On: Fit lines also fits each spectrum with PyMca (a SNIP background 0.15 keV wide, '
+                 '15 channels of 10 eV and as many more as the detector\'s channels are finer; the whole line '
+                 'family at PyMca\'s ratios, scatter and escapes; the element named from the line fitted) and '
+                 'shows the main line\'s area beside the reader\'s fit, the same quantity: Kα1 + Kα2 (or Lα), not '
+                 'the family\'s (#352: Cu K\'s family is 1/0.88 of its Kα doublet; on a synthetic Cu K spectrum '
+                 'with 5 eV channels a fixed 15 channels read more than 10 % low, the strip in keV within 2.5 % '
+                 'of 10 eV channels). Triangles, "PyMca" in the list, '
+                 '_flu_pymca.txt. The reader\'s fit stays the value plotted, merged and exported. Why (the tuned '
                  'shootout, C78): on real scatter PyMca SNIP 15 is as accurate as the reader\'s fit (25 of 96 '
                  'conditions each), better with real line shapes and at 6.1 keV, worse at 10 keV (0 of 16), and '
                  'its error bars are up to about 1.4x too small; on synthetic spectra the reader\'s fit leads. '
@@ -3761,7 +3765,7 @@ class MainWindow (QMainWindow):
                 if k:
                     self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(np.asarray(x)[k],[pm[i][0] for i in k],
                                                                    [pm[i][1] for i in k],fmt='^',mfc='none',
-                                                                   label='#0 PyMca (SNIP 15)')
+                                                                   label='#0 PyMca (SNIP 0.15 keV)')
         except:
             self.messageBox('no mca integral data to process.')
         if len(self.selectedmcafiles_rows)!=0: #plot the loaded mca int data

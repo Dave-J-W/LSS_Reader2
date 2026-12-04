@@ -117,13 +117,18 @@ Each line: feature — where — default — script — notes entry (date).
     spectrum's `#@CHANN n first last reduction` disagrees with the channels it holds, or gives a reduction other
     than 1 (the reader numbers the channels one by one from `first`, so the energies may be shifted or
     stretched). The fit runs as before; the message is a warning. The check of a periodic pattern in the channel
-    widths is not run yet (#419).
+    widths (`mca_checks.channel_width_pattern`) finds a real readout's pattern since 2026-12-04 (#419), but Fit
+    lines does not call it yet.
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
-  "Fit lines: PyMca beside (SNIP 15)", off by default. With it on, Fit lines also fits each spectrum with PyMca
-  and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt` on
-  export. PyMca uses a SNIP background of 15 channels, the whole line family at its own ratios, scatter and
-  escapes; the element is named from the line fitted. The reader's fit stays the value plotted, merged and
-  exported.
+  "Fit lines: PyMca beside (SNIP 0.15 keV)", off by default. With it on, Fit lines also fits each spectrum with
+  PyMca and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt`
+  on export. PyMca fits the whole line family at its own ratios, scatter and escapes, on a SNIP background
+  0.15 keV wide (15 channels of 10 eV; more channels on a finer detector), and reports the **main line's** area
+  (Kα1 + Kα2, or Lα), the same quantity as the reader's fit; the element is named from the line fitted. The
+  reader's fit stays the value plotted, merged and exported.
+  - **Since 2026-12-04 (#352):** before, the strip was 15 channels on any detector and the area the whole
+    family's (Kα + Kβ). On a detector with 5 eV channels the two together read a steady fraction well below the
+    reader's area; now they agree within a few per cent. Older `_flu_pymca.txt` files hold the family's area.
   - When to look at it: low-energy lines on real scatter (6 keV). There the tuned shootout found it as good as
     the reader's fit or better.
   - Caveats: it fails at 10 keV, and its error bars are up to about 1.4× too small. It needs PyMca5 installed.

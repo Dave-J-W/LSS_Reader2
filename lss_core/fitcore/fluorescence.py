@@ -198,11 +198,15 @@ def save_flu_xeray(name, rows, command, x='qz'):
 
 def save_flu_pymca(name, rows, pymca, command, x='qz'):
     """Write <name>_flu_pymca.txt (the PyMca option, fitcore.xrf_pymca): PyMca's area and error per row, the
-    rows where PyMca has no value left out."""
+    rows where PyMca has no value left out. The header names the strip and the area as ``fit_spectra`` used them
+    (#352: before, it said SNIP 15 whatever the strip)."""
     col = {'frame': 0, 'qz': 1, 'energy': 2}[x]
+    n, kev = pymca.get('snip'), pymca.get('snip_kev')
+    strip = 'SNIP %d channels (%.3f keV)' % (n, kev) if n and kev else 'SNIP'
+    area = {'main': ', the main line\'s area', 'family': ', the whole family\'s area'}.get(pymca.get('lines'), '')
     with open(name + '_flu_pymca.txt', 'w') as f:
-        f.write('#' + str(command) + ' -- PyMca\'s fit, %s, SNIP 15 (the _flu.txt beside it holds the reader\'s)\n'
-                % pymca.get('group'))
+        f.write('#' + str(command) + ' -- PyMca\'s fit, %s, %s%s (the _flu.txt beside it holds the reader\'s)\n'
+                % (pymca.get('group'), strip, area))
         for r, v in zip(rows, pymca['fits']):
             if v is not None:
                 f.write(str(r[col]) + '\t' + str(v[0]) + '\t' + str(v[1]) + '\n')
@@ -456,8 +460,68 @@ def credible_line(ref, j, centre, noise_kev=0.12):
     return ''
 
 
+FAMILY_LINES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'family_lines.json')
+_FAMILY_LINES = {}
+_FAMILY_LINES_LOCK = threading.Lock()   # fits run on several threads at once (#398)
+
+
+def family_lines(key, beam_kev):
+    """[(line, keV, relative intensity)] of the line family ``key`` ('La L', 'Zn K') under a beam of
+    ``beam_kev`` keV, at the tabulated beam energy nearest below it (``data/family_lines.json``: xraylib's
+    energies and intensities, photo-ionisation, yields, radiative rates and Coster–Kronig cascades; the
+    synthetic spectra's own table). [] where the family is not in the table, or the beam is below its edge or
+    below every tabulated beam energy."""
+    with _FAMILY_LINES_LOCK:
+        if not _FAMILY_LINES:
+            import json
+            with open(FAMILY_LINES_FILE, encoding='utf-8') as f:
+                _FAMILY_LINES.update(json.load(f)['lines'])
+    entry = _FAMILY_LINES.get(key)
+    if entry is None or beam_kev is None or not float(beam_kev) > entry['edge']:
+        return []
+    rows = [float(b) for b in entry['beams'] if float(b) <= float(beam_kev) + 1e-9]
+    if not rows:
+        return []
+    return [(str(n), float(e), float(i)) for n, e, i in entry['beams']['%g' % max(rows)]]
+
+
+# #365 (LSS_Reader2; docs/notes/2026-12-02-la-l-lb1-at-the-box-edge.md there): a line of the element's own family
+# that lies just beyond Fit lines' box spills into it, and one free-width peak takes part of it. La L's Lβ1 (5.04
+# keV, 0.58 of Lα) lies 0.03 keV above the box on the broadest public 6.1 keV blank: La L read up to +44 % high
+# there. Such a line is fitted as a peak of its own, the box widened past it (``edge_lines``).
+EDGE_SPILL = 1.0      # detector widths: a family line this close beyond the box spills over 1 % of itself into it
+EDGE_STRENGTH = 0.3   # of the family's strongest line group: weaker spills are left to the background (Ti Kβ read
+                      # worse fitted apart on the 6.1 keV blanks, LSS_Reader2's measurement of 2026-12-02; Ti Kβ and
+                      # Cr Kβ, at the edge of some of those boxes, are 0.20 and 0.13 of their strongest group)
+
+
+def edge_lines(centre, x_range, family, beam_kev, noise_kev=0.12):
+    """keV of the family's line groups just beyond the box ``x_range`` around the element's line ``centre``
+    (#365): lines within 10 eV are one group (``round(keV, 2)``), at their intensity-weighted energy; a group is
+    kept where it is at least ``EDGE_STRENGTH`` of the strongest group, its centre lies within ``EDGE_SPILL``
+    detector widths (``detector_fwhm`` at ``centre``) outside an edge, and the box widened one width past it stays
+    clear of the beam (the group plus a width at most the beam energy less the box's half-width: Cr Kβ on the
+    broadest 6.1 keV blank would take the box into the elastic). [] without a family, a beam energy, a line or a
+    box. The rule of LSS_Reader2's ``tests/tools/xrf_escape_limits.edge_lines``, on the detector's width."""
+    lines = family_lines(family, beam_kev) if family and beam_kev else []
+    if not lines or centre is None or not x_range:
+        return []
+    lo, hi = min(x_range), max(x_range)
+    fw = detector_fwhm(centre, noise_kev)
+    ceiling = float(beam_kev) - max(abs(centre - lo), abs(hi - centre))
+    groups = {}
+    for _, e, i in lines:
+        g = groups.setdefault(round(e, 2), [0.0, 0.0])
+        g[0], g[1] = g[0] + e * i, g[1] + i
+    top = max(i for _, i in groups.values())
+    return sorted(ei / i for ei, i in groups.values() if i > 0 and i >= EDGE_STRENGTH * top and
+                  (hi < ei / i <= hi + EDGE_SPILL * fw or lo - EDGE_SPILL * fw <= ei / i < lo) and
+                  ei / i + fw <= ceiling)
+
+
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
-                    credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None):
+                    credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
+                    family=None, beam_kev=None):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -496,6 +560,14 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     instead of the box, its width came out wide, the areas high, with errors 2–3 × the box fit's. With the
     width fixed at the detector's the window was 3 × that width, already wider than Fit lines' box of ±2 widths,
     so those fits do not change; only a box wider than ±3 widths is now fitted whole, as asked.
+
+    **The family's lines at the box's edge** (#365): with the element's line family ``family`` ('La L') and the
+    beam energy ``beam_kev`` (keV), a strong line of the family just beyond the box (``edge_lines``: La L's Lβ1 on
+    the broadest public 6.1 keV blank, 40 % of it inside the box) is fitted as a peak of its own, its centre and
+    width free like the element's, and the box is widened to one detector width past it, for the reader's fit, the
+    check, the escape's fit and the fallback (which puts it at the detector's width too). XeRay and the limits keep
+    the box as given, with the one line. Without ``family`` or ``beam_kev`` (the default), or with no such line,
+    nothing changes. ``edge_lines`` in the result says which were added.
 
     ``strip_escapes``: True ('strip', the default) takes the Si escape off at
     Reed's fraction and place (``strip_escape``); False ('none') leaves it;
@@ -546,7 +618,8 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     from the uncertainty of the sum's width, ``width_errors``, in the units
     of ``each``'s areas and kept apart from their ``area_err``: common to the
     series; None where the width was not fitted on the sum: the fallback, the
-    detector's width, a fixed ``options.fwhm``, or no number)).
+    detector's width, a fixed ``options.fwhm``, or no number)), edge_lines ([keV] of the family's lines
+    fitted as peaks of their own, #365; [] where none).
 
     ``noise_set``: True where the user has set the detector's noise
     (``noise_was_set``; None, the default: a ``noise_kev`` other than 0.12
@@ -568,6 +641,17 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         for d in data:
             xr.append(xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre))
             sp.step()
+    box, edges = options.x_range, []
+    if family and beam_kev and centre is not None and options.x_range:     # #365: the family's lines at the edge
+        fw = detector_fwhm(centre, noise_kev)
+        edges = [e for e in edge_lines(centre, options.x_range, family, beam_kev, noise_kev)
+                 if all(abs(e - float(c)) > 0.5 * fw for c in options.centres)]
+        if edges:
+            lo, hi = min(options.x_range), max(options.x_range)
+            for e in edges:
+                lo, hi = min(lo, e - fw), max(hi, e + fw)
+            options = dataclasses.replace(options, x_range=(lo, hi), centres=tuple(options.centres) + tuple(edges),
+                                          n_peaks=options.n_peaks + len(edges))
     mode = escape_mode(strip_escapes)
     escape = None
     data = [np.asarray(d, float) for d in data]
@@ -609,9 +693,9 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
             found_at = float(ref.peaks[j].centre)     # kept for the fallback where the fit at the asked energy fails
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
     asked = centre is not None and bool(options.x_range)
-    if asked and not each and not _in_box(centre, options.x_range, noise_kev):
+    if asked and not each and not _in_box(centre, box, noise_kev):
         asked = False                                 # #407 review: no fallback, no limits (they would read 0 ± 0)
-        refused = OUTSIDE_BOX % (centre, min(options.x_range), max(options.x_range))
+        refused = OUTSIDE_BOX % (centre, min(box), max(box))
         ref = dataclasses.replace(ref, ok=False, message=refused)
     limit_weight = 10
     if not each and fallback and asked:               # #407: never refuse; the line at the detector's width
@@ -631,7 +715,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         refused = 'no line in the sum (%s)' % ref.message if getattr(ref, 'message', '') else 'no line in the sum'
     if (not each or why_fallback) and limits_when_refused and asked:     # refused, fallen back, or no line found
         with prog.stage(limit_weight, text='Limits') as sp:
-            limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), options.x_range,
+            limits = line_limits(data, centre, detector_fwhm(centre, noise_kev), box,
                                  escape if escape is not None and escape['used'] else None, progress=sp)
     width_err = None
     if each and j is not None and not why_fallback and not o.fwhm:    # #420: the sum's width, fitted, has an error
@@ -639,7 +723,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     prog.finish()
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
                 fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits,
-                width_err=width_err)
+                width_err=width_err, edge_lines=edges)
 
 
 # #420: the width's step in width_errors is capped at this fraction of the fitted width. Uncapped (±σ_w, the lower

@@ -14,6 +14,7 @@ Dave-J-W/LSS_Reader2#447.
 | `xrf_pymca.py` | PyMca beside the reader's fit |
 | `confidence.py` | Feldman and Cousins's unified intervals |
 | `data/fit_rules.json` | The reader's copy of the rule table, written by `python -m fitbench rules` from `docs/studies/fitbench/rules.json` and held equal to it (`tests/test_fitbench_rules.py::test_the_readers_copy_is_the_committed_table`) |
+| `data/family_lines.json` | Each line family's lines (energy, relative intensity) by beam energy, xraylib's, for Fit lines' family lines at the box's edge (`fluorescence.edge_lines`); a copy of the synthetic spectra's table, held equal to it (`tests/test_fitcore_edge_lines.py`) |
 | `_deps.py` | The names fitcore takes from the reader's `errors`, `absorbers` and `progress` (here from `reader_core/`). **It is not synced**: the reader has its own |
 
 ## How a fit change is made

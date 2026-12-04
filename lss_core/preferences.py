@@ -100,7 +100,8 @@ DEFAULTS = {
     'state_badges': 'on',
     # Reduction options (F86, owner 2026-11-23): legacy paths, off by default
     'mca_fit_legacy': False,
-    # Fit lines: PyMca (SNIP 15) beside the reader's fit (the owner, 2026-11-29, #144: "as an option only")
+    # Fit lines: PyMca (SNIP 0.15 keV, the main line's area; #352) beside the reader's fit (the owner, 2026-11-29,
+    # #144: "as an option only")
     'mca_pymca_beside': False,
     # its fit: the series step (default, owner 2026-11-29 after #251), or each spectrum alone when this is on
     'mca_pymca_each': False,

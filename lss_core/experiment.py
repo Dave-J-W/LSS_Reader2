@@ -312,13 +312,16 @@ class FluorescenceResult:
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
-                  progress=None, noise_set=None):
+                  progress=None, noise_set=None, family=None, beam_kev=None):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
         two ways (lss_core.fitcore.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
         lss_core.fitcore.peaks.FitOptions, its ``x_range`` the line's window. Changes ``rows`` and returns the fits
-        (``fit_line_series``' dict, also kept as ``lines``). ``pymca``: also PyMca's area with a SNIP of 15
-        channels (lss_core.fitcore.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
+        (``fit_line_series``' dict, also kept as ``lines``). ``family`` ('La L') and ``beam_kev``: with both, a
+        strong line of the element's own family just beyond the box is fitted as a peak of its own (#365,
+        fit_line_series; the window does not pass them yet). ``pymca``: also PyMca's area of the main line (Kα1 +
+        Kα2, or Lα: the reader's quantity, #352) with a SNIP 0.15 keV wide (15 channels of 10 eV, more on finer
+        channels; lss_core.fitcore.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
         _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
         nearest the line fitted); ``pymca_mode``: 'series' (the default: shapes from the series' sum) or 'each'
         (each spectrum alone; for series where the line changes a lot), lss_core.fitcore.xrf_pymca. ``credible``: the
@@ -338,7 +341,8 @@ class FluorescenceResult:
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
-                                    credible=credible, progress=progress, noise_set=noise_set)
+                                    credible=credible, progress=progress, noise_set=noise_set, family=family,
+                                    beam_kev=beam_kev)
         if error_scale != 1.0 and both['each']:
             both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']

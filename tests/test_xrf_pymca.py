@@ -1,7 +1,9 @@
 """PyMca beside the reader's line fit (the owner, 2026-11-29, #144: "as an
 option only"; lss_core.fitcore.xrf_pymca). The port reproduces the tuned shootout's
 PyMca SNIP 15 setting (C78) on its own synthetic spectra; the option adds
-PyMca's area beside the reader's fit and changes nothing else."""
+PyMca's area beside the reader's fit and changes nothing else. The shootout
+scores the whole line family's area, so the comparisons with it ask for
+``lines='family'``; the option itself reports the main line's (#352)."""
 import os
 import sys
 
@@ -30,7 +32,7 @@ def test_the_port_is_the_shootouts_setting():
     ref = X.pymca(cond, [spec] * 4, counts, background=(1, 15, 0))
     data = [X._normalise(c, spec.calib) for c in counts]
     mine, notes = P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target,
-                               noise_kev=cond.detector.noise, fano=cond.detector.fano, mode='each')
+                               noise_kev=cond.detector.noise, fano=cond.detector.fano, mode='each', lines='family')
     for r, m in zip(ref, mine):
         assert m[0] * X.SCALE == pytest.approx(r[0], rel=5e-3) and m[1] * X.SCALE == pytest.approx(r[1], rel=5e-3)
     assert 'SNIP 15' in notes[0] and 'each spectrum alone' in notes[0] and P.SNIP == 15
@@ -52,7 +54,7 @@ def test_the_series_step_is_the_studys():
         ref = T.pymca_series(cond, [spec] * 6, counts, False, (1, 15, 0), 'fixed', 'full', 'fixed')
         data = [X._normalise(c, spec.calib) for c in counts]
         mine, notes = P.fit_series(data, cond.fit_range(), cond.beam.energy, cond.target,
-                                   noise_kev=cond.detector.noise, fano=cond.detector.fano)
+                                   noise_kev=cond.detector.noise, fano=cond.detector.fano, lines='family')
         assert 'series' in notes[0]
         for r, m in zip(ref, mine):
             assert m[0] * X.SCALE == pytest.approx(r[0], rel=1e-6) and m[1] * X.SCALE == pytest.approx(r[1], rel=1e-6)
@@ -72,12 +74,12 @@ def test_the_series_step_warns_through_the_critical_angle():
     specs, truth = sc.spectra()
     rng = np.random.default_rng([20261125, 7, 0])
     data = [X._normalise(s.draw(rng), specs[0].calib) for s in specs]
-    fits, notes = P.fit_series(data, c.fit_range(), c.beam.energy, c.target)
+    fits, notes = P.fit_series(data, c.fit_range(), c.beam.energy, c.target, lines='family')
     r = np.array([f[0] * X.SCALE for f in fits]) / truth
     assert r[:3].min() > 0.9 and r[-1] < 0.8                  # right below the edge, low far above it
     assert any('change x' in n and "mode='each'" in n for n in notes), notes
     assert 'series' in notes[0]                               # the summary note stays first
-    each, notes_each = P.fit_series(data, c.fit_range(), c.beam.energy, c.target, mode='each')
+    each, notes_each = P.fit_series(data, c.fit_range(), c.beam.energy, c.target, mode='each', lines='family')
     assert not any('change x' in n for n in notes_each)
     steady = X.conditions()['hard']
     spec = steady.spectrum()
@@ -115,7 +117,9 @@ def test_fit_lines_reports_it_beside_and_saves_it(tmp_path):
     plain.save(str(tmp_path / 'plain'))
     assert os.path.exists(str(tmp_path / 'run_flu_pymca.txt')) and not os.path.exists(str(tmp_path / 'plain_flu_pymca.txt'))
     head = open(str(tmp_path / 'run_flu_pymca.txt')).readline()
-    assert 'PyMca' in head and 'SNIP 15' in head
+    # #352: the strip is as near 0.15 keV as whole channels allow, so 8 of the synthetic run's 20 eV, 0.160 keV
+    # (15 of 10 eV); the header said SNIP 15 whatever the strip
+    assert "PyMca's fit, Fe K, SNIP 8 channels (0.160 keV), the main line's area" in head, head
 
 
 @pytest.mark.gui
