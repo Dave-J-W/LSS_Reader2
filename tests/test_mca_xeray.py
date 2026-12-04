@@ -7,7 +7,7 @@ reader's fit is the default, its width from the sum of the series.
 
 The reader's Poisson fit (Si escapes stripped, the width from the sum) is
 the value plotted, merged and exported in _flu.txt; XeRay
-(lss_core.fluorescence.xeray_fit, ported from the Lee group's MATLAB tool in
+(lss_core.fitcore.fluorescence.xeray_fit, ported from the Lee group's MATLAB tool in
 the XRF shootout) sits beside it in every row, the list, the plot and
 _flu_xeray.txt."""
 import math
@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 import sweep
-from lss_core import fluorescence as fl, peaks
+from lss_core.fitcore import fluorescence as fl, peaks
 
 
 def _spectrum(seed=0, amp=400.0, centre=6.40, sig=0.07, bg=20.0, slope=-2.0):

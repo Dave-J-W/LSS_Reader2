@@ -728,7 +728,7 @@ def read(path=None):
 
 # ---- the reader's copy ----------------------------------------------------------------------------------------
 
-READER_TABLE = 'lss_core/data/fit_rules.json'
+READER_TABLE = 'lss_core/fitcore/data/fit_rules.json'
 # what the reader's lookup needs of a cell (lss_core.fluorescence.choose_rule); the medians and the conditions' names
 # stay in rules.json
 READER_CELL_KEYS = ('cell', 'levels', 'n_conditions', 'own', 'area_method', 'error_method', 'fallback',

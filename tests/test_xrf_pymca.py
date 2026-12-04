@@ -1,5 +1,5 @@
 """PyMca beside the reader's line fit (the owner, 2026-11-29, #144: "as an
-option only"; lss_core.xrf_pymca). The port reproduces the tuned shootout's
+option only"; lss_core.fitcore.xrf_pymca). The port reproduces the tuned shootout's
 PyMca SNIP 15 setting (C78) on its own synthetic spectra; the option adds
 PyMca's area beside the reader's fit and changes nothing else."""
 import os
@@ -10,7 +10,7 @@ import pytest
 
 pytest.importorskip('PyMca5')
 
-from lss_core import xrf_pymca as P  # noqa: E402
+from lss_core.fitcore import xrf_pymca as P  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tests', 'tools'))
@@ -96,7 +96,7 @@ def test_the_element_is_named_from_the_line():
 
 def test_fit_lines_reports_it_beside_and_saves_it(tmp_path):
     import synth
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     from lss_core.experiment import Experiment
     exp = Experiment(synth.make_xfntr_dataset(str(tmp_path / 'xf'))[0])
     scans = sorted(n for n in exp.scans if exp.scans[n].detector == 'Vortex')

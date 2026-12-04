@@ -65,6 +65,8 @@ HELPERS = {
                         'interleaved, each run a fresh process (#398; docs/notes/2026-12-03-speed-progress-threads.md)',
     'speed_survey.py': "a command-line profiler: lss_core's calls and the window's steps on NX, timed and profiled "
                        '(#406; docs/notes/2026-12-03-speed-survey.md)',
+    'sync_fitcore.py': "a maintenance command: vendors xrf-fitbench's fitcore/ into lss_core/fitcore/ at a fitbench "
+                       'commit and rewrites its pin (#447; lss_core/fitcore/PINNED.md)',
 }
 
 

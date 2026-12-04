@@ -9,7 +9,7 @@ import pytest
 import mcacheck
 import sweep
 import synth
-from lss_core import fluorescence as fl
+from lss_core.fitcore import fluorescence as fl
 
 pytestmark = pytest.mark.gui
 

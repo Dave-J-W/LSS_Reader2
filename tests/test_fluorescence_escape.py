@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'too
 import xrf_blanks as xb               # noqa: E402
 import xrf_escape_limits as el        # noqa: E402
 import xrf_shootout as xs             # noqa: E402
-from lss_core import fluorescence as fluo, peaks   # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks   # noqa: E402
 
 TI = 'E6.1-c|Ti K|3000|0.3'           # Ti Kα one line width above the scatter's escape (6.1 keV blank)
 NI = 'E9.2-a|Ni K|3000|0.3'           # Ni Kα on the elastic's escape (9.2 keV): the two cannot be told apart

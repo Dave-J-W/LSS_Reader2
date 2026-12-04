@@ -168,7 +168,7 @@ def test_the_build_carries_the_tools_the_sample_and_their_inputs():
             if os.path.isfile(os.path.join(ROOT, p)) and not p.endswith('.py'):
                 assert p in data, (t.id, p)
     mods = set(bundle.modules())
-    assert {'lss_core.confidence', 'lss_core.fluorescence', 'scipy.stats'} <= mods
+    assert {'lss_core.fitcore.confidence', 'lss_core.fitcore.fluorescence', 'scipy.stats'} <= mods
     assert not [m for m in mods if m.split('.')[0] in ('tests', 'pytest')]
 
 

@@ -1,5 +1,5 @@
 """The preference "Choose the fit method from the conditions (experimental)" (fitbench phase 6, task 4): with it
-on, Fit lines calls lss_core.fluorescence.fit_line_series_recommended and the fit list's tooltip says the method,
+on, Fit lines calls lss_core.fitcore.fluorescence.fit_line_series_recommended and the fit list's tooltip says the method,
 the conditions and why; with it off (the default), the rows are those of fit_line_series as before."""
 import pytest
 
@@ -143,7 +143,7 @@ def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
     one that ran (the rows are its fit_line_series, its errors times the table's scale), and they differ from the
     default's as its options differ."""
     import numpy as np
-    from lss_core import fluorescence as fluo
+    from lss_core.fitcore import fluorescence as fluo
     w = xf
     sweep._select_images(w, qapp, [0])
     nums = list(w.selectedMcaScanNums)

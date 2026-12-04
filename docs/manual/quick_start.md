@@ -20,26 +20,35 @@ by themselves.
 
 ![The window with the NX school file open](../gui/screens/00_overview_annotated.png)
 
-- **The left panel** lists the scans (`#S` lines). Below them are the Pilatus frames of the selected scans.
+- **The left panel** lists the scans (`#S` lines). Below them are the Pilatus frames of the selected scans,
+  all of them selected (**Select All** is ticked with every new scan selection; click one frame to look at
+  it alone).
 - **The series chooser** ("Series: choose to select its scans") selects all the scans that one macro took
   together, for example the four scans of a reflectivity. With **Whole series** ticked (the default),
   clicking one scan of a series selects the whole series.
+- **The next-step button** under the scan list names the reduction that fits the selected scans, for example
+  "▸ Ref Patch   S# 6-9". A click does what that reduction's own button does; nothing runs by itself.
 - **The tabs** across the top hold one kind of analysis each: SpecPlot (any column of a scan), Pilatus
-  (the frames), Reflectivity, Line/Area Cuts, MCA (fluorescence), Plot, 2D_Plot, Compare, Timeline.
-- **The Messages pane** at the bottom says what happened (View menu). The reader never stops you with a
-  pop-up, and it does not close on an error.
-- **Live:** tick it while data are still coming in, and new scans and frames appear as they are written.
+  (the frames), GID, Burn test, Reflectivity, Line/Area Cuts, MCA (fluorescence), Plot, 2D_Plot, Dynamics,
+  Compare, Timeline.
+- **Messages:** the latest warning stands in the status bar at the bottom, and **Messages ▴** beside it
+  opens the pane with every message of the session (also the View menu). The reader never stops you with a
+  pop-up, and it does not close on an error. Long tasks show their progress there too, with a Cancel button.
+- **Live** is ticked when a file opens: new scans, frames and spectra appear as they are written, and saved
+  results are remade as their scans grow. Untick it if you do not want that; the next file then opens
+  without it.
 
 ## 3. Reduce a reflectivity
 
 1. **Choose the scans:** in the series chooser, choose the reflectivity series (NX: scans 6–9).
-2. **Select their frames:** tick **Select All** above the frame list.
+2. **Their frames** are selected with them (**Select All** above the frame list is ticked).
 3. **Check the box (optional):** on the **Pilatus** tab, click **Reflectivity**. The Reflectivity tab then
    lists every frame's Qz; select one to see, on its close-up, the counted box around the reflected beam
    (white) and the two background boxes beside it (cyan). **Slit(H,V)** sets the box in pixels (21,11 by
    default), and **BG Offset** sets where the background boxes sit.
-4. **Patch:** on the **Pilatus** tab, click **Ref Patch**. The scans were taken through different
-   absorbers, so each joins the next with a scale factor fitted where the two overlap.
+4. **Patch:** on the **Pilatus** tab, click **Ref Patch** (or the next-step button "▸ Ref Patch"). The
+   scans were taken through different absorbers, so each joins the next with a scale factor fitted where the
+   two overlap. The patch window opens over the top right of the plots.
 
 ![The patch window at the first join](../gui/screens/31_refpatch_dialog_first_join.png)
 
@@ -49,9 +58,10 @@ by themselves.
   stops.
 - **To leave bad points out,** type their numbers as the plot labels them, for example `-1, 0`, and click
   **Drop**. **Restore all** brings dropped points back.
-- **Known ratio** uses the calibrated absorber foils instead of the fit. By default the reader does this by
-  itself when the fit's error is above 3 % and the foils are at least twice as precise (File →
-  Preferences).
+- **The calibrated absorber foils** help each join: by default the fitted factor is combined with the foils'
+  ratio, each weighted by its error ("joint + foils" in the join table), except across a slit change or where
+  the two disagree. **Known ratio** uses the foils alone instead of the fit; the reader does this by itself
+  when the fit's error is above 3 % and the foils are at least twice as precise (File → Preferences).
 
 After the last join, the patched curve is on the **Reflectivity** tab:
 
@@ -59,9 +69,12 @@ After the last join, the patched curve is on the **Reflectivity** tab:
 
 - **Ref** lists Qz, R and its error as patched. **Norm Ref** lists the same divided by the highest R below
   Qc, so that the plateau reads 1, or by **Norm Factor** when that is ticked. That is what Export writes.
-- **R/RF** divides by the Fresnel curve of the subphase. Set **Qc** first: **Subphase** offers the usual
-  ones (water 0.0217 Å⁻¹). Then **Propose** suggests a **Qoff**, a small angle offset that makes R/R_F
-  smooth through the edge. Nothing changes until you type or pick a value.
+- **R/RF** (ticked by default) divides by the Fresnel curve of the subphase. Set **Qc** first:
+  **Subphase** offers the usual ones (water 0.0217 Å⁻¹). **Qoff**, a small angle offset that makes R/R_F
+  smooth through the edge, is proposed by itself from a fit of the edge when the patch appears; the Messages
+  pane gives the value and its error. A Qoff you type is kept. **Propose** offers the values again, and the
+  menu beside it chooses how Qoff is proposed (**Manual**: never by itself). A typed Qc or Qoff redraws the
+  curve at once.
 - **The line under the plot** says how it was made (patch method, errors, foils, dropped points), and the
   status bar says where it was saved.
 
@@ -70,12 +83,17 @@ After the last join, the patched curve is on the **Reflectivity** tab:
 - **Export** (Reflectivity tab) writes `<name>_ref.txt` (Qz, R, dR) and `<name>_rrf.txt` (R/R_F, at the Qc
   and Qoff in the fields, whether or not R/RF is ticked): the files XModFit reads. The name is proposed
   from the SPEC file, the sample and the scans. Messages then says which files were written and which
-  existing ones they replaced.
-  **+ covariance** also writes the error correlations of the patch, for a fitter that can use them
-  (off by default).
+  existing ones they replaced. Two boxes beside it, both on by default, add more files:
+  - **+ covariance** writes the error correlations of the patch (`_ref.cov.json`, `_rrf.cov.json`), for a
+    fitter that can use them;
+  - **+ ORSO** writes `<name>.ort`, the ORSO reflectivity format, whose header records the reduction.
+
+  Untick both for the text files alone.
 - **Save** stores the result, with the settings that made it, in the SPEC file's **workbook**
-  (`<SPEC file>_reader.xlsx`, beside the outputs). Results are also saved there automatically. The
-  **Compare** tab lists every saved reflectivity of the file, to overlay them.
+  (`<SPEC file>_reader.xlsx`, beside the SPEC file). Results are also saved there automatically, and Export
+  writes its files from the result saved there. **File → Export all...** writes saved results again later,
+  several at once. The **Compare** tab lists every saved reflectivity of the file, to overlay them. When you
+  open the file again, the reader restores the settings it was last reduced with, and says which.
 - **The Script pane** (View menu) shows each action as a line of Python (`lss_core`), to repeat it in a
   script. See `docs/SCRIPTING.md`.
 - **Two readers on one file:** the first to open it writes the workbook. A second shows a yellow
@@ -95,7 +113,9 @@ The [user manual](README.md) covers everything else, a chapter per kind of work:
 - **Cuts and diffuse scattering:** [chapter 7](07_cuts.md).
 - **Fluorescence:** [chapter 8](08_fluorescence.md), the MCA tab, sums and **Fit lines**.
 - **Burn tests:** [chapter 9](09_burn_tests.md), whether the beam changes the sample.
+- **The session on one time axis, and saved curves overlaid:** [chapter 10](10_timeline_compare.md).
 - **Every output file:** [chapter 11](11_saving.md#every-file-the-reader-writes).
 - **Tools menu:** [chapter 13](13_scripts_tools.md#the-tools-menu); `docs/TOOLS.md` lists every item.
+- **When something looks wrong:** [chapter 14](14_troubleshooting.md).
 - **Every control and its tooltip:** [controls.md](controls.md).
 - **Help → Documentation** opens this guide.

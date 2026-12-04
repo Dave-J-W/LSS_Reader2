@@ -593,7 +593,7 @@ def foil_priors(order, foils, settings, monitors, first_qz):
 
 
 def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD, notes=None, step_terms=None,
-          prior=None):
+          prior=None, joins=None):
     """Join the scans in ``order`` (legacy chain: each scan against
     everything joined so far, the overlap averaged, the factor's error
     folded into the points, P4). ``drops`` maps the join number (0 for the
@@ -610,7 +610,12 @@ def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD
     changes nothing. Not with the 'legacy' method (its files never change).
     ``prior``: {join number: (foil step, relative error, Monc/Monp)} (``foil_priors``): where the factor is
     fitted, it is combined with the foils' ratio (``foil_prior``: the earlier scan's level × the step) before the
-    step term; None or {} changes nothing. The joint patch only."""
+    step term; None or {} changes nothing. The joint patch only.
+    ``joins``: a list that receives one dict per join (the reflectivity atlas, owner 2026-12-04): ``join`` (0-based),
+    ``scan`` (the new scan), ``a`` (the curve joined so far) and ``b`` (the new scan), each (N, 3) Qz, R, σ as the
+    join saw them after its drops, ``fitted`` (factor, error) from the fit or None, ``factor`` (factor, error) used
+    before any step term (None: the legacy fit inside the join), ``source`` ('fit', 'known', 'fit + foil prior',
+    'legacy'), ``note``, ``step`` (the step term or None). Changes nothing of the curve."""
     drops = drops or {}
     factors = factors or {}
     step_terms = step_terms or {}
@@ -630,17 +635,25 @@ def patch(per_scan, order, drops=None, factors=None, method=DEFAULT_PATCH_METHOD
             for action in actions:
                 data, new = apply_drops(data, new, action)
         factor = factors.get(j)
+        rec = dict(join=j, scan=key, a=data[:, :3].copy(), b=new[:, :3].copy(), fitted=None,
+                   factor=None if factor is None else tuple(factor), source='known' if factor is not None else
+                   ('legacy' if method == 'legacy' else 'fit'), note='', step=step_terms.get(j))
         if factor is None and method != 'legacy':
             f, e, note = join_factor(data[:, :3], new[:, :3], method)
             factor = (f, e)
+            rec['fitted'] = (float(f), float(e))
             if j in prior and not note.startswith('joint fit impossible'):
                 r, rel, mon = prior[j]
                 pr = foil_prior(factor, (level * r, rel), mon)
                 if pr['use']:
                     factor = pr['factor']
                     note = '; '.join(filter(None, [note, 'foil prior (fit weight %.2f)' % pr['w']]))
+                    rec['source'] = 'fit + foil prior'
             if note and notes is not None:
                 notes.append((j, note))
+            rec['factor'], rec['note'] = (float(factor[0]), float(factor[1])), note
+        if joins is not None:
+            joins.append(rec)
         level = factor[0] if factor is not None else level
         if step_terms.get(j):
             factor = with_step_term(factor, step_terms[j])

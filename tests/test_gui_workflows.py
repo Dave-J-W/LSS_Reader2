@@ -28,7 +28,7 @@ def test_motor_scan_is_plotted_and_peak_fitted(loaded, qapp, dataset, recorder):
     assert float(loaded.peakPos) == pytest.approx(0.0, abs=1e-6)
     assert float(loaded.peakCenter) == pytest.approx(0.0, abs=2e-3)
     # P9 fixed (2026-11-21, owner: close F22): the scan's shape is chosen by
-    # lss_core.peaks.fit_scan, and this Gaussian (true FWHM 0.471) is fitted
+    # lss_core.fitcore.peaks.fit_scan, and this Gaussian (true FWHM 0.471) is fitted
     # as a peak (was 0.406 from the tanh box model tried first)
     assert loaded.specFit.kind == 'peak'
     assert float(loaded.peakFWHM) == pytest.approx(0.471, abs=5e-3)
@@ -44,7 +44,7 @@ def test_height_scans_are_fitted_only_with_good_signal(window, qapp, recorder, t
     Scan 4 stopped after 15 points of noise (7-19 counts): no fit (was a
     'peak at -2.2304'). Scan 5 is fitted as before, with the height rules
     (owner, 2026-11-23: good signal, FWHM > 20 µm)."""
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     seen = []
     real = peaks.fit_scan
 

@@ -1,5 +1,5 @@
 """'Fit peaks' and 'Fit options...' beside the line-cut plot (owner,
-2026-11-21): every plotted cut fitted automatically with lss_core.peaks;
+2026-11-21): every plotted cut fitted automatically with lss_core.fitcore.peaks;
 options in a dialog."""
 import math
 
@@ -8,7 +8,7 @@ import pytest
 
 import sweep
 import synth
-from lss_core import peaks
+from lss_core.fitcore import peaks
 from lss_core.experiment import CutResult
 
 pytestmark = pytest.mark.gui

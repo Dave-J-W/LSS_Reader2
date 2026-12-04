@@ -1,12 +1,12 @@
 """Silicon-detector helpers for "Fit lines" options (F90 P2, P3; the owner,
 2026-11-24: options, not defaults): the detector's FWHM, Reed's Si K
-escape fraction and escape stripping (lss_core.fluorescence)."""
+escape fraction and escape stripping (lss_core.fitcore.fluorescence)."""
 import math
 
 import numpy as np
 import pytest
 
-from lss_core import fluorescence as fluo
+from lss_core.fitcore import fluorescence as fluo
 from synthetic import mca
 
 

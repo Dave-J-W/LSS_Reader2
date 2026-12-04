@@ -348,5 +348,5 @@ _ESTIMATOR_TIPS = {
                 'on a straight background.',
     'moments': 'The legacy burn test\'s arithmetic: straight baseline through 3 points at each end of the window, '
                'then sum, centroid and 2.355 × r.m.s. width. Its curve here is only the Gaussian of those numbers.',
-    'fit': 'lss_core.peaks.fit: one Gaussian on a straight background in the window.',
+    'fit': 'lss_core.fitcore.peaks.fit: one Gaussian on a straight background in the window.',
 }

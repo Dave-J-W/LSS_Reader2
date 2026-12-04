@@ -173,7 +173,7 @@ def draw_frame_fit(ax, profile, reference, detail, title='', fontsize=None, lege
                 ax.plot(xx, total, '-', color='#d62728', lw=1.6, label='fit', zorder=4)
             elif m is not None:
                 ax.plot(xx, m, '-', color='#d62728', lw=1.6, label='fit', zorder=4)
-            elif detail.get('result') is not None:            # the 'fit' estimator: lss_core.peaks' result
+            elif detail.get('result') is not None:            # the 'fit' estimator: lss_core.fitcore.peaks' result
                 r = detail['result']
                 try:
                     ax.plot(r.x, r.fit, '-', color='#d62728', lw=1.6, label='fit', zorder=4)

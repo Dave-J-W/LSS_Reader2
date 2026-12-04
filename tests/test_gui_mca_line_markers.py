@@ -8,7 +8,7 @@ from matplotlib.backend_bases import MouseEvent
 
 import sweep
 import synth
-from lss_core import xrf_lines
+from lss_core.fitcore import xrf_lines
 
 pytestmark = pytest.mark.gui
 

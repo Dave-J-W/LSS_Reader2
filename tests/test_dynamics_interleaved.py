@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 
 from synthetic import interleaved as il
-from lss_core import dynamics, peaks
+from lss_core import dynamics
+from lss_core.fitcore import peaks
 from lss_core.experiment import Experiment
 
-ZN, BR = 8.639, 11.924          # Kα1, xraylib (lss_core.xrf_lines)
+ZN, BR = 8.639, 11.924          # Kα1, xraylib (lss_core.fitcore.xrf_lines)
 
 
 @pytest.fixture(scope='module')

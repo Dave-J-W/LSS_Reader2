@@ -1,8 +1,9 @@
-"""The reader's opt-in recommender (fitbench phase 6, task 4): lss_core.fluorescence.fit_line_series_recommended
+"""The reader's opt-in recommender (fitbench phase 6, task 4): lss_core.fitcore.fluorescence.fit_line_series_recommended
 recognises the conditions, looks up the reader's copy of the rule table and runs its choice where it is one of the
 reader's own fits, else the reader's fit as set. ``fit_line_series`` itself is unchanged (its own tests run
 untouched). The data are the committed public real blank E10-k with a synthetic Zn K line added
 (tests/tools/xrf_blanks.py), as in test_fluorescence_credible.py."""
+import json
 import os
 import sys
 
@@ -15,7 +16,8 @@ sys.path.insert(0, TOOLS)
 import xrf_blanks as xb          # noqa: E402
 import xrf_shootout as xs        # noqa: E402
 from fitbench import ROOT, rules  # noqa: E402
-from lss_core import fluorescence as fluo, peaks, preferences, xrf_conditions as xc   # noqa: E402
+from lss_core import preferences  # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks, xrf_conditions as xc   # noqa: E402
 
 NAME = 'E10-k|Zn K|1000|1'
 
@@ -41,20 +43,20 @@ def _areas(both):
     return [(r.peaks[both['j']].area, r.peaks[both['j']].area_err) for r in both['each']]
 
 
-def test_the_shipped_table_is_the_committed_rules():
-    with open(fluo.RULES_FILE, encoding='utf-8', newline='') as f:
-        shipped = f.read()
-    assert shipped == rules.reader_table(rules.read()), \
-        'lss_core/data/fit_rules.json is stale: rerun python -m fitbench rules (or rules.reader_table)'
-    assert os.path.abspath(fluo.RULES_FILE) == os.path.abspath(str(ROOT / rules.READER_TABLE))
+def test_the_shipped_table_is_the_vendored_one():
+    """The rule table is xrf-fitbench's (fitcore/data/fit_rules.json, written by its ``fitbench rules`` and held
+    equal to its rules there), vendored and pinned with the rest of fitcore (#447; tests/test_fitcore_pin.py)."""
+    assert os.path.abspath(fluo.RULES_FILE) == os.path.abspath(
+        str(ROOT / 'lss_core' / 'fitcore' / 'data' / 'fit_rules.json'))
+    assert json.loads(open(fluo.RULES_FILE, encoding='utf-8').read())
 
 
 def test_the_reader_does_not_import_the_bench():
-    src = open(os.path.join(str(ROOT), 'lss_core', 'fluorescence.py'), encoding='utf-8').read()
+    src = open(os.path.join(str(ROOT), 'lss_core', 'fitcore', 'fluorescence.py'), encoding='utf-8').read()
     assert 'fitbench' not in [ln.split()[1].split('.')[0] for ln in src.splitlines()
                               if ln.strip().startswith(('import ', 'from '))]
     spec = open(os.path.join(str(ROOT), 'packaging', 'lss_reader.spec'), encoding='utf-8').read()
-    assert "'lss_core', 'data', 'fit_rules.json'" in spec          # the built app ships the table
+    assert "'lss_core', 'fitcore', 'data', 'fit_rules.json'" in spec          # the built app ships the table
 
 
 def test_the_lookup_is_the_benchs():

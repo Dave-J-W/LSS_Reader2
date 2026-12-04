@@ -60,7 +60,7 @@ import xrf_shootout_figures as F                 # noqa: E402
 import xrf_tune as T                             # noqa: E402  (its dispatch: 'pymca:tails=0/bg=s15')
 import xrf_blanks as xb                          # noqa: E402
 import xrf_walkthrough as W                      # noqa: E402
-from lss_core import fluorescence as fluo        # noqa: E402
+from lss_core.fitcore import fluorescence as fluo        # noqa: E402
 
 OUT = 'docs/studies/xrf_shootout/replicates'
 REPS = (0, 1, 2)

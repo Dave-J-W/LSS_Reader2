@@ -1,11 +1,11 @@
-"""lss_core.mca_checks (#408): SPEC's #@CHANN header against the spectrum, and a periodic pattern in the channel
+"""lss_core.fitcore.mca_checks (#408): SPEC's #@CHANN header against the spectrum, and a periodic pattern in the channel
 widths, on synthetic spectra only (lines on a Compton-like background, 4096 channels, Poisson noise)."""
 import numpy as np
 import pytest
 from scipy import stats
 
 import synth
-from lss_core import mca_checks as mc
+from lss_core.fitcore import mca_checks as mc
 
 N = 4096
 CH = np.arange(N, dtype=float)

@@ -16,7 +16,7 @@ NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 @pytest.fixture
 def nx(window, qapp, tmp_path, monkeypatch):
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     fits = []
     real = peaks.fit_scan
 

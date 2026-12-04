@@ -28,10 +28,18 @@ On the Pilatus tab, at the right of the bottom row:
 4. Press **Line/Area Cuts**.
 
 Each selected frame gives its own cut; with **Sum All** ticked the selected frames are summed first, and
-one cut is drawn. A Q cut of frames whose range lies off the detector is refused, with a message, and the
-default band is put in the box instead.
+one cut is drawn. **Reject outliers**, beside Sum All, leaves out of that sum each pixel of a frame that
+counting statistics cannot explain from the other frames (a cosmic ray, a zinger); use it when summing
+several exposures taken at the same conditions, not on a burn, whose change it would read as outliers. A Q
+cut of frames whose range lies off the detector is refused, with a message, and the default band is put in
+the box instead.
 
-Every cut is per Monc and absorber-corrected, as the frames are.
+Every cut is normalised as the frames are: per Monc by default, absorber-corrected, with the monitor's gain
+correction or per incident photon as the monitor badge in the status bar sets. The cut's axis says what it
+is divided by (for example "/ Monc, gain-corrected"), and a change in the badge's menu redraws the cut on
+show at once.
+
+With the frames' **Axes** set to Real space (mm), line cuts stay in pixels.
 
 ## The Line/Area Cuts tab
 
@@ -72,6 +80,10 @@ With a GID map on show ([chapter 6](06_gid.md)), the Q cuts act on the map:
   1.25:1.35 is the rod of its peak.
 
 A range outside the map's Q range gives the message "Please enter the appropriate integral type and range".
+
+On a pinhole map, the cut's errors carry the map's join-factor errors: a level's factor is common to all
+its cells, so that part adds linearly over the band, and the counting part in quadrature
+([chapter 6](06_gid.md#export-gid)).
 
 ## Diffuse scattering: I against β, β − α, Qz or Qxy
 

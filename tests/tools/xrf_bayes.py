@@ -73,7 +73,7 @@ import numpy as np
 _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
-from lss_core import fluorescence as fluo        # noqa: E402
+from lss_core.fitcore import fluorescence as fluo        # noqa: E402
 
 SEED_OFFSET = 20261130           # fixed: mixed into every chain's seed (see the module's docstring)
 # steps: the chain's length; burn: the first steps, dropped; block: during the burn-in, the proposal is re-estimated

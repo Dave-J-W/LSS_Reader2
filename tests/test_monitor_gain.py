@@ -12,7 +12,7 @@ import pytest
 import sweep
 import synth
 from lss_core.experiment import Experiment
-from lss_core.fluorescence import normalise_spectrum, window_sum
+from lss_core.fitcore.fluorescence import normalise_spectrum, window_sum
 from lss_core.monitor import gain_factor, parse_gain
 from spec_routines import specread
 from test_script_console import _run_script

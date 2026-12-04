@@ -9,11 +9,20 @@ GISAXS and GIOXS ([below](#gisaxs-and-gioxs)).
 
 ![The Pilatus tab with one GID frame](../gui/screens/21_pilatus_one_frame.png)
 
+The tab does not always come to the front by itself: for a reflectivity or an sh scan the window stays
+on SpecPlot, and a GID burn opens the GID tab ([chapter 1](01_window.md#the-tabs)). Click the tab to see
+the frames; they are drawn when it is shown.
+
+Frames of a Pilatus 1M scan are read from `pilatus1m/` and say "Pilatus 1M" in the frame list and in the
+frame's title. A 1M scan records no S4 pinhole distance, so its frames use the sample–detector distance.
+
 ## Geometry
 
 - **DB Pos[x,y]** ticked: the direct-beam pixel and the sample–detector distance (**SD Dist**) are taken
   from the SPEC file. Untick to type them.
-- **Axes:** the image's axes in **Pixels**, **Angles** (2θ and β) or **Q** (Qxy and Qz).
+- **Axes:** the image's axes in **Pixels** (Pixel X, Pixel Y), **Angles** (2θ and β), **Q** (Qxy and Qz)
+  or **Real space (mm)**: millimetres on the detector from the direct beam, the pixels times the pixel
+  size (0.172 mm). In the millimetre view line cuts stay in pixels; the GID map and GISAXS use Angles or Q.
 - **Pinhole** (ticked by default): frames taken with the detector arm out of the specular (Det_Th > 1°)
   get their horizontal angle through the S4 pinhole, from the S4–detector distance, each column seeing its
   own 2θ. The vertical angle always uses the sample–detector distance. Untick to use the sample–detector
@@ -29,16 +38,27 @@ GISAXS and GIOXS ([below](#gisaxs-and-gioxs)).
 - **Movie bar:** ◀ one frame back, ▶ play or pause, ▶| one frame forward, a slider, the position, the speed
   (2 frames per second by default; about 10 is the practical top), **Loop**, and the frame's scan, point,
   Qz or 2θ, time, absorber and Monc. With the image focused, the space bar plays or pauses, and the arrow
-  keys step (pausing first). The frame list marks the frame on show.
+  keys step (pausing first). The frame list marks the frame on show. The movie plays only while the
+  Pilatus tab is in front: it waits for the tab to be shown, and pauses when you leave it.
 - **Colour scale.** One scale for the whole selection, per Monc and corrected for the absorbers, so frames
-  can be compared by eye. By default its top is at the 99.9th percentile of the selected frames, with the
-  direct beam left out, and its bottom at the 1st percentile. Type **Min** and **Max** (Enter) or use the
-  sliders to fix it; **Auto scale** goes back to the automatic limits.
+  can be compared by eye. By default its top is at the 99.999th percentile of the selected frames, with
+  the direct beam left out (so one hot pixel cannot set it, and a reflected spot is not saturated), and its
+  bottom at the 1st percentile. Until 2026-11-30 the top was at the 99.9th percentile, about 100 times
+  lower on reflectivity frames. To fix the scale, type **Min** and **Max** (Enter) or drag the sliders:
+  the image follows while you drag, and the limits are kept when you let go. **Full scale**, at the end of
+  the Min/Max row, spans the frames' whole range (the sliders' ends, the direct beam included) and is
+  kept like typed limits. **Auto scale** beside it goes back to the automatic limits.
+- **The colour bar** says what the counts are divided by: "counts / Monc, gain-corrected,
+  absorber-corrected" with the gain correction on (the default) in a file that records the Monc gain,
+  "counts / Monc, …" in a file that does not, and "counts / incident photon, …" with Monc Photons. A
+  change in the monitor menu ([chapter 2](02_normalisation.md#the-monitor)) redraws the frames and the
+  line cut on show at once, and the tab stays where it is.
 - **Log Int:** a log scale. On by default for reflectivity, GID and GISAXS frames, off for direct-beam and
   dark frames.
 - **CMap:** the colour map, viridis by default. **Aspect:** auto or equal.
 - **Zoom.** Draw a box with the toolbar's zoom tool. **Fit all** (or the house icon) shows the whole frame;
-  **Home** returns to the last box you drew.
+  **Home** returns to the last box you drew. These two sit in the image toolbar, apart from the colour
+  scale's buttons: they change the view, not the colours.
 
 The zoom, colour map, aspect, axes, log choice and typed limits are kept through redraws, frame and scan
 changes and the next session. They are reset when another SPEC file is opened. Log choices and limits are
@@ -46,13 +66,42 @@ kept per kind of frame (reflectivity, GID, direct beam, …).
 
 ## Saturation
 
-Pixels counting faster than 1 × 10⁵ counts per second are drawn amber, and faster than 1.5 × 10⁵ red: an
-absorber is needed there. A small red label in the frame's corner counts them ("3 px > 1.5e5 cps: absorber
-needed"). The rate is the raw counts over the point's counting time (SPEC's Seconds), not the per-monitor
-value the colour scale shows (with background frames in use, it is worked out on the subtracted frame). In a sum of frames, a pixel above the limit in any one frame is marked.
+Pixels counting too fast are drawn amber, and those where an absorber is needed red. A small red label in
+the frame's corner counts them, and the tooltip over the frames explains the colours. The rate is the raw
+counts over the counting time, not the per-monitor value the colour scale shows (with background frames
+in use, it is worked out on the subtracted frame). In a sum of frames, a pixel above the limit in any one
+frame is marked. The cue is for the display only: it changes no number.
 
-These limits are for the Pilatus 100K. Whether the detector has already corrected its counts for rate is
-not known to the reader.
+- **PILATUS3 frames with a camserver header** (the NX school frames among them): the rate is over the
+  frame's own exposure time. Red marks saturated pixels (full counters, which can read below the header's
+  `Count_cutoff` where the flat field is below 1) and pixels above 0.95 × Count_cutoff / exposure time.
+  Amber marks pixels above 1.5 × 10⁵ counts per second. The label names the band of the brightest pixel:
+  green up to 5 × 10⁴, target up to 1.5 × 10⁵, amber up to 5 × 10⁵, red above ("2 px saturated or > … cps:
+  absorber needed"). At the beamtime, keep the brightest pixel in the target band: there, at most
+  0.5 % of the counts is left wrong after camserver's own rate correction. Choose absorbers by this cue
+  rather than by eye: on a log-log plot a 17 % loss at 10⁶ counts per second is less than a tenth of a
+  decade.
+- **Frames without a camserver header:** amber above 1 × 10⁵ counts per second
+  and red above 1.1 × 10⁶ (1.5 × 10⁵ until 2026-11-30), with the point's counting time (SPEC's Seconds).
+  The label reads "3 px > 1.1e6 cps: absorber needed". These limits are for the Pilatus 100K; whether such
+  frames were already corrected for rate is not known to the reader.
+
+## PILATUS3 frames
+
+The reader recognises a frame of a PILATUS3 by its camserver header. When it also holds that detector's
+flat-field file (today the 200K at a 4.5 keV threshold, which took the NX school frames), it:
+
+- reads the values with the flat field applied exactly, where camserver's rounding left it unapplied at
+  low counts. Such frames hold decimals, not whole counts; an exported frame shows them;
+- gives each pixel camserver's own error instead of √(value) ([chapter 2](02_normalisation.md#the-error-model));
+- marks saturation from the header (above);
+- leaves saturated points out of Ref Patch and skips the module edge in the reflectivity boxes
+  ([chapter 5](05_reflectivity.md)).
+
+Nothing on screen says which kind a frame is; the band names in the saturation label appear only for
+frames with a header. The reader trusts the header's flat-field line and does not check it against the
+pixels. **Preferences → Reduction options → PILATUS3: as camserver stored, sqrt errors (legacy)** turns
+all of this off for frames read afterwards.
 
 ## The box close-up
 
@@ -69,6 +118,11 @@ them, on its own colour scale. Drag the splitter to widen it. The same panel is 
   the direct beam inside a box. Each check's tooltip gives its reason.
 - **Log** switches the close-up's scale and profiles (on by default; one setting for both tabs). It does
   not change the frame's Log Int.
+- **per s** (off by default; one setting for both tabs) shows the sums (signal, background, net) as raw
+  counts per second: the counts in each box over the counting time, with no monitor and no absorber
+  factor, and the raw counts' own errors. That is the rate saturation and absorber choices are judged
+  by. The picture and its colour bar stay per Monc. Without a counting time the numbers stay per Monc,
+  and the tooltip says so.
 
 Hover the close-up to read the pixel under the cursor.
 
@@ -91,6 +145,18 @@ Changing either reads the frames again.
 **Sum All** (above the frame list) shows the selected frames as one: counts and monitors added, then
 divided once ([chapter 2](02_normalisation.md#summing-frames)). Cuts of a summed frame are summed too.
 
+**Reject outliers**, beside Sum All (off by default, greyed out while Sum All is off), leaves out of the
+sum each pixel of a frame that Poisson counting cannot explain from the other frames: a cosmic ray, a
+zinger, a flash of a hot pixel. Use it when several exposures taken at the same conditions are summed,
+such as GID frames at one angle. Only excesses are left out, and the test is strict: with five frames a
+pixel must stand about 6 σ above the others. The image's title says how many pixels were left out, and the
+Messages pane how many per frame. The image, GISAXS and the summed cut use it, and a saved cut replays it.
+
+- A sample that changes during the frames (a burn) is read as outliers where it changes most: don't use it
+  there.
+- It is not applied with the legacy average of Sum All, nor to background-subtracted frames; a message
+  says so.
+
 ## Background frames
 
 Select frames and press **Background** to put them in the background list (replacing what was there).
@@ -104,7 +170,9 @@ not yet available from scripts.
 
 - **GISAXS → Show GISAXS** shows one frame, or the sum of the selected frames, in Q, per Monc. **Export
   GISAXS** writes it as a text file (`_gisaxs.txt`, rows of Qxy, Qz, I, σ). To go back to plain frames,
-  select the frames again.
+  select the frames again. The GISAXS view is drawn fast or smooth by **Preferences → Plotting**
+  ([chapter 12](12_plots.md#maps-on-screen-and-in-saved-figures)); the frames themselves are always drawn
+  pixel by pixel.
 - **GIOXS** opens a window of background-subtracted Qz profiles of off-specular frames, averaged over
   **ave frames** frames and **ave points** points. RUN recomputes; **Export** writes each profile as
   `<name>_frame<A>-<B>_gio.txt` and the background as `_bg_gio.txt`.

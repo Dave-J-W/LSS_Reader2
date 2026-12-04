@@ -9,8 +9,11 @@ disadvantages of each choice. Numbers are from the public NX school data
 stated. **Measured** marks a number obtained by running the reader; **read**
 marks something established by reading code or documents only.
 
-Where to find things: the window's GID menu > Worksheet holds every setting
-below; scripts use `Experiment.gid(scans, params=GIDParams(...))`
+Where to find things: the window's GID menu > Worksheet (docked on the
+right) holds every setting below, except the join method, which is for
+scripts only (section 4.5). The pinhole patch of a selected GID series
+starts in the background (chapter 6); that changes when the map is ready,
+not its numbers. Scripts use `Experiment.gid(scans, params=GIDParams(...))`
 (`docs/SCRIPTING.md`, "GID maps"); the code is `lss_core/gid.py` (legacy
 patch, settings, output) and `lss_core/pinhole.py` (pinhole patch). Every
 output-changing default is also in `docs/OUTPUT_DECISIONS.md`; open physics
@@ -53,9 +56,11 @@ The same words are used in the worksheet, in the figures and below.
 
 1. **Frames are read and normalised.** Each frame's counts, monitor
    (Monc), absorber setting and angles come from the SPEC file and the
-   image. Bad pixels can be replaced (`bad_pixel_iterations`, `factor`);
-   background-subtracted frames can be used from the window (not from
-   scripts yet).
+   image. Each frame is normalised as `normalise` (worksheet "Normalise")
+   says: per monitor by default, with no absorber factor; or times its
+   absorber factor; or per incident photon (section 4.1). Bad pixels can be
+   replaced (`bad_pixel_iterations`, `factor`); background-subtracted frames
+   can be used from the window (not from scripts yet).
 2. **Frames are grouped into Qz levels** by their Qz rounded to
    `qz_decimals`, and ordered by Det_Th rounded to `dth_decimals`.
 3. **Each frame contributes columns at angles.** Legacy: the legacy column
@@ -447,6 +452,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 | Frames (`points`), direct beam (`db_pos`) | all frames; from the header | Leave out bad frames; correct a wrong c0, r0. | A typed c0 applies to all frames. |
 | Bad pixels (`bad_pixel_iterations`, `bad_pixel_factor`) | 0 (off), 1 | Removes hot pixels. | The threshold factor is used for detection but not for replacement (P16). |
 | Background-subtracted frames | off | Removes a measured background. | Window only (not scriptable yet). |
+| Normalise (`normalise`; 2026-11-29) | per monitor / absorbers out / per incident photon (per monitor; `'monitor'`, `'absorbers'`, `'photons'`) | **per monitor**: as every map made before; right shape when all frames share one absorber setting. **absorbers out**: each frame × its absorber factor A(n) ("from E": the calibrated foils), so maps at different settings compare. **per incident photon**: A(n) × the monitor's counts-to-photons factor (Monc gain, energy), for comparisons across gains and energies or with a model in absolute units. | **per monitor**: the scale is low by A(n) (NX scan 11, absorber 12: × 99.72 with absorbers out); frames at different settings are combined without it, with a warning in Messages. **per incident photon**: the photon factor's ±3.6 % is a common scale uncertainty. All three change the scale only, intensity and error alike; the angles do not move. |
 
 ### 4.2 Which columns, at which angle
 
@@ -462,7 +468,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 
 | Option | Values (default) | Advantages | Disadvantages |
 |---|---|---|---|
-| Area correction (`area_correction`), hard slit offset (`hard_slit_offset_mm`) | on (on), 32 mm | Divides by the fraction of the footprint the slits let the detector see, which changes with Det_Th. The 32 mm shortens the sample–detector distance with hard slits. | Uniform footprint assumed (S1v / sin α); a narrow Gaussian beam is not uniform (see "Column response"); 2 % asymmetric in ±2θ (P5). |
+| Area correction (`area_correction`), hard slit offset (`hard_slit_offset_mm`) | on (on), 32 mm | Divides by the fraction of the footprint the slits let the detector see, which changes with Det_Th. The 32 mm shortens the sample–detector distance with hard slits. | Uniform footprint assumed (S1v / sin α); a narrow Gaussian beam is not uniform (see "Column response"). At negative in-plane offsets the fraction is now worked out at \|2θ offset\|, as the footprint is symmetric across the beam (2026-12-03, #401; before, it was 2 % off at ±20°, P5, and in some geometries stopped the patch). |
 | Polarisation (`polarisation`) | on (on) | Divides by 1 − (sin 2θ cos β)², the horizontally polarised synchrotron beam's factor. | Not small: 5.1 % at 2θ = 13°, 7.6 % at 16°, 11.7 % at 20° (from the formula, β = 0), changing across a map; off only to compare. |
 | Column response (`response`, pinhole) | fit / beam / physical / physical+fit / none (fit; section 3c) | **fit**: one factor per column, estimated from the data (the same 2θ is seen by many columns in different frames): absorbs pixel sensitivity, S4 and S5 edge effects and the mean illumination. **beam**: one profile along the beam axis shared by all frames: through S4 each column sees one point of the footprint, and that point moves with Det_Th, so a narrow beam lights a column differently in each frame; it also measures the beam's size and position on the sample (NX: footprint FWHM 33 mm along the beam, i.e. ≤ 52 µm vertically; 36 µm above the beyond-footprint floor; measured). **physical+fit**: the physical R times one factor per column (mean 1) for what physics misses; keeps the physical scale; best frame agreement on three of four data sets. **physical**: R from the geometry (rays through each column's pixel and the S4 opening) and a Gaussian beam clipped by S1; only the beam's centre and vertical FWHM free (fitted or typed); absolute scale kept; recovers a scale between scans (1.255 for 1.25). **none**: flat. | **fit**: cannot follow illumination that changes from frame to frame: on synthetic frames lit by a 30 µm beam, 0.93–1.04 of the truth inside, 0.71–2.8 at the edges (measured). **beam**: 0.98–1.02 inside, 0.88–1.04 at the edges on the same frames (measured), but assumes the illumination is the same for all frames of a level (sample height drift breaks this) and does not absorb pixel-to-pixel sensitivity. **physical+fit**: worse than 'fit' on low-Det_Th data (386–389), where one Gaussian beam per level does not describe the light well enough. **physical**: χ²/dof 5–8 on real data (one beam per level does not describe everything: P40a light, drift); slower (~1 s per level for the fit). **none**: no correction at all. |
 
@@ -481,10 +487,11 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 | Option | Values (default) | Advantages | Disadvantages |
 |---|---|---|---|
 | Scan join (within a level) | pinhole: one factor per scan on the 2θ-overlap profiles, applied to W; legacy: interpolated ratio fit, then the overlap averaged | Pinhole: no interpolation, counts conserved. | Pinhole: each scan's scale is fitted together with the column response, so a scale between scans is recovered (1.2565 of an injected 1.25; P42, fixed 2026-11-20; before: 1.173). Each further scan is fitted against **everything joined so far** (the joined scans' profiles, their factors applied), the scan overlapping it most taken next, so scans that overlap only in a chain (A–B, B–C) are joined through the middle one (P41, fixed 2026-11-22; before, every scan was fitted against the first and a chain stopped the patch). A scan that overlaps nothing joined is left unscaled and the join table says so. Legacy: a scan with no overlap is placed unscaled, with a warning. |
-| Level join (between levels) | pinhole: one factor per level on the β overlap, equal weight per cell (figure 6); legacy: β-integrated profiles, interpolated (`vjoin_kind`: cubic) | Equal weight per cell avoids the 2.6 % bias of summed counts, which weight a 2θ feature differently in each level (measured on synthetic data). The factor's error is carried into the map's errors (its relative error × the level's share of the weight). | The factor depends on the columns used when the illumination changed between the levels' scans (section 3); the β overlap is short (NX: β 6.1–7.6°, 84 β bins), at the lower level's top rows and the upper level's bottom rows, where stray light (P40) lies. |
-| Levels without overlap (`unmatched_levels`; "Join levels without overlap (unscaled)") | refuse / unscaled (refuse) | **unscaled** (a stopgap, owner, 2026-11-26): a level whose rows share no β with the levels below is added as collected (monitor, absorber, its own response; no factor) instead of the patch stopping; 15 of 16 such private sets patch. The seam is marked: "UNSCALED" in the join table with the intensity ratio across it, a message, a `#` line in saved files. | **unscaled**: nothing checks the relative scale, so any monitor, absorber or illumination offset is a step at the seam (a 25 % monitor error passes 1 : 1, synthetic); with the response 'fit' or 'beam' the level's own normalisation is part of its scale (7 % median, up to 28 %, against 'none' on the real seams); the ratio across the seam mixes a scale error with the real change across the gap; σ is counting only; a β-geometry error of one level cannot be seen. `docs/studies/gid_unscaled_seams/summary.md`. |
+| Level join (between levels) | pinhole: one factor per level on the β overlap, equal weight per cell (figure 6); legacy: β-integrated profiles, interpolated (`vjoin_kind`: cubic) | Equal weight per cell avoids the 2.6 % bias of summed counts, which weight a 2θ feature differently in each level (measured on synthetic data). The factors' errors are carried into σ as a chain (since 2026-11-29, #245): each scan's scale through its level's scan joins, each level's through its own fit and the levels below it. A bin's σ splits into a counting part and a join part; integrals and cuts add the join part linearly over the cells it scales and the counting part in quadrature (NX 11 + 12: the error of the integral over β up by 4.3 % median). | The factor depends on the columns used when the illumination changed between the levels' scans (section 3); the β overlap is short (NX: β 6.1–7.6°, 84 β bins), at the lower level's top rows and the upper level's bottom rows, where stray light (P40) lies. |
+| Levels without overlap (`unmatched_levels`; "Join levels without overlap (unscaled)") | refuse / unscaled (refuse) | **unscaled** (a stopgap, owner, 2026-11-26): a level whose rows share no β with the levels below is added as collected (normalised as Normalise says, its own response; no factor) instead of the patch stopping; 15 of 16 such private sets patch. The seam is marked: "UNSCALED" in the join table with the intensity ratio across it, a message, a `#` line in saved files. | **unscaled**: nothing checks the relative scale, so any monitor, absorber or illumination offset is a step at the seam (a 25 % monitor error passes 1 : 1, synthetic); with the response 'fit' or 'beam' the level's own normalisation is part of its scale (7 % median, up to 28 %, against 'none' on the real seams); the ratio across the seam mixes a scale error with the real change across the gap; σ is counting only; a β-geometry error of one level cannot be seen. `docs/studies/gid_unscaled_seams/summary.md`. |
 | 2θ range across levels (`transverse`) | intersection / union (intersection) | **intersection**: every 2θ bin has every level, as the IDL code (IMG_JOIN). **union**: keeps all measured 2θ. | **intersection**: a short level (NX scan 12: 4 frames, 2θ 13.4–15.8°) cuts the whole map to its range. **union**: NaN where a level is missing at that β. |
 | Apply join factors (`apply_joins`) | on / off (on) | **off**: the data as collected; every factor still fitted and shown ("not applied"); disagreements stay visible. | **off**: the map keeps any real step between scans or levels (e.g. 5 % between two repeats of one range in the owner's data); with the response 'fit', whose level scale is arbitrary, it makes little sense: use it with 'physical' or 'none'. |
+| Join method (`join_method`, pinhole; scripts only, 2026-12-01, #263) | chain / joint (chain) | **chain**: each scan and level joined to those before it, as described above. **joint**: after the chain, every (level, scan) scale refitted at once on the map's cells by one likelihood; on synthetic data with a known truth (three levels × two scans) it removes the chain's +0.7 to +0.9 % bias of the scan joins (to 0.01–0.05 %). | **joint**: NX 11 + 12 level factor 1.088 → 1.057, and the two levels' ratio drifts along 2θ (χ²/dof per 2θ bin 3.9), so the response model moves the factor more than the method does (C88). Not in the worksheet. |
 | GID Patch Relax (`relax=True`) | off | The Q map on the largest rectangle the data reach. | Fills empty regions with 1e-10, which the integrated cuts sum as data (P33). |
 
 ### 4.6 Output
@@ -493,6 +500,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 |---|---|---|
 | Axes | Angles (2θ, β) / Q (Qxy, Qz) / Pixels | Q: the (2θ, β) map regridded linearly onto (Qxy, Qz) with the first frame's α (a second interpolation). "Save GID" needs Angles or Q. |
 | Integrals and slices | h (over the vertical axis), v (over the horizontal), four vertical slices | Written by "Save GID"; the slices split the positive vertical range into four. |
+| Drawing (Preferences > Plotting, 2026-12-03) | on screen: Fast (each map pixel as it is) / Smooth (bicubic); saved figures: Smooth / pixels / as on screen | Display only: the bicubic look adds no information, and exported data, cuts and fits read the map's numbers either way. |
 
 ## 5. Choosing
 
@@ -516,7 +524,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 
 ## 6. Known limitations
 
-P5 (area correction asymmetry), P16 (bad-pixel replacement), P31/P36/P37
+P5 (area correction asymmetry; fixed 2026-12-03, #401), P16 (bad-pixel replacement), P31/P36/P37
 (legacy, three levels), P33 (legacy edge copies, relaxed fill), P38 (per-axis
 angles still used in cuts and image axes), P39 (fixed: exact window), P40
 (stray light; raised-arm exception), P41 (fixed: pinhole scan join against

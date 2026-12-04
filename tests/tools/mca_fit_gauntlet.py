@@ -129,7 +129,7 @@ import numpy as np
 sys.path.insert(0, os.getcwd())
 sys.path.insert(0, os.path.join(os.getcwd(), 'tests'))
 
-from lss_core import fluorescence as fluo, peaks          # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks          # noqa: E402
 from synthetic import mca, xfntr, xrr                     # noqa: E402
 
 PULL_BIAS_MAX = 0.2
@@ -145,7 +145,7 @@ MONITOR = 1e7                # Monc of every spectrum: its N²/M term is negligi
 TIME = (10.0, 10.0)          # real, live (s)
 KEY_METHODS = ('window', 'sides', 'fit', 'fit_fixed', 'fit_width', 'fit_strip', 'fit_known', 'fit_irls')
 # study B (2026-11-24): the reader's own code paths, options P1 (Poisson step), P2 (width from the
-# detector, lss_core.fluorescence.detector_fwhm), P3 (Si escape stripping, fluorescence.strip_escape)
+# detector, lss_core.fitcore.fluorescence.detector_fwhm), P3 (Si escape stripping, fluorescence.strip_escape)
 STUDY_METHODS = ('window', 'sides', 'fit', 'p1', 'p1p2', 'p1p3', 'p1p2p3')
 METHODS = KEY_METHODS + ('fit_linear', 'fit_cubic', 'nonlinear', 'p1', 'p1p2', 'p1p3', 'p1p2p3')
 

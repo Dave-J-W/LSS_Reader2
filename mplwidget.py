@@ -6,6 +6,7 @@ from matplotlib.backends.backend_qt5agg \
  import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 import numpy as np
+import os
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 
 MPL_DEFAULT_PT = 10.0      # matplotlib's own font.size: the plots' text is never made smaller than this
@@ -501,7 +502,7 @@ def declutter_index_labels(fig, show=True):
 					grid.setdefault((gx, gy), []).append(n)
 
 
-MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.xrf_lines.KINDS)
+MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.fitcore.xrf_lines.KINDS)
 	'line': dict(color='#7b3294', linestyle='-'),
 	'elastic': dict(color='0.25', linestyle='-.'),
 	'compton': dict(color='0.25', linestyle='-.'),
@@ -511,7 +512,7 @@ MARKER_STYLE = {          # #170: the MCA tab's line markers, by kind (lss_core.
 
 def line_markers(ax, markers):
 	"""#170: a labelled vertical line at each of ``markers`` (dicts with
-	energy, label, kind and tip; ``lss_core.xrf_lines.markers``) across the
+	energy, label, kind and tip; ``lss_core.fitcore.xrf_lines.markers``) across the
 	whole height of ``ax``. They are added as artists, so they never change
 	the autoscaled limits, the legend or Plot options' curves. Each label
 	stands at the top of its line, turned upright, and
@@ -617,7 +618,25 @@ def reset_plot_options(fig):
 class MplCanvas(FigureCanvas):
 	"""A figure with one axes (``ax``). ``plot_options``: a callable giving
 	the options of the tab it sits on (F112, set by the window), applied
-	at every draw so that a redrawn plot keeps them."""
+	at every draw so that a redrawn plot keeps them.
+
+	#415: a canvas on a tab that is not in front, in a window that is shown,
+	is not drawn: it is marked and drawn once when it is shown. Measured on
+	the NX school file (speed survey, 2026-12-03): most draws were of hidden
+	tabs (the Pilatus frames and ROI panel behind SpecPlot at every scan
+	selection, 0.2-0.4 s; the Burn test tab 18 times during a burn test,
+	1.5 s). The figure's artists are set as before; only the pixels wait,
+	until the canvas's first paint (after the code that showed it has run,
+	so a tab shown and then drawn is drawn once). A window not shown (a
+	script) draws as before, and so does savefig. And a draw clears the idle
+	draw a resize asked for just before it (a tab shown, then drawn: the
+	same picture twice). ``LSS_READER_DRAW_HIDDEN=1`` draws every canvas at
+	once, as before."""
+	defer_hidden = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
+	# #415: the resampling of maps (images marked by mark_map) in a saved figure; None: as on screen. Set by the
+	# window from the preference 'map_export'
+	map_export_interpolation = None
+
 	def __init__(self):
 		self.fig = Figure()
 		self.ax = self.fig.add_subplot(111)
@@ -646,7 +665,41 @@ class MplCanvas(FigureCanvas):
 		p = self.parent()
 		return (p.objectName() if p is not None else '') or self.objectName() or 'plot'
 
+	def hidden_in_shown_window(self):
+		"""True for a canvas not on screen (a tab behind another, a hidden
+		panel) in a window that is: its draw waits until it is shown (#415)."""
+		try:
+			win = self.window()
+			return win is not self and win.isVisible() and not self.isVisible()
+		except RuntimeError:                     # the Qt object is already deleted
+			return False
+
+	def print_figure(self, *args, **kwargs):
+		"""savefig (the toolbar's Save): the maps with the saved figures' resampling (#415), as shown after."""
+		choice = self.map_export_interpolation
+		swapped = []
+		if choice:
+			for ax in self.figure.axes:
+				for im in ax.images:
+					if getattr(im, '_lss_map', False) and im.get_interpolation() != choice:
+						swapped.append((im, im.get_interpolation()))
+						im.set_interpolation(choice)
+		try:
+			return FigureCanvas.print_figure(self, *args, **kwargs)
+		finally:
+			for im, old in swapped:
+				im.set_interpolation(old)
+
+	def paintEvent(self, event):
+		if getattr(self, '_lss_draw_waiting', False):
+			self.draw()                          # #415: shown now; drawn before the old picture is painted
+		FigureCanvas.paintEvent(self, event)
+
 	def draw(self):
+		if self.defer_hidden and self.hidden_in_shown_window():
+			self._lss_draw_waiting = True        # #415: drawn when shown
+			return
+		self._lss_draw_waiting = False
 		get = getattr(self, 'plot_options', None)
 		opts = None
 		try:
@@ -663,6 +716,14 @@ class MplCanvas(FigureCanvas):
 			import logging
 			logging.getLogger('lss_reader').exception('plot options not applied')
 		FigureCanvas.draw(self)
+		self._draw_pending = False               # #415: an idle draw asked for before this one is done
+
+def mark_map(im):
+	"""Mark an image as a map (#415): its resampling follows the Plotting preferences, on screen and in saved
+	figures. Returns it."""
+	im._lss_map = True
+	return im
+
 
 class MplWidget(QtWidgets.QWidget):
 	def __init__(self, parent = None):

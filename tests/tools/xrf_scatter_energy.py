@@ -30,7 +30,7 @@ Stages (each caches its result in ``--out``; a later stage rebuilds what is miss
    shifted-spectrum methods); the relative error of the counts in ±2 FWHM windows at
    E0 − 0.6, 1.0, 1.37, 1.74 and 2.0 keV; the false line that a fixed-centre, fixed-width
    Gaussian on a quadratic, fitted by Poisson likelihood in each window (the reader's P1 with
-   P2, ``lss_core.peaks.fit_series``), finds on the real and on the predicted scatter; and the
+   P2, ``lss_core.fitcore.peaks.fit_series``), finds on the real and on the predicted scatter; and the
    predicted/real counts in a deep band E0 − 4 … E0 − 2.5 keV, where the crop (from 3 keV)
    reaches, away from known lines. ``same_energy_ref`` is not a predictor: it is another
    measured case at the held-out energy, the floor that real spectra set.
@@ -417,7 +417,7 @@ def false_line(x, y, centre, fwhm):
     """A fixed-centre, fixed-width Gaussian on a quadratic by Poisson likelihood in ±2 FWHM (the
     reader's P1 with P2, ``peaks.fit_series``): the 'line' it finds on scatter alone, as photons
     per 100 counts in the box, with its error."""
-    from lss_core import peaks
+    from lss_core.fitcore import peaks
     lo, hi = centre - 2 * fwhm, centre + 2 * fwhm
     o = peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, centres=(centre,), fix_centres=True,
                          fwhm=fwhm, x_range=(lo, hi), window=50.0)

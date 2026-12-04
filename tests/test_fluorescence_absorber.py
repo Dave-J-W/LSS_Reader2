@@ -12,7 +12,7 @@ import sweep
 import synth
 from lss_core.experiment import Experiment
 from lss_core.absorbers import ABSFAC_10KEV, calibrated
-from lss_core.fluorescence import absorber_factor
+from lss_core.fitcore.fluorescence import absorber_factor
 from test_script_console import _run_script
 
 LEAD = 3            # #A of the plain scan before the MCA scans
@@ -109,7 +109,7 @@ def test_normalised_fluorescence_does_not_depend_on_the_absorber_setting():
     so unchanged) gives the same normalised spectrum once multiplied by
     absfac**n. Exact for expected counts; within Poisson scatter for drawn
     counts."""
-    from lss_core.fluorescence import normalise_spectrum, window_sum
+    from lss_core.fitcore.fluorescence import normalise_spectrum, window_sum
     expected, _ = synth.xfntr_spectrum(0.02)
     expected = expected * 1e3                     # bright, so the test is sharp
     par = {'Time': (1, synth.XF_REAL, synth.XF_LIVE)}

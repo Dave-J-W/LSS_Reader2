@@ -21,7 +21,9 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QHBoxLayout, QLabel, QListWidget,
                              QListWidgetItem, QPushButton, QSplitter, QVBoxLayout, QWidget)
 
-from lss_core import dynamics, peaks
+from lss_core import dynamics
+
+from lss_core.fitcore import peaks
 from mplwidget import MplWidget, errorbars
 
 INDEX_ROLE = Qt.UserRole + 30
@@ -100,7 +102,7 @@ class DynamicsTab(QWidget):
         for s in peaks.SHAPES:
             self.shapeComboBox.addItem(SHAPE_NAMES.get(s, s), s)
         self.shapeComboBox.setToolTip(
-            'The shape fitted to each GID peak, on a linear background (lss_core.peaks). Up to 3 peaks are found in '
+            'The shape fitted to each GID peak, on a linear background (lss_core.fitcore.peaks). Up to 3 peaks are found in '
             'the run\'s mean profile and followed in every frame from those centres. Changing it reduces the run again.')
         top.addWidget(self.shapeComboBox)
         self.allCheckBox = QCheckBox('All cuts', self)

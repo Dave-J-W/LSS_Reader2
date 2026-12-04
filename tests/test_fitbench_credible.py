@@ -1,6 +1,6 @@
 """The reader's line fit as the app does it since 2026-11-29 (#260): the '+credible' method ids of
 tests/tools/xrf_shootout.py run the plain fit, then refuse the whole series when the line found in the sum cannot
-be the element's (lss_core.fluorescence.credible_line). Only the reader's methods run here."""
+be the element's (lss_core.fitcore.fluorescence.credible_line). Only the reader's methods run here."""
 import os
 import sys
 
@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'too
 import numpy as np                 # noqa: E402
 import xrf_blanks as xb            # noqa: E402
 import xrf_shootout as xs          # noqa: E402
-from lss_core import fluorescence as fluo   # noqa: E402
-from lss_core import peaks   # noqa: E402
+from lss_core.fitcore import fluorescence as fluo   # noqa: E402
+from lss_core.fitcore import peaks   # noqa: E402
 
 BLANK_CONDITION = 'E10-k|Zn K|1000|0.1'      # the blanks run's condition below the detection limit (the note)
 SERIES = 50                                  # as the blanks run: 50 series of 10

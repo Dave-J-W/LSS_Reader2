@@ -21,7 +21,7 @@ import numpy as np
 
 from . import burn as burnmod
 from . import cuts as cutmod
-from . import fluorescence as fluo
+from .fitcore import fluorescence as fluo
 from . import normalise as norm
 from . import reflectivity as refl
 from .errors import as_model
@@ -118,6 +118,9 @@ class ReflectivityResult:
     #                                                    through; ``patched`` is the output (#379)
     output_covdata: object = None                      # the stitched output's CovData before normalisation, or
     #                                                    None for the averaged chain (#379)
+    joins: list = None                                 # the averaged chain's joins as the patch made them
+    #                                                    (reflectivity.patch's ``joins``: the two curves after the
+    #                                                    drops, the factor and its source; the atlas, 2026-12-04)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -224,9 +227,9 @@ class CutResult:
         return cutmod.save(name, self.cuts, self.labels, self.summed_label)
 
     def fit(self, options=None):
-        """Peaks of every cut (lss_core.peaks.fit_all, as the window's "Fit
+        """Peaks of every cut (lss_core.fitcore.peaks.fit_all, as the window's "Fit
         peaks"): a list, per cut, of FitResult (one per group of peaks)."""
-        from . import peaks
+        from .fitcore import peaks
         return [peaks.fit_all(c[:, 0], c[:, 1], c[:, 2], options) for c in self.cuts]
 
 
@@ -234,7 +237,7 @@ class CutResult:
 class CurveResult:
     """One scan's column against another, as the window's SpecPlot saves it (#145): ``x``, ``y`` and its
     error (sqrt(N), or over a monitor sqrt(y/m^2 + y^2/m^3) times the gain factor), the workbook's
-    ``columns`` and ``label``, and the scan-shape ``fit`` (lss_core.peaks.fit_scan) when asked for."""
+    ``columns`` and ``label``, and the scan-shape ``fit`` (lss_core.fitcore.peaks.fit_scan) when asked for."""
     scan: int
     x: np.ndarray
     y: np.ndarray
@@ -274,13 +277,7 @@ def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, ab
                             step_terms=step_terms or None, **ce.chain_prior(order, prior, absorbers))
 
 
-def ref_centre(lines):
-    """The line's centre in a fit_line_series result: the reader's fit of the sum, else XeRay's median."""
-    ref, j = lines.get('ref'), lines.get('j')
-    if ref is not None and j is not None and getattr(ref, 'peaks', None):
-        return float(ref.peaks[j].centre)
-    found = [f.centre for f in lines.get('xeray') or [] if getattr(f, 'ok', False)]
-    return float(np.median(found)) if found else None
+from .fitcore.fluorescence import ref_centre     # noqa: E402,F401  (moved into fitcore, #447)
 
 
 @dataclass
@@ -289,9 +286,9 @@ class FluorescenceResult:
     rows: list            # [frame, qz, energy, intensity, error] per spectrum
     command: str
     unknown_gain: list = field(default_factory=list)   # scans with no known Monc gain
-    checks: str = ''      # the spectra's #@CHANN headers against their channels (lss_core.mca_checks.chann_series; #408)
+    checks: str = ''      # the spectra's #@CHANN headers against their channels (lss_core.fitcore.mca_checks.chann_series; #408)
 
-    pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.xrf_pymca)
+    pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.fitcore.xrf_pymca)
 
     def header(self):
         """The files' header line: ``command``, and after a ``fit_lines`` whose numbers are its fallback (#407),
@@ -309,19 +306,22 @@ class FluorescenceResult:
         lim = (getattr(self, 'lines', None) or {}).get('limits')
         if lim and len(lim) == len(self.rows):           # the sum's line not used: the 95 % limits beside (#261, #407)
             fluo.save_flu_limits(name, self.rows, lim, self.lines['step'], head, x=x)
+        we = (getattr(self, 'lines', None) or {}).get('width_err')
+        if we and len(we) == len(self.rows):             # the sum's width fitted: its error beside, apart (#420)
+            fluo.save_flu_width(name, self.rows, we, self.lines['step'], head, x=x)
 
     def fit_lines(self, options=None, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                   pymca=False, pymca_group=None, pymca_mode='series', credible=True, error_scale=1.0,
                   progress=None, noise_set=None):
         """The window's MCA "Fit lines" (F110; scriptable and remade live since #145): each spectrum's line
-        two ways (lss_core.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
+        two ways (lss_core.fitcore.fluorescence.fit_line_series), the rows becoming [frame, qz, energy, I, dI,
         I_xeray, dI_xeray], the reader's fit first (the default), NaN where a fit failed. ``options``:
-        lss_core.peaks.FitOptions, its ``x_range`` the line's window. Changes ``rows`` and returns the fits
+        lss_core.fitcore.peaks.FitOptions, its ``x_range`` the line's window. Changes ``rows`` and returns the fits
         (``fit_line_series``' dict, also kept as ``lines``). ``pymca``: also PyMca's area with a SNIP of 15
-        channels (lss_core.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
+        channels (lss_core.fitcore.xrf_pymca; the owner, 2026-11-29: an option), kept in ``pymca`` and saved as
         _flu_pymca.txt; ``pymca_group`` names the line family ('Zn K'; default: the family whose main line is
         nearest the line fitted); ``pymca_mode``: 'series' (the default: shapes from the series' sum) or 'each'
-        (each spectrum alone; for series where the line changes a lot), lss_core.xrf_pymca. ``credible``: the
+        (each spectrum alone; for series where the line changes a lot), lss_core.fitcore.xrf_pymca. ``credible``: the
         check of the sum's line (fit_line_series'; on by default); where it fails, or the sum shows no line, the
         rows hold fit_line_series' fallback (#407: the detector's width at the asked energy, flagged in
         ``lines['fallback']``), and the 95 % limits are kept beside in ``lines['limits']`` and saved as
@@ -329,11 +329,12 @@ class FluorescenceResult:
         ``noise_set``: whether the detector noise was set by the user (fit_line_series'; None: a noise other than
         0.12 keV counts as set; it changes only the fallback's words). ``strip_escapes``: True, False, 'auto' or
         'fit' (fit_line_series: 'auto' fits the Si escape where it matters, #261); ``error_scale``: the reader's fit's errors
-        times this (1 by default: as fitted). The window records both when its fit was chosen from the
-        conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
+        times this (1 by default: as fitted; ``lines['width_err']``, the error from the sum's width, #420, is not
+        scaled and is saved apart as _flu_width.txt, before any merge). The window records both when its fit was
+        chosen from the conditions (the preference 'mca_fit_recommended'), so that a remake gives the same fit. ``progress``: an
         lss_core.progress.Progress, stepped once per spectrum in each part of the fit (``Cancelled`` stops it
         between spectra; #398)."""
-        from . import peaks
+        from .fitcore import peaks
         o = options if options is not None else peaks.FitOptions(background='quadratic', n_peaks=1)
         both = fluo.fit_line_series([np.asarray(s, float) for s in self.spectra], o, poisson=poisson,
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
@@ -353,14 +354,14 @@ class FluorescenceResult:
         self.lines = both
         self.pymca = None
         if pymca:
-            from . import xrf_pymca
+            from .fitcore import xrf_pymca
             centre = o.centres[0] if o.centres else (ref_centre(both))
             self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra], [r[2] for r in rows],
                                                centre_kev=centre, group=pymca_group, mode=pymca_mode)
         return both
 
     def merge(self, window=None, x='qz', jitter=fluo.QZ_JITTER):
-        """The window's "Merge" (lss_core.fluorescence.merge_rows): rows
+        """The window's "Merge" (lss_core.fitcore.fluorescence.merge_rows): rows
         within ``window`` on axis ``x`` merged; default window 0.1 × the Qz
         grid step; on the Qz axis the Qz jitter is added to the errors.
         Changes ``rows`` in place and returns them."""
@@ -714,8 +715,9 @@ class Experiment:
         if not between_scans:                   # still wanted: the sidecar offers the term (#375)
             minutes = self._join_minutes(per_scan, order, pts)
         prior = self._foil_prior(per_scan, order) if foil_prior and method != 'legacy' else {}
+        joins = []
         patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms,
-                             prior=prior)
+                             prior=prior, joins=joins)
         chain = patched
         used = output_used(output, method, factors)
         cd = None
@@ -752,7 +754,7 @@ class Experiment:
                                   self._energy_kev(order), minutes, moved, slope, full, chips,
                                   {k: np.array([rates.get((k, p), np.nan) for p in pts[k]]) for k in per_scan}
                                   if rates else None)
-        res.chain, res.output_covdata = chain, cd
+        res.chain, res.output_covdata, res.joins = chain, cd, joins
         return res
 
     def _energy_kev(self, order):
@@ -831,11 +833,21 @@ class Experiment:
         (the calibrated foils' step, or 1 when both scans have the same absorber), the slit blades that moved,
         Monc/Monp across the join, the minutes between the overlap points, the slope change across the join, the
         sample's motors that moved (Sample_X, Tilt: #375) and the P29 verdict. ``result``: a ``reflectivity`` result of these scans to reuse; ``kw`` go to ``reflectivity``.
+        The points the result's ``drops`` removed are left out of each join's fit (2026-12-04; before, the checks
+        refitted every point).
         Returns a list of ``joinchecks.JoinCheck``."""
         from . import absorbers, joinchecks as jc, patching
         r = result if result is not None else self.reflectivity(scans, **kw)
         order = list(r.order)
         sc = patching.scans_from_reflectivity(r, order)
+        drops = (r.settings or {}).get('drops') or {}
+        if drops and r.points:                   # the points the patch's drops removed, out of the checks too
+            gone = set(refl.drop_points(r.per_scan, order, r.points, drops)[0])
+            sc = []
+            for n in order:
+                d = np.atleast_2d(np.asarray(r.per_scan[n], float))
+                keep = np.array([(int(n), int(p)) not in gone for p in r.points[n]], bool)
+                sc.append(patching.Scan(d[keep, 0], d[keep, 1], d[keep, 2], label='S# %d' % n))
         minutes = self._join_minutes(r.per_scan, order, r.points) if r.points else {}
         p0 = self.scans[order[0]].parameters
         energy = absorbers.energy_kev(p0['Wavelength']) if p0.get('Wavelength') else None
@@ -1089,7 +1101,7 @@ class Experiment:
         options) when one is given; ``fit``: the scan-shape fit of the SpecPlot (a peak, an edge or a box;
         a sample-height scan against its own motor with the height-scan options). Remade live when the scan
         gains points."""
-        from . import peaks
+        from .fitcore import peaks
         s = self.scans[int(scan)]
         if x not in s.columns or y not in s.columns or (monitor and monitor not in s.columns):
             missing = [c for c in (x, y, monitor) if c and c not in s.columns]
@@ -1256,7 +1268,7 @@ class Experiment:
         height scans with that scan's S1 gap; the study's default where none
         is accepted and its conditions hold."""
         from . import dose as dosemod
-        from . import peaks
+        from .fitcore import peaks
         cand = [n for n in sorted(self.scans if scans is None else scans)
                 if peaks.is_height_scan(self.scans[n].command) and counter in self.scans[n].columns]
         ref = self.scans[near].parameters if near is not None else (self.scans[cand[0]].parameters if cand else
@@ -1365,7 +1377,7 @@ class Experiment:
         """(scan, spectrum number, Data, Par) for every MCA spectrum of the
         fluorescence scans ``scans``, in the window's list order. Files of a
         multi-element detector give one spectrum per point, the elements in
-        ``channels`` summed (None: all; lss_core.fluorescence.combine_channels)."""
+        ``channels`` summed (None: all; lss_core.fitcore.fluorescence.combine_channels)."""
         from .mcafiles import read_mca
         out = []
         name = os.path.basename(self.specfile)
@@ -1400,7 +1412,7 @@ class Experiment:
         not known (gain or energy unknown) get no factor and are listed in
         ``result.unknown_gain``. ``result.checks``: '' or what the spectra's
         ``#@CHANN`` headers say against the channels they hold
-        (lss_core.mca_checks.chann_series, as the window's Fit lines reports
+        (lss_core.fitcore.mca_checks.chann_series, as the window's Fit lines reports
         it; #408).
         """
         model = as_model(errors)
@@ -1430,6 +1442,6 @@ class Experiment:
             rows.append([k + 1, par['Q'][2], energy, inten, err])
         command = ('Flu Sum, scans=[' + ', '.join(str(n) for n in sorted(scans))
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
-        from . import mca_checks
+        from .fitcore import mca_checks
         checks = mca_checks.chann_series(pars, [len(s) for s in spectra])
         return FluorescenceResult(spectra, rows, command, unknown, checks=checks)

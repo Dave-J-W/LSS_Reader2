@@ -14,20 +14,38 @@ reader divides by: it sits upstream of the absorbers, so it measures the beam be
 (Monp and Monb are other monitors; SpecPlot can divide by any column.)
 
 What you see is therefore **counts per monitor count**: a number proportional to photons detected per
-photon arriving, as long as the monitor's gain, the energy and the geometry stay the same. It is not per
-second: the counting time enters only through the monitor, which counts over the same time.
+photon arriving, as long as the energy and the geometry stay the same (the gain correction below takes
+care of changes of the monitor's gain). It is not per second: the counting time enters only through the
+monitor, which counts over the same time. To judge saturation or an absorber choice in counts per second,
+use **per s** on SpecPlot ([chapter 3](03_specplot.md#plotting)) or in the box close-up
+([chapter 4](04_frames.md#the-box-close-up)).
 
 Everything shown is per Monc, frames and their colour scales included, cuts, GISAXS and GID maps.
 
-**Two options**, on the SpecPlot and MCA tabs (one setting for both, and for everything else):
+**The monitor menu.** Click the monitor badge at the bottom right of the window ("/ Monc / gain" by
+default) for a menu, on any tab, with the choices below. They are one setting for the whole window: every
+tab uses them (spectra, SPEC plots, frames, cuts, GID, background-subtracted frames). Ref Patch is the
+exception: it measures the scale between scans itself.
 
-- **/ gain** also divides by the Monc amplifier's gain (its sensitivity, from the `#M Monc Gain` line;
-  the last one above the scan if the scan has none), relative to the usual 5 µA/V. Use it when scans were
-  taken at different gains and must be on one scale. Scans with an unknown gain get no factor.
-- **/ photon** divides by the incident photons instead: the photons per second through the Monc chamber,
-  worked out from its current, its gain and the gas's absorption at the scan's energy (5–30 keV). This
-  includes "/ gain". The estimate carries about ±3.6 % below 13 keV, more above; that is a common scale on
-  every point, so it is not in the error bars. Scans with an unknown gain or energy keep per-count values.
+- **Monc gain correction** (on by default since 2026-11-30) also divides by the Monc amplifier's gain (its
+  sensitivity, from the `#M Monc Gain` line; the last one above the scan if the scan has none), relative
+  to the usual 5 µA/V, where the factor is 1. It puts scans taken at different gains on one scale. A file
+  that records no gain gets no factor, and nothing is said on screen (the badge's tooltip says so); a scan
+  without a gain in a file that records gains gets a message.
+- **Monc Photons** (per incident photon) divides by the incident photons instead: the photons through the
+  Monc chamber, worked out from its counts, its gain and the gas's absorption at the scan's energy
+  (5–30 keV). It includes the gain correction. The estimate carries about ±3.6 % below 13 keV, more
+  above; that is a common scale on every point, so it is not in the error bars. Scans with an unknown gain
+  or energy keep per-count values. Monc Photons is also offered in the SpecPlot tab's and the MCA tab's
+  monitor lists: picking it in either, or in the menu, sets it everywhere, and picking Monc clears it.
+- The menu also holds SpecPlot's **Normalize** and **per s** ([chapter 3](03_specplot.md#plotting)).
+
+**The labels say what was divided by.** The SpecPlot Y axis ("Pilatus / Monc (gain-corrected)",
+"… / incident photon"), the Pilatus colour bar ("counts / Monc, gain-corrected, absorber-corrected") and
+the line cut's axis follow the choice, and a change redraws the frames and the cut on show at once.
+
+A workbook saved before 2026-11-30 brings back its own gain setting (off) when its file is reopened
+([chapter 11](11_saving.md)).
 
 ### Summing frames
 
@@ -73,18 +91,35 @@ multiplied by real time over live time (`#@CTIME` in the MCA file).
 Each count N is Poisson: σ = √N. The monitor M is a count too. The reader propagates both through every
 sum, subtraction and division, so every point it shows carries its error.
 
-The **Errors** pane (View → Errors) chooses how the monitor's part is counted:
+The **Errors** pane (View → Errors, or click the errors badge) chooses how the errors are counted:
 
-- **Legacy** (the default): the monitor treated as Poisson on every pixel and added in quadrature. These
-  are the numbers the reader has always given.
-- **Budget:** the monitor's own measured scatter is applied once to each whole sum. Its monitor model is
-  a Gaussian of 0.04 % per reading (the default), a Student t scaled to the scan's own scatter, or Counting
-  (a fixed fraction, the dark counts' scatter, and the quanta per count). The Gaussian and Student t values
-  describe the present Monc electronics (an SR570 amplifier and a voltage-to-frequency converter). Re-measure them if the electronics
-  change.
+- **Budget** (the default since 2026-11-28): the monitor's own measured scatter is applied once to each
+  whole sum. Its monitor model is a Gaussian of 0.04 % per reading (the default), a Student t scaled to
+  the scan's own scatter, or Counting (a fixed fraction, the dark counts' scatter, and the quanta per
+  count). The Gaussian and Student t values describe the present Monc electronics (an SR570 amplifier and
+  a voltage-to-frequency converter). Re-measure them if the electronics change.
+  - **Counting scale** (1.12 by default) multiplies the counting part of each reflectivity point's error.
+    Real points scatter about 1.12 times their counting errors within a scan, and with this scale the
+    error bars come out honest on real data. On NX school the reflectivity error bars are about 11 %
+    larger than the legacy ones; the values do not change. 1 leaves the counting part as Poisson. It does
+    not cover the misses between scans ([chapter 5](05_reflectivity.md)).
+- **Legacy:** the monitor treated as Poisson on every pixel and added in quadrature, with no counting
+  scale. These are the numbers the reader gave before 2026-11-28. Choose it to reproduce files made
+  earlier, or the legacy export exactly.
 
-The choice applies to what is computed from then on. The badge "legacy errors" or "budget errors" in the
-status bar shows which is in use.
+The choice applies to what is computed from then on. The badge "budget errors" or "legacy errors" in the
+status bar shows which is in use. A workbook saved earlier brings back its own error model when its file
+is reopened.
+
+**PILATUS3 frames.** For frames of the PILATUS3 200K whose camserver flat field the reader holds (those at
+a 4.5 keV threshold, the NX school frames among them), a pixel's error is not √(value). It follows
+camserver's own arithmetic: the counts the counter saw before the rate correction, times the correction's
+slope and the flat field. On NX it differs from √(value) by about 1 %, and by up to 1.7 % near the critical
+angle, where the rate correction is largest. A saturated pixel keeps √(value): its value is only a lower
+bound. The values are read with the flat field applied exactly; this moves low-count points, at high Qz,
+by about 0.3 %. Other frames are read as before. **Preferences → Reduction options → PILATUS3: as
+camserver stored, sqrt errors (legacy)** gives back the old reading; it applies to frames read after the
+change, so select the scans again.
 
 ![The Errors pane with the budget model](../gui/screens/98b_pane_errors_budget.png)
 
@@ -96,12 +131,19 @@ options** chooses which each action uses:
 | Option | Default | Old method |
 |---|---|---|
 | Reflectivity patch | Joint fit: one smooth curve through both scans at a join, the factor fitted with it | Legacy fit: the second scan interpolated onto the first and one ratio fitted; reproduces older files exactly |
+| Reflectivity output | Stitched: every join's factor fitted first, then every point scaled by its scan's factor, points at one Qz averaged ("Every point" keeps both scans' points in the overlaps) | Averaged chain: each scan merged into the curve so far, as before 2026-12-03 ([chapter 5](05_reflectivity.md)) |
 | Sum All | Counts and monitors added, then divided once | The average of the frames each normalised alone |
 | Ref Patch repeats | Counts and monitors added, then divided once | The equal-weight average |
 | GISAXS | Per Monc | Raw counts |
+| PILATUS3 | The flat field applied exactly, camserver's errors ([above](#the-error-model)) | The values as stored, √(value) errors |
+| Ref Patch: saturated points | A point whose box holds a saturated PILATUS3 pixel is left out, with a message | Kept ([chapter 5](05_reflectivity.md)) |
 | Fluorescence fit | Fit lines | The old Fit dialog, with its Fit, Fit All and Accept buttons |
 | Fit lines weights | Poisson maximum likelihood | Least squares weighted by the error bars, which reads weak lines low |
 | Burn test | The Trends tab only | Also the Legacy tab with the original plots |
+
+The same group holds three options for Fit lines that are off by default (PyMca beside the reader's fit,
+PyMca on each spectrum alone, and the fit method chosen from the conditions, [chapter 8](08_fluorescence.md)),
+and **Fits on worker processes** ([chapter 1](01_window.md#preferences)).
 
 **Ctrl+click** on Ref Patch or Fit lines runs the other method once, and the Messages pane says so.
 

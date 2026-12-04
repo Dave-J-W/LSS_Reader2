@@ -65,7 +65,7 @@ def test_accept_after_fit_lines(xf, qapp, recorder, tmp_path):
 
 def test_accept_after_a_merge(xf, qapp, recorder):
     """Before the fix the append failed on the array ('numpy.ndarray' has no append)."""
-    from lss_core import fluorescence
+    from lss_core.fitcore import fluorescence
     w = xf
     w.ui.mcaRanLineEdit.setText(WINDOW)
     w.ui.mcaSumAllPushButton.click()

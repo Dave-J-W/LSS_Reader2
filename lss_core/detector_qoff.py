@@ -44,7 +44,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from lss_core import images, peaks
+from lss_core import images
+
+from lss_core.fitcore import peaks
 
 ROW_HALF = 6          # rows fitted on each side of the expected reflection row
 COL_HALF = 7          # columns summed on each side of the expected beam column

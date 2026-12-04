@@ -11,7 +11,7 @@ import sweep
 import synth
 from lss_core import live, workbook
 from lss_core.experiment import Experiment
-from lss_core.peaks import FitOptions
+from lss_core.fitcore.peaks import FitOptions
 
 
 def test_a_fitted_cut_recipe_is_parsed_and_remade(tmp_path):

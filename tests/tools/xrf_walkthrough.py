@@ -47,7 +47,7 @@ import xrf_shootout as xs                                     # noqa: E402
 import xrf_shootout_figures as F                              # noqa: E402
 import xrf_lineshape as L                                     # noqa: E402
 from synthetic import mca, mca_more as mm                     # noqa: E402
-from lss_core import fluorescence as fluo, peaks              # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks              # noqa: E402
 import matplotlib.pyplot as plt                               # noqa: E402
 
 SHOOT = os.path.join('docs', 'studies', 'xrf_shootout')

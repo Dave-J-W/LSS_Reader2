@@ -49,7 +49,7 @@ import matplotlib                                         # noqa: E402
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt                           # noqa: E402
 
-from lss_core import fluorescence as fluo, peaks          # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks          # noqa: E402
 from synthetic import mca                                 # noqa: E402
 import mca_fit_gauntlet as g                              # noqa: E402
 

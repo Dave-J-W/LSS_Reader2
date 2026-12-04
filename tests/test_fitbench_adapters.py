@@ -341,7 +341,7 @@ ALLOWED_TRUTH = {
                                                  'compton', 'offset', 'gain', 'sample', 'floor'},
     ('xrf_template_source', 'template_parts'): {'expected'},
     # the reader's option reads its own fit's result: the area of the line the reader's fit found
-    # (lss_core.peaks.Peak.area, the fit's estimate, as xrf_shootout.reader does), not a result row's truth
+    # (lss_core.fitcore.peaks.Peak.area, the fit's estimate, as xrf_shootout.reader does), not a result row's truth
     ('xrf_recommend', 'reader_option'): {'area'},
 }
 

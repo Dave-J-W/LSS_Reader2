@@ -477,7 +477,7 @@ def test_the_filling_cell_itself_is_chosen(tools):
     select a narrower cell (before the review, filling the detector from the wide cell picked the narrow one).
     The reader's lookup is the same."""
     import json
-    from lss_core import fluorescence as fluo
+    from lss_core.fitcore import fluorescence as fluo
     _, xr = tools
     tab = _two_cell_table()
     q = dict({a: 'unknown' for a in xr.xc.AXES}, signal='mid', series='stable', calibration='exact')
@@ -593,10 +593,10 @@ def test_the_tuning_recognition_is_on_the_tuning_half_and_on_the_page():
 # ---- review round 2 ---------------------------------------------------------------------------------------------
 
 def test_the_readers_option_is_the_readers_own_code_path(tools, monkeypatch):
-    """recommender:type=X/reader=1 calls lss_core.fluorescence.fit_line_series_recommended on the spectra, with the
+    """recommender:type=X/reader=1 calls lss_core.fitcore.fluorescence.fit_line_series_recommended on the spectra, with the
     noise set (the bench states the detector), no neighbours, and the reader's default as the last resort; its
     numbers are that function's, times the bench's scale, divided by the bench's calibration of what ran."""
-    from lss_core import fluorescence as fluo, peaks
+    from lss_core.fitcore import fluorescence as fluo, peaks
     xt, xr = tools
     cond, spectra, counts = _series(xt)
     calls = []

@@ -10,7 +10,7 @@ import synth
 def test_channels_are_counted_from_the_files_first(tmp_path):
     """SPEC's '#@CHANN n first last reduction' gives the first channel's number, 0 in the files seen; the calibration
     counts from it (owner, 2026-12-01: "Yes, it sounds like you found a problem to fix"). Without it, 1 as before."""
-    from lss_core import fluorescence as fl
+    from lss_core.fitcore import fluorescence as fl
     from mca_routines import mcaread
     p = tmp_path / 'one_mca'
     synth.write_mca(str(p), [np.arange(1.0, 33.0)])                          # 32 channels

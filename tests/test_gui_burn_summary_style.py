@@ -10,7 +10,8 @@ from test_gui_gid_burn_tabs import _open
 pytestmark = pytest.mark.gui
 
 
-def test_headers_verdicts_and_one_colour_per_quantity(window, qapp, recorder, tmp_path):
+def test_headers_verdicts_and_one_colour_per_quantity(window, qapp, recorder, tmp_path, monkeypatch):
+    monkeypatch.setenv('LSS_READER_GID_AUTO_BURN', '1')      # the burn test that showing the burn starts (#431)
     w = window
     _open(w, qapp, tmp_path)
     for _ in range(5):

@@ -69,7 +69,7 @@ sys.path.insert(0, os.path.join(os.getcwd(), 'tests', 'tools'))
 
 import xrf_blanks as xb                                      # noqa: E402
 import xrf_shootout as xs                                    # noqa: E402
-from lss_core import fluorescence as fluo, peaks             # noqa: E402
+from lss_core.fitcore import fluorescence as fluo, peaks             # noqa: E402
 
 MODES = ('strip', 'auto', 'fit')
 RATIOS = (0.0, 0.1, 0.3, 1.0, 3.0)

@@ -297,7 +297,7 @@ class Workbook:
         """Store one result and return its id. ``kind``: one of ``KINDS``
         (or another short text); ``scans``: the scan numbers it comes from;
         ``data``: (N, k ≤ 6) array, named by ``columns``; ``fits``: (curve
-        label, lss_core.peaks.FitResult or a list of them) pairs; ``map_xyz``:
+        label, lss_core.fitcore.peaks.FitResult or a list of them) pairs; ``map_xyz``:
         (X, Y, value, error) 2-D arrays of a map; ``trends``: (quantity,
         lss_core.trends.TrendComparison) pairs, over ``time_axis``;
         ``series``: the series the scans belong to (``series_for``: dict with

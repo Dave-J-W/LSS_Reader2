@@ -27,7 +27,7 @@ xraylib. What the table holds:
   bond is not in them.
 
 ``--check`` writes ``physics_check.csv``: every constant the generator and
-``lss_core.fluorescence`` take from memory, beside xraylib's value.
+``lss_core.fitcore.fluorescence`` take from memory, beside xraylib's value.
 """
 import argparse
 import csv

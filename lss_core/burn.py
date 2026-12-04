@@ -10,7 +10,7 @@ frame each time. The reader measures per frame
 - GID geometry: the strongest peak of the frame's horizontal profile (the
   rows where the mean frame's signal is summed, ``signal_rows``; all rows
   before 2026-11-24; per monitor, x in Qxy with the pinhole distance), fitted
-  with ``lss_core.peaks``: its integrated intensity, position and FWHM. The
+  with ``lss_core.fitcore.peaks``: its integrated intensity, position and FWHM. The
   peak is found automatically on the mean of the frames (F22a 4: "largest
   peak by default"), or taken in a typed Qxy range (the override);
 
@@ -51,7 +51,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from . import peaks as peakmod
+from .fitcore import peaks as peakmod
 from . import procpool
 from . import trends
 
@@ -615,7 +615,7 @@ def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched', p
       Its position and width are those of everything in the window, so a
       steady shoulder under the peak dilutes a peak's shift (synthetic:
       0.004 Å⁻¹ read as 0.0023) and the 5 % time comes out too long;
-    - ``fit``: ``lss_core.peaks.fit`` with ``options`` (one peak), its area,
+    - ``fit``: ``lss_core.fitcore.peaks.fit`` with ``options`` (one peak), its area,
       centre and FWHM. A single Gaussian does not describe a pinhole
       frame's peak (sharp, on a broad shoulder; χ²/dof 10–40 on NX).
 

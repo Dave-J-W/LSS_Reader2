@@ -38,10 +38,14 @@ DEFAULTS = {
     # Live ticked when a SPEC file opens (#434; owner, 2026-12-03); a click on Live sets it, so a user who unticks
     # it opens the next file without it
     'live_on_open': True,
+    # maps on screen and in saved figures (#415; owner, 2026-12-03: display faster, save with the accurate
+    # processing): 'fast' (nearest) or 'smooth' (bicubic); saved figures also 'as_shown'
+    'map_display': 'fast',
+    'map_export': 'smooth',
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],
-    # fitting (lss_core.peaks.FitOptions as a dict; owner, 2026-11-21: "save all the fitting
+    # fitting (lss_core.fitcore.peaks.FitOptions as a dict; owner, 2026-11-21: "save all the fitting
     # preferences in the config"): line cuts, and MCA lines (Rayleigh spill-over: quadratic)
     'peak_fit': {},
     'mca_fit': {'background': 'quadratic', 'n_peaks': 1},

@@ -75,7 +75,8 @@ def core_cases():
     import numpy as np
     import spec_routines
     from lss_core.experiment import Experiment
-    from lss_core import error_budget, patching, peaks, timeline, workbook
+    from lss_core import error_budget, patching, timeline, workbook
+    from lss_core.fitcore import peaks
     held = {}
 
     def nx():

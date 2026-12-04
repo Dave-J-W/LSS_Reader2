@@ -106,6 +106,12 @@ Each line: feature — where — default — script — notes entry (date).
     misfit gets its errors scaled). Export writes "fallback: <why>" in _flu.txt's header (and the workbook's
     label) and the 95 % intervals to _flu_limits.txt. A line asked for outside the Range gives no number. Also since #407 the series fit uses the whole Range (before, about
     ±1.1 line widths around the line, which read high with errors 2–3 × too large).
+  - **The width's own error** (2026-12-04, #420): where the line's width is fitted on the sum of the series,
+    each spectrum's area also gets dI_width, the error from that width's uncertainty, kept apart from dI
+    (owner: "Keep the error terms separate"). It is the same for the whole series in direction: leave it out
+    when comparing spectra of one series (ratios, trends), add it in quadrature to dI for a single number or a
+    comparison with another series. Scripting `save` writes it to `<name>_flu_width.txt`; it is largest for
+    weak lines and lines wider than the detector's. Not for the fallback (whose width is given).
     A wrong "Detector noise" moves the limits.
   - **The #@CHANN header** (2026-12-03, #408): Fit lines says in the Messages pane, once per fit, when a selected
     spectrum's `#@CHANN n first last reduction` disagrees with the channels it holds, or gives a reduction other
@@ -1138,10 +1144,11 @@ Each line: feature — where — default — script — notes entry (date).
   the old average. **GISAXS**: per Monc (default) or raw counts. **Fluorescence fit**: the MCA tab's one Fit action
   runs the line fit (default) or, when on, the legacy Fit dialog, and then
   also shows the legacy Fit, Fit All and Accept buttons. **Burn test**: shows
-  the dialog's Legacy tab. **Fit lines: Poisson weights** (2026-11-24, F90
-  P1): when on, each spectrum's line heights are fitted by Poisson maximum
-  likelihood instead of least squares weighted by the error bars (which
-  reads weak lines low); off by default until the owner's study.
+  the dialog's Legacy tab. **Fit lines: data weights (legacy)** (2026-11-24, F90
+  P1): Fit lines fits each spectrum's line heights by Poisson maximum
+  likelihood by default (since 2026-11-24, study B, C47); when on, least
+  squares weighted by the error bars instead, as before (which reads weak
+  lines low).
 - **Ctrl+click** on Ref Patch or on Fit lines runs the other path once and
   writes a line in the Messages pane saying so; no dialog.
 
@@ -1291,7 +1298,7 @@ stable (burn tests), the confident 5 % time.
 - Motor names (2026-11-24): a scan's parameters hold each motor under its 8-character name (as the macro writes `#P`) and its full name from the file header's `#O` (`Two_Thet` and `Two_Theta`).
 - SpecPlot (2026-11-24): an hklscan is plotted against the index it moves (from the `#S` command, else the column that varies; L when nothing moves); other scans against their first column; y the last column, as before.
 - SPEC files (2026-11-24): L is Qz; a scan at fixed L whose L disagrees with its In_Rot and Out_Rot by more than 1 % is reported once on opening (a changed SPEC lattice would scale every Qz).
-- MCA "Fit lines" weights (2026-11-24, F90 P1): the preference `mca_fit_poisson` fits each spectrum's heights by Poisson maximum likelihood instead of least squares weighted by its error bars (which reads weak lines low); off by default until the owner's study.
+- MCA "Fit lines" weights (2026-11-24, F90 P1): each spectrum's heights are fitted by Poisson maximum likelihood by default (since 2026-11-24, study B, C47); the legacy preference `mca_fit_data_weights` ("Fit lines: data weights (legacy)") gives least squares weighted by its error bars, which reads weak lines low. (The first switch, `mca_fit_poisson`, off by default, was replaced the same day.)
 - MCA "Fit lines" two ways (2026-11-26, F110, the owner's decision, revised the same day): the reader's fit (Poisson, Si escapes stripped, the width from the sum of the series) is the number plotted (circles, '#0 reader's fit'), merged and exported in `_flu.txt`; XeRay is beside it: squares ('#0 XeRay'), 'XeRay I σ' at the end of each list line, columns I_xeray and dI_xeray in the workbook, and `_flu_xeray.txt` beside `_flu.txt` (same three columns, its header says which fit). The manual should say why both: XeRay is the Lee group's familiar method, but its error √(counts in the window) is too small where the background is large, and on the owner's real data it was rarely within 2 %; the reader's fit error is honest. The black dashed curves over the spectra are the reader's, the red dotted ones XeRay's.
 - MCA Fit options (2026-11-24, F90 P2, P3; for the reader's fit; since 2026-11-26 the escape stripping is on and the detector width off): "Line width" (a choice since 2026-12-02, #344): "auto", the default, takes the detector's width for one spectrum and the sum's for a series (#334); "from the detector" fixes the line width at the detector's resolution at the first centre (with "Detector noise (FWHM)", keV; measure it on the detector in use, the 0.12 keV default is an assumption); "from the sum" fits it on the sum of the selected spectra; the Script pane writes `detector_width=None/True/False` to match, and a recipe saved before keeps its explicit value; "Si escapes" (a choice since 2026-12-02, #366): "strip", the default, subtracts each spectrum's escape spectrum before the fit; "auto" fits the escape's size and offset on the series' sum and keeps it as a free term of each spectrum only where it is large under the line's box and apart from the line (else the strip; it matters at 6.1 keV, never at 9.2 or 10 keV on the public blanks); "fitted" always fits it; "none" leaves it. The Messages pane says what auto did and why. Where Fit lines gives no number (no credible line in the sum), the list shows each spectrum's 95 % Feldman-Cousins interval in orange, "< upper" where it reaches zero (quote the upper end only), with the interval in the tooltip; Export writes them to `<name>_flu_limits.txt`, never into `_flu.txt`. Kept in the preference `mca_line_options`; the command recorded with the fit says which was used.
 - MCA "Fit lines", the method from the conditions (2026-11-30, fitbench phase 6, experimental; Preferences, Reduction options, "Choose the fit method from the conditions (experimental)", off by default): Fit lines first recognises the spectra's conditions (counts, distance from the excitation scatter, the detector, the energy scale, whether the series changes) and looks up the fit bench's rule table for the experiment type (one spectrum: a single spectrum; spectra at three or more Qz levels, readbacks within 5e-4 1/A being one level: an XFNTR curve; otherwise, and where a Qz is not known, a series in time). It tries the table's method, then its fallbacks in order, and runs the first that is one of the reader's own fits (the width from the detector or the sum, escapes stripped or not, Poisson or data weights, the check of the sum's line); each cell of the table ends with the best of the reader's own fits by the table's rule, so one normally runs; only if all fail, the fit as set in the preferences. Each fit is tried on its own: one that fails is recorded and the next is tried. A fit with the width from the detector is used only once the detector noise has been set in the Fit options (the reader remembers that it was set; options kept before it remembered count as set when the noise differs from the default 0.12 keV): until then that width is an assumption, so the next method is tried instead, the detector is not recognised (unknown), and the tooltip says so. Where the table gives an error scale (its error bars made honest on the bench's tuning half: the errors times the method's own pull SD there), the errors are multiplied by it; the scale and the check of the sum's line are recorded in the fit's recipe (the Script pane, `flu.fit_lines(..., credible=..., error_scale=...)`), so a remake gives the same fit. The fit list's tooltip says the type and why, which methods were tried and why each was passed over, which ran, and what was recognised, followed by the list's usual tooltip. Use it to try the bench's choice on your data; the default fit stays the one to report. Caveats: it needs the beam energy in the MCA file (else it falls back and says so); with no line energy typed it recognises the line the fit finds; no other element's lines are told to it, so that axis is unknown; the bench's best methods for a series (Bayesian, template; a template fit also needs a measured blank) are not in the reader, so on a series it mostly runs the reader's own best; its score on the bench's held-out half is the row "the reader's option" of docs/studies/fitbench/recommender.md; a chosen method without the check of the sum's line can give a number where the default fit refuses one.
@@ -1372,7 +1379,7 @@ stable (burn tests), the confident 5 % time.
 
 - **"sample moved" in the Ref Patch join table (2026-12-03, #375).** A join where Sample_X or Tilt changed between the two scans says "sample moved"; its tooltip gives the changes. The beam is then on another, less dosed spot: the fitted factor measures the level change between the spots, and the slope check looks for a change of shape it cannot absorb. Sample_H is not counted, because the diffractometer moves it with the angle at every join. The script's `exp.join_checks(...)` has the same flag (`JoinCheck.moved`). Reports only; nothing is changed.
 
-- **"Between-scan error" (2026-12-03, #375).** Preferences, Reduction options, beside "Foil prior"; off by default. On, the joint patch adds to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt; the join table's "sample moved"): moved *and* the slope changed across the join (the join table's "slope changes"), 3.3 % at Qz 0.05–0.25 1/Å when the overlap points are a minute or more apart and 12 % above 0.25, because the new spot differs in shape as well as level; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above, whatever the slope; none below 0.05 either way. Old files whose headers lack the motors count as moved. A join whose slope cannot be judged (fewer than 3 overlap points a side) takes the moved value. The error column and the covariance grow; the values stay put to about 1e-4 of R (exactly, with a step at one join only; #422 asks whether the next join's fit should ignore the wider errors). The Script pane says `between_scans=True`. When to use it: when the joins' stated errors look too small (the join table's misses), or to compare fits. Either way, the covariance sidecar gives this step as its optional term `between_scan` (in the patch when on, offered when off), so a fitter can switch it on or off; its tails are heavier than a Gaussian's (the 95 % steps are in its provenance). The legacy patch never uses it.
+- **"Between-scan error" (2026-12-03, #375).** Preferences, Ref Patch group, beside "Foil prior"; off by default. On, the joint patch adds to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt; the join table's "sample moved"): moved *and* the slope changed across the join (the join table's "slope changes"), 3.3 % at Qz 0.05–0.25 1/Å when the overlap points are a minute or more apart and 12 % above 0.25, because the new spot differs in shape as well as level; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above, whatever the slope; none below 0.05 either way. Old files whose headers lack the motors count as moved. A join whose slope cannot be judged (fewer than 3 overlap points a side) takes the moved value. The error column and the covariance grow; the values stay put to about 1e-4 of R (exactly, with a step at one join only; #422 asks whether the next join's fit should ignore the wider errors). The Script pane says `between_scans=True`. When to use it: when the joins' stated errors look too small (the join table's misses), or to compare fits. Either way, the covariance sidecar gives this step as its optional term `between_scan` (in the patch when on, offered when off), so a fitter can switch it on or off; its tails are heavier than a Gaussian's (the 95 % steps are in its provenance). The legacy patch never uses it.
 
 - **Help, Error contributions, "Joins and misses" tab (2026-12-03).** One figure, three made-up replicates of the same join above Qz 0.25 (same earlier scan, three versions of the later one), each the two scans on top (R divided by the true curve; the later scan hollow as measured and filled once multiplied by the fitted factor) and below it the fitted factor f with ± σ and ± 3 σ against the true factor (1: the same absorber). A: a hit, f within 3 σ. B: the sample moved, the later scan came back 7 % brighter; the fit lines the scans up, but f is 6.6 σ from the truth: a miss. C: the new spot also has another slope; the shapes cross, the slope check flags it (z = −4.5) and f is 4 σ off. In green, the same factor with the reader's extra error X (5.6 % for B, 12 % for C): no longer misses. The caption defines, on this figure, the words the Between scans tab uses: join, overlap, earlier and later scan, scale factor f, error bar σ, true factor, hit, miss, step d = ln(f / true), sample moved, slope changed, extra error X. Read it before the Between scans tab. The data are made up from a fixed seed; the fit, the slope check and X are the reader's own.
 - **Help, Error contributions, "Between scans" tab (2026-12-03, #375).** Three figures, each with a plain title and a caption, that explain the between-scan step error (the "Between-scan error" preference above) without the study. Read them left to right:
@@ -1547,3 +1554,38 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   3.6 s a selection took, and its numbers meant nothing.
 - **No control:** a script can still fit any scan with `Experiment.curve(scan, x, y, fit=True)`. Selecting a fitted scan
   again reuses its fit.
+
+## Plots on hidden tabs drawn when shown (#415, 2026-12-03)
+
+- **What changed:** a plot on a tab that is not in front is no longer drawn. It is drawn once, when its tab is
+  shown. Examples: the Pilatus frames and the ROI panel behind SpecPlot at every scan selection, and the Burn
+  test tab during a burn test.
+- **When it matters:** on the NX school file, selecting a scan takes about 0.3 s instead of 0.5 s, and one frame
+  0.04 s instead of 0.24 s. The burn test of scan 15 takes 4.5 s instead of 5.9 s.
+- **Caveat:** the first look at a tab after a change takes the draw that used to happen earlier, about 0.2 s
+  for the Pilatus frames. Exported pictures (Save figure) are drawn as before.
+- **No control:** the variable `LSS_READER_DRAW_HIDDEN=1` draws every plot at once, as before.
+
+## Preferences > Plotting: maps fast on screen, smooth when saved (#415, 2026-12-03)
+
+- **What it does:** two menus for the GID map, the hit map and the GISAXS view.
+  - *Maps on screen*: Fast (default: each map pixel drawn as it is) or Smooth (bicubic, the look before).
+  - *Maps in saved figures* (a plot toolbar's Save): Smooth (default, bicubic), pixels as they are, or as on
+    screen.
+- **When to use it:** Smooth on screen for a picture to show someone; Fast for working. The saved figure gets its
+  own choice, so a fast screen still saves a smooth picture.
+- **Caveat:** bicubic smooths the picture between map pixels; it adds no information and is not more exact. No
+  number changes either way: exported data, cuts and fits read the map's numbers. The Pilatus frames are always
+  drawn pixel by pixel (pixels are data).
+- **Speed:** on the NX GID map a draw takes 0.17 s fast and 0.24 s smooth.
+
+## Fit lines: dI_width, the width's error, its own column (#420, 2026-12-04)
+
+- **What it shows:** after Fit lines, where the line's width was fitted on the series' sum, each row reads x, I, dI,
+  then `dI_width`: the area's error from the uncertainty of that width (half the change of the area between refits
+  at the width plus and minus its error). Export writes `<name>_flu_width.txt` (x, I, dI, dI_width) beside
+  `_flu.txt`.
+- **When to use it:** dI_width is common to every spectrum of the series. Leave it out for ratios and trends within
+  the series, where it cancels. Add it to dI in quadrature for a single number, or to compare with another series.
+- **Caveat:** not shown for the fallback, the detector's width or a fixed width (there is no fitted width), nor
+  after a Merge or a deleted row (it belongs to the rows Fit lines made). The row's tooltip says so.

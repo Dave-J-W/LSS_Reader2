@@ -1,4 +1,4 @@
-"""lss_core.xrf_conditions: the recogniser of the fit bench's condition axes (phase 6, task 1). Each axis on spectra
+"""lss_core.fitcore.xrf_conditions: the recogniser of the fit bench's condition axes (phase 6, task 1). Each axis on spectra
 built to sit clearly in one level; the recogniser never reads the truth; it is deterministic."""
 import ast
 import inspect
@@ -9,8 +9,8 @@ import pytest
 
 from fitbench import levels as L
 from fitbench.conditions import AXES as AXIS_DEFS
-from lss_core import xrf_conditions as X
-from lss_core.fluorescence import detector_fwhm
+from lss_core.fitcore import xrf_conditions as X
+from lss_core.fitcore.fluorescence import detector_fwhm
 from synthetic import mca_more as mm
 
 E = np.arange(1, 2001) * 0.01                  # keV, 10 eV channels

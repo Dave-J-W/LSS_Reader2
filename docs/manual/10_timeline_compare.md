@@ -9,6 +9,15 @@ came in, where the beam was on it, how its surface looked, what was measured and
 
 ![The Timeline tab](../gui/screens/14_timeline_tab.png)
 
+- **The date** is at the left end of the time axis. When the file runs past midnight, the tick at each
+  midnight shows the date (in blue, with a faint dotted line down through the lanes), and the line above the
+  lanes gives the dates.
+- **The legend** under the toolbar names the colour of each kind of scan in the file, and "paler: aborted"
+  when a scan was aborted. Hover a kind for what makes a scan that kind, and how many the file holds.
+- **The readout** at the right of the toolbar gives the date and clock time under the cursor and the scan
+  running then ("between S# 5 and S# 6" in a pause).
+- **The lanes fill the tab:** a taller window gives taller lanes, the sample-height and Reduced pictures most.
+
 ### The lanes, from top to bottom
 
 - **Events.** A red dashed line marked **"new sample?"** where the sample height was set to 0 (`set sh 0`).
@@ -35,9 +44,17 @@ Long gaps without scans are hatched across every lane.
 
 ### Moving around
 
-The wheel zooms the time axis about the cursor; drag to pan; double-click or **Fit all** shows the whole
-file. Hover anything for details. Click a scan bar or a height scan to select that scan: it opens on
-SpecPlot, with its fit.
+The wheel zooms the time axis about the cursor; drag in the lanes to pan; double-click or **Fit all** shows
+the whole file. Hover anything for details. Click a scan bar or a height scan to select that scan: it opens
+on SpecPlot, with its fit.
+
+**Drag along the time axis** (the strip of clock times at the top) to select every scan that runs in that
+range, as if you had picked them in the scan list. With "Whole series" ticked, the selection grows to the
+series as usual. A range with no scan says so in Messages.
+
+On a long file, labels and pictures keep their size at every zoom, so only those that do not overlap the ones
+already shown are drawn. Zoom in and the others appear. Every sample-height scan keeps a thin tick even when
+its picture is hidden. sx is shown to 10 µm; the tooltip keeps every digit.
 
 The tab reads the SPEC file when it is shown, and again after Update Specfile or a live read when the file
 has grown. New results appear when the tab is shown again.
