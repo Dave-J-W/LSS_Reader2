@@ -20,6 +20,8 @@
   - Tests: `test_fluorescence_recommended.py` (`test_a_table_fallback_carries_its_own_error_scale`,
     `test_a_methods_scale_in_a_cell_is_the_same_whatever_its_place`, `test_the_lookup_is_the_benchs`).
   - Measured: the fits the reader tries and their scales, on both copies, for every cell and both noise settings.
-  - The held-out half run again in xrf-fitbench (`docs/studies/fitbench/recommender.md` there).
+  - The held-out half run again in xrf-fitbench (`docs/studies/fitbench/recommender.md` there; C110). The bench's
+    single-spectrum |pull SD − 1| went from 0.135 to 0.097. The reader's option, on the reader's code since
+    #407, now gives every held-out spectrum a number.
 - **Numbers that changed:** one cell, single spectrum "high counts, far, tailed, stable":
   `readereach:m=p1p3`'s errors × 1 → × 1.5. The `OUTPUT_DECISIONS` row of 2026-12-04 has the details.
