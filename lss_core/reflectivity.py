@@ -305,7 +305,7 @@ def error_parts(detector, monitor):
     each box as netROI combines them; no excess."""
     p = detector.roiParts
     if p['budget']:
-        cS, cL, cR = p['counting']
+        cS, cL, cR = detector.countingParts()        # #448: one count more per box on a dark background
         s = float(detector.errors.counting_scale)
         amps = dict(p['monitor'][0])
         for k in (1, 2):

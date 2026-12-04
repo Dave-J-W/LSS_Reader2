@@ -117,6 +117,60 @@ def test_net_signal_monitor_term_is_on_the_net_not_the_boxes():
     assert neterr ** 2 == pytest.approx(cnt + net ** 2 * 0.004 ** 2, rel=1e-10)
 
 
+def _dark_point(model, peak=0.0, bg=0.0, seed=5, M=2e5):
+    """A frame with a weak (or no) spot on a dark background, a few counts far from the boxes, its boxes summed
+    at the spot (slit 11, background boxes 2 slits away)."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:195, 0:487]
+    img = rng.poisson(bg + peak * np.exp(-((xx - 240) ** 2 + (yy - 100) ** 2) / 2 / 3.0 ** 2)).astype(float)
+    img[10, 400] += 3.0                         # counts elsewhere in the frame: one count's size is known
+    d = _det(model)
+    d.peakLocate(img, np.sqrt(img), cen=[240, 100], mon=M)
+    d.sumROI(slit=[11, 11], cen=[240, 100], dir='H', bg=2.0)
+    return d
+
+
+def test_a_dark_point_gets_one_count_per_box_never_sigma_zero():
+    # #448: every box empty used to give sigma 0 (a perfect measurement); now one count's variance per box
+    M = 2e5
+    d = _dark_point(BUDGET, M=M)
+    assert d.roiParts['values'][0::2] == [0.0, 0.0, 0.0]
+    assert d.countScale() == pytest.approx(1 / M)
+    net, neterr = d.netROI()
+    assert net == 0.0
+    assert neterr == pytest.approx(np.sqrt(1.0 + 2.0 / 4.0) / M, rel=1e-12)   # sqrt(S+1 + (L+1 + R+1)/4) counts
+    assert _dark_point(ErrorModel('legacy'), M=M).netROI() == (0.0, 0.0)        # legacy unchanged, byte for byte
+
+
+def test_a_faint_spot_on_a_dark_background_adds_one_count_to_each_box():
+    M = 2e5
+    model = ErrorModel('budget', MonitorModel(sigma=0.004))
+    d = _dark_point(model, peak=0.4, M=M)
+    S, L, R = (v * M for v in d.roiParts['values'][0::2])
+    assert S > 0 and (L + R) / 2 < 3
+    net, neterr = d.netROI()
+    cnt = (S + 1 + (L + 1 + R + 1) / 4) / M ** 2
+    assert neterr ** 2 == pytest.approx(cnt + net ** 2 * 0.004 ** 2, rel=1e-10)
+
+
+def test_from_three_background_counts_per_box_the_error_is_unchanged():
+    M = 2e5
+    d = _dark_point(BUDGET, peak=2.0, bg=0.06, M=M)          # about 5 counts per box (81 pixels)
+    S, L, R = (v * M for v in d.roiParts['values'][0::2])
+    assert (L + R) / 2 >= 3
+    assert d.countingParts() == tuple(d.roiParts['counting'])
+    net, neterr = d.netROI()
+    assert neterr ** 2 == pytest.approx((S + (L + R) / 4) / M ** 2 + net ** 2 * U0 ** 2, rel=1e-10)
+
+
+def test_a_dark_points_error_parts_still_add_up():
+    from lss_core.errors import DEFAULT
+    from lss_core.reflectivity import error_parts
+    d = _dark_point(DEFAULT, peak=0.4)
+    net, neterr = d.netROI()
+    assert sum(p ** 2 for p in error_parts(d, 2e5)) == pytest.approx(neterr ** 2, rel=1e-12)
+
+
 def test_legacy_net_is_the_old_expression():
     img, err = _frame()
     d = _det('legacy')

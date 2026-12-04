@@ -315,6 +315,41 @@ class TwoDDetector:
     def _squares(amps):
         return np.sum([np.square(a) for a in amps.values()], axis=0)
 
+    def countScale(self):
+        """One raw count in the units of the last sumROI (monitor, absorbers and gain applied), from the frame
+        itself: a box's counting variance over its value (σ² = k² n and value = k n for Poisson counts), else
+        the median of error² / value over the frame's lit pixels; 0 when nothing in the frame is lit."""
+        p=self.roiParts
+        use=p.get('use') or [(b, 1.0) for b in p['boxes']]
+        num=den=0.0
+        for v,c,(ix,f) in zip(p['values'][0::2], p['counting'], use):
+            if v>0 and c>0 and f>0:
+                num+=c*c/f
+                den+=v
+        if den>0:
+            return num/den
+        img=np.asarray(self.imageData, float)
+        err=np.asarray(self.errorData, float)
+        lit=np.isfinite(img)&np.isfinite(err)&(img>0)&(err>0)
+        return float(np.median(err[lit]**2/img[lit])) if lit.any() else 0.0
+
+    def countingParts(self):
+        """The counting errors (signal box, two background boxes) of the last budget sumROI, before the counting
+        scale. #448: when the background boxes hold fewer than ``errors.LOW_BACKGROUND`` raw counts each on
+        average, each box gets one count's variance more, so a faint point on a dark background has an honest
+        error bar and never σ 0 (a dark point's boxes all empty). Unchanged otherwise, and without background
+        boxes."""
+        from lss_core.errors import LOW_BACKGROUND
+        p=self.roiParts
+        cS,cL,cR=p['counting']
+        if len(p.get('boxes', ()))<3:
+            return cS,cL,cR
+        k=self.countScale()
+        if not k>0 or (p['values'][2]+p['values'][4])/2.0/k>=LOW_BACKGROUND:
+            return cS,cL,cR
+        use=p.get('use') or [(b, 1.0) for b in p['boxes']]
+        return tuple(float(np.sqrt(c*c+(k*f)**2)) for c,(ix,f) in zip((cS,cL,cR), use[:3]))
+
     def netROI(self):
         """(net, error) of the boxes of the last sumROI: S - (B1 + B2)/2.
         Legacy: sqrt(sigerr^2 + (b1err^2 + b2err^2)/4), each box error with
@@ -325,7 +360,7 @@ class TwoDDetector:
         net=sig-(lbg+rbg)/2.0
         if not p['budget']:
             return net, np.sqrt(sigerr**2+(lbgerr**2+rbgerr**2)/4)
-        cS,cL,cR=(c*self.errors.counting_scale for c in p['counting'])   # C63/C64: s, 1 by default
+        cS,cL,cR=(c*self.errors.counting_scale for c in self.countingParts())   # C63/C64: s, 1 by default
         amps=dict(p['monitor'][0])
         for key,a in p['monitor'][1].items():
             amps[key]=amps.get(key,0.0)-a/2.0

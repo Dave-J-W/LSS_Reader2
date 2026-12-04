@@ -160,6 +160,15 @@ class ErrorModel:
 
 
 LEGACY = ErrorModel('legacy')
+# #448 (owner, 2026-12-04: "threshold the background and use the best method for it"): below this many
+# background counts per box (the mean of the two background boxes, raw counts, frames summed), a reflectivity
+# point's counting error adds one count's variance to each of its three boxes, sqrt(S+1 + (L+1 + R+1)/4) in
+# counts (the flat-prior posterior mean n+1 for each box's rate). Budget model only; the legacy numbers never
+# change. Measured on synthetic Poisson counts (tests/tools/ref_low_counts.py, docs/studies/ref_low_counts): with
+# today's sqrt(S + (L+R)/4) the worst coverage of net +- sigma over the signal is 30-60 % below 1 count per box,
+# 64-65 % at 2-3, 67 % at 5 (aim 68.27 %); with one count added it is 65-69 % below 3, never 0, and a bright point
+# on a dark background moves by under 1 % once its signal box holds 100 counts.
+LOW_BACKGROUND = 3.0
 DEFAULT_COUNTING_SCALE = 1.12   # C63's within-scan scale, confirmed on the real split tests (17a, #204)
 # The reduction's default since 2026-11-28 (the owner): budget errors, the counting part x 1.12. Before, the
 # default was LEGACY (D20); the legacy export fixtures are made with errors='legacy' explicitly.
