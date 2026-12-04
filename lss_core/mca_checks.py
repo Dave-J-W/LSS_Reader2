@@ -211,7 +211,10 @@ def _period_stats(c, m, mask, p, first, vscale):
         D[k], S[k] = (d * ind).sum(), (m0 * ind).sum()
         H.append(ind - np.convolve(ind, g, mode='same'))   # g is symmetric: d's dependence on each c_j
     H = np.array(H)
-    C = (H * (vscale * m0)) @ H.T                     # variance from the smooth (expected) counts
+    # variance from the smooth (expected) counts. einsum without BLAS, not `@`: with OPENBLAS_CORETYPE=Haswell (CI's
+    # pin, #407) OpenBLAS 0.3.34 segfaults in this (p x 4096) @ (4096 x p) product on AMD EPYC Zen 4/5 runners
+    # (9V74: 12 of 12 runs of test_mca_checks; 9V45: at p = 24, contiguous or not); p <= 24, so it costs nothing.
+    C = np.einsum('ik,jk->ij', H * (vscale * m0), H, optimize=False)
     if np.any(S <= 0):
         return None
     return D / S, C / np.outer(S, S)
