@@ -74,7 +74,7 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
     under CI's `OPENBLAS_CORETYPE=Haswell` pin. Told main man on #55; a PC session is probing the pin on its own
     branch (`claude/local-data-pin-zen4-probe`). `main`'s CI may go red on such runners until the pin is guarded.
 
-## Now: one system in two repositories (the owner, 2026-12-04)
+## Done: one system in two repositories (the owner, 2026-12-04; #451 merged `3949c3d`)
 
 - **The owner:** "Keep things consistent between fitbench and reader, it's really one system in two repos."
 - **In fitbench, [xrf-fitbench#19](https://github.com/Dave-J-W/xrf-fitbench/pull/19), merged `ad0c255`** (CI
@@ -83,7 +83,8 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
   - the reader's copy of the table is rebuilt from `rules.json`, and tests hold the two equal;
   - the held-out recommender rows were run again, the bench's and the reader's option;
   - note: `docs/notes/2026-12-04-one-system-fallback-scales.md`.
-- **Here:** `python tests/tools/sync_fitcore.py <xrf-fitbench> --rev ad0c255`, by pull request, with:
+- **Here, [#451](https://github.com/Dave-J-W/LSS_Reader2/pull/451), merged `3949c3d`** (CI green; merged once
+  `main`'s own run had finished): `python tests/tools/sync_fitcore.py <xrf-fitbench> --rev ad0c255`, with:
   - the `OUTPUT_DECISIONS` row: one single-spectrum cell, ×1 → ×1.5;
   - invariant I50;
   - `test_the_lookup_is_the_benchs` run on the shipped copy (the frozen bench holds the table of 2026-11-30);
@@ -92,7 +93,8 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 
 ## Next (ranked)
 
-0. **xrf-fitbench#15** (the supervisor's call): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
+0. **xrf-fitbench#15** (the supervisor's call; what it takes for "one system" is on #15, 2026-12-04: the mirrors'
+   rows on fitcore, the table rebuilt, both recommenders' held-out rows, one sync): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
    without squash", checked first on `main` with #18: 1,064 passed)** the reader's fit code is mastered in fitbench
    (`fitcore/`; the owner, 2026-12-04: "vendor peak fitting algorithms from fitbench"; the reader's side is
    LSS_Reader2#447). #15 brings the bench's mirrors of the reader's fit up to date and reruns the pages. #17 was
