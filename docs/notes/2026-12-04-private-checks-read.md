@@ -40,9 +40,15 @@
   - Measured here: the public power, from the committed `types_blanks*/detect/detect_scores.csv` in xrf-fitbench;
     `reflectivity.finish` on an empty array raises the `IndexError` (run).
   - Posted: xrf-fitbench#18, comment of 2026-12-04.
-- **Proposed, not done:**
-  - stage `types` with `--blank-dir`, so that the power can be measured on the private blanks, with a partner and
-    without;
-  - fallbacks ranked among methods that need no blank where the area method needs one;
-  - xrf-fitbench#15.
+- **Filed for the other sessions** (the owner, the same day: "Write up your recommendations and issues for other
+  agents to handle"; announced on #55):
+  - for main man (`lane:main-man`): #452 (the SPEC reader), #453 (the 3-point burn);
+  - for the supervisor and gidder:
+    - xrf-fitbench#20, first: stage `types` with `--blank-dir`, so that power can be measured on the private
+      blanks, with a partner and without;
+    - xrf-fitbench#21: the rule table where no blank is stated (fallbacks that can run, decided by power);
+    - xrf-fitbench#22: a decision on what the detection limit's error is for;
+    - xrf-fitbench#15: the mirrors;
+  - for gidder: the `p1p2p3` drift, as a data point on #441;
+  - #450 closed.
 - **Numbers that changed:** none.
