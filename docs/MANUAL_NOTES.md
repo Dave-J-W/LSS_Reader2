@@ -1553,3 +1553,14 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   3.6 s a selection took, and its numbers meant nothing.
 - **No control:** a script can still fit any scan with `Experiment.curve(scan, x, y, fit=True)`. Selecting a fitted scan
   again reuses its fit.
+
+## Plots on hidden tabs drawn when shown (#415, 2026-12-03)
+
+- **What changed:** a plot on a tab that is not in front is no longer drawn. It is drawn once, when its tab is
+  shown. Examples: the Pilatus frames and the ROI panel behind SpecPlot at every scan selection, and the Burn
+  test tab during a burn test.
+- **When it matters:** on the NX school file, selecting a scan takes about 0.3 s instead of 0.5 s, and one frame
+  0.04 s instead of 0.24 s. The burn test of scan 15 takes 4.5 s instead of 5.9 s.
+- **Caveat:** the first look at a tab after a change takes the draw that used to happen earlier, about 0.2 s
+  for the Pilatus frames. Exported pictures (Save figure) are drawn as before.
+- **No control:** the variable `LSS_READER_DRAW_HIDDEN=1` draws every plot at once, as before.
