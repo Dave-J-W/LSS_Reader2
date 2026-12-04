@@ -730,6 +730,8 @@ def finish(data, qc, qoff=0.0, norm_factor=None, rrf=True):
     or None when ``rrf`` is False.
     """
     data = np.array(data, dtype=float)
+    if data.ndim != 2 or len(data) == 0:
+        raise ValueError('the patched curve has no point to normalise (every point was dropped or excluded)')
     if data[0, 0] < qc:
         norm = np.max(data[np.where(data[:, 0] < qc)][:, 1])
         data[:, 1] = data[:, 1] / norm

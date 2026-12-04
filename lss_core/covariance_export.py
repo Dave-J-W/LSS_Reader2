@@ -802,7 +802,11 @@ def finish(cd, qc, qoff=0.0, norm_factor=None, rrf=True):
         norm = np.max(arr[np.where(arr[:, 0] < qc)][:, 1])
         sm = sm / norm
         prov['norm'] = float(norm)
-        i = int(np.flatnonzero((arr[:, 0] < qc) & (arr[:, 1] == norm))[0])
+        at = np.flatnonzero((arr[:, 0] < qc) & (arr[:, 1] == norm))
+        if not len(at):     # a NaN among the points below Qc: np.max gives NaN, which equals no point (#453)
+            raise ValueError('the points below Qc hold no finite reflectivity to normalise to (a NaN point: an '
+                             'empty frame or a zero monitor?)')
+        i = int(at[0])
         prov['norm_rel_err'] = float(cd.sigma_meas[i] / norm)     # its counting error: a free overall scale
     if norm_factor is not None:
         sm = sm / norm_factor

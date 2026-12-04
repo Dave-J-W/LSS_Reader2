@@ -32,6 +32,10 @@ def test_a_scan_with_only_its_s_and_d_lines(dataset):
     exp = Experiment(dataset)
     assert exp.scans[3].columns == {} and specread(dataset).Data[3]['ScanVar'] == []
     assert exp.scans[3].parameters.get('AbortedAfter') == 0
+    # #452: it is said, not only read silently: the flag, and the reason a reduction of it gives
+    assert exp.scans[3].parameters.get('NoLLine') is True
+    assert not any(s.parameters.get('NoLLine') for s in full.scans.values())
+    assert 'no #L line' in exp._missing_columns(3, ['L'])
     for n in full.scans:
         if n != 3:
             _same(exp.scans[n], full.scans[n])
@@ -87,6 +91,7 @@ def test_the_window_opens_the_file_and_selects_the_empty_scan(window, dataset, q
     window.openSpecFile(fname=dataset)
     qapp.processEvents()
     assert 99 in window.specData['ScanNums']
+    assert any('99' in m and 'no #L line' in m for m in recorder.messages), recorder.messages     # #452
     row = window.specData['ScanNums'].index(99)
     sweep._select_scans(window, qapp, [row])
     qapp.processEvents()

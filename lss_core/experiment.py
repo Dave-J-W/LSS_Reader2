@@ -567,7 +567,9 @@ class Experiment:
                        'in it)' % tuple(p['LabelMismatch']))
         if p.get('DroppedRows'):
             why.append('incomplete rows were dropped (%s)' % (p['DroppedRows'],))
-        if not self.scans[n].columns:
+        if p.get('NoLLine'):
+            why.append('its header has no #L line (SPEC aborted it before its first point, or is still writing it)')
+        elif not self.scans[n].columns:
             why.append('it holds no data row')
         return 'scan %d has no %s column%s%s' % (n, ' or '.join(missing), 's' if len(missing) > 1 else '',
                                                  (': ' + '; '.join(why)) if why else '')

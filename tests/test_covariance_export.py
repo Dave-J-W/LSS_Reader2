@@ -415,6 +415,18 @@ def test_finish_matches_the_reflectivity_finish_and_keeps_the_covariance():
         assert ref.provenance['norm'] > 0 and 0 < ref.provenance['norm_rel_err'] < 0.05
 
 
+def test_finish_says_in_words_when_there_is_nothing_to_normalise_to():
+    """#453: an empty curve, and a NaN among the points below Qc (np.max gives NaN, which equals no point), raised
+    IndexError in ``finish``; both now raise ValueError with the reason, which the window shows as a message."""
+    with pytest.raises(ValueError, match='no point to normalise'):
+        refl.finish(np.zeros((0, 3)), QC)
+    x = np.array([0.010, 0.015, 0.030])
+    cd = ce.CovData(x, np.array([1.0, np.nan, 0.1]), np.array([0.01, 0.0, 0.001]), np.ones((3, 1)),
+                    np.zeros((1, 1)), ['S1'])
+    with pytest.raises(ValueError, match='no finite reflectivity'):
+        ce.finish(cd, QC)
+
+
 def test_average_is_the_linearised_combination():
     """Binning: the W row of an average is Σ_j (w_j y_j/ȳ) W_j, so the log
     covariance of the average agrees with the exact (Monte Carlo) one to

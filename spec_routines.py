@@ -170,6 +170,7 @@ class specread:
                 line=fdata[start] if start<len(fdata) else '\n'     # a '#S' line ends the file: a header to come
                 num=int(fdata[startScanLineNums[i]].split()[1])
                 scanVar=[]          # this scan's #L; none (a header SPEC cut short, #450 A): no columns
+                noL=False           # no #L line at all: said by the window and Experiment (#452)
                 i=i+tmp
                 self.Data[num]={}
                 self.Par[num]={}
@@ -288,6 +289,7 @@ class specread:
                     # writing its header (a live file). No columns, no rows; it was a KeyError that made the whole
                     # file unreadable (#450, check A)
                     self.Data[num]['ScanVar']=scanVar
+                    noL=True
                 # the rest of this scan's block: SPEC's abort comment and a
                 # series end line follow the data (lss_core.series)
                 k=i-tmp
@@ -318,6 +320,8 @@ class specread:
                         words=extra[2:].split()
                         if 'Series' in words and 'end' in words:
                             extras['SeriesEnd']=parse_series(words[words.index('Series')+1:])
+                if noL:
+                    extras['NoLLine']=True
                 if self.Data[num]['ScanVar']!='Empty':
                     tmpdata,dropped=complete_rows(tmpdata)
                     if dropped:

@@ -924,6 +924,11 @@ class MainWindow (QMainWindow):
                 self.notify('Scan(s) %s: #L names %d columns, the rows hold %d values (scan %d); columns are matched by '
                             'position, so a label with a space in it shifts the later ones.' % (listText(odd),nl,nv,odd[0]),
                             title='SPEC file',level='warning')
+            nol=[n for n in scannums if isinstance(self.specPar.get(n),dict) and self.specPar[n].get('NoLLine')]
+            if nol:     # spec_routines: a scan whose header has no #L line (#452), read as a scan with no columns
+                self.notify('Scan(s) %s: no #L line, so no columns and no data (SPEC aborted the scan before its '
+                            'first point, or is still writing its header).' % listText(nol),
+                            title='SPEC file',level='info')
             self.scanlines=[self.specData[i]['ScanLine'] for i in scannums]
             first=self.ui.scanListWidget.count()
             self.ui.scanListWidget.addItems(self.scanlines)
