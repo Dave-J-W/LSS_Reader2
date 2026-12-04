@@ -5,6 +5,8 @@ import ast
 import os
 import time
 
+import pytest
+
 from lss_toolbox import ROOT, catalog, introspect
 
 
@@ -52,6 +54,8 @@ def _reference_imports_of(path, dirs):
     return out
 
 
+# slow (#439): 43 s on the runner; a study/table depth check, nightly. Parse-once's own tests below stay in quick.
+@pytest.mark.slow
 def test_every_file_the_tools_reach_lists_the_imports_the_walk_of_before_lists():
     introspect.forget()
     checked = 0
