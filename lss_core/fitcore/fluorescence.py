@@ -993,8 +993,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
        tried on its own: one that raises is recorded ('failed: <reason>') and the next is tried. The first that
        gives a number is the result; the area method's errors are times the cell's ``error_scale``, a table
        fallback's times its own in the cell (``fallback_scales``, by the same rule; 1 in a table without them), a
-       reader's last fallback's times its own. A method's scale in a cell is the same whichever of these it is. The Bayesian and template fits, and the other
-       packages, are not in the reader, and are passed over. A fit whose number is ``fit_line_series``' fallback
+       reader's last fallback's times its own. A method's scale in a cell is the same whichever of these it is.
+       The Bayesian and template fits, and the other packages, are not in the reader, and are passed over. A fit whose number is ``fit_line_series``' fallback
        (#407: the sum's line not credible or absent, the detector's width at the asked energy) is passed over
        for the next ('ran and fell back ...'); where every one falls back, the reader's fit as set runs (with the
        user's escape setting; its own fallback where it falls back too), its errors as fitted (the table's

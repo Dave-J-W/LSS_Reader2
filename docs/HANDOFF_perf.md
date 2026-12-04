@@ -77,12 +77,13 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 ## Now: one system in two repositories (the owner, 2026-12-04)
 
 - **The owner:** "Keep things consistent between fitbench and reader, it's really one system in two repos."
-- **In fitbench** (branch `claude/fitbench-table-copy`, its PR follows the held-out runs):
+- **In fitbench, [xrf-fitbench#19](https://github.com/Dave-J-W/xrf-fitbench/pull/19), merged `ad0c255`** (CI
+  green):
   - each table fallback carries its own error scale (`fallback_scales`);
   - the reader's copy of the table is rebuilt from `rules.json`, and tests hold the two equal;
   - the held-out recommender rows were run again, the bench's and the reader's option;
   - note: `docs/notes/2026-12-04-one-system-fallback-scales.md`.
-- **Here, after that merge:** `python tests/tools/sync_fitcore.py <xrf-fitbench> --rev <merge>`, with:
+- **Here:** `python tests/tools/sync_fitcore.py <xrf-fitbench> --rev ad0c255`, by pull request, with:
   - the `OUTPUT_DECISIONS` row: one single-spectrum cell, ×1 → ×1.5;
   - invariant I50;
   - `test_the_lookup_is_the_benchs` run on the shipped copy (the frozen bench holds the table of 2026-11-30);
