@@ -47,6 +47,18 @@ class _NoProgress:
         return lambda *a, **k: None
 
 
+def scan_line_number(line):
+    """The number of a '#S' line, or None for one SPEC has not finished writing (no newline yet: a live file
+    caught mid-line) or one without a number. Such a line is not a scan yet (#450, check A: it made the whole
+    file unreadable)."""
+    if not line.endswith('\n'):
+        return None
+    try:
+        return int(line.split()[1])
+    except (IndexError, ValueError):
+        return None
+
+
 def complete_rows(rows):
     """The data rows of a scan that have its usual number of values, and
     [(row index, number of values)] of the others: a line SPEC is still
@@ -98,7 +110,8 @@ class specread:
             self.Data['Message']='The file is not a valid specfile!!'
             print ('Error:: The file is not a valid specfile!!')
         else:
-            startScanLineNums=[i for i in range(startLineNum,len(fdata)) if fdata[i][:2]=='#S']
+            startScanLineNums=[i for i in range(startLineNum,len(fdata))
+                               if fdata[i][:2]=='#S' and scan_line_number(fdata[i]) is not None]
             self.progressDialog.setMaximum(len(startScanLineNums))
             self.progressDialog.show()
             if startLineNum>0:
@@ -154,15 +167,16 @@ class specread:
                 start=startScanLineNums[i]+1
                 onames=next((h[1] for h in reversed(motorheads) if h[0]<startScanLineNums[i]),
                             self.Data.get('MotorNames') or {})
-                line=fdata[start]
+                line=fdata[start] if start<len(fdata) else '\n'     # a '#S' line ends the file: a header to come
                 num=int(fdata[startScanLineNums[i]].split()[1])
+                scanVar=[]          # this scan's #L; none (a header SPEC cut short, #450 A): no columns
                 i=i+tmp
                 self.Data[num]={}
                 self.Par[num]={}
                 # every detector the header names, in header order (F53, #147): 'Detector' keeps the
                 # last one, as before, so a scan with both #B0 and #V (Pilatus first) stays a Vortex scan
                 self.Par[num]['Detectors']=[]
-                if fdata[start-1].split()[2]=='getandsave_mca':
+                if fdata[start-1].split()[2:3]==['getandsave_mca']:
                     self.Par[num]['Detector']='Vortex'
                     self.Par[num]['Detectors'].append('Vortex')
                     self.Data[num]['ScanVar']='Empty'
@@ -171,7 +185,11 @@ class specread:
                 tmpdata=[]
                 absorber_a=None     # (value,) from #A: it wins over the Absorber motor of #P, whatever the order
                 while line[:2]!='\n' and line[:2]!='#C':
+                    if line[:1]=='#' and not line.endswith('\n'):
+                        break       # a header line SPEC is still writing (the file's last line, #450 A): next read
                     if line[:2]=='#P':
+                        if start+1>=len(fdata) or not fdata[start+1].endswith('\n'):
+                            break   # its values' line not yet written whole (a live file, #450 A): next read
                         parName=line[4:].split()
                         start=start+1
                         parValue=spec_numbers(fdata[start][1:].split())
@@ -265,6 +283,11 @@ class specread:
                         line=fdata[start]
                     except:
                         break
+                if 'ScanVar' not in self.Data[num]:
+                    # no #L: SPEC aborted the scan at once ('#S' and '#D' only, seen in a real file) or is still
+                    # writing its header (a live file). No columns, no rows; it was a KeyError that made the whole
+                    # file unreadable (#450, check A)
+                    self.Data[num]['ScanVar']=scanVar
                 # the rest of this scan's block: SPEC's abort comment and a
                 # series end line follow the data (lss_core.series)
                 k=i-tmp

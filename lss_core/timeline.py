@@ -458,6 +458,8 @@ def burn_scale(exp, burn, beam_mm, unit='photons', **kw):
     d, q = res.safe_time()
     if d is not None and np.isfinite(d):
         return DoseScale(burn, float(d) * scale, q), _base_unit(res.dose_unit, scale)
+    if not res.limit_judged():      # nothing fitted (e.g. every frame empty): no bound either (#450, D)
+        raise ValueError('no trend fitted')
     total = float(res.dose_total or 0.0) * scale
     return DoseScale(burn, total, '', lower_bound=True,
                      note='no %.0f %% change within its own dose' % (100 * CHANGE)), _base_unit(res.dose_unit, scale)

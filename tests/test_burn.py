@@ -129,3 +129,18 @@ def test_gid_burn_on_real_scan_matches_reference(mode, window, qapp, recorder,
     assert got == pytest.approx(ref, rel=1e-6, abs=1e-12)
     assert t == pytest.approx(10.0 * np.arange(21))
     assert (fit is not None) == (mode == 'Intensity')
+
+
+def test_a_burn_with_no_fitted_trend_reports_no_limit_not_no_change():
+    """A reflectivity burn whose frames are all empty (beam off: 0 +- 0 on every frame; a real 3-frame burn, #450
+    check D) leaves no point to fit. Its summary must not read "no 5 % change within the horizon": nothing was
+    measured, so there is no limit."""
+    from lss_core import burn as burnmod
+    t = np.array([0.5, 1.5, 2.5])
+    res = burnmod.BurnResult(scan=1, kind='reflectivity', t=t, time='clock', points=[0, 1, 2])
+    res.values = {'intensity': (np.zeros(3), np.zeros(3))}
+    res.seconds = np.full(3, 1.0)
+    res.trends = burnmod.analyse(res.x, res.values)
+    assert not res.limit_judged() and res.safe_time()[1] == ''
+    text = burnmod.summary_text(res)
+    assert 'within the horizon' not in text and 'No limit' in text and 'no trend fitted' in text

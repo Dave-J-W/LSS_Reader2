@@ -91,20 +91,24 @@ def test_no_burn_no_scale_and_a_scale_in_another_unit_is_refused():
 
 
 class _Burn:
-    def __init__(self, safe, total=3.0):
+    def __init__(self, safe, total=3.0, judged=True):
         self.safe, self.dose_total, self.dose_scale, self.dose_unit = safe, total, 1e12, '1e+12 photons/mm2'
+        self.judged = judged
 
     def safe_time(self):
         return self.safe
 
+    def limit_judged(self):
+        return self.judged
+
 
 class _BurnExp:
-    def __init__(self, safe):
-        self.safe, self.kw = safe, None
+    def __init__(self, safe, judged=True):
+        self.safe, self.judged, self.kw = safe, judged, None
 
     def burn(self, n, **kw):
         self.kw = kw
-        return _Burn(self.safe)
+        return _Burn(self.safe, judged=self.judged)
 
 
 def test_the_burns_scale_from_its_dose_axis():
@@ -114,6 +118,8 @@ def test_the_burns_scale_from_its_dose_axis():
     assert e.kw['axis'] == 'dose' and e.kw['beam_mm'] == (1.0, 0.04) and e.kw['threshold'] == T.CHANGE
     sc, _ = T.burn_scale(_BurnExp((math.inf, '')), 4, (1.0, 0.04))      # no change within the burn
     assert sc.lower_bound and sc.dose == 3.0e12 and '≥' in sc.describe('photons/mm2')
+    with pytest.raises(ValueError, match='no trend fitted'):     # nothing fitted: no bound either (#450, D)
+        T.burn_scale(_BurnExp((math.inf, ''), judged=False), 4, (1.0, 0.04))
 
 
 def test_colours_run_from_teal_to_dark_red():

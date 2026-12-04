@@ -117,6 +117,13 @@ class BurnResult:
                 best = (c.change.confident, q)
         return best
 
+    def limit_judged(self, quantities=None):
+        """Whether a change time was estimated for any of the limit's quantities (``safe_time``'s): False when
+        no trend could be fitted (e.g. every frame empty, #450 check D). Then an infinite ``safe_time`` means no
+        limit, not "no change within the horizon"."""
+        use = self.limit_quantities if quantities is None else quantities
+        return any(c.change is not None for q, c in self.limit_trends().items() if q in use)
+
     def choose(self, quantity, model):
         """The user's model for ``quantity``'s change time (the owner,
         2026-11-28: "let the user decide which is correct"); None goes back
@@ -881,6 +888,9 @@ def summary_lines(res):
         out.append(('body', '  (%.0f %% confidence)' % (100 * lt[q].change.confidence), None))
         if lt is not res.trends:
             out.append(('body', '  (from %s)' % res.limit_from(), None))
+    elif res.trends and not res.limit_judged():
+        out.append(('section', 'No limit', None))
+        out.append(('body', '  no trend fitted', None))
     elif res.trends:
         out.append(('section', 'No %.0f %% change' % (100 * res.threshold), None))
         out.append(('body', '  within the horizon', None))
