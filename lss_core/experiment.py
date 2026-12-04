@@ -118,6 +118,9 @@ class ReflectivityResult:
     #                                                    through; ``patched`` is the output (#379)
     output_covdata: object = None                      # the stitched output's CovData before normalisation, or
     #                                                    None for the averaged chain (#379)
+    joins: list = None                                 # the averaged chain's joins as the patch made them
+    #                                                    (reflectivity.patch's ``joins``: the two curves after the
+    #                                                    drops, the factor and its source; the atlas, 2026-12-04)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -712,8 +715,9 @@ class Experiment:
         if not between_scans:                   # still wanted: the sidecar offers the term (#375)
             minutes = self._join_minutes(per_scan, order, pts)
         prior = self._foil_prior(per_scan, order) if foil_prior and method != 'legacy' else {}
+        joins = []
         patched = refl.patch(per_scan, order, drops, factors, method=method, notes=notes, step_terms=step_terms,
-                             prior=prior)
+                             prior=prior, joins=joins)
         chain = patched
         used = output_used(output, method, factors)
         cd = None
@@ -750,7 +754,7 @@ class Experiment:
                                   self._energy_kev(order), minutes, moved, slope, full, chips,
                                   {k: np.array([rates.get((k, p), np.nan) for p in pts[k]]) for k in per_scan}
                                   if rates else None)
-        res.chain, res.output_covdata = chain, cd
+        res.chain, res.output_covdata, res.joins = chain, cd, joins
         return res
 
     def _energy_kev(self, order):
@@ -829,11 +833,21 @@ class Experiment:
         (the calibrated foils' step, or 1 when both scans have the same absorber), the slit blades that moved,
         Monc/Monp across the join, the minutes between the overlap points, the slope change across the join, the
         sample's motors that moved (Sample_X, Tilt: #375) and the P29 verdict. ``result``: a ``reflectivity`` result of these scans to reuse; ``kw`` go to ``reflectivity``.
+        The points the result's ``drops`` removed are left out of each join's fit (2026-12-04; before, the checks
+        refitted every point).
         Returns a list of ``joinchecks.JoinCheck``."""
         from . import absorbers, joinchecks as jc, patching
         r = result if result is not None else self.reflectivity(scans, **kw)
         order = list(r.order)
         sc = patching.scans_from_reflectivity(r, order)
+        drops = (r.settings or {}).get('drops') or {}
+        if drops and r.points:                   # the points the patch's drops removed, out of the checks too
+            gone = set(refl.drop_points(r.per_scan, order, r.points, drops)[0])
+            sc = []
+            for n in order:
+                d = np.atleast_2d(np.asarray(r.per_scan[n], float))
+                keep = np.array([(int(n), int(p)) not in gone for p in r.points[n]], bool)
+                sc.append(patching.Scan(d[keep, 0], d[keep, 1], d[keep, 2], label='S# %d' % n))
         minutes = self._join_minutes(r.per_scan, order, r.points) if r.points else {}
         p0 = self.scans[order[0]].parameters
         energy = absorbers.energy_kev(p0['Wavelength']) if p0.get('Wavelength') else None

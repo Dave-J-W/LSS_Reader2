@@ -185,6 +185,17 @@ class Proposal:
     grid: np.ndarray = None
     objective: np.ndarray = None
     ok: bool = True
+    params: np.ndarray = None      # 'edge': the fit's parameters (ln a, b, c, Qoff[, Qc]) for ``curve`` (the atlas)
+    model_qc: float = None         # 'edge': the Qc the model was given (fixed unless fit_qc)
+    fit_qc: bool = False
+
+    def curve(self, qz):
+        """'edge': the fitted model at ``qz``, in the units of the r it was fitted to (a · R_F(Qz + Qoff, Qc) ·
+        exp(b (Qz − Qc) + c (Qz − Qc)²)); None for 'smooth' or a failed fit."""
+        if self.params is None:
+            return None
+        return np.exp(_edge_model(np.asarray(self.params, float), np.asarray(qz, float), self.model_qc,
+                                  self.fit_qc))
 
 
 def _prepare(qz, r, sigma, q_max, q_min):
@@ -396,7 +407,8 @@ def propose_qoff(qz, r, sigma=None, qc=QC_WATER, method='edge', q_max=None, q_mi
         note += ' ± %.5f (correlation with Qoff %+.2f)' % (qc_sig, corr)
     if outl:
         note += '; %d point(s) down-weighted (Qz %s)' % (len(outl), ', '.join('%.4f' % v for v in outl[:4]))
-    return Proposal(float(best), sig, qc_out, method, qc_sig, corr, q, outl, note, grid, vals)
+    return Proposal(float(best), sig, qc_out, method, qc_sig, corr, q, outl, note, grid, vals,
+                    params=None if method == 'smooth' else np.array(res.x, float), model_qc=qc, fit_qc=bool(fit_qc))
 
 
 # ---- Qoff and the Qz resolution fitted together (hand-off 09, owner 2026-11-26) ----------
