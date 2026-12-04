@@ -28,7 +28,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.transforms
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, Rectangle
 from matplotlib.text import Text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -173,38 +173,48 @@ def fig1():
                            width_ratios=[1, 1.75])
     bottom = fig.add_gridspec(1, 1, left=0.07, right=0.985, top=0.45, bottom=0.21)
 
-    # A: which fit gives the number, per run x partner
+    # A: which fit the detection pick handed each line condition to, per run x partner. Not a score (B and C are):
+    # the detection pick is a recommender; for each condition its rule table names one fit, and that fit's number
+    # is the pick's. A row is every line condition of one case; a cell counts the conditions one fit got.
     ax = fig.add_subplot(top[0, 0])
-    ylab, ypos, y = [], [], 0
+    fits = ['xeray:win=2/wt=0', 'larch:scatter=full/each=0/bg=1', 'template:win=2/series=1/smooth=5',
+            'pyxrf:bgw=0.5/wt=data/range=narrow', 'pymca:tails=0/bg=c2']
+    cases = []
     for key in ('old', 'new', 'r19'):
         lab, sha, folder = RUNS[key]
         fb = filled_by(folder)
         ls = line_scores(folder)
         for side in (True, False):
             conds = [c for (c, m) in ls if m == DET and part.get(ls[(c, m)]['blank']) == side]
-            cnt = collections.Counter(fb.get(c, 'other') for c in conds)
-            left = 0
-            for m, n in sorted(cnt.items(), key=lambda kv: -kv[1]):
-                ax.barh(y, n, left=left, color=COL.get(m, COL['other']), edgecolor='white')
-                if n >= 4:
-                    ax.text(left + n / 2, y, str(n), ha='center', va='center', fontsize=8, color='white')
-                left += n
-                OUT_ROWS.append(('F1', 'A conditions by filling fit', '%s %s %s' % (sha, side_name(side), m), m, n))
-            ylab.append('%s (%s)\n%s' % (sha, lab, side_name(side)))
-            ypos.append(y)
-            y += 1
-        y += 0.5
-    ax.set_yticks(ypos)
-    ax.set_yticklabels(ylab, fontsize=8)
-    ax.invert_yaxis()
-    ax.set_xlim(0, 50)
-    ax.set_xlabel('line conditions given a number by that fit (count)')
+            cases.append(('%s (%s)\n%s' % (sha, lab, side_name(side)), sha, side,
+                          collections.Counter(fb.get(c, 'other') for c in conds), len(conds)))
+    if any(set(cnt) - set(fits) for *_, cnt, _ in cases):
+        fits.append('other')
+    for i, (_, sha, side, cnt, n) in enumerate(cases):
+        for j, m in enumerate(fits):
+            k = cnt.get(m, 0)
+            if k:
+                ax.add_patch(Rectangle((j - 0.46, i - 0.43), 0.92, 0.86, color=COL.get(m, COL['other']),
+                                       alpha=min(1.0, 0.2 + 0.8 * k / n), lw=0))
+                OUT_ROWS.append(('F1', 'A conditions by filling fit', '%s %s %s' % (sha, side_name(side), m), m, k))
+            ax.text(j, i, '%d of %d' % (k, n) if k else '0', ha='center', va='center', fontsize=8,
+                    color='white' if k / n > 0.5 else ('black' if k else '#aaaaaa'))
+    for h in (1.5, 3.5):
+        ax.axhline(h, color='#888888', lw=0.8)
+    ax.set_xlim(-0.5, len(fits) - 0.5)
+    ax.set_ylim(len(cases) - 0.5, -0.5)
+    ax.set_xticks(range(len(fits)))
+    ax.set_xticklabels([short(m).replace(' ', '\n', 1) for m in fits], fontsize=8)
+    ax.set_yticks(range(len(cases)))
+    ax.set_yticklabels([c[0] for c in cases], fontsize=8)
+    ax.set_xlabel('the fit that gave the number (the one used on most of a condition\'s 20 replicates)', fontsize=9)
     ax.set_ylabel('fitbench commit; does the blank have a partner?')
-    ax.set_title('A. Which fit gives the number (the fit used on most replicates)', fontsize=10)
-    ax.legend(handles=[Patch(color=COL[m], label=short(m)) for m in (
-        'xeray:win=2/wt=0', 'larch:scatter=full/each=0/bg=1', 'template:win=2/series=1/smooth=5',
-        'pyxrf:bgw=0.5/wt=data/range=narrow', 'pymca:tails=0/bg=c2')], fontsize=7.5, loc='upper center',
-        bbox_to_anchor=(0.5, -0.17), ncol=3, frameon=False, title='fit that gives the number', title_fontsize=8)
+    ax.set_title('A. Which fit the detection pick handed each line condition to', fontsize=10)
+    ax.text(0.5, -0.27, 'Not a score: B and C say how good the numbers are. The detection pick is a\n'
+            'recommender: for each line condition its rule table names one fit, and that\n'
+            'fit\'s number is the pick\'s. A row is every line condition of one case (24 with\n'
+            'a partner blank, 48 without); a cell counts the conditions handed to that fit.',
+            transform=ax.transAxes, ha='center', va='top', fontsize=8, linespacing=1.25)
 
     # B: coverage_68 per condition, run x partner
     ax = fig.add_subplot(top[0, 1])
@@ -244,8 +254,10 @@ def fig1():
     ax.legend(handles=[Line2D([], [], color=HONEST, ls='--', label='0.68: an honest 1-sigma error'),
                        Line2D([], [], color='k', lw=2, label='median'),
                        Line2D([], [], marker='o', ls='', color='#0072B2', label='blank with a partner'),
-                       Line2D([], [], marker='o', ls='', color='#D55E00', label='blank without one')],
-              fontsize=7.5, loc='upper center', bbox_to_anchor=(0.5, -0.31), ncol=4, frameon=False)
+                       Line2D([], [], marker='o', ls='', color='#D55E00', label='blank without one'),
+                       Patch(color=UNDER, label='pink: the stated error is too small (understated)'),
+                       Patch(color=OVER, label='yellow: the stated error is too large (overstated)')],
+              fontsize=7.5, loc='upper center', bbox_to_anchor=(0.5, -0.31), ncol=3, frameon=False)
 
     # C: bias per condition without a partner: the fallbacks at ad0c255 against every engine's base fit
     ax = fig.add_subplot(bottom[0, 0])
@@ -413,8 +425,10 @@ def fig2():
     handles = ([Line2D([], [], marker='o', ls='', color=LINE_COL[ln], label='%s: median over conditions' % ln)
                 for ln in lines]
                + [Line2D([], [], color='#777777', lw=1.5, alpha=0.6, label='the middle half (25-75 %) of conditions'),
-                  Line2D([], [], color=HONEST, ls='--', label='0.68: an honest 1-sigma error')])
-    fig.legend(handles=handles, loc='upper left', bbox_to_anchor=(0.215, 0.935), ncol=5, fontsize=8, frameon=False)
+                  Line2D([], [], color=HONEST, ls='--', label='0.68: an honest 1-sigma error'),
+                  Patch(color=UNDER, label='C, pink: the stated error is too small (understated)'),
+                  Patch(color=OVER, label='C, yellow: the stated error is too large (overstated)')])
+    fig.legend(handles=handles, loc='upper left', bbox_to_anchor=(0.215, 0.94), ncol=4, fontsize=8, frameon=False)
     fig.text(0.01, 0.1, 'HOW EACH NUMBER IS MADE: engines.xrf_tune --bench blanks --stage grid --blank-dir '
              'private/water10 --blanks <all 9> --blank-replicates 20 --robust at xrf-fitbench ad0c255.\nA: zero.csv '
              'failed / n on the bare blanks: a "failed" fit gave no finite number. B: scores.csv |bias|, the mean '
