@@ -6,6 +6,18 @@ owner released them for this repository on 2026-12-04 ("f1 f2 do not have any se
 them in public repo"; `docs/notes/2026-12-04-real-blank-figures-public.md`). The summaries were posted on #450 and
 xrf-fitbench#18 and #15.
 
+In the Tools menu: **Made elsewhere > XRF fits on real blanks** (`real_blank_checks`).
+
+## The private data, and when the tests ran
+
+| set | blanks | taken | used here | conditions |
+|---|---|---|---|---|
+| the private blank set | 6, at 7.24, 18.3, 20 and 20.25 keV | 5 beamtimes, 2019 to 2022 | F1: its 3 clean held-out blanks, one each from 2019, 2021 and 2022 (1 with a measured partner blank) | 72 with a line |
+| water10 | 9 pure-water blanks at 10 keV, each the sum of a 16-point Qz sweep | 2 beamtimes in 2022 (7 tune, 2 held out) | F2: all 9 | 216 with a line, 54 bare |
+
+Every condition is 20 replicates x 10 spectra: 200 fits. The tests ran on the owner's PC on **2026-12-04, between
+about 07:07 and 08:04 US Central** (13:07 to 14:04 UTC): the runs below, in that order.
+
 ## How they are made
 
 Each run is xrf-fitbench's `engines.xrf_tune --bench blanks --stage grid --blank-replicates 20 --robust` on a
@@ -25,7 +37,9 @@ It reads the run folders on the owner's PC, so it runs only there (in the xrf-sh
 
 **Per condition:**
 - bias = the mean relative error of the area over the condition's 200 fits (`scores.csv`);
-- coverage_68 = the fraction of fits with |error| < the stated sigma (`robust.csv`);
+- coverage_68 = the fraction of fits with |error| < the stated sigma (`robust.csv`). Above 0.68 the stated error is
+  too large (overstated, shaded yellow); below 0.68 too small (understated, shaded pink); within 0.05 of 0.68 the
+  figures call it about right;
 - the fit that gives the detection pick's number is `recommend_log.csv`'s "filled".
 
 The template fit needs a measured partner blank at the same energy and readout. Without one, the table's fallbacks
@@ -39,9 +53,9 @@ give the number.
   - **Before xfb#18,** the pick was `xeray:win=2/wt=0` (and `larch`) everywhere.
   - **Since xfb#18,** it is the template where there is a partner. Where there is none, the table's fallbacks give
     the number: `pyxrf … range=narrow` on 37 conditions, `pymca:tails=0/bg=c2` on 11.
-- **B.** With a partner, the stated error over-covers (coverage 0.83, from the ×2.06 scale). Without one, coverage
-  was honest before xfb#18 (0.67) and collapsed with xfb#18 (0.005). xfb#19's per-fallback scales lift it only to
-  0.415.
+- **B.** With a partner, the stated error is overstated (coverage 0.83, from the ×2.06 scale). Without one, it was
+  about right before xfb#18 (0.67) and badly understated with xfb#18 (0.005). xfb#19's per-fallback scales lift it
+  only to 0.415, still understated.
 - **C.** Scaling cannot fix it, because the fallbacks' areas are biased: median −15 % and −18 %. Each engine alone,
   on the same 48 no-partner conditions:
   - `xeray:win=2/wt=0`: +0.6 %, coverage 0.71;

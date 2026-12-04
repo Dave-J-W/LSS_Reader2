@@ -26,6 +26,7 @@ import sys
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+import matplotlib.transforms
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.text import Text
@@ -51,7 +52,21 @@ COL = {'template:win=2/series=1/smooth=5': '#0072B2', 'pyxrf:bgw=0.5/wt=data/ran
 CLIP = (-50, 30)    # F1 C's bias axis, %; points beyond are drawn at the edge and counted in the tick label
 LINE_COL = {'Cu K': '#D55E00', 'Zn K': '#0072B2', 'Er L': '#009E73'}
 HONEST = '#009E73'
+# coverage_68 against 0.68: below, the stated error is too small (understated); above, too large (overstated)
+UNDER, OVER = '#f6dce9', '#fbf0bd'          # their shading
+UNDER_TXT, OVER_TXT = '#8a2b5c', '#7a6200'  # their labels
+TOL = 0.05                                  # within 0.05 of 0.68 is called about right
 OUT_ROWS = []
+
+
+def verdict(c):
+    if c is None:
+        return 'no coverage'
+    if c < 0.68 - TOL:
+        return 'error understated'
+    if c > 0.68 + TOL:
+        return 'error overstated'
+    return 'error about right'
 
 
 def rows(path):
@@ -206,14 +221,23 @@ def fig1():
             ax.plot([x - 0.3, x + 0.3], [mv, mv], color='k', lw=2)
             OUT_ROWS.append(('F1', 'B coverage_68', '%s %s' % (sha, side_name(side)), DET, mv))
             xt.append(x)
-            xl.append('%s\n%s\n%s (%d)\nmedian %.3f' % (sha, lab, side_name(side), len(v), mv))
+            xl.append('%s\n%s\n%s (%d)\nmedian %.3f\n%s' % (sha, lab, side_name(side), len(v), mv,
+                                                       verdict(mv).replace('error ', '')))
             x += 1
         x += 0.5
+    ax.axhspan(-0.25, 0.68, color=UNDER, lw=0, zorder=0)
+    ax.axhspan(0.68, 1.25, color=OVER, lw=0, zorder=0)
     ax.axhline(0.68, color=HONEST, lw=1.2, ls='--')
+    tr = matplotlib.transforms.blended_transform_factory(ax.transAxes, ax.transData)
+    ax.text(0.5, 1.14, 'above 0.68: the stated error is too large (overstated): more than 68 % of fits fall within '
+            '1 sigma', transform=tr, ha='center', va='center', fontsize=8, color=OVER_TXT, weight='bold')
+    ax.text(0.5, -0.14, 'below 0.68: the stated error is too small (understated): fewer than 68 % of fits fall '
+            'within 1 sigma', transform=tr, ha='center', va='center', fontsize=8, color=UNDER_TXT, weight='bold')
     ax.set_xticks(xt)
     ax.set_xticklabels(xl, fontsize=8)
     ax.set_xlim(-0.6, x - 0.9)
-    ax.set_ylim(-0.03, 1.03)
+    ax.set_ylim(-0.25, 1.25)
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xlabel('fitbench commit; partner blank or not, line conditions; median coverage')
     ax.set_ylabel('coverage_68\n(fraction of fits with |error| < stated sigma)')
     ax.set_title('B. Is the stated error honest? Each dot one condition, the bar its median', fontsize=10)
@@ -254,8 +278,8 @@ def fig1():
                 ax.scatter(pts, [lim] * len(pts), s=18, marker=mk, color=col, lw=0, clip_on=False)
         mv = med(v)
         ax.plot([i - 0.35, i + 0.35], [mv, mv], color='k', lw=2)
-        labels.append('%s\n(%d)\n\nmedian %+.1f %%\ncoverage %.2f\nbeyond: %d up, %d down'
-                      % (lab, n, mv, cov, len(above), len(below)))
+        labels.append('%s\n(%d)\n\nmedian %+.1f %%\ncoverage %.2f\n(%s)\nbeyond: %d up, %d down'
+                      % (lab, n, mv, cov, verdict(cov), len(above), len(below)))
         grp = '%d no-partner line conditions' % n
         OUT_ROWS.append(('F1', 'C median bias % (no partner)', grp, gid, mv))
         OUT_ROWS.append(('F1', 'C median coverage_68 (no partner)', grp, gid, cov))
@@ -278,7 +302,8 @@ def fig1():
              'of fits with |error| < stated sigma (robust.csv). The fit that gives the detection pick\'s number is '
              'recommend_log.csv\'s "filled":\nthe template needs a measured partner blank at the same energy and '
              'readout; without one, the table\'s fallbacks fill in. The engines alone are at 38b71e3 (base fits, '
-             'unchanged by #19).', fontsize=8, va='top', linespacing=1.3)
+             'unchanged by #19).\nCoverage above 0.68: the stated error is too large (overstated); below 0.68: too '
+             'small (understated); within %.2f of 0.68: about right.' % TOL, fontsize=8, va='top', linespacing=1.3)
     fig.text(0.01, 0.022, 'NOT SHOWN: the bare-blank detection threshold (a low threshold is not detection power: '
              'power is in the committed public detect runs); the tune half; the time-series and single-spectrum '
              'picks; any spectrum or blank name (private).', fontsize=8, va='top', color='#7a0000')
@@ -357,7 +382,14 @@ def fig2():
                 ax.plot(st.median(v), yv, 'o', color=LINE_COL[ln], ms=5)
                 OUT_ROWS.append(('F2', title, ln, m, st.median(v)))
         if ref is not None:
+            ax.axvspan(xlim[0], ref, color=UNDER, lw=0, zorder=0)
+            ax.axvspan(ref, xlim[1], color=OVER, lw=0, zorder=0)
             ax.axvline(ref, color=HONEST, ls='--', lw=1)
+            # the first group's header row holds no data: the two sides are named there
+            ax.text((xlim[0] + ref) / 2, heads[0], 'stated error too small\n(understated)', ha='center',
+                    va='center', fontsize=7.5, color=UNDER_TXT, weight='bold')
+            ax.text((ref + xlim[1]) / 2, heads[0], 'too large\n(overstated)', ha='center', va='center',
+                    fontsize=7.5, color=OVER_TXT, weight='bold')
         if kind == 'abias':
             ax.set_xscale('log')
         ax.set_xlim(*xlim)
@@ -388,7 +420,8 @@ def fig2():
              'failed / n on the bare blanks: a "failed" fit gave no finite number. B: scores.csv |bias|, the mean '
              'relative error of the area per condition. C: robust.csv coverage_68.\nThe reader\'s fit options '
              '(p1p3 ..., readereach) run on fitcore at ad0c255 with their gates; the reader\'s never-refuse path is '
-             'reader=1.', fontsize=8, va='top', linespacing=1.3)
+             'reader=1. C: coverage above 0.68, the stated error is too large (overstated); below 0.68, too small '
+             '(understated).', fontsize=8, va='top', linespacing=1.3)
     fig.text(0.01, 0.03, 'NOT SHOWN: detection power (the bare-blank threshold is not power; power is in the '
              'committed public detect runs, where the template leads); any spectrum or blank name (private); the '
              'split by blank.', fontsize=8, va='top', color='#7a0000')
