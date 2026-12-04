@@ -13,6 +13,8 @@ import burn_shoulder_study as S          # noqa: E402
 NX = os.path.join(ROOT, S.NX)
 
 
+# slow (#439): 10 s on the runner; a study/table depth check, nightly. The study's unit tests below stay in quick.
+@pytest.mark.slow
 def test_a_tiny_run_reads_the_truth():
     rows = S.run(parts=('A', 'B'), replicates=2, workers=1, cases=['nx15_like'], shapes=['gaussian'])
     assert {(r['part'], r['monitor']) for r in rows} == {('A', 1e7)} | {('B', m) for m in S.PART_B['monitors']}

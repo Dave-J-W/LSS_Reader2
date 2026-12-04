@@ -165,6 +165,8 @@ def test_the_texts_poisson_statements():
     assert raw < 0.2 < fc.poisson_interval(0, 2.0, fc.CL_1SIGMA)[1]
 
 
+# slow (#439): 14 s on the runner; a study/table depth check, nightly. Table X, I and the Poisson spot checks stay in quick.
+@pytest.mark.slow
 def test_table_xii_sensitivity():
     """Table XII at a few backgrounds (each is the mean of µ2 over experiments with no signal)."""
     want = {r['b']: r for r in _rows('table_xii_sensitivity.csv')}
@@ -203,6 +205,8 @@ def test_the_statistics_are_minus_two_log_r():
         assert fc.delta_chi2_gauss([x], [0.0], [mu], [max(x, 0.0)], [1.0]) == pytest.approx(-2 * math.log(rx))
 
 
+# slow (#439): 11 s on the runner; a study/table depth check, nightly. test_mc_region_does_not_depend_on_the_order_of_points stays in quick.
+@pytest.mark.slow
 def test_the_monte_carlo_construction_reproduces_table_x():
     """mc_region with a simulator and −2 ln R as the statistic (Eqs. 5.4, 5.7) finds the interval of Table X:
     the general machinery, checked against the exact answer at 90 %."""

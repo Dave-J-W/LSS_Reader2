@@ -4,11 +4,15 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'tools'))
 import mca_fit_gauntlet as g          # noqa: E402
 import mca_study                      # noqa: E402
 
 
+# slow (#439): 45 s on the runner; a study/table depth check, nightly. The import below stays in quick.
+@pytest.mark.slow
 def test_the_study_figures_from_a_tiny_run(tmp_path):
     run = tmp_path / 'gauntlet'
     g.main(['--out', str(run), '--design', 'robust,counts,series,random', '--methods', 'study', '--compton', 'shells',
@@ -22,3 +26,8 @@ def test_the_study_figures_from_a_tiny_run(tmp_path):
     assert numbers['B1_box_counts']['Zn Kα (the line)'] > 0
     assert len(numbers['B7']) == 4 * 20                  # four conclusions over the 5 × 4 grid
     assert numbers['B3']['neyman_c'] == numbers['B3']['neyman_c']   # finite
+
+
+def test_the_tool_and_the_gauntlet_import():
+    """Quick smoke (#439): the study tool and the gauntlet it reads still import."""
+    assert callable(mca_study.main) and callable(g.main)
