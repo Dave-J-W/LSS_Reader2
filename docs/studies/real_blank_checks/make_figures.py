@@ -1,0 +1,410 @@
+"""Figures of the 2026-12-04 checks on private blanks (LSS_Reader2 #450, xrf-fitbench #18/#19), remade from the run
+folders in one command. The runs read private blanks; the figures and numbers.csv hold only method ids, counts and
+medians, and the owner released them for LSS_Reader2 (docs/notes/2026-12-04-real-blank-figures-public.md).
+
+    python make_figures.py [--worktrees DIR]      # in the xrf-shootout fitting environment, on the owner's PC
+
+``--worktrees``: the folder holding the xrf-fitbench worktrees the runs were made in (default: four folders up from
+this file, where they are on the owner's PC). Writes, next to this file:
+  F1_no_partner.png   the detection pick on the private blank set: which fit gives the number, and what it is worth
+  F2_water10.png      9 real 10 keV water blanks: no-number rate on bare blanks, |bias| and coverage with a line
+  numbers.csv         every value drawn, one row per (figure, panel, group, method)
+
+Every number is a median over conditions of a score the bench wrote (scores.csv, robust.csv, zero.csv,
+recommend_log.csv); nothing is refitted here.
+
+Layout rules (owner, 2026-12-04): every axis has its own label (a title never labels an axis), and no two texts
+overlap. ``check_layout`` enforces the second: the script refuses to write a figure in which two texts overlap or a
+text runs off the figure.
+"""
+import collections
+import csv
+import os
+import statistics as st
+import sys
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+from matplotlib.text import Text
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+F79 = os.path.abspath(sys.argv[sys.argv.index('--worktrees') + 1] if '--worktrees' in sys.argv
+                      else os.path.join(HERE, '..', '..', '..', '..'))
+CHK = os.path.join('private', 'checks', '2026-12-04')
+# the runs, as data: (label, commit, folder)
+RUNS = {
+    'old': ('before #18', 'd49945b', os.path.join(F79, 'xfb-old-d49945b', CHK, 'check_old')),
+    'new': ('#18', '38b71e3', os.path.join(F79, 'xfb-grid', CHK, 'check_new')),
+    'r19': ('#19', 'ad0c255', os.path.join(F79, 'xfb-main-ad0c255', CHK, 'check_19')),
+}
+WIDE = os.path.join(F79, 'xfb-grid', CHK, 'check_wide')          # every engine's base fits, at 38b71e3
+WATER = os.path.join(F79, 'xfb-main-ad0c255', CHK, 'water10_all')
+BLANKS = os.path.join(F79, 'xfb-grid', 'private', 'blanks', 'blanks.csv')
+DET = 'recommender:type=detection_limit'
+# Okabe-Ito
+COL = {'template:win=2/series=1/smooth=5': '#0072B2', 'pyxrf:bgw=0.5/wt=data/range=narrow': '#E69F00',
+       'pymca:tails=0/bg=c2': '#D55E00', 'xeray:win=2/wt=0': '#009E73', 'larch:scatter=full/each=0/bg=1': '#CC79A7',
+       'other': '#999999'}
+CLIP = (-50, 30)    # F1 C's bias axis, %; points beyond are drawn at the edge and counted in the tick label
+LINE_COL = {'Cu K': '#D55E00', 'Zn K': '#0072B2', 'Er L': '#009E73'}
+HONEST = '#009E73'
+OUT_ROWS = []
+
+
+def rows(path):
+    with open(path, encoding='utf-8') as f:
+        return list(csv.DictReader(f))
+
+
+def fnum(s):
+    return float(s) if s not in ('', None) else None
+
+
+def med(v):
+    v = [x for x in v if x is not None]
+    return st.median(v) if v else None
+
+
+def has_partner():
+    return {r['id']: bool(r['partner'].strip()) for r in rows(BLANKS)}
+
+
+def line_scores(folder):
+    """{(condition, method): dict(bias, cov, pull_sd, err_ratio, blank, target, n, failed)} for conditions with a
+    line."""
+    rob = {(r['condition'], r['method']): r for r in rows(os.path.join(folder, 'robust.csv'))}
+    out = {}
+    for r in rows(os.path.join(folder, 'scores.csv')):
+        k = (r['condition'], r['method'])
+        rb = rob.get(k, {})
+        out[k] = dict(bias=fnum(r['bias']), cov=fnum(rb.get('coverage_68')), pull_sd=fnum(r['pull_sd']),
+                      err_ratio=fnum(r['err_ratio']), blank=r['blank'], target=r['target'], n=int(r['n']),
+                      failed=int(r['failed']))
+    return out
+
+
+def filled_by(folder):
+    """{condition: the fit that gave the detection pick's number on most replicates}"""
+    c = collections.defaultdict(collections.Counter)
+    for r in rows(os.path.join(folder, 'recommend_log.csv')):
+        if r['type'] == 'detection_limit' and r['purpose'] == 'data':
+            c[r['condition']][r['filled'].split(' (')[0]] += 1
+    return {k: v.most_common(1)[0][0] for k, v in c.items()}
+
+
+def short(m):
+    return {'template:win=2/series=1/smooth=5': 'template (partner blank)',
+            'pyxrf:bgw=0.5/wt=data/range=narrow': 'pyxrf narrow',
+            'pymca:tails=0/bg=c2': 'pymca c2', 'xeray:win=2/wt=0': 'xeray win=2/wt=0',
+            'larch:scatter=full/each=0/bg=1': 'larch full/bg=1'}.get(m, m)
+
+
+def side_name(side):
+    return 'partner' if side else 'no partner'
+
+
+# ---- the layout guard -----------------------------------------------------------------------------------------
+
+def _texts(fig):
+    """Every text the figure draws: titles, axis labels, tick labels, legends, figure texts and annotations."""
+    ticks = set()                    # every tick label object, the axis' spare ones included (never drawn)
+    drawn = []                       # the tick labels drawn: at a tick inside the view
+    for ax in fig.axes:
+        for axis, lim, i in ((ax.xaxis, ax.get_xlim(), 0), (ax.yaxis, ax.get_ylim(), 1)):
+            for tk in axis.get_major_ticks() + axis.get_minor_ticks():
+                ticks.update((id(tk.label1), id(tk.label2)))
+            lo, hi = sorted(lim)
+            for t in (axis.get_majorticklabels() + axis.get_minorticklabels()):
+                if t.get_visible() and t.get_text().strip() and lo <= t.get_position()[i] <= hi:
+                    drawn.append(t)
+    out = [t for t in fig.findobj(Text)
+           if id(t) not in ticks and t.get_visible() and t.get_text().strip()]
+    return out + drawn
+
+
+def check_layout(fig, name):
+    """Refuse (SystemExit) a figure in which two texts overlap or a text runs off the figure; say which."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    W, H = fig.bbox.width, fig.bbox.height
+    boxes = [(t, t.get_window_extent(r)) for t in _texts(fig)]
+    bad = []
+    for t, b in boxes:
+        if b.x0 < -0.5 or b.y0 < -0.5 or b.x1 > W + 0.5 or b.y1 > H + 0.5:
+            bad.append('off the figure: %r' % t.get_text()[:50])
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i][1], boxes[j][1]
+            if a.x0 < b.x1 - 0.5 and b.x0 < a.x1 - 0.5 and a.y0 < b.y1 - 0.5 and b.y0 < a.y1 - 0.5:
+                bad.append('overlap: %r / %r' % (boxes[i][0].get_text()[:40], boxes[j][0].get_text()[:40]))
+    if bad:
+        raise SystemExit('%s not written, its layout fails:\n  %s' % (name, '\n  '.join(bad)))
+
+
+# ---- F1 -------------------------------------------------------------------------------------------------------
+
+def fig1():
+    part = has_partner()
+    fig = plt.figure(figsize=(15, 12.5))
+    fig.text(0.01, 0.988, 'F1. The detection pick (recommender:type=detection_limit) on the private blank set: '
+             'which fit gives the number, and what it is worth', fontsize=13, weight='bold', va='top')
+    fig.text(0.01, 0.963, 'Held-out half: 3 real blanks, 72 conditions with an injected line (1 blank with a measured '
+             'partner blank: 24 conditions; 2 without: 48), 20 replicates x 10 spectra each.', fontsize=9.5,
+             va='top')
+    top = fig.add_gridspec(1, 2, left=0.115, right=0.985, top=0.92, bottom=0.62, wspace=0.42,
+                           width_ratios=[1, 1.75])
+    bottom = fig.add_gridspec(1, 1, left=0.07, right=0.985, top=0.45, bottom=0.21)
+
+    # A: which fit gives the number, per run x partner
+    ax = fig.add_subplot(top[0, 0])
+    ylab, ypos, y = [], [], 0
+    for key in ('old', 'new', 'r19'):
+        lab, sha, folder = RUNS[key]
+        fb = filled_by(folder)
+        ls = line_scores(folder)
+        for side in (True, False):
+            conds = [c for (c, m) in ls if m == DET and part.get(ls[(c, m)]['blank']) == side]
+            cnt = collections.Counter(fb.get(c, 'other') for c in conds)
+            left = 0
+            for m, n in sorted(cnt.items(), key=lambda kv: -kv[1]):
+                ax.barh(y, n, left=left, color=COL.get(m, COL['other']), edgecolor='white')
+                if n >= 4:
+                    ax.text(left + n / 2, y, str(n), ha='center', va='center', fontsize=8, color='white')
+                left += n
+                OUT_ROWS.append(('F1', 'A conditions by filling fit', '%s %s %s' % (sha, side_name(side), m), m, n))
+            ylab.append('%s (%s)\n%s' % (sha, lab, side_name(side)))
+            ypos.append(y)
+            y += 1
+        y += 0.5
+    ax.set_yticks(ypos)
+    ax.set_yticklabels(ylab, fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 50)
+    ax.set_xlabel('line conditions given a number by that fit (count)')
+    ax.set_ylabel('fitbench commit; does the blank have a partner?')
+    ax.set_title('A. Which fit gives the number (the fit used on most replicates)', fontsize=10)
+    ax.legend(handles=[Patch(color=COL[m], label=short(m)) for m in (
+        'xeray:win=2/wt=0', 'larch:scatter=full/each=0/bg=1', 'template:win=2/series=1/smooth=5',
+        'pyxrf:bgw=0.5/wt=data/range=narrow', 'pymca:tails=0/bg=c2')], fontsize=7.5, loc='upper center',
+        bbox_to_anchor=(0.5, -0.17), ncol=3, frameon=False, title='fit that gives the number', title_fontsize=8)
+
+    # B: coverage_68 per condition, run x partner
+    ax = fig.add_subplot(top[0, 1])
+    xt, xl, x = [], [], 0
+    for key in ('old', 'new', 'r19'):
+        lab, sha, folder = RUNS[key]
+        ls = line_scores(folder)
+        for side in (True, False):
+            v = [s['cov'] for (c, m), s in ls.items() if m == DET and part.get(s['blank']) == side and s['cov']
+                 is not None]
+            jit = [x + 0.25 * ((i * 0.618) % 1 - 0.5) for i in range(len(v))]
+            ax.scatter(jit, v, s=12, color='#0072B2' if side else '#D55E00', alpha=0.7, lw=0)
+            mv = med(v)
+            ax.plot([x - 0.3, x + 0.3], [mv, mv], color='k', lw=2)
+            OUT_ROWS.append(('F1', 'B coverage_68', '%s %s' % (sha, side_name(side)), DET, mv))
+            xt.append(x)
+            xl.append('%s\n%s\n%s (%d)\nmedian %.3f' % (sha, lab, side_name(side), len(v), mv))
+            x += 1
+        x += 0.5
+    ax.axhline(0.68, color=HONEST, lw=1.2, ls='--')
+    ax.set_xticks(xt)
+    ax.set_xticklabels(xl, fontsize=8)
+    ax.set_xlim(-0.6, x - 0.9)
+    ax.set_ylim(-0.03, 1.03)
+    ax.set_xlabel('fitbench commit; partner blank or not, line conditions; median coverage')
+    ax.set_ylabel('coverage_68\n(fraction of fits with |error| < stated sigma)')
+    ax.set_title('B. Is the stated error honest? Each dot one condition, the bar its median', fontsize=10)
+    ax.legend(handles=[Line2D([], [], color=HONEST, ls='--', label='0.68: an honest 1-sigma error'),
+                       Line2D([], [], color='k', lw=2, label='median'),
+                       Line2D([], [], marker='o', ls='', color='#0072B2', label='blank with a partner'),
+                       Line2D([], [], marker='o', ls='', color='#D55E00', label='blank without one')],
+              fontsize=7.5, loc='upper center', bbox_to_anchor=(0.5, -0.31), ncol=4, frameon=False)
+
+    # C: bias per condition without a partner: the fallbacks at ad0c255 against every engine's base fit
+    ax = fig.add_subplot(bottom[0, 0])
+    ls19 = line_scores(RUNS['r19'][2])
+    fb19 = filled_by(RUNS['r19'][2])
+    lsw = line_scores(WIDE)
+    groups = []
+    for m in ('pyxrf:bgw=0.5/wt=data/range=narrow', 'pymca:tails=0/bg=c2'):
+        conds = [c for (c, mm), s in ls19.items() if mm == DET and not part.get(s['blank']) and fb19.get(c) == m]
+        groups.append(('detection pick,\nfilled by\n%s' % short(m), len(conds), [ls19[(c, DET)] for c in conds],
+                       COL[m], 'detection pick at ad0c255, filled by ' + m))
+    nop = sorted({c for (c, mm), s in ls19.items() if mm == DET and not part.get(s['blank'])})
+    for m, src in (('bayes:win=2/series=1/width=detector', lsw), ('bayes:win=2/series=1', lsw),
+                   ('xeray:win=2/wt=0', ls19), ('p1p2p3', ls19), ('p1p3', ls19),
+                   ('pyxrf:bgw=0.5/wt=data/range=narrow', lsw), ('pymca:tails=0/bg=c2', lsw),
+                   ('larch:scatter=full/each=0', lsw)):
+        ss = [src[(c, m)] for c in nop if (c, m) in src]
+        groups.append((m.replace('/', '/\n').replace(':', ':\n', 1) + '\nalone', len(ss), ss, '#555555', m))
+    labels = []
+    for i, (lab, n, ss, col, gid) in enumerate(groups):
+        v = [100 * s['bias'] for s in ss if s['bias'] is not None]
+        cov = med([s['cov'] for s in ss])
+        jit = [i + 0.3 * ((j * 0.618) % 1 - 0.5) for j in range(len(v))]
+        inside = [(a, b) for a, b in zip(jit, v) if CLIP[0] <= b <= CLIP[1]]
+        ax.scatter([a for a, _ in inside], [b for _, b in inside], s=10, color=col, alpha=0.6, lw=0)
+        below = [a for a, b in zip(jit, v) if b < CLIP[0]]
+        above = [a for a, b in zip(jit, v) if b > CLIP[1]]
+        for pts, lim, mk in ((below, CLIP[0], 'v'), (above, CLIP[1], '^')):   # beyond the axis: at its edge
+            if pts:
+                ax.scatter(pts, [lim] * len(pts), s=18, marker=mk, color=col, lw=0, clip_on=False)
+        mv = med(v)
+        ax.plot([i - 0.35, i + 0.35], [mv, mv], color='k', lw=2)
+        labels.append('%s\n(%d)\n\nmedian %+.1f %%\ncoverage %.2f\nbeyond: %d up, %d down'
+                      % (lab, n, mv, cov, len(above), len(below)))
+        grp = '%d no-partner line conditions' % n
+        OUT_ROWS.append(('F1', 'C median bias % (no partner)', grp, gid, mv))
+        OUT_ROWS.append(('F1', 'C median coverage_68 (no partner)', grp, gid, cov))
+    ax.axhline(0, color='k', lw=0.8)
+    ax.axvline(1.5, color='#bbbbbb', lw=1)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels(labels, fontsize=7, linespacing=1.05)
+    ax.set_xlim(-0.6, len(groups) - 0.4)
+    ax.set_ylim(*CLIP)
+    ax.set_xlabel('fit (no-partner line conditions); its median bias and coverage; points beyond the axis, drawn '
+                  'as triangles at its edge')
+    ax.set_ylabel('relative bias of the area (%)\n(mean over a condition\'s 200 fits)')
+    ax.set_title('C. Without a partner blank: each fit\'s bias on the same 48 conditions (left of the grey line: the '
+                 'detection pick at ad0c255, by the fit that gave its number; right: each engine alone, at 38b71e3)',
+                 fontsize=10)
+
+    fig.text(0.01, 0.075, 'HOW EACH NUMBER IS MADE: the bench (engines.xrf_tune --bench blanks --stage grid '
+             '--blank-replicates 20 --robust) injects a known line on each real blank and fits 20 replicates x 10 '
+             'spectra. Per condition:\nbias = mean relative error of the area (scores.csv); coverage_68 = fraction '
+             'of fits with |error| < stated sigma (robust.csv). The fit that gives the detection pick\'s number is '
+             'recommend_log.csv\'s "filled":\nthe template needs a measured partner blank at the same energy and '
+             'readout; without one, the table\'s fallbacks fill in. The engines alone are at 38b71e3 (base fits, '
+             'unchanged by #19).', fontsize=8, va='top', linespacing=1.3)
+    fig.text(0.01, 0.022, 'NOT SHOWN: the bare-blank detection threshold (a low threshold is not detection power: '
+             'power is in the committed public detect runs); the tune half; the time-series and single-spectrum '
+             'picks; any spectrum or blank name (private).', fontsize=8, va='top', color='#7a0000')
+    check_layout(fig, 'F1_no_partner.png')
+    fig.savefig(os.path.join(HERE, 'F1_no_partner.png'), dpi=130)
+    plt.close(fig)
+
+
+# ---- F2 -------------------------------------------------------------------------------------------------------
+
+F2_GROUPS = [
+    ('engines alone', ['bayes:win=2/series=1/width=detector', 'template:win=2/series=1/smooth=5',
+                       'xeray:win=2/wt=0', 'pymca:tails=0/bg=c2']),
+    ('the recommenders', ['recommender:type=detection_limit', 'recommender:type=time_series',
+                          'recommender:type=time_series/reader=1', 'recommender:type=single_spectrum',
+                          'recommender:type=single_spectrum/reader=1']),
+    ("the reader's fit options (fitbench ids)", ['p1p3', 'p1p2p3', 'p1p3+credible', 'readereach:m=p1p3',
+                                                 'readereach:m=p1p2p3']),
+]
+
+
+def fig2():
+    ls = line_scores(WATER)
+    zero = rows(os.path.join(WATER, 'zero.csv'))
+    present = {m for (_, m) in ls}
+    listed = {m for _, ms in F2_GROUPS for m in ms}
+    if present - listed:
+        raise SystemExit('F2: methods in the run but not in F2_GROUPS: %s' % sorted(present - listed))
+    rowsy, ticks, heads = [], [], []          # (y, method); tick labels; header rows
+    y = 0
+    for head, ms in F2_GROUPS:
+        heads.append(y)
+        ticks.append((y, head))
+        y += 1
+        for m in ms:
+            if m in present:
+                rowsy.append((y, m))
+                ticks.append((y, m))
+                y += 1
+    nrow = y
+    lines = ['Cu K', 'Zn K', 'Er L']
+    fig = plt.figure(figsize=(15, 9.6))
+    fig.text(0.01, 0.985, 'F2. Nine real 10 keV pure-water blanks (private set water10): what each method gives '
+             'on Cu K, Zn K and Er L', fontsize=13, weight='bold', va='top')
+    fig.text(0.01, 0.955, 'Every blank has a measured partner blank; none was in the rule table\'s tuning. Per '
+             'line: 72 conditions with an injected line, 18 bare-blank conditions; 20 replicates x 10 spectra each.',
+             fontsize=9.5, va='top')
+    gs = fig.add_gridspec(1, 3, left=0.215, right=0.985, top=0.855, bottom=0.235, wspace=0.16)
+    panels = [('A. Bare blanks (no line injected)', 'nonum', (-0.03, 1.03), None,
+               'fits with no number\n(fraction of 200 per condition)'),
+              ('B. With an injected line', 'abias', (0.004, 10.0), None,
+               '|relative bias| of the area\n(log scale)'),
+              ('C. With an injected line', 'cov', (-0.03, 1.03), 0.68,
+               'coverage_68\n(fraction of fits with |error| < stated sigma)')]
+    for j, (title, kind, xlim, ref, xlabel) in enumerate(panels):
+        ax = fig.add_subplot(gs[0, j])
+        for yy, m in rowsy:
+            for k, ln in enumerate(lines):
+                if kind == 'nonum':
+                    v = [int(r['failed']) / int(r['n']) for r in zero if r['method'] == m and r['target'] == ln
+                         and int(r['n'])]
+                elif kind == 'abias':
+                    v = [abs(s['bias']) for (c, mm), s in ls.items() if mm == m and s['target'] == ln
+                         and s['bias'] is not None]
+                else:
+                    v = [s['cov'] for (c, mm), s in ls.items() if mm == m and s['target'] == ln
+                         and s['cov'] is not None]
+                if not v:
+                    continue
+                q = sorted(v)
+                lo, hi = q[int(0.25 * (len(q) - 1))], q[int(0.75 * (len(q) - 1))]
+                if not (xlim[0] <= lo and hi <= xlim[1]):
+                    raise SystemExit('F2 %s: %s %s spans %.3g-%.3g, beyond the axis' % (kind, m, ln, lo, hi))
+                yv = yy + (k - 1) * 0.24
+                ax.plot([lo, hi], [yv, yv], color=LINE_COL[ln], lw=1.5, alpha=0.6)
+                ax.plot(st.median(v), yv, 'o', color=LINE_COL[ln], ms=5)
+                OUT_ROWS.append(('F2', title, ln, m, st.median(v)))
+        if ref is not None:
+            ax.axvline(ref, color=HONEST, ls='--', lw=1)
+        if kind == 'abias':
+            ax.set_xscale('log')
+        ax.set_xlim(*xlim)
+        ax.set_ylim(nrow - 0.5, -0.5)
+        ax.set_yticks([t for t, _ in ticks])
+        if j == 0:
+            ax.set_yticklabels([lab for _, lab in ticks], fontsize=8)
+            for t, (yy, _) in zip(ax.get_yticklabels(), ticks):
+                if yy in heads:
+                    t.set_fontweight('bold')
+                    t.set_fontstyle('italic')
+            ax.set_ylabel('method (bold: its group)')
+        else:
+            ax.set_yticklabels([])
+            ax.set_ylabel('method (rows as in A)')
+        for h in heads[1:]:
+            ax.axhline(h - 0.5, color='#cccccc', lw=0.8)
+        ax.grid(axis='x', color='#eeeeee')
+        ax.set_xlabel(xlabel)
+        ax.set_title(title, fontsize=10)
+    handles = ([Line2D([], [], marker='o', ls='', color=LINE_COL[ln], label='%s: median over conditions' % ln)
+                for ln in lines]
+               + [Line2D([], [], color='#777777', lw=1.5, alpha=0.6, label='the middle half (25-75 %) of conditions'),
+                  Line2D([], [], color=HONEST, ls='--', label='0.68: an honest 1-sigma error')])
+    fig.legend(handles=handles, loc='upper left', bbox_to_anchor=(0.215, 0.935), ncol=5, fontsize=8, frameon=False)
+    fig.text(0.01, 0.1, 'HOW EACH NUMBER IS MADE: engines.xrf_tune --bench blanks --stage grid --blank-dir '
+             'private/water10 --blanks <all 9> --blank-replicates 20 --robust at xrf-fitbench ad0c255.\nA: zero.csv '
+             'failed / n on the bare blanks: a "failed" fit gave no finite number. B: scores.csv |bias|, the mean '
+             'relative error of the area per condition. C: robust.csv coverage_68.\nThe reader\'s fit options '
+             '(p1p3 ..., readereach) run on fitcore at ad0c255 with their gates; the reader\'s never-refuse path is '
+             'reader=1.', fontsize=8, va='top', linespacing=1.3)
+    fig.text(0.01, 0.03, 'NOT SHOWN: detection power (the bare-blank threshold is not power; power is in the '
+             'committed public detect runs, where the template leads); any spectrum or blank name (private); the '
+             'split by blank.', fontsize=8, va='top', color='#7a0000')
+    check_layout(fig, 'F2_water10.png')
+    fig.savefig(os.path.join(HERE, 'F2_water10.png'), dpi=130)
+    plt.close(fig)
+
+
+if __name__ == '__main__':
+    for f in [BLANKS, WIDE, WATER] + [r[2] for r in RUNS.values()]:
+        if not os.path.exists(f):
+            raise SystemExit('missing input: %s' % f)
+    fig1()
+    fig2()
+    with open(os.path.join(HERE, 'numbers.csv'), 'w', newline='', encoding='utf-8') as f:
+        w = csv.writer(f)
+        w.writerow(['figure', 'panel', 'group', 'method', 'value'])
+        w.writerows(OUT_ROWS)
+    print('wrote F1_no_partner.png, F2_water10.png, numbers.csv')
