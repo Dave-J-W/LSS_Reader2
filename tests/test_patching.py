@@ -180,6 +180,21 @@ def test_stitched_errors_and_covariance():
     assert len(merged.q) <= len(st.q) and np.allclose(merged.W.sum(axis=1), 1)
 
 
+def test_coincident_points_with_a_zero_error_average_to_their_limit():
+    """A frame with no counts has a zero counting error (a burn of empty frames, beam off: LSS_Reader2 #450, D).
+    Weights 1/σ² are then infinite and the weighted mean was NaN, which crashed the window's finish. The limit
+    as those σ go to 0: the plain mean of the zero-error points, with a zero error."""
+    q = np.array([0.01, 0.01, 0.01, 0.02])
+    res = patching.chain([Scan(q, np.array([0.0, 0.0, 0.0, 1.0]), np.array([0.0, 0.0, 0.0, 0.1]))])
+    st = res.stitch([Scan(q, np.array([0.0, 0.0, 0.0, 1.0]), np.array([0.0, 0.0, 0.0, 0.1]))],
+                    merge='coincident')
+    assert st.q.tolist() == [0.01, 0.02] and st.y.tolist() == [0.0, 1.0] and st.sigma_meas.tolist() == [0.0, 0.1]
+    assert np.allclose(st.W.sum(axis=1), 1)
+    mixed = patching.chain([Scan(q[:2], np.array([2.0, 5.0]), np.array([0.0, 1.0]))]).stitch(
+        [Scan(q[:2], np.array([2.0, 5.0]), np.array([0.0, 1.0]))], merge='coincident')
+    assert mixed.y.tolist() == [2.0] and mixed.sigma_meas.tolist() == [0.0]
+
+
 def test_pulls():
     rng = np.random.default_rng(5)
     e = 1.0 + rng.normal(0, 0.1, 4000)

@@ -587,9 +587,12 @@ class PatchResult:
                 j = i + 1
                 while j < len(q) and q[j] - q[i] < tol:
                     j += 1
-                w = 1 / sm[i:j] ** 2
+                zero = sm[i:j] == 0
+                # a zero counting error (a frame with no counts) has an infinite weight: the limit is the plain
+                # mean of the zero-error points, error 0 (#450, D: 1/0 made the mean NaN and crashed finish)
+                w = zero.astype(float) if zero.any() else 1 / sm[i:j] ** 2
                 ys.append(float(np.sum(w * y[i:j]) / np.sum(w)))
-                ss.append(float(np.sum(w) ** -0.5))
+                ss.append(0.0 if zero.any() else float(np.sum(w) ** -0.5))
                 qs.append(float(np.mean(q[i:j])))
                 Ws.append((w[:, None] * W[i:j]).sum(axis=0) / w.sum())
                 i = j
