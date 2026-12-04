@@ -1564,3 +1564,16 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Caveat:** the first look at a tab after a change takes the draw that used to happen earlier, about 0.2 s
   for the Pilatus frames. Exported pictures (Save figure) are drawn as before.
 - **No control:** the variable `LSS_READER_DRAW_HIDDEN=1` draws every plot at once, as before.
+
+## Preferences > Plotting: maps fast on screen, smooth when saved (#415, 2026-12-03)
+
+- **What it does:** two menus for the GID map, the hit map and the GISAXS view.
+  - *Maps on screen*: Fast (default: each map pixel drawn as it is) or Smooth (bicubic, the look before).
+  - *Maps in saved figures* (a plot toolbar's Save): Smooth (default, bicubic), pixels as they are, or as on
+    screen.
+- **When to use it:** Smooth on screen for a picture to show someone; Fast for working. The saved figure gets its
+  own choice, so a fast screen still saves a smooth picture.
+- **Caveat:** bicubic smooths the picture between map pixels; it adds no information and is not more exact. No
+  number changes either way: exported data, cuts and fits read the map's numbers. The Pilatus frames are always
+  drawn pixel by pixel (pixels are data).
+- **Speed:** on the NX GID map a draw takes 0.17 s fast and 0.24 s smooth.

@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QFileDialog, QProgressDialog, QMessageBox
 from PyQt5.Qt import *
 from spec_routines import specread, is_spec_file
 from mca_routines import mcaread
-from mplwidget import MplWidget, errorbars, mesh, index_labels
+from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map
 import roipanel
 from roipanel import RoiPanel
 from matplotlib.widgets import MultiCursor
@@ -2408,6 +2408,36 @@ class MainWindow (QMainWindow):
         act.triggered.connect(self.showPreferences)
         self.ui.actionPreferences=act
         self.preferencesDialog=None
+        self.applyMapPreferences()            # #415: the saved figures' maps from the start
+
+    def mapImshow(self,ax,data,**kw):
+        """A map (GID map, hit map, GISAXS) drawn with the Plotting preference's resampling (#415): fast (each map
+        pixel as it is) or smooth (bicubic, the look before), and the saved figures' own choice when saved."""
+        return mark_map(ax.imshow(data,interpolation=self.mapInterpolation(),**kw))
+
+    def mapInterpolation(self,key='map_display'):
+        """matplotlib's resampling for maps on screen ('map_display') or in saved figures ('map_export'; None: as
+        on screen)."""
+        v=self.prefs.get(key,'fast' if key=='map_display' else 'smooth')
+        if key=='map_export' and v==display.MAP_EXPORT_AS_SHOWN:
+            return None
+        return display.MAP_INTERPOLATION.get(v,display.MAP_INTERPOLATION['fast' if key=='map_display' else 'smooth'])
+
+    def applyMapPreferences(self):
+        """The Plotting preferences on the maps drawn now, and on the next saved figure (#415)."""
+        from mplwidget import MplCanvas
+        MplCanvas.map_export_interpolation=self.mapInterpolation('map_export')
+        shown=self.mapInterpolation()
+        for c in self.findChildren(MplCanvas):
+            ims=[im for ax in c.figure.axes for im in ax.images if getattr(im,'_lss_map',False)]
+            for im in ims:
+                im.set_interpolation(shown)
+            if ims:
+                c.draw_idle()
+
+    def setMapPreference(self,key,value):
+        self.setPreference(key,value)
+        self.applyMapPreferences()
 
     def showPreferences(self):
         if self.preferencesDialog is None:
@@ -2668,6 +2698,37 @@ class MainWindow (QMainWindow):
         badges.currentIndexChanged.connect(lambda i:self.setPreference('state_badges',badges.itemData(i)))
         l5.addWidget(badges)
         lay.addWidget(g5)
+        # #415 (owner, 2026-12-03: "We can display data faster and less accurate and save data and figures using
+        # the accurate processing"): the maps' resampling on screen and in saved figures
+        g7=QGroupBox('Plotting',d)
+        g7.setObjectName('prefPlottingGroup')
+        f7=QFormLayout(g7)
+        mshow=QComboBox(g7)
+        mshow.setObjectName('prefMapDisplayComboBox')
+        mshow.addItem('Fast (pixels as they are)','fast')
+        mshow.addItem('Smooth (bicubic)','smooth')
+        mshow.setCurrentIndex(max(0,mshow.findData(self.prefs.get('map_display','fast'))))
+        mshow.setToolTip('How the GID map, the hit map and the GISAXS view are resampled onto the screen. Fast '
+                         '(default since 2026-12-03, #415): each map pixel drawn as it is, the quickest draw (on the '
+                         'NX GID map 0.17 s instead of 0.24 s). Smooth: bicubic interpolation between map pixels, '
+                         'the look before; it smooths the picture and adds no information. Only the picture changes: '
+                         'exported data, cuts and fits read the map\'s numbers either way. The Pilatus frames are '
+                         'always drawn pixel by pixel (pixels are data, Q-IMG-8).')
+        mshow.currentIndexChanged.connect(lambda i:self.setMapPreference('map_display',mshow.itemData(i)))
+        msave=QComboBox(g7)
+        msave.setObjectName('prefMapExportComboBox')
+        msave.addItem('Smooth (bicubic)','smooth')
+        msave.addItem('Pixels as they are','fast')
+        msave.addItem('As on screen',display.MAP_EXPORT_AS_SHOWN)
+        msave.setCurrentIndex(max(0,msave.findData(self.prefs.get('map_export','smooth'))))
+        msave.setToolTip('How the maps are resampled in a saved figure (a plot toolbar\'s Save): Smooth (default, '
+                         'bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes '
+                         'its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass '
+                         'through this: they are the map\'s numbers.')
+        msave.currentIndexChanged.connect(lambda i:self.setMapPreference('map_export',msave.itemData(i)))
+        f7.addRow('Maps on screen',mshow)
+        f7.addRow('Maps in saved figures',msave)
+        lay.addWidget(g7)
         g0=QGroupBox('Reduction options',d)
         g0.setObjectName('prefReductionGroup')
         g0.setToolTip('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
@@ -7856,10 +7917,10 @@ class MainWindow (QMainWindow):
             self.extent=[self.pilXbin[0][0],self.pilXbin[0][-1],self.pilYbin[0][0],self.pilYbin[-1][0]]
             if self.ui.pilLogIntCheckBox.checkState() != 0:
                 self.logData = np.log10(np.where(self.pilDataBin <= 0, 1e-10, self.pilDataBin))
-                p = ax.imshow(self.logData, interpolation='bicubic', extent=self.extent, vmax=np.log10(vmax),vmin=np.log10(vmin), cmap=cmap, aspect=aspect, origin='lower')
+                p = self.mapImshow(ax,self.logData, extent=self.extent, vmax=np.log10(vmax),vmin=np.log10(vmin), cmap=cmap, aspect=aspect, origin='lower')
                 self.Zdata = self.logData
             else:
-                p = ax.imshow(self.pilDataBin, interpolation='bicubic', extent=self.extent, vmax=vmax, vmin=vmin, cmap=cmap,aspect=aspect, origin='lower')
+                p = self.mapImshow(ax,self.pilDataBin, extent=self.extent, vmax=vmax, vmin=vmin, cmap=cmap,aspect=aspect, origin='lower')
                 self.Zdata = self.pilDataBin
             ax.set_aspect(aspect)
             ax.set_title("GISAXS")
@@ -8704,9 +8765,9 @@ class MainWindow (QMainWindow):
             self.Zdata=inter_pilGIDData
             self.extent=[self.pilGIDXAxs[0][0],self.pilGIDXAxs[0][-1],self.pilGIDYAxs[0][0],self.pilGIDYAxs[-1][-1]]
             if self.ui.pilLogIntCheckBox.checkState()!=0:
-                self.gid_p=self.gidax.imshow(np.log10(inter_pilGIDData),interpolation='bicubic',extent=self.extent,vmax=np.log10(vmax),vmin=np.log10(vmin),cmap=cmap,aspect=aspect,origin='lower')            
+                self.gid_p=self.mapImshow(self.gidax,np.log10(inter_pilGIDData),extent=self.extent,vmax=np.log10(vmax),vmin=np.log10(vmin),cmap=cmap,aspect=aspect,origin='lower')            
             else:
-                self.gid_p=self.gidax.imshow(inter_pilGIDData,interpolation='bicubic',extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower') 
+                self.gid_p=self.mapImshow(self.gidax,inter_pilGIDData,extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower') 
            # self.ui.pilMplWidget.canvas.fig.colorbar(self.gid_p)
             #get the h-cut data and label
             prod=self.gidProducts('Angles')
@@ -8734,9 +8795,9 @@ class MainWindow (QMainWindow):
             self.Zdata=inter_pilGIDData_Q
             self.extent=[self.pilGIDXAxs_Q[0][0],self.pilGIDXAxs_Q[0][-1],self.pilGIDYAxs_Q[0][0],self.pilGIDYAxs_Q[-1][-1]]
             if self.ui.pilLogIntCheckBox.checkState()!=0:
-                self.gid_p=self.gidax.imshow(np.log10(inter_pilGIDData_Q),interpolation='bicubic',extent=self.extent,vmax=np.log10(vmax),vmin=np.log10(vmin),cmap=cmap,aspect=aspect,origin='lower')            
+                self.gid_p=self.mapImshow(self.gidax,np.log10(inter_pilGIDData_Q),extent=self.extent,vmax=np.log10(vmax),vmin=np.log10(vmin),cmap=cmap,aspect=aspect,origin='lower')            
             else:
-                self.gid_p=self.gidax.imshow(inter_pilGIDData_Q,interpolation='bicubic',extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower')            
+                self.gid_p=self.mapImshow(self.gidax,inter_pilGIDData_Q,extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower')            
            
             if self.formfactor_r>0:  #for the sphere ff
                 self.gidax.autoscale(False)
@@ -9021,7 +9082,7 @@ class MainWindow (QMainWindow):
             newpilXAxis=np.linspace(self.pilXAxs[0][0],self.pilXAxs[0][-1],len(self.pilXAxs[0])*10)
             inter_pilhitData=fint(newpilXAxis)
             self.extent=[self.pilXAxs[0][0],self.pilXAxs[0][-1],self.pilYAxs[0][0],self.pilYAxs[-1][-1]]
-            self.gid_p=self.gidax.imshow(inter_pilhitData,interpolation='bicubic',extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower')            
+            self.gid_p=self.mapImshow(self.gidax,inter_pilhitData,extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower')            
             #self.gid_p=self.gidax.pcolor(self.pilXAxs, self.pilYAxs, self.pilhintData,cmap=cmap,vmin=vmin, vmax=vmax)           
         #self.gidax.set_xlim((np.min(self.pilXAxs),np.max(self.pilXAxs)))
         #self.gidax.set_ylim((np.min(self.pilYAxs),np.max(self.pilYAxs)))
