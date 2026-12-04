@@ -345,6 +345,29 @@ def test_statistical_sanity_of_sigma(method):
     assert np.all((pull.std(axis=0) > 0.75) & (pull.std(axis=0) < 1.2)), pull.std(axis=0)
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize('plan', ['nx', 'back'])
+def test_the_stitched_outputs_error_column_holds_its_truth(plan):
+    """#372's acceptance on the default output (#379, 'stitched'): over noise draws, chi2/N of the main file's
+    error column (√diag C) against the truth on the anchor's scale is at most 1.15, and with the full C about 1.
+    Measured 2026-12-04, 400 draws, REAL_MONITOR: column 0.997 / 1.010 / 1.106 / 1.034 and full C 0.990 / 0.997 /
+    1.007 / 1.017 on standard_plan(4) / staggered / nx_like_plan / reaching_back_plan; the folded column of
+    before was 1.31-1.82 (joint)."""
+    from lss_core import patching
+    plans = {'nx': xs.nx_like_plan, 'back': xs.reaching_back_plan}
+    bl = xs.Beamline(**xs.REAL_MONITOR)
+    col, full = [], []
+    for seed in range(150):
+        r = xs.measure(xrr.film(25.0, 0.39, 3.5), plans[plan](), beamline=bl, seed=seed, errors='counting+monitor')
+        cd = ce.joint_covdata(r.per_scan, r.order, None, None, qc=patching.QC, qoff=0.0, merge='coincident')
+        d = cd.y - r.truth(cd.x) / r.scans[r.order[0]].scale
+        col.append(np.mean((d / cd.error_column()) ** 2))
+        full.append(float(d @ np.linalg.solve(cd.covariance('linear'), d)) / cd.n)
+        assert cd.yerr is None and ce.sidecar_dict(cd)['error_column'].startswith('sqrt of the covariance diagonal')
+    assert np.mean(col) <= 1.15, np.mean(col)
+    assert 0.9 < np.mean(full) < 1.1, np.mean(full)
+
+
 # ---- transforms commute with the covariance (invariant I28) -------------------------------------
 
 def _cd(plan='back'):
