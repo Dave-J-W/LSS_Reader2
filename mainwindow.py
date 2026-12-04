@@ -120,9 +120,11 @@ def selectionDelayMs():
 
 def runRemake(job):
     """In the worker thread (no Qt): remake one saved result from its recipe
-    (lss_core.live) on a fresh Experiment of the SPEC file as it is now."""
+    (lss_core.live) on an Experiment of the SPEC file as it is now: the
+    window's, brought up to date by reading what the file gained since
+    (#414; a new object, so the window's stays as it is), else a new one."""
     from lss_core.experiment import Experiment
-    exp=Experiment(job['spec'])
+    exp=job['exp'].refreshed() if job.get('exp') is not None else Experiment(job['spec'])
     call,res,used,pts=livemod.remake(job['recipe'],job['scans'],exp,job['then'],job['now'])
     kind,items=livemod.item_for(call,res,used)
     return kind,items,livemod.with_scans(job['recipe'],used,pts),res
@@ -1478,7 +1480,7 @@ class MainWindow (QMainWindow):
                 next((s for s in self.seriesAll if saved and saved[0] in s.data_scans),None)
             job=dict(recipe=recipe,spec=self.specFileName,scans=list(cur.data_scans if cur is not None else saved),
                      then=workbookmod.scan_points_of(first),now=dict(self.scanPoints),series=list(self.seriesAll),
-                     members=[(r['id'],r.get('label'),stale[r['id']]) for r in members])
+                     members=[(r['id'],r.get('label'),stale[r['id']]) for r in members],exp=self.remakeExperiment())
             if getattr(self,'remakePool',None) is None:     # independent remakes; stored here, in collectRemakes
                 self.remakePool=concurrent.futures.ThreadPoolExecutor(max_workers=min(2,progressmod.workers()),
                                                                       thread_name_prefix='remake')
@@ -1490,6 +1492,16 @@ class MainWindow (QMainWindow):
         if left:
             self.notify('Live: out of date, not remade: %s' % '; '.join('%s (%s)' % l for l in left),
                         title='Live',level='info')
+
+    def remakeExperiment(self):
+        """The window's Experiment for a remake (runRemake brings it up to
+        date in the worker); None when it cannot be had here: the worker then
+        reads the file itself, and reports what goes wrong as before."""
+        try:
+            return self.specExperiment()
+        except Exception:
+            self.log.info('remake: the window\'s Experiment of %s not at hand',self.specFileName,exc_info=True)
+            return None
 
     def runRemakeTracked(self,job):
         """In the worker thread: runRemake, then its Progress finished (the status bar's busy bar ends)."""
@@ -7004,13 +7016,26 @@ class MainWindow (QMainWindow):
         self.burnTrends()
 
     def burnExperiment(self):
-        """An lss_core Experiment of the open SPEC file (kept while the file
-        is unchanged)."""
+        """An lss_core Experiment of the open SPEC file as it is now (specExperiment)."""
+        return self.specExperiment()
+
+    def specExperiment(self):
+        """The lss_core Experiment of the open SPEC file as it is now, one for
+        the timeline, the burn path and live remakes (#414): read in full
+        once, then, when the file changes, brought up to date by reading only
+        what it gained (Experiment.refreshed: the same scans, bit for bit, as
+        a new reading). Each update is a new object: whoever still holds the
+        last one (a burn being measured, a remake) is not disturbed."""
         from lss_core.experiment import Experiment
-        key=(os.path.abspath(self.specFileName),os.path.getmtime(self.specFileName))
-        if getattr(self,'_burnExperiment',(None,None))[0]!=key:
-            self._burnExperiment=(key,Experiment(self.specFileName))
-        return self._burnExperiment[1]
+        spec=os.path.abspath(self.specFileName)
+        st=os.stat(spec)
+        key=(spec,st.st_mtime_ns,st.st_size)
+        held=getattr(self,'_specExperiment',None)
+        if held is not None and held[0]==key:
+            return held[1]
+        exp=held[1].refreshed() if held is not None and held[0][0]==spec else Experiment(spec)
+        self._specExperiment=(key,exp)
+        return exp
 
     def burnScans(self):
         """The burn scans of the selected frames, in order (F98: several at once)."""
@@ -12186,10 +12211,9 @@ class MainWindow (QMainWindow):
         key=(spec,os.path.getmtime(spec),os.path.getsize(spec),os.path.getmtime(book) if os.path.exists(book) else None)
         if key==self.timelineKey and not force:
             return
-        from lss_core.experiment import Experiment
         from lss_core import timeline as timelinemod
         try:
-            exp=Experiment(spec)
+            exp=self.specExperiment()           # #414: not read again in full at every refresh
             tl=timelinemod.build(exp)
         except Exception as e:
             self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)

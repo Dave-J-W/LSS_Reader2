@@ -28,29 +28,26 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 - **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
   cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
-## Scheduled (the owner, 2026-12-03: "Schedule 414 and 436 for 535pm")
+## Done on the owner's schedule (2026-12-03, from 5:35 pm Central: "Schedule 414 and 436 for 535pm")
 
-- A scheduled task (`trig_01Ufv6qDVn9DWcRzbEmWUbsh`, by `send_later`) wakes this session at 17:35 America/Chicago
-  (23:35 UTC) with the brief. The owner's time zone is read from the PC sessions' commits (−0600).
-- Then: #414 first (the SPEC parse, identical output, one parse per window), then #436 (one git log for the Tools
-  staleness). Both are claimed by perf session. One pull request each; merge on green, and ask the owner if only
-  #407's three AVX-512 tests are red.
-- #410 is in [PR #438](https://github.com/Dave-J-W/LSS_Reader2/pull/438): merge it first, once its CI is green.
+- **#414 part 1** ([PR #442](https://github.com/Dave-J-W/LSS_Reader2/pull/442), merged `63d9f4c`, CI green): the
+  SPEC reader 1.5–1.6× faster, `Data` and `Par` identical bit for bit; `docs/notes/2026-12-03-spec-parse-faster.md`.
+- **#436** ([PR #444](https://github.com/Dave-J-W/LSS_Reader2/pull/444)): a staleness pass runs its items side by
+  side (`staleness.product_statuses`), git asked once per root, one lock for the warnings filters; all 111 items
+  identical, 12.9 → 10.3 s. One log over every item's files would answer otherwise (git simplifies an item's
+  history by its own files): `docs/notes/2026-12-03-tools-stale-pass.md`. The Python side is #443 (unclaimed, low).
+- **#414 part 2** (its pull request follows #444's merge): `Experiment.refreshed()` (only what the file gained is
+  read; a new object) and the window's one `specExperiment()` for the timeline, the burn path and remakes; 5,000
+  scans 1.53 → 0.18 s per refresh; identical at every cut of 15 files; invariant I49;
+  `docs/notes/2026-12-03-one-reading-per-window.md`. Announced on #414 before pushing. Close #414 with it.
 
-## Next (the owner asked "What's next?", 2026-12-03; this is the answer, ranked)
+## Next (ranked)
 
-1. **#407's red tests** (claimed by gidder; main man on it): they follow the CPU's BLAS kernels (AVX-512 fails,
-   `OPENBLAS_CORETYPE=Haswell` passes; `docs/notes/2026-12-03-fit-lines-depends-on-blas-kernels.md`, posted on
-   #407). `main` stays red until the fit is made robust, and every merge needs the owner's exception. Help find
-   the computation if main man or gidder hands it over.
-2. **#410:** the scan-shape fit only on alignment scans, as the owner decided. It is the largest wait a user still
-   feels: 3 of 3.6 s on each selection of a reflectivity scan. Unclaimed; it touches the window, so announce it
-   on the issue.
-3. **#414:** the SPEC file parsed 1.3–1.7× faster with identical output, and once per window rather than several
-   times (live mode most). Unclaimed.
-4. **#436:** the Tools staleness check's git calls (5.3 s of 13.2 s); developer-facing.
-5. **#413's git memo:** the version found once per process instead of once per saved result.
-6. **fitbench #6, #8:** the EXAFS fixtures (a disk cache), the blanks tables.
+1. **#413's git memo** (unclaimed, `lane:local-data`): the version found once per process instead of once per
+   saved result; the workbook rewritten whole on every auto-save is its second half.
+2. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low.
+3. **fitbench #6, #8:** the EXAFS fixtures (a disk cache), the blanks tables.
+4. #407 is closed (main man: CI's kernels pinned, `c80b85e`; the fit made robust, `fefdc7c`).
 
 ## Done after the pool (2026-12-03, the owner: "Continue"; fitbench resumed by the owner's word)
 
