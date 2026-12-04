@@ -32,14 +32,18 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 
 - **#414 part 1** ([PR #442](https://github.com/Dave-J-W/LSS_Reader2/pull/442), merged `63d9f4c`, CI green): the
   SPEC reader 1.5–1.6× faster, `Data` and `Par` identical bit for bit; `docs/notes/2026-12-03-spec-parse-faster.md`.
-- **#436** ([PR #444](https://github.com/Dave-J-W/LSS_Reader2/pull/444)): a staleness pass runs its items side by
+- **#436** ([PR #444](https://github.com/Dave-J-W/LSS_Reader2/pull/444), merged `b004599`, CI green): a staleness pass runs its items side by
   side (`staleness.product_statuses`), git asked once per root, one lock for the warnings filters; all 111 items
   identical, 12.9 → 10.3 s. One log over every item's files would answer otherwise (git simplifies an item's
   history by its own files): `docs/notes/2026-12-03-tools-stale-pass.md`. The Python side is #443 (unclaimed, low).
-- **#414 part 2** (its pull request follows #444's merge): `Experiment.refreshed()` (only what the file gained is
-  read; a new object) and the window's one `specExperiment()` for the timeline, the burn path and remakes; 5,000
-  scans 1.53 → 0.18 s per refresh; identical at every cut of 15 files; invariant I49;
-  `docs/notes/2026-12-03-one-reading-per-window.md`. Announced on #414 before pushing. Close #414 with it.
+- **#414 part 2** ([PR #445](https://github.com/Dave-J-W/LSS_Reader2/pull/445), merged `262eb0b`; #414 closed):
+  `Experiment.refreshed()` (only what the file gained is read; a new object) and the window's one
+  `specExperiment()` for the timeline, the burn path and remakes; 5,000 scans 1.53 → 0.18 s per refresh; identical
+  at every cut of 15 files; invariant I49; `docs/notes/2026-12-03-one-reading-per-window.md`.
+  - Merged on the owner's word ("You may merge if it won't make conflict") with CI red twice, only from a segfault
+    in a BLAS product in `test_mca_checks.py` (`lss_core/mca_checks.py:214`) on AMD EPYC 9V74 / 9V45 runners
+    under CI's `OPENBLAS_CORETYPE=Haswell` pin. Told main man on #55; a PC session is probing the pin on its own
+    branch (`claude/local-data-pin-zen4-probe`). `main`'s CI may go red on such runners until the pin is guarded.
 
 ## Next (ranked)
 
@@ -157,6 +161,8 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
   reaches `main` with the next pull request.
 - **Pull requests here:** by REST (`gh api …/pulls`; GraphQL is refused). Main man merges with a merge commit once
   CI's `quick` is green on the head. In fitbench, by REST as well.
+- **Before merging into `main`:** no `main` run in progress (a merge's own run would cancel it), and nothing a
+  session is changing touched (`docs/notes/2026-12-03-merging-while-ci-runs-elsewhere.md`).
 - **Local tests:** the files of the area changed; CI is the check of record here.
 - **Before and after (the reader):** `python tests/tools/bench_compare.py --before <a worktree of the old commit>`;
   where the time goes: `python tests/tools/speed_survey.py core|window [--profile]`.
