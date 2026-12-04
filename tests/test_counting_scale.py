@@ -23,7 +23,7 @@ def _row(model, img, monitor=1.0e5, qz=0.05):
     d.errors = model
     row, _ = refl.frame_row(d, img, np.sqrt(np.maximum(img, 0)), monitor, (synth.DB_X, synth.DB_Y), qz,
                             xi.SLIT, xi.BG_OFFSET_DEG, 'H', synth.S2D, low_qz_slit=False)
-    return row, d.roiParts
+    return row, d
 
 
 def _frame(seed=1):
@@ -35,11 +35,11 @@ def _frame(seed=1):
 
 def test_only_the_counting_part_is_scaled():
     img = _frame()
-    one, parts = _row(as_model('budget'), img)
+    one, d = _row(as_model('budget'), img)
     s = 1.12
     scaled, _ = _row(as_model({'mode': 'budget', 'counting_scale': s}), img)
     assert scaled[1] == one[1] and scaled[0] == one[0]               # the value never changes
-    cS, cL, cR = parts['counting']
+    cS, cL, cR = d.countingParts()       # the counting part as netROI scales it (#448: +1 count per dark box)
     counting = cS ** 2 + (cL ** 2 + cR ** 2) / 4
     assert scaled[2] ** 2 - one[2] ** 2 == pytest.approx((s ** 2 - 1) * counting, rel=1e-9)
     assert scaled[2] > one[2]
