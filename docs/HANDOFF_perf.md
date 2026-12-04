@@ -28,6 +28,23 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 - **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
   cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
+## Tonight: fitbench's scope, the recommender's weak spots (the owner, 2026-12-03, evening)
+
+- **The owner's direction** (recorded in fitbench, `docs/notes/2026-12-03-owner-fitbench-origin-of-reader-options.md`):
+  "This repo should be where all options used in reader originate. If reader's method is unique enough to stand on
+  its own in its current form then it can be brought into fitbench and fully tested ... reader's fitting algorithms
+  should be examined again for fitbench. Close the recommender's weak spots ... gidder can run the grid on [more
+  real data] this weekend."
+- **Branch `claude/fitbench-weak-spots`** in xrf-fitbench (local commits `70f6ce9` and `63d472a`, then the held-out rows; pushed with its
+  pull request):
+  - the rule table: the detection limit ranked by its power at the empirical 5 % threshold (Neyman-Pearson), with
+    an error scale from the empirical threshold; ties on every score by the worst condition (minimax). Detection
+    and XFNTR now choose the template fit with the blank smoothed; `docs/notes/2026-12-03-recommender-weak-spots.md`;
+  - the bench's recommender re-run on the held-out half (its rows only, merged into the committed folders);
+  - the reader examined again: `docs/notes/2026-12-03-reader-re-examined.md`; the sync and the reader brought in as
+    it is (it no longer refuses since #407): **xrf-fitbench#17**, the next piece of work, with the weekend's grid.
+- **Notices:** #55 (gidder, main man) before starting.
+
 ## Done on the owner's schedule (2026-12-03, from 5:35 pm Central: "Schedule 414 and 436 for 535pm")
 
 - **#414 part 1** ([PR #442](https://github.com/Dave-J-W/LSS_Reader2/pull/442), merged `63d9f4c`, CI green): the
