@@ -28,21 +28,76 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 - **How this session pushes:** batch commits and push once, then wait for CI. Every push to the PR's branch
   cancels its previous run (`docs/notes/2026-12-03-pr-ci-does-not-cancel-main.md`).
 
+## Tonight: fitbench's scope, the recommender's weak spots (the owner, 2026-12-03, evening)
+
+- **The owner's direction** (recorded in fitbench, `docs/notes/2026-12-03-owner-fitbench-origin-of-reader-options.md`):
+  "This repo should be where all options used in reader originate. If reader's method is unique enough to stand on
+  its own in its current form then it can be brought into fitbench and fully tested ... reader's fitting algorithms
+  should be examined again for fitbench. Close the recommender's weak spots ... gidder can run the grid on [more
+  real data] this weekend."
+- **[xrf-fitbench#18](https://github.com/Dave-J-W/xrf-fitbench/pull/18), merged `f7c5b91`** (CI green; branch
+  `claude/fitbench-weak-spots`). Held out: XFNTR worst point 7th → 2nd of 17; detection on real blanks power
+  0.055 → 0.58, bare-blank threshold 96.7 → 24.1 photons (17th → 7th):
+  - the rule table: the detection limit ranked by its power at the empirical 5 % threshold (Neyman-Pearson), with
+    an error scale from the empirical threshold; ties on every score by the worst condition (minimax). Detection
+    and XFNTR now choose the template fit with the blank smoothed; `docs/notes/2026-12-03-recommender-weak-spots.md`;
+  - the bench's recommender re-run on the held-out half (its rows only, merged into the committed folders);
+  - the reader examined again: `docs/notes/2026-12-03-reader-re-examined.md`; the sync and the reader brought in as
+    it is (it no longer refuses since #407): **xrf-fitbench#17**, the next piece of work, with the weekend's grid.
+    Measured on #17: the reader's current code ends the reader's option's refusals and fixes the hard trend's rate
+    (0.78 → 0.032); the smooth trend (0.61) and the weak XFNTR curve (0.91) stay wrong in the option alone (likely
+    the credibility check's fallback at the detector's width; read, not measured).
+- **Notices:** #55 (gidder, main man) before starting.
+- **#450** (2026-12-04, the owner: testing gidder can do with local data, 2 h, ~20 cores): four checks with scripts
+  in its comments, tested here on public data:
+  - A: the SPEC reader on every real SPEC file;
+  - B: #18's table on the private blank set;
+  - C: the reader before and after #407 on it;
+  - D: the burn pool on real burns.
+
+  Read gidder's summaries there and act on any difference.
+
 ## Done on the owner's schedule (2026-12-03, from 5:35 pm Central: "Schedule 414 and 436 for 535pm")
 
 - **#414 part 1** ([PR #442](https://github.com/Dave-J-W/LSS_Reader2/pull/442), merged `63d9f4c`, CI green): the
   SPEC reader 1.5–1.6× faster, `Data` and `Par` identical bit for bit; `docs/notes/2026-12-03-spec-parse-faster.md`.
-- **#436** ([PR #444](https://github.com/Dave-J-W/LSS_Reader2/pull/444)): a staleness pass runs its items side by
+- **#436** ([PR #444](https://github.com/Dave-J-W/LSS_Reader2/pull/444), merged `b004599`, CI green): a staleness pass runs its items side by
   side (`staleness.product_statuses`), git asked once per root, one lock for the warnings filters; all 111 items
   identical, 12.9 → 10.3 s. One log over every item's files would answer otherwise (git simplifies an item's
   history by its own files): `docs/notes/2026-12-03-tools-stale-pass.md`. The Python side is #443 (unclaimed, low).
-- **#414 part 2** (its pull request follows #444's merge): `Experiment.refreshed()` (only what the file gained is
-  read; a new object) and the window's one `specExperiment()` for the timeline, the burn path and remakes; 5,000
-  scans 1.53 → 0.18 s per refresh; identical at every cut of 15 files; invariant I49;
-  `docs/notes/2026-12-03-one-reading-per-window.md`. Announced on #414 before pushing. Close #414 with it.
+- **#414 part 2** ([PR #445](https://github.com/Dave-J-W/LSS_Reader2/pull/445), merged `262eb0b`; #414 closed):
+  `Experiment.refreshed()` (only what the file gained is read; a new object) and the window's one
+  `specExperiment()` for the timeline, the burn path and remakes; 5,000 scans 1.53 → 0.18 s per refresh; identical
+  at every cut of 15 files; invariant I49; `docs/notes/2026-12-03-one-reading-per-window.md`.
+  - Merged on the owner's word ("You may merge if it won't make conflict") with CI red twice, only from a segfault
+    in a BLAS product in `test_mca_checks.py` (`lss_core/mca_checks.py:214`) on AMD EPYC 9V74 / 9V45 runners
+    under CI's `OPENBLAS_CORETYPE=Haswell` pin. Told main man on #55; a PC session is probing the pin on its own
+    branch (`claude/local-data-pin-zen4-probe`). `main`'s CI may go red on such runners until the pin is guarded.
+
+## Now: one system in two repositories (the owner, 2026-12-04)
+
+- **The owner:** "Keep things consistent between fitbench and reader, it's really one system in two repos."
+- **In fitbench, [xrf-fitbench#19](https://github.com/Dave-J-W/xrf-fitbench/pull/19), merged `ad0c255`** (CI
+  green):
+  - each table fallback carries its own error scale (`fallback_scales`);
+  - the reader's copy of the table is rebuilt from `rules.json`, and tests hold the two equal;
+  - the held-out recommender rows were run again, the bench's and the reader's option;
+  - note: `docs/notes/2026-12-04-one-system-fallback-scales.md`.
+- **Here:** `python tests/tools/sync_fitcore.py <xrf-fitbench> --rev ad0c255`, by pull request, with:
+  - the `OUTPUT_DECISIONS` row: one single-spectrum cell, ×1 → ×1.5;
+  - invariant I50;
+  - `test_the_lookup_is_the_benchs` run on the shipped copy (the frozen bench holds the table of 2026-11-30);
+  - note: `docs/notes/2026-12-04-one-system-fitbench-reader.md`.
+  - Announced on #447, whose step 2 (main man) removes the frozen copy.
 
 ## Next (ranked)
 
+0. **xrf-fitbench#15** (the supervisor's call): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
+   without squash", checked first on `main` with #18: 1,064 passed)** the reader's fit code is mastered in fitbench
+   (`fitcore/`; the owner, 2026-12-04: "vendor peak fitting algorithms from fitbench"; the reader's side is
+   LSS_Reader2#447). #15 brings the bench's mirrors of the reader's fit up to date and reruns the pages. #17 was
+   closed into it, with its measurements. (The reader's copy of the table is brought up to #18's by the work
+   above.)
 1. **#413's git memo** (unclaimed, `lane:local-data`): the version found once per process instead of once per
    saved result; the workbook rewritten whole on every auto-save is its second half.
 2. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low.
@@ -157,6 +212,8 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
   reaches `main` with the next pull request.
 - **Pull requests here:** by REST (`gh api …/pulls`; GraphQL is refused). Main man merges with a merge commit once
   CI's `quick` is green on the head. In fitbench, by REST as well.
+- **Before merging into `main`:** no `main` run in progress (a merge's own run would cancel it), and nothing a
+  session is changing touched (`docs/notes/2026-12-03-merging-while-ci-runs-elsewhere.md`).
 - **Local tests:** the files of the area changed; CI is the check of record here.
 - **Before and after (the reader):** `python tests/tools/bench_compare.py --before <a worktree of the old commit>`;
   where the time goes: `python tests/tools/speed_survey.py core|window [--profile]`.

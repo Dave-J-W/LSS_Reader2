@@ -991,9 +991,10 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
        spectrum), by its ``fit_line_series`` options. A fit with the width from the detector (``p1p2``,
        ``p1p2p3``) is used only where ``noise_set``: with the default noise its width is an assumption. Each fit is
        tried on its own: one that raises is recorded ('failed: <reason>') and the next is tried. The first that
-       gives a number is the result; the area method's errors are times the cell's ``error_scale``, a reader's last
-       fallback's times its own, a table fallback's are its own. The Bayesian and template fits, and the other
-       packages, are not in the reader, and are passed over. A fit whose number is ``fit_line_series``' fallback
+       gives a number is the result; the area method's errors are times the cell's ``error_scale``, a table
+       fallback's times its own in the cell (``fallback_scales``, by the same rule; 1 in a table without them), a
+       reader's last fallback's times its own. A method's scale in a cell is the same whichever of these it is.
+       The Bayesian and template fits, and the other packages, are not in the reader, and are passed over. A fit whose number is ``fit_line_series``' fallback
        (#407: the sum's line not credible or absent, the detector's width at the asked energy) is passed over
        for the next ('ran and fell back ...'); where every one falls back, the reader's fit as set runs (with the
        user's escape setting; its own fallback where it falls back too), its errors as fitted (the table's
@@ -1070,10 +1071,11 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
         last = [r for r in cell.get('reader_fallback') or () if r.get('method')]
         roles = {}
         order = []
+        own = list(cell.get('fallback_scales') or [])
         for k, m in enumerate([chosen] + list(cell.get('fallback') or [])):
             if m and m not in roles:
                 roles[m] = ('the area method', float(cell.get('error_scale') or 1.0)) if k == 0 else \
-                    ('fallback %d' % k, 1.0)
+                    ('fallback %d' % k, float(own[k - 1] or 1.0) if k - 1 < len(own) else 1.0)
                 order.append(m)
         for r in last:
             if r['method'] not in roles:

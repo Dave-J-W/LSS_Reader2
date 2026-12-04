@@ -61,11 +61,19 @@ def test_the_reader_does_not_import_the_bench():
 
 def test_the_lookup_is_the_benchs():
     """The reader's choose_rule gives the bench recommender's cell for every recognised combination of the table's
-    levels, with axes unknown too."""
+    levels, with axes unknown too, both on the table the reader ships.
+
+    Since 2026-12-04 the bench's lookup runs on the shipped copy, not on the frozen copy of the bench here
+    (``fitbench/``, docs/studies/fitbench/rules.json), which holds the table of 2026-11-30: a deliberate change of
+    this test's reference, since the frozen table is no longer the bench's. xrf-fitbench, the master, holds that
+    its copy is its table to the byte (``test_the_readers_copy_is_the_committed_table``), and this test on its
+    committed table, the fallbacks and their scales with it
+    (``test_the_readers_lookup_is_the_benchs_on_the_committed_table``); test_fitcore_pin.py holds the copy here to
+    the master's."""
     import xrf_recommend as xr
-    full, mine = rules.read(), fluo.read_rules()
+    mine = fluo.read_rules()
     for kind in fluo.RECOMMEND_TYPES:
-        cells = full.types[kind]['cells']
+        cells = mine['types'][kind]['cells']
         combos = [dict(c['levels']) for c in cells[1:]]
         for lv in list(combos):
             for a in xc.AXES:                       # each axis made unknown in turn
@@ -73,9 +81,10 @@ def test_the_lookup_is_the_benchs():
         combos += [{a: xc.UNKNOWN for a in xc.AXES}, {'series': 'changing'}, {'signal': 'low', 'detector': 'gaussian'}]
         for lv in combos:
             got, how = fluo.choose_rule(mine, kind, lv)
-            want, whow = xr.choose(full, kind, lv)
-            assert (got['area_method'], got['error_scale'], got['n_conditions'], got['levels'], how) == \
-                (want.area_method, want.error_scale, want.n_conditions, want.levels, whow)
+            want, whow = xr.choose(mine, kind, lv)
+            assert (got['area_method'], tuple(got['fallback']), got['error_scale'], got['n_conditions'],
+                    got['levels'], how) == \
+                (want.area_method, want.fallback, want.error_scale, want.n_conditions, want.levels, whow)
 
 
 @pytest.mark.parametrize('mid,want', [
@@ -193,6 +202,38 @@ def test_the_fallbacks_are_tried_in_order(series):
     assert [m for m, _ in got['tried']] == ['bayes:win=2/series=1', 'template:win=2/series=1', 'p1p3']
     assert 'Tried first:' in got['reason'] and 'Ran p1p3 (fallback 2)' in got['reason']
     assert _areas(got) == _areas(fluo.fit_line_series(data, o, credible=False))
+
+
+def test_a_table_fallback_carries_its_own_error_scale(series):
+    """2026-12-04 (xrf-fitbench's ``fallback_scales``; the owner: "one system in two repos"): a table fallback's
+    errors are times its own scale in the cell, as the area method's are times the cell's. A table without the key
+    gives 1 (test_the_fallbacks_are_tried_in_order)."""
+    data, o, beam = series
+    t = _one_cell('bayes:win=2/series=1', scale=2.0)
+    t['types']['time_series']['cells'][0].update(fallback=['template:win=2/series=1', 'p1p3'],
+                                                 fallback_scales=[1.3, 1.7])
+    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
+    plain = _areas(fluo.fit_line_series(data, o, credible=False))
+    assert got['method'] == 'p1p3' and got['error_scale'] == 1.7
+    assert [a for a, _ in _areas(got)] == [a for a, _ in plain]
+    assert np.allclose([e for _, e in _areas(got)], [1.7 * e for _, e in plain])
+    assert 'Ran p1p3 (fallback 2)' in got['reason'] and 'its errors times 1.7' in got['reason']
+
+
+def test_a_methods_scale_in_a_cell_is_the_same_whatever_its_place():
+    """Invariant I50: in every cell of the shipped table, a method's error scale is one, whether it is the area
+    method, a table fallback or the reader's last fallback (one rule on the cell's tuning rows). Before
+    2026-12-04, in the single-spectrum cell "high counts, far, tailed, stable", the reader reached
+    readereach:m=p1p3 as the table's fallback and reported its error unscaled, its scale as the last fallback 1.5."""
+    for x, t in fluo.read_rules()['types'].items():
+        for c in t.get('cells') or []:
+            fs = c.get('fallback_scales')
+            assert fs is not None and len(fs) == len(c['fallback']), (x, c['levels'])
+            scale = dict(zip(c['fallback'], fs))
+            if c.get('area_method'):
+                scale[c['area_method']] = c['error_scale']
+            for r in c.get('reader_fallback') or ():
+                assert scale.get(r['method'], r['error_scale']) == r['error_scale'], (x, c['levels'], r['method'])
 
 
 def test_a_detector_width_method_needs_the_noise_set(series):
