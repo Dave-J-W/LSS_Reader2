@@ -192,7 +192,7 @@ INVENTORY = {
     'mcamerge.resLineEdit': ('lineedit', '0', 'Dialog (Merge window)', 'Merge window in x units; default 0.1 x the Qz grid step on the Qz axis, 0 otherwise'),
     'mcamerge.okPushButton': ('button', 'OK', 'Dialog (Merge window)', 'Merges the integral rows and closes'),
     'mcamerge.cancelPushButton': ('button', 'Cancel', 'Dialog (Merge window)', 'Closes without merging'),
-    'cutFitDialog': ('dialog', 'Peak fit options', 'Peak fit options', "Options of the line-cut 'Fit peaks' (lss_core.fitcore.peaks), kept in preferences, with the last results and Fit now"),
+    'cutFitDialog': ('dialog', 'Peak fit options', 'Peak fit options', "Options of the line-cut 'Fit peaks' (lss_core.peaks), kept in preferences, with the last results and Fit now"),
     'mcaFitDialog': ('dialog', 'Fluorescence line fit options', 'Fluorescence line fit options', "Options of MCA 'Fit lines', kept in preferences, with the last result, Fit now and Save to workbook"),
     'cutFitShapeComboBox': ('combo', 'Shape', 'Peak fit options / Fluorescence line fit options', 'Peak shape: Gaussian, Lorentzian, pseudo-Voigt'),
     'cutFitBackgroundComboBox': ('combo', 'Background', 'Peak fit options / Fluorescence line fit options', 'Polynomial background order'),
