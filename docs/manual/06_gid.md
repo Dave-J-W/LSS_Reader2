@@ -12,7 +12,8 @@ eight diagrams are in the technical addendum, [GID patching](gid_patching.md).
 
 ## Making a map
 
-1. Choose the GID series (NX school: scans 11 and 12) and tick **Select All**.
+1. Choose the GID series (NX school: scans 11 and 12). **Select All** is ticked by itself, and the Pilatus
+   tab comes to the front.
 2. On the Pilatus tab, set **Axes** to Angles or Q.
 3. Press **GID Patch**. The map is shown on the Pilatus tab, with the intensity integrated over each axis,
    and is saved in the workbook by itself.
@@ -21,13 +22,32 @@ eight diagrams are in the technical addendum, [GID patching](gid_patching.md).
 
 ![The map after GID Patch](../gui/screens/41_gid_patch_pinhole.png)
 
+**The patch starts before you press GID Patch.** Selecting a GID series with two Qz levels or more, in the
+pinhole geometry, starts its patch, map and regridding to Q in the background. GID Patch then shows the map
+at once (NX 11 + 12: 0.5 s instead of about 5 s). Pressed sooner, it shows how far the patching is ("Qz level
+1 of 2 mapped", "regridding to Q") and draws the map when it is done; the status bar shows the same, with a
+**Cancel** button. The map is the same, number for number. The legacy patch and GID Patch Relax are made
+when pressed, as before. The preference `gid_background_patch` turns this off.
+
+**The map's page.** The map takes the canvas's width, with its colour bar beside it. The profile integrated
+over Qxy sits on the map's Qz axis at the right, the one integrated over Qz on its Qxy axis below, and the
+Qz-binned cuts at the bottom right, on the map's Qxy range. The title is the file's name.
+
+**Drawing the map.** File → Preferences → Plotting has two menus for the GID map (and the hit map and the
+GISAXS view): **Maps on screen**, Fast (the default: each map pixel drawn as it is) or Smooth (bicubic, the
+look before 2026-12-03); and **Maps in saved figures**, Smooth (the default), pixels as they are, or as on
+screen. Smoothing changes the picture only: exported data, cuts and fits read the map's numbers.
+
 By default the patch uses the **pinhole geometry**: every pixel gets its own 2θ and β through the S4
 pinhole, and every column that sees the lit strip of sample through S4 and the S5 slits is used. Untick
 **Pinhole: angle per column** in the worksheet for the legacy patch, which sums a few columns around the
 direct beam (**HSlits(Pixels)**, 3 by default) and places them at the frame's detector angle.
 
-GID frames are divided by the monitor but not multiplied by the absorber factor: a GID set is taken at one
-absorber setting, and any difference between scans is taken up by the joins.
+By default GID frames are divided by the monitor but not multiplied by the absorber factor: a GID set is
+usually taken at one absorber setting, and any difference between scans is taken up by the joins. The map
+then has the right shape, but its scale is low by that setting's absorber factor. A map that mixes absorber
+settings gets a warning in Messages. **Normalise** in the worksheet changes this
+([below](#normalise)).
 
 ## The GID menu
 
@@ -56,6 +76,7 @@ The settings most often touched:
 | Qz grouping, decimals; Angle rounding, decimals | 3, 3 | How frames are grouped into levels, and ordered |
 | Area correction | on | Divide by the share of the footprint seen through the slits |
 | Polarisation | on | Divide by 1 − (sin 2θ cos β)² |
+| Normalise | per monitor | How each frame is normalised before the patch ([below](#normalise)); the label beside it says whether the absorber factor is applied |
 | S4-detector (mm) | 0: from the header | The pinhole's distance; **Fit** calibrates it from single frames ([below](#calibrating-the-s4detector-distance)) |
 | Column response | fit | How each column's sensitivity is found ([below](#the-column-response)) |
 | Footprint window | exact | Which columns see the footprint through S4: traced ray by ray, or "IDL", centred on the direct-beam column as the IDL code did |
@@ -70,6 +91,18 @@ Below the settings: the Qz levels of the last patch (scans, frames, detector-ang
 agree with each other once patched: the yardstick for comparing methods. A join factor with χ²/dof well
 above 1 means the scans or levels disagree where they overlap (the illumination changed, stray light, or
 the geometry is wrong).
+
+### Normalise
+
+- **per monitor** (the default, as always): counts per Monc count, with no absorber factor. Use it to compare
+  with maps made before.
+- **absorbers out:** each frame times its absorber factor, from the main panel's Absorber factor ("from E":
+  the calibrated foils). Use it to compare maps taken at different absorber settings.
+- **per incident photon:** photons out per photon onto the sample, from the absorber factor, the Monc gain
+  and the energy (a common scale uncertainty of ±3.6 %). Use it to compare across gains and energies, or
+  with a model in absolute units.
+
+Scripts: `GIDParams(normalise='absorbers')`.
 
 ### The column response
 
@@ -100,7 +133,7 @@ is only shown, and the label's tooltip says why.
 
 A level whose rows share no β with the level below has nothing to fit its join factor on, so the patch
 stops with a message. Ticking **Join levels without overlap (unscaled)** adds such a level as collected
-(monitor and absorbers only, no factor), so you get a map. Any offset between the levels then shows as a
+(normalised as Normalise says, no factor), so you get a map. Any offset between the levels then shows as a
 step at the seam, the errors are counting only, the join table says "UNSCALED" with the intensity ratio
 across the seam, and Export GID writes a `#` line at the top of each file saying so.
 
@@ -116,11 +149,32 @@ Export GID needs a map and Axes set to Angles or Q. It writes three files:
 
 (`agnle2d` is spelled as the original program spelled it, since scripts may expect it.)
 
+In the pinhole patch, σ holds the counting error and the errors of the join factors, of the scans along 2θ and of the Qz levels.
+A join factor's error is common to every cell it scales, so the integrals and cuts add that part linearly
+over the cells and the counting part in quadrature. Other contributions (the monitor, the absorbers, the
+S4 distance, stray light, the background) are not in σ.
+
 The map is also kept in the workbook's Maps sheet, as a grid: select the value block in Excel and add a
 colour scale to see it.
 
 Cuts of the map, for example a Bragg rod or a profile over a Qz band, are made on the Line/Area Cuts tab
 ([chapter 7](07_cuts.md#cuts-of-a-gid-map)).
+
+## Where the error bars come from
+
+The **GID** tab of **Help → Error contributions...** shows the map's error budget on the default pinhole
+patch of NX school scans 11 + 12, or on the loaded file's GID map; it is reduced when the tab is first
+shown. Left: the map integrated over β against 2θ, and each part of its error as a percentage of it
+(counting, the level joins). Right: the same per bin, with the levels' overlap outlined. The table lists
+every contribution, and says which are in σ and why the others are not.
+
+## The GID tab: static-angle GID scans
+
+A GID scan at one angle (a GID burn test, NX school scans 14 and 15) is not patched into a map. Selecting
+its frames brings the **GID** tab (after Pilatus) to the front, with the first and last frames in Q, the
+band of Qz summed into each frame's line cut, and both line cuts with the burn test's fits. The burn test
+then starts by itself on the Burn test tab. [Chapter 9](09_burn_tests.md#a-gid-burn-the-gid-tab) describes
+both tabs.
 
 ## When the patch says no
 

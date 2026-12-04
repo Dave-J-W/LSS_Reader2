@@ -46,8 +46,8 @@ Options start at **as drawn**, the plot as the reader draws it, except three: th
 
 It has three pages:
 
-- **Text and ticks:** font size (by default at least as large as the tab labels, whatever the display
-  scaling); tick numbers plain or scientific; about how many major ticks; minor ticks; tick direction (out,
+- **Text and ticks:** font size (by default at least as large as the tab labels, which use the menu bar's
+  font size, whatever the display scaling); tick numbers plain or scientific; about how many major ticks; minor ticks; tick direction (out,
   in, across); ticks on all four sides, as many journals want; the grid (at the major, or the major and
   minor ticks); index numbers on or off.
 - **Legend and lines:** the legend shown or hidden, its place and its frame; every curve's line width and
@@ -79,8 +79,25 @@ scan 5, and "Pilatus" and blue come back. A grid set in Plot options stays for s
 
 The Ref Patch window and the burn test keep matplotlib's Customize icon on their own toolbars.
 
+## Maps on screen and in saved figures
+
+**File → Preferences → Plotting** sets how the GID map, the hit map and the GISAXS view are drawn:
+
+- **Maps on screen:** **Fast** (the default since 2026-12-03), each map pixel drawn as it is, or
+  **Smooth**, bicubic interpolation between map pixels, the look before. Fast is quicker (on the NX GID
+  map 0.17 s a draw against 0.24 s); use Smooth to show a picture to someone.
+- **Maps in saved figures** (a toolbar's Save): **Smooth** (the default), pixels as they are, or as on
+  screen. A fast screen still saves a smooth picture.
+
+Smoothing changes only the picture. It adds no information and is not more exact: exported data, cuts and
+fits read the map's own numbers either way. The Pilatus frames are always drawn pixel by pixel, because
+their pixels are the data.
+
 ## Every plot's toolbar
 
 Under each plot: **Home** (the original view), **Back** and **Forward** (through the views), **Pan** (left
 button pans, right button zooms), **Zoom** (to a rectangle), **Subplots**, and **Save** (the figure as an
-image).
+image). Save draws the whole figure even when its tab has not been drawn yet, and draws maps as
+**Preferences → Plotting** says ([above](#maps-on-screen-and-in-saved-figures)). On the Pilatus tab the
+house icon shows the whole frame, like the **Fit all** button beside it, and a **Home** button returns to
+the last zoom box drawn ([chapter 4](04_frames.md#how-frames-are-shown)).

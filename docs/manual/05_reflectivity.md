@@ -11,12 +11,15 @@ data in two pages; this chapter gives every option.
 
 ## In short
 
-1. Choose the reflectivity series in the series chooser, and tick **Select All** above the frame list.
+1. Choose the reflectivity series in the series chooser. **Select All** above the frame list is ticked by
+   itself. The tab on show stays in front (a reflectivity no longer switches to the Pilatus tab), so open
+   the Pilatus tab yourself.
 2. Optional: on the Pilatus tab press **Reflectivity**, and check the counted box on a few frames.
 3. On the Pilatus tab press **Ref Patch**, and step through the joins with **Next>>**.
-4. On the Reflectivity tab, set **Qc** (from **Subphase**), and if you want R/R_F, **Propose** a Qoff.
-5. **Export** writes `<name>_ref.txt` and `<name>_rrf.txt` for XModFit. The result is already saved in the
-   workbook.
+4. On the Reflectivity tab, check **Qc** (set it from **Subphase**). R/R_F is on show by default, and Qoff is
+   proposed by itself when the patch appears; type another value, or set Qc and propose again.
+5. **Export** writes `<name>_ref.txt` and `<name>_rrf.txt` for XModFit, with their covariance sidecars. The
+   result is already saved in the workbook.
 
 ## The counted box
 
@@ -27,11 +30,21 @@ These settings, at the top of the Reflectivity tab, are used by Ref Patch, by An
 | **Slit(H,V)** | 21,11 | The signal box, in pixels, horizontal by vertical |
 | **BG Dir** | H | Whether the two background boxes sit left and right (H) or above and below (V) the signal box |
 | **BG Offset (degree)** | 0.5 | How far the background boxes sit from the signal box, in degrees |
-| **Bad Pixel Correction fac** | empty (off) | A bad-pixel pass over the three boxes ([below](#bad-pixels-in-the-box)) |
+| **Bad Pixel Correction fac** | 10, used only with **on** ticked (off) | A bad-pixel pass over the three boxes ([below](#bad-pixels-in-the-box)) |
 
 The signal box is centred where the geometry puts the reflected beam (from the direct-beam pixel and the
 frame's angle); a peak search may move it onto the beam. The net signal is the signal box less the mean of
 the two background boxes, scaled to the signal box's size, with the errors of all three.
+
+On PILATUS3 frames whose flat field the reader has (the NX school detector), the boxes leave out the
+detector's masked pixels and the module edge, 2 pixels deep; the background boxes also leave out the next
+5 pixels in. Each box is then scaled as if it were whole. There is no control for this. A message says when
+a signal box sits on a chip boundary, where pixels are larger and share charge; the point is kept.
+
+On a **Pilatus 1M** scan the reflection moves along the beam's row from frame to frame. Ref Patch and the
+box close-up find it on each frame, starting from where the scan's earlier frames put it, and turn the
+background boxes with it (H still means beside the spot). Check the close-up on the first frames: anything
+brighter than the reflection between the beam pixel and the spot would be taken for it.
 
 On the Pilatus tab:
 
@@ -49,7 +62,9 @@ box before patching.
 sums the box less the background, and shows the result in **Q**, **R**, **R_Err** and **%R_Err**. R here is
 the net intensity per monitor, times the absorber factor; it is not yet normalised. **Accept** adds the
 point to the curve, with the text in **Comments**; **Analyze All** analyses and accepts every Qz in turn.
-Tick **Cen(H,V)** to type the box's centre instead of the expected beam position.
+Tick **Cen(H,V)** to type the box's centre instead of the expected beam position. On a Pilatus 1M frame
+the box starts where Ref Patch finds the spot, turned as Ref Patch turns it, so the R shown is the one Ref
+Patch sums; a typed centre still wins.
 
 Analyze is the old point-by-point path. Ref Patch is the usual one.
 
@@ -58,6 +73,12 @@ Analyze is the old point-by-point path. Ref Patch is the usual one.
 Press **Ref Patch** on the Pilatus tab. Before joining, the reader checks every frame: is the reflected
 beam more than 2 pixels from where the geometry puts it, and were bad pixels corrected inside the signal
 box? One message names the frames (details in the log), and those points are marked on the finished plot.
+
+**Saturated points are left out.** On PILATUS3 frames, a point whose signal or background box holds a
+saturated pixel is left out before the patch, and a message lists such points (for example "S6 pt 3"). Its
+value is only a lower bound, and would pull the scale factors. **Restore all** in the patch window brings
+them back. This is worked out again at each Ref Patch, not saved as a mask. To keep such points, tick
+**Ref Patch: keep points with saturated pixels** in File → Preferences → Reduction options.
 
 ### Identical scans
 
@@ -74,6 +95,9 @@ Closing this window stops the Ref Patch.
 ### The patch window
 
 ![The patch window at the first join](../gui/screens/31_refpatch_dialog_first_join.png)
+
+The window opens over the top right of the tab area, at least 960 × 760 pixels, so that the scan list and
+the left part of the tabs stay in view; the identical-scans window opens in the same place.
 
 The window shows one join at a time: the curve patched so far and the next scan, scaled, on their
 overlap, with each point's number. Below the plot: the fitted factor, its error, and how it was fitted.
@@ -93,13 +117,33 @@ overlap, with each point's number. Below the plot: the fitted factor, its error,
   ([below](#the-known-ratio)). The label beside it compares the two errors, for example "fit +/-0.4%, foils
   +/-1.5%".
 - **The join table** lists the joins accepted so far and the one on show (in italics): the scans, the
-  factor and its error in per cent, where the factor came from (joint fit, legacy fit or known ratio), the
-  points dropped, and the fit's note. It stays with the result.
+  factor and its error in per cent, where the factor came from (joint fit, "joint + foils", legacy fit or
+  known ratio), the points dropped, and the fit's note with the join's checks ([below](#join-checks)). It
+  stays with the result.
 
 With **View → Residuals above fits** on, the window also draws the joint fit's curve over the join and the
 residuals of both scans' points.
 
 Starting another Ref Patch while one is open replaces it, and says so.
+
+### Join checks
+
+Each join is checked as it is shown. Nothing is changed: the checks only report. The Note column of the join
+table gets a short tag, and its tooltip says why:
+
+- **"P29: the monitor's step"**: a slit moved between the two scans, and the fitted step differs from the
+  foils' by about what Monc missed of the added beam. The fitted factor takes it up, so the curve is right,
+  but the foils are not to be trusted across that join.
+- **"step … off the foils"**: the step is more than 3 errors from what the foils predict, and is not the
+  monitor's.
+- **"slope changes (z …)"**: the two scans need different slopes in ln R over the overlap, which no factor
+  can absorb. These overlap points are marked on the Reflectivity plot with open purple diamonds.
+- **"sample moved"**: Sample_X or Tilt changed between the two scans, so the beam is on another spot. The
+  factor then measures the level change between the spots.
+
+The foils' prediction needs the calibrated foils (Preferences), unless both scans have the same absorber.
+When the patch finishes, one message lists the flagged joins; it is a warning unless every flag is P29,
+which does not harm the curve. Scripts: `exp.join_checks(scans)`.
 
 ### How a join is fitted
 
@@ -121,6 +165,19 @@ join, and Messages says so. The legacy fit of a join with only one coinciding po
 that point's ratio, with its counting error. **File → Preferences → Reduction options** switches every join to the legacy fit; **Ctrl+click** on
 Ref Patch uses the other fit once.
 
+Two settings in File → Preferences → Ref Patch change the joint fit:
+
+- **Foil prior** (on by default): at each join the fitted factor is combined with the calibrated foils'
+  ratio, each weighted by its error. The join table says "joint + foils" where it was used. It is not used
+  across a slit change (Monc/Monp moved by more than 3 %, or no Monp), nor where the fit and the foils
+  disagree by more than 3 σ; there the fit is used alone. Untick it for the fit alone.
+- **Between-scan error** (off by default): adds to each join's factor error the step that real joins show
+  between two scans and that the overlap fit cannot see. Its size depends on whether the sample moved
+  between the scans and whether the slope changed across the join (the join checks above); the tooltip gives
+  the values. The error bars grow; the values barely move. Use it when the joins' stated errors look too
+  small, or to compare fits. Help → Error contributions, tabs **Joins and misses** and **Between scans**,
+  explains it with figures.
+
 ### The known ratio
 
 Near 10 keV the foils' thicknesses are calibrated, so the attenuation between two absorber settings is
@@ -134,6 +191,22 @@ factor by itself when all of these hold (File → Preferences → Ref Patch):
 - the ratio and the fit agree within 3 σ.
 
 The patch window shows the choice, and its Known ratio box can undo it.
+
+### The curve the patch gives
+
+**Reflectivity output** (File → Preferences → Reduction options) sets the curve that goes to the plot, the
+workbook and Export:
+
+- **Stitched** (the default): every join's factor is fitted first, then each measured point is scaled by its
+  scan's factor, and points at the same Qz are averaged. Its error bars and their correlations both come out
+  right.
+- **Every point**: the same, but both scans' points are kept in the overlaps, so there are two values near
+  one Qz.
+- **Averaged chain (legacy)**: each scan merged into the curve so far, as before 2026-12-03.
+
+The patch window always steps through the averaged chain; the output is made at **Finish!**. The legacy fit,
+a known ratio, or a join too short for the joint fit gives the averaged chain, and the Messages pane says so.
+The line under the plot says "stitched" or "every point".
 
 ### Dropped points are kept
 
@@ -163,29 +236,42 @@ Reflectivity tab, and are not exported. **Restore all** clears the mask.
 
 ## R/R_F, Qc and Qoff
 
-**R/RF** plots R divided by the Fresnel reflectivity of the subphase, R_F(Qz + Qoff). It needs Qc, and
-optionally a small offset Qoff.
+**R/RF** (ticked by default) plots R divided by the Fresnel reflectivity of the subphase, R_F(Qz + Qoff).
+It needs Qc, and a small offset Qoff.
 
 1. **Set Qc first, from the subphase.** **Subphase** (right of Qc) offers water (Qc 0.02173 Å⁻¹), D₂O and
    several salt solutions, each from its density and electron density (hover an entry for its source), and
    **From an electron density...** for any other.
-2. **Then propose Qoff.** **Propose** fits the curve on show at that Qc and offers two values in a menu:
-   the edge fit, with its error, and the smoothness of R/R_F through the edge (the by-eye criterion) as a
-   second opinion. Nothing changes until you pick one or type a value.
+2. **Qoff is proposed by itself** when a Ref Patch result appears, at the Qc in the field. The menu beside
+   **Propose** sets how:
+   - **Edge fit** (the default): a model fit of the plateau and the drop; its value and error go to the
+     Messages pane.
+   - **Roughness**: the smoothness of R/R_F through the edge, the by-eye criterion.
+   - **Edge fit + SPEC file (not yet)**: not built yet; the edge fit is used, and the message says so.
+   - **Manual**: nothing is set by itself.
+
+   A Qoff you type is kept until you type another or change the mode; changing the mode proposes again.
+3. **Propose** fits the curve on show at the Qc in the field and offers both values in a menu: the edge fit,
+   with its error, and the roughness criterion as a second opinion. The field changes only when you pick
+   one. Use it after changing Qc, since a proposal made at the old Qc no longer fits.
+
+Press Enter in Qc or Qoff and the curve is redrawn at once. The automatic save to the workbook follows
+1.5 s after the last value typed, so typing several values saves once.
 
 Qc and Qoff move the edge together, so a wrong Qc moves Qoff by the same amount; that is why Qc comes from
 the subphase and not from a fit. The beamline's Qz resolution rounds the edge, which reads as a slightly
 negative Qoff: the proposal makes R/R_F continuous, but it is a true angle offset only once R_F is
 convolved with the resolution, which the reader does not do yet.
 
-R/RF is a display choice: Export writes both files either way. Save puts R/R_F in the workbook while it is
-ticked.
+R/RF is a display choice: Export writes both files either way. Qoff changes R/R_F and the `_rrf.txt` and
+`.ort` files, not R. Save puts R/R_F in the workbook while R/RF is ticked.
 
 ## Bad pixels in the box
 
 **Bad Pixel Correction fac** sets a bad-pixel pass over the three boxes only, on the frame's counts before
 the sums: a pixel above 4 × the factor × the mean of its four neighbours, and above the frame's noise floor,
-takes that mean. The pixels corrected are listed with the result. Empty (the default) means no pass.
+takes that mean. The pixels corrected are listed with the result. The pass is off by default: tick **on**
+beside the field to use it. The field is greyed out until then, and holds 10, the recommended factor.
 A factor of 10 removed 90 % of hot pixels on sparse synthetic frames without touching clean ones, while 3
 can take half of a real sparse point. It is used by Ref Patch and Analyze.
 
@@ -197,7 +283,8 @@ can take half of a real sparse point. It is used by Ref Patch and Analyze.
 |---|---|
 | `<name>_ref.txt` | Qz (Å⁻¹), R, σ_R: the normalised curve (Norm Ref) |
 | `<name>_rrf.txt` | Qz + Qoff, R/R_F, σ, at the Qc and Qoff in the fields, whether or not R/RF is ticked |
-| `<name>_ref.cov.json`, `<name>_rrf.cov.json` | With **+ covariance** only: the errors' correlations |
+| `<name>_ref.cov.json`, `<name>_rrf.cov.json` | With **+ covariance** (on by default): the errors' correlations |
+| `<name>.ort` | With **+ ORSO** (on by default): the ORSO reflectivity format, Qz, R, σ_R and the Qz resolution σ_Q fitted at the curve's own edge, with a header that records the sample, the beamline, the scans and the reduction |
 
 - The name is proposed from the SPEC file, the sample (when the macro recorded it) and the scans, for
   example `20260923_S6-9`. The dialog's title says what endings are added; a name typed with the ending is
@@ -205,14 +292,29 @@ can take half of a real sparse point. It is used by Ref Patch and Analyze.
 - The folder is the one the last Export went to, kept between sessions, so exports go straight to your
   fitting folder.
 - Messages and the status bar then say which files were written, and which existing files they replaced.
+- Export first saves the result on show to the workbook (if it is not there yet), writes the files from
+  that saved result, and records the export in the workbook. **File → Export all...** writes saved results
+  again later, several at once, without redoing the reduction ([chapter 11](11_saving.md)).
 
-**+ covariance** (off by default). The patch's scale factors are fitted, and a factor's error is shared by
-every point of its scan and of every later scan. The points' errors are therefore correlated, and a fit that
-treats them as independent is overconfident (on synthetic films, parameter errors up to 4 times too small).
-The sidecar holds, point for point, the counting-only error, which scans each point came from, and the
-covariance of the scale factors, for a fitter that can use them. The text files do not change. It is
-written only for a Ref Patch whose reduction can be replayed exactly; otherwise a message says why.
-`docs/reports/downstream_covariance.md` explains how to use it.
+**+ covariance** (on by default; untick it for the text files alone). The patch's scale factors are fitted,
+and a factor's error is shared by every point of its scan and of every later scan. The points' errors are
+therefore correlated, and a fit that treats them as independent is overconfident (on synthetic films,
+parameter errors up to 4 times too small). The sidecar holds, point for point, the counting-only error,
+which scans each point came from, and the covariance of the scale factors, for a fitter that can use them.
+It also offers optional terms a fitter may switch on: the between-scan step (`between_scan`, in the patch
+when the Between-scan error preference is on) and, on PILATUS3 frames, the rate correction's own error
+(`rate_correction`). The text files do not change. The workbook keeps the patch's covariance with the
+result, so the sidecars can be written later without the SPEC file. Nothing is written if the patch on show
+cannot be replayed; a message says why. `docs/reports/downstream_covariance.md` explains how to use it.
 
 **Save** stores the curve, with the settings that made it, in the workbook. A Ref Patch is saved
 automatically anyway; Save adds a version with a note ([chapter 11](11_saving.md)).
+
+## Where the error bars come from
+
+**Help → Error contributions...** shows every contribution to the error bars, with figures. Its
+**Reflectivity** tab splits σ_R/R into its parts against Qz (counting in the signal and background boxes,
+the within-scan excess, the monitor, the scale factors), with a table of where each is set. It uses the Ref
+Patch on show, rebuilt from its recipe, or the NX school scans 6–9 when there is none. **Joins and misses**
+and **Between scans** explain the between-scan step error. A patch made with Analyze cannot be rebuilt, and
+the window says so. The window cannot yet split a between-scan step on a stitched output.
