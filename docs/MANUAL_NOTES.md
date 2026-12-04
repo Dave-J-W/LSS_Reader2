@@ -1577,3 +1577,14 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   number changes either way: exported data, cuts and fits read the map's numbers. The Pilatus frames are always
   drawn pixel by pixel (pixels are data).
 - **Speed:** on the NX GID map a draw takes 0.17 s fast and 0.24 s smooth.
+
+## Fit lines: dI_width, the width's error, its own column (#420, 2026-12-04)
+
+- **What it shows:** after Fit lines, where the line's width was fitted on the series' sum, each row reads x, I, dI,
+  then `dI_width`: the area's error from the uncertainty of that width (half the change of the area between refits
+  at the width plus and minus its error). Export writes `<name>_flu_width.txt` (x, I, dI, dI_width) beside
+  `_flu.txt`.
+- **When to use it:** dI_width is common to every spectrum of the series. Leave it out for ratios and trends within
+  the series, where it cancels. Add it to dI in quadrature for a single number, or to compare with another series.
+- **Caveat:** not shown for the fallback, the detector's width or a fixed width (there is no fitted width), nor
+  after a Merge or a deleted row (it belongs to the rows Fit lines made). The row's tooltip says so.

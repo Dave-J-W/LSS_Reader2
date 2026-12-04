@@ -40,7 +40,8 @@ def test_fluorescence_export_with_a_typed_ending(window, qapp, recorder, tmp_pat
     recorder.save_name = str(tmp_path / 'run_flu.txt')                 # typed with the ending
     w.mcaSaveIntData()
     names = sorted(n for n in os.listdir(str(tmp_path)) if n.startswith('run'))
-    assert names == ['run_flu.txt', 'run_flu_xeray.txt']
+    # #420 (deliberate, owner 2026-12-04): Fit lines' width error is written apart, as scripting's save does
+    assert names == ['run_flu.txt', 'run_flu_width.txt', 'run_flu_xeray.txt']
     assert recorder.exceptions == []
 
 

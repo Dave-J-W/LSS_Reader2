@@ -3751,6 +3751,24 @@ class MainWindow (QMainWindow):
         return dict(upper=v['upper']/step,area=v['area']/step,error=v['error']/step,lower=v['lower']/step,
                     limit=bool(v['limit']))
 
+    def mcaWidthErrOf(self,i):
+        """Row ``i``'s dI_width after Fit lines (#420: the area's error from the uncertainty of the sum's width,
+        common to the series), in the list's units (as dI), or None: the width not fitted on the sum (the
+        fallback, the detector's width, a fixed width), or the rows changed since (a merge, a row deleted)."""
+        we=getattr(self,'mcaLineWidthErr',None)
+        if not we or getattr(self,'mcaLimitsRows',None) is not self.mcaIntData or i>=len(we[0]):
+            return None
+        return we[0][i]/we[1]
+
+    MCA_WIDTH_TIP=('dI_width (#420): the error of this area from the uncertainty of the line\'s width, fitted on the '
+                   'series\' sum: half the change of the area between refits at the width plus and minus its error '
+                   '(the step capped at 0.25 x the width). It is common to every spectrum of the series, so it is kept '
+                   'apart from dI (owner, 2026-12-04: "Keep the error terms separate as this is more controlled"): it '
+                   'cancels in ratios and trends within the series; for a single number, or a comparison with '
+                   'another series, add it to dI in quadrature. Export writes it to <name>_flu_width.txt (x, I, dI, '
+                   'dI_width), as scripting\'s save does. Not shown after a Merge or a deleted row (it belongs to the '
+                   'rows Fit lines made). docs/notes/2026-12-04-width-error-column.md.')
+
     def mcaFallbackOf(self,i):
         """Row ``i``'s Fit lines fallback (#407: the sum's line not used, the line fitted at the detector's width),
         or None: dict(why, lim), ``lim`` its 95 % interval as mcaLimitOf gives it (None when not kept)."""
@@ -3807,6 +3825,9 @@ class MainWindow (QMainWindow):
                 if lim is not None:            # #366: no number; the 95 % interval, flagged, never as a value
                     head=string.split('\t')[0]
                     string=head+'\t'+self.mcaLimitText(lim)
+                wid=self.mcaWidthErrOf(i) if lim is None else None
+                if wid is not None:            # #420: its own column beside dI, never folded into it
+                    string+='\tdI_width %.4e' % wid
                 if len(self.mcaIntData[i])>=7:     # F110: XeRay beside the reader's fit
                     string+='\tXeRay %.4e\t%.4e' % (self.mcaIntData[i][5],self.mcaIntData[i][6])
                 pm=self.mcaPymcaAligned()
@@ -3818,6 +3839,8 @@ class MainWindow (QMainWindow):
                     it=self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1)
                     it.setForeground(QColor('#a05a00'))
                     it.setToolTip(self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb))
+                elif wid is not None:
+                    self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1).setToolTip(self.MCA_WIDTH_TIP)
             self.updateMcaIntPlot()
         except:
             self.messageBox('no mca integral data to process.')
@@ -3899,6 +3922,11 @@ class MainWindow (QMainWindow):
                 fluorescence.save_flu_limits(self.saveFileName,self.mcaIntData,self.mcaLineLimits[0],
                                              self.mcaLineLimits[1],self.command,x=('frame','qz','energy')[col])
                 files.append(self.saveFileName+'_flu_limits.txt')
+            if len(self.mcaIntData) and self.mcaWidthErrOf(0) is not None:     # #420: dI_width apart, as scripting
+                col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
+                fluorescence.save_flu_width(self.saveFileName,self.mcaIntData,self.mcaLineWidthErr[0],
+                                            self.mcaLineWidthErr[1],self.command,x=('frame','qz','energy')[col])
+                files.append(self.saveFileName+'_flu_width.txt')
             if len(self.mcaIntData) and len(self.mcaIntData[0])>=7:   # F110: XeRay beside (rows may be an array)
                 col=min(self.ui.mcaXAxisComboBox.currentIndex(),2)
                 with open(self.saveFileName+'_flu_xeray.txt','w') as f2:
@@ -14417,6 +14445,11 @@ class MainWindow (QMainWindow):
         # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
         lims=both.get('limits') or []
         self.mcaLineLimits=(lims,float(step)) if len(lims)==len(self.mcaIntData) else None
+        # #420 (owner, 2026-12-04: "Keep the error terms separate as this is more controlled"): the error from the
+        # uncertainty of the sum's width, per spectrum, its own column beside dI; kept with these rows as the limits
+        werr=both.get('width_err')
+        self.mcaLineWidthErr=(([float(v) for v in werr],float(step))
+                              if werr is not None and len(werr)==len(self.mcaIntData) else None)
         self.mcaLimitsRows=self.mcaIntData
         self.mcaLineFallback=both.get('fallback') or ''       # #407: flagged on its rows, in the header
         self.mcaMerges=[]
