@@ -35,14 +35,18 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
   its own in its current form then it can be brought into fitbench and fully tested ... reader's fitting algorithms
   should be examined again for fitbench. Close the recommender's weak spots ... gidder can run the grid on [more
   real data] this weekend."
-- **Branch `claude/fitbench-weak-spots`** in xrf-fitbench (local commits `70f6ce9` and `63d472a`, then the held-out rows; pushed with its
-  pull request):
+- **[xrf-fitbench#18](https://github.com/Dave-J-W/xrf-fitbench/pull/18), merged `f7c5b91`** (CI green; branch
+  `claude/fitbench-weak-spots`). Held out: XFNTR worst point 7th → 2nd of 17; detection on real blanks power
+  0.055 → 0.58, bare-blank threshold 96.7 → 24.1 photons (17th → 7th):
   - the rule table: the detection limit ranked by its power at the empirical 5 % threshold (Neyman-Pearson), with
     an error scale from the empirical threshold; ties on every score by the worst condition (minimax). Detection
     and XFNTR now choose the template fit with the blank smoothed; `docs/notes/2026-12-03-recommender-weak-spots.md`;
   - the bench's recommender re-run on the held-out half (its rows only, merged into the committed folders);
   - the reader examined again: `docs/notes/2026-12-03-reader-re-examined.md`; the sync and the reader brought in as
     it is (it no longer refuses since #407): **xrf-fitbench#17**, the next piece of work, with the weekend's grid.
+    Measured on #17: the reader's current code ends the reader's option's refusals and fixes the hard trend's rate
+    (0.78 → 0.032); the smooth trend (0.61) and the weak XFNTR curve (0.91) stay wrong in the option alone (likely
+    the credibility check's fallback at the detector's width; read, not measured).
 - **Notices:** #55 (gidder, main man) before starting.
 
 ## Done on the owner's schedule (2026-12-03, from 5:35 pm Central: "Schedule 414 and 436 for 535pm")
@@ -64,6 +68,7 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 
 ## Next (ranked)
 
+0. **xrf-fitbench#17:** the reader brought into fitbench as it is now (the owner's direction of 2026-12-03).
 1. **#413's git memo** (unclaimed, `lane:local-data`): the version found once per process instead of once per
    saved result; the workbook rewritten whole on every auto-save is its second half.
 2. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low.
