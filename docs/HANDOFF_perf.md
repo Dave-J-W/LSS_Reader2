@@ -68,7 +68,12 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 
 ## Next (ranked)
 
-0. **xrf-fitbench#17:** the reader brought into fitbench as it is now (the owner's direction of 2026-12-03).
+0. **xrf-fitbench#15** (the supervisor's call): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
+   without squash", checked first on `main` with #18: 1,064 passed)** the reader's fit code is mastered in fitbench
+   (`fitcore/`; the owner, 2026-12-04: "vendor peak fitting algorithms from fitbench"; the reader's side is
+   LSS_Reader2#447). #15 brings the bench's mirrors of the reader's fit up to date and reruns the pages. #17 was
+   closed into it, with its measurements. The reader's copy of the table (`fitcore/data/fit_rules.json`) still
+   holds the table of before #18 (said on #15).
 1. **#413's git memo** (unclaimed, `lane:local-data`): the version found once per process instead of once per
    saved result; the workbook rewritten whole on every auto-save is its second half.
 2. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low.
