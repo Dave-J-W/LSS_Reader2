@@ -2,3 +2,7 @@
 pytest
 pytest-xdist
 pyyaml
+# pyqtgraph: fast live images and plots in Qt (.claude/skills/pyqtgraph). Checked with PyQt5 5.15 on 0.14.0;
+# a newer minor release is checked against PyQt5 before the bound moves. The program does not import it yet:
+# when it does, it moves to requirements.txt and packaging/requirements-build.txt.
+pyqtgraph>=0.14,<0.15
