@@ -118,6 +118,8 @@ class ReflectivityResult:
     #                                                    through; ``patched`` is the output (#379)
     output_covdata: object = None                      # the stitched output's CovData before normalisation, or
     #                                                    None for the averaged chain (#379)
+    roi_offsets: dict = None                           # (scan, point) -> (dx, dy) px: the spot found from the
+    #                                                    expected pixel, every frame (the atlas's track, #449)
     joins: list = None                                 # the averaged chain's joins as the patch made them
     #                                                    (reflectivity.patch's ``joins``: the two curves after the
     #                                                    drops, the factor and its source; the atlas, 2026-12-04)
@@ -666,6 +668,7 @@ class Experiment:
         full = []                          # (scan, point, n signal, n background): full counters in the boxes (#388)
         chips = []                         # (scan, point): signal box on a chip boundary (#391)
         rates = {}                         # (scan, point): the rate correction's relative error (#388)
+        roi_offsets = {}                   # (scan, point): the spot from the expected pixel, every frame (#449)
         frames = [f for f in self.frames(scans)        # one listing of the folders (a round trip each on a share)
                   if points is None or f.scan not in points or f.index in points[f.scan]]
         self._prefetch(frames, workers)
@@ -700,6 +703,7 @@ class Experiment:
             if 'found' in info:
                 spots[(f.scan, f.index)] = (int(info['centre'][0]), int(info['centre'][1]), bool(info['found']))
             off = info['offset']
+            roi_offsets[(f.scan, f.index)] = (float(off[0]), float(off[1]))
             if abs(off[0]) > 2 or abs(off[1]) > 2:
                 offsets.append((f.scan, f.index, off[0], off[1]))
         per_scan = {k: np.atleast_2d(v) for k, v in per_scan.items()}
@@ -761,6 +765,7 @@ class Experiment:
                                   {k: np.array([rates.get((k, p), np.nan) for p in pts[k]]) for k in per_scan}
                                   if rates else None)
         res.chain, res.output_covdata, res.joins = chain, cd, joins
+        res.roi_offsets = roi_offsets
         return res
 
     def _energy_kev(self, order):
