@@ -117,6 +117,23 @@ def test_the_window_opens_a_file_and_every_page_works_in_both_hierarchies(qapp, 
     assert recorder.exceptions == []
 
 
+def test_a_result_arriving_after_its_window_closed_is_dropped_quietly(qapp, recorder, dataset, tmp_path):
+    """The window owns its model (expgui/window.py): closed while a reduction runs, the model goes with it, and the
+    worker's result must then find nobody, not a deleted model (CI of 0bd00b81: "wrapped C/C++ object of type
+    ReflModel has been deleted", raised in the next test, once the atlas made the reduction longer)."""
+    from PyQt5 import sip
+    from PyQt5.QtCore import QObject
+    owner = QObject()
+    m = R.ReflModel(owner)
+    m.open(dataset, str(tmp_path / 'out'), [('S# 1–2', [1, 2], 'reflectivity')])
+    assert m.reduce_series([1, 2]) and R._LIVE                # in flight
+    sip.delete(owner)                                         # the window goes, and its model with it
+    assert sip.isdeleted(m)
+    R.wait_workers()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+
+
 def test_a_file_without_scans_opens_empty_and_says_so(qapp, recorder, tmp_path):
     bad = tmp_path / 'not_spec'
     bad.write_bytes(b'\x00\x01 not a SPEC file')

@@ -25,7 +25,7 @@ import math
 import os
 
 import numpy as np
-from PyQt5.QtCore import QObject, QThread, QTimer, Qt, pyqtSignal
+from PyQt5.QtCore import QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
                              QScrollArea, QSizePolicy, QSlider, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
@@ -222,10 +222,19 @@ class ReflModel(QObject):
         self.running, self.pending = True, False
         self.busy.emit('Reducing %s (%s, %d scans)…' % (series_label(scans), st['method'], len(scans)))
         w = Worker(job)
-        w.done.connect(lambda out, scans=scans, key=key, st=st: self._reduced(out, scans, key, st))
+        w.context = (scans, key, st)
+        # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
+        # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
+        w.done.connect(self._worker_done)
         self._worker = w
         w.start()
         return True
+
+    @pyqtSlot(object)
+    def _worker_done(self, out):
+        w = self.sender()
+        if w is not None:
+            self._reduced(out, *w.context)
 
     def reduce_series(self, scans, label=None):
         """The hook for reduce on arrival (the plan's §5, another session's pipeline): put ``scans`` on show and
