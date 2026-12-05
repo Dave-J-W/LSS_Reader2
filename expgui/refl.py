@@ -338,8 +338,12 @@ class ReflModel(QObject):
 
 def default_out_dir(spec):
     """The output folder when none is chosen: beside the user's other reader output, never beside the data
-    (AGENTS.md rule 7): ~/.lss_reader/experiment_layout/<SPEC file name>."""
-    return os.path.join(os.path.expanduser('~'), '.lss_reader', 'experiment_layout', os.path.basename(spec))
+    (AGENTS.md rule 7): ~/.lss_reader/experiment_layout/<SPEC file name>, or under $LSS_READER_LAYOUT_OUT when
+    set (the tests: each test process its own folder, #454; before, the sweep's parallel workers saved the same
+    ~/.lss_reader workbook and one's os.replace took another's .tmp)."""
+    root = os.environ.get('LSS_READER_LAYOUT_OUT') or os.path.join(os.path.expanduser('~'), '.lss_reader',
+                                                                    'experiment_layout')
+    return os.path.join(root, os.path.basename(spec))
 
 
 def series_label(scans):

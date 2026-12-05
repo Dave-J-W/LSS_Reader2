@@ -155,10 +155,13 @@ def test_a_file_without_scans_opens_empty_and_says_so(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 
 
-def test_the_default_output_folder_is_never_beside_the_data(tmp_path):
+def test_the_default_output_folder_is_never_beside_the_data(tmp_path, monkeypatch):
     spec = str(tmp_path / 'data' / 'run1')
+    monkeypatch.delenv('LSS_READER_LAYOUT_OUT', raising=False)          # the user's default, not the suite's
     d = R.default_out_dir(spec)
-    assert not d.startswith(str(tmp_path)) and d.endswith(os.path.join('experiment_layout', 'run1'))
+    assert not d.startswith(str(tmp_path)) and d.endswith(os.path.join('.lss_reader', 'experiment_layout', 'run1'))
+    monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout'))  # the suite's: one folder per process (#454)
+    assert R.default_out_dir(spec) == os.path.join(str(tmp_path / 'layout'), 'run1')
 
 
 @pytest.mark.parametrize('text, want', [('1-3, 5', [1, 2, 3, 5]), ('6–9', [6, 7, 8, 9]), ('4', [4])])

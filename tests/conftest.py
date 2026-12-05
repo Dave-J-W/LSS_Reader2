@@ -36,6 +36,9 @@ os.environ['LSS_READER_LOCK_AT_OPEN'] = '0'
 os.environ['LSS_READER_PREFS'] = os.path.join(_temp_folder('lss_reader_test_prefs_'), 'preferences.json')
 # never write to the user's disk cache from the tests
 os.environ['LSS_READER_DISK_CACHE'] = _temp_folder('lss_reader_test_cache_')
+# the experiment layout's default output folder, per test process (#454: the sweep's parallel workers saved one
+# ~/.lss_reader workbook, and one worker's os.replace took another's .tmp)
+os.environ['LSS_READER_LAYOUT_OUT'] = _temp_folder('lss_reader_test_layout_')
 # no pool of worker processes (#424) unless a test starts one with its own count (test_procpool.py): every
 # test process of the suite would otherwise start its own
 os.environ['LSS_READER_PROCESSES'] = '0'
