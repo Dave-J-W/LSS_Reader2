@@ -149,17 +149,17 @@ def test_gid_burn_rows_from_the_mean_frame(window, qapp, recorder, tmp_path):
     assert 95 <= lo <= 100 and 238 <= hi <= 243
     assert d.burnRowsLineEdit.text() == '%d:%d' % (lo, hi)
     assert 'rows=' not in window.burnScript and any('Q-BURN-6' in n for n in res.notes)   # the default: no argument
-    d.burnRowsAutoCheckBox.setChecked(False)                    # typed rows
+    d.burnRowsLineEdit.setText('120:200')                       # rows in the field, then "Rows from frame" off:
+    d.burnRowsAutoCheckBox.setChecked(False)                    # analysed with them (one analysis, #439)
+    qapp.processEvents()
     assert d.burnRowsLineEdit.isEnabled()
     assert preferences.load()['burn']['rows_auto'] is False
-    d.burnRowsLineEdit.setText('120:200')
-    d.burnRowsLineEdit.returnPressed.emit()
-    qapp.processEvents()
     assert window.burnResult.rows == (120, 200) and 'rows=(120, 200)' in window.burnScript
     d.burnRowsLineEdit.setText('')                              # empty: all rows, as before
     assert window.burnArguments()[1]['rows'] is None            # what the analysis gets (#439 point 3: the typed
     #                                                             rows above went through it once, to the script)
-    d.burnRowsLineEdit.setText('150')                           # not first:last
-    d.burnAnalysePushButton.click()
+    d.burnRowsLineEdit.setText('150')                           # not first:last; Enter analyses (the Analyse
+    d.burnRowsLineEdit.returnPressed.emit()                     # button's own test: test_options_are_kept...)
+    qapp.processEvents()
     assert d.burnResultLabel.text().startswith('Not analysed')
     assert recorder.exceptions == []

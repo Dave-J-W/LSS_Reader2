@@ -29,6 +29,14 @@ def _settle(qapp, model, t=90):
     qapp.processEvents()
 
 
+@pytest.fixture(autouse=True)
+def light_edge(monkeypatch):
+    """The window's wiring is checked here, the edge's numbers in test_atlas.py (#439 point 3): 5 bootstrap
+    replicates for the edge fits instead of 50 (the join dialog's test took 12 s on CI)."""
+    from lss_core import atlas
+    monkeypatch.setattr(atlas, 'EDGE_BOOTSTRAP', 5)
+
+
 @pytest.fixture
 def page(qapp, tmp_path):
     m = R.ReflModel()

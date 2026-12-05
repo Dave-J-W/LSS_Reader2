@@ -12,6 +12,14 @@ import pytest
 from expgui import refl as R
 
 
+@pytest.fixture(autouse=True)
+def light_edge(monkeypatch):
+    """The pages' wiring is checked here, the atlas's edge numbers in test_atlas.py (#439 point 3): 5 bootstrap
+    replicates for its edge fits instead of 50 (the window's test took 11 s on CI)."""
+    from lss_core import atlas
+    monkeypatch.setattr(atlas, 'EDGE_BOOTSTRAP', 5)
+
+
 def _settle(qapp, model, t=60):
     """Run the event loop until no reduction is in flight (the workers report through queued signals)."""
     end = time.time() + t
