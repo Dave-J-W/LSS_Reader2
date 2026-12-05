@@ -74,6 +74,7 @@ class AtlasJoin:
     check: object = None
     damage: bool = False
     damage_why: list = field(default_factory=list)
+    scale: float = None             # the output's R over curve a's (the chain's scale; the normalisation)
 
     def summary(self):
         """One line for a tooltip."""
@@ -127,6 +128,7 @@ class Atlas:
     edge: Edge = None
     label: str = ''
     notes: list = field(default_factory=list)
+    qoff: float = 0.0             # the Qoff in use (in ``qz``)
 
     def scaled(self, rrf=False):
         """(y, σ, parts) on the R or the R/R_F scale (the parts and σ scaled with the point)."""
@@ -182,11 +184,26 @@ def atlas(exp, result, checks=None, edge=True, label=''):
             checks = []
             notes.append('join checks not made: %s' % e)
     joins = _joins(result, order, checks, notes)
+    for j in joins:                       # the join's curve a (the chain's scale) onto the output's (normalised)
+        raw = qz - qoff
+        ks = [r[i] / j.a[k, 1] for k in range(len(j.a)) for i in np.nonzero(np.abs(raw - j.a[k, 0]) <= 1e-9)[0]
+              if j.a[k, 1] > 0 and np.isfinite(r[i])]
+        j.scale = float(np.median(ks)) if ks else None
     ed = None
     if edge:
         ed = _edge(exp, result, qz - qoff, r, sigma, qoff, notes)
     return Atlas(qz, r, rrf, sigma, sigma_meas, parts, scans, frames, first, monitor, bg_share, offset, info, order,
-                 joins, ed, label, notes)
+                 joins, ed, label, notes, qoff)
+
+
+def from_curve(qz, r, sigma, label='', rrf=None):
+    """A light ``Atlas`` of a curve alone (a reflectivity saved in the workbook, an exported file): no scans, frames,
+    joins or parts; for the comparison view (#449)."""
+    qz, r, sigma = (np.asarray(v, float) for v in (qz, r, sigma))
+    n = len(qz)
+    nan = np.full(n, np.nan)
+    return Atlas(qz, r, None if rrf is None else np.asarray(rrf, float), sigma, nan.copy(), None, [()] * n,
+                 [()] * n, np.full(n, -1, int), nan.copy(), nan.copy(), nan.copy(), {}, [], [], None, label, [])
 
 
 def _dropped(result, order):
