@@ -137,6 +137,7 @@ def test_gid_burn_rows_from_the_mean_frame(window, qapp, recorder, tmp_path):
     spec = synth.make_gid_burn_dataset(tmp_path / 'gid', seed=5)
     window.openSpecFile(fname=spec)
     window.directory = str(tmp_path)
+    window.prefs['auto_save'] = False                           # not under test here (#439: 11 s on CI)
     qapp.processEvents()
     sweep._select_scans(window, qapp, [0])
     sweep._select_images(window, qapp)
@@ -156,8 +157,8 @@ def test_gid_burn_rows_from_the_mean_frame(window, qapp, recorder, tmp_path):
     qapp.processEvents()
     assert window.burnResult.rows == (120, 200) and 'rows=(120, 200)' in window.burnScript
     d.burnRowsLineEdit.setText('')                              # empty: all rows, as before
-    d.burnAnalysePushButton.click()
-    assert window.burnResult.rows == (0, synth.PIL_W - 1) and 'rows=None' in window.burnScript
+    assert window.burnArguments()[1]['rows'] is None            # what the analysis gets (#439 point 3: the typed
+    #                                                             rows above went through it once, to the script)
     d.burnRowsLineEdit.setText('150')                           # not first:last
     d.burnAnalysePushButton.click()
     assert d.burnResultLabel.text().startswith('Not analysed')

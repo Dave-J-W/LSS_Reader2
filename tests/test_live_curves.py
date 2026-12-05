@@ -12,9 +12,14 @@ pytestmark = pytest.mark.gui
 
 
 @pytest.mark.parametrize('normalised', [False, True])
-def test_a_saved_curve_is_remade_from_its_recipe(loaded, qapp, dataset, recorder, normalised):
+def test_a_saved_curve_is_remade_from_its_recipe(loaded, qapp, dataset, recorder, normalised, monkeypatch):
     w = loaded
     w.prefs['auto_save'] = False
+    if not normalised:
+        # #439 point 3, a thing checked once: the shape fit coming along is checked in the normalised case; here the
+        # recipe and the numbers. The fit of raw counts took 10 of this case's 13 s on CI (fit_scan is slower on
+        # large numbers than on the same shape normalised, #460)
+        monkeypatch.setattr(w, 'scanShapeFitApplies', lambda n: False)
     sweep.state_motor_scan(w, qapp, dataset)
     w.ui.spNComboBox.setCurrentIndex(w.ui.spNComboBox.findText('Monc'))
     w.ui.spNCheckBox.setChecked(normalised)
