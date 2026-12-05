@@ -1,5 +1,6 @@
 """How detector frames are shown: kinds, scales, robust limits, sampling and
 the movie's frame stepping (F69, F70, F88; docs/gui/image_display.md Part 2).
+The image panel's numbers (#465: ``extent_for``, ``colour_frame``, ``pixel_at``, ``box_rect``) are here too.
 
 Display only: nothing here changes a reduced number. The window
 (``MainWindow.updatePilPlotData``) draws what these functions choose; the
@@ -813,3 +814,176 @@ def roi_rates(images, errors, seconds, boxes):
 def roi_cues_text(cues):
     """The short cue texts on one line ('' when there is none)."""
     return ' · '.join(c['text'] for c in cues)
+
+
+# ---------------------------------------------------------------- the image panel's numbers (#465)
+# Pure numpy, used by views.image (the pyqtgraph panel), views.image_save and the window. Display only.
+
+from dataclasses import dataclass             # noqa: E402
+from typing import NamedTuple                 # noqa: E402
+
+REAL_AXES = 'Real space (mm)'                # the Axes box's fourth choice (#300)
+
+
+@dataclass(frozen=True, eq=False)
+class FrameGeometry:
+    """What the Axes choices of the selected Pilatus frames are made from (the window's pilGeometry): per frame,
+    the wavelength (Å), the angles alpha, truealpha and dth (rad), the SPEC or typed sample-detector distance
+    (mm), the pinhole distance (mm, SPEC's PDist, read only with ``pinhole``) and the direct-beam pixel
+    (xcenter, ycenter); the detector's size and pixel (mm); ``n`` frames. ``eq=False``: the fields are arrays,
+    so two geometries compare by identity (a field-wise ``==`` would raise)."""
+    n: int
+    ncols: int
+    nrows: int
+    pixel_mm: float
+    wavelength: object
+    alpha: object
+    truealpha: object
+    dth: object
+    distance: object
+    pinhole_distance: object
+    xcenter: object
+    ycenter: object
+    pinhole: bool = False
+
+
+class FrameExtent(NamedTuple):
+    """The extent of every selected frame in one Axes choice: arrays x0, x1, y0, y1 (the image's extent, as
+    matplotlib's imshow takes it), the detector-arm column ``arm`` in the same units, the axis labels
+    (matplotlib mathtext; ``screen_label`` for the panel), and the distance they were made with (the pinhole
+    distance above Det_Th 1 deg in Angles and Q when the Pinhole box is ticked). A tuple: ``ext[0]`` ...
+    ``ext[6]`` are what the window's pilExtents returned before #465."""
+    x0: object
+    x1: object
+    y0: object
+    y1: object
+    arm: object
+    xlabel: str
+    ylabel: str
+    distance: object = None
+
+
+def extent_for(geo, axes):
+    """``FrameExtent`` of the frames of ``geo`` in the Axes choice ``axes`` ('Pixels', REAL_AXES, 'Angles' or
+    'Q'): the arithmetic of the window's pilExtents, unchanged (#465 moved it here; its values are the same to
+    the last bit, tests/test_display_panel.py)."""
+    n = int(geo.n)
+    xmin = np.zeros(n)
+    ymin = np.zeros(n)
+    xmax = float(geo.ncols) * np.ones(n) - 1
+    ymax = float(geo.nrows) * np.ones(n) - 1
+    arm = np.asarray(geo.xcenter, dtype=float) * np.ones(n)
+    xlabel, ylabel = 'Pixel X', 'Pixel Y'
+    distance = np.array(geo.distance, dtype=float)
+    p = geo.pixel_mm
+    if axes == REAL_AXES:
+        p = float(p)
+        xlabel, ylabel = 'X from the direct beam [mm]', 'Y from the direct beam [mm]'
+        xmin, xmax = (xmin - arm) * p, (xmax - arm) * p
+        ymin, ymax = (ymin - geo.ycenter) * p, (ymax - geo.ycenter) * p
+        arm = 0.0 * arm
+    elif axes == 'Angles':
+        xlabel = r'$2\theta$' + ' ' + r'$[\deg]$'
+        ylabel = r'$\beta$' + ' ' + r'$[\deg]$'
+        tilt = np.arcsin(2 * np.sin(geo.alpha) - np.sin(geo.truealpha))
+        ymin = ((ymin - geo.ycenter) * p / distance + tilt) * 180 / np.pi
+        ymax = ((ymax - geo.ycenter) * p / distance + tilt) * 180 / np.pi
+        if geo.pinhole:
+            distance = np.where(np.degrees(geo.dth) > 1.0, np.array(geo.pinhole_distance, dtype=float), distance)
+        xmin = (geo.dth + (xmin - geo.xcenter) * p / distance) * 180.0 / np.pi
+        xmax = (geo.dth + (xmax - geo.xcenter) * p / distance) * 180.0 / np.pi
+        arm = geo.dth * 180.0 / np.pi
+    elif axes == 'Q':
+        xlabel = r'$Q_{xy}$' + ' ' + r'$[\AA^{-1}]$'
+        ylabel = r'$Q_z$' + ' ' + r'$[\AA^{-1}]$'
+        tilt = np.arcsin(2 * np.sin(geo.alpha) - np.sin(geo.truealpha))
+        ymin = 2.0 * np.pi * (np.sin((ymin - geo.ycenter) * p / distance + tilt) + np.sin(geo.truealpha)) / geo.wavelength
+        ymax = 2.0 * np.pi * (np.sin((ymax - geo.ycenter) * p / distance + tilt) + np.sin(geo.truealpha)) / geo.wavelength
+        if geo.pinhole:
+            distance = np.where(np.degrees(geo.dth) > 1.0, np.array(geo.pinhole_distance, dtype=float), distance)
+        xmin = 4.0 * np.pi * np.sin((geo.dth + (xmin - geo.xcenter) * p / distance) / 2.0) / geo.wavelength
+        xmax = 4.0 * np.pi * np.sin((geo.dth + (xmax - geo.xcenter) * p / distance) / 2.0) / geo.wavelength
+        arm = 4.0 * np.pi * np.sin(geo.dth / 2.0) / geo.wavelength
+    one = np.ones(n)
+    return FrameExtent(xmin * one, xmax * one, ymin * one, ymax * one, arm * one, xlabel, ylabel, distance)
+
+
+# matplotlib mathtext labels as the panel shows them (pyqtgraph labels are HTML)
+SCREEN_LABELS = {r'$2\theta$ $[\deg]$': '2θ [°]', r'$\beta$ $[\deg]$': 'β [°]',
+                 r'$Q_{xy}$ $[\AA^{-1}]$': 'Q<sub>xy</sub> [Å<sup>−1</sup>]',
+                 r'$Q_z$ $[\AA^{-1}]$': 'Q<sub>z</sub> [Å<sup>−1</sup>]'}
+
+
+def screen_label(text):
+    """An axis label for the panel: the known mathtext labels in HTML, any other with its $ signs dropped."""
+    text = str(text)
+    return SCREEN_LABELS.get(text, text.replace('$', ''))
+
+
+def colour_levels(log, vmin, vmax):
+    """(lo, hi), floats, the levels an image panel is given for the scale (log, vmin, vmax): the log10 of the
+    limits on a log scale (the panel is handed log10 of the values, ``colour_frame``), else the limits."""
+    if log:
+        return float(np.log10(vmin)), float(np.log10(vmax))
+    return float(vmin), float(vmax)
+
+
+def colour_frame(data, log, vmin, vmax):
+    """(the array an image panel draws for ``data``, its levels) on the scale (log, vmin, vmax): the values and
+    (vmin, vmax), or on a log scale their log10. The pixels matplotlib calls bad (NaN and ±inf; on a log scale
+    also <= 0) become -inf, which pyqtgraph draws in the lowest colour: the frames' bad colour, cm(0.0), as
+    ``with_extremes(bad=cm(0.0))`` gave them (skill pyqtgraph, MEASURED). float64, as matplotlib's norms."""
+    a = np.asarray(data, dtype=float)
+    levels = colour_levels(log, vmin, vmax)
+    if log:
+        good = np.isfinite(a) & (a > 0)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            out = np.where(good, np.log10(np.where(good, a, 1.0)), -np.inf)
+        return out, levels
+    return np.where(np.isfinite(a), a, -np.inf), levels
+
+
+def pixel_at(extent, shape, x, y):
+    """(row, col) of the pixel under the point (x, y) of an image of ``shape`` drawn over ``extent``
+    (x0, x1, y0, y1), or None off the image. The cursor readout's pixel (#465: before, a point left of or below
+    the frame read the pixel mirrored into it)."""
+    x0, x1, y0, y1 = (float(t) for t in extent)
+    nrows, ncols = int(shape[0]), int(shape[1])
+    if x1 == x0 or y1 == y0:
+        return None
+    col = int(np.floor((float(x) - x0) / (x1 - x0) * ncols))
+    row = int(np.floor((float(y) - y0) / (y1 - y0) * nrows))
+    if 0 <= col < ncols and 0 <= row < nrows:
+        return row, col
+    return None
+
+
+def box_rect(box, extent, shape):
+    """A box of pixels (r0, r1, c0, c1), as ``box_on_frame`` gives it, in the units of ``extent``:
+    (x, y, width, height). Any Axes choice: the extent is linear in pixels (the window's pilRoiOutline)."""
+    x0, x1, y0, y1 = (float(t) for t in extent)
+    dx, dy = (x1 - x0) / shape[1], (y1 - y0) / shape[0]
+    return (x0 + box[2] * dx, y0 + box[0] * dy, (box[3] - box[2]) * dx, (box[1] - box[0]) * dy)
+
+
+# What the frames' drawings share, written once for the panel (views.image), the saved files (views.image_save)
+# and the window: the ROI outlines (roipanel's colours, and its black halo as roipanel.STROKE) and the
+# saturation note's box.
+BOX_COLOURS = {'signal': 'white', 'bg': 'cyan'}    # = roipanel.SIGNAL_COLOUR, roipanel.BG_COLOUR
+BOX_WIDTH = 1.0                                    # the frames' ROI outline width (the window's lw=1.0)
+BOX_HALO = 2.8                                     # the width of its black halo (roipanel.STROKE)
+NOTE_RGBA = (0.75, 0.0, 0.0, 0.8)                  # the saturation note's box, float RGBA
+
+
+def tile_grid(n):
+    """(rows, cols) of the tiles of ``n`` frames: one row up to 3 tiles, else two."""
+    rows = 1 if n <= 3 else 2
+    return rows, -(-int(n) // rows)
+
+
+def map_name(name):
+    """``name`` if matplotlib knows that colour map, else ``DEFAULT_CMAP`` (also for None or '')."""
+    import matplotlib                       # here only: the module is otherwise numpy-only
+    if name and name in matplotlib.colormaps:
+        return name
+    return DEFAULT_CMAP
