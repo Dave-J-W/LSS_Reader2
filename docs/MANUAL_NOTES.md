@@ -1708,11 +1708,13 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   changed the map by ×4.5e-5 and its errors by ×0.0067. Without a background nothing changes.
 - **When to use it:** whenever a background frame is selected; it is not an option.
 - **Caveat:** "Ignore negative" does not apply to the GID map: a cell where the background is larger than the
-  frame reads below zero, so that cells with no signal average to zero. The joins between scans and Qz levels,
-  and the fitted column response, still treat the background-subtracted counts as Poisson counts; where the
-  background is most of the counts, the joins' own errors are somewhat small. A background that leaves much of
-  the frames below zero (a frame with its own peaks, taken from frames at other detector angles) can leave the
-  fitted response nothing to fit: the patch then refuses, saying the levels have no 2θ bins in common.
+  frame reads below zero, so that cells with no signal average to zero. The joins between scans and Qz levels
+  still treat the background-subtracted counts as Poisson counts; where the background is most of the counts,
+  the joins' own errors are somewhat small. The column response is fitted to the counts as measured, before the
+  background is taken out (#467, 2026-12-05): it is the response of the same frames without a background, so the
+  background does not change which 2θ bins a level keeps. Fitted to the background-subtracted counts, as from
+  #466 until #467, it had no solution where those counts cancel in whole columns, and the last bits of the
+  subtraction decided whether the patch made a map or refused.
 
 ## GID maps of background-subtracted frames have a recipe (#469, 2026-12-05)
 
