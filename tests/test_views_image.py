@@ -1,0 +1,314 @@
+"""views.image.ImagePanel (#465), offscreen, on synthetic arrays."""
+import time
+
+import numpy as np
+import pytest
+from PyQt5 import QtCore, QtTest
+
+import panelpix
+from panelpix import mpl_colours
+from lss_core import display
+
+pytestmark = pytest.mark.gui
+
+
+@pytest.fixture
+def panel(qapp):
+    from views.image import ImagePanel
+    p = ImagePanel()
+    p.resize(900, 500)
+    p.show()
+    qapp.processEvents()
+    yield p
+    p.close()
+    p.deleteLater()
+    qapp.processEvents()
+
+
+def frame(rows=40, cols=90, seed=3):
+    rng = np.random.default_rng(seed)
+    return rng.lognormal(3.0, 1.5, (rows, cols))
+
+
+def two_tiles(panel, qapp):
+    """Two tiles of 20 x 10 (extent units) showing their whole frames, laid out."""
+    panel.set_tiles(2)
+    panel.set_scale(False, 0, 10)
+    for k in range(2):
+        panel.set_frame(k, np.ones((10, 20)), (0, 20, 0, 10))
+    panel.fit_all()
+    panelpix.settle(panel)
+
+
+def reports(panel):
+    """The view_changed reports, as they come: [(range, how)]."""
+    got = []
+    panel.view_changed.connect(lambda r, how: got.append((r, how)))
+    return got
+
+
+def test_an_empty_panel_one_tile_no_data(panel):
+    s = panel.state()
+    assert panel.tiles() == 1 and s['frames'][0]['data'] is None and s['interpolation'] == 'nearest'
+
+
+def test_redraws_are_in_place_and_pyqtgraphs_own_controls_are_off(panel):
+    panel.set_tiles(2)
+    vb = panel.viewbox(0)
+    panel.set_scale(False, 0, 10)
+    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
+    panel.set_tiles(2)
+    assert panel.viewbox(0) is vb
+    panel.set_tiles(3)
+    assert panel.viewbox(0) is not vb
+    for k in range(3):
+        assert not panel.viewbox(k).menuEnabled() and panel._tiles[k].plot.buttonsHidden
+
+
+def test_nothing_is_coloured_until_the_panel_is_painted(qapp, monkeypatch):
+    import pyqtgraph as pg
+    from views.image import ImagePanel
+    seen, orig = [], pg.ImageItem.render
+    monkeypatch.setattr(pg.ImageItem, 'render', lambda self, *a, **k: (seen.append(self), orig(self, *a, **k))[1])
+    p = ImagePanel()
+    p.resize(600, 400)
+    p.set_scale(True, 1.0, 1000.0)
+    p.set_frame(0, frame(), (0, 89, 0, 39))
+    qapp.processEvents()
+    assert [i for i in seen if i is p._tiles[0].image] == []        # hidden: nothing coloured
+    p.show()
+    for _ in range(3):
+        qapp.processEvents()
+    assert [i for i in seen if i is p._tiles[0].image] == [p._tiles[0].image]   # shown: coloured once
+    p.close()
+    p.deleteLater()
+
+
+def test_tick_labels_on_the_outer_tiles_when_the_ranges_are_the_same(panel, recorder):
+    panel.set_tiles(4)
+    panel.set_scale(False, 0, 10)
+    panel.set_labels('Pixel X', 'Pixel Y')
+    for k in range(4):
+        panel.set_frame(k, np.ones((10, 20)), (0, 20, 0, 10))
+    panel.fit_all()
+    shown = [(f['xlabel'], f['ylabel']) + tuple(f['ticklabels']) for f in panel.state()['frames']]
+    assert shown == [('', 'Pixel Y', False, True), ('', '', False, False),
+                     ('Pixel X', 'Pixel Y', True, True), ('Pixel X', '', True, False)]
+    panel.set_frame(3, np.ones((10, 20)), (0, 40, 0, 10))          # one tile of another range: every tick label
+    panel.fit_all()
+    assert [tuple(f['ticklabels']) for f in panel.state()['frames']] == [(True, True)] * 4
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('log', [True, False])
+@pytest.mark.parametrize('cmap', ['viridis', 'jet', 'gray', 'magma'])
+def test_the_colours_are_matplotlibs(panel, log, cmap):
+    a = frame()
+    a[0, :5] = [0.0, -3.0, np.nan, np.inf, -np.inf]
+    vmin, vmax = (1.0, 2000.0) if log else (0.0, 300.0)
+    panel.set_scale(log, vmin, vmax, cmap, 'counts / Monc')
+    panel.set_frame(0, a, (0, 89, 0, 39), 'S# 1 pt 0')
+    got = panel.colours(0)
+    want = mpl_colours(a, log, vmin, vmax, cmap)
+    assert got.shape == want.shape == (40, 90, 3)
+    assert np.array_equal(got, want)            # measured 2026-12-05: 0 of 95k pixels apart, 8 scale/map cases
+    assert (got[0, :5] == want[0, 0]).all()     # every bad pixel in the lowest colour, as before
+
+
+def test_row_zero_is_at_the_bottom_and_the_screen_shows_the_colours(panel, recorder):
+    a = np.full((20, 30), 1.0)
+    a[:10, :15] = 1000.0                        # bottom left bright
+    panel.set_scale(True, 1.0, 1000.0, 'viridis')
+    panel.set_frame(0, a, (0, 30, 0, 20))
+    panel.fit_all()
+    c = panel.colours(0)
+    assert tuple(c[2, 2]) == tuple(mpl_colours(np.array([[1000.0]]), True, 1.0, 1000.0)[0, 0])
+    assert panelpix.grab_rgb(panel, 0, 5.5, 5.5) == tuple(int(v) for v in c[5, 5])
+    assert panelpix.grab_rgb(panel, 0, 25.5, 15.5) == tuple(int(v) for v in c[15, 25])
+    assert recorder.exceptions == []
+
+
+def test_the_screen_shows_the_colours_at_flat_points_and_states_compare(panel, recorder):
+    a = np.kron(frame(8, 12, seed=5), np.ones((5, 5)))           # 5 x 5 blocks of one value
+    panel.set_scale(True, 1.0, 2000.0)
+    panel.set_frame(0, a, (0, 60, 0, 40))
+    panel.fit_all()
+    pts = panelpix.flat_points(panel, 0)
+    c = panel.colours(0)
+    assert len(pts) == 3
+    for x, y in pts:
+        row, col = display.pixel_at((0, 60, 0, 40), a.shape, x, y)
+        assert panelpix.grab_rgb(panel, 0, x, y) == tuple(int(v) for v in c[row, col])
+    s = panel.state()
+    assert panelpix.same(s, panel.state())
+    panel.set_frame(0, a * 2, (0, 60, 0, 40))
+    assert not panelpix.same(s, panel.state())
+    assert recorder.exceptions == []
+
+
+def test_the_extent_and_a_change_of_shape(panel):
+    panel.set_scale(False, 0, 10)
+    panel.set_frame(0, np.ones((20, 30)), (-1.0, 2.0, 5.0, 6.0))
+    r = panel._tiles[0].image.mapRectToParent(panel._tiles[0].image.boundingRect())
+    assert (r.left(), r.right(), r.top(), r.bottom()) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
+    panel.set_frame(0, np.ones((10, 15)), (-1.0, 2.0, 5.0, 6.0))      # a binned frame: the same extent
+    r = panel._tiles[0].image.mapRectToParent(panel._tiles[0].image.boundingRect())
+    assert (r.left(), r.right(), r.top(), r.bottom()) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
+    assert panel.state()['frames'][0]['extent'] == (-1.0, 2.0, 5.0, 6.0)
+
+
+def test_the_levels_stay_fixed_from_step_to_step(panel):
+    panel.set_scale(True, 1.0, 1000.0)
+    a, b = frame(seed=1), frame(seed=2) * 10
+    panel.set_frame(0, a, (0, 89, 0, 39))
+    first = panel.colours(0)
+    panel.set_frame(0, b, (0, 89, 0, 39))
+    panel.set_frame(0, a, (0, 89, 0, 39))
+    assert np.array_equal(panel.colours(0), first)
+    assert panel._tiles[0].image.getLevels() == pytest.approx((0.0, 3.0))
+
+
+def test_a_new_scale_recolours_the_frames_shown(panel):
+    a = frame()
+    panel.set_scale(True, 1.0, 1000.0)
+    panel.set_frame(0, a, (0, 89, 0, 39))
+    panel.set_scale(False, 0.0, 50.0, 'magma')
+    assert np.array_equal(panel.colours(0), mpl_colours(a, False, 0.0, 50.0, 'magma'))
+
+
+def test_a_scale_that_cannot_be_drawn_is_refused_and_changes_nothing(panel):
+    panel.set_scale(True, 1.0, 100.0)
+    for bad in ((True, 0.0, 10.0), (True, -1.0, 10.0), (False, 5.0, 5.0), (False, 6.0, 5.0), (False, 0.0, np.nan)):
+        with pytest.raises(ValueError):
+            panel.set_scale(*bad)
+    assert panel.scale()['levels'] == (0.0, 2.0) and panel.scale()['log']
+
+
+def test_the_readout_reads_the_tile_under_the_cursor(panel, qapp, recorder):
+    """The old defect B1: every tile read the last tile's data."""
+    panel.set_tiles(4)
+    panel.set_scale(False, 0, 10)
+    for k in range(4):
+        panel.set_frame(k, np.full((10, 20), float(k)), (0, 20, 0, 10), 'tile %d' % k)
+    panel.fit_all()
+    qapp.processEvents()
+    for k in range(4):
+        assert panel.value_at(k, 3.5, 2.5) == float(k)
+    assert panel.value_at(2, -1.0, 2.5) is None
+    seen = []
+    panel.cursor.connect(lambda k, x, y, v: seen.append((k, v)))
+    vb = panel._tiles[3].vb
+    panel._mouse(vb.mapViewToScene(QtCore.QPointF(3.5, 2.5)))
+    assert seen == [(3, 3.0)]
+    panelpix.mouse_move(panel, 1, 12.5, 7.5)                        # the mouse itself, through the scene
+    assert seen == [(3, 3.0), (1, 1.0)]
+    assert recorder.exceptions == []
+
+
+def test_tiles_layout_labels_and_titles(panel):
+    panel.set_tiles(6)
+    panel.set_labels('Pixel X', 'Pixel Y')
+    for k in range(6):
+        panel.set_frame(k, np.ones((10, 20)), (0, 20, 0, 10), 'S# 3 pt %d' % k)
+    panel.set_title('scan.spec   S# 3')
+    s = panel.state()
+    assert s['tiles'] == 6 and s['title'] == 'scan.spec   S# 3'
+    assert [f['title'] for f in s['frames']] == ['S# 3 pt %d' % k for k in range(6)]
+    assert [f['xlabel'] for f in s['frames']] == ['', '', '', 'Pixel X', 'Pixel X', 'Pixel X']
+    assert [f['ylabel'] for f in s['frames']] == ['Pixel Y', '', '', 'Pixel Y', '', '']
+    panel.set_tiles(7)
+    assert panel.tiles() == display.MAX_TILES
+
+
+def test_a_zoom_by_the_user_shows_on_every_tile_and_is_reported(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    panel.user_zoom(((2, 6), (1, 4)), 'box')
+    assert np.ravel(panel.view_range(1)) == pytest.approx([2, 6, 1, 4])
+    assert got and got[-1][1] == "box" and np.ravel(got[-1][0]) == pytest.approx([2, 6, 1, 4])
+    panel.fit_all()
+    assert np.ravel(panel.view_range(0)) == pytest.approx([0, 20, 0, 10])
+    assert recorder.exceptions == []
+
+
+def test_a_wheel_turn_zooms_every_tile_and_is_reported_once_the_wheel_settles(panel, qapp, recorder):
+    from views.image import WHEEL_SETTLE_MS
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    centres = [panelpix.wheel(panel, 1, 5.0, 5.0),
+               panelpix.wheel(panel, 1, 5.0, 5.0)]                 # a second notch before the wheel settles
+    step = 1.02 ** (120 * -1 / 8)                                  # pyqtgraph's notch (READ ViewBox.wheelEvent)
+    want = np.array([0.0, 20.0, 0.0, 10.0])
+    for cx, cy in centres:                                         # each notch zooms in about the mouse
+        c = np.array([cx, cx, cy, cy])
+        want = c + (want - c) * step
+    for k in range(2):                                             # on every tile
+        assert np.ravel(panel.view_range(k)) == pytest.approx(want)
+    assert got == []                                               # not yet: the wheel has not settled
+    deadline = time.monotonic() + 5.0
+    while not got and time.monotonic() < deadline:
+        QtTest.QTest.qWait(20)
+    QtTest.QTest.qWait(WHEEL_SETTLE_MS + 100)                       # and no second report after it
+    assert [how for r, how in got] == ['wheel']
+    assert np.ravel(got[0][0]) == pytest.approx(want)
+    assert recorder.exceptions == []
+
+
+def test_a_right_drag_zooms_every_tile_to_its_box_and_is_reported(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    a, b = panelpix.mouse_drag(panel, 0, (4.0, 2.0), (12.0, 7.0), QtCore.Qt.MouseButton.RightButton)
+    want = [min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])]
+    assert want == pytest.approx([4, 12, 2, 7], abs=0.1)
+    for k in range(2):
+        assert np.ravel(panel.view_range(k)) == pytest.approx(want, abs=1e-6)
+    assert [how for r, how in got] == ['box'] and np.ravel(got[0][0]) == pytest.approx(want, abs=1e-6)
+    assert not panel.viewbox(0).rbScaleBox.isVisible()              # the rubber band is gone
+    assert recorder.exceptions == []
+
+
+def test_a_left_drag_pans_every_tile_and_is_reported_when_it_ends(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    a, b = panelpix.mouse_drag(panel, 1, (12.0, 6.0), (6.0, 3.0), QtCore.Qt.MouseButton.LeftButton)
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    assert (dx, dy) == pytest.approx((-6, -3), abs=0.1)
+    want = [0 - dx, 20 - dx, 0 - dy, 10 - dy]                        # the frame follows the mouse
+    for k in range(2):
+        assert np.ravel(panel.view_range(k)) == pytest.approx(want, abs=1e-6)
+    assert [how for r, how in got] == ['drag'] and np.ravel(got[0][0]) == pytest.approx(want, abs=1e-6)
+    assert recorder.exceptions == []
+
+
+def test_overlays_boxes_lines_saturation_note(panel, recorder):
+    panel.set_scale(False, 0, 10)
+    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
+    sat = np.zeros((10, 20, 4))
+    sat[3, 4] = display.HARD_RGBA
+    panel.set_overlays(0, boxes=[dict(rect=(1, 2, 3, 4), role='signal'), dict(rect=(5, 2, 3, 4), role='bg', dashed=True)],
+                       lines=[(10, 0, 10, 10)], saturated=sat, note='1 px above the limit')
+    f = panel.state()['frames'][0]
+    assert f['boxes'] == [dict(rect=(1.0, 2.0, 3.0, 4.0), role='signal', dashed=False),
+                          dict(rect=(5.0, 2.0, 3.0, 4.0), role='bg', dashed=True)]
+    assert f['lines'] == [(10.0, 0.0, 10.0, 10.0)] and f['note'] == '1 px above the limit'
+    assert f['saturated'] is not None
+    t = panel._tiles[0]
+    assert [b.isVisible() for b in t.boxes] == [True, True] and t.line.isVisible() and t.sat.isVisible()
+    assert [h.isVisible() for h in t.halos] == [True, True] and t.note.isVisible()
+    # today's outlines (roipanel.STROKE): a coloured line over a wider black halo; only the line is dashed
+    assert [b.opts['pen'].widthF() for b in t.boxes] == [display.BOX_WIDTH] * 2
+    assert [h.opts['pen'].widthF() for h in t.halos] == [display.BOX_HALO] * 2
+    assert [h.opts['pen'].color().getRgb()[:3] for h in t.halos] == [(0, 0, 0)] * 2
+    assert [b.opts['pen'].color().getRgb()[:3] for b in t.boxes] == [(255, 255, 255), (0, 255, 255)]
+    assert [b.opts['pen'].style() for b in t.boxes] == [QtCore.Qt.PenStyle.SolidLine, QtCore.Qt.PenStyle.DashLine]
+    assert [h.opts['pen'].style() for h in t.halos] == [QtCore.Qt.PenStyle.SolidLine] * 2
+    assert all(h.zValue() < b.zValue() for h, b in zip(t.halos, t.boxes))
+    for h, b in zip(t.halos, t.boxes):
+        assert all(np.array_equal(u, v) for u, v in zip(h.getData(), b.getData()))
+    assert t.note.fill.color().getRgb() == (191, 0, 0, 204)        # (0.75, 0, 0, 0.8), as before
+    panel.set_overlays(0)
+    t = panel._tiles[0]
+    assert not any(b.isVisible() for b in t.boxes) and not t.line.isVisible() and not t.sat.isVisible()
+    assert not any(h.isVisible() for h in t.halos)
+    assert not t.note.isVisible()
+    assert recorder.exceptions == []
