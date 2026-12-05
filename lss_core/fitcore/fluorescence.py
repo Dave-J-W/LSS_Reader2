@@ -521,7 +521,7 @@ def edge_lines(centre, x_range, family, beam_kev, noise_kev=0.12):
 
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
-                    family=None, beam_kev=None):
+                    family=None, beam_kev=None, width_from_run=True, measured_noise=None):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -618,12 +618,32 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     from the uncertainty of the sum's width, ``width_errors``, in the units
     of ``each``'s areas and kept apart from their ``area_err``: common to the
     series; None where the width was not fitted on the sum: the fallback, the
-    detector's width, a fixed ``options.fwhm``, or no number)), edge_lines ([keV] of the family's lines
-    fitted as peaks of their own, #365; [] where none).
+    detector's width, a fixed ``options.fwhm``, or no number; since #459 the
+    fallback and the detector's width have it too where that width was
+    measured from the run)), edge_lines ([keV] of the family's lines
+    fitted as peaks of their own, #365; [] where none), noise (#459, below).
 
     ``noise_set``: True where the user has set the detector's noise
     (``noise_was_set``; None, the default: a ``noise_kev`` other than 0.12
-    counts as set); it only changes the fallback's words.
+    counts as set).
+
+    **The detector's width from the run** (#459; the owner, 2026-12-04): with ``width_from_run`` (the default),
+    the beam energy ``beam_kev`` given and the noise not set, the noise is measured from the elastic peak's width
+    on the series' sum (``measure_run_noise``: ``measure_noise`` with the lines asked for and their ``family``'s
+    fitted beside the elastic) and, where the measurement is used, it replaces ``noise_kev`` for every detector width
+    Fit lines takes:
+    the single spectrum's fixed width, the line check, the family's lines at the box's edge, the escape's fit, the
+    fallback and the limits. A width fitted on the sum is not changed. Where the line is read at that measured
+    width (the fallback, or ``detector_width``), ``width_err`` holds the areas' error from the width's own
+    uncertainty (``measured_fwhm_err``: the elastic's FWHM error, the model's spread and the Fano factor's over the
+    distance from the elastic; ``width_errors``). With ``noise_set`` False a ``noise_kev`` passed in is not a set
+    noise: it too is replaced by the run's width wherever the beam is given and the measurement is used. The
+    result's ``noise`` says what was used: dict(kev, source ('set': the noise set; 'run': measured from the run;
+    'given': a ``noise_kev`` other than the default 0.12 keV, passed with ``noise_set`` False and not replaced;
+    'default': 0.12 keV), measured (``measure_noise``'s result, or None where it was not tried)). Without
+    ``beam_kev``, with the noise set, or with ``width_from_run`` False, nothing changes. ``measured_noise``: a
+    ``measure_run_noise`` result for these ``data``, ``options`` and ``family``, used instead of measuring again
+    (``fit_line_series_recommended`` measures once for all the fits it tries).
 
     ``progress`` (an ``lss_core.progress.Progress``, #398): stepped once per spectrum in each part (XeRay, the
     reader's fit, the fallback, the limits), the parts weighted by their share of the time; ``Cancelled`` is
@@ -641,6 +661,16 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         for d in data:
             xr.append(xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre))
             sp.step()
+    data = [np.asarray(d, float) for d in data]
+    given = abs(float(noise_kev) - NOISE_KEV_DEFAULT) > 1e-12
+    if noise_set is None:
+        noise_set = given
+    noise_measured, noise_source = None, 'set' if noise_set else 'given' if given else 'default'
+    if width_from_run and beam_kev and not noise_set:      # #459: the detector's width measured from the run
+        noise_measured = measured_noise if measured_noise is not None else \
+            measure_run_noise(x, data, beam_kev, options, family)
+        if noise_measured['used']:
+            noise_kev, noise_source = noise_measured['noise_kev'], 'run'
     box, edges = options.x_range, []
     if family and beam_kev and centre is not None and options.x_range:     # #365: the family's lines at the edge
         fw = detector_fwhm(centre, noise_kev)
@@ -654,7 +684,6 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                                           n_peaks=options.n_peaks + len(edges))
     mode = escape_mode(strip_escapes)
     escape = None
-    data = [np.asarray(d, float) for d in data]
     if mode in ('auto', 'fit') and centre is not None and options.x_range:
         tot = np.column_stack([x, np.sum([d[:, 1] for d in data], axis=0),
                                np.sqrt(np.sum([d[:, 2] ** 2 for d in data], axis=0))])
@@ -679,8 +708,6 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
         lo, hi = min(options.x_range), max(options.x_range)
         o = dataclasses.replace(o, window=max(abs(centre - lo), abs(hi - centre)) if centre is not None else hi - lo)
     prog.step(5)                                      # the escape
-    if noise_set is None:
-        noise_set = abs(float(noise_kev) - NOISE_KEV_DEFAULT) > 1e-12
     with prog.stage(30, text='Line fits') as sp:
         ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                      weights='poisson' if poisson else 'data', templates=templates,
@@ -703,7 +730,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                           'no line in the sum')
         with prog.stage(5, text='Fallback fits') as sp:
             got = _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, sp,
-                                 found_at=found_at, noise_set=noise_set)
+                                 found_at=found_at, noise_set=noise_set, measured=noise_measured)
         limit_weight = 5
         if isinstance(got, str):                      # no fallback number either: say why
             refused = '%s; %s' % (why, got)
@@ -720,10 +747,78 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     width_err = None
     if each and j is not None and not why_fallback and not o.fwhm:    # #420: the sum's width, fitted, has an error
         width_err = width_errors(x, fdata, templates, scale, o, ref, j, poisson)
+    elif each and j is not None and noise_source == 'run' and width_at is not None and (why_fallback or detector_width):
+        # #459: the line read at the detector's width measured from the run: that width's own error
+        sw = measured_fwhm_err(width_at, noise_measured)
+        r = dataclasses.replace(ref, peaks=[dataclasses.replace(q, fwhm_err=sw) if k == j else q
+                                            for k, q in enumerate(ref.peaks)])
+        width_err = width_errors(x, fdata, templates, scale, o, r, j, poisson)
     prog.finish()
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
                 fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits,
-                width_err=width_err, edge_lines=edges)
+                width_err=width_err, edge_lines=edges,
+                noise=dict(kev=float(noise_kev), source=noise_source, measured=noise_measured))
+
+
+FAMILY_GUESS_KEV = 0.05      # the family of the line asked for: its strongest line within this of it (#459's mask)
+
+
+def family_rows(key, beam_kev):
+    """``family_lines`` of ``key`` under a ``beam_kev`` beam; for a K family whose edge the beam is above but whose
+    lowest tabulated beam it is below (Zn K: its edge at 9.659 keV, its first beam 9.8 keV; Fe K: 7.112 and 8.5
+    keV), the lines at that lowest beam: a K line's energy and share of its family do not depend on the beam above
+    the K edge. An L family there stays [] (between its L3 and L1 edges its shares do change). #459."""
+    rows = family_lines(key, beam_kev)
+    if rows or not key or not str(key).endswith(' K') or not beam_kev:
+        return rows
+    entry = _FAMILY_LINES.get(key)
+    if entry is None or not float(beam_kev) > entry['edge']:
+        return []
+    low = min(entry['beams'], key=float)
+    return [(str(n), float(e), float(i)) for n, e, i in entry['beams'][low]]
+
+
+def guess_family(centre, beam_kev, tolerance=FAMILY_GUESS_KEV):
+    """The family ('Zn K') of ``data/family_lines.json`` whose strongest line under a ``beam_kev`` beam
+    (``family_rows``) lies nearest ``centre`` (keV), within ``tolerance``; None where none does."""
+    if centre is None or not beam_kev:
+        return None
+    family_lines('Ca K', beam_kev)                    # loads the table
+    best = None
+    for key in sorted(_FAMILY_LINES):
+        rows = family_rows(key, beam_kev)
+        if not rows:
+            continue
+        e = max(rows, key=lambda r: r[2])[1]
+        d = abs(e - float(centre))
+        # the nearest family wins; on an exact tie the first in the table's sorted keys. Two families' strongest
+        # lines lie within the tolerance of each other in the table: Co Kα1 (6.9303 keV) and Er Lα1 (6.9486), and
+        # above Pb's L3 edge As Kα1 (10.5436) and Pb Lα1 (10.5512): a line asked for between them takes the nearer,
+        # so a caller who knows the element passes ``family`` instead
+        if d <= tolerance and (best is None or d < best[0]):
+            best = (d, key)
+    return best[1] if best else None
+
+
+def measure_run_noise(x, data, beam_kev, options, family=None):
+    """``measure_noise`` on the sum of the series ``data`` (arrays of energy, y, σ on the axis ``x``; their σ in
+    quadrature), its known ``lines`` the lines asked for (``options.centres``) and the lines of at least 1 % of
+    ``family`` (``family_rows``; where none is given, the family the first line asked for belongs to,
+    ``guess_family``: Zn Kβ at 9.57 keV lies under a 10 keV beam's Compton peak). #459. Where one of those lines
+    lies on the elastic, the words say which, and for a guessed family that the family can be given."""
+    tot = np.sum([np.asarray(d, float)[:, 1] for d in data], axis=0)
+    st = np.sqrt(np.sum([np.asarray(d, float)[:, 2] ** 2 for d in data], axis=0))
+    lines = [float(c) for c in (options.centres or ())]
+    words = {round(c, 6): ('the line asked for', SET_NOISE) for c in lines}
+    fam = family or guess_family(lines[0] if lines else None, beam_kev)
+    if fam:
+        todo = SET_NOISE if family else ('%s is the family guessed from the line asked for: give the family if the '
+                                         'element is another, or %s' % (fam, SET_NOISE))
+        for n, e, i in family_rows(fam, beam_kev):
+            if i >= 0.01:
+                lines.append(e)
+                words.setdefault(round(e, 6), ('%s\'s %s line' % (fam, n), todo))
+    return measure_noise(x, tot, beam_kev, st, lines=lines, line_words=words)
 
 
 # #420: the width's step in width_errors is capped at this fraction of the fitted width. Uncapped (±σ_w, the lower
@@ -803,7 +898,7 @@ def _times_sqrt_chi2(r):
 
 
 def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, progress=None, found_at=None,
-                   noise_set=None):
+                   noise_set=None, measured=None):
     """Fit lines' fallback (#407; fitbench's never-refuse rung, xrf-fitbench PR #4, in its simplest form), where
     the sum's line is not credible (#259) or the sum shows none: every spectrum fitted with the shape fixed, a
     Gaussian of the detector's width (``detector_fwhm`` at ``noise_kev``) at each asked line, the element's
@@ -811,8 +906,10 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     with ``options.background`` and, when given, the escape ``templates`` as a free term (the spectra
     ``fdata`` as ``fit_line_series`` prepared them: stripped, or not). The heights are linear
     (``peaks.fit_series(reference=)``, Poisson where ``poisson``), so an area may come out negative: its sign
-    and error are kept, never clipped. The error is conditional on the detector's width: the width's own
-    uncertainty is not in it (``noise_set`` False adds that the width is then an assumption).
+    and error are kept, never clipped. Each spectrum's error is conditional on the detector's width. Where that
+    width was measured from the run (``measured``, ``measure_noise``'s result, used; #459), the width's own
+    uncertainty is carried apart, in ``fit_line_series``' ``width_err``, and the words say so; otherwise it is in no
+    error (``noise_set`` False then adds that the width is an assumption, and why the run's width was not used).
 
     **The fit of the sum is read** (#407 review): where its χ²/dof is above ``FALLBACK_MISFIT_CHI2``, the fixed
     shape does not describe the sum (a strong line off the asked energy, a line far wider than the detector's).
@@ -888,10 +985,16 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
         set_aside.append('width (%.3g keV)' % options.fwhm)
     if options.window and options.window < max(abs(e_used - lo), abs(hi - e_used)) - 1e-12:
         set_aside.append('window (+-%.3g keV)' % options.window)
-    words = '%s; %s, its area by %s with its sign; its error is conditional on that width (the width\'s own ' \
-            'uncertainty is not in it)%s%s (#407)' % (
-                why, how, 'Poisson likelihood' if poisson else 'weighted least squares',
-                '' if noise_set else '; noise not set: the width is assumed',
+    if measured is not None and measured.get('used'):     # #459: the width measured from the run
+        own = 'the width\'s own uncertainty, measured, is in width_err'
+        noise_words = ('; the detector\'s width from the run: noise %.3g keV, from the elastic peak\'s width on the '
+                       'sum (#459)' % noise_kev)
+    else:
+        own = 'the width\'s own uncertainty is not in it'
+        noise_words = '' if noise_set else '; noise not set: the width is assumed%s' % (
+            ' (not measured from the run: %s)' % measured['why'] if measured is not None else '')
+    words = '%s; %s, its area by %s with its sign; its error is conditional on that width (%s)%s%s (#407)' % (
+                why, how, 'Poisson likelihood' if poisson else 'weighted least squares', own, noise_words,
                 '; it sets aside the Fit options\' %s: a Gaussian over the whole box' % ', '.join(set_aside)
                 if set_aside else '')
     prog.finish()
@@ -1019,8 +1122,10 @@ def _scale_errors(each, j, scale):
     return out
 
 
-DETECTOR_WIDTH_NEEDS = ('fixes the width at the detector\'s resolution, which needs the detector\'s own noise, and '
-                        'the noise has not been set (Fit lines options: Detector noise)')
+DETECTOR_WIDTH_NEEDS = ('fixes the width at the detector\'s resolution, which this path takes only from a noise the '
+                        'user has set, and the noise has not been set; the width measured from the run (#459) is not '
+                        'used for this choice yet. Setting the noise (Fit lines options: Detector noise) allows it, '
+                        'and every fit then takes the width from the noise set, not from the run')
 NO_LINE_CHECK = ('it runs without the check of the sum\'s line (#259): where the line found in the sum cannot be '
                  'the element\'s, it still gives a number, where the reader\'s fit as set (the default) gives none')
 
@@ -1057,8 +1162,13 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     ``fit_line_series``', plus the beam energy (keV, None when not known), the experiment type
     (``RECOMMEND_TYPES``; default 'time_series' for a series, 'single_spectrum' for one spectrum), the
     scattering angle, and ``noise_set``: True where the user has set the detector's noise (``noise_was_set``).
-    ``fit_line_series`` itself is unchanged. ``progress`` (#398) is passed to each fit tried (it starts again with
-    each); ``Cancelled`` is never caught here.
+    Each ``fit_line_series`` call here gets the beam energy (#459): with ``noise_set`` False the detector's width
+    is then measured from the run, once for all the fits tried (``measure_run_noise``, passed on as
+    ``measured_noise``), and a ``noise_kev`` passed in is replaced by the run's width wherever the beam is given and
+    the measurement is used. Two things here still take ``noise_kev`` and ``noise_set`` as given: the resolution
+    the conditions are recognised with (step 1), and the refusal of the detector-width fits where the noise is not
+    set (step 3; its words, ``DETECTOR_WIDTH_NEEDS``, say so). ``progress`` (#398) is passed to each fit tried (it
+    starts again with each); ``Cancelled`` is never caught here.
 
     1. **Recognise the conditions** (fitcore.xrf_conditions.recognise) from what the reader knows: the energy
        axis, the counts (normalised, with their σ), the line (``options.centres[0]``; when none is given, the line
@@ -1098,11 +1208,20 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     kind = experiment_type or ('time_series' if n > 1 else 'single_spectrum')
     cond, chosen, said, tried, first = None, None, [], [], []
     table = {}
+    run_noise = []
+
+    def run_width():
+        """The run's width, measured once for every fit here (#459; C5 of its second review); None where it is not
+        measured (the noise set, or no beam energy), as ``fit_line_series`` would not measure it then."""
+        if not run_noise:
+            run_noise.append(measure_run_noise(np.asarray(data[0], float)[:, 0], data, beam_kev, options)
+                             if beam_kev and not noise_set else None)
+        return run_noise[0]
 
     def as_set_fit():
         if not first:                         # the fit as set runs once at most (also for the line's energy)
             first.append(fit_line_series(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
-                                         **as_set))
+                                         beam_kev=beam_kev, measured_noise=run_width(), **as_set))
         return dict(first[0])
 
     def default(why):
@@ -1197,7 +1316,7 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                 continue
             try:
                 both = fit_line_series(data, options, noise_kev=noise_kev, progress=progress, noise_set=noise_set,
-                                       **fit)
+                                       beam_kev=beam_kev, measured_noise=run_width(), **fit)
             except Cancelled:
                 raise
             except Exception as exc:          # this fit alone: the next one is tried
@@ -1310,6 +1429,278 @@ def detector_fwhm(e_kev, noise_kev=0.12, fano=SI_FANO, eps=SI_EPS_KEV):
     element's line removes the trade-off of a free width against the
     background (C42)."""
     return float(np.sqrt(noise_kev ** 2 + 8 * np.log(2) * eps * fano * max(float(e_kev), 0.0)))
+
+
+# ---- the detector's width measured from the run (LSS_Reader2 #459; the owner, 2026-12-04) ----
+# Fit lines' detector width (the fallback, the single spectrum's fixed width, the line check, the limits) comes from
+# the noise of its options, 0.12 keV unless the user sets it. On the 13 public real blanks the elastic peak is 0.875
+# to 1.441 × that model's width at the beam (mca_scatter's full model, docs/studies/mca_scatter/scatter_fits.csv;
+# docs/studies/run_width/numbers.csv, blanks_full_over_default), and the Fano factors of the five with their own from
+# two widths (Ar Kα and the elastic; docs/studies/mca_scatter/quantities.csv) are 0.100 to 0.139: the elastic's
+# width is the detector's. So where the user has not set the noise and the beam energy is known, the noise is
+# measured on the series' sum from the elastic's width (``measure_noise``; docs/studies/run_width/).
+ELASTIC_WINDOW = (-0.6, 0.4)   # keV about the beam: the elastic's fit window (the reader ladder's, xrf_reader_ladder)
+ELASTIC_SEARCH_KEV = 0.15      # the elastic's centre within this of the beam energy
+ELASTIC_CENTRE_EDGE = 0.01     # keV: a centre this near the edge of that search is at its bound: not used
+WIDTH_EDGE = 1e-3              # × the bound: a FWHM this near either of its bounds is at its bound: not used
+ELASTIC_MISFIT = 30.0          # the window's χ²/dof at most this (mca_scatter's fit_ok: deviance/dof < 30)
+WIDTH_PRECISION = 0.05         # the elastic's FWHM measured to this fraction of itself (its statistical error) at worst
+WIDTH_MODEL_SPREAD = 0.02      # × the FWHM: the model's own error, added in quadrature (its SD on the bench's spectra)
+NOISE_RANGE_KEV = (0.03, 0.6)  # a measured noise outside it is not used. Below about 12.4 keV the ceiling never acts:
+                               # the width's upper bound (3 × the default model's FWHM at the beam) is reached first,
+                               # at a noise of √(9 × 0.12² + 8 k E) keV (k = 8 ln2 ε F): 0.49 keV at 6.1 keV, 0.59 at
+                               # 12 keV, 0.60 at 12.4 keV; such a width is refused as at its bound. The floor acts at
+                               # every beam (the lower bound, 0.3 × that FWHM, gives a noise of 0 above 0.6 keV)
+WIDTH_STARTS = (0.75, 1.0, 1.5)  # × the default model's width at the beam: the elastic's width is started from each
+WIDTH_PROFILE_STEP = 0.03      # the width's statistical error from the χ² at (1 ± this) × the fitted width
+FANO_SPREAD = 0.02             # the Fano factor's uncertainty about SI_FANO, for the width's error away from the beam
+LINE_REACH = 2.0               # detector widths beyond the window: a known line nearer than this is fitted with it
+LINE_ON_ELASTIC = 0.75         # detector widths: a known line nearer the beam than this cannot be told from the elastic
+ELECTRON_KEV = 510.999
+
+
+def compton_kev(e0_kev, angle_deg=90.0):
+    """The Compton peak's energy (keV) for a beam of ``e0_kev`` scattered by ``angle_deg`` off a free electron."""
+    return float(e0_kev) / (1.0 + float(e0_kev) / ELECTRON_KEV * (1.0 - np.cos(np.radians(angle_deg))))
+
+
+def _low_tail(v, c, fwhm, slope):
+    """A Gaussian of FWHM ``fwhm`` at ``c`` convolved with an exponential of decay length ``slope`` (keV) toward low
+    energy, 1 at ``c``: the detector's low-energy tail (incomplete charge collection)."""
+    from scipy.special import erfc
+    from . import peaks
+    sd = fwhm / peaks._G
+
+    def raw(u):
+        return np.exp(u / slope + 0.5 * (sd / slope) ** 2) * 0.5 * erfc((u / sd + sd / slope) / np.sqrt(2.0))
+    at = raw(np.zeros(1))[0]
+    return raw(np.asarray(v, float) - c) / at if at > 0 else np.zeros(len(np.atleast_1d(v)))
+
+
+def _inside(p, lb, ub):
+    """``p`` moved strictly inside the bounds [lb, ub] (curve_fit refuses a start on a bound)."""
+    p = np.array(p, float)
+    span = np.where(np.isfinite(ub - lb), ub - lb, np.maximum(1.0, np.abs(np.where(np.isfinite(lb), lb, ub))))
+    tiny = 1e-9 * span
+    return np.minimum(np.maximum(p, np.where(np.isfinite(lb), lb + tiny, -np.inf)),
+                      np.where(np.isfinite(ub), ub - tiny, np.inf))
+
+
+SET_NOISE = 'set the detector\'s noise (Fit lines options: Detector noise)'     # what a user can do where it fails
+
+
+def measure_noise(x, total, beam_kev, sigma=None, mask=(), fano=SI_FANO, eps=SI_EPS_KEV, lines=(), line_words=None):
+    """The detector's electronic noise (FWHM, keV) measured from the elastic peak's width on ``total``, the sum of
+    a series' spectra on the energy axis ``x`` (keV), ``sigma`` its σ (None: the channels' scatter). #459.
+    ``line_words`` ({keV rounded to 6 places: (what the line is, what to do)}) names a line of ``lines`` in the words
+    of a line on the elastic (``measure_run_noise``: the line asked for, or the family's line and whether the family
+    was guessed).
+
+    **The model**, over ``ELASTIC_WINDOW`` about the beam (``beam_kev``), by weighted least squares (the counts
+    there are thousands a channel):
+
+    - the elastic: a Gaussian (centre within ``ELASTIC_SEARCH_KEV`` of the beam, FWHM free from 0.3 to 3 × the
+      default model's there) with a low-energy tail (``_low_tail``: its share of the peak's height 0 to 0.5, its
+      decay length 0.05 to 2 keV);
+    - the Compton peak: a pseudo-Voigt (its centre the elastic's times a ratio bounded by the Compton energies at
+      150° less 0.05 keV and at 45° over the beam's, so that it moves with the elastic as a gain or an offset of the
+      energy axis would move it: the public 6.1 keV blanks' elastic sits 0.04 to 0.05 keV above their stated beam,
+      numbers.csv's blank_*_centre_minus_beam; its
+      FWHM the elastic's and a Doppler width of 0 to 1 keV in quadrature, since the detector broadens both alike;
+      its Lorentzian share 0 to 1, for the profile's long wings), with the same tail;
+    - each of ``lines`` (keV: the lines asked for and their family's) within ``LINE_REACH`` detector widths of the
+      window: a peak of free height at its energy (moved with the elastic's centre, as a gain would move it), the
+      detector's width there from the elastic's noise, with the same tail. Zn Kβ (9.57 keV) lies under a 10 keV
+      beam's Compton peak: on 24 synthetic spectra a level, Zn's K lines 0 to twice the elastic, the width reads
+      0.988 to 0.996 of the truth in the median (SD at most 0.9 %) with it fitted, 0.950 at twice the elastic with
+      it left out of the model, and with its channels left out instead two to four times the scatter. Fe Kβ (7.06
+      keV), 0.8 detector widths under a 7.2 keV beam, fitted: 0.995 to 1.005 at 90° and 0.998 to 1.009 at 120°
+      (left out: 0.950 to 0.956 at 120°). A line nearer the beam than ``LINE_ON_ELASTIC`` detector widths is not
+      told from the elastic with confidence (left out, a line at 9.9 keV of the elastic's size under a 10 keV beam
+      reads the width 1.13 × and passes every check): the noise is then not measured. These from
+      docs/studies/run_width/measure_lines.csv (numbers.csv, lines_*);
+    - a straight line.
+
+    It is started from each of ``WIDTH_STARTS`` × the default model's width; the lowest χ² is kept, the first start
+    on a tie. Channels within ``mask`` ([(keV, half-width keV)]) are left out. On the bench's 648 synthetic spectra
+    (water's Compton shells, tails, shelf; beams of 6.1 to 10 keV, 2θ of 75 to 120°) it reads the true FWHM to a
+    median of 1.000, SD 0.027 (5-95 %: 0.962-1.052), 1.1 to 2.3 % wide at 6.1 keV and 0.5 to 0.7 % narrow at 9.2
+    and 10 keV (the median at each level of photons); on the 13 public real blanks it agrees with mca_scatter's
+    full model (fitted over 3 keV) within 0.91 to 1.02 (docs/studies/run_width/measure_synthetic.csv,
+    measure_blanks.csv; numbers.csv).
+
+    The noise is √(FWHM² − 8 ln2 ε F E) at the elastic's centre E, with the Fano factor ``fano``. ``fwhm_err`` is
+    the fit's statistical error (from the χ² profile: the fit again with the width held at (1 ±
+    ``WIDTH_PROFILE_STEP``) × its value; times √(χ²/dof) where above 1) and ``WIDTH_MODEL_SPREAD`` × the FWHM in
+    quadrature; ``noise_err`` follows from it. On the synthetic spectra that error holds the true FWHM in 70, 75 and
+    80 % of them at 2e4, 2e5 and 2e6 elastic photons (68 % is honest; above it errs toward too large).
+
+    Returns dict(noise_kev, noise_err, fwhm, fwhm_err (keV, at the elastic), fwhm_stat_err (the statistical part),
+    fwhm_cov_err (curve_fit's covariance error of the FWHM, kept beside the profile's for comparison), centre (keV),
+    chi2_dof, used (True where the noise may be used), why ('' or why not)). Not used: no beam energy, the spectra do
+    not reach the window, a known line on the elastic, fewer than 16 channels in it, the fit fails, the elastic's
+    centre within ``ELASTIC_CENTRE_EDGE`` of the edge of its search (the energy calibration or the beam energy is off;
+    such an axis gave a confident wrong width before #459's review), its FWHM within
+    ``WIDTH_EDGE`` of a bound, the FWHM's statistical error above ``WIDTH_PRECISION`` of it, the window's χ²/dof above
+    ``ELASTIC_MISFIT``, or the noise outside ``NOISE_RANGE_KEV``."""
+    from scipy.optimize import curve_fit
+    from . import peaks
+    out = dict(noise_kev=None, noise_err=None, fwhm=None, fwhm_err=None, fwhm_stat_err=None, fwhm_cov_err=None,
+               centre=None, chi2_dof=None, used=False, why='')
+    try:
+        e0 = float(beam_kev)
+    except (TypeError, ValueError):
+        e0 = float('nan')
+    if not (np.isfinite(e0) and e0 > 0):
+        return dict(out, why='no beam energy')
+    x = np.asarray(x, float)
+    y = np.asarray(total, float)
+    fin = np.isfinite(x) & np.isfinite(y)
+    lo, hi = e0 + ELASTIC_WINDOW[0], e0 + ELASTIC_WINDOW[1]
+    step = float(np.median(np.abs(np.diff(x[fin])))) if fin.sum() > 1 else 0.0
+    if fin.sum() < 2 or np.max(x[fin]) < hi - 2 * step or np.min(x[fin]) > lo + 2 * step:
+        return dict(out, why='the spectra do not reach the elastic peak (%.4g to %.4g keV about the %.4g keV beam)'
+                    % (lo, hi, e0))
+    fw0 = detector_fwhm(e0, NOISE_KEV_DEFAULT, fano, eps)
+    w = fin & (x >= lo) & (x <= hi)
+    known = []
+    for c in sorted({round(float(c), 6) for c in lines}):
+        if abs(c - e0) <= LINE_ON_ELASTIC * fw0:
+            what, todo = (line_words or {}).get(c, ('a line asked for, or of its family,', SET_NOISE))
+            return dict(out, why='%s at %.4g keV lies on the elastic peak (the beam %.4g keV; nearer than %g detector '
+                        'widths): the elastic\'s width cannot be told from it, so the noise is not measured; %s'
+                        % (what, c, e0, LINE_ON_ELASTIC, todo))
+        if lo - LINE_REACH * fw0 <= c <= hi + LINE_REACH * fw0:
+            known.append(c)
+    for c, half in mask:
+        w &= np.abs(x - float(c)) > float(half)
+    if w.sum() < 16:
+        why = 'too few channels about the elastic peak: %d between %.4g and %.4g keV, 16 needed' % (
+            int(w.sum()), lo, hi)
+        top = float(np.max(np.abs(x[fin])))
+        if top > 100 * e0:                            # an axis in eV beside a beam in keV
+            why += ('; the energy axis reaches %.5g, %.0f times the beam energy: it looks like eV, and it must be in '
+                    'keV' % (top, top / e0))
+        elif step > (hi - lo) / 16:
+            why += ('; the axis\'s step (%.3g) is too coarse for the window: the axis and the beam energy must both be '
+                    'in keV' % step)
+        elif len(mask):
+            why += '; the mask leaves out the rest'
+        return dict(out, why='%s; %s' % (why, SET_NOISE))
+    xw, yw = x[w], y[w]
+    s = peaks.noise_sigma(yw, None if sigma is None else np.asarray(sigma, float)[w])
+    k_stat = 8 * np.log(2) * eps * fano
+
+    def g(v, c, f):
+        return np.exp(-0.5 * ((v - c) * peaks._G / f) ** 2)
+
+    def model(v, ar, cr, fr, ac, qc, wc, eta, tf, ts, b0, b1, *heights):
+        fc = np.hypot(fr, wc)
+        cc = qc * cr                                  # the Compton peak moves with the elastic, as a gain moves both
+        elastic = (1 - tf) * g(v, cr, fr) + tf * _low_tail(v, cr, fr, ts)
+        compton = (1 - eta) * g(v, cc, fc) + eta / (1.0 + ((v - cc) / (0.5 * fc)) ** 2)
+        compton = (1 - tf) * compton + tf * _low_tail(v, cc, fc, ts)
+        val = ar * elastic + ac * compton + b0 + b1 * (v - e0)
+        if heights:
+            n2 = max(fr ** 2 - k_stat * cr, 0.0)
+            for c, a in zip(known, heights):
+                ck = c * cr / e0
+                fk = np.sqrt(n2 + k_stat * ck)
+                val = val + a * ((1 - tf) * g(v, ck, fk) + tf * _low_tail(v, ck, fk, ts))
+        return val
+
+    near = np.abs(xw - e0) <= 0.05
+    base = float(np.min(yw))
+    top = float(np.max(yw[near])) - base if near.any() else float(np.max(yw)) - base
+    top = max(top, 1e-300)
+    q_lo, q_hi = (compton_kev(e0, 150.0) - 0.05) / e0, compton_kev(e0, 45.0) / e0     # × the elastic's centre
+    q90 = min(max(compton_kev(e0, 90.0) / e0, q_lo), q_hi)
+    dop = min(0.19 * e0 / 10.0, 0.99)
+    bounds = ([0.0, e0 - ELASTIC_SEARCH_KEV, 0.3 * fw0, 0.0, q_lo, 0.0, 0.0, 0.0, 0.05, -np.inf, -np.inf]
+              + [0.0] * len(known),
+              [np.inf, e0 + ELASTIC_SEARCH_KEV, 3.0 * fw0, np.inf, q_hi, 1.0, 1.0, 0.5, 2.0, np.inf, np.inf]
+              + [np.inf] * len(known))
+    best = None
+    with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+        for k in WIDTH_STARTS:
+            p0 = _inside([top, e0, k * fw0, 0.5 * top, q90, dop, 0.3, 0.03, 0.4, base, 0.0] + [0.05 * top] * len(known),
+                         np.array(bounds[0], float), np.array(bounds[1], float))
+            try:
+                p, cov = curve_fit(model, xw, yw, p0=p0, sigma=s, bounds=bounds, x_scale='jac', max_nfev=20000)
+            except Exception:                         # noqa: BLE001 (a start that fails is skipped)
+                continue
+            chi2 = float(np.sum(((yw - model(xw, *p)) / s) ** 2))
+            if np.isfinite(chi2) and (best is None or chi2 < best[0] - 1e-9 * max(1.0, abs(best[0]))):
+                best = (chi2, p, cov)
+    if best is None:
+        return dict(out, why='the elastic peak\'s fit failed from every start; %s' % SET_NOISE)
+    chi2, p, cov = best
+    dof = max(len(xw) - len(p), 1)
+    chi2_dof = chi2 / dof
+    fwhm, centre = float(p[2]), float(p[1])
+    # the width's error from the χ² profile: the fit again with the width held at (1 ± WIDTH_PROFILE_STEP) × its
+    # value, the rest free from the best fit; curve_fit's covariance (kept as fwhm_cov_err) overstates it many times
+    # where the elastic, the Compton peak and the tail trade against each other (the public blanks:
+    # docs/studies/run_width/measure_blanks.csv, fwhm_cov_err against fwhm_stat_err)
+    cov_err = float(np.sqrt(cov[2, 2])) if np.ndim(cov) == 2 and np.isfinite(cov[2, 2]) and cov[2, 2] >= 0 else \
+        float('inf')
+    keep = [k for k in range(len(p)) if k != 2]
+    lb, ub = np.array(bounds[0], float)[keep], np.array(bounds[1], float)[keep]
+    side = []
+    with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+        for f in (1 - WIDTH_PROFILE_STEP, 1 + WIDTH_PROFILE_STEP):
+            held = fwhm * f
+
+            def fixed(v, *q):
+                return model(v, q[0], q[1], held, *q[2:])
+            try:
+                q, _ = curve_fit(fixed, xw, yw, p0=_inside(p[keep], lb, ub), sigma=s,
+                                 bounds=(lb, ub), x_scale='jac', max_nfev=20000)
+                side.append(min(float(np.sum(((yw - fixed(xw, *q)) / s) ** 2)), chi2 + 1e300))
+            except Exception:                         # noqa: BLE001 (no profile: no error, the width not used)
+                side.append(float('nan'))
+    curv = (0.5 * (side[0] + side[1]) - chi2) / (WIDTH_PROFILE_STEP * fwhm) ** 2
+    stat_err = float(np.sqrt(max(1.0, chi2_dof) / curv)) if np.isfinite(curv) and curv > 0 else float('inf')
+    fwhm_err = float(np.hypot(stat_err, WIDTH_MODEL_SPREAD * fwhm))
+    stat = 8 * np.log(2) * eps * fano * centre
+    noise = float(np.sqrt(fwhm ** 2 - stat)) if fwhm ** 2 > stat else 0.0
+    noise_err = float(fwhm * fwhm_err / noise) if noise > 0 else float('inf')
+    out = dict(out, noise_kev=noise, noise_err=noise_err, fwhm=fwhm, fwhm_err=fwhm_err, fwhm_stat_err=stat_err,
+               fwhm_cov_err=cov_err, centre=centre, chi2_dof=float(chi2_dof))
+    # a parameter at its bound is not a measurement: the bound decided it, and the profile above means little
+    if ELASTIC_SEARCH_KEV - abs(centre - e0) <= ELASTIC_CENTRE_EDGE:
+        return dict(out, why='the elastic peak sits %+.3g keV from the beam energy (%.4g keV against %.4g keV), at '
+                    'the edge of its search (+-%g keV): the energy calibration or the beam energy is off; correct '
+                    'it, or %s' % (centre - e0, centre, e0, ELASTIC_SEARCH_KEV, SET_NOISE))
+    if fwhm - bounds[0][2] <= WIDTH_EDGE * bounds[0][2] or bounds[1][2] - fwhm <= WIDTH_EDGE * bounds[1][2]:
+        return dict(out, why='the elastic peak\'s width is at its bound (%.3g keV, the bounds %.3g to %.3g keV): the '
+                    'bound decided it, not the data; %s' % (fwhm, bounds[0][2], bounds[1][2], SET_NOISE))
+    if not np.isfinite(stat_err):
+        return dict(out, why='the elastic peak\'s width has no error: its chi2 does not rise when the width is held '
+                    '%g %% either side of the fit (the profile failed or is flat), so the width is not measured; %s'
+                    % (100 * WIDTH_PROFILE_STEP, SET_NOISE))
+    if not stat_err <= WIDTH_PRECISION * fwhm:
+        return dict(out, why='the elastic peak\'s width is measured only to %.2g of itself, worse than %g: too few '
+                    'counts in the elastic peak; sum more spectra, or %s'
+                    % (stat_err / fwhm, WIDTH_PRECISION, SET_NOISE))
+    if not chi2_dof <= ELASTIC_MISFIT:
+        return dict(out, why='the elastic peak\'s fit does not describe the window (chi2/dof %.3g, above %g): '
+                    'another peak or an edge there? %s'
+                    % (chi2_dof, ELASTIC_MISFIT, SET_NOISE[0].upper() + SET_NOISE[1:]))
+    if not NOISE_RANGE_KEV[0] <= noise <= NOISE_RANGE_KEV[1]:
+        return dict(out, why='the noise from the elastic peak (%.3g keV) is outside %g to %g keV; %s'
+                    % (noise, NOISE_RANGE_KEV[0], NOISE_RANGE_KEV[1], SET_NOISE))
+    return dict(out, used=True)
+
+
+def measured_fwhm_err(e_kev, measured, fano=SI_FANO, eps=SI_EPS_KEV):
+    """The error (keV) of the detector's FWHM at ``e_kev`` from a noise ``measured`` on the elastic
+    (``measure_noise``): the elastic's FWHM error (statistical and the model's) carried to ``e_kev``, and the Fano
+    factor's spread (``FANO_SPREAD``) over the distance from the elastic, in quadrature. #459."""
+    fw = detector_fwhm(e_kev, measured['noise_kev'], fano, eps)
+    fit = measured['fwhm'] * measured['fwhm_err'] / fw
+    spread = 8 * np.log(2) * eps * abs(float(measured['centre']) - float(e_kev)) * FANO_SPREAD / (2 * fw)
+    return float(np.hypot(fit, spread))
 
 
 def si_escape_fraction(e_kev, omega=0.050, jump=0.90, mu_k=350.0):

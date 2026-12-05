@@ -1,7 +1,8 @@
 """#365: ``FluorescenceResult.fit_lines`` passes the line family and the beam energy to
 ``fit_line_series``, which fits a strong line of the element's own family just beyond the box as a
 peak of its own (lss_core.fitcore.fluorescence.edge_lines; its tests are xrf-fitbench's
-``test_fitcore_edge_lines.py``). Without them nothing changes: the window does not pass them yet."""
+``test_fitcore_edge_lines.py``). Without them nothing changes: the window passes the beam (#459, for the
+detector's width measured from the run) but not the family yet."""
 import numpy as np
 
 from lss_core.fitcore import fluorescence as fluo, peaks

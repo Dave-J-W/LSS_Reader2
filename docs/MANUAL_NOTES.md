@@ -1595,6 +1595,19 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Caveat:** not shown for the fallback, the detector's width or a fixed width (there is no fitted width), nor
   after a Merge or a deleted row (it belongs to the rows Fit lines made). The row's tooltip says so.
 
+## Fit lines: the detector's width measured from the run (#459, 2026-12-05)
+
+- **What it does:** when the beam energy is known (the spectra's #Energy, else the scan's wavelength) and you have
+  not set the Detector noise in the Fit options, Fit lines measures the noise from the elastic peak's width on the
+  series' sum and uses it in place of the assumed 0.12 keV. It matters wherever the line is read at the detector's
+  width: the fallback and its 95 % limits, the "Detector" line width, the line check, the Si escape's fit. A width
+  fitted on the sum is unchanged. The Messages pane gives the measured noise and its error, or why it could not
+  measure (the elastic outside the spectra, a line on it, a poor fit), and the result's header says which noise was
+  used. The recipe keeps the beam energy, so a remake measures the same way.
+- **When to use it:** it is on by itself. Set the Detector noise in the Fit options to use your own calibration.
+- **Caveat:** it needs the elastic peak inside the recorded spectra. It measures the detector, not the line: a line
+  that is itself wider than the detector (a blend) is not helped by it. It adds under a second to a fit.
+
 ## Preferences > Reflectivity errors: one count more per box on a dark background (#448, 2026-12-04)
 
 - **Control:** Preferences, Reflectivity errors, "One count more per box below 3.5 background counts per box".

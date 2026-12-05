@@ -41,6 +41,53 @@ def test_the_recipe_remakes_the_windows_rows(loaded, qapp, dataset, recorder, tm
     assert recorder.exceptions == []
 
 
+def test_fit_lines_passes_the_beam_and_the_recipe_keeps_it(loaded, qapp, dataset, recorder, monkeypatch):
+    """#459: the window's Fit lines passes the beam energy (mcaBeamEnergy: #Energy, else the scan's wavelength), so
+    that with the detector noise not set the noise is measured from the run's elastic peak; the command and the
+    Messages pane say which noise was used, the recipe records the beam, and the remake gives the window's rows."""
+    from lss_core.fitcore import fluorescence as fluo
+    seen = {}
+    real = fluo.fit_line_series
+
+    def spy(*a, **k):
+        seen.update(k)
+        return real(*a, **k)
+
+    monkeypatch.setattr(fluo, 'fit_line_series', spy)
+    w = loaded
+    w.prefs['auto_save'] = False
+    sweep.state_mca_frames(w, qapp, dataset)
+    beam, _ = w.mcaBeamEnergy()
+    assert beam is not None
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert seen['beam_kev'] == beam and w.mcaLinesFit['beam_kev'] == beam
+    assert 'detector noise' in w.command
+    said = ' '.join(str(m) for m in recorder.messages)
+    assert "noise measured from the elastic peak" in said or "width was not measured from the run" in said
+    recipe = w.recipe(w.fluorescenceScript)
+    assert 'beam_kev=%r' % beam in recipe
+    call, res, used, pts = live.remake(recipe, w.mcaSumScript[0], Experiment(dataset))
+    assert np.allclose(np.asarray(res.rows, float), np.asarray(w.mcaIntData, float), equal_nan=True, rtol=1e-9)
+    assert res.lines['noise']['source'] in ('run', 'default') and \
+        res.lines['noise']['kev'] == pytest.approx(w.mcaLinesFit['noise_used'], rel=1e-12)
+    assert recorder.exceptions == []
+
+
+def test_without_a_beam_fit_lines_is_as_before(loaded, qapp, dataset, recorder, monkeypatch):
+    """#459: where neither #Energy nor a wavelength gives the beam, nothing is measured: no beam in the call or the
+    recipe, and no words about the noise."""
+    w = loaded
+    w.prefs['auto_save'] = False
+    sweep.state_mca_frames(w, qapp, dataset)
+    monkeypatch.setattr(type(w), 'mcaBeamEnergy', lambda self, nums=None: (None, ''))
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert w.mcaLinesFit['beam_kev'] is None and 'detector noise' not in w.command
+    assert 'beam_kev' not in w.recipe(w.fluorescenceScript)
+    assert recorder.exceptions == []
+
+
 def test_sum_all_keeps_its_plain_recipe(loaded, qapp, dataset, recorder):
     w = loaded
     sweep.state_mca_frames(w, qapp, dataset)

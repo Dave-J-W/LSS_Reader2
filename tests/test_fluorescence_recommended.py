@@ -165,7 +165,7 @@ def test_the_committed_table_on_the_known_case(series):
     assert cell['reader_fallback'][0]['method'] == 'p1p2p3'
     assert got['method'] in last and not fluo.reader_method(got['method'], 10)[0]['detector_width']
     assert got['error_scale'] == last[got['method']]
-    assert "needs the detector's own noise" in got['reason'] and 'Tried first:' in got['reason']
+    assert fluo.DETECTOR_WIDTH_NEEDS in got['reason'] and 'Tried first:' in got['reason']
     assert "the reader's last fallback" in got['reason']
     assert ('p1p2p3', "not run: p1p2p3 %s" % fluo.DETECTOR_WIDTH_NEEDS) in got['tried']
     fit = fluo.reader_method(got['method'], 10)[0]
@@ -241,7 +241,7 @@ def test_a_detector_width_method_needs_the_noise_set(series):
     t = _one_cell('p1p2p3')
     t['types']['time_series']['cells'][0]['fallback'] = ['p1p3']
     got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
-    assert got['method'] == 'p1p3' and "needs the detector's own noise" in got['reason']
+    assert got['method'] == 'p1p3' and fluo.DETECTOR_WIDTH_NEEDS in got['reason']
     assert fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t, noise_set=True)['method'] == 'p1p2p3'
 
 

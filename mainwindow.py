@@ -4021,7 +4021,9 @@ class MainWindow (QMainWindow):
                                           (', noise_set=%r' % bool(lf.get('noise_set')),     # the fallback's words
                                            'noise_set' in lf and bool(lf['noise_set'])!=noise_guess),
                                           (', error_scale=%r' % float(lf.get('error_scale',1.0)),
-                                           float(lf.get('error_scale',1.0))!=1.0)) if on)
+                                           float(lf.get('error_scale',1.0))!=1.0),
+                                          (', beam_kev=%r' % lf.get('beam_kev'),     # #459: the remake measures the
+                                           lf.get('beam_kev') is not None)) if on)   # detector's width as the window did
             lines='flu.fit_lines(peaks.%r, poisson=%r, detector_width=%r, noise_kev=%r, strip_escapes=%r%s%s)\n' % (
                 lf['options'],lf['poisson'],lf['detector_width'],lf['noise_kev'],lf['strip_escapes'],chosen,
                 ', pymca=True, pymca_group=%r%s' % (self.mcaPymca['group'],
@@ -11999,11 +12001,11 @@ class MainWindow (QMainWindow):
         self.mcaLinesComboBox=box
         self.mcaMarkerArtists=[]
 
-    def mcaBeamEnergy(self):
-        """The beam energy (keV) for the MCA line markers, and where it was
-        read: the first selected spectrum's #Energy, else its scan's
-        wavelength; (None, '') when neither is known."""
-        sel=list(getattr(self,'selectedMcaScanNums',[]) or [])
+    def mcaBeamEnergy(self,nums=None):
+        """The beam energy (keV) for the MCA line markers and for Fit lines (#459: the detector's width
+        measured from the run's elastic peak), and where it was read: the first of ``nums`` (default: the
+        selected spectra) with an #Energy, else its scan's wavelength; (None, '') when neither is known."""
+        sel=list(nums if nums is not None else (getattr(self,'selectedMcaScanNums',[]) or []))
         par=getattr(self,'mcaPar',{})
         energies=[]
         for i in sel:
@@ -12983,7 +12985,11 @@ class MainWindow (QMainWindow):
             noise.setToolTip('The detector\'s electronic noise as a FWHM (keV): calibrate it on a strong peak, '
                              'noise^2 = FWHM^2 - 8 ln2 x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). '
                              'Once you change it, the reader remembers that you set it: only then does the fit chosen '
-                             'from the conditions (Preferences, experimental) use a fit with the width from the detector.')
+                             'from the conditions (Preferences, experimental) use a fit with the width from the detector. '
+                             'Until you set it, Fit lines measures the noise from the elastic peak\'s width on the '
+                             'series\' sum wherever the beam energy is known (#Energy, else the scan\'s wavelength; '
+                             '#459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why '
+                             'it could not (the elastic outside the spectra, a line on it, a poor fit).')
             noise_set=[self.mcaNoiseSet(lo)]      # kept as it is when the other options change
             esc=QComboBox(d); esc.setObjectName('mcaFitEscapeComboBox')
             for key,text in MCA_ESCAPE_TEXT:
@@ -14439,13 +14445,14 @@ class MainWindow (QMainWindow):
             except ValueError:
                 pass
         fit=dict(poisson=self.mcaFitPoisson(),detector_width=lopt['detector_width'],strip_escapes=lopt['strip_escape'])
+        # #459 (owner, 2026-12-04): with the beam energy known and the detector noise not set, Fit lines measures
+        # the detector's width from the elastic peak on the series' sum instead of assuming 0.12 keV
+        beamKeV,beamFrom=self.mcaBeamEnergy(nums)
         typed=''
         try:
             if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
-                par=self.mcaPar[nums[0]] if isinstance(self.mcaPar[nums[0]],dict) else {}
                 kind,kind_why=self.mcaExperimentType(nums)
                 noiseSet=self.mcaNoiseSet(lopt)
-                beamKeV=par.get('Energy')
                 both=self.runInBackground('Fit lines',            # #398: off the window's thread
                     lambda progress: fluorescence.fit_line_series_recommended(
                         data,o,noise_kev=lopt['noise_kev'],beam_kev=beamKeV,experiment_type=kind,
@@ -14457,7 +14464,7 @@ class MainWindow (QMainWindow):
             else:
                 both=self.runInBackground('Fit lines',            # #398: off the window's thread
                     lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],
-                                                                  noise_set=self.mcaNoiseSet(lopt),
+                                                                  noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
                                                                   progress=progress,**fit))
                 if both is statusprogress.BUSY:
                     return
@@ -14497,7 +14504,9 @@ class MainWindow (QMainWindow):
                               noise_kev=float(lopt['noise_kev']),strip_escapes=MCA_ESCAPES[escape_key(fit['strip_escapes'])],
                               credible=bool(fit.get('credible',True)),error_scale=float(fit.get('error_scale',1.0)),
                               escape_used=bool((both.get('escape') or {}).get('used')),
-                              noise_set=bool(self.mcaNoiseSet(lopt)))
+                              noise_set=bool(self.mcaNoiseSet(lopt)),
+                              beam_kev=None if beamKeV is None else float(beamKeV),     # #459: the remake measures too
+                              noise_used=float((both.get('noise') or {}).get('kev',lopt['noise_kev'])))
         # #366: where Fit lines gives no number, each spectrum's 95 % interval (fit_line_series' limits), kept
         # with the rows it belongs to: a merge or a remake makes new rows, and the limits no longer apply
         lims=both.get('limits') or []
@@ -14537,6 +14546,7 @@ class MainWindow (QMainWindow):
                                    (', width from the detector at %.4g keV' % (both['width_at'] or 0),
                                     both['width_at'] is not None),
                                    (', width from the sum',both['width_at'] is None and not o_used.fwhm),
+                                   (self.mcaNoiseWords(both),True),       # #459: which detector noise, and whence
                                    (', Si escapes stripped',escape_key(fit['strip_escapes'])=='strip'),
                                    (', Si escape: auto, %s' % ('fitted' if self.mcaLinesFit['escape_used'] else 'stripped'),
                                     escape_key(fit['strip_escapes'])=='auto'),
@@ -14548,6 +14558,18 @@ class MainWindow (QMainWindow):
             self.command+=', '+fluorescence.recommended_command(both)
         if both.get('fallback'):                    # #407: _flu.txt's header (and the workbook's) says so
             self.command+=', fallback: '+both['fallback']
+        noise=both.get('noise') or {}
+        meas=noise.get('measured')
+        if noise.get('source')=='run':              # #459: the detector's width measured from the run
+            self.notify('Fit lines: the detector\'s noise measured from the elastic peak at %.4g keV on the series\' '
+                        'sum (beam %.4g keV, %s): %.3g ± %.2g keV FWHM, used in place of the assumed %.2g keV. Set the '
+                        'Detector noise in the Fit options to use your own.'
+                        % (meas['centre'],beamKeV,beamFrom,noise['kev'],meas['noise_err'] or 0.0,
+                           fluorescence.NOISE_KEV_DEFAULT),title='Fit lines',level='info')
+        elif meas is not None:
+            self.notify('Fit lines: the detector\'s width was not measured from the run (%s); the fit used %.3g keV.'
+                        % (meas.get('why') or 'not used',noise.get('kev',fluorescence.NOISE_KEV_DEFAULT)),
+                        title='Fit lines',level='info')
         esc_fit=both.get('escape')
         if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
             self.notify('Fit lines, Si escape (%s): %s' % (both.get('escape_mode',''),esc_fit['why']),
@@ -14575,6 +14597,18 @@ class MainWindow (QMainWindow):
                     title='Fit lines',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.findChild(QLabel,'mcaFitResultLabel').setText(self.mcaFitSummary())
+
+    @staticmethod
+    def mcaNoiseWords(both):
+        """Fit lines' words in the command (and so in the files' header) for the detector noise it used (#459):
+        measured from the run, or assumed where the run's elastic peak was tried and gave no width; '' where it was
+        not tried (no beam energy, or the noise set), as before #459."""
+        noise=both.get('noise') or {}
+        if noise.get('source')=='run':
+            return ', detector noise %.3g keV from the run\'s elastic peak' % noise['kev']
+        if noise.get('measured') is not None:
+            return ', detector noise %.3g keV assumed (not measured from the run)' % noise.get('kev',0.0)
+        return ''
 
     MCA_FIT_CURVES=20       # Fit lines draws the fits of the first 20 spectra of each kind
     MCA_FIT_STYLE={         # (owner, 2026-12-01: "double the line width of the fitted function": 0.8 and 0.9 before)
@@ -15000,7 +15034,7 @@ class MainWindow (QMainWindow):
         if key in self.mcaCheckCache:
             return self.mcaCheckCache[key]
         o=lf.get('options') or self.mcaFitOptions
-        noise=lf.get('noise_kev',0.12)
+        noise=lf.get('noise_used',lf.get('noise_kev',0.12))     # #459: the noise Fit lines used (from the run)
         width=main_fwhm*fluorescence.detector_fwhm(pl['partner_kev'],noise)/fluorescence.detector_fwhm(main_kev,noise)
         po=dataclasses.replace(o,centres=(pl['partner_kev'],),n_peaks=1,fwhm=float(width),
                                x_range=(pl['partner_kev']-half,pl['partner_kev']+half))
