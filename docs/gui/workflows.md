@@ -1521,6 +1521,7 @@ flowchart TD
 | `refQoffLineEdit` Qoff: |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refQcSubphaseToolButton` Subphase |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refQoffProposePushButton` Propose |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
+| `refQoffModeComboBox` Edge fit / Roughness / Edge fit + SPEC file (not yet) / Manual |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `refRRFCheckBox` R/RF |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refLogYCheckBox` LogY |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
 | `refQzSqrCheckBox` Qz^2 |  |  |  | B |  |  |  |  |  |  |  |  |  |  |
@@ -1634,6 +1635,12 @@ flowchart TD
 | `errorsBadgeLabel` legacy errors \| budget errors |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `normBadgeLabel` / Monc / gain \| / Monc \| / Monc Photons |  |  |  |  |  | B |  |  |  | B |  |  |  | i |
 | `patchBadgeLabel` joint patch \| legacy patch |  |  |  | i |  |  |  |  |  |  |  |  |  | i |
+
+### Status bar, right of the progress bar, left of the Messages button
+
+| Control | burn-ref | burn-gid | burn-fluo | reflectivity | gid | xfntr | exafs | gisaxs | cuts | alignment | mca-look | flex-plot | session | general |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `statusProgressCancelButton` Cancel |  |  |  |  |  |  |  |  |  |  |  |  | i | i |
 
 ### Status bar, right of the state badges
 
