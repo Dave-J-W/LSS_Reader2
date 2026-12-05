@@ -60,7 +60,7 @@ COLOURS = {'window': '0.45', 'sides': '0.7', 'fit': 'C3', 'p1': 'C0', 'p1p2': 'C
 
 
 def _read(path):
-    with open(path) as f:
+    with open(path, encoding='utf-8') as f:
         return list(csv.DictReader(f))
 
 
@@ -74,7 +74,7 @@ def _f(v):
 def _write(path, rows):
     if not rows:
         return
-    with open(path, 'w', newline='') as f:
+    with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, list(rows[0]))
         w.writeheader()
         for r in rows:
@@ -454,7 +454,7 @@ def main(argv=None):
         numbers['B6'] = b6(a.gauntlet, a.out)
     if 'B7' in want:
         numbers['B7'] = b7(a.gauntlet, a.out)
-    with open(os.path.join(a.out, 'numbers.json'), 'w') as f:
+    with open(os.path.join(a.out, 'numbers.json'), 'w', encoding='utf-8') as f:
         json.dump(numbers, f, indent=1, default=float)
 
 

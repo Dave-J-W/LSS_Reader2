@@ -107,7 +107,7 @@ def test_a_small_run_writes_everything(tmp_path):
     for name in ('conditions.csv', 'verdict.csv', 'pooled.csv', 'series.csv', 'series_verdict.csv', 'f90.csv',
                  'summary.md', 'hard_case.png', 'series.png', 'log.txt'):
         assert (out / name).is_file(), name
-    with open(out / 'verdict.csv') as f:
+    with open(out / 'verdict.csv', encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
     assert {r['condition'] for r in rows} == {'clean', 'smooth', 'hard', 'random_000'}
     assert {r['method'] for r in rows} == set(g.KEY_METHODS)

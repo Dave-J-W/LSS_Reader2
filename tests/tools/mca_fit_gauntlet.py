@@ -812,7 +812,7 @@ def write_csv(path, rows):
     keys = list(rows[0])
     for r in rows[1:]:
         keys += [k for k in r if k not in keys]
-    with open(path, 'w', newline='') as f:
+    with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, keys)
         w.writeheader()
         for r in rows:
@@ -905,7 +905,7 @@ def summary(ver, pool, sver, f90, conds, sconds, args, out):
                                                           _f(100 * r['worst_point'], '%.2f %%'), r['failed'],
                                                           _f(r['passes'])))
         L += ['', 'Series:', ''] + ['- `%s`: %s' % (n, s.describe) for n, s in sconds.items()] + ['']
-    with open(os.path.join(out, 'summary.md'), 'w') as f:
+    with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(L) + '\n')
 
 
@@ -1044,7 +1044,7 @@ def main(argv=None):
         randoms = {k: v for k, v in randoms.items() if k in keep}
         sconds = {k: v for k, v in sconds.items() if k in keep}
     os.makedirs(a.out, exist_ok=True)
-    logf = open(os.path.join(a.out, 'log.txt'), 'w')
+    logf = open(os.path.join(a.out, 'log.txt'), 'w', encoding='utf-8')
 
     def log(msg):
         print(msg, flush=True)
