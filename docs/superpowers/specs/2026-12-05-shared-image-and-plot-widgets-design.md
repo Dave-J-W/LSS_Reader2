@@ -96,7 +96,7 @@ and GISAXS, so no view clears another's figure.
 | View | Today | On the panel |
 |---|---|---|
 | Pilatus frames: movie, tiles, sum | `pilDrawFrames`, `pilUpdateImages`, `pilMovie*` | frames panel; the movie timer stays in the window, a step is `set_frame` |
-| GID map (+ 3 profiles) | `pilGIDPlot` | map panel; the three profiles are a matplotlib plot beside it (Part B) |
+| GID patched result: map + 3 profiles | `pilGIDPlot` | **rebuilt, not copied** (owner: "make sure the gid patched result is remade, though not identically"): a map panel with the profiles as a Part B plot beside it, laid out afresh. A live update still replaces the map on screen with its remake. The layout is shown to the owner before it is built |
 | GISAXS | `showPilGISAXS` | its own panel |
 | 2D tab | `update2dPlotPlot` | its own panel |
 | ROI close-ups (Pilatus tab, Reflectivity tab, atlas) | `roipanel.RoiPanel` | `RoiPanel` keeps its profiles and numbers; its image is a one-tile panel |
@@ -262,8 +262,13 @@ and the expgui mock-ups.
 
 ## Left to the other lanes (offered as issues, not in this tranche)
 
-- **gidder:** the MCA/XRF fitting window (`mcaFitLines`, `fluorescenceScript`, onto `FluorescenceResult`) and
-  the burn tab's numerics.
+- **gidder:**
+  - the MCA/XRF fitting window (`mcaFitLines`, `fluorescenceScript`, onto `FluorescenceResult`) and the burn
+    tab's numerics;
+  - **a recipe for GID maps made with a background frame** (#469; the owner's "Both", 2026-12-05). Today
+    `gidScript` returns only a comment for them (`mainwindow` 9171), so live updates and reopening mark them out
+    of date instead of remaking them. Since #466 the core takes a background frame. A remake made the #466 way
+    won't equal a map saved before it.
 - **main man:**
   - the reflectivity patch path in the window (`pilRefPatchData`, `updateRefPlotData`) onto `lss_core`
     (legacy numbers);
