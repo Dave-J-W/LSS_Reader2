@@ -595,6 +595,8 @@ class MainWindow (QMainWindow):
         self.ui.backgroundPushButton.clicked.connect(self.addBGImagestoList)
      #    self.connect(self.ui.removePushButton, SIGNAL('clicked()'), self.removeBGImages)
         self.ui.removePushButton.clicked.connect(self.removeBGImages)
+        self.ui.removePushButton.setToolTip('Take the selected frames out of the Background list. The frames on show '
+                                            'are read again with the rows still selected, as counts when none is (#470).')
      #    self.connect(self.ui.backgroundListWidget, SIGNAL('itemSelectionChanged()'),self.bgSelectionChanged)
         self.ui.backgroundListWidget.itemSelectionChanged.connect(self.bgSelectionChanged)
      #    self.connect(self.ui.bgSelectAllCheckBox, SIGNAL('stateChanged(int)'),self.bgSelectAll)
@@ -5121,15 +5123,34 @@ class MainWindow (QMainWindow):
 #            self.ui.gixSumCheckBox.setCheckState(2)
         
         
+    BG_ROW_RECORDS=('bgpilData','bgpilErrorData','bgMonc','bgAbsNum','bgScanNum','bgWavelength','bgDist','bgAlpha',
+                    'bgTrueAlpha','bgPoints')   # the Background list's records, keyed by row (addBGImagestoList)
+
     def removeBGImages(self):
-        # self.disconnect(self.ui.backgroundListWidget, SIGNAL('itemSelectionChanged()'),self.bgSelectionChanged)
-        self.ui.backgroundListWidget.itemSelectionChanged.disconnect(self.bgSelectionChanged)
-        for item in self.ui.backgroundListWidget.selectedItems():
-            self.ui.backgroundListWidget.takeItem(self.ui.backgroundListWidget.row(item))  
-        # self.connect(self.ui.backgroundListWidget, SIGNAL('itemSelectionChanged()'),self.bgSelectionChanged)
-        self.ui.backgroundListWidget.itemSelectionChanged.connect(self.bgSelectionChanged)
-        self.ui.bgSelectAllCheckBox.setCheckState(0)
-        
+        """Take the selected rows out of the Background list (#470). The per-row records (BG_ROW_RECORDS) follow
+        their rows to the new row numbers (bgPoints keeps only the rows it named), and the frames on show are
+        read again with what is still selected, as counts when nothing is. Before, the removed frame stayed
+        subtracted until the scans were selected again, and each remaining row used the frame of its old row."""
+        lw=self.ui.backgroundListWidget
+        gone={lw.row(item) for item in lw.selectedItems()}
+        if not gone:
+            return
+        n=lw.count()
+        lw.itemSelectionChanged.disconnect(self.bgSelectionChanged)
+        for row in sorted(gone,reverse=True):
+            lw.takeItem(row)
+        kept=[r for r in range(n) if r not in gone]
+        for name in self.BG_ROW_RECORDS:
+            old=getattr(self,name,None)
+            if isinstance(old,dict):
+                setattr(self,name,{new:old[r] for new,r in enumerate(kept) if r in old})
+        lw.itemSelectionChanged.connect(self.bgSelectionChanged)
+        box=self.ui.bgSelectAllCheckBox
+        box.blockSignals(True)     # its bgSelectAll would read the frames again too: once is enough, below
+        box.setCheckState(0)
+        box.blockSignals(False)
+        self.bgSelectionChanged()
+
     def update2dPlots(self):
         if getattr(self,'det',None) is None:   # no frames selected yet: nothing to redraw
             return
