@@ -73,8 +73,10 @@ def test_the_width_step_is_capped():
 
 
 def test_no_width_error_where_the_width_is_not_fitted_on_the_sum():
-    """None for the fallback (no line), the detector's width (one spectrum by default, or asked for) and a width
-    fixed in the options: there the error is conditional on the width given, as the fallback's words say."""
+    """None for the fallback (no line, or since #446 a line that does not beat the detector's width by 25 in χ²),
+    the detector's width (one spectrum by default, or asked for) and a width fixed in the options: there the error
+    is conditional on the width given, as the fallback's words say. A line wider than the detector makes it, held
+    from the sum, has its width error (before the rule the strong line at the detector's width had it too)."""
     rng = np.random.default_rng([420, 3])
     b = fluo.fit_line_series(_curved(rng, 0), _box(), strip_escapes=False)
     assert b['fallback'] and b['width_err'] is None
@@ -82,15 +84,22 @@ def test_no_width_error_where_the_width_is_not_fitted_on_the_sum():
     assert fluo.fit_line_series(strong[:1], _box(), strip_escapes=False)['width_err'] is None
     assert fluo.fit_line_series(strong, _box(), strip_escapes=False, detector_width=True)['width_err'] is None
     assert fluo.fit_line_series(strong, _box(fwhm=0.17), strip_escapes=False)['width_err'] is None
-    assert len(fluo.fit_line_series(strong, _box(), strip_escapes=False)['width_err']) == len(strong)
+    ruled = fluo.fit_line_series(strong, _box(), strip_escapes=False)
+    assert 'lowers its chi2' in ruled['fallback'] and ruled['width_err'] is None
+    wide = _curved(rng, 3000, wide=1.4)
+    kept = fluo.fit_line_series(wide, _box(), strip_escapes=False)
+    assert not kept['fallback'] and len(kept['width_err']) == len(wide)
 
 
-def test_the_width_error_makes_a_wide_line_honest():
+def test_the_width_error_makes_a_wide_line_honest(monkeypatch):
     """Known truth, 16 series of 10 (not one seed): a line of 1500 counts at 1.4 × the detector's width, where the
     sum's width is held but poorly determined. Measured 2026-12-04 (60 series, docs/notes/
     2026-12-04-width-error-column.md): pull SD 1.55 and 68 % coverage 0.46 with each area's own error; 0.99 and
     0.69 with width_err added in quadrature. Bounds: own error SD above 1.3; with width_err SD 0.85–1.15 and
-    |mean| below 0.3."""
+    |mean| below 0.3. Since #446's line test most of these series are read at the detector's width (their line
+    beats it by less than 25 in χ²), so the width error is measured with the line test off: it is a property of
+    the sum's line wherever that line is used (before the rule these series used it with the defaults)."""
+    monkeypatch.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
     own, tot = [], []
     for rep in range(16):
         data = _curved(np.random.default_rng([420, 1500, 14, rep]), 1500, wide=1.4)

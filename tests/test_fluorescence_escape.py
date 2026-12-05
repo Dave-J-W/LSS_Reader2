@@ -157,9 +157,16 @@ def test_the_fallback_reads_a_weak_line_honestly_on_the_10_kev_blank():
     assert abs(p.mean()) < 0.6 and 0.75 < p.std() < 1.3
 
 
-def test_no_limits_when_a_line_is_fitted_or_not_asked():
+def test_no_limits_when_a_line_is_fitted_or_not_asked(monkeypatch):
     bc, data, o, _ = _series(TI, 4)
-    assert fluo.fit_line_series(data, o, strip_escapes='auto', noise_kev=bc.cond.detector.noise)['limits'] == []
+    # since #446's line test this series' line is read at the detector's width (its sum's line does not beat
+    # that width by 25 in chi2), and a fallback carries its limits; with the line test off it is fitted from the
+    # sum, the case this test is about (before the rule it was fitted with the test on)
+    ruled = fluo.fit_line_series(data, o, strip_escapes='auto', noise_kev=bc.cond.detector.noise)
+    assert 'lowers its chi2' in ruled['fallback'] and len(ruled['limits']) == len(data)
+    with monkeypatch.context() as mp:
+        mp.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
+        assert fluo.fit_line_series(data, o, strip_escapes='auto', noise_kev=bc.cond.detector.noise)['limits'] == []
     bc, data, o, _ = _series(BARE, 1)
     assert fluo.fit_line_series(data, o, noise_kev=bc.cond.detector.noise, limits_when_refused=False)['limits'] == []
 

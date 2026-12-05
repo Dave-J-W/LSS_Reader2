@@ -9,7 +9,7 @@ file here differs from its blob below, or is here without being listed.
 The reader's own files here, never synced: `_deps.py` (what fitcore takes from `lss_core.errors`, `absorbers` and
 `progress`) and this page.
 
-xrf-fitbench commit: `cebcbdd160af3d4f74d63c73abc72a12bd64eaa2`
+xrf-fitbench commit: `921ac2e5a5a8e47a321436986e152195308dbcb4`
 
 Synced: 2026-12-05
 
@@ -20,9 +20,9 @@ Synced: 2026-12-05
 | `lss_core/fitcore/confidence.py` | `fitcore/confidence.py` | `fdff7d962fdb76e9b4224cb5819050ea6e433752` |
 | `lss_core/fitcore/data/family_lines.json` | `fitcore/data/family_lines.json` | `1dc3bf980939837b3622cbc2471502d541ef1770` |
 | `lss_core/fitcore/data/fit_rules.json` | `fitcore/data/fit_rules.json` | `b010f1714d0cb514eca3df807f55effe67f2502b` |
-| `lss_core/fitcore/fluorescence.py` | `fitcore/fluorescence.py` | `32df410d767226e46ecb6fdacd72a5bd28f72f30` |
+| `lss_core/fitcore/fluorescence.py` | `fitcore/fluorescence.py` | `b76d3cead504a1fbb0b36cc0a0836659b77fabec` |
 | `lss_core/fitcore/mca_checks.py` | `fitcore/mca_checks.py` | `3e7404716f8df84849bf9f733fafd1043c31ca36` |
-| `lss_core/fitcore/peaks.py` | `fitcore/peaks.py` | `ce00361074809d979ea48d68e5660bf40b7dcc25` |
+| `lss_core/fitcore/peaks.py` | `fitcore/peaks.py` | `e15ac77a0cd05b07edb0b784eb83fee4313c3018` |
 | `lss_core/fitcore/xrf_conditions.py` | `fitcore/xrf_conditions.py` | `caa9524c13a88837c4f0c75082cccd8de6e79c57` |
 | `lss_core/fitcore/xrf_lines.py` | `fitcore/xrf_lines.py` | `4710200a7c43141f9caf25f76ea90facf613557a` |
 | `lss_core/fitcore/xrf_pymca.py` | `fitcore/xrf_pymca.py` | `84bd29acff125311d5682f09c8271f40459779db` |

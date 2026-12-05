@@ -435,6 +435,16 @@ def xeray_fit(energy, y, sigma=None, x_range=None, centre=None):
 
 WIDTH_RANGE = (0.5, 2.5)    # × the detector model's FWHM at the line: the sum's line outside it is not credible (#259)
 CENTRE_TOLERANCE = 0.5      # × that FWHM: the sum's line farther than this from the line asked for is not credible
+# The owner's rule of 2026-12-04 (LSS_Reader2 #441, #446; it answers #365's open question too): the sum's line, its
+# width and centre fitted, is used only where its χ² is lower than the detector-width fit's (the fallback's shape: a
+# Gaussian at the detector's width at the energy asked, its height linear) by more than this, about 5σ (√25).
+# Elsewhere the series is read at the detector's width (the fallback). With no line the two differ by about 2 (the
+# free fit's two more parameters). Measured on series of 10 (docs/studies/sum_fit_choice/): a line at the detector's
+# width, 600 to 6000 counts per spectrum, lowers it by a median of 1.4, at most 12.6 (600 series); no line, where the
+# sum shows a credible one (13 of 240 series), a median of 2.4 to 3.0, at most 9.5; a line 1.4 × the detector's
+# width, a median of 3.2 at 600 counts (none above 25), 14 at 1500 (15 of 200 above) and 175 at 6000 (all 200).
+# The cost: such a wide line below about 6000 counts per spectrum is read at the detector's width, about 47 % low.
+LINE_DELTA_CHI2 = 25.0
 
 
 def credible_line(ref, j, centre, noise_kev=0.12):
@@ -519,6 +529,36 @@ def edge_lines(centre, x_range, family, beam_kev, noise_kev=0.12):
                   ei / i + fw <= ceiling)
 
 
+def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
+    """How much the sum's line ``j``, as the sum's fit ``ref`` (``peaks.fit_series``' first result) found it,
+    lowers the sum's χ²: the χ² of the same fit with that line replaced (``at`` (centre, FWHM): by a Gaussian of
+    that width at that centre, the detector-width fit Fit lines compares with ``LINE_DELTA_CHI2``; None: by
+    nothing, the background alone), the background polynomial and any other line at its fitted centre and width,
+    every height linear, less ``ref``'s own; both over ``ref``'s window with the σ the sum was fitted with
+    (``fdata`` and the escape ``templates`` at ``scale`` as ``fit_line_series`` gave them to ``fit_series``)."""
+    from . import peaks
+    Y = np.asarray([d[:, 1] for d in fdata], float)
+    tot = Y.sum(axis=0)
+    if templates is not None and scale:
+        tot = tot - scale * np.asarray(templates, float).sum(axis=0)
+    st = peaks.noise_sigma(tot, np.sqrt(np.sum(np.asarray([d[:, 2] for d in fdata], float) ** 2, axis=0)))
+    lo, hi = ref.window
+    w = (x >= lo) & (x <= hi) & np.isfinite(x) & np.isfinite(tot) & np.isfinite(st)
+    xw, yw, sw = x[w], tot[w], st[w]
+    free = float(np.sum(((yw - ref.model(xw)) / sw) ** 2))
+    o = ref.options or peaks.FitOptions()
+    u = (xw - ref.x0) / ref.xs
+    cols = [peaks._profile(xw, p.centre, p.fwhm, p.eta, p.shape) for k, p in enumerate(ref.peaks) if k != j]
+    if at is not None:
+        cols.append(peaks._profile(xw, float(at[0]), float(at[1]), 0.0, 'gaussian'))
+    cols += [u ** k for k in range(peaks.BACKGROUNDS[o.background] + 1)]
+    if not cols:
+        return float(np.sum((yw / sw) ** 2)) - free
+    A = np.column_stack(cols) / sw[:, None]
+    coef, *_ = np.linalg.lstsq(A, yw / sw, rcond=None)
+    return float(np.sum((yw / sw - A @ coef) ** 2)) - free
+
+
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
                     family=None, beam_kev=None, width_from_run=True, measured_noise=None):
@@ -579,8 +619,14 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     ``docs/notes/2026-12-02-escape-fit-and-limits.md``).
 
     ``credible`` (default): do not use the sum's shape when the line found in
-    the sum cannot be the element's (``credible_line``, #259); XeRay is
-    reported either way. Then, or when the sum shows no line at all:
+    the sum cannot be the element's (``credible_line``, #259), nor, where its
+    width was fitted and a line energy and a box are given, when its χ² is
+    lower than the detector-width fit's (a Gaussian at the detector's width at
+    the asked energy) by no more than ``LINE_DELTA_CHI2`` (``line_delta_chi2``;
+    the owner's rule of 2026-12-04, LSS_Reader2 #441, #446: the sum's own shape
+    only where the sum shows it, so that a series reads the same on every
+    machine); XeRay is reported either way. Then, or when the sum shows no
+    line at all:
 
     - **the fallback** (``fallback``, the default; #407, the owner 2026-12-01:
       "Refusal is not an option for fitting"), where a line energy and a box
@@ -621,7 +667,11 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     detector's width, a fixed ``options.fwhm``, or no number; since #459 the
     fallback and the detector's width have it too where that width was
     measured from the run)), edge_lines ([keV] of the family's lines
-    fitted as peaks of their own, #365; [] where none), noise (#459, below).
+    fitted as peaks of their own, #365; [] where none), noise (#459, below), delta_chi2
+    (``line_delta_chi2`` of the sum's line against the detector-width fit,
+    compared with ``LINE_DELTA_CHI2``; None where it was not computed: no
+    check, the width not fitted, no line energy or box, no line in the sum, or
+    a line ``credible_line`` refused).
 
     ``noise_set``: True where the user has set the detector's noise
     (``noise_was_set``; None, the default: a ``noise_kev`` other than 0.12
@@ -713,9 +763,18 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                                      weights='poisson' if poisson else 'data', templates=templates,
                                      template_scale=scale, progress=sp)
     j = peaks.line_index(ref, o.centres) if each else None
-    refused, limits, why_fallback, found_at, fallback_kind = '', [], '', None, ''
+    refused, limits, why_fallback, found_at, fallback_kind, delta_chi2 = '', [], '', None, '', None
     if credible and each and j is not None:
         refused = credible_line(ref, j, centre, noise_kev)
+        if not refused and not o.fwhm and centre is not None and options.x_range:
+            fw = detector_fwhm(centre, noise_kev)
+            delta_chi2 = line_delta_chi2(x, fdata, templates, scale, ref, j, at=(centre, fw))
+            if not delta_chi2 > LINE_DELTA_CHI2:      # the owner's rule (#441, #446): the fallback, unless 5 sigma better
+                refused = ('the line found in the sum (%.4g keV, %.3g keV wide, %.2f x the detector\'s %.3g keV) '
+                           'lowers its chi2 by %.3g against the line at the detector\'s width at the asked %.4g keV, '
+                           'not more than %g (about 5 sigma): its shape is not shown to differ from the detector\'s'
+                           % (ref.peaks[j].centre, ref.peaks[j].fwhm, ref.peaks[j].fwhm / fw, fw, delta_chi2, centre,
+                              LINE_DELTA_CHI2))
         if refused:                                   # the sum's shape is not the element's line (#259)
             found_at = float(ref.peaks[j].centre)     # kept for the fallback where the fit at the asked energy fails
             ref, each, j = dataclasses.replace(ref, ok=False, message=refused), [], None
@@ -756,7 +815,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     prog.finish()
     return dict(xeray=xr, ref=ref, each=each, j=j, step=step, options=o, width_at=width_at, refused=refused,
                 fallback=why_fallback, fallback_kind=fallback_kind, escape=escape, escape_mode=mode, limits=limits,
-                width_err=width_err, edge_lines=edges,
+                width_err=width_err, edge_lines=edges, delta_chi2=delta_chi2,
                 noise=dict(kev=float(noise_kev), source=noise_source, measured=noise_measured))
 
 
@@ -1013,7 +1072,8 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
 RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fit_rules.json')
 RECOMMEND_TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
 # the bench's ids of the reader's own fits (fitbench/methods.py, tests/tools/xrf_shootout.reader_fit) as
-# fit_line_series options; '+credible' adds the check of the sum's line (credible_line)
+# fit_line_series options; '+credible' adds the check of the sum's line (credible_line) and, where the width is
+# free, the line test (line_delta_chi2, LINE_DELTA_CHI2)
 READER_FITS = {
     'fit_data': dict(poisson=False, detector_width=False, strip_escapes=False),
     'p1': dict(poisson=True, detector_width=False, strip_escapes=False),
@@ -1126,8 +1186,10 @@ DETECTOR_WIDTH_NEEDS = ('fixes the width at the detector\'s resolution, which th
                         'user has set, and the noise has not been set; the width measured from the run (#459) is not '
                         'used for this choice yet. Setting the noise (Fit lines options: Detector noise) allows it, '
                         'and every fit then takes the width from the noise set, not from the run')
-NO_LINE_CHECK = ('it runs without the check of the sum\'s line (#259): where the line found in the sum cannot be '
-                 'the element\'s, it still gives a number, where the reader\'s fit as set (the default) gives none')
+NO_LINE_CHECK = ('it runs without the check of the sum\'s line (#259) and without the line test (#441, #446): it '
+                 'reads with the line found in the sum even where that line cannot be the element\'s or is not shown '
+                 'to differ from the detector\'s width, where the reader\'s fit as set (the default) reads at the '
+                 'detector\'s width')
 
 
 def noise_was_set(line_options, default_kev):
@@ -1189,10 +1251,14 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
        fallback's times its own in the cell (``fallback_scales``, by the same rule; 1 in a table without them), a
        reader's last fallback's times its own. A method's scale in a cell is the same whichever of these it is.
        The Bayesian and template fits, and the other packages, are not in the reader, and are passed over. A fit whose number is ``fit_line_series``' fallback
-       (#407: the sum's line not credible or absent, the detector's width at the asked energy) is passed over
+       (the detector's width at the asked energy: #407, the sum's line not credible or absent; #441 and #446,
+       its shape not lowering χ² by more than ``LINE_DELTA_CHI2`` against the detector's width) is passed over
        for the next ('ran and fell back ...'); where every one falls back, the reader's fit as set runs (with the
        user's escape setting; its own fallback where it falls back too), its errors as fitted (the table's
-       error scale is the method's, not the fallback's).
+       error scale is the method's, not the fallback's). A plain id with a free width ('p1', 'p1p3') runs with
+       ``credible=False``, neither the check nor the line test: it falls back only where the sum cannot be fitted
+       at all (no start gives an acceptable result), and otherwise gives the sum's own shape, whatever it is
+       (xrf-fitbench #31).
     4. **Otherwise, and on any other failure** (no line energy, no beam energy, the recogniser or the lookup
        failing, none of the methods in the reader or giving a number), ``fit_line_series`` with the arguments as
        given.

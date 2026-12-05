@@ -130,7 +130,10 @@ def test_a_method_the_reader_lacks_falls_back_with_a_reason(series):
                                            rules=_one_cell('bayes:win=2/series=1/width=detector'))
     assert got['method'] == 'default' and got['chosen'].startswith('bayes')
     assert 'not ported' in got['reason'] and "reader's fit as set ran" in got['reason']
-    assert _areas(got) == _areas(fluo.fit_line_series(data, o))
+    # the fit as set at the run's beam: since #446's line test the detector's width (measured from the run's
+    # elastic peak, #459) decides the fallback, so the beam is part of "as set" (before the rule the series kept
+    # the sum's line either way and the plain call without the beam gave the same areas)
+    assert _areas(got) == _areas(fluo.fit_line_series(data, o, beam_kev=beam))
 
 
 def test_the_committed_table_on_the_known_case(series):
@@ -188,7 +191,17 @@ def test_the_committed_table_on_the_known_case(series):
     assert "Without the check of the sum's line (#259)" in words.splitlines()[0]
     assert '`' not in words
     unset = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
-    assert unset['method'] != 'default' and not fluo.reader_method(unset['method'], 1)[0]['detector_width']
+    # since #446's line test the method without the width from the detector runs and falls back to the
+    # detector's width on this spectrum (its line lowers the chi2 by 1.7, not 25), so the recommender goes on to
+    # the reader's fit as set, which falls back too (before the rule that method's number stood: a deliberate
+    # change of this expectation); with the line test off it stands as before
+    ran = [m for m, what in unset['tried'] if what.startswith('ran and fell back')]
+    assert ran and not fluo.reader_method(ran[0], 1)[0]['detector_width']
+    assert unset['method'] == 'default' and unset['fallback']
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
+        free = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
+    assert free['method'] == ran[0] and not free['fallback']
 
 
 def test_the_fallbacks_are_tried_in_order(series):
@@ -362,17 +375,20 @@ def test_where_every_method_falls_back_the_fit_as_set_runs(series, monkeypatch):
     """Never refuse (#407; review: the user's escape mode before the first table method's): every table method
     falls back, so the reader's fit as set runs, with the Fit options' escape setting, its errors as fitted (not
     times the table's error scale of 2), and the reason says so. Here the fit as set (escapes stripped) reads
-    the sum's line."""
+    the sum's line: with #446's line test this series' line (1.03 x the detector's width) falls back by the rule,
+    so the test switches the line test off to keep that case (the next test is the one where the fit as set
+    falls back too)."""
     data, o, beam = series
+    monkeypatch.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
     t = _one_cell('p1', scale=2.0)
     t['types']['time_series']['cells'][0]['fallback'] = ['fit_data']
     real = fluo.fit_line_series
-    monkeypatch.setattr(fluo, 'fit_line_series', _falls_back_without_escapes(real))
-    got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
+    with monkeypatch.context() as mp:
+        mp.setattr(fluo, 'fit_line_series', _falls_back_without_escapes(real))
+        got = fluo.fit_line_series_recommended(data, o, beam_kev=beam, rules=t)
     assert got['method'] == 'default' and got['error_scale'] == 1.0 and not got['fallback']
     assert 'every table method that ran (p1, fit_data) fell back' in got['reason']
     assert [m for m, _ in got['tried']] == ['p1', 'fit_data']
-    monkeypatch.undo()
     assert _areas(got) == _areas(fluo.fit_line_series(data, o))
 
 

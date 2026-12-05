@@ -17,29 +17,47 @@ from lss_core.fitcore import fluorescence as fluo   # noqa: E402
 from test_fluorescence_credible import _series, STRONG   # noqa: E402
 
 
-def test_one_spectrum_takes_the_detectors_width_a_series_its_sum():
+def test_one_spectrum_takes_the_detectors_width_a_series_its_sum(monkeypatch):
+    """Since #446's line test a series' sum's line is used only where it beats the detector's width by 25 in χ²:
+    this series' does not, so it is read at the detector's width too, by the test (``delta_chi2`` beside);
+    with the line test off it takes the sum's width as before the rule."""
     data, o, _ = _series(STRONG, 0)
     one = fluo.fit_line_series(data[:1], o, strip_escapes=False)
     assert one['width_at'] is not None                                   # the detector's width at the line
     assert one['options'].fwhm == fluo.detector_fwhm(one['width_at'], 0.12)
-    assert fluo.fit_line_series(data, o, strip_escapes=False)['width_at'] is None          # a series: the sum
-    assert fluo.fit_line_series(data[:1], o, strip_escapes=False, detector_width=False)['width_at'] is None
+    series = fluo.fit_line_series(data, o, strip_escapes=False)          # a series: the sum's line, tested
+    assert series['delta_chi2'] is not None and not series['delta_chi2'] > fluo.LINE_DELTA_CHI2
+    assert 'lowers its chi2' in series['fallback']
+    free_one = fluo.fit_line_series(data[:1], o, strip_escapes=False, detector_width=False)  # one spectrum's own
+    assert 'lowers its chi2' in free_one['fallback']                     # width, tested the same way
     assert fluo.fit_line_series(data, o, strip_escapes=False, detector_width=True)['width_at'] is not None
+    monkeypatch.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
+    assert fluo.fit_line_series(data, o, strip_escapes=False)['width_at'] is None          # the sum's width
+    assert fluo.fit_line_series(data[:1], o, strip_escapes=False, detector_width=False)['width_at'] is None
 
 
-def test_on_one_spectrum_the_detectors_width_reads_the_truth_better():
+def _one_spectrum_reads(dw):
+    rel, pulls = [], []
+    for rep in range(40):
+        data, o, truth = _series(STRONG, rep)
+        b = fluo.fit_line_series(data[:1], o, strip_escapes=False, detector_width=dw)
+        pk = b['each'][0].peaks[b['j']]
+        t = truth * b['step'] / xs.SCALE
+        rel.append(pk.area / t - 1)
+        pulls.append((pk.area - t) / pk.area_err)
+    return np.mean(rel), np.std(rel, ddof=1), np.std(pulls, ddof=1)
+
+
+def test_on_one_spectrum_the_detectors_width_reads_the_truth_better(monkeypatch):
     """The 40 draws measured (seeds 0-39, deterministic) at a line equal to the background in its box: the
-    free width scatters more and claims too little; ten draws are too few to compare spreads."""
-    res = {}
-    for dw in (False, None):
-        rel, pulls = [], []
-        for rep in range(40):
-            data, o, truth = _series(STRONG, rep)
-            b = fluo.fit_line_series(data[:1], o, strip_escapes=False, detector_width=dw)
-            pk = b['each'][0].peaks[b['j']]
-            t = truth * b['step'] / xs.SCALE
-            rel.append(pk.area / t - 1)
-            pulls.append((pk.area - t) / pk.area_err)
-        res[dw] = (np.mean(rel), np.std(rel, ddof=1), np.std(pulls, ddof=1))
-    assert abs(res[None][0]) < 0.03 < abs(res[False][0]) and res[None][1] < res[False][1]       # -1.7 % / -8.2 %
-    assert res[None][2] < 1.3 < 1.6 < res[False][2]                                            # 1.08 / 1.93
+    free width scatters more and claims too little; ten draws are too few to compare spreads. The free width is
+    measured with #446's line test off (with it on, a free width that does not beat the detector's by 25 in χ²
+    is read at the detector's width: below)."""
+    default = _one_spectrum_reads(None)
+    with monkeypatch.context() as mp:
+        mp.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
+        free = _one_spectrum_reads(False)
+    assert abs(default[0]) < 0.03 < abs(free[0]) and default[1] < free[1]       # -1.7 % / -8.2 %
+    assert default[2] < 1.3 < 1.6 < free[2]                                      # 1.08 / 1.93
+    ruled = _one_spectrum_reads(False)            # the free width asked, the line test on (the reader's default)
+    assert abs(ruled[0]) < 0.03 and ruled[2] < 1.3

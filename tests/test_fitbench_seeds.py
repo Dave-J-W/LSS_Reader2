@@ -110,10 +110,20 @@ def test_a_slice_reproduces_the_committed_numbers(tmp_path):
                 # (0.7647915 when committed, 0.7647914 now), which flips the last printed digit
                 assert got[m][key] in (value, LAST_DIGIT[(m, key)]), (m, key)
                 continue
+            if (m, key) in SUM_GRID:
+                # the same draws; the sum's grid of starts and its tighter tolerance (2026-12-04, #441, #446;
+                # xrf-fitbench's docs/studies/sum_fit_choice/) moved p1 by up to 2.2e-4 of itself: the committed
+                # page is of the code before it, not rerun. Builds agree on the new value within about 1e-5 of it
+                assert float(got[m][key]) == pytest.approx(float(SUM_GRID[(m, key)]), rel=2e-5), (m, key, value)
+                continue
             assert got[m][key] == value, (m, key)
 
 
 LAST_DIGIT = {('window', 'pull_sd'): '0.764791'}
+# p1 on counts_100 since the sum's grid (the committed values: bias 0.0209033, bias_se 0.0069207, raw_ratio
+# 0.897991, pull_mean 0.0534982, err_ratio 0.848647)
+SUM_GRID = {('p1', 'bias'): '0.0209055', ('p1', 'bias_se'): '0.00692071', ('p1', 'raw_ratio'): '0.897993',
+            ('p1', 'pull_mean'): '0.0535098', ('p1', 'err_ratio'): '0.848645'}
 
 
 @pytest.fixture(autouse=True)

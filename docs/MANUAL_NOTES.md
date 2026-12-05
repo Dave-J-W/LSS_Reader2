@@ -1608,6 +1608,21 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Caveat:** it needs the elastic peak inside the recorded spectra. It measures the detector, not the line: a line
   that is itself wider than the detector (a blend) is not helped by it. It adds under a second to a fit.
 
+## Fit lines: the line's own width only where the sum shows it (#441, #446, 2026-12-05)
+
+- **What it does:** Fit lines fits the series' sum from a fixed set of starting guesses and keeps the best, so
+  that its choice does not hang on where one fit happened to stop. It then uses the line's width and position
+  found on the sum only where they describe the sum clearly better than a line at the detector's width (a χ²
+  lower by more than 25, about 5 standard deviations). Otherwise every spectrum is read at the detector's width
+  at the line's energy (the fallback, with its 95 % limits), and the Messages pane and the result's words say so
+  ("lowers its chi2 by … not more than 25").
+- **When to use it:** it is always on.
+- **Caveat:** a weak line that is really wider than the detector makes it (two lines closer than the detector
+  resolves, say) is read at the detector's width: low, by about half for a line 1.4 times the detector's width
+  at 600 to 1500 counts per spectrum, and its error does not show that. A strong one (6000 counts per spectrum)
+  passes the test and keeps its own width. Where the detector itself is wider than the model, the width measured
+  from the run (#459) helps.
+
 ## Preferences > Reflectivity errors: one count more per box on a dark background (#448, 2026-12-04)
 
 - **Control:** Preferences, Reflectivity errors, "One count more per box below 3.5 background counts per box".

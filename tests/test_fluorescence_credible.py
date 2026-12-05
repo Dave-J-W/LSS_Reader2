@@ -37,11 +37,17 @@ def _pulls(both, truth):
     return np.array([(r.peaks[j].area - truth * step / xs.SCALE) / r.peaks[j].area_err for r in both['each']])
 
 
-@pytest.mark.parametrize('rep', [13, 14, 15])
-def test_a_degenerate_sum_is_not_used(rep):
+@pytest.mark.parametrize('rep', [13, 14])
+def test_a_degenerate_sum_is_not_used(rep, monkeypatch):
     """#259: the degenerate sum's shape is not used. Without the fallback (``fallback=False``, as before #407)
     there is no number; by default (#407) every spectrum is fitted at the detector's width and the asked energy,
-    flagged with the check's words, ``refused`` empty, and the limits beside."""
+    flagged with the check's words, ``refused`` empty, and the limits beside.
+    Since the sum's fit starts from a grid (#441, xrf-fitbench's sum-fit rule) it no longer stops on these
+    degenerate lines (test_the_grid_finds_no_degenerate_line), so the check is tested on the sum's single start
+    of before the grid (``START_WIDTHS`` empty), where the defect reproduces on reps 13 and 14 (lines 0.19 and
+    0.17 x the detector's width, median pulls -5.7 and -5.8). Rep 15 no longer does with the sum's tighter
+    tolerance (0.99 x): a deliberate change of this expectation."""
+    monkeypatch.setattr(peaks, 'START_WIDTHS', ())
     data, o, truth = _series(WEAK, rep)
     old = fluo.fit_line_series(data, o, strip_escapes=False, credible=False)
     assert old['each'] and np.median(_pulls(old, truth)) < -3          # the defect: low, with tiny errors
@@ -62,10 +68,29 @@ def test_a_degenerate_sum_is_not_used(rep):
     assert np.array_equal([f.area for f in new['xeray']], [f.area for f in bare['xeray']], equal_nan=True)
 
 
-@pytest.mark.parametrize('rep', [1, 9])
-def test_a_credible_sum_is_untouched(rep):
+@pytest.mark.parametrize('rep', [13, 14, 15])
+def test_the_grid_finds_no_degenerate_line(rep):
+    """#441's grid on the series #259 was found on: the sum's lowest χ² is a line of about the detector's width
+    (0.89, 0.84 and 0.99 x), read without the defect's bias, and the series falls back by the line test (#446:
+    it does not beat the detector's width by 25 in χ²), never by the width and centre check."""
     data, o, truth = _series(WEAK, rep)
     old = fluo.fit_line_series(data, o, strip_escapes=False, credible=False)
+    p = old['ref'].peaks[old['j']]
+    assert 0.5 < p.fwhm / fluo.detector_fwhm(o.centres[0]) < 2.5 and abs(np.median(_pulls(old, truth))) < 2
+    new = fluo.fit_line_series(data, o, strip_escapes=False)
+    assert 'lowers its chi2' in new['fallback'] and 'not the element' not in new['fallback']
+
+
+@pytest.mark.parametrize('rep', [1, 9])
+def test_a_credible_sum_is_untouched(rep, monkeypatch):
+    """The width and centre check leaves a credible sum's line as it is. Since #446's line test these weak series
+    fall back by that test, never by the check, so the check alone is compared with the line test off (before
+    the rule the defaults were compared)."""
+    data, o, truth = _series(WEAK, rep)
+    old = fluo.fit_line_series(data, o, strip_escapes=False, credible=False)
+    ruled = fluo.fit_line_series(data, o, strip_escapes=False)
+    assert 'lowers its chi2' in ruled['fallback'] and 'not the element' not in ruled['fallback']
+    monkeypatch.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
     new = fluo.fit_line_series(data, o, strip_escapes=False)
     assert new['refused'] == '' and len(new['each']) == len(old['each']) == len(data)
     assert [r.peaks[new['j']].area for r in new['each']] == [r.peaks[old['j']].area for r in old['each']]
@@ -95,12 +120,14 @@ def test_the_rule():
 
 def test_fit_lines_fills_the_readers_columns_with_the_fallback_and_keeps_xeray():
     """#407: the scripting result's rows hold the fallback (before: NaN, no number), flagged in ``lines``;
-    with ``fallback=False`` in fit_line_series they would stay empty (test_a_degenerate_sum_is_not_used)."""
+    with ``fallback=False`` in fit_line_series they would stay empty (test_a_degenerate_sum_is_not_used).
+    Since #441's grid and #446's line test this series falls back by the line test, not the width check (before:
+    'not the element'; a deliberate change of this expectation)."""
     data, o, _ = _series(WEAK, 13)
     res = FluorescenceResult(spectra=data, rows=[[k + 1, 0.01 * k, 10.0, 0.0, 0.0] for k in range(len(data))],
                              command='test')
     both = res.fit_lines(o, strip_escapes=False)
-    assert both['refused'] == '' and 'not the element' in both['fallback'] and res.lines['fallback']
+    assert both['refused'] == '' and 'lowers its chi2' in both['fallback'] and res.lines['fallback']
     rows = np.asarray(res.rows, float)
     assert np.isfinite(rows[:, 3:5]).all() and (rows[:, 4] > 0).all()
     assert rows[:, 3] == pytest.approx([r.peaks[both['j']].area / both['step'] for r in both['each']])

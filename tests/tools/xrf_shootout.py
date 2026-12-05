@@ -343,7 +343,11 @@ def reader(method, cond, spectra, counts):
     """The reader's method on a series: [(area, error) or None] per spectrum. A '+credible' id (CREDIBLE) is
     its line fit with the check the app's fit makes since 2026-11-29 (fluorescence.credible_line, #260): when the
     line found in the sum cannot be the element's (centre: the condition's line, noise: the detector's), every
-    spectrum of the series gets no number."""
+    spectrum of the series gets no number; and, where the width was fitted (p1, p1p3), the app's test of
+    2026-12-04 (#441, #446): no number either where the sum's line lowers the sum's χ² by no more than
+    fluorescence.LINE_DELTA_CHI2 against the detector-width fit (``line_shown``). Where the app gives its
+    fallback, these give none (tests/test_fitbench_credible.py). As xrf-fitbench's engines/xrf_shootout.py at
+    921ac2e (xrf-fitbench#29)."""
     base, _, check = method.partition('+')
     if check and (check != 'credible' or base not in READER + SINGLE_OPTIONS or base == 'window'):
         raise ValueError(method)
@@ -358,12 +362,23 @@ def reader(method, cond, spectra, counts):
         return [None] * len(counts)
     if check and fluo.credible_line(ref, j, cond.line, cond.detector.noise):
         return [None] * len(counts)                 # no number rather than a wrong one, as the app (#260)
+    if check and base in ('fit_data', 'p1', 'p1p3') and not line_shown(fit, cond):    # the free-width fits
+        return [None] * len(counts)                 # the app's line test (#441, #446): it falls back there
     return [(r.peaks[j].area / step * SCALE, r.peaks[j].area_err / step * SCALE) for r in each]
 
 
+def line_shown(fit, cond):
+    """True where the sum's line of ``reader_fit``'s ``fit`` passes the app's line test (fitcore.fluorescence,
+    2026-12-04, #441, #446): its χ² lower than the detector-width fit's (at the condition's line and the
+    detector's noise) by more than LINE_DELTA_CHI2."""
+    at = (cond.line, fluo.detector_fwhm(cond.line, cond.detector.noise))
+    return fluo.line_delta_chi2(fit['x'], fit['data'], None, 0.0, fit['ref'], fit['j'], at=at) > fluo.LINE_DELTA_CHI2
+
+
 def reader_fit(method, cond, spectra, counts):
-    """The reader's line fit ``method`` (a plain id, not 'window') on a series: dict(ref, each, j, step), as
-    peaks.fit_series gives them; j is None when the sum could not be fitted."""
+    """The reader's line fit ``method`` (a plain id, not 'window') on a series: dict(ref, each, j, step, x, data:
+    the energies and the spectra fitted, stripped where the method strips), as peaks.fit_series gives them; j is
+    None when the sum could not be fitted."""
     cal = spectra[0].calib
     data = [_normalise(c, cal) for c in counts]
     x = data[0][:, 0]
@@ -380,7 +395,7 @@ def reader_fit(method, cond, spectra, counts):
     S = [d[:, 2] for d in data]
     ref, each = peaks.fit_series(x, Y, S, o, weights='data' if method == 'fit_data' else 'poisson')
     j = int(np.argmin([abs(p.centre - cond.line) for p in ref.peaks])) if each else None
-    return dict(ref=ref, each=each, j=j, step=step)
+    return dict(ref=ref, each=each, j=j, step=step, x=x, data=data)
 
 
 # ---- XeRay (port) --------------------------------------------------------------------

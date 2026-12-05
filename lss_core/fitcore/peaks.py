@@ -320,25 +320,46 @@ def fit_all(x, y, sigma=None, options=None, multistart=False):
 
 
 HEIGHT_FLOOR = 1e-9         # × the largest |count| in the window: a fitted peak below it has no height (#407)
+# The sum's grid of starts (``multistart``; LSS_Reader2 #441 and #446, the owner's rule of 2026-12-04): every free
+# centre moved by each of START_CENTRES × the window's span from its seed, every free width set to each of
+# START_WIDTHS × the span. On Fit lines' box (±2 detector widths, a span of 4 widths) that is the line asked for and
+# half a detector width either side, at 0.25, 0.5, 1 and 2 detector widths. From each start of #446's cases (a line
+# 1.4 × the detector's width at 1500 counts per spectrum, whose sum two narrow starts had put on a sub-channel spike)
+# the fit reaches the line (docs/studies/sum_fit_choice/).
+START_CENTRES = (0.0, -0.125, 0.125)
+START_WIDTHS = (0.0625, 0.125, 0.25, 0.5)
+# Results whose χ² (the total, not per degree of freedom) lies within this of the lowest are taken as one minimum
+# reached from different starts (the optimiser stops within about 1e-6 of it): the first of them in the starts' order
+# is kept, so that the last digits of the optimiser's path, which differ between CPUs, do not choose among them.
+SAME_MINIMUM_CHI2 = 1e-3
+# The sum's fits stop at this tolerance (curve_fit's ftol, xtol and gtol; their default 1e-8 elsewhere). Where the
+# sum's χ² is flat in the width (a weak wide line), the default stops up to 7e-4 of the width short of the minimum,
+# by an amount that differs between OpenBLAS kernels; at 1e-12 the widths of the study's 1733 series read from the
+# sum's line agree within 3e-5 between three builds and kernels (docs/studies/sum_fit_choice/), for about a quarter
+# more time.
+SUM_FIT_TOL = 1e-12
 
 
 def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
-    """One group of peaks sharing a window. ``multistart`` (#407; the sum of a series, ``fit_series``): with the
-    widths free, the fit is also started from a width of 2 channels. Of the starts whose result is of the same
-    kind as the first start's (ok, or not: a width at its limit, a centre at the window's edge), the lowest χ² is
-    kept, the first on a tie within 1e-9. A collapsed result (no height, or χ²/dof above ``MISFIT_CHI2``) is of no
-    kind: any other start replaces it, and where every narrow start collapsed a width of a quarter of the window
-    is tried too.
+    """One group of peaks sharing a window. ``multistart`` (the sum of a series, ``fit_series``; the owner's rule of
+    2026-12-04, LSS_Reader2 #441 and #446): with the widths free, the fit is started from the seeds as found, then
+    from a fixed grid (``START_CENTRES`` × ``START_WIDTHS``, the order fixed), each grid start with the heights and
+    background of the weighted linear fit of its shape, and fitted without the unweighted fit first (``solve``'s
+    ``prefit``: a grid start is a linear optimum already). Every fit of the sum, the seeds' unweighted first fit
+    too, stops at ``SUM_FIT_TOL``; that first fit may then reach its cap of 5000 evaluations (3 of 28 series in a
+    probe of the review, 2026-12-05, no decision changed), and the seeds' weighted fit then starts from the seeds.
+    Of the results that are ok (every peak with a height, its width inside its limits, its centre off the window's
+    edge: the tests of the messages below), the lowest χ² is kept; results within ``SAME_MINIMUM_CHI2`` of it are
+    one minimum, and the first in the starts' order is kept. Where no result is ok, the lowest χ² of all is
+    reported, not ok.
 
     Why: a single start keeps whichever local minimum the optimiser's path reaches, and that path depends on the
-    BLAS kernels the CPU selects. On AVX-512 runners a strong line's sum collapsed to zero height (χ²/dof 42 for
-    0.84; pulls −62), and a series with no line took a noise bump 0.7 × the detector's width that the AVX2
-    runners' path missed (its χ² is the higher). The kind is kept because a start that crosses between ok and not
-    ok changes what the credibility check (fluorescence.credible_line) decides: by χ² alone 6 of 350 series of
-    the public blanks changed, 4 of them to a line read where there is none or below the limit; preferring the ok
-    result, 11. The starts stay narrow for the same reason: a wide start finds, with no line, the broad noise
-    bump of lowest χ², which the check accepts; the narrow minima are the ones it refuses, and the fallback then
-    reads the series honestly."""
+    BLAS kernels the CPU selects (#407, #441). With no line the sum's χ² surface is a field of noise minima
+    (sub-channel spikes, broad bumps); a clear line 1.4 × the detector's width was put on a spike by the two narrow starts of
+    #407's rule and fell back, reading 46 % low (#446, 1 % of such series, on one machine and not on another). From
+    a fixed grid the lowest ok χ² is the same minimum whichever path each start took. That minimum may be a noise
+    bump: whether the sum's own shape is used is decided by Fit lines (``fluorescence.LINE_DELTA_CHI2``: the shape
+    must beat the detector's width by a χ² of 25), not here."""
     from scipy.optimize import curve_fit
     nb = BACKGROUNDS[o.background] + 1
     npk = len(seeds)
@@ -401,19 +422,24 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
     lo += [-np.inf] * nb
     hi += [np.inf] * nb
 
-    def solve(p0):
-        """(popt, pcov, notes) from the start ``p0``, or (None, None, why) where no fit converged."""
+    def solve(p0, prefit=True):
+        """(popt, pcov, notes) from the start ``p0``, or (None, None, why) where no fit converged. ``prefit``: an
+        unweighted fit first where the fit is weighted (the seeds' start; a grid start is a linear optimum already,
+        and leaving the unweighted fit out there saves its evaluations, up to its cap of 5000 at ``SUM_FIT_TOL``).
+        The tight tolerance applies to both fits of the sum: where the unweighted one reaches its cap, curve_fit
+        raises, and the weighted fit starts from ``p0`` itself, as after any failure of that first fit."""
         notes, unw = [], None
-        if weighted:                       # an unweighted fit first: a good start where the error bars span orders
+        tight = dict(ftol=SUM_FIT_TOL, xtol=SUM_FIT_TOL, gtol=SUM_FIT_TOL) if multistart and widx else {}
+        if weighted and prefit:            # an unweighted fit first: a good start where the error bars span orders
             try:                           # of magnitude, and a fallback if the weighted fit does not converge
-                unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000)
+                unw = curve_fit(model, x, y, p0=p0, bounds=(lo, hi), x_scale='jac', max_nfev=5000, **tight)
                 p0 = unw[0]
             except (RuntimeError, ValueError):
                 unw = None
         try:
             popt, pcov = curve_fit(model, x, y, p0=p0, sigma=s,
                                    absolute_sigma=bool(weighted) and not o.scale_errors,
-                                   bounds=(lo, hi), x_scale='jac', max_nfev=20000)
+                                   bounds=(lo, hi), x_scale='jac', max_nfev=20000, **tight)
         except (RuntimeError, ValueError) as e:
             if unw is None:
                 return None, None, 'the fit did not converge (%s)' % str(e).split('\n')[0][:80]
@@ -424,14 +450,25 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
     def chi2_of(popt):
         return float(np.sum(((y - model(x, *popt)) / s) ** 2) / max(len(x) - len(popt), 1))
 
-    def start_at(fw):
+    tol = 0.02 * span
+    cidx = [i + 1 for i in hidx] if not o.fix_centres else []
+
+    def start_at(shift, fw):
+        """The grid's start: every free centre moved by ``shift`` (clipped to the window), every free width at
+        ``fw``, and the heights and the background the weighted linear least squares of that shape (a height below
+        the floor raised to a millionth of the largest count, so that the peak can grow)."""
         q = list(p0)
         for i in widx:
             q[i] = float(np.clip(fw, step, span))
+        for ci in cidx:
+            q[ci] = float(np.clip(q[ci] + shift, x.min(), x.max()))
+        pks, _ = unpack(q)
+        cols = [_profile(x, c, w, eta, o.shape) for _, c, w, eta in pks] + [u ** k for k in range(nb)]
+        coef = np.linalg.lstsq(np.column_stack(cols) / s[:, None], y / s, rcond=None)[0]
+        for k, i in enumerate(hidx):
+            q[i] = float(max(coef[k], 1e-6 * max(float(np.abs(y).max()), 1e-300)))
+        q[len(q) - nb:] = [float(v) for v in coef[npk:]]
         return q
-
-    tol = 0.02 * span
-    cidx = [i + 1 for i in hidx] if not o.fix_centres else []
 
     def ok_of(popt):
         """The fit below would be ok: every peak with a height, a width inside its limits, a centre off the edge of
@@ -440,27 +477,25 @@ def _fit_group(x, y, s, weighted, seeds, o, step, multistart=False):
                     any(popt[i] <= 0.51 * step or popt[i] >= 1.99 * span for i in widx) or
                     any(popt[i] - x.min() < tol or x.max() - popt[i] < tol for i in cidx))
 
-    def collapsed(c):
-        return not c[0] <= MISFIT_CHI2 or any(c[1][i] <= floor for i in hidx)
+    dof = max(len(x) - len(p0), 1)
 
     def best_of(got):
-        """The lowest χ² of ``got``, the first on a tie within 1e-9 (not the last digits' choice)."""
+        """The lowest χ² of ``got``, the first in the starts' order within SAME_MINIMUM_CHI2 (total χ²) of it."""
         low = min(c[0] for c in got)
-        return next(c for c in got if c[0] <= low + 1e-9 * max(1.0, abs(low)))
+        return next(c for c in got if (c[0] - low) * dof <= SAME_MINIMUM_CHI2)
 
+    starts = [(list(p0), True)]
+    if multistart and widx:
+        starts += [(start_at(dc * span, fw * span), False) for dc in (START_CENTRES if cidx else (0.0,))
+                   for fw in START_WIDTHS]
     got = []
-    for q in [list(p0)] + ([start_at(2.0 * step)] if multistart and widx else []):
-        popt, pcov, notes = solve(q)
+    for q, prefit in starts:
+        popt, pcov, notes = solve(q, prefit)
         if popt is not None:
             got.append((chi2_of(popt), popt, pcov, notes))
     if multistart and widx and got:
-        if collapsed(got[0]) and all(collapsed(c) for c in got):      # every narrow start collapsed: a wide one
-            popt, pcov, notes = solve(start_at(0.25 * span))
-            if popt is not None:
-                got.append((chi2_of(popt), popt, pcov, notes))
-        if not collapsed(got[0]):                  # the first start's kind (ok or not) is kept; a collapse is not
-            kind = ok_of(got[0][1])
-            got = [c for c in got if ok_of(c[1]) == kind and not collapsed(c)]
+        good = [c for c in got if ok_of(c[1])]
+        got = good or got                          # the lowest χ² of the ok results; none ok: of all, not ok
     if not got:
         return FitResult([], np.zeros(0), x0, xs, float('nan'), (float(x.min()), float(x.max())), len(x), False,
                          notes, o)
