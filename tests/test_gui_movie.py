@@ -300,6 +300,16 @@ def _from_values(c, im):
     return out
 
 
+def _coloured(w, qapp):
+    """The idle colouring run to its end: it works 20 ms at a time and comes back after the events, so a slow
+    machine needs several rounds (CI, 2026-12-05: 8 of 9 frames after one)."""
+    for _ in range(200):
+        qapp.processEvents()
+        if len(w.pilColourCache()['frames']) == len(w.selectedPilFramesNums):
+            break
+    return w.pilColourCache()
+
+
 def test_a_movie_frame_is_drawn_from_colours_worked_out_beforehand(loaded, qapp, recorder):
     """#415: the movie's frames are colour-mapped once each, at their own size, in idle time; a step draws the
     frame from those colours, with the pixels the frame's values give (log and linear scales)."""
@@ -308,9 +318,7 @@ def test_a_movie_frame_is_drawn_from_colours_worked_out_beforehand(loaded, qapp,
     frames = list(w.selectedPilFramesNums)
     for log in (w.ui.pilLogIntCheckBox.isChecked(), not w.ui.pilLogIntCheckBox.isChecked()):
         w.ui.pilLogIntCheckBox.setChecked(log)
-        for _ in range(3):
-            qapp.processEvents()                                         # the idle colouring runs
-        cache = w.pilColourCache()
+        cache = _coloured(w, qapp)                                       # the idle colouring runs
         assert sorted(cache['frames']) == sorted(frames)
         w.pilMovieShowFrame(2)
         im = _image_axes(w)[0].images[0]
@@ -350,8 +358,7 @@ def test_a_new_colour_scale_recolours_the_frames(loaded, qapp, recorder):
     c.draw()
     c.draw()
     assert np.array_equal(_pixels(c), _from_values(c, im))
-    qapp.processEvents()
-    assert len(w.pilColourCache()['frames']) == len(w.selectedPilFramesNums)
+    assert len(_coloured(w, qapp)['frames']) == len(w.selectedPilFramesNums)
     assert recorder.exceptions == []
 
 
