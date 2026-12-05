@@ -1634,5 +1634,7 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   absorbers and slits change, which join is suspect, what dominates the error bar.
 - **Caveat:** a prototype for the owner's feedback; the main window does not have it yet. The damage flag is a
   suspicion to inspect, never a correction. The stacked bars are hard to see when σ is a small fraction of R on a
-  log axis; the Errors track shows the same split at any size. The comparison view is in the plotter
-  (`atlasplot.COMPARE`) but not yet on the Compare page.
+  log axis; the Errors track shows the same split at any size.
+- **Compare page:** "Atlas view" (ticked by default) draws the ticked saved curves as the atlas's comparison view:
+  one colour and marker per dataset, a ±1σ band, and with "Ratio to the first" the ratio panel with its 1σ band.
+  Untick it for the plain overlay. Saved curves carry no scans or joins, so the detail layers are not offered there.

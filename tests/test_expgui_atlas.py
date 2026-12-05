@@ -127,3 +127,29 @@ def test_cancel_changes_nothing_and_the_foils_ratio_can_be_chosen(page, qapp, re
     assert m.atlas.joins[0].source == 'known'
     assert m.atlas.joins[0].factor[0] == pytest.approx(want[0])
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_compare_page_draws_the_comparison_view(page, qapp, recorder):
+    m = page.model
+    m.settings['bg_offset'] = 0.4                    # a second version, saved by itself
+    m.reduce()
+    _settle(qapp, m)
+    cmp_ = R.ComparePage(m)
+    cmp_.refresh()
+    tab = cmp_.tab
+    for i in range(tab.listWidget.count()):
+        tab.listWidget.item(i).setCheckState(R.Qt.Checked)
+    qapp.processEvents()
+    fig = tab.plotWidget.canvas.fig
+    assert cmp_.atlasCheck.isChecked() and len(tab.shown()) >= 2
+    assert len(fig.axes) == 2 and fig.axes[1].get_ylabel().startswith('÷')       # the atlas's ratio panel
+    assert any(len(c.get_paths()) for c in fig.axes[0].collections)              # the 1σ bands
+    tab.ratioCheckBox.setChecked(False)
+    assert len(fig.axes) == 1
+    cmp_.atlasCheck.setChecked(False)                                            # the plain overlay
+    from matplotlib.collections import PolyCollection
+    assert fig.axes[0].get_ylabel() == 'R'
+    assert not any(isinstance(c, PolyCollection) for c in fig.axes[0].collections)   # error bars, no bands
+    cmp_.deleteLater()
+    assert recorder.exceptions == []

@@ -1257,6 +1257,17 @@ class ComparePage(QWidget):
         v.addWidget(t)
         self.tab = comparetab.CompareTab(self)
         self.tab.rrfChanged = self.refresh
+        self.atlasCheck = QCheckBox('Atlas view')
+        self.atlasCheck.setObjectName('reflCompareAtlasCheckBox')
+        self.atlasCheck.setChecked(True)
+        self.atlasCheck.setToolTip('Draw the ticked curves as the reflectivity atlas\'s comparison view (#449, '
+                                   'atlasplot.COMPARE): one colour and marker per dataset, a ±1σ band, the ratio to '
+                                   'the first with its propagated 1σ band (when "Ratio to the first" is ticked); the '
+                                   'clutter of the detail view off. Untick for the plain overlay')
+        self.tab.layout().itemAt(0).layout().insertWidget(3, self.atlasCheck)
+        self._plain_draw = self.tab.draw
+        self.tab.draw = self.draw                     # the tab's own signals call it (relist, ticks, ratio)
+        self.atlasCheck.toggled.connect(lambda *_: self.draw())
         v.addWidget(self.tab, 1)
         model.saved.connect(lambda *_: self.refresh())
         model.seriesChanged.connect(self.refresh)
@@ -1280,6 +1291,31 @@ class ComparePage(QWidget):
         self.tab.show_entries(items, '%d saved %s curve%s in %s' % (len(items), self.tab.label(),
                                                                     '' if len(items) == 1 else 's',
                                                                     os.path.basename(path)))
+
+    def draw(self):
+        """The ticked curves: the atlas's comparison view (#449) when "Atlas view" is ticked, else the plain
+        overlay of the reader's Compare tab."""
+        if not self.atlasCheck.isChecked():
+            return self._plain_draw()
+        import atlasplot
+        from lss_core import atlas
+        tab = self.tab
+        shown = [e for e in tab.shown() if e.data is not None and e.data.ndim == 2 and len(e.data)
+                 and e.data.shape[1] >= 2]
+        fig = tab.plotWidget.canvas.fig
+        if not shown:
+            return self._plain_draw()                 # its sentence: tick curves, or nothing saved yet
+        curves = []
+        for e in shown:
+            d = np.asarray(e.data, float)
+            sig = d[:, 2] if d.shape[1] > 2 else np.zeros(len(d))
+            curves.append(atlas.from_curve(d[:, 0], d[:, 1], sig, label=e.title()))
+        style = atlasplot.COMPARE.but(ratio=tab.ratioCheckBox.isChecked())
+        atlasplot.draw(fig, curves, style)
+        fig.axes[0].set_ylabel(tab.label())
+        tab.axes = list(fig.axes)
+        tab.plotWidget.canvas.ax = fig.axes[0]
+        tab.plotWidget.canvas.draw()
 
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
