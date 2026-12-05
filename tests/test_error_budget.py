@@ -310,8 +310,15 @@ def test_window_sum_monitor_term_on_the_sum():
 
 @pytest.mark.slow
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX school data not present')
-def test_nx_reflectivity_budget_changes_only_errors():
+@pytest.mark.parametrize('exact', [False, True], ids=['as_stored', 'camserver_errors'])
+def test_nx_reflectivity_budget_changes_only_errors(exact, monkeypatch):
+    """Budget errors change only the error column. Frames as stored (sqrt errors, the #390 switch): the
+    counting part is exactly (S + (L+R)/4)/M^2 in counts. The default since 2026-12-03 (#388: camserver's pixel
+    errors, FF g sqrt(n)) moves it by -0.3 % to +3.8 % on NX scans 6-9, the most at the brightest low-Qz points
+    (the rate correction's slope g > 1); OUTPUT_DECISIONS row of 2026-12-03, sigma -0.13 % to +1.7 %."""
+    from lss_core import images
     from lss_core.experiment import Experiment
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', exact)
     exp = Experiment(NX)
     leg = exp.reflectivity([6, 7, 8, 9])
     bud = exp.reflectivity([6, 7, 8, 9], errors='budget')
@@ -322,9 +329,15 @@ def test_nx_reflectivity_budget_changes_only_errors():
         # budget: error^2 = counting + (net u)^2 with u = 0.04 %
         cnt = b[:, 2] ** 2 - (b[:, 1] * U0) ** 2
         assert np.all(cnt > 0)
-        # counting part = (S + (L+R)/4)/M^2 in counts
+        # Poisson on the stored values: (S + (L+R)/4)/M^2 in counts
         S, L, R = b[:, 3] * monc, b[:, 5] * monc, b[:, 6] * monc
-        assert cnt == pytest.approx((S + (L + R) / 4) / monc ** 2, rel=1e-6)
+        poisson = (S + (L + R) / 4) / monc ** 2
+        if not exact:
+            assert cnt == pytest.approx(poisson, rel=1e-6)
+        else:
+            ratio = cnt / poisson
+            assert np.all((ratio > 0.995) & (ratio < 1.05)), (k, ratio)
+            assert ratio[np.argmax(S)] > 1                  # the brightest point: rate correction's slope > 1
 
 
 def test_the_default_is_budget_with_the_counting_part_scaled():
