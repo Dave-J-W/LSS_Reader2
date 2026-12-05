@@ -1,0 +1,22 @@
+item,value
+reflectivity sets reduced,19
+scans in them,127
+points in them,809
+scans with at least one C63 window,14
+C63 windows,84
+"count time per point, median (s)",7
+"dead time between points, median (s)",20
+run s (C63 estimate_scale),0.6623
+run X (C63 estimate_scale),0.03147
+"windows, counts <1e4",37
+"s data, counts <1e4",1.367
+"s of one counting-only replay around the spline, counts <1e4",1.642
+"windows, counts 1e4-1e5",26
+"s data, counts 1e4-1e5",4.015
+"s of one counting-only replay around the spline, counts 1e4-1e5",1.645
+"windows, counts 1e5-1e6",19
+"s data, counts 1e5-1e6",2.254
+"s of one counting-only replay around the spline, counts 1e5-1e6",7.66
+"windows, counts >=1e6",2
+"s data, counts >=1e6",
+"s of one counting-only replay around the spline, counts >=1e6",
