@@ -6809,7 +6809,7 @@ class MainWindow (QMainWindow):
                 errordata=np.sqrt(errordata)/loop[1]
                 self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
                 datasum=self.pilatus.hintData
-                datagioxs=self.pilGioxsSub(datagioxs,self.gioxsbgdata)
+                datagioxs=self.pilGioxsSub(datasum,self.gioxsbgdata)   # #448: was datagioxs (the group before's)
                # print datasum
                 self.gioxsdata[i]=self.aveData(datagioxs,avepoint)
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
