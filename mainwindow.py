@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QFileDialog, QProgressDialog, QMessageBox
 from PyQt5.Qt import *
 from spec_routines import specread, is_spec_file
 from mca_routines import mcaread
-from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map, drawn_text
+from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map, drawn_text, frame_image, frame_colours
 import roipanel
 from roipanel import RoiPanel
 from matplotlib.widgets import MultiCursor
@@ -5633,7 +5633,7 @@ class MainWindow (QMainWindow):
             rows=1 if n<=3 else 2
             cols=int(np.ceil(n/float(rows)))
             axs=[fig.add_subplot(rows,cols,k+1) for k in range(n)]
-            ims=[ax.imshow(np.zeros((2,2)),origin='lower',interpolation=display.INTERPOLATION) for ax in axs]
+            ims=[frame_image(ax,np.zeros((2,2)),origin='lower',interpolation=display.INTERPOLATION) for ax in axs]
             lines=[ax.plot([0,0],[0,1],'w--',linewidth=1.5)[0] for ax in axs]
             # F97: pixels near or above the count-rate limit, over the frame
             sats=[ax.imshow(np.zeros((2,2,4)),origin='lower',interpolation=display.INTERPOLATION,zorder=3)
@@ -5661,6 +5661,8 @@ class MainWindow (QMainWindow):
             title+='   '+display.tiles_title(len(shown),len(frames))
         fig.suptitle(title,fontsize='medium')
         canvas.draw()
+        if mode=='movie':
+            self.pilPrecolourSoon()
         if mode!='movie' and hasattr(self,'pilMovieTimer'):
             self.pilMoviePlay(False)
         if hasattr(self.ui,'pilMovieSlider'):
@@ -5704,12 +5706,17 @@ class MainWindow (QMainWindow):
                 p=self.pilShown[k]
                 arr=arrays[k]
                 extent=[x0[p],x1[p],y0[p],y1[p]]
-                im.set_data(arr)
                 im.set_extent(extent)
                 if im.cmap is not self.pilCmap:
                     im.set_cmap(self.pilCmap)
                 if im.norm is not self.pilNorm:
                     im.set_norm(self.pilNorm)
+                # #415: a movie's frame is drawn from its colours, worked out once per frame (pilFrameColours)
+                colours=self.pilFrameColours(frames[p],arr) if self.pilMode=='movie' else None
+                if hasattr(im,'set_frame'):
+                    im.set_frame(arr,colours)
+                else:
+                    im.set_data(arr)
                 if ax.get_aspect()!=(1.0 if aspect=='equal' else aspect):
                     ax.set_aspect(aspect)
                 bottom,left=k+cols>=ntile,k%cols==0   # no tile below it; the first column
@@ -5750,6 +5757,76 @@ class MainWindow (QMainWindow):
         finally:
             self._pilSettingLimits=False
         self.pilRoiPanelShow(rois.get(self.pilShown[0]) if self.pilMode!='sum' and self.pilShown else None)
+
+    # #415: bytes of frame colours kept for the movie: about 670 frames of a Pilatus 100K, 64 of a 1M. Beyond it a
+    # frame is colour-mapped at its step (2 ms on a 100K) and not kept
+    PIL_COLOUR_BUDGET=256*2**20
+
+    def pilColourCache(self):
+        """The movie's frame colours, {'frames': {frame: uint8 RGBA}, 'bytes': n}, emptied when what they are made
+        from changes: the frames' values (pilDisplayData's key), the norm (its kind and limits: a live slider moves
+        them) or the colour map."""
+        n,c=self.pilNorm,self.pilCmap
+        key=(self.pilDispCache[0],type(n).__name__,repr(n.vmin),repr(n.vmax),repr(n.clip),c.name,
+             tuple(np.round(c.get_bad(),6)))
+        cache=getattr(self,'_pilColours',None)
+        if cache is None or cache['key']!=key:
+            cache=self._pilColours={'key':key,'frames':{},'bytes':0}
+        return cache
+
+    def pilFrameColours(self,i,arr):
+        """The colours of frame ``i`` (its values ``arr``) with the current norm and colour map, uint8 RGBA at the
+        frame's own size (#415). A movie step drew the frame by colour-mapping its values at the screen's size (a
+        canvas of 3015 x 688: 0.056 s for the image); drawn from these colours, the same pixels take 0.037 s.
+        Worked out once per frame, in idle time ahead of the steps (pilPrecolour), and kept up to
+        PIL_COLOUR_BUDGET. None when they can't be made (a log scale with its bottom at 0): drawn from the values."""
+        try:
+            cache=self.pilColourCache()
+            out=cache['frames'].get(i)
+            if out is None:
+                out=frame_colours(arr,self.pilNorm,self.pilCmap)
+                if cache['bytes']+out.nbytes<=self.PIL_COLOUR_BUDGET:
+                    cache['frames'][i]=out
+                    cache['bytes']+=out.nbytes
+            return out
+        except (AttributeError,TypeError,ValueError):
+            return None
+
+    def pilPrecolourSoon(self):
+        """The movie's frames not coloured yet are coloured when the events have run (pilPrecolour)."""
+        t=getattr(self,'pilPrecolourTimer',None)
+        if t is None:
+            t=self.pilPrecolourTimer=QTimer(self)
+            t.setSingleShot(True)
+            t.setInterval(0)
+            t.timeout.connect(self.pilPrecolour)
+        t.start()
+
+    def pilPrecolour(self):
+        """#415: colours the movie's frames not coloured yet (pilFrameColours), from the one on show onwards, for
+        at most 20 ms; then the events run and it comes back. Stops when all are coloured, at the budget, or when
+        the canvas no longer plays the movie."""
+        try:
+            if not (getattr(self,'pilMode',None)=='movie' and self.pilMovieOn() and self.pilFramesShown()):
+                return
+            frames=list(self.selectedPilFramesNums)
+            disp=self.pilDisplayData(frames)
+            cache=self.pilColourCache()
+            k0=getattr(self,'pilMovieIndex',0)
+            t0=time.perf_counter()
+            for j in range(len(frames)):
+                i=frames[(k0+j)%len(frames)]
+                if i in cache['frames']:
+                    continue
+                if cache['bytes']+4*np.size(disp[i])>self.PIL_COLOUR_BUDGET:
+                    return
+                if self.pilFrameColours(i,disp[i]) is None:
+                    return
+                if time.perf_counter()-t0>0.02:
+                    self.pilPrecolourSoon()
+                    return
+        except Exception:
+            self.log.exception("colouring the movie's frames ahead")
 
     def pilTileTickLabels(self,cols):
         """#415: tiles that all show the same ranges (Pixels, or one zoom) keep tick labels on the outer tiles
@@ -6224,6 +6301,7 @@ class MainWindow (QMainWindow):
             canvas=self.ui.pilMplWidget.canvas
             if not canvas.blit_update():      # #415: only the frame and what changes with it; else drawn whole
                 canvas.draw()
+            self.pilPrecolourSoon()
         self.pilMovieUpdateBar()
 
     def pilMovieUpdateBar(self):

@@ -5,6 +5,7 @@ from PyQt5 import QtCore
 from matplotlib.backends.backend_qt5agg \
  import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from matplotlib.image import AxesImage
 import numpy as np
 import os
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
@@ -832,6 +833,67 @@ def mark_map(im):
 	"""Mark an image as a map (#415): its resampling follows the Plotting preferences, on screen and in saved
 	figures. Returns it."""
 	im._lss_map = True
+	return im
+
+
+def frame_colours(values, norm, cmap):
+	"""The colours of an image's ``values`` with ``norm`` and ``cmap``, as uint8 RGBA at the values' own size: what
+	``AxesImage.to_rgba(values, bytes=True)`` makes of them (matplotlib's colorizer, the same two steps)."""
+	return cmap(norm(np.ma.asarray(values)), bytes=True)
+
+
+class FrameImage(AxesImage):
+	"""An image that is drawn from colours worked out beforehand when it has them (#415: a movie's frames are
+	colour-mapped once each, at their own size, where matplotlib colour-maps the values at every draw at the
+	screen's size). The values stay its array: the cursor readout and ``get_array`` read them. New values drop the
+	colours, and so does, at the next draw, any change of norm (its limits too) or colour map since they were
+	given: the image is then drawn from its values as any image. With 'nearest' the two give the same pixels (a
+	test checks them). The check is made at the draw because a norm's callbacks, connected when imshow made the
+	image, call AxesImage's own ``changed``."""
+	_lss_colours = None
+	_lss_made_with = None
+
+	def _lss_scale(self):
+		n = self.norm
+		return (n, type(n), n.vmin, n.vmax, n.clip, self.cmap)
+
+	def _lss_current(self):
+		"""The colours, if they were made with the norm (same object, kind and limits) and map in use now."""
+		was, now = self._lss_made_with, self._lss_scale()
+		if (self._lss_colours is None or was is None or was[0] is not now[0] or was[5] is not now[5]
+				or was[1:5] != now[1:5]):
+			return None
+		return self._lss_colours
+
+	def set_frame(self, values, colours=None):
+		"""The values to show, and their colours (``frame_colours`` with this image's norm and map, as set now),
+		or None."""
+		self.set_data(values)
+		if colours is not None and np.shape(colours)[:2] == np.shape(self._A)[:2]:
+			self._lss_colours = colours
+			self._lss_made_with = self._lss_scale()
+
+	def set_data(self, A):
+		self._lss_colours = self._lss_made_with = None
+		super().set_data(A)
+
+	def make_image(self, renderer, magnification=1.0, unsampled=False):
+		colours = self._lss_current()
+		if colours is None or self.get_alpha() is not None or self._A is None or self._A.ndim != 2:
+			return super().make_image(renderer, magnification, unsampled)
+		values = self._A            # AxesImage.make_image draws self._A: the colours for this draw only
+		self._A = colours
+		try:
+			return super().make_image(renderer, magnification, unsampled)
+		finally:
+			self._A = values
+
+
+def frame_image(ax, data, **kw):
+	"""``ax.imshow(data, **kw)`` as a FrameImage (#415): set up by imshow, so it is the very image imshow makes
+	until it is given colours."""
+	im = ax.imshow(data, **kw)
+	im.__class__ = FrameImage
 	return im
 
 

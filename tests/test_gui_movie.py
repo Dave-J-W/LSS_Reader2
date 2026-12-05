@@ -290,6 +290,87 @@ def test_a_saved_figure_of_the_movie_is_unchanged(loaded, qapp, recorder):
     assert recorder.exceptions == []
 
 
+def _from_values(c, im):
+    """The canvas's picture with ``im`` drawn from its values, as matplotlib draws any image; its colours back after."""
+    colours = im._lss_colours
+    im._lss_colours = None
+    c.draw()
+    out = _pixels(c)
+    im._lss_colours = colours
+    return out
+
+
+def test_a_movie_frame_is_drawn_from_colours_worked_out_beforehand(loaded, qapp, recorder):
+    """#415: the movie's frames are colour-mapped once each, at their own size, in idle time; a step draws the
+    frame from those colours, with the pixels the frame's values give (log and linear scales)."""
+    w = loaded
+    c = _paused_movie(w, qapp)
+    frames = list(w.selectedPilFramesNums)
+    for log in (w.ui.pilLogIntCheckBox.isChecked(), not w.ui.pilLogIntCheckBox.isChecked()):
+        w.ui.pilLogIntCheckBox.setChecked(log)
+        for _ in range(3):
+            qapp.processEvents()                                         # the idle colouring runs
+        cache = w.pilColourCache()
+        assert sorted(cache['frames']) == sorted(frames)
+        w.pilMovieShowFrame(2)
+        im = _image_axes(w)[0].images[0]
+        assert im._lss_colours is cache['frames'][frames[2]]             # worked out before the step
+        assert np.array_equal(im._lss_colours, im.to_rgba(im.get_array(), bytes=True))
+        assert np.array_equal(np.asarray(im.get_array()), w.pilDisplayData(frames)[frames[2]])   # values kept
+        assert im._lss_current() is not None                             # made with the norm and map in use
+        c.draw()
+        c.draw()
+        assert np.array_equal(_pixels(c), _from_values(c, im)), log
+    colours = im._lss_colours                                            # and the draw does use them:
+    im._lss_colours = np.full_like(colours, 255)                         # white colours, a white frame
+    c.draw()
+    white = _pixels(c)
+    im._lss_colours = colours
+    assert not np.array_equal(white, _from_values(c, im))
+    assert recorder.exceptions == []
+
+
+def test_a_new_colour_scale_recolours_the_frames(loaded, qapp, recorder):
+    """A slider moved while the movie is on (the limits change, nothing is redrawn but the colours): the frame's
+    colours are dropped at once, and the next step and the idle colouring use the new limits."""
+    w = loaded
+    c = _paused_movie(w, qapp)
+    qapp.processEvents()
+    im = _image_axes(w)[0].images[0]
+    before = w.pilColourCache()['key']
+    s = w.ui.pilMaxHorizontalSlider
+    s.blockSignals(True)
+    s.setValue((s.minimum() + s.value()) // 2)
+    s.blockSignals(False)
+    w.pilSlidersLive()
+    assert im._lss_colours is not None and im._lss_current() is None      # drawn from its values meanwhile
+    w.pilMovieShowFrame(3)
+    assert w.pilColourCache()['key'] != before
+    assert np.array_equal(im._lss_colours, im.to_rgba(im.get_array(), bytes=True))
+    c.draw()
+    c.draw()
+    assert np.array_equal(_pixels(c), _from_values(c, im))
+    qapp.processEvents()
+    assert len(w.pilColourCache()['frames']) == len(w.selectedPilFramesNums)
+    assert recorder.exceptions == []
+
+
+def test_frame_colours_kept_within_their_budget(loaded, qapp, recorder):
+    """Beyond PIL_COLOUR_BUDGET a frame is colour-mapped at its step and not kept."""
+    w = loaded
+    _paused_movie(w, qapp)
+    frames = list(w.selectedPilFramesNums)
+    one = 4 * w.pilDisplayData(frames)[frames[0]].size
+    w.PIL_COLOUR_BUDGET = one
+    w._pilColours = None
+    w.pilPrecolour()
+    assert w.pilColourCache()['bytes'] == one and len(w.pilColourCache()['frames']) == 1
+    w.pilMovieShowFrame(5)
+    im = _image_axes(w)[0].images[0]
+    assert im._lss_colours is not None and frames[5] not in w.pilColourCache()['frames']
+    assert recorder.exceptions == []
+
+
 def test_tiles_label_the_outer_tiles(loaded, qapp, recorder):
     """#415: tiles that show the same ranges keep the axis names and tick labels on the outer tiles only, as shared
     axes do; tiles of different ranges keep every tick label."""

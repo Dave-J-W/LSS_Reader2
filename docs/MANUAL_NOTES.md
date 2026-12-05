@@ -1667,3 +1667,17 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   ticks pointing in or a grid (Plot options), is drawn whole as before. Saved figures are unchanged. The ROI
   close-up beside the frame is still drawn whole at each step (about 0.04 s).
 - **No control:** the variable `LSS_READER_BLIT=0` draws every step whole, as before.
+
+## The movie's frames are colour-mapped once each (#415 follow-up, 2026-12-05)
+
+- **What changed:** each frame of the Pilatus tab's movie is turned into colours once, at its own size, while the
+  movie waits between steps; a step then draws the frame from those colours instead of colour-mapping its values
+  again at the screen's size. The picture is the same, pixel for pixel; the cursor readout still reads the values.
+- **When it matters:** on NX school scan 7 (27 frames, a 3000-pixel-wide canvas, offscreen) a step took 0.097 s
+  instead of 0.118 s on a log scale (0.115 s on a linear one); the frame's image alone 0.037 s instead of 0.057 s.
+  The colours of those 27 frames take 10 MB.
+- **Caveat:** moving Min, Max or a slider, the colour map, or Log Int colours the frames again (the frame on show
+  at once, the others in idle time). Up to 256 MB of colours are kept, about 670 frames of a Pilatus 100K or 64
+  of a 1M; frames beyond that are colour-mapped at their step. Tiles and sums are drawn from their values as
+  before.
+- **No control.**
