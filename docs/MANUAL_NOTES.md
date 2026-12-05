@@ -1728,3 +1728,14 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   frames by scan and point. Frames added to the Background list from another SPEC file cannot be named: the
   Script pane then says so and the map has no recipe. Frames added while another background is on are fine:
   the window reads them again as counts before it keeps them.
+
+## Background list: Remove (#470, 2026-12-05)
+
+- **Control:** Remove, under the Background list (Pilatus frames).
+- **What it does:** takes the selected frames out of the list, and then reads the frames on show again with the
+  rows still selected. Nothing is selected after a Remove, so the frames are counts again. Each remaining row keeps
+  its own frame, and a GID map's recipe names that frame. Before (2.1 and earlier), the removed frame stayed
+  subtracted until the scans were selected again. A row selected afterwards could also subtract another frame,
+  and a GID map made in between disagreed with its recipe.
+- **When to use it:** to drop a frame from the background; select a remaining row to use it.
+- **Caveat:** with Select All ticked every row is selected, so Remove empties the list.
