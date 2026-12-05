@@ -78,35 +78,60 @@ def test_menu_on_a_bare_main_window(qapp, recorder):
     assert recorder.exceptions == []
 
 
+def _one_of_each_kind():
+    """One tool of each kind a page shows (committed figures only, a plain form, variations, a subcommand) and the
+    one with the most variations: the quick suite's corners (#439 point 5)."""
+    picks = {}
+    for t in catalog.TOOLS:
+        kind = 'figures' if not t.runnable else 'subcommand' if t.subcommand else 'variations' if t.variations \
+            else 'plain'
+        picks.setdefault(kind, t)
+    picks['most'] = max(catalog.TOOLS, key=lambda t: len(t.variations))
+    return list({t.id: t for t in picks.values()}.values())
+
+
+def test_a_page_of_each_kind_builds_from_its_script(tools, recorder):
+    """Each page's form is the script's parser; each variation changes the command as the catalogue says. One
+    page of each kind here; every page in the nightly test below (#439: 114 pages took 14 s on CI)."""
+    for t in _one_of_each_kind():
+        _check_page(tools, t)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.slow
 def test_every_page_builds_from_its_script(tools, recorder):
     """Each page's form is the script's parser; each variation changes the
     command as the catalogue says."""
-    from lss_toolbox import render, window
     for t in catalog.TOOLS:
-        p = tools.show_item(t.id)
-        if not t.runnable:
-            assert not p.settingsBox.isVisibleTo(p) and p.fileList.count() > 0      # committed figures shown
-            continue
-        spec = runner.effective(window.cached_parser(t.script), t.subcommand)
-        assert len(p.fields) == len(spec.get('actions', [])), t.id
-        assert p.commandEdit.text().startswith('python %s' % t.script), t.id
-        for i, v in enumerate(t.variations, start=1):
-            p.variationCombo.setCurrentIndex(i)
-            cmd = p.commandEdit.text()
-            for key, value in v.args.items():
-                if value is True:
-                    assert ' %s' % key in cmd, (t.id, v.label, key)
-                elif isinstance(value, str) and value and runner.OUT not in value and key.startswith('-'):
-                    a = runner.action_for(spec, key)
-                    if value != runner.default_text(a):
-                        assert (' %s %s' % (key, value.split()[0]) in cmd or ' %s %r' % (key, value) in cmd
-                                or ' %s=%s' % (key, value) in cmd), \
-                            (t.id, v.label, cmd)
-        p.variationCombo.setCurrentIndex(0)
-        assert p.at_defaults(), t.id
-        expected = render.command(t).replace("'{out}'", '').replace('{out}', '')
-        assert p.commandEdit.text().split()[:2] == expected.split()[:2]
+        _check_page(tools, t)
     assert recorder.exceptions == []
+
+
+def _check_page(tools, t):
+    from lss_toolbox import render, window
+    p = tools.show_item(t.id)
+    if not t.runnable:
+        assert not p.settingsBox.isVisibleTo(p) and p.fileList.count() > 0      # committed figures shown
+        return
+    spec = runner.effective(window.cached_parser(t.script), t.subcommand)
+    assert len(p.fields) == len(spec.get('actions', [])), t.id
+    assert p.commandEdit.text().startswith('python %s' % t.script), t.id
+    for i, v in enumerate(t.variations, start=1):
+        p.variationCombo.setCurrentIndex(i)
+        cmd = p.commandEdit.text()
+        for key, value in v.args.items():
+            if value is True:
+                assert ' %s' % key in cmd, (t.id, v.label, key)
+            elif isinstance(value, str) and value and runner.OUT not in value and key.startswith('-'):
+                a = runner.action_for(spec, key)
+                if value != runner.default_text(a):
+                    assert (' %s %s' % (key, value.split()[0]) in cmd or ' %s %r' % (key, value) in cmd
+                            or ' %s=%s' % (key, value) in cmd), \
+                        (t.id, v.label, cmd)
+    p.variationCombo.setCurrentIndex(0)
+    assert p.at_defaults(), t.id
+    expected = render.command(t).replace("'{out}'", '').replace('{out}', '')
+    assert p.commandEdit.text().split()[:2] == expected.split()[:2]
 
 
 def test_the_documented_controls_are_the_window_s(tools, recorder):
