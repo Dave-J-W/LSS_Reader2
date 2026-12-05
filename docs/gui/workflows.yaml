@@ -777,7 +777,7 @@ workflows:
         could_be_automatic: ""
         known_from: code; guess (whether it is used for GID)
         issues:
-          - "Background-subtracted maps are not scriptable (gidScript says so)"
+          - "Background-subtracted maps are scriptable since #469; background frames added from another SPEC file give a map with no script line and no recipe"
       - id: gid.settings
         do: Open the worksheet (GID menu > Worksheet) and check the settings - pinhole on, response, footprint window, S4-detector distance (Fit), rows, columns
         where: Pilatus tab > GID menu > Worksheet (separate window)
