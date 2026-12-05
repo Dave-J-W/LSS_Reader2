@@ -339,7 +339,6 @@ class MainWindow (QMainWindow):
 
 
     def init_signals(self):
-        # self.connect(self.ui.actionAbout, SIGNAL('triggered()'),self.showAbout)
         self.ui.actionAbout.triggered.connect(self.showAbout)
         # File > Quit and Help > Documentation were not connected (owner, 2026-11-23, Q-UI-A12)
         from PyQt5.QtGui import QKeySequence
@@ -362,78 +361,44 @@ class MainWindow (QMainWindow):
         self.ui.menuHelp.insertAction(self.ui.actionDocumentation,act)
         act.triggered.connect(self.showErrorContributions)
         self.actionErrorContributions=act
-        # self.connect(self.ui.actionOpen_Spec_File, SIGNAL('triggered()'),self.openSpecFile)
         self.ui.actionOpen_Spec_File.triggered.connect(lambda x:self.openSpecFile(fname=None))
-        # self.connect(self.ui.speUpSpeFilePushButton, SIGNAL('clicked()'),self.readSpecFile)
         self.ui.speUpSpeFilePushButton.clicked.connect(self.updateSpecFile)
-        # self.connect(self.ui.actionG_l2, SIGNAL('triggered()'), self.calg_l2)
         self.ui.actionG_l2.triggered.connect(self.calg_l2)
-        # self.connect(self.ui.actionG_l3, SIGNAL('triggered()'), self.calg_l3)
         self.ui.actionG_l3.triggered.connect(self.calg_l3)
-        # self.connect(self.ui.actionAbs_ratio, SIGNAL('triggered()'), self.calabsrat)
         self.ui.actionAbs_ratio.triggered.connect(self.calabsrat)
-        # self.connect(self.ui.scanListWidget, SIGNAL('itemSelectionChanged()'),self.scanListChanged)
         self.ui.scanListWidget.itemSelectionChanged.connect(self.scanListChanged)
-       # self.connect(self.ui.scanListWidget, SIGNAL('itemClicked(QListWidgetItem*)'),self.scanListChanged)
-       #  self.connect(self.ui.spLogXCheckBox, SIGNAL('stateChanged(int)'),self.updateSpecPlotData)
         self.ui.spLogXCheckBox.stateChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spLogYCheckBox, SIGNAL('stateChanged(int)'),self.updateSpecPlotData)
         self.ui.spLogYCheckBox.stateChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spGridCheckBox, SIGNAL('stateChanged(int)'),self.updateSpecPlotData)
         self.ui.spGridCheckBox.stateChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spLegendCheckBox, SIGNAL('stateChanged(int)'),self.updateSpecPlotData)
         self.ui.spLegendCheckBox.stateChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spNCheckBox, SIGNAL('stateChanged(int)'),self.updateSpecPlotData)
         self.ui.spNCheckBox.stateChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spLegendLocComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         self.ui.spLegendLocComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spXComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         self.ui.spXComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spYComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         self.ui.spYComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spY2ComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         self.ui.spY2ComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
-        # self.connect(self.ui.spNComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         self.ui.spNComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
-     #    self.connect(self.ui.spExportPushButton, SIGNAL('clicked()'),self.specSaveData)
         self.ui.spExportPushButton.clicked.connect(self.specSaveData)
-     #    self.connect(self.ui.scansLineEdit, SIGNAL('returnPressed()'),self.scanListInputChanged)
         self.ui.scansLineEdit.returnPressed.connect(self.scanListInputChanged)
-     #    self.connect(self.ui.imageListWidget, SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
-     #    self.connect(self.ui.mcaLogXCheckBox, SIGNAL('stateChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaLogXCheckBox.stateChanged.connect(self.mcaPlotSettings)
-     #    self.connect(self.ui.mcaLogYCheckBox, SIGNAL('stateChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaLogYCheckBox.stateChanged.connect(self.mcaPlotSettings)
-     #    self.connect(self.ui.mcaGridCheckBox, SIGNAL('stateChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaGridCheckBox.stateChanged.connect(self.mcaPlotSettings)
-     #    self.connect(self.ui.mcaLegendCheckBox, SIGNAL('stateChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaLegendCheckBox.stateChanged.connect(self.mcaPlotSettings)
-     #    self.connect(self.ui.mcaNormComboBox, SIGNAL('currentIndexChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaNormComboBox.currentIndexChanged.connect(self.updateMcaPlotData)
-     #    self.connect(self.ui.mcaLegendLocComboBox, SIGNAL('currentIndexChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaLegendLocComboBox.currentIndexChanged.connect(self.mcaPlotSettings)
-     #    self.connect(self.ui.mcaCalibCheckBox, SIGNAL('stateChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaCalibCheckBox.stateChanged.connect(self.updateMcaPlotData)
-     #    self.connect(self.ui.mcaCalibConLineEdit, SIGNAL('returnPressed()'),self.updateMcaPlotData)
         self.ui.mcaCalibConLineEdit.returnPressed.connect(self.updateMcaPlotData)
-     #    self.connect(self.ui.mcaCalibLinLineEdit, SIGNAL('returnPressed()'),self.updateMcaPlotData)
         self.ui.mcaCalibLinLineEdit.returnPressed.connect(self.updateMcaPlotData)
-     #    self.connect(self.ui.mcaCalibQuaLineEdit, SIGNAL('returnPressed()'),self.updateMcaPlotData)
         self.ui.mcaCalibQuaLineEdit.returnPressed.connect(self.updateMcaPlotData)
         self.ui.mcaRanLineEdit.returnPressed.connect(self.updateMCAPlotVline)
-     #    self.connect(self.ui.gixSumCheckBox,SIGNAL('stateChanged(int)'),self.update2dPlots)
         self.ui.gixSumCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.gixSumCheckBox.setToolTip('Sum the selected frames (same Qz): counts and monitors summed, then '
                                           'normalised once, ΣN/ΣM (the pooled estimate; owner, 2026-11-23, F91). With '
                                           'unequal monitors it weights each frame by its monitor, over its absorber and '
                                           'gain factors. The legacy mean of the normalised frames is a Reduction option.')
         self.initSumReject()
-     #   self.connect(self.ui.pilBPCiteSpinBox, SIGNAL('valueChanged(int)'), self.imageSelectedScanChanged)
         self.ui.pilBPCiteSpinBox.valueChanged.connect(self.imageSelectedScanChanged)
-     #   self.connect(self.ui.pilBPCfacSpinBox, SIGNAL('valueChanged(int)'), self.imageSelectedScanChanged)
         self.ui.pilBPCfacSpinBox.valueChanged.connect(self.imageSelectedScanChanged)
-     #    self.connect(self.ui.pilPinholeCheckBox,SIGNAL('stateChanged(int)'),self.update2dPlots)
         self.ui.pilPinholeCheckBox.stateChanged.connect(self.update2dPlots)
         self.ui.pilPinholeCheckBox.blockSignals(True)
         self.ui.pilPinholeCheckBox.setChecked(True)      # pinhole geometry is the default (owner, 2026-11-18)
@@ -442,71 +407,41 @@ class MainWindow (QMainWindow):
                                               'angle from the S4-detector distance (#B1 4th number), each column through the '
                                               'pinhole; the vertical angle always uses the sample-detector distance. Untick for '
                                               'the sample-detector distance everywhere.')
-     #    self.connect(self.ui.pilLogIntCheckBox, SIGNAL('stateChanged(int)'),self.update2dPlots)
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.update2dPlots)
-     #    self.connect(self.ui.imageSelectAllCheckBox, SIGNAL('clicked()'),self.selectAllImages)
         self.ui.imageSelectAllCheckBox.clicked.connect(self.selectAllImages)
         self.ui.imageSelectAllCheckBox.setToolTip('Select every frame (or spectrum) of the selected scans. Ticked by '
                                                   'default: each new scan selection selects all its frames and reads '
                                                   'them (the owner, 2026-11-30). A click on one frame in the list '
                                                   'unticks it and keeps that frame; the next scan selection ticks it '
                                                   'again.')
-     #    self.connect(self.ui.imageListWidget, SIGNAL('clicked(QModelIndex)'),self.unSelectedAllImages)
         self.ui.imageListWidget.clicked.connect(self.unSelectedAllImages)
-     #    self.connect(self.ui.pilSpecCheckBox,SIGNAL('stateChanged(int)'),self.update2dPlots)
         self.ui.pilSpecCheckBox.stateChanged.connect(self.update2dPlots)
-     #    self.connect(self.ui.pilCMapComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
         self.ui.pilCMapComboBox.currentIndexChanged.connect(self.update2dPlots)
-     #    self.connect(self.ui.pilMinLineEdit, SIGNAL('returnPressed()'),self.update2dPlots)
         self.ui.pilMinLineEdit.returnPressed.connect(self.update2dPlots)
-     #    self.connect(self.ui.pilMaxLineEdit, SIGNAL('returnPressed()'),self.update2dPlots)
         self.ui.pilMaxLineEdit.returnPressed.connect(self.update2dPlots)
-     #    self.connect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
         self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
-     #    self.connect(self.ui.pilMinHorizontalSlider, SIGNAL('sliderReleased()'),self.updatePilMinSlider)
         self.ui.pilMinHorizontalSlider.sliderReleased.connect(self.updatePilMinSlider)
-     #    self.connect(self.ui.pilMaxHorizontalSlider, SIGNAL('sliderReleased()'),sel.updatePilMaxSlider)
         self.ui.pilMaxHorizontalSlider.sliderReleased.connect(self.updatePilMaxSlider)
-     #    self.connect(self.ui.pilRefPushButton,SIGNAL('clicked()'),self.refPlotWin)
         self.ui.pilRefPushButton.clicked.connect(self.refPlotWin)
-     #    self.connect(self.ui.pilRefPatchPushButton,SIGNAL('clicked()'),self.pilRefPatchData)
         self.ui.pilRefPatchPushButton.clicked.connect(self.pilRefPatchData)
-     #    self.connect(self.ui.refSlitLineEdit,SIGNAL('returnPressed()'),self.refQzListSelectionChanged)
         self.ui.refSlitLineEdit.returnPressed.connect(self.refQzListSelectionChanged)
-     #    self.connect(self.ui.refBGOffLineEdit,SIGNAL('returnPressed()'),self.refQzListSelectionChanged)
         self.ui.refBGOffLineEdit.returnPressed.connect(self.refQzListSelectionChanged)
-     #    self.connect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
         self.ui.refQzListWidget.itemSelectionChanged.connect(self.refQzListSelectionChanged)
-     #    self.connect(self.ui.refBGDirComboBox,SIGNAL('currentIndexChanged(int)'),self.refQzListSelectionChanged)
         self.ui.refBGDirComboBox.currentIndexChanged.connect(self.refQzListSelectionChanged)
-     #    self.connect(self.ui.refAnalyzePushButton,SIGNAL('clicked()'),self.refAnalyze)
         self.ui.refAnalyzePushButton.clicked.connect(self.refAnalyze)
-     #    self.connect(self.ui.refBPCFacLineEdit, SIGNAL('returnPressed()'),self.refAnalyze)
         self.ui.refBPCFacLineEdit.returnPressed.connect(self.refAnalyzeFromField)
-     #  #self.connect(self.ui.AbsFacLineEdit, SIGNAL('returnPressed()'),self.refDoBPC)
         #self.ui.AbsFacLineEdit.returnPressed.connect(self.refDoBPC)
-     #    self.connect(self.ui.refAcceptPushButton, SIGNAL('clicked()'), self.updateRefDataList)
         self.ui.refAcceptPushButton.clicked.connect(self.updateRefDataList)
-     #    self.connect(self.ui.refAnalyzeAllPushButton, SIGNAL('clicked()'),self.refAnalyzeAll)
         self.ui.refAnalyzeAllPushButton.clicked.connect(self.refAnalyzeAll)
-     #    #self.connect(self.ui.refDataListWidget,SIGNAL('itemChanged(QListWidgetItem*)'), self.updateRefPlotData)
         self.ui.refDataListWidget.itemChanged.connect(self.updateRefPlotData)
-     #    self.connect(self.ui.refQcLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
         self.ui.refQcLineEdit.returnPressed.connect(self.refFieldTyped)
-     #    self.connect(self.ui.refQoffLineEdit,SIGNAL('returnPressed()'),self.updateRefPlotData)
         self.ui.refQoffLineEdit.returnPressed.connect(self.refFieldTyped)
-     #    self.connect(self.ui.refRRFCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refRRFCheckBox.setChecked(True)      # #429 (owner, 2026-12-03): R/R_F on show by default
         self.ui.refRRFCheckBox.stateChanged.connect(self.updateRefPlotData)
-     #    self.connect(self.ui.refLogYCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refLogYCheckBox.stateChanged.connect(self.updateRefPlotData)
-     #    self.connect(self.ui.refQzSqrCheckBox,SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refQzSqrCheckBox.stateChanged.connect(self.updateRefPlotData)
-     #    self.connect(self.ui.refDelPushButton,SIGNAL('clicked()'),self.delRefDataList)
         self.ui.refDelPushButton.clicked.connect(self.delRefDataList)
-     #    self.connect(self.ui.refSeaWinLineEdit, SIGNAL('returnPressed()'),self.refAnalyze)
         self.ui.refSeaWinLineEdit.returnPressed.connect(self.refAnalyzeFromField)
-     #    self.connect(self.ui.refExportPushButton,SIGNAL('clicked()'), self.saveRefData)
         self.ui.refExportPushButton.clicked.connect(self.saveRefData)
         self.ui.refRRFCheckBox.setToolTip(
             'Plot R divided by the Fresnel reflectivity R_F(Qz + Qoff) of the Qc in the field (on by default, owner '
@@ -519,172 +454,88 @@ class MainWindow (QMainWindow):
             'reads; with "+ covariance", the sidecar XModFit fits with. The name is proposed from the SPEC file, the '
             'sample (the macro that ran the series, when the file records it) and the scans; the folder is the one '
             'of the last Export (F105)')
-     #    self.connect(self.ui.refAddFilePushButton, SIGNAL('clicked()'), self.addRefFiles)
         self.ui.refAddFilePushButton.clicked.connect(self.addRefFiles)
-     #    self.connect(self.ui.refRemoveFilePushButton, SIGNAL('clicked()'), self.removeRefFiles)
         self.ui.refRemoveFilePushButton.clicked.connect(self.removeRefFiles)
-     #    self.connect(self.ui.refRefFileListWidget, SIGNAL('itemSelectionChanged()'), self.updateSelectedRefFiles)
         self.ui.refRefFileListWidget.itemSelectionChanged.connect(self.updateSelectedRefFiles)
-     #    self.connect(self.ui.refLegendCheckBox,SIGNAL('stateChanged(int)'), self.updateRefPlotData)
         self.ui.refLegendCheckBox.stateChanged.connect(self.updateRefPlotData)
-     #    self.connect(self.ui.refLegendLocComboBox,SIGNAL('currentIndexChanged(int)'), self.updateRefPlotData)
         self.ui.refLegendLocComboBox.currentIndexChanged.connect(self.updateRefPlotData)
-     #    #self.connect(self.ui.refCenCheckBox, SIGNAL('stateChanged(int)'),)
-     #    self.connect(self.ui.refCenLineEdit, SIGNAL('returnPressed()'), self.refAnalyze)
         self.ui.refCenLineEdit.returnPressed.connect(self.refAnalyzeFromField)
-     #    self.connect(self.ui.pilLineAreaPushButton, SIGNAL('clicked()'), self.updateCutData)
         self.ui.pilLineAreaPushButton.clicked.connect(self.lineAreaCut)
-     #    self.connect(self.ui.pilIntRangeLineEdit, SIGNAL('returnPressed()'), self.updateCutData)
         self.ui.pilIntRangeLineEdit.returnPressed.connect(self.updateCutData)
-     #    self.connect(self.ui.cutLogXCheckBox, SIGNAL('stateChanged(int)'),self.updateCutPlotData)
         self.ui.cutLogXCheckBox.stateChanged.connect(self.updateCutPlotData)
-     #    self.connect(self.ui.cutLogYCheckBox, SIGNAL('stateChanged(int)'),self.updateCutPlotData)
         self.ui.cutLogYCheckBox.stateChanged.connect(self.updateCutPlotData)
-     #    self.connect(self.ui.cutGridCheckBox, SIGNAL('stateChanged(int)'),self.updateCutPlotData)
         self.ui.cutGridCheckBox.stateChanged.connect(self.updateCutPlotData)
-     #    self.connect(self.ui.cutLegendCheckBox, SIGNAL('stateChanged(int)'),self.updateCutPlotData)
         self.ui.cutLegendCheckBox.stateChanged.connect(self.updateCutPlotData)
         self.setupCutFit()
         self.setupSeriesBox()
         self.setupLive()
-     #    self.connect(self.ui.cutLegendLocComboBox, SIGNAL('currentIndexChanged(int)'),self.updateCutPlotData)
         self.ui.cutLegendLocComboBox.currentIndexChanged.connect(self.updateCutPlotData)
-     #    self.connect(self.ui.cutErrorbarCheckBox, SIGNAL('stateChanged(int)'),self.updateCutData)
         self.ui.cutErrorbarCheckBox.stateChanged.connect(self.updateCutData)
-     #    self.connect(self.ui.cutExportPushButton, SIGNAL('clicked()'),self.saveCutData)
         self.ui.cutExportPushButton.clicked.connect(self.saveCutData)
-     #    self.connect(self.ui.cutOffsetCheckBox, SIGNAL('stateChanged(int)'),self.updateCutData)
         self.ui.cutOffsetCheckBox.stateChanged.connect(self.updateCutData)
-     #    self.connect(self.ui.cutOffsetLineEdit, SIGNAL('returnPressed()'),self.updateCutData)
         self.ui.cutOffsetLineEdit.returnPressed.connect(self.updateCutData)
-     #    self.connect(self.ui.mcaExportPushButton, SIGNAL('clicked()'),self.saveMcaData)
         self.ui.mcaExportPushButton.clicked.connect(self.saveMcaData)
-     #    self.connect(self.ui.mcaOffsetCheckBox, SIGNAL('stateChanged(int)'),self.updateMcaPlotData)
         self.ui.mcaOffsetCheckBox.stateChanged.connect(self.updateMcaPlotData)
-     #    self.connect(self.ui.mcaOffsetLineEdit, SIGNAL('returnPressed()'),self.updateMcaPlotData)
         self.ui.mcaOffsetLineEdit.returnPressed.connect(self.updateMcaPlotData)
-     #    self.connect(self.ui.mcaFitPushButton, SIGNAL('clicked()'), self.mcaPeakFit)
         self.ui.mcaFitPushButton.clicked.connect(self.mcaPeakFit)
-     #    self.connect(self.ui.mcaFitAllPushButton, SIGNAL('clicked()'), self.mcaPeakFitAll)
         self.ui.mcaFitAllPushButton.clicked.connect(self.mcaPeakFitAll)
-     # #   self.connect(self.ui.mcaSumPushButton, SIGNAL('clicked()'), self.mcaSum)
-     #    self.connect(self.ui.mcaSumAllPushButton, SIGNAL('clicked()'), self.mcaSumAll)
         self.ui.mcaSumAllPushButton.clicked.connect(self.mcaSumAll)
-     #    self.connect(self.ui.mcaAcceptPushButton, SIGNAL('clicked()'), self.mcaAcceptPeak)
         self.ui.mcaAcceptPushButton.clicked.connect(self.mcaAcceptPeak)
-     # #   self.connect(self.ui.mcaFrameCheckBox, SIGNAL('stateChanged(int)'), self.updateMcaInt)
-     # #   self.connect(self.ui.mcaQzCheckBox, SIGNAL('stateChanged(int)'), self.updateMcaInt)
-     # #   self.connect(self.ui.mcaEnergyCheckBox, SIGNAL('stateChanged(int)'), self.updateMcaInt)
-     #    self.connect(self.ui.mcaXAxisComboBox,SIGNAL('currentIndexChanged(int)'), self.updateMcaInt)
         self.ui.mcaXAxisComboBox.currentIndexChanged.connect(self.updateMcaInt)
-     #    self.connect(self.ui.mcaDelPushButton, SIGNAL('clicked()'), self.mcaDelIntData)
         self.ui.mcaDelPushButton.clicked.connect(self.mcaDelIntData)
-     #    self.connect(self.ui.mcaMergePushButton, SIGNAL('clicked()'), self.mcaIntMergeDia)
         self.ui.mcaMergePushButton.clicked.connect(self.mcaIntMergeDia)
-     #    self.connect(self.ui.mcaExportIntPushButton, SIGNAL('clicked()'), self.mcaSaveIntData)
         self.ui.mcaExportIntPushButton.clicked.connect(self.mcaSaveIntData)
-     #    self.connect(self.ui.mcaAddFilePushButton, SIGNAL('clicked()'),self.addMcaFiles)
         self.ui.mcaAddFilePushButton.clicked.connect(self.addMcaFiles)
-     #    self.connect(self.ui.mcaRemoveFilePushButton, SIGNAL('clicked()'),self.removeMcaFiles)
         self.ui.mcaRemoveFilePushButton.clicked.connect(self.removeMcaFiles)
-     #    self.connect(self.ui.mcaFileListWidget, SIGNAL('itemSelectionChanged()'),self.updateSelectedMcaFiles)
         self.ui.mcaFileListWidget.itemSelectionChanged.connect(self.updateSelectedMcaFiles)
-     #    self.connect(self.ui.cutClearGraphPushButton, SIGNAL('clicked()'),self.clearCutGraph)
         self.ui.cutClearGraphPushButton.clicked.connect(self.clearCutGraph)
-     #    self.connect(self.ui.backgroundPushButton, SIGNAL('clicked()'),self.addBGImagestoList)
         self.ui.backgroundPushButton.clicked.connect(self.addBGImagestoList)
-     #    self.connect(self.ui.removePushButton, SIGNAL('clicked()'), self.removeBGImages)
         self.ui.removePushButton.clicked.connect(self.removeBGImages)
         self.ui.removePushButton.setToolTip('Take the selected frames out of the Background list. The frames on show '
                                             'are read again with the rows still selected, as counts when none is (#470).')
-     #    self.connect(self.ui.backgroundListWidget, SIGNAL('itemSelectionChanged()'),self.bgSelectionChanged)
         self.ui.backgroundListWidget.itemSelectionChanged.connect(self.bgSelectionChanged)
-     #    self.connect(self.ui.bgSelectAllCheckBox, SIGNAL('stateChanged(int)'),self.bgSelectAll)
         self.ui.bgSelectAllCheckBox.stateChanged.connect(self.bgSelectAll)
         self.ui.bgFacLineEdit.returnPressed.connect(self.imageSelectedScanChanged)   # re-read with the new factor, whichever detector
-     #    self.connect(self.ui.scanListWidget, SIGNAL('doubleClicked(QModelIndex)'),self.displayScanInfo)
         self.ui.scanListWidget.doubleClicked.connect(self.displayScanInfo)
-     #   # self.connect(self.ui.pilGIDPushButton, SIGNAL('clicked()'),self.pilGIDData)
-     #   # self.connect(self.ui.pilGIDPatchPushButton, SIGNAL('clicked()'),self.pilGIDpatchData)
-     #    self.connect(self.ui.gidComboBox, SIGNAL('activated(int)'),self.pilGID)
         self.ui.gidComboBox.activated.connect(self.pilGID)
-     #    self.connect(self.ui.gisaxsComboBox, SIGNAL('activated(int)'),self.pilGISAXS)
         self.ui.gisaxsComboBox.activated.connect(self.pilGISAXS)
-     #    self.connect(self.ui.pilMoviePushButton, SIGNAL('clicked()'),self.pilMovieShow)
         self.ui.pilMoviePushButton.clicked.connect(self.pilMovieShow)
-     #    self.connect(self.ui.pilBurnPushButton, SIGNAL('clicked()'),self.pilBurnTest)
         self.ui.pilBurnPushButton.clicked.connect(self.pilBurnTest)
-     #    self.connect(self.ui.pilGioxsPushButton,SIGNAL('clicked()'),self.gioxsDisplay)
         self.ui.pilGioxsPushButton.clicked.connect(self.gioxsDisplay)
-     #    self.connect(self.ui.refNormFacCheckBox, SIGNAL('stateChanged(int)'),self.updateRefPlotData)
         self.ui.refNormFacCheckBox.stateChanged.connect(self.updateRefPlotData)
-     #    self.connect(self.ui.pilAspectComboBox, SIGNAL('currentIndexChanged(int)'),self.update2dPlots)
         self.ui.pilAspectComboBox.currentIndexChanged.connect(self.update2dPlots)
-     #    self.connect(self.ui.plotAddFilePushButton, SIGNAL('clicked()'),self.addPlotFile)
         self.ui.plotAddFilePushButton.clicked.connect(self.addPlotFile)
-     #    self.connect(self.ui.plotRemoveFilePushButton, SIGNAL('clicked()'), self.removePlotFile)
         self.ui.plotRemoveFilePushButton.clicked.connect(self.removePlotFile)
-     #    self.connect(self.ui.plotFileListWidget, SIGNAL('itemSelectionChanged()'),self.updateSelectedPlotFile)
         self.ui.plotFileListWidget.itemSelectionChanged.connect(self.updateSelectedPlotFile)
-     #    self.connect(self.ui.plotLogXCheckBox, SIGNAL('stateChanged(int)'),self.updatePlotPlot)
         self.ui.plotLogXCheckBox.stateChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.plotLogYCheckBox, SIGNAL('stateChanged(int)'),self.updatePlotPlot)
         self.ui.plotLogYCheckBox.stateChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.plotGridCheckBox, SIGNAL('stateChanged(int)'),self.updatePlotPlot)
         self.ui.plotGridCheckBox.stateChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.plotLegendCheckBox, SIGNAL('stateChanged(it)'),self.updatePlotPlot)
         self.ui.plotLegendCheckBox.stateChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.plotLegendLocComboBox, SIGNAL('currentIndexChanged(int)'),self.updatePlotPlot)
         self.ui.plotLegendLocComboBox.currentIndexChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.onedLabelSizeSpinBox,SIGNAL('valueChanged(int)'),self.updatePlotPlot)
         self.ui.onedLabelSizeSpinBox.valueChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.onedTickSizeSpinBox,SIGNAL('valueChanged(int)'),self.updatePlotPlot)
         self.ui.onedTickSizeSpinBox.valueChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.onedStyComboBox,SIGNAL('currentIndexChanged(int)'),self.updatePlotPlot)
         self.ui.onedStyComboBox.currentIndexChanged.connect(self.updatePlotPlot)
-     #    self.connect(self.ui.plotRSPushButton, SIGNAL('clicked()'), self.setPlotScale)
         self.ui.plotRSPushButton.clicked.connect(self.setPlotScale)
-     #    self.connect(self.ui.plotPFPushButton, SIGNAL('clicked()'), self.dataPeakFit)
         self.ui.plotPFPushButton.clicked.connect(self.dataPeakFit)
-     #    self.connect(self.ui.plotMoveUpPushButton, SIGNAL('clicked()'), self.upPlotFile)
         self.ui.plotMoveUpPushButton.clicked.connect(self.upPlotFile)
-     #    self.connect(self.ui.plotMoveDownPushButton, SIGNAL('clicked()'), self.downPlotFile)
         self.ui.plotMoveDownPushButton.clicked.connect(self.downPlotFile)
-     #    self.connect(self.ui.graPushButton, SIGNAL('clicked()'),self.graPlotPlot)
         self.ui.graPushButton.clicked.connect(self.graPlotPlot)
-     #    self.connect(self.ui.savegraPushButton, SIGNAL('clicked()'),self.saveGraPlotData)
         self.ui.savegraPushButton.clicked.connect(self.saveGraPlotData)
-     #    self.connect(self.ui.twodPlotAddFilePushButton, SIGNAL('clicked()'),self.add2dPlotFile)
         self.ui.twodPlotAddFilePushButton.clicked.connect(self.add2dPlotFile)
-     #    self.connect(self.ui.twodPlotRemoveFilePushButton, SIGNAL('clicked()'), self.remove2dPlotFile)
         self.ui.twodPlotRemoveFilePushButton.clicked.connect(self.remove2dPlotFile)
-     #    self.connect(self.ui.twodPlotFileListWidget, SIGNAL('itemSelectionChanged()'),self.updateSelected2dPlotFile)
         self.ui.twodPlotFileListWidget.itemSelectionChanged.connect(self.updateSelected2dPlotFile)
-     #    self.connect(self.ui.twodCMapComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlotPlot)
         self.ui.twodCMapComboBox.currentIndexChanged.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodLogIntCheckBox, SIGNAL('stateChanged(int)'),self.update2dPlotPlot)
         self.ui.twodLogIntCheckBox.stateChanged.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodMinHorizontalSlider, SIGNAL('sliderReleased()'),self.update2dPlotPlot)
         self.ui.twodMinHorizontalSlider.sliderReleased.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodMaxHorizontalSlider, SIGNAL('sliderReleased()'),self.update2dPlotPlot)
         self.ui.twodMaxHorizontalSlider.sliderReleased.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodMinLineEdit, SIGNAL('returnPressed()'),self.update2dPlotPlot)
         self.ui.twodMinLineEdit.returnPressed.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodMaxLineEdit, SIGNAL('returnPressed()'),self.update2dPlotPlot)
         self.ui.twodMaxLineEdit.returnPressed.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodUpdatePlotPushButton, SIGNAL('clicked()'),self.update2dIntPolData)
         self.ui.twodUpdatePlotPushButton.clicked.connect(self.update2dIntPolData)
-     #    self.connect(self.ui.twodIntPolComboBox, SIGNAL('currentIndexChanged(int)'),self.update2dPlotPlot)
         self.ui.twodIntPolComboBox.currentIndexChanged.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodLabelSizeSpinBox,SIGNAL('valueChanged(int)'),self.update2dPlotPlot)
         self.ui.twodLabelSizeSpinBox.valueChanged.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodTickSizeSpinBox,SIGNAL('valueChanged(int)'),self.update2dPlotPlot)
         self.ui.twodTickSizeSpinBox.valueChanged.connect(self.update2dPlotData)
-     #    self.connect(self.ui.twodColBarCheckBox,SIGNAL('stateChanged(int)'),self.update2dPlotPlot)
         self.ui.twodColBarCheckBox.stateChanged.connect(self.update2dPlotPlot)
-     #    self.connect(self.ui.twodMinHorizontalSlider, SIGNAL('sliderReleased()'), self.update2dMinSlider)
         self.ui.twodMinHorizontalSlider.sliderReleased.connect(self.update2dMinSlider)
-     #    self.connect(self.ui.twodMaxHorizontalSlider, SIGNAL('sliderReleased()'), self.update2dMaxSlider)
         self.ui.twodMaxHorizontalSlider.sliderReleased.connect(self.update2dMaxSlider)
         self.ui.pilCutDirComboBox.currentIndexChanged.connect(self.updatePilCutRange)
 
@@ -850,13 +701,6 @@ class MainWindow (QMainWindow):
         self.ui.cutPlotMplWidget.canvas.draw()
         self.roiClearPanels()      # the ROI close-ups (F71), on both tabs
         self.ui.refQzListWidget.clear()
-        # self.connect(self.ui.scanListWidget, SIGNAL('itemSelectionChanged()'),self.scanListChanged)
-        # self.connect(self.ui.imageListWidget, SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
-        # self.connect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
-        # self.connect(self.ui.spXComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
-        # self.connect(self.ui.spYComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
-        # self.connect(self.ui.spY2ComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
-        # self.connect(self.ui.spNComboBox, SIGNAL('currentIndexChanged(int)'),self.updateSpecPlotData)
         # self.disconnect(self.ui.scanListWidget, SIGNAL('itemSelectionChanged()'),self.scanListChanged)
         self.ui.scanListWidget.itemSelectionChanged.connect(self.scanListChanged)
         # self.disconnect(self.ui.imageListWidget, SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
@@ -1656,7 +1500,6 @@ class MainWindow (QMainWindow):
             self.ui.scanListWidget.itemSelectionChanged.disconnect(self.scanListChanged)
             for item in self.selectedScans:
                 item.setSelected(False)
-            # self.connect(self.ui.scanListWidget, SIGNAL('itemSelectionChanged()'),self.scanListChanged)
             self.ui.scanListWidget.itemSelectionChanged.connect(self.scanListChanged)
             self.ui.specPlotMplWidget.canvas.ax.clear()
             self.ui.specPlotMplWidget.canvas.draw()
@@ -1753,7 +1596,6 @@ class MainWindow (QMainWindow):
                 else:
                     self.selectedScanNums=self.selectedScanNums+scan
             #self.selectedScanNums=[item for item in self.selectedScanNums]
-            # self.connect(self.ui.scanListWidget, SIGNAL('itemSelectionChanged()'),self.scanListChanged)
             snum=[int(item.split()[1]) for item in self.scanlines]
             for i in self.selectedScanNums:
                 # self.ui.scanListWidget.setItemSelected(self.ui.scanListWidget.item(snum.index(i)),True)
@@ -2021,41 +1863,6 @@ class MainWindow (QMainWindow):
             return
         index_labels(self.ui.specPlotMplWidget.canvas.ax,x,y,range(len(x)),color='r')   # F113
         
-    def specPeakFit(self,x,y,yerr):
-        par=[x[np.argmax(y)],np.abs(x[-1]-x[0])/2.0,np.max(y),0.0,0.0,np.abs(x[0]-x[1]),0.0,1]
-        p=leastsq(self.specPeakRes1,par,args=(x,y,yerr),maxfev=5000)
-        if p[0][1]<np.abs(x[0]-x[1]):
-            p=leastsq(self.specPeakRes2,par,args=(x,y,yerr),maxfev=5000)
-        self.specFitPar=p[0]
-        
-    
-    def specPeakRes1(self,par,x,y,yerr):
-        if np.all(np.where(yerr>0,1,0))==True:
-            return (y-self.specPeakFun1(par,x))/yerr
-        else:
-            return (y-self.specPeakFun1(par,x))
-            
-    def specPeakRes2(self,par,x,y,yerr):
-        if np.all(np.where(yerr>0,1,0))==True:
-            return (y-self.specPeakFun2(par,x))/yerr
-        else:
-            return (y-self.specPeakFun2(par,x))
-            
-        
-    def specPeakFun1(self, par, x):
-        par[1]=np.abs(par[1])
-        par[5]=np.abs(par[5])
-        par[7]=-1
-        return par[2]*((1+np.tanh((x-par[0]+par[1]/2)/par[5]))/2+(np.tanh(-(x-par[0]-par[1]/2)/par[5])+1)/2)+par[3]+par[4]*(x-par[0])+par[6]*(x-par[0])**2
-    
-    def specPeakFun2(self, par, x):
-        par[1]=np.abs(par[1])
-        sig=par[1]/2.0/np.sqrt(2.0*np.log(2.0))
-        par[7]=1
-        return par[2]*np.exp(-(x-par[0])**2/2.0/sig**2)+par[3]+par[4]*x
-        
-
-        
     def checkSameScans(self):
         scanvar=[self.specData[i]['ScanVar'] for i in self.selectedScanNums]
         return all(x==scanvar[0] for  x in scanvar)
@@ -2103,7 +1910,6 @@ class MainWindow (QMainWindow):
         except:
             self.messageBox('MCA file(s) of selected scans do not exit!')
         self.noteMcaAbsorbers()
-        # self.connect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
         
     MONC_PHOTONS='Monc Photons'
@@ -3902,9 +3708,7 @@ class MainWindow (QMainWindow):
             'signal shape: the reader does not check.' % ('%.4g 1/A' % (default/0.1) if x=='qz' and default else
                                                            'not known', fluorescence.QZ_JITTER))
         self.uimcamerge.show()
-        # self.connect(self.uimcamerge.cancelPushButton, SIGNAL('clicked()'), self.mcaMergeDiaClose)
         self.uimcamerge.cancelPushButton.clicked.connect(self.mcaMergeDiaClose)
-        # self.connect(self.uimcamerge.okPushButton, SIGNAL('clicked()'), self.mcaIntMerge)
         self.uimcamerge.okPushButton.clicked.connect(self.mcaIntMerge)
             
     def mcaMergeDiaClose(self):
@@ -4688,7 +4492,6 @@ class MainWindow (QMainWindow):
             self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
             for i in range(self.ui.imageListWidget.count()):
                 self.ui.imageListWidget.item(i).setSelected(True)#setItemSelected(self.ui.imageListWidget.item(i),True)
-            # self.connect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
             self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
             self.imageSelectedScanChanged()
         else:
@@ -4700,7 +4503,6 @@ class MainWindow (QMainWindow):
             self.ui.imageListWidget.itemSelectionChanged.disconnect(self.imageSelectedScanChanged)
             for items in self.selectedPilFrames:
                 items.setSelected(False)
-            # self.connect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
             self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
             self.ui.imageSelectAllCheckBox.setCheckState(0)
         elif self.ui.imageSelectAllCheckBox.checkState()!=0 and self.specPar[self.selectedScanNums[0]]['Detector']=='Vortex':
@@ -4874,7 +4676,6 @@ class MainWindow (QMainWindow):
         self.pilErrorData={}
         self.pilGIOXSData={}
         self.pilGIOXSErrorData={}
-        # self.connect(self.ui.imageListWidget,SIGNAL('itemSelectionChanged()'),self.imageSelectedScanChanged)
         self.ui.imageListWidget.itemSelectionChanged.connect(self.imageSelectedScanChanged)
 
     def pilSelectedScanChanged(self):
@@ -6785,11 +6586,8 @@ class MainWindow (QMainWindow):
             self.uipdgioxs=uic.loadUi(resource('pdgioxs.ui'), Dialog)
             self.uipdgioxs.frameLineEdit.setText(str(len(self.selectedPilFramesNums)))
             self.uipdgioxs.show()
-            # self.connect(self.uipdgioxs.closePushButton, SIGNAL('clicked()'), self.pilGioxsClose)
             self.uipdgioxs.closePushButton.clicked.connect(self.pilGioxsClose)
-            # self.connect(self.uipdgioxs.runPushButton, SIGNAL('clicked()'), self.pilGioxsRun)
             self.uipdgioxs.runPushButton.clicked.connect(self.pilGioxsRun)
-            # self.connect(self.uipdgioxs.savePushButton, SIGNAL('clicked()'), self.pilGioxsSave)
             self.uipdgioxs.savePushButton.clicked.connect(self.pilGioxsSave)
             self.pilGioxsRun()
             
@@ -8104,7 +7902,6 @@ class MainWindow (QMainWindow):
                 # self.disconnect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
                 self.ui.pilAxesComboBox.currentIndexChanged.disconnect(self.update2dPlots)
                 self.ui.pilAxesComboBox.setCurrentIndex(2)
-                # self.connect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
                 self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
             if self.ui.pilSpecCheckBox.checkState() != 0:  # if this CB is checked, use spec value
                 if self.checkSameArrays(self.pilSelectedX) == False or self.checkSameArrays(self.pilSelectedY) == False or self.checkSameArrays(self.pilSelected_Dist) == False:
@@ -8666,9 +8463,7 @@ class MainWindow (QMainWindow):
         Dialog=QDialog(self)                
         self.uipdformfac=uic.loadUi(resource('pdformfac.ui'), Dialog)
         self.uipdformfac.show()
-        # self.connect(self.uipdformfac.updatePushButton, SIGNAL('clicked()'),self.updateFormFactor)  #update gid plot with formfactor
         self.uipdformfac.updatePushButton.clicked.connect(self.updateFormFactor)
-        # self.connect(self.uipdformfac.okPushButton, SIGNAL('clicked()'),self.presetFormFactor) #preset formfactor
         self.uipdformfac.okPushButton.clicked.connect(self.presetFormFactor)
         
     def readFormFactor(self):
@@ -8721,7 +8516,6 @@ class MainWindow (QMainWindow):
             self.ui.pilAxesComboBox.currentIndexChanged.disconnect(self.update2dPlots)
             if str(self.ui.pilAxesComboBox.currentText()) not in ('Angles','Q'):   # Pixels or mm (#300): Q
                 self.ui.pilAxesComboBox.setCurrentIndex(2)
-            # self.connect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.pilGIDshow=1
         self.pilGISAXSshow=0
@@ -9260,13 +9054,6 @@ class MainWindow (QMainWindow):
             kw.append('bad_pixel_iterations=%d, bad_pixel_factor=%d' % (int(self.ui.pilBPCiteSpinBox.value()),int(self.ui.pilBPCfacSpinBox.value())))
         return head+'gid = exp.gid(%r, %s)\ngid.save(%r)' % (scans,', '.join(kw),name)
 
-    def imagehjoin(self, data1, data2):
-        return gidmod.hjoin(data1,data2,getattr(self,'gidJoinLog',None),getattr(self,'gidJoinLabel',''),self.messageBox)
-
-    def imagevjoin(self, data1, data2):
-        return gidmod.vjoin(data1,data2,self.gidParams.vjoin_kind,getattr(self,'gidJoinLog',None),
-                            getattr(self,'gidJoinLabel',''),self.messageBox)
-
     def sortedScans(self,data, mtype='dth'):  #reture the order of scans from low dth to higt dth, also works for sorting qz in the ref
         if len(data)<2:
             return list(data.keys())
@@ -9290,109 +9077,6 @@ class MainWindow (QMainWindow):
                 sorted_keys.append(sorted_x[i][0]) #make an array for keys (scan number) based on the dth range
             return sorted_keys
         
-    def polynomial(self,x,*p):    #define polynomial function
-        return sum([p[i]*x**i for i in range(len(p))])
-        
-    def pilGIDData(self):
-        #print 'I am missing'
-        self.gidPinholeMap=False                   # this view is not a pinhole map: no error parts (#245)
-        if self.pilGIDshow==0:
-            # self.disconnect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
-            self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
-            self.ui.pilAxesComboBox.setCurrentIndex(1)
-            # self.connect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
-            self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
-        self.pilGIDshow=1
-        aspect=str(self.ui.pilAspectComboBox.currentText())
-        vmax=float(self.ui.pilMaxLineEdit.text())
-        vmin=float(self.ui.pilMinLineEdit.text())
-        self.pilFigureReset()
-        self.pilxleft=self.xcenter-(float(self.ui.pilHSlitLineEdit.text())-1)/2
-        self.pilxright=self.xcenter+(float(self.ui.pilHSlitLineEdit.text())-1)/2
-        self.pilhintDatadic={}
-        self.noteMixedAbsorbers([self.pil_AbsNum[i] for i in self.selectedPilFramesNums],'GID patching')
-        cmap=str(self.ui.pilCMapComboBox.currentText())
-        self.absfac=self.absorberModel()
-        #sortedFrameNums=np.array(self.selectedPilFramesNums)[np.argsort(np.array(self.pil_Dth))]
-        j=0   #for xcenter and ycenter, which are already defined in self.selectedPilFramesNums
-        for i in self.selectedPilFramesNums:
-            self.pilatus.plotHint({i:self.pilData[i]},{i:self.pilErrorData[i]},absfac=self.absfac,absnum=[self.pil_AbsNum[i]],cen=[self.pilX[i],self.pilY[i]], hroi=[self.pilxleft[j]-1, self.pilxright[j]-1], vroi=[5,self.pilShape()[0]-1], ax_type='Angles', wavelength=[self.pil_Wavelength[i]],s2d_dist=[self.pil_Dist[i]], sh=[self.pil_Sh[i]],alpha=self.pilAlpha[i], truealpha=self.pilTrueAlpha[i], mon=[self.pilMonc[i]], gain=self.pilGains([self.pilScanNum[i]]))
-            #ang=((self.pilatus.hintData[:,0]-self.ycenter[j])*self.pilatus.pix_size/self.distance[0]+np.arcsin(2.0*np.sin(self.pilAlpha[i])-np.sin(self.pilTrueAlpha[i])))*180/np.pi #convert pixle to beta
-            #print self.pilatus.hintData[0][0]             
-            j=j+1
-            ckey=float(format(self.pil_Dth[i]*180/np.pi,'.2f'))
-            if ckey in self.pilhintDatadic:
- #               self.pilhintDatadic[ckey].append(np.vstack((ang,self.pilatus.hintData[:,1],self.pilatus.hintData[:,2])).transpose())  #same dth but may be different starting qz 
-                self.pilhintDatadic[ckey].append(np.vstack((self.pilatus.hintData[:,0],self.pilatus.hintData[:,1],self.pilatus.hintData[:,2])).transpose())
-            else:
- #               self.pilhintDatadic[ckey]=[np.vstack((ang,self.pilatus.hintData[:,1],self.pilatus.hintData[:,2])).transpose()]
-                self.pilhintDatadic[ckey]=[np.vstack((self.pilatus.hintData[:,0],self.pilatus.hintData[:,1],self.pilatus.hintData[:,2])).transpose()]
-        lengths=np.array([len(self.pilhintDatadic[key]) for key in sorted(self.pilhintDatadic.keys())])
-#        if np.any(lengths!=lengths[0]):
-#            self.messageBox('Error:: Couldnot patch the frames perhaps some frames are missing for doing #the patch.')
-#        else:
-        self.pilhintData=[]
-        self.pilhintErrorData=[]
-        pilXAxis=[]
-        for keys in sorted(self.pilhintDatadic.keys()):
-            data=sorted(self.pilhintDatadic[keys],key=lambda x:x[0,0])  #each data for same qxy 
-            pdata={}
-            for i in range(len(data)): #creating dictonary of same starting qz's with averaging the same starting qz arrays
-                c1keys=float(format(data[i][0,0],'.3f'))
-                if c1keys in pdata: #same starting qz
-                    pdata[c1keys]=(pdata[c1keys]+data[i])/2.0   #averaging 
-                else: #different starting qz
-                    pdata[c1keys]=data[i]
-            keys1=sorted(pdata.keys())  #starting qz for different images with same qxy (i.e., dth)
-            pdata2=pdata[keys1[0]]  # data of low starting qz for this dth 
-            for i in range(1,len(keys1)):
-                overlap1=np.where(pdata2[:,0]>=pdata[keys1[i]][0,0]) #create a list of pixles in lower qz data, which has larger qz than the first point of higher qz data 
-                overlap2=np.where(pdata[keys1[i]][:,0]<=pdata2[-1,0]) #create a list of pixles in higher qz data, which has smaller qz than the last point of smaller qz data 
-                f=interp1d(pdata[keys1[i]][overlap2,0][0],pdata[keys1[i]][overlap2,1][0]) #create the interpreation function based on the higher qz data in the overlap area
-                fac=np.sum(pdata2[overlap1[0][:-1],1])/np.sum(f(pdata2[overlap1[0][:-1],0])) #calculate the scale factor
-                pdata[keys1[i]][:,1]=fac*pdata[keys1[i]][:,1]
-                pdata[keys1[i]][:,2]=fac*pdata[keys1[i]][:,2]
-                pdata2=np.vstack((pdata2[:overlap1[0][0],:],pdata[keys1[i]]))
-            self.pilhintData.append(list(pdata2[:,1]))  #sige intensity for pilhintData for this dth
-            self.pilhintErrorData.append(list(pdata2[:,2]))  #sign errorbar of intensity for pilhintData for this dth
-            pilXAxis.append(float(keys))  #sign x-axis for this dth
-        pilYAxis=list(pdata2[:,0])  #sign y-axis for all dth
-        self.pilhintData=np.array(self.pilhintData).transpose()
-        self.pilhintErrorData=np.array(self.pilhintErrorData).transpose()
-        self.pilXAxs, self.pilYAxs=np.meshgrid(pilXAxis,pilYAxis)
-        self.pil_xlabel=r'$2\theta$'+' '+r'$[\deg]$'
-        self.pil_ylabel=r'$\beta$'+' '+r'$[\deg]$'
-        vmax=np.max(self.pilhintData)
-
-#            if str(self.ui.pilAxesComboBox.currentText())=='Angles':
-#                self.pilYAxs=((self.pilYAxs-self.ycenter[0])*self.pilatus.pix_size/self.distance[0]+self.alpha[0])*180/np.pi
-#                self.pil_ylabel= 'Theta [Degrees]'
-        if str(self.ui.pilAxesComboBox.currentText())=='Q':
-            self.pilYAxs==2.0*np.pi*(np.sin(self.pilYAxs*np.pi/180.0)+np.sin(self.pilTrueAlpha[0]))/self.wavelength[0] #this coversion is approximation. 
-            self.pilXAxs=4.0*np.pi*np.sin(self.pilXAxs*np.pi/2.0/180.0)/self.wavelength[0]  #this coversion is approximation.
-            self.pil_xlabel=r'$Q_{xy}$'+' '+r'$[\AA^{-1}]$'
-            self.pil_ylabel=r'$Q_z$'+' '+r'$[\AA^{-1}]$'
-        self.gidax=self.ui.pilMplWidget.canvas.fig.add_subplot(1,1,1)
-        if self.ui.pilLogIntCheckBox.checkState()!=0:
-            # one mesh, not a polygon per cell (mplwidget.mesh): the log map was the slow one (2026-11-23)
-            self.gid_p=mesh(self.gidax,self.pilXAxs, self.pilYAxs, np.log10(self.pilhintData),cmap=cmap,vmin=np.log10(vmin), vmax=np.log10(vmax))
-        else:
-            fint=interp1d(self.pilXAxs[0], self.pilhintData, kind='cubic')
-            #print self.pilXAxs[0], self.pilhintData, len(self.pilhintData), len(self.pilhintData[0])
-            newpilXAxis=np.linspace(self.pilXAxs[0][0],self.pilXAxs[0][-1],len(self.pilXAxs[0])*10)
-            inter_pilhitData=fint(newpilXAxis)
-            self.extent=[self.pilXAxs[0][0],self.pilXAxs[0][-1],self.pilYAxs[0][0],self.pilYAxs[-1][-1]]
-            self.gid_p=self.mapImshow(self.gidax,inter_pilhitData,extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower')            
-            #self.gid_p=self.gidax.pcolor(self.pilXAxs, self.pilYAxs, self.pilhintData,cmap=cmap,vmin=vmin, vmax=vmax)           
-        #self.gidax.set_xlim((np.min(self.pilXAxs),np.max(self.pilXAxs)))
-        #self.gidax.set_ylim((np.min(self.pilYAxs),np.max(self.pilYAxs)))
-        self.gidax.set_aspect(aspect)
-        self.gidax.set_xlabel(self.pil_xlabel)
-        self.gidax.set_ylabel(self.pil_ylabel)
-        self.ui.pilMplWidget.canvas.fig.colorbar(self.gid_p)
-        self.ui.pilMplWidget.canvas.draw()
-       
-    
 
     def format_coord(self,x,y):  # cursor interactive 
         numrows, numcols = self.Zdata.shape
@@ -9473,7 +9157,6 @@ class MainWindow (QMainWindow):
                 self.ui.refQzListWidget.item(self.ui.refQzListWidget.count()-1).setData(QZ_ROLE,float(self.pilFileQzs[i]))
                 self.refSortedFrameNums[j]=[i]
                 j=j+1
-        # self.connect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
         self.ui.refQzListWidget.itemSelectionChanged.connect(self.refQzListSelectionChanged)
         self.ui.refQzListWidget.item(0).setSelected(True)
         
@@ -9718,7 +9401,6 @@ class MainWindow (QMainWindow):
             # self.disconnect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
             self.ui.refQzListWidget.itemSelectionChanged.disconnect(self.refQzListSelectionChanged)
             self.ui.refQzListWidget.item(i-1).setSelected(False)
-            # self.connect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
             self.ui.refQzListWidget.itemSelectionChanged.connect(self.refQzListSelectionChanged)
             self.ui.refQzListWidget.item(i).setSelected(True)
             self.refAnalyze()
@@ -9992,9 +9674,7 @@ class MainWindow (QMainWindow):
         self.uirefpatch.show()
         self.pilreforder=0
         self.refApplyMask()                  # F92: masked points left out from the start, after repeats are merged
-        # self.connect(self.uirefpatch.dropPushButton, SIGNAL('clicked()'),self.pilRefPatchDrop)  #drop the data
         self.uirefpatch.dropPushButton.clicked.connect(self.pilRefPatchDrop)
-        # self.connect(self.uirefpatch.nextPushButton,SIGNAL('clicked()'),self.pilRefPatchNext) #go to the next overlap
         self.uirefpatch.nextPushButton.clicked.connect(self.pilRefPatchNext)
         from PyQt5.QtWidgets import QCheckBox, QLabel
         box=QCheckBox('Known ratio',Dialog)
@@ -10496,16 +10176,13 @@ class MainWindow (QMainWindow):
         self.uirefpatchsamescan.show()
         self.placeOverSpecPlot(Dialog,(960,760))   # #428, as the Ref Patch window
         self.pilrefsamescanorder=0
-        # self.connect(self.uirefpatchsamescan.dropPushButton, SIGNAL('clicked()'),self.pilRefSSDrop) #drop scans
         self.uirefpatchsamescan.dropPushButton.clicked.connect(self.pilRefSSDrop)
-        # self.connect(self.uirefpatchsamescan.mergePushButton, SIGNAL('clicked()'),self.pilRefSSMerge) #merge scans
         self.uirefpatchsamescan.mergePushButton.clicked.connect(self.pilRefSSMerge)
         self.uirefpatchsamescan.mergePushButton.setToolTip(
             'Merge these repeats into one scan: their counts and monitors are summed point by point and '
             'divided once (ΣN/ΣM, F81), so each repeat weighs by its monitor, the most likely common '
             'reflectivity. With equal monitors this is the plain average. The old average of the '
             'normalised repeats is a preference (repeats_legacy_average).')
-        # self.connect(self.uirefpatchsamescan.nextPushButton, SIGNAL('clicked()'),self.pilRefSSNext) #go to the next overlap
         self.uirefpatchsamescan.nextPushButton.clicked.connect(self.pilRefSSNext)
         self.refSameEnded=False
         Dialog.finished.connect(lambda result,d=Dialog: self.pilRefSameScanFinished(d))
@@ -15447,7 +15124,6 @@ class MainWindow (QMainWindow):
         self.g_l2=[self.specPar[i]['g_l2'] for i in self.selectedScanNums]
         self.uig_l2.g_l2ScanLineEdit.setText(str(scannum)[1:-1])
         self.uig_l2.g_l2CenterLineEdit.setText(str(self.g_l2center)[1:-1])
-        # self.connect(self.uig_l2.g_l2CalPushButton,SIGNAL('clicked()'), self.g_l2plot)
         self.uig_l2.g_l2CalPushButton.clicked.connect(self.g_l2plot)
         Dialog.exec_()
         
@@ -15502,7 +15178,6 @@ class MainWindow (QMainWindow):
         self.g_l2=[self.specPar[i]['g_l2'] for i in self.selectedScanNums]
         self.uig_l3.g_l3ScanLineEdit.setText(str(scannum)[1:-1])
         self.uig_l3.g_l3CenterLineEdit.setText(str(self.g_l3center)[1:-1])
-        # self.connect(self.uig_l3.g_l3CalPushButton,SIGNAL('clicked()'), self.g_l3plot)
         self.uig_l3.g_l3CalPushButton.clicked.connect(self.g_l3plot)
         Dialog.exec_()
         
@@ -15742,9 +15417,7 @@ class MainWindow (QMainWindow):
                 for j in range(4):
                     self.uiplotscale.scaleTW.setItem(i,j,QTableWidgetItem(str(self.plotscale[i][j])))
                     self.uiplotscale.scaleTW.item(i,j).setTextAlignment(Qt.AlignCenter)
-            # self.connect(self.uiplotscale.scaleTW, SIGNAL('cellChanged(int,int)'), self.updatePlotScale) #update the ref scale and plot
             self.uiplotscale.scaleTW.cellChanged.connect(self.updatePlotScale)
-            # self.connect(self.uiplotscale.closePB,SIGNAL('clicked()'), self.closePlotScale) #close the scale setup window
             self.uiplotscale.closePB.clicked.connect(self.closePlotScale)
             
     def updatePlotScale(self): #update the scale of each data in the plot
@@ -15809,21 +15482,13 @@ class MainWindow (QMainWindow):
                 self.uipeakfit.bgTW.setItem(i,0,QTableWidgetItem(str(self.fitbgpara[i])))
                 self.peakbgparadic[i]=[self.fitbgpara[i],False,None,None]
             self.updatePeakParaName()
-            # self.connect(self.uipeakfit.closePushButton, SIGNAL('clicked()'), self.closePeakFit) #close the peak fit window
             self.uipeakfit.closePushButton.clicked.connect(self.closePeakFit)
-            # self.connect(self.uipeakfit.fitPushButton, SIGNAL('clicked()'), self.fitPeakFit) #fit the selected data
             self.uipeakfit.fitPushButton.clicked.connect(self.fitPeakFit)
-            # self.connect(self.uipeakfit.numberOfPeakSpinBox, SIGNAL('valueChanged(int)'), self.modPeakPara) #change parameters with number of peaks
             self.uipeakfit.numberOfPeakSpinBox.valueChanged.connect(self.modPeakPara)
-            # self.connect(self.uipeakfit.bgSpinBox, SIGNAL('valueChanged(int)'), self.modBGPara) #change parameters for the bg
             self.uipeakfit.bgSpinBox.valueChanged.connect(self.modBGPara)
-            # self.connect(self.uipeakfit.exportFitPushButton,SIGNAL('clicked()'), self.savePeakFit) #save peak fit
             self.uipeakfit.exportFitPushButton.clicked.connect(self.savePeakFit)
-            # self.connect(self.uipeakfit.exportParaPushButton,SIGNAL('clicked()'), self.savePeakPara) #save peak fit
             self.uipeakfit.exportParaPushButton.clicked.connect(self.savePeakPara)
-            # self.connect(self.uipeakfit.peakTW,SIGNAL('cellDoubleClicked(int,int)'),partial(self.setupPeakPara,'peak')) #setup the peak para limits.
             self.uipeakfit.peakTW.cellDoubleClicked.connect(partial(self.setupPeakPara, 'peak'))
-            # self.connect(self.uipeakfit.bgTW,SIGNAL('cellDoubleClicked(int,int)'),partial(self.setupPeakPara,'bg')) #setup the peak bg para limits.
             self.uipeakfit.bgTW.cellDoubleClicked.connect(partial(self.setupPeakPara,'bg'))
     
     def closePeakFit(self): # close the peak fit window
@@ -15903,9 +15568,7 @@ class MainWindow (QMainWindow):
                 self.uipara.maxCB.setCheckState(2)
                 self.uipara.maxLE.setText(str(self.peakbgparadic[self.paranum][3]))
         self.uipara.show()
-        # self.connect(self.uipara.cancelPB, SIGNAL('clicked()'), self.cancelPeakPara)
         self.uipara.cancelPB.clicked.connect(self.cancelPeakPara)
-        # self.connect(self.uipara.okPB, SIGNAL('clicked()'), partial(self.takePeakPara,index))
         self.uipara.okPB.clicked.connect(partial(self.takePeakPara,index))
         
     def cancelPeakPara(self):
@@ -16307,9 +15970,5 @@ class MainWindow (QMainWindow):
         self.ui.twodPlotMplWidget.canvas.draw()
     
     
-    def questionDialog(self, question='Do you want to continue?'):
-        reply=QMessageBox.question(self, 'Message',
-            question, QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-        return reply
         
         

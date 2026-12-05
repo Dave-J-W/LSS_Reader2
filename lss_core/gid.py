@@ -319,7 +319,7 @@ def sorted_scans(data):
 
 
 def hjoin(data1, data2, log=None, label='', warn=None):
-    """Join two sets of profiles along 2θ (the window's ``imagehjoin``)."""
+    """Join two sets of profiles along 2θ (the legacy window's ``imagehjoin``, removed in #465)."""
     from interp_compat import interp2d_linear
     data1x = np.array([data1[i][0][0] for i in range(len(data1))])
     data1z = np.array([np.sum(data1[i][:, 2]) for i in range(len(data1))])
@@ -385,7 +385,7 @@ def hjoin(data1, data2, log=None, label='', warn=None):
 
 
 def vjoin(data1, data2, kind='cubic', log=None, label='', warn=None):
-    """Join two Qz levels along β (the window's ``imagevjoin``)."""
+    """Join two Qz levels along β (the legacy window's ``imagevjoin``, removed in #465)."""
     from interp_compat import interp2d_linear
     data1y = data1[0][:, 1]
     data2y = data2[0][:, 1]
