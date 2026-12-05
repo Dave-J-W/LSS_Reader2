@@ -123,8 +123,9 @@ def draw(fig, atlases, style=DETAIL):
     first = atlases[0]
     tracks = [t for t in style.tracks if dict(TRACKS).get(t)] if len(atlases) == 1 else []
     ratio = style.ratio and len(atlases) > 1
-    heights = [4.0] + [1.0] * ratio + [0.8] * len(tracks)
-    gs = fig.add_gridspec(len(heights), 1, height_ratios=heights, hspace=0.06)
+    heights = [4.0] + [1.0] * ratio + [0.6] * len(tracks)
+    gs = fig.add_gridspec(len(heights), 1, height_ratios=heights, hspace=0.06, left=0.07, right=0.95, top=0.98,
+                          bottom=0.06)
     ax = fig.add_subplot(gs[0])
     axes = [ax]
     for k in range(1, len(heights)):

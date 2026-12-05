@@ -1606,3 +1606,33 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   almost all by under 0.01 %.
 - **Caveat:** the legacy model ignores it. The script line carries it as 'low_background' when it is not 3.5. The
   figures: Tools, Reflectivity patching, "ref_low_counts" (docs/studies/ref_low_counts).
+
+## The reflectivity atlas, prototype (#449, 2026-12-04)
+
+- **Where:** View → "Experiment layouts (prototype)…", Reflectivity › Reduce & fit. The atlas takes the place of
+  the "R against Qz" and "R/RF against Qz" cards; the join factors, the joins table and its close-up stay below it.
+- **What it shows:** everything that goes into the curve. The points are coloured by the scan they came from; a
+  point where two scans share a Qz is drawn half in each colour. Each join is a band (J1, J2, …) coloured by its
+  worst flag: red "inspect: possible damage" when the joint fit is poor (its window had to shrink, or χ² p < 0.01)
+  or the slope changes across the join; then a step from the foils or P29, the sample moved, a slit moved. The
+  joint fit's curve is drawn over each join. The inset at the edge shows the edge fit, Qc, the Qoff proposals (edge
+  and smooth) and σ_Q. Tracks under the curve, sharing its Qz axis: Errors (σ/R in %, stacked by each part's share
+  of the variance, in Help › Error contributions' colours), Absorber, Slits (S1 and S2 gaps, ▼ at a change), Spot
+  (Sample_X and Tilt), Background (B̄/S), Monitor (Monc), ROI offset (px from the expected pixel), Dose (photons
+  by the end of each scan).
+- **Controls:** View: Detail (every layer) or Comparison (tracks, joins, inset and parts off; a 1σ band). R/R_F.
+  Errors: 1σ bars of the total or of the measurement alone, 2σ bars, a ±1σ or ±2σ band, violins, the parts stacked
+  by their variance shares (the segments add to σ), or each part's σ side by side (they do not add). Layers ▾:
+  each layer and track as a tick.
+- **Clicks:** a point shows its frame on the right, in the Pilatus tab's ROI close-up, as Ref Patch sums it, with
+  the point's error parts. A join's band opens its dialog: the overlap's points with an in/out tick and their
+  residuals to the joint fit, the points either side the fit used (shown, not edited), the factor as reduced, the
+  joint fit alone and the foils' ratio, and a close-up of both scans with the fit. Apply reduces again with the
+  points unticked left out and the factor chosen; they go into the recipe as drops and factors. "Restore this
+  join's drops" brings the points back. Cancel changes nothing.
+- **When to use it:** to see why a curve looks as it does before exporting: which scan a point came from, where the
+  absorbers and slits change, which join is suspect, what dominates the error bar.
+- **Caveat:** a prototype for the owner's feedback; the main window does not have it yet. The damage flag is a
+  suspicion to inspect, never a correction. The stacked bars are hard to see when σ is a small fraction of R on a
+  log axis; the Errors track shows the same split at any size. The comparison view is in the plotter
+  (`atlasplot.COMPARE`) but not yet on the Compare page.

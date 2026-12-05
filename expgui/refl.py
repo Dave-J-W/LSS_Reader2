@@ -10,9 +10,11 @@ settings are set once and every stage uses them.
   thread; the window stays usable.
 - ``RawPage``: the series' frames as a movie with the boxes Ref Patch sums (``reflectivity.frame_row``), the ROI and
   background counts against Qz, Monc and the absorber per point.
-- ``ReducePage``: the settings, Reduce (by itself after a change), R with its joins, R/RF, the join factors against
-  the calibrated foils (``Experiment.join_checks``), a joins table with the selected join's close-up, the
-  provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance sidecars).
+- ``ReducePage``: the settings, Reduce (by itself after a change), the reflectivity atlas (#449, ``expgui.atlas``:
+  R or R/RF with everything that goes into it, the ROI close-up of a clicked point, a join's dialog), the join
+  factors against the calibrated foils (``Experiment.join_checks``), a joins table with the selected join's
+  close-up, the provenance line, Save (the workbook) and Export (``_ref.txt``, ``_rrf.txt``, the covariance
+  sidecars).
 - ``DynamicsPage``: a burn scan's test (``Experiment.burn``), drawn by ``lss_core.burn.plot``, with its verdict.
 - ``ComparePage``: the reflectivities saved in the workbook (``comparetab.CompareTab``), new ones ticked as they come.
 
@@ -30,7 +32,8 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpi
                              QWidget)
 
 DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0.0217, qoff=0.0, norm=None,
-                errors='default', low_qz_slit=False, roi_bad_pixel=False, between_scans=False)
+                errors='default', low_qz_slit=False, roi_bad_pixel=False, between_scans=False, drops=None,
+                factors=None)
 ROI_BAD_PIXEL_FACTOR = 10           # the owner, 2026-12-02 (#395): when the pass is used, the factor is 10
 ERRORS = (('default', 'budget, counting × 1.12 (default)'), ('budget', 'budget'), ('legacy', 'legacy'))
 SCAN_COLOURS = ('#2f6fdf', '#d95f02', '#1b9e77', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d')
@@ -95,6 +98,10 @@ def reflectivity_kwargs(st):
         kw['roi_bad_pixel_factor'] = ROI_BAD_PIXEL_FACTOR
     if st.get('between_scans') and st['method'] == 'joint':
         kw['between_scans'] = True
+    if st.get('drops'):                    # the atlas's join dialog (#449), as Ref Patch's Drop
+        kw['drops'] = {int(j): [list(a) for a in acts] for j, acts in st['drops'].items()}
+    if st.get('factors'):                  # a join's factor chosen in the dialog (fit alone, or the foils' ratio)
+        kw['factors'] = {int(j): tuple(f) for j, f in st['factors'].items()}
     return kw
 
 
@@ -124,6 +131,7 @@ class ReflModel(QObject):
         self.settings = dict(DEFAULTS)
         self.result = None
         self.checks = []
+        self.atlas = None                # lss_core.atlas.Atlas of the result (#449), made with it
         self.error = None
         self.made_with = None            # (scans, settings) of the result
         self.running = False
@@ -162,7 +170,8 @@ class ReflModel(QObject):
         self.scans = sorted(int(n) for n in scans)
         self.label = label or series_label(self.scans)
         self._frames = None
-        self.result, self.checks, self.error, self.made_with = None, [], None, None
+        self.settings['drops'] = self.settings['factors'] = None     # a join's choices belong to its series
+        self.result, self.checks, self.error, self.made_with, self.atlas = None, [], None, None, None
         self.seriesChanged.emit()
 
     def frames(self):
@@ -196,13 +205,20 @@ class ReflModel(QObject):
         scans, key, st = list(self.scans), self.settings_key(), dict(self.settings)
         exp = self.exp
 
+        label = series_label(scans)
+
         def job():
             r = exp.reflectivity(scans, **kw)
             try:
                 checks = exp.join_checks(scans, result=r)
             except Exception:                      # noqa: BLE001 (the checks are a report; the result stands)
                 checks = []
-            return r, checks
+            try:                                   # the atlas (#449): what it draws, gathered once per result
+                from lss_core import atlas
+                at = atlas.atlas(exp, r, checks=checks, label=label)
+            except Exception as e:                 # noqa: BLE001 (the page says so; the result stands)
+                at = e
+            return r, checks, at
         self.running, self.pending = True, False
         self.busy.emit('Reducing %s (%s, %d scans)…' % (series_label(scans), st['method'], len(scans)))
         w = Worker(job)
@@ -224,10 +240,10 @@ class ReflModel(QObject):
                 self.reduce()
             return
         if isinstance(out, Exception):
-            self.error, self.result, self.checks = out, None, []
+            self.error, self.result, self.checks, self.atlas = out, None, [], None
         else:
             self.error = None
-            self.result, self.checks = out
+            self.result, self.checks, self.atlas = out
             self.made_with = (tuple(scans), key)
         self.reduced.emit()
         if self.result is not None and self.auto_save and not self.pending:
@@ -499,9 +515,10 @@ class ReducePage(QWidget):
         right = QWidget()
         g = QGridLayout(right)
         g.setContentsMargins(0, 0, 0, 0)
-        c1, self.figR, self.canR = figure_card('R against Qz: the patched curve, each scan\'s points coloured, joins '
-                                               'dotted')
-        c2, self.figRF, self.canRF = figure_card('R/RF against Qz (Fresnel at the Qc set)')
+        from expgui.atlas import AtlasWidget
+        self.atlasWidget = AtlasWidget(self, model)            # #449: in place of the R and R/RF cards
+        self.figR, self.canR = self.atlasWidget.fig, self.atlasWidget.canvas
+        self.atlasWidget.joinApplied.connect(self.join_applied)
         c3, self.figJ, self.canJ = figure_card('Join factors ± error, against the calibrated foils (×)')
         jc = QWidget()
         jv = QVBoxLayout(jc)
@@ -526,10 +543,13 @@ class ReducePage(QWidget):
         c4, self.figC, self.canC = figure_card('The selected join: scan a and scan b × its factor in the overlap',
                                                height=150)
         jv.addWidget(c4, 1)
-        g.addWidget(c1, 0, 0)
-        g.addWidget(c2, 0, 1)
+        g.addWidget(self.atlasWidget, 0, 0, 1, 2)
         g.addWidget(c3, 1, 0)
         g.addWidget(jc, 1, 1)
+        for w in (c3, jc):                                     # the atlas takes the height (#449)
+            w.setMaximumHeight(340)
+        g.setRowStretch(0, 4)
+        g.setRowStretch(1, 1)
         self.provenanceLabel = QLabel('')
         self.provenanceLabel.setObjectName('reflProvenanceLabel')
         self.provenanceLabel.setWordWrap(True)
@@ -748,34 +768,35 @@ class ReducePage(QWidget):
         self.draw_closeup()
 
     def draw_curves(self):
+        """The atlas (#449) of the result on show, or why there is none."""
         m, r = self.model, self.model.result
-        for fig, canvas, rrf in ((self.figR, self.canR, False), (self.figRF, self.canRF, True)):
-            fig.clf()
-            ax = fig.add_subplot(111)
-            if r is None:
-                message_on(ax, 'Reducing…' if m.running else ('No result: %s' % m.error if m.error else
-                                                              'Choose a series: it is reduced at once'))
-                canvas.draw_idle()
-                continue
-            data = np.asarray(r.rrf if rrf else r.ref, float)
-            if data is None or not len(data):
-                message_on(ax, 'No R/RF')
-                canvas.draw_idle()
-                continue
-            ax.errorbar(data[:, 0], data[:, 1], data[:, 2], fmt='none', lw=0.7, color='#9aa0a6')
-            ax.plot(data[:, 0], data[:, 1], '-', lw=0.5, color='#9aa0a6', label='%s, %s' % (m.label, r.method))
-            for k, n in enumerate(r.order):               # each scan's points coloured, on the patched scale
-                q = np.asarray(r.per_scan[n], float)[:, 0] + float(r.settings.get('qoff') or 0)
-                sel = (data[:, 0] >= q.min() - 1e-9) & (data[:, 0] <= q.max() + 1e-9)
-                ax.plot(data[sel, 0], data[sel, 1], 'o', ms=3.0, color=SCAN_COLOURS[k % 8], alpha=0.85,
-                        label='S# %s' % n if len(r.order) <= 8 else None)
-            for c in m.checks:
-                ax.axvline(c.q_lo, ls=':', lw=0.8, color='#888888')
-            ax.set_yscale('log')
-            ax.set_xlabel('Qz (1/Å)')
-            ax.set_ylabel('R/RF' if rrf else 'R')
-            ax.legend(fontsize=7, frameon=False, loc='upper right')
-            canvas.draw_idle()
+        w = self.atlasWidget
+        if r is None:
+            w.show_message('Reducing…' if m.running else ('No result: %s' % m.error if m.error else
+                                                          'Choose a series: it is reduced at once'))
+            return
+        if isinstance(m.atlas, Exception) or m.atlas is None:
+            w.show_message('The atlas could not be made: %s' % m.atlas)
+            return
+        if w.atlas is not m.atlas:
+            w.set_atlas(m.atlas)
+
+    def join_applied(self, j, drops, factor, restore):
+        """The join dialog's Apply (#449): the drops and the factor into the settings, reduced again."""
+        st = self.model.settings
+        d = {int(k): [list(a) for a in v] for k, v in (st.get('drops') or {}).items()}
+        f = {int(k): tuple(v) for k, v in (st.get('factors') or {}).items()}
+        if restore:
+            d.pop(j, None)
+        if drops:
+            d.setdefault(j, []).append(list(drops))
+        if factor is not None:
+            f[j] = tuple(factor)
+        elif not restore:
+            f.pop(j, None)
+        st['drops'], st['factors'] = d or None, f or None
+        self.show_result()
+        self.model.reduce()
 
     def fill_joins(self):
         t = self.joinTable
