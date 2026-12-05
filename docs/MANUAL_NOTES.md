@@ -1709,4 +1709,6 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Caveat:** "Ignore negative" does not apply to the GID map: a cell where the background is larger than the
   frame reads below zero, so that cells with no signal average to zero. The joins between scans and Qz levels,
   and the fitted column response, still treat the background-subtracted counts as Poisson counts; where the
-  background is most of the counts, the joins' own errors are somewhat small.
+  background is most of the counts, the joins' own errors are somewhat small. A background that leaves much of
+  the frames below zero (a frame with its own peaks, taken from frames at other detector angles) can leave the
+  fitted response nothing to fit: the patch then refuses, saying the levels have no 2θ bins in common.
