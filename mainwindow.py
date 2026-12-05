@@ -5045,9 +5045,17 @@ class MainWindow (QMainWindow):
         self.bgDist={}
         self.bgAlpha={}
         self.bgTrueAlpha={}
+        # row -> (scan, point) of the frame (#469: a GID map's recipe names them), for frames of this SPEC file read
+        # as counts. Clearing the list above drops its selection, so frames read with a background on are read again
+        # as counts first (bgSelectionChanged); a frame still holding a background-subtracted copy is not named
+        self.bgPoints={}
+        self.bgSpec=getattr(self,'specFileName',None)
+        named=not any(i in getattr(self,'pilBgScale',{}) for i in self.selectedPilFramesNums)
         j=0
         if self.det=='Pilatus':
             for i in self.selectedPilFramesNums:
+                if named:
+                    self.bgPoints[j]=(int(self.pilScanNum[i]),int(self.pilFrameNum[i]))
                 self.bgpilData[j]=self.pilData[i]
                 self.bgpilErrorData[j]=self.pilErrorData[i]
                 self.bgMonc[j]=self.pilSelectedMonc[j]
@@ -9166,10 +9174,43 @@ class MainWindow (QMainWindow):
             changed=['row_max']
         return gp,changed
 
+    def gidBackgroundScript(self):
+        """#469: (keywords, import line) that give exp.gid the background frames taken out of the GID map's frames
+        and how the frames were normalised when they were read (the factor, the absorber factor, the Monc gain,
+        the error model of σ_B); None when the frames on show were not read with that background."""
+        recs=[getattr(self,'pilBgScale',{}).get(i) for i in self.selectedPilFramesNums]
+        pts=getattr(self,'bgPoints',{})
+        rows=list(getattr(self,'selectedBgFrameNums',None) or [])
+        if not recs or any(r is None for r in recs) or not rows or any(j not in pts for j in rows)                 or getattr(self,'bgSpec',None)!=getattr(self,'specFileName',None):
+            return None
+        if len({id(r['bg']) for r in recs})!=1 or len({r['fac'] for r in recs})!=1:
+            return None
+        bg={}
+        for j in rows:
+            sc,pt=pts[j]
+            bg.setdefault(sc,[]).append(pt)
+        kw=['background=%r' % {sc:sorted(v) for sc,v in sorted(bg.items())},'background_factor=%r' % float(recs[0]['fac'])]
+        head=''
+        absfac=recs[0]['absfac']
+        if any(int(r['absnum'] or 0) for r in recs) or any(int(getattr(self,'bgAbsNum',{}).get(j) or 0) for j in rows):
+            kw.append('absfac=%r' % absfac)
+            if isinstance(absfac,absorbers.Foils):
+                head='from lss_core import absorbers\n'
+        if self.monitorGain:
+            kw.append('per_photon=True' if self.monitorPhotons else 'monitor_gain=True')
+        else:
+            kw.append('monitor_gain=False')
+        kw.append(script_kw(recs[0]['model']))
+        return kw,head
+
     def gidScript(self,name,axes):
-        """The lss_core call that reproduces the GID map just saved."""
+        """The lss_core call that reproduces the GID map just saved; with a background frame (#469) its
+        frames and factor, taken out of the counts as #466 does."""
+        bg=None
         if len(self.ui.backgroundListWidget.selectedItems())>0:
-            return '# this GID map is of background-subtracted frames; scripts cannot do that yet'
+            bg=self.gidBackgroundScript()
+            if bg is None:
+                return '# the background frames of this GID map cannot be named (another SPEC file, or frames not read with them); no script'
         scans=sorted(set(int(self.pilScanNum[i]) for i in self.selectedPilFramesNums))
         points={}
         for n in scans:
@@ -9187,7 +9228,10 @@ class MainWindow (QMainWindow):
             kw.append('relax=True')
         if points:
             kw.append('points=%r' % points)
-        if script_kw(self.errorModel) and not gp.pinhole:
+        if bg is not None:
+            kw+=bg[0]                       # the error model included: σ_B depends on it
+            head=bg[1]+head
+        elif script_kw(self.errorModel) and not gp.pinhole:
             kw.append(script_kw(self.errorModel))
         if self.ui.pilSpecCheckBox.checkState()==0:
             kw.append('db_pos=(%r, %r)' % (float(self.xcenter[0]),float(self.ycenter[0])))
@@ -14394,8 +14438,14 @@ class MainWindow (QMainWindow):
             return
         scans=sorted({int(n) for lv in self.gidLevels for n in lv[1]})
         from dataclasses import asdict
+        settings=asdict(self.gidParams)
+        bg=self.gidBackgroundScript() if len(self.ui.backgroundListWidget.selectedItems())>0 else None
+        if bg is not None:   # #469: what was taken out, and how (#466: a map saved before #466 differs)
+            settings['background']=dict(keywords=', '.join(bg[0]),
+                                        method='raw counts minus factor x M/(a gain) x B, variance N + k^2 sigma_B^2 '
+                                               '(#466; a map saved before #466 took the normalised difference as counts)')
         items=[dict(scans=scans,map_xyz=(self.pilGIDXAxs,self.pilGIDYAxs,self.pilGIDData,self.pilGIDDataErr),
-                    label='2theta, beta (deg)',settings=asdict(self.gidParams),
+                    label='2theta, beta (deg)',settings=settings,
                     recipe=self.recipe(lambda name:self.gidScript(name,'Q')))]
         self.saveToWorkbook('gid map',items,auto=getattr(self,'autoSaving',False))
 

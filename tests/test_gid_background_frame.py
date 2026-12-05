@@ -140,32 +140,9 @@ def test_a_background_at_factor_0_leaves_the_windows_map_as_it_was(window, qapp,
     background (frame 0, a real frame at Det_Th 14°) taken from every frame leaves net counts the fitted beam
     response cannot use, and on CI's Linux runner the patch then refused ("middle Qz has no 2theta bins in
     common", run 47558847104, 2026-12-05) where it ran here."""
-    import sweep
     w = window
-    w.prefs['auto_save'] = False
-    w.prefs['gid_background_patch'] = False
-    w.openSpecFile(fname=NX)
-    w.directory = str(tmp_path)
-    qapp.processEvents()
-
-    def select_all():
-        sweep._select_scans(w, qapp, [w.scanRow(11), w.scanRow(12)])
-        w.flushPendingSelection()
-        qapp.processEvents()
-
-    select_all()
+    D0, E0, bg_frame = _nx_with_background(w, qapp, tmp_path, '0')
     gpar = w.gidEffectiveParams()
-    assert gpar.pinhole
-    D0, E0 = _patch(w, gpar)
-    sweep._select_images(w, qapp, [0])
-    qapp.processEvents()
-    (bg_frame,) = w.selectedPilFramesNums
-    w.addBGImagestoList()
-    select_all()
-    w.ui.bgFacLineEdit.setText('0')
-    w.ui.backgroundListWidget.item(0).setSelected(True)
-    qapp.processEvents()
-    assert set(w.pilBgScale) == set(w.selectedPilFramesNums)
     D1, E1 = _patch(w, gpar)
     ok = np.isfinite(D0)
     assert ok.sum() > 1000 and np.array_equal(ok, np.isfinite(D1))
@@ -187,6 +164,107 @@ def test_a_background_at_factor_0_leaves_the_windows_map_as_it_was(window, qapp,
 def _patch(w, gpar):
     patch = gidmod.pinhole_patch(w.gidFrames(), gpar)[0]
     return gidmod.map_arrays(patch)[2:]
+
+
+def _select(w, qapp, scans):
+    import sweep
+    sweep._select_scans(w, qapp, [w.scanRow(n) for n in scans])
+    w.flushPendingSelection()
+    qapp.processEvents()
+
+
+def _nx_with_background(w, qapp, tmp_path, factor):
+    """NX 11 + 12 open, their map without a background (D0, E0), then the frames read again with frame 0 of
+    scan 11 as the window's background at ``factor``. Returns (D0, E0, the background frame's index)."""
+    import sweep
+    w.prefs['auto_save'] = False
+    w.prefs['gid_background_patch'] = False
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    _select(w, qapp, (11, 12))
+    gpar = w.gidEffectiveParams()
+    assert gpar.pinhole
+    D0, E0 = _patch(w, gpar)
+    sweep._select_images(w, qapp, [0])
+    qapp.processEvents()
+    (bg_frame,) = w.selectedPilFramesNums
+    w.addBGImagestoList()
+    _select(w, qapp, (11, 12))
+    w.ui.bgFacLineEdit.setText(factor)
+    w.ui.backgroundListWidget.item(0).setSelected(True)
+    qapp.processEvents()
+    assert set(w.pilBgScale) == set(w.selectedPilFramesNums)
+    return D0, E0, bg_frame
+
+
+@pytest.mark.gui
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_a_background_map_has_a_recipe_that_remakes_it(window, qapp, recorder, tmp_path):
+    """#469: a GID map of background-subtracted frames writes its exp.gid call (the background frames and
+    their factor), saves it as its recipe, and the recipe remade (as a live update remakes it,
+    lss_core.live.remake) is the window's map to rounding: the window rebuilds the frames' counts from their
+    normalised copy (#466), the script reads them. Factor 0.02: a background this small leaves the counts
+    positive where the fitted response needs them (#467)."""
+    from lss_core import live, workbook
+    w = window
+    D0, _, bg_frame = _nx_with_background(w, qapp, tmp_path, '0.02')
+    gpar = w.gidEffectiveParams()
+    D, E = _patch(w, gpar)
+    assert not np.allclose(D, D0, equal_nan=True)                    # the background is taken out
+    w.gidPatchPushButton.click()
+    qapp.processEvents()
+    assert np.allclose(w.pilGIDData, D, rtol=1e-12, atol=0, equal_nan=True)
+    # the Script pane shows the call
+    w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Q'))
+    qapp.processEvents()
+    recorder.save_name = str(tmp_path / 'gui')
+    w.saveGIDData()
+    point = int(w.pilFrameNum[bg_frame])
+    text = w.scriptView.toPlainText()
+    assert 'background={11: [%d]}, background_factor=0.02' % point in text
+    assert 'monitor_gain=' in text or 'per_photon=True' in text
+    assert 'errors=' in text and 'scripts cannot' not in text
+    # the saved version carries it as its recipe, and says how the background was taken out
+    w.saveGIDToWorkbook()
+    wb = workbook.Workbook(w.workbookPath())
+    row = wb.results(kind='gid map')[-1]
+    assert 'background={11: [%d]}' % point in row['recipe']
+    # remade from its recipe: the window's map
+    exp = Experiment(NX)
+    _, res, used, _ = live.remake(row['recipe'], [11, 12], exp)
+    assert used == [11, 12]
+    assert np.allclose(res.data, D, rtol=1e-9, atol=0, equal_nan=True)
+    assert np.allclose(res.err, E, rtol=1e-9, atol=0, equal_nan=True)
+    # a map of scan 11 alone, remade when scan 12 joins its series: the window's map of 11 + 12
+    _select(w, qapp, (11,))
+    one = w.recipe(lambda name: w.gidScript(name, 'Q'))
+    assert 'background={11: [%d]}' % point in one
+    _, res2, _, _ = live.remake(one, [11, 12], exp)
+    assert np.allclose(res2.data, D, rtol=1e-9, atol=0, equal_nan=True)
+    # a frame added to the Background list while a background is on: clearing the list drops its selection, so
+    # the window reads the frame again as counts before it keeps it; the recipe names it, and its background
+    # (Experiment.gid_background) is the window's to rounding
+    import sweep
+    sweep._select_images(w, qapp, [1])
+    qapp.processEvents()
+    assert w.pilBgScale                                               # read with the background on
+    p1 = int(w.pilFrameNum[w.selectedPilFramesNums[0]])
+    w.addBGImagestoList()
+    assert w.pilBgScale == {} and w.bgPoints == {0: (11, p1)}         # read again as counts, then kept
+    _select(w, qapp, (11, 12))
+    w.ui.backgroundListWidget.item(0).setSelected(True)
+    qapp.processEvents()
+    call = live.parse(w.recipe(lambda name: w.gidScript(name, 'Q')))
+    assert call.kwargs['background'] == {11: [p1]}
+    kw = {k: call.kwargs[k] for k in ('errors', 'absfac', 'monitor_gain', 'per_photon') if k in call.kwargs}
+    B, eB = exp.gid_background(call.kwargs['background'], **kw)
+    assert np.allclose(B, w.bgData, rtol=1e-12, atol=0, equal_nan=True)
+    assert np.allclose(eB, w.bgError, rtol=1e-12, atol=0, equal_nan=True)
+    # background frames added from another SPEC file cannot be named: no script line, no recipe
+    w.bgSpec = 'another SPEC file'
+    assert w.gidScript('x', 'Q').startswith('#') and w.recipe(lambda name: w.gidScript(name, 'Q')) == ''
+    assert recorder.exceptions == []
 
 
 def test_frame_counts_masks_and_does_not_clip():

@@ -508,7 +508,8 @@ Each line: feature — where — default — script — notes entry (date).
     (Qz 0–1, Qxy 1–2) lie off a reflectivity frame (measured: the Q V cut
     over 1–2 sums zeros).
   - `lss_core/cuts.py` (its docstring has the formulas); notes 2026-11-24.
-- Background images and background-subtracted frames (not scriptable yet).
+- Background images and background-subtracted frames: a GID map of them is scriptable since #469
+  (`exp.gid(..., background={scan: [points]}, background_factor=...)`); cuts and the frames themselves are not yet.
 - The frames display is sticky (F88, owner Q9, 2026-11-24): zoom, colour
   map, aspect, Axes, log (per kind of frame) and typed limits (per kind)
   stay through redraws, frame and scan changes and the next session, and are
@@ -644,8 +645,8 @@ Each line: feature — where — default — script — notes entry (date).
   with their peak fits, and results reduced through absorber foils are
   remade too, and so are MCA "Fit lines" results, SpecPlot curves and GID
   cuts (2026-11-27, #145): every kind of saved result now has a recipe.
-  Results reduced from background-subtracted frames still have none and
-  are only marked out of date. After Fit lines, Export also writes its script line
+  GID maps of background-subtracted frames have one since #469 (2026-12-05); other results reduced from
+  background-subtracted frames (cuts, frames at one Qz) still have none and are only marked out of date. After Fit lines, Export also writes its script line
   (`flu.fit_lines(...)`) to the Script pane.
 - A selection that was a whole series grows with the series; another
   selection is kept as it was. The tab, the SpecPlot axis choices and the
@@ -1712,3 +1713,18 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   background is most of the counts, the joins' own errors are somewhat small. A background that leaves much of
   the frames below zero (a frame with its own peaks, taken from frames at other detector angles) can leave the
   fitted response nothing to fit: the patch then refuses, saying the levels have no 2θ bins in common.
+
+## GID maps of background-subtracted frames have a recipe (#469, 2026-12-05)
+
+- **What it does:** a GID map made with a background frame selected now writes its script line, which names the
+  background frames and the factor: `gid = exp.gid([11, 12], ..., background={11: [0]}, background_factor=0.5,
+  monitor_gain=True, errors=...)`. The line goes to the Script pane on Export GID and becomes the saved map's
+  recipe. A live update or a reopened project therefore remakes the map, instead of only marking it out of date.
+  The saved version's settings say what was taken out and how.
+- **When to use it:** it is always on; nothing to set.
+- **Caveat:** the remake takes the background out as #466 does: raw counts minus the scaled background, its
+  variance in the error. A map saved before #466 took the normalised difference as counts. Such a map was saved
+  without a recipe, so it is not remade; made again, it differs, by design. The recipe names the background
+  frames by scan and point. Frames added to the Background list from another SPEC file cannot be named: the
+  Script pane then says so and the map has no recipe. Frames added while another background is on are fine:
+  the window reads them again as counts before it keeps them.

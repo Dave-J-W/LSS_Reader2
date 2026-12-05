@@ -84,8 +84,8 @@ round trips overlap. `None` is `lss_core.progress.workers()` (`LSS_READER_WORKER
 `1` reads one at a time. The values never depend on it. On a local disk (a first read faster than
 `images.FAST_READ_S`) nothing is prefetched: threads do not speed up decoding.
 
-Not yet available from scripts: background images, single-scan export,
-GISAXS. (GID, cuts, peak fits and burn tests followed: sections below.)
+Not yet available from scripts: background images for cuts and reflectivity, single-scan export,
+GISAXS. (GID, with background frames since #469, cuts, peak fits and burn tests followed: sections below.)
 
 ## Qc and Qoff of R/R_F (2026-11-24, F79)
 
@@ -738,8 +738,12 @@ the intensity ratio across it) and `gid.save` then writes a `#` line saying so
 `gid.info` the pinhole details. `GIDParams(join_method='joint')` (#263, an option) refits every scan's and level's factor at once on the map's (2θ, β) cells instead of the chain of pairwise joins; `gid.info['join']` then has `scan_factors` and `joint` (its χ², per cell and summed per 2θ bin: `chi2_2theta_dof` well above 1 says the levels' ratio drifts along 2θ, C88). "Save GID" writes the equivalent call to
 the Script pane; running it writes the same files byte for byte (both
 geometries, both axes, relaxed grid, typed columns, some frames:
-`tests/test_gid_script.py`). Background-subtracted frames are not
-scriptable yet. Window and script share `lss_core/gid.py` (the joins,
+`tests/test_gid_script.py`). Background frames (#469): `exp.gid(scans, background={11: [0]},
+background_factor=0.5, monitor_gain=True, errors=...)` takes the frames' background out as the window does
+(#466: raw counts minus factor × M / (a · gain) × B, the variance N + k²σ_B²); B is
+`exp.gid_background({11: [0]}, ...)`, the window's background image (each frame per its monitor, absorber factor
+`absfac` and Monc gain, averaged). `absfac`, `monitor_gain`, `per_photon` and `errors` say how the frames were
+normalised; "Save GID" writes them (`tests/test_gid_background_frame.py`). Window and script share `lss_core/gid.py` (the joins,
 `calArea`, the map products and the save were moved there unchanged).
 
 ## Multi-element detectors (2026-11-19)

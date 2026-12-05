@@ -1080,18 +1080,62 @@ class Experiment:
             raise ValueError('no frames with images in scans %s' % list(scans))
         return out, det
 
+    def gid_background(self, background, errors=None, absfac=None, monitor_gain=True, per_photon=False,
+                       bad_pixel_iterations=0, bad_pixel_factor=1):
+        """(B, σ_B): the window's background image from the frames ``background`` ({scan: [points]}), as its
+        Background list makes it (#469): each frame divided by its monitor, times its absorber factor (``absfac``,
+        default the first background scan's own, ``absorber_model``) and its Monc gain (``monitor_gain``,
+        ``per_photon``), and averaged (TwoDDetector.sumFiles; σ_B in the error model ``errors``)."""
+        from TwoDDetector import TwoDDetector
+        det = TwoDDetector('Pilatus')
+        det.errors = as_model(errors)
+        want = {int(s): [int(p) for p in pts] for s, pts in background.items()}
+        frames = [f for f in self.frames(sorted(want)) if f.index in want[f.scan]]
+        if not frames:
+            raise ValueError('no background frames with images in %s' % (background,))
+        af = absfac if absfac is not None else self.absorber_model(frames[0].scan)
+        data, errs, absn, mons, gains = {}, {}, [], [], []
+        for k, f in enumerate(frames):
+            det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
+            data[k], errs[k] = np.array(det.imageData), np.array(det.errorData)
+            absn.append(f.absorber)
+            mons.append(f.monitor)
+            gains.append(self._scan_gain(f.scan, monitor_gain, per_photon))
+        det.sumFiles(data, errs, absfac=af, absnum=absn, mon=mons, gain=gains, tag='bg')
+        return np.array(det.imageData), np.array(det.errorData)
+
+    def _scan_gain(self, scan, monitor_gain, per_photon):
+        """The Monc gain factor of ``scan``'s frames, as ``cut`` takes it (``monitor_factor``)."""
+        cols = self.scans[scan].columns
+        return monitor_factor(self.scans[scan].parameters, monitor_gain, per_photon,
+                              scan_rate(cols) if per_photon else None)[0]
+
     def gid(self, scans, params=None, axes='Q', relax=False, points=None, db_pos=None, errors=None,
-            bad_pixel_iterations=0, bad_pixel_factor=1):
+            bad_pixel_iterations=0, bad_pixel_factor=1, background=None, background_factor=1.0, absfac=None,
+            monitor_gain=True, per_photon=False):
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
         the window, and the frames' last row, ``GIDParams.for_detector``). ``axes``: 'Q' or 'Angles', what ``save`` writes;
         ``points``, ``db_pos`` (typed direct beam, column and row), the
         bad-pixel settings and ``errors`` (legacy patch only) as the window.
-        Background-subtracted frames are not scriptable yet. Raises
-        lss_core.gid.GIDError where the window shows a message and stops."""
+        ``background`` (#469): the window's background frames, {scan: [points]}, taken out of every frame at
+        ``background_factor`` as #466 does: B (``gid_background``) times k = factor × M / (a · gain) subtracted
+        from the frame's counts, k²σ_B² added to their variance. ``absfac``, ``monitor_gain``, ``per_photon``
+        and ``errors`` (σ_B's model) then say how the frames are normalised, as the window did; without a
+        background they change nothing. Raises lss_core.gid.GIDError where the window shows a message and
+        stops."""
+        import dataclasses
         from . import gid as gidmod
         frames, det = self.gid_frames(scans, points, db_pos, bad_pixel_iterations, bad_pixel_factor, errors)
+        if background:
+            B, eB = self.gid_background(background, errors, absfac, monitor_gain, per_photon, bad_pixel_iterations,
+                                        bad_pixel_factor)
+            VB = eB ** 2
+            frames = [dataclasses.replace(f, background=B, background_var=VB, background_scale=float(
+                background_factor) * norm.counts_per_unit(
+                f.monitor, absfac if absfac is not None else self.absorber_model(f.scan), f.absorber,
+                self._scan_gain(f.scan, monitor_gain, per_photon))) for f in frames]
         gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data)) if params is None else params   # the frames' last row
         log, warnings = [], []
         info = None
