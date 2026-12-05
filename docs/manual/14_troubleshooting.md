@@ -60,7 +60,8 @@ the log with what you did.
   Smooth for the screen, and how maps look in saved figures (smooth by default). No number changes either way.
 - **Switches for what starts by itself:** `LSS_READER_LIVE_AT_OPEN=0` never ticks Live when a file opens;
   `LSS_READER_GID_AUTO_BURN=0` never starts a GID burn's burn test by itself; `LSS_READER_DRAW_HIDDEN=1` draws
-  every plot at once, as before, even on hidden tabs.
+  every plot at once, as before, even on hidden tabs; `LSS_READER_BLIT=0` draws each step of the frame movie
+  whole, as before.
 
 ## Older reductions to redo
 

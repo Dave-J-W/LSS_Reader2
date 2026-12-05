@@ -34,12 +34,16 @@ frame's title. A 1M scan records no S4 pinhole distance, so its frames use the s
 
 - **One or two frames** are shown side by side. **Three or more** play as a **movie** of one large frame
   (the default), or are shown as 4 or 6 tiles sampled first to last ("6 of 41 shown"): the view box beside
-  Movie chooses. The **Movie** button plays any two or more.
+  Movie chooses. The **Movie** button plays any two or more. Tiles that show the same ranges (Pixels, or
+  one zoom) carry the axis names and tick labels on their outer edges only; in Angles or Q every tile keeps
+  its own tick labels.
 - **Movie bar:** ◀ one frame back, ▶ play or pause, ▶| one frame forward, a slider, the position, the speed
   (2 frames per second by default; about 10 is the practical top), **Loop**, and the frame's scan, point,
   Qz or 2θ, time, absorber and Monc. With the image focused, the space bar plays or pauses, and the arrow
   keys step (pausing first). The frame list marks the frame on show. The movie plays only while the
-  Pilatus tab is in front: it waits for the tab to be shown, and pauses when you leave it.
+  Pilatus tab is in front: it waits for the tab to be shown, and pauses when you leave it. A step redraws
+  only the frame, its boxes and its title, not the axes and colour bar, unless it also moves the axes (Angles
+  and Q without a zoom: each frame has its own ranges).
 - **Colour scale.** One scale for the whole selection, per Monc and corrected for the absorbers, so frames
   can be compared by eye. By default its top is at the 99.999th percentile of the selected frames, with
   the direct beam left out (so one hot pixel cannot set it, and a reflected spot is not saturated), and its

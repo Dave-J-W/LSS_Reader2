@@ -1651,3 +1651,19 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Compare page:** "Atlas view" (ticked by default) draws the ticked saved curves as the atlas's comparison view:
   one colour and marker per dataset, a ±1σ band, and with "Ratio to the first" the ratio panel with its 1σ band.
   Untick it for the plain overlay. Saved curves carry no scans or joins, so the detail layers are not offered there.
+
+## The frame movie redraws only the frame; tiles label their outer edges (#415, 2026-12-05)
+
+- **What changed:** a step of the Pilatus tab's movie (playing, ◀ ▶|, the arrow keys, the slider) redraws only
+  what changes with the frame: the image, its count-rate marks and note, the ROI boxes and the title. The axes,
+  tick labels and colour bar stay as the last full draw left them. The picture is the same, pixel for pixel.
+  Tiles that all show the same ranges (Pixels, or one zoom) carry the axis names and the tick labels on their
+  outer edges only, as shared axes do; in Angles or Q, where each frame has its own ranges, every tile keeps its
+  tick labels.
+- **When it matters:** on NX school scan 7 (a 3000-pixel-wide canvas, offscreen, the PC busy with other work) a
+  step took 0.21 s instead of 0.33 s, the frame's canvas 0.10 s instead of 0.23 s. Six tiles draw in 0.25 s
+  instead of 0.29 s.
+- **Caveat:** a step that also moves the axes (Angles or Q without a zoom: each frame its own ranges), or with
+  ticks pointing in or a grid (Plot options), is drawn whole as before. Saved figures are unchanged. The ROI
+  close-up beside the frame is still drawn whole at each step (about 0.04 s).
+- **No control:** the variable `LSS_READER_BLIT=0` draws every step whole, as before.

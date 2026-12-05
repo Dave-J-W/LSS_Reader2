@@ -633,6 +633,8 @@ class MplCanvas(FigureCanvas):
 	same picture twice). ``LSS_READER_DRAW_HIDDEN=1`` draws every canvas at
 	once, as before."""
 	defer_hidden = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
+	# #415: blit_update redraws only the artists of blit_artists; LSS_READER_BLIT=0 draws whole, as before
+	blit_enabled = os.environ.get('LSS_READER_BLIT', '').strip().lower() not in ('0', 'false', 'no', 'off')
 	# #415: the resampling of maps (images marked by mark_map) in a saved figure; None: as on screen. Set by the
 	# window from the preference 'map_export'
 	map_export_interpolation = None
@@ -646,6 +648,9 @@ class MplCanvas(FigureCanvas):
 		FigureCanvas.updateGeometry(self)
 		self._lss_shown_tip = ''
 		self.mpl_connect('motion_notify_event', self.show_marker_tip)
+		self._lss_blit = []                          # #415: the artists blit_update redraws (blit_artists)
+		self._lss_bg = None                          # the picture without them, from the last full draw, and its key
+		self.mpl_connect('draw_event', self._lss_after_draw)
 
 	def show_marker_tip(self, event):
 		"""#170: the tooltip of a line marker under the mouse (``line_markers``)."""
@@ -717,6 +722,111 @@ class MplCanvas(FigureCanvas):
 			logging.getLogger('lss_reader').exception('plot options not applied')
 		FigureCanvas.draw(self)
 		self._draw_pending = False               # #415: an idle draw asked for before this one is done
+
+	# ---- #415: blitting. A movie's step changes a few artists (the frame, its overlays, its title), and a full
+	# draw lays out and draws every tick label and the colour bar again: 0.12 of 0.18 s a step on NX school. The
+	# artists that change are marked animated: a full draw leaves them out, keeps that picture, then draws them on
+	# it; blit_update puts the kept picture back and draws only them (matplotlib's blitting guide). Saved figures
+	# are unchanged: matplotlib draws animated artists when saving.
+
+	def blit_artists(self, artists):
+		"""The artists (on this figure's axes) that change between full draws; [] for none. They are drawn in
+		their axes' order (zorder), as a full draw draws them."""
+		artists = list(artists or [])
+		if [id(a) for a in artists] == [id(a) for a in self._lss_blit]:
+			return
+		for a in self._lss_blit:
+			a.set_animated(False)
+		for a in artists:
+			a.set_animated(True)
+		self._lss_blit = artists
+		self._lss_bg = None
+
+	def _lss_live(self):
+		"""The blitted artists still on this figure (a figure cleared since: none)."""
+		axes = self.figure.axes
+		return [a for a in self._lss_blit if a.axes is not None and a.axes in axes]
+
+	def _lss_key(self, live):
+		"""What the kept picture depends on: the canvas's size and resolution, and where each axes holding a
+		blitted artist is and what it shows."""
+		# ax.bbox, not get_position(): that applies the aspect, which marks the figure changed
+		return (self.figure.dpi, tuple(self.figure.bbox.size),
+		        tuple((tuple(ax.bbox.bounds), tuple(ax.get_xlim()), tuple(ax.get_ylim()))
+		              for ax in self.figure.axes if any(a.axes is ax for a in live)))
+
+	def _lss_draw_blitted(self, renderer, live):
+		ids = {id(a) for a in live}
+		for ax in self.figure.axes:
+			kids = [a for a in ax.get_children() if id(a) in ids]
+			for a in sorted(kids, key=lambda a: a.get_zorder()):      # stable: Axes.draw's order
+				if a.get_visible():
+					a.draw(renderer)
+
+	def _lss_after_draw(self, event):
+		"""After a full draw: keep the picture without the blitted artists, then draw them on it."""
+		if event.canvas is not self or self.is_saving():
+			return
+		live = self._lss_live()
+		if not live:
+			self._lss_bg = None
+			return
+		self._lss_bg = (self.copy_from_bbox(self.figure.bbox), self._lss_key(live))
+		self._lss_draw_blitted(event.renderer, live)
+
+	def _lss_exact(self, live):
+		"""True when drawing the blitted artists over the kept picture gives a full draw's pixels: nothing else in
+		their axes is drawn over them. The axes' ticks then point out and no grid is shown (plot options can set
+		both); any other visible artist in those axes must be blitted too."""
+		ids = {id(a) for a in live}
+		from matplotlib.text import Text
+		for ax in {a.axes for a in live}:
+			for c in ax.get_children():
+				if (id(c) in ids or c is ax.patch or c is ax.xaxis or c is ax.yaxis or not c.get_visible()
+				        or (isinstance(c, Text) and not c.get_text())):
+					continue
+				return False
+			for axis in (ax.xaxis, ax.yaxis):
+				for t in list(axis.get_major_ticks()) + list(axis.get_minor_ticks()):
+					if t.gridline.get_visible():
+						return False
+					if t.get_tickdir() != 'out' and (t.tick1line.get_visible() or t.tick2line.get_visible()):
+						return False
+		return True
+
+	def _lss_style_blitted(self, live):
+		"""What a full draw's plot options do to a blitted title (font size, titles hidden), done here, where no
+		full draw runs them (a title given by set_title has matplotlib's size again)."""
+		get = getattr(self, 'plot_options', None)
+		opts = get() if callable(get) else None
+		if not opts:
+			return
+		fs = float(opts.get('font') or 0)
+		for a in live:
+			if a.axes is not None and a is a.axes.title and a.axes.axison and not getattr(a.axes, '_lss_inset', False):
+				if opts.get('titles') == 'hidden':
+					a.set_visible(False)
+				if fs:
+					a.set_fontsize(1.2 * fs)
+
+	def blit_update(self):
+		"""Redraw only the blitted artists over the picture kept at the last full draw. False (nothing done: make
+		a full draw) when there is no such picture, when anything else changed since (the figure is stale: an
+		animated artist's change does not make it so), when the canvas is not on screen or a draw is due, or when
+		the result would not be a full draw's pixels (``_lss_exact``)."""
+		live = self._lss_live()
+		if (not self.blit_enabled or not live or self._lss_bg is None or self.figure.stale
+		        or getattr(self, '_lss_draw_waiting', False) or getattr(self, '_draw_pending', False)
+		        or not self.isVisible()):
+			return False
+		bg, key = self._lss_bg
+		if key != self._lss_key(live) or not self._lss_exact(live):
+			return False
+		self._lss_style_blitted(live)
+		self.restore_region(bg)
+		self._lss_draw_blitted(self.get_renderer(), live)
+		self.blit(self.figure.bbox)
+		return True
 
 def mark_map(im):
 	"""Mark an image as a map (#415): its resampling follows the Plotting preferences, on screen and in saved

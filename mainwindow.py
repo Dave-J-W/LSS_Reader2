@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QFileDialog, QProgressDialog, QMessageBox
 from PyQt5.Qt import *
 from spec_routines import specread, is_spec_file
 from mca_routines import mcaread
-from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map
+from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map, drawn_text
 import roipanel
 from roipanel import RoiPanel
 from matplotlib.widgets import MultiCursor
@@ -5649,6 +5649,8 @@ class MainWindow (QMainWindow):
             rois=[self.pilRoiPatches(ax) for ax in axs]
             self.pilView={'key':key,'axes':axs,'images':ims,'lines':lines,'cbar':cbar,'sats':sats,'satnotes':notes,
                           'rois':rois}
+        # #415: the movie's steps redraw only what changes from frame to frame (blitted); tiles and sums draw whole
+        canvas.blit_artists(self.pilFrameArtists() if mode=='movie' else [])
         self.pilUpdateImages(arrays)
         bg=len(self.ui.backgroundListWidget.selectedItems())!=0
         self.pilView['cbar'].update_normal(self.pilView['images'][0])
@@ -5664,8 +5666,28 @@ class MainWindow (QMainWindow):
         if hasattr(self.ui,'pilMovieSlider'):
             self.pilMovieUpdateBar()
 
-    def pilUpdateImages(self,arrays):
-        """The frames ``arrays`` into the images drawn, with the current norm, map, extent and zoom."""
+    def pilFrameArtists(self):
+        """What changes from one frame of the movie to the next (#415: blitted): the image, its count-rate overlay
+        and note, the beam line, the ROI outlines, the title; and the spines, drawn over the image as a full draw
+        draws them."""
+        v=self.pilView
+        out=[]
+        for k,ax in enumerate(v['axes']):
+            for key in ('images','sats','satnotes','lines'):
+                seq=v.get(key) or []
+                if k<len(seq) and seq[k] is not None:
+                    out.append(seq[k])
+            out.extend((v.get('rois') or [[]]*len(v['axes']))[k] or [])
+            out.extend((ax.title,ax._left_title,ax._right_title))   # set_title moves all three (empty: nothing drawn)
+            out.extend(ax.spines.values())
+        return out
+
+    def pilUpdateImages(self,arrays,step=False):
+        """The frames ``arrays`` into the images drawn, with the current norm, map, extent and zoom. What is
+        already so is not set again (#415: a setter marks the figure changed, and a movie step then draws whole
+        instead of blitting). ``step``: a movie's next frame, whose title only takes its new text (set_title would
+        also put back its place and size, which the last full draw set). Tiles: the axis names on the outer tiles
+        only, and the tick labels too when every tile shows the same ranges (#415)."""
         v=self.pilView
         x0,x1,y0,y1,xc,xlabel,ylabel=self.pilExt
         axes=str(self.ui.pilAxesComboBox.currentText())
@@ -5675,6 +5697,8 @@ class MainWindow (QMainWindow):
         cued=False
         rois={}                               # position in the selection -> its ROI (F71), for the panel too
         roiset=self.pilRoiSettings()
+        ntile=len(v['axes'])
+        cols=int(np.ceil(ntile/float(1 if ntile<=3 else 2)))  # as pilDrawFrames lays them out
         try:
             for k,(ax,im,line) in enumerate(zip(v['axes'],v['images'],v['lines'])):
                 p=self.pilShown[k]
@@ -5682,11 +5706,16 @@ class MainWindow (QMainWindow):
                 extent=[x0[p],x1[p],y0[p],y1[p]]
                 im.set_data(arr)
                 im.set_extent(extent)
-                im.set_cmap(self.pilCmap)
-                im.set_norm(self.pilNorm)
-                ax.set_aspect(aspect)
-                ax.set_xlabel(xlabel)
-                ax.set_ylabel(ylabel)
+                if im.cmap is not self.pilCmap:
+                    im.set_cmap(self.pilCmap)
+                if im.norm is not self.pilNorm:
+                    im.set_norm(self.pilNorm)
+                if ax.get_aspect()!=(1.0 if aspect=='equal' else aspect):
+                    ax.set_aspect(aspect)
+                bottom,left=k+cols>=ntile,k%cols==0   # no tile below it; the first column
+                for label,text in ((ax.xaxis.label,xlabel if bottom else ''),(ax.yaxis.label,ylabel if left else '')):
+                    if drawn_text(label)!=text:
+                        (ax.set_xlabel if label is ax.xaxis.label else ax.set_ylabel)(text)
                 which=frames if self.pilMode=='sum' else [frames[p]]
                 cue=self.pilSaturationCue(v.get('sats',[None]*len(v['axes']))[k],which,extent)
                 cued=cued or bool(cue)
@@ -5699,6 +5728,8 @@ class MainWindow (QMainWindow):
                     n=rej.n_rejected if rej is not None else 0
                     ax.set_title('Sum of %d frames' % len(frames)+(', %d pixel%s left out' % (n,'' if n==1 else 's')
                                                                     if n else ''))
+                elif step:
+                    ax.title.set_text(self.pilTitle(frames[p]))
                 else:
                     ax.set_title(self.pilTitle(frames[p]))
                 line.set_data([xc[p],xc[p]],[y0[p],y1[p]])
@@ -5714,9 +5745,20 @@ class MainWindow (QMainWindow):
             self.ui.pilMplWidget.setToolTip(self.SATURATION_TIP % (display._short(display.SOFT_CPS),
                                             display._short(display.HARD_CPS)) if cued else '')
             self.pilApplyZoom(draw=False)
+            if ntile>1:
+                self.pilTileTickLabels(cols)
         finally:
             self._pilSettingLimits=False
         self.pilRoiPanelShow(rois.get(self.pilShown[0]) if self.pilMode!='sum' and self.pilShown else None)
+
+    def pilTileTickLabels(self,cols):
+        """#415: tiles that all show the same ranges (Pixels, or one zoom) keep tick labels on the outer tiles
+        only, as shared axes do; tiles of different ranges (Angles and Q: each frame its own) keep all of them.
+        A grid of 6 tiles drew in 0.25 s instead of 0.29 s (NX school, offscreen)."""
+        axs=self.pilView['axes']
+        same=len({(tuple(np.round(ax.get_xlim(),9)),tuple(np.round(ax.get_ylim(),9))) for ax in axs})==1
+        for k,ax in enumerate(axs):
+            ax.tick_params(labelbottom=(not same) or k+cols>=len(axs),labelleft=(not same) or k%cols==0)
 
     SATURATION_TIP=('Amber pixels: above %s counts per second (the soft limit); red: above %s counts per second, '
                     'an absorber is needed (owner, 2026-11-23, Q-IMG-10). Counts per second are the raw counts over '
@@ -5802,12 +5844,15 @@ class MainWindow (QMainWindow):
         try:
             for k,ax in enumerate(v['axes']):
                 p=self.pilShown[k]
-                if z:
-                    ax.set_xlim(z['x'])
-                    ax.set_ylim(z['y'])
-                else:
-                    ax.set_xlim(x0[p],x1[p])
-                    ax.set_ylim(y0[p],y1[p])
+                xl,yl=(z['x'],z['y']) if z else ((x0[p],x1[p]),(y0[p],y1[p]))
+                # #415: limits already so are not set again (that marks the figure changed: a movie step drew whole);
+                # autoscale off, as set_xlim left it, so that the image's set_extent leaves the limits alone
+                if ax.get_autoscalex_on() or ax.get_autoscaley_on():
+                    ax.set_autoscale_on(False)
+                if tuple(ax.get_xlim())!=tuple(float(t) for t in xl):
+                    ax.set_xlim(*xl)
+                if tuple(ax.get_ylim())!=tuple(float(t) for t in yl):
+                    ax.set_ylim(*yl)
         finally:
             self._pilSettingLimits=was
         if draw:
@@ -6014,8 +6059,10 @@ class MainWindow (QMainWindow):
         speed.setObjectName('pilMovieSpeedComboBox')
         for f in display.SPEEDS_FPS:
             speed.addItem('%g fps' % f,f)
-        speed.setToolTip('Frames per second of the movie (one redraw takes about 0.05 s offscreen on NX school '
-                         'frames, so 10 fps is the practical top). Kept between sessions')
+        speed.setToolTip('Frames per second of the movie. A step redraws only the frame, its boxes and its title '
+                         '(#415): about 0.1 s on NX school frames in a wide window, so 10 fps is about the top; a '
+                         'step that also moves the axes (Angles or Q without a zoom) is drawn whole and takes longer. '
+                         'Kept between sessions')
         loop=QCheckBox('Loop',host)
         loop.setObjectName('pilMovieLoopCheckBox')
         loop.setToolTip('Start again from the first frame after the last; off: the movie stops on the last frame '
@@ -6173,8 +6220,10 @@ class MainWindow (QMainWindow):
         if self.pilMovieOn():
             disp=self.pilDisplayData(frames)
             self.pilShown=[k]
-            self.pilUpdateImages([disp[frames[k]]])
-            self.ui.pilMplWidget.canvas.draw()
+            self.pilUpdateImages([disp[frames[k]]],step=True)
+            canvas=self.ui.pilMplWidget.canvas
+            if not canvas.blit_update():      # #415: only the frame and what changes with it; else drawn whole
+                canvas.draw()
         self.pilMovieUpdateBar()
 
     def pilMovieUpdateBar(self):
