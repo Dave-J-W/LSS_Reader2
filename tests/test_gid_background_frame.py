@@ -113,6 +113,36 @@ def test_the_maps_errors_cover_its_scatter_with_a_measured_background(flat):
     assert np.std(short) > 1.15
 
 
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_which_bins_a_level_keeps_does_not_depend_on_the_last_bits_of_the_background():
+    """#467: NX 11 + 12 with frame 0 of scan 11 as the background at factor 1 (a frame with its own peaks, so much
+    of N - kB is below zero). The response was fitted to N - kB: a column's came out at -16, another's 1e9 times
+    the rest, and a change of the background's scale by 1e-12 changed the 2theta bins level 0 kept from 140 to 115
+    or 100 (the map 65, 62 or 56 beta bins wide); Linux refused the same inputs. Fitted to the counts as measured,
+    the response is the one without a background, and so are the bins kept."""
+    from lss_core import absorbers
+    exp = Experiment(NX)
+    af = absorbers.calibrated(10.0)
+    errors = {'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.12}
+    frames, _ = exp.gid_frames([11, 12], None, None, 0, 1, errors)
+    B, eB = exp.gid_background({11: [0]}, errors, af, True, False)
+    gpar = GIDParams.for_detector(np.shape(frames[0].data))
+    k = [normalise.counts_per_unit(f.monitor, af, f.absorber, exp._scan_gain(f.scan, True, False)) for f in frames]
+
+    def levels(eps):
+        fr = [dataclasses.replace(f, background=B, background_var=eB ** 2, background_scale=kf * (1 + eps))
+              for f, kf in zip(frames, k)] if eps is not None else frames
+        patch, _, info, _ = gidmod.pinhole_patch(fr, gpar)
+        return [(np.asarray(i['keep']), np.asarray(i['response'])) for i in info], np.shape(gidmod.map_arrays(patch)[2])
+
+    none, shape0 = levels(None)
+    for eps in (0.0, 1e-12, -1e-12):
+        got, shape = levels(eps)
+        assert shape == shape0
+        for (keep, r), (keep0, r0) in zip(got, none):
+            assert np.array_equal(keep, keep0) and np.array_equal(r, r0)
+
+
 # --- the slit (legacy) patch ---
 
 def test_the_slit_patch_takes_the_background_out_of_the_counts():

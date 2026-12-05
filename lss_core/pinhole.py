@@ -39,6 +39,7 @@ ramps at the footprint window's edges — is computed by ``column_acceptance``
 and ``s4_window`` (docs/figures/pinhole, case 8), not used in the reduction.
 """
 import math
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -731,6 +732,9 @@ def _column_response_pixels(theta, counts, weights, edges, iterations=20, scans=
 
 
 BEAM_BIN_MM = 1.0      # bins of the beam-axis response (mm along the beam)
+# #467: what a level's response is fitted to when a background is taken out: the counts as measured, N
+# ('measured'), or N - kB ('net', as #466 did; kept to measure the two against each other)
+RESPONSE_COUNTS = 'measured'
 
 
 def source_positions(frames, ncols):
@@ -1385,7 +1389,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     g0 = frames[0].geom
     step = bin_step_deg if bin_step_deg > 0 else math.degrees(PIXEL_MM / g0.d_pinhole)
     rows = np.arange(row_lo, row_hi + 1)
-    theta, beta_px, n, w, v = [], [], [], [], []
+    theta, beta_px, n, w, v, gross = [], [], [], [], [], []
     for f in frames:
         cols = frame_columns(f, ncols)
         if angles == 'per_axis':                                         # before 2026-11-19 (C21)
@@ -1400,15 +1404,25 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         nf, vf = frame_counts(f, row_lo, row_hi)
         n.append(nf)
         v.append(vf)
+        if f.background is not None:                   # #467: what the frame counted, for the response
+            gross.append(frame_counts(dataclasses.replace(f, background=None), row_lo, row_hi)[0])
+        else:
+            gross.append(nf)
         w.append(frame_weights(f.geom, nrows, ncols, f.monitor / f.scale, f.areainfo, row_lo, row_hi,
                                area and not response.startswith('physical'), pol, angles=(tt, bb)))
     theta, beta_px, n, w = np.array(theta), np.array(beta_px), np.array(n), np.array(w)
     # masked pixels (< 0) count nothing (frame_counts); with a background (#466) n is N − kB, not clipped, and v
-    # its variance N + k²σ_B²: the map's counting error. The joins, the response and the peak searches take n as
-    # if it were Poisson (an approximation where the background is a large part of N).
+    # its variance N + k²σ_B²: the map's counting error. The joins and the peak searches take n as if it were
+    # Poisson (an approximation where the background is a large part of N); the response is fitted to N (#467).
     bg = any(f.background is not None for f in frames)
     v = np.where(np.isfinite(theta), np.array(v), 0.0) if bg else None
     n = np.where(np.isfinite(theta), n, 0.0)
+    # #467: the response is fitted to the counts as measured (N >= 0), not to N - kB. Where the background is most
+    # of the counts, N - kB cancels in whole columns and the fit has no solution: a column's response came out
+    # negative, or 1e9 times the others, and the last bits of the subtraction decided which 2theta bins a level
+    # kept (Windows patched NX 11 + 12 with frame 0 as background at factor 1, Linux refused). Without a
+    # background the counts are the same: nothing changes.
+    nfit = np.where(np.isfinite(theta), np.array(gross), 0.0) if bg and RESPONSE_COUNTS == 'measured' else n
     if edges is None:
         lo, hi = np.nanmin(theta), np.nanmax(theta)
         edges = lo - step / 2 + step * np.arange(int(math.ceil((hi - lo) / step)) + 2)
@@ -1426,7 +1440,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         presp = PhysicalResponse(frames, cols_f)
         with np.errstate(invalid='ignore'):
             th_c = [np.nanmean(theta[k][:, c], axis=0) for k, c in enumerate(cols_f)]
-        n_c = [n[k][:, c].sum(axis=0) for k, c in enumerate(cols_f)]
+        n_c = [nfit[k][:, c].sum(axis=0) for k, c in enumerate(cols_f)]
         w_c = [w[k][:, c].sum(axis=0) for k, c in enumerate(cols_f)]
         model, chi2dof = fit_beam(presp, th_c, n_c, w_c, edges, beam_h_fwhm_mm, beam_centre_mm, beam_fwhm_um,
                                   scans=[f.scan for f in frames])
@@ -1440,7 +1454,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         used = np.isfinite(lit).sum(axis=0)
         r = np.where(used > 0, np.nansum(lit, axis=0) / np.maximum(used, 1), 1.0)
         if response == 'physical+fit':                 # what physics misses, per column, mean 1 (scale kept)
-            r2 = column_response(theta, n, w, edges, scans=[f.scan for f in frames])
+            r2 = column_response(theta, nfit, w, edges, scans=[f.scan for f in frames])
             w = w * r2[None, None, :]
             r = r * r2
         along = model.fwhm_um * 1e-3 / math.sin(frames[0].geom.alpha)
@@ -1450,7 +1464,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     elif response == 'beam':
         xsrc = source_positions(frames, ncols)
         xsrc = np.where(np.isfinite(theta).any(axis=1), xsrc, np.nan)       # usable columns only
-        rfc, beam = beam_response(theta, n, w, edges, xsrc, scans=[f.scan for f in frames])
+        rfc, beam = beam_response(theta, nfit, w, edges, xsrc, scans=[f.scan for f in frames])
         w = w * rfc[:, None, :]
         with np.errstate(invalid='ignore', divide='ignore'):
             used = np.isfinite(xsrc)
@@ -1461,7 +1475,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
             raise ValueError("response %r: use 'fit', 'beam', 'physical', 'physical+fit' or 'none'" % (response,))
         if response == 'fit':
             tidx = np.digitize(theta, edges) - 1
-        r = (column_response(theta, n, w, edges, scans=[f.scan for f in frames], idx=tidx) if response == 'fit'
+        r = (column_response(theta, nfit, w, edges, scans=[f.scan for f in frames], idx=tidx) if response == 'fit'
              else np.ones(ncols))
         w = w * r[None, None, :]
     if tidx is None:
