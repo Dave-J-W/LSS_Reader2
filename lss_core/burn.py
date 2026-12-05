@@ -374,6 +374,21 @@ def _baseline(x, y, k=3):
     return yl + (yr - yl) * (x - xl) / (xr - xl) if xr != xl else np.full_like(x, yl)
 
 
+def _baseline_net_weights(x, k=3):
+    """c with ``sum(y - _baseline(x, y, k)) == c @ y`` for every y: the baseline is linear in y, so the net sum's
+    error is exactly ``sqrt(sum(c**2 s**2))`` (#448). Each of the first and last ``k`` points enters the baseline
+    with weight 1/k, through the line's value at every x."""
+    x = np.asarray(x, float)
+    n = len(x)
+    c = np.ones(n)
+    xl, xr = np.mean(x[:k]), np.mean(x[-k:])
+    t = (x - xl) / (xr - xl) if xr != xl else np.zeros(n)
+    head, tail = np.arange(n)[:k], np.arange(n)[-k:]
+    c[head] -= np.sum(1.0 - t) / len(head)
+    c[tail] -= np.sum(t) / len(tail)
+    return c
+
+
 def _half_width(x, y):
     """FWHM of a peak-only profile by walking down from its maximum."""
     k = int(np.argmax(y))
@@ -594,7 +609,10 @@ def _measure_frame(job):
         m2_e = math.sqrt(float(np.sum(((xw - cen) ** 2 - m2) ** 2 * var))) / abs(tot)
         g = 2 * math.sqrt(2 * math.log(2))
         ok = m2 > 0
-        value = put(tot * step, math.sqrt(float(np.sum(var))) * step, cen, cen_e,
+        # #448: the error of the net sum with the baseline's own error, sum(c^2 s^2); sqrt(sum s^2) left it out
+        # and covered 21-50 % (aim 68 %) wherever the background was comparable to the peak
+        tot_e = math.sqrt(float(np.sum(_baseline_net_weights(xw) ** 2 * var)))
+        value = put(tot * step, tot_e * step, cen, cen_e,
                     g * math.sqrt(m2) if ok else math.nan, g * m2_e / (2 * math.sqrt(m2)) if ok else math.nan)
         detail = dict(ok=ok)
     return value, detail
