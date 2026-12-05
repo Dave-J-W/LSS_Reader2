@@ -338,6 +338,105 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-23 (F85, owner Q12: three modes). Default 'on'."
+- id: prefPatchFoilPriorCheckBox
+  kind: checkbox
+  label: "Foil prior"
+  where: "Preferences > Ref Patch"
+  handler: setPreference('patch_foil_prior')
+  does: "Joint fit: combines each join's fitted factor with the calibrated foils' ratio, each by its error"
+  workflows: [reflectivity]
+  needs: "calibrated foils"
+  shown: always
+  tooltip: true
+  notes: "On by default since 2026-12-02 (#395). Not across a slit change nor where fit and foils disagree by > 3 sigma."
+- id: prefPatchBetweenScansCheckBox
+  kind: checkbox
+  label: "Between-scan error"
+  where: "Preferences > Ref Patch"
+  handler: setPreference('patch_between_scans')
+  does: "Joint fit: adds the between-scan step error to each join's factor error (DATA_NEEDS 17c, #375)"
+  workflows: [reflectivity]
+  needs: "Joint fit"
+  shown: always
+  tooltip: true
+  notes: "Off by default. The sidecar offers the term either way."
+- id: prefPatchOutputComboBox
+  kind: combo
+  label: ""
+  where: "Preferences > Ref Patch"
+  handler: setPreference('patch_output')
+  does: "The curve Ref Patch gives: Stitched (default), Every point, or Averaged chain (legacy)"
+  workflows: [reflectivity]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Stitched by default since 2026-12-03 (#379, #341). No label on screen; the script line says output=."
+- id: prefLowBackgroundSpinBox
+  kind: spin
+  label: "One count more per box below … background counts per box"
+  where: "Preferences > Reflectivity errors"
+  handler: setPreference('ref_low_background')
+  does: "Budget errors: below this mean background per box, each box's counting error gets one count more"
+  workflows: [reflectivity]
+  needs: "Budget errors"
+  shown: always
+  tooltip: true
+  notes: "3.5 by default (#448, 2026-12-04); 0 turns the rule off."
+- id: prefMapDisplayComboBox
+  kind: combo
+  label: ""
+  where: "Preferences > Plotting"
+  handler: setMapPreference('map_display')
+  does: "How the GID map, the hit map and the GISAXS view are resampled on screen: Fast (default) or Smooth"
+  workflows: [gid, gisaxs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Fast by default since 2026-12-03 (#415). Only the picture changes."
+- id: prefMapExportComboBox
+  kind: combo
+  label: ""
+  where: "Preferences > Plotting"
+  handler: setMapPreference('map_export')
+  does: "How the maps are resampled in a saved figure: Smooth (default), pixels as they are, or as on screen"
+  workflows: [gid, gisaxs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Exported data never pass through this (#415)."
+- id: prefPilatusFfLegacyCheckBox
+  kind: checkbox
+  label: "PILATUS3: as camserver stored, sqrt errors (legacy)"
+  where: "Preferences > Reduction options"
+  handler: setPreference('pilatus_ff_legacy')
+  does: "On: PILATUS3 frames as stored with sqrt(value) errors; off (default): the flat field exactly and camserver's pixel errors"
+  workflows: [reflectivity, gid]
+  needs: "a PILATUS3 frame with its flat field in the reader"
+  shown: always
+  tooltip: true
+  notes: "Off by default since 2026-12-03 (#390, #388). Applies to frames read after the change."
+- id: prefRefKeepSaturatedCheckBox
+  kind: checkbox
+  label: "Ref Patch: keep points with saturated pixels"
+  where: "Preferences > Reduction options"
+  handler: setPreference('ref_keep_saturated')
+  does: "On: points whose boxes hold a saturated PILATUS3 pixel are kept; off (default): left out before the patch, with a message"
+  workflows: [reflectivity]
+  needs: "a PILATUS3 frame with its flat field in the reader"
+  shown: always
+  tooltip: true
+  notes: "Off by default since 2026-12-03 (#388). Restore all in the patch window brings them back."
+- id: prefWorkerProcessesCheckBox
+  kind: checkbox
+  label: "Fits on worker processes"
+  where: "Preferences > Reduction options"
+  handler: setPreference('worker_processes')
+  does: "On (default): many small fits (burn frames, the sigma_Q bootstrap) run on worker processes started with the program"
+  workflows: [general, burn-gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#424. The numbers are the same either way (invariant I48)."
 - id: prefOrsoNameLineEdit
   kind: lineedit
   label: "ORSO header: Name"

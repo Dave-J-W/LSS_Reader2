@@ -1473,6 +1473,15 @@ flowchart TD
 | `prefMcaFitRecommendedCheckBox` Choose the fit method from the conditions (experimental) |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefBurnLegacyCheckBox` Burn test: show the Legacy tab |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefBadgesComboBox` State badges: on / when not default / off |  |  |  |  |  |  |  |  |  |  |  |  |  | i |
+| `prefPatchFoilPriorCheckBox` Foil prior |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `prefPatchBetweenScansCheckBox` Between-scan error |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `prefPatchOutputComboBox`  |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `prefLowBackgroundSpinBox` One count more per box below … background counts per box |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `prefMapDisplayComboBox`  |  |  |  |  | i |  |  | i |  |  |  |  |  |  |
+| `prefMapExportComboBox`  |  |  |  |  | i |  |  | i |  |  |  |  |  |  |
+| `prefPilatusFfLegacyCheckBox` PILATUS3: as camserver stored, sqrt errors (legacy) |  |  |  | i | i |  |  |  |  |  |  |  |  |  |
+| `prefRefKeepSaturatedCheckBox` Ref Patch: keep points with saturated pixels |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
+| `prefWorkerProcessesCheckBox` Fits on worker processes |  | i |  |  |  |  |  |  |  |  |  |  |  | i |
 | `prefOrsoNameLineEdit` ORSO header: Name |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefOrsoAffiliationLineEdit` ORSO header: Affiliation |  |  |  | i |  |  |  |  |  |  |  |  |  |  |
 | `prefClosePushButton` Close |  |  |  |  |  |  |  |  |  |  |  |  | B |  |
