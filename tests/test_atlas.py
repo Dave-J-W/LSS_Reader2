@@ -94,6 +94,27 @@ def test_the_edge(nx):
 
 
 @needs_nx
+def test_the_edge_fit_is_the_same_and_kept_across_a_change_above_the_edge(nx, monkeypatch):
+    """fresnel.fit_edge_resolution keeps its fit by the points it fits: the same numbers as the whole curve's fit,
+    and a curve changed above the edge (a join edited in the atlas) reuses the kept fit instead of a new
+    bootstrap."""
+    from lss_core import fresnel
+    exp, r, a = nx
+    q, y, s = a.qz - a.qoff, np.asarray(a.r, float), np.asarray(a.sigma, float)
+    ok = np.isfinite(y) & np.isfinite(s) & (s > 0) & (y > 0)
+    whole = fresnel._fit_edge_resolution(q[ok], y[ok], s[ok], a.edge.qc, None, float(r.energy_kev or 10.0), None,
+                                         fresnel.EDGE_Q_MAX, A.EDGE_BOOTSTRAP, 0, 2.0, 0.0)
+    assert (whole.qoff, whole.sigma_q, whole.sigma_q_err) == (a.edge.resolution.qoff, a.edge.resolution.sigma_q,
+                                                              a.edge.resolution.sigma_q_err)
+    made = []
+    real = fresnel._fit_edge_resolution
+    monkeypatch.setattr(fresnel, '_fit_edge_resolution', lambda *args: made.append(1) or real(*args))
+    y2 = np.where(q > 0.05, 2 * y, y)                           # changed above the edge only
+    e2 = A._edge(exp, r, q, y2, s, a.qoff, [])
+    assert made == [] and e2.resolution.sigma_q == a.edge.resolution.sigma_q
+
+
+@needs_nx
 def test_a_dropped_point_is_on_no_point():
     exp = Experiment(NX)
     d = exp.reflectivity([6, 7, 8, 9], drops={0: [0]})       # scan 7's first point, at join 0

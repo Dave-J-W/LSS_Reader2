@@ -629,6 +629,14 @@ def fit_edge_resolution(qz, r, sigma=None, qc=QC_WATER, beta=None, energy_kev=10
     Made once per set of inputs (#411): the same inputs again give a copy of the fit kept from the first time
     (the bootstrap is seeded, so it is the same bit for bit; ``EDGE_FITS_KEPT`` are kept). The replicates
     are fitted on the worker processes when they are running (#424), with the same numbers."""
+    if q_max is not None:
+        # only the points it fits (the q_max cut, which _prepare makes first: the same fit), so that the memo holds
+        # across a curve changed above the edge (#449: a join edited in the atlas refitted the same 11 points)
+        q, y = np.asarray(qz, float).ravel(), np.asarray(r, float).ravel()
+        s = None if sigma is None else np.asarray(sigma, float).ravel()
+        if len(y) == len(q) and (s is None or len(s) == len(q)):       # else as given: the fit says what is wrong
+            keep = q <= q_max
+            qz, r, sigma = q[keep], y[keep], None if s is None else s[keep]
     key = _edge_key(qz, r, sigma, qc, beta, energy_kev, q_min, q_max, bootstrap, seed, f_scale, roughness,
                     QOFF_BOUNDS, SIGMA_Q_BOUNDS, tuple(SIGMA_Q_STARTS), EDGE_Q_MIN)
     with _EDGE_LOCK:
