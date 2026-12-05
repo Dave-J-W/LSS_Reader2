@@ -1696,3 +1696,17 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   of a 1M; frames beyond that are colour-mapped at their step. Tiles and sums are drawn from their values as
   before.
 - **No control.**
+
+## GID: a background frame is taken out of the counts (#466, 2026-12-05)
+
+- **Control:** the Background list and its factor (Pilatus frames), as before.
+- **What it does:** with a background frame selected, GID Patch subtracts it from each frame's raw counts at that
+  frame's own scale (the factor times the frame's monitor, absorber and gain), and the map's error adds the
+  background frame's own error to the frame's counting error. Before, the patch took the background-subtracted
+  image, already divided by the monitor, as if it were counts: on the NX school set a background at factor 0
+  changed the map by ×4.5e-5 and its errors by ×0.0067. Without a background nothing changes.
+- **When to use it:** whenever a background frame is selected; it is not an option.
+- **Caveat:** "Ignore negative" does not apply to the GID map: a cell where the background is larger than the
+  frame reads below zero, so that cells with no signal average to zero. The joins between scans and Qz levels,
+  and the fitted column response, still treat the background-subtracted counts as Poisson counts; where the
+  background is most of the counts, the joins' own errors are somewhat small.
