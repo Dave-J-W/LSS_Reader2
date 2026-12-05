@@ -184,9 +184,15 @@ def absorber_note(frames, normalise='monitor'):
 @dataclass
 class GIDFrame:
     """One Pilatus frame as the GID patch needs it. ``data``/``error``: the
-    frame's counts and errors (raw, or background-subtracted as in the
-    window); angles in radians; ``centre``: (column, row) of the direct
-    beam; ``params``: the scan's SPEC header values (slits, g_l1..3)."""
+    frame's raw counts and their errors; angles in radians; ``centre``:
+    (column, row) of the direct beam; ``params``: the scan's SPEC header
+    values (slits, g_l1..3). A background frame subtracted in the window
+    (#466) comes as ``background`` (B, the window's normalised background,
+    one array for all frames), ``background_var`` (σ_B²) and
+    ``background_scale`` (k: this frame's raw counts per unit of B, the
+    window's factor included); the patch subtracts kB from the counts and
+    adds k²σ_B² to their variance. Before #466 ``data`` held the window's
+    normalised frame minus the background, binned as if it were counts."""
     data: object
     error: object
     monitor: float
@@ -203,6 +209,22 @@ class GIDFrame:
     sh: float
     slits: tuple            # (S1 h, S1 v as the window sums it, S4 h, S5 h)
     params: dict
+    background: object = None        # #466, see above
+    background_var: object = None
+    background_scale: float = 0.0
+
+
+def net_frame(f):
+    """(data, error) of GIDFrame ``f`` with its background subtracted (#466): N − kB and √(σ_N² + k²σ_B²) on
+    the pixels counted; masked pixels (< 0) as they are. ``f.data``/``f.error`` when it has none."""
+    if f.background is None:
+        return f.data, f.error
+    raw = np.asarray(f.data, float)
+    k = float(f.background_scale)
+    vb = np.asarray(f.background_var, float) if f.background_var is not None else 0.0
+    use = raw >= 0
+    return (np.where(use, raw - k * np.asarray(f.background, float), raw),
+            np.where(use, np.sqrt(np.asarray(f.error, float) ** 2 + k * k * vb), np.asarray(f.error, float)))
 
 
 def _polynomial(x, *p):
@@ -455,7 +477,8 @@ def legacy_patch(frames, params, det, log=None, warn=None):
         xc, yc = f.centre
         left, right = xc - (hslit - 1) / 2, xc + (hslit - 1) / 2
         scale = frame_scale(f, gp.normalise, gp.absfac)[0]
-        det.plotHint({0: f.data}, {0: f.error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
+        data, error = net_frame(f)                                   # #466: a background subtracted
+        det.plotHint({0: data}, {0: error}, absnum=[f.absorber], cen=[xc, yc], hroi=[left, right],
                      vroi=[gp.row_min, gp.row_max], ax_type='Angles', wavelength=[f.wavelength], s2d_dist=[f.s2d],
                      sh=[f.sh], alpha=f.alpha, truealpha=f.true_alpha, mon=[f.monitor],
                      gain=None if scale == 1.0 else [scale])
@@ -541,7 +564,9 @@ def pinhole_frames(frames, params):
             scale = frame_scale(f, gp.normalise, gp.absfac)[0]       # 1 per monitor (the default)
             level.append(pinhole.PinholeFrame(np.asarray(f.data, float), float(f.monitor), g, areainfo,
                                               (p['S5L'], p['S5R']), p.get('g_l2', 0.0) - p.get('g_l1', 0.0), int(f.scan),
-                                              footprint=gp.footprint, scale=scale))
+                                              footprint=gp.footprint, scale=scale, background=f.background,
+                                              background_var=f.background_var,
+                                              background_scale=float(f.background_scale)))
         out.append(level)
     return out
 

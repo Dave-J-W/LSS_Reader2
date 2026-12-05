@@ -4924,6 +4924,7 @@ class MainWindow (QMainWindow):
         self.pilTiers = {}          # frame -> its pixel tiers (pilatus3.mask_tiers, #391), likewise
         self.pilSigmaRate = {}      # frame -> its rate-correction error per pixel (pilatus3, #388), likewise
         self.pilMonitorTerms = {}   # budget error model: monitor parts of background-subtracted frames
+        self.pilBgScale = {}        # frame -> how its background-subtracted copy was normalised (#466, gidFrames)
         for i in self.selectedPilFramesNums:
             if len(self.ui.backgroundListWidget.selectedItems())==0:
                 self.pilatus.openFile(self.pilFileNames[i],bad_pix=bad_pix,bad_fac=bad_fac)
@@ -4944,7 +4945,13 @@ class MainWindow (QMainWindow):
                     self.pilSaturated[i]=self.pilatus.pixelErrors.saturated
                     self.pilSigmaRate[i]=self.pilatus.pixelErrors.sigma_rate
                 self.pilTiers[i]=self.pilatus.pixelTiers
-                self.pilatus.sumFiles({i:self.pilData[i]},{i:self.pilErrorData[i]},absfac=self.absfac,absnum=[self.pilSelected_AbsNum[j]],mon=[self.pilSelectedMonc[j]],gain=self.pilGains([self.pilSelectedScanNum[j]])) # For the Normalization Calculation Only!!
+                gains=self.pilGains([self.pilSelectedScanNum[j]])
+                self.pilatus.sumFiles({i:self.pilData[i]},{i:self.pilErrorData[i]},absfac=self.absfac,absnum=[self.pilSelected_AbsNum[j]],mon=[self.pilSelectedMonc[j]],gain=gains) # For the Normalization Calculation Only!!
+                # #466: the GID patch bins raw counts; it rebuilds them from the normalised copy below and
+                # subtracts the background in them (gidFrames), so it keeps what was used here, not another copy
+                self.pilBgScale[i]=dict(monitor=float(self.pilSelectedMonc[j]),absfac=self.absfac,
+                                        absnum=self.pilSelected_AbsNum[j],gain=1.0 if gains is None else float(gains[0]),
+                                        model=self.pilatus.errors,fac=fac,bg=self.bgData,bg_error=self.bgError)
                 self.pilGIOXSData[i]=self.pilatus.imageData   #for GIOXS data, bg substraction has to be done in 1D format. So keep it without bg image substraction
                 self.pilGIOXSErrorData[i]=self.pilatus.errorData
                 if self.errorModel.budget:
@@ -8863,14 +8870,28 @@ class MainWindow (QMainWindow):
                 self.pilGeometry()
             except Exception as e:
                 raise ValueError('the frames\' geometry is not known yet (%s); show the frames first' % e)
+        bgvar={}
         for j,i in enumerate(self.selectedPilFramesNums):
             scan=self.pilScanNum[i]
-            out.append(gidmod.GIDFrame(self.pilData[i],self.pilErrorData[i],self.pilMonc[i],self.pil_AbsNum[i],scan,
+            data,error,bg=self.pilData[i],self.pilErrorData[i],{}
+            rec=getattr(self,'pilBgScale',{}).get(i)
+            if rec is not None:
+                # #466: a background frame subtracted. pilData holds the normalised frame minus fac × B; the patch
+                # bins counts, so it gets the raw counts (rebuilt from the normalised copy), and kB in those counts
+                # with its variance: N − kB, N + k²σ_B² (until #466: the normalised difference, as if counts)
+                data,error=normalise.unnormalise_frame(self.pilGIOXSData[i],self.pilGIOXSErrorData[i],rec['monitor'],
+                                                       rec['absfac'],rec['absnum'],rec['model'],rec['gain'])
+                c=normalise.counts_per_unit(rec['monitor'],rec['absfac'],rec['absnum'],rec['gain'])
+                key=id(rec['bg_error'])
+                if key not in bgvar:                      # one σ_B² array for all the frames
+                    bgvar[key]=np.asarray(rec['bg_error'],float)**2
+                bg=dict(background=rec['bg'],background_var=bgvar[key],background_scale=float(rec['fac'])*c)
+            out.append(gidmod.GIDFrame(data,error,self.pilMonc[i],self.pil_AbsNum[i],scan,
                                        self.pilFileQzs[i],self.pilAlpha[i],self.pilTrueAlpha[i],self.pil_Dth[i],
                                        self.pil_Wavelength[i],(self.xcenter[j],self.ycenter[j]),self.pil_Dist[i],
                                        self.pil_PDist[i],self.pil_Sh[i],
                                        (self.pil_S1h[i],self.pil_S1v[i],self.pil_S4h[i],self.pil_S5h[i]),
-                                       self.specPar.get(scan,{})))
+                                       self.specPar.get(scan,{}),**bg))
         return out
 
     def gidFinishMap(self):

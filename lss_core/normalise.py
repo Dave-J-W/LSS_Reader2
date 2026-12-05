@@ -42,6 +42,24 @@ def _normalise_frame(counts, errors, monitor, absfac, absnum, model):
     return value, error
 
 
+def counts_per_unit(monitor, absfac=1.0, absnum=0, gain=1.0):
+    """Raw counts per unit of a frame normalised as ``normalise_frame`` does: M / (a · gain)."""
+    return float(monitor) / (float(attenuation(absfac, absnum)) * float(gain))
+
+
+def unnormalise_frame(value, error, monitor, absfac=1.0, absnum=0, model=None, gain=1.0):
+    """The inverse of ``normalise_frame``: (counts, errors) of the frame that gives (R, σ_R) (#466; the window
+    keeps a background-subtracted frame's normalised copy only). counts = R · c, c = ``counts_per_unit``; the
+    errors σ_R · c in budget mode, √((σ_R · c)² − counts²/M) otherwise (the monitor's Poisson part taken out,
+    at least 0). Equal to the frame read to rounding (one part in 1e15)."""
+    c = counts_per_unit(monitor, absfac, absnum, gain)
+    counts = np.asarray(value, float) * c
+    err = np.asarray(error, float) * c
+    if as_model(model).budget:
+        return counts, err
+    return counts, np.sqrt(np.clip(err ** 2 - counts ** 2 / float(monitor), 0.0, None))
+
+
 def frame_terms(key, normalised, monitor, model, scale=1.0):
     """MonitorTerms of one normalised frame (budget mode): every sum over
     it carries the amplitude scale · Σ normalised · u_M(monitor)."""

@@ -197,23 +197,50 @@ def ray_geometry(g, row, col, slit_offset=0.0):
                two_theta=math.atan2(ray[1], ray[0]), beta=math.atan2(ray[2], math.hypot(ray[0], ray[1])))
 
 
-def bin_counts_2d(theta, beta, counts, weights, edges, bedges, idx=None):
+def bin_counts_2d(theta, beta, counts, weights, edges, bedges, idx=None, variance=None):
     """I = ΣN/ΣW, σ = √ΣN/ΣW per (2θ bin, β bin); every array (frames, rows,
     cols), angles in the units of the edges; NaN angles count nothing.
     Returns (I, σ, ΣN, ΣW) of shape (bins, β bins). ``idx``: the bins of
     (theta, beta) already found, (``np.digitize(theta, edges) - 1``,
     ``np.digitize(beta, bedges) - 1``) of the same frames (a level's scans
-    are binned several times; the result does not change)."""
+    are binned several times; the result does not change). ``variance``:
+    each pixel's variance where it is not its count (a background
+    subtracted, #466: N − kB with N + k²σ_B², ``frame_counts``); then
+    σ = √ΣV/ΣW."""
     nb, nbb = len(edges) - 1, len(bedges) - 1
     i, j = (np.digitize(theta, edges) - 1, np.digitize(beta, bedges) - 1) if idx is None else idx
     ok = np.isfinite(theta) & np.isfinite(beta) & (i >= 0) & (i < nb) & (j >= 0) & (j < nbb)
     flat = (i * nbb + j)[ok]
     sn = np.bincount(flat, weights=np.asarray(counts, float)[ok], minlength=nb * nbb).reshape(nb, nbb)
     sw = np.bincount(flat, weights=np.asarray(weights, float)[ok], minlength=nb * nbb).reshape(nb, nbb)
+    svar = sn if variance is None else \
+        np.bincount(flat, weights=np.asarray(variance, float)[ok], minlength=nb * nbb).reshape(nb, nbb)
     with np.errstate(invalid='ignore', divide='ignore'):
         iv = np.where(sw > 0, sn / sw, np.nan)
-        sv = np.where(sw > 0, np.sqrt(sn) / sw, np.nan)
+        sv = np.where(sw > 0, np.sqrt(svar) / sw, np.nan)
     return iv, sv, sn, sw
+
+
+def frame_counts(f, r0=0, r1=None, cols=None):
+    """(n, v): what frame ``f`` (``PinholeFrame``) counts over rows ``r0``..``r1`` (and ``cols``) and its
+    variance per pixel. Without a background, n = the counts with masked pixels (< 0) at 0 and v = n, as
+    before #466. With one (#466: the window's background frame B times the frame's factor k,
+    ``f.background_scale``), n = N − kB and v = N + k²σ_B² on the pixels counted, 0 on masked ones; n is not
+    clipped at 0, so a cell with no signal averages to zero, not to its noise."""
+    r1 = f.counts.shape[0] - 1 if r1 is None else r1
+    raw = np.asarray(f.counts, float)[r0:r1 + 1]
+    if cols is not None:
+        raw = raw[:, cols]
+    if f.background is None:
+        n = np.clip(raw, 0, None)
+        return n, n
+    b = np.asarray(f.background, float)[r0:r1 + 1]
+    vb = np.asarray(f.background_var, float)[r0:r1 + 1] if f.background_var is not None else np.zeros_like(b)
+    if cols is not None:
+        b, vb = b[:, cols], vb[:, cols]
+    k = float(f.background_scale)
+    use = raw >= 0
+    return np.where(use, raw - k * b, 0.0), np.where(use, raw + k * k * vb, 0.0)
 
 
 def s5_window(g, s5_low, s5_high, d5=S5_TO_DETECTOR_MM, slit_offset=0.0):
@@ -969,14 +996,14 @@ def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None):
             continue
         tt, _ = pixel_angles(g, np.arange(r0, r1 + 1), cols)
         x = np.degrees(tt).mean(axis=0)                       # each column at its own mean 2θ: no binning
-        n = np.clip(np.asarray(f.counts, float)[r0:r1 + 1][:, cols], 0, None).sum(axis=0)
+        n, v = (a.sum(axis=0) for a in frame_counts(f, r0, r1, cols))      # #466: a background subtracted
         if not (x.min() < peak_deg - half_deg and x.max() > peak_deg + half_deg):
             continue
         ok = np.abs(x - peak_deg) <= half_deg
         if ok.sum() < 8:
             continue
         nrow = r1 - r0 + 1
-        x, y, e = x[ok], n[ok] / f.monitor / nrow, np.sqrt(np.maximum(n[ok], 1)) / f.monitor / nrow
+        x, y, e = x[ok], n[ok] / f.monitor / nrow, np.sqrt(np.maximum(v[ok], 1)) / f.monitor / nrow
         r = peaks.fit(x, y, e, peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1,
                                                 centres=(float(x[np.argmax(y)]),), window=2 * half_deg,
                                                 scale_errors=True))
@@ -1022,7 +1049,7 @@ def strongest_peak(level, rows, half_deg=0.4, min_frames=6, all_candidates=False
         cols = frame_columns(f, f.counts.shape[1])
         tt, _ = pixel_angles(f.geom, np.arange(rows[0], rows[1] + 1), cols)
         ts.append(np.degrees(tt).ravel())
-        ns.append(np.clip(np.asarray(f.counts, float)[rows[0]:rows[1] + 1][:, cols], 0, None).ravel())
+        ns.append(np.clip(frame_counts(f, rows[0], rows[1], cols)[0], 0, None).ravel())   # #466: net, >= 0
         ws.append(np.full(tt.size, f.monitor / f.scale))
     t, n, w = np.concatenate(ts), np.concatenate(ns), np.concatenate(ws)
     edges = np.arange(t.min(), t.max() + step, step)
@@ -1227,6 +1254,10 @@ class PinholeFrame:
     footprint: str = 'exact'   # footprint window: 'exact' (P39, D51) or 'idl' (usable_columns)
     scale: float = 1.0         # what the frame per monitor is multiplied by (gid.frame_scale: A(n), per photon);
     #                            it divides the weights, while the map's "back to counts" keeps the raw monitor
+    background: object = None        # #466: the window's background frame B subtracted (its normalised units,
+    #                                  one array shared by the frames), None for none; ``frame_counts``
+    background_var: object = None    # σ_B² per pixel, likewise
+    background_scale: float = 0.0    # k: this frame's raw counts per unit of B (the window's factor included)
 
 
 def frame_range(f, ncols):
@@ -1248,20 +1279,23 @@ def shared_edges(frames, step_deg=0.0):
     return lo - step / 2 + step * np.arange(int(math.ceil((hi - lo) / step)) + 2)
 
 
-def frame_consistency(theta, n, w, edges):
+def frame_consistency(theta, n, w, edges, v=None):
     """How well a level's frames agree with the map made from them: per frame
     and column, rows summed, counts N against W · S, S = ΣN/ΣW of the 2θ bin
     the column falls in (its mean 2θ over the rows); returns the Poisson
     χ²/dof Σ(N − W S)² / max(W S, 1) / (cells − bins). 1 means the frames
     differ only by counting noise; the response and the scan factors are in
     W, so this measures what they leave unexplained (owner, 2026-11-20: the
-    yardstick for choosing a method). ``theta`` etc. as ``level_map``'s."""
+    yardstick for choosing a method). ``theta`` etc. as ``level_map``'s.
+    ``v``: each pixel's variance, a background subtracted (#466); the
+    denominator is then its rows' sum, at least 1."""
     nb = len(edges) - 1
     import warnings
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', RuntimeWarning)       # columns with no angle (unused)
         th = np.nanmean(theta, axis=1)                         # (frames, cols)
     nn, ww = n.sum(axis=1), w.sum(axis=1)
+    vv = None if v is None else np.asarray(v, float).sum(axis=1)
     idx = np.digitize(th, edges) - 1
     ok = np.isfinite(th) & (idx >= 0) & (idx < nb) & (ww > 0)
     if not ok.any():
@@ -1271,7 +1305,8 @@ def frame_consistency(theta, n, w, edges):
     s = np.where(sw > 0, sn / np.where(sw > 0, sw, 1), 0.0)
     mu = ww[ok] * s[idx[ok]]
     used = int((np.bincount(idx[ok], minlength=nb) > 0).sum())
-    return float(np.sum((nn[ok] - mu) ** 2 / np.maximum(mu, 1.0)) / max(int(ok.sum()) - used, 1))
+    var = mu if vv is None else vv[ok]
+    return float(np.sum((nn[ok] - mu) ** 2 / np.maximum(var, 1.0)) / max(int(ok.sum()) - used, 1))
 
 
 def _widest_common_window(seen):
@@ -1350,7 +1385,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     g0 = frames[0].geom
     step = bin_step_deg if bin_step_deg > 0 else math.degrees(PIXEL_MM / g0.d_pinhole)
     rows = np.arange(row_lo, row_hi + 1)
-    theta, beta_px, n, w = [], [], [], []
+    theta, beta_px, n, w, v = [], [], [], [], []
     for f in frames:
         cols = frame_columns(f, ncols)
         if angles == 'per_axis':                                         # before 2026-11-19 (C21)
@@ -1362,11 +1397,18 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         use[cols] = True
         theta.append(np.where(use[None, :], np.degrees(tt), np.nan))
         beta_px.append(np.degrees(bb))
-        n.append(np.asarray(f.counts, float)[row_lo:row_hi + 1])
+        nf, vf = frame_counts(f, row_lo, row_hi)
+        n.append(nf)
+        v.append(vf)
         w.append(frame_weights(f.geom, nrows, ncols, f.monitor / f.scale, f.areainfo, row_lo, row_hi,
                                area and not response.startswith('physical'), pol, angles=(tt, bb)))
     theta, beta_px, n, w = np.array(theta), np.array(beta_px), np.array(n), np.array(w)
-    n = np.where(np.isfinite(theta), np.clip(n, 0, None), 0.0)          # masked pixels (< 0) count nothing
+    # masked pixels (< 0) count nothing (frame_counts); with a background (#466) n is N − kB, not clipped, and v
+    # its variance N + k²σ_B²: the map's counting error. The joins, the response and the peak searches take n as
+    # if it were Poisson (an approximation where the background is a large part of N).
+    bg = any(f.background is not None for f in frames)
+    v = np.where(np.isfinite(theta), np.array(v), 0.0) if bg else None
+    n = np.where(np.isfinite(theta), n, 0.0)
     if edges is None:
         lo, hi = np.nanmin(theta), np.nanmax(theta)
         edges = lo - step / 2 + step * np.arange(int(math.ceil((hi - lo) / step)) + 2)
@@ -1481,7 +1523,8 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                 ref_parts.append(b / fac)
             ref_n = ref_n + a                       # the joined scan joins the reference, on its scale
             ref_w = ref_w + b / fac
-    i, s, sn, sw = bin_counts_2d(theta, beta_px, n, w, edges, bedges, idx=(tidx, bidx_px))
+    i, s, sn, sw = bin_counts_2d(theta, beta_px, n, w, edges, bedges, idx=(tidx, bidx_px), variance=v)
+    svar = None if v is None else bin_counts_2d(theta, beta_px, v, w, edges, bedges, idx=(tidx, bidx_px))[2]
     scan_cov, scan_rel, shares = None, np.zeros_like(sw), None
     if len(joined) > 1:
         # #245 (from #244): the scan joins' factor errors, a chain (each scan fitted against those joined before
@@ -1496,7 +1539,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         scan_counts = [b_[2] for b_ in binned]          # each scan's own counts, for the joint fit (#263)
         scan_rel = factor_rel(shares, scan_cov) * np.where(sw > 0, sum(shares) / np.where(sw > 0, sw, 1.0), 0.0)
         s = np.sqrt(s ** 2 + (i * scan_rel) ** 2)
-    consistency = frame_consistency(theta, n, w, edges)
+    consistency = frame_consistency(theta, n, w, edges, v)
     # frames with at least one pixel in each 2θ bin (the bins found above: tidx; -1 and nb are outside)
     nb_ = len(edges) - 1
     nframes = np.zeros(nb_ + 2, int)
@@ -1547,6 +1590,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                                                             steps=list(steps), weights=[sh[:, bkeep] for sh in shares],
                                                             counts=[c_[:, bkeep] for c_ in scan_counts]),
                 edges=edges, keep=keep, all_counts=sn_k, all_weights=sw_k, beta=bcentres[bkeep],
+                all_var=None if svar is None else svar[:, bkeep],
                 beta_edges=bedges, beta_step_deg=bstep, mean_monitor=mean_m, geometry='exact (IMG_COO_CONV)',
                 columns=[(int(np.flatnonzero(np.isfinite(t).any(axis=0))[0]) if np.isfinite(t).any() else -1,
                           int(np.flatnonzero(np.isfinite(t).any(axis=0))[-1]) if np.isfinite(t).any() else -1)
@@ -1834,7 +1878,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         m = lv['mean_monitor']
         with np.errstate(invalid='ignore', divide='ignore'):
             i = lv['all_counts'][k] / lv['all_weights'][k]
-            s = np.sqrt(lv['all_counts'][k]) / lv['all_weights'][k]
+            s = np.sqrt(_cell_var(lv)[k]) / lv['all_weights'][k]
         rel = lv.get('scan_join_rel')
         sj = i * np.asarray(rel, float)[k] if rel is not None else np.zeros_like(s)
         c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
@@ -1859,7 +1903,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     nbeta = len(bedges) - 1
     order = sorted(range(len(levels)), key=lambda k: float(levels[k]['beta'].min()))
     labels = labels or ['level %d' % (k + 1) for k in range(len(levels))]
-    rebinned, unit_w, unit_n = [], [], []
+    rebinned, unit_w, unit_n, rebinned_var = [], [], [], []
     for lv in levels:
         j = np.clip(np.digitize(lv['beta'], bedges) - 1, 0, nbeta - 1)
         kept = lv['keep']
@@ -1868,10 +1912,12 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         srcs = [lv['all_counts'], lv['all_weights']] + (list(chain['weights']) if chain else [])
         if chain and joint:
             srcs += list(chain['counts'])
+        srcs.append(_cell_var(lv))                               # #466: last, the cells' variance
         out = [np.zeros((nb, nbeta)) for _ in srcs]
         for r in range(len(j)):
             for o, a in zip(out, srcs):
                 o[kept, j[r]] += np.asarray(a, float)[kept, r]
+        rebinned_var.append(out.pop())
         rebinned.append((out[0], out[1], kept))
         unit_w.append(out[2:2 + K] if chain else [out[1]])      # each joined scan's weight (one unit: the level)
         unit_n.append(out[2 + K:] if chain and joint else [out[0]])     # and its counts (the joint fit, #263)
@@ -1906,6 +1952,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     sigma_rows = [scan_rows(k) for k in range(len(levels))]
     k0 = order[0]
     nc, wc = rebinned[k0][0].copy(), rebinned[k0][1].copy()
+    vc = rebinned_var[k0].copy()                 # the counts' variance: a level's factor moves its weights only
     have = rebinned[k0][2].copy()
     every = rebinned[k0][2].copy()
     factors = {labels[k0]: (1.0, 0.0)}
@@ -1942,6 +1989,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
             units += [(k, uw, r) for uw, r in zip(unit_w[k], sigma_rows[k])]
             nc += n
             wc += w
+            vc += rebinned_var[k]
             have |= kept
             every &= kept
             continue
@@ -1950,8 +1998,8 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
             sb = np.where(cells, w, 1.0)
             pa = np.where(cells, nc / sa, 0.0).sum(axis=0) / np.maximum(m, 1)        # mean intensity per β bin
             pb = np.where(cells, n / sb, 0.0).sum(axis=0) / np.maximum(m, 1)
-            va = np.where(cells, nc / sa ** 2, 0.0).sum(axis=0) / np.maximum(m, 1) ** 2
-            vb = np.where(cells, n / sb ** 2, 0.0).sum(axis=0) / np.maximum(m, 1) ** 2
+            va = np.where(cells, vc / sa ** 2, 0.0).sum(axis=0) / np.maximum(m, 1) ** 2      # vc, v: the counts'
+            vb = np.where(cells, rebinned_var[k] / sb ** 2, 0.0).sum(axis=0) / np.maximum(m, 1) ** 2   # variance
         ok = (m > 0) & (pa > 0) & (pb > 0)
         if not ok.any():
             raise ValueError('%s does not overlap in beta with the levels below it' % labels[k])
@@ -1992,6 +2040,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
             units += [(k, uw, r) for uw, r in zip(unit_w[k], sigma_rows[k])]
         nc += n
         wc += w
+        vc += rebinned_var[k]
         have |= kept
         every &= kept
     jfit = None
@@ -2013,7 +2062,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     mean_m = float(np.mean([lv['mean_monitor'] for lv in levels]))
     with np.errstate(invalid='ignore', divide='ignore'):
         i = np.where(wc > 0, nc / wc, np.nan)
-        s = np.where(wc > 0, np.sqrt(nc) / wc, np.nan)
+        s = np.where(wc > 0, np.sqrt(vc) / wc, np.nan)
     # #245: a bin's relative error from the factors is √(hᵀ C h), h the units' shares of its weight and C the
     # covariance of their log scales: C = M V Mᵀ over the independent noises, split by kind (level fits, scan
     # fits), which add in quadrature. One unit: its scale's error; units sharing a bin in quadrature with their
@@ -2112,6 +2161,13 @@ def _joint_report(jfit, idx, total, firsts, levels, labels, factors, log, nbeta,
                            groups=[[(labels[idx[q][0]], scan_of(*idx[q])) for q in g] for g in jfit['groups']]))
 
 
+def _cell_var(lv):
+    """A level's cells' counting variance (``map_level``'s info): its counts, or their variance where a
+    background was subtracted (#466, info['all_var'])."""
+    v = lv.get('all_var')
+    return lv['all_counts'] if v is None else v
+
+
 def _join_one_level_joint(lv, transverse, log, labels):
     """``join_levels`` of one level with several scans, ``method='joint'`` (#263): the scans refitted at once on
     the level's own (2θ, β) cells; all of the factors' part is the scans'."""
@@ -2123,11 +2179,12 @@ def _join_one_level_joint(lv, transverse, log, labels):
     jfit = joint_scales(Ns, Ws, strata=np.repeat(np.arange(Ns.shape[1]), Ns.shape[2]))
     e = np.exp(jfit['psi'])
     nc = np.asarray(lv['all_counts'], float)[k]
+    vc = np.asarray(_cell_var(lv), float)[k]
     wc = np.asarray(lv['all_weights'], float)[k] + np.tensordot(e - 1.0, Ws, axes=1)
     Ws = Ws * e[:, None, None]
     with np.errstate(invalid='ignore', divide='ignore'):
         i = nc / wc
-        s = np.sqrt(nc) / wc
+        s = np.sqrt(vc) / wc
         H = np.where(wc > 0, Ws / np.where(wc > 0, wc, 1.0), 0.0)
     rel = np.sqrt(np.clip(np.einsum('i...,ij,j...->...', H, jfit['cov'], H), 0.0, None))
     sj = i * rel

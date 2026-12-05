@@ -1,0 +1,200 @@
+"""#466: a background frame subtracted in the window, and the GID patch.
+
+The window subtracts fac × B (its background frame, normalised) from each normalised frame. Until #466 the GID
+patch took that difference as the frame's counts: on NX 11 + 12 a background at factor 0 changed the pinhole map by
+×4.5e-5 and its error by ×0.0067 (main man's measurement). Now the patch gets the raw counts N and the background
+in them, kB (k: the frame's raw counts per unit of B, the factor included), and bins N − kB with the variance
+N + k²σ_B² (``pinhole.frame_counts``; the slit patch ``gid.net_frame``).
+
+Synthetic frames are tests/synthetic/gid_pinhole's (expected counts, a flat truth: the reader's forward model to
+1e-6) and tests/synthetic/gid_levels' (the legacy patch); NX school scans 11 + 12 are public."""
+import dataclasses
+import math
+import os
+
+import numpy as np
+import pytest
+
+from lss_core import gid as gidmod
+from lss_core import normalise, pinhole
+from lss_core.absorbers import Foils
+from lss_core.experiment import Experiment
+from lss_core.gid import GIDParams
+from synthetic import gid_levels
+from synthetic import gid_pinhole as gp
+
+NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sample_data', 'NX_school',
+                  '2026sep', '20260923')
+NOFIT = dict(response='none')
+
+
+@pytest.fixture(scope='module')
+def flat(tmp_path_factory):
+    """One level, one scan, a flat truth: expected counts per pixel (float), 0.3 in the band (median)."""
+    root = str(tmp_path_factory.mktemp('gid466'))
+    truth = gp.RodTruth(rods=(), diffuse=1e-5, tilt_per_deg=0.0, beta_decay_deg=1e9)
+    spec, t = gp.make_set(root, levels=1, points=11, dth=(15.0, 17.0), seed=None, truth=truth)
+    frames, _ = Experiment(spec).gid_frames(t.scan_numbers())
+    return frames
+
+
+def _map(frames, **kw):
+    patch = gidmod.pinhole_patch(frames, GIDParams.for_detector((487, 195), **dict(NOFIT, **kw)))[0]
+    return gidmod.map_arrays(patch)[2:]
+
+
+def _with(f, data, B=None, VB=None, k=0.0):
+    return dataclasses.replace(f, data=data, error=np.sqrt(np.clip(data, 0, None)), background=B,
+                               background_var=VB, background_scale=k)
+
+
+# --- the inverse of the window's normalisation ---
+
+@pytest.mark.parametrize('model', ['budget', 'legacy'])
+@pytest.mark.parametrize('absfac, absnum, gain', [(1.0, 0, 1.0), (2.7, 2, 0.93), (Foils(), 3, 1.1)])
+def test_unnormalise_frame_gives_back_the_frame_read(model, absfac, absnum, gain):
+    rng = np.random.default_rng(466)
+    counts = rng.poisson(30.0, (40, 30)).astype(float)
+    counts[3, 4] = -1.0                                            # a masked pixel stays negative
+    errors = 1.12 * np.sqrt(np.clip(counts, 0, None))
+    value, error = normalise.normalise_frame(counts, errors, 2.3e5, absfac, absnum, model, gain)
+    c, e = normalise.unnormalise_frame(value, error, 2.3e5, absfac, absnum, model, gain)
+    assert np.allclose(c, counts, rtol=1e-13, atol=0) and c[3, 4] < 0
+    assert np.allclose(e, errors, rtol=1e-9, atol=1e-9)
+    assert normalise.counts_per_unit(2.3e5, absfac, absnum, gain) * value[0, 0] == pytest.approx(counts[0, 0])
+
+
+# --- the pinhole map ---
+
+def test_a_zero_background_changes_nothing(flat):
+    """B = 0 with any factor: the map and its errors bit for bit as without a background."""
+    rng = np.random.default_rng(1)
+    noisy = [_with(f, rng.poisson(np.asarray(f.data, float)).astype(float)) for f in flat]
+    zero = np.zeros_like(np.asarray(flat[0].data, float))
+    D0, E0 = _map(noisy)
+    D1, E1 = _map([_with(f, f.data, zero, zero, 3.0e6) for f in noisy])
+    assert np.array_equal(D0, D1, equal_nan=True) and np.array_equal(E0, E1, equal_nan=True)
+
+
+def test_an_exact_background_is_taken_out_exactly(flat):
+    """Expected counts S + kB with B given: the map of S, to rounding."""
+    B = np.full(np.shape(flat[0].data), 2e-5)                # per monitor count: 20 counts a pixel, 70 × the signal
+    D0, E0 = _map(flat)
+    D1, E1 = _map([_with(f, np.asarray(f.data, float) + f.monitor * B, B, np.zeros_like(B), f.monitor) for f in flat])
+    ok = np.isfinite(D0)
+    assert ok.sum() > 5000 and np.array_equal(ok, np.isfinite(D1))
+    assert np.max(np.abs(D1[ok] / D0[ok] - 1)) < 1e-9
+    assert np.all(E1[ok] > E0[ok])                                 # N = S + kB counts more: more noise
+
+
+def test_the_maps_errors_cover_its_scatter_with_a_measured_background(flat):
+    """Poisson frames on a background of 20 counts a pixel (70 × the signal), the background frame measured once
+    at the same monitor (its own Poisson noise): (map − truth) / σ has spread 1.0007 and mean 0.003 (measured
+    2026-12-05, 54054 cells × 20 draws). With σ_B left out the spread is 1.42: the background frame's noise is
+    half of the variance. As before #466 (the normalised difference binned as counts) the map was ×8.4e-6 of the
+    truth and its error ×2.5e-4 of this one's."""
+    rng = np.random.default_rng(466)
+    D0, _ = _map(flat)
+    ok = np.isfinite(D0)
+    pulls, short = [], []
+    for _ in range(20):
+        MB = 1.0e6
+        NB = rng.poisson(2e-5 * MB, np.shape(flat[0].data)).astype(float)
+        B, VB = NB / MB, NB / MB ** 2
+        frames = [_with(f, rng.poisson(np.asarray(f.data, float) + 2e-5 * f.monitor).astype(float), B, VB, f.monitor)
+                  for f in flat]
+        D, E = _map(frames)
+        pulls.append(((D - D0) / E)[ok])
+        _, En = _map([dataclasses.replace(f, background_var=np.zeros_like(B)) for f in frames])
+        short.append(((D - D0) / En)[ok])
+    pulls, short = np.concatenate(pulls), np.concatenate(short)
+    assert np.std(pulls) == pytest.approx(1.0, abs=0.03)
+    assert abs(np.mean(pulls)) < 0.03                              # no bias: n is not clipped at 0
+    assert np.std(short) > 1.15
+
+
+# --- the slit (legacy) patch ---
+
+def test_the_slit_patch_takes_the_background_out_of_the_counts():
+    frames, det, _ = gid_levels.make_frames(levels=((0.0, 1.0, 1), (6.0, 1.0, 1)), dth=(14.0, 16.0, 0.2))
+    gpar = GIDParams(pinhole=False)
+    p0, _ = gidmod.legacy_patch(frames, gpar, det)
+    B = np.full(np.shape(frames[0].data), 3e-4)
+    zero = np.zeros_like(B)
+    pz, _ = gidmod.legacy_patch([_with(f, f.data, zero, zero, 2.0 * f.monitor) for f in frames], gpar, det)
+    assert all(np.allclose(a, b, rtol=1e-15, atol=0, equal_nan=True) for a, b in zip(p0, pz))
+    pb, _ = gidmod.legacy_patch([_with(f, f.data + 2.0 * f.monitor * B, B, zero, 2.0 * f.monitor) for f in frames],
+                                gpar, det)
+    for a, b in zip(p0, pb):
+        assert np.allclose(b[:, 2], a[:, 2], rtol=1e-9, atol=0)
+        assert np.all(b[:, 3] >= a[:, 3])
+
+
+# --- the window, NX 11 + 12 ---
+
+@pytest.mark.gui
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_a_background_at_factor_0_leaves_the_windows_map_as_it_was(window, qapp, recorder, tmp_path):
+    """Before #466: ×4.5e-5 in the map, ×0.0067 in its error. Now equal to rounding, and a background at
+    factor 1 lowers the map by about what it subtracts."""
+    import sweep
+    w = window
+    w.prefs['auto_save'] = False
+    w.prefs['gid_background_patch'] = False
+    w.openSpecFile(fname=NX)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+
+    def select_all():
+        sweep._select_scans(w, qapp, [w.scanRow(11), w.scanRow(12)])
+        w.flushPendingSelection()
+        qapp.processEvents()
+
+    select_all()
+    gpar = w.gidEffectiveParams()
+    assert gpar.pinhole
+    D0, E0 = _patch(w, gpar)
+    sweep._select_images(w, qapp, [0])
+    qapp.processEvents()
+    (bg_frame,) = w.selectedPilFramesNums
+    w.addBGImagestoList()
+    select_all()
+    w.ui.bgFacLineEdit.setText('0')
+    w.ui.backgroundListWidget.item(0).setSelected(True)
+    qapp.processEvents()
+    assert set(w.pilBgScale) == set(w.selectedPilFramesNums)
+    D1, E1 = _patch(w, gpar)
+    ok = np.isfinite(D0)
+    assert ok.sum() > 1000 and np.array_equal(ok, np.isfinite(D1))
+    assert np.allclose(D1[ok], D0[ok], rtol=1e-9, atol=0) and np.allclose(E1[ok], E0[ok], rtol=1e-9, atol=0)
+    w.ui.bgFacLineEdit.setText('1')
+    w.ui.bgFacLineEdit.returnPressed.emit()
+    qapp.processEvents()
+    # the background is frame 0 itself: at factor 1 its own counts net to 0, their variance N + σ_N²
+    frames = w.gidFrames()
+    f0 = [f for f, i in zip(frames, w.selectedPilFramesNums) if i == bg_frame][0]
+    n, v = pinhole.frame_counts(gidmod.pinhole_frames([f0], gpar)[0][0])
+    raw = np.asarray(f0.data, float)
+    use = raw >= 0
+    assert f0.background_scale > 0 and np.max(np.abs(n[use])) < 1e-9 * raw.max()
+    assert np.allclose(v[use], raw[use] + np.asarray(f0.error, float)[use] ** 2, rtol=1e-9)
+    D2, E2 = _patch(w, gpar)
+    assert np.nanmedian(D2) < np.nanmedian(D0)
+    assert recorder.exceptions == []
+
+
+def _patch(w, gpar):
+    patch = gidmod.pinhole_patch(w.gidFrames(), gpar)[0]
+    return gidmod.map_arrays(patch)[2:]
+
+
+def test_frame_counts_masks_and_does_not_clip():
+    f = pinhole.PinholeFrame(np.array([[5.0, -1.0], [0.0, 2.0]]), 1e5, None, (), (0, 0), 0.0, 1,
+                             background=np.full((2, 2), 1e-5), background_var=np.full((2, 2), 1e-10),
+                             background_scale=1e5)
+    n, v = pinhole.frame_counts(f)
+    assert np.allclose(n, [[4.0, 0.0], [-1.0, 1.0]]) and np.allclose(v, [[6.0, 0.0], [1.0, 3.0]])
+    g = dataclasses.replace(f, background=None)
+    n, v = pinhole.frame_counts(g)
+    assert np.array_equal(n, [[5.0, 0.0], [0.0, 2.0]]) and v is n
+    assert math.isclose(pinhole.frame_counts(f, 1, 1, [1])[0][0, 0], 1.0)
