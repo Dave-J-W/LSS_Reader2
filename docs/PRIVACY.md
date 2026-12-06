@@ -79,6 +79,9 @@ Python 3 both hooks refuse, so they fail closed.
       date, and where a linked private folder really is. A name that `main` already holds is left out: it can't
       be taken back, so a new place for it is the audit's to find.
 
+    A linked worktree (`git worktree add`) has no private folder of its own: it reads the main clone's folders and
+    terms file. A push checked against no names at all (a cloud clone) goes through, and the hook says so.
+
   Only what the push adds counts: a file is flagged where it holds a finding more often than the same file on
   the remote does.
 

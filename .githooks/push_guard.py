@@ -158,14 +158,30 @@ def describe(key):
 
 # ---- where the private names come from -----------------------------------------------------------------------
 
+def private_roots(root):
+    """``root``, and the main clone's root where ``root`` is a linked worktree (``git worktree add``): a worktree
+    has no private folder of its own, so without the main clone's it would check against no names at all."""
+    out = [root]
+    r = subprocess.run(['git', 'rev-parse', '--git-common-dir'], cwd=root, capture_output=True, text=True)
+    common = r.stdout.strip()
+    if r.returncode == 0 and common:
+        common = common if os.path.isabs(common) else os.path.join(root, common)
+        common = os.path.normpath(common)
+        if os.path.basename(common).lower() == '.git':
+            main = os.path.dirname(common)
+            if os.path.normcase(os.path.realpath(main)) != os.path.normcase(os.path.realpath(root)):
+                out.append(main)
+    return out
+
+
 def term_files(root):
     """The terms files that exist: ``git config lss.privacyTerms`` (any number), ``$LSS_PRIVACY_TERMS``
-    (os.pathsep between files) and ``sample_data/private/privacy_terms.txt``."""
+    (os.pathsep between files) and ``sample_data/private/privacy_terms.txt`` (here and in the main clone)."""
     r = subprocess.run(['git', 'config', '--get-all', 'lss.privacyTerms'], cwd=root, capture_output=True,
                        text=True)
     named = [p.strip() for p in r.stdout.splitlines()]
     named += os.environ.get('LSS_PRIVACY_TERMS', '').split(os.pathsep)
-    named.append(os.path.join(root, *TERMS_FILE.split('/')))
+    named += [os.path.join(r, *TERMS_FILE.split('/')) for r in private_roots(root)]
     out = []
     for p in named:
         if not p.strip():
@@ -229,9 +245,12 @@ def folder_names(root, remote='origin'):
     figures), each SPEC file's ``#F`` name and ``#D`` date, and the parts of where a linked private folder really
     is. A name already published isn't flagged again (it can't be taken back); new places for it are the audit's to
     find."""
-    names = set()
-    for rel in pg.PRIVATE:
-        top = _folder(root, rel)
+    names, seen = set(), set()
+    for rel, top in [(rel, _folder(r, rel)) for r in private_roots(root) for rel in pg.PRIVATE]:
+        key = os.path.normcase(os.path.realpath(top))
+        if key in seen:
+            continue
+        seen.add(key)
         if not os.path.isdir(top):
             continue
         real = os.path.realpath(top)
@@ -525,6 +544,10 @@ def main(argv, stdin):
         print('push guard: the check failed (%s: %s), push refused. Say so on #55; `git push --no-verify` only '
               "with the owner's say-so." % (type(e).__name__, e), file=sys.stderr)
         return 1
+    if not listed and not folder:
+        notes = list(notes) + ['checked against no private names: no terms file and no private folder here or in '
+                               'the main clone (only local paths and shares were looked for). On the owner\'s PC, '
+                               'set `git config lss.privacyTerms <file>`.']
     for n in notes:
         print('push guard: ' + n, file=sys.stderr)
     if findings:

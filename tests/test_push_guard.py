@@ -232,3 +232,26 @@ def test_findings_are_masked():
     assert g.mask('abcdef') == 'a...f, 6 characters'
     assert g.mask('ab') == '2 characters'
     assert NAME not in g.describe(('name', NAME))
+
+
+def test_a_linked_worktree_checks_against_the_main_clones_private_folder(clone, tmp_path):
+    """A worktree (``git worktree add``) has no private folder of its own; the guard reads the main clone's, and
+    its terms file, so a worktree's push is refused for the same names."""
+    wt = tmp_path / 'wt'
+    clone('worktree', 'add', '-q', '-b', 'side', str(wt))
+    assert not (wt / 'sample_data' / 'private').exists()
+    assert {NAME, 'run_2024a'} <= g.folder_names(str(wt))
+    (wt / 'docs' / 'leak.md').write_text('From %s and %s.\n' % (NAME, LISTED))
+    clone('add', 'docs/leak.md', cwd=wt)
+    clone('commit', '-q', '-m', 'leak', cwd=wt)
+    r = clone('push', 'origin', 'HEAD:main', cwd=wt, check=False)
+    assert r.returncode != 0 and NAME not in r.stderr and LISTED not in r.stderr
+
+
+def test_a_push_checked_against_no_names_says_so(clone):
+    """Where there is no terms file and no private folder (a cloud clone), the push goes through, and the guard
+    says it looked only for local paths and shares."""
+    shutil.rmtree(clone.work / 'sample_data')
+    commit(clone, 'docs/fine.md', 'fine\n')
+    r = push(clone)
+    assert r.returncode == 0 and 'checked against no private names' in r.stderr, r.stderr
