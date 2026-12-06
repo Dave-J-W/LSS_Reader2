@@ -15,17 +15,61 @@
   shown: always
   tooltip: false
   notes: "One tab for looking at spectra and for the XFNTR/EXAFS reduction; no fluorescence burn test anywhere (burn-fluo not built)."
-- id: mcaPlotMplWidget
+- id: mcaSpectraPanel
   kind: plot
   label: ""
-  where: "MCA > top"
-  handler: ""
-  does: "The selected spectra, normalised (monitor, live time, absorber, gain), with the Range markers and line fits"
+  where: "MCA > Spectra > top"
+  handler: mcaPlotSettings
+  does: "The selected spectra, normalised (monitor, live time, absorber, gain), with the Range lines, line fits, residuals and line markers"
   workflows: [xfntr, exafs, mca-look]
   needs: "spectra selected"
   shown: always
-  tooltip: false
-  notes: "Observed: the default Range 1:1000 is in channels but the axis is calibrated (keV), so the marker at 1000 squeezes the spectrum to the left edge. Title clipped. Has a matplotlib toolbar."
+  tooltip: true
+  notes: "#475 (2026-12-06): pyqtgraph (views.spectra) in place of the matplotlib canvas mcaPlotMplWidget, whose plot key it keeps for Plot options. Wheel zoom, left-drag pan, right-drag box zoom; its own bar below."
+- id: mcaSpectraHomePushButton
+  kind: button
+  label: "Home"
+  where: "MCA > Spectra (the panel's bar)"
+  handler: SpectraPanel.home
+  does: "The plot as drawn: every point, or the fixed ranges of Plot options"
+  workflows: [xfntr, exafs, mca-look]
+  needs: "spectra drawn"
+  shown: always
+  tooltip: true
+  notes: "#475"
+- id: mcaSpectraBackPushButton
+  kind: button
+  label: "Back"
+  where: "MCA > Spectra (the panel's bar)"
+  handler: SpectraPanel.back
+  does: "The view before the last zoom, pan, Home or Show all"
+  workflows: [xfntr, exafs, mca-look]
+  needs: "a view changed since the spectra were drawn"
+  shown: always
+  tooltip: true
+  notes: "#475; greyed with nothing to go back to"
+- id: mcaSpectraShowAllPushButton
+  kind: button
+  label: "Show all"
+  where: "MCA > Spectra (the panel's bar)"
+  handler: SpectraPanel.show_all
+  does: "Every point drawn, whatever the fixed ranges"
+  workflows: [xfntr, exafs, mca-look]
+  needs: "spectra drawn"
+  shown: always
+  tooltip: true
+  notes: "#475: the image panel's Fit all, named apart from the Fit All fit button on the same tab"
+- id: mcaSpectraSaveImagePushButton
+  kind: button
+  label: "Save image…"
+  where: "MCA > Spectra (the panel's bar)"
+  handler: mcaSaveImage
+  does: "Writes the plot as drawn to PNG, PDF or SVG, drawn again by matplotlib (views.spectra_save)"
+  workflows: [xfntr, exafs, mca-look]
+  needs: "spectra drawn"
+  shown: always
+  tooltip: true
+  notes: "#475; greyed with no spectra drawn"
 - id: mcaCalibCheckBox
   kind: checkbox
   label: "Calib="

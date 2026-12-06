@@ -12,7 +12,7 @@ import os
 import numpy as np
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.collections import LineCollection, PolyCollection, QuadMesh
+from matplotlib.collections import PolyCollection, QuadMesh
 from matplotlib.figure import Figure
 
 import mplwidget
@@ -60,8 +60,11 @@ def test_mesh_draws_pcolors_cells():
 
 @pytest.mark.gui
 def test_mca_spectra_are_drawn_with_one_bar_path_each(window, qapp, recorder, tmp_path):
-    """60 spectra of 2048 channels, log y: a data line and a bar line each,
-    no per-channel LineCollection, one legend entry each."""
+    """60 spectra of 2048 channels, log y: a data path and a bar path each, no item per channel; every label kept
+    and, above views.spectra.DETAIL_MAX, the legend collapsed (#475)."""
+    import pyqtgraph as pg
+    import spectrapix
+    from views.spectra import DETAIL_MAX
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
     import plot_speed
@@ -73,9 +76,15 @@ def test_mca_spectra_are_drawn_with_one_bar_path_each(window, qapp, recorder, tm
     window.ui.mcaLogYCheckBox.setChecked(True)
     sweep._select_scans(window, qapp, [2])
     sweep._select_images(window, qapp)
-    ax = window.ui.mcaPlotMplWidget.canvas.ax
-    assert len(window.selectedMcaScanNums) == 60 and ax.get_yscale() == 'log'
-    assert sum(len(l.get_xdata()) == 3 * 2048 for l in ax.lines) == 60
-    assert not [c for c in ax.collections if isinstance(c, LineCollection) and len(c.get_segments()) > 2]
-    assert len(ax.get_legend().get_texts()) == 60
+    p = window.mcaSpectra
+    st = p.state()
+    assert len(window.selectedMcaScanNums) == 60 and st['logy'] and p.scales() == ('linear', 'log')
+    curves = spectrapix.view_items(p, pg.PlotCurveItem)
+    bars = [c for c in curves if c.opts['connect'] == 'pairs']
+    assert len(bars) == 60 and all(len(b.getData()[0]) == 2 * 2048 for b in bars)     # one bar path each
+    assert sum(len(c.getData()[0]) == 2048 for c in curves if c not in bars) == 60    # one data path each
+    assert not spectrapix.view_items(p, pg.ScatterPlotItem)                            # no item per point
+    assert len(st['spectra']) == 60 > DETAIL_MAX and len({s['label'] for s in st['spectra']}) == 60
+    labels = [s['label'] for s in st['spectra']]
+    assert [e['label'] for e in st['legend']['entries']] == [labels[0], '… 58 more', labels[-1]]
     assert recorder.exceptions == []

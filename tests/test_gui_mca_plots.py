@@ -40,8 +40,14 @@ def xf(window, qapp, tmp_path):
 
 
 def _fits(w, kind=None):
-    return [l for l in w.ui.mcaPlotMplWidget.canvas.ax.lines if getattr(l, '_lss_mca_fit', None) is not None
-            and (kind is None or l._lss_mca_fit[1] == kind)]
+    """Fit lines' curves as the spectra panel draws them (#475): its state's fits with a key (n, kind)."""
+    return [f for f in w.mcaSpectra.state()['fits'] if f.get('key') is not None
+            and (kind is None or f['key'][1] == kind)]
+
+
+def _spectrum(w, n):
+    """Spectrum ``n`` as drawn (its label starts with n + 1, as the legend's)."""
+    return [s for s in w.mcaSpectra.state()['spectra'] if s['label'].startswith('%d ' % (n + 1))][0]
 
 
 def _int_points(w):
@@ -58,11 +64,14 @@ def test_fit_curves_sit_on_their_spectra_at_the_fitted_centre(xf, qapp, recorder
     xr, _ = w.mcaXeRayFits
     reader, xeray = _fits(w, 'reader'), _fits(w, 'xeray')
     assert len(reader) == len(xeray) == 3
-    assert {l.get_linewidth() for l in reader} == {1.6} and {l.get_linewidth() for l in xeray} == {1.8}   # doubled
-    assert [l.get_label() for l in reader] == ["reader's fit", '_nolegend_', '_nolegend_']    # one legend entry
-    assert [n for _, n in mplwidget.data_curves(w.ui.mcaPlotMplWidget.canvas.ax)].count("reader's fit") == 3
+    assert {f['width'] for f in reader} == {1.6} and {f['width'] for f in xeray} == {1.8}   # doubled
+    assert [f['legend'] for f in reader] == [True, False, False]                          # one legend entry
+    assert w.mcaSpectra.curve_names().count("reader's fit") == 3
+    w.ui.mcaLegendCheckBox.setChecked(True)
+    labels = [e['label'] for e in w.mcaSpectra.state()['legend']['entries']]
+    assert labels.count("reader's fit") == 1 and labels.count('XeRay fit') == 1
     for line, r, n in zip(reader, each, nums):
-        x, y = np.asarray(line.get_xdata()) / EV, np.asarray(line.get_ydata())   # drawn in eV, fitted in keV
+        x, y = line['x'] / EV, line['y']                                       # drawn in eV, fitted in keV
         assert x.min() == pytest.approx(r.window[0]) and x.max() == pytest.approx(r.window[1])
         assert np.allclose(y, r.model(x))
         line_only = y - r.background_at(x)                                    # the line without its background
@@ -73,7 +82,7 @@ def test_fit_curves_sit_on_their_spectra_at_the_fitted_centre(xf, qapp, recorder
         k = np.argmin(np.abs(d[:, 0] - EV * r.peaks[0].centre))
         assert abs(r.model(d[k, 0] / EV) - d[k, 1]) < 4 * d[k, 2]             # on the data at the line
     for line, f in zip(xeray, [f for f in xr if f.ok]):
-        x, y = np.asarray(line.get_xdata()) / EV, np.asarray(line.get_ydata())
+        x, y = line['x'] / EV, line['y']
         assert np.allclose(y, f.model(x))
         assert abs(x[np.argmax(y - f.slope * x - f.const)] - f.centre) <= x[1] - x[0]
     assert recorder.exceptions == []
@@ -93,12 +102,12 @@ def test_fit_curves_are_drawn_finely_whatever_the_range(xf, qapp, recorder):
     assert len(lines) == len([f for f in xr if f.ok]) > 0
     for line, f, n in zip(lines, [f for f in xr if f.ok], nums):
         e = w.nomMcaData[n][:, 0]
-        x, y = np.asarray(line.get_xdata()), np.asarray(line.get_ydata())
+        x, y = line['x'], line['y']
         assert e.min() <= x.min() and x.max() <= e.max()                     # on the spectrum's axis only
         assert np.median(np.diff(x)) <= step / 4                              # finer than a channel
         assert abs(x[np.argmax(y - f.slope * x / EV - f.const)] - EV * f.centre) <= step / 4
     for line in _fits(w, 'reader'):
-        assert np.median(np.diff(line.get_xdata())) <= step / 4
+        assert np.median(np.diff(line['x'])) <= step / 4
     assert w.mcaFitAxis([1.0, 2.0], (5.0, 6.0)).size == 0                     # a window off the spectrum: none
     assert recorder.exceptions == []
 
@@ -110,15 +119,14 @@ def test_fit_curves_follow_the_offset_and_the_selection(xf, qapp, recorder):
     w.updateMcaPlotData()
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
-    ax = w.ui.mcaPlotMplWidget.canvas.ax
     ref, each, nums = w.mcaLineFits
     for line, r, n in zip(_fits(w, 'reader'), each, nums):
         f = w.mcaPlotFactors[n]
         assert f == pytest.approx(10.0 ** (nums.index(n) + 1))
-        x = np.asarray(line.get_xdata()) / EV
-        assert np.allclose(line.get_ydata(), f * r.model(x))                 # times its spectrum's factor
-        drawn = [l for l, name in mplwidget.data_curves(ax) if name.startswith('%d ' % (n + 1))][0]
-        dx, dy = np.asarray(drawn.get_xdata()) / EV, np.asarray(drawn.get_ydata())
+        x = line['x'] / EV
+        assert np.allclose(line['y'], f * r.model(x))                        # times its spectrum's factor
+        drawn = _spectrum(w, n)
+        dx, dy = drawn['x'] / EV, drawn['y']
         k = np.argmin(np.abs(dx - r.peaks[0].centre))
         assert dy[k] == pytest.approx(f * r.model(dx[k]), rel=0.1)           # on its spectrum as drawn
     w.ui.mcaLogYCheckBox.setChecked(True)                                     # a redraw keeps them
@@ -140,31 +148,32 @@ def test_plot_options_keep_the_zoom_and_the_fit(xf, qapp, recorder):
     w = xf
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
-    ax = w.ui.mcaPlotMplWidget.canvas.ax
-    ax.set_xlim(6000.0, 6800.0)                                               # the user zooms on the line (eV)
-    ax.set_ylim(0.0, 0.02)
+    p = w.mcaSpectra
+    p.user_zoom(((6000.0, 6800.0), (0.0, 0.02)), 'box')                       # the user zooms on the line (eV)
     d = w.showPlotOptions()
+    plots = d.plots()
+    assert plots[0][0] == 'mcaPlotMplWidget:0' and plots[0][2] is p           # the key kept from before #475
+    d._fill_axes_menu()                                                       # matplotlib's editor: not the panel
+    assert plots[0][1] not in [a.text() for a in d.axesMenu.actions()]
     d.pages.setCurrentIndex(2)
     d.plotCombo.setCurrentIndex(d.plotCombo.findData('mcaPlotMplWidget:0'))   # the spectra (the integrals: the other)
+    assert d.labelEdits['y'].placeholderText() == 'Intensity'
     d.curveList.setCurrentRow(0)
     d.curveFields['linewidth'].setValue(3.0)                                  # a curve's width (This plot)
     qapp.processEvents()
-    ax = w.ui.mcaPlotMplWidget.canvas.ax
-    w.ui.mcaPlotMplWidget.canvas.draw()
-    assert ax.get_xlim() == pytest.approx((6000.0, 6800.0)) and ax.get_ylim() == pytest.approx((0.0, 0.02))
+    v = p.view_range()
+    assert v[0] == pytest.approx((6000.0, 6800.0)) and v[1] == pytest.approx((0.0, 0.02))
     assert len(_fits(w, 'reader')) == 3 and len(_fits(w, 'xeray')) == 3     # the fits are still drawn
-    assert mplwidget.data_curves(ax)[0][0].get_linewidth() == 3.0
+    assert p.state()['spectra'][0]['width'] == 3.0
     d.fields['linewidth'].setValue(2.5)                                       # a tab-wide width too
     qapp.processEvents()
-    w.ui.mcaPlotMplWidget.canvas.draw()
-    assert ax.get_xlim() == pytest.approx((6000.0, 6800.0)) and len(_fits(w)) == 6
+    assert p.view_range()[0] == pytest.approx((6000.0, 6800.0)) and len(_fits(w)) == 6
     d.rangeFields['x'][0].setChecked(True)                                    # a fixed range just set: applied
     d.rangeFields['x'][1].setText('5000')
     d.rangeFields['x'][2].setText('8000')
     d.rangeFields['x'][2].editingFinished.emit()
     qapp.processEvents()
-    w.ui.mcaPlotMplWidget.canvas.draw()
-    assert ax.get_xlim() == pytest.approx((5000.0, 8000.0))
+    assert p.view_range()[0] == pytest.approx((5000.0, 8000.0))
     assert recorder.exceptions == []
 
 
@@ -196,7 +205,8 @@ def test_the_lower_pane_shows_all_the_new_reduced_data(xf, qapp, recorder):
 def test_the_split_and_the_range_are_kept(xf, qapp, recorder):
     w = xf
     split = w.mcaPlotSplitter
-    assert split.widget(0) is w.ui.mcaPlotMplWidget and split.widget(1) is w.ui.mcaIntPlotMplWidget
+    assert split.widget(0) is w.mcaSpectra and split.widget(1) is w.ui.mcaIntPlotMplWidget
+    assert w.ui.mcaSpectraPanel is w.mcaSpectra and not hasattr(w.ui, 'mcaPlotMplWidget')   # #475: no canvas left
     assert not w.ui.line_3.isVisible() and split.handle(1).toolTip()
     split.setSizes([700, 300])
     split.splitterMoved.emit(700, 1)
@@ -270,7 +280,7 @@ def test_fit_lines_on_an_ev_calibrated_series(window, qapp, recorder, tmp_path, 
     n = w.selectedMcaScanNums[0]
     assert w.mcaKeV(n)[:, 0].max() == pytest.approx(synth.XF_CHANNELS * synth.XF_CALIB[1])   # keV in the core
     assert w.nomMcaData[n][:, 0].max() == pytest.approx(EV * synth.XF_CHANNELS * synth.XF_CALIB[1])   # eV on show
-    x = np.asarray(mplwidget.data_curves(w.ui.mcaPlotMplWidget.canvas.ax)[0][0].get_xdata())
+    x = w.mcaSpectra.state()['spectra'][0]['x']
     assert np.allclose(x, w.nomMcaData[n][:, 0])                                # drawn on that eV axis
     w.ui.mcaRanLineEdit.setText(WINDOW)
     w.mcaFitLinesPushButton.click()

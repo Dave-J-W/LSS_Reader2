@@ -586,7 +586,7 @@ FLUORESCENCE = {
         ], replaces=['peakfit', 'peakpara']),
     ],
     'right': [
-        [PLOT('mcaPlotMplWidget', 'Spectra: counts vs energy (keV), window shaded', 'spectrum', residuals=True,
+        [PLOT('mcaSpectraPanel', 'Spectra: counts vs energy (keV), window shaded', 'spectrum', residuals=True,
               stretch=3)],
         [PLOT('mcaIntPlotMplWidget', 'Integral vs Qz', 'xfntr', stretch=2,
               provenance='S# 50–58 · element 1 · window 4.9–5.1 keV · / Monc · merged · saved F0004 v1',
@@ -866,6 +866,10 @@ RETIRED = {
     'burnExportPushButton': 'File > Export… (Burn test) in this layout; the main window puts it beside Save (F95 B9)',
     'mcaSpectraSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it beside Export Spectrum (F95 B9)',
     'plotSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it on the Plot tab (F95 B9)',
+    **{cid: 'The MCA spectra panel\'s own bar under the plot (#475); this layout\'s plot placeholder stands for '
+            'the panel with its bar' for cid in (
+        'mcaSpectraHomePushButton', 'mcaSpectraBackPushButton', 'mcaSpectraShowAllPushButton',
+        'mcaSpectraSaveImagePushButton')},
     'statusProgressCancelButton': 'Part of the status bar\'s progress item (progressDialog) in this layout, its Abort; '
                                   'the main window has it beside its percent bar (#398, 2026-12-03)',
     # the rows' monitor boxes, removed from the main window (the owner, 2026-11-30, #292)

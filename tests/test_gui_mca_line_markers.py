@@ -4,8 +4,9 @@ hidden by default; the plot's limits, legend and curves are unchanged; a
 line's tooltip shows on hover; labels that would overlap are hidden."""
 import numpy as np
 import pytest
-from matplotlib.backend_bases import MouseEvent
 
+import panelpix
+import spectrapix as sx
 import sweep
 import synth
 from lss_core.fitcore import xrf_lines
@@ -19,55 +20,52 @@ def xf(window, qapp, tmp_path):
     window.openSpecFile(fname=spec)
     window.directory = str(tmp_path)
     window.prefs['auto_save'] = False
+    window.resize(1600, 1000)                  # room to place labels and to point at a line (#475)
     qapp.processEvents()
     sweep._select_scans(window, qapp, None)
     sweep._select_images(window, qapp, [3, 4])
     return window
 
 
-def _markers(ax):
-    lines = [a for a in ax.lines if getattr(a, '_lss_tip', None)]      # matplotlib lists every Line2D there
-    texts = [t for t in ax.texts if getattr(t, '_lss_marker', None) is not None]
-    return lines, texts
+def _markers(w):
+    """The markers drawn (the panel's state) and the items in its view that carry a tooltip (lines and labels)."""
+    p = w.mcaSpectra
+    return p.state()['markers'], [i for i in p.vb.childGroup.childItems() if getattr(i, '_lss_tip', None)]
 
 
 def test_lines_marked_for_an_element(xf, qapp, recorder):
     w = xf
-    canvas = w.ui.mcaPlotMplWidget.canvas
-    ax = canvas.ax
+    p = w.mcaSpectra
     box = w.mcaLinesComboBox
-    assert box.currentData() == '' and _markers(ax) == ([], [])          # hidden by default
-    curves = list(ax.lines)
-    lims = ax.get_xlim(), ax.get_ylim()
-    legend = [t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() else []
+    assert box.currentData() == '' and _markers(w) == ([], [])          # hidden by default
+    before = p.state()
     box.setCurrentIndex(box.findData('Zn K'))
     qapp.processEvents()
-    lines, texts = _markers(ax)
+    marks, items = _markers(w)
     want = {d['label']: 1000 * d['energy'] for d in xrf_lines.markers('Zn K', 10.0)}   # #Energy 10.0; the tab in eV
-    assert sorted(t.get_text() for t in texts) == sorted(want)
-    for line, t in zip(lines, texts):
-        assert line.get_xdata()[0] == pytest.approx(want[t.get_text()])
-    assert [l for l in ax.lines if l not in lines] == curves                     # no curve changed
-    assert (ax.get_xlim(), ax.get_ylim()) == lims                                # nor the limits
-    from mplwidget import data_curves
-    assert not any(l in lines for l, _ in data_curves(ax))                       # nor Plot options' curves
-    assert ([t.get_text() for t in ax.get_legend().get_texts()] if ax.get_legend() else []) == legend
+    assert sorted(m['label'] for m in marks) == sorted(want)
+    for m in marks:
+        assert m['energy'] == pytest.approx(want[m['label']])
+    after = p.state()
+    for key in ('spectra', 'fits', 'legend'):                                   # no curve changed, nor the legend
+        assert panelpix.same(after[key], before[key]), key
+    assert after['view'] == before['view']                                      # nor the limits
+    assert p.curve_names() == [s['label'] for s in before['spectra']] + [f['name'] for f in before['fits']]
     # a redraw of the spectra keeps one set of markers
     w.updateMcaPlotData()
     w.updateMCAPlotVline()
-    assert len(_markers(ax)[0]) == len(want)
+    marks, items = _markers(w)
+    assert len(marks) == len(want) and len(items) == 2 * len(want)              # a line and a label each, once
     # hover over Zn Kα: its tooltip
-    canvas.draw()
-    ka = [l for l, t in zip(*_markers(ax)) if t.get_text() == 'Zn Kα'][0]
-    px, py = ax.transData.transform((8638.9, np.mean(ax.get_ylim())))
-    canvas.show_marker_tip(MouseEvent('motion_notify_event', canvas, px, py))
-    assert canvas._lss_shown_tip == ka._lss_tip and '8.639' in ka._lss_tip
-    canvas.show_marker_tip(MouseEvent('motion_notify_event', canvas, px + 60, py))
-    assert canvas._lss_shown_tip == ''
+    ka = [m for m in marks if m['label'] == 'Zn Kα'][0]
+    sx.move(p, 8638.9, np.mean(p.vb.viewRange()[1]))
+    assert p.tip_shown == ka['tip'] and '8.639' in ka['tip']
+    sx.move(p, 8638.9, np.mean(p.vb.viewRange()[1]), dx=60)
+    assert p.tip_shown == ''
     # back to none
     box.setCurrentIndex(0)
     qapp.processEvents()
-    assert _markers(ax) == ([], [])
+    assert _markers(w) == ([], [])
     assert recorder.exceptions == []
 
 
@@ -75,29 +73,27 @@ def test_crowded_labels_are_hidden_and_come_back_on_zoom(xf, qapp, recorder):
     """Zn Kβ (9.572), Compton (9.808) and elastic (10.0) lie within 0.43 keV:
     on the whole spectrum some labels give way; zoomed to 9.4-10.1 keV, all show."""
     w = xf
-    canvas = w.ui.mcaPlotMplWidget.canvas
-    ax = canvas.ax
+    p = w.mcaSpectra
     w.mcaLinesComboBox.setCurrentIndex(w.mcaLinesComboBox.findData('Zn K'))
     qapp.processEvents()
-    ax.set_xlim(0, 400000)                    # wide: many keV per label width (the axis in eV)
-    canvas.draw()
-    texts = _markers(ax)[1]
-    shown = [t.get_text() for t in texts if t.get_visible()]
-    assert 'Zn Kα' in shown and len(shown) < len(texts)                 # lines first; some hidden
-    ax.set_xlim(9400, 10100)
-    canvas.draw()
-    near = {t.get_text(): t.get_visible() for t in texts if 9400 <= t.xy[0] <= 10050}
+    y = p.view_range()[1]
+    p.user_zoom(((0.0, 400000.0), y))         # wide: many keV per label width (the axis in eV)
+    marks = _markers(w)[0]
+    shown = [m['label'] for m in marks if m['shown']]
+    assert 'Zn Kα' in shown and len(shown) < len(marks)                 # lines first; some hidden
+    p.user_zoom(((9400.0, 10100.0), y))
+    marks = _markers(w)[0]
+    near = {m['label']: m['shown'] for m in marks if 9400 <= m['energy'] <= 10050}
     assert near == {'Zn Kβ': True, 'Compton': True, 'elastic': True}
-    assert all(not t.get_visible() for t in texts if not 9400 <= t.xy[0] <= 10100)   # out of view
+    assert all(not m['shown'] for m in marks if not 9400 <= m['energy'] <= 10100)   # out of view
     assert recorder.exceptions == []
 
 
 def test_scatter_only_and_unknown_energy(xf, qapp, recorder):
     w = xf
-    ax = w.ui.mcaPlotMplWidget.canvas.ax
     w.mcaLinesComboBox.setCurrentIndex(w.mcaLinesComboBox.findData('scatter'))
     qapp.processEvents()
-    assert sorted(t.get_text() for t in _markers(ax)[1]) == ['Compton', 'Compton esc', 'elastic', 'elastic esc']
+    assert sorted(m['label'] for m in _markers(w)[0]) == ['Compton', 'Compton esc', 'elastic', 'elastic esc']
     for i in w.selectedMcaScanNums:                                     # no #Energy and no wavelength
         w.mcaPar[i].pop('Energy', None)
     for n in w.specPar:
@@ -105,7 +101,7 @@ def test_scatter_only_and_unknown_energy(xf, qapp, recorder):
     assert w.mcaBeamEnergy() == (None, '')
     w.mcaLinesComboBox.setCurrentIndex(w.mcaLinesComboBox.findData('Zn K'))
     qapp.processEvents()
-    texts = _markers(ax)[1]
-    assert sorted(t.get_text() for t in texts) == ['Zn Kα', 'Zn Kα esc', 'Zn Kβ', 'Zn Kβ esc']
-    assert 'unknown' in texts[0]._lss_tip
+    marks = _markers(w)[0]
+    assert sorted(m['label'] for m in marks) == ['Zn Kα', 'Zn Kα esc', 'Zn Kβ', 'Zn Kβ esc']
+    assert 'unknown' in marks[0]['tip']
     assert recorder.exceptions == []

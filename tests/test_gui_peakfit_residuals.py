@@ -40,24 +40,24 @@ def test_mca_fit_shows_its_residuals_behind_the_switch(xf, qapp, recorder):
         d.peakTW.item(0, j).setText(str(v))
     d.fitPushButton.click()
     qapp.processEvents()
-    ax = w.ui.mcaPlotMplWidget.canvas.ax
-    assert getattr(ax, '_lss_residuals', None) is None                      # hidden by default
+    p = w.mcaSpectra                                                        # #475: the spectra panel
+    assert p.state()['residuals'] is None and p.res.scene() is None         # hidden by default
     w.fitResidualsAction.setChecked(True)
     qapp.processEvents()
-    ax = w.ui.mcaPlotMplWidget.canvas.ax
-    (pts,) = _points(ax._lss_residuals)
+    pts = p.state()['residuals']
     x, r, red = w.peakFitResiduals
-    assert np.array_equal(pts.get_xdata(), x) and np.allclose(pts.get_ydata(), r)
+    assert np.array_equal(pts['x'], x) and np.allclose(pts['r'], r)
+    assert p.res.scene() is not None and np.allclose(p.res_points.getData()[1], r)   # the strip drawn
     assert 5600 <= x.min() and x.max() <= 7200                              # the fit range only (eV)
     assert np.sum(r ** 2) / (len(r) - 4) == pytest.approx(red, rel=1e-12)  # I45: 3 peak + 1 background parameter
     assert float(d.chiLineEdit.text()) == pytest.approx(red, abs=1e-3)
-    assert any('χ²/dof' in str(l.get_label()) for l in ax.lines)
+    assert any('χ²/dof' in f['name'] for f in p.state()['fits'])
     w.fitResidualsAction.setChecked(False)
     qapp.processEvents()
-    assert getattr(w.ui.mcaPlotMplWidget.canvas.ax, '_lss_residuals', None) is None
+    assert p.state()['residuals'] is None and p.res.scene() is None
     w.fitResidualsAction.setChecked(True)
     sweep._select_images(w, qapp, [3])                                       # another frame: no fit on show
-    assert getattr(w.ui.mcaPlotMplWidget.canvas.ax, '_lss_residuals', None) is None
+    assert p.state()['residuals'] is None and p.res.scene() is None
     w.fitResidualsAction.setChecked(False)
     assert recorder.exceptions == []
 

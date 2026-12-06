@@ -760,8 +760,8 @@ class MainWindow (QMainWindow):
         self.ui.spYComboBox.clear()
         self.ui.spY2ComboBox.clear()
         self.ui.spNComboBox.clear()
-        self.ui.mcaPlotMplWidget.canvas.ax.clear()
-        self.ui.mcaPlotMplWidget.canvas.draw()
+        self.mcaDrawn=[]
+        self.mcaSpectra.clear()             # #475: the spectra panel shows nothing
         self.ui.refBadPixListWidget.clear()
         self.ui.cutPlotMplWidget.canvas.ax.clear()
         residuals.panel(self.ui.cutPlotMplWidget.canvas.ax,False)
@@ -3379,10 +3379,10 @@ class MainWindow (QMainWindow):
         else:
 
             self.ui.statusBar.clearMessage()
-            self.ui.mcaPlotMplWidget.canvas.ax.clear()
+            self.mcaDrawn=[]                # #475: the spectra mcaPlot collects, drawn by mcaPlotSettings
             self.nomMcaData={}
             self.mcaKeVData={}          # the same spectra in the core's keV, for the sums, fits and recipes
-            self.mcaPlotFactors={}      # each spectrum's Offset factor, for its fits (drawMcaFitCurves)
+            self.mcaPlotFactors={}      # each spectrum's Offset factor, for its fits (mcaFitCurvesDrawn)
             fact=1.0
 
             if len(self.selectedMcaScanNums) > 10:
@@ -3449,7 +3449,7 @@ class MainWindow (QMainWindow):
             if len(self.selectedMcaScanNums) > 10:
                 self.progressDialog.hide()
                 self.finishProgress(mcaProg)
-            self.mcaPlotSettings()
+            self.mcaPlotSettings(view='home')     # a new drawing: every point, or Plot options' fixed ranges
             self.ui.statusBar.showMessage('Done')
         
     def mcaMonitor(self):
@@ -3469,68 +3469,50 @@ class MainWindow (QMainWindow):
         if a!=1.0:      # absorber factor absfac**n
             y,yerr=y*a,yerr*a
         self.mcaMax=max(self.mcaMax,max(y+yerr))
-        # one path for all the bars (mplwidget.errorbars): many spectra on a log axis were slow to draw (2026-11-23)
-        errorbars(self.ui.mcaPlotMplWidget.canvas.ax,x,fact*y,fact*yerr,fmt='o-',label=self.mcaLabel)
+        # #475: collected here, drawn by mcaPlotSettings on the spectra panel (one data path and one bar path each)
+        self.mcaDrawn.append(dict(x=np.array(x,dtype=float),y=fact*np.asarray(y,dtype=float),
+                                  e=fact*np.asarray(yerr,dtype=float)*np.ones(len(y)),label=self.mcaLabel))
 
         
     def updateMCAPlotVline(self):
-        try:
-            # left = float(str(self.ui.mcaRanLineEdit.text()).split(':')[0])
-            # right = float(str(self.ui.mcaRanLineEdit.text()).split(':')[1])
-            # self.leftLine.set_xdata([left, left])
-            # self.rightLine.set_xdata([right, right])
-            self.mcavlines.remove()
-        except:
-            pass
+        """Return in the Range field: the spectra drawn again with the range lines, every point in view (as before)."""
         self.mcaPlotSettings()
 
-    def mcaPlotSettings(self):
-        self.mcaLogX=self.ui.mcaLogXCheckBox.checkState()
-        self.mcaLogY=self.ui.mcaLogYCheckBox.checkState()
-        self.mcaGrid=self.ui.mcaGridCheckBox.checkState()
-        self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('linear')
-        self.ui.mcaPlotMplWidget.canvas.ax.set_yscale('linear')
-        self.ui.mcaPlotMplWidget.canvas.ax.set_xlabel('Energy (eV)' if self.mcaTabScale()!=1.0 else 'Channel')
-        self.ui.mcaPlotMplWidget.canvas.ax.set_ylabel('Intensity')
-        self.ui.mcaPlotMplWidget.canvas.ax.set_title('Fluorescence Spectrum')
-
+    def mcaPlotSettings(self,*_a,view='all'):
+        """Draw the spectra ``mcaPlot`` collected on the spectra panel (#475, views.spectra) with the tab's choices: log
+        x and y (only when something is positive to show, as before), grid, legend and its place, the range lines from
+        the Range field, Fit lines' curves, the older Fit Peak dialog's fit and its residuals (F74), the line markers
+        (#170). ``view``: 'all' (every point drawn: matplotlib's autoscale(tight=True) of before), 'home' (that, or the
+        fixed ranges of Plot options: a new drawing), 'keep' (the view the user is looking at, while the log scales
+        stay) or ((x0, x1), (y0, y1)). The box signals call it with their state, which is ignored."""
+        u=self.ui
+        self.mcaLogX=u.mcaLogXCheckBox.checkState()
+        self.mcaLogY=u.mcaLogYCheckBox.checkState()
+        self.mcaGrid=u.mcaGridCheckBox.checkState()
+        spectra=list(getattr(self,'mcaDrawn',None) or [])
         try:
-            left = float(str(self.ui.mcaRanLineEdit.text()).split(':')[0])
-            right = float(str(self.ui.mcaRanLineEdit.text()).split(':')[1])
-            self.mcavlines=self.ui.mcaPlotMplWidget.canvas.ax.vlines(x=[left,right], ymin=0, ymax=self.mcaMax, color='k')
-        except:
-            pass
-
-
-
-        self.ui.mcaPlotMplWidget.canvas.ax.grid(visible=False)
-        self.drawMcaFitCurves(self.ui.mcaPlotMplWidget.canvas.ax)        # Fit lines' curves, at every redraw
-        mcalines=[l for l in self.ui.mcaPlotMplWidget.canvas.ax.lines   # a log axis needs something positive to show
-                  if getattr(l,'_lss_tip',None) is None and getattr(l,'_lss_mca_fit',None) is None]
-                  # (the line markers, #170, and the fits are not data)
-        if self.mcaLogX!=0 and any(np.any(np.asarray(l.get_xdata(),dtype=float)>0) for l in mcalines):
-            self.ui.mcaPlotMplWidget.canvas.ax.set_xscale('log')
-        if self.mcaLogY!=0 and any(np.any(np.asarray(l.get_ydata(),dtype=float)>0) for l in mcalines):
-            self.ui.mcaPlotMplWidget.canvas.ax.set_yscale('log')
-        if self.mcaGrid!=0:
-            self.ui.mcaPlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
-        if self.ui.mcaLegendCheckBox.checkState()!=0:
-            self.ui.mcaPlotMplWidget.canvas.ax.legend(loc=self.ui.mcaLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
-        else:
-            self.ui.mcaPlotMplWidget.canvas.ax.legend().set_visible(False)
-        if self.mcafitplotstatus==1:
-             fit=np.array(self.peakfitdata)
-             xran=np.abs(fit[:,0][-1]-fit[:,0][0])
-             yran=np.max(fit[:,1])-np.min(fit[:,1])
-             self.ui.mcaPlotMplWidget.canvas.ax.plot(fit[:,0],fit[:,1],'r-',zorder=1,label=self.peakFitLabel())
-             if self.fitResidualsShown() and self.ui.mcaLegendCheckBox.checkState()!=0:     # the label's χ²/dof
-                 self.ui.mcaPlotMplWidget.canvas.ax.legend(loc=self.ui.mcaLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
-             self.ui.mcaPlotMplWidget.canvas.ax.set_xlim(fit[:,0][0]-0.25*xran,fit[:,0][-1]+0.25*xran)
-             self.ui.mcaPlotMplWidget.canvas.ax.set_ylim(np.min(fit[:,1])-0.2*yran,np.max(fit[:,1])+0.2*yran)
-        self.drawPeakFitResiduals(self.ui.mcaPlotMplWidget.canvas.ax,self.mcafitplotstatus==1)   # F74
-        self.ui.mcaPlotMplWidget.canvas.ax.autoscale(tight=True)
-        self.drawMcaLineMarkers()       # #170, after the limits: markers never change them
-        self.ui.mcaPlotMplWidget.canvas.draw()
+            left,right=(float(v) for v in str(u.mcaRanLineEdit.text()).split(':'))
+            ranges=(left,right,float(getattr(self,'mcaMax',0.0) or 0.0))
+        except ValueError:
+            ranges=None
+        fits=self.mcaFitCurvesDrawn()        # Fit lines' curves, at every redraw
+        fitted=self.mcafitplotstatus==1
+        if fitted:                           # the older Fit Peak dialog's fit: red, under the spectra (zorder 1)
+            fit=np.array(self.peakfitdata)
+            label=self.peakFitLabel()        # 'fit, χ²/dof ...' while the residuals are shown, else no legend entry
+            fits.append(dict(x=fit[:,0],y=fit[:,1],colour='r',style='-',width=1.5,name=label or '',
+                             legend=bool(label),z=1.0))
+        item=getattr(self,'peakFitResiduals',None) if fitted else None
+        res=dict(x=item[0],r=item[1]) if (item is not None and self.fitResidualsShown()) else None   # F74
+        positive=lambda key: any(np.any(np.asarray(s[key],float)>0) or (key=='y' and np.any(s['y']+s['e']>0))
+                                 for s in spectra)
+        self.mcaSpectra.show_plot(dict(
+            spectra=spectra,fits=fits,ranges=ranges,residuals=res,
+            logx=self.mcaLogX!=0 and positive('x'),logy=self.mcaLogY!=0 and positive('y'),
+            grid=self.mcaGrid!=0,legend=u.mcaLegendCheckBox.checkState()!=0,
+            legend_loc=u.mcaLegendLocComboBox.currentIndex()+1,title='Fluorescence Spectrum',
+            xlabel='Energy (eV)' if self.mcaTabScale()!=1.0 else 'Channel',ylabel='Intensity'),view=view)
+        self.drawMcaLineMarkers()       # #170: markers never change the view
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the sub-tabs follow the spectra
             
@@ -11839,7 +11821,6 @@ class MainWindow (QMainWindow):
         self.ui.horizontalLayout_34.insertWidget(2,box)
         box.currentIndexChanged.connect(lambda _i: self.redrawMcaLineMarkers())
         self.mcaLinesComboBox=box
-        self.mcaMarkerArtists=[]
 
     def mcaBeamEnergy(self,nums=None):
         """The beam energy (keV) for the MCA line markers and for Fit lines (#459: the detector's width
@@ -11863,31 +11844,22 @@ class MainWindow (QMainWindow):
         return None,''
 
     def drawMcaLineMarkers(self):
-        """#170: the markers the Lines choice asks for, on the MCA plot (not drawn
-        here; the caller draws). The previous ones are removed first, since the
-        plot settings are applied again without clearing the plot."""
-        import mplwidget
+        """#170: the markers the Lines choice asks for, on the spectra panel, which places their labels and hides the
+        ones that would overlap at every zoom (#475). Returns them."""
         from lss_core.fitcore import xrf_lines
-        for a in getattr(self,'mcaMarkerArtists',[]):
-            try:
-                a.remove()
-            except (ValueError,NotImplementedError,AttributeError):
-                pass               # gone with the plot's clear()
-        self.mcaMarkerArtists=[]
         box=getattr(self,'mcaLinesComboBox',None)
         choice=box.currentData() if box is not None else ''
-        if not choice:
-            return []
-        beam,src=self.mcaBeamEnergy()
-        marks=xrf_lines.markers(None if choice=='scatter' else choice,beam,beam_from=src)
-        k=self.mcaTabScale()                       # keV lines on the tab's eV axis
-        marks=[dict(m,energy=m['energy']*k) for m in marks]
-        self.mcaMarkerArtists=mplwidget.line_markers(self.ui.mcaPlotMplWidget.canvas.ax,marks)
+        marks=[]
+        if choice:
+            beam,src=self.mcaBeamEnergy()
+            marks=xrf_lines.markers(None if choice=='scatter' else choice,beam,beam_from=src)
+            k=self.mcaTabScale()                       # keV lines on the tab's eV axis
+            marks=[dict(m,energy=m['energy']*k) for m in marks]
+        self.mcaSpectra.set_markers(marks)
         return marks
 
     def redrawMcaLineMarkers(self):
-        self.drawMcaLineMarkers()
-        self.ui.mcaPlotMplWidget.canvas.draw()
+        self.drawMcaLineMarkers()       # the panel draws them itself (#475)
 
     def cutCurves(self):
         """The plotted cuts as (label, x, y, sigma, scale): scale is the
@@ -12441,6 +12413,12 @@ class MainWindow (QMainWindow):
             return []
         return [c for c in page.findChildren(MplCanvas) if c.objectName()!='pilRoiCanvas']
 
+    def plotTabPanels(self,i):
+        """The pyqtgraph panels of tab ``i`` that take its plot options (#475: the MCA spectra)."""
+        from views.spectra import SpectraPanel
+        page=self.ui.PlotWidget.widget(i)
+        return page.findChildren(SpectraPanel) if page is not None else []
+
     def registerPlotCanvases(self):
         """The tabs' canvases take their tab's options; matplotlib's own
         "Customize" icon leaves their toolbars (owner, 2026-11-26: one entry,
@@ -12448,6 +12426,8 @@ class MainWindow (QMainWindow):
         windows' toolbars (Ref Patch, the burn test) keep it."""
         for i in range(self.ui.PlotWidget.count()):
             key=self.plotTabKey(i)
+            for p in self.plotTabPanels(i):
+                p.plot_options=(lambda k=key: self.plotOptions(k))
             for c in self.plotTabCanvases(i):
                 c.plot_options=(lambda k=key: self.plotOptions(k))
                 tb=getattr(c,'toolbar',None)
@@ -12464,6 +12444,10 @@ class MainWindow (QMainWindow):
         for i in range(self.ui.PlotWidget.count()):
             if self.plotTabKey(i)!=key:
                 continue
+            for p in self.plotTabPanels(i):          # #475: a pyqtgraph panel answers for itself (plotoptions.py)
+                t=p.drawn_texts()
+                what=' '.join(str(t['y'] or t['title'] or 'untitled').split())[:50]
+                out.append((p.plot_id(),'Plot %d: %s' % (len(out)+1,what),p))
             for c in self.plotTabCanvases(i):
                 for k,ax in enumerate(mplwidget.main_axes(c.figure)):
                     what=mplwidget.drawn_text(ax.yaxis.label) or mplwidget.drawn_text(ax.title) or 'untitled'
@@ -12504,7 +12488,7 @@ class MainWindow (QMainWindow):
     def plotTabViews(self,i):
         """The view of every plot of tab ``i`` now: per canvas, [(plot id, x scale, y scale, x limits, y limits)]."""
         import mplwidget
-        out=[]
+        out=[(p,[(p.plot_id(),)+p.scales()+p.view_range()]) for p in self.plotTabPanels(i)]
         for c in self.plotTabCanvases(i):
             out.append((c,[(mplwidget.plot_id(c.plot_name(),k),ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),
                             ax.get_ylim()) for k,ax in enumerate(mplwidget.main_axes(c.figure))]))
@@ -12517,6 +12501,11 @@ class MainWindow (QMainWindow):
         made a different number of plots."""
         import mplwidget
         for c,before in views:
+            if hasattr(c,'set_view_range'):          # #475: the spectra panel
+                (pid,xs,ys,xl,yl),=before
+                if pid not in skip and c.scales()==(xs,ys):
+                    c.set_view_range((xl,yl))
+                continue
             axes=mplwidget.main_axes(c.figure)
             if len(axes)!=len(before):
                 continue
@@ -12531,7 +12520,7 @@ class MainWindow (QMainWindow):
         """F114: the tab-wide options of ``opts`` to every tab with plots;
         each keeps its own plots' entries (labels, ranges, curves)."""
         for i in range(self.ui.PlotWidget.count()):
-            if not self.plotTabCanvases(i):
+            if not (self.plotTabCanvases(i) or self.plotTabPanels(i)):
                 continue
             key=self.plotTabKey(i)
             mine=dict(self.plotOptions(key) or {})
@@ -12576,7 +12565,7 @@ class MainWindow (QMainWindow):
         if b is None:
             return
         i=self.ui.PlotWidget.currentIndex()
-        has=bool(self.plotTabCanvases(i))
+        has=bool(self.plotTabCanvases(i) or self.plotTabPanels(i))
         b.setEnabled(has)
         name=self.ui.PlotWidget.tabText(i)
         set_=self.plotOptions(self.plotTabKey(i))
@@ -12649,7 +12638,8 @@ class MainWindow (QMainWindow):
         return residuals.chi2_label('fit',item[2])
 
     def drawPeakFitResiduals(self,ax,fitted):
-        """F74 on the older Fit Peak dialog's plots (Plot tab, MCA tab): the
+        """F74 on the older Fit Peak dialog's plot on the Plot tab (the MCA tab's go to its spectra panel,
+        mcaPlotSettings, #475): the
         residuals the fit minimised, (y − fit)/σ at the fitted points, in
         the panel above ``ax`` when the switch is on and ``fitted``; the
         panel removed otherwise."""
@@ -14514,43 +14504,33 @@ class MainWindow (QMainWindow):
         channels=int(np.sum((e>=lo)&(e<=hi)))
         return np.linspace(lo,hi,int(min(max(least,per_channel*channels),most)))
 
-    def drawMcaFitCurves(self,ax):
-        """Draw Fit lines' curves (``mcaFitCurvesOf``) on the spectra plot ``ax``, each on the energy axis of the data
-        and times its spectrum's Offset factor, as the spectrum is drawn (``mcaPlot``). A fit is left out when its
-        spectrum is not on show, or its values changed since the fit (another monitor, absorber or calibration).
+    def mcaFitCurvesDrawn(self):
+        """Fit lines' curves (``mcaFitCurvesOf``) as the spectra panel draws them (#475): each on the energy axis of
+        the data and times its spectrum's Offset factor, as the spectrum is drawn (``mcaPlot``). A fit is left out when
+        its spectrum is not on show, or its values changed since the fit (another monitor, absorber or calibration).
         The first curve of each kind carries the legend's name; all are named for Plot options' curve styles."""
-        for a in getattr(self,'mcaFitArtists',None) or []:
-            if a.axes is not None:          # gone already when the axes were cleared
-                a.remove()
-        self.mcaFitArtists=[]
         fc=getattr(self,'mcaFitCurves',None)
         if not fc:
-            return
+            return []
         shown=set(getattr(self,'selectedMcaScanNums',None) or [])
         factors=getattr(self,'mcaPlotFactors',None) or {}
+        out=[]
         named=set()
         for n,kind,xx,yy in fc['curves']:
             d=self.nomMcaData.get(n) if isinstance(getattr(self,'nomMcaData',None),dict) else None
             if n not in shown or d is None or not np.array_equal(np.asarray(d,float),fc['spectra'].get(n)):
                 continue
             st=self.MCA_FIT_STYLE[kind]
-            line,=ax.plot(xx,factors.get(n,1.0)*yy,linestyle=st['linestyle'],color=st['color'],
-                          linewidth=st['linewidth'],label=st['name'] if kind not in named else '_nolegend_',zorder=2.5)
+            out.append(dict(x=np.asarray(xx,float),y=factors.get(n,1.0)*np.asarray(yy,float),colour=st['color'],
+                            style=st['linestyle'],width=st['linewidth'],name=st['name'],legend=kind not in named,
+                            z=2.5,key=(n,kind)))
             named.add(kind)
-            line._lss_name=st['name']
-            line._lss_mca_fit=(n,kind)
-            self.mcaFitArtists.append(line)
+        return out
 
     def redrawMcaKeepingView(self):
-        """Redraw the spectra plot's extras (the range lines, the fits, the legend) on the spectra as drawn, keeping
-        the view the user is looking at (a zoom on the line stays)."""
-        ax=self.ui.mcaPlotMplWidget.canvas.ax
-        view=(ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),ax.get_ylim())
-        self.updateMCAPlotVline()
-        if (ax.get_xscale(),ax.get_yscale())==view[:2]:
-            ax.set_xlim(view[2])
-            ax.set_ylim(view[3])
-            self.ui.mcaPlotMplWidget.canvas.draw_idle()
+        """Redraw the spectra panel's extras (the range lines, the fits, the legend) on the spectra as drawn, keeping
+        the view the user is looking at (a zoom on the line stays; a change of log scale shows every point)."""
+        self.mcaPlotSettings(view='keep')
 
     def mcaRangeKept(self):
         """The MCA Range kept between SPEC files and sessions (preference 'mca_range'; one for all files, the owner,
@@ -14570,15 +14550,33 @@ class MainWindow (QMainWindow):
         return True
 
     def setupMcaLayout(self):
-        """The MCA tab (owner, 2026-12-01): the spectra and the integrals below them in a splitter, its split kept
-        between sessions (preference 'mca_split'); the Range field kept between SPEC files and sessions."""
+        """The MCA tab (owner, 2026-12-01): the spectra (a pyqtgraph panel since #475, views.spectra) and the
+        integrals below them in a splitter, its split kept between sessions (preference 'mca_split'); the Range field
+        kept between SPEC files and sessions."""
         from PyQt5.QtWidgets import QSplitter
+        from views.spectra import SpectraPanel, DETAIL_MAX
         u=self.ui
         lay=u.gridLayout_4
-        top,bottom=u.mcaPlotMplWidget,u.mcaIntPlotMplWidget
-        for w in (top,u.line_3,bottom):
+        bottom=u.mcaIntPlotMplWidget
+        for w in (u.line_3,bottom):
             lay.removeWidget(w)
         u.line_3.hide()                 # the splitter's handle is the divide now
+        # #475: the spectra on a pyqtgraph panel. Its plot key stays the old canvas's, so that the Plot options kept
+        # before still apply to it
+        top=SpectraPanel(u.mcaTab,name='mcaSpectra',plot_key='mcaPlotMplWidget')
+        top.setObjectName('mcaSpectraPanel')
+        top.plot_options=(lambda:self.plotOptions('mcaTab'))
+        u.mcaSpectraPanel=top
+        self.mcaSpectra=top
+        self.mcaDrawn=[]
+        u.mcaLegendCheckBox.setToolTip(
+            'The legend, at the place chosen beside it. Up to %d spectra it lists every spectrum; above, the first, '
+            '"… N more" and the last, and the spectra are drawn as thin lines without point markers, so that zooming '
+            'stays quick (measured, #475: with markers 50 spectra took 0.10 s per zoom step, 20 took 0.04 s). Fit '
+            'lines\' fits are listed once per kind.' % DETAIL_MAX)
+        u.mcaLogYCheckBox.setToolTip(
+            'Intensity on a log scale. Zeros, and error bars that reach zero or below, are drawn down to the bottom of '
+            'the plot as before, so an isolated channel between zeros shows as a spike.')
         split=QSplitter(Qt.Vertical,u.mcaTab)
         split.setObjectName('mcaPlotSplitter')
         split.setChildrenCollapsible(False)
@@ -15692,21 +15690,18 @@ class MainWindow (QMainWindow):
             self.mcafitplotstatus=1
             self.updateMcaPlotData()
         else:
-            self.ui.mcaPlotMplWidget.canvas.ax.clear()
-            residuals.panel(self.ui.mcaPlotMplWidget.canvas.ax,False)   # F74: Fit All steps through the frames
-            errorbars(self.ui.mcaPlotMplWidget.canvas.ax,data[:,0],data[:,1],data[:,2],fmt='o-',label=self.mcaLabelOne)
-            self.ui.mcaPlotMplWidget.canvas.ax.plot(x0,self.peakfitdatay,'r-')
+            # #475: Fit All steps through the frames on the spectra panel: each spectrum and its fit (red, on top),
+            # zoomed on the fit, no residuals, the legend upper left, as before
             fit=np.array(self.peakfitdata)
             xran=np.abs(fit[:,0][-1]-fit[:,0][0])
             yran=np.max(fit[:,1])-np.min(fit[:,1])
-            self.ui.mcaPlotMplWidget.canvas.ax.set_xlim(fit[:,0][0]-0.25*xran,fit[:,0][-1]+0.25*xran)
-            self.ui.mcaPlotMplWidget.canvas.ax.set_ylim(np.min(fit[:,1])-0.2*yran,np.max(fit[:,1])+0.2*yran)
-            self.ui.mcaPlotMplWidget.canvas.ax.set_xlabel('Energy')
-            self.ui.mcaPlotMplWidget.canvas.ax.set_ylabel('Intensity')
-            self.ui.mcaPlotMplWidget.canvas.ax.set_title('Fluorescence Spectrum')
-            self.ui.mcaPlotMplWidget.canvas.ax.legend(loc=2,frameon=False,scatterpoints=0,numpoints=1)
-            self.ui.mcaPlotMplWidget.canvas.draw()
-            self.ui.mcaPlotMplWidget.canvas.flush_events()
+            view=((fit[:,0][0]-0.25*xran,fit[:,0][-1]+0.25*xran),(np.min(fit[:,1])-0.2*yran,np.max(fit[:,1])+0.2*yran))
+            self.mcaSpectra.show_plot(dict(
+                spectra=[dict(x=data[:,0],y=data[:,1],e=data[:,2],label=self.mcaLabelOne)],
+                fits=[dict(x=x0,y=self.peakfitdatay,colour='r',style='-',width=1.5,name='',legend=False,z=2.0)],
+                legend=True,legend_loc=2,title='Fluorescence Spectrum',xlabel='Energy',ylabel='Intensity'),view=view)
+            self.mcaSpectra.set_markers([])
+            self.mcaSpectra.repaint_now()
             time.sleep(0.25)
         #self.fitpeakpara=[[pfit[3*i],pfit[3*i+1],abs(pfit[3*i+2])] for i in range(peaknumber)]
         #self.fitbgpara=[pfit[3*peaknumber+i] for i in range(bgorder+1)]
