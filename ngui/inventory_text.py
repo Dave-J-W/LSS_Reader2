@@ -463,6 +463,7 @@ INVENTORY = {
     'pilRoiCuesLabel': ('label', 'off centre 30 % · clipped 2 %', 'Pilatus > ROI close-up', 'The checks of the boxes on this frame: off centre (> 25 % of the half-width), clipped (> 1 % on or beyond the edge), background within 2 px, saturation, direct beam in a box, box off the frame'),
     'pilHomePushButton': ('button', 'Home', 'Pilatus (image toolbar)', 'Back to the remembered zoom: the last box drawn with the zoom tool (the whole frame if none)'),
     'pilFitAllPushButton': ('button', 'Fit all', 'Pilatus (image toolbar)', 'Shows the whole frame; the remembered zoom stays for Home'),
+    'pilSaveImagePushButton': ('button', 'Save image…', 'Pilatus (image toolbar)', "Saves the frames shown as PNG, PDF or SVG at 150 dpi, drawn by matplotlib from what the panel shows; on the GID map or GISAXS it is the toolbar's Save"),
     'pilAutoScalePushButton': ('button', 'Auto scale', "Pilatus, after the Max field (the colour scale's row)", 'Forgets the typed Min and Max of this kind of frame: automatic limits again'),
     'pilFullScalePushButton': ('button', 'Full scale', 'Pilatus, after Auto scale', "The colour scale over the frames' whole range (smallest, positive on log, to largest; the sliders' ends), kept like typed limits"),
     'pilLogIntCheckBox': ('checkbox', 'Log Int', 'Pilatus', 'Log colour scale'),

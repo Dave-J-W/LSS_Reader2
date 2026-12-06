@@ -857,6 +857,7 @@ EXPORT = [
 Q14 = 'dead today; retired pending owner question 14'
 INLINE = 'nothing to close: the window\'s contents are now inline'
 RETIRED = {
+    'pilSaveImagePushButton': "The main window's Save image… below the Pilatus view (#465); this layout has no save buttons in a tab (D61)",
     'burnDoseSummaryLabel': 'The Burn tab\'s verdict card in this layout; the main window shows it in the burn dock (F109)',
     'burnDock': 'The Burn tab in this layout; the main window docks the burn window (F95 B10)',
     'worksheetDock': 'GID > Worksheet group in this layout; the main window docks the worksheet (F95 B10)',
