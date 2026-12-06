@@ -1535,6 +1535,7 @@ class MainWindow (QMainWindow):
 
             except:   #for getandsave_mca, which doesn't have any 'ScanVar'
                 pass
+            self.defaultSpecNormalize()
             self.addTimeColumn()
             self.ui.spXComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
             self.ui.spYComboBox.currentIndexChanged.connect(self.updateSpecPlotData)
@@ -1956,7 +1957,9 @@ class MainWindow (QMainWindow):
         b.setToolTip('Divide each Y column by the source on the right (on by default): counts per monitor count, so '
                      'that changes of the beam drop out. A monitor counts over the same time as the detector, so '
                      'it divides the counting time out too: "per s" is then greyed out and shown ticked. Its error '
-                     'is the counting error of both, √(N/M² + N²/M³). Export writes what is plotted.')
+                     'is the counting error of both, √(N/M² + N²/M³). Export writes what is plotted. It starts unticked when '
+                     'the Y of the scan is the monitor itself (a scan whose detector is Monc): Monc / Monc is 1. Tick it '
+                     'again and it stays ticked for that selection.')
         self.ui.spNLabel.hide()                # "N:" said nothing; the box says it now
 
     def initSpecPointLabels(self):
@@ -2006,6 +2009,20 @@ class MainWindow (QMainWindow):
             return                            # shown ticked while the time is divided out; the choice is kept
         self.specPerSecondChoice=bool(on)
         self.updateSpecPlotData()
+
+    def defaultSpecNormalize(self):
+        """#478, on a default fill only (a new scan selection): Normalize starts unticked when the Y1 it filled in
+        is the normalisation column itself (a scan whose detector is Monc, or any other column that is the
+        source), since Y / Y is 1. A scan after it, whose Y1 is not the source, gets back the tick this method
+        took away; the user's own choice is never touched."""
+        box=self.ui.spNCheckBox
+        same=str(self.ui.spYComboBox.currentText())==self.specNormColumn()
+        if same and box.isChecked():
+            self._spNAutoOff=True
+            box.setChecked(False)
+        elif not same and getattr(self,'_spNAutoOff',False):
+            self._spNAutoOff=False
+            box.setChecked(True)
 
     def specNormColumn(self):
         """The column SpecPlot divides by: Monc for Monc Photons (its factor is the per-photon one)."""

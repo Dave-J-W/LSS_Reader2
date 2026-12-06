@@ -222,6 +222,10 @@ Each line: feature — where — default — script — notes entry (date).
     changes Normalize. While Normalize divides by a counter or a monitor, the counting time is divided out
     already, so per s is greyed out and shown ticked; your own setting comes back when Normalize is unticked.
     Normalized by a position (H, K, L, a motor), per s applies: the rate over the position.
+  - **Starts unticked on a monitor** (2026-12-06, #478): when a scan is selected and the Y it fills in is the
+    normalisation column itself (a scan whose detector is Monc), Normalize comes up unticked, so Y is the raw
+    Monc rather than Monc / Monc = 1. Tick it again and it stays ticked while you replot that selection; changing
+    Y, the source or the box yourself never unticks it. The next scan that is not its own monitor gets the tick back.
   - The **monitor badge** ("/ Monc / gain") at the bottom right opens the same choices from any tab, with the
     gain correction, which is no longer on the row (on by default).
   - **Caveats:** a scan without Seconds stays in counts (a message says so); a file with no recorded Monc gain
