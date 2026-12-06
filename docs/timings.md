@@ -51,3 +51,26 @@ are meaningful.
 | numpy and scipy | 15 % |
 | built-ins and everything else | 9 % |
 | window code (mainwindow.py) | 0 % |
+
+<!-- bench:mca-spectra -->
+## The MCA spectra panel (#475)
+
+Written by `pytest -m bench -n0 tests/test_bench_mca_spectra.py`. Synthetic 2048-channel spectra (about 74 % of the channels zero), a 3022 x 600 px view, offscreen Qt, AMD64, Python 3.12.4. Single run.
+
+| Step | Seconds | Note |
+|---|---|---|
+| 100 spectra: build and paint | 0.20 | 1 px lines, legend collapsed |
+| 100 spectra: repaint | 0.02 |  |
+| 100 spectra: selection change (other spectra) | 0.15 | pool items reused |
+| 100 spectra: log y on | 0.17 |  |
+| 100 spectra: zoom | 0.04 |  |
+| 100 spectra, matplotlib before #475: replot | 1.07 | 'o-' and a legend entry each |
+| 100 spectra, matplotlib before #475: replot, log y | 1.66 |  |
+| 1000 spectra: build and paint | 2.34 | 1 px lines, legend collapsed |
+| 1000 spectra: repaint | 0.19 |  |
+| 1000 spectra: selection change (other spectra) | 1.47 | pool items reused |
+| 1000 spectra: log y on | 2.09 |  |
+| 1000 spectra: zoom | 0.37 |  |
+| 1000 spectra, matplotlib before #475: replot | 11.34 | 'o-' and a legend entry each |
+| 1000 spectra, matplotlib before #475: replot, log y | 15.70 |  |
+<!-- /bench:mca-spectra -->

@@ -17,6 +17,7 @@ import time
 
 import pytest
 
+import benchout
 import sweep
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -211,6 +212,7 @@ def test_timings(qapp, recorder, tmp_path, monkeypatch):
                   'are meaningful.', '',
                   '| Part | Share |', '|---|---|']
         lines += ['| %s | %.0f %% |' % (p, 100 * s / total) for p, s in parts]
+    kept = benchout.kept_sections(OUT)              # the other benches' sections (#475: the MCA spectra panel)
     with open(OUT, 'w') as f:
-        f.write('\n'.join(lines) + '\n')
+        f.write('\n'.join(lines) + '\n' + ('\n' + kept + '\n' if kept else ''))
     print('\n'.join(lines))

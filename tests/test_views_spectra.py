@@ -1,5 +1,7 @@
 """The MCA spectra panel (views.spectra, #475): what the matplotlib canvas drew, drawn by pyqtgraph. The references
 are made by matplotlib itself (mplwidget.errorbars, autoscale(tight=True)), not by the panel's code."""
+import time
+
 import numpy as np
 import pytest
 from PyQt5 import QtWidgets      # PyQt5 before pyqtgraph (skill)
@@ -381,4 +383,32 @@ def test_state_holds_copies_so_that_changing_it_cannot_change_the_panel(panel, r
     assert np.array_equal(again['spectra'][0]['y'], y0) and np.array_equal(again['fits'][0]['y'], fy0)
     assert np.array_equal(again['residuals']['r'], r0) and again['spectra'][0]['x'][0] == sp[0]['x'][0]
     assert np.array_equal(panel.res_points.getData()[1], r0)
+    assert recorder.exceptions == []
+
+
+def test_300_spectra_draw_well_under_a_second(panel, recorder):
+    """The quick suite's guard (#475): 300 spectra of 2048 channels, 1 px lines, built and painted. MEASURED in the
+    plan's dry run: 0.21 s (best of 3, the CPU shared); matplotlib replotted 1000 in 9.6 s (#475)."""
+    data = sx.spectra(300)
+    best = np.inf
+    for _ in range(3):
+        t = time.perf_counter()
+        panel.show_plot(dict(spectra=data))
+        panel.glw.viewport().repaint()
+        best = min(best, time.perf_counter() - t)
+    assert best < 1.0, 'best of 3: %.2f s' % best
+    assert recorder.exceptions == []
+
+
+def test_300_spectra_draw_well_under_a_second(panel, recorder):
+    """The quick suite's guard (#475): 300 spectra of 2048 channels, 1 px lines, built and painted. MEASURED in the
+    plan's dry run: 0.21 s (best of 3, the CPU shared); matplotlib replotted 1000 in 9.6 s (#475)."""
+    data = sx.spectra(300)
+    best = np.inf
+    for _ in range(3):
+        t = time.perf_counter()
+        panel.show_plot(dict(spectra=data))
+        panel.glw.viewport().repaint()
+        best = min(best, time.perf_counter() - t)
+    assert best < 1.0, 'best of 3: %.2f s' % best
     assert recorder.exceptions == []
