@@ -104,7 +104,9 @@ def test_real_released_run_example(window, qapp, recorder):
 def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     """NX school 11 + 12, the default pinhole patch (docs/notes/2026-11-29-error-contributions-gid-tab.md,
     section 5): the join 1.0878 ± 0.0136, per bin median σ/I 0.577, integrated over β the counting 2.3 % of I and
-    the level term 0.04 % in quadrature against 0.7 % added linearly."""
+    the level term 0.04 % in quadrature against 0.7 % added linearly. Changed on purpose since: the join by #390,
+    and the per bin median by #448's one-count floor (2026-12-06, OUTPUT_DECISIONS): the median bin holds 3 counts,
+    1/√3 = 0.577 → about √4/3, 0.662; the integrals over β, the note's figure, are unchanged."""
     w = window
     w.actionErrorContributions.trigger()
     qapp.processEvents()
@@ -119,7 +121,8 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     # the join 1.0878 before the flat field was applied exactly (#390, 2026-12-03): 1.0864
     assert j['factor'] == pytest.approx(1.0864, abs=1e-4) and j['error'] == pytest.approx(0.0136, abs=1e-4)
     per_bin, cnt, lin, quad = page.numbers(b)
-    assert per_bin == pytest.approx(0.577, rel=0.01)
+    # 0.577 before #448's one-count floor (2026-12-06): a cell of 0-3 counts adds one count's variance
+    assert per_bin == pytest.approx(0.662, rel=0.01)
     assert cnt == pytest.approx(0.023, abs=0.001)
     assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
     assert np.allclose(np.sqrt(b.parts['counting'] ** 2 + b.parts['level_joins'] ** 2)[np.isfinite(b.err)],

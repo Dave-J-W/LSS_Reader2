@@ -897,8 +897,9 @@ Each line: feature — where — default — script — notes entry (date).
   - **The table:** Reflection guy's twelve contributions. Only counting and the level joins are in σ; the rest
     (scan joins, monitor, absorber, corrections, S4 distance, unscaled seams, stray light, background, an excess,
     repeat drift) are not, and the table says why.
-  - **On NX:** the join 1.0878 ± 0.0136; per bin σ/I median 0.577; integrated, counting 2.3 % of I and the level
-    joins 0.69 % (0.044 % in quadrature).
+  - **On NX:** the join 1.0864 ± 0.0136 (1.0878 before #390); per bin σ/I median 0.662 (0.577 before #448's
+    one-count floor of 2026-12-06: the median bin holds 3 counts, σ √3 → √4 counts); integrated, counting 2.3 % of I
+    and the level joins 0.69 % (0.044 % in quadrature), unchanged by the floor.
   - XFNTR/MCA (waits on the fit comparison, #144) and Burns (empirical errors, no budget) stay greyed out.
   - **Since 2026-11-29 (#245 items 2, 3)** the scan joins along 2θ are in σ too: the table's "Scan-join factors" row
     says "yes", with its integrated share; the level joins carry the chain (each level fitted against those below
