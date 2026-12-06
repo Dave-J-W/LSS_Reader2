@@ -120,6 +120,24 @@ def tick_step(span_s, target=8):
     return TICK_STEPS[-1] * max(1, int(span_s / TICK_STEPS[-1] / target))
 
 
+class _Lane(QGraphicsItem):
+    """A lane's items, as its children (#477), at the lane's top: a lane resized moves as one, and an overlay turned
+    on or off redraws its own lane. Draws nothing itself. ``entries``: {key: [items]}, each entry made once and kept
+    while its key (everything it is drawn from) is wanted (TimelineView._sync)."""
+
+    def __init__(self, name):
+        super().__init__()
+        self.name = name
+        self.entries = {}
+        self.setFlag(QGraphicsItem.ItemHasNoContents)
+
+    def boundingRect(self):
+        return QRectF()
+
+    def paint(self, painter, option, widget=None):
+        pass
+
+
 class HeightThumb(QGraphicsItem):
     """A sample-height scan drawn small: the data (grey) and its
     super-Gaussian fit (purple), at a fixed size in pixels (it ignores the
@@ -128,10 +146,22 @@ class HeightThumb(QGraphicsItem):
     def __init__(self, x, y, model=None, ok=True, size=(THUMB_W, THUMB_H)):
         super().__init__()
         self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+        self._source = (x, y, model)
         self.size = (int(size[0]), int(size[1]))
         self.points, self.fit = self._map(x, y, model, self.size)
         self._polys = self._polygons()
         self.ok = ok
+
+    def set_size(self, size):
+        """Drawn at ``size`` (px) where it is (#477: the lanes' heights changed; the thumbnail is not made again)."""
+        size = (int(size[0]), int(size[1]))
+        if size == self.size:
+            return
+        self.prepareGeometryChange()
+        self.size = size
+        self.points, self.fit = self._map(*self._source, size)
+        self._polys = self._polygons()
+        self.update()
 
     @staticmethod
     def _map(x, y, model, size=(THUMB_W, THUMB_H)):
@@ -257,7 +287,11 @@ class TimelineView(QGraphicsView):
         self.t0 = 0.0
         self.span = 1.0
         self.offset = 0.0
-        self.items = {'scans': {}, 'heights': {}, 'events': [], 'steps': [], 'gaps': [], 'notes': [], 'set_zero': []}
+        self.items = self._no_items()
+        self.groups = {}                 # #477: name -> _Lane: the lanes, and 'grid', 'gaps', 'lines' across them
+        self._frame = None               # #477: (t0, UTC offset) the items were drawn for; another: drawn anew
+        self._crowds, self._extra_crowd = {}, []
+        self.made = 0                    # #477: items made so far (a live tick makes only the new scans')
         self.notes = []
         self.answer_of = lambda event: ''
         self.dose = None                 # F107: a lss_core.timeline.DoseTrack, drawn over the sx line
@@ -277,9 +311,11 @@ class TimelineView(QGraphicsView):
     def total_height(self):
         return total_height(self.lanes)
 
-    def fit_lanes(self):
+    def fit_lanes(self, declutter=True):
         """Share the view's height out among the lanes (lane_heights); the thumbnails follow their lanes. True
-        when the lanes changed (then the scene is drawn again, keeping the zoom)."""
+        when the lanes changed: then each lane's group moves to its new top, and what depends on a lane's height
+        is placed again where it is (#477: nothing is made again but the sx line's and the environment's paths,
+        whose scale follows the height). ``declutter``: False when a fit follows (resizeEvent)."""
         bar = self.horizontalScrollBar().sizeHint().height()     # kept free whether or not the bar shows
         avail = self.height() - 2 * self.frameWidth() - bar
         lanes = lane_heights(avail - total_height())
@@ -291,28 +327,57 @@ class TimelineView(QGraphicsView):
         self.thumb = (int(round(th * THUMB_ASPECT)), th)
         self.rthumb = (int(round(rh * THUMB_ASPECT)), rh)
         self.lanesChanged.emit()
-        if self.timeline is not None:
-            self._rebuild()
+        if self.timeline is not None and self._frame is not None:
+            for name, lane in self.groups.items():
+                lane.setPos(0, self._group_y(name))
+            self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
+            self._draw(self.timeline)
+            if declutter:
+                self.declutter()
+            self.viewport().update()
         return True
 
-    def _rebuild(self):
-        """Draw the scene again, keeping the zoom and the scroll."""
-        keep = self.transform(), self.horizontalScrollBar().value()
-        self.set_timeline(self.timeline, self.notes)
-        self.setTransform(keep[0])
-        self.horizontalScrollBar().setValue(keep[1])
-        self.declutter()
+    def is_fitted(self):
+        """True while the whole file is shown (Fit all, and not zoomed since)."""
+        return abs(self.visible_span() - 1.04 * self.span) < 1e-6 * self.span + 1
 
-    # ---- building
+    # ---- building (#477: each lane is a group of items kept by key, so that a live tick makes only the new
+    # scans' items, an overlay turned on or off redraws its own lane, and a lane resized moves as one)
+
+    def clear(self):
+        """Nothing drawn: the scene emptied, the lanes and what they held forgotten."""
+        self.scene().clear()
+        self.groups, self._frame, self._extra_crowd = {}, None, []
+        self._band = self._drag = None
+        self.timeline = None
+        self._order, self._starts = [], []
+        self.crowd = []
+        self.items = self._no_items()
+
+    @staticmethod
+    def _no_items():
+        return {'scans': {}, 'heights': {}, 'events': [], 'steps': [], 'gaps': [], 'notes': [], 'set_zero': [],
+                'dose': [], 'reduced': [], 'env': [], 'sx_path': []}
+
+    def _drop(self):
+        """Every lane's items removed (another file, or a file that now starts earlier: every x moves)."""
+        sc = self.scene()
+        for lane in self.groups.values():
+            sc.removeItem(lane)
+        for item in self._extra_crowd:
+            if item.scene() is sc:
+                sc.removeItem(item)
+        self.groups, self._frame, self._extra_crowd = {}, None, []
+        self.crowd = []
+        self.items = self._no_items()
 
     def set_timeline(self, tl, notes=()):
+        """Draw ``tl``. #477: what is drawn already and is the same is kept, so that a live tick makes only the new
+        scans' items (and those of a scan that grew). The zoom and the scroll are kept, unless the whole file was
+        shown (then the whole file is shown again, its new scans too) or the file is another one."""
         from lss_core import timeline as timelinemod
-        sc = self.scene()
-        sc.clear()
-        self._band = None
-        self.items = {'scans': {}, 'heights': {}, 'events': [], 'steps': [], 'gaps': [], 'notes': [], 'set_zero': [],
-                      'dose': [], 'reduced': [], 'env': []}
-        self.crowd = []
+        fitted = self.timeline is None or self._frame is None or self.is_fitted()
+        keep = self.transform(), self.horizontalScrollBar().value()
         self.timeline = tl
         self.notes = list(notes)
         self.answer_of = timelinemod.answers(self.notes)
@@ -320,29 +385,101 @@ class TimelineView(QGraphicsView):
         self._order, self._starts = order, [s.t0 for s in order]
         t0, t1 = tl.range()
         if t0 is None:
+            self._drop()
             self.t0, self.span = 0.0, 1.0
             return
         times = [e.t for e in tl.events if e.t == e.t]           # events after the last scan too (macro loads)
         t0, t1 = min([t0] + times), max([t1] + times)
-        self.t0, self.span = t0, max(t1 - t0, 1.0)
         self.offset = tl.utc_offset
-        h = self.total_height()
-        sc.setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, h))
-        for key, _label, lh in self.lanes[1:]:                  # lane separators
-            y, _ = self.lane_top(key)
-            line = sc.addLine(-1e9, y, 1e9, y, self._pen('#e0e0e0'))
-            line.setZValue(-10)
+        frame = (t0, self.offset)                                # every x and every tooltip's clock depend on it
+        if frame != self._frame:
+            self._drop()
+            self._frame, fitted = frame, True
+        self.t0, self.span = t0, max(t1 - t0, 1.0)
+        self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
+        self._draw(tl)
+        if fitted:
+            self.fit_all()
+        else:
+            self.setTransform(keep[0])
+            self.horizontalScrollBar().setValue(keep[1])
+            self.declutter()
+            self.viewport().update()
+
+    def _draw(self, tl):
+        """Every lane of ``tl`` drawn by key (_sync); ``items`` and ``crowd`` from what is drawn."""
+        self.items = self._no_items()
+        self._crowds = {}
+        self._grid()
         self._gaps(tl)
         self._scans(tl)
         self._reduced()
         self._env()
         self._heights(tl)
         self._steps(tl)
-        if self.dose is not None:
-            self._dose(tl)
+        self._dose(tl)
         self._events(tl)
         self._notes()
-        self.fit_all()
+        self._gather()
+
+    def _redraw(self, name):
+        """Lane ``name`` alone drawn again (an overlay turned on or off: 'env', 'dose', 'reduced'), the rest kept."""
+        {'env': self._env, 'dose': lambda: self._dose(self.timeline), 'reduced': self._reduced}[name]()
+        self._gather()
+        self.declutter()
+        self.viewport().update()
+
+    def _gather(self):
+        self.crowd = [it for name in sorted(self._crowds) for it in self._crowds[name]] + list(self._extra_crowd)
+
+    # the groups' stacking (the lane separators lowest, the gaps' hatching under the lanes, the dose over the sx line,
+    # the "set sh 0" and session lines over everything), and where each group's origin is
+    GROUP_Z = {'grid': -10, 'gaps': -5, 'dose': 2, 'lines': 5}
+
+    def _group_y(self, name):
+        if name == 'grid':
+            return 0.0
+        if name in ('gaps', 'lines'):
+            return float(AXIS_H)                                # across every lane, from the axis down
+        return float(self.lane_top('sx' if name == 'dose' else name)[0])
+
+    def _lane(self, name):
+        lane = self.groups.get(name)
+        if lane is None:
+            lane = self.groups[name] = _Lane(name)
+            lane.setZValue(self.GROUP_Z.get(name, 0))
+            lane.setPos(0, self._group_y(name))
+            self.scene().addItem(lane)
+        return lane
+
+    def _sync(self, name, pairs):
+        """Lane ``name`` holds the entries of ``pairs`` ([(key, make)], in drawing order): an entry already drawn
+        under its key is kept as it is, the others are made (``make(lane)`` returns their items, made with the
+        lane's group as parent), and entries no longer wanted are removed. A key holds everything its entry is
+        drawn from. Returns the entries' items, in the order of ``pairs``."""
+        lane = self._lane(name)
+        seen, keyed = {}, []
+        for key, make in pairs:
+            n = seen[key] = seen.get(key, -1) + 1                # the same key twice: two entries
+            keyed.append(((key, n), make))
+        wanted = dict(keyed)
+        sc = self.scene()
+        for key in [k for k in lane.entries if k not in wanted]:
+            for item in lane.entries.pop(key):
+                sc.removeItem(item)
+        out = []
+        for key, make in keyed:
+            got = lane.entries.get(key)
+            if got is None:
+                got = lane.entries[key] = list(make(lane))
+                self.made += len(got)
+            out.append(got)
+        return out
+
+    @staticmethod
+    def _v(x):
+        """A number in a key: NaN as None (NaN equals nothing, so its entry would be made again every time)."""
+        return None if isinstance(x, float) and x != x else x
 
     @staticmethod
     def _pen(colour, width=1.0, style=Qt.SolidLine):
@@ -353,23 +490,34 @@ class TimelineView(QGraphicsView):
     def _x(self, t):
         return t - self.t0
 
-    def _label(self, text, x, y, colour='#333333', tip='', size=8, bold=False, crowd=False):
-        """A label of fixed size at scene (x, y); ``crowd``: one of many along a row, shown only where it clears
-        the one before it at the current zoom (#306)."""
-        item = QGraphicsSimpleTextItem(text)
-        f = QFont()
-        f.setPointSize(size)
-        f.setBold(bold)
+    _fonts = {}
+
+    def _label(self, text, x, y, colour='#333333', tip='', size=8, bold=False, crowd=False, parent=None):
+        """A label of fixed size at (x, y) of ``parent`` (a lane's group; None: the scene); ``crowd``: one of many
+        along a row, shown only where it clears the one before it at the current zoom (#306)."""
+        item = QGraphicsSimpleTextItem(text, parent)
+        f = self._fonts.get((size, bold))
+        if f is None:
+            f = self._fonts[(size, bold)] = QFont()
+            f.setPointSize(size)
+            f.setBold(bold)
         item.setFont(f)
         item.setBrush(QBrush(QColor(colour)))
         item.setPos(x, y)
         item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
         if tip:
             item.setToolTip(tip)
-        self.scene().addItem(item)
+        if parent is None:
+            self.scene().addItem(item)
         if crowd:
-            self.crowd.append(item)
+            item._crowd = True
+            if parent is None:
+                self._extra_crowd.append(item)
+                self.crowd.append(item)
         return item
+
+    def _crowd_of(self, name, entries):
+        self._crowds[name] = [it for items in entries for it in items if getattr(it, '_crowd', False)]
 
     def declutter(self):
         """#306: from left to right, an item is shown only if its box (in pixels) clears, by CROWD_GAP, every item
@@ -395,8 +543,8 @@ class TimelineView(QGraphicsView):
             if free:
                 shown.append((x, y, x + w, y + h))
 
-    def _marker(self, x, y, r, colour, tip, data=None, outline=None):
-        item = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r)
+    def _marker(self, x, y, r, colour, tip, data=None, outline=None, parent=None):
+        item = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r, parent)
         item.setPos(x, y)
         item.setBrush(QBrush(QColor(colour)))
         item.setPen(self._pen(outline or colour))
@@ -405,98 +553,155 @@ class TimelineView(QGraphicsView):
         if data is not None:
             item.setData(0, data)
             item.setCursor(Qt.PointingHandCursor)
-        self.scene().addItem(item)
+        if parent is None:
+            self.scene().addItem(item)
         return item
 
+    def _grid(self):
+        pairs = []
+        for key, _label, _lh in self.lanes[1:]:                 # lane separators
+            y, _ = self.lane_top(key)
+            pairs.append((('separator', y), lambda lane, y=y: [QGraphicsLineItem(-1e9, y, 1e9, y, lane)]))
+        for (line,) in self._sync('grid', pairs):
+            line.setPen(self._pen('#e0e0e0'))
+
     def _gaps(self, tl):
-        for e in tl.of_kind('gap'):
-            r = self.scene().addRect(QRectF(self._x(e.t), AXIS_H, e.duration or 0.0, self.total_height() - AXIS_H),
-                                     QPen(Qt.NoPen), QBrush(QColor(0, 0, 0, 18), Qt.BDiagPattern))
-            r.setZValue(-5)
-            r.setToolTip('%s (after scan %d): the chamber opened, the hutch entered or the session paused; a gap '
-                         'alone does not mean a new sample' % (e.text, e.after_scan))
-            self.items['gaps'].append(r)
+        tall = self.total_height() - AXIS_H
+        gaps = tl.of_kind('gap')
+        pairs = [(('gap', e.t, e.duration, e.text, e.after_scan), lambda lane, e=e: self._make_gap(e, tall, lane))
+                 for e in gaps]
+        self.items['gaps'] = [items[0] for items in self._sync('gaps', pairs)]
+        for e, r in zip(gaps, self.items['gaps']):              # across every lane: as tall as they are now
+            if r.rect().height() != tall:
+                r.setRect(self._x(e.t), 0, e.duration or 0.0, tall)
+
+    def _make_gap(self, e, tall, lane):
+        r = QGraphicsRectItem(self._x(e.t), 0, e.duration or 0.0, tall, lane)
+        r.setPen(QPen(Qt.NoPen))
+        r.setBrush(QBrush(QColor(0, 0, 0, 18), Qt.BDiagPattern))
+        r.setToolTip('%s (after scan %d): the chamber opened, the hutch entered or the session paused; a gap '
+                     'alone does not mean a new sample' % (e.text, e.after_scan))
+        return [r]
 
     def _scans(self, tl):
-        y, h = self.lane_top('scans')
-        for s in tl.spans:
-            c = QColor(KIND_COLOURS.get(s.kind, KIND_COLOURS['other']))
-            if s.aborted:
-                c.setAlpha(90)
-            r = QGraphicsRectItem(self._x(s.t0), y + 6, max(s.t1 - s.t0, 1.0), h - 12)
-            r.setBrush(QBrush(c))
-            r.setPen(self._pen(c.darker(130).name()))
-            r.setToolTip('S# %d  %s\n%d points, %s%s, %s to %s (local clock). Click: select the scan.'
-                         % (s.scan, s.command, s.points, s.kind, ', aborted' if s.aborted else '', self.when(s.t0),
-                            self.clock(s.t1, True) if self.day(s.t1) == self.day(s.t0) else self.when(s.t1)))
-            r.setData(0, ('scan', s.scan))
-            r.setCursor(Qt.PointingHandCursor)
-            self.scene().addItem(r)
-            self.items['scans'][s.scan] = r
+        _y, h = self.lane_top('scans')
+        pairs = [(('scan', s.scan, s.command, s.t0, s.t1, s.points, s.aborted, s.kind, h),
+                  lambda lane, s=s: self._make_scan(s, h, lane)) for s in tl.spans]
+        self.items['scans'] = {s.scan: items[0] for s, items in zip(tl.spans, self._sync('scans', pairs))}
+
+    def _make_scan(self, s, h, lane):
+        c = QColor(KIND_COLOURS.get(s.kind, KIND_COLOURS['other']))
+        if s.aborted:
+            c.setAlpha(90)
+        r = QGraphicsRectItem(self._x(s.t0), 6, max(s.t1 - s.t0, 1.0), h - 12, lane)
+        r.setBrush(QBrush(c))
+        r.setPen(self._pen(c.darker(130).name()))
+        r.setToolTip('S# %d  %s\n%d points, %s%s, %s to %s (local clock). Click: select the scan.'
+                     % (s.scan, s.command, s.points, s.kind, ', aborted' if s.aborted else '', self.when(s.t0),
+                        self.clock(s.t1, True) if self.day(s.t1) == self.day(s.t0) else self.when(s.t1)))
+        r.setData(0, ('scan', s.scan))
+        r.setCursor(Qt.PointingHandCursor)
+        return [r]
 
     def _heights(self, tl):
-        y, h = self.lane_top('height')
         tw, th = self.thumb
+        v = self._v
+        pairs = []
         for hs in tl.heights:
             f = hs.fit
-            x = self._x(hs.t)
-            if f.ok:
-                tip = ('S# %d, sample-height scan (sx %s mm): %s. Grey: Pilatus/Monc; purple: the super-Gaussian. '
-                       'A usable scan is wide (about 65 µm or more) and flatter than a Gaussian, p > 2 (owner, F78); '
-                       'no verdict is drawn: the thresholds are the owner\'s to give. Click: open the scan with its fit.'
-                       % (hs.scan, hs.sx, f.summary('µm', 1000.0)))
-                text = '%.0f µm · p %.1f' % (f.fwhm * 1000.0, f.p)
-            else:
-                tip = 'S# %d, sample-height scan: %s. Click: open the scan.' % (hs.scan, f.message)
-                text = 'no beam'
-            data = ('scan', hs.scan)
-            tick = self.scene().addLine(x, y + 4, x, y + 4 + th, self._pen('#c5b0e0' if f.ok else '#d0d0d0', 1.0))
-            tick.setToolTip(tip)                       # #306: every scan marked, whether or not its thumbnail fits
-            tick.setData(0, data)
-            tick.setZValue(-1)
-            item = HeightThumb(hs.x, hs.y, f.model if f.ok else None, f.ok, (tw, th))
-            item.setPos(x, y + 4)
-            item.setToolTip(tip)
-            item.setData(0, data)
-            item.setCursor(Qt.PointingHandCursor)
-            self.scene().addItem(item)
-            self.crowd.append(item)
-            self._label(text, x, y + 4 + th + 2, colour='#333333' if f.ok else '#8c8c8c', tip=tip, size=7,
-                        crowd=True)
+            params = None if f.params is None else tuple(float(p) for p in f.params)
+            key = ('height', hs.scan, hs.t, f.ok, f.message, v(f.fwhm), v(f.fwhm_err), v(f.p), v(f.p_err),
+                   v(f.chi2_dof), v(f.gaussian_chi2_dof), params, v(hs.sx), 0 if hs.x is None else len(hs.x))
+            pairs.append((key, lambda lane, hs=hs: self._make_height(hs, lane)))
+        got = self._sync('height', pairs)
+        for hs, (tick, item, label) in zip(tl.heights, got):     # at the lane's height: resized where they are
+            if item.size != (tw, th):
+                x = self._x(hs.t)
+                item.set_size((tw, th))
+                tick.setLine(x, 4, x, 4 + th)
+                label.setPos(x, 4 + th + 2)
             self.items['heights'][hs.scan] = item
+        self._crowd_of('height', got)
+
+    def _make_height(self, hs, lane):
+        tw, th = self.thumb
+        f = hs.fit
+        x = self._x(hs.t)
+        if f.ok:
+            tip = ('S# %d, sample-height scan (sx %s mm): %s. Grey: Pilatus/Monc; purple: the super-Gaussian. '
+                   'A usable scan is wide (about 65 µm or more) and flatter than a Gaussian, p > 2 (owner, F78); '
+                   'no verdict is drawn: the thresholds are the owner\'s to give. Click: open the scan with its fit.'
+                   % (hs.scan, hs.sx, f.summary('µm', 1000.0)))
+            text = '%.0f µm · p %.1f' % (f.fwhm * 1000.0, f.p)
+        else:
+            tip = 'S# %d, sample-height scan: %s. Click: open the scan.' % (hs.scan, f.message)
+            text = 'no beam'
+        data = ('scan', hs.scan)
+        tick = QGraphicsLineItem(x, 4, x, 4 + th, lane)
+        tick.setPen(self._pen('#c5b0e0' if f.ok else '#d0d0d0', 1.0))
+        tick.setToolTip(tip)                       # #306: every scan marked, whether or not its thumbnail fits
+        tick.setData(0, data)
+        tick.setZValue(-1)
+        item = HeightThumb(hs.x, hs.y, f.model if f.ok else None, f.ok, (tw, th))
+        item.setParentItem(lane)
+        item.setPos(x, 4)
+        item.setToolTip(tip)
+        item.setData(0, data)
+        item.setCursor(Qt.PointingHandCursor)
+        item._crowd = True
+        label = self._label(text, x, 4 + th + 2, colour='#333333' if f.ok else '#8c8c8c', tip=tip, size=7,
+                            crowd=True, parent=lane)
+        return [tick, item, label]
 
     def _steps(self, tl, motor='Sample_X'):
-        y, h = self.lane_top('sx')
+        _y, h = self.lane_top('sx')
         track = tl.positions.get(motor, [])
         self._sx_y = None
         if not track:
-            self._label('no sx in this file', 4, y + 14, colour='#8c8c8c')
+            self._sync('sx', [(('no sx', h), lambda lane: [self._label('no sx in this file', 4, 14, colour='#8c8c8c',
+                                                                         parent=lane)])])
+            self._crowds['sx'] = []
             return
         lo, hi = min(v for _n, _t, v in track), max(v for _n, _t, v in track)
         scale = (h - 18) / (hi - lo) if hi > lo else 0.0
 
-        def ypos(v):
-            return y + h - 8 - (v - lo) * scale if scale else y + h / 2.0
+        def ypos(v):                                            # in the lane (its group's origin is its top)
+            return h - 8 - (v - lo) * scale if scale else h / 2.0
         self._sx_y = ypos
+        geometry = (lo, hi, h)                                  # what the path's corners depend on
+        end = max(s.t1 for s in tl.spans)
+        pairs = [(('path', tuple(track), end, geometry), lambda lane: self._make_sx_path(track, end, ypos, lo, hi, lane)),
+                 (('first', track[0]), lambda lane: [self._label(self.mm(track[0][2]), self._x(track[0][1]),
+                                                                           ypos(track[0][2]) - 14, colour='#666666',
+                                                                           crowd=True, parent=lane)])]
+        pairs += [(('step', st.scan, st.old, st.new, st.t_before, st.t_after),
+                   lambda lane, st=st: [self._make_step(st, ypos, lane)]) for st in tl.steps]
+        got = self._sync('sx', pairs)
+        self.items['sx_path'] = got[0]
+        self.items['steps'] = [items[0] for items in got[2:]]
+        for value, (label,) in zip([track[0][2]] + [st.new for st in tl.steps], got[1:]):   # at the lane's scale
+            if label.y() != ypos(value) - 14:
+                label.setY(ypos(value) - 14)
+        self._crowd_of('sx', got[1:])
+
+    def _make_sx_path(self, track, end, ypos, lo, hi, lane):
         path = QPainterPath()
         path.moveTo(self._x(track[0][1]), ypos(track[0][2]))
         for (_na, _ta, va), (_nb, tb, vb) in zip(track, track[1:]):
             path.lineTo(self._x(tb), ypos(va))
             path.lineTo(self._x(tb), ypos(vb))
-        path.lineTo(self._x(max(s.t1 for s in tl.spans)), ypos(track[-1][2]))
-        item = QGraphicsPathItem(path)
+        path.lineTo(self._x(end), ypos(track[-1][2]))
+        item = QGraphicsPathItem(path, lane)
         item.setPen(self._pen('#444444', 1.5))
         item.setToolTip('sx (Sample_X) at the start of each scan, from its #P line, %g to %g mm: a move between '
                         'scans is dated only to the interval between them (research §3)' % (lo, hi))
-        self.scene().addItem(item)
-        self.items['sx_path'] = item
-        self._label(self.mm(track[0][2]), self._x(track[0][1]), ypos(track[0][2]) - 14, colour='#666666', crowd=True)
-        for st in tl.steps:
-            tip = ('sx %g → %g mm before S# %d, between %s and %s (local clock); a large sx move calls for a new '
-                   'sample-height scan (owner, F78)' % (st.old, st.new, st.scan, self.clock(st.t_before, True),
-                                                       self.clock(st.t_after, True)))
-            self.items['steps'].append(self._label(self.mm(st.new), self._x(st.t_after), ypos(st.new) - 14, tip=tip,
-                                                   crowd=True))
+        return [item]
+
+    def _make_step(self, st, ypos, lane):
+        tip = ('sx %g → %g mm before S# %d, between %s and %s (local clock); a large sx move calls for a new '
+               'sample-height scan (owner, F78)' % (st.old, st.new, st.scan, self.clock(st.t_before, True),
+                                                   self.clock(st.t_after, True)))
+        return self._label(self.mm(st.new), self._x(st.t_after), ypos(st.new) - 14, tip=tip, crowd=True, parent=lane)
 
     @staticmethod
     def mm(v):
@@ -504,65 +709,82 @@ class TimelineView(QGraphicsView):
         return '%.2f' % float(v)
 
     def set_reduced(self, items):
-        """The reduced lane's items (lss_core.timeline.reduced_items), redrawn."""
+        """The reduced lane's items (lss_core.timeline.reduced_items), redrawn (that lane alone, #477)."""
         self.reduced = list(items or [])
-        if self.timeline is not None:
-            self._rebuild()
+        if self.timeline is not None and self._frame is not None:
+            self._redraw('reduced')
 
     def _reduced(self):
         """Each saved result as a thumbnail at its scans' start, a bar under it
         to their end; placeholders for series not reduced (research §4)."""
-        y, h = self.lane_top('reduced')
+        _y, h = self.lane_top('reduced')
+        self.items['reduced'] = []
         if not self.reduced:
-            self._label('nothing saved yet', 4, y + 14, colour='#8c8c8c')
+            self._sync('reduced', [(('nothing saved', h), lambda lane: [self._label('nothing saved yet', 4, 14,
+                                                                                     colour='#8c8c8c', parent=lane)])])
+            self._crowds['reduced'] = []
             return
-        for it in self.reduced:
-            scans = ', '.join(str(n) for n in it.scans)
-            if it.placeholder:
-                tip = ('%s series %s (S# %s): %s. Click: select its first scan.'
-                       % (it.kind, it.series, scans, it.placeholder))
-                data = ('scan', it.scans[0])
-            else:
-                tip = ('%s %s v%d (%s), S# %s, saved %s%s%s%s. Click: open it%s.'
-                       % (it.rid, it.kind, it.version, it.label or '-', scans, it.saved,
-                          ', automatically' if it.origin == 'auto' else '',
-                          '; out of date: its scans have grown since' if it.stale else '',
-                          '\nNote: ' + it.note if it.note else '',
-                          ' on the Compare tab' if it.kind == 'reflectivity' else ' (its scans are selected)'))
-                data = ('result', it.rid)
-            bar = QGraphicsRectItem(self._x(it.t0), y + h - 6, max(self._x(it.t1) - self._x(it.t0), 1e-9), 3)
-            bar.setBrush(QBrush(QColor('#bdbdbd')))
-            bar.setPen(QPen(Qt.NoPen))
-            bar.setToolTip(tip)
-            self.scene().addItem(bar)
-            thumb = ResultThumb(it, self.rthumb)
-            thumb.setPos(self._x(it.t0), y + 4)
-            thumb.setToolTip(tip)
-            thumb.setData(0, data)
-            thumb.setCursor(Qt.PointingHandCursor)
-            self.scene().addItem(thumb)
-            self.crowd.append(thumb)
-            self.items['reduced'].append(thumb)
+        pairs = [(('result', it.rid, it.kind, it.label, it.version, tuple(it.scans), it.t0, it.t1, it.stale, it.origin,
+                   it.note, it.saved, it.series, it.placeholder),
+                  lambda lane, it=it: self._make_result(it, h, lane)) for it in self.reduced]
+        got = self._sync('reduced', pairs)
+        for bar, thumb in got:                                  # at the lane's height: resized where they are
+            thumb.set_size(self.rthumb)
+            if bar.rect().y() != h - 6:
+                r = bar.rect()
+                bar.setRect(r.x(), h - 6, r.width(), 3)
+        self.items['reduced'] = [items[1] for items in got]
+        self._crowd_of('reduced', got)
+
+    def _make_result(self, it, h, lane):
+        scans = ', '.join(str(n) for n in it.scans)
+        if it.placeholder:
+            tip = ('%s series %s (S# %s): %s. Click: select its first scan.'
+                   % (it.kind, it.series, scans, it.placeholder))
+            data = ('scan', it.scans[0])
+        else:
+            tip = ('%s %s v%d (%s), S# %s, saved %s%s%s%s. Click: open it%s.'
+                   % (it.rid, it.kind, it.version, it.label or '-', scans, it.saved,
+                      ', automatically' if it.origin == 'auto' else '',
+                      '; out of date: its scans have grown since' if it.stale else '',
+                      '\nNote: ' + it.note if it.note else '',
+                      ' on the Compare tab' if it.kind == 'reflectivity' else ' (its scans are selected)'))
+            data = ('result', it.rid)
+        bar = QGraphicsRectItem(self._x(it.t0), h - 6, max(self._x(it.t1) - self._x(it.t0), 1e-9), 3, lane)
+        bar.setBrush(QBrush(QColor('#bdbdbd')))
+        bar.setPen(QPen(Qt.NoPen))
+        bar.setToolTip(tip)
+        thumb = ResultThumb(it, self.rthumb)
+        thumb.setParentItem(lane)
+        thumb.setPos(self._x(it.t0), 4)
+        thumb.setToolTip(tip)
+        thumb.setData(0, data)
+        thumb.setCursor(Qt.PointingHandCursor)
+        thumb._crowd = True
+        return [bar, thumb]
 
     def set_env(self, track):
-        """The environment lane's column (lss_core.timeline.column_track), or None."""
+        """The environment lane's column (lss_core.timeline.column_track), or None: that lane alone redrawn (#477)."""
         self.env = track
-        if self.timeline is not None:
-            self._rebuild()
+        if self.timeline is not None and self._frame is not None:
+            self._redraw('env')
 
     def _env(self):
         """The chosen column as a strip chart, one line per scan (no line drawn
         across the time between scans), scaled to the lane."""
         import numpy as np
-        y, h = self.lane_top('env')
+        _y, h = self.lane_top('env')
         tr = self.env
+        self.items['env'] = []
         if tr is None:
-            self._label('choose a column above (F75: tensiometer, barrier, O₂ when the macros write them)', 4,
-                        y + 18, colour='#8c8c8c')
+            self._sync('env', [(('none', h), lambda lane: [self._label(
+                'choose a column above (F75: tensiometer, barrier, O₂ when the macros write them)', 4, 18,
+                colour='#8c8c8c', parent=lane)])])
             return
         good = np.isfinite(tr.y) & np.isfinite(tr.t)
         if not good.any():
-            self._label('%s: no values with a time' % tr.name, 4, y + 18, colour='#8c8c8c')
+            self._sync('env', [(('empty', tr.name, h), lambda lane: [self._label(
+                '%s: no values with a time' % tr.name, 4, 18, colour='#8c8c8c', parent=lane)])])
             return
         lo, hi = float(np.min(tr.y[good])), float(np.max(tr.y[good]))
         scale = (h - 14) / (hi - lo) if hi > lo else 0.0
@@ -570,114 +792,164 @@ class TimelineView(QGraphicsView):
         tip = ('%s%s, %.4g to %.4g, at the middle of each point\'s count, from the SPEC columns (%d points); '
                'one line per scan' % (tr.name, unit, lo, hi, int(good.sum()))) + (
                '\n' + '; '.join(tr.notes) if tr.notes else '')
-        for n in np.unique(tr.scans[good]):
-            sel = good & (tr.scans == n)
-            ts, vs = tr.t[sel], tr.y[sel]
-            path = QPainterPath()
-            for k, (t, v) in enumerate(zip(ts, vs)):
-                py = y + h - 7 - (v - lo) * scale if scale else y + h / 2.0
-                (path.moveTo if k == 0 else path.lineTo)(self._x(float(t)), py)
-            item = QGraphicsPathItem(path)
-            item.setPen(self._pen('#00838f', 1.4))
-            item.setToolTip('S# %d · %s' % (int(n), tip))
-            self.scene().addItem(item)
+        ts, vs, ns = tr.t[good], tr.y[good], tr.scans[good]
+        order = np.argsort(ns, kind='stable')                   # each scan's points together, in their order
+        ts, vs, ns = ts[order], vs[order], ns[order]
+        cut = np.flatnonzero(np.diff(ns)) + 1
+        geometry = (tr.name, unit, lo, hi, h)
+        pairs = [(('label', geometry, tip), lambda lane: [self._label('%s%s  %.4g – %.4g' % (tr.name, unit, lo, hi), 4,
+                                                                      1, colour='#00838f', tip=tip, size=7,
+                                                                      parent=lane)])]
+        runs = list(zip(np.split(ts, cut), np.split(vs, cut), np.split(ns, cut)))
+        for t, v, n in runs:
+            key = ('scan', int(n[0]), len(t), float(t[0]), float(t[-1]), float(np.sum(v)), geometry)
+            pairs.append((key, lambda lane, t=t, v=v: [self._make_env(t, v, lo, scale, h, lane)]))
+        got = self._sync('env', pairs)
+        for (t, v, n), (item,) in zip(runs, got[1:]):           # the tooltip says how many points: kept up to date
+            text = 'S# %d · %s' % (int(n[0]), tip)
+            if item.toolTip() != text:
+                item.setToolTip(text)
             self.items['env'].append(item)
-        self._label('%s%s  %.4g – %.4g' % (tr.name, unit, lo, hi), 4, y + 1, colour='#00838f', tip=tip, size=7)
+
+    def _make_env(self, ts, vs, lo, scale, h, lane):
+        path = QPainterPath()
+        for k, (t, v) in enumerate(zip(ts.tolist(), vs.tolist())):
+            py = h - 7 - (v - lo) * scale if scale else h / 2.0
+            (path.moveTo if k == 0 else path.lineTo)(self._x(t), py)
+        item = QGraphicsPathItem(path, lane)
+        item.setPen(self._pen('#00838f', 1.4))
+        return item
 
     def set_dose(self, track):
         """Colour the sx line by the dose each spot has received (F107), or
-        not (None)."""
+        not (None): that overlay alone redrawn (#477)."""
         self.dose = track
-        if self.timeline is not None:
-            self._rebuild()
+        if self.timeline is not None and self._frame is not None:
+            self._redraw('dose')
 
     def _dose(self, tl):
         """Each scan's span over the sx line, coloured by its spot's dose so far
         as a fraction of the burn test's dose to a 5 % change
         (lss_core.timeline.dose_colour: teal 0, yellow 50 %, red 100 %, dark red
         200 % and above; grey without a scale)."""
-        from lss_core import timeline as timelinemod
-        if self._sx_y is None or not self.dose.rows:
-            return
+        pairs = []
         tr = self.dose
-        for r in tr.rows:
-            y = self._sx_y(r.sx)
-            line = QGraphicsLineItem(self._x(r.t0), y, self._x(r.t1), y)
-            line.setPen(self._pen(QColor(*timelinemod.dose_colour(r.fraction)), 5.0))
-            line.setZValue(2)
+        rows = tr.rows if tr is not None and self._sx_y is not None else []
+        v = self._v
+        for r in rows:
             sc = tr.scales.get(r.burn) if r.burn is not None else None
-            line.setToolTip('S# %d at sx %g mm (spot %d): %.3g %s during the scan, %.3g at this spot so far%s'
-                            % (r.scan, r.sx, r.spot + 1, r.dose, tr.unit, r.cumulative,
-                               ('\n= %s%.0f %% of %s%s' % ('≤ ' if sc.lower_bound else '', 100 * r.fraction,
-                                                          sc.describe(tr.unit),
-                                                          '' if r.own else ' (the nearest burn in time: this sample '
-                                                                           'has none of its own)'))
-                               if sc is not None and r.fraction is not None else '\nno burn test to scale it by'))
-            line.setData(0, r.scan)
-            self.scene().addItem(line)
-            self.items['dose'].append(line)
+            scale = None if sc is None else (sc.dose, sc.quantity, sc.lower_bound, sc.note)
+            key = ('dose', r.scan, r.t0, r.t1, r.sx, r.spot, r.dose, r.cumulative, v(r.fraction), r.burn, r.own,
+                   scale, tr.unit)
+            pairs.append((key, lambda lane, r=r: [self._make_dose(r, tr, lane)]))
+        self.items['dose'] = [items[0] for items in self._sync('dose', pairs)]
+        for r, line in zip(rows, self.items['dose']):          # on the sx line, at its scale
+            y = self._sx_y(r.sx)
+            if line.line().y1() != y:
+                line.setLine(self._x(r.t0), y, self._x(r.t1), y)
+
+    def _make_dose(self, r, tr, lane):
+        from lss_core import timeline as timelinemod
+        y = self._sx_y(r.sx)
+        line = QGraphicsLineItem(self._x(r.t0), y, self._x(r.t1), y, lane)
+        line.setPen(self._pen(QColor(*timelinemod.dose_colour(r.fraction)), 5.0))
+        sc = tr.scales.get(r.burn) if r.burn is not None else None
+        line.setToolTip('S# %d at sx %g mm (spot %d): %.3g %s during the scan, %.3g at this spot so far%s'
+                        % (r.scan, r.sx, r.spot + 1, r.dose, tr.unit, r.cumulative,
+                           ('\n= %s%.0f %% of %s%s' % ('≤ ' if sc.lower_bound else '', 100 * r.fraction,
+                                                      sc.describe(tr.unit),
+                                                      '' if r.own else ' (the nearest burn in time: this sample '
+                                                                       'has none of its own)'))
+                           if sc is not None and r.fraction is not None else '\nno burn test to scale it by'))
+        line.setData(0, r.scan)
+        return line
 
     def _events(self, tl):
-        y, h = self.lane_top('events')
-        bottom = self.total_height()
+        tall = self.total_height() - AXIS_H
+        v = self._v
+        pairs, shown = [], []
         for e in tl.events:
             if e.kind == 'gap':
                 continue
-            x = self._x(e.t)
-            colour = EVENT_COLOURS.get(e.kind, '#555555')
-            local = self.clock(e.t, True)
+            answer = self.answer_of(e) if e.kind == 'set-zero' else ''
+            key = ('event', e.kind, v(e.t), e.after_scan, e.text, e.motor, v(e.old), v(e.new), answer)
+            pairs.append((key, lambda lane, e=e, answer=answer: self._make_event(e, answer, tall, lane)))
+            shown.append(e)
+        got = self._sync('events', pairs)
+        for e, items in zip(shown, got):
+            if e.kind in ('set-zero', 'session') and items[0].line().y2() != tall:    # across every lane
+                x = self._x(e.t)
+                items[0].setLine(x, 0, x, tall)
+            self.items['events'].append(items[0])
             if e.kind == 'set-zero':
-                answer = self.answer_of(e)
-                if answer == 'same sample':
-                    colour = '#8c8c8c'
-                style = Qt.DashLine if not answer else Qt.SolidLine
-                line = self.scene().addLine(x, AXIS_H, x, bottom, self._pen(colour, 1.6, style))
-                line.setZValue(5)
-                tip = ('%s: %s reset from %g to 0 at %s (after scan %d). "set sh 0" is almost always a new sample, '
-                       'occasionally the same one after conditions changed (owner, F83). %s Right-click to answer; '
-                       'the answer is kept in the workbook as a note.' %
-                       (e.text, e.motor, e.old, local, e.after_scan,
-                        ('Answered: %s.' % answer) if answer else 'Not answered yet: a guess to confirm.'))
-                line.setToolTip(tip)
-                line.setData(0, ('set-zero', len(self.items['set_zero'])))
-                lab = self._label(answer or 'new sample?', x + 0, y + 2, colour=colour, tip=tip, bold=True, crowd=True)
-                lab.setData(0, ('set-zero', len(self.items['set_zero'])))
-                self.items['set_zero'].append((e, line, lab))
-                self.items['events'].append(line)
-            elif e.kind == 'reset':
-                tip = ('%s at %s (after scan %d): re-referenced by %+.1f µm' %
-                       (e.text, local, e.after_scan, 1000.0 * (e.shift or 0.0)))
-                self.items['events'].append(self._marker(x, y + 26, 3.5, colour, tip))
-                self._label('%+.1f µm' % (1000.0 * (e.shift or 0.0)), x, y + 30, colour=colour, tip=tip, size=7,
-                            crowd=True)
-            elif e.kind == 'abort':
-                tip = '%s at %s (scan %d)' % (e.text, local, e.after_scan)
-                self.items['events'].append(self._label('×', x, y + 16, colour=colour, tip=tip, size=10, bold=True,
-                                                        crowd=True))
-            elif e.kind == 'session':
-                line = self.scene().addLine(x, AXIS_H, x, bottom, self._pen(colour, 1.0, Qt.DotLine))
-                line.setToolTip('%s before scan %d' % (e.text, e.after_scan + 1))
-                self.items['events'].append(line)
-            else:                                                  # a macro file loaded
-                tip = '%s at %s (%s)' % (e.text, local, 'file header' if e.after_scan == 0 else
-                                          'after scan %d' % e.after_scan)
-                self.items['events'].append(self._marker(x, y + 40, 2.0, colour, tip))
+                self.items['set_zero'].append((e, items[0], items[1]))
+        self._crowd_of('events', got)
+
+    def _make_event(self, e, answer, tall, lane):
+        """The items of event ``e``: the first is its line, marker or "×"; a set-zero's and a re-reference's label
+        next. The lines across every lane belong to the 'lines' group (its origin is below the axis)."""
+        y = 0                                                  # the events lane is the first: its top is the axis
+        x = self._x(e.t)
+        colour = EVENT_COLOURS.get(e.kind, '#555555')
+        local = self.clock(e.t, True)
+        if e.kind == 'set-zero':
+            if answer == 'same sample':
+                colour = '#8c8c8c'
+            style = Qt.DashLine if not answer else Qt.SolidLine
+            line = QGraphicsLineItem(x, 0, x, tall, self._lane('lines'))
+            line.setPen(self._pen(colour, 1.6, style))
+            tip = ('%s: %s reset from %g to 0 at %s (after scan %d). "set sh 0" is almost always a new sample, '
+                   'occasionally the same one after conditions changed (owner, F83). %s Right-click to answer; '
+                   'the answer is kept in the workbook as a note.' %
+                   (e.text, e.motor, e.old, local, e.after_scan,
+                    ('Answered: %s.' % answer) if answer else 'Not answered yet: a guess to confirm.'))
+            line.setToolTip(tip)
+            line.setData(0, ('set-zero', e.t, e.after_scan))
+            lab = self._label(answer or 'new sample?', x + 0, y + 2, colour=colour, tip=tip, bold=True, crowd=True,
+                              parent=lane)
+            lab.setData(0, ('set-zero', e.t, e.after_scan))
+            return [line, lab]
+        if e.kind == 'reset':
+            tip = ('%s at %s (after scan %d): re-referenced by %+.1f µm' %
+                   (e.text, local, e.after_scan, 1000.0 * (e.shift or 0.0)))
+            return [self._marker(x, y + 26, 3.5, colour, tip, parent=lane),
+                    self._label('%+.1f µm' % (1000.0 * (e.shift or 0.0)), x, y + 30, colour=colour, tip=tip, size=7,
+                                crowd=True, parent=lane)]
+        if e.kind == 'abort':
+            tip = '%s at %s (scan %d)' % (e.text, local, e.after_scan)
+            return [self._label('×', x, y + 16, colour=colour, tip=tip, size=10, bold=True, crowd=True, parent=lane)]
+        if e.kind == 'session':
+            line = QGraphicsLineItem(x, 0, x, tall, self._lane('lines'))
+            line.setPen(self._pen(colour, 1.0, Qt.DotLine))
+            line.setToolTip('%s before scan %d' % (e.text, e.after_scan + 1))
+            return [line]
+        tip = '%s at %s (%s)' % (e.text, local, 'file header' if e.after_scan == 0 else       # a macro file loaded
+                                  'after scan %d' % e.after_scan)
+        return [self._marker(x, y + 40, 2.0, colour, tip, parent=lane)]
 
     def _notes(self):
-        y, h = self.lane_top('notes')
-        for n in self.notes:
-            if n.event:
-                continue                                           # an answer: shown on its event
-            x = self._x(n.t0)
-            tip = '%s\n%s\n(note %s v%d in the workbook, at %s)' % (n.label, n.text, n.rid, n.version,
-                                                                     self.clock(n.t0, True))
-            if n.t1 is not None and n.t1 > n.t0:
-                r = self.scene().addRect(QRectF(x, y + 4, n.t1 - n.t0, h - 8), QPen(Qt.NoPen),
-                                         QBrush(QColor(255, 230, 120, 120)))
-                r.setToolTip(tip)
-            box = self._label(n.label[:40], x, y + 8, colour='#5a4500', tip=tip, crowd=True)
-            box.setData(0, ('note', n.rid))
-            self.items['notes'].append(box)
+        _y, h = self.lane_top('notes')
+        pairs = [(('note', n.rid, n.version, n.t0, n.t1, n.label, n.text, h), lambda lane, n=n: self._make_note(n, h, lane))
+                 for n in self.notes if not n.event]               # an answer: shown on its event
+        got = self._sync('notes', pairs)
+        self.items['notes'] = [items[-1] for items in got]
+        self._crowd_of('notes', got)
+
+    def _make_note(self, n, h, lane):
+        x = self._x(n.t0)
+        tip = '%s\n%s\n(note %s v%d in the workbook, at %s)' % (n.label, n.text, n.rid, n.version,
+                                                                 self.clock(n.t0, True))
+        out = []
+        if n.t1 is not None and n.t1 > n.t0:
+            r = QGraphicsRectItem(QRectF(x, 4, n.t1 - n.t0, h - 8), lane)
+            r.setPen(QPen(Qt.NoPen))
+            r.setBrush(QBrush(QColor(255, 230, 120, 120)))
+            r.setToolTip(tip)
+            out.append(r)
+        box = self._label(n.label[:40], x, 8, colour='#5a4500', tip=tip, crowd=True, parent=lane)
+        box.setData(0, ('note', n.rid))
+        return out + [box]
+
 
     def contextMenuEvent(self, ev):
         """Right-click: answer a "new sample?", or add a note at that time."""
@@ -686,7 +958,7 @@ class TimelineView(QGraphicsView):
         t = self.t0 + self.mapToScene(ev.pos()).x()
         menu = QMenu(self)
         if isinstance(data, tuple) and data[:1] == ('set-zero',):
-            e = self.items['set_zero'][data[1]][0]
+            e = next(ev for ev, _line, _lab in self.items['set_zero'] if (ev.t, ev.after_scan) == tuple(data[1:]))
             for answer in ('new sample', 'same sample'):
                 act = menu.addAction('A new sample' if answer == 'new sample' else 'The same sample')
                 act.triggered.connect(lambda _=False, a=answer, e=e: self.answerGiven.emit(float(e.t), int(e.after_scan), a))
@@ -813,9 +1085,9 @@ class TimelineView(QGraphicsView):
         return super().viewportEvent(ev)
 
     def resizeEvent(self, ev):
-        refit = self.timeline is not None and abs(self.visible_span() - 1.04 * self.span) < 1e-6 * self.span + 1
+        refit = self.timeline is not None and self.is_fitted()
         super().resizeEvent(ev)
-        self.fit_lanes()
+        self.fit_lanes(declutter=not refit)                     # a fit follows: it declutters (#477)
         if refit:
             self.fit_all()
 
@@ -1003,10 +1275,7 @@ class TimelineTab(QWidget):
                                   + ('\nNotes: ' + '; '.join(tl.notes) if tl.notes else ''))
 
     def show_message(self, text):
-        self.view.scene().clear()
-        self.view.timeline = None
-        self.view._order, self.view._starts = [], []
-        self.view._drag = self.view._band = None
+        self.view.clear()
         self.set_legend(None)
         self.infoLabel.setText(text)
         self.infoLabel.setToolTip('')
