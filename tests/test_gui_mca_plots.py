@@ -11,6 +11,8 @@
   kept between sessions;
 - the lower pane after Fit lines or Sum All shows all the new reduced data
   ("autoscale ... rather than try and remember some zoom setting")."""
+import os
+
 import numpy as np
 import pytest
 
@@ -268,6 +270,53 @@ def test_a_new_window_starts_with_the_kept_range_and_split(qapp, recorder, tmp_p
     assert w.ui.mcaRanLineEdit.text() == '5500:7500'
     sizes = w.mcaPlotSplitter.sizes()
     assert sizes[0] > sizes[1]
+    assert recorder.exceptions == []
+
+
+def test_the_spectra_are_saved_as_drawn(xf, qapp, recorder, tmp_path):
+    """Save image... below the spectra (#475): the file matplotlib draws from the panel; nothing drawn, no dialog."""
+    w = xf
+    recorder.save_name = str(tmp_path / 'spectra')                           # no extension typed: .png added
+    w.mcaSpectra.save_button.click()
+    assert os.path.getsize(str(tmp_path / 'spectra.png')) > 1000
+    w.mcaSpectra.clear()
+    assert not w.mcaSpectra.save_button.isEnabled()                          # greyed with nothing drawn
+    recorder.save_name = str(tmp_path / 'none.png')
+    w.mcaSaveImage()
+    assert not os.path.exists(str(tmp_path / 'none.png'))                    # no dialog: nothing to save
+    assert recorder.exceptions == []
+
+
+def test_a_failed_spectra_save_is_a_message_not_a_raise(xf, qapp, recorder, tmp_path, monkeypatch):
+    """As the Pilatus Save image...: any error of the saver goes to the Messages pane (#465)."""
+    from views import spectra_save
+
+    def boom(*a, **k):
+        raise OSError('disk full')
+    monkeypatch.setattr(spectra_save, 'save_spectra', boom)
+    recorder.save_name = str(tmp_path / 'spectra.png')
+    xf.mcaSaveImage()
+    assert any('not saved' in str(m) and 'disk full' in str(m) for m in recorder.messages)
+    assert not os.path.exists(str(tmp_path / 'spectra.png'))
+    assert recorder.exceptions == []
+
+
+def test_a_spectra_save_without_an_extension_takes_the_chosen_filters(xf, qapp, recorder, tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QFileDialog
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName',
+                        staticmethod(lambda *a, **k: (str(tmp_path / 'plot'), 'SVG (*.svg)')))
+    xf.mcaSaveImage()
+    assert os.path.getsize(str(tmp_path / 'plot.svg')) > 200
+    assert recorder.exceptions == []
+
+
+def test_nothing_drawn_says_so_and_opens_no_dialog(xf, qapp, recorder, tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QFileDialog
+    calls = []
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: calls.append(1) or ('', '')))
+    xf.mcaSpectra.clear()
+    xf.mcaSaveImage()
+    assert calls == []
     assert recorder.exceptions == []
 
 

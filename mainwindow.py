@@ -14532,6 +14532,28 @@ class MainWindow (QMainWindow):
         the view the user is looking at (a zoom on the line stays; a change of log scale shows every point)."""
         self.mcaPlotSettings(view='keep')
 
+    def mcaSaveImage(self,*args):
+        """Save image... below the spectra (#475): the plot as the panel shows it, in a PNG, PDF or SVG drawn by
+        matplotlib (views.spectra_save). With no spectra drawn, no dialog: there is nothing to save."""
+        st=self.mcaSpectra.state()
+        if not st['spectra']:
+            self.saveNotice('Select some spectra first: none are drawn.')
+            return
+        name,chosen=QFileDialog.getSaveFileName(self,'Save the spectra plot',self.directory,
+                                                'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[:2]
+        name=str(name)
+        if not name:
+            return
+        if not os.path.splitext(name)[1]:       # matplotlib would add .png itself: name the file that is written
+            name+=next((e for e in ('.png','.pdf','.svg') if '*'+e in str(chosen)),'.png')
+        from views import spectra_save
+        try:
+            spectra_save.save_spectra(st,name)
+        except Exception as e:
+            self.notify('The image was not saved: %s' % e)
+            return
+        self.exportNotice([name])
+
     def mcaRangeKept(self):
         """The MCA Range kept between SPEC files and sessions (preference 'mca_range'; one for all files, the owner,
         2026-12-01)."""
@@ -14566,6 +14588,7 @@ class MainWindow (QMainWindow):
         top=SpectraPanel(u.mcaTab,name='mcaSpectra',plot_key='mcaPlotMplWidget')
         top.setObjectName('mcaSpectraPanel')
         top.plot_options=(lambda:self.plotOptions('mcaTab'))
+        top.save_requested.connect(self.mcaSaveImage)
         u.mcaSpectraPanel=top
         self.mcaSpectra=top
         self.mcaDrawn=[]
