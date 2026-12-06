@@ -138,6 +138,7 @@ def test_the_image_display_is_per_monc(loaded, qapp, recorder):
     assert recorder.exceptions == []
     expect = w.pilData[0] * attenuation(w.absfac, w.pil_AbsNum[0]) / w.pilMonc[0]
     assert np.allclose(w.Zdata, expect, rtol=1e-12)
+    assert np.array_equal(w.Zdata, w.pilFrames.state()['frames'][0]['data'])   # the value read is the value drawn
     assert w.imageMax == pytest.approx(np.max(expect))
     assert not np.isclose(w.imageMax, np.max(w.pilData[0]))                 # not the raw counts
 

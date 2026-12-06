@@ -59,15 +59,19 @@ def test_the_pilatus_panel_follows_the_movie_with_ref_patchs_sums(loaded, qapp, 
         assert v['boxes'] == display.roi_boxes(info['slit'], info['centre'], info['bg'], 'H')
         for name, b in v['boxes']:                                                    # the pixels outlined: summed
             assert display.box_sum(d.imageData, b) in d.roiParts['values']
-        # R2: the same boxes outlined on the frame, in its axes' coordinates
-        ax = w.pilView['axes'][0]
-        x0, x1, y0, y1 = ax.images[0].get_extent()
+        # R2: the same boxes outlined on the frame (tile 0, the movie's), in its axes' coordinates
+        f0 = w.pilFrames.state()['frames'][0]
+        x0, x1, y0, y1 = f0['extent']
         shape = w.pilData[frames[k]].shape
-        for (name, b), patch in zip(v['boxes'], w.pilView['rois'][0]):
-            assert patch.get_visible() and patch.axes is ax
-            assert patch.get_x() == pytest.approx(x0 + b[2] * (x1 - x0) / shape[1])
-            assert patch.get_y() == pytest.approx(y0 + b[0] * (y1 - y0) / shape[0])
-            assert patch.get_width() == pytest.approx((b[3] - b[2]) * (x1 - x0) / shape[1])
+        dx, dy = (x1 - x0) / shape[1], (y1 - y0) / shape[0]
+        assert len(f0['boxes']) == len(v['boxes'])                                   # every one outlined
+        for (name, b), box in zip(v['boxes'], f0['boxes']):
+            assert box['role'] == ('signal' if name == 'signal' else 'bg') and not box['dashed']
+            bx, by, bw, bh = box['rect']
+            assert bx == pytest.approx(x0 + b[2] * dx)
+            assert by == pytest.approx(y0 + b[0] * dy)
+            assert bw == pytest.approx((b[3] - b[2]) * dx)
+            assert bh == pytest.approx((b[1] - b[0]) * dy)
     assert 'net' in w.ui.pilRoiNumbersLabel.text()
     assert w.ui.pilRoiCuesLabel.text()                                                # a cue or 'no cue'
     for name in ('pilRoiLogCheckBox', 'pilRoiNumbersLabel', 'pilRoiCuesLabel', 'pilRoiCursorLabel'):
@@ -112,7 +116,7 @@ def test_typed_roi_fields_move_the_boxes_at_once(loaded, qapp, recorder):
     w.ui.refSlitLineEdit.setText('abc')
     w.ui.refSlitLineEdit.returnPressed.emit()
     qapp.processEvents()
-    assert w.pilRoi.view is None and not any(p.get_visible() for p in w.pilView['rois'][0])
+    assert w.pilRoi.view is None and w.pilFrames.state()['frames'][0]['boxes'] == []
     assert recorder.exceptions == []
 
 
@@ -124,7 +128,7 @@ def test_the_panel_is_hidden_for_frames_without_a_roi(loaded, qapp, recorder, mo
     w.pilSetKind()
     w.pilDrawFrames()
     assert w.ui.pilRoiPanel.isHidden()
-    assert not any(p.get_visible() for p in w.pilView['rois'][0])
+    assert w.pilFrames.state()['frames'][0]['boxes'] == []
     monkeypatch.undo()
     sweep._select_images(w, qapp, [0])                                               # one frame, summed
     w.flushPendingSelection()
@@ -132,7 +136,7 @@ def test_the_panel_is_hidden_for_frames_without_a_roi(loaded, qapp, recorder, mo
     w.pilDrawFrames()
     assert w.pilMode == 'sum' and not w.ui.pilRoiPanel.isHidden() and w.pilRoi.view is None
     assert 'Sum All' in w.pilRoi.art['note'].get_text()
-    assert not any(p.get_visible() for p in w.pilView['rois'][0])
+    assert w.pilFrames.state()['frames'][0]['boxes'] == []
     assert recorder.exceptions == []
 
 

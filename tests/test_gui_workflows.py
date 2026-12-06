@@ -189,9 +189,9 @@ def test_movie_of_a_sub_selection_uses_each_frames_own_axes(loaded, qapp,
     # the movie no longer blocks (F69, 2026-11-24): it starts on frame 5; one step forward shows frame 7,
     # whose Qz axis must be centred on its own Qz
     loaded.ui.pilMovieForwardPushButton.click()
-    ax = loaded.ui.pilMplWidget.canvas.fig.axes[0]
-    assert ax.get_title() == 'S# 1 pt 7'          # scan and point number (was 'F #7', the list row; 2026-11-24)
-    lo, hi = ax.get_ylim()
+    f0 = loaded.pilFrames.state()['frames'][0]
+    assert f0['title'] == 'S# 1 pt 7'             # scan and point number (was 'F #7', the list row; 2026-11-24)
+    lo, hi = loaded.pilFrames.view_range(0)[1]
     qz7 = loaded.pilFileQzs[7]
     row = synth.DB_Y / (synth.PIL_W - 1.0)          # beam row as a fraction
     assert lo + row * (hi - lo) == pytest.approx(qz7, abs=2e-3)

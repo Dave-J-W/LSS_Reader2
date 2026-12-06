@@ -1749,3 +1749,22 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   the matplotlib toolbar above it. They do what they did. Nothing else changed in this step.
 - **When to use it:** as before: Home returns to the remembered zoom, Fit all shows the whole frame.
 - **Caveat:** the toolbar's own house icon is still rewired to Fit all.
+
+## Pilatus frames drawn by pyqtgraph: zoom with the mouse, readout below the view (#465, 2026-12-05)
+
+- **Control:** the Pilatus tab's frames (movie, tiles and sum), and the readout at the right of Home and Fit all.
+- **What it does:** the frames are now drawn by pyqtgraph instead of matplotlib; the GID map and GISAXS stay
+  matplotlib. The mouse wheel zooms about the cursor, a left-drag pans, and a right-drag zooms to the box drawn,
+  which becomes the remembered zoom that Home returns to. Every zoom is kept between frames, scans and sessions, as
+  before, and shown on every tile. The readout below the view names the point under the cursor and the value of
+  that tile's frame there, as the colour bar counts it; off the frame it names the point only, with no value, and it
+  empties when the cursor leaves the frames. The colours are as before: the same maps, limits, log scale and
+  saturation cue. A movie step now redraws only the frame, its boxes and its title: measured at about 72 ms a step
+  (median of 60; slowest 124 ms) against about 221 ms before, on synthetic 487 x 195 frames, one tile, the ROI
+  close-up on, offscreen. Most of that is the ROI close-up beside the frames, which is still matplotlib: with it
+  hidden a step takes about 26 ms.
+- **When to use it:** wheel or right-drag to look at a peak, Home to go back to it, Fit all for the whole frame.
+  The readout's text can be selected and copied.
+- **Caveat:** the matplotlib toolbar (zoom, pan and save buttons) now shows only with the GID map and GISAXS;
+  the frames have no zoom or pan buttons, only the mouse. A wheel zoom is remembered a quarter of a second after
+  the wheel stops, or at once when the frame changes.

@@ -937,9 +937,9 @@ class MainWindow (QMainWindow):
         """A mouse press or key press in the scan list is the user's own
         selection: only then is it widened to whole series (expandToSeries)."""
         from PyQt5.QtCore import QEvent
-        if (hasattr(self,'ui') and event.type()==QEvent.KeyPress and hasattr(self.ui,'pilMplWidget')
-                and obj is self.ui.pilMplWidget.canvas and self.pilMovieKey(event)):
-            return True                      # the movie's keys (F69, owner Q7), before matplotlib's
+        if (hasattr(self,'ui') and event.type()==QEvent.KeyPress and hasattr(self,'pilFrames')
+                and obj is self.pilFrames.glw and self.pilMovieKey(event)):
+            return True                      # the movie's keys (F69, owner Q7), before pyqtgraph's
         lw=getattr(self.ui,'scanListWidget',None) if hasattr(self,'ui') else None
         if lw is not None and obj in (lw,lw.viewport()) and event.type() in (QEvent.MouseButtonPress,
                                                                              QEvent.KeyPress):
@@ -4815,7 +4815,6 @@ class MainWindow (QMainWindow):
             
     def updatePilMaxSlider(self):
         self.pilSliderTimer.stop()
-        self.pilResumeLayout()
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         v=display.slider_value(self.ui.pilMaxHorizontalSlider.value(),self.imageMin,self.imageMax,log)
         self.ui.pilMaxLineEdit.setText('%.6g' % v)
@@ -4826,7 +4825,6 @@ class MainWindow (QMainWindow):
         # the slider runs from imageMin to imageMax, evenly in log10 on a log scale (before
         # 2026-11-23: slider x (max - min) / 100, without min; lss_core.display.slider_value)
         self.pilSliderTimer.stop()
-        self.pilResumeLayout()
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         v=display.slider_value(self.ui.pilMinHorizontalSlider.value(),self.imageMin,self.imageMax,log)
         self.ui.pilMinLineEdit.setText('%.6g' % v)
@@ -4988,24 +4986,32 @@ class MainWindow (QMainWindow):
     # redraws, scans or sessions and reset only on a new SPEC file (Q9); log for scattering frames,
     # linear for direct beam and dark, the top at the 99.999th percentile with the direct beam masked
     # (Q8 had the 99.9th; 100x higher on reflectivity frames since 2026-11-30, #300); one shared scale on per-Monc, absorber-corrected values (Q-IMG-4); nearest pixels and
-    # viridis (Q-IMG-8, 14). The image is redrawn in place (set_data, set_norm): the axes, and so
-    # the zoom, survive every redraw.
+    # viridis (Q-IMG-8, 14). The frames are drawn by the image panel (views.image, pyqtgraph, #465): its tiles,
+    # and so the zoom, survive every redraw.
 
     def initPilDisplay(self):
-        from PyQt5.QtWidgets import QPushButton
-        self.pilView=None                 # the axes, images and colour bar drawn; reused while the layout stays
+        from PyQt5.QtWidgets import QPushButton, QLabel, QSizePolicy
+        self.pilMode=None                 # 'movie', 'tiles' or 'sum' once frames are drawn (pilDrawFrames)
         self.pilShown=[]                  # positions in the selection of the frames drawn
         self.pilDispCache=(None,{})
         self.pilLimitsCache=(None,None)
         self.pilKind='other'
-        self._pilSettingLimits=False
-        self._pilZoomUnsaved=False
         self.pilBuildViewHost()
+        cursor=QLabel('',self.ui.pilViewHost)
+        cursor.setObjectName('pilCursorLabel')
+        cursor.setToolTip('The point under the cursor in the frames\' axes, and the value of the frame under it '
+                          '(per Monc, absorber-corrected, as the colour bar). Wheel: zoom; drag: pan; drag with '
+                          'the right mouse button: zoom to a box (remembered: Home)')
+        cursor.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        cursor.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.ui.pilCursorLabel=cursor
+        self.pilFrames.cursor.connect(self.pilCursorMoved)
+        self.pilFrames.view_changed.connect(self.pilViewMoved)
         for name,text,slot,tip in (
                 ('pilHomePushButton','Home',self.pilHome,
-                 'Back to the remembered zoom: the last box drawn with the zoom tool (the whole frame if none). '
-                 'The zoom is kept between frames, scans and sessions, and forgotten when another SPEC file '
-                 'is opened (owner, 2026-11-23, Q9)'),
+                 'Back to the remembered zoom: the last box drawn with the right mouse button (the whole frame if '
+                 'none). The zoom is kept between frames, scans and sessions, and forgotten when another SPEC '
+                 'file is opened (owner, 2026-11-23, Q9)'),
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
                  'Show the whole frame. The remembered zoom stays: Home brings it back.'),
                 ):
@@ -5015,7 +5021,7 @@ class MainWindow (QMainWindow):
             b.clicked.connect(slot)
             self.ui.pilViewButtons.addWidget(b)
             setattr(self.ui,name,b)
-        self.ui.pilViewButtons.addStretch(1)
+        self.ui.pilViewButtons.addWidget(cursor,1)
         # the colour scale's buttons beside its limits, apart from the view's (the owner, 2026-11-30, #300)
         row=self.ui.horizontalLayout_28
         for name,text,slot,tip in (
@@ -5062,7 +5068,6 @@ class MainWindow (QMainWindow):
         self.ui.pilLogIntCheckBox.stateChanged.connect(self.pilRememberDisplay)
         for box in (self.ui.pilCMapComboBox,self.ui.pilAspectComboBox,self.ui.pilAxesComboBox):
             box.currentIndexChanged.connect(self.pilRememberDisplay)
-        self.ui.pilMplWidget.canvas.mpl_connect('button_release_event',self.pilViewReleased)
         # #300 (the owner, 2026-11-30): a real-space choice, last: pixels times the pixel size
         self.ui.pilAxesComboBox.addItem(self.REAL_AXES)
         self.ui.pilAxesComboBox.setToolTip('The frames\' axes: Pixels (Pixel X, Pixel Y), Angles (2θ, β), Q (Qxy, '
@@ -5087,9 +5092,11 @@ class MainWindow (QMainWindow):
     REAL_AXES='Real space (mm)'
 
     def pilFigureReset(self):
-        """The Pilatus figure cleared for another view (the GID map, GISAXS), its layout engine dropped: the frames'
-        constrained layout (#300) and those views' tight layout or colour bars cannot be mixed (matplotlib refuses
-        a new engine once a colour bar exists)."""
+        """The matplotlib page shown, its figure cleared for another view (the GID map, GISAXS) and its layout
+        engine dropped: those views' tight layouts and colour bars cannot be mixed with an engine left over
+        (matplotlib refuses a new engine once a colour bar exists). The frames stay on their panel, the stack's
+        other page (#465); a wheel zoom of them not reported yet is remembered first."""
+        self.pilFrames.flush_report()
         self.ui.pilStack.setCurrentWidget(self.ui.pilMplWidget)
         fig=self.ui.pilMplWidget.canvas.fig
         fig.clf()
@@ -5097,7 +5104,6 @@ class MainWindow (QMainWindow):
             fig.set_layout_engine(None)
         except Exception:
             pass
-        self.pilView=None                 # the frames' view is rebuilt when it comes back
 
     def pilApplyDisplay(self):
         """The remembered colour map, aspect and Axes into their boxes (no redraw)."""
@@ -5114,7 +5120,6 @@ class MainWindow (QMainWindow):
 
     def pilSaveDisplay(self):
         import json
-        self._pilZoomUnsaved=False
         self.setPreference('pil_display',json.loads(json.dumps(self.pilDisplay)))
 
     def pilDisplayForFile(self,fname):
@@ -5122,7 +5127,7 @@ class MainWindow (QMainWindow):
         spec=os.path.abspath(fname)
         if self.pilDisplay.get('spec')!=spec:
             self.pilDisplay={'spec':spec}
-            self.pilView=None
+            self.pilMode=None
             self.pilApplyDisplay()
             if hasattr(self.ui,'pilViewComboBox'):
                 self.pilApplyMovieSettings()
@@ -5283,48 +5288,24 @@ class MainWindow (QMainWindow):
                 self.ycenter=np.array(self.pilSelectedY)
         self._pilDistance0=np.array(self.distance,dtype=float)
 
+    def pilFrameGeometry(self):
+        """The selected frames' geometry as pilGeometry left it (display.FrameGeometry, #465)."""
+        return display.FrameGeometry(n=len(self.selectedPilFramesNums),ncols=self.pilatus.NCOLS,
+                                     nrows=self.pilatus.NROWS,pixel_mm=self.pilatus.pix_size,
+                                     wavelength=self.wavelength,alpha=self.alpha,truealpha=self.truealpha,
+                                     dth=self.dth,distance=self._pilDistance0,
+                                     pinhole_distance=getattr(self,'pilSelected_PDist',None),
+                                     xcenter=self.xcenter,ycenter=self.ycenter,
+                                     pinhole=self.ui.pilPinholeCheckBox.checkState()!=0)
+
     def pilExtents(self,axes):
-        """Extent of every selected frame in the Axes choice ``axes``: (xmin, xmax, ymin, ymax,
-        detector-arm column, x label, y label). Sets self.distance as the redraw always did (the
-        pinhole distance for frames above Det_Th 1 deg in Angles and Q)."""
-        n=len(self.selectedPilFramesNums)
-        pilXMin=np.zeros(n)
-        pilYMin=np.zeros(n)
-        pilXMax=float(self.pilatus.NCOLS)*np.ones(n)-1
-        pilYMax=float(self.pilatus.NROWS)*np.ones(n)-1
-        pilXCen=np.asarray(self.xcenter,dtype=float)*np.ones(n)
-        xlabel='Pixel X'
-        ylabel='Pixel Y'
-        self.distance=np.array(self._pilDistance0)
-        if axes==self.REAL_AXES:              # #300: pixels times the pixel size, from the direct beam
-            p=float(self.pilatus.pix_size)
-            xlabel='X from the direct beam [mm]'
-            ylabel='Y from the direct beam [mm]'
-            pilXMin,pilXMax=(pilXMin-pilXCen)*p,(pilXMax-pilXCen)*p
-            pilYMin,pilYMax=(pilYMin-self.ycenter)*p,(pilYMax-self.ycenter)*p
-            pilXCen=0.0*pilXCen
-        elif axes=='Angles':
-            xlabel=r'$2\theta$'+' '+r'$[\deg]$'
-            ylabel=r'$\beta$'+' '+r'$[\deg]$'
-            pilYMin=((pilYMin-self.ycenter)*self.pilatus.pix_size/self.distance+np.arcsin(2*np.sin(self.alpha)-np.sin(self.truealpha)))*180/np.pi
-            pilYMax=((pilYMax-self.ycenter)*self.pilatus.pix_size/self.distance+np.arcsin(2*np.sin(self.alpha)-np.sin(self.truealpha)))*180/np.pi
-            if self.ui.pilPinholeCheckBox.checkState()!=0:   # pinhole frames (Det_Th > 1 deg, IDL): S4-detector distance
-                self.distance=np.where(np.degrees(self.dth)>1.0,np.array(self.pilSelected_PDist,dtype=float),self.distance)
-            pilXMin=(self.dth+(pilXMin-self.xcenter)*self.pilatus.pix_size/self.distance)*180.0/np.pi
-            pilXMax=(self.dth+(pilXMax-self.xcenter)*self.pilatus.pix_size/self.distance)*180.0/np.pi
-            pilXCen=self.dth*180.0/np.pi
-        elif axes=='Q':
-            xlabel=r'$Q_{xy}$'+' '+r'$[\AA^{-1}]$'
-            ylabel=r'$Q_z$'+' '+r'$[\AA^{-1}]$'
-            pilYMin=2.0*np.pi*(np.sin((pilYMin-self.ycenter)*self.pilatus.pix_size/self.distance+np.arcsin(2*np.sin(self.alpha)-np.sin(self.truealpha)))+np.sin(self.truealpha))/self.wavelength
-            pilYMax=2.0*np.pi*(np.sin((pilYMax-self.ycenter)*self.pilatus.pix_size/self.distance+np.arcsin(2*np.sin(self.alpha)-np.sin(self.truealpha)))+np.sin(self.truealpha))/self.wavelength
-            if self.ui.pilPinholeCheckBox.checkState()!=0:   # pinhole frames (Det_Th > 1 deg, IDL): S4-detector distance
-                self.distance=np.where(np.degrees(self.dth)>1.0,np.array(self.pilSelected_PDist,dtype=float),self.distance)
-            pilXMin=4.0*np.pi*np.sin((self.dth+(pilXMin-self.xcenter)*self.pilatus.pix_size/self.distance)/2.0)/self.wavelength
-            pilXMax=4.0*np.pi*np.sin((self.dth+(pilXMax-self.xcenter)*self.pilatus.pix_size/self.distance)/2.0)/self.wavelength
-            pilXCen=4.0*np.pi*np.sin(self.dth/2.0)/self.wavelength
-        one=np.ones(n)
-        return (pilXMin*one,pilXMax*one,pilYMin*one,pilYMax*one,pilXCen*one,xlabel,ylabel)
+        """Extent of every selected frame in the Axes choice ``axes``: display.FrameExtent (x0, x1, y0, y1,
+        detector-arm column, x label, y label, distance; #465 moved the arithmetic to display.extent_for). Sets
+        self.distance as the redraw always did (the pinhole distance for frames above Det_Th 1 deg in Angles
+        and Q)."""
+        e=display.extent_for(self.pilFrameGeometry(),axes)
+        self.distance=e.distance
+        return e
 
     def pilLimits(self,frames,disp,log):
         """(vmin, vmax): typed for this kind of frame, else automatic (lss_core.display)."""
@@ -5401,11 +5382,10 @@ class MainWindow (QMainWindow):
         return str(self.pilScanDir(scan))+'/'+paths.base(self.specFileName)+'_SCAN-'
 
     def pilDrawFrames(self):
-        from matplotlib.colors import LogNorm, Normalize
         frames=list(self.selectedPilFramesNums)
-        canvas=self.ui.pilMplWidget.canvas
-        self.ui.pilStack.setCurrentWidget(self.ui.pilMplWidget)
-        fig=canvas.fig
+        # a wheel zoom not reported yet is remembered first, in the axes it was made in (pilViewMoved): the
+        # conversion below then takes it to a new Axes choice (#465)
+        self.pilFrames.flush_report()
         summed=self.ui.gixSumCheckBox.checkState()!=0
         # what is drawn: every frame per monitor (Monc), absorber and gain, as every reduction
         # is (owner, 2026-11-23: "all data is default normalized by monc"); pilData stays as read
@@ -5448,154 +5428,85 @@ class MainWindow (QMainWindow):
                     z=None
                 self.pilDisplay[key]=z
         self.pilExt=self.pilExtents(axes)
+        self.pilExtAxes=axes                 # the Axes choice of the frames drawn: a zoom of them is in it
         log=self.ui.pilLogIntCheckBox.checkState()!=0
         vmin,vmax=self.pilLimits(frames,disp,log)
         self.pilShowLimits(vmin,vmax,log)
-        self.pilNorm=LogNorm(vmin=vmin,vmax=vmax) if log else Normalize(vmin=vmin,vmax=vmax)
-        name=str(self.ui.pilCMapComboBox.currentText())
-        try:
-            cm=mpl.colormaps[name]
-        except KeyError:
-            cm=mpl.colormaps[display.DEFAULT_CMAP]
-        self.pilCmap=cm.with_extremes(bad=cm(0.0))     # zeros on a log scale: the lowest colour
+        name=display.map_name(str(self.ui.pilCMapComboBox.currentText()))
+        cm=mpl.colormaps[name]
+        self.pilCmap=cm.with_extremes(bad=cm(0.0))     # the ROI close-up's map (matplotlib until #465 plan 2)
         self.pilMode=mode
         self.pilShown=shown
-        key=(mode,len(shown))
-        v=self.pilView
-        if v is None or v['key']!=key or not v['axes'] or v['axes'][0] not in fig.axes:
-            fig.clf()
-            try:      # #300: the axis labels and the two titles laid out from their text, never cut off or overlapping
-                fig.set_layout_engine('constrained')
-            except Exception:
-                pass
-            n=len(shown)
-            rows=1 if n<=3 else 2
-            cols=int(np.ceil(n/float(rows)))
-            axs=[fig.add_subplot(rows,cols,k+1) for k in range(n)]
-            ims=[frame_image(ax,np.zeros((2,2)),origin='lower',interpolation=display.INTERPOLATION) for ax in axs]
-            lines=[ax.plot([0,0],[0,1],'w--',linewidth=1.5)[0] for ax in axs]
-            # F97: pixels near or above the count-rate limit, over the frame
-            sats=[ax.imshow(np.zeros((2,2,4)),origin='lower',interpolation=display.INTERPOLATION,zorder=3)
-                  for ax in axs]
-            notes=[ax.text(0.02,0.97,'',transform=ax.transAxes,ha='left',va='top',fontsize='small',color='white',
-                           zorder=4,bbox=dict(boxstyle='round,pad=0.2',fc=(0.75,0.0,0.0,0.8),ec='none'))
-                   for ax in axs]
-            cbar=fig.colorbar(ims[0],ax=axs,format='%.1e')
-            for ax in axs:
-                ax.callbacks.connect('xlim_changed',self.pilLimitsChanged)
-                ax.callbacks.connect('ylim_changed',self.pilLimitsChanged)
-            # F71 R2: the ROI boxes summed, as outlines (no longer burned into pixels)
-            rois=[self.pilRoiPatches(ax) for ax in axs]
-            self.pilView={'key':key,'axes':axs,'images':ims,'lines':lines,'cbar':cbar,'sats':sats,'satnotes':notes,
-                          'rois':rois}
-        # #415: the movie's steps redraw only what changes from frame to frame (blitted); tiles and sums draw whole
-        canvas.blit_artists(self.pilFrameArtists() if mode=='movie' else [])
-        self.pilUpdateImages(arrays)
         bg=len(self.ui.backgroundListWidget.selectedItems())!=0
-        self.pilView['cbar'].update_normal(self.pilView['images'][0])
-        self.pilView['cbar'].set_label(display.units(bg,self.pilPer()))     # #433: by the monitor mode
+        panel=self.pilFrames
+        self.ui.pilStack.setCurrentWidget(panel)
+        panel.set_tiles(len(shown))
+        panel.set_aspect(str(self.ui.pilAspectComboBox.currentText()))
+        panel.set_scale(log,vmin,vmax,name,display.units(bg,self.pilPer()))     # #433: by the monitor mode
+        panel.set_labels(self.pilExt.xlabel,self.pilExt.ylabel)
+        self.pilUpdateImages(arrays)
         # the file's name, not its whole path (a long path ran off the canvas)
         title=os.path.basename(str(self.specFileName))+'   S# '+listText(np.sort(self.selectedScanNums))
         if mode=='tiles' and display.tiles_title(len(shown),len(frames)):
             title+='   '+display.tiles_title(len(shown),len(frames))
-        fig.suptitle(title,fontsize='medium')
-        canvas.draw()
-        if mode=='movie':
-            self.pilPrecolourSoon()
+        panel.set_title(title)
         if mode!='movie' and hasattr(self,'pilMovieTimer'):
             self.pilMoviePlay(False)
         if hasattr(self.ui,'pilMovieSlider'):
             self.pilMovieUpdateBar()
 
-    def pilFrameArtists(self):
-        """What changes from one frame of the movie to the next (#415: blitted): the image, its count-rate overlay
-        and note, the beam line, the ROI outlines, the title; and the spines, drawn over the image as a full draw
-        draws them."""
-        v=self.pilView
-        out=[]
-        for k,ax in enumerate(v['axes']):
-            for key in ('images','sats','satnotes','lines'):
-                seq=v.get(key) or []
-                if k<len(seq) and seq[k] is not None:
-                    out.append(seq[k])
-            out.extend((v.get('rois') or [[]]*len(v['axes']))[k] or [])
-            out.extend((ax.title,ax._left_title,ax._right_title))   # set_title moves all three (empty: nothing drawn)
-            out.extend(ax.spines.values())
-        return out
-
-    def pilUpdateImages(self,arrays,step=False):
-        """The frames ``arrays`` into the images drawn, with the current norm, map, extent and zoom. What is
-        already so is not set again (#415: a setter marks the figure changed, and a movie step then draws whole
-        instead of blitting). ``step``: a movie's next frame, whose title only takes its new text (set_title would
-        also put back its place and size, which the last full draw set). Tiles: the axis names on the outer tiles
-        only, and the tick labels too when every tile shows the same ranges (#415)."""
-        v=self.pilView
-        x0,x1,y0,y1,xc,xlabel,ylabel=self.pilExt
+    def pilUpdateImages(self,arrays):
+        """The frames ``arrays`` into the panel's tiles (the positions self.pilShown of the selection) with their
+        extents, titles, ROI boxes (F71), detector-arm line (Angles) and count-rate cue (F97); then the
+        remembered zoom (#465: the panel draws; the zoom, the boxes and the cue are decided here)."""
+        e=self.pilExt
         axes=str(self.ui.pilAxesComboBox.currentText())
-        aspect=str(self.ui.pilAspectComboBox.currentText())
         frames=list(self.selectedPilFramesNums)
-        self._pilSettingLimits=True
+        panel=self.pilFrames
         cued=False
         rois={}                               # position in the selection -> its ROI (F71), for the panel too
         roiset=self.pilRoiSettings()
-        ntile=len(v['axes'])
-        cols=int(np.ceil(ntile/float(1 if ntile<=3 else 2)))  # as pilDrawFrames lays them out
-        try:
-            for k,(ax,im,line) in enumerate(zip(v['axes'],v['images'],v['lines'])):
-                p=self.pilShown[k]
-                arr=arrays[k]
-                extent=[x0[p],x1[p],y0[p],y1[p]]
-                im.set_extent(extent)
-                if im.cmap is not self.pilCmap:
-                    im.set_cmap(self.pilCmap)
-                if im.norm is not self.pilNorm:
-                    im.set_norm(self.pilNorm)
-                # #415: a movie's frame is drawn from its colours, worked out once per frame (pilFrameColours)
-                colours=self.pilFrameColours(frames[p],arr) if self.pilMode=='movie' else None
-                if hasattr(im,'set_frame'):
-                    im.set_frame(arr,colours)
-                else:
-                    im.set_data(arr)
-                if ax.get_aspect()!=(1.0 if aspect=='equal' else aspect):
-                    ax.set_aspect(aspect)
-                bottom,left=k+cols>=ntile,k%cols==0   # no tile below it; the first column
-                for label,text in ((ax.xaxis.label,xlabel if bottom else ''),(ax.yaxis.label,ylabel if left else '')):
-                    if drawn_text(label)!=text:
-                        (ax.set_xlabel if label is ax.xaxis.label else ax.set_ylabel)(text)
-                which=frames if self.pilMode=='sum' else [frames[p]]
-                cue=self.pilSaturationCue(v.get('sats',[None]*len(v['axes']))[k],which,extent)
-                cued=cued or bool(cue)
-                note=v.get('satnotes',[None]*len(v['axes']))[k]
-                if note is not None:          # inside the frame: the title stays the frame's name
-                    note.set_text(cue)
-                    note.set_visible(bool(cue))
-                if self.pilMode=='sum':
-                    rej=self.pilStackRejection(frames)     # F40 (#234): kept, so said once
-                    n=rej.n_rejected if rej is not None else 0
-                    ax.set_title('Sum of %d frames' % len(frames)+(', %d pixel%s left out' % (n,'' if n==1 else 's')
-                                                                    if n else ''))
-                elif step:
-                    ax.title.set_text(self.pilTitle(frames[p]))
-                else:
-                    ax.set_title(self.pilTitle(frames[p]))
-                line.set_data([xc[p],xc[p]],[y0[p],y1[p]])
-                line.set_visible(axes=='Angles')
-                ax.format_coord=self.pilCoordFormatter(arr,extent)
-                if k==0:
-                    self.Zdata=arr
-                    self.extent=extent
-                if self.pilMode!='sum':
-                    rois[p]=self.pilRoiOf(frames[p],p,roiset)
-                self.pilRoiOutline(v.get('rois',[None]*len(v['axes']))[k],rois.get(p),extent,arr.shape)
-            # the cue explained where it is shown (rule 9); no tooltip over the frames otherwise
-            self.ui.pilMplWidget.setToolTip(self.SATURATION_TIP % (display._short(display.SOFT_CPS),
-                                            display._short(display.HARD_CPS)) if cued else '')
-            self.pilApplyZoom(draw=False)
-            if ntile>1:
-                self.pilTileTickLabels(cols)
-        finally:
-            self._pilSettingLimits=False
+        for k,arr in enumerate(arrays):
+            p=self.pilShown[k]
+            extent=(e.x0[p],e.x1[p],e.y0[p],e.y1[p])
+            if self.pilMode=='sum':
+                rej=self.pilStackRejection(frames)     # F40 (#234): kept, so said once
+                n=rej.n_rejected if rej is not None else 0
+                title='Sum of %d frames' % len(frames)+(', %d pixel%s left out' % (n,'' if n==1 else 's')
+                                                         if n else '')
+            else:
+                title=self.pilTitle(frames[p])
+            panel.set_frame(k,arr,extent,title)
+            sat,cue=self.pilSaturationCue(frames if self.pilMode=='sum' else [frames[p]])
+            cued=cued or bool(cue)
+            boxes=[]
+            if self.pilMode!='sum':
+                rois[p]=self.pilRoiOf(frames[p],p,roiset)
+                boxes=self.pilRoiBoxes(rois[p],extent,arr.shape)
+            lines=[(e.arm[p],e.y0[p],e.arm[p],e.y1[p])] if axes=='Angles' else []
+            panel.set_overlays(k,boxes=boxes,lines=lines,saturated=sat,note=cue)
+            if k==0:
+                self.Zdata=arr
+                self.extent=list(extent)
+        # the cue explained where it is shown (rule 9); no tooltip over the frames otherwise
+        self.ui.pilFramesPanel.setToolTip(self.SATURATION_TIP % (display._short(display.SOFT_CPS),
+                                          display._short(display.HARD_CPS)) if cued else '')
+        self.pilApplyZoom()
         self.pilRoiPanelShow(rois.get(self.pilShown[0]) if self.pilMode!='sum' and self.pilShown else None)
+
+    def pilRoiBoxes(self,roi,extent,shape):
+        """The boxes of ``roi`` (pilRoiOf) as the panel outlines them on a frame drawn over ``extent``: the
+        signal box, then the two backgrounds, those off the frame left out (R2; any Axes choice: the extent is
+        linear in pixels). No boxes ([]) without a ROI (``roi`` then a str: why there is none)."""
+        if not isinstance(roi,dict):
+            return []
+        out=[]
+        for k,(name,box) in enumerate(roi['boxes'][:3]):
+            on=display.box_on_frame(box,shape)
+            if on is not None:
+                out.append(dict(rect=display.box_rect(on,extent,shape),role='signal' if k==0 else 'bg',
+                                dashed=False))
+        return out
 
     # #415: bytes of frame colours kept for the movie: about 670 frames of a Pilatus 100K, 64 of a 1M. Beyond it a
     # frame is colour-mapped at its step (2 ms on a 100K) and not kept
@@ -5667,15 +5578,6 @@ class MainWindow (QMainWindow):
         except Exception:
             self.log.exception("colouring the movie's frames ahead")
 
-    def pilTileTickLabels(self,cols):
-        """#415: tiles that all show the same ranges (Pixels, or one zoom) keep tick labels on the outer tiles
-        only, as shared axes do; tiles of different ranges (Angles and Q: each frame its own) keep all of them.
-        A grid of 6 tiles drew in 0.25 s instead of 0.29 s (NX school, offscreen)."""
-        axs=self.pilView['axes']
-        same=len({(tuple(np.round(ax.get_xlim(),9)),tuple(np.round(ax.get_ylim(),9))) for ax in axs})==1
-        for k,ax in enumerate(axs):
-            ax.tick_params(labelbottom=(not same) or k+cols>=len(axs),labelleft=(not same) or k%cols==0)
-
     SATURATION_TIP=('Amber pixels: above %s counts per second (the soft limit); red: above %s counts per second, '
                     'an absorber is needed (owner, 2026-11-23, Q-IMG-10). Counts per second are the raw counts over '
                     'the point\'s counting time (SPEC Seconds); whether the detector already corrected its counts '
@@ -5701,10 +5603,9 @@ class MainWindow (QMainWindow):
         except (AttributeError,IndexError,KeyError,TypeError):
             return None
 
-    def pilSaturationCue(self,overlay,frames,extent):
-        """Mark the pixels of ``frames`` above the count-rate limits on
-        ``overlay`` (F97); returns the short note for the title. Frames with a camserver header get the
-        per-frame limits and the saturated pixels (#389)."""
+    def pilSaturationCue(self,frames):
+        """(the pixels of ``frames`` above the count-rate limits as an RGBA overlay, or None; the short note for the
+        frame) (F97). Frames with a camserver header get the per-frame limits and the saturated pixels (#389)."""
         soft=hard=None
         limits,top=None,None
         for i in frames:
@@ -5720,82 +5621,51 @@ class MainWindow (QMainWindow):
                 top=peak if top is None else max(top,peak)
         n_soft=0 if soft is None else int(soft.sum())
         n_hard=0 if hard is None else int(hard.sum())
-        if overlay is not None:
-            if n_soft:
-                overlay.set_data(display.saturation_rgba(soft,hard))
-                overlay.set_extent(extent)
-            overlay.set_visible(bool(n_soft))
         self.pilSaturated=getattr(self,'pilSaturated',{})
         self.pilSaturated[tuple(frames)]=(n_soft,n_hard)
+        rgba=display.saturation_rgba(soft,hard) if n_soft else None
         if limits is not None:
-            return display.saturation_text(n_soft,n_hard,limits[0],limits[1],top_cps=top)
-        return display.saturation_text(n_soft,n_hard)
-
-    def pilCoordFormatter(self,arr,extent):
-        """The cursor readout of one image (before: every tile read the last tile's data)."""
-        def fmt(x,y):
-            numrows,numcols=arr.shape
-            col=int(np.abs(x-extent[0])*numcols/np.abs(extent[1]-extent[0]))
-            row=int(np.abs(y-extent[2])*numrows/np.abs(extent[3]-extent[2]))
-            if 0<=col<numcols and 0<=row<numrows:
-                return self.xyzformat%(x,y,arr[row,col])
-            return 'x=%.2f, y=%.2f'%(x,y)
-        return fmt
+            return rgba,display.saturation_text(n_soft,n_hard,limits[0],limits[1],top_cps=top)
+        return rgba,display.saturation_text(n_soft,n_hard)
 
     def pilFramesShown(self):
-        """True when the canvas holds the frames drawn by pilDrawFrames (not the GID map or GISAXS)."""
-        v=getattr(self,'pilView',None)
-        return (v is not None and self.pilGIDshow==0 and self.pilGISAXSshow==0 and bool(v['axes'])
-                and v['axes'][0] in self.ui.pilMplWidget.canvas.fig.axes)
+        """True when the Pilatus tab shows the frames drawn by pilDrawFrames (not the GID map or GISAXS)."""
+        return (getattr(self,'pilMode',None) is not None and self.pilGIDshow==0 and self.pilGISAXSshow==0
+                and self.ui.pilStack.currentWidget() is self.ui.pilFramesPanel)
 
-    def pilApplyZoom(self,draw=True):
-        """The remembered view (or the whole frame) on every image drawn."""
-        v=self.pilView
-        if v is None:
-            return
-        x0,x1,y0,y1=self.pilExt[:4]
+    def pilApplyZoom(self):
+        """The remembered view on every frame drawn, or each its whole frame. A wheel zoom the panel has not
+        reported yet (it waits for the wheel to stop) is remembered first, so that a movie step keeps it."""
+        self.pilFrames.flush_report()
         z=self.pilDisplay.get('zoom')
-        was=self._pilSettingLimits
-        self._pilSettingLimits=True
-        try:
-            for k,ax in enumerate(v['axes']):
-                p=self.pilShown[k]
-                xl,yl=(z['x'],z['y']) if z else ((x0[p],x1[p]),(y0[p],y1[p]))
-                # #415: limits already so are not set again (that marks the figure changed: a movie step drew whole);
-                # autoscale off, as set_xlim left it, so that the image's set_extent leaves the limits alone
-                if ax.get_autoscalex_on() or ax.get_autoscaley_on():
-                    ax.set_autoscale_on(False)
-                if tuple(ax.get_xlim())!=tuple(float(t) for t in xl):
-                    ax.set_xlim(*xl)
-                if tuple(ax.get_ylim())!=tuple(float(t) for t in yl):
-                    ax.set_ylim(*yl)
-        finally:
-            self._pilSettingLimits=was
-        if draw:
-            self.ui.pilMplWidget.canvas.draw()
+        if z:
+            self.pilFrames.set_view_range((tuple(z['x']),tuple(z['y'])))
+        else:
+            self.pilFrames.fit_all()
 
-    def pilLimitsChanged(self,ax):
-        """The user zoomed or panned: remembered (and, for a zoom box, made the Home view)."""
-        if self._pilSettingLimits or not self.pilFramesShown() or ax not in self.pilView['axes']:
+    def pilViewMoved(self,r,how):
+        """The user zoomed or panned the frames (the panel's view_changed): remembered and kept; a box drawn with
+        the right mouse button is the Home view too (Q9). The zoom is in the Axes choice of the frames drawn
+        (pilExtAxes), which a wheel's late report may no longer share with the Axes box."""
+        if not self.pilFramesShown():
             return
-        z={'axes':str(self.ui.pilAxesComboBox.currentText()),'x':[float(t) for t in ax.get_xlim()],
-           'y':[float(t) for t in ax.get_ylim()]}
+        axes=getattr(self,'pilExtAxes',None) or str(self.ui.pilAxesComboBox.currentText())
+        z={'axes':axes,'x':[float(t) for t in r[0]],'y':[float(t) for t in r[1]]}
         self.pilDisplay['zoom']=z
-        if str(getattr(self.ui.pilMplWidget.toolbar,'mode',''))=='zoom rect':
+        if how=='box':
             self.pilDisplay['home']=dict(z)
-        self._pilZoomUnsaved=True
-        self._pilSettingLimits=True
-        try:
-            for other in self.pilView['axes']:     # every tile shows the same region
-                if other is not ax:
-                    other.set_xlim(z['x'])
-                    other.set_ylim(z['y'])
-        finally:
-            self._pilSettingLimits=False
+        self.pilSaveDisplay()
 
-    def pilViewReleased(self,event):
-        if self._pilZoomUnsaved:
-            self.pilSaveDisplay()
+    def pilCursorMoved(self,k,x,y,value):
+        """The readout below the frames: the point and the value of the tile under the cursor (#465; each tile
+        its own data, as since B1); the point alone off the frame; nothing once the cursor has left the tiles
+        (the panel's cursor(-1, nan, nan, None))."""
+        if k<0 or not (np.isfinite(x) and np.isfinite(y)):
+            self.ui.pilCursorLabel.setText('')
+        elif value is not None:
+            self.ui.pilCursorLabel.setText(self.xyzformat%(x,y,value))
+        else:
+            self.ui.pilCursorLabel.setText('x=%.2f, y=%.2f'%(x,y))
 
     def pilGenericFit(self):
         """Fit all on the GID map or GISAXS views: every axes to its data."""
@@ -5848,37 +5718,15 @@ class MainWindow (QMainWindow):
         return display.safe_limits(lo,max(hi,lo),log)
 
     def pilSlidersLive(self):
-        """While a slider moves (#300): the colour limits of the images drawn and the Min and Max fields, no
+        """While a slider moves (#300): the colour limits of the frames shown and the Min and Max fields, no
         recomputation; the limits are kept when the slider is released (updatePilMinSlider/updatePilMaxSlider)."""
-        v=getattr(self,'pilView',None)
-        if not v or not v.get('images') or not hasattr(self,'imageMax'):
+        if not self.pilFramesShown() or not hasattr(self,'imageMax'):
             return
         vmin,vmax=self.pilSliderValues()
         self.ui.pilMinLineEdit.setText('%.6g' % vmin)
         self.ui.pilMaxLineEdit.setText('%.6g' % vmax)
-        fig=self.ui.pilMplWidget.canvas.fig
-        eng=fig.get_layout_engine()
-        if eng is not None and type(eng).__name__=='ConstrainedLayoutEngine':
-            self._pilPausedLayout=eng         # only the colours change: the layout waits (60 ms a draw) until release
-            fig.set_layout_engine('none')
-        try:
-            for im in v['images']:
-                im.set_clim(vmin,vmax)
-            if v.get('cbar') is not None:
-                v['cbar'].update_normal(v['images'][0])
-            self.ui.pilMplWidget.canvas.draw_idle()
-        except (ValueError,RuntimeError):
-            pass                              # a log scale with a bottom at 0 waits for the release
-
-    def pilResumeLayout(self):
-        """The layout paused while a slider moved, back for the redraw."""
-        eng=getattr(self,'_pilPausedLayout',None)
-        if eng is not None:
-            self._pilPausedLayout=None
-            try:
-                self.ui.pilMplWidget.canvas.fig.set_layout_engine(eng)
-            except Exception:
-                pass
+        s=self.pilFrames.scale()
+        self.pilFrames.set_scale(s['log'],vmin,vmax,s['cmap'],s['unit'])
 
     def pilFullScale(self,*args):
         """The colour scale over the frames' whole range, the ends of the sliders (#300), kept like a typed one."""
@@ -5975,9 +5823,9 @@ class MainWindow (QMainWindow):
         speed.setObjectName('pilMovieSpeedComboBox')
         for f in display.SPEEDS_FPS:
             speed.addItem('%g fps' % f,f)
-        speed.setToolTip('Frames per second of the movie. A step redraws only the frame, its boxes and its title '
-                         '(#415): about 0.1 s on NX school frames in a wide window, so 10 fps is about the top; a '
-                         'step that also moves the axes (Angles or Q without a zoom) is drawn whole and takes longer. '
+        speed.setToolTip('Frames per second of the movie. A step draws only the frame, its boxes and its title '
+                         '(#465): about 0.07 s with the ROI close-up beside it, which is redrawn too, and 0.03 s '
+                         'without it (synthetic frames in a wide window, offscreen), so 10 fps is about the top. '
                          'Kept between sessions')
         loop=QCheckBox('Loop',host)
         loop.setObjectName('pilMovieLoopCheckBox')
@@ -6008,9 +5856,9 @@ class MainWindow (QMainWindow):
         slider.valueChanged.connect(self.pilMovieSliderMoved)
         speed.currentIndexChanged.connect(self.pilMovieSettingsChanged)
         loop.stateChanged.connect(self.pilMovieSettingsChanged)
-        canvas=self.ui.pilMplWidget.canvas
-        canvas.setFocusPolicy(Qt.StrongFocus)
-        canvas.installEventFilter(self)
+        keys=self.pilFrames.glw
+        keys.setFocusPolicy(Qt.StrongFocus)
+        keys.installEventFilter(self)
         self.pilMovieBar(False)
 
     def pilApplyMovieSettings(self):
@@ -6127,7 +5975,7 @@ class MainWindow (QMainWindow):
             self.pilMovieShowFrame(value)
 
     def pilMovieShowFrame(self,k):
-        """Frame ``k`` of the selection into the image drawn: the axes, zoom, norm and map stay."""
+        """Frame ``k`` of the selection into the panel's tile: the tile, zoom, scale and map stay."""
         frames=list(self.selectedPilFramesNums)
         if not frames:
             return
@@ -6136,11 +5984,8 @@ class MainWindow (QMainWindow):
         if self.pilMovieOn():
             disp=self.pilDisplayData(frames)
             self.pilShown=[k]
-            self.pilUpdateImages([disp[frames[k]]],step=True)
-            canvas=self.ui.pilMplWidget.canvas
-            if not canvas.blit_update():      # #415: only the frame and what changes with it; else drawn whole
-                canvas.draw()
-            self.pilPrecolourSoon()
+            self.pilUpdateImages([disp[frames[k]]])     # #465: one set_frame on the panel (the ROI close-up's
+            #                                             matplotlib redraw is most of a step: 72 ms with it, 26 without)
         self.pilMovieUpdateBar()
 
     def pilMovieUpdateBar(self):
@@ -6489,34 +6334,6 @@ class MainWindow (QMainWindow):
                              float(self.pilFileQzs[j]))
         return dict(axis='columns',track=track)
 
-    def pilRoiPatches(self,ax):
-        """Three outlines (signal, two backgrounds) on a frame's axes, hidden until a ROI is drawn (R2)."""
-        from matplotlib.patches import Rectangle
-        out=[]
-        for k in range(3):
-            r=Rectangle((0,0),1,1,fill=False,ec=roipanel.SIGNAL_COLOUR if k==0 else roipanel.BG_COLOUR,lw=1.0,
-                        zorder=3.5,path_effects=roipanel.STROKE)
-            r.set_visible(False)
-            ax.add_patch(r)
-            out.append(r)
-        return out
-
-    def pilRoiOutline(self,patches,roi,extent,shape):
-        """The boxes of ``roi`` as outlines on a frame drawn over ``extent`` (any Axes choice: the extent is
-        linear in pixels); hidden when there is no ROI."""
-        if not patches:
-            return
-        boxes=roi['boxes'] if isinstance(roi,dict) else []
-        x0,x1,y0,y1=[float(t) for t in extent]
-        dx,dy=(x1-x0)/shape[1],(y1-y0)/shape[0]
-        for k,patch in enumerate(patches):
-            on=display.box_on_frame(boxes[k][1],shape) if k<len(boxes) else None
-            if on is None:
-                patch.set_visible(False)
-                continue
-            patch.set_bounds(x0+on[2]*dx,y0+on[0]*dy,(on[3]-on[2])*dx,(on[1]-on[0])*dy)
-            patch.set_visible(True)
-
     def pilRoiPanelShow(self,roi):
         """The Pilatus tab's close-up for the frame on show (the movie's, or the first tile): shown for
         reflectivity frames, hidden otherwise (the frame keeps the width)."""
@@ -6542,11 +6359,10 @@ class MainWindow (QMainWindow):
             return
         frames=list(self.selectedPilFramesNums)
         shown=list(self.pilShown)
-        if not frames or not shown or max(shown)>=len(frames) or len(self.pilExt[0])!=len(frames):
+        if not frames or not shown or max(shown)>=len(frames) or len(self.pilExt.x0)!=len(frames):
             return
         disp=self.pilDisplayData(frames)
         self.pilUpdateImages([disp[frames[p]] for p in shown])
-        self.ui.pilMplWidget.canvas.draw_idle()
 
     def refRoiShow(self,cen,sums=None,old=None):
         """The Reflectivity tab's close-up of the Qz selected: the frames at that Qz per Monc,
@@ -8685,7 +8501,6 @@ class MainWindow (QMainWindow):
         next redraw (Log Int, Axes, a frame) raised AttributeError or
         IndexError in pilGIDPlot (the crash sweep, 2026-11-24)."""
         self.pilGIDshow,self.pilGISAXSshow=before
-        self.pilView=None                  # the figure was cleared: build the frame axes again
         if not self.pilGIDshow and not self.pilGISAXSshow and len(getattr(self,'selectedPilFramesNums',[]))!=0:
             self.updatePilPlotData()
 

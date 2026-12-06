@@ -166,6 +166,7 @@ def test_pilatus_axes_combo_still_redraws_with_data(qapp, recorder, dataset, tmp
         combo.setCurrentIndex(i)
         qapp.processEvents()
         assert recorder.exceptions == []
-        assert len(w.ui.pilMplWidget.canvas.fig.axes) > 0
+        f0 = w.pilFrames.state()['frames'][0]                 # the frame drawn again, in Q (not a placeholder)
+        assert w.pilFrames.tiles() >= 1 and f0['data'].size > 4 and f0['extent'][3] < 1.0
     finally:
         sweep.dispose(w, qapp, recorder)

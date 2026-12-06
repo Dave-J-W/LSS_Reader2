@@ -13,11 +13,11 @@ pytestmark = pytest.mark.gui
 
 
 def _shown(w):
-    return np.ma.getdata(w.pilView['images'][0].get_array()).astype(float).copy()
+    return np.ma.getdata(w.pilFrames.state()['frames'][0]['data']).astype(float).copy()
 
 
 def _label(w):
-    return w.pilView['cbar'].ax.get_ylabel()
+    return w.pilFrames.state()['scale']['unit']        # the colour bar's label
 
 
 def test_the_frame_and_its_labels_follow_the_monitor_mode(window, qapp, recorder, pil, tmp_path):  # noqa: F811

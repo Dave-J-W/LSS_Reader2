@@ -36,6 +36,7 @@ def _map(w, qapp, tmp_path):
     w.gidPatchPushButton.click()
     qapp.processEvents()
     assert getattr(w.gid_p, '_lss_map', False)
+    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget         # the map's page is the one shown (#465)
     return w.gid_p
 
 
@@ -43,8 +44,7 @@ def test_fast_on_screen_smooth_when_saved(window, qapp, recorder, tmp_path, save
     w = window
     im = _map(w, qapp, tmp_path)
     assert im.get_interpolation() == 'nearest'                          # fast on screen, by default
-    assert w.pilView is None or all(i.get_interpolation() == display.INTERPOLATION
-                                    for i in w.pilView['images'])       # the frames: pixels (Q-IMG-8)
+    assert w.pilFrames.state()['interpolation'] == display.INTERPOLATION   # the frames: pixels (Q-IMG-8)
     fig = w.ui.pilMplWidget.canvas.fig
     fig.savefig(str(tmp_path / 'map.png'), dpi=40)
     assert saved == [['bicubic']]                                       # smooth in the saved figure...

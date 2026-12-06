@@ -65,7 +65,7 @@ def test_reject_outliers_leaves_the_spike_out(window, qapp, recorder, tmp_path):
     assert rej is not None and rej.per_frame() == [0, 0, 1, 0, 0] and rej.mask[2][SPIKE]
     said = _said(recorder, 'Reject outliers')
     assert len(said) == 1 and '1 pixel left out of 5 frames (per frame: 0, 0, 1, 0, 0' in said[0]
-    assert w.pilView['axes'][0].get_title() == 'Sum of 5 frames, 1 pixel left out'
+    assert w.pilFrames.state()['frames'][0]['title'] == 'Sum of 5 frames, 1 pixel left out'
     # the summed image: the spike's pixel from the other four frames (ΣN/ΣM over them), every other pixel as before
     d = [w.pilFrameNormalised(i)[0] for i in frames]
     norms = [w.pilNormaliser(i) for i in frames]

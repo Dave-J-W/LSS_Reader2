@@ -39,6 +39,7 @@ def test_the_patch_is_made_in_the_background_and_shown_at_once(window, qapp, rec
     monkeypatch.setattr(gidmod, 'products', lambda *a, **k: (calls.append(a[4]), real_products(*a, **k))[1])
     w.gidPatchPushButton.click()
     qapp.processEvents()
+    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget         # the map's page is the one shown (#465)
     assert 'patch' not in calls and 'Q' not in calls                  # nothing patched nor regridded again
     assert w.pilGIDshow and w.gidPinholeMap and hasattr(w, 'gidax')
     # the same map as patched here, bit for bit
@@ -52,19 +53,21 @@ def test_pressed_while_patching_it_shows_how_far_and_then_the_map(window, qapp, 
     w = window
     _select(w, qapp, tmp_path)
     job = w.gidJob
-    seen = []
+    seen, pages = [], []
     real_draw = w.ui.pilMplWidget.canvas.draw
 
     def draw(*a):
         t = getattr(w, 'gidWaitText', None)
         if t is not None and t.figure is not None and t.get_text():
             seen.append(t.get_text())
+            pages.append(w.ui.pilStack.currentWidget())       # the page shown while it says how far (#465)
         return real_draw(*a)
     monkeypatch.setattr(w.ui.pilMplWidget.canvas, 'draw', draw)
     assert not job.done                                                # pressed before the job ends
     w.gidPatchPushButton.click()
     qapp.processEvents()
     assert job.done and seen and all('in the background' in t for t in seen)
+    assert all(page is w.ui.pilMplWidget for page in pages)            # what the user sees: the map's page
     assert w.pilGIDshow and w.gidPinholeMap and hasattr(w, 'gidax')   # then the map, as GID Patch returns
     assert recorder.exceptions == []
 
@@ -78,6 +81,7 @@ def test_the_patched_map_fills_the_canvas_registered_and_clear(window, qapp, rec
     w.gidJob.wait(120)
     w.gidPatchPushButton.click()
     qapp.processEvents()
+    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget         # the map's page, sized by the stack (#465)
     fig = w.ui.pilMplWidget.canvas.fig
     w.ui.pilMplWidget.canvas.draw()
     W = fig.get_figwidth() * fig.dpi

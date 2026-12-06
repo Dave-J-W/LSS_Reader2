@@ -46,14 +46,13 @@ def test_a_frame_above_the_limit_is_marked_and_explained(loaded, qapp, dataset, 
     sweep.state_pilatus_one_frame(w, qapp, dataset)              # scan 1 point 0: 1e6 counts in 1 s
     w.specData[1]['Seconds'] = np.asarray(w.specData[1]['Seconds'], float) * 0.5   # in 0.5 s: 2e6 cps, above 1.1e6
     w.pilDrawFrames()
-    sat = w.pilView['sats'][0]
-    assert sat.get_visible()
-    rgba = sat.get_array()
-    assert np.any(np.all(np.isclose(rgba, display.HARD_RGBA), axis=-1))
-    note = w.pilView['satnotes'][0]
-    assert note.get_visible() and 'absorber needed' in note.get_text()
-    assert w.pilView['axes'][0].get_title() == 'S# 1 pt 0'          # the title stays the frame's name
-    assert 'counts per second' in w.ui.pilMplWidget.toolTip()
+    f0 = w.pilFrames.state()['frames'][0]
+    sat = f0['saturated']
+    assert sat is not None and np.any(np.all(np.isclose(sat, display.HARD_RGBA), axis=-1))
+    assert np.array_equal(sat, w.pilSaturationCue([w.selectedPilFramesNums[0]])[0])
+    assert 'absorber needed' in f0['note']
+    assert f0['title'] == 'S# 1 pt 0'                              # the title stays the frame's name
+    assert 'counts per second' in w.ui.pilFramesPanel.toolTip()
     n_soft, n_hard = w.pilSaturated[(w.selectedPilFramesNums[0],)]
     i = w.selectedPilFramesNums[0]
     assert n_hard == int(np.sum(w.pilData[i] / w.pilSeconds(i) > display.HARD_CPS)) > 0
@@ -66,9 +65,9 @@ def test_a_frame_below_the_limits_has_no_cue(loaded, qapp, dataset, recorder):
     sweep.state_spec_loaded(w, qapp, dataset)
     sweep._select_scans(w, qapp, [0])
     sweep._select_images(w, qapp, [8])                             # Qz 0.05: about 1e3 counts
-    assert not w.pilView['sats'][0].get_visible()
-    assert not w.pilView['satnotes'][0].get_visible()
-    assert w.ui.pilMplWidget.toolTip() == ''
+    f0 = w.pilFrames.state()['frames'][0]
+    assert f0['saturated'] is None and f0['note'] == ''
+    assert w.ui.pilFramesPanel.toolTip() == ''
     assert recorder.exceptions == []
 
 
@@ -79,10 +78,10 @@ def test_the_reduced_frame_is_unchanged_by_the_cue(loaded, qapp, dataset, record
     sweep.state_pilatus_one_frame(w, qapp, dataset)
     i = w.selectedPilFramesNums[0]
     raw = w.pilData[i].copy()
-    shown = np.asarray(w.pilView['images'][0].get_array()).copy()
+    shown = w.pilFrames.state()['frames'][0]['data'].copy()
     w.pilDrawFrames()
     assert np.array_equal(w.pilData[i], raw)
-    assert np.array_equal(np.asarray(w.pilView['images'][0].get_array()), shown)
+    assert np.array_equal(w.pilFrames.state()['frames'][0]['data'], shown)
     assert recorder.exceptions == []
 
 
@@ -98,9 +97,7 @@ def test_a_frame_with_a_camserver_header_gets_its_own_limits(loaded, qapp, datas
     w.pilHeader = lambda i: head
     sweep.state_pilatus_one_frame(w, qapp, dataset)              # scan 1 point 0: 1e6 counts
     w.pilDrawFrames()
-    note = w.pilView['satnotes'][0]
-    assert note.get_visible()
-    text = note.get_text()
-    assert 'absorber needed' not in text and '> 1.5e5 cps' in text and ': red)' in text, text
-    assert 'Count_cutoff' in w.ui.pilMplWidget.toolTip()
+    text = w.pilFrames.state()['frames'][0]['note']
+    assert text and 'absorber needed' not in text and '> 1.5e5 cps' in text and ': red)' in text, text
+    assert 'Count_cutoff' in w.ui.pilFramesPanel.toolTip()
     assert recorder.exceptions == []

@@ -6,17 +6,18 @@ zoom, colour map and colour mode never change while it plays).
 
 Before (image_display.md §1.2, measured): a blocking loop of 0.5 s per
 frame with no stop, which left the Axes box at Q. Synthetic data: scan 1
-has 9 frames."""
-import io
+has 9 frames. The frames are drawn on the image panel (views.image, #465)."""
+import os
 
 import numpy as np
 import pytest
 from PyQt5.QtCore import QEvent, Qt
 from PyQt5.QtGui import QKeyEvent
 
-import mplwidget
+import panelpix
 import sweep
 from lss_core import display
+from views import image_save
 
 pytestmark = pytest.mark.gui
 
@@ -64,24 +65,54 @@ def test_the_movie_waits_for_its_tab(loaded, qapp, recorder):
     assert recorder.exceptions == []
 
 
-def _image_axes(w):
-    return [ax for ax in w.ui.pilMplWidget.canvas.fig.axes if ax.images]
+def _vr(P, k=0):
+    """Tile k's view, flat (x0, x1, y0, y1): pytest.approx refuses nested tuples."""
+    return tuple(np.ravel(P.view_range(k)))
+
+
+def _rc(f, x, y):
+    """(row, col) of a frame's state ``f`` under the data point (x, y); origin lower."""
+    e, (H, W) = f['extent'], f['data'].shape
+    return int((y - e[2]) * H / (e[3] - e[2])), int((x - e[0]) * W / (e[1] - e[0]))
+
+
+def _mapped(sc, data):
+    """matplotlib's own colours of ``data`` on the scale ``sc`` (the panel's state), made without the panel."""
+    return panelpix.mpl_colours(data, sc['log'], sc['vmin'], sc['vmax'], sc['cmap'])
+
+
+def _points(P, k=0, n=3):
+    """Up to ``n`` data points of tile k inside the view it shows, a data pixel and a half from its edges, at the
+    centres of pixels whose 3 x 3 neighbourhood has one colour (panelpix.flat_points): a screen grab there reads
+    that colour."""
+    (x0, x1), (y0, y1) = P.view_range(k)
+    f = P.state()['frames'][k]
+    dx = 1.5 * abs(f['extent'][1] - f['extent'][0]) / f['data'].shape[1]
+    dy = 1.5 * abs(f['extent'][3] - f['extent'][2]) / f['data'].shape[0]
+    inside = [(x, y) for x, y in panelpix.flat_points(P, k, n=60)
+              if x0 + dx < x < x1 - dx and y0 + dy < y < y1 - dy]
+    return inside[::max(1, len(inside) // n)][:n]
+
+
+def _grabs(P, points):
+    """The screen's colours at ``points`` of tile 0."""
+    return [panelpix.grab_rgb(P, 0, x, y) for x, y in points]
 
 
 def _key(w, qapp, key):
-    canvas = w.ui.pilMplWidget.canvas
     ev = QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier, ' ' if key == Qt.Key_Space else '')
-    qapp.sendEvent(canvas, ev)
+    qapp.sendEvent(w.pilFrames.glw, ev)
 
 
 def test_three_or_more_frames_play_as_a_movie(loaded, qapp, recorder):
     w = loaded
     _all_of_scan_1(w, qapp)
     assert recorder.exceptions == []
-    assert w.pilMode == 'movie' and len(_image_axes(w)) == 1
+    P = w.pilFrames
+    assert w.pilMode == 'movie' and P.tiles() == 1 and w.ui.pilStack.currentWidget() is w.ui.pilFramesPanel
     assert w.pilMovieTimer.isActive()                                  # it plays
     assert w.pilMovieTimer.interval() == 500                           # 2 fps by default
-    assert _image_axes(w)[0].get_title() == 'S# 1 pt 0'
+    assert P.state()['frames'][0]['title'] == 'S# 1 pt 0'
     assert w.ui.pilMovieCounterLabel.text() == '1 / 9'
     info = w.ui.pilMovieInfoLabel.text()
     assert info.startswith('S# 1 · pt 0 · Qz 0.0100') and 'Monc' in info
@@ -98,18 +129,17 @@ def test_three_or_more_frames_play_as_a_movie(loaded, qapp, recorder):
 def test_frames_advance_without_changing_zoom_map_or_scale(loaded, qapp, recorder):
     w = loaded
     _all_of_scan_1(w, qapp)
-    ax = _image_axes(w)[0]
-    ax.set_xlim(50.0, 130.0)                                           # the user's zoom
-    ax.set_ylim(70.0, 150.0)
-    im = ax.images[0]
-    norm, cmap = im.norm, im.cmap
+    P = w.pilFrames
+    P.user_zoom(((50.0, 130.0), (70.0, 150.0)), 'drag')                # the user's zoom
+    vb0 = P.viewbox(0)
+    sc0, cm0 = P.state()['scale'], w.pilCmap
     for k in range(1, 4):
         w.pilMovieTick()
         assert w.pilMovieIndex == k
-        assert _image_axes(w)[0] is ax and ax.images[0] is im
-        assert ax.get_xlim() == pytest.approx((50.0, 130.0)) and ax.get_ylim() == pytest.approx((70.0, 150.0))
-        assert im.norm is norm and im.cmap is cmap                     # one scale for the whole movie
-        assert ax.get_title() == 'S# 1 pt %d' % k
+        assert P.tiles() == 1 and P.viewbox(0) is vb0                  # redrawn in place
+        assert _vr(P) == pytest.approx((50.0, 130.0, 70.0, 150.0))
+        assert P.state()['scale'] == sc0 and w.pilCmap is cm0          # one scale for the whole movie
+        assert P.state()['frames'][0]['title'] == 'S# 1 pt %d' % k
     assert w.ui.pilMovieCounterLabel.text() == '4 / 9' and w.ui.pilMovieSlider.value() == 3
     # the image list marks the frame shown without changing the selection
     assert w.ui.imageListWidget.currentRow() == 3
@@ -131,7 +161,7 @@ def test_keys_q7(loaded, qapp, recorder):
                    (Qt.Key_Left, 0)):                                  # held at the first frame
         _key(w, qapp, key)
         assert w.pilMovieIndex == k, key
-    assert _image_axes(w)[0].get_title() == 'S# 1 pt 0'
+    assert w.pilFrames.state()['frames'][0]['title'] == 'S# 1 pt 0'
     assert recorder.exceptions == []
 
 
@@ -160,14 +190,15 @@ def test_tiles_instead_of_the_movie(loaded, qapp, recorder):
     w = loaded
     w.ui.pilViewComboBox.setCurrentIndex(w.ui.pilViewComboBox.findData('tiles4'))
     _all_of_scan_1(w, qapp)
-    axs = _image_axes(w)
-    assert w.pilMode == 'tiles' and len(axs) == 4
-    assert [ax.get_title() for ax in axs] == ['S# 1 pt %d' % p for p in display.sample(9, 4)]
-    assert '4 of 9 shown (sampled)' in w.ui.pilMplWidget.canvas.fig._suptitle.get_text()
+    P = w.pilFrames
+    st = P.state()
+    assert w.pilMode == 'tiles' and st['tiles'] == 4
+    assert [f['title'] for f in st['frames']] == ['S# 1 pt %d' % p for p in display.sample(9, 4)]
+    assert '4 of 9 shown (sampled)' in st['title']
     assert not w.pilMovieTimer.isActive()
     assert w.prefs['pil_display']['view'] == 'tiles4'
     w.ui.pilViewComboBox.setCurrentIndex(w.ui.pilViewComboBox.findData('movie'))
-    assert w.pilMode == 'movie' and len(_image_axes(w)) == 1
+    assert w.pilMode == 'movie' and P.tiles() == 1
     assert recorder.exceptions == []
 
 
@@ -189,192 +220,151 @@ def test_movie_button_leaves_the_axes_and_does_not_block(loaded, qapp, recorder)
     assert recorder.exceptions == []
 
 
-# ---- #415: a step of the movie redraws only what changes with the frame (blitting), with a full draw's pixels
-
-@pytest.fixture
-def full_draws(monkeypatch):
-    """The canvases fully drawn (FigureCanvas.draw: every axis, tick label and the colour bar), in order."""
-    seen = []
-    orig = mplwidget.FigureCanvas.draw
-
-    def draw(self, *a, **k):
-        seen.append(self)
-        return orig(self, *a, **k)
-    monkeypatch.setattr(mplwidget.FigureCanvas, 'draw', draw)
-    return seen
-
+# ---- #415, #465: a step of the movie redraws only what changes with the frame, with a whole redraw's pixels
 
 def _paused_movie(w, qapp):
-    """Scan 1's movie on show, paused, its layout settled: constrained layout moves the labels by a fraction of
-    a pixel at its second draw (measured 2026-12-05), so a picture is compared with a full draw after that."""
+    """Scan 1's movie on show, paused, in a window as large as on a screen (at the fixture's minimum size a data
+    pixel can be smaller than a screen pixel), its layout settled; returns the panel."""
+    w.resize(1600, 1000)
+    qapp.processEvents()
     _all_of_scan_1(w, qapp)
     w.pilMoviePlay(False)
     for _ in range(3):
         qapp.processEvents()
-    c = w.ui.pilMplWidget.canvas
-    c.draw()
-    c.draw()
-    return c
+    panelpix.settle(w.pilFrames)
+    return w.pilFrames
 
 
-def _pixels(c):
-    return np.array(c.buffer_rgba(), copy=True)
+def _whole_redraws(w, monkeypatch):
+    """The whole redraws of the frames (pilDrawFrames), counted; returns (the count, the real method)."""
+    full = []
+    real = w.pilDrawFrames
+    monkeypatch.setattr(w, 'pilDrawFrames', lambda *a: (full.append(1), real(*a))[1])
+    return full, real
 
 
-def test_a_step_redraws_only_the_frame_with_a_full_draws_pixels(loaded, qapp, recorder, full_draws):
+def test_a_step_redraws_only_the_frame_with_a_full_draws_pixels(loaded, qapp, recorder, monkeypatch):
     w = loaded
-    c = _paused_movie(w, qapp)
-    ax = _image_axes(w)[0]
-    del full_draws[:]
+    P = _paused_movie(w, qapp)
+    full, real = _whole_redraws(w, monkeypatch)
+    before = P.state()
+    vb0 = P.viewbox(0)
     for k in (1, 2, 3):
         w.pilMovieShowFrame(k)
         qapp.processEvents()
-    assert [d for d in full_draws if d is c] == []                       # blitted: no full draw
+    assert full == []                                                    # not a whole redraw
+    st = P.state()
+    assert all(st[key] == before[key] for key in ('tiles', 'title', 'aspect', 'interpolation', 'scale'))
+    fb, fa = before['frames'][0], st['frames'][0]
+    assert (fa['extent'], fa['view'], fa['xlabel'], fa['ylabel']) == (fb['extent'], fb['view'], fb['xlabel'],
+                                                                      fb['ylabel'])
+    assert P.viewbox(0) is vb0                                           # the same tile, redrawn in place
     frames = list(w.selectedPilFramesNums)
-    assert ax.get_title() == 'S# 1 pt 3'
-    assert np.array_equal(np.asarray(ax.images[0].get_array()), w.pilDisplayData(frames)[frames[3]])
-    blitted = _pixels(c)
-    c.draw()
-    assert np.array_equal(blitted, _pixels(c))                           # the very picture a full draw makes
+    f0 = P.state()['frames'][0]
+    assert f0['title'] == 'S# 1 pt 3'
+    assert np.array_equal(f0['data'], w.pilDisplayData(frames)[frames[3]])
+    points = _points(P)
+    assert points
+    stepped, seen = P.colours(0), _grabs(P, points)
+    real()                                                               # a whole redraw, at the same frame
+    qapp.processEvents()
+    assert w.pilMovieIndex == 3
+    assert np.array_equal(stepped, P.colours(0)) and _grabs(P, points) == seen   # the very picture it makes
     assert recorder.exceptions == []
 
 
-def test_a_step_after_anything_else_changed_is_drawn_whole(loaded, qapp, recorder, full_draws):
-    """Only the frame's own artists are redrawn; a change to anything else (here a zoom, which moves the ticks) or
-    ticks pointing in (plot options: they would be drawn over the frame) make the step a full draw."""
+def test_a_step_after_a_zoom_keeps_it_with_a_full_draws_pixels(loaded, qapp, recorder):
+    """A step after the user zoomed keeps the zoom, and its picture is a whole redraw's. (Before #465: a step after
+    any change but the frame's, or with ticks pointing in, was drawn whole instead of blitted; nothing is blitted
+    now.)"""
     w = loaded
-    c = _paused_movie(w, qapp)
-    ax = _image_axes(w)[0]
-    del full_draws[:]
-    ax.set_xlim(20.0, 120.0)                                             # the user's zoom
+    P = _paused_movie(w, qapp)
+    P.user_zoom(((20.0, 120.0), P.view_range(0)[1]), 'drag')             # the user's zoom
     w.pilMovieShowFrame(1)
-    assert [d for d in full_draws if d is c] == [c]
-    whole = _pixels(c)
-    c.draw()
-    assert np.array_equal(whole, _pixels(c))
-    ax.tick_params(which='both', direction='in')
-    c.draw()
-    c.draw()
-    del full_draws[:]
-    w.pilMovieShowFrame(2)
-    assert [d for d in full_draws if d is c] == [c]
-    ax.tick_params(which='both', direction='out')
-    c.draw()
-    del full_draws[:]
-    w.pilMovieShowFrame(3)
-    assert [d for d in full_draws if d is c] == []                       # out again: blitted
+    assert _vr(P)[:2] == pytest.approx((20.0, 120.0))
+    points = _points(P)
+    assert points
+    c1, g1 = P.colours(0), _grabs(P, points)
+    w.pilDrawFrames()
+    qapp.processEvents()
+    assert np.array_equal(c1, P.colours(0)) and _grabs(P, points) == g1
+    assert _vr(P)[:2] == pytest.approx((20.0, 120.0))
     assert recorder.exceptions == []
 
 
-def test_a_saved_figure_of_the_movie_is_unchanged(loaded, qapp, recorder):
-    """matplotlib draws animated artists when saving: the frame, its title and boxes are in the saved figure, as
-    without blitting."""
-    from PIL import Image
+def test_a_saved_figure_of_the_movie_is_unchanged(loaded, qapp, recorder, tmp_path):
+    """A figure saved of the movie (views.image_save, from the panel's state) has the frame, its title and boxes;
+    saving changes nothing on the screen, which goes on after it."""
     w = loaded
-    c = _paused_movie(w, qapp)
+    P = _paused_movie(w, qapp)
     w.pilMovieShowFrame(2)
-
-    def saved():
-        buf = io.BytesIO()
-        c.figure.savefig(buf, format='png')
-        return np.asarray(Image.open(io.BytesIO(buf.getvalue())))
-    blitting = saved()
-    arts = list(c._lss_blit)
-    assert arts and all(a.get_animated() for a in arts)
-    c.blit_artists([])                                                   # nothing animated: the plain figure
-    plain = saved()
-    c.blit_artists(arts)
-    assert np.array_equal(blitting, plain)
+    before = P.state()
+    fig = image_save.figure_for(before)
+    ax = [a for a in fig.axes if a.images][0]
+    assert ax.get_title() == 'S# 1 pt 2'
+    assert np.array_equal(ax.images[0].get_array(), before['frames'][0]['data'])
+    assert before['frames'][0]['boxes'] and len(ax.patches) == len(before['frames'][0]['boxes'])
+    image_save.save_image(before, str(tmp_path / 'f.png'), dpi=40)
+    assert os.path.getsize(str(tmp_path / 'f.png')) > 0
+    assert panelpix.same(P.state(), before)
     w.pilMovieShowFrame(3)                                               # and the screen goes on after a save
-    assert _image_axes(w)[0].get_title() == 'S# 1 pt 3'
+    assert P.state()['frames'][0]['title'] == 'S# 1 pt 3'
     assert recorder.exceptions == []
 
 
-def _from_values(c, im):
-    """The canvas's picture with ``im`` drawn from its values, as matplotlib draws any image; its colours back after."""
-    colours = im._lss_colours
-    im._lss_colours = None
-    c.draw()
-    out = _pixels(c)
-    im._lss_colours = colours
-    return out
-
-
-def _coloured(w, qapp):
-    """The idle colouring run to its end: it works 20 ms at a time and comes back after the events, so a slow
-    machine needs several rounds (CI, 2026-12-05: 8 of 9 frames after one)."""
-    for _ in range(200):
-        qapp.processEvents()
-        if len(w.pilColourCache()['frames']) == len(w.selectedPilFramesNums):
-            break
-    return w.pilColourCache()
-
-
-def test_a_movie_frame_is_drawn_from_colours_worked_out_beforehand(loaded, qapp, recorder):
-    """#415: the movie's frames are colour-mapped once each, at their own size, in idle time; a step draws the
-    frame from those colours, with the pixels the frame's values give (log and linear scales)."""
+def test_a_movie_frame_has_the_colours_its_values_give(loaded, qapp, recorder):
+    """#415, #465: a step's frame has the colours its values give on the scale in use (matplotlib's own, log and
+    linear scales), the same as a whole redraw's; its values are kept (the readout reads them); the screen shows
+    the colours the panel reports."""
     w = loaded
-    c = _paused_movie(w, qapp)
+    P = _paused_movie(w, qapp)
     frames = list(w.selectedPilFramesNums)
     for log in (w.ui.pilLogIntCheckBox.isChecked(), not w.ui.pilLogIntCheckBox.isChecked()):
         w.ui.pilLogIntCheckBox.setChecked(log)
-        cache = _coloured(w, qapp)                                       # the idle colouring runs
-        assert sorted(cache['frames']) == sorted(frames)
         w.pilMovieShowFrame(2)
-        im = _image_axes(w)[0].images[0]
-        assert im._lss_colours is cache['frames'][frames[2]]             # worked out before the step
-        assert np.array_equal(im._lss_colours, im.to_rgba(im.get_array(), bytes=True))
-        assert np.array_equal(np.asarray(im.get_array()), w.pilDisplayData(frames)[frames[2]])   # values kept
-        assert im._lss_current() is not None                             # made with the norm and map in use
-        c.draw()
-        c.draw()
-        assert np.array_equal(_pixels(c), _from_values(c, im)), log
-    colours = im._lss_colours                                            # and the draw does use them:
-    im._lss_colours = np.full_like(colours, 255)                         # white colours, a white frame
-    c.draw()
-    white = _pixels(c)
-    im._lss_colours = colours
-    assert not np.array_equal(white, _from_values(c, im))
+        st = P.state()
+        sc, f0 = st['scale'], st['frames'][0]
+        assert sc['log'] == log
+        assert sc['levels'] == pytest.approx((np.log10(sc['vmin']), np.log10(sc['vmax'])) if log
+                                             else (sc['vmin'], sc['vmax']))
+        assert np.array_equal(P.colours(0), _mapped(sc, f0['data'])), log
+        assert np.array_equal(f0['data'], w.pilDisplayData(frames)[frames[2]])   # values kept
+        points = panelpix.flat_points(P, 0)
+        assert points
+        for x, y in points:
+            assert P.value_at(0, x, y) == f0['data'][_rc(f0, x, y)]
+        stepped = P.colours(0)
+        w.pilDrawFrames()
+        assert np.array_equal(stepped, P.colours(0)), log
+    points = _points(P)
+    assert points
+    assert all(panelpix.grab_rgb(P, 0, x, y) == tuple(P.colours(0)[_rc(f0, x, y)]) for x, y in points)
     assert recorder.exceptions == []
 
 
 def test_a_new_colour_scale_recolours_the_frames(loaded, qapp, recorder):
-    """A slider moved while the movie is on (the limits change, nothing is redrawn but the colours): the frame's
-    colours are dropped at once, and the next step and the idle colouring use the new limits."""
+    """A slider moved while the movie is on (the limits change, nothing is redrawn but the colours): the frame is
+    recoloured at once, and the next step uses the new limits."""
     w = loaded
-    c = _paused_movie(w, qapp)
+    P = _paused_movie(w, qapp)
     qapp.processEvents()
-    im = _image_axes(w)[0].images[0]
-    before = w.pilColourCache()['key']
+    old = P.colours(0)
+    sc0 = P.state()['scale']
     s = w.ui.pilMaxHorizontalSlider
     s.blockSignals(True)
     s.setValue((s.minimum() + s.value()) // 2)
     s.blockSignals(False)
     w.pilSlidersLive()
-    assert im._lss_colours is not None and im._lss_current() is None      # drawn from its values meanwhile
+    vmin, vmax = w.pilSliderValues()
+    st = P.state()
+    sc = st['scale']
+    assert (sc['vmin'], sc['vmax']) == pytest.approx((vmin, vmax)) and sc['levels'] != sc0['levels']
+    assert np.array_equal(P.colours(0), _mapped(sc, st['frames'][0]['data']))
+    assert not np.array_equal(P.colours(0), old)
     w.pilMovieShowFrame(3)
-    assert w.pilColourCache()['key'] != before
-    assert np.array_equal(im._lss_colours, im.to_rgba(im.get_array(), bytes=True))
-    c.draw()
-    c.draw()
-    assert np.array_equal(_pixels(c), _from_values(c, im))
-    assert len(_coloured(w, qapp)['frames']) == len(w.selectedPilFramesNums)
-    assert recorder.exceptions == []
-
-
-def test_frame_colours_kept_within_their_budget(loaded, qapp, recorder):
-    """Beyond PIL_COLOUR_BUDGET a frame is colour-mapped at its step and not kept."""
-    w = loaded
-    _paused_movie(w, qapp)
-    frames = list(w.selectedPilFramesNums)
-    one = 4 * w.pilDisplayData(frames)[frames[0]].size
-    w.PIL_COLOUR_BUDGET = one
-    w._pilColours = None
-    w.pilPrecolour()
-    assert w.pilColourCache()['bytes'] == one and len(w.pilColourCache()['frames']) == 1
-    w.pilMovieShowFrame(5)
-    im = _image_axes(w)[0].images[0]
-    assert im._lss_colours is not None and frames[5] not in w.pilColourCache()['frames']
+    st = P.state()
+    assert (st['scale']['vmin'], st['scale']['vmax']) == pytest.approx((vmin, vmax))
+    assert np.array_equal(P.colours(0), _mapped(st['scale'], st['frames'][0]['data']))
     assert recorder.exceptions == []
 
 
@@ -384,18 +374,18 @@ def test_tiles_label_the_outer_tiles(loaded, qapp, recorder):
     w = loaded
     w.ui.pilViewComboBox.setCurrentIndex(w.ui.pilViewComboBox.findData('tiles4'))
     _all_of_scan_1(w, qapp)
-    axs = _image_axes(w)
-    assert w.pilMode == 'tiles' and len(axs) == 4                        # 2 x 2
+    P = w.pilFrames
+    st = P.state()
+    assert w.pilMode == 'tiles' and st['tiles'] == 4                     # 2 x 2
 
-    def shown(ax):
-        return (ax.get_xlabel(), ax.get_ylabel(), ax.xaxis.get_major_ticks()[0].label1.get_visible(),
-                ax.yaxis.get_major_ticks()[0].label1.get_visible())
-    assert [shown(ax) for ax in axs] == [('', 'Pixel Y', False, True), ('', '', False, False),
-                                         ('Pixel X', 'Pixel Y', True, True), ('Pixel X', '', True, False)]
+    def shown(f):
+        return (f['xlabel'], f['ylabel']) + tuple(f['ticklabels'])
+    assert [shown(f) for f in st['frames']] == [('', 'Pixel Y', False, True), ('', '', False, False),
+                                                ('Pixel X', 'Pixel Y', True, True), ('Pixel X', '', True, False)]
     w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Q'))
     qapp.processEvents()
-    axs = _image_axes(w)
-    assert len({tuple(ax.get_ylim()) for ax in axs}) > 1                 # each frame its own Qz: ranges differ
-    assert [shown(ax)[2:] for ax in axs] == [(True, True)] * 4
-    assert [bool(shown(ax)[0]) for ax in axs] == [False, False, True, True]
+    st = P.state()
+    assert len({tuple(np.round(P.view_range(k)[1], 9)) for k in range(P.tiles())}) > 1   # each frame its own Qz
+    assert [tuple(f['ticklabels']) for f in st['frames']] == [(True, True)] * 4
+    assert [bool(f['xlabel']) for f in st['frames']] == [False, False, True, True]
     assert recorder.exceptions == []

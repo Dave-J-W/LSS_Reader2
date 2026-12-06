@@ -10,17 +10,22 @@ import os
 
 import numpy as np
 import pytest
-from matplotlib.backend_bases import _Mode
-from matplotlib.colors import LogNorm, Normalize
 
+import panelpix
 import sweep
 from lss_core import display, preferences
 
 pytestmark = pytest.mark.gui
 
 
-def _images(w):
-    return [ax for ax in w.ui.pilMplWidget.canvas.fig.axes if ax.images]
+def _vr(P, k=0):
+    """Tile k's view, flat (x0, x1, y0, y1): pytest.approx refuses nested tuples."""
+    return tuple(np.ravel(P.view_range(k)))
+
+
+def _mapped(sc, data):
+    """matplotlib's own colours of ``data`` on the scale ``sc`` (the panel's state), made without the panel."""
+    return panelpix.mpl_colours(data, sc['log'], sc['vmin'], sc['vmax'], sc['cmap'])
 
 
 def _one_frame(w, qapp, scan_row=0, frame=0):
@@ -30,14 +35,9 @@ def _one_frame(w, qapp, scan_row=0, frame=0):
 
 
 def _zoom(w, x, y, box=True):
-    """What the toolbar's zoom box does: the limits of the axes, in zoom mode."""
-    tb = w.ui.pilMplWidget.toolbar
-    tb.mode = _Mode.ZOOM if box else _Mode.PAN
-    ax = _images(w)[0]
-    ax.set_xlim(x)
-    ax.set_ylim(y)
-    tb.mode = _Mode.NONE
-    w.pilViewReleased(None)
+    """The user's zoom: a box drawn with the right mouse button (the Home view) or a pan (#465: the panel's
+    user_zoom, which the window remembers and saves at once, as the release of the mouse did)."""
+    w.pilFrames.user_zoom((tuple(x), tuple(y)), 'box' if box else 'drag')
 
 
 def test_defaults_viridis_nearest_and_log_by_kind(loaded, qapp, recorder):
@@ -46,13 +46,15 @@ def test_defaults_viridis_nearest_and_log_by_kind(loaded, qapp, recorder):
     assert recorder.exceptions == []
     assert w.ui.pilCMapComboBox.currentText() == 'viridis'
     assert w.ui.pilCMapComboBox.findText('jet') >= 0                 # jet kept (Q-IMG-14)
-    im = _images(w)[0].images[0]
-    assert im.get_interpolation() == 'nearest'                        # Q-IMG-8
+    st = w.pilFrames.state()
+    sc, f0 = st['scale'], st['frames'][0]
+    assert st['interpolation'] == 'nearest'                           # Q-IMG-8
     assert w.pilKind == 'ref'                                         # an inferred reflectivity series
     assert w.ui.pilLogIntCheckBox.isChecked()                         # Q8: log for reflectivity
-    assert isinstance(im.norm, LogNorm) and im.norm.vmin > 0
-    assert _images(w)[0].get_title() == 'S# 1 pt 0'                   # the point number, not the list row
-    assert w.pilView['cbar'].ax.get_ylabel() == display.units()
+    assert sc['log'] and sc['vmin'] > 0
+    assert sc['levels'] == pytest.approx((np.log10(sc['vmin']), np.log10(sc['vmax'])))
+    assert f0['title'] == 'S# 1 pt 0'                                 # the point number, not the list row
+    assert sc['unit'] == display.units() and sc['cmap'] == 'viridis'
 
 
 def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
@@ -65,9 +67,11 @@ def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
     frames = [w.pilFrameNormalised(i)[0] for i in w.selectedPilFramesNums]
     masks = [w.pilBeamMask(j, f.shape) for j, f in enumerate(frames)]
     lo, hi = display.robust_limits(frames, True, masks, top=display.FRAME_TOP_PERCENTILE)
-    norms = [ax.images[0].norm for ax in _images(w)]
-    assert len(norms) == 2 and all(n is norms[0] for n in norms)
-    assert (norms[0].vmin, norms[0].vmax) == pytest.approx((lo, hi))
+    P = w.pilFrames
+    st = P.state()
+    sc = st['scale']
+    assert st['tiles'] == 2 and (sc['vmin'], sc['vmax']) == pytest.approx((lo, hi))
+    assert all(np.array_equal(P.colours(k), _mapped(sc, st['frames'][k]['data'])) for k in range(2))   # each tile
     assert float(w.ui.pilMaxLineEdit.text()) == pytest.approx(hi, rel=1e-5)
     assert w.imageMax == pytest.approx(max(f.max() for f in frames))  # the sliders' end, per Monc
     assert recorder.exceptions == []
@@ -76,40 +80,44 @@ def test_limits_are_robust_and_shared_by_the_selection(loaded, qapp, recorder):
 def test_zoom_survives_redraws_scans_and_settings(loaded, qapp, recorder):
     w = loaded
     _one_frame(w, qapp)
-    ax = _images(w)[0]
+    P = w.pilFrames
+    vb0 = P.viewbox(0)
     _zoom(w, (60.0, 120.0), (80.0, 140.0))
     w.ui.pilLogIntCheckBox.setChecked(False)                          # log off
     w.ui.pilCMapComboBox.setCurrentIndex(w.ui.pilCMapComboBox.findText('jet'))
-    assert _images(w)[0] is ax                                        # the settings redraw in place
+    assert P.viewbox(0) is vb0                                        # the settings redraw in place
+    assert _vr(P) == pytest.approx((60.0, 120.0, 80.0, 140.0))
     sweep._select_images(w, qapp, [3])                                # another frame
     w.flushPendingSelection()
-    assert _images(w)[0] is ax                                        # redrawn in place
+    assert P.viewbox(0) is vb0                                        # redrawn in place
+    assert _vr(P) == pytest.approx((60.0, 120.0, 80.0, 140.0))
     # another scan: Select All (on by default since 2026-11-30, #295) shows its frames as a movie first, in
     # axes of their own, then the one frame chosen; the zoom and the settings go along
     _one_frame(w, qapp, scan_row=1, frame=2)
     qapp.processEvents()
-    ax2 = _images(w)[0]
-    assert ax2.get_xlim() == pytest.approx((60.0, 120.0)) and ax2.get_ylim() == pytest.approx((80.0, 140.0))
+    assert _vr(P) == pytest.approx((60.0, 120.0, 80.0, 140.0))
     assert w.ui.pilCMapComboBox.currentText() == 'jet'
     assert not w.ui.pilLogIntCheckBox.isChecked()                     # the choice for reflectivity frames
-    assert isinstance(ax2.images[0].norm, Normalize) and not isinstance(ax2.images[0].norm, LogNorm)
+    sc = P.state()['scale']
+    assert not sc['log'] and sc['levels'] == pytest.approx((sc['vmin'], sc['vmax'])) and sc['cmap'] == 'jet'
     assert recorder.exceptions == []
 
 
 def test_home_and_fit_all(loaded, qapp, recorder):
     w = loaded
     _one_frame(w, qapp)
-    ax = _images(w)[0]
-    full = ax.get_xlim() + ax.get_ylim()
+    P = w.pilFrames
+    full = _vr(P)
     _zoom(w, (60.0, 120.0), (80.0, 140.0))                            # a zoom box: the Home view
     _zoom(w, (70.0, 130.0), (90.0, 150.0), box=False)                 # then a pan
     w.ui.pilFitAllPushButton.click()
-    assert ax.get_xlim() + ax.get_ylim() == pytest.approx(full)
+    assert _vr(P) == pytest.approx(full)
     w.ui.pilHomePushButton.click()
-    assert ax.get_xlim() == pytest.approx((60.0, 120.0)) and ax.get_ylim() == pytest.approx((80.0, 140.0))
-    home = [a for a in w.ui.pilMplWidget.toolbar.actions() if a.text() == 'Home'][0]
-    home.trigger()                                                    # matplotlib's house icon: Fit all
-    assert ax.get_xlim() + ax.get_ylim() == pytest.approx(full)
+    assert _vr(P) == pytest.approx((60.0, 120.0, 80.0, 140.0))
+    # pyqtgraph's own view controls are off (no menu's View All, no auto-range button): Fit all is the window's
+    assert not P.viewbox(0).menuEnabled() and P._tiles[0].plot.buttonsHidden
+    w.ui.pilFitAllPushButton.click()
+    assert _vr(P) == pytest.approx(full) and w.pilDisplay['zoom'] is None
     for b in (w.ui.pilHomePushButton, w.ui.pilFitAllPushButton, w.ui.pilAutoScalePushButton):
         assert b.toolTip()
     assert recorder.exceptions == []
@@ -121,10 +129,10 @@ def test_zoom_follows_a_change_of_axes(loaded, qapp, recorder):
     _one_frame(w, qapp)
     _zoom(w, (60.0, 120.0), (80.0, 140.0))
     w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Q'))
-    ax = _images(w)[0]
-    assert ax.get_ylim()[1] < 1.0                                     # now in 1/A
+    P = w.pilFrames
+    assert P.view_range(0)[1][1] < 1.0                                # now in 1/A
     w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Pixels'))
-    assert ax.get_xlim() == pytest.approx((60.0, 120.0)) and ax.get_ylim() == pytest.approx((80.0, 140.0))
+    assert _vr(P) == pytest.approx((60.0, 120.0, 80.0, 140.0))
     assert recorder.exceptions == []
 
 
@@ -134,12 +142,13 @@ def test_typed_limits_stick_until_auto_scale(loaded, qapp, recorder):
     w.ui.pilMinLineEdit.setText('-2')                                 # a negative Min on a log scale
     w.ui.pilMaxLineEdit.setText('5e-3')
     w.ui.pilMaxLineEdit.returnPressed.emit()
-    norm = _images(w)[0].images[0].norm
-    assert norm.vmax == pytest.approx(5e-3) and 0 < norm.vmin < norm.vmax   # never log10 of -2 (NaN)
+    sc = w.pilFrames.state()['scale']
+    assert sc['vmax'] == pytest.approx(5e-3) and 0 < sc['vmin'] < sc['vmax']   # never log10 of -2 (NaN)
+    assert np.all(np.isfinite(sc['levels']))
     _one_frame(w, qapp, frame=5)
-    assert _images(w)[0].images[0].norm.vmax == pytest.approx(5e-3)   # kept for the next frame
+    assert w.pilFrames.state()['scale']['vmax'] == pytest.approx(5e-3)   # kept for the next frame
     w.ui.pilAutoScalePushButton.click()
-    assert _images(w)[0].images[0].norm.vmax != pytest.approx(5e-3)
+    assert w.pilFrames.state()['scale']['vmax'] != pytest.approx(5e-3)
     assert recorder.exceptions == []
 
 
@@ -163,10 +172,10 @@ def test_select_all_never_draws_more_than_six_tiles(loaded, qapp, recorder):
     sweep._select_scans(w, qapp, [0])                                 # 9 frames
     sweep._select_images(w, qapp)
     w.flushPendingSelection()
-    axs = _images(w)
-    assert len(axs) == 6
-    assert [ax.get_title() for ax in axs] == ['S# 1 pt %d' % p for p in display.sample(9, 6)]
-    title = w.ui.pilMplWidget.canvas.fig._suptitle.get_text()
+    st = w.pilFrames.state()
+    assert st['tiles'] == 6
+    assert [f['title'] for f in st['frames']] == ['S# 1 pt %d' % p for p in display.sample(9, 6)]
+    title = st['title']
     assert '6 of 9 shown (sampled)' in title
     assert title.startswith('sample   S# 1') and os.sep not in title        # the file name, not its path
     assert recorder.exceptions == []
@@ -190,14 +199,13 @@ def test_kept_between_sessions_and_reset_by_another_spec_file(window, dataset, q
     w2.openSpecFile(fname=dataset)                                    # the same file: kept
     w2.directory = str(tmp_path)
     _one_frame(w2, qapp)
-    ax = _images(w2)[0]
-    assert ax.get_xlim() == pytest.approx((60.0, 120.0))
+    assert w2.pilFrames.view_range(0)[0] == pytest.approx((60.0, 120.0))
     other = synth.make_dataset(tmp_path / 'other')
     w2.openSpecFile(fname=other)                                      # another file: reset
     w2.directory = str(tmp_path)
     assert w2.ui.pilCMapComboBox.currentText() == 'viridis'
     _one_frame(w2, qapp)
-    ax = _images(w2)[0]
-    assert ax.get_xlim() == pytest.approx(tuple(ax.images[0].get_extent()[:2]))
+    f0 = w2.pilFrames.state()['frames'][0]
+    assert w2.pilFrames.view_range(0)[0] == pytest.approx(f0['extent'][:2])
     assert json.load(open(os.environ[preferences.ENV]))['pil_display'] == {'spec': os.path.abspath(other)}
     assert recorder.exceptions == []

@@ -23,16 +23,24 @@ def draws(monkeypatch):
     return seen
 
 
+@pytest.fixture
+def renders(monkeypatch):
+    """Every pyqtgraph image render (frame, overlay, colour bar), in order: the frames' panel (views.image, #465)
+    colours an image when it is painted, never before."""
+    import pyqtgraph as pg
+    seen, orig = [], pg.ImageItem.render
+    monkeypatch.setattr(pg.ImageItem, 'render', lambda self, *a, **k: (seen.append(self), orig(self, *a, **k))[1])
+    return seen
+
+
+def _mine(renders, P):
+    """The renders of the image items of panel ``P``."""
+    return [it for it in renders if it.getViewWidget() is P.glw]
+
+
 def _of(draws, canvas):
     """The sizes ``canvas`` was drawn at, in order."""
     return [(wd, ht) for c, wd, ht in draws if c is canvas]
-
-
-def _once(sizes):
-    """Drawn, and never twice in a row at one size. A draw after the first at a new size is a real resize (the
-    tab's layout settling after it was drawn, which depends on the platform's fonts and timing: seen on Linux CI,
-    2026-12-04), and the picture must follow it; the same picture twice at one size is the waste #415 removed."""
-    return bool(sizes) and all(a != b for a, b in zip(sizes, sizes[1:]))
 
 
 # One frame selected, not the scan's nine: nine frames are the movie, which starts when the Pilatus tab is shown
@@ -42,41 +50,42 @@ def _once(sizes):
 _ONE_FRAME = [0]
 
 
-def test_a_hidden_tab_is_drawn_when_shown(loaded, qapp, recorder, draws):
+def test_a_hidden_tab_is_drawn_when_shown(loaded, qapp, recorder, renders):
     w = loaded
-    pil = w.ui.pilMplWidget.canvas
+    P = w.pilFrames
     sweep._select_scans(w, qapp, [0])          # a reflectivity: the window stays on SpecPlot (#427)
     sweep._select_images(w, qapp, _ONE_FRAME)  # one frame: not the movie (see _ONE_FRAME)
     w.flushPendingSelection()
     qapp.processEvents()
     assert w.ui.PlotWidget.currentWidget() is w.ui.specPlotTab
-    assert not _of(draws, pil) and pil._lss_draw_waiting   # set up, not drawn
-    assert w.pilView['images'][0].get_array().shape[0] > 2  # the frame is in its image already
-    del draws[:]
+    assert _mine(renders, P) == [] and not P.glw.isVisible()   # set up, not drawn
+    assert P.state()['frames'][0]['data'].shape[0] > 2      # the frame is in its image already
+    del renders[:]
     w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
     qapp.processEvents()
-    assert _once(_of(draws, pil)) and not pil._lss_draw_waiting
-    del draws[:]
+    m = _mine(renders, P)
+    assert m and len(m) == len({id(i) for i in m})          # drawn when shown, each image once
+    del renders[:]
     w.ui.PlotWidget.setCurrentWidget(w.ui.specPlotTab)     # shown again, nothing changed: not drawn again
     w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
     qapp.processEvents()
-    assert not _of(draws, pil)
+    assert _mine(renders, P) == []
     assert recorder.exceptions == []
 
 
-def test_a_tab_shown_then_drawn_is_drawn_once(loaded, qapp, recorder, draws):
+def test_a_tab_shown_then_drawn_is_drawn_once(loaded, qapp, recorder, renders):
     w = loaded
-    pil = w.ui.pilMplWidget.canvas
+    P = w.pilFrames
     sweep._select_scans(w, qapp, [0])
     sweep._select_images(w, qapp, _ONE_FRAME)  # one frame: not the movie (see _ONE_FRAME)
     w.flushPendingSelection()
     qapp.processEvents()
-    del draws[:]
+    del renders[:]
     w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)      # shown (its first paint would draw)...
     w.updatePilPlotData()                                  # ...and drawn by the code at once
     qapp.processEvents()
-    sizes = _of(draws, pil)
-    assert _once(sizes), (sizes, w.ui.PlotWidget.currentWidget().objectName())   # not the old picture, then the new
+    m = _mine(renders, P)                                  # not the old picture, then the new: each image once
+    assert m and len(m) == len({id(i) for i in m}), (m, w.ui.PlotWidget.currentWidget().objectName())
     assert recorder.exceptions == []
 
 
