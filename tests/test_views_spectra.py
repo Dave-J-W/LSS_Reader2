@@ -275,6 +275,54 @@ def test_a_panel_behind_another_tab_draws_when_shown(qapp, recorder, monkeypatch
     assert recorder.exceptions == []
 
 
+def test_a_view_set_while_the_drawing_waits_is_the_one_shown(qapp, recorder):
+    """#475 review: Plot options redraw the spectra (show_plot(view='home')) and then give back the user's zoom
+    (set_view_range). Behind another tab the drawing waits (#415), so the view it shows when the panel is shown is
+    the newest one asked for, whichever came last. Line markers set while hidden never change the view."""
+    tabs = QtWidgets.QTabWidget()
+    p = S.SpectraPanel()
+    tabs.addTab(QtWidgets.QLabel('in front'), 'a')
+    tabs.addTab(p, 'b')
+    tabs.resize(800, 500)
+    tabs.show()
+    tabs.setCurrentIndex(1)
+    qapp.processEvents()
+    sp = sx.spectra(3)
+    p.show_plot(dict(spectra=sp))
+    zoom = ((8500.0, 11000.0), (20.0, 150.0))
+    p.user_zoom(zoom)
+
+    def behind(then):
+        tabs.setCurrentIndex(0)
+        qapp.processEvents()
+        then()
+        tabs.setCurrentIndex(1)
+        qapp.processEvents()
+        return np.ravel(p.view_range())
+
+    def redraw_then_zoom():
+        p.show_plot(dict(spectra=sp), view='home')            # the redraw, waiting
+        assert p._dirty
+        p.set_view_range(zoom)                                # then the view given back
+
+    assert behind(redraw_then_zoom) == pytest.approx(np.ravel(zoom))       # the zoom, not Home
+    other = ((9000.0, 10500.0), (30.0, 120.0))
+    p.user_zoom(other)                                        # the user's own zoom, after the program's
+    assert behind(lambda: p.set_markers([dict(energy=9000.0, label='a', kind='line', tip='a')])) == \
+        pytest.approx(np.ravel(other))                                      # markers alone: the view stays
+    assert len(p.state()['markers']) == 1
+
+    def zoom_then_redraw():
+        p.show_plot(dict(spectra=sp))                         # waiting
+        p.set_view_range(zoom)
+        p.show_plot(dict(spectra=sp), view='home')            # a new drawing after it: Home
+
+    home = np.ravel(p.state()['home'])
+    assert behind(zoom_then_redraw) == pytest.approx(home) and not np.allclose(home, np.ravel(zoom))
+    tabs.close()
+    tabs.deleteLater()
+    assert recorder.exceptions == []
+
 
 def test_a_left_drag_pans_and_a_program_view_in_the_middle_keeps_the_pan(panel, recorder):
     """The real mouse through views.image._TileBox (06c1595e): 'panning' steps are followed live and reported by a

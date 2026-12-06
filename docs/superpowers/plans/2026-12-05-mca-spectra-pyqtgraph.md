@@ -3880,8 +3880,8 @@ the items equal the state (`test_colours_widths_and_paths_are_the_canvas_s`).
 |---|---|---|---|
 | fixture `xf` | — | `window.resize(1600, 1000)` before the selection | the old canvas had its own size; the panel needs room to place labels and to point at a line (the markers do not depend on it) |
 | `test_lines_marked_for_an_element` | none drawn by default: `_markers(ax) == ([], [])` | `_markers(w) == ([], [])` | unchanged |
-| same | the texts are the `xrf_lines.markers('Zn K', 10.0)` labels; each line's x is its energy in eV | `state()['markers']` labels and `energy` against the same list | the markers asked for, at their energies |
-| same | the other lines unchanged (`ax.lines` minus markers == the curves before); limits unchanged; not in `data_curves`; legend texts unchanged | the state's `spectra`, `fits` and `legend` equal before and after (`panelpix.same`); `view` unchanged; `curve_names()` lists only spectra and fits | markers never change a curve, the view, Plot options' curves or the legend |
+| same | the texts are the `xrf_lines.markers('Zn K', 10.0)` labels; each line's x is its energy in eV | `state()['markers']` labels and `energy` against the same list; each marker's drawn `x`, and the view's `InfiniteLine` values, against the energies in eV (fix round 1) | the markers asked for, drawn at their energies |
+| same | the other lines unchanged (`ax.lines` minus markers == the curves before, by identity); limits unchanged; not in `data_curves`; legend texts unchanged | the Lines change draws nothing again (the panel's `_apply` not called) and the view's other items are the same objects before and after (identity); the state's `spectra`, `fits` and `legend` equal (`panelpix.same`); `view` unchanged; `curve_names()` lists exactly the spectra and fits, holds no marker label, and no marker is drawn as a `PlotCurveItem` (fix round 1: the identity and the no-redraw check restore the old `ax.lines` identity; the marker-name check can fail) | markers never change a curve, the view, Plot options' curves or the legend |
 | same | after `updateMcaPlotData` + `updateMCAPlotVline`, one set of markers | the same, and the view holds exactly one line and one label per marker (2 × n items with `_lss_tip`) | no duplicate markers after a redraw; now also checked on the drawn items |
 | same | hover: `canvas.show_marker_tip(MouseEvent(...))` at Zn Kα shows its tip ('8.639' in it); 60 px off shows '' | `spectrapix.move` (a real Qt mouse move) at Zn Kα: `tip_shown == ka['tip']` and '8.639' in it; 60 px off: `''` | the same hover, by a real event instead of a synthetic matplotlib one |
 | `test_crowded_labels_are_hidden_and_come_back_on_zoom` | `ax.set_xlim(0, 400000)`: 'Zn Kα' shown, fewer shown than all; `ax.set_xlim(9400, 10100)`: the near ones {'Zn Kβ', 'Compton', 'elastic'} shown, those out of view hidden | `p.user_zoom` to the same x ranges (y kept); the same sets from `state()['markers']` 'shown' | labels give way when crowded and come back on zoom |
@@ -3908,8 +3908,19 @@ the items equal the state (`test_colours_widths_and_paths_are_the_canvas_s`).
 
 | Test | Old assertion | New form | Meaning kept |
 |---|---|---|---|
-| `test_mca_spectra_are_drawn_with_one_bar_path_each` | 60 spectra, log y; 60 `Line2D` of 3 × 2048 points (the bars); no `LineCollection` with more than 2 segments; 60 legend texts | 60 spectra, log y (`state()['logy']`, `scales()`); 60 bar `PlotCurveItem`s (`connect='pairs'`, 2 × 2048 points) and 60 data paths of 2048 points; no `ScatterPlotItem` (no item per point); 60 distinct labels in the state, and the legend collapsed to [first, '… 58 more', last] | one bar path and one data path per spectrum, nothing per channel; every spectrum named. The 60 legend entries become 3 by design above `DETAIL_MAX` (Intended visible change 2); the 60 names are still checked |
+| `test_mca_spectra_are_drawn_with_one_bar_path_each` | 60 spectra, log y; 60 `Line2D` of 3 × 2048 points (the bars); no `LineCollection` with more than 2 segments; 60 legend texts | 60 spectra, log y (`state()['logy']`, `scales()`, and as drawn: the left axis in log mode and a y log floor in use, fix round 1); exactly 120 `PlotCurveItem`s in the view (fix round 1), of which 60 bar ones (`connect='pairs'`, 2 × 2048 points) and 60 data paths of 2048 points; no `ScatterPlotItem` (no item per point); 60 distinct labels in the state, and the legend collapsed to [first, '… 58 more', last] | one bar path and one data path per spectrum, nothing per channel; every spectrum named. The 60 legend entries become 3 by design above `DETAIL_MAX` (Intended visible change 2); the 60 names are still checked |
 | `test_errorbars_draws_errorbars_bars`, `test_mesh_draws_pcolors_cells` | (mplwidget helpers) | unchanged | — |
+
+### Added in Task 4's fix round 1 (the review's Important finding and its minor 7)
+
+- `tests/test_views_spectra.py::test_a_view_set_while_the_drawing_waits_is_the_one_shown`: behind another tab, a
+  `set_view_range` after a waiting `show_plot(view='home')` is the view shown; markers set while hidden keep the
+  user's zoom; a `show_plot(view='home')` after the view still ends on Home.
+- `tests/test_gui_mca_plots.py::test_plot_options_copied_from_another_tab_keep_the_zoom_of_the_spectra`: "Copy to
+  all tabs" from the Spec tab redraws the hidden MCA tab; its zoom is the view shown on return.
+- `tests/test_xfntr.py::test_fit_all_gives_the_same_curve_shape_as_the_window_sum`: each Fit All step draws one
+  spectrum and its red fit (not in the legend), zoomed on the fit as before, no markers or residuals, the legend
+  upper left; one picture per frame.
 
 ### Tests deleted
 

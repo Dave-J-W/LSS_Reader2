@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 import panelpix
-import spectrapix as sx
+import spectrapix as sx             # PyQt5 first (in spectrapix), then pyqtgraph (skill)
+import pyqtgraph as pg
 import sweep
 import synth
 from lss_core.fitcore import xrf_lines
@@ -38,19 +39,33 @@ def test_lines_marked_for_an_element(xf, qapp, recorder):
     p = w.mcaSpectra
     box = w.mcaLinesComboBox
     assert box.currentData() == '' and _markers(w) == ([], [])          # hidden by default
+    others = lambda: [i for i in p.vb.childGroup.childItems() if not hasattr(i, '_lss_tip')]
+    drawn = others()                                                     # every item in the view but the markers
     before = p.state()
+    redraws = []
+    real = p._apply
+    p._apply = lambda: (redraws.append(1), real())                     # the spectra drawn again (show_plot)
     box.setCurrentIndex(box.findData('Zn K'))
     qapp.processEvents()
+    del p._apply
+    assert redraws == []                                                 # markers only: nothing else drawn again
     marks, items = _markers(w)
     want = {d['label']: 1000 * d['energy'] for d in xrf_lines.markers('Zn K', 10.0)}   # #Energy 10.0; the tab in eV
     assert sorted(m['label'] for m in marks) == sorted(want)
     for m in marks:
-        assert m['energy'] == pytest.approx(want[m['label']])
+        assert m['energy'] == pytest.approx(want[m['label']])                  # handed in, and drawn there:
+        assert m['x'] == pytest.approx(want[m['label']])                       # its line's x (a linear axis in eV)
+    assert sorted(i.value() for i in items if isinstance(i, pg.InfiniteLine)) ==         pytest.approx(sorted(want.values()))                                    # the lines in the view
     after = p.state()
     for key in ('spectra', 'fits', 'legend'):                                   # no curve changed, nor the legend
         assert panelpix.same(after[key], before[key]), key
+    now = others()
+    assert len(now) == len(drawn) and all(a is b for a, b in zip(now, drawn))   # the same items: none made again
     assert after['view'] == before['view']                                      # nor the limits
-    assert p.curve_names() == [s['label'] for s in before['spectra']] + [f['name'] for f in before['fits']]
+    names = p.curve_names()                                                     # Plot options' curves:
+    assert names == [s['label'] for s in before['spectra']] + [f['name'] for f in before['fits']]
+    assert not set(want) & set(names)                                           # no marker among them
+    assert not [i for i in sx.view_items(p, pg.PlotCurveItem) if hasattr(i, '_lss_tip')]   # nor drawn as a curve
     # a redraw of the spectra keeps one set of markers
     w.updateMcaPlotData()
     w.updateMCAPlotVline()

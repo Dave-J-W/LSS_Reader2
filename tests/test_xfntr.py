@@ -268,11 +268,31 @@ def test_fit_all_gives_the_same_curve_shape_as_the_window_sum(xf, qapp,
     _fit_one(w, qapp, 4)                       # leaves good starting values
     w.uipeakfit.close()
     sweep._select_images(w, qapp, None)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)  # as the user sees it step through the frames
+    qapp.processEvents()
+    steps = []
+    p = w.mcaSpectra                              # #475: each step drawn on the spectra panel, as on the canvas
+    real = p.repaint_now
+    p.repaint_now = lambda: (steps.append(p.state()), real())
     w.ui.mcaFitAllPushButton.click()
     qapp.processEvents()
     w.uipeakfit.fitPushButton.click()
     qapp.processEvents()
+    del p.repaint_now
     assert recorder.exceptions == []
+    assert len(steps) == len(synth.XF_QZ)        # one picture per frame
+    for st in steps:                              # its spectrum and its fit (red), zoomed on the fit
+        (s,), (f,) = st['spectra'], st['fits']
+        assert len(s['x']) == len(s['y']) == len(s['e']) > 0 and st['markers'] == [] and st['residuals'] is None
+        assert (f['colour'], f['style'], f['width'], f['legend']) == ('#ff0000', '-', 1.5, False)   # 'r' as drawn
+        assert f['x'].min() >= s['x'].min() - 1e-9 and f['x'].max() <= s['x'].max() + 1e-9   # on its spectrum
+        xr, yr = abs(f['x'][-1] - f['x'][0]), f['y'].max() - f['y'].min()
+        assert np.ravel(st['view']) == pytest.approx([f['x'][0] - 0.25 * xr, f['x'][-1] + 0.25 * xr,
+                                                      f['y'].min() - 0.2 * yr, f['y'].max() + 0.2 * yr])
+        assert st['legend']['shown'] and st['legend']['loc'] == 2                     # upper left, as before
+        assert [e['label'] for e in st['legend']['entries']] == [s['label']]          # the spectrum only
+        assert (st['title'], st['xlabel'], st['ylabel']) == ('Fluorescence Spectrum', 'Energy', 'Intensity')
+    assert len({st['spectra'][0]['label'] for st in steps}) == len(steps)            # a frame each
     fitted = np.array(w.mcaIntData)
     assert len(fitted) == len(synth.XF_QZ)
     assert fitted[:, 1] == pytest.approx(synth.XF_QZ)

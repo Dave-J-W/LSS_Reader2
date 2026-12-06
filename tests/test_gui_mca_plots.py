@@ -177,6 +177,31 @@ def test_plot_options_keep_the_zoom_and_the_fit(xf, qapp, recorder):
     assert recorder.exceptions == []
 
 
+def test_plot_options_copied_from_another_tab_keep_the_zoom_of_the_spectra(xf, qapp, recorder):
+    """#475 review: "Copy to all tabs" from another tab redraws the MCA tab while it is hidden; the spectra panel's
+    drawing waits until it is shown (#415), and the zoom the user left there must be the view it shows then."""
+    w = xf
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    p = w.mcaSpectra
+    zoom = ((6000.0, 6800.0), (0.0, 0.02))
+    p.user_zoom(zoom, 'box')                                                  # the user zooms on the line (eV)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.specPlotTab)
+    qapp.processEvents()
+    assert not p.isVisible()
+    d = w.showPlotOptions()
+    d.fields['grid'].setCurrentIndex(d.fields['grid'].findData('major'))     # tab-wide, then to all tabs
+    d.copy_all()
+    qapp.processEvents()
+    assert preferences.load()['plot_options']['mcaTab']['grid'] == 'major'   # the MCA tab got it
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    qapp.processEvents()
+    st = p.state()
+    assert np.ravel(st['view']) == pytest.approx(np.ravel(zoom))              # the zoom kept
+    assert st['options']['grid'] == 'major' and len(_fits(w)) == 6           # drawn again with the option, fits kept
+    assert recorder.exceptions == []
+
+
 def test_the_lower_pane_shows_all_the_new_reduced_data(xf, qapp, recorder):
     w = xf
     sweep._select_images(w, qapp, None)

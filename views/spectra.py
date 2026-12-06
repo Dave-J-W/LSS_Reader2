@@ -470,6 +470,7 @@ class SpectraPanel(QtWidgets.QWidget):
         self._set_view(target)
         self._settled = self.view_range()
         self._applied = dict(logx=p['logx'], logy=p['logy'])
+        self._view_req = 'keep'               # drawn again without a new plot (markers set while hidden): the view stays
         self._draw_markers()
         self._place_markers()
         self._update_buttons()
@@ -835,6 +836,8 @@ class SpectraPanel(QtWidgets.QWidget):
         """Show ((x0, x1), (y0, y1)) (data units). The program's own change: never reported, but a report still
         pending is sent first (flush_report)."""
         self.flush_report()
+        if self._dirty:                       # a drawing waits until the panel is shown (#415): this view is the
+            self._view_req = ((float(r[0][0]), float(r[0][1])), (float(r[1][0]), float(r[1][1])))   # one it shows
         self._set_view(r)
         self._settled = self.view_range()
 

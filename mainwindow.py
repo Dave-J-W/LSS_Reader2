@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QFileDialog, QProgressDialog, QMessageBox
 from PyQt5.Qt import *
 from spec_routines import specread, is_spec_file
 from mca_routines import mcaread
-from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map
+from mplwidget import MplWidget, mesh, index_labels, mark_map
 import roipanel
 from roipanel import RoiPanel
 from matplotlib.widgets import MultiCursor
