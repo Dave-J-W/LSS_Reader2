@@ -1799,8 +1799,8 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   6-tile limit, the sampling, the sticky zoom and the kept settings.
 - **Colours:** test `tests/test_views_image.py::test_the_colours_are_matplotlibs` compares every pixel of a
   90 x 40 frame with matplotlib's colours (`cm(norm(x), bytes=True)`, bad pixels in the lowest colour), for
-  viridis, jet, gray and magma on log and linear scales (8 cases), and demands equality. Measured 2026-12-05:
-  0 of 95,000 pixels apart.
+  viridis, jet, gray and magma on log and linear scales (8 cases), and demands equality. The prototype
+  (2026-12-05) measured 0 of 95,000 pixels apart.
 - **Speed**, offscreen, synthetic frames (the note `docs/notes/2026-12-06-image-panel.md` has the set-ups):
   - the window's movie step, one tile, ROI close-up on: median 72 ms, slowest 124 ms (60 steps), against 221 ms
     and 370 ms at the commit before; 26 ms with the close-up hidden. Most of a step is now the matplotlib ROI

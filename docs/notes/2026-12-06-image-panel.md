@@ -23,8 +23,8 @@
      unequally. The panel now gives every tile the same room whatever its axes show: 247 px each. The gaps between
      tiles are a little wider than before, since room is kept for the hidden labels.
 - **How it is known:** colours: test `tests/test_views_image.py::test_the_colours_are_matplotlibs` (8 cases) and the
-  prototype run. Step times: runs on 2026-12-05, offscreen, synthetic 195 x 487 frames (195 wide, 487 tall), not
-  re-run for this note; the panel-alone run was the prototype (3015 x 688 panel), the window run was Task 6 of the
+  prototype run. Step times: runs on 2026-12-05, offscreen, synthetic 487 x 195 frames (487 wide, 195 tall, the
+  Pilatus 100K's shape), not re-run for this note; the panel-alone run was the prototype (3015 x 688 panel), the window run was Task 6 of the
   plan. Tile sizes: test `tests/test_views_image.py::test_every_tile_gets_the_same_room_whatever_its_axes_show`
   (4 and 6 tiles; its docstring records the 356/356/180/180 px before the fix); the 247 px is from the fix's run.
 - **Numbers that changed** (rule 1, if any): none. Output files and reduced numbers are untouched; only the screen
