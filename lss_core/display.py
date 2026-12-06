@@ -960,7 +960,7 @@ def pixel_at(extent, shape, x, y):
 
 def box_rect(box, extent, shape):
     """A box of pixels (r0, r1, c0, c1), as ``box_on_frame`` gives it, in the units of ``extent``:
-    (x, y, width, height). Any Axes choice: the extent is linear in pixels (the window's pilRoiOutline)."""
+    (x, y, width, height). Any Axes choice: the extent is linear in pixels (the window's pilRoiBoxes)."""
     x0, x1, y0, y1 = (float(t) for t in extent)
     dx, dy = (x1 - x0) / shape[1], (y1 - y0) / shape[0]
     return (x0 + box[2] * dx, y0 + box[0] * dy, (box[3] - box[2]) * dx, (box[1] - box[0]) * dy)

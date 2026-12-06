@@ -106,6 +106,31 @@ def test_tick_labels_on_the_outer_tiles_when_the_ranges_are_the_same(panel, reco
     assert recorder.exceptions == []
 
 
+@pytest.mark.parametrize('n', [4, 6])
+def test_every_tile_gets_the_same_room_whatever_its_axes_show(panel, recorder, n):
+    """The outer tiles show tick values and axis names, the inner ones not (#415), yet every tile's view is as
+    tall as the others and, within a row, as wide: the rows and columns share the panel equally, as matplotlib's
+    subplots did. Measured, as built before the fix: heights [356, 356, 180, 180] with 4 tiles on 1600 x 700."""
+    panel.resize(1600, 700)
+    panel.set_tiles(n)
+    panel.set_scale(False, 0, 10)
+    for k in range(n):
+        panel.set_frame(k, np.ones((50, 20)), (0, 20, 0, 50))
+    panel.set_labels('Pixel X', 'Pixel Y')
+    panel.fit_all()
+    panelpix.settle(panel)
+    rects = [t.vb.sceneBoundingRect() for t in panel._tiles]
+    h = [r.height() for r in rects]
+    assert max(h) - min(h) <= 2, h
+    rows, cols = display.tile_grid(n)
+    for row in range(rows):
+        w = [r.width() for r in rects[row * cols:(row + 1) * cols]]
+        assert max(w) - min(w) <= 2, (row, w)
+    shown = [tuple(f['ticklabels']) for f in panel.state()['frames']]
+    assert shown == [(k + cols >= n, k % cols == 0) for k in range(n)]      # still the outer tiles' only
+    assert recorder.exceptions == []
+
+
 @pytest.mark.parametrize('log', [True, False])
 @pytest.mark.parametrize('cmap', ['viridis', 'jet', 'gray', 'magma'])
 def test_the_colours_are_matplotlibs(panel, log, cmap):

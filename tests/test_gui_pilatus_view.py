@@ -185,3 +185,110 @@ def test_a_wheel_zoom_made_just_before_a_change_of_axes_goes_to_the_new_axes(loa
     box.setCurrentIndex(box.findText('Pixels'))
     assert np.ravel(P.view_range(0)) == pytest.approx(wheeled)
     assert recorder.exceptions == []
+
+
+def _moving(w, qapp):
+    """The movie of scan 1 on the panel, stepped by hand, in a window large enough for screen events."""
+    w.pilMovieTimer.timeout.disconnect(w.pilMovieTick)
+    w.resize(1600, 1000)
+    qapp.processEvents()
+    _frames(w, qapp)
+    return w.pilFrames
+
+
+def _outlast_the_wheel():
+    from PyQt5 import QtTest
+    from views.image import WHEEL_SETTLE_MS
+    QtTest.QTest.qWait(WHEEL_SETTLE_MS + 100)
+
+
+def test_fit_all_clicked_before_a_wheel_settles_shows_the_whole_frame(loaded, qapp, recorder):
+    """The wheel's late report must not undo Fit all (the report is remembered first, then Fit all applies)."""
+    w = loaded
+    P = _moving(w, qapp)
+    x0, x1, y0, y1 = P.state()['frames'][0]['extent']
+    full = [min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)]
+    panelpix.wheel(P, 0, x0 + 0.3 * (x1 - x0), y0 + 0.4 * (y1 - y0), notches=2)
+    assert not np.allclose(np.ravel(P.view_range(0)), full)     # the wheel zoomed in
+    assert w.pilDisplay.get('zoom') is None                     # not reported yet
+    w.ui.pilFitAllPushButton.click()
+    assert np.ravel(P.view_range(0)) == pytest.approx(full) and w.pilDisplay['zoom'] is None
+    _outlast_the_wheel()                                         # nothing left to come later and undo it
+    assert np.ravel(P.view_range(0)) == pytest.approx(full) and w.pilDisplay['zoom'] is None
+    assert recorder.exceptions == []
+
+
+def test_home_clicked_before_a_wheel_settles_returns_to_the_box(loaded, qapp, recorder):
+    """A box zoom (the Home view), a wheel turn, then Home before the wheel settles: the view is the box."""
+    w = loaded
+    P = _moving(w, qapp)
+    x0, x1, y0, y1 = P.state()['frames'][0]['extent']
+    P.user_zoom(((x0 + 0.2 * (x1 - x0), x0 + 0.7 * (x1 - x0)), (y0 + 0.2 * (y1 - y0), y0 + 0.8 * (y1 - y0))), 'box')
+    box = np.ravel(P.view_range(0))
+    home = w.pilDisplay['home']
+    assert np.ravel([home['x'], home['y']]) == pytest.approx(box)
+    panelpix.wheel(P, 0, x0 + 0.45 * (x1 - x0), y0 + 0.5 * (y1 - y0), notches=2)
+    assert not np.allclose(np.ravel(P.view_range(0)), box)      # the wheel zoomed in
+    w.ui.pilHomePushButton.click()
+    z = w.pilDisplay['zoom']
+    assert np.ravel(P.view_range(0)) == pytest.approx(box) and np.ravel([z['x'], z['y']]) == pytest.approx(box)
+    _outlast_the_wheel()
+    assert np.ravel(P.view_range(0)) == pytest.approx(box)
+    assert recorder.exceptions == []
+
+
+def test_a_wheel_zoom_made_just_before_the_gisaxs_view_is_remembered(loaded, qapp, recorder):
+    """showPilGISAXS sets its flag before pilFigureReset, whose flush sends the wheel's report: the zoom the wheel
+    made is remembered for the frames' return, in the axes they were drawn in."""
+    w = loaded
+    P = _moving(w, qapp)
+    x0, x1, y0, y1 = P.state()['frames'][0]['extent']
+    panelpix.wheel(P, 0, x0 + 0.3 * (x1 - x0), y0 + 0.4 * (y1 - y0), notches=2)
+    wheeled = np.ravel(P.view_range(0))
+    assert w.pilDisplay.get('zoom') is None                     # not reported yet
+    w.pilGISAXSshow = 1                                         # as showPilGISAXS does, before the reset
+    w.pilFigureReset()
+    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget
+    z = w.pilDisplay['zoom']
+    assert np.ravel([z['x'], z['y']]) == pytest.approx(wheeled) and z['axes'] == 'Pixels'
+    assert w.pilDisplay.get('home') is None                     # a wheel is not a box
+    assert recorder.exceptions == []
+
+
+def test_the_window_gives_its_four_tiles_the_same_room(loaded, qapp, recorder):
+    """The 2 x 2 tiles' views are equally tall, and equally wide within a row (the outer tiles alone carry tick
+    values and axis names)."""
+    w = loaded
+    w.pilDisplay['view'] = 'tiles4'
+    w.pilMovieForce = False
+    w.resize(1600, 1000)
+    qapp.processEvents()
+    _frames(w, qapp)
+    P = w.pilFrames
+    assert w.pilMode == 'tiles' and P.tiles() == 4
+    panelpix.settle(P)
+    rects = [t.vb.sceneBoundingRect() for t in P._tiles]
+    h = [r.height() for r in rects]
+    assert max(h) - min(h) <= 2, h
+    for row in (rects[:2], rects[2:]):
+        assert abs(row[0].width() - row[1].width()) <= 2, [r.width() for r in row]
+    assert recorder.exceptions == []
+
+
+def test_a_live_slider_uses_the_log_box_its_limits_were_made_for(loaded, qapp, recorder):
+    """pilSliderValues makes the limits for the Log box's scale; the live slider draws them on that scale, not on
+    the panel's (which a changed box has not reached yet), so set_scale cannot refuse them inside the slot."""
+    w = loaded
+    _frames(w, qapp)
+    box = w.ui.pilLogIntCheckBox
+    log = box.checkState() != 0
+    box.blockSignals(True)
+    box.setChecked(not log)                                     # the box changed, the frames not drawn again
+    box.blockSignals(False)
+    assert w.pilFrames.scale()['log'] == log
+    s = w.ui.pilMinHorizontalSlider
+    s.setSliderPosition(s.minimum())
+    w.pilSlidersLive()
+    sc = w.pilFrames.scale()
+    assert sc['log'] == (not log) and (sc['vmin'], sc['vmax']) == pytest.approx(w.pilSliderValues())
+    assert recorder.exceptions == []

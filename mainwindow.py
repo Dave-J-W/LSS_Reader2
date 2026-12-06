@@ -5646,8 +5646,10 @@ class MainWindow (QMainWindow):
     def pilViewMoved(self,r,how):
         """The user zoomed or panned the frames (the panel's view_changed): remembered and kept; a box drawn with
         the right mouse button is the Home view too (Q9). The zoom is in the Axes choice of the frames drawn
-        (pilExtAxes), which a wheel's late report may no longer share with the Axes box."""
-        if not self.pilFramesShown():
+        (pilExtAxes), which a wheel's late report may no longer share with the Axes box. Taken while the panel
+        is the page shown, even with the GID map or GISAXS flag already set: their pilFigureReset flushes a wheel's
+        report before it turns the page. A new SPEC file (pilMode None) drops a late one."""
+        if getattr(self,'pilMode',None) is None or self.ui.pilStack.currentWidget() is not self.pilFrames:
             return
         axes=getattr(self,'pilExtAxes',None) or str(self.ui.pilAxesComboBox.currentText())
         z={'axes':axes,'x':[float(t) for t in r[0]],'y':[float(t) for t in r[1]]}
@@ -5681,6 +5683,7 @@ class MainWindow (QMainWindow):
         canvas.draw()
 
     def pilFitAll(self,*args):
+        self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Fit all, not after
         if not self.pilFramesShown():
             self.pilGenericFit()
             return
@@ -5689,6 +5692,7 @@ class MainWindow (QMainWindow):
         self.pilSaveDisplay()
 
     def pilHome(self,*args):
+        self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Home, not after
         if not self.pilFramesShown():
             self.pilGenericFit()
             return
@@ -5726,7 +5730,8 @@ class MainWindow (QMainWindow):
         self.ui.pilMinLineEdit.setText('%.6g' % vmin)
         self.ui.pilMaxLineEdit.setText('%.6g' % vmax)
         s=self.pilFrames.scale()
-        self.pilFrames.set_scale(s['log'],vmin,vmax,s['cmap'],s['unit'])
+        log=self.ui.pilLogIntCheckBox.checkState()!=0   # the scale pilSliderValues made the limits for
+        self.pilFrames.set_scale(log,vmin,vmax,s['cmap'],s['unit'])
 
     def pilFullScale(self,*args):
         """The colour scale over the frames' whole range, the ends of the sliders (#300), kept like a typed one."""

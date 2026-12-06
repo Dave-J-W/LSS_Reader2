@@ -86,6 +86,9 @@ class _Tile:
         self.title = ''
         self.labels = ('', '')
         self.ticks = (True, True)    # tick values shown on the x and y axes
+        # the pens of the shown tick values, as the axes were made: hidden values are drawn with a clear pen and
+        # keep their room, so that every tile has the same axis space (rows and columns equal, #465 review)
+        self.text_pens = {side: self.plot.getAxis(side).textPen() for side in ('bottom', 'left')}
         self.box_specs = []
         self.lines = []
         self.saturated = None
@@ -256,7 +259,10 @@ class ImagePanel(QtWidgets.QWidget):
         self._title.setText(self._title_text)
 
     def set_labels(self, xlabel, ylabel):
-        """The axis names, on the outer tiles only (the bottom row, the first column), as before (#415)."""
+        """The axis names, on the outer tiles only (the bottom row, the first column), as before (#415). Every
+        tile keeps its axis labels shown, the inner ones blank, so that each has the same axis space: Qt's grid
+        shares the room unequally between rows (or columns) of different sizes (#465 review, MEASURED: 356 against
+        180 px tall)."""
         self._labels = (str(xlabel), str(ylabel))
         n = len(self._tiles)
         for k, t in enumerate(self._tiles):
@@ -264,8 +270,8 @@ class ImagePanel(QtWidgets.QWidget):
             t.labels = (self._labels[0] if bottom else '', self._labels[1] if left else '')
             t.plot.setLabel('bottom', display.screen_label(t.labels[0]))
             t.plot.setLabel('left', display.screen_label(t.labels[1]))
-            t.plot.getAxis('bottom').showLabel(bool(t.labels[0]))
-            t.plot.getAxis('left').showLabel(bool(t.labels[1]))
+            t.plot.getAxis('bottom').showLabel(True)
+            t.plot.getAxis('left').showLabel(True)
 
     def set_aspect(self, aspect):
         """'equal' (one unit as long on both axes) or 'auto'."""
@@ -366,13 +372,17 @@ class ImagePanel(QtWidgets.QWidget):
         self._tick_labels()
 
     def _tick_labels(self):
-        """Tick labels on the outer tiles only when every tile shows the same ranges, as before (#415)."""
+        """Tick labels on the outer tiles only when every tile shows the same ranges, as before (#415). A hidden
+        tick label is drawn with a clear pen rather than left out, so that it keeps its room (set_labels)."""
         n = len(self._tiles)
         same = len({tuple(np.round(np.ravel(self.view_range(k)), 9)) for k in range(n)}) == 1
+        clear = pg.mkPen(0, 0, 0, 0)
         for k, t in enumerate(self._tiles):
-            t.ticks = ((not same) or k + self._cols >= n, (not same) or k % self._cols == 0)
-            t.plot.getAxis('bottom').setStyle(showValues=t.ticks[0])
-            t.plot.getAxis('left').setStyle(showValues=t.ticks[1])
+            ticks = ((not same) or k + self._cols >= n, (not same) or k % self._cols == 0)
+            for side, was, shown in zip(('bottom', 'left'), t.ticks, ticks):
+                if shown != was:            # only a change: a pen set again would redraw the axis at every step
+                    t.plot.getAxis(side).setTextPen(t.text_pens[side] if shown else clear)
+            t.ticks = ticks
 
     def _user_moved(self, k, how):
         """The user moved tile ``k``: every tile shows the same region. A 'drag' or 'box' is reported at once
