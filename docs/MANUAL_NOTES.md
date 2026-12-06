@@ -1668,7 +1668,7 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   one colour and marker per dataset, a ±1σ band, and with "Ratio to the first" the ratio panel with its 1σ band.
   Untick it for the plain overlay. Saved curves carry no scans or joins, so the detail layers are not offered there.
 
-## The frame movie redraws only the frame; tiles label their outer edges (#415, 2026-12-05)
+## The frame movie redraws only the frame; tiles label their outer edges (#415, 2026-12-05; superseded by #465 for the Pilatus frames, kept as history)
 
 - **What changed:** a step of the Pilatus tab's movie (playing, ◀ ▶|, the arrow keys, the slider) redraws only
   what changes with the frame: the image, its count-rate marks and note, the ROI boxes and the title. The axes,
@@ -1684,7 +1684,7 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   close-up beside the frame is still drawn whole at each step (about 0.04 s).
 - **No control:** the variable `LSS_READER_BLIT=0` drew every step whole, as before (removed in #465: the frames are drawn by pyqtgraph).
 
-## The movie's frames are colour-mapped once each (#415 follow-up, 2026-12-05)
+## The movie's frames are colour-mapped once each (#415 follow-up, 2026-12-05; superseded by #465 for the Pilatus frames, kept as history)
 
 - **What changed:** each frame of the Pilatus tab's movie is turned into colours once, at its own size, while the
   movie waits between steps; a step then draws the frame from those colours instead of colour-mapping its values
@@ -1778,3 +1778,33 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   Save.
 - **When to use it:** a picture of the frames for a talk or a report, as you have them on screen.
 - **Caveat:** the file draws every tile's tick labels, and the cursor readout is not in the file.
+
+## The Pilatus frames are drawn by pyqtgraph (#465): what changed and what did not (2026-12-06)
+
+An overview. The controls are in the entries "Pilatus view: Home and Fit all below the view", "Pilatus frames
+drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image… below the Pilatus view" (all
+#465, above); they are not repeated here.
+
+- **What you see differently:**
+  - the wheel zooms, a left-drag pans, a right-drag zooms to a box, and Home returns to the last box;
+  - the readout sits below the view. Off the frame it shows no value; before, a point left of or below the frame
+    read a mirrored pixel;
+  - axis labels are HTML on screen ("2θ [°]", Q with a subscript z) and mathtext in saved files;
+  - with Aspect "equal", pyqtgraph widens one axis where matplotlib shrank the box;
+  - the Pilatus tab's Plot options (fonts, tick direction, grid) no longer reach the frames. They still reach the
+    GID map and the GISAXS page;
+  - the toolbar's Zoom and Pan modes are gone from the frames;
+  - the tiles keep room for hidden tick labels, so the gaps between tiles are a little wider than before.
+- **What did not change:** the colours (equal to matplotlib's pixel for pixel, below), the scales, the limits, the
+  6-tile limit, the sampling, the sticky zoom and the kept settings.
+- **Colours:** test `tests/test_views_image.py::test_the_colours_are_matplotlibs` compares every pixel of a
+  90 x 40 frame with matplotlib's colours (`cm(norm(x), bytes=True)`, bad pixels in the lowest colour), for
+  viridis, jet, gray and magma on log and linear scales (8 cases), and demands equality. Measured 2026-12-05:
+  0 of 95,000 pixels apart.
+- **Speed**, offscreen, synthetic frames (the note `docs/notes/2026-12-06-image-panel.md` has the set-ups):
+  - the window's movie step, one tile, ROI close-up on: median 72 ms, slowest 124 ms (60 steps), against 221 ms
+    and 370 ms at the commit before; 26 ms with the close-up hidden. Most of a step is now the matplotlib ROI
+    close-up;
+  - the panel alone (prototype): median 6.7 ms, slowest 10.6 ms, against 97 ms for the reader's earlier blitted
+    matplotlib step (#415). These two sets of numbers are different measurements.
+- **Still matplotlib until plan 2:** the GID map and GISAXS page, and the ROI close-up beside the frames.

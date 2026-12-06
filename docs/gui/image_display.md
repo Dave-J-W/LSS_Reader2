@@ -35,7 +35,9 @@ The widgets are `mplwidget.py` and `mpl2dwidget.py`: one bare `FigureCanvas`
 plus the standard matplotlib toolbar each. `mpl2Dwidget1.py`, PyQt4 and
 unused, was removed on 2026-12-01. No widget has a mouse handler: `mpl_connect` appears nowhere in the
 application, and no `RectangleSelector` or `SpanSelector` is used. The only
-interaction is the toolbar's pan and zoom, and the status-bar readout [R].
+interaction is the toolbar's pan and zoom, and the status-bar readout [R]. Since #465 (2026-12-06): the Pilatus
+frames are drawn by a pyqtgraph panel (`views/image.py`) with wheel zoom, drag pan, right-drag box zoom and a
+readout label below the view; the toolbar remains only on the GID map and GISAXS page.
 
 ### 1.2 Pilatus tab (views A, B): controls and defaults
 
@@ -230,7 +232,8 @@ What will help: keep the artists and call `set_data`/`set_norm`, use
 `blit`, use `LogNorm` instead of precomputed `log10` arrays, cache GID
 products per axes kind, and use `nearest` interpolation. If the owner's
 slow log plots are 1D (SpecPlot/MCA log y), that path was not measured
-here.
+here. Since #465 (2026-12-06): #415 did this for the Pilatus frames with blitting and a colour cache; the pyqtgraph
+panel replaced both (no blitting, no colour cache).
 
 ---
 
@@ -292,7 +295,8 @@ frames, N = 4 → 0, 13, 27, 40.
 - **M2 (M): sticky zoom.** The image artist is updated with `set_data`
   without clearing the figure; xlim/ylim are kept across frames, mode
   changes, Log, CMap and Axes changes (converted between pixel, angle and
-  Q by the frame's geometry). "Home" resets the zoom.
+  Q by the frame's geometry). "Home" resets the zoom. Since #465 (2026-12-06): the Pilatus frames keep their zoom
+  in the pyqtgraph panel, and Home returns to the last box zoomed.
 - **M3 (S): frame labels** in the metadata strip: scan, **point number**
   (not list row), Qz (ref) or 2θ/Det_Th (GID), elapsed time from the
   first frame (`timing.py`), absorber, monitor counts.
