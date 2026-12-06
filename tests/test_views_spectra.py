@@ -415,19 +415,38 @@ def test_state_holds_copies_so_that_changing_it_cannot_change_the_panel(panel, r
     assert recorder.exceptions == []
 
 
-def test_300_spectra_draw_well_under_a_second(panel, recorder):
-    """The quick suite's guard (#475): 300 spectra of 2048 channels, 1 px lines, built and painted on a fresh panel,
-    so that every item is made and added (the cost #475's profile found quadratic through PlotItem.addItem), not
-    reused. MEASURED (#475's final review fixes, offscreen, two runs, the CPU shared): the first build 0.45 and 0.49 s;
-    repeats, which reuse the items, 0.24 to 0.34 s. matplotlib replotted 1000 in 9.6 s (#475)."""
-    data = sx.spectra(300)
-    assert panel._pool == []                                         # nothing to reuse
+def _first_build(qapp, n):
+    """Seconds to build and paint ``n`` spectra of 2048 channels on a fresh panel (every item made and added), and
+    the number of items made."""
+    p = S.SpectraPanel(name='timedSpectra', plot_key='timedPlot')
+    w = sx.host(qapp, p)
+    data = sx.spectra(n)
+    assert p._pool == []                                             # nothing to reuse
     t = time.perf_counter()
-    panel.show_plot(dict(spectra=data))
-    panel.glw.viewport().repaint()
-    first = time.perf_counter() - t
-    assert len(panel._pool) == 300
-    assert first < 1.0, 'first build: %.2f s' % first
+    p.show_plot(dict(spectra=data))
+    p.glw.viewport().repaint()
+    took = time.perf_counter() - t
+    made = len(p._pool)
+    w.close()
+    w.deleteLater()
+    qapp.processEvents()
+    return took, made
+
+
+def test_300_spectra_build_in_linear_not_quadratic_time(qapp, recorder):
+    """The quick suite's guard (#475): the cost #475's profile found quadratic, adding items one at a time through
+    PlotItem.addItem with auto-range on, must not come back. A wall-clock limit timed the runner instead (1.08 s
+    against 1.0 s on a loaded CI runner, run 47686874381), so the guard compares sizes in the same test: three times
+    the spectra may take about three times as long, never the nine times a quadratic add takes. Each size is the best
+    of two first builds on fresh panels. MEASURED (#475's final review fixes, offscreen, the CPU shared): a first
+    build of 300 took 0.45 to 0.49 s. A loose absolute backstop stays (5 s)."""
+    t100 = min(_first_build(qapp, 100)[0] for _ in range(2))
+    runs = [_first_build(qapp, 300) for _ in range(2)]
+    t300 = min(t for t, _made in runs)
+    assert all(made == 300 for _t, made in runs)
+    assert t300 / t100 < 5.0, '300 spectra %.2f s, 100 spectra %.2f s: ratio %.1f (linear about 3, quadratic 9)' % (
+        t300, t100, t300 / t100)
+    assert t300 < 5.0, 'first build of 300: %.2f s' % t300
     assert recorder.exceptions == []
 
 
