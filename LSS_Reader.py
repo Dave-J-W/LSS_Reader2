@@ -77,6 +77,7 @@ def self_test(specfile, reference_prefix):
     except Exception as e:
         say('ORSO: FAILED (%s)' % e)
         ok = False
+    ok = _self_test_image_panel(say, app) and ok
     ok = _self_test_tools(say) and ok
     ok = _self_test_workers(say, exp) and ok
     w.close()
@@ -85,6 +86,44 @@ def self_test(specfile, reference_prefix):
         with open(os.environ['LSS_SELFTEST_REPORT'], 'w') as f:
             f.write('\n'.join(lines) + '\n')
     return 0 if ok else 1
+
+
+def _self_test_image_panel(say, app):
+    """The detector frames are drawn with pyqtgraph (#465, #468): its modules, colour maps and Qt binding must be
+    bundled. A frame with bad pixels is drawn on the panel, painted, and its colours compared with matplotlib's
+    own (the panel's promise, tests/test_views_image.py); then saved to a file as the window's Save does."""
+    import os
+    import tempfile
+    try:
+        import numpy as np
+        import matplotlib
+        from matplotlib.colors import LogNorm
+        from views.image import ImagePanel
+        from views.image_save import save_image
+        a = np.outer(np.arange(1, 41), np.arange(1, 91)).astype(float)
+        a[0, :4] = [0.0, -3.0, np.nan, np.inf]
+        p = ImagePanel()
+        p.resize(500, 300)
+        p.set_scale(True, 1.0, 3600.0, 'viridis', 'counts')
+        p.set_frame(0, a, (0, 90, 0, 40), 'self-test')
+        p.show()
+        app.processEvents()
+        painted = not p.grab().isNull()
+        cm = matplotlib.colormaps['viridis']
+        cm = cm.with_extremes(bad=cm(0.0))
+        want = cm(LogNorm(vmin=1.0, vmax=3600.0)(np.ma.masked_invalid(a)), bytes=True)[..., :3]
+        same = np.array_equal(p.colours(0), want)
+        path = os.path.join(tempfile.mkdtemp(prefix='lss_selftest_img_'), 'frame.png')
+        save_image(p.state(), path)
+        saved = os.path.getsize(path) > 0
+        p.close()
+        good = painted and same and saved
+        say('image panel (pyqtgraph): %s (painted %s, colours as matplotlib %s, saved %s)'
+            % ('drawn' if good else 'FAILED', painted, same, saved))
+        return good
+    except Exception as e:
+        say('image panel (pyqtgraph): FAILED (%s: %s)' % (type(e).__name__, e))
+        return False
 
 
 # Tools runs of the self-test (2026-12-02): one on the shipped sample data, one on synthetic data whose worker

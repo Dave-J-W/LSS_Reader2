@@ -71,3 +71,21 @@ def test_self_test_passes_from_source(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert (tmp_path / 'r.txt').read_text().strip().endswith('self-test passed')
     assert 'ORSO: written and read back' in (tmp_path / 'r.txt').read_text()     # orsopy bundled (#148)
+    assert 'image panel (pyqtgraph): drawn' in (tmp_path / 'r.txt').read_text()  # pyqtgraph bundled (#468)
+
+
+def test_every_runtime_requirement_is_pinned_for_the_builds():
+    """#468: a library added to requirements.txt (pyqtgraph, #465) and not to the build's pins is missing from the
+    packaged program, and only the build would show it."""
+    def names(path, pinned=False):
+        out = set()
+        for line in open(path, encoding='utf-8'):
+            line = line.split('#')[0].strip()
+            if line:
+                name = re.split(r'[<>=!~; \[]', line, 1)[0].lower().replace('_', '-')
+                assert not pinned or '==' in line, '%s: pin %s exactly' % (os.path.basename(path), name)
+                out.add(name)
+        return out
+    runtime = names(os.path.join(ROOT, 'requirements.txt'))
+    build = names(os.path.join(ROOT, 'packaging', 'requirements-build.txt'), pinned=True)
+    assert runtime - build == set(), 'add to packaging/requirements-build.txt: %s' % sorted(runtime - build)

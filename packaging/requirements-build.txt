@@ -11,4 +11,5 @@ openpyxl==3.1.5
 orsopy==1.2.3
 PyMca5==5.9.7
 pyyaml==6.0.3
+pyqtgraph==0.14.0          # the detector frames (#465, #468); requirements.txt allows >=0.14,<0.15
 pyinstaller==6.22.3

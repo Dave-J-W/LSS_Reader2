@@ -44,6 +44,13 @@ from PyInstaller.utils.hooks import collect_data_files     # noqa: E402
 hidden += ['PyMca5.PyMcaPhysics.xrf.ClassMcaTheory', 'PyMca5.PyMcaPhysics.Elements', 'fisx']
 datas += collect_data_files('PyMca5', subdir='PyMcaData') + collect_data_files('PyMca5', subdir='EPDL97')
 
+# pyqtgraph draws the detector frames (#465, #468): its submodules (some imported by name at run time, e.g. the
+# Qt binding shims) and its data files (colour maps, icons); the self-test draws a frame with it
+from PyInstaller.utils.hooks import collect_submodules      # noqa: E402
+hidden += [m for m in collect_submodules('pyqtgraph') if not m.startswith(('pyqtgraph.opengl', 'pyqtgraph.examples', 'pyqtgraph.jupyter'))]
+hidden += ['views', 'views.image', 'views.image_save']
+datas += collect_data_files('pyqtgraph')
+
 # The Tools collection (owner, 2026-12-02): the demonstrators run inside the program (LSS_Reader --run-tool,
 # lss_toolbox.runtool), on synthetic data or on the sample data shipped beside it (sample_data/NX_school and
 # the released Pilatus 1M frames). lss_toolbox.bundle lists the scripts and the generators they import (bundled
