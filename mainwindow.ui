@@ -2405,7 +2405,7 @@ p, li { white-space: pre-wrap; }
                </item>
                <item>
                 <property name="text">
-                 <string>lower right</string>
+                 <string>lower left</string>
                 </property>
                </item>
                <item>

@@ -320,6 +320,21 @@ def test_nothing_drawn_says_so_and_opens_no_dialog(xf, qapp, recorder, tmp_path,
     assert recorder.exceptions == []
 
 
+def test_the_legend_places_are_matplotlibs(xf, qapp, recorder):
+    """The legend combo's places, in order, are matplotlib's codes 1..10: the third said 'lower right' and drew
+    'lower left' (code 3) before #475."""
+    from matplotlib.legend import Legend
+    w = xf
+    box = w.ui.mcaLegendLocComboBox
+    names = {code: name for name, code in Legend.codes.items()}
+    assert [box.itemText(i) for i in range(box.count())] == [names[i + 1] for i in range(box.count())]
+    assert box.count() == 10
+    w.ui.mcaLegendCheckBox.setChecked(True)
+    box.setCurrentIndex(2)
+    assert box.currentText() == 'lower left' and w.mcaSpectra.state()['legend']['loc'] == 3
+    assert recorder.exceptions == []
+
+
 def test_an_ev_calibration_is_read_in_kev():
     """Some readouts write #@CALIB in eV (a few eV per channel; #353). The core's
     axis is in keV either way: Fit lines' widths, the check of the sum's line and XeRay's ±0.2 keV count in keV."""

@@ -618,7 +618,7 @@ COMBO_ITEMS = {
     'cutLegendLocComboBox': ['upper right', 'upper left', 'lower right', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
     'gidComboBox': ['GID', 'GID Patch Relax', 'Export GID', 'Form Factor'],
     'gisaxsComboBox': ['GISAXS', 'Show GISAXS', 'Export GISAXS'],
-    'mcaLegendLocComboBox': ['upper right', 'upper left', 'lower right', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
+    'mcaLegendLocComboBox': ['upper right', 'upper left', 'lower left', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
     'mcaNormComboBox': ['Monc', 'Monb', 'Mond', 'None'],
     'mcaXAxisComboBox': ['Frame', 'Qz', 'Energy'],
     'onedStyComboBox': ['Symbol Only', 'Line Only', 'Symbol & Line'],
