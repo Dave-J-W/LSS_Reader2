@@ -1775,7 +1775,8 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **What it does:** asks for a file name and writes the frames shown as a PNG, PDF or SVG at 150 dpi, drawn by
   matplotlib from what the panel shows: the same frames, colour scale, zoom, titles and boxes. The status bar and
   the Messages pane name the file written. On the GID map and GISAXS page the button is the matplotlib toolbar's
-  Save.
+  Save. With nothing shown (no frames, GID map or GISAXS) it opens no dialog and says "Show frames, a GID map or
+  GISAXS first." instead of saving a blank picture.
 - **When to use it:** a picture of the frames for a talk or a report, as you have them on screen.
 - **Caveat:** the file draws every tile's tick labels, and the cursor readout is not in the file.
 

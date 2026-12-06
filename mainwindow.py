@@ -5628,11 +5628,21 @@ class MainWindow (QMainWindow):
 
     PIL_SAVE_DPI=150
 
+    def pilMplShows(self):
+        """True when the Pilatus tab shows its matplotlib page with something drawn on it (the GID map, GISAXS).
+        The page is shown at start-up with its canvas's one empty axes, and cleared by pilFigureReset."""
+        return (self.ui.pilStack.currentWidget() is self.ui.pilMplWidget
+                and any(ax.has_data() for ax in self.ui.pilMplWidget.canvas.fig.axes))
+
     def pilSaveImage(self,*args):
         """Save image… (#465): the frames shown, as the panel shows them, in a file drawn by matplotlib
-        (views.image_save). The GID map and GISAXS views are saved with their toolbar's Save."""
+        (views.image_save). The GID map and GISAXS views are saved with their toolbar's Save. With neither shown,
+        no dialog: there is nothing to save (#465 final review: it saved the empty matplotlib page)."""
         if not self.pilFramesShown():
-            self.ui.pilMplWidget.toolbar.save_figure()
+            if self.pilMplShows():
+                self.ui.pilMplWidget.toolbar.save_figure()
+            else:
+                self.saveNotice('Show frames, a GID map or GISAXS first.')
             return
         name,chosen=QFileDialog.getSaveFileName(self,'Save the frames shown',self.directory,
                                                 'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[:2]

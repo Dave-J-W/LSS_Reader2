@@ -358,8 +358,26 @@ def test_save_image_on_the_gid_map_page_is_the_toolbars_save(loaded, qapp, recor
     assert w.ui.pilStack.currentIndex() == 1
     calls = []
     monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
+    w.ui.pilSaveImagePushButton.click()                     # the page cleared, nothing drawn on it: nothing to save
+    assert calls == []
+    w.ui.pilMplWidget.canvas.fig.add_subplot(111).imshow(np.ones((4, 4)))       # a map drawn there
     w.ui.pilSaveImagePushButton.click()
     assert len(calls) == 1
+    assert recorder.exceptions == []
+
+
+def test_save_image_with_nothing_shown_says_so(window, qapp, recorder, monkeypatch):
+    """Nothing loaded: Save image… opens no file dialog and saves no blank picture, and says why (the final
+    review of #465: it fell to the toolbar's Save of the empty matplotlib page)."""
+    from PyQt5.QtWidgets import QFileDialog
+    w = window
+    dialogs, calls = [], []
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: (dialogs.append(a), ('', ''))[1]))
+    monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
+    n = len(recorder.messages)
+    w.ui.pilSaveImagePushButton.click()
+    assert dialogs == [] and calls == []
+    assert recorder.messages[n:] == ['Show frames, a GID map or GISAXS first.']
     assert recorder.exceptions == []
 
 
