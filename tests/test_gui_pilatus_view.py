@@ -337,3 +337,31 @@ def test_save_image_on_the_gid_map_page_is_the_toolbars_save(loaded, qapp, recor
     w.ui.pilSaveImagePushButton.click()
     assert len(calls) == 1
     assert recorder.exceptions == []
+
+
+def test_save_image_failure_is_a_warning_not_a_raise(loaded, qapp, recorder, tmp_path, monkeypatch):
+    from views import image_save
+    w = loaded
+    _frames(w, qapp)
+
+    def boom(*a, **k):
+        raise RuntimeError('boom')
+
+    monkeypatch.setattr(image_save, 'save_image', boom)
+    recorder.save_name = str(tmp_path / 'frames.png')
+    n = len(recorder.messages)
+    w.ui.pilSaveImagePushButton.click()
+    new = recorder.messages[n:]
+    assert len(new) == 1 and 'not saved' in new[0] and 'boom' in new[0]
+    assert not (tmp_path / 'frames.png').exists()
+    assert recorder.exceptions == []
+
+
+def test_save_image_adds_the_extension_of_the_filter(loaded, qapp, recorder, tmp_path):
+    w = loaded
+    _frames(w, qapp)
+    recorder.save_name = str(tmp_path / 'noext')
+    w.ui.pilSaveImagePushButton.click()
+    assert (tmp_path / 'noext.png').stat().st_size > 1000
+    assert any('noext.png' in m for m in recorder.messages)
+    assert recorder.exceptions == []

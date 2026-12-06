@@ -5633,14 +5633,18 @@ class MainWindow (QMainWindow):
         if not self.pilFramesShown():
             self.ui.pilMplWidget.toolbar.save_figure()
             return
-        name=str(QFileDialog.getSaveFileName(self,'Save the frames shown',self.directory,
-                                             'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[0])
+        name,chosen=QFileDialog.getSaveFileName(self,'Save the frames shown',self.directory,
+                                                'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[:2]
+        name=str(name)
         if not name:
             return
+        if not os.path.splitext(name)[1]:       # matplotlib would add .png itself: name the file that is written
+            ext=next((e for e in ('.png','.pdf','.svg') if '*'+e in str(chosen)),'.png')
+            name+=ext
         from views import image_save
         try:
             image_save.save_image(self.pilFrames.state(),name,dpi=self.PIL_SAVE_DPI)
-        except (OSError,ValueError) as e:
+        except Exception as e:
             self.notify('The image was not saved: %s' % e)
             return
         self.exportNotice([name])
