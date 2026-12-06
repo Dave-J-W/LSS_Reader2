@@ -7615,7 +7615,6 @@ class MainWindow (QMainWindow):
                     row=np.arange(self.pilatus.NROWS)
                     col=np.arange(ini,fin+1)
                     col,row=np.meshgrid(col,row)
-                    print(ini, fin)
                     data=[]
                     self.uipdburn.plotWidget.canvas.ax.clear()
                     self.uipdburn.plotWidget.canvas.ax.set_xlabel('Time (sec.)')
@@ -7644,7 +7643,6 @@ class MainWindow (QMainWindow):
                     x=data[:,0]
                     y=data[:,1]
                     yerr=data[:,2]
-                    print(y)
                     if self.uipdburn.gidComboBox.currentText()=='Location':
                         self.uipdburn.plotWidget.canvas.ax.set_ylabel('Relative Location '+r'$[\AA^{-1}]$')
                         y=4.0*np.pi*np.sin((self.pilSelected_Dth[0]+(data[:,1]-cen)*self.pilatus.pix_size/self.pilSelected_PDist[0])/2.0)/self.pilSelected_Wavelength[0]

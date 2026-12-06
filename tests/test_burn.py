@@ -66,6 +66,30 @@ def test_reflectivity_burn_recovers_known_decay(burn, qapp, recorder):
     assert d.Label.text() == 'Burn test for Scan #1'
 
 
+def test_the_legacy_gid_burn_prints_nothing(window, qapp, recorder, tmp_path, capsys):
+    """#473: the legacy GID burn (the dialog's GID box) printed its column range and its values to the console on
+    every run."""
+    w = window
+    w.openSpecFile(fname=synth.make_gid_burn_dataset(tmp_path / 'gb', seed=3))
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [0])
+    sweep._select_images(w, qapp)
+    d = _open_burn_dialog(w, qapp)
+    lam, dth = w.pilSelected_Wavelength[0], w.pilSelected_Dth[0]     # Å, radians
+    q = 4.0 * np.pi * np.sin(dth / 2.0) / lam                         # Qxy at the detector's centre
+    d.rangeLineEdit.setText('%.4f:%.4f' % (0.9 * q, 1.1 * q))
+    capsys.readouterr()
+    i = d.gidComboBox.findText('Intensity')
+    d.gidComboBox.setCurrentIndex(i)
+    d.gidComboBox.activated.emit(i)
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    t, y, err, fit = _plotted(d)
+    assert len(t) == len(w.selectedPilFramesNums) > 1                # the burn ran
+    assert capsys.readouterr().out == ''
+
+
 def test_burn_dialog_refuses_a_scan_that_varies(loaded, qapp, dataset, recorder):
     """A reflectivity scan (Qz changes from frame to frame) is not a burn
     test. Since 2026-11-23 (owner, Q-UI-A10) Burn Test is greyed out for a
