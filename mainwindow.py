@@ -5014,6 +5014,10 @@ class MainWindow (QMainWindow):
                  'file is opened (owner, 2026-11-23, Q9)'),
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
                  'Show the whole frame. The remembered zoom stays: Home brings it back.'),
+                ('pilSaveImagePushButton','Save image…',self.pilSaveImage,
+                 'Save the frames shown as a picture (PNG, PDF or SVG): the same frames, colour scale, zoom, '
+                 'titles and boxes, drawn by matplotlib at %d dpi. On the GID map and GISAXS views, the '
+                 'toolbar\'s Save does it' % self.PIL_SAVE_DPI),
                 ):
             b=QPushButton(text,self.ui.pilViewHost)
             b.setObjectName(name)
@@ -5620,6 +5624,26 @@ class MainWindow (QMainWindow):
         self.pilDisplay['zoom']=None
         self.pilApplyZoom()
         self.pilSaveDisplay()
+
+    PIL_SAVE_DPI=150
+
+    def pilSaveImage(self,*args):
+        """Save image… (#465): the frames shown, as the panel shows them, in a file drawn by matplotlib
+        (views.image_save). The GID map and GISAXS views are saved with their toolbar's Save."""
+        if not self.pilFramesShown():
+            self.ui.pilMplWidget.toolbar.save_figure()
+            return
+        name=str(QFileDialog.getSaveFileName(self,'Save the frames shown',self.directory,
+                                             'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[0])
+        if not name:
+            return
+        from views import image_save
+        try:
+            image_save.save_image(self.pilFrames.state(),name,dpi=self.PIL_SAVE_DPI)
+        except (OSError,ValueError) as e:
+            self.notify('The image was not saved: %s' % e)
+            return
+        self.exportNotice([name])
 
     def pilHome(self,*args):
         self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Home, not after

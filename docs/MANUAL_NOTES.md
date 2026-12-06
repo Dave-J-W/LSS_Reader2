@@ -1768,3 +1768,13 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Caveat:** the matplotlib toolbar (zoom, pan and save buttons) now shows only with the GID map and GISAXS;
   the frames have no zoom or pan buttons, only the mouse. A wheel zoom is remembered a quarter of a second after
   the wheel stops, or at once when the frame changes.
+
+## Save image… below the Pilatus view (#465, 2026-12-05)
+
+- **Control:** the Save image… button beside Home and Fit all, below the Pilatus view.
+- **What it does:** asks for a file name and writes the frames shown as a PNG, PDF or SVG at 150 dpi, drawn by
+  matplotlib from what the panel shows: the same frames, colour scale, zoom, titles and boxes. The status bar and
+  the Messages pane name the file written. On the GID map and GISAXS page the button is the matplotlib toolbar's
+  Save.
+- **When to use it:** a picture of the frames for a talk or a report, as you have them on screen.
+- **Caveat:** the file draws every tile's tick labels, and the cursor readout is not in the file.

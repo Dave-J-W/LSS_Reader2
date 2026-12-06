@@ -292,3 +292,48 @@ def test_a_live_slider_uses_the_log_box_its_limits_were_made_for(loaded, qapp, r
     sc = w.pilFrames.scale()
     assert sc['log'] == (not log) and (sc['vmin'], sc['vmax']) == pytest.approx(w.pilSliderValues())
     assert recorder.exceptions == []
+
+
+def test_save_image_writes_the_frames_shown(loaded, qapp, recorder, tmp_path, monkeypatch):
+    from views import image_save
+    w = loaded
+    _frames(w, qapp)
+    got = []
+    real = image_save.save_image
+
+    def spy(state, path, dpi=150):
+        got.append((state, dpi))
+        return real(state, path, dpi=dpi)
+
+    monkeypatch.setattr(image_save, 'save_image', spy)
+    recorder.save_name = str(tmp_path / 'frames.png')
+    w.ui.pilSaveImagePushButton.click()
+    assert (tmp_path / 'frames.png').stat().st_size > 1000
+    assert len(got) == 1 and got[0][1] == w.PIL_SAVE_DPI == 150
+    shown = w.pilFrames.state()
+    assert len(got[0][0]['frames']) == len(shown['frames']) >= 1       # the frames on the panel, not others
+    assert np.array_equal(got[0][0]['frames'][0]['data'], shown['frames'][0]['data'])
+    assert got[0][0]['scale'] == shown['scale']
+    import matplotlib.image as mimg
+    assert mimg.imread(str(tmp_path / 'frames.png')).shape[0] > 100
+    assert any('frames.png' in m for m in recorder.messages)
+    # cancelled: no new file, nothing said
+    before_files, before_msgs = sorted(os.listdir(tmp_path)), len(recorder.messages)
+    recorder.save_name = ''
+    w.ui.pilSaveImagePushButton.click()
+    assert sorted(os.listdir(tmp_path)) == before_files
+    assert len(recorder.messages) == before_msgs and len(got) == 1
+    assert not recorder.failures
+    assert recorder.exceptions == []
+
+
+def test_save_image_on_the_gid_map_page_is_the_toolbars_save(loaded, qapp, recorder, monkeypatch):
+    w = loaded
+    _frames(w, qapp)
+    w.pilFigureReset()
+    assert w.ui.pilStack.currentIndex() == 1
+    calls = []
+    monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
+    w.ui.pilSaveImagePushButton.click()
+    assert len(calls) == 1
+    assert recorder.exceptions == []
