@@ -79,6 +79,34 @@ def _text(v):
     return 'about %d' % v if isinstance(v, int) else str(v)
 
 
+def _drawn_texts(ax):
+    """{'title', 'x', 'y'}: the texts a plot was drawn with, before renames. A matplotlib Axes, or a pyqtgraph panel
+    that says them itself (#475: views.spectra.SpectraPanel.drawn_texts)."""
+    if hasattr(ax, 'drawn_texts'):
+        return dict(ax.drawn_texts())
+    return {'title': mplwidget.drawn_text(ax.title), 'x': mplwidget.drawn_text(ax.xaxis.label),
+            'y': mplwidget.drawn_text(ax.yaxis.label)}
+
+
+def _limits(ax, axis):
+    """The view of a plot's ``axis`` ('x' or 'y'), in data units: get_xlim / get_ylim, or the panel's view_range."""
+    if hasattr(ax, 'view_range'):
+        return tuple(ax.view_range()[0 if axis == 'x' else 1])
+    return ax.get_xlim() if axis == 'x' else ax.get_ylim()
+
+
+def _curve_names(ax):
+    """The names of the curves a rule can style, in order (mplwidget.data_curves, or the panel's curve_names)."""
+    if hasattr(ax, 'curve_names'):
+        return list(ax.curve_names())
+    return [name for _line, name in mplwidget.data_curves(ax)]
+
+
+def _matplotlib(ax):
+    """Whether a plot is a matplotlib Axes (matplotlib's editor, Axes and curves..., takes only those)."""
+    return hasattr(ax, 'get_xlim') and hasattr(ax, 'figure')
+
+
 def _combo(parent, items):
     """A combo box of (shown, value) pairs."""
     w = QComboBox(parent)
@@ -348,8 +376,9 @@ class PlotOptionsDialog(QDialog):
             pid, _name, ax = cur
             entry = self._entry(pid) or {}
             names = entry.get('labels') or {}
-            for key, t in (('title', ax.title), ('x', ax.xaxis.label), ('y', ax.yaxis.label)):
-                drawn = mplwidget.drawn_text(t)
+            texts = _drawn_texts(ax)
+            for key in ('title', 'x', 'y'):
+                drawn = texts[key]
                 e = self.labelEdits[key]
                 e.setPlaceholderText(drawn or '(none)')
                 e.setText(names.get(drawn, ''))
@@ -357,11 +386,11 @@ class PlotOptionsDialog(QDialog):
             for axis, (box, lo, hi) in self.rangeFields.items():
                 lim = entry.get(axis + 'lim')
                 box.setChecked(bool(lim))
-                view = ax.get_xlim() if axis == 'x' else ax.get_ylim()
+                view = _limits(ax, axis)
                 vals = lim or view
                 lo.setText('%.6g' % vals[0])
                 hi.setText('%.6g' % vals[1])
-            for pos, (_line, name) in enumerate(mplwidget.data_curves(ax), 1):
+            for pos, name in enumerate(_curve_names(ax), 1):
                 self.curveList.addItem('%d: %s' % (pos, name or '(no name)'))
             if self.curveList.count():
                 self.curveList.setCurrentRow(0)
@@ -374,8 +403,8 @@ class PlotOptionsDialog(QDialog):
         row = self.curveList.currentRow()
         if cur is None or row < 0:
             return None
-        curves = mplwidget.data_curves(cur[2])
-        return (cur[0], row + 1, curves[row][1]) if row < len(curves) else None
+        names = _curve_names(cur[2])
+        return (cur[0], row + 1, names[row]) if row < len(names) else None
 
     def _load_curve(self, *_a):
         at = self._curve_at()
@@ -452,7 +481,7 @@ class PlotOptionsDialog(QDialog):
         was, self._loading = self._loading, True
         try:
             for axis, (box, lo, hi) in self.rangeFields.items():
-                a, b = ax.get_xlim() if axis == 'x' else ax.get_ylim()
+                a, b = _limits(ax, axis)
                 lo.setText('%.6g' % a)
                 hi.setText('%.6g' % b)
                 box.setChecked(True)
@@ -484,9 +513,10 @@ class PlotOptionsDialog(QDialog):
 
     def _fill_axes_menu(self):
         self.axesMenu.clear()
-        plots = self.plots()
+        every = self.plots()
+        plots = [p for p in every if _matplotlib(p[2])]       # #475: not the pyqtgraph panels
         if not plots:
-            a = self.axesMenu.addAction('(no plot drawn on this tab)')
+            a = self.axesMenu.addAction('(no matplotlib plot on this tab)' if every else '(no plot drawn on this tab)')
             a.setEnabled(False)
         for _pid, name, ax in plots:
             self.axesMenu.addAction(name, lambda a=ax: self.edit_axes(a))
