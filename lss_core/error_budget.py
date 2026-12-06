@@ -204,10 +204,11 @@ GID_NOT_IN_SIGMA = ('the monitor (0.04 %, negligible against the counting)',
                     'a within-scan excess (no counting scale for GID)', 'drift between repeated levels')
 
 
-def _integral(xc, d, c, lv, sc, axis):
+def _integral(xc, d, c, lv, sc, axis, u=None, fl=None):
+    from . import gid as gidmod
     j = np.sqrt(np.square(lv) + np.square(sc))
     jl = np.sum(j, axis=axis)
-    cq = np.sqrt(np.sum(np.square(c), axis=axis))
+    cq = np.sqrt(np.sum(np.square(c), axis=axis) + (0.0 if u is None else gidmod.block_floor(c, u, axis, fl) ** 2))
     return dict(x=xc, sum=np.sum(d, axis=axis), counting=cq, level_joins=np.sum(lv, axis=axis),
                 scan_joins=np.sum(sc, axis=axis), joins=jl,
                 level_joins_quadrature=np.sqrt(np.sum(np.square(lv), axis=axis)), total=np.sqrt(cq ** 2 + jl ** 2))
@@ -238,7 +239,9 @@ def gid(result, axes='Angles'):
     parts) on its ``axes`` grid ('Angles' or 'Q', as ``result.products``). In every bin
     σ² = counting² + level_joins² + scan_joins² exactly (on Angles); the integrals add the factors' part
     linearly (``gid.summed_error``). The scan-join part is propagated since 2026-11-29 (#245 item 2); a map made
-    before then has none (zero)."""
+    before then has none (zero). ``counting`` holds the one count a faint cell adds (#448, ``gid.cell_floor``),
+    and in the integrals the one count a faint block adds (``gid.block_floor``)."""
+    from . import gid as gidmod
     p = result.products(axes)
     ep = p.get('err_parts')
     if ep is None:
@@ -246,9 +249,13 @@ def gid(result, axes='Angles'):
     x, y = np.asarray(p['x'], float), np.asarray(p['y'], float)
     d, e = np.asarray(p['data'], float), np.asarray(p['err'], float)
     c, j = np.asarray(ep['counting'], float), np.asarray(ep['join'], float)
+    u = None if ep.get('one_count') is None else np.asarray(ep['one_count'], float)
+    fl = None if u is None else np.asarray(ep['floor'] if ep.get('floor') is not None else gidmod.cell_floor(c, u),
+                                           float)
+    cell = c if u is None else np.sqrt(c ** 2 + fl ** 2)
     lv, sc = _join_split(result, axes, j)
-    out = GIDBreakdown(axes, x, y, d, e, {'counting': c, 'level_joins': lv, 'scan_joins': sc},
-                       _integral(x[0, :], d, c, lv, sc, 0), _integral(y[:, 0], d, c, lv, sc, 1),
+    out = GIDBreakdown(axes, x, y, d, e, {'counting': cell, 'level_joins': lv, 'scan_joins': sc},
+                       _integral(x[0, :], d, c, lv, sc, 0, u, fl), _integral(y[:, 0], d, c, lv, sc, 1, u, fl),
                        list(GID_NOT_IN_SIGMA))
     if axes == 'Q':
         out.notes.insert(0, 'on the Q grid the parts are regridded linearly like σ, so they rebuild it only '

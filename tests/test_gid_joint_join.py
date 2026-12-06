@@ -14,7 +14,7 @@ import pytest
 
 from lss_core import gid as gm, pinhole as ph
 from lss_core.experiment import Experiment
-from test_gid_factor_errors import _level, _two_scan_levels
+from test_gid_factor_errors import _level, _sigma, _two_scan_levels
 
 SPEC = 'sample_data/NX_school/2026sep/20260923'
 TRUTH = {'L1': 1.0, 'L2': 1 / 0.8, 'L3': 1 / 1.25}          # each level's first scan: the factor undoing its efficiency
@@ -73,7 +73,7 @@ def test_joint_reads_the_truth_and_the_chain_does_not(both):
 def test_the_parts_add_up(both):
     _, _, (tt, beta, I, S, info), _ = both
     ok = np.isfinite(S)
-    assert np.allclose(np.hypot(info['counting_err'], info['join_err'])[ok], S[ok], rtol=1e-12)
+    assert np.allclose(_sigma(info)[ok], S[ok], rtol=1e-12)
     assert np.allclose(np.hypot(info['level_join_err'], info['scan_join_err']), info['join_err'], equal_nan=True)
     assert np.nanmax(info['level_join_err'] / I) > 0 and np.nanmax(info['scan_join_err'] / I) > 0
     C = info['unit_cov']['cov']
@@ -104,7 +104,7 @@ def test_one_level_with_two_scans():
     assert abs(math.log(f / SCAN)) < 4 * e / f
     assert not np.nanmax(j['level_join_err']) > 0 and np.nanmax(j['scan_join_err']) > 0
     ok = np.isfinite(S)
-    assert np.allclose(np.hypot(j['counting_err'], j['join_err'])[ok], S[ok], rtol=1e-12)
+    assert np.allclose(_sigma(j)[ok], S[ok], rtol=1e-12)
 
 
 def test_a_level_no_cell_links_keeps_its_scale():
@@ -176,3 +176,18 @@ def test_replicates_agree_with_the_joint_errors():
     assert np.all(np.abs(X.mean(axis=0) - truth) < 1e-3)
     sd = ((X - truth) / E).std(axis=0, ddof=1)
     assert np.all(sd < 1.6) and 0.75 < math.sqrt(np.mean(sd ** 2)) < 1.35
+
+
+@pytest.mark.parametrize('method', ['chain', 'joint'])
+def test_a_faint_map_has_no_cell_of_sigma_zero_on_every_join_path(method):
+    """#448 on the join paths (the code review of c95eba25): at a monitor of 300 most cells count 0-3, and
+    every path (levels chained or refitted at once, and one level of two scans) writes σ > 0 in every cell,
+    rebuilt from its three parts."""
+    infos, _ = _two_scan_levels(448, monitor=300)
+    for levels in (infos, infos[:1]):
+        tt, beta, I, S, info = ph.join_levels(levels, labels=['L1', 'L2', 'L3'][:len(levels)], method=method)
+        ok = np.isfinite(S)
+        var = (info['counting_err'] / info['one_count_err']) ** 2
+        assert np.mean(var[ok] < ph.LOW_COUNTS) > 0.5                     # mostly faint cells
+        assert np.all(S[ok] > 0) and (S[ok][var[ok] < 0.5] > 0).all()
+        assert np.allclose(_sigma(info)[ok], S[ok], rtol=1e-12)

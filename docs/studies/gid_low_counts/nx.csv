@@ -1,0 +1,27 @@
+quantity,value
+cells,53262
+sigma 0 before,8540
+sigma 0 now,0
+cells with one count added,31339
+median sigma now / before on cells of 1-3 counts,1.226
+h integrals (over beta) changed,0
+h integrals,66
+v integrals (over 2theta) changed,0
+v integrals,807
+fewest counts in an h integral,391.8
+fewest counts in a v integral,9.954
+h integrals with sigma below a cell,0
+v integrals with sigma below a cell,30
+lowest v integral sigma / its largest cell sigma,0.1659
+cells with 0 counts,8540
+cells with 1 counts,9184
+cells with 2 counts,7898
+cells with 3 counts,5717
+cells with 4 counts,4062
+cells with 5 counts,2964
+cells with 6 counts,2378
+cells with 7 counts,2052
+cells with 8 counts,1801
+cells with 9 counts,1529
+cells with 10 counts,1272
+cells with more than 10 counts,5865

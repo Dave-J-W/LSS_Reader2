@@ -462,7 +462,8 @@ GID_STYLE = {
 }
 # Reflection guy's table (docs/notes/2026-11-29-error-contributions-gid-tab.md, #241): the default pinhole patch.
 GID_ROWS = (
-    ('counting', 'Counting, per (2θ, β) bin', 'yes', 'σ = √ΣN / ΣW × the mean monitor (N raw counts, W = M·A·P·R)',
+    ('counting', 'Counting, per (2θ, β) bin', 'yes', 'σ = √ΣN / ΣW × the mean monitor (N raw counts, W = M·A·P·R); '
+     '√(ΣN + 1) / ΣW where ΣN is under 3.5, and in an integral or cut one count once where its sum is (#448)',
      'GID worksheet: rows, bins', ('docs/COMPARISONS.md',)),
     ('level_joins', 'Qz-level join factors', 'yes; common to a level, so added linearly in integrals and cuts',
      'σ² = σ_c² + σ_level² + σ_scan²; σ_level/I = √(hᵀ C h), h the (level, scan) units\' shares of the bin, C from '

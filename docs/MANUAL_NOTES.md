@@ -1866,3 +1866,9 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **When to use it:** nothing to do for the usual case; choose "Tiles: 4" or "Tiles: 6" to see a longer selection
   side by side.
 - **Caveat:** display only, no number changes. Note `docs/notes/2026-12-06-owner-three-or-four-frames-tiled.md`.
+
+## GID map: a faint cell's error bar is never 0 (#448, 2026-12-06)
+
+- **What changed:** in the pinhole GID map (the default patch), a cell of 0-3 counts gets one count's variance more in its error, σ = √(ΣN + 1) / ΣW, so a cell that counted nothing has σ = one count, not 0 (on NX 11 + 12, 16 % of the cells had σ 0). Cells of 4 or more counts are as before.
+- **Integrals and cuts** (Save GID's integrals, GID Cut, the error window's GID integrals) add the count once, where the sum itself holds under 3.5 counts, not once per faint cell: a sum of many faint cells keeps an honest error. On NX 11 + 12 no integral changes (the faintest holds 9.95 counts).
+- **Caveat:** below about one expected count a cell's ± σ holds the truth more often than 68 % (96-99 %), on the safe side. Below about 0.4 expected counts a cell counts nothing more than 68 % of the time, so there no error bar can hold the truth just 68 % of the time. The legacy patch (pinhole off) is unchanged and still writes σ 0. The study: `docs/studies/gid_low_counts/summary.md`.

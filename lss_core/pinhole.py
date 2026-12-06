@@ -1849,7 +1849,11 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
       covariances; ``counting_err``, ``level_join_err``, ``scan_join_err``
       and the factors' ``join_err`` = √(level² + scan²) the parts (same layout
       as the map). The factors' part is common to many cells, so a sum over
-      cells adds it linearly (``gid.summed_error``, #245);
+      cells adds it linearly (``gid.summed_error``, #245). A cell whose
+      counting variance is below ``LOW_COUNTS`` (3.5 counts²) adds one
+      count's variance (#448, ``one_count``): σ² = counting² + one_count² +
+      join², ``one_count_err`` the σ of one count in every cell (the
+      counting part stays without it, for the integrals);
     - ``transverse``: 'intersection' (IDL) keeps the 2θ bins every level
       has; 'union' keeps all, NaN where no level has data at that β.
     - ``unmatched``: what to do with a level that shares 2θ bins with the
@@ -1895,11 +1899,12 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
             s = np.sqrt(_cell_var(lv)[k]) / lv['all_weights'][k]
         rel = lv.get('scan_join_rel')
         sj = i * np.asarray(rel, float)[k] if rel is not None else np.zeros_like(s)
+        unit, fl = one_count(_cell_var(lv)[k], lv['all_weights'][k])               # #448
         c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
-        return c, lv['beta'], i * m, np.sqrt(s ** 2 + sj ** 2) * m, dict(
+        return c, lv['beta'], i * m, np.sqrt(s ** 2 + fl ** 2 + sj ** 2) * m, dict(
             factors={}, transverse=transverse, sum_counts=lv['all_counts'][k], sum_weights=lv['all_weights'][k],
-            counting_err=s * m, join_err=sj * m, level_join_err=np.zeros_like(s), scan_join_err=sj * m,
-            level_cov=dict(levels=list(labels or ['level 1'])[:1], cov=np.zeros((1, 1))))
+            counting_err=s * m, one_count_err=unit * m, join_err=sj * m, level_join_err=np.zeros_like(s),
+            scan_join_err=sj * m, level_cov=dict(levels=list(labels or ['level 1'])[:1], cov=np.zeros((1, 1))))
     edges = levels[0]['edges']
     for lv in levels[1:]:
         if len(lv['edges']) != len(edges) or not np.allclose(lv['edges'], edges):
@@ -2106,7 +2111,8 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         unit_cov = (M * V) @ M.T if NN else np.zeros((len(units), len(units)))
     s_counting, s_level, s_scan = s, i * rel_part['level'], i * rel_part['scan']
     s_join = np.sqrt(s_level ** 2 + s_scan ** 2)     # kept apart for the integrals: common to many cells
-    s = np.sqrt(s ** 2 + s_join ** 2)
+    unit, fl = one_count(vc, wc)                     # #448: one count where a cell's variance is under 3.5
+    s = np.sqrt(s ** 2 + fl ** 2 + s_join ** 2)
     sel = every if transverse == 'intersection' else have
     if not sel.any():
         raise ValueError('the levels have no 2theta range in common')
@@ -2115,7 +2121,8 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     bcent = 0.5 * (bedges[:-1] + bedges[1:])
     info = dict(factors=factors, beta_step_deg=bstep, transverse=transverse,
                 sum_counts=nc[sel][:, rows], sum_weights=wc[sel][:, rows], unscaled_seams=seams,
-                counting_err=s_counting[sel][:, rows] * mean_m, join_err=s_join[sel][:, rows] * mean_m,
+                counting_err=s_counting[sel][:, rows] * mean_m, one_count_err=unit[sel][:, rows] * mean_m,
+                join_err=s_join[sel][:, rows] * mean_m,
                 level_join_err=s_level[sel][:, rows] * mean_m, scan_join_err=s_scan[sel][:, rows] * mean_m,
                 level_cov=dict(levels=[labels[k] for k in order], cov=level_cov),
                 unit_cov=dict(units=[(labels[k], (levels[k].get('scan_chain') or {}).get('scans', [None])[u]
@@ -2182,6 +2189,31 @@ def _cell_var(lv):
     return lv['all_counts'] if v is None else v
 
 
+# #448: a map cell whose counting variance is below this many counts² (its counts, ΣN; with a background frame
+# N + k²σ_B², #466) gets one count's variance more in its σ: σ = √(ΣV + 1)/ΣW, the flat-prior posterior's for the
+# cell's rate (Gamma(ΣN + 1, ΣW)). The same threshold as reflectivity's (errors.LOW_BACKGROUND, C111; owner,
+# 2026-12-04: "3 counts inclusive (actually something like 3.5?)"): a cell of 3 counts is in, and a cell of 4
+# counts or more writes the σ it wrote before. Before, a cell that counted nothing had σ 0 (NX 11 + 12: 16 % of
+# the map's cells), and below 1 expected count I ± σ held the truth 0-55 % of the time (exact Poisson; synthetic
+# maps 12-46 %). With the count added: 92-100 % below 1 count (synthetic 96-99 %), at 1-4 counts at worst 60 %
+# (synthetic 67-73 %), unchanged from 6 expected counts (C123, tests/tools/gid_low_counts.py). The count is the
+# cell's only: an integral or a cut adds its cells' counting variance without it and one count once, where the
+# block's own variance is below the threshold (gid.summed_error, gid.block_floor), so a sum of many faint cells
+# keeps an honest error (one count per faint cell would make it several times too large, C123).
+LOW_COUNTS = 3.5
+
+
+def one_count(var, w):
+    """(unit, floor) per cell: ``unit`` the σ of one count, 1/ΣW (NaN where ΣW is 0), and ``floor`` the part a
+    cell's σ adds for #448: ``unit`` where its counting variance ``var`` (counts²) is below ``LOW_COUNTS``, else
+    0. σ² = var/ΣW² + floor² (+ the factors' part)."""
+    w = np.asarray(w, float)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        unit = np.where(w > 0, 1.0 / np.where(w > 0, w, 1.0), np.nan)
+    floor = np.where(np.isfinite(unit) & (np.asarray(var, float) < LOW_COUNTS), unit, 0.0)
+    return unit, floor
+
+
 def _join_one_level_joint(lv, transverse, log, labels):
     """``join_levels`` of one level with several scans, ``method='joint'`` (#263): the scans refitted at once on
     the level's own (2θ, β) cells; all of the factors' part is the scans'."""
@@ -2206,13 +2238,14 @@ def _join_one_level_joint(lv, transverse, log, labels):
     idx = [(0, u) for u in range(len(Ws))]
     total = [_scan_factor(lv, u) / ei for u, ei in enumerate(e)]
     extra = _joint_report(jfit, idx, total, {0: 0}, [lv], [label], {}, log, len(lv['beta']), np.asarray(lv['beta']))
+    unit, fl = one_count(vc, wc)                                                   # #448
     c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
     info = dict(factors={}, transverse=transverse, sum_counts=nc, sum_weights=wc, counting_err=s * m,
-                join_err=sj * m, level_join_err=np.zeros_like(s), scan_join_err=sj * m,
+                one_count_err=unit * m, join_err=sj * m, level_join_err=np.zeros_like(s), scan_join_err=sj * m,
                 level_cov=dict(levels=[label], cov=np.zeros((1, 1))),
                 unit_cov=dict(units=[(label, sc) for sc in chain['scans']], cov=jfit['cov']), join_method='joint')
     info.update(extra)
-    return c, lv['beta'], i * m, np.sqrt(s ** 2 + sj ** 2) * m, info
+    return c, lv['beta'], i * m, np.sqrt(s ** 2 + fl ** 2 + sj ** 2) * m, info
 
 
 def _unit_index(units):

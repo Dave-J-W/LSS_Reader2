@@ -8667,7 +8667,7 @@ class MainWindow (QMainWindow):
             self.gidWorksheetResults()
 
     def gidErrorParts(self):
-        """The (counting, join) parts of the map's error (lss_core.gid.error_parts), for a pinhole map whose
+        """The (counting, join, one_count) parts of the map's error (lss_core.gid.error_parts), for a pinhole map whose
         joins are known and match the map on show; None otherwise (the legacy patch, a background-subtracted
         map), and then the integrals add sigma in quadrature as before."""
         if not getattr(self,'gidPinholeMap',False):
@@ -11702,15 +11702,15 @@ class MainWindow (QMainWindow):
                 ini=np.where(self.pilGIDYAxs_Q[:,0]>=start)[0][0]
                 fin=np.where(self.pilGIDYAxs_Q[:,0]<=end)[0][-1]
                 xaxis=self.pilGIDXAxs_Q[0,:]
-                ep=getattr(self,'pilGIDErrParts_Q',None)       # #245: the level-join part adds linearly
-                blk=None if ep is None else (ep['counting'][ini:fin,:],ep['join'][ini:fin,:])
+                ep=getattr(self,'pilGIDErrParts_Q',None)       # #245: the level-join part adds linearly; #448: one count per faint cut
+                blk=gidmod.cut_parts(ep,np.s_[ini:fin,:])
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[ini:fin,:],axis=0),gidmod.summed_error(self.pilGIDDataErr_Q[ini:fin,:],blk,0))).transpose()
             elif self.ui.pilCutDirComboBox.currentIndex()==1:
                 ini=np.where(self.pilGIDXAxs_Q[0,:]>=start)[0][0]
                 fin=np.where(self.pilGIDXAxs_Q[0,:]<=end)[0][-1]
                 xaxis=self.pilGIDYAxs_Q[:,0]
                 ep=getattr(self,'pilGIDErrParts_Q',None)
-                blk=None if ep is None else (ep['counting'][:,ini:fin],ep['join'][:,ini:fin])
+                blk=gidmod.cut_parts(ep,np.s_[:,ini:fin])
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[:,ini:fin],axis=1),gidmod.summed_error(self.pilGIDDataErr_Q[:,ini:fin],blk,1))).transpose()
         else:
             if self.ui.pilCutDirComboBox.currentIndex()==0:
@@ -13433,6 +13433,9 @@ class MainWindow (QMainWindow):
                 self.gidLevels=list(res.levels)
                 if res.info:
                     self.gidPinholeInfo,self.gidJoinInfo=res.info.get('levels'),res.info.get('join')
+                # #448: a remade map's error parts are known only for a pinhole one (as gidPatch sets it); before,
+                # the flag was left from the last patch, and a sum then took every faint cell's one count
+                self.gidPinholeMap=bool(getattr(getattr(res,'params',None),'pinhole',False)) and bool(res.info)
                 self.gidShowMap()
             else:
                 return

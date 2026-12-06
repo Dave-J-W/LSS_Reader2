@@ -64,7 +64,9 @@ def test_the_patch_sigma_holds_it(split11):
     patch = gm.pinhole_patch(frames[:21] + b, gm.GIDParams(response='none'))[0]
     S = np.array([p[:, 3] for p in patch])
     ok = np.isfinite(S)
-    assert np.allclose(S[ok], np.hypot(info['counting_err'], info['join_err'])[ok], rtol=1e-12)
+    fl = gm.cell_floor(info['counting_err'], info['one_count_err'])      # #448: a cell of 0-3 counts, one count
+    assert (fl[ok] > 0).any()
+    assert np.allclose(S[ok], np.sqrt(info['counting_err'] ** 2 + fl ** 2 + info['join_err'] ** 2)[ok], rtol=1e-12)
     assert (S[ok] > info['counting_err'][ok] * (1 + 1e-9)).any()       # larger than counting alone somewhere
 
 
@@ -108,7 +110,7 @@ def test_the_level_factors_are_a_chain(three):
     assert not np.nanmax(info['scan_join_err']) > 0                      # one scan per level
     rel = info['level_join_err'] / I
     assert np.nanmax(rel) <= math.sqrt(max(cov[1, 1], cov[2, 2])) * (1 + 1e-9)
-    assert np.allclose(np.hypot(info['counting_err'], info['join_err']), S, equal_nan=True)
+    assert np.allclose(_sigma(info), S, equal_nan=True)
 
 
 def test_two_levels_as_before():
@@ -117,6 +119,12 @@ def test_two_levels_as_before():
     cov = uncertainty.chain_covariance([np.array([1.0, 0.0])], [0.014])
     w = [np.array([3.0, 1.0]), np.array([1.0, 1.0])]
     assert ph.factor_rel(w, cov) == pytest.approx([0.25 * 0.014, 0.5 * 0.014])
+
+
+def _sigma(info):
+    """The map's σ from its parts: counting, the one count a cell of 0-3 counts adds (#448), the joins."""
+    fl = gm.cell_floor(info['counting_err'], info['one_count_err'])
+    return np.sqrt(info['counting_err'] ** 2 + fl ** 2 + info['join_err'] ** 2)
 
 
 def _two_scan_levels(seed, monitor=1e5):
@@ -138,7 +146,7 @@ def test_scan_joins_reach_the_level_factors():
     assert cov[1, 1] > 1.3 * (f['L2'][1] / f['L2'][0]) ** 2               # its fit, plus the scans' noise there
     assert np.nanmax(info['scan_join_err'] / I) > 0 and np.nanmax(info['level_join_err'] / I) > 0
     assert np.allclose(np.hypot(info['level_join_err'], info['scan_join_err']), info['join_err'], equal_nan=True)
-    assert np.allclose(np.hypot(info['counting_err'], info['join_err']), S, equal_nan=True)
+    assert np.allclose(_sigma(info), S, equal_nan=True)
 
 
 @pytest.mark.slow
