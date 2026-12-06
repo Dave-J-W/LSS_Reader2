@@ -53,14 +53,26 @@ def flat_points(panel, k, n=3):
     return [((cc[i] + 1 + 0.5) * (x1 - x0) / cols + x0, (rr[i] + 1 + 0.5) * (y1 - y0) / rows + y0) for i in pick]
 
 
-def grab(panel):
-    """The panel's viewport as uint8 RGB (rows from the top) and its device pixel ratio."""
-    QtWidgets.QApplication.processEvents()
-    q = panel.glw.viewport().grab().toImage().convertToFormat(QtGui.QImage.Format.Format_RGB888)
+def _rgb(image):
+    """A QImage as uint8 RGB (rows from the top), copied out of Qt's memory (skill pyqtgraph)."""
+    q = image.convertToFormat(QtGui.QImage.Format.Format_RGB888)
     p = q.constBits()
     p.setsize(q.sizeInBytes())
     a = np.frombuffer(p, np.uint8).reshape(q.height(), q.bytesPerLine())[:, :3 * q.width()]
-    return a.reshape(q.height(), q.width(), 3).copy(), q.devicePixelRatio()
+    return a.reshape(q.height(), q.width(), 3).copy()
+
+
+def grab(panel):
+    """The panel's viewport as uint8 RGB (rows from the top) and its device pixel ratio."""
+    QtWidgets.QApplication.processEvents()
+    q = panel.glw.viewport().grab().toImage()
+    return _rgb(q), q.devicePixelRatio()
+
+
+def bar_colours(panel):
+    """The colours the colour bar paints, uint8 RGB (n, 3) from its lowest: its pixmap, a column of 256 (MEASURED
+    2026-12-05: its row 0 is the lowest colour)."""
+    return _rgb(panel._bar.bar.pixmap().toImage()).reshape(-1, 3)
 
 
 def grab_rgb(panel, k, x, y):
@@ -77,7 +89,7 @@ def settle(panel, passes=10):
     """Handle events until the tiles stop moving on the screen: pyqtgraph lays a panel out again after its first
     paints, as an axis's width follows its tick labels (MEASURED 2026-12-05, 900 x 500, after set_tiles(2): the
     first tile's view 362.5, 358.5, then 308.0 pixels wide over two passes). A mouse event placed by an older
-    layout lands elsewhere."""
+    layout lands elsewhere. AssertionError if the tiles still move after ``passes`` passes."""
     last = None
     for _ in range(passes):
         QtWidgets.QApplication.processEvents()
@@ -85,6 +97,15 @@ def settle(panel, passes=10):
         if now == last:
             return
         last = now
+    raise AssertionError('the panel\'s layout did not settle in %d event passes: the tiles still moved, last at %r'
+                         % (passes, last))
+
+
+def data_at(panel, k, p):
+    """The data point (x, y) of tile ``k`` at the viewport's pixel ``p``, by the view shown now. No event is
+    handled (it brings the view's transform up to date, as ViewBox.mapSceneToView does)."""
+    back = panel._tiles[k].vb.mapSceneToView(panel.glw.mapToScene(p))
+    return float(back.x()), float(back.y())
 
 
 def viewport_point(panel, k, x, y):
@@ -92,8 +113,7 @@ def viewport_point(panel, k, x, y):
     Qt's mouse events carry whole pixels, so a test compares with the second."""
     vb = panel._tiles[k].vb
     p = panel.glw.mapFromScene(vb.mapViewToScene(QtCore.QPointF(float(x), float(y))))
-    back = vb.mapSceneToView(panel.glw.mapToScene(p))
-    return p, (float(back.x()), float(back.y()))
+    return p, data_at(panel, k, p)
 
 
 def _send(panel, kind, p, button, buttons):
@@ -101,13 +121,25 @@ def _send(panel, kind, p, button, buttons):
     QtWidgets.QApplication.sendEvent(panel.glw.viewport(), ev)
 
 
+def move_at(panel, p):
+    """The mouse moved, no button held, to the viewport's pixel ``p`` (anywhere: on a tile or off every tile),
+    ``MOVE_GAP_MS`` after the last move."""
+    QtTest.QTest.qWait(MOVE_GAP_MS)
+    _send(panel, QtCore.QEvent.Type.MouseMove, p, QtCore.Qt.MouseButton.NoButton, QtCore.Qt.MouseButton.NoButton)
+
+
 def mouse_move(panel, k, x, y):
     """The mouse moved, no button held, to the data point (x, y) of tile ``k``; returns that pixel's data point."""
     QtTest.QTest.qWait(MOVE_GAP_MS)
     settle(panel)
     p, xy = viewport_point(panel, k, x, y)
-    _send(panel, QtCore.QEvent.Type.MouseMove, p, QtCore.Qt.MouseButton.NoButton, QtCore.Qt.MouseButton.NoButton)
+    move_at(panel, p)
     return xy
+
+
+def mouse_leave(panel):
+    """The mouse left the panel's viewport (Qt's Leave event)."""
+    QtWidgets.QApplication.sendEvent(panel.glw.viewport(), QtCore.QEvent(QtCore.QEvent.Type.Leave))
 
 
 def mouse_drag(panel, k, start, end, button, steps=3):
@@ -130,14 +162,21 @@ def mouse_drag(panel, k, start, end, button, steps=3):
     return a_xy, b_xy
 
 
-def wheel(panel, k, x, y, notches=1):
-    """The wheel turned by ``notches`` (120 each; > 0 away from the user, which zooms in) over the data point
-    (x, y) of tile ``k``; returns that pixel's data point."""
-    settle(panel)
-    p, xy = viewport_point(panel, k, x, y)
+def wheel_at(panel, p, notches=1):
+    """The wheel turned by ``notches`` (120 each; > 0 away from the user, which zooms in) at the viewport's
+    pixel ``p``. No event is handled before or after it, so a test can send several notches inside one wheel
+    gesture whatever the machine's speed."""
     vp = panel.glw.viewport()
     ev = QtGui.QWheelEvent(QtCore.QPointF(p), QtCore.QPointF(vp.mapToGlobal(p)), QtCore.QPoint(0, 0),
                            QtCore.QPoint(0, 120 * int(notches)), QtCore.Qt.MouseButton.NoButton,
                            QtCore.Qt.KeyboardModifier.NoModifier, QtCore.Qt.ScrollPhase.NoScrollPhase, False)
     QtWidgets.QApplication.sendEvent(vp, ev)
+
+
+def wheel(panel, k, x, y, notches=1):
+    """The wheel turned by ``notches`` over the data point (x, y) of tile ``k``, once the layout has settled;
+    returns that pixel's data point."""
+    settle(panel)
+    p, xy = viewport_point(panel, k, x, y)
+    wheel_at(panel, p, notches)
     return xy

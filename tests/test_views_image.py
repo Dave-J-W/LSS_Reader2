@@ -47,6 +47,12 @@ def reports(panel):
     return got
 
 
+def outlast_the_wheel():
+    """Handle events for longer than a wheel takes to settle (views.image.WHEEL_SETTLE_MS)."""
+    from views.image import WHEEL_SETTLE_MS
+    QtTest.QTest.qWait(WHEEL_SETTLE_MS + 100)
+
+
 def test_an_empty_panel_one_tile_no_data(panel):
     s = panel.state()
     assert panel.tiles() == 1 and s['frames'][0]['data'] is None and s['interpolation'] == 'nearest'
@@ -176,6 +182,30 @@ def test_a_new_scale_recolours_the_frames_shown(panel):
     assert np.array_equal(panel.colours(0), mpl_colours(a, False, 0.0, 50.0, 'magma'))
 
 
+def test_the_colour_bar_shows_the_scale(panel):
+    ramp = np.linspace(0.0, 1.0, 256)[None, :]                     # matplotlib's 256 colours of a map, in order
+    panel.set_scale(True, 1.0, 1000.0, 'magma', 'counts / Monc')
+    for n in (1, 2):                                               # and the bar made again with the tiles
+        panel.set_tiles(n)
+        bar = panel._bar
+        assert bar.levels() == pytest.approx((0.0, 3.0)) and bar.axis.logMode is True
+        assert bar.axis.labelText == 'counts / Monc'
+        assert np.array_equal(panelpix.bar_colours(panel), mpl_colours(ramp, False, 0.0, 1.0, 'magma')[0])
+    panel.set_scale(False, 0.0, 50.0, 'gray')
+    bar = panel._bar
+    assert bar.levels() == pytest.approx((0.0, 50.0)) and bar.axis.logMode is False and bar.axis.labelText == ''
+    assert np.array_equal(panelpix.bar_colours(panel), mpl_colours(ramp, False, 0.0, 1.0, 'gray')[0])
+
+
+def test_the_colours_of_a_tile_without_a_frame_are_refused(panel):
+    panel.set_tiles(2)
+    panel.set_scale(False, 0, 10)
+    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
+    assert panel.colours(0).shape == (10, 20, 3)
+    with pytest.raises(ValueError, match='tile 1 has no frame'):
+        panel.colours(1)
+
+
 def test_a_scale_that_cannot_be_drawn_is_refused_and_changes_nothing(panel):
     panel.set_scale(True, 1.0, 100.0)
     for bad in ((True, 0.0, 10.0), (True, -1.0, 10.0), (False, 5.0, 5.0), (False, 6.0, 5.0), (False, 0.0, np.nan)):
@@ -202,6 +232,21 @@ def test_the_readout_reads_the_tile_under_the_cursor(panel, qapp, recorder):
     assert seen == [(3, 3.0)]
     panelpix.mouse_move(panel, 1, 12.5, 7.5)                        # the mouse itself, through the scene
     assert seen == [(3, 3.0), (1, 1.0)]
+    assert recorder.exceptions == []
+
+
+def test_the_readout_is_cleared_once_when_the_cursor_leaves_the_tiles(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    panel.set_frame(1, np.full((10, 20), 2.0), (0, 20, 0, 10))
+    seen = []
+    panel.cursor.connect(lambda k, x, y, v: seen.append((k, v, bool(np.isnan(x) and np.isnan(y)))))
+    panelpix.mouse_move(panel, 0, 5.5, 5.5)
+    panelpix.move_at(panel, QtCore.QPoint(2, 2))                    # off every tile: the panel's top left corner
+    panelpix.move_at(panel, QtCore.QPoint(3, 2))                    # still off: nothing more
+    panelpix.mouse_move(panel, 1, 5.5, 5.5)
+    panelpix.mouse_leave(panel)                                     # out of the panel
+    panelpix.mouse_leave(panel)
+    assert seen == [(0, 1.0, False), (-1, None, True), (1, 2.0, False), (-1, None, True)]
     assert recorder.exceptions == []
 
 
@@ -232,25 +277,99 @@ def test_a_zoom_by_the_user_shows_on_every_tile_and_is_reported(panel, qapp, rec
 
 
 def test_a_wheel_turn_zooms_every_tile_and_is_reported_once_the_wheel_settles(panel, qapp, recorder):
-    from views.image import WHEEL_SETTLE_MS
     two_tiles(panel, qapp)
     got = reports(panel)
-    centres = [panelpix.wheel(panel, 1, 5.0, 5.0),
-               panelpix.wheel(panel, 1, 5.0, 5.0)]                 # a second notch before the wheel settles
+    p, first = panelpix.viewport_point(panel, 1, 5.0, 5.0)
+    panelpix.wheel_at(panel, p)
+    second = panelpix.data_at(panel, 1, p)                         # where the second notch lands, by the new view
+    panelpix.wheel_at(panel, p)                                    # no event handled between: one wheel gesture
     step = 1.02 ** (120 * -1 / 8)                                  # pyqtgraph's notch (READ ViewBox.wheelEvent)
     want = np.array([0.0, 20.0, 0.0, 10.0])
-    for cx, cy in centres:                                         # each notch zooms in about the mouse
+    for cx, cy in (first, second):                                 # each notch zooms in about the mouse
         c = np.array([cx, cx, cy, cy])
         want = c + (want - c) * step
     for k in range(2):                                             # on every tile
         assert np.ravel(panel.view_range(k)) == pytest.approx(want)
-    assert got == []                                               # not yet: the wheel has not settled
+    assert got == []                                 # not yet: no event was handled, so the wheel cannot have settled
     deadline = time.monotonic() + 5.0
     while not got and time.monotonic() < deadline:
         QtTest.QTest.qWait(20)
-    QtTest.QTest.qWait(WHEEL_SETTLE_MS + 100)                       # and no second report after it
+    outlast_the_wheel()                                            # and no second report after it
     assert [how for r, how in got] == ['wheel']
     assert np.ravel(got[0][0]) == pytest.approx(want)
+    assert recorder.exceptions == []
+
+
+def test_a_wheel_report_still_pending_is_sent_before_the_tiles_change(panel, qapp, recorder):
+    """A wheel turn on tile 1 of 2, then set_tiles(1) before the wheel settles (the first draft's timer read
+    tile 1, gone by then: an IndexError in its slot)."""
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    panelpix.wheel(panel, 1, 5.0, 5.0)
+    zoomed = np.ravel(panel.view_range(1))
+    assert zoomed != pytest.approx([0, 20, 0, 10])
+    panel.set_tiles(1)
+    assert [how for r, how in got] == ['wheel'] and np.ravel(got[0][0]) == pytest.approx(zoomed)
+    outlast_the_wheel()
+    assert len(got) == 1                                           # nothing more once the wheel would have settled
+    assert recorder.exceptions == []
+
+
+PROGRAM_VIEWS = {                                    # the program's own view changes: (the call, tile, view shown)
+    'fit_all': (lambda p: p.fit_all(), 0, [0, 20, 0, 10]),
+    'set_view_range': (lambda p: p.set_view_range(((1.0, 3.0), (1.0, 2.0))), 0, [1, 3, 1, 2]),
+    'set_view_range k=1': (lambda p: p.set_view_range(((4.0, 9.0), (2.0, 6.0)), k=1), 1, [4, 9, 2, 6]),
+    'set_view_range None': (lambda p: p.set_view_range(None), 0, [0, 20, 0, 10]),
+}
+
+
+@pytest.mark.parametrize('change', list(PROGRAM_VIEWS))
+def test_a_wheel_report_still_pending_is_sent_before_the_program_sets_the_view(panel, qapp, recorder, change):
+    """A wheel turn, then the program sets the view before the wheel settles (a movie step, Fit all): the
+    wheel's report is sent at once, with the wheel's range (the first draft's timer read the program's range)."""
+    call, k, shown = PROGRAM_VIEWS[change]
+    two_tiles(panel, qapp)
+    got = []
+    panel.view_changed.connect(lambda r, how: got.append((r, how, panel.view_range(0))))
+    panelpix.wheel(panel, 0, 5.0, 5.0)
+    zoomed = np.ravel(panel.view_range(0))
+    call(panel)
+    assert [how for r, how, now in got] == ['wheel']
+    assert np.ravel(got[0][0]) == pytest.approx(zoomed)                # the wheel's range
+    assert np.ravel(got[0][2]) == pytest.approx(zoomed)                # sent before the program changed the view
+    assert np.ravel(panel.view_range(k)) == pytest.approx(shown)       # then the program's view is shown
+    outlast_the_wheel()
+    assert len(got) == 1
+    assert recorder.exceptions == []
+
+
+def test_a_flush_with_nothing_pending_sends_nothing(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    panel.flush_report()
+    assert got == []
+    panel.user_zoom(((2, 6), (1, 4)), 'box')                       # reported at once: nothing is left pending
+    panel.flush_report()
+    assert [how for r, how in got] == ['box']
+    panelpix.wheel(panel, 0, 4.0, 2.5)
+    panel.flush_report()                                           # the wheel's report, now
+    assert [how for r, how in got] == ['box', 'wheel']
+    panel.flush_report()                                           # and nothing more
+    outlast_the_wheel()
+    assert [how for r, how in got] == ['box', 'wheel']
+    assert recorder.exceptions == []
+
+
+def test_the_programs_own_view_changes_are_not_reported(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    got = reports(panel)
+    panel.set_view_range(((2, 6), (1, 4)))
+    panel.set_view_range(((3, 5), (2, 3)), k=1)
+    panel.set_view_range(None)
+    panel.fit_all()
+    panel.set_tiles(3)
+    outlast_the_wheel()
+    assert got == []
     assert recorder.exceptions == []
 
 
@@ -312,3 +431,19 @@ def test_overlays_boxes_lines_saturation_note(panel, recorder):
     assert not any(h.isVisible() for h in t.halos)
     assert not t.note.isVisible()
     assert recorder.exceptions == []
+
+
+def test_the_saturation_overlay_follows_the_frames_extent(panel):
+    def rect(item):
+        r = item.mapRectToParent(item.boundingRect())
+        return r.left(), r.right(), r.top(), r.bottom()
+    sat = np.zeros((10, 20, 4))
+    sat[3, 4] = display.HARD_RGBA
+    panel.set_scale(False, 0, 10)
+    panel.set_overlays(0, saturated=sat)                           # given before the tile has a frame
+    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
+    t = panel._tiles[0]
+    assert t.sat.isVisible() and rect(t.sat) == pytest.approx((0, 20, 0, 10))
+    panel.set_frame(0, np.ones((10, 20)), (-1.0, 2.0, 5.0, 6.0))   # a new extent (another Axes choice)
+    assert rect(t.image) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
+    assert rect(t.sat) == pytest.approx((-1.0, 2.0, 5.0, 6.0))

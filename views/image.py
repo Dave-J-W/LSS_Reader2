@@ -99,16 +99,32 @@ class _Tile:
         (x0, x1), (y0, y1) = self.vb.viewRange()
         self.note.setPos(x0, y1)
 
+    def place_sat(self):
+        """The saturation overlay over the frame's extent, once both are known."""
+        if self.sat.image is not None and self.extent is not None:
+            x0, x1, y0, y1 = self.extent
+            self.sat.setRect(x0, y0, x1 - x0, y1 - y0)
+
 
 class ImagePanel(QtWidgets.QWidget):
     """1 to display.MAX_TILES detector frames side by side on one colour scale, with one colour bar.
 
     The window's calls: set_tiles, set_scale, set_frame, set_labels, set_aspect, set_title, set_overlays,
-    view_range / set_view_range / fit_all; and state() for saving and tests. Signals: ``cursor(k, x, y, value)``
-    (value None off the frame), ``view_changed(range, how)`` once a move by the user has ended
-    (how: 'wheel', 'drag' or 'box'). Before anything is drawn it holds one empty tile (its state's data is None).
-    Nothing is rendered until the panel is painted: pyqtgraph colours an image at paint (READ ImageItem.paint),
-    so a panel on a hidden tab costs nothing."""
+    view_range / set_view_range / fit_all / flush_report; and state() for saving and tests. Before anything is
+    drawn it holds one empty tile (its state's data is None). Nothing is rendered until the panel is painted:
+    pyqtgraph colours an image at paint (READ ImageItem.paint), so a panel on a hidden tab costs nothing.
+
+    Signals:
+
+    - ``cursor(k, x, y, value)``: the mouse is over tile ``k`` at (x, y), and ``value`` is the pixel there (None
+      off its frame). When the mouse leaves every tile (to the panel's margins, or out of the panel) it is sent
+      once as ``cursor(-1, nan, nan, None)``, so that the readout shows nothing.
+    - ``view_changed(range, how)``: a move by the user has ended. ``range`` is ((x0, x1), (y0, y1)), shown on
+      every tile; ``how`` is 'drag' or 'box' (reported at once) or 'wheel' (reported once the wheel has stopped
+      for WHEEL_SETTLE_MS, with the range its last notch left). A wheel report still pending is sent at once,
+      by ``flush_report``, before the program changes the tiles or the view (set_tiles, set_view_range,
+      fit_all): it always carries the wheel's range, never one the program set, and never names a tile that
+      is gone. The program's own set_view_range and fit_all are never reported."""
 
     cursor = QtCore.pyqtSignal(int, float, float, object)
     view_changed = QtCore.pyqtSignal(object, str)
@@ -129,9 +145,11 @@ class ImagePanel(QtWidgets.QWidget):
         self._wheel = QtCore.QTimer(self)
         self._wheel.setSingleShot(True)
         self._wheel.setInterval(WHEEL_SETTLE_MS)
-        self._wheel.timeout.connect(lambda: self._report('wheel'))
-        self._moved_tile = 0
+        self._wheel.timeout.connect(self._report)
+        self._pending = None            # (range, 'wheel'): a wheel turn's report, not yet sent
+        self._on_tile = False           # the cursor was last over a tile (cursor(-1, ...) is sent once on leaving)
         self.glw.scene().sigMouseMoved.connect(self._mouse)
+        self.glw.viewport().installEventFilter(self)
         self.set_tiles(1)
 
     # ---- layout
@@ -140,7 +158,8 @@ class ImagePanel(QtWidgets.QWidget):
 
     def set_tiles(self, n):
         """``n`` tiles (1 to MAX_TILES): one row up to 3, else two, as the frames were laid out (#415,
-        display.tile_grid)."""
+        display.tile_grid). A wheel report still pending is sent first (flush_report)."""
+        self.flush_report()
         n = int(min(max(n, 1), display.MAX_TILES))
         if n == len(self._tiles):
             return
@@ -208,10 +227,13 @@ class ImagePanel(QtWidgets.QWidget):
         x0, x1, y0, y1 = t.extent
         t.image.setRect(x0, y0, x1 - x0, y1 - y0)       # after every setImage: cheap, and never stale (skill)
         t.shape = t.data.shape[:2]
+        t.place_sat()                                   # a saturation overlay held covers the new extent too
 
     def colours(self, k):
         """Tile ``k``'s pixels as drawn, uint8 RGB per data pixel (rows x columns, row 0 at the bottom): the
-        image pyqtgraph paints, from its colour table and levels."""
+        image pyqtgraph paints, from its colour table and levels. ValueError on a tile that has no frame."""
+        if self._tiles[k].data is None:
+            raise ValueError('tile %d has no frame: set_frame first' % k)
         img = self._tiles[k].image
         img.render()
         q = img.qimage.convertToFormat(QtGui.QImage.Format.Format_RGB888)
@@ -256,8 +278,9 @@ class ImagePanel(QtWidgets.QWidget):
         """On tile ``k``: ``boxes`` as outlines, each {'rect': (x, y, w, h) in extent units, 'role': 'signal' or
         'bg', 'dashed': bool}, a line of display.BOX_COLOURS[role] and BOX_WIDTH over a black halo of BOX_HALO
         (today's look, roipanel.STROKE; a dashed box dashes the line, not the halo); ``lines`` (x0, y0, x1, y1),
-        dashed white; ``saturated``, an RGBA image over the frame (display.saturation_rgba) or None; ``note``, a
-        short text at the view's top left ('' hides it)."""
+        dashed white; ``saturated``, an RGBA image over the frame (display.saturation_rgba) or None, kept over
+        the frame's extent as set_frame changes it; ``note``, a short text at the view's top left ('' hides
+        it)."""
         t = self._tiles[k]
         t.box_specs = [dict(rect=tuple(float(v) for v in b['rect']), role=b.get('role', 'signal'),
                             dashed=bool(b.get('dashed', False))) for b in boxes]
@@ -293,11 +316,10 @@ class ImagePanel(QtWidgets.QWidget):
             t.line.setData(np.array(xs), np.array(ys), connect='finite')
         t.line.setVisible(bool(t.lines))
         t.saturated = None if saturated is None else np.asarray(saturated)
-        if t.saturated is not None and t.extent is not None:
+        if t.saturated is not None:
             rgba = np.clip(np.round(np.asarray(t.saturated, float) * 255), 0, 255).astype(np.uint8)
             t.sat.setImage(rgba, autoLevels=False, levels=(0, 255), autoDownsample=False)
-            x0, x1, y0, y1 = t.extent
-            t.sat.setRect(x0, y0, x1 - x0, y1 - y0)
+            t.place_sat()                               # setRect after setImage (skill); again in set_frame
         t.sat.setVisible(t.saturated is not None)
         t.note_text = str(note or '')
         t.note.setText(t.note_text)
@@ -322,7 +344,9 @@ class ImagePanel(QtWidgets.QWidget):
         return (float(x0), float(x1)), (float(y0), float(y1))
 
     def set_view_range(self, r, k=None):
-        """Show ((x0, x1), (y0, y1)) on tile ``k``, or on every tile; None: each tile its whole frame."""
+        """Show ((x0, x1), (y0, y1)) on tile ``k``, or on every tile; None: each tile its whole frame. The
+        program's own change: never reported, but a wheel report still pending is sent first (flush_report)."""
+        self.flush_report()
         if r is None:
             self.fit_all()
             return
@@ -332,7 +356,9 @@ class ImagePanel(QtWidgets.QWidget):
         self._tick_labels()
 
     def fit_all(self):
-        """Every tile shows its whole frame."""
+        """Every tile shows its whole frame. The program's own change: never reported, but a wheel report still
+        pending is sent first (flush_report)."""
+        self.flush_report()
         for t in self._tiles:
             if t.extent is not None:
                 x0, x1, y0, y1 = t.extent
@@ -349,29 +375,57 @@ class ImagePanel(QtWidgets.QWidget):
             t.plot.getAxis('left').setStyle(showValues=t.ticks[1])
 
     def _user_moved(self, k, how):
-        """The user moved tile ``k``: every tile shows the same region; reported at once ('drag', 'box') or once
-        the wheel stops."""
+        """The user moved tile ``k``: every tile shows the same region. A 'drag' or 'box' is reported at once
+        (after a wheel report still pending); a wheel notch keeps its range as the pending report and restarts
+        the settle timer, so a wheel gesture is reported once, with its last notch's range."""
         r = self.view_range(k)
         for j, t in enumerate(self._tiles):
             if j != k:
                 t.vb.setRange(xRange=r[0], yRange=r[1], padding=0)
         self._tick_labels()
-        self._moved_tile = k
         if how == 'wheel':
+            self._pending = (r, 'wheel')
             self._wheel.start()
         else:
-            self._wheel.stop()
-            self._report(how)
+            self.flush_report()
+            self.view_changed.emit(r, how)
 
-    def _report(self, how):
-        self.view_changed.emit(self.view_range(self._moved_tile), how)
+    def flush_report(self):
+        """Send a wheel report still pending at once, with the range its last notch left, and clear it; else
+        nothing. set_tiles, set_view_range and fit_all call it first, so the report never carries a range the
+        program set nor names a tile that is gone. The window may call it too (before reading the view)."""
+        self._wheel.stop()
+        self._report()
+
+    def _report(self):
+        """The settle timer's slot (and flush_report's): the pending wheel report, if any, sent once. It sends
+        the range captured at the last notch, never the view read now."""
+        pending, self._pending = self._pending, None
+        if pending is not None:
+            self.view_changed.emit(*pending)
 
     def _mouse(self, pos):
+        """The scene's mouse move: ``cursor`` for the tile under ``pos``, or once cursor(-1, nan, nan, None) as
+        the mouse leaves every tile."""
         for k, t in enumerate(self._tiles):
             if t.vb.sceneBoundingRect().contains(pos):
                 p = t.vb.mapSceneToView(pos)
+                self._on_tile = True
                 self.cursor.emit(k, float(p.x()), float(p.y()), self.value_at(k, p.x(), p.y()))
                 return
+        self._left_tiles()
+
+    def _left_tiles(self):
+        if self._on_tile:
+            self._on_tile = False
+            self.cursor.emit(-1, float('nan'), float('nan'), None)
+
+    def eventFilter(self, obj, ev):
+        """On the viewport only (installed in __init__): the mouse leaving it clears the readout as leaving the
+        tiles does (the scene sends no move then)."""
+        if ev.type() == QtCore.QEvent.Type.Leave:
+            self._left_tiles()
+        return super().eventFilter(obj, ev)
 
     # ---- for saving and tests
     def state(self):
