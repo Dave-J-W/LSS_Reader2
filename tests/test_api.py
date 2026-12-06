@@ -150,4 +150,4 @@ def test_script_reproduces_window_flu_file_real(tmp_path):
     r.save(str(tmp_path / 'out'), x='qz')
     digest = hashlib.sha256(open(str(tmp_path / 'out_flu.txt'), 'rb').read()).hexdigest()
     stored = json.load(open(os.path.join(ROOT, 'tests', 'reference', 'private_hashes.json')))
-    assert digest == stored['bu/2026sep/20260902 scans 74-79 _flu.txt (sum 1:1000, x = Qz)']
+    assert digest == stored['bu run, six getandsave_mca scans, _flu.txt (sum 1:1000, x = Qz)']

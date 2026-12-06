@@ -9,8 +9,8 @@ the counts times the same scale squared (whole counts where they are low; large 
 when a point's frames differ in monitor). A box of 0 counts has sum 0 and error 0, hence 0.
 
 Writes to ``--out`` (public: aggregates only, runs numbered, never named; no curve, image or Qz of a single run):
-  slide0_real_backgrounds.png   background per box at every point (all runs pooled), faint points' background,
-                                and the split run by run
+  slide0_real_backgrounds.png   background per box against Qz and signal (all runs pooled, binned), faint
+                                points' background, and the split run by run
   real_summary.csv              per run: points, faint points by background (under 1, 1-5, 5 or more counts per box)
 and the per-point table to ``--points`` (private: keep it under sample_data/private/).
 
@@ -30,7 +30,7 @@ sys.path[:0] = [p for p in (ROOT, HERE) if p not in sys.path]
 OUT_DEFAULT = os.path.join(ROOT, 'docs', 'studies', 'ref_low_counts')
 LIST_DEFAULT = os.path.join(ROOT, 'sample_data', 'private', 'xr', 'patch', 'files.txt')
 POINTS_DEFAULT = os.path.join(ROOT, 'sample_data', 'private', 'xr', 'ref_low_counts', 'points.csv')
-SHARE_DEFAULT = 'Y:/SURFACE/15IDC'
+SHARE_DEFAULT = os.environ.get('LSS_PRIVATE_SHARE', '')   # the private share; no default here
 COLUMNS = ['run', 'set', 'qz', 'S', 'L', 'R']
 
 
@@ -117,12 +117,6 @@ def draw(rows, out):
     def bplot(y):
         return np.where(y > 0, y, floor)
 
-    def lines(ax):
-        for y0, y1, c in ((floor * 0.5, 1, DARK), (1, 5, AMBER), (5, 3e5, MID)):
-            ax.axhspan(y0, y1, color=c, alpha=0.06, lw=0)
-        for y, c in ((1, DARK), (5, MID)):
-            ax.axhline(y, color=c, lw=0.8, ls='--')
-
     fig = plt.figure(figsize=(14, 9.4))
     gs = fig.add_gridspec(2, 2, hspace=0.42, wspace=0.2, left=0.06, right=0.98, top=0.78, bottom=0.09)
     fig.text(0.04, 0.957, '#448, slide 0:  On real runs, is the background high on faint points?', fontsize=15,
@@ -140,46 +134,59 @@ def draw(rows, out):
              'error bars above zero.' % (len(set(run)), len(set(zip(run, st))), len(qz)), fontsize=8.8,
              color='#555555')
 
+    # panels 1 and 2 are binned (owner, 2026-12-05): a scatter of every point let one series be traced as a streak,
+    # so each cell gives only how many points fall in it (grey) and how many of them are faint (red number)
+    from matplotlib.colors import LogNorm
+    yedges = np.array([floor * 0.5, 1, 5, 10, 1e2, 1e3, 1e4, 1e5, 1e6, max(1e7, B.max() * 2)])
+    yb = bplot(B)
+
+    def binned(ax, x, xedges, xlabel, logx):
+        h_all, _, _ = np.histogram2d(x, yb, bins=(xedges, yedges))
+        h_faint, _, _ = np.histogram2d(x[faint], yb[faint], bins=(xedges, yedges))
+        mesh = ax.pcolormesh(xedges, yedges, np.where(h_all > 0, h_all, np.nan).T, cmap='Greys',
+                             norm=LogNorm(1, max(h_all.max(), 10)), alpha=0.55, lw=0)
+        for i in range(len(xedges) - 1):
+            for j in range(len(yedges) - 1):
+                if h_faint[i, j]:
+                    xc = np.sqrt(xedges[i] * xedges[i + 1]) if logx else 0.5 * (xedges[i] + xedges[i + 1])
+                    ax.text(xc, np.sqrt(yedges[j] * yedges[j + 1]), '%d' % h_faint[i, j], ha='center',
+                            va='center', fontsize=7, color=DARK, weight='bold')
+        for y, c in ((1, DARK), (5, MID)):
+            ax.axhline(y, color=c, lw=0.8, ls='--')
+        ax.set_yscale('log')
+        ax.set_ylim(yedges[0], yedges[-1])
+        if logx:
+            ax.set_xscale('log')
+        ax.set_xlim(xedges[0], xedges[-1])
+        ax.set_xlabel(xlabel)
+        return mesh
+
     ax = fig.add_subplot(gs[0, 0])
-    ax.set_title('1.  Background per box at every point (all runs pooled), against Qz', loc='left', weight='bold')
-    lines(ax)
-    ax.scatter(qz[~faint], bplot(B[~faint]), s=3, color=CLEAR, alpha=0.2, lw=0, rasterized=True,
-               label='clear: signal more than 2 error bars above 0')
-    ax.scatter(qz[faint], bplot(B[faint]), s=6, color=DARK, alpha=0.4, lw=0, rasterized=True,
-               label='faint: signal less than 2 error bars (%d points)' % nf)
-    ax.set_yscale('log')
-    ax.set_ylim(floor * 0.6, max(B.max() * 2, 10))
-    ax.set_xlabel('Qz (1/A)')
-    ax.set_ylabel('background counts per box (0 drawn at the bottom)')
-    leg = ax.legend(fontsize=8, loc='upper left', markerscale=3)
-    for h in leg.legend_handles:
-        h.set_alpha(1)
-    ax.text(0.99, 0.02, 'points transparent: dark where many overlap\ndashed lines: 1 and 5 counts per box\n'
-            '(slide 3: today\'s error bar honest from ~3)',
-            transform=ax.transAxes, ha='right', va='bottom', fontsize=8, color='#555555',
-            bbox=dict(fc='white', ec='none', alpha=0.85, pad=1.5))
+    ax.set_title('1.  Background per box against Qz (all runs pooled, binned)', loc='left', weight='bold')
+    mesh = binned(ax, qz, np.arange(0, max(qz.max(), 0.2) + 0.2, 0.2), 'Qz (1/A), cells 0.2 wide', False)
+    ax.set_ylabel('background counts per box (0 in the bottom row)')
+    fig.colorbar(mesh, ax=ax, pad=0.01, fraction=0.04).set_label('points in the cell', fontsize=8)
+    ax.text(0.99, 0.02, 'grey: points in the cell\nred number: faint points in it\ndashed lines: 1 and 5 counts '
+            'per box\n(slide 3: today\'s error bar\nhonest from ~3)', transform=ax.transAxes, ha='right', va='bottom',
+            fontsize=8, color='#555555', bbox=dict(fc='white', ec='none', alpha=0.85, pad=1.5))
 
     ax = fig.add_subplot(gs[0, 1])
-    ax.set_title('2.  Background per box against the point\'s signal', loc='left', weight='bold')
-    lines(ax)
-    ax.scatter(np.clip(net[~faint], 0.1, None), bplot(B[~faint]), s=3, color=CLEAR, alpha=0.2, lw=0, rasterized=True)
-    ax.scatter(np.clip(net[faint], 0.1, None), bplot(B[faint]), s=6, color=DARK, alpha=0.4, lw=0, rasterized=True)
-    ax.set_xscale('log')
-    ax.set_yscale('log')
-    ax.set_ylim(floor * 0.6, max(B.max() * 2, 10))
-    ax.set_xlabel('signal counts (signal box minus background; 0.1 or less drawn at the left edge)')
+    ax.set_title('2.  Background per box against the point\'s signal (binned)', loc='left', weight='bold')
+    sx = np.clip(net, 0.1, None)
+    mesh = binned(ax, sx, np.array([0.05, 1] + [10.0 ** k for k in range(1, 10)]),
+                  'signal counts (signal box minus background; 0.1 or less in the left column)', True)
     ax.set_ylabel('background counts per box')
+    fig.colorbar(mesh, ax=ax, pad=0.01, fraction=0.04).set_label('points in the cell', fontsize=8)
     # the line where signal = 2 error bars: x = 2 sqrt(x + 1.5 B), i.e. B = (x^2 - 4x) / 6 (S = x + B, sigma^2 =
-    # S + (L + R)/4); red points lie to its left, grey to its right
-    xs = np.logspace(np.log10(4.05), 8.5, 400)
+    # S + (L + R)/4); faint points lie to its left
+    xs = np.logspace(np.log10(4.05), 9, 400)
     ax.plot(xs, (xs ** 2 - 4 * xs) / 6, color='black', lw=1.3)
-    ax.set_xlim(0.05, 3e8)
-    ax.annotate('signal = 2 error bars\nleft: faint (red)\nright: clear (grey)',
-                xy=(60, (3600 - 240) / 6), xytext=(20, 110), fontsize=8, va='center', ha='right',
-                arrowprops=dict(arrowstyle='->', color='black', lw=0.9),
+    ax.annotate('signal = 2 error bars\nleft: faint, right: clear', xy=(60, (3600 - 240) / 6), xytext=(8, 2e5),
+                fontsize=8, va='center', ha='center', arrowprops=dict(arrowstyle='->', color='black', lw=0.9),
                 bbox=dict(fc='white', ec='#999999', lw=0.5, alpha=0.9))
-    ax.text(0.11, 0.97, 'Slide 1\'s problem case: bottom left\n(little signal AND little background)',
-            transform=ax.transAxes, ha='left', va='top', fontsize=8.5, color=DARK)
+    ax.text(0.02, 0.03, 'Slide 1\'s problem case: bottom left\n(little signal AND little background)',
+            transform=ax.transAxes, ha='left', va='bottom', fontsize=8.5, color=DARK,
+            bbox=dict(fc='white', ec='none', alpha=0.85, pad=1.5))
 
     ax = fig.add_subplot(gs[1, 0])
     ax.set_title('3.  Faint points only: how much background do they have?', loc='left', weight='bold')
@@ -237,7 +244,7 @@ def draw(rows, out):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--list', default=LIST_DEFAULT, help='SPEC files, one per line, relative to --share (private)')
-    ap.add_argument('--share', default=SHARE_DEFAULT, help='folder the list is relative to')
+    ap.add_argument('--share', default=SHARE_DEFAULT, help='folder the list is relative to (default: $LSS_PRIVATE_SHARE)')
     ap.add_argument('--out', default=OUT_DEFAULT, help='folder of the public slide and summary')
     ap.add_argument('--points', default=POINTS_DEFAULT, help='the per-point table (private); read instead of '
                     'reducing again when it exists and --again is not given')
@@ -250,6 +257,8 @@ def main(argv=None):
         with open(a.points) as f:
             rows = [tuple(float(r[c]) for c in COLUMNS) for r in csv.DictReader(f)]
     else:
+        if not a.share:
+            ap.error('give --share (or set LSS_PRIVATE_SHARE): the folder the private list is relative to')
         with open(a.list) as f:
             files = [x.strip() for x in f if x.strip()]
         rows = collect(files, a.share, a.max_sets, a.procs)
