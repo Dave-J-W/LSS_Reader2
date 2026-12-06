@@ -179,6 +179,17 @@
   shown: always
   tooltip: true
   notes: "F88. matplotlib's own Home (house icon) does the same since 2026-11-24 (its view stack no longer matches the in-place redraws)."
+- id: pilSaveImagePushButton
+  kind: button
+  label: "Save image…"
+  where: "Pilatus (image toolbar)"
+  handler: pilSaveImage
+  does: "Saves the frames shown as PNG, PDF or SVG at 150 dpi, drawn by matplotlib from what the panel shows; on the GID map or GISAXS it is the toolbar's Save"
+  workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid, general]
+  needs: "frames, a GID map or GISAXS shown"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-06 (#465). Every tile's tick labels are drawn in the file; the readout is not. With nothing shown it says so and opens no dialog."
 - id: pilAutoScalePushButton
   kind: button
   label: "Auto scale"
