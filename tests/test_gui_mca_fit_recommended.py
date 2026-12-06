@@ -29,7 +29,8 @@ def _fit(w, qapp):
 
 def test_the_tooltip_shows_the_method(xf, qapp, recorder):
     w = xf
-    assert w.prefs.get('mca_fit_recommended') is False
+    assert w.prefs.get('mca_fit_recommended') is True      # the default since 2026-12-06 (#485)
+    w.prefs['mca_fit_recommended'] = False
     off_rows, off_tip, off_cmd = _fit(w, qapp)
     assert 'chosen from the conditions' not in off_tip and 'chosen from the conditions' not in off_cmd
     w.prefs['mca_fit_recommended'] = True
@@ -50,6 +51,7 @@ def test_the_tooltip_shows_the_method(xf, qapp, recorder):
 
 def test_refilling_the_list_restores_its_own_tooltip(xf, qapp, recorder):
     w = xf
+    w.prefs['mca_fit_recommended'] = False
     _, off_tip, _ = _fit(w, qapp)
     w.prefs['mca_fit_recommended'] = True
     _, on_tip, _ = _fit(w, qapp)
@@ -148,6 +150,7 @@ def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
     sweep._select_images(w, qapp, [0])
     nums = list(w.selectedMcaScanNums)
     assert len(nums) == 1
+    w.prefs['mca_fit_recommended'] = False                  # the reader's fit as set (the default until 2026-12-06)
     off_rows, _, _ = _fit(w, qapp)
     w.prefs['mca_line_options'] = dict(w.mcaLineOptions(), noise_set=True)
     w.prefs['mca_fit_recommended'] = True

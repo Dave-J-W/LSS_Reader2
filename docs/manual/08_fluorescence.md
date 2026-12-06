@@ -159,10 +159,10 @@ More choices are in **File → Preferences → Reduction options**, all off by d
   installed. **PyMca beside: each spectrum alone** fits each spectrum on its own instead of from the series'
   sum; compare it for a series whose line changes a lot, as through the critical angle. The reader's fit stays
   the value plotted and exported.
-- **Choose the fit method from the conditions (experimental)** lets Fit lines recognise the conditions of the
-  spectra (counts, the scatter, the detector, the type of experiment) and pick among the reader's own fits by
-  the fit bench's table. The list's tooltip says what it recognised, what it tried and what ran. Use it to try
-  the bench's choice on your data; the default fit is the one to report.
+- **Choose the fit method from the conditions** (on by default since 2026-12-06) lets Fit lines recognise the
+  conditions of the spectra (counts, the scatter, the detector, the type of experiment) and pick among the
+  reader's own fits by the fit bench's table. The list's tooltip says what it recognised, what it tried and what
+  ran. Untick it to run the reader's fit exactly as set in the Fit options.
 
 The old Fit dialog, with Fit, Fit All and Accept, is still there: tick **Fluorescence fit: legacy Fit
 dialog** in Preferences → Reduction options, or Ctrl+click Fit lines.

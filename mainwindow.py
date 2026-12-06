@@ -2743,8 +2743,8 @@ class MainWindow (QMainWindow):
                  'as an XFNTR curve, where the series step reads the worst point up to 27 % off against 9 % alone '
                  '(owner, 2026-11-29: both offered, the series step the default).'),
                 ('mca_fit_recommended','prefMcaFitRecommendedCheckBox',
-                 'Choose the fit method from the conditions (experimental)',
-                 'Off (default): Fit lines runs the reader\'s fit as set above. On: Fit lines first recognises the '
+                 'Choose the fit method from the conditions',
+                 'On (default since 2026-12-06, the owner, #485): Fit lines first recognises the '
                  'spectra\'s conditions (counts, distance from the excitation scatter, the detector, the energy '
                  'scale, whether the series changes) from the data, the line, the noise setting, the beam energy '
                  'and the escape setting, then looks up the fit bench\'s rule table (built from the bench\'s tuning '
@@ -2758,7 +2758,9 @@ class MainWindow (QMainWindow):
                  'a measured blank), so each cell of the table ends with the best of the reader\'s own fits by the '
                  'same rule; only where that too fails does the reader\'s fit as set run. The type, the method, what '
                  'was tried and why are in the fit list\'s tooltip; the Script recipe records the fit that ran, with '
-                 'the table\'s error scale where it is not 1. Experimental: its score on the bench\'s held-out half '
+                 'the table\'s error scale where it is not 1. Off: Fit lines runs the reader\'s fit as set above '
+                 '(the default until 2026-12-06). The table is frozen at what this version ships (#486). Its score '
+                 'on the bench\'s held-out half '
                  'is in docs/studies/fitbench/recommender.md, the row "the reader\'s option" '
                  '(recommender:type=.../reader=1, which runs this same function); the row "the bench\'s recommender" '
                  'runs methods the reader does not have.'),
@@ -14288,7 +14290,7 @@ class MainWindow (QMainWindow):
         beamKeV,beamFrom=self.mcaBeamEnergy(nums)
         typed=''
         try:
-            if self.prefs.get('mca_fit_recommended',False):      # experimental: the method from the conditions
+            if self.prefs.get('mca_fit_recommended',True):       # the method from the conditions (default, #485)
                 kind,kind_why=self.mcaExperimentType(nums)
                 noiseSet=self.mcaNoiseSet(lopt)
                 both=self.runInBackground('Fit lines',            # #398: off the window's thread
