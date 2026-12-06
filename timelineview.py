@@ -35,7 +35,7 @@ import bisect
 import time
 
 from PyQt5.QtCore import Qt, QEvent, QRectF, pyqtSignal
-from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QTransform
+from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from PyQt5.QtWidgets import (QCheckBox, QComboBox, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem, QGraphicsRectItem,
                              QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QMenu,
                              QPushButton, QToolTip, QVBoxLayout, QWidget)
@@ -130,19 +130,27 @@ class HeightThumb(QGraphicsItem):
         self.setFlag(QGraphicsItem.ItemIgnoresTransformations)
         self.size = (int(size[0]), int(size[1]))
         self.points, self.fit = self._map(x, y, model, self.size)
+        self._polys = self._polygons()
         self.ok = ok
 
     @staticmethod
     def _map(x, y, model, size=(THUMB_W, THUMB_H)):
+        """The points and the fit in the thumbnail's pixels: (data, fit) as lists of (x, y). #477: the x range is
+        worked out once, and the points mapped as arrays (the range was worked out again for every point: 52,000
+        np.ptp calls, 0.5 s of the view's 1.2 s at 3,000 scans); the same numbers as before, bit for bit."""
         import numpy as np
         if x is None or y is None or len(x) < 2:
             return [], []
         x, y = np.asarray(x, float), np.asarray(y, float)
         good = np.isfinite(x) & np.isfinite(y)
         x, y = x[good], y[good]
-        if len(x) < 2 or np.ptp(x) == 0:
+        if len(x) < 2:
             return [], []
-        xf = np.linspace(x.min(), x.max(), 60)
+        x0, x1 = x.min(), x.max()
+        width = x1 - x0                                       # np.ptp(x)
+        if width == 0:
+            return [], []
+        xf = np.linspace(x0, x1, 60)
         yf = model(xf) if model is not None else None
         allv = np.r_[y, yf] if yf is not None else y
         lo, hi = float(np.min(allv)), float(np.max(allv))
@@ -151,24 +159,27 @@ class HeightThumb(QGraphicsItem):
         w, h = size
 
         def pts(xx, yy):
-            return [((xi - x.min()) / np.ptp(x) * (w - 6) + 3, h - 3 - (yi - lo) / span * (h - 6))
-                    for xi, yi in zip(xx, yy)]
+            return list(zip(((xx - x0) / width * (w - 6) + 3).tolist(), (h - 3 - (yy - lo) / span * (h - 6)).tolist()))
         return pts(x, y), (pts(xf, yf) if yf is not None else [])
+
+    def _polygons(self):
+        """The data and the fit as QPolygonF, made once (#477: paint made a QPointF per point at every paint)."""
+        from PyQt5.QtCore import QPointF
+        return tuple(QPolygonF([QPointF(px, py) for px, py in pts]) for pts in (self.points, self.fit))
 
     def boundingRect(self):
         return QRectF(0, 0, self.size[0], self.size[1])
 
     def paint(self, painter, option, widget=None):
-        from PyQt5.QtCore import QPointF
         painter.setBrush(QBrush(QColor('white')))
         painter.setPen(QPen(QColor(KIND_COLOURS['height'] if self.ok else '#bdbdbd'), 1.2))
         painter.drawRect(self.boundingRect())
         if self.points:
             painter.setPen(QPen(QColor('#555555'), 1.0))
-            painter.drawPolyline(*[QPointF(px, py) for px, py in self.points])
+            painter.drawPolyline(self._polys[0])
         if self.fit:
             painter.setPen(QPen(QColor(KIND_COLOURS['height']), 1.4))
-            painter.drawPolyline(*[QPointF(px, py) for px, py in self.fit])
+            painter.drawPolyline(self._polys[1])
 
 
 class ResultThumb(HeightThumb):
@@ -195,7 +206,6 @@ class ResultThumb(HeightThumb):
         self.item = item
 
     def paint(self, painter, option, widget=None):
-        from PyQt5.QtCore import QPointF
         it = self.item
         kind = {'gid map': 'gid', 'gid cut': 'gid', 'burn test': 'burn', 'fluorescence': 'xfntr'}.get(it.kind, it.kind)
         colour = KIND_COLOURS.get(kind, KIND_COLOURS['other'])
@@ -214,7 +224,7 @@ class ResultThumb(HeightThumb):
         painter.drawRect(self.boundingRect())
         if self.points:
             painter.setPen(QPen(QColor(colour), 1.0))
-            painter.drawPolyline(*[QPointF(px, py) for px, py in self.points])
+            painter.drawPolyline(self._polys[0])
 
 
 class TimelineView(QGraphicsView):
