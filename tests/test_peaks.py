@@ -367,3 +367,18 @@ def test_multistart_keeps_the_single_starts_fit_where_it_is_the_minimum():
     b = peaks.fit(x, y, np.sqrt(y), o, multistart=True)
     assert a.ok and b.ok and b.chi2_dof <= a.chi2_dof + 1e-9
     assert b.peaks[0].area == pytest.approx(a.peaks[0].area, rel=1e-6)
+
+
+def test_a_dip_fitted_as_a_box_reports_its_negative_height():
+    """xrf-fitbench#33 (synced at a9aebc3): a box whose fit ends with its rising edge above its falling one is a
+    plateau of -h between the sorted edges. Its height, area and the drawn model now say so. Before, this 21-point
+    dip (public, synthetic) read height +106.7 and area +84.0, and the window drew its model at 218 counts where
+    y is 2; now -106.7 and -84.0, the model within 2 sigma of every point."""
+    y = np.array([123, 108, 105, 125, 109, 123, 67, 11, 10, 12, 2, 7, 3, 8, 58, 106, 105, 101, 110, 111, 110], float)
+    x = np.linspace(-1, 1, len(y))
+    s = np.sqrt(np.maximum(y, 1))
+    res = peaks.fit_scan(x, y, s)
+    assert res.kind == 'box'
+    pk = res.peaks[0]
+    assert pk.height == pytest.approx(-106.7, abs=0.1) and pk.area == pytest.approx(-84.0, abs=0.1)
+    assert np.max(np.abs(res.model(x) - y) / s) < 2.5
