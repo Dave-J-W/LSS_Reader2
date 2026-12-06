@@ -93,10 +93,18 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
 
 ## Next (ranked)
 
-0. **Handed to the other sessions on 2026-12-04** (#55; `docs/notes/2026-12-04-private-checks-read.md`):
-   xrf-fitbench#20, #21 and #22 (the supervisor, gidder); a triage of the nightly failure on #454 (main man; this
-   session's #414 part 2 is among the sweep's suspects, so look there first if asked). #452 and #453 were fixed by
-   main man as they were filed. None is this session's unless the owner asks.
+0. **Handed to the other sessions on 2026-12-04, as of 2026-12-06** (the owner asked whether #455 was finished;
+   `docs/notes/2026-12-06-455-finished.md`). None is this session's unless the owner asks:
+   - **reader side, all done:**
+     - #452 and #453 (main man);
+     - #454's two nightly failures, fixed by main man (450c2c5, 4310422) and confirmed by the nightly of 2026-12-06.
+       The sweep's failure came from the suite's workers sharing one workbook, not from #414 part 2;
+     - #441, closed by the owner's decision (xrf-fitbench#29);
+   - **fitbench, open:**
+     - **xrf-fitbench#20 and #21 not started** (power on the private blanks; what to use with no partner blank);
+     - #15 mostly done by xrf-fitbench#32;
+     - #22 split by the owner into #37 (backlog) and #38 (an explainer).
+
    **xrf-fitbench#15** (the supervisor's call; what it takes for "one system" is on #15, 2026-12-04: the mirrors'
    rows on fitcore, the table rebuilt, both recommenders' held-out rows, one sync): since **#16 (fitcore, merged `38b71e3` on the owner's "Merge 16
    without squash", checked first on `main` with #18: 1,064 passed)** the reader's fit code is mastered in fitbench
@@ -104,11 +112,13 @@ Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, loa
    LSS_Reader2#447). #15 brings the bench's mirrors of the reader's fit up to date and reruns the pages. #17 was
    closed into it, with its measurements. (The reader's copy of the table is brought up to #18's by the work
    above.)
-1. **#413's git memo** (unclaimed, `lane:local-data`): the version found once per process instead of once per
-   saved result; the workbook rewritten whole on every auto-save is its second half.
-2. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low.
-3. **fitbench #6, #8:** the EXAFS fixtures (a disk cache), the blanks tables.
-4. #407 is closed (main man: CI's kernels pinned, `c80b85e`; the fit made robust, `fefdc7c`).
+1. **#443:** the Python side of the Tools staleness pass (fingerprints 4.5 s, tracer 2.3 s); low. It is the
+   only item here still unclaimed (2026-12-06).
+2. **Taken or closed since:**
+   - #413 (the git memo; the workbook rewritten whole on every auto-save) is `claimed` (`lane:local-data`,
+     `waiting-on-owner`);
+   - fitbench #6 and #8 were closed by main man on 2026-12-05 (the owner: close the finished ones);
+   - #407 is closed (main man: CI's kernels pinned, `c80b85e`; the fit made robust, `fefdc7c`).
 
 ## Done after the pool (2026-12-03, the owner: "Continue"; fitbench resumed by the owner's word)
 
