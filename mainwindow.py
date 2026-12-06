@@ -15041,7 +15041,7 @@ class MainWindow (QMainWindow):
             #print fp, y
             uiabs.absRatplotWidget.canvas.ax.clear()
             uiabs.absRatplotWidget.canvas.ax.plot(x,np.exp(y),'ro')
-            uiabs.absRatplotWidget.canvas.ax.plot(x,fp[0]/fp[1]**x*np.exp(-fp[2]*par[0]/fp[1]**x),'-b')
+            uiabs.absRatplotWidget.canvas.ax.plot(x,fp[0]/fp[1]**x*np.exp(-fp[2]*fp[0]/fp[1]**x),'-b')   # the fitted model (#472)
             uiabs.absRatplotWidget.canvas.ax.set_xlabel('Absorber Number')
             uiabs.absRatplotWidget.canvas.ax.set_ylabel('Intensity')
             uiabs.absRatplotWidget.canvas.ax.set_yscale('log')
