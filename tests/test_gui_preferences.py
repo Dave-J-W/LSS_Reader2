@@ -149,3 +149,34 @@ def test_the_dialog_is_three_columns_wide_rather_than_tall(window, qapp, recorde
     widest = max(g.sizeHint().width() for g in groups.values())
     assert widest < 650                                         # a long sentence wraps, it does not widen a column
     assert recorder.exceptions == []
+
+
+def _focus_differs(box, qapp):
+    """Whether ``box`` (shown alone) looks different with the keyboard focus than without. The styles draw the focus
+    frame only after a keyboard focus change, which offscreen windows never record by themselves, so it is set here;
+    a lone box takes the focus when shown, so "without" is after clearFocus()."""
+    from PyQt5.QtCore import Qt
+    box.resize(box.sizeHint())
+    box.show()
+    qapp.processEvents()
+    box.setAttribute(Qt.WA_KeyboardFocusChange, True)       # after show(), which clears it
+    box.setFocus(Qt.TabFocusReason)
+    qapp.processEvents()
+    had = box.hasFocus()
+    focused = box.grab().toImage()
+    box.clearFocus()
+    qapp.processEvents()
+    got = had, box.grab().toImage() != focused
+    box.close()
+    box.deleteLater()
+    return got
+
+
+def test_a_wrapped_check_box_shows_its_keyboard_focus(window, qapp, recorder):
+    """#479's WrappingCheckBox draws its own text, so it must also draw the focus frame QCheckBox draws round it."""
+    from PyQt5.QtWidgets import QCheckBox
+    from mainwindow import WrappingCheckBox
+    text = 'A long sentence that wraps over two or three lines in a narrow preferences column'
+    assert _focus_differs(QCheckBox(text), qapp) == (True, True)         # the control: Qt's own box shows it here
+    assert _focus_differs(WrappingCheckBox(text), qapp) == (True, True)
+    assert recorder.exceptions == []

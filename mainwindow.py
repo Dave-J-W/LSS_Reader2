@@ -250,10 +250,18 @@ class WrappingCheckBox(QCheckBox):
         opt,_ind=self._label()
         text=opt.text
         opt.text=''
+        opt.state&=~QStyle.State_HasFocus      # the focus frame goes round the text below, not round the box
         p.drawControl(QStyle.CE_CheckBox,opt)
         r=self.style().subElementRect(QStyle.SE_CheckBoxContents,opt,self)
         self.style().drawItemText(p,r,int(Qt.AlignLeft|Qt.AlignVCenter|Qt.TextWordWrap),self.palette(),
                                   self.isEnabled(),text,QPalette.WindowText)
+        if self.hasFocus():     # the keyboard focus, as QCheckBox draws it round its text
+            focus=QStyleOptionFocusRect()
+            focus.initFrom(self)
+            focus.rect=self.style().itemTextRect(self.fontMetrics(),r,int(Qt.AlignLeft|Qt.AlignVCenter|Qt.TextWordWrap),
+                                                 self.isEnabled(),text).adjusted(-1,-1,1,1)
+            focus.backgroundColor=self.palette().color(QPalette.Window)
+            p.drawPrimitive(QStyle.PE_FrameFocusRect,focus)
 
 
 class FittingScrollArea(QScrollArea):
