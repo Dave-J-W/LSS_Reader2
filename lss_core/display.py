@@ -3,9 +3,10 @@ the movie's frame stepping (F69, F70, F88; docs/gui/image_display.md Part 2).
 The image panel's numbers (#465: ``extent_for``, ``colour_frame``, ``pixel_at``, ``box_rect``) are here too.
 
 Display only: nothing here changes a reduced number. The window
-(``MainWindow.updatePilPlotData``) draws what these functions choose; the
-functions need neither Qt nor matplotlib, so they are tested on their own
-(``tests/test_display.py``).
+(``MainWindow.updatePilPlotData``) draws what these functions choose. No
+function needs Qt, and only ``map_name`` needs matplotlib, which it imports
+when it is called (to look up a colour map), so importing the module loads
+neither and the functions are tested on their own (``tests/test_display.py``).
 
 Owner's answers (docs/gui/questions.md, 2026-11-23):
 
@@ -973,6 +974,10 @@ BOX_COLOURS = {'signal': 'white', 'bg': 'cyan'}    # = roipanel.SIGNAL_COLOUR, r
 BOX_WIDTH = 1.0                                    # the frames' ROI outline width (the window's lw=1.0)
 BOX_HALO = 2.8                                     # the width of its black halo (roipanel.STROKE)
 NOTE_RGBA = (0.75, 0.0, 0.0, 0.8)                  # the saturation note's box, float RGBA
+LINE_WIDTH = 1.5                                   # the detector-arm line's width (dashed white)
+# How a frame's drawings stack, bottom to top: z-values on screen, zorders in saved files. Each box's black halo
+# lies just under its outline; the saved file draws the halo with the outline (a path effect), at Z['box'].
+Z = {'frame': 0.0, 'saturation': 3.0, 'line': 4.0, 'halo': 4.9, 'box': 5.0, 'note': 6.0}
 
 
 def tile_grid(n):

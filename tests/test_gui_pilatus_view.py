@@ -293,7 +293,7 @@ def test_the_window_gives_its_four_tiles_the_same_room(loaded, qapp, recorder):
     panelpix.settle(P)
     rects = [t.vb.sceneBoundingRect() for t in P._tiles]
     h = [r.height() for r in rects]
-    assert max(h) - min(h) <= 2, h
+    assert max(h) - min(h) <= 2 and min(h) > 100, h      # measured 2026-12-05: 258 px each
     for row in (rects[:2], rects[2:]):
         assert abs(row[0].width() - row[1].width()) <= 2, [r.width() for r in row]
     assert recorder.exceptions == []

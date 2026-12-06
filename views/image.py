@@ -5,7 +5,8 @@ window where the cursor is and when the user moved the view. It never reads the 
 skill ``.claude/skills/pyqtgraph`` hold throughout: row-major images; ``setRect`` after every ``setImage`` that
 changes the shape; the levels given at every ``setImage``; no ``setLimits`` with the aspect lock; no ``mkQApp``.
 What the frames' drawings share with the saved files and the window (the ROI outlines' colours, widths and
-halo, the saturation note's box, the tiles' grid, the colour map's name) comes from ``lss_core.display``.
+halo, the saturation note's box, the arm line's width, the drawings' stacking, the tiles' grid, the colour map's
+name) comes from ``lss_core.display``.
 
 Interaction (owner, 2026-12-05): wheel zoom, left-drag pan, right-drag box zoom; the window's Home and Fit all
 buttons. A zoom on one tile is shown on every tile, as before.
@@ -72,13 +73,15 @@ class _Tile:
         self.plot.hideButtons()                # no auto-range "A" button: Fit all is the window's
         self.plot.setMenuEnabled(False)        # no pyqtgraph menu: Home, Fit all and Save image are the window's
         self.image = pg.ImageItem(axisOrder='row-major')
+        self.image.setZValue(display.Z['frame'])        # the stacking the saved files share (display.Z)
         self.sat = pg.ImageItem(axisOrder='row-major')
-        self.sat.setZValue(3)
-        self.line = pg.PlotCurveItem(pen=pg.mkPen('w', width=1.5, style=QtCore.Qt.PenStyle.DashLine))
-        self.line.setZValue(4)
+        self.sat.setZValue(display.Z['saturation'])
+        self.line = pg.PlotCurveItem(pen=pg.mkPen('w', width=display.LINE_WIDTH,
+                                                  style=QtCore.Qt.PenStyle.DashLine))
+        self.line.setZValue(display.Z['line'])
         fill = pg.mkBrush(*[int(round(255 * c)) for c in display.NOTE_RGBA])     # (191, 0, 0, 204)
         self.note = pg.TextItem('', color='w', fill=fill, anchor=(0, 0))
-        self.note.setZValue(6)
+        self.note.setZValue(display.Z['note'])
         for item in (self.image, self.sat, self.line):
             self.plot.addItem(item)
         self.vb.addItem(self.note, ignoreBounds=True)
@@ -298,8 +301,8 @@ class ImagePanel(QtWidgets.QWidget):
                             dashed=bool(b.get('dashed', False))) for b in boxes]
         while len(t.boxes) < len(t.box_specs):
             halo, item = pg.PlotCurveItem(), pg.PlotCurveItem()
-            halo.setZValue(4.9)
-            item.setZValue(5)
+            halo.setZValue(display.Z['halo'])
+            item.setZValue(display.Z['box'])
             t.plot.addItem(halo)
             t.plot.addItem(item)
             t.halos.append(halo)

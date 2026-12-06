@@ -53,12 +53,13 @@ def outlast_the_wheel():
     QtTest.QTest.qWait(WHEEL_SETTLE_MS + 100)
 
 
-def test_an_empty_panel_one_tile_no_data(panel):
+def test_an_empty_panel_one_tile_no_data(panel, recorder):
     s = panel.state()
     assert panel.tiles() == 1 and s['frames'][0]['data'] is None and s['interpolation'] == 'nearest'
+    assert recorder.exceptions == []
 
 
-def test_redraws_are_in_place_and_pyqtgraphs_own_controls_are_off(panel):
+def test_redraws_are_in_place_and_pyqtgraphs_own_controls_are_off(panel, recorder):
     panel.set_tiles(2)
     vb = panel.viewbox(0)
     panel.set_scale(False, 0, 10)
@@ -69,9 +70,10 @@ def test_redraws_are_in_place_and_pyqtgraphs_own_controls_are_off(panel):
     assert panel.viewbox(0) is not vb
     for k in range(3):
         assert not panel.viewbox(k).menuEnabled() and panel._tiles[k].plot.buttonsHidden
+    assert recorder.exceptions == []
 
 
-def test_nothing_is_coloured_until_the_panel_is_painted(qapp, monkeypatch):
+def test_nothing_is_coloured_until_the_panel_is_painted(qapp, monkeypatch, recorder):
     import pyqtgraph as pg
     from views.image import ImagePanel
     seen, orig = [], pg.ImageItem.render
@@ -88,6 +90,7 @@ def test_nothing_is_coloured_until_the_panel_is_painted(qapp, monkeypatch):
     assert [i for i in seen if i is p._tiles[0].image] == [p._tiles[0].image]   # shown: coloured once
     p.close()
     p.deleteLater()
+    assert recorder.exceptions == []
 
 
 def test_tick_labels_on_the_outer_tiles_when_the_ranges_are_the_same(panel, recorder):
@@ -121,7 +124,7 @@ def test_every_tile_gets_the_same_room_whatever_its_axes_show(panel, recorder, n
     panelpix.settle(panel)
     rects = [t.vb.sceneBoundingRect() for t in panel._tiles]
     h = [r.height() for r in rects]
-    assert max(h) - min(h) <= 2, h
+    assert max(h) - min(h) <= 2 and min(h) > 150, h      # measured 2026-12-05: 277 px each (4 and 6 tiles)
     rows, cols = display.tile_grid(n)
     for row in range(rows):
         w = [r.width() for r in rects[row * cols:(row + 1) * cols]]
@@ -133,7 +136,7 @@ def test_every_tile_gets_the_same_room_whatever_its_axes_show(panel, recorder, n
 
 @pytest.mark.parametrize('log', [True, False])
 @pytest.mark.parametrize('cmap', ['viridis', 'jet', 'gray', 'magma'])
-def test_the_colours_are_matplotlibs(panel, log, cmap):
+def test_the_colours_are_matplotlibs(panel, log, cmap, recorder):
     a = frame()
     a[0, :5] = [0.0, -3.0, np.nan, np.inf, -np.inf]
     vmin, vmax = (1.0, 2000.0) if log else (0.0, 300.0)
@@ -144,6 +147,7 @@ def test_the_colours_are_matplotlibs(panel, log, cmap):
     assert got.shape == want.shape == (40, 90, 3)
     assert np.array_equal(got, want)            # measured 2026-12-05: 0 of 95k pixels apart, 8 scale/map cases
     assert (got[0, :5] == want[0, 0]).all()     # every bad pixel in the lowest colour, as before
+    assert recorder.exceptions == []
 
 
 def test_row_zero_is_at_the_bottom_and_the_screen_shows_the_colours(panel, recorder):
@@ -177,7 +181,7 @@ def test_the_screen_shows_the_colours_at_flat_points_and_states_compare(panel, r
     assert recorder.exceptions == []
 
 
-def test_the_extent_and_a_change_of_shape(panel):
+def test_the_extent_and_a_change_of_shape(panel, recorder):
     panel.set_scale(False, 0, 10)
     panel.set_frame(0, np.ones((20, 30)), (-1.0, 2.0, 5.0, 6.0))
     r = panel._tiles[0].image.mapRectToParent(panel._tiles[0].image.boundingRect())
@@ -186,9 +190,10 @@ def test_the_extent_and_a_change_of_shape(panel):
     r = panel._tiles[0].image.mapRectToParent(panel._tiles[0].image.boundingRect())
     assert (r.left(), r.right(), r.top(), r.bottom()) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
     assert panel.state()['frames'][0]['extent'] == (-1.0, 2.0, 5.0, 6.0)
+    assert recorder.exceptions == []
 
 
-def test_the_levels_stay_fixed_from_step_to_step(panel):
+def test_the_levels_stay_fixed_from_step_to_step(panel, recorder):
     panel.set_scale(True, 1.0, 1000.0)
     a, b = frame(seed=1), frame(seed=2) * 10
     panel.set_frame(0, a, (0, 89, 0, 39))
@@ -197,17 +202,19 @@ def test_the_levels_stay_fixed_from_step_to_step(panel):
     panel.set_frame(0, a, (0, 89, 0, 39))
     assert np.array_equal(panel.colours(0), first)
     assert panel._tiles[0].image.getLevels() == pytest.approx((0.0, 3.0))
+    assert recorder.exceptions == []
 
 
-def test_a_new_scale_recolours_the_frames_shown(panel):
+def test_a_new_scale_recolours_the_frames_shown(panel, recorder):
     a = frame()
     panel.set_scale(True, 1.0, 1000.0)
     panel.set_frame(0, a, (0, 89, 0, 39))
     panel.set_scale(False, 0.0, 50.0, 'magma')
     assert np.array_equal(panel.colours(0), mpl_colours(a, False, 0.0, 50.0, 'magma'))
+    assert recorder.exceptions == []
 
 
-def test_the_colour_bar_shows_the_scale(panel):
+def test_the_colour_bar_shows_the_scale(panel, recorder):
     ramp = np.linspace(0.0, 1.0, 256)[None, :]                     # matplotlib's 256 colours of a map, in order
     panel.set_scale(True, 1.0, 1000.0, 'magma', 'counts / Monc')
     for n in (1, 2):                                               # and the bar made again with the tiles
@@ -220,23 +227,26 @@ def test_the_colour_bar_shows_the_scale(panel):
     bar = panel._bar
     assert bar.levels() == pytest.approx((0.0, 50.0)) and bar.axis.logMode is False and bar.axis.labelText == ''
     assert np.array_equal(panelpix.bar_colours(panel), mpl_colours(ramp, False, 0.0, 1.0, 'gray')[0])
+    assert recorder.exceptions == []
 
 
-def test_the_colours_of_a_tile_without_a_frame_are_refused(panel):
+def test_the_colours_of_a_tile_without_a_frame_are_refused(panel, recorder):
     panel.set_tiles(2)
     panel.set_scale(False, 0, 10)
     panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
     assert panel.colours(0).shape == (10, 20, 3)
     with pytest.raises(ValueError, match='tile 1 has no frame'):
         panel.colours(1)
+    assert recorder.exceptions == []
 
 
-def test_a_scale_that_cannot_be_drawn_is_refused_and_changes_nothing(panel):
+def test_a_scale_that_cannot_be_drawn_is_refused_and_changes_nothing(panel, recorder):
     panel.set_scale(True, 1.0, 100.0)
     for bad in ((True, 0.0, 10.0), (True, -1.0, 10.0), (False, 5.0, 5.0), (False, 6.0, 5.0), (False, 0.0, np.nan)):
         with pytest.raises(ValueError):
             panel.set_scale(*bad)
     assert panel.scale()['levels'] == (0.0, 2.0) and panel.scale()['log']
+    assert recorder.exceptions == []
 
 
 def test_the_readout_reads_the_tile_under_the_cursor(panel, qapp, recorder):
@@ -275,7 +285,7 @@ def test_the_readout_is_cleared_once_when_the_cursor_leaves_the_tiles(panel, qap
     assert recorder.exceptions == []
 
 
-def test_tiles_layout_labels_and_titles(panel):
+def test_tiles_layout_labels_and_titles(panel, recorder):
     panel.set_tiles(6)
     panel.set_labels('Pixel X', 'Pixel Y')
     for k in range(6):
@@ -288,6 +298,7 @@ def test_tiles_layout_labels_and_titles(panel):
     assert [f['ylabel'] for f in s['frames']] == ['Pixel Y', '', '', 'Pixel Y', '', '']
     panel.set_tiles(7)
     assert panel.tiles() == display.MAX_TILES
+    assert recorder.exceptions == []
 
 
 def test_a_zoom_by_the_user_shows_on_every_tile_and_is_reported(panel, qapp, recorder):
@@ -510,7 +521,7 @@ def test_overlays_boxes_lines_saturation_note(panel, recorder):
     assert recorder.exceptions == []
 
 
-def test_the_saturation_overlay_follows_the_frames_extent(panel):
+def test_the_saturation_overlay_follows_the_frames_extent(panel, recorder):
     def rect(item):
         r = item.mapRectToParent(item.boundingRect())
         return r.left(), r.right(), r.top(), r.bottom()
@@ -524,9 +535,10 @@ def test_the_saturation_overlay_follows_the_frames_extent(panel):
     panel.set_frame(0, np.ones((10, 20)), (-1.0, 2.0, 5.0, 6.0))   # a new extent (another Axes choice)
     assert rect(t.image) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
     assert rect(t.sat) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
+    assert recorder.exceptions == []
 
 
-def test_the_saved_figure_shows_the_panels_state(panel, tmp_path):
+def test_the_saved_figure_shows_the_panels_state(panel, tmp_path, recorder):
     from matplotlib.colors import LogNorm
     from views import image_save
     panel.set_tiles(2)
@@ -553,3 +565,28 @@ def test_the_saved_figure_shows_the_panels_state(panel, tmp_path):
     path = tmp_path / 'frames.png'
     image_save.save_image(panel.state(), str(path), dpi=40)
     assert path.stat().st_size > 1000
+    assert recorder.exceptions == []
+
+
+def test_the_saved_figure_stacks_the_drawings_as_the_screen_does(panel, recorder):
+    """Bottom to top: the frame, the saturation overlay, the detector-arm line, the box, the note, on screen
+    (z-values) and in the saved figure (zorders). The final review of #465: the file drew the line at matplotlib's
+    default zorder 2, under the overlay and the boxes, while the screen draws it above the overlay."""
+    from views import image_save
+    panel.set_scale(False, 0, 10)
+    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
+    sat = np.zeros((10, 20, 4))
+    sat[3, 4] = display.HARD_RGBA
+    panel.set_overlays(0, boxes=[dict(rect=(1, 2, 3, 4), role='signal')], lines=[(10, 0, 10, 10)], saturated=sat,
+                       note='1 px above the limit')
+    ax = [a for a in image_save.figure_for(panel.state()).axes if a.images][0]
+    image, overlay = ax.images
+    saved = [image.get_zorder(), overlay.get_zorder(), ax.lines[0].get_zorder(), ax.patches[0].get_zorder(),
+             ax.texts[0].get_zorder()]
+    t = panel._tiles[0]
+    screen = [t.image.zValue(), t.sat.zValue(), t.line.zValue(), t.boxes[0].zValue(), t.note.zValue()]
+    assert ax.lines[0].get_zorder() > overlay.get_zorder()
+    assert screen == sorted(screen) and len(set(screen)) == 5        # the screen's order, strictly
+    assert saved == sorted(saved) and len(set(saved)) == 5           # the same order in the file
+    assert t.halos[0].zValue() < t.boxes[0].zValue() and t.line.zValue() < t.halos[0].zValue()
+    assert recorder.exceptions == []

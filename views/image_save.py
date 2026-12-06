@@ -15,7 +15,8 @@ from lss_core import display
 
 def figure_for(state, size=(8.0, 4.5)):
     """A matplotlib Figure of the panel's ``state``: the same tiles, values, extents, scale, colour map (its bad
-    colour the lowest, as on screen), titles, axis names, boxes, lines and saturation overlays."""
+    colour the lowest, as on screen), titles, axis names, boxes, lines and saturation overlays, stacked as on
+    screen (display.Z)."""
     s = state['scale']
     cm = matplotlib.colormaps[display.map_name(s['cmap'])]
     cm = cm.with_extremes(bad=cm(0.0))
@@ -32,17 +33,17 @@ def figure_for(state, size=(8.0, 4.5)):
             ax.set_axis_off()
             continue
         im = ax.imshow(f['data'], extent=f['extent'], origin='lower', interpolation=state['interpolation'],
-                       cmap=cm, norm=norm, aspect=state['aspect'])
+                       cmap=cm, norm=norm, aspect=state['aspect'], zorder=display.Z['frame'])
         if f.get('saturated') is not None:
             ax.imshow(f['saturated'], extent=f['extent'], origin='lower', interpolation=state['interpolation'],
-                      aspect=state['aspect'], zorder=3)
+                      aspect=state['aspect'], zorder=display.Z['saturation'])
+        for x0, y0, x1, y1 in f.get('lines', ()):
+            ax.plot([x0, x1], [y0, y1], 'w--', linewidth=display.LINE_WIDTH, zorder=display.Z['line'])
         for b in f.get('boxes', ()):
             x, y, w, h = b['rect']
             ax.add_patch(Rectangle((x, y), w, h, fill=False, ec=display.BOX_COLOURS.get(b['role'], 'white'),
-                                   lw=display.BOX_WIDTH, ls='--' if b['dashed'] else '-', zorder=3.5,
+                                   lw=display.BOX_WIDTH, ls='--' if b['dashed'] else '-', zorder=display.Z['box'],
                                    path_effects=halo))
-        for x0, y0, x1, y1 in f.get('lines', ()):
-            ax.plot([x0, x1], [y0, y1], 'w--', linewidth=1.5)
         (vx0, vx1), (vy0, vy1) = f['view']
         ax.set_xlim(vx0, vx1)
         ax.set_ylim(vy0, vy1)
@@ -51,7 +52,8 @@ def figure_for(state, size=(8.0, 4.5)):
         ax.set_ylabel(f.get('ylabel', ''))
         if f.get('note'):
             ax.text(0.02, 0.97, f['note'], transform=ax.transAxes, ha='left', va='top', fontsize='small',
-                    color='white', zorder=4, bbox=dict(boxstyle='round,pad=0.2', fc=display.NOTE_RGBA, ec='none'))
+                    color='white', zorder=display.Z['note'],
+                    bbox=dict(boxstyle='round,pad=0.2', fc=display.NOTE_RGBA, ec='none'))
     if im is not None:
         bar = fig.colorbar(im, ax=axs, format='%.1e')
         bar.set_label(s.get('unit', ''))

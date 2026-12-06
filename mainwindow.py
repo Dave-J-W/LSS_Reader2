@@ -5059,13 +5059,15 @@ class MainWindow (QMainWindow):
                          'log10 between the smallest and largest values of the frames'
                          % ('bottom' if s is self.ui.pilMinHorizontalSlider else 'top'))
         for a in self.ui.pilMplWidget.toolbar.actions():
-            if a.text()=='Home':        # matplotlib's Home went to a view the in-place redraws no longer have
+            # the toolbar shows only with the GID map and GISAXS (#465: the frames are on the pyqtgraph panel); its
+            # house icon is the window's Fit all, which there fits every plot to its data (pilGenericFit)
+            if a.text()=='Home':
                 try:
                     a.triggered.disconnect()
                 except TypeError:
                     pass
                 a.triggered.connect(self.pilFitAll)
-                a.setToolTip('Fit all: the whole frame (the Home button beside it returns to the remembered zoom)')
+                a.setToolTip('Fit all: every plot of the GID map or GISAXS shows all its data')
         for e in (self.ui.pilMinLineEdit,self.ui.pilMaxLineEdit):
             e.returnPressed.disconnect(self.update2dPlots)
             e.returnPressed.connect(self.pilLimitsTyped)
@@ -5086,6 +5088,9 @@ class MainWindow (QMainWindow):
         self.ui.pilCMapComboBox.setToolTip(
             'Colour map. viridis by default (perceptually uniform); jet and the others stay available '
             '(owner, 2026-11-23, Q-IMG-14). Kept between sessions until another SPEC file is opened')
+        self.ui.pilAspectComboBox.setToolTip(
+            'auto fills the view; equal draws a unit as long on both axes. On the frames, equal widens one axis '
+            'and the view keeps its size (#465); on the GID map and GISAXS it shrinks the box, as before')
         for e,end in ((self.ui.pilMinLineEdit,'bottom'),(self.ui.pilMaxLineEdit,'top')):
             e.setToolTip('The %s of the colour scale, per Monc and absorber-corrected. Filled automatically '
                          '(Auto scale); a value typed here (Enter) or set with the slider is kept for this kind '
@@ -5093,7 +5098,7 @@ class MainWindow (QMainWindow):
         self.pilDisplay=dict(self.prefs.get('pil_display') or {})
         self.pilApplyDisplay()
 
-    REAL_AXES='Real space (mm)'
+    REAL_AXES=display.REAL_AXES      # the Axes box's real-space choice: one literal, display's (extent_for)
 
     def pilFigureReset(self):
         """The matplotlib page shown, its figure cleared for another view (the GID map, GISAXS) and its layout
@@ -5900,7 +5905,7 @@ class MainWindow (QMainWindow):
             self.pilMoviePlay(True)
 
     def pilMovieOn(self):
-        """True while the canvas shows the frames as a movie."""
+        """True while the frames' panel shows the frames as a movie."""
         return self.pilFramesShown() and getattr(self,'pilMode','')=='movie'
 
     def pilMovieBar(self,on):
