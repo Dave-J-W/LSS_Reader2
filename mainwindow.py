@@ -5000,22 +5000,22 @@ class MainWindow (QMainWindow):
         self.pilKind='other'
         self._pilSettingLimits=False
         self._pilZoomUnsaved=False
-        tb=self.ui.pilMplWidget.toolbar
+        self.pilBuildViewHost()
         for name,text,slot,tip in (
                 ('pilHomePushButton','Home',self.pilHome,
                  'Back to the remembered zoom: the last box drawn with the zoom tool (the whole frame if none). '
                  'The zoom is kept between frames, scans and sessions, and forgotten when another SPEC file '
                  'is opened (owner, 2026-11-23, Q9)'),
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
-                 'Show the whole frame. The remembered zoom stays: Home brings it back. (The toolbar\'s house '
-                 'icon does the same as Fit all.)'),
+                 'Show the whole frame. The remembered zoom stays: Home brings it back.'),
                 ):
-            b=QPushButton(text,self)
+            b=QPushButton(text,self.ui.pilViewHost)
             b.setObjectName(name)
             b.setToolTip(tip)
             b.clicked.connect(slot)
-            tb.addWidget(b)
+            self.ui.pilViewButtons.addWidget(b)
             setattr(self.ui,name,b)
+        self.ui.pilViewButtons.addStretch(1)
         # the colour scale's buttons beside its limits, apart from the view's (the owner, 2026-11-30, #300)
         row=self.ui.horizontalLayout_28
         for name,text,slot,tip in (
@@ -5048,7 +5048,7 @@ class MainWindow (QMainWindow):
                          'kept for this kind of frame when you let go. On a log scale the slider moves evenly in '
                          'log10 between the smallest and largest values of the frames'
                          % ('bottom' if s is self.ui.pilMinHorizontalSlider else 'top'))
-        for a in tb.actions():
+        for a in self.ui.pilMplWidget.toolbar.actions():
             if a.text()=='Home':        # matplotlib's Home went to a view the in-place redraws no longer have
                 try:
                     a.triggered.disconnect()
@@ -5090,6 +5090,7 @@ class MainWindow (QMainWindow):
         """The Pilatus figure cleared for another view (the GID map, GISAXS), its layout engine dropped: the frames'
         constrained layout (#300) and those views' tight layout or colour bars cannot be mixed (matplotlib refuses
         a new engine once a colour bar exists)."""
+        self.ui.pilStack.setCurrentWidget(self.ui.pilMplWidget)
         fig=self.ui.pilMplWidget.canvas.fig
         fig.clf()
         try:
@@ -5403,6 +5404,7 @@ class MainWindow (QMainWindow):
         from matplotlib.colors import LogNorm, Normalize
         frames=list(self.selectedPilFramesNums)
         canvas=self.ui.pilMplWidget.canvas
+        self.ui.pilStack.setCurrentWidget(self.ui.pilMplWidget)
         fig=canvas.fig
         summed=self.ui.gixSumCheckBox.checkState()!=0
         # what is drawn: every frame per monitor (Monc), absorber and gain, as every reduction
@@ -5936,7 +5938,7 @@ class MainWindow (QMainWindow):
         self.pilMovieTimer.timeout.connect(self.pilMovieTick)
         self.pilMoviePending=False          # #427: a movie waiting for its tab
         self.ui.PlotWidget.currentChanged.connect(self.pilTabShown)
-        host=self.ui.pilMplWidget
+        host=self.ui.pilViewHost
         row=QHBoxLayout()
         row.setSpacing(4)
         view=QComboBox(host)
@@ -5992,7 +5994,7 @@ class MainWindow (QMainWindow):
         for wgt in (counter,speed,loop):
             row.addWidget(wgt)
         row.addWidget(info,2)
-        host.vbl.insertLayout(1,row)
+        host.layout().insertLayout(1,row)
         for name,wgt in (('pilViewComboBox',view),('pilMovieBackPushButton',back),('pilMoviePlayPushButton',play),
                          ('pilMovieForwardPushButton',fwd),('pilMovieSlider',slider),
                          ('pilMovieCounterLabel',counter),('pilMovieSpeedComboBox',speed),
@@ -6006,7 +6008,7 @@ class MainWindow (QMainWindow):
         slider.valueChanged.connect(self.pilMovieSliderMoved)
         speed.currentIndexChanged.connect(self.pilMovieSettingsChanged)
         loop.stateChanged.connect(self.pilMovieSettingsChanged)
-        canvas=host.canvas
+        canvas=self.ui.pilMplWidget.canvas
         canvas.setFocusPolicy(Qt.StrongFocus)
         canvas.installEventFilter(self)
         self.pilMovieBar(False)
@@ -6246,8 +6248,7 @@ class MainWindow (QMainWindow):
             return log,numbers,cues,cursor,pers
 
         # the Pilatus tab: a panel beside the frame, in a splitter (either side can be widened)
-        host=self.ui.pilMplWidget
-        layout=self._layoutHolding(host)
+        host=self.ui.pilViewHost
         panel=QWidget()
         panel.setObjectName('pilRoiPanel')
         self.ui.pilRoiPanel=panel
@@ -6270,15 +6271,7 @@ class MainWindow (QMainWindow):
         split=QSplitter(Qt.Horizontal)
         split.setObjectName('pilRoiSplitter')
         split.setChildrenCollapsible(False)
-        if layout is not None:
-            if hasattr(layout,'getItemPosition'):
-                pos=layout.getItemPosition(layout.indexOf(host))
-                layout.removeWidget(host)
-                layout.addWidget(split,*pos)
-            else:
-                k=layout.indexOf(host)
-                layout.removeWidget(host)
-                layout.insertWidget(k,split,1)
+        self._replaceInLayout(host,split)
         split.addWidget(host)
         split.addWidget(panel)
         split.setStretchFactor(0,3)
@@ -6319,6 +6312,51 @@ class MainWindow (QMainWindow):
             return None
         parent=widget.parentWidget()
         return walk(parent.layout()) if parent is not None else None
+
+    def _replaceInLayout(self,old,new):
+        """``new`` takes ``old``'s place in the layout that holds it (a grid cell or a box position, stretch 1);
+        False when no layout holds ``old``."""
+        layout=self._layoutHolding(old)
+        if layout is None:
+            return False
+        if hasattr(layout,'getItemPosition'):
+            pos=layout.getItemPosition(layout.indexOf(old))
+            layout.removeWidget(old)
+            layout.addWidget(new,*pos)
+        else:
+            k=layout.indexOf(old)
+            layout.removeWidget(old)
+            layout.insertWidget(k,new,1)
+        return True
+
+    def pilBuildViewHost(self):
+        """#465: the Pilatus tab's view. A stack holds the frames' panel (views.image, pyqtgraph) and the
+        matplotlib canvas of the GID map and GISAXS, so neither clears the other's figure; below it the movie bar
+        (initPilMovie) and the view's buttons. initRoiPanels puts the ROI close-up beside the host."""
+        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget
+        from views.image import ImagePanel
+        mpl=self.ui.pilMplWidget
+        host=QWidget()
+        host.setObjectName('pilViewHost')
+        self._replaceInLayout(mpl,host)
+        v=QVBoxLayout(host)
+        v.setContentsMargins(0,0,0,0)
+        stack=QStackedWidget(host)
+        stack.setObjectName('pilStack')
+        panel=ImagePanel(stack)
+        panel.setObjectName('pilFramesPanel')
+        stack.addWidget(panel)
+        stack.addWidget(mpl)
+        stack.setCurrentWidget(mpl)
+        v.addWidget(stack,1)
+        row=QHBoxLayout()
+        row.setSpacing(4)
+        v.addLayout(row)
+        self.pilFrames=panel
+        self.ui.pilFramesPanel=panel
+        self.ui.pilStack=stack
+        self.ui.pilViewHost=host
+        self.ui.pilViewButtons=row
 
     def roiApplySettings(self):
         """The close-ups' Log box from the display settings (log by default, owner F71), and their per s box

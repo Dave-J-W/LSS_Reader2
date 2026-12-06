@@ -42,9 +42,11 @@ def test_view_and_colour_buttons_are_apart_and_full_scale_spans_the_frames(loade
     row = w.ui.horizontalLayout_28
     assert row.indexOf(w.ui.pilAutoScalePushButton) >= 0 and row.indexOf(w.ui.pilFullScalePushButton) >= 0
     assert row.indexOf(w.ui.pilMaxLineEdit) < row.indexOf(w.ui.pilAutoScalePushButton)        # by the limits
-    in_toolbar = [tb.widgetForAction(a) for a in tb.actions()]
-    assert w.ui.pilHomePushButton in in_toolbar and w.ui.pilFitAllPushButton in in_toolbar
-    assert w.ui.pilAutoScalePushButton not in in_toolbar
+    host = w.ui.pilViewHost
+    assert host.isAncestorOf(w.ui.pilHomePushButton) and host.isAncestorOf(w.ui.pilFitAllPushButton)
+    assert not host.isAncestorOf(w.ui.pilAutoScalePushButton) and not host.isAncestorOf(w.ui.pilFullScalePushButton)
+    assert row.indexOf(w.ui.pilHomePushButton) < 0
+    assert w.ui.pilHomePushButton not in [tb.widgetForAction(a) for a in tb.actions()]
     w.ui.pilFullScalePushButton.click()
     norm = w.pilView['images'][0].norm
     assert (norm.vmin, norm.vmax) == pytest.approx(display.safe_limits(w.imageMin, w.imageMax, True))

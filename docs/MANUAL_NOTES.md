@@ -1741,3 +1741,11 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
   and a GID map made in between disagreed with its recipe.
 - **When to use it:** to drop a frame from the background; select a remaining row to use it.
 - **Caveat:** with Select All ticked every row is selected, so Remove empties the list.
+
+## Pilatus view: Home and Fit all below the view (#465, 2026-12-05)
+
+- **Control:** Home and Fit all, Pilatus tab.
+- **What it does:** the two buttons now sit below the frame, beside each other and under the movie bar, no longer in
+  the matplotlib toolbar above it. They do what they did. Nothing else changed in this step.
+- **When to use it:** as before: Home returns to the remembered zoom, Fit all shows the whole frame.
+- **Caveat:** the toolbar's own house icon is still rewired to Fit all.

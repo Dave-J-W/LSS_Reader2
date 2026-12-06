@@ -150,6 +150,15 @@ def qapp():
     yield app
 
 
+def _owned_by_python(w):
+    """A top-level widget that is not a window of the program: a menu (pyqtgraph keeps several, one per plot) or a
+    bare hidden widget with nothing in it (pyqtgraph's too). The Python objects that made them still hold them,
+    so deleting them from here aborts the process at the next garbage collection (#465)."""
+    from PyQt5 import QtWidgets
+    return isinstance(w, QtWidgets.QMenu) or (type(w) is QtWidgets.QWidget and not w.isVisible()
+                                              and not w.children())
+
+
 def free_windows(app):
     """Delete every top-level window and dialog still open, and free them.
 
@@ -167,7 +176,7 @@ def free_windows(app):
     sys.excepthook = lambda t, v, tb: raised.append((t, v, tb))
     try:
         for w in app.topLevelWidgets():
-            if w.windowType() != QtCore.Qt.Desktop:
+            if w.windowType() != QtCore.Qt.Desktop and not _owned_by_python(w):
                 w.close()
                 w.deleteLater()
         app.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)

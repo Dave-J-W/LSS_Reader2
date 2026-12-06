@@ -2,6 +2,7 @@ numpy
 scipy
 matplotlib
 PyQt5
+pyqtgraph>=0.14,<0.15
 lmfit
 sympy
 pillow
