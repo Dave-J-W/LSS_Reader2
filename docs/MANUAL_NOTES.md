@@ -1818,3 +1818,34 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   - the panel alone (prototype): median 6.7 ms, slowest 10.6 ms, against 97 ms for the reader's earlier blitted
     matplotlib step (#415). These two sets of numbers are different measurements.
 - **Still matplotlib until plan 2:** the GID map and GISAXS page, and the ROI close-up beside the frames.
+
+## MCA spectra drawn by pyqtgraph: many spectra at once (#475, 2026-12-06)
+
+- **Control:** the MCA tab's spectra plot (Spectra sub-tab, top), and the bar below it: Home, Back, Show all,
+  Save image… and the cursor readout.
+- **What it does:** the spectra are drawn by pyqtgraph instead of matplotlib, so that many spectra at once (an
+  EXAFS run) stay quick: in one benchmark run on the GUI manager's PC (offscreen, other sessions running), 1000
+  spectra took 2.3 s to build and paint against 11.3 s for matplotlib's replot, and 100 spectra 0.20 s against
+  1.07 s (`docs/timings.md`). Everything the plot showed is still there: the energy or channel axis, the Offset
+  factors, a colour and a label per spectrum, the error bars, log x and y, the grid, the legend and its place, the
+  Range lines, Fit lines' curves, the older Fit Peak dialog's fit and its residuals strip, and the line markers
+  with their labels and tips. On a log axis, zeros are drawn down to the bottom of the plot as before, so an
+  isolated channel between zeros is a spike. The mouse wheel zooms about the cursor, a left-drag pans, a
+  right-drag zooms to a box. Home returns to the plot as drawn (or Plot options' fixed ranges), Back to the view
+  before the last move, Show all to every point. A view set while the plot is hidden (Plot options from another
+  tab, line markers) is the view shown when you return, not Home. The readout names the point under the cursor
+  and the spectrum drawn within 10 pixels of it. Save image… writes the plot as it is on screen (its size, zoom,
+  legend and markers) to PNG, PDF or SVG, drawn by matplotlib; as on the Pilatus tab, a failure is a warning, a
+  name without an extension gets the chosen filter's, and with nothing drawn it says so.
+- **When to use it:** as before; with many spectra, zoom and pan freely.
+- **Caveat:** above 20 spectra the spectra are thin lines without point markers, and the legend lists the first
+  and the last labelled spectra with "… N more" for the labelled ones between (the Legend box's tooltip says so).
+  The Range lines now span the plot's full height. The legend place list's third item now reads "lower left",
+  where matplotlib always put it. Plot options reach the plot as before, except the point index labels (this plot
+  has none) and "Axes and curves…" (matplotlib's editor: it lists the integrals plot only). The grid's lines
+  replace the tick marks while the grid shows; "in and out" ticks are drawn "out"; marker labels sit on a white
+  box. Saved numbers and files are unchanged. Three choices wait for the owner (#475, issuecomment-7458290677);
+  the plan's defaults are in force: one drawn item per spectrum, the saved file mirrors the screen (no markers,
+  collapsed legend above 20), Range lines full height.
+- **Where:** `views/spectra.py`, `views/spectra_save.py`; `mainwindow.py` `mcaPlotSettings`; note
+  `docs/notes/2026-12-06-mca-spectra-panel.md`.

@@ -32,6 +32,8 @@ Nothing in the application was changed.
   gives one. [seen]
 - The legend-position combos on Reflectivity and MCA list "lower right" twice and no "lower
   left"; the third item puts the legend lower left. Plot's list is right. [seen list; read effect]
+  Since #475 (2026-12-06): the MCA combo's third item reads "lower left". `refLegendLocComboBox`,
+  `spLegendLocComboBox` and `cutLegendLocComboBox` still read "lower right" there (follow-up).
 - Analyze draws the corrected ROI with the hidden Apex tab's colour map and the uncorrected one
   with the Pilatus map. [read]
 - Delete and Accept have the same names as MCA buttons that do other things. [seen]
@@ -86,6 +88,9 @@ Nothing in the application was changed.
 - The X-axis label is truncated ("X-axi"); Frame is the default although XFNTR is vs Qz and
   EXAFS vs energy, and the choice decides the exported column. [seen]
 - Integral plot: legend "#0" always on, no log/grid/legend controls (the spectrum plot has them). [seen]
+- Since #475 (2026-12-06): the spectrum plot is a pyqtgraph panel (`views/spectra.py`) with Home, Back, Show all,
+  Save image… and a readout below it; above 20 spectra it draws thin lines and a collapsed legend. The integral
+  plot is still matplotlib.
 
 ### Visual cues
 - Nothing says whether the integral rows came from Sum All, Fit lines or legacy fits, or were
