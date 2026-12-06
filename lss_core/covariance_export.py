@@ -39,7 +39,6 @@ import subprocess
 from dataclasses import dataclass, field, replace
 
 import numpy as np
-from scipy.interpolate import interp1d
 
 from . import stitching
 from . import uncertainty as unc
@@ -390,7 +389,7 @@ class TrackedChain:
 
 
 def _cubic(x, y):
-    return interp1d(x, y, kind='cubic')
+    return stitching.spline(x, y)        # cubic as the legacy join; linear on a scan of 2 or 3 points (#461)
 
 
 def _interp_error(x2, s2, x):

@@ -565,6 +565,13 @@ class Experiment:
                                      float(p['S2D_Dist'])))
         return out
 
+    def _no_frames(self, scans):
+        """Which of ``scans`` have no frame, and where they were looked for (#461)."""
+        name = os.path.basename(self.specfile)
+        folders = sorted({self.image_folder(n) for n in scans})
+        return 'no frame found for scan%s %s (no file %s_SCAN-<scan>_* in %s)' % (
+            's' if len(scans) > 1 else '', ', '.join(str(n) for n in scans), name, ' or '.join(folders))
+
     def _missing_columns(self, n, missing):
         """Why scan ``n`` lacks the columns ``missing``: the reader keeps a column only when every row has a value
         for it, so a row shorter than #L (a half-written one-point scan, or a label with a space) loses the later
@@ -672,8 +679,11 @@ class Experiment:
         chips = []                         # (scan, point): signal box on a chip boundary (#391)
         rates = {}                         # (scan, point): the rate correction's relative error (#388)
         roi_offsets = {}                   # (scan, point): the spot from the expected pixel, every frame (#449)
-        frames = [f for f in self.frames(scans)        # one listing of the folders (a round trip each on a share)
-                  if points is None or f.scan not in points or f.index in points[f.scan]]
+        frames = self.frames(scans)                    # one listing of the folders (a round trip each on a share)
+        no_frame = sorted(set(scans) - {f.scan for f in frames})
+        if len(no_frame) == len(set(scans)):           # #461: was an IndexError in the patch
+            raise ValueError(self._no_frames(no_frame))
+        frames = [f for f in frames if points is None or f.scan not in points or f.index in points[f.scan]]
         self._prefetch(frames, workers)
         for f in frames:
             det.openFile(f.path, bad_pix=bad_pixel_iterations, bad_fac=bad_pixel_factor)
@@ -722,8 +732,12 @@ class Experiment:
         masked = self._apply_mask(per_scan, pts, alias, mask) if mask else []
         if full and saturated == 'exclude':          # lower bounds: out of the patch and the fits (#388)
             self._apply_mask(per_scan, pts, alias, [(s_, p_) for s_, p_, _, _ in full])
+        if not per_scan:
+            raise ValueError('points= leaves no frame of scans %s' % ', '.join(str(n) for n in sorted(scans)))
         order = refl.order_scans(per_scan)
         notes = []
+        if no_frame:
+            notes.append((None, self._no_frames(no_frame) + ': left out'))
         step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
         if not between_scans:                   # still wanted: the sidecar offers the term (#375)
             minutes = self._join_minutes(per_scan, order, pts)

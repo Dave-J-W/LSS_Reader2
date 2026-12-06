@@ -464,8 +464,9 @@ def join_factor(old, new, method=DEFAULT_PATCH_METHOD):
     both scans with the factor (``lss_core.patching.joint_factor``; the
     guard tries larger windows first and raises the order until χ² is
     adequate). Where the joint fit is impossible (too few usable points),
-    the legacy fit is used and ``note`` says so; ``note`` is '' otherwise,
-    or the joint fit's flags."""
+    the legacy fit is used and ``note`` says so (and, for a new scan of fewer
+    than 4 points, that it was interpolated linearly, ``stitching.spline``);
+    ``note`` is '' otherwise, or the joint fit's flags."""
     old, new = np.atleast_2d(np.asarray(old, float)), np.atleast_2d(np.asarray(new, float))
     if method == 'legacy':
         f, e = stitching.fitted_factor(old, new)
@@ -478,7 +479,10 @@ def join_factor(old, new, method=DEFAULT_PATCH_METHOD):
                                   patching.Scan(new[:, 0], new[:, 1], new[:, 2]))
     except (ValueError, np.linalg.LinAlgError) as err:
         f, e = stitching.fitted_factor(old, new)
-        return float(f), float(e), 'joint fit impossible (%s): the legacy fit used' % err
+        short = ('; the new scan has %d point%s, interpolated %s (#461)'
+                 % (len(new), 's' if len(new) > 1 else '', 'linearly' if len(new) > 1 else 'at its own Qz')
+                 if len(new) < stitching.SPLINE_POINTS else '')
+        return float(f), float(e), 'joint fit impossible (%s): the legacy fit used%s' % (err, short)
     return j.factor, j.factor * j.err, '; '.join(j.flags)
 
 

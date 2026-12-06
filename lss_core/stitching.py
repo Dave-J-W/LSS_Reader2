@@ -6,7 +6,9 @@ Behaviour that is known to be questionable is kept on purpose, because
 the legacy output must stay byte-identical (handoff/19, section 2.5):
 
 * the new scan is interpolated with a cubic spline in linear intensity
-  (PHYSICS_ISSUES P1);
+  (PHYSICS_ISSUES P1), where it has the 4 points a cubic needs; a scan of
+  2 or 3 points is interpolated linearly (``spline``, #461: scipy raised
+  there, and the whole reflectivity set was lost);
 * the scale factor's error is folded into the points (P4);
 * with ``mtype='merge'`` the scaled values are written back into
   ``data2`` in place (hand-off trap T3) — pass a copy if that matters.
@@ -45,9 +47,35 @@ def _three_columns(data):
     return data
 
 
+SPLINE_POINTS = 4      # a cubic interp1d needs 4 points
+
+
+def spline(x, y):
+    """The new scan's interpolant at a join: ``interp1d(kind='cubic')``, as
+    the legacy chain always used, where the scan has ``SPLINE_POINTS``
+    points; linear on 2 or 3 points (as ``patching.interp_factor``); on one
+    point, its own value at its own Q_z. On fewer than 4 points scipy's cubic
+    raised (#461: a short last scan lost its whole reflectivity set). Every
+    scan of 4 points or more gives the same numbers as before."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    if len(x) >= SPLINE_POINTS:
+        return interp1d(x, y, kind='cubic')
+    if len(x) >= 2:
+        return interp1d(x, y, kind='linear')
+
+    def own(q):
+        q = np.asarray(q, float)
+        off = np.atleast_1d(q)[np.atleast_1d(q) != x[0]]
+        if off.size:
+            raise ValueError('a one-point scan (Qz %g) has no value at Qz %s'
+                             % (x[0], ', '.join('%g' % v for v in off[:3])))
+        return np.full(q.shape, y[0])
+    return own
+
+
 def _fit_factor(data1x, data1y, data1yerr, data2x, data2y, data2yerr, overlap1):
-    f=interp1d(data2x,data2y, kind='cubic')
-    ferr=interp1d(data2x,data2yerr, kind='cubic')
+    f=spline(data2x,data2y)
+    ferr=spline(data2x,data2yerr)
     x=data1x[overlap1]
     y=data1y[overlap1]/f(x)
     yerr=y*np.sqrt(((data1yerr[overlap1]/data1y[overlap1])**2+(ferr(x)/f(x))**2))
@@ -87,7 +115,7 @@ def join(data1, data2, mtype='fac', factor=None):
     overlap1=np.where(data1x>=data2x[0])  
    # print data1x[overlap1], data2x[overlap2]
     #f=interp1d(data2x[overlap2],data2y[overlap2], kind='linear')
-    f=interp1d(data2x,data2y, kind='cubic')
+    f=spline(data2x,data2y)
     if mtype=='fac':
         fac=np.sum(data1y[overlap1])/np.sum(f(data1x[overlap1]))
        # print min(np.min(data1y[overlap1]),np.min(data2y[overlap2]*fac))
@@ -111,8 +139,8 @@ def join(data1, data2, mtype='fac', factor=None):
         data=data1[:overlap1[0][0],:] #get the first part of merged data from data1
         #f2=interp1d(data2x[overlap2],data2y[overlap2], kind='linear')
         #f2err=interp1d(data2x[overlap2],data2yerr[overlap2], kind='linear')
-        f2=interp1d(data2x,data2y, kind='cubic')
-        f2err=interp1d(data2x,data2yerr, kind='cubic')
+        f2=spline(data2x,data2y)
+        f2err=spline(data2x,data2yerr)
         data3y=f2(data1x[overlap1])   #interpolate the data2 after the scaling
         data3yerr=f2err(data1x[overlap1])
         for i in range(overlap1[0][0],overlap1[0][-1]+1): #get the second part of merged data from data2
