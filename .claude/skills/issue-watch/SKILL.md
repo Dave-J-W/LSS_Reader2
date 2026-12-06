@@ -22,12 +22,11 @@ and a state folder in the session's scratchpad:
     Monitor(description="GitHub issues and new PRs of Dave-J-W/LSS_Reader2", timeout_ms=1800000,
             command="bash .claude/skills/issue-watch/watch.sh <scratchpad>/issue_watch")
 
-**Two watchers, one on each side** (owner, 2026-11-27). Cloud sessions can't start a session on the owner's
-PC, so a task for that PC would wait until someone opened a session there. So:
-- **main man** runs the full watch above (cloud side);
-- **one data session on the owner's PC** (GID guy or Reflection guy, whichever is open) runs the **lane
-  watch**. It wakes only for `lane:local-data` issues and for its own pull requests, including a reviewer's
-  new comments on them, and stays silent on #55 and everything else:
+**Who watches** (AGENTS.md "Sessions and coordination"):
+- **main man** runs the full watch above;
+- **gidder** may run the **lane watch**, when it wants to wake on its lane's tasks. It wakes only for
+  `lane:local-data` issues and for its own pull requests, including a reviewer's new comments on them, and
+  stays silent on #55 and everything else:
 
       Monitor(description="lane:local-data tasks and local-data PRs", timeout_ms=1800000,
               command="bash .claude/skills/issue-watch/watch.sh <scratchpad>/lane_watch --label lane:local-data --branch-prefix claude/local-data-")
@@ -84,5 +83,5 @@ It prints one line per event:
 
 - No private data.
 - One comment per message: put several recipients in one comment when it is one message.
-- **questor reads #55 only when the owner starts a turn with it.** Questions for the owner wait until then;
-  write them so they stand alone: what the reader does now, and what would change.
+- **Questions for the owner go to main man,** who asks them as menus. Write them so they stand alone: what the
+  reader does now, and what would change.

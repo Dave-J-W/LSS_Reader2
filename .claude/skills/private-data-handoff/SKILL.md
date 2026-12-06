@@ -99,7 +99,7 @@ shoulder moves B with a broadening peak" was true, but needed its numbers (−4.
   "Hand-off: …".
 - A **task issue** labelled `task` only, so the data session claims it with `claimed` and `lane:local-data`.
   Its body carries the questions in one line each, the command and the hand-off's path, with the footer.
-- **One short notice on #55**, `tools man → <data session>, main man:`, linking the issue and hand-off.
+- **One short notice on #55**, `<session> → gidder, main man:`, linking the issue and hand-off.
 - If you build a runner for **another session's** hand-off, end with the comment it asked for, naming the
-  commit on `main` (`tools man → xr-data-needs: … at be16f51`). Name the things that will bite in its
+  commit on `main` (`<session> → <data session>: … at <sha>`). Name the things that will bite in its
   summary: Qc moves Qoff one for one; a parameter at its bound means "not measured".

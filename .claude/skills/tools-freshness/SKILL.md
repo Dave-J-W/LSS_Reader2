@@ -6,7 +6,7 @@ description: Keep LSS_Reader2's committed figures and tables in step with the co
 # Committed products: fresh, verified, recorded
 
 > **When to use this (owner, 2026-11-27, slim rule 11):** only before a release, or when someone asks (the
-> Manual writing session, the owner). **Not** after every code change and **not** after merging `main`. Make
+> GUI manager, who writes the manual, or the owner). **Not** after every code change and **not** after merging `main`. Make
 > no bookkeeping-only commits in between. `pytest -m release` checks that everything is current.
 
 `lss_toolbox` (F84) catalogues every generator in `tests/tools/`. The design, from 2026-11-25:

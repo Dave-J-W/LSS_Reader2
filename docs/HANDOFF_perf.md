@@ -12,6 +12,13 @@ A cloud session. It works on two branches:
 Read `AGENTS.md` first. To add progress, Cancel or threads to anything here, load the project skill
 **`progress-and-threads`**.
 
+## Done: AGENTS.md reworked, and the pre-push privacy hook (the owner, 2026-12-06: "Rework agents.md and add hook")
+
+- In PR #481, with the two notes of the same day, for main man to merge. What changed and why:
+  `docs/notes/2026-12-06-agents-md-reworked.md`. The private-data rulings and the hooks: `docs/PRIVACY.md`.
+- The hook is `.githooks/push_guard.py`, tested by `tests/test_push_guard.py`. The PC sessions get it with their
+  next pull, through the `core.hooksPath` they already set.
+
 ## Done: the reader's worker-process pool, #424, and its second user, #411 (PR #426, merged `cfcb62f`, 2026-12-03)
 
 - Merged on the owner's word with CI red only on #407's three `test_fluorescence_credible` tests (machine-

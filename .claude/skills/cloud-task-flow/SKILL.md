@@ -25,13 +25,14 @@ session's branch:
 
 - **An existing task:** add the labels and say so in a comment.
 
-      gh api repos/Dave-J-W/LSS_Reader2/issues/N/labels -X POST -f "labels[]=claimed" -f "labels[]=lane:tools"
+      gh api repos/Dave-J-W/LSS_Reader2/issues/N/labels -X POST -f "labels[]=claimed" -f "labels[]=<your lane label>"
 
-  Comment "claimed by tools man". A `parked` issue is backlog: work it only when the owner or main man unparks
+  Comment "claimed by <session>". The perf session has no lane: it adds only `claimed` and keeps the issue's
+  lane label. A `parked` issue is backlog: work it only when the owner or main man unparks
   it, or the owner asks for it directly.
 - **New work** (a request on #55, or something you found): open the issue yourself, then claim it.
 
-      gh api repos/Dave-J-W/LSS_Reader2/issues -X POST -f title=… -F body=@body.md -f "labels[]=task" -f "labels[]=claimed" -f "labels[]=lane:tools"
+      gh api repos/Dave-J-W/LSS_Reader2/issues -X POST -f title=… -F body=@body.md -f "labels[]=task" -f "labels[]=claimed" -f "labels[]=<the lane that will do it>"
 
   End the body with the footer.
 
@@ -52,8 +53,7 @@ session's branch:
   - a `COMPARISONS` row for a new method;
   - a catalogue item for a new `tests/tools/` script;
   - a tooltip and a `MANUAL_NOTES` line for a new control;
-  - `docs/SCRIPTING.md` for a new script call;
-  - a line in `docs/ACCOMPLISHMENTS.md`.
+  - `docs/SCRIPTING.md` for a new script call.
 - **Not per commit:** `docs/TOOLS.md`, `docs/manual/controls.md`, figures, inventories and `verified.json`.
   If you regenerated them, `git checkout` them back.
 
@@ -107,8 +107,8 @@ session's branch:
 
 - **On the task's issue:** the PR and merge commit, the findings in three or four lines, and what comes next.
   `Closes #N` closed it. If it was a shared issue (a list of studies), comment and leave it open.
-- **On #55:** one short notice, only to the sessions that must act (`tools man → xr-data-needs: … at
-  <sha>`), linking the issue and the file instead of retelling them.
+- **On #55:** one short notice, only to the sessions that must act (`<session> → <recipient>: … at <sha>`),
+  linking the issue and the file instead of retelling them.
 - **New work found on the way** (a real-data question, a follow-up): open its own task issue, labelled for the
   lane that will do it, rather than a line in a hand-off.
 
