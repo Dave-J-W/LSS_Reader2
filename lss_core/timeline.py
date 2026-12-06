@@ -221,13 +221,19 @@ def _span_times(exp, n):
     return t0, t1
 
 
-def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True):
-    """The timeline of ``exp`` (lss_core.experiment.Experiment)."""
+def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True, fit_cache=None):
+    """The timeline of ``exp`` (lss_core.experiment.Experiment).
+
+    ``fit_cache``: a dict the caller keeps between builds (#476), so that a live tick refits only the height scans
+    that are new or changed: each fit is kept under its scan number and a digest of the columns it was made from,
+    and the same columns give the same fit. Most of a long run's build is these fits (5.8 of 6.5 s at 3,000 scans,
+    800 of them height scans). None: every height scan is fitted, as before."""
     tl = Timeline()
     nums = sorted(exp.scans)
-    info = {i.num: i for i in sermod.scan_info(exp._data, exp._par)}
+    scan_infos, groups, _ = exp.series_info()          # once per reading of the file (#476)
+    info = {i.num: i for i in scan_infos}
     kind_of = {}
-    for g in sermod.all_series(list(info.values())):
+    for g in groups:
         for n in set(g.scans.values()):
             kind_of[n] = g.kind
         tl.series.append((str(g.id), g.kind, sorted(set(int(n) for n in g.scans.values()))))
@@ -293,11 +299,27 @@ def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True)
             m = np.asarray(cols['Monc'], float)
             with np.errstate(divide='ignore', invalid='ignore'):
                 y = np.asarray(cols['Pilatus'], float) / m * float(np.mean(m))
-            fit = peaks.fit_super_gaussian(x, cols['Pilatus'], cols['Monc'])
+            key = (s.scan, _digest_columns(x, cols['Pilatus'], cols['Monc'])) if fit_cache is not None else None
+            fit = fit_cache.get(key) if key is not None else None
+            if fit is None:
+                fit = peaks.fit_super_gaussian(x, cols['Pilatus'], cols['Monc'])
+                if key is not None:
+                    fit_cache[key] = fit
         else:
             fit = peaks.SuperGaussianFit(False, 'no Pilatus and Monc columns' if fit_heights else 'not fitted')
         tl.heights.append(HeightScan(s.scan, s.t0, fit, sx if isinstance(sx, (int, float)) else None, x, y))
     return tl
+
+
+def _digest_columns(*cols):
+    """A digest of the columns a height fit is made from (build's ``fit_cache``): equal only for equal values."""
+    import hashlib
+    h = hashlib.blake2b(digest_size=16)
+    for c in cols:
+        a = np.ascontiguousarray(np.asarray(c, float))
+        h.update(str(a.shape).encode())
+        h.update(a.tobytes())
+    return h.digest()
 
 
 # ---------------------------------------------------------------- notes (research §5: Saved rows of kind 'note')

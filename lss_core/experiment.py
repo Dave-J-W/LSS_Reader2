@@ -461,6 +461,28 @@ class Experiment:
                                  r.Par[n].get('Detector'), cols, r.Par[n])
         end = getattr(r, 'endLineNum', 0) or 0
         self._read = (end, _digest(''.join(getattr(r, 'SpecFileFull', ())[:end])))
+        self._series = None                 # series_info(): worked out once per reading of the file (#476)
+
+    def series_info(self):
+        """(ScanInfo list, every series, scan -> the scan whose #D starts its series' clock), for this reading of
+        the file: ``lss_core.series.scan_info`` and ``all_series`` worked out once (#476). Before, ``point_times``
+        ran both over the whole file for every scan it was asked about, so the timeline of N scans cost N² (3.6
+        minutes at 3,000 scans). The result is shared: read it, don't change it. A file grown since is a new
+        reading (``refreshed``), with its own."""
+        if self._series is None:
+            from . import series as sermod
+            info = sermod.scan_info(self._data, self._par)
+            groups = sermod.all_series(info)
+            first = {}
+            for g in groups:                    # a scan's first series in all_series' order, as before
+                members = set(g.scans.values()) | set(n for n, _ in g.aux)
+                # the sh scans before a series (#381) don't move its start: the time since the macro started is as
+                # it was before they joined the series
+                start = set(g.scans.values()) | set(n for n, r in g.aux if r != 'sh')
+                for m in members:
+                    first.setdefault(m, min(start or members))
+            self._series = (info, groups, first)
+        return self._series
 
     def refreshed(self):
         """This Experiment brought up to date with its SPEC file, as a new Experiment (#414): its scans are those
@@ -493,22 +515,14 @@ class Experiment:
         the #D of the first scan of the series lss_core.series infers (its
         '#U Series' lines when present). Never fails for a missing column:
         the result's ``format`` and ``notes`` say what was available."""
-        from . import series as sermod
         from . import timing
         p = self.scans[scan].parameters
         offset = timing.utc_offset(p.get('FileEpoch'), p.get('FileDate'))
         first_date = None
         if timing.time_format(self.scans[scan].columns) == 'old':
-            info = sermod.scan_info(self._data, self._par)
-            groups = sermod.all_series(info)
-            for g in groups:
-                members = set(g.scans.values()) | set(n for n, _ in g.aux)
-                if scan in members:
-                    # the sh scans before a series (#381) don't move its start: the time since the macro
-                    # started is as it was before they joined the series
-                    start = set(g.scans.values()) | set(n for n, r in g.aux if r != 'sh')
-                    first_date = self.scans[min(start or members)].parameters.get('Date')
-                    break
+            first = self.series_info()[2]
+            if scan in first:
+                first_date = self.scans[first[scan]].parameters.get('Date')
         return timing.point_times(self.scans[scan].columns, p.get('Date'), offset,
                                   series_t0=p.get('SeriesT0'), series_first_date=first_date)
 
@@ -916,9 +930,8 @@ class Experiment:
         """``joinchecks.RunCheck`` over every reflectivity series of the file (``lss_core.series``): did Monc follow
         the slit changes in this run (P29)? Returns (RunCheck, the JoinChecks used). ``kw`` go to ``reflectivity``."""
         from . import joinchecks as jc
-        from . import series as sermod
         checks = []
-        for s in sermod.all_series(sermod.scan_info(self._data, self._par)):
+        for s in self.series_info()[1]:
             if s.kind != 'reflectivity' or len(s.data_scans) < 2:
                 continue
             try:
