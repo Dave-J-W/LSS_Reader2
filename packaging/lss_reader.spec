@@ -48,7 +48,7 @@ datas += collect_data_files('PyMca5', subdir='PyMcaData') + collect_data_files('
 # Qt binding shims) and its data files (colour maps, icons); the self-test draws a frame with it
 from PyInstaller.utils.hooks import collect_submodules      # noqa: E402
 hidden += [m for m in collect_submodules('pyqtgraph') if not m.startswith(('pyqtgraph.opengl', 'pyqtgraph.examples', 'pyqtgraph.jupyter'))]
-hidden += ['views', 'views.image', 'views.image_save']
+hidden += ['views', 'views.image', 'views.image_save', 'views.spectra', 'views.spectra_save']
 datas += collect_data_files('pyqtgraph')
 
 # The Tools collection (owner, 2026-12-02): the demonstrators run inside the program (LSS_Reader --run-tool,

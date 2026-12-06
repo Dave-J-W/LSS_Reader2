@@ -78,6 +78,7 @@ def self_test(specfile, reference_prefix):
         say('ORSO: FAILED (%s)' % e)
         ok = False
     ok = _self_test_image_panel(say, app) and ok
+    ok = _self_test_spectra_panel(say, app) and ok
     ok = _self_test_tools(say) and ok
     ok = _self_test_workers(say, exp) and ok
     w.close()
@@ -123,6 +124,47 @@ def _self_test_image_panel(say, app):
         return good
     except Exception as e:
         say('image panel (pyqtgraph): FAILED (%s: %s)' % (type(e).__name__, e))
+        return False
+
+
+
+def _self_test_spectra_panel(say, app):
+    """The MCA spectra are drawn with pyqtgraph since #475: 40 spectra (an EXAFS-sized overlay, above
+    views.spectra.DETAIL_MAX, so the fast lines) and a fit on the spectra panel, painted, the drawn curves counted,
+    then saved to a file by matplotlib as the window's Save image… does (views.spectra_save)."""
+    import os
+    import tempfile
+    try:
+        import numpy as np
+        from views.spectra import SpectraPanel
+        from views.spectra_save import save_spectra
+        x = np.arange(256, dtype=float)
+        spectra = []
+        for k in range(40):
+            y = 50.0 + 400.0 * np.exp(-0.5 * ((x - 120 - k) / 6.0) ** 2)
+            spectra.append(dict(x=x, y=y, e=np.sqrt(y), label='spectrum %d' % k))
+        fit = dict(x=x, y=spectra[0]['y'], colour='k', style='--', width=1.0, name='fit', legend='fit', z=3,
+                   key='fit')
+        p = SpectraPanel()
+        p.resize(500, 300)
+        p.show()
+        p.show_plot(dict(spectra=spectra, fits=[fit], logy=True, title='self-test', xlabel='channel',
+                         ylabel='counts'))
+        app.processEvents()
+        p.repaint_now()
+        painted = not p.grab().isNull()
+        st = p.state()
+        drawn = len(st.get('spectra', [])) == 40
+        path = os.path.join(tempfile.mkdtemp(prefix='lss_selftest_mca_'), 'spectra.png')
+        save_spectra(st, path)
+        saved = os.path.getsize(path) > 0
+        p.close()
+        good = painted and drawn and saved
+        say('spectra panel (pyqtgraph): %s (painted %s, 40 spectra drawn %s, saved %s)'
+            % ('drawn' if good else 'FAILED', painted, drawn, saved))
+        return good
+    except Exception as e:
+        say('spectra panel (pyqtgraph): FAILED (%s: %s)' % (type(e).__name__, e))
         return False
 
 

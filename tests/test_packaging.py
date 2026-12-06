@@ -72,6 +72,7 @@ def test_self_test_passes_from_source(tmp_path):
     assert (tmp_path / 'r.txt').read_text().strip().endswith('self-test passed')
     assert 'ORSO: written and read back' in (tmp_path / 'r.txt').read_text()     # orsopy bundled (#148)
     assert 'image panel (pyqtgraph): drawn' in (tmp_path / 'r.txt').read_text()  # pyqtgraph bundled (#468)
+    assert 'spectra panel (pyqtgraph): drawn' in (tmp_path / 'r.txt').read_text()  # the MCA tab's (#475)
 
 
 def test_every_runtime_requirement_is_pinned_for_the_builds():
