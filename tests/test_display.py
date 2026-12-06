@@ -53,9 +53,11 @@ def test_sampling_rule():
 
 
 def test_mode_for_the_selection_q7():
-    assert display.MOVIE_MIN_FRAMES == 3
+    # owner, 2026-12-06 (#465): "Tiles up to 4, movie above" (it was 3 since 2026-11-23)
+    assert display.MOVIE_MIN_FRAMES == 5
     assert display.mode_for(1) == 'tiles' and display.mode_for(2) == 'tiles'
-    assert display.mode_for(3) == 'movie' and display.mode_for(41) == 'movie'
+    assert display.mode_for(3) == 'tiles' and display.mode_for(4) == 'tiles'
+    assert display.mode_for(5) == 'movie' and display.mode_for(41) == 'movie'
     assert display.mode_for(41, view='tiles') == 'tiles'
     assert display.mode_for(41, summed=True) == 'sum'
     assert display.tiles_title(4, 41) == '4 of 41 shown (sampled)'

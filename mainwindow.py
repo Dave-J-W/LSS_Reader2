@@ -4890,7 +4890,7 @@ class MainWindow (QMainWindow):
         self.pilShowTab()               # #427: only where the selection's kind wants the Pilatus tab
         self.updatePilPlotData()
         self.pilMoviePending=False
-        if self.pilMovieOn():            # 3 or more frames: the movie plays (owner Q7) once its tab is on show (#427)
+        if self.pilMovieOn():            # 5 or more frames: the movie plays (owner Q7, 2026-12-06) once its tab is on show (#427)
             if self.ui.PlotWidget.currentWidget() is self.ui.pilatusTab:
                 self.pilMoviePlay(True)
             else:
@@ -5433,7 +5433,7 @@ class MainWindow (QMainWindow):
             s.blockSignals(False)
 
     def pilViewChoice(self):
-        """'movie' or 'tiles' for 3 or more frames, and the number of tiles (pilViewComboBox)."""
+        """'movie' or 'tiles' for 5 or more frames (3 or 4 are tiled), and the number of tiles (pilViewComboBox)."""
         if getattr(self,'pilMovieForce',False):
             return 'movie',display.MAX_TILES
         view=self.pilDisplay.get('view','movie')
@@ -5852,7 +5852,8 @@ class MainWindow (QMainWindow):
         self.pilDrawFrames()
         self.pilMoviePlay(True)
 
-    # ---- the movie (F69; owner Q7, 2026-11-23: a movie whenever 3 or more frames are selected;
+    # ---- the movie (F69; owner Q7, 2026-11-23: a movie whenever 3 or more frames are selected,
+    # 5 or more since 2026-12-06 (3 or 4 are tiled);
     # space pauses or plays; any arrow key pauses, then steps: up, back, left backward in time;
     # down, forward, right forward) ----
 
@@ -5871,10 +5872,10 @@ class MainWindow (QMainWindow):
         view.setObjectName('pilViewComboBox')
         for text,data in (('Movie','movie'),('Tiles: 4','tiles4'),('Tiles: 6','tiles6')):
             view.addItem(text,data)
-        view.setToolTip('How 3 or more selected frames are shown: one large frame as a movie (the default, owner '
-                        '2026-11-23, Q7), or 4 or 6 tiles sampled first to last ("4 of 41 shown"). Never more than '
-                        '6 tiles. One or two frames are always tiled; "Sum All" shows their sum. Kept until another '
-                        'SPEC file is opened')
+        view.setToolTip('How the selected frames are shown. Movie (the default): up to 4 frames side by side as tiles, '
+                        '5 or more as one large frame that plays (owner, 2026-12-06). Tiles: 4 or 6: that many tiles '
+                        'sampled first to last ("4 of 41 shown"), never more than 6. "Sum All" shows their sum. '
+                        'Kept until another SPEC file is opened')
         back=QPushButton('◀',host)
         back.setObjectName('pilMovieBackPushButton')
         back.setToolTip('One frame back (also the Left, Up and Back keys when the image has the focus; any of '

@@ -10,8 +10,9 @@ neither and the functions are tested on their own (``tests/test_display.py``).
 
 Owner's answers (docs/gui/questions.md, 2026-11-23):
 
-- Q7 (Q-IMG-1): a movie whenever ``MOVIE_MIN_FRAMES`` (3) or more frames
-  are selected; space pauses or plays; any arrow key pauses, then steps
+- Q7 (Q-IMG-1): a movie whenever ``MOVIE_MIN_FRAMES`` or more frames
+  are selected (3 on 2026-11-23; 5 since the owner's 2026-12-06 decision, "Tiles up to 4, movie above": 3 or 4
+  frames are tiled); space pauses or plays; any arrow key pauses, then steps
   (up, back, left: backward in time; down, forward, right: forward).
 - Q8 (Q-IMG-5, 6): log for reflectivity, GID and GISAXS frames, linear for
   direct beam and dark; the top of the scale at the 99.9th percentile with
@@ -52,7 +53,7 @@ TOP_PERCENTILE = 99.9                                        # Q8 (the ROI close
 FRAME_TOP_PERCENTILE = 99.999
 BOTTOM_PERCENTILE = 1.0                                      # image_display.md C1
 
-MOVIE_MIN_FRAMES = 3                                         # Q7
+MOVIE_MIN_FRAMES = 5                                         # Q7; 3 until the owner's 2026-12-06 decision (#465)
 MAX_TILES = 6                                                # image_display.md §2.1
 TILE_CHOICES = (4, 6)
 SPEEDS_FPS = (0.5, 1.0, 2.0, 5.0, 10.0)

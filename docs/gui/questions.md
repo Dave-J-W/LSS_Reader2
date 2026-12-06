@@ -171,3 +171,7 @@ recorded beside its question with the date.
 | 2026-11-25 | Tools man 4 Why two strips of one sample drift differently; is the height re-aligned between strips? | It varies, and often it is **not** re-aligned between strips. The sample-height scan, when taken, is in the SPEC file. "Films are often changing in time" (so a film changing on its own is a likely contributor to strip-to-strip differences) | as above; F76, `DATA_NEEDS.md` row 14 |
 | 2026-11-25 | Tools man 5 NX school subphase (scans 6–9) | Pure water. So the Qoff left after the resolution, about −1.5e-4 Å⁻¹ (an angle offset of about −0.0009°), is an angle offset (or sample height) and not a subphase Qc shift | as above; F79, C50 |
 | 2026-11-25 | Tools man 6 (to the data agent) Does the NaN burn failure persist on current main? | Not an owner question; left to the data agent | — |
+
+- 2026-12-06 (owner, #465), on Q7 / Q-IMG-1: "Displaying 3 or 4 frames at once does not work. Only 1 or 2 does."
+  New rule, "Tiles up to 4, movie above": 3 or 4 frames are tiles, 5 or more a movie (`MOVIE_MIN_FRAMES = 5`).
+  Note `docs/notes/2026-12-06-owner-three-or-four-frames-tiled.md`.

@@ -1855,3 +1855,12 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **What changed:** with "Choose the fit method from the conditions (experimental)" on, the table can now name the reader's fit as Fit lines runs it: the fit with the width from the sum, the check of the sum's line and the line test, and the fallback, the line at the detector's width, where either refuses or the sum shows no line. In the fit list's tooltip its name ends "…and its fallback, the line at the detector's width, where either refuses or the sum shows no line". Where it falls back, its number is used and the tooltip says so. Before, a method that fell back was passed over for the next one.
 - **Where it runs:** one spectrum at a time on single spectra (most cells), and as the last of the reader's own fits for a series, an XFNTR curve and a detection limit.
 - **Caveat:** where the detector noise is not set, its fallback takes the width from the run, or the default noise, and the bench has scored it only at a set noise (xrf-fitbench #34). With the preference off (the default), nothing changes.
+
+### Tiles up to 4 frames, movie above (#465, 2026-12-06, owner)
+- **Control:** the Pilatus tab's view box (`pilViewComboBox`), on "Movie" by default.
+- **What it does:** with "Movie", 3 or 4 selected frames are shown side by side as tiles (3 in a row, 4 as 2 × 2);
+  5 or more play as a movie. "Tiles: 4" and "Tiles: 6" still tile any number of frames, and the Movie button
+  still forces the movie. Until 2026-12-06 3 frames already played as a movie.
+- **When to use it:** nothing to do for the usual case; choose "Tiles: 4" or "Tiles: 6" to see a longer selection
+  side by side.
+- **Caveat:** display only, no number changes. Note `docs/notes/2026-12-06-owner-three-or-four-frames-tiled.md`.

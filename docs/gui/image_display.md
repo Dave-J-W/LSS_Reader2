@@ -272,6 +272,9 @@ override is kept in the workbook).
 | **Mean / Sum / Max** | One projection of the selection (§2.6) | — | user's choice ("Sum All" today) |
 | Single | One frame | — | when 1 frame is selected |
 
+Since 2026-12-06 (owner, #465, "Tiles up to 4, movie above"): the Movie default applies from **5** frames; 3 or 4
+frames are tiled (`MOVIE_MIN_FRAMES`).
+
 Never more than **6 tiles**. If the selection is larger and the mode is
 tiled, the title says "4 of 41 shown (sampled)".
 

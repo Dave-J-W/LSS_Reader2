@@ -428,3 +428,21 @@ def test_save_image_adds_the_extension_of_the_filter(loaded, qapp, recorder, tmp
     assert (tmp_path / 'noext.png').stat().st_size > 1000
     assert any('noext.png' in m for m in recorder.messages)
     assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('n, mode', [(3, 'tiles'), (4, 'tiles'), (5, 'movie')])
+def test_three_or_four_frames_are_tiles_five_are_a_movie(loaded, qapp, recorder, n, mode):
+    """Owner, 2026-12-06 (#465): "Tiles up to 4, movie above". The view box stays on its default, Movie."""
+    w = loaded
+    w.pilMovieTimer.timeout.disconnect(w.pilMovieTick)
+    assert w.ui.pilViewComboBox.currentData() == 'movie' and not w.pilMovieForce
+    sweep._select_scans(w, qapp, [0])
+    sweep._select_images(w, qapp, list(range(n)))
+    w.flushPendingSelection()
+    w.ui.PlotWidget.setCurrentWidget(w.ui.pilatusTab)
+    qapp.processEvents()
+    assert len(w.selectedPilFramesNums) == n
+    assert w.pilMode == mode
+    if mode == 'tiles':
+        assert w.pilFrames.tiles() == n
+    assert recorder.exceptions == []
