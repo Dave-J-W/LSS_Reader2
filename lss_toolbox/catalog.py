@@ -682,7 +682,24 @@ TOOLS = (
                'docs/studies/ref_low_counts/summary.md#A lower threshold', threshold='1'),
          ),
          repo_out='docs/studies/ref_low_counts', seconds=215.0),
-    Tool('ref_low_counts_real', 'On real runs, do faint points sit on a high background? (#448, private data)',
+    Tool('burn_faint', 'A burn\'s faint frame: is the stretched reading honest? (#448)', 'burn',
+         'figures', 'tests/tools/burn_faint_study.py',
+         'Synthetic Poisson frames (40 points, a peak of FWHM 6 points, the shape known, normalised as a real frame '
+         'is) at backgrounds of 1-100 counts a point and peaks of 0-1000 counts, with and without a real stretch: '
+         'what the stretched reading reads and how often I ± σ holds the truth, before #448\'s fix (weights from '
+         'the observed counts, w and δ always free) and after (model weights on frames of few counts, w and δ '
+         'held where the peak is below 3 σ).',
+         committed=('docs/studies/burn_faint/slide1_what_it_reads.png',
+                    'docs/studies/burn_faint/slide2_is_the_error_honest.png',
+                    'docs/studies/burn_faint/coverage.csv'),
+         docs=('docs/studies/burn_faint/summary.md', 'docs/COMPARISONS.md#| C120 |'),
+         data='synthetic', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', 'Both slides from 200 frames per case (about a minute): the pattern, not the decimals.',
+               'docs/studies/burn_faint/summary.md#200 frames per case is a quick look', repeats='200'),
+         ),
+         repo_out='docs/studies/burn_faint', seconds=600.0),
+    Tool('ref_low_counts_real','On real runs, do faint points sit on a high background? (#448, private data)',
          'refl', 'figures', 'tests/tools/ref_low_counts_real.py',
          'Every reflectivity series (up to 8 per run) of the private runs listed, reduced by the reader, with the raw '
          'counts in each box recovered from its own sums: the background under faint points, pooled and run by run '

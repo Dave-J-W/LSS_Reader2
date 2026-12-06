@@ -478,11 +478,12 @@ split_shoulder = separate_shoulder          # the names until 2026-11-27, for sc
 SPLIT_ESTIMATORS = SEPARATED_ESTIMATORS
 
 
-def _stretch_fit(x, y, s, xt, mt, c, extra=None, extra_free=True):
+def _stretch_fit(x, y, s, xt, mt, c, extra=None, extra_free=True, p0=None):
     """Fit y ≈ A·mt(c + (x − c − δ)/w) + b0 + b1(x − c): (A, δ, w, b0, b1)
     with errors, χ²/dof and covariance. ``extra`` (on x; P44's shoulder S):
     a column added unstretched, with a free amplitude B (parameters A, δ, w,
-    B, b0, b1) or, ``extra_free`` False, with B = 1 (parameters as without)."""
+    B, b0, b1) or, ``extra_free`` False, with B = 1 (parameters as without).
+    ``p0``: where the fit starts (default A = 1, δ = 0, w = 1, B = 1, b = 0)."""
     from scipy.interpolate import CubicSpline
     from scipy.optimize import curve_fit
     spline = CubicSpline(xt, mt, bc_type='natural', extrapolate=False)     # smooth in δ and w: a usable covariance
@@ -507,10 +508,89 @@ def _stretch_fit(x, y, s, xt, mt, c, extra=None, extra_free=True):
     step = float(np.median(np.diff(xt)))
     lo = [0, -20 * step, 0.3] + ([-np.inf] if free else []) + [-np.inf, -np.inf]
     hi = [np.inf, 20 * step, 3.0] + ([np.inf] if free else []) + [np.inf, np.inf]
-    p0 = [1.0, 0.0, 1.0] + ([1.0] if free else []) + [0.0, 0.0]
+    if p0 is None:
+        p0 = [1.0, 0.0, 1.0] + ([1.0] if free else []) + [0.0, 0.0]
     p, cov = curve_fit(model, x, y, p0=p0, sigma=s, absolute_sigma=True, jac=jac, bounds=(lo, hi), maxfev=20000)
     chi2 = float(np.sum(((y - model(x, *p)) / s) ** 2)) / max(len(x) - len(p), 1)
     return p, np.sqrt(np.maximum(np.diag(cov), 0)), chi2, cov
+
+
+# #448: a faint peak. Weighted by its own sqrt(counts) (Neyman's chi^2) the fit reads low where counts are few, and
+# with the stretch w and shift delta free and A >= 0 it fits noise as a peak: on synthetic frames of 0-30 counts on
+# 10-100 counts a point, 'stretched' read +38 and +127 counts where there were none and covered 38-57 %. Now the
+# weights come from the fitted model where the errors follow counts (s^2 = k·y), and where the peak is below
+# HOLD_Z standard errors w and delta are held at 1 and 0 and A is free in sign: a linear fit, unbiased, with its
+# error exact (bias within 2 counts, coverage 65-75 %; at 100 counts or more as before, within 0.5 %).
+HOLD_Z = 3.0
+FEW_COUNTS = 100.0
+
+
+def _counts_scale(y, s):
+    """k with s² = k·y on this frame (errors that follow counts, as Poisson errors of a normalised frame do), or
+    None where they don't (another error model, background subtracted): the fit then keeps the errors given."""
+    y, s = np.asarray(y, float), np.asarray(s, float)
+    ok = (y > 0) & np.isfinite(s) & (s > 0)
+    if ok.sum() < max(5, len(y) // 2) or np.any(y < 0):
+        return None
+    r = s[ok] ** 2 / y[ok]
+    k = float(np.median(r))
+    if not k > 0 or float(np.median(np.abs(r / k - 1.0))) > 0.05:
+        return None
+    return k
+
+
+def _stretch_model(x, p, mt, c, extra=None, extra_free=True):
+    from scipy.interpolate import CubicSpline
+    v = CubicSpline(x, mt, bc_type='natural', extrapolate=False)(c + (x - c - p[1]) / p[2])
+    m = p[0] * np.where(np.isfinite(v), v, 0.0) + p[-2] + p[-1] * (x - c)
+    if extra is not None:
+        m = m + (p[3] if extra_free else 1.0) * np.asarray(extra, float)
+    return m
+
+
+def _held_fit(x, y, sm, mt, c, extra, extra_free, n):
+    """w = 1 and δ = 0 held, A free in sign: weighted linear least squares (p, cov, χ²/dof) in _stretch_fit's
+    parameters (``n`` of them), δ and w with errors 0."""
+    free = extra is not None and extra_free
+    cols = [np.asarray(mt, float)] + ([np.asarray(extra, float)] if free else []) + [np.ones_like(x), x - c]
+    yy = y - (np.asarray(extra, float) if extra is not None and not extra_free else 0.0)
+    X = np.column_stack(cols) / sm[:, None]
+    beta = np.linalg.lstsq(X, yy / sm, rcond=None)[0]
+    idx = [0] + ([3] if free else []) + [n - 2, n - 1]
+    p = np.zeros(n)
+    p[2] = 1.0
+    p[idx] = beta
+    cov = np.zeros((n, n))
+    cov[np.ix_(idx, idx)] = np.linalg.pinv(X.T @ X)
+    r = yy / sm - X @ beta
+    return p, cov, float(r @ r) / max(len(x) - len(idx), 1)
+
+
+def _frame_fit(x, y, s, mt, c, extra=None, extra_free=True):
+    """_stretch_fit for one burn frame, with #448's model weights and weak-peak hold: (p, errors, χ²/dof, cov,
+    held). ``held``: the peak was below HOLD_Z, δ and w are held at 0 and 1 (their errors 0) and A is free in sign."""
+    p, pe, chi2, cov = _stretch_fit(x, y, s, x, mt, c, extra, extra_free)
+    k = _counts_scale(y, s)
+    sm = s
+    # Neyman's bias is about a count a point: only a frame with few counts in some point is reweighted. A bright
+    # frame keeps its fit (NX 14 and 15, 1,200 counts a point and more, as before bit for bit: other weights can
+    # land a frame of chi^2/dof 2 in another of its minima)
+    if k is not None and float(np.min(y)) / k < FEW_COUNTS:
+        # started from the held fit, not from A = 1: the same fit whatever the frame's scale (a monitor's)
+        q, qc, _ = _held_fit(x, y, s, mt, c, extra, extra_free, len(p))
+        q[0] = max(q[0], math.sqrt(max(qc[0, 0], 0.0)), 1e-12)
+        try:
+            p, pe, chi2, cov = _stretch_fit(x, y, s, x, mt, c, extra, extra_free, p0=list(q))
+        except (RuntimeError, ValueError):
+            pass
+        for _ in range(3):
+            # k·model is the variance; half a count (k/2 in the frame's units, variance k²/2) where the model is ~0
+            sm = np.sqrt(np.maximum(k * _stretch_model(x, p, mt, c, extra, extra_free), 0.5 * k * k))
+            p, pe, chi2, cov = _stretch_fit(x, y, sm, x, mt, c, extra, extra_free, p0=list(p))
+    if pe[0] > 0 and p[0] / pe[0] >= HOLD_Z:
+        return p, pe, chi2, cov, False
+    p, cov, chi2 = _held_fit(x, y, sm, mt, c, extra, extra_free, len(p))
+    return p, np.sqrt(np.maximum(np.diag(cov), 0)), chi2, cov, True
 
 
 def frame_model(reference, detail, xx):
@@ -563,28 +643,31 @@ def _measure_frame(job):
     s = np.where(np.isfinite(s), s, np.nanmax(s) if np.any(np.isfinite(s)) else 1.0)
     if estimator == 'stretched':
         try:
-            p, pe, chi2, cov = _stretch_fit(xw, y, s, xw, shape, c_ref)
+            p, pe, chi2, cov, held = _frame_fit(xw, y, s, shape, c_ref)
             # the stretched shape's area is w × the shape's: integrated intensity A·w·area
             aw = p[0] * p[2]
             aw_e = math.sqrt(max((p[2] * pe[0]) ** 2 + (p[0] * pe[2]) ** 2 + 2 * p[0] * p[2] * cov[0, 2], 0.0))
-            value = put(aw * reference['area'], aw_e * reference['area'], c_ref + p[1], pe[1],
-                        p[2] * reference['fwhm'], pe[2] * reference['fwhm'])
-            detail = dict(ok=True, chi2_dof=chi2, params=p, errors=pe)
+            # a held frame (#448) measured no position or width: NaN, not the reference's with an error of 0
+            value = put(aw * reference['area'], aw_e * reference['area'],
+                        *((math.nan,) * 4 if held else (c_ref + p[1], pe[1], p[2] * reference['fwhm'],
+                                                        pe[2] * reference['fwhm'])))
+            detail = dict(ok=True, chi2_dof=chi2, params=p, errors=pe, held=held)
         except (RuntimeError, ValueError) as e:
             value = put(*nan6)
             detail = dict(ok=False, message=str(e))
     elif estimator in SEPARATED_ESTIMATORS:
         ref = reference
         try:
-            p, pe, chi2, cov = _stretch_fit(xw, y, s, xw, ref['peak'], ref['peak_centre'], S,
-                                         extra_free=estimator == 'separated')
+            p, pe, chi2, cov, held = _frame_fit(xw, y, s, ref['peak'], ref['peak_centre'], S,
+                                                extra_free=estimator == 'separated')
             aw = p[0] * p[2]
             aw_e = math.sqrt(max((p[2] * pe[0]) ** 2 + (p[0] * pe[2]) ** 2 + 2 * p[0] * p[2] * cov[0, 2], 0.0))
             free = S is not None and estimator == 'separated'
             b, be = (p[3] * ref['shoulder_area'], pe[3] * ref['shoulder_area']) if free else (math.nan, math.nan)
-            value = put(aw * ref['peak_area'], aw_e * ref['peak_area'], ref['peak_centre'] + p[1], pe[1],
-                        p[2] * ref['peak_fwhm'], pe[2] * ref['peak_fwhm'], b, be)
-            detail = dict(ok=True, chi2_dof=chi2, params=p, errors=pe,
+            value = put(aw * ref['peak_area'], aw_e * ref['peak_area'],
+                        *((math.nan,) * 4 if held else (ref['peak_centre'] + p[1], pe[1], p[2] * ref['peak_fwhm'],
+                                                        pe[2] * ref['peak_fwhm'])), b, be)
+            detail = dict(ok=True, chi2_dof=chi2, params=p, errors=pe, held=held,
                           shoulder=(float(p[3]), float(pe[3])) if free else (1.0, 0.0))
         except (RuntimeError, ValueError) as e:
             value = put(*nan6)
@@ -633,7 +716,10 @@ def measure_gid(profiles, qxy_range=None, options=None, estimator='stretched', p
       A × that shape shifted by δ and stretched by w, on its own straight
       background: every frame measured relative to the mean of the frames.
       Integrated intensity = A·w × the shape's area, position = the shape's
-      centroid + δ, FWHM = w × the shape's FWHM;
+      centroid + δ, FWHM = w × the shape's FWHM. A faint frame (#448,
+      ``_frame_fit``) is weighted by its fitted model, and below HOLD_Z σ
+      its w and δ are held at 1 and 0 (A free in sign): its position and
+      FWHM are then NaN, and its detail says ``held``;
     - ``moments`` (the legacy burn test's arithmetic): the straight line
       through the first and last three points of the window removed, then
       the sum (× point spacing), the centroid and 2.355 × the r.m.s. width.
