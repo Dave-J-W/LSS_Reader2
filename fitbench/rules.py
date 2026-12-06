@@ -227,15 +227,18 @@ def eligible(method_id, states=BENCH_STATES):
 
 
 def reader_own(method_id, type, detector_width=True):
-    """True for one of the reader's own fits (``READER_FITS``, '+credible', and 'readereach' for a type the reader
-    fits one spectrum at a time), as lss_core.fluorescence.reader_method runs them; with ``detector_width`` False,
-    none with the width from the detector."""
+    """True for one of the reader's own fits (``READER_FITS``, '+credible', '+fallback' on a fit whose width is the
+    sum's, and 'readereach' for a type the reader fits one spectrum at a time), as lss_core.fluorescence.reader_method
+    runs them; with ``detector_width`` False, none with the width from the detector. The '+fallback' clause is
+    xrf-fitbench's (#31, synced with fit_rules.json on 2026-12-06): the rest of this frozen copy is as it was."""
     mid = str(method_id or '')
     if mid.startswith('readereach:m='):
         if type not in READER_EACH_TYPES:
             return False
         mid = mid[len('readereach:m='):]
     base, _, check = mid.partition('+')
+    if check == 'fallback':                     # the app's fallback (xrf-fitbench #31): the free-width fits only
+        return base in READER_FITS and base not in READER_DETECTOR_WIDTH
     return base in READER_FITS and check in ('', 'credible') and (detector_width or base not in READER_DETECTOR_WIDTH)
 
 

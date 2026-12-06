@@ -1849,3 +1849,9 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   collapsed legend above 20), Range lines full height.
 - **Where:** `views/spectra.py`, `views/spectra_save.py`; `mainwindow.py` `mcaPlotSettings`; note
   `docs/notes/2026-12-06-mca-spectra-panel.md`.
+
+## The method from the conditions: the reader's fit with its fallback (xrf-fitbench #31, 2026-12-06)
+
+- **What changed:** with "Choose the fit method from the conditions (experimental)" on, the table can now name the reader's fit as Fit lines runs it: the fit with the width from the sum, the check of the sum's line and the line test, and the fallback, the line at the detector's width, where either refuses or the sum shows no line. In the fit list's tooltip its name ends "…and its fallback, the line at the detector's width, where either refuses or the sum shows no line". Where it falls back, its number is used and the tooltip says so. Before, a method that fell back was passed over for the next one.
+- **Where it runs:** one spectrum at a time on single spectra (most cells), and as the last of the reader's own fits for a series, an XFNTR curve and a detection limit.
+- **Caveat:** where the detector noise is not set, its fallback takes the width from the run, or the default noise, and the bench has scored it only at a set noise (xrf-fitbench #34). With the preference off (the default), nothing changes.

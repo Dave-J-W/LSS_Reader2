@@ -1073,7 +1073,8 @@ RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'f
 RECOMMEND_TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
 # the bench's ids of the reader's own fits (fitbench/methods.py, tests/tools/xrf_shootout.reader_fit) as
 # fit_line_series options; '+credible' adds the check of the sum's line (credible_line) and, where the width is
-# free, the line test (line_delta_chi2, LINE_DELTA_CHI2)
+# free, the line test (line_delta_chi2, LINE_DELTA_CHI2); '+fallback' (a free width only; xrf-fitbench #31) is the
+# same, with the fallback's number kept where they refuse (``keeps_fallback``): the fit as Fit lines runs it
 READER_FITS = {
     'fit_data': dict(poisson=False, detector_width=False, strip_escapes=False),
     'p1': dict(poisson=True, detector_width=False, strip_escapes=False),
@@ -1092,6 +1093,8 @@ _ENGINE_WORDS = {
     'larch': 'Larch, which is not part of the reader',
     'xeray': 'a tuned XeRay variant of the bench, which the reader does not run',
     'window': 'the window sum, which is not a line fit',
+    'reader_ladder': "the fit that never refuses, which lives in the fit bench (xrf-fitbench's "
+                     'engines/xrf_reader_ladder.py) and is not ported to the reader yet',
 }
 _RULES = {}
 
@@ -1158,7 +1161,9 @@ def choose_rule(rules, experiment_type, levels):
 
 def reader_method(method_id, n_spectra):
     """(fit_line_series options {poisson, detector_width, strip_escapes, credible}, '') for a bench method id the
-    reader can run, else (None, why not). ``readereach:m=X`` (X with each spectrum alone) is X on one spectrum."""
+    reader can run, else (None, why not). ``readereach:m=X`` (X with each spectrum alone) is X on one spectrum.
+    '+credible' and '+fallback' (on a fit whose width is the sum's) both run with ``credible``; a '+fallback' id's
+    fallback is its number (``keeps_fallback``)."""
     mid = str(method_id or '')
     if mid.startswith('readereach:m='):
         if n_spectra != 1:
@@ -1166,10 +1171,18 @@ def reader_method(method_id, n_spectra):
                           % mid)
         mid = mid[len('readereach:m='):]
     base, _, check = mid.partition('+')
-    if base in READER_FITS and check in ('', 'credible'):
-        return dict(READER_FITS[base], credible=check == 'credible'), ''
+    if base in READER_FITS and (check in ('', 'credible')
+                                or (check == 'fallback' and not READER_FITS[base]['detector_width'])):
+        return dict(READER_FITS[base], credible=bool(check)), ''
     engine = base.split(':', 1)[0]
     return None, '%s is %s' % (mid or 'no method', _ENGINE_WORDS.get(engine, 'not one of the reader\'s fits'))
+
+
+def keeps_fallback(method_id):
+    """True for a '+fallback' id (xrf-fitbench #31): the reader's fit as Fit lines runs it, whose fallback (the line at
+    the detector's width where the check or the line test refuses the sum's line) is its number, as the bench
+    measured it; another id that falls back is passed over for the next."""
+    return str(method_id or '').endswith('+fallback')
 
 
 def _scale_errors(each, j, scale):
@@ -1243,8 +1256,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
     2. **Look up the reader's copy of the rule table** (``read_rules``; ``choose_rule``).
     3. **Run the table's area method, then its fallbacks, then the reader's last fallbacks, in order** (the
        cell's ``reader_fallback``: the best of the reader's own fits by the table's rule, fitbench.rules step 8),
-       each one the reader has: one of its own fits (``READER_FITS``, '+credible', ``readereach`` on one
-       spectrum), by its ``fit_line_series`` options. A fit with the width from the detector (``p1p2``,
+       each one the reader has: one of its own fits (``READER_FITS``, '+credible', '+fallback', ``readereach`` on
+       one spectrum), by its ``fit_line_series`` options. A fit with the width from the detector (``p1p2``,
        ``p1p2p3``) is used only where ``noise_set``: with the default noise its width is an assumption. Each fit is
        tried on its own: one that raises is recorded ('failed: <reason>') and the next is tried. The first that
        gives a number is the result; the area method's errors are times the cell's ``error_scale``, a table
@@ -1257,8 +1270,9 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
        user's escape setting; its own fallback where it falls back too), its errors as fitted (the table's
        error scale is the method's, not the fallback's). A plain id with a free width ('p1', 'p1p3') runs with
        ``credible=False``, neither the check nor the line test: it falls back only where the sum cannot be fitted
-       at all (no start gives an acceptable result), and otherwise gives the sum's own shape, whatever it is
-       (xrf-fitbench #31).
+       at all (no start gives an acceptable result), and otherwise gives the sum's own shape, whatever it is. A
+       '+fallback' id ('p1p3+fallback'; xrf-fitbench #31) is the fit as Fit lines runs it: the check and the line
+       test, and its fallback is its number (``keeps_fallback``), not passed over, as the bench measured it.
     4. **Otherwise, and on any other failure** (no line energy, no beam energy, the recogniser or the lookup
        failing, none of the methods in the reader or giving a number), ``fit_line_series`` with the arguments as
        given.
@@ -1363,10 +1377,14 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                     ('the width from the detector', fit['detector_width']),
                     ('the width from the sum', not fit['detector_width']),
                     ('Si escapes stripped', fit['strip_escapes']),
-                    ('the check of the sum\'s line', fit['credible'])) if on),
+                    ('the check of the sum\'s line', fit['credible']),
+                    ('the line at the detector\'s width where the sum does not show its own', keeps_fallback(m)))
+                    if on),
                 ', its errors times %.4g (the table\'s error scale)' % scale if scale != 1.0 else ''))
             if not fit['credible']:
                 said.append('Note: %s.' % NO_LINE_CHECK)
+            if both.get('fallback'):          # a '+fallback' id's number from its fallback (#31)
+                said.append('It read the line at the detector\'s width: %s.' % both['fallback'].rstrip('.'))
             tried.append((m, 'ran'))
             both.update(method=m, chosen=chosen, conditions=cond, experiment_type=kind, fit=fit, tried=list(tried),
                         error_scale=scale, reason=' '.join(said), label=_method_words(table, m))
@@ -1392,7 +1410,8 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                 tried.append((m, 'ran and gave no number (%s)' % (both['ref'].message or both['refused']
                                                                    or 'no line found')))
                 continue
-            if both.get('fallback'):          # #407: a number, but not from the sum's line: the next may do better
+            if both.get('fallback') and not keeps_fallback(m):
+                # #407: a number, but not from the sum's line: the next method may read the line itself
                 tried.append((m, 'ran and fell back to the detector\'s width (%s)' % both['fallback']))
                 fell.append(m)
                 continue
