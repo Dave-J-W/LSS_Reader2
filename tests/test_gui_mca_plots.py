@@ -204,6 +204,32 @@ def test_plot_options_copied_from_another_tab_keep_the_zoom_of_the_spectra(xf, q
     assert recorder.exceptions == []
 
 
+def test_spectra_redrawn_behind_another_tab_then_copied_options_show_the_new_drawing(xf, qapp, recorder):
+    """#475's final review: the spectra drawn again while the MCA tab is hidden (here the error model, as the monitor
+    badge does) wait for the tab, at their Home; "Copy to all tabs" then reads and gives back that view, not the
+    zoom of the drawing before, which would be stale over the new values."""
+    w = xf
+    p = w.mcaSpectra
+    zoom = ((6000.0, 6800.0), (0.0, 0.02))
+    p.user_zoom(zoom, 'box')
+    w.ui.PlotWidget.setCurrentWidget(w.ui.specPlotTab)
+    qapp.processEvents()
+    box = w.errorModeComboBox
+    box.setCurrentIndex(1 - box.currentIndex())                               # the spectra normalised again
+    qapp.processEvents()
+    assert p._dirty                                                           # drawn when shown (#415)
+    d = w.showPlotOptions()
+    d.fields['grid'].setCurrentIndex(d.fields['grid'].findData('major'))
+    d.copy_all()
+    qapp.processEvents()
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    qapp.processEvents()
+    st = p.state()
+    assert np.ravel(st['view']) == pytest.approx(np.ravel(st['home']))       # the new drawing's Home
+    assert not np.allclose(np.ravel(st['view']), np.ravel(zoom)) and st['options']['grid'] == 'major'
+    assert recorder.exceptions == []
+
+
 def test_the_lower_pane_shows_all_the_new_reduced_data(xf, qapp, recorder):
     w = xf
     sweep._select_images(w, qapp, None)

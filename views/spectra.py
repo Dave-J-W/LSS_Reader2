@@ -377,6 +377,8 @@ class SpectraPanel(QtWidgets.QWidget):
         title, xlabel, ylabel. A missing key is none, off or ''."""
         self.flush_report()
         self._plot = normalised(plot)
+        if view == 'keep' and self._dirty:    # a drawing waits (#415): 'keep' keeps what it was to show, not the
+            view = self._view_req             # view of the drawing before it (#475's final review)
         self._view_req = view
         self._later_or_now()
 
@@ -825,12 +827,31 @@ class SpectraPanel(QtWidgets.QWidget):
         self.vb.setRange(xRange=v[0], yRange=v[1], padding=0)
 
     def view_range(self):
-        """((x0, x1), (y0, y1)) shown, in data units (10 ** the view on a log axis), as matplotlib's limits."""
+        """((x0, x1), (y0, y1)) shown, in data units (10 ** the view on a log axis), as matplotlib's limits. While a
+        drawing waits behind another tab (#415), the view it will show, as matplotlib's limits were set at once even
+        when the canvas's drawing waited (#475's final review)."""
+        waiting = self._waiting_view()
+        if waiting is not None:
+            return waiting
         (x0, x1), (y0, y1) = self.vb.viewRange()
         out = []
         for (a, b), floor in zip(((x0, x1), (y0, y1)), self._floor):
             out.append((10.0 ** a, 10.0 ** b) if floor is not None else (float(a), float(b)))
         return tuple(out)
+
+    def _waiting_view(self):
+        """The view the drawing waiting to be shown will show (``_apply``'s choice, without drawing), or None when
+        nothing waits or it keeps the view shown now."""
+        if not self._dirty:
+            return None
+        req, p = self._view_req, self._plot
+        if isinstance(req, (tuple, list)):
+            return ((float(req[0][0]), float(req[0][1])), (float(req[1][0]), float(req[1][1])))
+        if (req == 'keep' and self._applied is not None
+                and (self._applied['logx'], self._applied['logy']) == (p['logx'], p['logy'])):
+            return None
+        view = data_view(p)
+        return self._fixed(view, p, self._options()) if req == 'home' else view
 
     def set_view_range(self, r):
         """Show ((x0, x1), (y0, y1)) (data units). The program's own change: never reported, but a report still

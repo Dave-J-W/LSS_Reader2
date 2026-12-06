@@ -321,6 +321,35 @@ def test_a_view_set_while_the_drawing_waits_is_the_one_shown(qapp, recorder):
 
     home = np.ravel(p.state()['home'])
     assert behind(zoom_then_redraw) == pytest.approx(home) and not np.allclose(home, np.ravel(zoom))
+
+    # #475's final review: new values drawn while hidden (the monitor badge, the error model: Home), then the
+    # window's read and give-back of the view (Copy to all tabs: plotTabViews, restorePlotTabViews). The view read
+    # is the waiting drawing's, so the new spectra show at their Home, not at the old zoom over new data
+    big = [dict(s, y=1000.0 * s['y'], e=1000.0 * s['e']) for s in sp]
+    p.user_zoom(zoom)
+    read = {}
+
+    def new_values_then_read_and_give_back():
+        p.show_plot(dict(spectra=big), view='home')
+        read['view'] = p.view_range()
+        assert p._dirty                                       # read without drawing
+        p.set_view_range(read['view'])
+
+    shown = behind(new_values_then_read_and_give_back)
+    home = np.ravel(p.state()['home'])
+    assert shown == pytest.approx(home) and np.ravel(read['view']) == pytest.approx(home)
+    assert not np.allclose(home, np.ravel(zoom))
+
+    def home_then_keep():                                     # a 'keep' redraw while a Home waits (mcaSumAll)
+        p.show_plot(dict(spectra=sp), view='home')
+        p.show_plot(dict(spectra=sp), view='keep')
+
+    p.user_zoom(zoom)
+    shown = behind(home_then_keep)
+    home = np.ravel(p.state()['home'])
+    assert shown == pytest.approx(home) and not np.allclose(home, np.ravel(zoom))
+    p.user_zoom(zoom)                                         # and the view read with nothing waiting: the zoom
+    assert np.ravel(p.view_range()) == pytest.approx(np.ravel(zoom))
     tabs.close()
     tabs.deleteLater()
     assert recorder.exceptions == []
