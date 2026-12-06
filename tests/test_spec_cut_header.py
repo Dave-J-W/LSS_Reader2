@@ -1,7 +1,7 @@
 """A scan whose header holds no #L line (LSS_Reader2 #450, check A, on every real SPEC file of the owner's PC).
 
 Two ways it happens:
-- SPEC aborted the scan at once and wrote only '#S' and '#D' (twice in one real file of 2019, then "Scan aborted
+- SPEC aborted the scan at once and wrote only '#S' and '#D' (twice in one real file, then "Scan aborted
   after 0 points");
 - a live file read while SPEC writes a scan's header (after '#S', before '#L'), or right after its '#S' line.
 
@@ -25,8 +25,8 @@ def test_a_scan_with_only_its_s_and_d_lines(dataset):
     full = Experiment(dataset)
     text = open(dataset).read()
     i = text.index('#S 3 ')
-    cut = ('#S 3  a2scan  mir_st -0.9 1.1  mir_sb -1.1 0.9  20 1\n#D Fri Oct 11 08:32:18 2019\n\n'
-           '#C Fri Oct 11 08:32:33 2019.  Scan aborted after 0 points.\n\n')
+    cut = ('#S 3  a2scan  mir_st -0.9 1.1  mir_sb -1.1 0.9  20 1\n#D Sat Jan  1 00:00:00 2000\n\n'
+           '#C Sat Jan  1 00:00:15 2000.  Scan aborted after 0 points.\n\n')
     renum = text[i:].replace('#S 3 ', '#S 99 ', 1)       # the old scan 3 is still there, as scan 99
     open(dataset, 'w').write(text[:i] + cut + renum)
     exp = Experiment(dataset)
@@ -86,8 +86,8 @@ def test_the_window_opens_the_file_and_selects_the_empty_scan(window, dataset, q
     import sweep
     text = open(dataset).read()
     open(dataset, 'w').write(text + '#S 99  a2scan  mir_st -0.9 1.1  mir_sb -1.1 0.9  20 1\n'
-                                    '#D Fri Oct 11 08:32:18 2019\n\n'
-                                    '#C Fri Oct 11 08:32:33 2019.  Scan aborted after 0 points.\n')
+                                    '#D Sat Jan  1 00:00:00 2000\n\n'
+                                    '#C Sat Jan  1 00:00:15 2000.  Scan aborted after 0 points.\n')
     window.openSpecFile(fname=dataset)
     qapp.processEvents()
     assert 99 in window.specData['ScanNums']

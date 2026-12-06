@@ -57,7 +57,7 @@ threshold stays above 3: 3.5, so that a mean of 3 (two boxes of whole counts ave
 ## How to regenerate
 
     python tests/tools/ref_low_counts.py                 # slides 1-3, coverage.csv, ranges.csv (about 4 minutes; --procs 6 for less)
-    python tests/tools/ref_low_counts_real.py            # slide 0, real_summary.csv (the owner's PC, private runs)
+    python tests/tools/ref_low_counts_real.py --share <the private share>   # slide 0, real_summary.csv (the owner's PC, private runs)
 
 1000 repeats per case is a quick look (`--repeats 1000`, under a minute). Both are in the Tools menu under
 Reflectivity patching.
