@@ -68,3 +68,23 @@ def test_a_normal_scan_stays_normalised(two, qapp, recorder):
     qapp.processEvents()
     assert not w.ui.spNCheckBox.isChecked()
     assert recorder.exceptions == []
+
+
+def test_the_export_writes_the_raw_monc_of_a_monc_detector_scan(two, qapp, recorder, tmp_path):
+    # the saved numbers (#478): before the change a Monc-detector scan was exported as Monc / Monc = 1
+    w = two
+    sweep._select_scans(w, qapp, [w.scanRow(1)])
+    qapp.processEvents()
+    w.ui.spXComboBox.setCurrentIndex(w.ui.spXComboBox.findText('sh'))
+    recorder.save_name = str(tmp_path / 'raw')
+    w.ui.spExportPushButton.click()
+    qapp.processEvents()
+    d = np.loadtxt(str(tmp_path / 'raw_1_sh_Monc.txt'))
+    assert d[:, 1] == pytest.approx(MONC)
+    w.ui.spNCheckBox.setChecked(True)
+    recorder.save_name = str(tmp_path / 'ratio')
+    w.ui.spExportPushButton.click()
+    qapp.processEvents()
+    d = np.loadtxt(str(tmp_path / 'ratio_1_sh_Monc_Monc.txt'))
+    assert d[:, 1] == pytest.approx(1.0)
+    assert recorder.exceptions == []
