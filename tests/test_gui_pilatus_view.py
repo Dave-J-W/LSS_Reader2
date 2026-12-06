@@ -381,6 +381,27 @@ def test_save_image_with_nothing_shown_says_so(window, qapp, recorder, monkeypat
     assert recorder.exceptions == []
 
 
+def test_a_refused_gisaxs_leaves_the_frames_the_view(loaded, qapp, recorder, tmp_path):
+    """Show GISAXS with several frames and Sum All off is refused, and the frames stay on screen. The refusal set
+    the GISAXS flag all the same, so Save image…, Home, Fit all, the movie and the ROI close-up took the frames for
+    GISAXS: Save image… said there was nothing to save (#465 final re-review). A refusal now leaves the flags as they
+    were, as the GID patch's refusal does."""
+    w = loaded
+    _frames(w, qapp)
+    assert len(w.selectedPilFramesNums) > 1 and w.pilFramesShown()
+    w.ui.gixSumCheckBox.setChecked(False)
+    n = len(recorder.messages)
+    w.showPilGISAXS()
+    qapp.processEvents()
+    assert any('select only one frame' in m for m in recorder.messages[n:])         # refused, as before
+    assert (w.pilGIDshow, w.pilGISAXSshow) == (0, 0)
+    assert w.ui.pilStack.currentWidget() is w.pilFrames and w.pilFramesShown()
+    recorder.save_name = str(tmp_path / 'frames.png')
+    w.ui.pilSaveImagePushButton.click()
+    assert (tmp_path / 'frames.png').stat().st_size > 1000
+    assert recorder.exceptions == []
+
+
 def test_save_image_failure_is_a_warning_not_a_raise(loaded, qapp, recorder, tmp_path, monkeypatch):
     from views import image_save
     w = loaded

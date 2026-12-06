@@ -5089,8 +5089,8 @@ class MainWindow (QMainWindow):
             'Colour map. viridis by default (perceptually uniform); jet and the others stay available '
             '(owner, 2026-11-23, Q-IMG-14). Kept between sessions until another SPEC file is opened')
         self.ui.pilAspectComboBox.setToolTip(
-            'auto fills the view; equal draws a unit as long on both axes. On the frames, equal widens one axis '
-            'and the view keeps its size (#465); on the GID map and GISAXS it shrinks the box, as before')
+            'equal: a unit as long on both axes. The frames widen one axis for it (#465); '
+            'the GID map and GISAXS shrink the box')
         for e,end in ((self.ui.pilMinLineEdit,'bottom'),(self.ui.pilMaxLineEdit,'top')):
             e.setToolTip('The %s of the colour scale, per Monc and absorber-corrected. Filled automatically '
                          '(Auto scale); a value typed here (Enter) or set with the slider is kept for this kind '
@@ -7721,9 +7721,12 @@ class MainWindow (QMainWindow):
             self.savePilGISAXS()
 
     def showPilGISAXS(self):
+        before=(self.pilGIDshow,self.pilGISAXSshow)
         self.pilGISAXSshow=1
         self.pilGIDshow=0
         if len(self.selectedPilFramesNums)!=1 and self.ui.gixSumCheckBox.checkState()==0:
+            # refused: the view on screen stays, and so do its flags, as at the GID patch's refusal (#465 final re-review)
+            self.pilGIDshow,self.pilGISAXSshow=before
             self.messageBox('Warning: Please select only one frame or use summed frames')
         else:
             if self.ui.gixSumCheckBox.checkState() != 0:  # if "Sum All" is checked; merge the frames having the same qz

@@ -1797,7 +1797,9 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   - the toolbar's Zoom and Pan modes are gone from the frames;
   - the ROI boxes' outlines are about 28 % thinner on screen: pyqtgraph takes `display.BOX_WIDTH` (1.0) and
     `BOX_HALO` (2.8) as pixels, where matplotlib took them as points, 1.39 and 3.89 px on the frames' old 100-dpi
-    canvas (measured offscreen). Saved files are unchanged, since matplotlib still draws them;
+    canvas (measured offscreen). The arm line is thinner the same way: `display.LINE_WIDTH` (1.5) is 1.5 px
+    on screen against 2.08 px before (by arithmetic, 1.5 pt at 100 dpi; not measured). Saved files are
+    unchanged, since matplotlib still draws them;
   - the tiles keep room for hidden tick labels, so the gaps between tiles are a little wider than before.
 - **What did not change:** the colours (equal to matplotlib's pixel for pixel, below), the scales, the limits, the
   6-tile limit, the sampling, the sticky zoom and the kept settings.
