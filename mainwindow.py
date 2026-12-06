@@ -12176,7 +12176,7 @@ class MainWindow (QMainWindow):
         from lss_core import timeline as timelinemod
         try:
             exp=self.specExperiment()           # #414: not read again in full at every refresh
-            tl=timelinemod.build(exp)
+            tl=timelinemod.build(exp,fit_cache=self.timelineFitCache(spec))     # #477: only new height scans fitted
         except Exception as e:
             self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)
             tab.show_message('The timeline could not be read: %s (detail in the log).' % e)
@@ -12189,6 +12189,16 @@ class MainWindow (QMainWindow):
         self.timelineKey=key
         if tab.doseCheckBox.isChecked():
             self.updateTimelineDose()
+
+    def timelineFitCache(self,spec):
+        """#476/#477: the sample-height fits of SPEC file ``spec``, kept between timeline builds (lss_core.timeline.build's
+        ``fit_cache``), so that a live tick fits only the height scans that are new or changed. One dict per file:
+        opening another file starts a new one (and lets the last one go)."""
+        spec=os.path.abspath(spec)
+        held=getattr(self,'_timelineFitCache',None)
+        if held is None or held[0]!=spec:
+            held=self._timelineFitCache=(spec,{})
+        return held[1]
 
     # ---- F107 (owner, 2026-11-24, Q-TL-7): the sx line coloured by the dose received ----
 
