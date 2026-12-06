@@ -58,7 +58,7 @@ READ. Read both before starting.
   - `autoDownsample=False`.
 - **The pin:** `pyqtgraph>=0.14,<0.15` moves into `requirements.txt` in Task 6. Packaging (#468) is main man's:
   comment on #468 when it lands.
-- **Interpreter:** `git config lss.python` (`C:/Users/walwark/.venvs/lssreader/Scripts/python.exe`). Run only the
+- **Interpreter:** `git config lss.python`. Run only the
   tests a task changes (rule 14); CI is the check of record. Offscreen: `QT_QPA_PLATFORM=offscreen`.
 - **Privacy:**
   - never open `sample_data/`, `Y:\`, network drives or folders named `private`;
