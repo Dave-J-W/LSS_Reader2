@@ -102,6 +102,20 @@ On your own machine (same platform as the build you want):
   expire. They are that run's artifacts, with every file byte-identical and the Unix permissions kept
   (the macOS binary is 755). Each is wrapped in a named top folder, so it unpacks as `LSS_Reader\`
   (Windows) or `LSS_Reader.app` (macOS) instead of loose `_internal\` or `Contents/` folders.
+- **2026-12-05, released 2.1.0** (main man; owner: "Start a build on the current repo state and call it
+  2.1"): `v2.1.0` on 4b9d812b, release "Reader 2.1". Before the tag: the quick suite (47578444663) and the
+  nightly with "release" ticked (47578452533: release, slow, sweep, fitbench). The tag's build, 47580397950,
+  passed on both systems. Its assets are wrapped as for 2.0.0 (the entries' bytes, CRCs and mode bits checked
+  against the artifacts).
+- **2026-12-05, released 2.1.1** (owner: "fixes only"): `v2.1.1` on 5f947927, branch `release-2.1`. That is
+  `v2.1.0` with #470 and #467 cherry-picked, the privacy audit's forward fixes, and the burn images made on
+  the runner (#474). The quick suite (47596728178) and the release nightly (47596730122) were started by hand on
+  the branch. The tag's build, 47604451813, passed, and its assets are wrapped as above. The branch is the
+  owner's exception to "no other branches" (AGENTS.md), for patch releases cut from a tag.
+  **The release check met an environment change** between the two releases: the runner moved from numpy
+  2.5.3 to 2.5.5, Pillow 12.3 to 13.0 and AVX512_SPR to AVX512_ICL, so 13 antialiased pixels of one burn
+  image moved. The figures workflow classified it as environment only, and its pull request (#474) carried
+  the runner's images.
 - **Near-clean test, the owner's PC** (project manager, 2026-11-26, run 45751301360's Windows build): Python
   off PATH, every `PYTHON*`, `CONDA*` and `QT_*` variable unset. The self-test passed in 9 s, and a plain
   start showed the window in 4 s and closed cleanly. Not a truly clean PC: Python and the Visual C++
