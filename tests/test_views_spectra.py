@@ -1,0 +1,276 @@
+"""The MCA spectra panel (views.spectra, #475): what the matplotlib canvas drew, drawn by pyqtgraph. The references
+are made by matplotlib itself (mplwidget.errorbars, autoscale(tight=True)), not by the panel's code."""
+import numpy as np
+import pytest
+from PyQt5 import QtWidgets      # PyQt5 before pyqtgraph (skill)
+import pyqtgraph as pg
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib import colors as mcolors
+
+import mplwidget
+import spectrapix as sx
+from views import spectra as S
+
+pytestmark = pytest.mark.gui
+RANGES = (5600.0, 7200.0, 400.0)
+
+
+@pytest.fixture
+def panel(qapp):
+    p = S.SpectraPanel(name='testSpectra', plot_key='testPlot')
+    w = sx.host(qapp, p)
+    yield p
+    w.close()
+    w.deleteLater()
+
+
+def _fit():
+    return dict(x=np.linspace(7000.0, 9000.0, 300), y=np.full(300, 50.0), colour='k', style='--', width=1.6,
+                name="reader's fit", legend=True, z=2.5, key=(0, 'reader'))
+
+
+def _mpl(sp, fits, ranges, logx=False, logy=False):
+    """matplotlib's picture of the same: the colours of the data lines and the limits of autoscale(tight=True)."""
+    fig = Figure()
+    FigureCanvasAgg(fig)
+    ax = fig.add_subplot(111)
+    lines = [mplwidget.errorbars(ax, s['x'], s['y'], s['e'], fmt='o-', label=s['label'])[0] for s in sp]
+    if ranges:
+        ax.vlines(x=list(ranges[:2]), ymin=0, ymax=ranges[2], color='k')
+    for f in fits:
+        ax.plot(f['x'], f['y'], '--')
+    if logx:
+        ax.set_xscale('log')
+    if logy:
+        ax.set_yscale('log')
+    ax.autoscale(tight=True)
+    return [mcolors.to_hex(l.get_color()) for l in lines], (ax.get_xlim(), ax.get_ylim())
+
+
+def test_colours_widths_and_paths_are_the_canvas_s(panel, recorder):
+    for n in (3, 12, S.DETAIL_MAX + 1):
+        sp = sx.spectra(n, channels=256)
+        panel.show_plot(dict(spectra=sp))
+        st = panel.state()
+        colours, _ = _mpl(sp, [], None)
+        assert [s['colour'] for s in st['spectra']] == colours            # C(k % 10), as matplotlib's cycle
+        detail = n <= S.DETAIL_MAX
+        assert {s['width'] for s in st['spectra']} == {1.5 if detail else 0.72}
+        assert {s['marker'] for s in st['spectra']} == {'o' if detail else 'None'}
+        bars = [i for i in sx.view_items(panel, pg.PlotCurveItem) if i.opts['connect'] == 'pairs']
+        lines = [i for i in sx.view_items(panel, pg.PlotCurveItem) if i.opts['connect'] != 'pairs']
+        assert len(bars) == len(lines) == n                               # one bar path and one data path each
+        assert all(len(b.getData()[0]) == 2 * 256 for b in bars)
+        assert len(sx.view_items(panel, pg.ScatterPlotItem)) == (n if detail else 0)
+        assert all(b.zValue() < l.zValue() for b in bars for l in lines)  # every bar under every data line
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('logx,logy', [(False, False), (False, True), (True, True)])
+def test_a_new_drawing_shows_what_tight_autoscale_showed(panel, recorder, logx, logy):
+    sp = sx.spectra(3, channels=512)
+    fits = [_fit()]
+    panel.show_plot(dict(spectra=sp, fits=fits, ranges=RANGES, logx=logx, logy=logy))
+    _c, (mx, my) = _mpl(sp, fits, RANGES, logx, logy)
+    (x0, x1), (y0, y1) = panel.state()['view']
+    assert (x0, x1) == pytest.approx(mx, rel=1e-9) and (y0, y1) == pytest.approx(my, rel=1e-9)
+    assert recorder.exceptions == []
+
+
+def test_a_view_of_no_width_is_widened_as_matplotlib_widened_it():
+    """MEASURED with matplotlib 3.11.2's autoscale(tight=True), #475 plan."""
+    assert S.nonsingular((5.0, 5.0), False) == pytest.approx((4.75, 5.25))
+    assert S.nonsingular((0.0, 0.0), False) == pytest.approx((-0.05, 0.05))
+    assert S.nonsingular((3.0, 3.0), False) == pytest.approx((2.85, 3.15))
+    assert S.nonsingular((5.0, 5.0), True) == pytest.approx((1.0, 10.0))
+    assert S.nonsingular((1.0, 2.0), False) == (1.0, 2.0)
+
+
+def test_zeros_on_a_log_axis_are_drawn_down_to_the_bottom(panel, recorder):
+    """matplotlib clipped log10 of values <= 0 to -1000: an isolated channel between zeros is a spike from the bottom
+    of the plot. The panel draws them FLOOR_DECADES below the smallest positive value, where no view can reach."""
+    x = np.arange(40, dtype=float)
+    y = np.zeros(40)
+    y[[10, 20, 30]] = [5.0, 50.0, 500.0]
+    e = np.sqrt(y)
+    panel.show_plot(dict(spectra=[dict(x=x, y=y, e=e, label='spikes')], logy=True))
+    st = panel.state()
+    low = min(v[v > 0].min() for v in (y, y - e, y + e))
+    assert st['floor'][1] == pytest.approx(np.log10(low) - S.FLOOR_DECADES)
+    dx, dy = panel._drawn[0]
+    assert np.all(dy[y == 0] == st['floor'][1]) and np.allclose(dy[y > 0], np.log10(y[y > 0]))
+    colour = st['spectra'][0]['colour']
+    bottom = np.log10(st['view'][1][0])
+    for cx, v in ((10, 5.0), (20, 50.0)):
+        assert sx.column(panel, cx, bottom, np.log10(v), colour) >= 0.95      # the whole column up to its value
+    top = np.log10(50.0)
+    for span in (1e-1, 1e-2, S.MIN_LOG_SPAN):                                 # down to the narrowest view
+        panel.vb.setRange(xRange=(19.0, 21.0), yRange=(top - span, top), padding=0)
+        assert sx.column(panel, 20, top - span, top, colour, reach=4) >= 0.95
+    panel.vb.setRange(xRange=(19.0, 21.0), yRange=(1.69, 1.69 + 1e-6), padding=0)
+    assert np.diff(panel.vb.viewRange()[1])[0] == pytest.approx(S.MIN_LOG_SPAN)
+    panel.set_view_range(((0.0, 40.0), (1e-300, 1e4)))                        # zoomed out: the floor stays below
+    assert np.log10(panel.view_range()[1][0]) == pytest.approx(st['floor'][1] + 1.0)
+    panel.show_plot(dict(spectra=[dict(x=x, y=y, e=e, label='spikes')]))      # linear again: no floor, no limits
+    assert panel.state()['floor'] == (None, None)
+    assert panel.vb.state['limits']['yLimits'] == [-S.NO_LIMIT, S.NO_LIMIT]   # pyqtgraph's defaults back
+    assert panel.vb.state['limits']['yRange'] == [None, None]
+    assert recorder.exceptions == []
+
+
+def test_the_legend_lists_each_spectrum_up_to_detail_max_then_collapses(panel, recorder):
+    sp = sx.spectra(S.DETAIL_MAX, channels=64)
+    panel.show_plot(dict(spectra=sp, fits=[_fit(), dict(_fit(), legend=False)], legend=True, legend_loc=2))
+    leg = panel.state()['legend']
+    assert leg['shown'] and leg['loc'] == 2 and not leg['collapsed']
+    assert [e['label'] for e in leg['entries']] == [s['label'] for s in sp] + ["reader's fit"]
+    assert len(panel._legend.items) == S.DETAIL_MAX + 1
+    sp = sx.spectra(60, channels=64)
+    panel.show_plot(dict(spectra=sp, legend=True))
+    leg = panel.state()['legend']
+    assert leg['collapsed'] and [e['label'] for e in leg['entries']] == [sp[0]['label'], '… 58 more', sp[-1]['label']]
+    assert [s['label'] for s in panel.state()['spectra']] == [s['label'] for s in sp]     # every label kept
+    panel.show_plot(dict(spectra=sp, legend=False))
+    assert not panel.state()['legend']['shown'] and panel._legend is None
+    for code in range(1, 11):                                                 # the combo's places, matplotlib's codes
+        panel.show_plot(dict(spectra=sp[:2], legend=True, legend_loc=code))
+        assert S.LEGEND_PLACES[panel.state()['legend']['loc']] in S._ANCHORS
+    assert recorder.exceptions == []
+
+
+def test_line_markers_never_move_the_view_and_crowded_labels_give_way(panel, qapp, recorder):
+    sp = sx.spectra(3)
+    panel.show_plot(dict(spectra=sp, legend=True))
+    before = panel.state()
+    marks = [dict(energy=8638.9, label='Zn Kα', kind='line', tip='Zn Kα 8.639 keV'),
+             dict(energy=9572.0, label='Zn Kβ', kind='line', tip='Zn Kβ'),
+             dict(energy=10000.0, label='elastic', kind='elastic', tip='elastic'),
+             dict(energy=8260.0, label='elastic esc', kind='escape', tip='esc')]
+    panel.set_markers(marks)
+    qapp.processEvents()
+    after = panel.state()
+    assert after['view'] == before['view'] and after['legend'] == before['legend']
+    assert [m['label'] for m in after['markers']] == [m['label'] for m in marks]
+    assert len([i for i in panel.vb.childGroup.childItems() if getattr(i, '_lss_tip', None)]) == 2 * len(marks)
+    panel.set_view_range(((0.0, 400000.0), before['view'][1]))
+    shown = [m['label'] for m in panel.state()['markers'] if m['shown']]
+    assert 'Zn Kα' in shown and len(shown) < len(marks)                       # element lines first; some hidden
+    panel.set_view_range(((9400.0, 10100.0), before['view'][1]))
+    shown = {m['label']: m['shown'] for m in panel.state()['markers']}
+    assert shown == {'Zn Kα': False, 'Zn Kβ': True, 'elastic': True, 'elastic esc': False}   # out of view: hidden
+    panel.show_all()
+    y = np.mean(panel.vb.viewRange()[1])
+    sx.move(panel, 8638.9, y)
+    assert panel.tip_shown == 'Zn Kα 8.639 keV' and panel.readout.text().startswith('x = ')
+    sx.move(panel, 8638.9, y, dx=60)
+    assert panel.tip_shown == ''
+    panel.set_markers([])
+    assert panel.state()['markers'] == [] and not [i for i in panel.vb.childGroup.childItems()
+                                                   if getattr(i, '_lss_tip', None)]
+    assert recorder.exceptions == []
+
+
+def test_the_residual_strip_comes_and_goes(panel, qapp, recorder):
+    sp = sx.spectra(2)
+    panel.show_plot(dict(spectra=sp, title='Fluorescence Spectrum'))
+    qapp.processEvents()
+    h = panel.plot.geometry().height()
+    r = np.random.default_rng(1).normal(size=30)
+    panel.show_plot(dict(spectra=sp, title='Fluorescence Spectrum', residuals=dict(x=np.linspace(6000, 7000, 30), r=r)))
+    qapp.processEvents()
+    assert panel.res.scene() is not None and panel.plot.geometry().height() < h
+    assert np.array_equal(panel.res_points.getData()[1], r)
+    assert np.array_equal(panel.state()['residuals']['r'], r)
+    panel.show_plot(dict(spectra=sp, title='Fluorescence Spectrum'))
+    qapp.processEvents()
+    assert panel.res.scene() is None and panel.plot.geometry().height() == pytest.approx(h, abs=1)   # no gap left
+    assert recorder.exceptions == []
+
+
+def test_plot_options_reach_the_panel(panel, recorder):
+    sp = sx.spectra(3, channels=1000)
+    opts = dict(font=16, major=5, minor='on', direction='in', mirror='on', grid='major', ticknum='scientific',
+                legend='shown', legend_loc='lower left', legend_frame='on', linewidth=2.5, titles='hidden',
+                plots={'testPlot:0': dict(labels={'Intensity': 'Counts'}, xlim=[5000.0, 8000.0], ylim=None,
+                                          curves=[dict(match='name', key=sp[0]['label'], linewidth=3.0,
+                                                       color='tab:red', linestyle='--', marker='s')])})
+    panel.plot_options = lambda: opts
+    panel.show_plot(dict(spectra=sp, fits=[_fit()], title='Fluorescence Spectrum', xlabel='Energy (eV)',
+                         ylabel='Intensity', grid=True), view='home')
+    st = panel.state()
+    assert st['texts'] == dict(title='', x='Energy (eV)', y='Counts') and st['font'] == 16.0
+    first = st['spectra'][0]
+    assert (first['width'], first['colour'], first['style'], first['marker']) == (3.0, '#d62728', '--', 's')
+    assert {s['width'] for s in st['spectra'][1:]} == {2.5} and st['fits'][0]['width'] == 2.5
+    assert st['view'][0] == (5000.0, 8000.0) and st['all'][0] != (5000.0, 8000.0)    # a fixed range at a new drawing
+    assert st['legend']['shown'] and st['legend']['loc'] == 3 and st['legend']['frame']
+    assert st['grid'] == dict(shown=True, minor=False, colour='r', style='--')
+    left = panel.plot.getAxis('left')
+    assert left.style['tickLength'] < 0 and left.nbins == 5 and left.ticknum == 'scientific'
+    assert panel.plot.getAxis('top').isVisible() and panel.plot.getAxis('right').isVisible()
+    assert left.tickStrings([0.0, 5000.0, 10000.0], 1.0, 5000.0) == ['0.0e4', '0.5e4', '1.0e4']
+    panel.show_all()
+    assert panel.view_range()[0] == pytest.approx(st['all'][0])
+    panel.home()
+    assert panel.view_range()[0] == (5000.0, 8000.0)
+    assert panel.curve_names() == [s['label'] for s in sp] + ["reader's fit"]
+    assert panel.drawn_texts() == dict(title='Fluorescence Spectrum', x='Energy (eV)', y='Intensity')
+    panel.plot_options = None
+    panel.show_plot(dict(spectra=sp, title='T'), view='home')
+    st = panel.state()
+    assert st['texts']['title'] == 'T' and {s['width'] for s in st['spectra']} == {1.5}   # as drawn again
+    assert panel.plot.getAxis('left').style['tickLength'] > 0 and not panel.plot.getAxis('top').isVisible()
+    assert recorder.exceptions == []
+
+
+def test_zoom_back_home_and_keep(panel, recorder):
+    sp = sx.spectra(3)
+    panel.show_plot(dict(spectra=sp, logy=True), view='home')
+    seen = []
+    panel.view_changed.connect(lambda r, how: seen.append(how))
+    home = panel.view_range()
+    assert not panel.back_button.isEnabled()
+    panel.user_zoom(((6000.0, 6800.0), (1.0, 100.0)), 'box')
+    zoom = panel.view_range()
+    assert zoom[0] == pytest.approx((6000.0, 6800.0)) and zoom[1] == pytest.approx((1.0, 100.0))
+    assert panel.back_button.isEnabled()
+    panel.show_all()
+    panel.back()
+    assert np.ravel(panel.view_range()) == pytest.approx(np.ravel(zoom))
+    panel.home()
+    assert np.ravel(panel.view_range()) == pytest.approx(np.ravel(home))
+    assert seen == ['box', 'all', 'back', 'home']
+    panel.user_zoom(zoom, 'box')
+    panel.show_plot(dict(spectra=sp, logy=True, legend=True), view='keep')     # the same scales: the view stays
+    assert np.ravel(panel.view_range()) == pytest.approx(np.ravel(zoom)) and panel.back_button.isEnabled()
+    panel.show_plot(dict(spectra=sp, legend=True), view='keep')                # another scale: every point
+    assert np.ravel(panel.view_range()) == pytest.approx(np.ravel(panel.state()["all"]))
+    assert recorder.exceptions == []
+
+
+def test_a_panel_behind_another_tab_draws_when_shown(qapp, recorder, monkeypatch):
+    tabs = QtWidgets.QTabWidget()
+    p = S.SpectraPanel()
+    tabs.addTab(QtWidgets.QLabel('in front'), 'a')
+    tabs.addTab(p, 'b')
+    tabs.resize(800, 500)
+    tabs.show()
+    qapp.processEvents()
+    calls = []
+    real = S.SpectraPanel._apply
+    monkeypatch.setattr(S.SpectraPanel, '_apply', lambda self: (calls.append(1), real(self)))
+    p.show_plot(dict(spectra=sx.spectra(3)))
+    p.set_markers([dict(energy=8000.0, label='a', kind='line', tip='a')])
+    assert p._dirty and calls == [] and p._pool == []                         # nothing built while hidden
+    tabs.setCurrentIndex(1)
+    qapp.processEvents()
+    assert not p._dirty and calls == [1] and len(p._pool) == 3 and len(p.state()['markers']) == 1
+    monkeypatch.setattr(S, 'DEFER_HIDDEN', False)                             # LSS_READER_DRAW_HIDDEN=1
+    tabs.setCurrentIndex(0)
+    p.show_plot(dict(spectra=sx.spectra(2)))
+    assert calls == [1, 1]
+    tabs.close()
+    tabs.deleteLater()
+    assert recorder.exceptions == []
+

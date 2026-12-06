@@ -1,0 +1,970 @@
+"""The MCA spectra panel (#475): the selected spectra drawn with pyqtgraph, with their fits, range lines, residuals
+and line markers.
+
+The window decides what is shown (``show_plot``: the spectra with their labels and Offset factors, the fits, the range
+lines, the residuals, the log scales, the grid and the legend; ``set_markers``: the line markers); the panel draws it,
+navigates, and tells the window where the cursor is (``cursor``) and when the user moved the view (``view_changed``).
+It never reads the window. It draws what the matplotlib canvas drew before #475 (mplwidget.errorbars,
+mplwidget.MARKER_STYLE, lss_core.residuals), checked against matplotlib where it matters:
+
+- each spectrum is one data path and one bar path (``connect='pairs'``) in matplotlib's colour cycle: spectrum k in
+  C(k % 10) (MEASURED, matplotlib 3.11.2). Later spectra lie on top, and every bar under every data line (the bars'
+  zorder 1.9, the lines' 2);
+- up to DETAIL_MAX spectra, markers and 1.5 pt lines as before; above, 1-pixel lines without markers and the legend
+  collapsed (DETAIL_MAX's comment has the numbers);
+- on a log axis, values <= 0 are drawn FLOOR_DECADES below the smallest positive value, out of every view the user
+  can reach (``ViewBox.setLimits``). matplotlib clipped them to 1e-1000, so an isolated channel between zeros was a
+  spike from the bottom of the plot, and it is again (pyqtgraph's own log mode makes them NaN and drops the spike,
+  MEASURED);
+- a new drawing shows what matplotlib's ``autoscale(tight=True)`` showed (``data_view``): every point and error bar,
+  the fits and the range lines, without the non-positive values on a log axis; or Plot options' fixed ranges.
+
+Interaction as the image panel's (views.image, whose view box it shares): wheel zoom, left-drag pan, right-drag box
+zoom; and the panel's own bar: Home, Back, Show all, Save image… and the cursor readout. The rules of the project
+skill ``.claude/skills/pyqtgraph`` hold: PyQt5 imported first, no ``mkQApp``, no OpenGL. Items go straight into the
+ViewBox with ``ignoreBounds`` and auto-range off (PlotItem.addItem with auto-range on was quadratic, #475), and are
+reused from one drawing to the next.
+"""
+import os
+
+import numpy as np
+from PyQt5 import QtCore, QtGui, QtWidgets      # PyQt5 first: pyqtgraph takes the binding already imported (skill)
+import pyqtgraph as pg
+import matplotlib
+from matplotlib import colors as mcolors
+
+import mplwidget
+from views.image import WHEEL_SETTLE_MS, _TileBox
+
+PT_PX = 100.0 / 72.0      # the canvas drew at figure.dpi 100 (MEASURED): one point was 1.39 pixels
+LINE_PT = 1.5             # matplotlib's lines.linewidth (MEASURED)
+MARKER_PT = 6.0           # matplotlib's lines.markersize (MEASURED)
+EDGE_PT = 1.0             # matplotlib's lines.markeredgewidth
+THIN_PT = 0.72            # one pixel: the lines above DETAIL_MAX
+DETAIL_MAX = 20           # up to 20 spectra: markers, 1.5 pt lines and a legend entry each; above, 1 px lines, no
+#                           markers, the legend collapsed. MEASURED (#475 plan, offscreen, 3022 x 399, 2048 channels):
+#                           20 spectra with markers and 2 px lines build in 0.17 s, repaint in 0.06 s and zoom in
+#                           0.04 s; 50 take 0.40, 0.16 and 0.10 s. A 2 px line repaints about 10 times slower than a
+#                           1 px one (100 spectra: 0.26 against 0.025 s); 300 spectra of 1 px lines build in 0.48 s
+FLOOR_DECADES = 100.0     # log axes: values <= 0 drawn this far below the smallest positive value (matplotlib
+#                           clips them to 1e-1000). Measured (#475 dry run): at 20 decades a spike's sides slanted
+#                           enough that 0.79 of its column showed; at 100 the whole column shows at views of 1e-1,
+#                           1e-2 and 1e-3 decades. Left: zoomed to about 2 channels a side leans by (view decades /
+#                           100) of a channel, about 0.7 px at 28 px a channel.
+MIN_LOG_SPAN = 1e-3       # decades: the narrowest view of a log axis (setLimits), so that the floor always draws
+NO_LIMIT = 1e307          # pyqtgraph's own default limits (ViewBox state['limits']), put back on a linear axis
+PICK_PT = 5.0             # a line marker's hover reach: matplotlib's pickradius (points)
+NEAR_PX = 10.0            # the readout names the spectrum drawn within this many pixels of the mouse
+LABEL_SCALE = mplwidget.INDEX_SCALE      # the line markers' labels: 0.85 of the plot's font, as before
+MARKER_LINE_PT = 0.9      # the line markers' width and opacity (mplwidget.line_markers)
+MARKER_ALPHA = 0.85
+TICK_PX = 5               # matplotlib's ticks: 3.5 pt, 4.9 px
+GRID_RED = dict(colour='r', style='--', width=0.8)       # the Grid box: ax.grid(color='r', linestyle='--')
+GRID_GREY = dict(colour='#b0b0b0', style='-', width=0.8)  # Plot options' grid alone: matplotlib's grid.color
+DEFER_HIDDEN = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
+LEGEND_PLACES = mplwidget.PLOT_OPTION_CHOICES['legend_loc']   # by matplotlib's code: 'best' 0, 'upper right' 1, ...
+# where each place puts the legend: (the legend's point, the view's point, the offset in pixels)
+_ANCHORS = {
+    'upper right': ((1, 0), (1, 0), (-10, 10)), 'upper left': ((0, 0), (0, 0), (10, 10)),
+    'lower left': ((0, 1), (0, 1), (10, -10)), 'lower right': ((1, 1), (1, 1), (-10, -10)),
+    'right': ((1, 0.5), (1, 0.5), (-10, 0)), 'center left': ((0, 0.5), (0, 0.5), (10, 0)),
+    'center right': ((1, 0.5), (1, 0.5), (-10, 0)), 'lower center': ((0.5, 1), (0.5, 1), (0, -10)),
+    'upper center': ((0.5, 0), (0.5, 0), (0, 10)), 'center': ((0.5, 0.5), (0.5, 0.5), (0, 0)),
+}
+_STYLES = {'-': QtCore.Qt.PenStyle.SolidLine, '--': QtCore.Qt.PenStyle.DashLine, ':': QtCore.Qt.PenStyle.DotLine,
+           '-.': QtCore.Qt.PenStyle.DashDotLine, 'None': QtCore.Qt.PenStyle.NoPen, '': QtCore.Qt.PenStyle.NoPen}
+_SYMBOLS = {'o': 'o', 's': 's', '^': 't1', 'D': 'd', '+': '+', 'x': 'x', '.': 'o'}
+_KIND_ORDER = {k: i for i, k in enumerate(mplwidget.MARKER_STYLE)}
+_NO = (None, '', 'None', 'none')
+
+
+def cycle_colours():
+    """matplotlib's colour cycle as hex: the spectra's colours as the canvas drew them (C0, C1, ...)."""
+    cols = matplotlib.rcParams['axes.prop_cycle'].by_key().get('color') or ['C0']
+    return [mcolors.to_hex(c) for c in cols]
+
+
+def _qcolor(c, alpha=None):
+    r, g, b, a = mcolors.to_rgba(c, alpha)
+    return QtGui.QColor.fromRgbF(r, g, b, a)
+
+
+def _px(pt):
+    return round(float(pt) * PT_PX, 6)       # 0.72 pt is 1.0 px exactly: the fast path for 1 px pens (READ)
+
+
+def _pen(colour, width_pt, style='-', alpha=None):
+    return pg.mkPen(color=_qcolor(colour, alpha), width=_px(width_pt),
+                    style=_STYLES.get(style, QtCore.Qt.PenStyle.SolidLine))
+
+
+def to_log(v, floor):
+    """``v`` as drawn on a log axis: log10 of its positive values, ``floor`` (decades) for the others; NaN stays."""
+    v = np.asarray(v, float)
+    out = np.full(v.shape, float(floor))
+    pos = v > 0
+    out[pos] = np.log10(v[pos])
+    out[np.isnan(v)] = np.nan
+    return out
+
+
+def log_floor(arrays):
+    """The floor of a log axis that draws ``arrays``: FLOOR_DECADES below the log10 of their smallest positive value
+    (``-FLOOR_DECADES`` when nothing is positive)."""
+    low = [float(np.min(a[a > 0])) for a in (np.asarray(x, float) for x in arrays) if np.any(a > 0)]
+    return (float(np.log10(min(low))) if low else 0.0) - FLOOR_DECADES
+
+
+def _span(arrays, log):
+    lo, hi = np.inf, -np.inf
+    for a in arrays:
+        a = np.asarray(a, float)
+        a = a[np.isfinite(a)]
+        if log:
+            a = a[a > 0]
+        if a.size:
+            lo, hi = min(lo, float(a.min())), max(hi, float(a.max()))
+    return (lo, hi) if lo <= hi else None
+
+
+def nonsingular(lim, log):
+    """A view of no width widened as matplotlib's tight autoscale widened it (MEASURED, matplotlib 3.11.2): 5 gives
+    4.75 to 5.25, 0 gives -0.05 to 0.05; on a log axis 5 gives 1 to 10 (whole decades)."""
+    lo, hi = float(lim[0]), float(lim[1])
+    if hi - lo > 1e-12 * max(abs(lo), abs(hi)):
+        return lo, hi
+    if log:
+        d = float(np.log10(lo))
+        a, b = (np.floor(d), np.ceil(d)) if d != np.floor(d) else (d - 1.0, d + 1.0)
+        return float(10.0 ** a), float(10.0 ** b)
+    if lo == 0.0 and hi == 0.0:
+        return -0.05, 0.05
+    return lo - 0.05 * abs(lo), hi + 0.05 * abs(hi)
+
+
+def data_view(plot):
+    """What matplotlib's ``autoscale(tight=True)`` showed of ``plot`` (a show_plot dict, normalised), as
+    ((x0, x1), (y0, y1)): every point, its error bar's ends, the fits, the range lines (x, and 0 to their top on a
+    linear y: ``vlines`` entered the autoscale); non-positive values left out on a log axis (MEASURED, #475 plan)."""
+    sp, fits, ranges = plot['spectra'], plot['fits'], plot['ranges']
+    xs = [s['x'] for s in sp] + [f['x'] for f in fits]
+    ys = [a for s in sp for a in (s['y'], s['y'] - s['e'], s['y'] + s['e'])] + [f['y'] for f in fits]
+    if ranges is not None:
+        xs.append(np.array(ranges[:2], float))
+        ys.append(np.array([0.0, ranges[2]], float))
+    x = _span(xs, plot['logx']) or ((1.0, 10.0) if plot['logx'] else (0.0, 1.0))
+    y = _span(ys, plot['logy']) or ((1.0, 10.0) if plot['logy'] else (0.0, 1.0))
+    return nonsingular(x, plot['logx']), nonsingular(y, plot['logy'])
+
+
+def normalised(plot):
+    """``show_plot``'s dict with every key, the arrays as float copies and the colours as hex."""
+    p = dict(plot or {})
+    sp = []
+    for s in p.get('spectra') or []:
+        y = np.array(s['y'], float)
+        sp.append(dict(x=np.array(s['x'], float), y=y, e=np.array(s.get('e', 0.0), float) * np.ones_like(y),
+                       label=str(s.get('label') or '')))
+    fits = [dict(x=np.array(f['x'], float), y=np.array(f['y'], float), colour=mcolors.to_hex(f.get('colour', 'k')),
+                 style=str(f.get('style', '-')), width=float(f.get('width', LINE_PT)), name=str(f.get('name') or ''),
+                 legend=bool(f.get('legend', False)), z=float(f.get('z', 2.0)), key=f.get('key'))
+            for f in p.get('fits') or []]
+    r, res = p.get('ranges'), p.get('residuals')
+    return dict(spectra=sp, fits=fits, ranges=None if r is None else tuple(float(v) for v in r),
+                residuals=None if res is None else dict(x=np.array(res['x'], float), r=np.array(res['r'], float)),
+                logx=bool(p.get('logx')), logy=bool(p.get('logy')), grid=bool(p.get('grid')),
+                legend=bool(p.get('legend')), legend_loc=int(p.get('legend_loc') or 1),
+                title=str(p.get('title') or ''), xlabel=str(p.get('xlabel') or ''), ylabel=str(p.get('ylabel') or ''))
+
+
+def styled(st, rule, linewidth=0.0, markersize=0.0):
+    """A curve's style after the tab's line width and marker size, then its curve rule, as mplwidget._style_curve
+    styled a matplotlib line: {'colour', 'width' (points), 'style', 'marker', 'size' (points)}."""
+    st, rule, AS = dict(st), rule or {}, mplwidget.AS_DRAWN
+    if linewidth:
+        st['width'] = float(linewidth)
+    if markersize:
+        st['size'] = float(markersize)
+    if rule.get('linewidth') not in (None, 0, 0.0, AS):
+        st['width'] = float(rule['linewidth'])
+    if rule.get('markersize') not in (None, 0, 0.0, AS):
+        st['size'] = float(rule['markersize'])
+    if rule.get('color') not in (None, '', AS):
+        st['colour'] = mcolors.to_hex(rule['color'])
+    if rule.get('linestyle') not in (None, '', AS):
+        st['style'] = str(rule['linestyle'])
+    if rule.get('marker') not in (None, '', AS):
+        st['marker'] = str(rule['marker'])
+    return st
+
+
+def _decimals(values, most=12):
+    """The fewest decimals that write every one of ``values`` exactly (to 1e-9 of its size)."""
+    for p in range(most + 1):
+        if all(abs(round(v, p) - v) <= 1e-9 * max(1.0, abs(v)) for v in values):
+            return p
+    return most
+
+
+class _Axis(pg.AxisItem):
+    """An axis whose ticks follow Plot options (F112): about ``nbins`` labelled ticks on a linear axis (matplotlib's
+    MaxNLocator; minor ticks as its AutoMinorLocator), and the numbers 'plain' or 'scientific' (None: pyqtgraph's)."""
+
+    def __init__(self, orientation):
+        super().__init__(orientation)
+        self.enableAutoSIPrefix(False)
+        self.nbins = None
+        self.ticknum = None
+
+    def tickSpacing(self, minVal, maxVal, size):
+        if self.nbins and not self.logMode and maxVal > minVal:
+            from matplotlib.ticker import MaxNLocator
+            t = MaxNLocator(nbins=int(self.nbins)).tick_values(minVal, maxVal)
+            if len(t) > 1:
+                major = float(t[1] - t[0])
+                m = major / 10.0 ** np.floor(np.log10(major))
+                minor = major / (5.0 if np.isclose(m, [1.0, 2.5, 5.0, 10.0]).any() else 4.0)
+                return [(major, 0.0), (minor, 0.0)]
+        return super().tickSpacing(minVal, maxVal, size)
+
+    def tickStrings(self, values, scale, spacing):
+        if self.logMode or self.ticknum is None or not len(values):
+            return super().tickStrings(values, scale, spacing)
+        vals = [float(v) * scale for v in values]
+        if self.ticknum == 'plain':
+            p = _decimals(vals)
+            return ['%.*f' % (p, v) for v in vals]
+        big = max(abs(v) for v in vals) or 1.0
+        e = int(np.floor(np.log10(big)))
+        p = _decimals([v / 10.0 ** e for v in vals], most=6)
+        return [('%.*fe%d' % (p, v / 10.0 ** e, e)) for v in vals]
+
+
+class SpectraPanel(QtWidgets.QWidget):
+    """The spectra, their fits and overlays on one plot, with a residual strip above it when asked for.
+
+    The window's calls: show_plot, set_markers, clear; view_range, set_view_range, user_zoom, home, back, show_all,
+    flush_report, repaint_now; and state() for saving and tests. For Plot options (plotoptions.py, F114) it says
+    plot_id, drawn_texts, curve_names, scales, and reads the tab's options from ``plot_options`` (a callable the window
+    sets, as on the matplotlib canvases) at every drawing.
+
+    Signals:
+
+    - ``cursor(x, y, label)``: the mouse is over the plot at (x, y) (data units), nearest the spectrum ``label`` (''
+      for none within NEAR_PX). Sent once as cursor(nan, nan, '') when the mouse leaves the plot.
+    - ``view_changed(range, how)``: a move by the user has ended: ((x0, x1), (y0, y1)) in data units, and 'drag',
+      'box', 'wheel' (once the wheel has stopped for WHEEL_SETTLE_MS), 'home', 'back' or 'all'. The program's own
+      views (show_plot, set_view_range) are never reported.
+    - ``save_requested()``: Save image… was pressed (the window asks for the file: views.spectra_save draws it)."""
+
+    cursor = QtCore.pyqtSignal(float, float, str)
+    view_changed = QtCore.pyqtSignal(object, str)
+    save_requested = QtCore.pyqtSignal()
+
+    def __init__(self, parent=None, name='spectra', plot_key='spectra'):
+        super().__init__(parent)
+        self.plot_options = None              # the tab's options (F112), a callable set by the window
+        self._plot_key = str(plot_key)
+        self.glw = pg.GraphicsLayoutWidget()
+        self.glw.setBackground('w')
+        self._title = self.glw.addLabel('', row=0, col=0)
+        self.vb = _TileBox(self, 0)           # views.image's box: wheel zoom, left-drag pan, right-drag box zoom
+        self.vb.disableAutoRange()            # every view is set here (data_view, Home): none of pyqtgraph's own
+        self.plot = pg.PlotItem(viewBox=self.vb, axisItems={s: _Axis(s) for s in ('bottom', 'left', 'top', 'right')})
+        self.plot.hideButtons()               # no auto-range "A" button: Show all is the panel's
+        self.plot.setMenuEnabled(False)       # no pyqtgraph menu: the window's Plot options set the plot
+        self.glw.addItem(self.plot, row=2, col=0)
+        self.rvb = pg.ViewBox(enableMenu=False)
+        self.rvb.setMouseEnabled(False, False)
+        self.rvb.disableAutoRange()
+        self.res = pg.PlotItem(viewBox=self.rvb, axisItems={s: _Axis(s) for s in ('bottom', 'left')})
+        self.res.hideButtons()
+        self.res.setMenuEnabled(False)
+        self.res.setXLink(self.plot)
+        self.res.getAxis('bottom').setStyle(showValues=False)
+        self.res_points = pg.ScatterPlotItem()
+        self.res_zero = pg.InfiniteLine(pos=0.0, angle=0, movable=False)
+        self.rvb.addItem(self.res_zero, ignoreBounds=True)
+        self.rvb.addItem(self.res_points, ignoreBounds=True)
+        self._res_shown = False
+        self.glw.ci.layout.setRowStretchFactor(2, 82)      # the strip, when shown, 18 (residuals.SIZE)
+        self.ranges = [pg.InfiniteLine(angle=90, movable=False) for _ in range(2)]
+        for line in self.ranges:
+            line.setZValue(3.05)             # vlines (zorder 2, drawn after the spectra): over them, under the fits
+            line.setVisible(False)
+            self.vb.addItem(line, ignoreBounds=True)
+        self._pool = []          # per spectrum (bars, line, symbols), reused from one drawing to the next
+        self._fit_items = []
+        self._marker_items = []  # (line, label, marker): the line markers on show
+        self._legend = None
+        self._legend_proxies = []
+        self._markers = []
+        self._plot = normalised({})
+        self._view_req = 'all'
+        self._applied = None
+        self._dirty = False
+        self._styles = []
+        self._drawn = []         # per spectrum (x, y) as drawn (log10 on a log axis): the readout's nearest spectrum
+        self._floor = (None, None)
+        self._home = self._all = ((0.0, 1.0), (0.0, 1.0))
+        self._history = []
+        self._settled = None
+        self._opts = dict(mplwidget.PLOT_OPTION_DEFAULTS)
+        self._texts = dict(title='', x='', y='')
+        self._legend_state = dict(shown=False, loc=1, frame=False, entries=[])
+        self._grid_state = dict(shown=False, minor=False, colour='', style='')
+        self._base_pt = float(matplotlib.rcParams['font.size'])
+        self._wheel = QtCore.QTimer(self)
+        self._wheel.setSingleShot(True)
+        self._wheel.setInterval(WHEEL_SETTLE_MS)
+        self._wheel.timeout.connect(self._report)
+        self._pending = None
+        self._on_plot = False
+        self.tip_shown = ''      # the line marker's tooltip shown now (as MplCanvas._lss_shown_tip)
+        bar = QtWidgets.QHBoxLayout()
+        bar.setContentsMargins(4, 0, 4, 0)
+        self.home_button = self._button(name + 'HomePushButton', 'Home', self.home,
+                                        'The plot as drawn: every point, or the fixed ranges set in Plot options. '
+                                        'The wheel zooms, a left-drag pans, a right-drag zooms to a box.')
+        self.back_button = self._button(name + 'BackPushButton', 'Back', self.back,
+                                        'The view before your last zoom, pan, Home or Show all')
+        self.all_button = self._button(name + 'ShowAllPushButton', 'Show all', self.show_all,
+                                       'Every point drawn, whatever the fixed ranges of Plot options (the image '
+                                       'panel\'s Fit all; named apart from the Fit All fit)')
+        self.save_button = self._button(name + 'SaveImagePushButton', 'Save image…', self.save_requested.emit,
+                                        'Save the plot as drawn (PNG, PDF or SVG): matplotlib draws the file from what '
+                                        'is shown, with the view, the legend and Plot options as on screen. The '
+                                        'readout is not in the file.')
+        for b in (self.home_button, self.back_button, self.all_button, self.save_button):
+            bar.addWidget(b)
+        self.readout = QtWidgets.QLabel('')
+        self.readout.setObjectName(name + 'CursorLabel')
+        self.readout.setToolTip('Where the mouse is, in the plot\'s units, and the spectrum drawn nearest it (within '
+                                '%g pixels)' % NEAR_PX)
+        bar.addWidget(self.readout, 1)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        lay.addWidget(self.glw, 1)
+        lay.addLayout(bar)
+        self.glw.scene().sigMouseMoved.connect(self._mouse)
+        self.glw.viewport().installEventFilter(self)
+        self.vb.sigRangeChanged.connect(self._place_markers)
+        self._apply()
+
+    def _button(self, name, text, slot, tip):
+        b = QtWidgets.QPushButton(text)
+        b.setObjectName(name)
+        b.setToolTip(tip)
+        b.clicked.connect(lambda _c=False: slot())
+        return b
+
+    # ---- what is drawn
+    def show_plot(self, plot, view='all'):
+        """Draw ``plot`` and show ``view``: 'all' (every point drawn: matplotlib's tight autoscale of before), 'home'
+        (that, or Plot options' fixed ranges: a new drawing), 'keep' (the view shown now, while the log scales stay;
+        else 'all'), or ((x0, x1), (y0, y1)) in data units. On a tab behind another in a shown window the drawing waits
+        until the panel is shown (#415, as the matplotlib canvases; LSS_READER_DRAW_HIDDEN=1 draws at once).
+
+        ``plot``, a dict: spectra [{x, y, e, label}] (y and e times the Offset factor), fits [{x, y, colour, style,
+        width (points), name, legend (its name in the legend), z (matplotlib's zorder), key}], ranges (left, right,
+        top) or None, residuals {x, r} or None, logx, logy, grid, legend, legend_loc (matplotlib's code, 1 to 10),
+        title, xlabel, ylabel. A missing key is none, off or ''."""
+        self.flush_report()
+        self._plot = normalised(plot)
+        self._view_req = view
+        self._later_or_now()
+
+    def set_markers(self, markers):
+        """The line markers (#170): dicts with energy (on the plot's x axis), label, kind and tip, as
+        lss_core.fitcore.xrf_lines.markers gives them; [] for none. They never change the view or the legend."""
+        self._markers = [dict(m) for m in markers or []]
+        if self._dirty or self._deferred():
+            self._dirty = True
+            return
+        self._draw_markers()
+        self._place_markers()
+
+    def clear(self):
+        """Nothing drawn."""
+        self._markers = []
+        self.show_plot({}, view='all')
+
+    def _deferred(self):
+        try:
+            win = self.window()
+            return DEFER_HIDDEN and win is not self and win.isVisible() and not self.isVisible()
+        except RuntimeError:                  # the Qt object is already deleted
+            return False
+
+    def _later_or_now(self):
+        if self._deferred():
+            self._dirty = True                # #415: drawn when shown
+            return
+        self._apply()
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        if self._dirty:
+            self._apply()
+
+    def repaint_now(self):
+        """Paint the plot now (the legacy Fit All steps through the spectra without returning to the event loop)."""
+        if not self._dirty:
+            self.glw.viewport().repaint()
+
+    def _options(self):
+        get = self.plot_options
+        opts = None
+        try:
+            opts = get() if callable(get) else None
+        except Exception:                     # a style must never stop a plot: logged, drawn as it is
+            import logging
+            logging.getLogger('lss_reader').exception('plot options not read')
+        return dict(mplwidget.PLOT_OPTION_DEFAULTS, **(opts or {}))
+
+    def _apply(self):
+        self._dirty = False
+        p = self._plot
+        before = self.view_range() if self._applied is not None else None
+        keep = (self._view_req == 'keep' and self._applied is not None
+                and (self._applied['logx'], self._applied['logy']) == (p['logx'], p['logy']))
+        self._opts = opts = self._options()
+        self._style_curves(p, opts)
+        sp = p['spectra']
+        if p['logx']:
+            self._floor = (log_floor([s['x'] for s in sp] + [f['x'] for f in p['fits']]
+                                     + ([np.array(p['ranges'][:2])] if p['ranges'] else [])), self._floor[1])
+        else:
+            self._floor = (None, self._floor[1])
+        if p['logy']:
+            ys = [a for s in sp for a in (s['y'], s['y'] - s['e'], s['y'] + s['e'])] + [f['y'] for f in p['fits']]
+            self._floor = (self._floor[0], log_floor(ys + ([np.array([p['ranges'][2]])] if p['ranges'] else [])))
+        else:
+            self._floor = (self._floor[0], None)
+        self._draw_spectra(p)
+        self._draw_fits(p)
+        self._draw_ranges(p)
+        self._draw_residuals(p)
+        self._axes(p, opts)
+        self._draw_legend(p, opts)
+        self._all = data_view(p)
+        self._home = self._fixed(self._all, p, opts)
+        req = self._view_req
+        if keep:
+            target = before
+        elif req == 'home':
+            target = self._home
+        elif isinstance(req, (tuple, list)):
+            target = ((float(req[0][0]), float(req[0][1])), (float(req[1][0]), float(req[1][1])))
+        else:
+            target = self._all
+        if not keep:
+            self._history = []
+        self._limits()
+        self._set_view(target)
+        self._settled = self.view_range()
+        self._applied = dict(logx=p['logx'], logy=p['logy'])
+        self._draw_markers()
+        self._place_markers()
+        self._update_buttons()
+
+    def _style_curves(self, p, opts):
+        detail = len(p['spectra']) <= DETAIL_MAX
+        cyc = cycle_colours()
+        entry = (opts.get('plots') or {}).get(self.plot_id()) or {}
+        rules = [r for r in entry.get('curves') or [] if mplwidget.curve_rule_set(r)]
+        lw, ms = float(opts.get('linewidth') or 0), float(opts.get('markersize') or 0)
+        out = []
+        for k, s in enumerate(p['spectra']):
+            st = dict(colour=cyc[k % len(cyc)], width=LINE_PT if detail else THIN_PT, style='-',
+                      marker='o' if detail else 'None', size=MARKER_PT)
+            out.append(styled(st, mplwidget._rule_for(rules, k + 1, s['label']), lw, ms))
+        n = len(out)
+        for j, f in enumerate(p['fits']):
+            st = dict(colour=f['colour'], width=f['width'], style=f['style'], marker='None', size=MARKER_PT)
+            out.append(styled(st, mplwidget._rule_for(rules, n + j + 1, f['name']), lw, ms))
+        self._styles = out
+
+    def _x(self, v):
+        return np.asarray(v, float) if self._floor[0] is None else to_log(v, self._floor[0])
+
+    def _y(self, v):
+        return np.asarray(v, float) if self._floor[1] is None else to_log(v, self._floor[1])
+
+    def _draw_spectra(self, p):
+        sp = p['spectra']
+        while len(self._pool) < len(sp):
+            items = (pg.PlotCurveItem(connect='pairs'), pg.PlotCurveItem(), pg.ScatterPlotItem())
+            for it, z in zip(items, (2.9, 3.0, 3.0)):     # matplotlib's zorders + 1: bars 1.9, lines 2
+                it.setZValue(z)
+                self.vb.addItem(it, ignoreBounds=True)   # straight in, no auto-range (skill; #475)
+            self._pool.append(items)
+        self._drawn = []
+        for k, (bars, line, sym) in enumerate(self._pool):
+            if k >= len(sp):
+                for it in (bars, line, sym):
+                    if it.isVisible():
+                        it.setVisible(False)
+                        it.setData(x=np.zeros(0), y=np.zeros(0))
+                continue
+            s, st = sp[k], self._styles[k]
+            dx, dy = self._x(s['x']), self._y(s['y'])
+            bx = np.repeat(dx, 2)
+            by = np.empty(2 * len(dy))
+            by[0::2], by[1::2] = s['y'] - s['e'], s['y'] + s['e']
+            by = self._y(by)
+            ok = np.isfinite(bx) & np.isfinite(by)
+            if not ok.all():
+                ok = np.repeat(ok.reshape(-1, 2).all(axis=1), 2)
+                bx, by = bx[ok], by[ok]
+            bars.setData(bx, by, pen=_pen(st['colour'], st['width']))      # the bars: solid, its colour and width
+            finite = bool(np.isfinite(dx).all() and np.isfinite(dy).all())
+            line.setData(dx, dy, pen=_pen(st['colour'], st['width'], st['style']),
+                         connect='all' if finite else 'finite')
+            if st['marker'] not in _NO:
+                size = _px(st['size']) * (0.5 if st['marker'] == '.' else 1.0)
+                sym.setData(dx, dy, symbol=_SYMBOLS.get(st['marker'], 'o'), size=size,
+                            pen=pg.mkPen(_qcolor(st['colour']), width=_px(EDGE_PT)),
+                            brush=pg.mkBrush(_qcolor(st['colour'])))
+                sym.setVisible(True)
+            elif sym.isVisible():
+                sym.clear()
+                sym.setVisible(False)
+            bars.setVisible(True)
+            line.setVisible(True)
+            self._drawn.append((dx, dy))
+
+    def _draw_fits(self, p):
+        fits = p['fits']
+        while len(self._fit_items) < len(fits):
+            it = pg.PlotCurveItem()
+            self.vb.addItem(it, ignoreBounds=True)
+            self._fit_items.append(it)
+        n = len(p['spectra'])
+        for j, it in enumerate(self._fit_items):
+            if j >= len(fits):
+                it.setVisible(False)
+                continue
+            f, st = fits[j], self._styles[n + j]
+            it.setZValue(f['z'] + 1.0)                    # matplotlib's zorder + 1, as the spectra
+            it.setData(self._x(f['x']), self._y(f['y']), pen=_pen(st['colour'], st['width'], st['style']),
+                       connect='finite')
+            it.setVisible(True)
+
+    def _draw_ranges(self, p):
+        r = p['ranges']
+        for k, line in enumerate(self.ranges):
+            if r is None:
+                line.setVisible(False)
+                continue
+            line.setPen(_pen('k', LINE_PT))
+            line.setValue(float(self._x(np.array([r[k]]))[0]))
+            line.setVisible(True)
+
+    def _draw_residuals(self, p):
+        res = p['residuals']
+        if res is None:
+            if self._res_shown:
+                self.glw.ci.removeItem(self.res)
+                self.glw.ci.layout.setRowStretchFactor(1, 0)       # measured: else the empty row keeps its share
+                self.glw.ci.layout.setRowSpacing(1, 0)             # and its 6 px gap, once it has held an item
+                self._res_shown = False
+            self.res_points.clear()
+            return
+        if not self._res_shown:
+            self.glw.addItem(self.res, row=1, col=0)
+            self.glw.ci.layout.setRowStretchFactor(1, 18)
+            self.glw.ci.layout.setRowSpacing(1, self.glw.ci.layout.verticalSpacing())
+            self._res_shown = True
+        x, r = self._x(res['x']), np.asarray(res['r'], float)
+        self.res_points.setData(x, r, symbol='o', size=_px(3.0), pen=pg.mkPen(_qcolor('r')),
+                                brush=pg.mkBrush(_qcolor('r')))      # residuals.draw: 'o', 3 pt, the fit's colour
+        self.res_zero.setPen(_pen('0.5', 0.8))                       # its zero line: grey, 0.8 pt
+        good = r[np.isfinite(r)]
+        lo, hi = (min(0.0, float(good.min())), max(0.0, float(good.max()))) if good.size else (-1.0, 1.0)
+        pad = 0.05 * (hi - lo) if hi > lo else 1.0                   # matplotlib's 5 % margins
+        self.rvb.setYRange(lo - pad, hi + pad, padding=0)
+
+    def _axes(self, p, opts):
+        AS = mplwidget.AS_DRAWN
+        entry = (opts.get('plots') or {}).get(self.plot_id()) or {}
+        names = {k: v for k, v in (entry.get('labels') or {}).items() if v}
+        base = float(opts.get('font') or 0) or float(matplotlib.rcParams['font.size'])
+        self._base_pt = base
+        hidden = opts.get('titles') == 'hidden'
+        self._texts = dict(title='' if hidden else names.get(p['title'], p['title']),
+                           x=names.get(p['xlabel'], p['xlabel']), y=names.get(p['ylabel'], p['ylabel']))
+        self._title.setText(self._texts['title'], color='k', size='%gpt' % (1.2 * base))
+        self._title.setVisible(bool(self._texts['title']))
+        self._title.setMaximumHeight(16777215 if self._texts['title'] else 0)
+        font = QtGui.QFont()
+        font.setPointSizeF(base)
+        style = {'color': 'k', 'font-size': '%gpt' % base}
+        self.plot.setLabel('bottom', self._texts['x'], **style)
+        self.plot.setLabel('left', self._texts['y'], **style)
+        grid_opt = opts.get('grid', AS)
+        grid = (p['grid'] and grid_opt != 'off') or grid_opt in ('major', 'major and minor')
+        g = GRID_RED if p['grid'] else GRID_GREY
+        minor_opt = opts.get('minor', AS)
+        mirror = opts.get('mirror', AS) == 'on'
+        direction = opts.get('direction', AS)
+        length = -TICK_PX if direction == 'in' else TICK_PX           # 'in and out': out (one side only)
+        nbins = None if opts.get('major', AS) == AS else int(opts['major'])
+        ticknum = None if opts.get('ticknum', AS) == AS else opts['ticknum']
+        self._grid_state = dict(shown=bool(grid), minor=grid_opt == 'major and minor', colour=g['colour'],
+                                style=g['style'])
+        for side in ('bottom', 'left', 'top', 'right'):
+            ax = self.plot.getAxis(side)
+            log = p['logx'] if side in ('bottom', 'top') else p['logy']
+            ax.setLogMode(log)
+            if minor_opt == 'on' or grid_opt == 'major and minor':
+                level = 1
+            elif minor_opt == 'off' or (grid and grid_opt != 'major and minor'):
+                level = 0
+            else:
+                level = 1 if log else 0                                # matplotlib: minor ticks on log axes only
+            ax.nbins, ax.ticknum = nbins, ticknum
+            ax.setPen('k')
+            ax.setTextPen('k')
+            ax.setStyle(tickLength=length, maxTickLevel=level, tickFont=font)
+            if side in ('bottom', 'left'):
+                ax.setGrid(255 if grid else False)
+                ax.setTickPen(_pen(g['colour'], g['width'], g['style']) if grid else pg.mkPen('k'))
+            else:
+                ax.setStyle(showValues=False)
+        self.plot.showAxis('top', mirror)
+        self.plot.showAxis('right', mirror)
+        rb = self.res.getAxis('bottom')
+        rb.setLogMode(p['logx'])
+        rl = self.res.getAxis('left')
+        small = QtGui.QFont()
+        small.setPointSizeF(0.83 * base)                              # residuals.draw: 'small'
+        for ax in (rb, rl):
+            ax.setPen('k')
+            ax.setTextPen('k')
+            ax.setStyle(tickFont=small, tickLength=length)
+        self.res.setLabel('left', '(y−fit)/σ', **{'color': 'k', 'font-size': '%gpt' % (0.83 * base)})
+
+    def _draw_legend(self, p, opts):
+        AS = mplwidget.AS_DRAWN
+        want = opts.get('legend', AS)
+        shown = (p['legend'] and want != 'hidden') or want == 'shown'
+        loc = p['legend_loc']
+        if want == 'shown':
+            name = opts.get('legend_loc') or 'best'
+            loc = LEGEND_PLACES.index(name) if name in LEGEND_PLACES else 0
+        loc = loc if 1 <= loc < len(LEGEND_PLACES) else 1                # 'best': upper right (no 'best' here)
+        frame = opts.get('legend_frame', AS) == 'on'
+        entries = []
+        sp = p['spectra']
+        n = len(sp)
+        rows = list(range(n)) if n <= DETAIL_MAX else [0, None, n - 1]
+        for k in rows:
+            if k is None:
+                entries.append(dict(label='… %d more' % (n - 2), colour=None, style='None', width=0.0,
+                                    marker='None', size=0.0))
+            elif sp[k]['label']:
+                entries.append(dict(label=sp[k]['label'], **self._styles[k]))
+        for j, f in enumerate(p['fits']):
+            if f['legend'] and f['name']:
+                entries.append(dict(label=f['name'], **self._styles[n + j]))
+        shown = bool(shown and entries)
+        self._legend_state = dict(shown=shown, loc=loc, frame=frame, entries=entries if shown else [],
+                                  collapsed=shown and n > DETAIL_MAX)
+        if self._legend is not None:
+            self._legend.scene() and self._legend.scene().removeItem(self._legend)
+            self._legend.setParentItem(None)
+            self._legend = None
+        self._legend_proxies = []
+        if not shown:
+            return
+        leg = pg.LegendItem(offset=None, labelTextColor='k', labelTextSize='%gpt' % self._base_pt, frame=frame,
+                            pen=pg.mkPen('#cccccc') if frame else None,
+                            brush=pg.mkBrush(255, 255, 255, 204) if frame else None)
+        leg.setParentItem(self.vb)
+        leg.setZValue(50)
+        item, parent, offset = _ANCHORS[LEGEND_PLACES[loc]]
+        leg.anchor(itemPos=item, parentPos=parent, offset=offset)
+        for e in entries:
+            if e['colour'] is None:
+                proxy = pg.PlotDataItem([0.0], [0.0], pen=None)
+            else:
+                marker = e['marker'] not in _NO
+                proxy = pg.PlotDataItem([0.0], [0.0], pen=_pen(e['colour'], e['width'], e['style']),
+                                        symbol=_SYMBOLS.get(e['marker'], 'o') if marker else None,
+                                        symbolSize=_px(e['size']), symbolPen=pg.mkPen(_qcolor(e['colour'])),
+                                        symbolBrush=pg.mkBrush(_qcolor(e['colour'])))
+            self._legend_proxies.append(proxy)
+            leg.addItem(proxy, e['label'])
+        self._legend = leg
+
+    def _fixed(self, view, p, opts):
+        """``view`` with Plot options' fixed ranges (This plot) in place of its own, where they are valid."""
+        entry = (opts.get('plots') or {}).get(self.plot_id()) or {}
+        out = list(view)
+        for i, (key, log) in enumerate((('xlim', p['logx']), ('ylim', p['logy']))):
+            lim = entry.get(key)
+            try:
+                a, b = sorted(float(v) for v in lim)
+            except (TypeError, ValueError):
+                continue
+            if a != b and np.isfinite(a) and np.isfinite(b) and (a > 0 or not log):
+                out[i] = (a, b)
+        return tuple(out)
+
+    def _limits(self):
+        fx, fy = self._floor                                       # zooming out stops one decade above the floor
+        self.vb.setLimits(xMin=-NO_LIMIT if fx is None else fx + 1.0, minXRange=None if fx is None else MIN_LOG_SPAN,
+                          yMin=-NO_LIMIT if fy is None else fy + 1.0, minYRange=None if fy is None else MIN_LOG_SPAN)
+
+    # ---- the line markers (#170)
+    def _draw_markers(self):
+        for line, label, _m in self._marker_items:
+            self.vb.removeItem(line)
+            self.vb.removeItem(label)
+        self._marker_items = []
+        font = QtGui.QFont()
+        font.setPointSizeF(LABEL_SCALE * self._base_pt)
+        for m in self._markers:
+            st = mplwidget.MARKER_STYLE.get(m.get('kind'), mplwidget.MARKER_STYLE['line'])
+            x = float(self._x(np.array([float(m['energy'])]))[0])
+            line = pg.InfiniteLine(pos=x, angle=90, movable=False,
+                                   pen=_pen(st['color'], MARKER_LINE_PT, st['linestyle'], alpha=MARKER_ALPHA))
+            line.setZValue(2.5)                                       # zorder 1.5: under the spectra
+            line._lss_tip = m.get('tip', '')
+            label = pg.TextItem(str(m.get('label', '')), color=_qcolor(st['color']), anchor=(1, 0), angle=90,
+                                fill=pg.mkBrush(255, 255, 255, 170))   # upright, its top at the view's top
+            label.setFont(font)
+            label.setZValue(4.0)
+            label._lss_tip = m.get('tip', '')
+            self.vb.addItem(line, ignoreBounds=True)
+            self.vb.addItem(label, ignoreBounds=True)
+            self._marker_items.append((line, label, dict(m, x=x)))
+
+    def _place_markers(self, *_a):
+        """The labels that fit at this zoom shown, at the top of their lines; the others hidden (element lines first,
+        then the elastic and Compton lines, then the escapes, each kind in order: mplwidget.declutter_line_markers)."""
+        if not self._marker_items:
+            return
+        (x0, x1), (y0, y1) = self.vb.viewRange()
+        w, h = max(self.vb.width(), 1.0), max(self.vb.height(), 1.0)
+        kx = w / (x1 - x0) if x1 > x0 else 0.0
+        size = LABEL_SCALE * self._base_pt
+        placed = []
+        order = sorted(range(len(self._marker_items)),
+                       key=lambda i: (_KIND_ORDER.get(self._marker_items[i][2].get('kind'), 0), i))
+        for i in order:
+            _line, label, m = self._marker_items[i]
+            px = (m['x'] - x0) * kx
+            wl = 1.1 * size * PT_PX                                   # an upright label's width: one line of text
+            xl = px + 2.0 * PT_PX
+            ok = (np.isfinite(px) and -0.5 <= px <= w + 0.5 and xl + wl <= w + 1
+                  and all(xl + wl <= a or b <= xl for a, b in placed))
+            label.setVisible(bool(ok))
+            if ok:
+                placed.append((xl, xl + wl))
+                label.setPos(x0 + xl / kx, y1 - 3.0 * PT_PX * (y1 - y0) / h)
+
+    def marker_tip_at(self, pos):
+        """The tooltip of the line marker at the scene point ``pos``: a shown label there, else the line nearest in
+        x within PICK_PT points; '' for none."""
+        if not self.vb.sceneBoundingRect().contains(pos):
+            return ''
+        for _line, label, m in self._marker_items:
+            if label.isVisible() and label.sceneBoundingRect().contains(pos):
+                return m.get('tip', '')
+        (x0, x1), _y = self.vb.viewRange()
+        kx = self.vb.width() / (x1 - x0) if x1 > x0 else 0.0
+        x = self.vb.mapSceneToView(pos).x()
+        best = min(((abs(m['x'] - x) * kx, m.get('tip', '')) for _l, _t, m in self._marker_items), default=None)
+        return best[1] if best is not None and best[0] <= PICK_PT * PT_PX else ''
+
+    # ---- the view
+    def plot_id(self):
+        """This plot's key in the tab's options (mplwidget.plot_id): the window's, kept from before #475 so that the
+        options set then still apply."""
+        return mplwidget.plot_id(self._plot_key, 0)
+
+    def drawn_texts(self):
+        """{'title', 'x', 'y'}: the title and axis names as drawn, before Plot options' renames (plotoptions.py)."""
+        p = self._plot
+        return dict(title=p['title'], x=p['xlabel'], y=p['ylabel'])
+
+    def curve_names(self):
+        """The curves a Plot options rule can style, in order: the spectra, then the fits (mplwidget.data_curves)."""
+        return [s['label'] for s in self._plot['spectra']] + [f['name'] for f in self._plot['fits']]
+
+    def scales(self):
+        """('linear' or 'log', 'linear' or 'log'): the x and y scales, as matplotlib's get_xscale and get_yscale."""
+        p = self._plot
+        return ('log' if p['logx'] else 'linear', 'log' if p['logy'] else 'linear')
+
+    def _to_view(self, r):
+        out = []
+        for (a, b), floor in zip(r, self._floor):
+            if floor is not None:
+                a, b = (float(np.log10(v)) if v > 0 else None for v in (a, b))
+                if a is None or b is None:
+                    return None
+            out.append((float(a), float(b)))
+        return out
+
+    def _set_view(self, r):
+        v = self._to_view(r) or self._to_view(self._all)
+        self.vb.setRange(xRange=v[0], yRange=v[1], padding=0)
+
+    def view_range(self):
+        """((x0, x1), (y0, y1)) shown, in data units (10 ** the view on a log axis), as matplotlib's limits."""
+        (x0, x1), (y0, y1) = self.vb.viewRange()
+        out = []
+        for (a, b), floor in zip(((x0, x1), (y0, y1)), self._floor):
+            out.append((10.0 ** a, 10.0 ** b) if floor is not None else (float(a), float(b)))
+        return tuple(out)
+
+    def set_view_range(self, r):
+        """Show ((x0, x1), (y0, y1)) (data units). The program's own change: never reported, but a report still
+        pending is sent first (flush_report)."""
+        self.flush_report()
+        self._set_view(r)
+        self._settled = self.view_range()
+
+    def user_zoom(self, r, how='box'):
+        """What a zoom or pan by the user to ((x0, x1), (y0, y1)) does: shown and reported (view_changed). For tests
+        and scripts; the mouse comes here through the view box."""
+        self._set_view(r)
+        self._user_moved(0, how)
+
+    def home(self):
+        self._go(self._home, 'home')
+
+    def show_all(self):
+        self._go(self._all, 'all')
+
+    def back(self):
+        self.flush_report()
+        if not self._history:
+            return
+        r = self._history.pop()
+        self._set_view(r)
+        self._settled = self.view_range()
+        self._update_buttons()
+        self.view_changed.emit(self._settled, 'back')
+
+    def _go(self, r, how):
+        self.flush_report()
+        self._set_view(r)
+        self._moved_to(self.view_range(), how)
+
+    def _moved_to(self, r, how):
+        if self._settled is not None and r != self._settled:
+            self._history.append(self._settled)
+        self._settled = r
+        self._update_buttons()
+        self.view_changed.emit(r, how)
+
+    def _update_buttons(self):
+        self.back_button.setEnabled(bool(self._history))
+        self.save_button.setEnabled(bool(self._plot['spectra']))
+
+    def _user_moved(self, k, how):
+        """The user moved the view (views.image._TileBox calls this): a 'drag' or 'box' is reported at once, a wheel's
+        once it has stopped, a pan in progress ('panning') when it ends (as ImagePanel._user_moved)."""
+        r = self.view_range()
+        if how == 'wheel':
+            self._pending = (r, 'wheel')
+            self._wheel.start()
+        elif how == 'panning':
+            if self._pending is not None and self._pending[1] == 'wheel':
+                self.flush_report()
+            self._pending = (r, 'drag')
+        else:
+            if self._pending is not None and self._pending[1] == 'drag':
+                self._pending = None
+            self.flush_report()
+            self._moved_to(r, how)
+
+    def flush_report(self):
+        """Send a report still pending (a wheel's, or a pan's in progress) at once."""
+        self._wheel.stop()
+        self._report()
+
+    def _report(self):
+        pending, self._pending = self._pending, None
+        if pending is not None:
+            self._moved_to(*pending)
+
+    # ---- the mouse
+    def nearest(self, x, y):
+        """The label of the spectrum drawn nearest the data point (x, y) on screen, within NEAR_PX pixels; ''."""
+        if not self._drawn:
+            return ''
+        (vx0, vx1), (vy0, vy1) = self.vb.viewRange()
+        ky = self.vb.height() / (vy1 - vy0) if vy1 > vy0 else 0.0
+        xd = float(self._x(np.array([x]))[0])
+        yd = float(self._y(np.array([y]))[0])
+        best, label = NEAR_PX, ''
+        for (dx, dy), s in zip(self._drawn, self._plot['spectra']):
+            if not len(dx):
+                continue
+            i = int(np.clip(np.searchsorted(dx, xd), 1, len(dx) - 1)) if len(dx) > 1 else 0
+            for j in {max(i - 1, 0), i}:
+                d = abs(dy[j] - yd) * ky
+                if np.isfinite(d) and d <= best:
+                    best, label = d, s['label']
+        return label
+
+    def _mouse(self, pos):
+        if self.vb.sceneBoundingRect().contains(pos):
+            p = self.vb.mapSceneToView(pos)
+            x = 10.0 ** p.x() if self._floor[0] is not None else float(p.x())
+            y = 10.0 ** p.y() if self._floor[1] is not None else float(p.y())
+            label = self.nearest(x, y)
+            self._on_plot = True
+            self.readout.setText('x = %.6g, y = %.4g%s' % (x, y, ('   ' + label) if label else ''))
+            self.cursor.emit(x, y, label)
+            self._show_tip(self.marker_tip_at(pos))
+        else:
+            self._left()
+
+    def _left(self):
+        self._show_tip('')
+        if self._on_plot:
+            self._on_plot = False
+            self.readout.setText('')
+            self.cursor.emit(float('nan'), float('nan'), '')
+
+    def _show_tip(self, tip):
+        if tip == self.tip_shown:
+            return
+        self.tip_shown = tip
+        if tip:
+            QtWidgets.QToolTip.showText(QtGui.QCursor.pos(), tip, self.glw)
+        else:
+            QtWidgets.QToolTip.hideText()
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QtCore.QEvent.Type.Leave:
+            self._left()
+        return super().eventFilter(obj, ev)
+
+    # ---- for saving and tests
+    def state(self):
+        """What is shown, as plain values (views.spectra_save draws a file from it): the spectra and fits with their
+        drawn styles, the range lines, the residuals, the line markers (each with 'shown', its label shown), the
+        scales, grid and legend as drawn, the texts drawn and shown, the view, Home's view and Show all's, the log
+        floors (decades, None on a linear axis), the panel's size in pixels, the base font and the options used."""
+        if self._dirty:
+            self._apply()
+        p = self._plot
+        n = len(p['spectra'])
+        spectra = [dict(s, **self._styles[k]) for k, s in enumerate(p['spectra'])]
+        fits = [dict(f, **self._styles[n + j]) for j, f in enumerate(p['fits'])]
+        shown = {id(m): label.isVisible() for _l, label, m in self._marker_items}
+        markers = [dict(m, shown=shown.get(id(m), False)) for _l, _t, m in self._marker_items]
+        return dict(spectra=spectra, fits=fits, ranges=p['ranges'], residuals=p['residuals'], markers=markers,
+                    logx=p['logx'], logy=p['logy'], grid=dict(self._grid_state), legend=dict(self._legend_state),
+                    title=p['title'], xlabel=p['xlabel'], ylabel=p['ylabel'], texts=dict(self._texts),
+                    view=self.view_range(), home=self._home, all=self._all, floor=self._floor,
+                    detail=n <= DETAIL_MAX, size_px=(self.glw.width(), self.glw.height()), font=self._base_pt,
+                    options=dict(self._opts), plot_id=self.plot_id())
