@@ -24,6 +24,14 @@
        (repeats, which reuse the items, 0.24 to 0.34 s);
      - the plan's dry run (offscreen, this PC, synthetic spectra): 300 spectra in about 0.2 s, 1000 in about 1.1 s;
      - #475's own figure, 9.6 s for matplotlib to replot 1000, was main man's measurement on another run.
+
+     **These ratios are not like for like** (pointed out by the owner, 2026-12-06). The matplotlib rows are the old
+     canvas as it was: an 'o' marker on every channel and a legend entry per spectrum. The panel's rows above 20
+     spectra are 1 px lines without markers and a three-row legend. Much of the gap is those compromises, not the
+     library: #475's own probe measured matplotlib with lines only redrawing 1000 spectra in 1.1 s instead of 5.1 s,
+     and its 300-entry legend alone made a redraw take 2.6 s. No tuned matplotlib (markers off above N, one
+     LineCollection, a short legend) was raced against the panel. The owner kept pyqtgraph for this plot
+     ("Keep pyqtgraph", 2026-12-06); the matplotlib tuning ideas are on #465 for the plots that stay matplotlib.
 - **After review, two fixes:** a view set while the panel is hidden (Plot options from another tab, or line markers
   set while hidden) is the view shown on return, not Home; Save image... behaves as the Pilatus tab's (a failure is
   a warning, a name without an extension gets the filter's, with nothing drawn it says so).

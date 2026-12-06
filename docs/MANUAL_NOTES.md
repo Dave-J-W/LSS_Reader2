@@ -1826,7 +1826,9 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **What it does:** the spectra are drawn by pyqtgraph instead of matplotlib, so that many spectra at once (an
   EXAFS run) stay quick: in one benchmark run on the GUI manager's PC (offscreen, other sessions running), 1000
   spectra took 2.8 s to build and paint against 13.9 s for matplotlib's replot, and 100 spectra 0.30 s against
-  1.30 s (`docs/timings.md`). Everything the plot showed is still there: the energy or channel axis, the Offset
+  1.30 s (`docs/timings.md`). That comparison is not like for like: the old canvas drew a marker on every channel
+  and a legend entry per spectrum, which the panel leaves out above 20 spectra, and much of the gap is that
+  (`docs/notes/2026-12-06-mca-spectra-panel.md`). Everything the plot showed is still there: the energy or channel axis, the Offset
   factors, a colour and a label per spectrum, the error bars, log x and y, the grid, the legend and its place, the
   Range lines, Fit lines' curves, the older Fit Peak dialog's fit and its residuals strip, and the line markers
   with their labels and tips. On a log axis, zeros are drawn down to the bottom of the plot as before, so an
