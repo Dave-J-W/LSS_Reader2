@@ -55,7 +55,8 @@ def test_lines_marked_for_an_element(xf, qapp, recorder):
     for m in marks:
         assert m['energy'] == pytest.approx(want[m['label']])                  # handed in, and drawn there:
         assert m['x'] == pytest.approx(want[m['label']])                       # its line's x (a linear axis in eV)
-    assert sorted(i.value() for i in items if isinstance(i, pg.InfiniteLine)) ==         pytest.approx(sorted(want.values()))                                    # the lines in the view
+    drawn_x = sorted(i.value() for i in items if isinstance(i, pg.InfiniteLine))
+    assert drawn_x == pytest.approx(sorted(want.values()))                      # the lines in the view
     after = p.state()
     for key in ('spectra', 'fits', 'legend'):                                   # no curve changed, nor the legend
         assert panelpix.same(after[key], before[key]), key

@@ -59,18 +59,18 @@ Written by `pytest -m bench -n0 tests/test_bench_mca_spectra.py`. Synthetic 2048
 
 | Step | Seconds | Note |
 |---|---|---|
-| 100 spectra: build and paint | 0.20 | 1 px lines, legend collapsed |
-| 100 spectra: repaint | 0.02 |  |
-| 100 spectra: selection change (other spectra) | 0.15 | pool items reused |
-| 100 spectra: log y on | 0.17 |  |
-| 100 spectra: zoom | 0.04 |  |
-| 100 spectra, matplotlib before #475: replot | 1.07 | 'o-' and a legend entry each |
-| 100 spectra, matplotlib before #475: replot, log y | 1.66 |  |
-| 1000 spectra: build and paint | 2.34 | 1 px lines, legend collapsed |
-| 1000 spectra: repaint | 0.19 |  |
-| 1000 spectra: selection change (other spectra) | 1.47 | pool items reused |
-| 1000 spectra: log y on | 2.09 |  |
-| 1000 spectra: zoom | 0.37 |  |
-| 1000 spectra, matplotlib before #475: replot | 11.34 | 'o-' and a legend entry each |
-| 1000 spectra, matplotlib before #475: replot, log y | 15.70 |  |
+| 100 spectra: build and paint | 0.30 | 1 px lines, legend collapsed |
+| 100 spectra: repaint | 0.03 |  |
+| 100 spectra: selection change (other spectra) | 0.17 | pool items reused |
+| 100 spectra: log y on | 0.28 |  |
+| 100 spectra: zoom | 0.06 |  |
+| 100 spectra, matplotlib before #475: replot | 1.30 | 'o-' and a legend entry each |
+| 100 spectra, matplotlib before #475: replot, log y | 2.27 |  |
+| 1000 spectra: build and paint | 2.81 | 1 px lines, legend collapsed |
+| 1000 spectra: repaint | 0.20 |  |
+| 1000 spectra: selection change (other spectra) | 1.90 | pool items reused |
+| 1000 spectra: log y on | 2.81 |  |
+| 1000 spectra: zoom | 0.48 |  |
+| 1000 spectra, matplotlib before #475: replot | 13.86 | 'o-' and a legend entry each |
+| 1000 spectra, matplotlib before #475: replot, log y | 16.06 |  |
 <!-- /bench:mca-spectra -->

@@ -46,6 +46,14 @@ DETAIL_MAX = 20           # up to 20 spectra: markers, 1.5 pt lines and a legend
 #                           20 spectra with markers and 2 px lines build in 0.17 s, repaint in 0.06 s and zoom in
 #                           0.04 s; 50 take 0.40, 0.16 and 0.10 s. A 2 px line repaints about 10 times slower than a
 #                           1 px one (100 spectra: 0.26 against 0.025 s); 300 spectra of 1 px lines build in 0.48 s
+POOL_RESERVE = 2 * DETAIL_MAX   # spectra whose items are kept for reuse whatever the drawing; above it, twice the
+#                           spectra drawn. The others are hidden at once and released when the window is idle,
+#                           RELEASE_STEP spectra at a time. MEASURED (#475's final review, offscreen): with the 3000
+#                           items of 1000 spectra kept, a zoom step on 3 took 10.5 ms against 3.7 ms on a fresh
+#                           panel; releasing an item costs about 0.18 ms (pyqtgraph's parent change), so 2880 at
+#                           once held the drawing of the 3 for 0.5 s. Released when idle: the 3 drawn in 0.23 s, then
+#                           20 steps of at most 42 ms, and a zoom step 7.1 ms against 7.0 ms fresh (a single run)
+RELEASE_STEP = 50         # spectra (150 items) released per idle step
 FLOOR_DECADES = 100.0     # log axes: values <= 0 drawn this far below the smallest positive value (matplotlib
 #                           clips them to 1e-1000). Measured (#475 dry run): at 20 decades a spike's sides slanted
 #                           enough that 0.79 of its column showed; at 100 the whole column shows at views of 1e-1,
@@ -253,6 +261,11 @@ class SpectraPanel(QtWidgets.QWidget):
     plot_id, drawn_texts, curve_names, scales, and reads the tab's options from ``plot_options`` (a callable the window
     sets, as on the matplotlib canvases) at every drawing.
 
+    Used by the build's self-test (``LSS_Reader.py``, main man's packaging check): keep these names. It makes
+    ``SpectraPanel()`` with no arguments, calls ``show_plot`` with the keys documented there, ``repaint_now`` and
+    ``grab``, reads ``state()['spectra']`` and ``state()['size_px']``, and saves with
+    ``views.spectra_save.save_spectra(state, path)``.
+
     Signals:
 
     - ``cursor(x, y, label)``: the mouse is over the plot at (x, y) (data units), nearest the spectrum ``label`` (''
@@ -323,6 +336,10 @@ class SpectraPanel(QtWidgets.QWidget):
         self._wheel.setSingleShot(True)
         self._wheel.setInterval(WHEEL_SETTLE_MS)
         self._wheel.timeout.connect(self._report)
+        self._release = QtCore.QTimer(self)   # the pool's extra items released when idle (POOL_RESERVE)
+        self._release.setSingleShot(True)
+        self._release.setInterval(0)
+        self._release.timeout.connect(self._release_some)
         self._pending = None
         self._on_plot = False
         self.tip_shown = ''      # the line marker's tooltip shown now (as MplCanvas._lss_shown_tip)
@@ -542,6 +559,26 @@ class SpectraPanel(QtWidgets.QWidget):
             bars.setVisible(True)
             line.setVisible(True)
             self._drawn.append((dx, dy))
+        if len(self._pool) > self._pool_kept():
+            self._release.start()             # after a large selection: the extra items go when idle
+
+    def _pool_kept(self):
+        return max(2 * len(self._plot['spectra']), POOL_RESERVE)
+
+    def _release_some(self):
+        """RELEASE_STEP spectra's hidden items beyond what is kept removed from the view, then again when idle, so
+        that a small plot after a large one zooms as fast as on a fresh panel; a selection of similar size (up to
+        twice the one drawn) still reuses every item."""
+        keep = self._pool_kept()
+        if len(self._pool) <= keep:
+            return
+        cut = max(keep, len(self._pool) - RELEASE_STEP)
+        for items in self._pool[cut:]:
+            for it in items:
+                self.vb.removeItem(it)
+        del self._pool[cut:]
+        if len(self._pool) > keep:
+            self._release.start()
 
     def _draw_fits(self, p):
         fits = p['fits']

@@ -16,14 +16,23 @@
      last labelled spectra and "... N more" for the labelled ones between. (Dry run.)
   4. **Speed.** Two separate runs, not to be set side by side:
      - the bench (`docs/timings.md`, section "The MCA spectra panel (#475)"; one run on the GUI manager's PC,
-       offscreen, other sessions loading it): 1000 spectra of 2048 channels build and paint in 2.34 s against
-       11.34 s for matplotlib's replot; 100 spectra in 0.20 s against 1.07 s. The 300-spectra guard in the suite
-       took 0.375 s (best of 3) in that run;
+       offscreen, other sessions loading it; rerun after the final review with a fresh panel for each count, so
+       that every item is built): 1000 spectra of 2048 channels build and paint in 2.81 s against 13.86 s for
+       matplotlib's replot; 100 spectra in 0.30 s against 1.30 s. The machine was busier than at the first run
+       (2.34 against 11.34 s, 0.20 against 1.07 s, the 1000 built on 100 items left over): the ratios are the same.
+       The 300-spectra guard in the suite times the first build on a fresh panel: 0.45 and 0.49 s in two runs
+       (repeats, which reuse the items, 0.24 to 0.34 s);
      - the plan's dry run (offscreen, this PC, synthetic spectra): 300 spectra in about 0.2 s, 1000 in about 1.1 s;
      - #475's own figure, 9.6 s for matplotlib to replot 1000, was main man's measurement on another run.
 - **After review, two fixes:** a view set while the panel is hidden (Plot options from another tab, or line markers
   set while hidden) is the view shown on return, not Home; Save image... behaves as the Pilatus tab's (a failure is
   a warning, a name without an extension gets the filter's, with nothing drawn it says so).
+- **After the final review:**
+  - while a drawing waits behind another tab, the view the panel reports is the one that drawing will show, so new
+    values drawn there (the monitor badge, the error model) come back at their Home even after Copy to all tabs;
+  - after a large selection the items beyond twice the new count (at least 40 spectra's) are hidden at once and
+    released when idle. Measured, one run: 3 spectra after 1000 drawn in 0.23 s, then 20 idle steps of at most
+    42 ms, and a zoom step 7.1 ms against 7.0 ms on a fresh panel (10.5 against 3.7 ms in the review's run before).
 - **Open, for the owner:** three trade-offs are posted on #475 (issuecomment-7458290677): one item per spectrum
   against one per colour; whether the saved file also drops markers and collapses the legend above 20 spectra; the
   range lines' full height. The plan's defaults are in force until the owner answers.

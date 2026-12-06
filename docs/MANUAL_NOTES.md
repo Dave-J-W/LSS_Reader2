@@ -1825,8 +1825,8 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   Save image… and the cursor readout.
 - **What it does:** the spectra are drawn by pyqtgraph instead of matplotlib, so that many spectra at once (an
   EXAFS run) stay quick: in one benchmark run on the GUI manager's PC (offscreen, other sessions running), 1000
-  spectra took 2.3 s to build and paint against 11.3 s for matplotlib's replot, and 100 spectra 0.20 s against
-  1.07 s (`docs/timings.md`). Everything the plot showed is still there: the energy or channel axis, the Offset
+  spectra took 2.8 s to build and paint against 13.9 s for matplotlib's replot, and 100 spectra 0.30 s against
+  1.30 s (`docs/timings.md`). Everything the plot showed is still there: the energy or channel axis, the Offset
   factors, a colour and a label per spectrum, the error bars, log x and y, the grid, the legend and its place, the
   Range lines, Fit lines' curves, the older Fit Peak dialog's fit and its residuals strip, and the line markers
   with their labels and tips. On a log axis, zeros are drawn down to the bottom of the plot as before, so an

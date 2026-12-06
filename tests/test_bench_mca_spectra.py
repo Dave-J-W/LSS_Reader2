@@ -49,14 +49,13 @@ def _mpl(sp, logy):
 
 
 def test_mca_spectra_timings(qapp, recorder):
-    p = S.SpectraPanel()
-    host = sx.host(qapp, p, size=SIZE)
-    paint = p.glw.viewport().repaint
     rows = []
     for n in (100, 1000):
+        p = S.SpectraPanel()                   # a fresh panel for each n: its build makes every item (#475's review)
+        host = sx.host(qapp, p, size=SIZE)
+        paint = p.glw.viewport().repaint
         a, b = sx.spectra(n, seed=1), sx.spectra(n, seed=2)
         plot = dict(spectra=a, legend=True, title='Fluorescence Spectrum', xlabel='Energy (eV)', ylabel='Intensity')
-        p.clear()
         paint()
         rows.append(('%d spectra: build and paint' % n, _timed(lambda: (p.show_plot(plot), paint())),
                      'markers and full legend' if n <= S.DETAIL_MAX else '1 px lines, legend collapsed'))
@@ -72,7 +71,8 @@ def test_mca_spectra_timings(qapp, recorder):
         rows.append(('%d spectra, matplotlib before #475: replot' % n, _timed(lambda: _mpl(a, False)),
                      "'o-' and a legend entry each"))
         rows.append(('%d spectra, matplotlib before #475: replot, log y' % n, _timed(lambda: _mpl(a, True)), ''))
-    host.close()
+        host.close()
+        host.deleteLater()
     lines = ['## The MCA spectra panel (#475)', '',
              'Written by `pytest -m bench -n0 tests/test_bench_mca_spectra.py`. Synthetic 2048-channel spectra '
              '(about 74 %% of the channels zero), a %d x %d px view, offscreen Qt, %s, Python %s. Single run.'

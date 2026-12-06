@@ -416,28 +416,45 @@ def test_state_holds_copies_so_that_changing_it_cannot_change_the_panel(panel, r
 
 
 def test_300_spectra_draw_well_under_a_second(panel, recorder):
-    """The quick suite's guard (#475): 300 spectra of 2048 channels, 1 px lines, built and painted. MEASURED in the
-    plan's dry run: 0.21 s (best of 3, the CPU shared); matplotlib replotted 1000 in 9.6 s (#475)."""
+    """The quick suite's guard (#475): 300 spectra of 2048 channels, 1 px lines, built and painted on a fresh panel,
+    so that every item is made and added (the cost #475's profile found quadratic through PlotItem.addItem), not
+    reused. MEASURED (#475's final review fixes, offscreen, two runs, the CPU shared): the first build 0.45 and 0.49 s;
+    repeats, which reuse the items, 0.24 to 0.34 s. matplotlib replotted 1000 in 9.6 s (#475)."""
     data = sx.spectra(300)
-    best = np.inf
-    for _ in range(3):
-        t = time.perf_counter()
-        panel.show_plot(dict(spectra=data))
-        panel.glw.viewport().repaint()
-        best = min(best, time.perf_counter() - t)
-    assert best < 1.0, 'best of 3: %.2f s' % best
+    assert panel._pool == []                                         # nothing to reuse
+    t = time.perf_counter()
+    panel.show_plot(dict(spectra=data))
+    panel.glw.viewport().repaint()
+    first = time.perf_counter() - t
+    assert len(panel._pool) == 300
+    assert first < 1.0, 'first build: %.2f s' % first
     assert recorder.exceptions == []
 
 
-def test_300_spectra_draw_well_under_a_second(panel, recorder):
-    """The quick suite's guard (#475): 300 spectra of 2048 channels, 1 px lines, built and painted. MEASURED in the
-    plan's dry run: 0.21 s (best of 3, the CPU shared); matplotlib replotted 1000 in 9.6 s (#475)."""
-    data = sx.spectra(300)
-    best = np.inf
-    for _ in range(3):
-        t = time.perf_counter()
-        panel.show_plot(dict(spectra=data))
-        panel.glw.viewport().repaint()
-        best = min(best, time.perf_counter() - t)
-    assert best < 1.0, 'best of 3: %.2f s' % best
+def test_a_small_plot_after_a_large_one_keeps_few_items(qapp, panel, recorder):
+    """#475's final review: the pool of items (three per spectrum) is reused from one drawing to the next, but after
+    a large selection the items beyond twice the new count (and a reserve of POOL_RESERVE spectra) are hidden at once
+    and released when the window is idle, RELEASE_STEP spectra at a time, so that a small plot after a large one
+    zooms as fast as on a fresh panel. A selection change of similar size still reuses every item."""
+    view_curves = lambda: [i for i in panel.vb.childGroup.childItems()
+                           if isinstance(i, (pg.PlotCurveItem, pg.ScatterPlotItem))]
+    panel.show_plot(dict(spectra=sx.spectra(1000, channels=64)))
+    assert len(panel._pool) == 1000
+    panel.show_plot(dict(spectra=sx.spectra(3, channels=64)))
+    assert len(sx.view_items(panel, pg.PlotCurveItem)) == 2 * 3                     # what is shown: 3 spectra, at once
+    assert len(panel._pool) == 1000                                                 # the rest released when idle,
+    steps = 0
+    while len(panel._pool) > S.POOL_RESERVE and steps < 100:                        # a step at a time
+        before = len(panel._pool)
+        qapp.processEvents()
+        assert before - len(panel._pool) <= S.RELEASE_STEP
+        steps += 1
+    assert len(panel._pool) == S.POOL_RESERVE and len(view_curves()) == 3 * S.POOL_RESERVE
+    assert steps >= (1000 - S.POOL_RESERVE) // S.RELEASE_STEP
+    assert len(panel.state()['spectra']) == 3 and len(sx.view_items(panel, pg.PlotCurveItem)) == 2 * 3
+    panel.show_plot(dict(spectra=sx.spectra(300, channels=64)))
+    kept = list(panel._pool)
+    panel.show_plot(dict(spectra=sx.spectra(250, channels=64, seed=1)))             # similar size: all reused
+    qapp.processEvents()
+    assert len(panel._pool) == 300 and all(a is b for a, b in zip(panel._pool, kept))
     assert recorder.exceptions == []
