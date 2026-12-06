@@ -447,3 +447,32 @@ def test_the_saturation_overlay_follows_the_frames_extent(panel):
     panel.set_frame(0, np.ones((10, 20)), (-1.0, 2.0, 5.0, 6.0))   # a new extent (another Axes choice)
     assert rect(t.image) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
     assert rect(t.sat) == pytest.approx((-1.0, 2.0, 5.0, 6.0))
+
+
+def test_the_saved_figure_shows_the_panels_state(panel, tmp_path):
+    from matplotlib.colors import LogNorm
+    from views import image_save
+    panel.set_tiles(2)
+    panel.set_scale(True, 1.0, 1000.0, 'viridis', 'counts / Monc')
+    panel.set_labels(r'$2\theta$ $[\deg]$', r'$\beta$ $[\deg]$')
+    a, b = frame(seed=1), frame(seed=2)
+    panel.set_frame(0, a, (0, 89, 0, 39), 'one')
+    panel.set_frame(1, b, (1, 90, 1, 40), 'two')
+    panel.set_overlays(1, boxes=[dict(rect=(1, 2, 3, 4), role='signal')])
+    panel.set_title('scan.spec')
+    fig = image_save.figure_for(panel.state())
+    axs = [ax for ax in fig.axes if ax.images]
+    assert len(axs) == 2
+    assert np.array_equal(axs[0].images[0].get_array(), a) and np.array_equal(axs[1].images[0].get_array(), b)
+    assert axs[1].images[0].get_extent() == [1, 90, 1, 40]
+    n = axs[0].images[0].norm
+    assert isinstance(n, LogNorm) and (n.vmin, n.vmax) == (1.0, 1000.0)
+    assert [ax.get_title() for ax in axs] == ['one', 'two']
+    assert axs[0].get_xlabel() == r'$2\theta$ $[\deg]$'
+    assert len(axs[1].patches) == 1 and axs[1].patches[0].get_bbox().bounds == (1, 2, 3, 4)
+    box = axs[1].patches[0]
+    assert box.get_linewidth() == display.BOX_WIDTH and box.get_path_effects()
+    assert fig.get_suptitle() == 'scan.spec'
+    path = tmp_path / 'frames.png'
+    image_save.save_image(panel.state(), str(path), dpi=40)
+    assert path.stat().st_size > 1000
