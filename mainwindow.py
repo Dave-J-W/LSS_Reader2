@@ -2282,12 +2282,23 @@ class MainWindow (QMainWindow):
     def buildPreferences(self):
         """Short labels; the explanations are in the tooltips."""
         from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QGroupBox, QCheckBox, QLabel,
-                                     QTableWidget, QTableWidgetItem, QDoubleSpinBox, QPushButton, QAbstractItemView)
+                                     QTableWidget, QTableWidgetItem, QDoubleSpinBox, QPushButton, QAbstractItemView,
+                                     QGridLayout)
         from PyQt5.QtCore import Qt as QtC
         d=QDialog(self)
         d.setObjectName('preferencesDialog')
         d.setWindowTitle('Preferences')
+        # #479 (owner, 2026-12-06: "too tall, make 3 column layout"): three columns of about equal height, Close
+        # below them. Column 1: the reflectivity groups; 2: the detector, plotting and saving groups; 3: the
+        # reduction options. Only the places of the groups changed.
         lay=QVBoxLayout(d)
+        body=QHBoxLayout()
+        lay.addLayout(body)
+        cols=[]
+        for _k in range(3):
+            col=QVBoxLayout()
+            body.addLayout(col,1)
+            cols.append(col)
         g=QGroupBox('Absorber foils',d)
         gl=QVBoxLayout(g)
         cal=QCheckBox('Calibrated foils',g)
@@ -2329,9 +2340,9 @@ class MainWindow (QMainWindow):
                        'Al foils (owner, 2026-12-02; was 9.70-10.30 keV). Measured at 10 keV; checked on the scatter '
                        'of energy scans at 7.1-7.8 keV.')
         gl.addWidget(rng)
-        lay.addWidget(g)
+        cols[0].addWidget(g)
         g2=QGroupBox('Ref Patch',d)
-        hl=QHBoxLayout(g2)
+        hl=QGridLayout(g2)       # two rows: a column of the dialog is not as wide as the row of four was
         auto=QCheckBox('Known ratio when fit error >',g2)
         auto.setObjectName('prefPatchAutoCheckBox')
         auto.setChecked(self.prefs['patch_auto_known_ratio'])
@@ -2359,7 +2370,7 @@ class MainWindow (QMainWindow):
                       'the factor by more than 1 sigma at 2.4 % of joins and lowers the last scan\'s level error '
                       'from 1.96 % to 1.72 % (docs/studies/ref_patch_real). The join table says "joint + foils" '
                       'where it was used; the covariance sidecar carries the foils\' shared errors.')
-        hl.addWidget(auto)
+        hl.addWidget(auto,0,0)
         bs=QCheckBox('Between-scan error',g2)
         bs.setObjectName('prefPatchBetweenScansCheckBox')
         bs.setChecked(self.prefs['patch_between_scans'])
@@ -2376,9 +2387,9 @@ class MainWindow (QMainWindow):
                       'default. Either way the covariance sidecar gives this step '
                       'as its optional term "between_scan" (in the patch when this is on, offered when off) so a '
                       'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')
-        hl.addWidget(spin)
-        hl.addWidget(fp)
-        hl.addWidget(bs)
+        hl.addWidget(spin,0,1)
+        hl.addWidget(fp,1,0)
+        hl.addWidget(bs,1,1)
         meth=QComboBox(g2)
         meth.setObjectName('prefPatchMethodComboBox')
         meth.addItem('Joint fit','joint')
@@ -2410,9 +2421,9 @@ class MainWindow (QMainWindow):
                        "2026-12-03. The patch window always steps through the averaged chain; the output is made when "
                        "it finishes. The legacy fit and known ratios always give the averaged chain (a message says "
                        "so). The script line says output=.")
-        lay.addWidget(g2)
+        cols[0].addWidget(g2)
         gl2=QGroupBox('Reflectivity errors',d)
-        hl2=QHBoxLayout(gl2)
+        hl2=QVBoxLayout(gl2)
         hl2.addWidget(QLabel('One count more per box below',gl2))
         lowbg=QDoubleSpinBox(gl2)
         lowbg.setObjectName('prefLowBackgroundSpinBox')
@@ -2430,16 +2441,15 @@ class MainWindow (QMainWindow):
                          'legacy model ignores it. Tools, Reflectivity patching, "ref_low_counts" makes the '
                          'figures (docs/studies/ref_low_counts).')
         hl2.addWidget(lowbg)
-        hl2.addStretch(1)
         lowbg.valueChanged.connect(lambda v:self.setPreference('ref_low_background',float(v)))
         d.prefLowBackgroundSpinBox=lowbg
-        lay.addWidget(gl2)
+        cols[0].addWidget(gl2)
         g3=QGroupBox('Fluorescence detector',d)
         g3.setToolTip('Multi-element detector (7-element Xspress3): the elements summed into one spectrum per '
                       'point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. '
                       'Single-element files are not affected. The 7-element detector corrects its own dead time; '
                       'the 1-element one is corrected here by real/live time (#@CTIME).')
-        h3=QHBoxLayout(g3)
+        h3=QGridLayout(g3)       # the seven elements in a row, All and Centre under them
         boxes=[]
         sel=self.mcaChannels()
         for k in range(1,8):
@@ -2447,17 +2457,17 @@ class MainWindow (QMainWindow):
             b.setObjectName('prefMcaChannel%dCheckBox' % k)
             b.setChecked(not sel or k in sel)
             b.setToolTip('Element %d (#@CHANNEL %d in the MCA file)' % (k,k))
-            h3.addWidget(b)
+            h3.addWidget(b,0,k-1)
             boxes.append(b)
         allb=QPushButton('All',g3)
         allb.setObjectName('prefMcaAllPushButton')
         allb.setToolTip('Sum all elements (EXAFS)')
-        h3.addWidget(allb)
+        h3.addWidget(allb,1,0,1,3)
         centreb=QPushButton('Centre',g3)
         centreb.setObjectName('prefMcaCentrePushButton')
         centreb.setToolTip('The central element only, element 1 (XFNTR; owner, 2026-11-19)')
-        h3.addWidget(centreb)
-        lay.addWidget(g3)
+        h3.addWidget(centreb,1,3,1,4)
+        cols[1].addWidget(g3)
 
         def channels_changed(*_):
             chosen=[k for k,b in enumerate(boxes,1) if b.isChecked()]
@@ -2513,7 +2523,7 @@ class MainWindow (QMainWindow):
         restore.toggled.connect(lambda on:self.setPreference('restore_workbook_settings',bool(on)))
         l4.addWidget(restore)
         d.prefRestoreSettingsCheckBox=restore
-        lay.addWidget(g4)
+        cols[1].addWidget(g4)
         g6=QGroupBox('ORSO header',d)       # F25, #148: the owner the .ort files name (owner, 2026-11-27)
         g6.setToolTip('The owner the ORSO files (<name>.ort, Reflectivity Export with "+ ORSO") name in their '
                       'header: typed once, kept between sessions; blank until then. The sample\'s name comes from '
@@ -2527,7 +2537,7 @@ class MainWindow (QMainWindow):
             e.editingFinished.connect(lambda key=key,e=e:self.setPreference(key,str(e.text()).strip()))
             l6.addRow(label,e)
             setattr(d,objname,e)
-        lay.addWidget(g6)
+        cols[1].addWidget(g6)
         d.prefSaveNoteCheckBox=asknote
         d.prefAutoSaveCheckBox=autos
         g5=QGroupBox('Layout',d)
@@ -2554,7 +2564,7 @@ class MainWindow (QMainWindow):
                           'setting.')
         badges.currentIndexChanged.connect(lambda i:self.setPreference('state_badges',badges.itemData(i)))
         l5.addWidget(badges)
-        lay.addWidget(g5)
+        cols[1].addWidget(g5)
         # #415 (owner, 2026-12-03: "We can display data faster and less accurate and save data and figures using
         # the accurate processing"): the maps' resampling on screen and in saved figures
         g7=QGroupBox('Plotting',d)
@@ -2585,7 +2595,7 @@ class MainWindow (QMainWindow):
         msave.currentIndexChanged.connect(lambda i:self.setMapPreference('map_export',msave.itemData(i)))
         f7.addRow('Maps on screen',mshow)
         f7.addRow('Maps in saved figures',msave)
-        lay.addWidget(g7)
+        cols[1].addWidget(g7)
         g0=QGroupBox('Reduction options',d)
         g0.setObjectName('prefReductionGroup')
         g0.setToolTip('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
@@ -2692,7 +2702,7 @@ class MainWindow (QMainWindow):
             box.toggled.connect(lambda on,k=key:self.setPreference(k,bool(on)))
             f0.addRow(box)
             legacy[name]=box
-        lay.insertWidget(0,g0)
+        cols[2].addWidget(g0)
         d.prefReductionGroup=g0
         for name,box in legacy.items():
             setattr(d,name,box)
@@ -2701,6 +2711,8 @@ class MainWindow (QMainWindow):
         close=QPushButton('Close',d)
         close.setObjectName('prefClosePushButton')
         close.clicked.connect(d.close)
+        for col in cols:
+            col.addStretch(1)
         lay.addWidget(close)
         cal.toggled.connect(lambda on:self.setPreference('calibrated_foils',bool(on)))
         auto.toggled.connect(lambda on:(spin.setEnabled(on),self.setPreference('patch_auto_known_ratio',bool(on))))
