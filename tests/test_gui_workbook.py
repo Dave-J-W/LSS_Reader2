@@ -115,6 +115,7 @@ def test_fit_lines_poisson_switch(loaded, qapp, dataset, recorder):
     Poisson maximum likelihood; the legacy switch 'mca_fit_data_weights'
     weights by the data's errors, as before (the command and each result
     say which)."""
+    loaded.setPreference('mca_fit_recommended', False)   # the Fit options as set, not the method from the conditions (#485)
     sweep.state_mca_frames(loaded, qapp, dataset)
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
@@ -175,6 +176,7 @@ def test_fit_lines_width_choice_defaults_to_auto(loaded, qapp, dataset, recorder
     detector_width=None, which the Script pane writes; options kept before #344 still read (True: the
     detector; False, the old box's default: auto); 'from the sum' writes False."""
     from PyQt5.QtWidgets import QComboBox
+    loaded.setPreference('mca_fit_recommended', False)   # the Fit options as set, not the method from the conditions (#485)
     assert loaded.mcaLineOptions()['width'] == 'auto' and loaded.mcaLineOptions()['detector_width'] is None
     loaded.setPreference('mca_line_options', {'detector_width': True, 'noise_kev': 0.12, 'strip_escape': True})
     assert loaded.mcaLineOptions()['width'] == 'detector' and loaded.mcaLineOptions()['detector_width'] is True
@@ -203,6 +205,7 @@ def test_fit_lines_escape_choice_and_its_recipe(loaded, qapp, dataset, recorder)
     from PyQt5.QtWidgets import QComboBox
     from lss_core.experiment import Experiment
     import mainwindow
+    loaded.setPreference('mca_fit_recommended', False)   # the Fit options as set, not the method from the conditions (#485)
     assert mainwindow.escape_key(True) == 'strip' and mainwindow.escape_key(False) == 'none'
     assert mainwindow.escape_key('auto') == 'auto' and mainwindow.escape_key('junk') == 'strip'
     sweep.state_mca_frames(loaded, qapp, dataset)
