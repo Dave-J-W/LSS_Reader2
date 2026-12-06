@@ -269,7 +269,6 @@ A few settings are environment variables, set before the program starts. Most us
 | `LSS_READER_LIVE_AT_OPEN` | 1 | 0: Live is never ticked by itself when a file opens |
 | `LSS_READER_GID_AUTO_BURN` | 1 | 0: selecting a GID burn does not start its burn test by itself |
 | `LSS_READER_DRAW_HIDDEN` | 0 | 1: every plot is drawn at once, also on hidden tabs, as before 2026-12-03 |
-| `LSS_READER_BLIT` | 1 | 0: each step of the frame movie is drawn whole, as before 2026-12-05 |
 | `LSS_READER_PREFS` | `~/.lss_reader/preferences.json` | Another preferences file |
 
 ## Logs

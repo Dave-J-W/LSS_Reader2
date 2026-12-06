@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QFileDialog, QProgressDialog, QMessageBox
 from PyQt5.Qt import *
 from spec_routines import specread, is_spec_file
 from mca_routines import mcaread
-from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map, drawn_text, frame_image, frame_colours
+from mplwidget import MplWidget, errorbars, mesh, index_labels, mark_map
 import roipanel
 from roipanel import RoiPanel
 from matplotlib.widgets import MultiCursor
@@ -5507,76 +5507,6 @@ class MainWindow (QMainWindow):
                 out.append(dict(rect=display.box_rect(on,extent,shape),role='signal' if k==0 else 'bg',
                                 dashed=False))
         return out
-
-    # #415: bytes of frame colours kept for the movie: about 670 frames of a Pilatus 100K, 64 of a 1M. Beyond it a
-    # frame is colour-mapped at its step (2 ms on a 100K) and not kept
-    PIL_COLOUR_BUDGET=256*2**20
-
-    def pilColourCache(self):
-        """The movie's frame colours, {'frames': {frame: uint8 RGBA}, 'bytes': n}, emptied when what they are made
-        from changes: the frames' values (pilDisplayData's key), the norm (its kind and limits: a live slider moves
-        them) or the colour map."""
-        n,c=self.pilNorm,self.pilCmap
-        key=(self.pilDispCache[0],type(n).__name__,repr(n.vmin),repr(n.vmax),repr(n.clip),c.name,
-             tuple(np.round(c.get_bad(),6)))
-        cache=getattr(self,'_pilColours',None)
-        if cache is None or cache['key']!=key:
-            cache=self._pilColours={'key':key,'frames':{},'bytes':0}
-        return cache
-
-    def pilFrameColours(self,i,arr):
-        """The colours of frame ``i`` (its values ``arr``) with the current norm and colour map, uint8 RGBA at the
-        frame's own size (#415). A movie step drew the frame by colour-mapping its values at the screen's size (a
-        canvas of 3015 x 688: 0.056 s for the image); drawn from these colours, the same pixels take 0.037 s.
-        Worked out once per frame, in idle time ahead of the steps (pilPrecolour), and kept up to
-        PIL_COLOUR_BUDGET. None when they can't be made (a log scale with its bottom at 0): drawn from the values."""
-        try:
-            cache=self.pilColourCache()
-            out=cache['frames'].get(i)
-            if out is None:
-                out=frame_colours(arr,self.pilNorm,self.pilCmap)
-                if cache['bytes']+out.nbytes<=self.PIL_COLOUR_BUDGET:
-                    cache['frames'][i]=out
-                    cache['bytes']+=out.nbytes
-            return out
-        except (AttributeError,TypeError,ValueError):
-            return None
-
-    def pilPrecolourSoon(self):
-        """The movie's frames not coloured yet are coloured when the events have run (pilPrecolour)."""
-        t=getattr(self,'pilPrecolourTimer',None)
-        if t is None:
-            t=self.pilPrecolourTimer=QTimer(self)
-            t.setSingleShot(True)
-            t.setInterval(0)
-            t.timeout.connect(self.pilPrecolour)
-        t.start()
-
-    def pilPrecolour(self):
-        """#415: colours the movie's frames not coloured yet (pilFrameColours), from the one on show onwards, for
-        at most 20 ms; then the events run and it comes back. Stops when all are coloured, at the budget, or when
-        the canvas no longer plays the movie."""
-        try:
-            if not (getattr(self,'pilMode',None)=='movie' and self.pilMovieOn() and self.pilFramesShown()):
-                return
-            frames=list(self.selectedPilFramesNums)
-            disp=self.pilDisplayData(frames)
-            cache=self.pilColourCache()
-            k0=getattr(self,'pilMovieIndex',0)
-            t0=time.perf_counter()
-            for j in range(len(frames)):
-                i=frames[(k0+j)%len(frames)]
-                if i in cache['frames']:
-                    continue
-                if cache['bytes']+4*np.size(disp[i])>self.PIL_COLOUR_BUDGET:
-                    return
-                if self.pilFrameColours(i,disp[i]) is None:
-                    return
-                if time.perf_counter()-t0>0.02:
-                    self.pilPrecolourSoon()
-                    return
-        except Exception:
-            self.log.exception("colouring the movie's frames ahead")
 
     SATURATION_TIP=('Amber pixels: above %s counts per second (the soft limit); red: above %s counts per second, '
                     'an absorber is needed (owner, 2026-11-23, Q-IMG-10). Counts per second are the raw counts over '

@@ -5,7 +5,6 @@ from PyQt5 import QtCore
 from matplotlib.backends.backend_qt5agg \
  import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from matplotlib.image import AxesImage
 import numpy as np
 import os
 from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
@@ -634,8 +633,6 @@ class MplCanvas(FigureCanvas):
 	same picture twice). ``LSS_READER_DRAW_HIDDEN=1`` draws every canvas at
 	once, as before."""
 	defer_hidden = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
-	# #415: blit_update redraws only the artists of blit_artists; LSS_READER_BLIT=0 draws whole, as before
-	blit_enabled = os.environ.get('LSS_READER_BLIT', '').strip().lower() not in ('0', 'false', 'no', 'off')
 	# #415: the resampling of maps (images marked by mark_map) in a saved figure; None: as on screen. Set by the
 	# window from the preference 'map_export'
 	map_export_interpolation = None
@@ -649,9 +646,6 @@ class MplCanvas(FigureCanvas):
 		FigureCanvas.updateGeometry(self)
 		self._lss_shown_tip = ''
 		self.mpl_connect('motion_notify_event', self.show_marker_tip)
-		self._lss_blit = []                          # #415: the artists blit_update redraws (blit_artists)
-		self._lss_bg = None                          # the picture without them, from the last full draw, and its key
-		self.mpl_connect('draw_event', self._lss_after_draw)
 
 	def show_marker_tip(self, event):
 		"""#170: the tooltip of a line marker under the mouse (``line_markers``)."""
@@ -724,176 +718,10 @@ class MplCanvas(FigureCanvas):
 		FigureCanvas.draw(self)
 		self._draw_pending = False               # #415: an idle draw asked for before this one is done
 
-	# ---- #415: blitting. A movie's step changes a few artists (the frame, its overlays, its title), and a full
-	# draw lays out and draws every tick label and the colour bar again: 0.12 of 0.18 s a step on NX school. The
-	# artists that change are marked animated: a full draw leaves them out, keeps that picture, then draws them on
-	# it; blit_update puts the kept picture back and draws only them (matplotlib's blitting guide). Saved figures
-	# are unchanged: matplotlib draws animated artists when saving.
-
-	def blit_artists(self, artists):
-		"""The artists (on this figure's axes) that change between full draws; [] for none. They are drawn in
-		their axes' order (zorder), as a full draw draws them."""
-		artists = list(artists or [])
-		if [id(a) for a in artists] == [id(a) for a in self._lss_blit]:
-			return
-		for a in self._lss_blit:
-			a.set_animated(False)
-		for a in artists:
-			a.set_animated(True)
-		self._lss_blit = artists
-		self._lss_bg = None
-
-	def _lss_live(self):
-		"""The blitted artists still on this figure (a figure cleared since: none)."""
-		axes = self.figure.axes
-		return [a for a in self._lss_blit if a.axes is not None and a.axes in axes]
-
-	def _lss_key(self, live):
-		"""What the kept picture depends on: the canvas's size and resolution, and where each axes holding a
-		blitted artist is and what it shows."""
-		# ax.bbox, not get_position(): that applies the aspect, which marks the figure changed
-		return (self.figure.dpi, tuple(self.figure.bbox.size),
-		        tuple((tuple(ax.bbox.bounds), tuple(ax.get_xlim()), tuple(ax.get_ylim()))
-		              for ax in self.figure.axes if any(a.axes is ax for a in live)))
-
-	def _lss_draw_blitted(self, renderer, live):
-		ids = {id(a) for a in live}
-		for ax in self.figure.axes:
-			kids = [a for a in ax.get_children() if id(a) in ids]
-			for a in sorted(kids, key=lambda a: a.get_zorder()):      # stable: Axes.draw's order
-				if a.get_visible():
-					a.draw(renderer)
-
-	def _lss_after_draw(self, event):
-		"""After a full draw: keep the picture without the blitted artists, then draw them on it."""
-		if event.canvas is not self or self.is_saving():
-			return
-		live = self._lss_live()
-		if not live:
-			self._lss_bg = None
-			return
-		self._lss_bg = (self.copy_from_bbox(self.figure.bbox), self._lss_key(live))
-		self._lss_draw_blitted(event.renderer, live)
-
-	def _lss_exact(self, live):
-		"""True when drawing the blitted artists over the kept picture gives a full draw's pixels: nothing else in
-		their axes is drawn over them. The axes' ticks then point out and no grid is shown (plot options can set
-		both); any other visible artist in those axes must be blitted too."""
-		ids = {id(a) for a in live}
-		from matplotlib.text import Text
-		for ax in {a.axes for a in live}:
-			for c in ax.get_children():
-				if (id(c) in ids or c is ax.patch or c is ax.xaxis or c is ax.yaxis or not c.get_visible()
-				        or (isinstance(c, Text) and not c.get_text())):
-					continue
-				return False
-			for axis in (ax.xaxis, ax.yaxis):
-				for t in list(axis.get_major_ticks()) + list(axis.get_minor_ticks()):
-					if t.gridline.get_visible():
-						return False
-					if t.get_tickdir() != 'out' and (t.tick1line.get_visible() or t.tick2line.get_visible()):
-						return False
-		return True
-
-	def _lss_style_blitted(self, live):
-		"""What a full draw's plot options do to a blitted title (font size, titles hidden), done here, where no
-		full draw runs them (a title given by set_title has matplotlib's size again)."""
-		get = getattr(self, 'plot_options', None)
-		opts = get() if callable(get) else None
-		if not opts:
-			return
-		fs = float(opts.get('font') or 0)
-		for a in live:
-			if a.axes is not None and a is a.axes.title and a.axes.axison and not getattr(a.axes, '_lss_inset', False):
-				if opts.get('titles') == 'hidden':
-					a.set_visible(False)
-				if fs:
-					a.set_fontsize(1.2 * fs)
-
-	def blit_update(self):
-		"""Redraw only the blitted artists over the picture kept at the last full draw. False (nothing done: make
-		a full draw) when there is no such picture, when anything else changed since (the figure is stale: an
-		animated artist's change does not make it so), when the canvas is not on screen or a draw is due, or when
-		the result would not be a full draw's pixels (``_lss_exact``)."""
-		live = self._lss_live()
-		if (not self.blit_enabled or not live or self._lss_bg is None or self.figure.stale
-		        or getattr(self, '_lss_draw_waiting', False) or getattr(self, '_draw_pending', False)
-		        or not self.isVisible()):
-			return False
-		bg, key = self._lss_bg
-		if key != self._lss_key(live) or not self._lss_exact(live):
-			return False
-		self._lss_style_blitted(live)
-		self.restore_region(bg)
-		self._lss_draw_blitted(self.get_renderer(), live)
-		self.blit(self.figure.bbox)
-		return True
-
 def mark_map(im):
 	"""Mark an image as a map (#415): its resampling follows the Plotting preferences, on screen and in saved
 	figures. Returns it."""
 	im._lss_map = True
-	return im
-
-
-def frame_colours(values, norm, cmap):
-	"""The colours of an image's ``values`` with ``norm`` and ``cmap``, as uint8 RGBA at the values' own size: what
-	``AxesImage.to_rgba(values, bytes=True)`` makes of them (matplotlib's colorizer, the same two steps)."""
-	return cmap(norm(np.ma.asarray(values)), bytes=True)
-
-
-class FrameImage(AxesImage):
-	"""An image that is drawn from colours worked out beforehand when it has them (#415: a movie's frames are
-	colour-mapped once each, at their own size, where matplotlib colour-maps the values at every draw at the
-	screen's size). The values stay its array: the cursor readout and ``get_array`` read them. New values drop the
-	colours, and so does, at the next draw, any change of norm (its limits too) or colour map since they were
-	given: the image is then drawn from its values as any image. With 'nearest' the two give the same pixels (a
-	test checks them). The check is made at the draw because a norm's callbacks, connected when imshow made the
-	image, call AxesImage's own ``changed``."""
-	_lss_colours = None
-	_lss_made_with = None
-
-	def _lss_scale(self):
-		n = self.norm
-		return (n, type(n), n.vmin, n.vmax, n.clip, self.cmap)
-
-	def _lss_current(self):
-		"""The colours, if they were made with the norm (same object, kind and limits) and map in use now."""
-		was, now = self._lss_made_with, self._lss_scale()
-		if (self._lss_colours is None or was is None or was[0] is not now[0] or was[5] is not now[5]
-				or was[1:5] != now[1:5]):
-			return None
-		return self._lss_colours
-
-	def set_frame(self, values, colours=None):
-		"""The values to show, and their colours (``frame_colours`` with this image's norm and map, as set now),
-		or None."""
-		self.set_data(values)
-		if colours is not None and np.shape(colours)[:2] == np.shape(self._A)[:2]:
-			self._lss_colours = colours
-			self._lss_made_with = self._lss_scale()
-
-	def set_data(self, A):
-		self._lss_colours = self._lss_made_with = None
-		super().set_data(A)
-
-	def make_image(self, renderer, magnification=1.0, unsampled=False):
-		colours = self._lss_current()
-		if colours is None or self.get_alpha() is not None or self._A is None or self._A.ndim != 2:
-			return super().make_image(renderer, magnification, unsampled)
-		values = self._A            # AxesImage.make_image draws self._A: the colours for this draw only
-		self._A = colours
-		try:
-			return super().make_image(renderer, magnification, unsampled)
-		finally:
-			self._A = values
-
-
-def frame_image(ax, data, **kw):
-	"""``ax.imshow(data, **kw)`` as a FrameImage (#415): set up by imshow, so it is the very image imshow makes
-	until it is given colours."""
-	im = ax.imshow(data, **kw)
-	im.__class__ = FrameImage
 	return im
 
 

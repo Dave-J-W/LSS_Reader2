@@ -1682,7 +1682,7 @@ the notes `docs/notes/2026-12-03-pilatus3-*.md`, PHYSICS_ISSUES P48–P51, and t
 - **Caveat:** a step that also moves the axes (Angles or Q without a zoom: each frame its own ranges), or with
   ticks pointing in or a grid (Plot options), is drawn whole as before. Saved figures are unchanged. The ROI
   close-up beside the frame is still drawn whole at each step (about 0.04 s).
-- **No control:** the variable `LSS_READER_BLIT=0` draws every step whole, as before.
+- **No control:** the variable `LSS_READER_BLIT=0` drew every step whole, as before (removed in #465: the frames are drawn by pyqtgraph).
 
 ## The movie's frames are colour-mapped once each (#415 follow-up, 2026-12-05)
 
