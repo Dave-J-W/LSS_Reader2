@@ -789,8 +789,12 @@ def fit_box(x, y, sigma=None, background='linear'):
     def unpack(p, e):
         (a, wa), (b_, wb) = sorted(((p[0], abs(p[2])), (p[1], abs(p[3]))))
         edges[:] = [(float(a), float(wa)), (float(b_), float(wb))]
+        # xrf-fitbench #33: a fit that ends with its rising edge above its falling one (p[0] > p[1]) draws a
+        # plateau of -h between the sorted edges, so the box's height is -h there: the reported height, its area
+        # and the model below then follow the fitted curve
+        h = float(p[4]) if p[0] <= p[1] else -float(p[4])
         return (Peak(float(0.5 * (a + b_)), float(0.5 * math.hypot(e[0], e[1])), float(b_ - a),
-                     float(math.hypot(e[0], e[1])), float(p[4]), float(e[4]), float(p[4] * (b_ - a)), float('nan'),
+                     float(math.hypot(e[0], e[1])), h, float(e[4]), float(h * (b_ - a)), float('nan'),
                      'box'), np.asarray(p[5:], float))
     r, msg = _shape_fit(x, y, s, weighted, model, [c1, c2, 2 * step, 2 * step, top - base] + b0,
                         [float(x.min()), float(x.min()), 0.3 * step, 0.3 * step, -np.inf] + [-np.inf] * nb,
