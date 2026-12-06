@@ -6540,6 +6540,7 @@ class MainWindow (QMainWindow):
 
         
     def pilGioxsRun(self):
+        from lss_core import gioxs as gioxsmod   # #448: the subtraction and average with exact errors
         self.uipdgioxs.plotWidget.canvas.ax.clear()
         aveframe=int(self.uipdgioxs.frameLineEdit.text())
         if aveframe<1:
@@ -6575,9 +6576,8 @@ class MainWindow (QMainWindow):
                 errordata=np.sqrt(errordata)/loop[1]
                 self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
                 datasum=self.pilatus.hintData
-                datagioxs=self.pilGioxsSub(datasum,self.gioxsbgdata)   # #448: was datagioxs (the group before's)
-               # print datasum
-                self.gioxsdata[i]=self.aveData(datagioxs,avepoint)
+                # #448: subtracted from its own sum (was datagioxs, the group before's); exact errors (lss_core.gioxs)
+                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
                 self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],fmt='o-',label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
             else:
@@ -6585,9 +6585,7 @@ class MainWindow (QMainWindow):
                 errordata=np.sqrt(errordata)/aveframe
                 self.pilatus.plotHint(data,errordata,hroi=[ini,fin],cen=cen,ax_type='Q', wavelength=self.pilSelected_Wavelength[0],s2d_dist=self.pilSelected_Dist[0],alpha=self.pilSelected_Alpha[0],truealpha=self.pilSelected_TrueAlpha[0])
                 datasum=self.pilatus.hintData
-                datagioxs=self.pilGioxsSub(datasum,self.gioxsbgdata)
-               # print datasum
-                self.gioxsdata[i]=self.aveData(datagioxs,avepoint)
+                self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)   # #448
                 #print datasum[:,0]
                 #print self.gioxsdata[i][:,0]
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1])+'_gio.txt'
