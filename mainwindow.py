@@ -5569,7 +5569,8 @@ class MainWindow (QMainWindow):
 
     def pilApplyZoom(self):
         """The remembered view on every frame drawn, or each its whole frame. A wheel zoom the panel has not
-        reported yet (it waits for the wheel to stop) is remembered first, so that a movie step keeps it."""
+        reported yet (it waits for the wheel to stop), or a pan still in progress, is remembered first, so that a
+        movie step keeps it (#465 final review: a step in the middle of a pan put the view back)."""
         self.pilFrames.flush_report()
         z=self.pilDisplay.get('zoom')
         if z:

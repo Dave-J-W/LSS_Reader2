@@ -255,6 +255,30 @@ def test_a_wheel_zoom_made_just_before_the_gisaxs_view_is_remembered(loaded, qap
     assert recorder.exceptions == []
 
 
+def test_a_movie_step_in_the_middle_of_a_left_drag_keeps_the_pan(loaded, qapp, recorder):
+    """A playing movie steps every half second: a step in the middle of a pan must keep the whole pan, as
+    matplotlib's live pan did before #465 (the final review: the step put the view back to the remembered zoom,
+    here none, and the release kept only the motion after the step)."""
+    from PyQt5 import QtCore
+    w = loaded
+    P = _moving(w, qapp)
+    assert w.pilMode == 'movie' and w.pilDisplay.get('zoom') is None
+    start = np.ravel(P.view_range(0))
+    x0, x1, y0, y1 = P.state()['frames'][0]['extent']
+    k = w.pilMovieIndex
+    a, b = panelpix.mouse_drag(P, 0, (x0 + 0.6 * (x1 - x0), y0 + 0.6 * (y1 - y0)),
+                               (x0 + 0.4 * (x1 - x0), y0 + 0.45 * (y1 - y0)), QtCore.Qt.MouseButton.LeftButton,
+                               steps=4, during=(2, lambda: w.pilMovieShowFrame(k + 1)))
+    assert w.pilMovieIndex == k + 1
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    assert abs(dx) > 0.1 * abs(x1 - x0) and abs(dy) > 0.1 * abs(y1 - y0)
+    want = start - np.array([dx, dx, dy, dy])                              # the frame followed the mouse
+    assert np.ravel(P.view_range(0)) == pytest.approx(want, abs=1e-6)
+    z = w.pilDisplay['zoom']
+    assert np.ravel([z['x'], z['y']]) == pytest.approx(want, abs=1e-6) and w.pilDisplay.get('home') is None
+    assert recorder.exceptions == []
+
+
 def test_the_window_gives_its_four_tiles_the_same_room(loaded, qapp, recorder):
     """The 2 x 2 tiles' views are equally tall, and equally wide within a row (the outer tiles alone carry tick
     values and axis names)."""

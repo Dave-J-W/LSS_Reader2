@@ -29,7 +29,7 @@ def lut(name):
 
 class _TileBox(pg.ViewBox):
     """One tile's view: wheel zoom, left-drag pan, right-drag box zoom; the panel hears of every move the user
-    makes ('wheel', 'drag' or 'box')."""
+    makes ('wheel', 'drag' or 'box', and 'panning' at every step of a left- or middle-button pan in progress)."""
 
     def __init__(self, panel, k):
         super().__init__(enableMenu=False)
@@ -55,6 +55,10 @@ class _TileBox(pg.ViewBox):
         super().mouseDragEvent(ev, axis)
         if ev.isFinish():
             self._panel._user_moved(self._k, 'drag')
+        elif ev.button() in (QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.MouseButton.MiddleButton):
+            # a pan in progress (pyqtgraph moves the view by each step's increment): followed live, and reported
+            # by a flush, so that a movie step re-applies it rather than putting the view back (#465 final review)
+            self._panel._user_moved(self._k, 'panning')
 
 
 class _Tile:
@@ -124,10 +128,12 @@ class ImagePanel(QtWidgets.QWidget):
       once as ``cursor(-1, nan, nan, None)``, so that the readout shows nothing.
     - ``view_changed(range, how)``: a move by the user has ended. ``range`` is ((x0, x1), (y0, y1)), shown on
       every tile; ``how`` is 'drag' or 'box' (reported at once) or 'wheel' (reported once the wheel has stopped
-      for WHEEL_SETTLE_MS, with the range its last notch left). A wheel report still pending is sent at once,
-      by ``flush_report``, before the program changes the tiles or the view (set_tiles, set_view_range,
-      fit_all): it always carries the wheel's range, never one the program set, and never names a tile that
-      is gone. The program's own set_view_range and fit_all are never reported."""
+      for WHEEL_SETTLE_MS, with the range its last notch left). A pan (left or middle button) is followed by
+      every tile while it lasts and reported when it ends. A report still pending (a wheel's, or a pan's in
+      progress as a 'drag' with the range its last step left) is sent at once by ``flush_report``, before the
+      program changes the tiles or the view (set_tiles, set_view_range, fit_all): it always carries the user's
+      range, never one the program set, and never names a tile that is gone. The program's own set_view_range
+      and fit_all are never reported."""
 
     cursor = QtCore.pyqtSignal(int, float, float, object)
     view_changed = QtCore.pyqtSignal(object, str)
@@ -387,7 +393,9 @@ class ImagePanel(QtWidgets.QWidget):
     def _user_moved(self, k, how):
         """The user moved tile ``k``: every tile shows the same region. A 'drag' or 'box' is reported at once
         (after a wheel report still pending); a wheel notch keeps its range as the pending report and restarts
-        the settle timer, so a wheel gesture is reported once, with its last notch's range."""
+        the settle timer, so a wheel gesture is reported once, with its last notch's range. A step of a pan in
+        progress ('panning') keeps its range as a pending 'drag', sent only by a flush (a movie step in the middle
+        of the pan); its end, a 'drag', replaces it, so a pan no flush met is reported once."""
         r = self.view_range(k)
         for j, t in enumerate(self._tiles):
             if j != k:
@@ -396,20 +404,28 @@ class ImagePanel(QtWidgets.QWidget):
         if how == 'wheel':
             self._pending = (r, 'wheel')
             self._wheel.start()
+        elif how == 'panning':
+            if self._pending is not None and self._pending[1] == 'wheel':
+                self.flush_report()                     # a wheel turned before or during the pan: its own report
+            self._pending = (r, 'drag')
         else:
+            if self._pending is not None and self._pending[1] == 'drag':
+                self._pending = None                    # the pan's range so far: its end supersedes it
             self.flush_report()
             self.view_changed.emit(r, how)
 
     def flush_report(self):
-        """Send a wheel report still pending at once, with the range its last notch left, and clear it; else
-        nothing. set_tiles, set_view_range and fit_all call it first, so the report never carries a range the
-        program set nor names a tile that is gone. The window may call it too (before reading the view)."""
+        """Send a report still pending at once and clear it: a wheel's, with the range its last notch left, or a
+        pan's in progress, with the range its last step left; else nothing. set_tiles, set_view_range and fit_all
+        call it first, so the report never carries a range the program set nor names a tile that is gone. The
+        window calls it too, before it reads or sets the view: a movie step in the middle of a pan then
+        re-applies the pan, and pyqtgraph's increments go on from there (#465 final review)."""
         self._wheel.stop()
         self._report()
 
     def _report(self):
-        """The settle timer's slot (and flush_report's): the pending wheel report, if any, sent once. It sends
-        the range captured at the last notch, never the view read now."""
+        """The settle timer's slot (and flush_report's): the pending report, if any, sent once. It sends the range
+        captured at the last notch or pan step, never the view read now."""
         pending, self._pending = self._pending, None
         if pending is not None:
             self.view_changed.emit(*pending)

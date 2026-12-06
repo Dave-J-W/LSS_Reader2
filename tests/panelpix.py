@@ -142,10 +142,12 @@ def mouse_leave(panel):
     QtWidgets.QApplication.sendEvent(panel.glw.viewport(), QtCore.QEvent(QtCore.QEvent.Type.Leave))
 
 
-def mouse_drag(panel, k, start, end, button, steps=3):
+def mouse_drag(panel, k, start, end, button, steps=3, during=None):
     """A drag with ``button`` held from the data point ``start`` of tile ``k`` to ``end``: a move there, the
     press, ``steps`` moves (the last at ``end``) and the release, as pyqtgraph's scene turns them into its
-    MouseDragEvents (start, moves, finish). Returns the data points the press and the release really were at."""
+    MouseDragEvents (start, moves, finish). ``during``: (i, f), f() called after the i-th move with the button
+    still held (the program changing the view in the middle of a drag: a movie step). Returns the data points the
+    press and the release really were at, by the view before the drag."""
     none = QtCore.Qt.MouseButton.NoButton
     mouse_move(panel, k, *start)                    # waits, and lets the layout settle
     a, a_xy = viewport_point(panel, k, *start)
@@ -156,6 +158,8 @@ def mouse_drag(panel, k, start, end, button, steps=3):
         p = QtCore.QPoint(int(round(a.x() + (b.x() - a.x()) * i / steps)),
                           int(round(a.y() + (b.y() - a.y()) * i / steps)))
         _send(panel, QtCore.QEvent.Type.MouseMove, p, none, button)
+        if during is not None and i == during[0]:
+            during[1]()
     QtTest.QTest.qWait(MOVE_GAP_MS)
     _send(panel, QtCore.QEvent.Type.MouseButtonRelease, b, button, none)
     QtWidgets.QApplication.processEvents()

@@ -424,6 +424,58 @@ def test_a_left_drag_pans_every_tile_and_is_reported_when_it_ends(panel, qapp, r
     assert recorder.exceptions == []
 
 
+def _window_step(panel, remembered):
+    """What the window's movie step does to the view (pilApplyZoom): flush_report, then the view last reported, or
+    fit_all when nothing was reported."""
+    panel.flush_report()
+    if remembered:
+        panel.set_view_range(remembered[-1][0])
+    else:
+        panel.fit_all()
+
+
+MID_DRAG = {        # the program's view change in the middle of a pan: (the call, the pan kept whole)
+    'set_view_range': (lambda p, remembered: p.set_view_range(p.view_range(0)), True),
+    'the window\'s step, nothing remembered': (_window_step, True),
+    'fit_all': (lambda p, remembered: p.fit_all(), False),     # the whole frame, then the pan goes on from there
+}
+
+
+@pytest.mark.parametrize('change', list(MID_DRAG))
+def test_a_view_set_in_the_middle_of_a_left_drag_keeps_the_pan(panel, qapp, recorder, change):
+    """A movie step in the middle of a left-drag pan must not undo it (#465 final review: the pan was reported
+    only at its end, so a step's fit_all put the view back, and the end kept only the motion after the step;
+    measured 2026-12-05, 900 x 500, a drag of (-6, -3): (2.998, 22.998, ...) instead of (5.995, 25.995, ...)).
+    While the pan is in progress every tile follows it, and flush_report sends its range as a 'drag', so the
+    window's step re-applies the pan. pyqtgraph pans by increments (READ ViewBox.mouseDragEvent): after the
+    program's view the pan goes on from it."""
+    call, kept = MID_DRAG[change]
+    two_tiles(panel, qapp)
+    start = np.ravel(panel.view_range(0))
+    got = reports(panel)
+    mid = {}
+
+    def program():
+        mid['views'] = [np.ravel(panel.view_range(j)) for j in range(2)]
+        call(panel, got)
+        mid['reports'] = list(got)
+
+    a, b = panelpix.mouse_drag(panel, 1, (12.0, 6.0), (6.0, 3.0), QtCore.Qt.MouseButton.LeftButton, steps=4,
+                               during=(2, program))
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    assert (dx, dy) == pytest.approx((-6, -3), abs=0.1)
+    live = mid['views'][1]
+    assert not np.allclose(live, start)                                    # the pan had begun
+    assert mid['views'][0] == pytest.approx(live, abs=1e-6)                # and the other tile followed it, live
+    assert [how for r, how in mid['reports']] == ['drag'] and np.ravel(mid['reports'][0][0]) == pytest.approx(live)
+    whole = start - np.array([dx, dx, dy, dy])                             # the frame follows the mouse
+    want = whole if kept else whole + (start - live)                       # fit_all: less the pan before it
+    for k in range(2):
+        assert np.ravel(panel.view_range(k)) == pytest.approx(want, abs=1e-6)
+    assert [how for r, how in got] == ['drag', 'drag'] and np.ravel(got[-1][0]) == pytest.approx(want, abs=1e-6)
+    assert recorder.exceptions == []
+
+
 def test_overlays_boxes_lines_saturation_note(panel, recorder):
     panel.set_scale(False, 0, 10)
     panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
