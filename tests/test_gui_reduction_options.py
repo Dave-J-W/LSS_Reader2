@@ -16,8 +16,8 @@ SWITCHES = {'prefSumAllLegacyCheckBox': 'sum_all_legacy_average', 'prefGisaxsRaw
 
 def test_the_page_comes_first_and_holds_the_switches(window, recorder):
     d = window.buildPreferences()
-    lay = d.layout()
-    assert lay.itemAt(0).widget() is d.prefReductionGroup
+    first_column = d.prefContent.layout().itemAt(0).layout()      # #479: three columns; the page is first in the first
+    assert first_column.itemAt(0).widget() is d.prefReductionGroup
     assert d.prefPatchMethodComboBox.parentWidget() is d.prefReductionGroup     # moved here (Q-UI-B4)
     for name, key in SWITCHES.items():
         box = getattr(d, name)

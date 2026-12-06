@@ -132,15 +132,20 @@ def test_the_dialog_is_three_columns_wide_rather_than_tall(window, qapp, recorde
     # #479 (owner, 2026-12-06: "too tall, make 3 column layout to widen it"): fits a 1080 px screen
     from PyQt5.QtWidgets import QGroupBox, QWidget
     d = _prefs_dialog(window, qapp)
-    hint = d.sizeHint()
-    assert hint.height() < 1000 and hint.width() > hint.height()
+    hint = d.prefContent.sizeHint()                             # what the three columns ask for
+    assert hint.width() < 1900 and hint.height() < 1000 and hint.width() > hint.height()
+    assert d.sizeHint().height() < 1000 and d.sizeHint().width() > d.sizeHint().height()
+    screen = qapp.primaryScreen().availableGeometry()           # never larger than the screen: it scrolls instead
+    assert d.width() <= screen.width() and d.height() <= screen.height()
     for name in PREF_CONTROLS:                                  # none renamed or lost
         assert d.findChild(QWidget, name) is not None, name
     groups = {g.title(): g for g in d.findChildren(QGroupBox)}
     assert len(groups) == 9
-    xs = sorted({g.mapTo(d, g.rect().topLeft()).x() for g in groups.values()})
+    xs = sorted({g.mapTo(d.prefContent, g.rect().topLeft()).x() for g in groups.values()})
     assert len(xs) == 3                                         # three columns
     close = d.findChild(QWidget, 'prefClosePushButton')
-    assert close.mapTo(d, close.rect().topLeft()).y() > max(
-        g.mapTo(d, g.rect().bottomLeft()).y() for g in groups.values())         # Close below them
+    scroll = d.findChild(QWidget, 'prefScrollArea')
+    assert close.mapTo(d, close.rect().topLeft()).y() >= scroll.geometry().bottom()      # Close below them
+    widest = max(g.sizeHint().width() for g in groups.values())
+    assert widest < 650                                         # a long sentence wraps, it does not widen a column
     assert recorder.exceptions == []

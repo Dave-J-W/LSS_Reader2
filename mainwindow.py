@@ -209,6 +209,65 @@ MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'
                 ('sum','from the sum'))
 
 
+class WrappingCheckBox(QCheckBox):
+    """A check box whose text wraps at about 16 character heights instead of making its column as wide as the
+    longest sentence (#479). Same text, tooltip and signals as a QCheckBox; only its size hint and its drawing
+    differ."""
+
+    def _wrapWidth(self):
+        return 16*self.fontMetrics().height()
+
+    def _label(self):
+        opt=QStyleOptionButton()
+        self.initStyleOption(opt)
+        st=self.style()
+        indicator=(st.pixelMetric(QStyle.PM_IndicatorWidth,opt,self)
+                   +st.pixelMetric(QStyle.PM_CheckBoxLabelSpacing,opt,self))
+        return opt,indicator
+
+    def _textSize(self,width):
+        fm=self.fontMetrics()
+        r=fm.boundingRect(QRect(0,0,max(10,width),100000),int(Qt.AlignLeft|Qt.TextWordWrap),self.text())
+        return r.width(),r.height()
+
+    def sizeHint(self):
+        opt,ind=self._label()
+        tw,th=self._textSize(min(self._wrapWidth(),self.fontMetrics().horizontalAdvance(self.text())+1))
+        return QSize(ind+tw+4,max(th,self.style().pixelMetric(QStyle.PM_IndicatorHeight,opt,self))+4)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self,w):
+        opt,ind=self._label()
+        return max(self._textSize(w-ind-4)[1],self.style().pixelMetric(QStyle.PM_IndicatorHeight,opt,self))+4
+
+    def paintEvent(self,event):
+        p=QStylePainter(self)
+        opt,_ind=self._label()
+        text=opt.text
+        opt.text=''
+        p.drawControl(QStyle.CE_CheckBox,opt)
+        r=self.style().subElementRect(QStyle.SE_CheckBoxContents,opt,self)
+        self.style().drawItemText(p,r,int(Qt.AlignLeft|Qt.AlignVCenter|Qt.TextWordWrap),self.palette(),
+                                  self.isEnabled(),text,QPalette.WindowText)
+
+
+class FittingScrollArea(QScrollArea):
+    """A scroll area that asks for the size of its content (a QScrollArea asks for 36 x 24 character heights)
+    so that a dialog around it fits its content, and scrolls only where the screen is smaller (#479)."""
+
+    def sizeHint(self):
+        w=self.widget()
+        if w is None:
+            return super().sizeHint()
+        h=w.sizeHint()
+        return QSize(h.width()+2*self.frameWidth(),h.height()+2*self.frameWidth())
+
+
 class MainWindow (QMainWindow):
     """MainWindow inherits QMainWindow"""
 
@@ -2285,15 +2344,23 @@ class MainWindow (QMainWindow):
                                      QTableWidget, QTableWidgetItem, QDoubleSpinBox, QPushButton, QAbstractItemView,
                                      QGridLayout)
         from PyQt5.QtCore import Qt as QtC
+        QCheckBox=WrappingCheckBox       # long sentences wrap instead of widening a column (#479)
         d=QDialog(self)
         d.setObjectName('preferencesDialog')
         d.setWindowTitle('Preferences')
         # #479 (owner, 2026-12-06: "too tall, make 3 column layout"): three columns of about equal height, Close
-        # below them. Column 1: the reflectivity groups; 2: the detector, plotting and saving groups; 3: the
-        # reduction options. Only the places of the groups changed.
+        # below them. Column 1: the reduction options (the page that comes first); 2: the reflectivity groups and the
+        # detector; 3: saving, layout and plotting. Only the places of the groups changed.
         lay=QVBoxLayout(d)
-        body=QHBoxLayout()
-        lay.addLayout(body)
+        content=QWidget(d)
+        content.setObjectName('prefContent')
+        body=QHBoxLayout(content)
+        scroll=FittingScrollArea(d)        # the guard: a screen smaller than the content scrolls it, never clips
+        scroll.setObjectName('prefScrollArea')
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        lay.addWidget(scroll)
         cols=[]
         for _k in range(3):
             col=QVBoxLayout()
@@ -2340,7 +2407,7 @@ class MainWindow (QMainWindow):
                        'Al foils (owner, 2026-12-02; was 9.70-10.30 keV). Measured at 10 keV; checked on the scatter '
                        'of energy scans at 7.1-7.8 keV.')
         gl.addWidget(rng)
-        cols[0].addWidget(g)
+        cols[1].addWidget(g)
         g2=QGroupBox('Ref Patch',d)
         hl=QGridLayout(g2)       # two rows: a column of the dialog is not as wide as the row of four was
         auto=QCheckBox('Known ratio when fit error >',g2)
@@ -2389,7 +2456,7 @@ class MainWindow (QMainWindow):
                       'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')
         hl.addWidget(spin,0,1)
         hl.addWidget(fp,1,0)
-        hl.addWidget(bs,1,1)
+        hl.addWidget(bs,2,0,1,2)
         meth=QComboBox(g2)
         meth.setObjectName('prefPatchMethodComboBox')
         meth.addItem('Joint fit','joint')
@@ -2421,10 +2488,12 @@ class MainWindow (QMainWindow):
                        "2026-12-03. The patch window always steps through the averaged chain; the output is made when "
                        "it finishes. The legacy fit and known ratios always give the averaged chain (a message says "
                        "so). The script line says output=.")
-        cols[0].addWidget(g2)
+        cols[1].addWidget(g2)
         gl2=QGroupBox('Reflectivity errors',d)
         hl2=QVBoxLayout(gl2)
-        hl2.addWidget(QLabel('One count more per box below',gl2))
+        lbl2=QLabel('One count more per box below',gl2)
+        lbl2.setWordWrap(True)
+        hl2.addWidget(lbl2)
         lowbg=QDoubleSpinBox(gl2)
         lowbg.setObjectName('prefLowBackgroundSpinBox')
         lowbg.setRange(0.0,100.0)
@@ -2443,7 +2512,7 @@ class MainWindow (QMainWindow):
         hl2.addWidget(lowbg)
         lowbg.valueChanged.connect(lambda v:self.setPreference('ref_low_background',float(v)))
         d.prefLowBackgroundSpinBox=lowbg
-        cols[0].addWidget(gl2)
+        cols[1].addWidget(gl2)
         g3=QGroupBox('Fluorescence detector',d)
         g3.setToolTip('Multi-element detector (7-element Xspress3): the elements summed into one spectrum per '
                       'point, for plotting and reduction. EXAFS sums all seven; XFNTR uses the central one. '
@@ -2523,12 +2592,13 @@ class MainWindow (QMainWindow):
         restore.toggled.connect(lambda on:self.setPreference('restore_workbook_settings',bool(on)))
         l4.addWidget(restore)
         d.prefRestoreSettingsCheckBox=restore
-        cols[1].addWidget(g4)
+        cols[2].addWidget(g4)
         g6=QGroupBox('ORSO header',d)       # F25, #148: the owner the .ort files name (owner, 2026-11-27)
         g6.setToolTip('The owner the ORSO files (<name>.ort, Reflectivity Export with "+ ORSO") name in their '
                       'header: typed once, kept between sessions; blank until then. The sample\'s name comes from '
                       'the series macro.')
         l6=QFormLayout(g6)
+        l6.setRowWrapPolicy(QFormLayout.WrapAllRows)     # label above its field: a column is not as wide
         for key,label,objname in (('orso_owner_name','Name','prefOrsoNameLineEdit'),
                                   ('orso_owner_affiliation','Affiliation','prefOrsoAffiliationLineEdit')):
             e=QLineEdit(str(self.prefs.get(key,'') or ''),g6)
@@ -2537,7 +2607,7 @@ class MainWindow (QMainWindow):
             e.editingFinished.connect(lambda key=key,e=e:self.setPreference(key,str(e.text()).strip()))
             l6.addRow(label,e)
             setattr(d,objname,e)
-        cols[1].addWidget(g6)
+        cols[2].addWidget(g6)
         d.prefSaveNoteCheckBox=asknote
         d.prefAutoSaveCheckBox=autos
         g5=QGroupBox('Layout',d)
@@ -2564,12 +2634,13 @@ class MainWindow (QMainWindow):
                           'setting.')
         badges.currentIndexChanged.connect(lambda i:self.setPreference('state_badges',badges.itemData(i)))
         l5.addWidget(badges)
-        cols[1].addWidget(g5)
+        cols[2].addWidget(g5)
         # #415 (owner, 2026-12-03: "We can display data faster and less accurate and save data and figures using
         # the accurate processing"): the maps' resampling on screen and in saved figures
         g7=QGroupBox('Plotting',d)
         g7.setObjectName('prefPlottingGroup')
         f7=QFormLayout(g7)
+        f7.setRowWrapPolicy(QFormLayout.WrapAllRows)
         mshow=QComboBox(g7)
         mshow.setObjectName('prefMapDisplayComboBox')
         mshow.addItem('Fast (pixels as they are)','fast')
@@ -2595,13 +2666,14 @@ class MainWindow (QMainWindow):
         msave.currentIndexChanged.connect(lambda i:self.setMapPreference('map_export',msave.itemData(i)))
         f7.addRow('Maps on screen',mshow)
         f7.addRow('Maps in saved figures',msave)
-        cols[1].addWidget(g7)
+        cols[2].addWidget(g7)
         g0=QGroupBox('Reduction options',d)
         g0.setObjectName('prefReductionGroup')
         g0.setToolTip('Which path an action takes where the program has a legacy one and a new one (owner, 2026-11-23, '
                       'Q13: nothing is removed). Ctrl+click on Ref Patch or on Fit lines runs the other path once and '
                       'says so in the Messages pane (F86).')
         f0=QFormLayout(g0)
+        f0.setRowWrapPolicy(QFormLayout.WrapAllRows)
         f0.addRow('Reflectivity patch',meth)
         f0.addRow('Reflectivity output',out)
         legacy={}
@@ -2702,7 +2774,7 @@ class MainWindow (QMainWindow):
             box.toggled.connect(lambda on,k=key:self.setPreference(k,bool(on)))
             f0.addRow(box)
             legacy[name]=box
-        cols[2].addWidget(g0)
+        cols[0].addWidget(g0)
         d.prefReductionGroup=g0
         for name,box in legacy.items():
             setattr(d,name,box)
@@ -2714,6 +2786,14 @@ class MainWindow (QMainWindow):
         for col in cols:
             col.addStretch(1)
         lay.addWidget(close)
+        for combo in d.findChildren(QComboBox):      # sized to a fixed number of characters, not to the longest item
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(18)
+            combo.view().setMinimumWidth(combo.view().sizeHintForColumn(0)+24)
+        d.prefContent=content
+        avail=QApplication.primaryScreen().availableGeometry()     # never larger than the screen, both ways
+        hint=d.sizeHint()
+        d.resize(min(hint.width(),avail.width()-30),min(hint.height()+4,avail.height()-60))
         cal.toggled.connect(lambda on:self.setPreference('calibrated_foils',bool(on)))
         auto.toggled.connect(lambda on:(spin.setEnabled(on),self.setPreference('patch_auto_known_ratio',bool(on))))
         spin.valueChanged.connect(lambda v:self.setPreference('patch_threshold_percent',float(v)))
