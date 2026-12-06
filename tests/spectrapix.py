@@ -73,3 +73,33 @@ def move(panel, x, y, dx=0):
 def view_items(panel, kind=None):
     """The items shown in the panel's view (the ViewBox's child group), of ``kind`` if given."""
     return [i for i in panel.vb.childGroup.childItems() if i.isVisible() and (kind is None or isinstance(i, kind))]
+
+
+def drag(panel, start, end, button=QtCore.Qt.MouseButton.LeftButton, steps=4, during=None):
+    """A drag with ``button`` held from the drawn point ``start`` to ``end`` as real Qt mouse events (a move there,
+    the press, ``steps`` moves, the release; MOVE_GAP_MS between them). ``during``: (i, f), f() called after the
+    i-th move with the button still held. Returns the drawn points the press and the release really were at."""
+    none = QtCore.Qt.MouseButton.NoButton
+
+    def send(kind, p, b, bs):
+        ev = QtGui.QMouseEvent(kind, QtCore.QPointF(p), b, bs, QtCore.Qt.KeyboardModifier.NoModifier)
+        QtWidgets.QApplication.sendEvent(panel.glw.viewport(), ev)
+
+    def data(p):
+        q = panel.vb.mapSceneToView(panel.glw.mapToScene(p))
+        return float(q.x()), float(q.y())
+
+    move(panel, *start)
+    a, b = pixel(panel, *start), pixel(panel, *end)
+    a_xy, b_xy = data(a), data(b)
+    send(QtCore.QEvent.Type.MouseButtonPress, a, button, button)
+    for i in range(1, steps + 1):
+        QtTest.QTest.qWait(MOVE_GAP_MS)
+        p = QtCore.QPoint(int(round(a.x() + (b.x() - a.x()) * i / steps)), int(round(a.y() + (b.y() - a.y()) * i / steps)))
+        send(QtCore.QEvent.Type.MouseMove, p, none, button)
+        if during is not None and i == during[0]:
+            during[1]()
+    QtTest.QTest.qWait(MOVE_GAP_MS)
+    send(QtCore.QEvent.Type.MouseButtonRelease, b, button, none)
+    QtWidgets.QApplication.processEvents()
+    return a_xy, b_xy

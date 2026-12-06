@@ -274,3 +274,63 @@ def test_a_panel_behind_another_tab_draws_when_shown(qapp, recorder, monkeypatch
     tabs.deleteLater()
     assert recorder.exceptions == []
 
+
+
+def test_a_left_drag_pans_and_a_program_view_in_the_middle_keeps_the_pan(panel, recorder):
+    """The real mouse through views.image._TileBox (06c1595e): 'panning' steps are followed live and reported by a
+    flush as a 'drag'; a program view set in the middle of the drag (the window's own step) must not undo the pan."""
+    sp = sx.spectra(3)
+    panel.show_plot(dict(spectra=sp))
+    panel.set_view_range(((6000.0, 14000.0), (-20.0, 280.0)))       # zoomed in, so that a pan has room
+    start = np.ravel(panel.view_range())
+    seen = []
+    panel.view_changed.connect(lambda r, how: seen.append((np.ravel(r), how)))
+    mid = {}
+
+    def program():
+        mid['live'] = np.ravel(panel.view_range())
+        panel.set_view_range(panel.view_range())                    # the program's own view: the current one
+        mid['seen'] = list(seen)
+
+    a, b = sx.drag(panel, (10000.0, 100.0), (8000.0, 60.0), during=(2, program))
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    assert dx < 0 and dy < 0
+    assert not np.allclose(mid['live'], start)                       # the pan had begun, followed live
+    assert [how for _r, how in mid['seen']] == ['drag'] and mid['seen'][0][0] == pytest.approx(mid['live'])
+    want = start - np.array([dx, dx, dy, dy])                        # the frame follows the mouse
+    assert np.ravel(panel.view_range()) == pytest.approx(want, abs=1e-6 * 1e4)
+    assert [how for _r, how in seen] == ['drag', 'drag'] and seen[-1][0] == pytest.approx(want, abs=1e-2)
+    assert panel.back_button.isEnabled()
+    assert recorder.exceptions == []
+
+
+def test_a_collapsed_legend_counts_only_the_labelled_spectra(panel, recorder):
+    sp = sx.spectra(30, channels=32)
+    sp[0]['label'] = ''
+    sp[-1]['label'] = ''
+    panel.show_plot(dict(spectra=sp, legend=True))
+    leg = panel.state()['legend']
+    assert leg['collapsed'] and [e['label'] for e in leg['entries']] == [sp[1]['label'], '… 26 more', sp[-2]['label']]
+    for s in sp[2:]:
+        s['label'] = ''
+    panel.show_plot(dict(spectra=sp, legend=True))
+    assert [e['label'] for e in panel.state()['legend']['entries']] == [sp[1]['label']]
+    assert recorder.exceptions == []
+
+
+def test_state_holds_copies_so_that_changing_it_cannot_change_the_panel(panel, recorder):
+    sp = sx.spectra(2, channels=64)
+    fits = [_fit()]
+    res = dict(x=np.linspace(6000, 7000, 5), r=np.arange(5.0))
+    panel.show_plot(dict(spectra=sp, fits=fits, residuals=res))
+    st = panel.state()
+    y0, fy0, r0 = st['spectra'][0]['y'].copy(), st['fits'][0]['y'].copy(), res['r'].copy()
+    st['spectra'][0]['y'][:] = -1.0
+    st['spectra'][0]['x'][:] = -1.0
+    st['fits'][0]['y'][:] = -1.0
+    st['residuals']['r'][:] = -1.0
+    again = panel.state()
+    assert np.array_equal(again['spectra'][0]['y'], y0) and np.array_equal(again['fits'][0]['y'], fy0)
+    assert np.array_equal(again['residuals']['r'], r0) and again['spectra'][0]['x'][0] == sp[0]['x'][0]
+    assert np.array_equal(panel.res_points.getData()[1], r0)
+    assert recorder.exceptions == []

@@ -206,6 +206,11 @@ def _decimals(values, most=12):
     return most
 
 
+def _copied(d):
+    """``d`` with its arrays copied."""
+    return {k: v.copy() if isinstance(v, np.ndarray) else v for k, v in d.items()}
+
+
 class _Axis(pg.AxisItem):
     """An axis whose ticks follow Plot options (F112): about ``nbins`` labelled ticks on a linear axis (matplotlib's
     MaxNLocator; minor ticks as its AutoMinorLocator), and the numbers 'plain' or 'scientific' (None: pyqtgraph's)."""
@@ -659,12 +664,16 @@ class SpectraPanel(QtWidgets.QWidget):
         entries = []
         sp = p['spectra']
         n = len(sp)
-        rows = list(range(n)) if n <= DETAIL_MAX else [0, None, n - 1]
+        named = [k for k in range(n) if sp[k]['label']]       # only labelled spectra have a row, and are counted
+        if n <= DETAIL_MAX or len(named) <= 2:
+            rows = named
+        else:
+            rows = [named[0], None, named[-1]]
         for k in rows:
             if k is None:
-                entries.append(dict(label='… %d more' % (n - 2), colour=None, style='None', width=0.0,
+                entries.append(dict(label='… %d more' % (len(named) - 2), colour=None, style='None', width=0.0,
                                     marker='None', size=0.0))
-            elif sp[k]['label']:
+            else:
                 entries.append(dict(label=sp[k]['label'], **self._styles[k]))
         for j, f in enumerate(p['fits']):
             if f['legend'] and f['name']:
@@ -958,11 +967,12 @@ class SpectraPanel(QtWidgets.QWidget):
             self._apply()
         p = self._plot
         n = len(p['spectra'])
-        spectra = [dict(s, **self._styles[k]) for k, s in enumerate(p['spectra'])]
-        fits = [dict(f, **self._styles[n + j]) for j, f in enumerate(p['fits'])]
+        spectra = [dict(_copied(s), **self._styles[k]) for k, s in enumerate(p['spectra'])]      # copies: the panel
+        fits = [dict(_copied(f), **self._styles[n + j]) for j, f in enumerate(p['fits'])]        # is not changed by
+        residuals = None if p['residuals'] is None else _copied(p['residuals'])                  # its state
         shown = {id(m): label.isVisible() for _l, label, m in self._marker_items}
         markers = [dict(m, shown=shown.get(id(m), False)) for _l, _t, m in self._marker_items]
-        return dict(spectra=spectra, fits=fits, ranges=p['ranges'], residuals=p['residuals'], markers=markers,
+        return dict(spectra=spectra, fits=fits, ranges=p['ranges'], residuals=residuals, markers=markers,
                     logx=p['logx'], logy=p['logy'], grid=dict(self._grid_state), legend=dict(self._legend_state),
                     title=p['title'], xlabel=p['xlabel'], ylabel=p['ylabel'], texts=dict(self._texts),
                     view=self.view_range(), home=self._home, all=self._all, floor=self._floor,
