@@ -259,16 +259,24 @@ def folder_names(root, remote='origin'):
 
 
 def published(names, root, remote):
-    """The ``names`` that the remote's main already holds, in a file or as a part of a path."""
+    """The ``names`` that the remote's main already holds, in a text file or as a part of a path. One read of its
+    blobs (``git cat-file --batch``) and one pass of the names' trie over each text file, lowercased: a few seconds
+    on the reader's tree, where ``git grep -i -F -o`` with every name took 15 minutes and missed names that a
+    one-name grep finds."""
     base = next((r for r in ('refs/remotes/%s/%s' % (remote, n) for n in ('HEAD', 'main', 'master'))
                  if has_object(r + '^{commit}', root)), None)
     if base is None or not names:
         return set()
     paths = git(['ls-tree', '-r', '--name-only', base], root).decode('utf-8', 'replace').lower()
     parts = set(re.split(r'[/\n]', paths))
-    found = subprocess.run(['git', 'grep', '-I', '-o', '-h', '-i', '-F', '-f', '-', base, '--', '.'], cwd=root,
-                           input='\n'.join(sorted(names)).encode(), capture_output=True).stdout
-    found = {m for m in found.decode('utf-8', 'replace').lower().split('\n') if m}
+    rx = trie_pattern(sorted(names))
+    blobs = [l.split()[2] for l in git(['ls-tree', '-r', base], root).decode('utf-8', 'replace').splitlines()
+             if l.split()[1] == 'blob']
+    found = set()
+    for data in read_objects(sorted(set(blobs)), root).values():
+        if data is None or b'\0' in data[:8000]:          # binary, as git grep -I
+            continue
+        found.update(m.group(0) for m in rx.finditer(data.decode('utf-8', 'replace').lower()))
     return {n for n in names if n in parts or any(n in m for m in found)}
 
 
