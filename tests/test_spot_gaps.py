@@ -46,3 +46,26 @@ def test_a_track_never_records_a_centre_outside_the_frame():
     assert not t.add(0.1, (float('nan'), 10), (5, 5), (50, 50))
     assert t.history == []
     assert t.add(0.1, (20, 10), (5, 5), (50, 50)) and t.history == [(0.1, 15.0, 5.0)]
+
+
+def test_noise_of_a_dark_frame_is_not_a_spot_but_a_faint_spot_is():
+    """#464 item 2: with a median box of 0, the old test asked for 5 counts in a 3 x 3 box, so a dark frame's
+    2-count pixels were "found". The Poisson test about the region's mean box (at least 1 count) asks for 11."""
+    rng = np.random.default_rng(464)
+    img = rng.poisson(0.02, size=(60, 60)).astype(float)               # dark: about one count in 50 pixels
+    img[30, 30], img[30, 31] = 2.0, 2.0                                # the brightest box: 4 counts of noise
+    t = refl.SpotTrack(1.0, 0.0)
+    _, found, _ = t.seed(img, (30, 30), 0.1)
+    assert not found
+    img[29:32, 29:32] += 4.0                                           # a faint spot: 36 more counts in the box
+    _, found, _ = t.seed(img, (30, 30), 0.1)
+    assert found
+
+
+def test_a_bright_background_needs_its_poisson_excess():
+    """On a background of 100 counts per box the spot needs about 5 sqrt(100) more, as before."""
+    sums = np.full((20, 20), 100.0)
+    sums[10, 10] = 140.0
+    assert not refl.spot_beats(sums, 10, 10, 3)
+    sums[10, 10] = 160.0
+    assert refl.spot_beats(sums, 10, 10, 3)

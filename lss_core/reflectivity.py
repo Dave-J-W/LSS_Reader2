@@ -98,7 +98,8 @@ MASKED_WARN = 0.25      # #463: a signal box with this fraction of its pixels le
 SEARCH_1M = 15        # pixels searched beyond the 1M spot's possible span (#238; it fell up to 13 px short, #236)
 SPOT_SIGN_1M = -1     # a 2026 run's 1M spot sat at smaller column index than the beam (#236); before 2019, larger
 SPOT_BOX = 3          # the box summed to find a 1M spot: one hot pixel can't outshine a spot 1-2 px wide
-SPOT_SIGMAS = 5.0     # a frame's brightest box must beat the search region's median by this many sigma (Poisson)
+SPOT_SIGMAS = 5.0     # a frame's brightest box must be as unlikely as this many sigma (one-sided) of a Poisson draw
+SPOT_FLOOR = 1.0      # ... about the region's mean box away from it, taken as at least this many counts (#464)
 
 
 def spot_shift(qz, wavelength, distance, sign=SPOT_SIGN_1M):
@@ -111,6 +112,19 @@ def spot_shift(qz, wavelength, distance, sign=SPOT_SIGN_1M):
 def beam_pixel(image, beam_xy):
     """The direct beam's (column, row) in the reader's frame: the header's X mirrored, NCOLS − X − 1."""
     return [image.shape[1] - beam_xy[0] - 1, beam_xy[1]]
+
+
+def spot_beats(sums, r, c, box, sigmas=SPOT_SIGMAS, floor=SPOT_FLOOR):
+    """Whether the box sum ``sums[r, c]`` is a spot (``SpotTrack``'s found test, #464): less likely than the
+    ``sigmas`` one-sided tail of a Poisson draw about the mean of the boxes that don't overlap it (at least
+    ``floor`` counts)."""
+    from scipy.stats import norm, poisson
+    far = np.ones(np.shape(sums), bool)
+    far[max(r - box + 1, 0):r + box, max(c - box + 1, 0):c + box] = False
+    lam = float(np.mean(sums[far])) if far.any() else float(np.median(sums))
+    lam = max(lam, float(floor))
+    k = float(sums[r, c])
+    return bool(k > lam and poisson.sf(math.ceil(k) - 1, lam) < norm.sf(sigmas))
 
 
 class SpotTrack:
@@ -128,7 +142,10 @@ class SpotTrack:
       frame it covers D tan 2α / p either way along the row (a detector that partly follows moves the spot less):
       that holds the first frame of a scan whose stage has not moved yet, and the later frames come back to the
       beam within the rectangle;
-    - **found:** that box beats the rectangle's median box by ``SPOT_SIGMAS`` Poisson sigma. Then peakLocate
+    - **found:** that box's counts are less likely than the ``SPOT_SIGMAS`` one-sided tail of a Poisson draw about
+      the rectangle's mean box, the boxes overlapping the brightest left out, and at least ``SPOT_FLOOR`` (#464: the
+      median box plus 5 sqrt(median) asked for only 5 counts on a dark frame, so noise of 2-count pixels was
+      "found"; on a dark region a box now needs 11). Then peakLocate
       centres the ROI there, and the frame's spot seeds the next. Otherwise (a dark frame) the ROI goes to the
       prediction and the track keeps its last spot.
 
@@ -178,8 +195,7 @@ class SpotTrack:
         cum[1:, 1:] = sub.cumsum(0).cumsum(1)
         sums = cum[b:, b:] - cum[:-b, b:] - cum[b:, :-b] + cum[:-b, :-b]
         r, c = np.unravel_index(int(np.argmax(sums)), sums.shape)
-        med = float(np.median(sums))
-        if not sums[r, c] > med + self.sigmas * math.sqrt(max(med, 1.0)):
+        if not spot_beats(sums, r, c, b, self.sigmas):
             return guess, False, reg
         return [c0 + int(c) + b // 2, r0 + int(r) + b // 2], True, reg
 
