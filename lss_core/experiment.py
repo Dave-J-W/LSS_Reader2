@@ -447,6 +447,9 @@ class Experiment:
         self.specfile = os.path.abspath(specfile)
         self.folder = os.path.join(os.path.dirname(self.specfile), image_folder)
         self.mca_folder = os.path.join(os.path.dirname(self.specfile), mca_folder)
+        # the beam's fits of each height and slit scan, keyed by what they are made from (#494): shared with the
+        # Experiments refreshed() makes (a shallow copy), so a live tick refits only the scans that are new or grew
+        self._beam_fits = {}
         self._take(specread(self.specfile))
 
     def _take(self, r):
@@ -1370,7 +1373,7 @@ class Experiment:
         edges, refused = [], []
         for n in cand:
             x, y, s = dosemod.height_scan_data(self.scans[n].columns, counter, monitor)
-            e = dosemod.rising_edge(x, y, s, scan=n)
+            e = self._beam_fit(('edge', n), (x, y, s), lambda: dosemod.rising_edge(x, y, s, scan=n))
             (edges if e.ok else refused).append(e)
         if near is not None:
             edges = sorted(edges, key=lambda e: (abs(e.scan - near), e.scan))[:dosemod.NEAR_SCANS]
@@ -1382,6 +1385,23 @@ class Experiment:
         spread = (float(np.std([e.fwhm for e in edges], ddof=1)) / fw) if len(edges) > 1 else None
         return dosemod.BeamHeight(fw * dosemod.HEIGHT_PER_RISE_FWHM, 'height scans', spread, edges, refused,
                                   'median rising FWHM %.4f mm of scans %s' % (fw, ', '.join(str(e.scan) for e in edges)))
+
+    def _beam_fit(self, key, arrays, fit):
+        """``fit()`` of one scan for beam_height / beam_width, kept by ``key`` and a digest of the ``arrays`` it is
+        made from (#494): the same values give the same fit, so a scan is fitted once for this file however often
+        the dose asks (8 s at 3,000 scans before). The kept fits are shared: read them, don't change them."""
+        import hashlib
+        h = hashlib.blake2b(digest_size=16)
+        for a in arrays:
+            a = np.ascontiguousarray(np.asarray(a, float))
+            h.update(str(a.shape).encode())
+            h.update(a.tobytes())
+        cache = self.__dict__.setdefault('_beam_fits', {})
+        k = key + (h.digest(),)
+        got = cache.get(k)
+        if got is None:
+            got = cache[k] = fit()
+        return got
 
     def beam_width(self, scans=None, counter='Pilatus', monitor=None, motors=None):
         """The beam's width at the sample for the dose (lss_core.dose,
@@ -1403,8 +1423,9 @@ class Experiment:
             x = np.asarray(cols[next(iter(cols))], float)
             c = np.asarray(cols[counter], float)
             m = np.ones_like(c) if monitor is None else np.asarray(cols[monitor], float)
-            pr = dosemod.slit_profile(x, c / m, np.sqrt(np.maximum(c, 1.0) + (0.01 * c) ** 2) / m,
-                                      gap_mm=dosemod.s1_hgap_mm(self.scans[n].parameters), scan=n)
+            y, s, gap = c / m, np.sqrt(np.maximum(c, 1.0) + (0.01 * c) ** 2) / m, dosemod.s1_hgap_mm(self.scans[n].parameters)
+            pr = self._beam_fit(('slit', n, gap), (x, y, s),
+                                lambda: dosemod.slit_profile(x, y, s, gap_mm=gap, scan=n))
             (good if pr.ok else refused).append(pr)
         if not good:
             w = dosemod.default_width()

@@ -70,3 +70,30 @@ def test_nx_school_height_scans():
     assert burn.height_mm is None and '0.100 mm' in burn.note
     near = exp.beam_height(near=11)
     assert near.height_mm is not None or 'S1' in near.note
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_each_scans_beam_fit_is_made_once_and_kept_by_the_refreshed_readings(tmp_path, monkeypatch):
+    """#494: beam_height fits each height scan once for the file. A second call, a subset (``near=``), or a reading
+    refreshed after the file grew (a live tick) fits only what is new (8 s at 3,000 scans before, at every dose),
+    and the result is the same as a fresh reading's."""
+    from lss_core.experiment import Experiment
+    from timelinebench import growing
+    calls = []
+    real = dose.rising_edge
+    monkeypatch.setattr(dose, 'rising_edge', lambda *a, **k: (calls.append(k.get('scan')), real(*a, **k))[1])
+    path, add = growing(tmp_path, 2)                       # NX school's 15 scans twice, then a live run's next scans
+    exp = Experiment(path)
+    first = exp.beam_height()
+    n = len(calls)
+    assert n > 0 and first.source == 'height scans'
+    assert exp.beam_height().height_mm == first.height_mm and len(calls) == n
+    exp.beam_height(near=max(exp.scans))
+    assert len(calls) == n
+    for _ in range(15):
+        add()
+    grown = exp.refreshed()
+    later = grown.beam_height()
+    assert 0 < len(calls) - n < n                           # only the new copy's height scans
+    calls.clear()
+    assert Experiment(path).beam_height().height_mm == later.height_mm and len(calls) > n   # a fresh reading agrees
