@@ -122,8 +122,10 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     # defaults (the response 'beam', the set's calibrated distance, 2026-12-06, OUTPUT_DECISIONS): 1.1623 ± 0.0146
     # (1.1612 with the single frames calibrated without the beam's light divided out: 265.8 mm against 265.9).
     # #489 (2026-12-07, OUTPUT_DECISIONS): 1.2038 ± 0.0151, the second level's light matched to the first's over
-    # the stretch of the beam axis both light; the map and its σ are unchanged (to 1e-15), only the factor moves
-    assert j['factor'] == pytest.approx(1.2038, abs=1e-4) and j['error'] == pytest.approx(0.0151, abs=1e-4)
+    # the stretch of the beam axis both light; the map and its σ are unchanged (to 1e-15), only the factor moves.
+    # #500 (2026-12-07, OUTPUT_DECISIONS): 1.1569 ± 0.0146, one light fitted on both levels at once (scan 12
+    # stopped after 4 frames, too few to tell its own light from its scattering)
+    assert j['factor'] == pytest.approx(1.1569, abs=1e-4) and j['error'] == pytest.approx(0.0146, abs=1e-4)
     per_bin, cnt, lin, quad = page.numbers(b)
     # 0.577 before #448's one-count floor (2026-12-06): a cell of 0-3 counts adds one count's variance
     assert per_bin == pytest.approx(0.662, rel=0.01)
@@ -131,7 +133,7 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
     assert np.allclose(np.sqrt(b.parts['counting'] ** 2 + b.parts['level_joins'] ** 2)[np.isfinite(b.err)],
                        b.err[np.isfinite(b.err)], rtol=1e-9)      # the parts add up per bin
-    assert '1.2038' in page.summaryLabel.text()
+    assert '1.1569' in page.summaryLabel.text()
     axes = page.partsWidget.canvas.figure.axes
     assert any('Qxy' in a.get_xlabel() for a in axes for a in [a] + list(getattr(a, 'child_axes', [])))
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))

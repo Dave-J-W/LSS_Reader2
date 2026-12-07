@@ -915,6 +915,26 @@ TOOLS = (
                'docs/studies/gid_defaults_483/summary.md#Regenerate', nx_only=True),
          ),
          repo_out='docs/studies/gid_defaults_483', seconds=1800.0),     # 8 min at --jobs 16, about 30 at 4
+    Tool('gid_shared_light_500', 'GID light: each Qz level its own, or one for the set (#500)',
+         'gid', 'figures', 'tests/tools/gid_shared_light_500.py',
+         'The #483 study\'s synthetic sets drawn in NX 11 + 12\'s layout (scan 12 stopped after 4 frames) and in '
+         'the full one, patched with each level\'s own light R(x) and with one light fitted on all levels at once '
+         '(the default since #500): the join against the truth, the profiles\' pull SD, the strong rod. On the '
+         'public NX 11 + 12: the stretch of the beam axis a column accepts through S4 and what its blur does, '
+         'and the join with each setting.',
+         committed=('docs/studies/gid_defaults_483/shared_light_500.csv',
+                    'docs/studies/gid_defaults_483/shared_light_500_summary.csv',
+                    'docs/studies/gid_defaults_483/nx_light_500.csv'),
+         docs=('docs/studies/gid_defaults_483/summary.md', 'docs/COMPARISONS.md#| C128 |'),
+         data='public', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', 'Three sets per layout, light and header (about four minutes at 12 processes): the '
+               'pattern, not the decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='3',
+               jobs='12'),
+             V('NX only', 'The public NX 11 + 12 alone (about half a minute).',
+               'docs/studies/gid_defaults_483/summary.md#Regenerate', nx_only=True),
+         ),
+         repo_out='docs/studies/gid_defaults_483', seconds=6000.0),     # 26 min at --jobs 16, about 100 at 4
     Tool('pinhole_figures', 'Pinhole GID geometry: eleven figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '

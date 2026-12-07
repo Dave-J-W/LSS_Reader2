@@ -743,7 +743,10 @@ a Gaussian beam (`beam_fwhm_um`, `beam_centre_mm` fitted unless given;
 `gid.joins`, each with `applied`). `GIDParams(response='beam')` fits the pinhole response along the beam axis
 instead of per column (for a narrow beam); `gid.info['levels'][k]` then has
 `beam` (profile, centre and FWHM on the sample, mm) and, always,
-`two_theta_resolution_deg`. `GIDParams(unmatched_levels='unscaled')` (a
+`two_theta_resolution_deg`. Since 2026-12-07 (#500) one profile is fitted on all Qz levels at once
+(`beam_levels='shared'`, `lss_core.pinhole.shared_beam`; `beam['shared']` True): a level of few frames (a
+scan that stopped early) cannot tell its own light from its scattering. `GIDParams(beam_levels='each')`
+fits each level's own, as before (`gid.BEFORE_500`, what a recipe that does not name it remakes with). `GIDParams(unmatched_levels='unscaled')` (a
 stopgap, 2026-11-26) joins a level that shares no β with the levels below as
 collected instead of refusing; `gid.unscaled_seams` lists each such seam (β gap,
 the intensity ratio across it) and `gid.save` then writes a `#` line saying so

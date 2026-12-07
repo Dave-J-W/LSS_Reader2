@@ -12,7 +12,8 @@ light each column received divided out: `gid.calibrate_level`). Side by side on 
     beam, calibrated as they are    single frames calibrated without the light divided out (the first draft)
     beam, calibrated                the reader now
 
-**Synthetic, a known truth** (tests/synthetic/gid_pinhole.py: two Qz levels of 41 frames as NX 11 + 12, the second
+**Synthetic, a known truth** (tests/synthetic/gid_pinhole.py: two Qz levels of 41 frames at NX 11 + 12's angles,
+not its layout: NX's scan 12 stopped after 4 frames, which gid_shared_light_500.py draws (#500); the second
 level's counts × 0.8, so the join's true factor is 1.25; Poisson frames, ``--seeds`` draws per condition). The
 frames are drawn at the true distance, 271 mm; the header states 271 (right), 266 or 276 mm (5 mm short or long,
 about 1.8 %). The light is uniform, or NX 11's beam (`gp.NX_BEAM`: the profile response 'physical' fits on NX,
@@ -385,9 +386,9 @@ def figure(path, rows, conds, nx):
     fig.subplots_adjust(left=0.05, right=0.985, top=0.885, bottom=0.16, hspace=0.55, wspace=0.24)
     fig.text(0.05, 0.965, 'GID defaults (#483): response and S4-detector distance, against a known truth',
              fontsize=13.5, weight='bold', va='top')
-    fig.text(0.05, 0.935, 'Synthetic: 2 Qz levels of 41 Poisson frames (as NX 11 + 12), drawn at 271 mm with the '
-             'header at 271 / 266 / 276 mm, under uniform light or NX 11\'s beam profile; %d sets per condition. '
-             'Public: NX 11 + 12, no truth.' % max(int(_num(c['sets'])) for c in conds),
+    fig.text(0.05, 0.935, 'Synthetic: 2 Qz levels of 41 Poisson frames (NX 11 + 12\'s angles; its scan 12 stopped '
+             'after 4), drawn at 271 mm with the header at 271 / 266 / 276 mm, under uniform light or NX 11\'s beam '
+             'profile; %d sets per condition. Public: NX 11 + 12, no truth.' % max(int(_num(c['sets'])) for c in conds),
              fontsize=9.5, va='top', color='#333')
     # (a) the distance used
     a = ax[0, 0]

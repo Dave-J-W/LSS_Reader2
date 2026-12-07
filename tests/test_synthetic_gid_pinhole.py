@@ -173,6 +173,23 @@ def test_two_scans_per_level_and_their_factors(tmp_path):
     assert np.median(rel) == pytest.approx(1.0, abs=0.01) and np.mean(np.abs(rel - 1) < 0.02) > 0.85
 
 
+def test_a_stopped_scan_writes_its_first_frames_under_its_planned_command(tmp_path):
+    """#500: NX's scan 12 (``dth 14 18 40``) stopped after 4 frames; ``stopped`` draws a level that way."""
+    spec, truth = gp.make_set(str(tmp_path), levels=2, points=41, seed=None, stopped=gp.NX_STOPPED)
+    with open(spec, encoding='utf-8') as f:
+        text = f.read()
+    second = text.split('#S 2 ')[1]
+    assert second.startswith(' ascan  dth 14 18  40 7')                      # the planned scan, as NX 12's
+    assert sum(1 for ln in second.splitlines() if ln[:1].isdigit()) == 4
+    assert truth.scans[2]['points'] == 4 and truth.scans[2]['planned_points'] == 41
+    assert truth.scans[2]['dth_stop'] == pytest.approx(14.3)
+    frames, _ = Experiment(spec).gid_frames(truth.scan_numbers())
+    byqz = gidmod.pinhole_frames(frames, GIDParams.for_detector((487, 195)))
+    assert [len(lv) for lv in byqz] == [41, 4]
+    with pytest.raises(ValueError):
+        gp.make_set(str(tmp_path / 'bad'), levels=2, points=41, stopped=(None, 42))
+
+
 def test_scan_factors_are_exact_where_the_truth_has_no_structure(tmp_path):
     flat = gp.RodTruth(rods=(), diffuse=1e-5, tilt_per_deg=0.0, beta_decay_deg=1e9)
     spec, truth = gp.make_set(str(tmp_path), levels=1, scans_per_level=3, points=11, seed=None, truth=flat,

@@ -1,0 +1,20 @@
+quantity,statistic,value,unit
+level 1 frames,count,41.0,frames
+level 1 Det_Th,first,14.0,deg
+level 1 Det_Th,last,18.0,deg
+level 1 accepted stretch of the beam axis,"full width, median",2.0804453133004417,mm
+level 1 accepted stretch of the beam axis,"rms, median",0.4599263933198,mm
+level 2 frames,count,4.0,frames
+level 2 Det_Th,first,14.0,deg
+level 2 Det_Th,last,14.3,deg
+level 2 accepted stretch of the beam axis,"full width, median",2.359025056341361,mm
+level 2 accepted stretch of the beam axis,"rms, median",0.5215120338586814,mm
+level 1 light,FWHM,33.0,mm
+the blur alone: R2/R1 over x -15 to 30 mm,largest change,0.0004675111184311298,relative
+"R2/R1, each level its own light",rms about its median,0.1963539903185543,relative
+"R2/R1, each level its own light",min,0.8722039397523196,relative
+"R2/R1, each level its own light",max,2.0072676982573157,relative
+"the join (middle / low Qz), each",value,1.203835398717826,
+"the join (middle / low Qz), each",error,0.01512594535742387,
+"the join (middle / low Qz), shared",value,1.156902175035597,
+"the join (middle / low Qz), shared",error,0.014600766401443884,

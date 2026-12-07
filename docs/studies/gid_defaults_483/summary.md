@@ -1,6 +1,7 @@
 # GID defaults (#483): the response 'beam' and the distance calibrated per set, against a known truth
 
-gidder, 2026-12-06; 30 sets per condition since 2026-12-07 (#490); the join's light scale since 2026-12-07 (#489); the rods against their true centres, the map's cells on their bins' centres and the distance's error in a centre since 2026-12-07 (#501, #498). Since #483 the GID patch uses the response **'beam'** (one light profile R(x) along the
+gidder, 2026-12-06; 30 sets per condition since 2026-12-07 (#490); the join's light scale since 2026-12-07 (#489); the rods against their true centres, the map's cells on their bins' centres and the distance's error in a centre since 2026-12-07 (#501, #498); one light for the set since 2026-12-07
+(#500). Since #483 the GID patch uses the response **'beam'** (one light profile R(x) along the
 beam axis, shared by all frames) and the S4–detector distance **calibrated per set** (`gid.set_distance`:
 the first Qz level whose single frames calibrate reliably, with the light each column received divided out,
 `gid.calibrate_level`). Before, it used 'fit' (one factor per column) and the header's distance. The owner
@@ -26,7 +27,8 @@ layout. The frames are drawn at the true 271 mm. The header says 271, 266 or 276
   column's footprint point from its own flat geometry (`beam_axis_points`), not from the reader's mapping.
   The two agree within 0.1 mm (`tests/test_synthetic_gid_pinhole.py`).
 
-There are 30 sets per condition and the same seeds for every combination. The truth is the generator's map,
+There are 30 sets per condition and the same seeds for every combination. Both levels have 41 frames; NX's
+scan 12 stopped after 4, a layout the section on #500 draws. The truth is the generator's map,
 binned as the reader bins it (`binned_map`) with one scale divided out; the true join is 1.25. The first run
 had 10 sets per condition. In one condition its first 10 sets read a distance pull SD of 1.49, and its 30 read
 1.01 (#490).
@@ -55,8 +57,8 @@ divided out (now).
 | rod centre, header ±5 mm off | median 14.8 to 16.6σ off | NX beam: 9.9 to 10.7σ off | median −0.42 to +0.00σ |
 | strong rod within 2σ of its true centre (with the distance's error, #498) | 0.93–0.97 with the header right, 0 off | uniform 0.87–0.93; NX beam 0 | 0.83–1.00 (the weak rod 0.93–1.00) |
 | profile pull SD (horizon), NX beam | 1.28 / 2.06 / 2.19 | 1.41–1.45 | 1.02–1.05 |
-| join − 1.25, uniform light | +0.28 / +0.59 / −0.93 % | −0.01 to +0.05 % | −0.06 to +0.05 % (SE 0.07 %) |
-| join − 1.25, NX beam | −3.99 / −2.69 / −4.03 % | −0.07 to −0.02 % | **−0.03 to +0.04 %** (SE 0.06–0.08 %) |
+| join − 1.25, uniform light | +0.28 / +0.59 / −0.93 % | +0.14 to +0.17 % | +0.11 to +0.19 % (SE 0.07 %) |
+| join − 1.25, NX beam | −3.99 / −2.69 / −4.03 % | −0.02 to +0.02 % | **+0.04 to +0.09 %** (SE 0.06–0.07 %) |
 
 The cells read header 271 / 266 / 276 mm where three values are given, and the range over the three
 otherwise.
@@ -95,8 +97,11 @@ otherwise.
     under uniform light. The calibrated defaults read +0.15 to +0.17 %. Without the two end bins, which few
     columns light, it reads −0.12 % and −0.06 to +0.05 % (the same seeds; the run without the margin,
     `BEAM_NORM_MARGIN_MM` 0, is not committed).
-- **The join's stated error is now larger than its scatter** with 'beam': its pull SD is 0.78–0.84 under
-  uniform light and 0.58–0.80 under the NX beam. Before #489 it read 1.16–1.41 and 0.89–1.17, when the
+  - **Since #500** one light is fitted on both levels at once, and the join reads +0.04 to +0.09 % under the
+    NX beam and +0.11 to +0.19 % under uniform light, 70–90 % within 1σ. The numbers above are #489's, each
+    level with its own light (`beam_levels` 'each').
+- **The join's stated error is now larger than its scatter** with 'beam': its pull SD is 0.74–0.79 under
+  uniform light and 0.58–0.77 under the NX beam (0.78–0.84 and 0.58–0.80 before #500). Before #489 it read 1.16–1.41 and 0.89–1.17, when the
   factor also carried each level's own normalisation. The error is for the map's σ, and the map did not
   change. With 'fit' it reads 1.60–2.27 under uniform light (one cell, header 276 uncalibrated, 0.84).
 - **A rod's centre now lies at the truth, within its σ** (#501, #498, 2026-12-07; `centres_498_summary.csv`,
@@ -111,14 +116,52 @@ otherwise.
   - **What else moved:** the profile's pull SD at the defaults, 1.03–1.08 → 1.02–1.05. The join and the
     distance did not move: the cells move with the slope of the intensity, not its scale.
 
+## One light for the set (#500)
+
+NX's scan 12 (`dth 14 18 40`) stopped after 4 frames, at Det_Th 14.0–14.3°. Fitted on its own, a level of 4 frames
+cannot tell its light from its scattering, since 4 frames barely move its columns along the beam axis. Its R(x)
+then takes up the scattering, and the join takes up the rest. Every level sees the same beam on the same
+footprint, so the patch now fits one R(x) on all levels at once, each level with its own S(2θ)
+(`pinhole.shared_beam`, `GIDParams.beam_levels` 'shared'). `tests/tools/gid_shared_light_500.py` draws the sets
+above in NX's layout (`gp.NX_STOPPED`) and in the full one, 30 sets per light and header
+(`shared_light_500_summary.csv`):
+
+| layout, light | join − 1.25, each level its own light | join − 1.25, one light | within 1σ, own / one |
+|---|---|---|---|
+| NX's (level 2: 4 frames), uniform | +7.8 to +9.7 % | −1.5 to −1.2 % | 3–10 % / 37–47 % |
+| NX's, NX beam | +31.4 to +31.8 % | −1.5 to −0.8 % | 0 % / 40–50 % |
+| full (41 frames each), uniform | −0.06 to +0.05 % | +0.11 to +0.19 % | 70–87 % / 70–80 % |
+| full, NX beam | −0.03 to +0.04 % | +0.04 to +0.09 % | 73–90 % / 77–90 % |
+
+The ranges run over the three headers, at the calibrated distance (the default). The SE is 0.8–1.3 % with each
+level's own light on NX's layout, and 0.06–0.27 % otherwise.
+
+- **NX's layout reproduces NX's two lights.** With each level's own light, R2/R1's rms about its median over the
+  stretch both levels light is 0.21–0.27 on NX's layout and 0.04–0.05 on the full one, where the truth's is flat.
+  On NX it is 0.20 (`nx_light_500.csv`). The stretch dependence of NX's join (#489, `nx_light_margins.csv`) is
+  the same effect.
+- **Not the blur of S4.** A column accepts 0.46 mm (level 1) and 0.52 mm (level 2) rms of the beam axis through
+  S4 (full widths 2.1 and 2.4 mm). That blur changes R2/R1 of NX's 33 mm beam by 0.05 % at most, so the
+  generator's light needs no such term.
+- **What one light leaves:**
+  - A level of 4 frames still joins about 1 % low; without noise −0.8 % under NX's beam (the test) and −1.0 % in
+    uniform light, against its stated 1.2 %.
+  - Its pull SD is 1.02–1.42, so its error covers less than it should: 37–50 % of sets within 1σ.
+  - The profiles' pull SD is 1.08–1.11 either way.
+  - On the full layout the join moves by +0.04 to +0.20 % (the same seeds, SE 0.07 %).
+  - With the header 5 mm long and left uncalibrated, the join reads +1.61 % under uniform light and +0.94 %
+    under NX's beam (`conditions.csv`, 'beam', header 276), against −0.12 % and −0.09 % with each level's own
+    light. At a wrong distance one light cannot match both levels' columns. The default calibrates the
+    distance.
+- **NX's join:** 1.2038 ± 0.0151 → 1.1569 ± 0.0146. Level 2's frames-agree χ²/dof (panel f) is now 2.52, against
+  1.13 with its own light, which fitted its 4 frames by taking up their scattering.
+
 ## What is not right yet
 
-- **On real data the levels' light differs in shape,** and the generator draws it the same (#500). On NX
-  11 + 12 (`nx_light.csv`) R2/R1 is 0.89–0.99 over the beam's middle (x −5 to +11 mm), 1.03–1.14 at x −12
-  to −9 mm and 18 to 22 mm, and 0.85–1.00 beyond 23 mm. The join's matching then depends on the stretch
-  (`nx_light_margins.csv`): level 2's factor is 1.024 over the whole shared stretch, 1.036 without the two
-  end bins (the default) and 1.045 with 5 mm off each end. That is about ±1 % on the join, beside its
-  stated 1.3 %. The map does not change with it.
+- **A level of few frames:** with one light (#500, above) it still joins about 1 % low, and its error covers
+  37–50 % of sets within 1σ. NX's two levels' own lights (`nx_light.csv`, `nx_light_margins.csv`) differed in
+  shape, and the join depended on the stretch they were matched over. That was level 2's 4 frames, not the
+  light.
 - **What #501 and #498 leave:**
   - **The move onto the centres is exact for a straight intensity.** At a rod's top about o²/2 · I'' is left;
     without noise the rods are fitted within 0.0003° of their true centres (`tests/test_gid_centres_501.py`).
@@ -139,11 +182,12 @@ From `nx.csv`:
 |---|---|---|---|
 | 'fit', header (before) | 271.0 mm | 1.0864 ± 0.0136 | 0.97σ / 1.06σ |
 | 'fit', calibrated | 265.9 ± 1.2 mm | 1.0839 ± 0.0135 | −0.03σ / +0.05σ |
-| 'beam', header | 271.0 mm | 1.1908 ± 0.0151 | 0.90σ / 0.99σ |
-| 'beam', calibrated as they are | 265.8 ± 1.1 mm | 1.1898 ± 0.0149 | −0.05σ / +0.03σ |
-| **'beam', calibrated (now)** | **265.9 ± 1.2 mm** | **1.2038 ± 0.0151** | −0.09σ / −0.01σ |
+| 'beam', header | 271.0 mm | 1.1583 ± 0.0147 | 0.90σ / 0.99σ |
+| 'beam', calibrated as they are | 265.8 ± 1.1 mm | 1.1584 ± 0.0146 | −0.05σ / +0.03σ |
+| **'beam', calibrated (now)** | **265.9 ± 1.2 mm** | **1.1569 ± 0.0146** | −0.09σ / −0.01σ |
 
-Before #489 the 'beam' rows read 1.1616, 1.1612 and 1.1623; only the factor moved, not the map. Before #501
+With each level's own light (before #500) the 'beam' rows read 1.1908, 1.1898 and 1.2038, and before #489
+1.1616, 1.1612 and 1.1623. #489 moved only the factor, not the map. Before #501
 the last column read 1.47 / 1.57, −0.11 / −0.03, 1.41 / 1.50, 0.16 / 0.24 and −0.16 / −0.08σ: part of what
 read as the header's error was the cells' offset. The calibrated level's peak has a fit σ of 0.0036° and a
 distance term of 0.0021° (`nx_centres_501.csv`).
@@ -152,16 +196,16 @@ distance term of 0.0021° (`nx_centres_501.csv`).
   1.1623 to 1.2038, and level 2's factor is 1.036 (`nx_light_margins.csv`). The synthetic sets read −2.45 to
   −2.42 % low and now read −0.03 to +0.04 %. NX's two levels light stretches whose mean light differs more,
   and their light differs in shape (#500). Over the whole shared stretch NX's factor is 1.024 (+2.4 %); with
-  5 mm off each end it is 1.045 (+4.5 %).
+  5 mm off each end it is 1.045 (+4.5 %). #500 takes the join to 1.1569: with one light for the set, level
+  2's 4 frames no longer set a light of their own.
 
-- **The response moves the join most.** Changing the response moves it by 0.104–0.120. Changing the distance
-  moves it by 0.003 with 'fit' and by 0.013 with 'beam': the stretch the light is matched over moves with
-  the distance.
+- **The response moves the join most.** Changing the response moves it by 0.072–0.075 (0.104–0.120 before
+  #500). Changing the distance moves it by 0.003 with 'fit' and by 0.0015 at most with 'beam'.
 - **The calibrated distance puts the patched peak on the single frames,** within 0.1σ against about 1σ at
   the header (1.4–1.6σ before #501).
 - **Dividing the light out moves NX's distance by 0.1 mm only,** so NX's short distance is not this bias.
-- **Cost:** the first patch of a new selection takes about 12 s longer for the calibration (14.3 s against
-  2.0 s at the header, 'beam'); it is kept after.
+- **Cost:** the first patch of a new selection takes about 12 s longer for the calibration (14.2 s against
+  2.5 s at the header, 'beam'); it is kept after.
 
 ## The private survey (summary values only)
 
@@ -201,11 +245,16 @@ and then the conditions and the figure from `synthetic.csv`. `--figure-only` mak
 figure again from `synthetic.csv` and `nx.csv`.
 `python tests/tools/gid_centres_498.py` (about 8 min at `--jobs 16`) writes `centres_498.csv`,
 `centres_498_summary.csv` and `nx_centres_501.csv` (`--nx-only`: NX alone, about two minutes).
+`python tests/tools/gid_shared_light_500.py` (about 26 min at `--jobs 16`) writes `shared_light_500.csv`,
+`shared_light_500_summary.csv` and `nx_light_500.csv` (`--nx-only`: NX alone, about half a minute).
 `python tests/tools/gid_calibration_490.py` (about 13 min at `--jobs 12`) writes `calibration_490.csv` and
 `calibration_490_summary.csv`. The geometry figures: `python tests/tools/pinhole_figures.py --only 9 10 11`.
 The tests: `tests/test_gid_defaults_483.py` (its slow test checks the calibration's coverage on 12 sets),
 `tests/test_synthetic_gid_pinhole.py`. The 30-set runs (2026-12-07) used `lss_core` and the generator at
 `3d095389`, the #483 push, unchanged at `afb82de7`; `defaults_483.py`'s products since #489 add #489's
 change (its commit) to that code, and those of 2026-12-07 since #501 (the synthetic, conditions and NX files,
-the figure, `centres_498*.csv`) are at `f7e054c2` with #501 and #498's change (its commit). The first run, 10 sets, used `efb1e2a0` plus the uncommitted #483 fix
+`centres_498*.csv`) are at `f7e054c2` with #501 and #498's change (its commit). Since #500 the synthetic,
+conditions and NX files and the figure, and `shared_light_500*.csv` and `nx_light_500.csv`, are at
+`a2fbc28d` with #500's change (its commit). `centres_498*.csv` and `nx_centres_501.csv` stay at #501's: one
+light moves none of their coverages by more than 0.05 (the tool rerun at #500, not committed). The first run, 10 sets, used `efb1e2a0` plus the uncommitted #483 fix
 round.

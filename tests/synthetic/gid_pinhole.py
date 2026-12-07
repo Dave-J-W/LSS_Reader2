@@ -196,6 +196,7 @@ class RodTruth:
 
 
 NX_BEAM = (5.7, 40.0)                # NX 11's beam as response 'physical' fits it: centre 5.7 mm, 64 µm high (#483)
+NX_STOPPED = (None, 4)               # NX 11 + 12's layout (#500): scan 12 (dth 14 18 40) stopped after 4 frames
 
 
 def beam_axis_points(g, ncols=195):
@@ -262,7 +263,7 @@ class GIDTruth:
     """What was written: the truth function, every level, scan and frame, and the geometry's numbers."""
     truth: RodTruth
     levels: list                     # dicts: index, qz, beta0_deg, scale (the first scan's), scans (numbers)
-    scans: dict                      # number -> dict(level, part, dth_start, dth_stop, points, scale, seconds)
+    scans: dict                      # number -> dict(level, part, dth_start, dth_stop, points, planned_points, scale, seconds)
     frames: list                     # dicts: scan, index, level, dth_deg, monitor, scale, counts_in_columns
     name: str = ''
     seed: object = None
@@ -384,7 +385,7 @@ def _parts(first, last, k, overlap):
 def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0, 18.0), seed=None, truth=None,
              monitor=1.0e6, ctime=7.0, level_scales=None, scan_scales=None, overlap=0.3, response=None,
              first_scan=1, compress=True, monitor_jitter=0.002, t0=T0_EPOCH, frames_dir='pilatus', header_dp=None,
-             beam=None):
+             beam=None, stopped=None):
     """Write ``root``/``name`` (SPEC) and ``root``/``frames_dir``/``name``_SCAN-n_####.tif: Det_Th scans at
     ``levels`` Qz levels (an integer 1..19, or a list of Qz values; module docstring), ``scans_per_level`` scans
     each, ``points`` frames per scan (the first scan alone: NX's 41 over 14°..18°).
@@ -398,7 +399,10 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     distance the scans' ``#B1`` states (mm; default the true `DP` the frames are drawn at), so that a header off
     by a known amount tests a distance calibration (#483). ``beam``: (centre, FWHM) in mm of the beam's light along
     its axis (`beam_light`, `NX_BEAM`), multiplying each frame's columns by the light on the footprint point they see,
-    normalised to mean 1 over the frames' lit columns (default None: uniform light). Returns (SPEC path, `GIDTruth`)."""
+    normalised to mean 1 over the frames' lit columns (default None: uniform light). ``stopped`` (#500): per level,
+    the points each of its scans wrote before it stopped (None: all ``points``), the scan's command line still the
+    planned one, as NX's scan 12 (`NX_STOPPED`: ``dth 14 18 40``, stopped after 4 frames at 14.0-14.3°).
+    Returns (SPEC path, `GIDTruth`)."""
     root = str(root)
     truth = truth or RodTruth()
     qzs, betas = level_betas(levels, truth.alpha_deg, truth.wavelength)
@@ -411,6 +415,9 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     lscale = np.ones(nlev) if level_scales is None else np.asarray(level_scales, float)
     if len(lscale) != nlev:
         raise ValueError('level_scales: one per level (%d)' % nlev)
+    nstop = [points if stopped is None or stopped[k] is None else int(stopped[k]) for k in range(nlev)]
+    if stopped is not None and (len(stopped) != nlev or not all(1 <= n <= points for n in nstop)):
+        raise ValueError('stopped: one per level (%d), each None or 1..points' % nlev)
     sscale = np.ones(scans_per_level) if scan_scales is None else np.asarray(scan_scales, float)
     if len(sscale) != scans_per_level:
         raise ValueError('scan_scales: one per scan of a level (%d)' % scans_per_level)
@@ -423,11 +430,11 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
         # map's scale is the truth's (the beam's light: to its mean over the frames' lit columns, the scale then
         # the truth's only roughly, since the reader's 'beam' normalises over its bins on the beam axis)
         used, light = np.zeros(195, bool), []
-        for q, b in zip(qzs, betas):
+        for q, b, nk in zip(qzs, betas, nstop):
             an = math.asin(q * truth.wavelength / (4 * math.pi))
             b0 = math.asin(2 * math.sin(an) - math.sin(a_true))
             for d0, d1 in _parts(dth[0], dth[1], scans_per_level, overlap):
-                for d in np.linspace(_r(d0), _r(d1), points):
+                for d in np.linspace(_r(d0), _r(d1), points)[:nk]:
                     pf = ph.PinholeFrame(np.zeros((1, 195)), 1.0, _geometry(_r(d), an, a_true, b0, truth.wavelength),
                                          (_r(_P_VALUES['S1L']) + _r(_P_VALUES['S1R']), _r(_P_VALUES['S1T']) + _r(_P_VALUES['S1B']),
                                           _r(_P_VALUES['S4L']) + _r(_P_VALUES['S4R']), a_true, S2D, DP),
@@ -456,7 +463,7 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
             mons = np.round(monitor * (1 + (monitor_jitter * rng.standard_normal(points) if rng is not None
                                             else np.zeros(points))))
             rows = []
-            for i, d in enumerate(dths):
+            for i, d in enumerate(dths[:nstop[k]]):
                 tt, bb, w, lit, _pf = frame_model(d, alpha_nom, a_true, beta0, truth.wavelength, mons[i], num)
                 mu = mons[i] * scale * w * lit[None, :] * truth(np.degrees(tt), np.degrees(bb))
                 if resp is not None:
@@ -477,10 +484,10 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
                                    GID_COLUMNS, rows, motors, qz=qz_k, hk=(rows[0][1], 0.0),
                                    image='%s_SCAN-%d_0000.tif' % (name, num),
                                    dp=DP if header_dp is None else float(header_dp)))
-            scans[num] = dict(level=k, part=j, dth_start=float(dths[0]), dth_stop=float(dths[-1]), points=points,
-                              scale=scale, seconds=ctime)
+            scans[num] = dict(level=k, part=j, dth_start=float(dths[0]), dth_stop=float(dths[nstop[k] - 1]),
+                              points=nstop[k], planned_points=points, scale=scale, seconds=ctime)
             level['scans'].append(num)
-            epoch += points * (ctime + 3.0) + 60.0
+            epoch += nstop[k] * (ctime + 3.0) + 60.0
             num += 1
         levels_out.append(level)
     spec = os.path.join(root, name)

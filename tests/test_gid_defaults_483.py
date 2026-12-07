@@ -124,13 +124,17 @@ def test_a_beam_profile_is_what_the_response_beam_follows(tmp_path):
     #489: the join between the levels is the true 1.25 with 'beam', since the second level's R(x) is matched to
     the first level's over the stretch of the beam axis both levels light (`pinhole.common_beam_stretch`). With
     each normalised over its own stretch, the join was 2.42 % low: over level 2's stretch the beam's mean light
-    is higher. 'fit' still reads 3.99 % low; it is not the default."""
+    is higher. 'fit' still reads 3.99 % low; it is not the default. #500: one light for the set (the default since
+    2026-12-07, ``beam_levels`` 'shared') reads the same join here (measured +0.01 % 'each', +0.04 % 'shared'); #489's
+    matching is what 'each' does."""
     spec, truth = gp.make_set(str(tmp_path), levels=2, points=41, seed=None, level_scales=[1, 0.8], beam=gp.NX_BEAM)
     assert truth.beam == gp.NX_BEAM and truth.constants['beam_norm'] > 0
     e = Experiment(spec)
     spread, join = {}, {}
-    for resp in ('beam', 'fit'):
-        r = e.gid(truth.scan_numbers(), params=GIDParams.for_detector((487, 195), response=resp, distance='header'))
+    for resp, levels in (('beam', 'each'), ('beam', 'shared'), ('fit', 'each')):
+        r = e.gid(truth.scan_numbers(), params=GIDParams.for_detector((487, 195), response=resp, distance='header',
+                                                                      beam_levels=levels))
+        resp = resp if levels == 'each' else 'shared'
         ref = truth.binned_map(r.x, r.y)
         ok = np.isfinite(r.data) & np.isfinite(ref) & (ref > 0)
         rel = r.data[ok] / ref[ok]
@@ -139,18 +143,21 @@ def test_a_beam_profile_is_what_the_response_beam_follows(tmp_path):
         join[resp] = r.info['join']['factors']['middle Qz'][0] / 1.25 - 1
         stretch = r.info['join']['beam_norm']
         assert (stretch is not None) == (resp == 'beam')
+        assert r.info['join']['beam_levels'] == {'beam': 'each', 'shared': 'shared', 'fit': None}[resp]
     assert spread['beam'][0] > 0.95 and spread['beam'][1] < 1.05
+    assert spread['shared'][0] > 0.95 and spread['shared'][1] < 1.05 and abs(join['shared']) < 0.003
     assert spread['fit'][1] - spread['fit'][0] > 3 * (spread['beam'][1] - spread['beam'][0])
-    assert abs(join['beam']) < 0.003 and join['fit'] < -0.02                   # measured +0.03 % and −3.99 %
+    assert abs(join['beam']) < 0.003 and join['fit'] < -0.02                   # measured +0.01 % and −3.99 %
 
 
 def test_the_levels_share_one_scale_of_the_light(tmp_path):
     """#489: the stretch of the beam axis every level lights; over it each later level's R(x) is matched to the
-    first level's, whose map stays as it is on its own; only the later levels' scale moves."""
+    first level's, whose map stays as it is on its own; only the later levels' scale moves. Since #500 this is
+    ``beam_levels`` 'each'; the default fits one light on all levels (tests/test_gid_shared_light_500.py)."""
     spec, truth = gp.make_set(str(tmp_path), levels=2, points=41, seed=None, beam=gp.NX_BEAM)
     e = Experiment(spec)
     frames, _ = e.gid_frames(truth.scan_numbers())
-    gpar = GIDParams.for_detector((487, 195), distance='header')
+    gpar = GIDParams.for_detector((487, 195), distance='header', beam_levels='each')
     byqz = gm.pinhole_frames(frames, gpar)
     stretches = [ph.lit_stretch(lv) for lv in byqz]
     lo, hi = ph.common_beam_stretch(byqz)

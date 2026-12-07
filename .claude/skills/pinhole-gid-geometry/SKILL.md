@@ -92,16 +92,18 @@ reader's `source_positions`.
 | 'fit' distorts the map under a narrow beam | a factor per column can't follow light that moves across the columns | 'beam' |
 | peak against single frames looks perfect for 'beam' | frames divided by the light share 'beam''s R(x), and so does the default calibrated distance | also compare the frames as they are (the survey's `single_centre_raw`), both maps at one distance, the frames-agree χ²/dof (`consistency_chi2`), and a truth control (`NX_BEAM` against `beam=None`) |
 | Fit and the patch give different distances | they share one path and one cache (`calibrate_frames` is `patch_distance`), so the selection or settings differ, or the Fit label is stale | press Fit again. The key holds the rows, qz_decimals, normalise/absfac, footprint and arm correction, not the response or the distance mode. A reliable Fit fills the distance box, and the patch then says "as typed"; Defaults zeroes the box but leaves the Fit label |
-| a remade old recipe changes its map | recipes before 2026-12-06 meant 'fit' and the header | `BEFORE_483` is injected; name both settings in new recipes |
+| a remade old recipe changes its map | recipes before 2026-12-06 meant 'fit' and the header, before 2026-12-07 each level's own light | `BEFORE_483` and `BEFORE_500` are injected; the window's recipe names all three settings |
+| a level's light R(x) differs in shape from another's, the join depends on the stretch it is matched over | a short level (a scan that stopped early: NX's 12 has 4 frames) cannot tell its light from its scattering | one light for the set (`beam_levels` 'shared', the default since #500); draw such a set with `make_set(stopped=gp.NX_STOPPED)` |
+| a synthetic study called "as NX 11 + 12" | NX's level 2 is 4 frames over 0.3°, not 41 over 4° | `stopped=gp.NX_STOPPED` for NX's layout |
 
 ## Expected numbers (public NX 11 + 12, a regression check)
 
 - **Header and calibration:** header 271 mm; calibrated on the low Qz level, 265.9 ± 1.2 mm. Dividing the light
   out moves it by 0.1 mm.
 - **Single frames of scan 11's peak at 16.63°:** χ²/dof 3.69 at the header, 1.41 at the calibrated distance.
-- **Join (middle / low Qz):** 1.0864 ± 0.0136 with 'fit' and the header; 1.2038 ± 0.0151 at the defaults.
-  It was 1.1623 before #489, when each level's light had its own scale. The map is the same: a join factor
-  that moves with the light's scale leaves the patched map alone. The response moves it most.
+- **Join (middle / low Qz):** 1.0864 ± 0.0136 with 'fit' and the header; 1.1569 ± 0.0146 at the defaults,
+  one light for the set (#500). With each level's own light it reads 1.2038 ± 0.0151 (1.1623 before #489).
+  NX's scan 12 stopped after 4 of its 41 frames (Det_Th 14.0–14.3°): too few for a level's own light.
 - **Synthetic** (the recipe above: header 276 mm, `NX_BEAM`, seed 1): the frames as they are give 267.7 ±
   0.3 mm, with the light divided out 270.9 ± 0.3 mm.
 - **The calibration's error is honest:** its pull SD is 0.67–1.14 over 30 sets per condition (#490). Ten
@@ -114,8 +116,9 @@ reader's `source_positions`.
 - **The distance's error in a centre (#498):** `gid.centre_distance_error(join_info, centre, ...)` gives
   |∂2θ/∂D|·σ_D from `info['two_theta_per_mm']`; `GIDResult.distance_error` and the window's Fit peaks on an
   H cut add it. Only for a calibrated distance (a typed or header one has no σ) and only in-plane.
-- **Known limits:** on real data the levels' light differs in shape, so the join factor carries about ±1 %
-  beside its error (#500). The workbook's Fits sheet keeps the fit's σ alone.
+- **Known limits:** the join of a level of 4 frames is about 1 % low with one light (−0.8 to −1.5 %; noise-free −0.8 to
+  −1.0 %, inside its stated 1.2 %; `shared_light_500_summary.csv`). The workbook's Fits sheet keeps the fit's
+  σ alone (#503).
 
 ## Related skills
 

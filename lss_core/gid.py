@@ -93,6 +93,9 @@ class GIDParams:
     join_estimator: str = 'ml'        # scan and level factors: 'ml' (likelihood, P46, 2026-11-23) or 'ivw' (before)
     join_method: str = 'chain'        # 'chain' (pairwise joins) or 'joint' (every scan and level refitted at once; #263)
     unmatched_levels: str = 'refuse'  # a level with no β overlap: 'refuse', or 'unscaled' (stopgap, seam marked)
+    beam_levels: str = 'shared'       # response 'beam' (#500, 2026-12-07): one R(x) for the set, fitted on all its
+    #                                   levels at once (pinhole.shared_beam), or 'each' level its own (#489's
+    #                                   scale; before). A recipe that does not name it remakes with 'each'
     normalise: str = 'monitor'        # each frame per monitor ('monitor', as collected), × A(n) ('absorbers') or per
     #                                   incident photon ('photons'); the owner, 2026-11-29 (NORMALISE, frame_scale)
     absfac: object = None             # the absorber model for 'absorbers'/'photons': None, from each scan's energy
@@ -581,6 +584,8 @@ DISTANCES = ('calibrate', 'header')
 DISTANCE_WORDS = {'calibrate': 'calibrated per set (header where it cannot be)', 'header': 'the header value'}
 # what a recipe written before #483 (2026-12-06) meant by naming neither setting (lss_core.live.remake)
 BEFORE_483 = {'response': 'fit', 'distance': 'header'}
+# and one written before #500 (2026-12-07) by not naming beam_levels: each level its own light
+BEFORE_500 = {'beam_levels': 'each'}
 _DISTANCE_CACHE, _DISTANCE_CACHE_SIZE = {}, 16
 _DISTANCE_LOCK = None
 
@@ -750,6 +755,8 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     from .progress import parallel_map
     import threading
     gp = params
+    if gp.beam_levels not in ('each', 'shared'):
+        raise GIDError("beam_levels: 'each' or 'shared', not %r" % (gp.beam_levels,))
     byqz = pinhole_frames(frames, params)
     if len(byqz) > len(LEVEL_NAMES):
         raise GIDError('The selected frames lie at %d Qz levels; a GID patch takes at most %d (the frames of '
@@ -763,7 +770,15 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     # #489: with the response 'beam', every level's R(x) after the first matched to the first level's over the
     # stretch of the beam axis all of them light, so that the join between levels sees one scale of the light,
     # not the mean light over each level's own stretch; the first level's map is as it is on its own
-    stretch = pinhole.common_beam_stretch(byqz) if gp.response == 'beam' else None
+    # #500: one light for the set, fitted on all its levels at once; then no level's light is matched to another's
+    light = None
+    if gp.response == 'beam' and gp.beam_levels == 'shared':
+        try:
+            light = pinhole.shared_beam(byqz, gp.row_min, gp.row_max, edges, gp.area_correction, gp.polarisation,
+                                        gp.angles)
+        except ValueError as e:
+            raise GIDError('One light for the set (beam_levels \'shared\') could not be fitted: %s.' % e)
+    stretch = pinhole.common_beam_stretch(byqz) if gp.response == 'beam' and light is None else None
     norm = [None]
     infos, level_info, levels = [], [], []
     log = [] if log is None else log
@@ -780,7 +795,7 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
                                         beam_centre_mm=gp.beam_centre_mm, beam_fwhm_um=gp.beam_fwhm_um or None,
                                         beam_h_fwhm_mm=gp.beam_h_fwhm_mm, apply_joins=gp.apply_joins,
                                         angles=gp.angles, join_estimator=gp.join_estimator,
-                                        beam_norm=norm[0] if k else None)
+                                        beam_norm=norm[0] if k else None, beam_light=light)
             except ValueError as e:
                 raise GIDError('The %s level (scans %s) could not be mapped: %s.' % (LEVEL_NAMES[k], scans, e))
             if np.size(res[0]) == 0:
@@ -831,6 +846,7 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     jinfo['distance'] = {k: v for k, v in distance.items() if k != 'calibration'}   # plain values only
     jinfo['beam_norm'] = None if norm[0] is None else dict(stretch_mm=(float(norm[0][0]), float(norm[0][1])),
                                                            first_level_mean=float(norm[0][2]))   # #489
+    jinfo['beam_levels'] = (gp.beam_levels if light is not None else 'each') if gp.response == 'beam' else None   # #500
     if progress is not None:
         progress('joined', len(byqz), len(byqz))
     return patch, levels, level_info, jinfo

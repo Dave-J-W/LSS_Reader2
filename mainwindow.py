@@ -8522,9 +8522,14 @@ class MainWindow (QMainWindow):
                       'strip is FWHM / sin(alpha) = %.1f mm long. Other levels: in the log.' % phys['fwhm_mm'])
             beam=info.get('beam')
             if beam and np.isfinite(beam['centre_mm']):
-                text+='; beam on the sample: centre %.1f mm, FWHM %.1f mm (response "beam")' % (beam['centre_mm'],beam['fwhm_mm'])
+                text+='; beam on the sample: centre %.1f mm, FWHM %.1f mm (response "beam"%s)' % (
+                    beam['centre_mm'],beam['fwhm_mm'],', one light for the set' if beam.get('shared') else '')
                 tip+=(' Beam: the response along the beam axis, x = 0 at the sample centre, positive downstream; '
-                      'its centre and FWHM are where and how long the lit strip is.')
+                      'its centre and FWHM are where and how long the lit strip is.'+(
+                          ' One light for the set (#500): fitted on every Qz level at once, since all see the same '
+                          'beam on the same footprint. Fitted per level, a level of few frames (a scan that '
+                          'stopped early) takes its scattering for light, and the join between levels reads '
+                          'wrong (by +8 to +32 % on average, on synthetic sets with a level of 4 frames).' if beam.get('shared') else ''))
         dist=(getattr(self,'gidJoinInfo',None) or {}).get('distance') if self.gidParams.pinhole else None
         if dist:
             if dist['source']=='calibrated':
@@ -9089,8 +9094,8 @@ class MainWindow (QMainWindow):
         changed=gp.changed()
         if not changed and gp!=gidmod.GIDParams.for_detector(self.pilShape()):
             changed=['row_max']
-        if gp.pinhole:                 # #483: always named, so that a recipe of today remakes as it was made
-            changed+=[k for k in gidmod.BEFORE_483 if k not in changed]
+        if gp.pinhole:                 # #483, #500: always named, so that a recipe of today remakes as it was made
+            changed+=[k for k in list(gidmod.BEFORE_483)+list(gidmod.BEFORE_500) if k not in changed]
         return gp,changed
 
     def gidBackgroundScript(self):
@@ -14020,6 +14025,9 @@ class MainWindow (QMainWindow):
             g=dict(section.get('gid') or {})
             if g and 'distance' not in g:          # saved before #483 (2026-12-06): the header distance then
                 for k,v in gidmod.BEFORE_483.items():
+                    g.setdefault(k,v)
+            if g and 'beam_levels' not in g:       # saved before #500 (2026-12-07): each level its own light
+                for k,v in gidmod.BEFORE_500.items():
                     g.setdefault(k,v)
             self.gidParams=gidmod.GIDParams(**{k:v for k,v in g.items() if k in names})
             return True

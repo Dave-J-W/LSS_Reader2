@@ -905,7 +905,7 @@ def shared_light(beam, stretch, bin_mm=BEAM_BIN_MM):
 
 
 def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, iterations=20, scans=None,
-                  norm=None):
+                  norm=None, groups=None):
     """The response as a function of the point on the beam axis a column
     looks at (owner, 2026-11-19): one profile R(x), shared by all frames,
     estimated as ``column_response`` does (alternately S(2θ) = ΣN/Σ(W·R) and
@@ -918,7 +918,8 @@ def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, itera
     the lit bins whose centres lie between first and last (mm; the stretch
     every level of a set lights, ``common_beam_stretch``) is ``mean`` (the
     first level's there, ``shared_light``), where at least
-    ``BEAM_NORM_MIN_MM`` of lit bins lie in it."""
+    ``BEAM_NORM_MIN_MM`` of lit bins lie in it. ``groups`` (#500): per frame, the Qz level it belongs to, each
+    with its own S(2θ), so that one R(x) is fitted over every level of a set (``shared_beam``)."""
     nb = len(edges) - 1
     idx = np.digitize(theta, edges) - 1
     fin = np.isfinite(xsrc)
@@ -928,6 +929,10 @@ def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, itera
     xpix = np.broadcast_to(xb[:, None, :], counts.shape)
     ok = np.isfinite(theta) & (idx >= 0) & (idx < nb) & (xpix >= 0)
     n_ok, w_ok, i_ok, x_ok = counts[ok], weights[ok], idx[ok], xpix[ok]
+    if groups is not None:                                  # #500: S(2θ) per level, one R(x)
+        g = np.unique(np.asarray(groups), return_inverse=True)[1]
+        i_ok = np.broadcast_to(g[:, None, None], counts.shape)[ok] * nb + i_ok
+        nb = nb * (int(g.max()) + 1)
     if scans is not None and len(set(scans)) > 1:           # each scan its own scale (P42)
         sc = np.broadcast_to(np.unique(scans, return_inverse=True)[1][:, None, None], counts.shape)[ok]
         nsc = int(sc.max()) + 1
@@ -956,6 +961,45 @@ def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, itera
             r = r * (float(norm[2]) / r[shared].mean())
     per = np.where(xb >= 0, r[np.clip(xb, 0, nx - 1)], 1.0)
     return per, (centres, r)
+
+
+def light_at(beam, xsrc):
+    """R at each (frame, column) of a profile ``beam`` (x bin centres, R(x); ``beam_response``'s bins of
+    ``BEAM_BIN_MM``) looked up as ``beam_response`` does it: the bin each column's point on the beam axis falls in
+    (``source_positions``); 1 where it falls in none or the column is not used (#500)."""
+    centres, r = (np.asarray(a, float) for a in beam)
+    bin_mm = float(centres[1] - centres[0]) if len(centres) > 1 else BEAM_BIN_MM
+    x0 = centres[0] - bin_mm / 2
+    fin = np.isfinite(xsrc)
+    xb = np.where(fin, np.floor((np.where(fin, xsrc, x0) - x0) / bin_mm), -1).astype(int)
+    inside = (xb >= 0) & (xb < len(r))
+    return np.where(inside, r[np.clip(xb, 0, len(r) - 1)], 1.0)
+
+
+def shared_beam(levels, row_lo, row_hi, edges, area=True, pol=True, angles='exact'):
+    """One light R(x) along the beam axis for every Qz level of a set (#500, response 'beam'): ``beam_response``
+    over all the levels' frames at once, each level with its own S(2θ) (``groups``) and each scan its own
+    scale. Every level is lit by the same beam over the same footprint, so the light is one. Fitted per level,
+    a short level (NX's scan 12: 4 frames over 0.3° of Det_Th) cannot tell its light from its scattering: on
+    synthetic sets of NX's layout its R(x) took up the scattering and the join read +8 to +32 % high on
+    average. Returns (x bin centres, R(x)), R with mean 1 over its lit bins; None for fewer than two levels."""
+    if len(levels) < 2:
+        return None
+    ncols = levels[0][0].counts.shape[1]
+    th, nf, ww, xs, groups, scans = [], [], [], [], [], []
+    for k, lv in enumerate(levels):
+        theta, _, _, w, _, nfit, _ = _level_arrays(lv, row_lo, row_hi, 'beam', area, pol, angles)
+        x = source_positions(lv, ncols)
+        x = np.where(np.isfinite(theta).any(axis=1), x, np.nan)
+        th.append(theta)
+        nf.append(nfit)
+        ww.append(w)
+        xs.append(x)
+        groups += [k] * len(lv)
+        scans += [f.scan for f in lv]
+    _, beam = beam_response(np.concatenate(th), np.concatenate(nf), np.concatenate(ww), np.asarray(edges, float),
+                            np.concatenate(xs), scans=scans, groups=groups)
+    return beam
 
 
 LIGHT_MIN = 0.05       # columns lit below this fraction of the mean light are left out of a single-frame fit (#483)
@@ -1548,9 +1592,55 @@ def _widest_common_window(seen):
     return win
 
 
+def _level_arrays(frames, row_lo, row_hi, response='fit', area=True, pol=True, angles='exact'):
+    """What ``level_map`` bins, per frame (frames, rows, columns): each pixel's 2θ (degrees; NaN outside the
+    frame's usable columns) and β, its counts n and variance v (None without a background), the weights W, the
+    counts the response is fitted to, and each column's 2θ per mm of S4-detector distance (#498). Shared with
+    ``shared_beam`` (#500), so that one light fitted over all levels sees the arrays each level's map uses."""
+    ncols = frames[0].counts.shape[1]
+    nrows = frames[0].counts.shape[0]
+    rows = np.arange(row_lo, row_hi + 1)
+    theta, beta_px, n, w, v, gross, per_mm = [], [], [], [], [], [], []
+    for f in frames:
+        cols = frame_columns(f, ncols)
+        if angles == 'per_axis':                                         # before 2026-11-19 (C21)
+            tt = np.repeat(column_two_theta(ncols, f.geom)[None, :], len(rows), axis=0)
+            bb = np.repeat(row_beta(nrows, f.geom)[rows][:, None], ncols, axis=1)
+        else:
+            tt, bb = pixel_angles(f.geom, rows, np.arange(ncols))      # exact, per pixel (IMG_COO_CONV)
+        use = np.zeros(ncols, bool)
+        use[cols] = True
+        theta.append(np.where(use[None, :], np.degrees(tt), np.nan))
+        beta_px.append(np.degrees(bb))
+        per_mm.append(two_theta_per_mm(f.geom, ncols, 0.5 * (row_lo + row_hi), angles))   # #498, per column
+        nf, vf = frame_counts(f, row_lo, row_hi)
+        n.append(nf)
+        v.append(vf)
+        if f.background is not None:                   # #467: what the frame counted, for the response
+            gross.append(frame_counts(dataclasses.replace(f, background=None), row_lo, row_hi)[0])
+        else:
+            gross.append(nf)
+        w.append(frame_weights(f.geom, nrows, ncols, f.monitor / f.scale, f.areainfo, row_lo, row_hi,
+                               area and not response.startswith('physical'), pol, angles=(tt, bb)))
+    theta, beta_px, n, w = np.array(theta), np.array(beta_px), np.array(n), np.array(w)
+    # masked pixels (< 0) count nothing (frame_counts); with a background (#466) n is N − kB, not clipped, and v
+    # its variance N + k²σ_B²: the map's counting error. The joins and the peak searches take n as if it were
+    # Poisson (an approximation where the background is a large part of N); the response is fitted to N (#467).
+    bg = any(f.background is not None for f in frames)
+    v = np.where(np.isfinite(theta), np.array(v), 0.0) if bg else None
+    n = np.where(np.isfinite(theta), n, 0.0)
+    # #467: the response is fitted to the counts as measured (N >= 0), not to N - kB. Where the background is most
+    # of the counts, N - kB cancels in whole columns and the fit has no solution: a column's response came out
+    # negative, or 1e9 times the others, and the last bits of the subtraction decided which 2theta bins a level
+    # kept (Windows patched NX 11 + 12 with frame 0 as background at factor 1, Linux refused). Without a
+    # background the counts are the same: nothing changes.
+    nfit = np.where(np.isfinite(theta), np.array(gross), 0.0) if bg and RESPONSE_COUNTS == 'measured' else n
+    return theta, beta_px, n, w, v, nfit, per_mm
+
+
 def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_step_deg=0.0, log=None,
               min_frames=2, edges=None, beam_centre_mm=None, beam_fwhm_um=None, beam_h_fwhm_mm=BEAM_H_FWHM_MM,
-              apply_joins=True, angles='exact', join_estimator='ml', beam_norm=None):
+              apply_joins=True, angles='exact', join_estimator='ml', beam_norm=None, beam_light=None):
     """Pinhole map of one Qz level: every usable column at its own 2θ,
     binned as ΣN/ΣW; scans of the level joined by one factor each (fitted on
     the rows-summed profiles over their common bins, as the window's
@@ -1588,7 +1678,9 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     last, mean): R(x) scaled so that its mean over that stretch of the beam
     axis (mm; the one every level of a set lights, ``common_beam_stretch``)
     is the first level's there (``shared_light``), so that the levels' maps
-    carry the light on one scale; None: mean 1 over the level's own lit bins. info['two_theta_per_mm']
+    carry the light on one scale; None: mean 1 over the level's own lit bins. ``beam_light`` (#500): the set's
+    one light (x bin centres, R(x); ``shared_beam``), used as it is instead of fitting the level's own
+    (``beam_norm`` is then not used; info['beam']['shared'] True). info['two_theta_per_mm']
     (#498): each kept bin's shift in 2θ (degrees) per mm of S4–detector distance, its pixels'
     ``two_theta_per_mm`` weighted by W: a feature of the map moves by it when the distance is off.
     info['all_offset_weights'] (#501): Σ W (2θ − the bin's centre) over each cell's pixels, the layout of
@@ -1599,45 +1691,9 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     if join_estimator not in ('ml', 'ivw'):
         raise ValueError("join_estimator: 'ml' or 'ivw', not %r" % (join_estimator,))
     ncols = frames[0].counts.shape[1]
-    nrows = frames[0].counts.shape[0]
     g0 = frames[0].geom
     step = bin_step_deg if bin_step_deg > 0 else math.degrees(PIXEL_MM / g0.d_pinhole)
-    rows = np.arange(row_lo, row_hi + 1)
-    theta, beta_px, n, w, v, gross, per_mm = [], [], [], [], [], [], []
-    for f in frames:
-        cols = frame_columns(f, ncols)
-        if angles == 'per_axis':                                         # before 2026-11-19 (C21)
-            tt = np.repeat(column_two_theta(ncols, f.geom)[None, :], len(rows), axis=0)
-            bb = np.repeat(row_beta(nrows, f.geom)[rows][:, None], ncols, axis=1)
-        else:
-            tt, bb = pixel_angles(f.geom, rows, np.arange(ncols))      # exact, per pixel (IMG_COO_CONV)
-        use = np.zeros(ncols, bool)
-        use[cols] = True
-        theta.append(np.where(use[None, :], np.degrees(tt), np.nan))
-        beta_px.append(np.degrees(bb))
-        per_mm.append(two_theta_per_mm(f.geom, ncols, 0.5 * (row_lo + row_hi), angles))   # #498, per column
-        nf, vf = frame_counts(f, row_lo, row_hi)
-        n.append(nf)
-        v.append(vf)
-        if f.background is not None:                   # #467: what the frame counted, for the response
-            gross.append(frame_counts(dataclasses.replace(f, background=None), row_lo, row_hi)[0])
-        else:
-            gross.append(nf)
-        w.append(frame_weights(f.geom, nrows, ncols, f.monitor / f.scale, f.areainfo, row_lo, row_hi,
-                               area and not response.startswith('physical'), pol, angles=(tt, bb)))
-    theta, beta_px, n, w = np.array(theta), np.array(beta_px), np.array(n), np.array(w)
-    # masked pixels (< 0) count nothing (frame_counts); with a background (#466) n is N − kB, not clipped, and v
-    # its variance N + k²σ_B²: the map's counting error. The joins and the peak searches take n as if it were
-    # Poisson (an approximation where the background is a large part of N); the response is fitted to N (#467).
-    bg = any(f.background is not None for f in frames)
-    v = np.where(np.isfinite(theta), np.array(v), 0.0) if bg else None
-    n = np.where(np.isfinite(theta), n, 0.0)
-    # #467: the response is fitted to the counts as measured (N >= 0), not to N - kB. Where the background is most
-    # of the counts, N - kB cancels in whole columns and the fit has no solution: a column's response came out
-    # negative, or 1e9 times the others, and the last bits of the subtraction decided which 2theta bins a level
-    # kept (Windows patched NX 11 + 12 with frame 0 as background at factor 1, Linux refused). Without a
-    # background the counts are the same: nothing changes.
-    nfit = np.where(np.isfinite(theta), np.array(gross), 0.0) if bg and RESPONSE_COUNTS == 'measured' else n
+    theta, beta_px, n, w, v, nfit, per_mm = _level_arrays(frames, row_lo, row_hi, response, area, pol, angles)
     if edges is None:
         lo, hi = np.nanmin(theta), np.nanmax(theta)
         edges = lo - step / 2 + step * np.arange(int(math.ceil((hi - lo) / step)) + 2)
@@ -1679,8 +1735,11 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     elif response == 'beam':
         xsrc = source_positions(frames, ncols)
         xsrc = np.where(np.isfinite(theta).any(axis=1), xsrc, np.nan)       # usable columns only
-        rfc, beam = beam_response(theta, nfit, w, edges, xsrc, scans=[f.scan for f in frames],
-                                  norm=beam_norm)
+        if beam_light is not None:                    # #500: the set's one light, fitted on all its levels
+            rfc, beam = light_at(beam_light, xsrc), beam_light
+        else:
+            rfc, beam = beam_response(theta, nfit, w, edges, xsrc, scans=[f.scan for f in frames],
+                                      norm=beam_norm)
         w = w * rfc[:, None, :]
         with np.errstate(invalid='ignore', divide='ignore'):
             used = np.isfinite(xsrc)
@@ -1820,8 +1879,8 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     res_deg, s4 = two_theta_resolution(frames[len(frames) // 2])
     if beam is not None:
         bc, bw = profile_width(*beam)
-        beam = dict(x_mm=beam[0], response=beam[1], centre_mm=bc, fwhm_mm=bw,
-                    norm=None if beam_norm is None else tuple(float(v) for v in beam_norm))
+        beam = dict(x_mm=beam[0], response=beam[1], centre_mm=bc, fwhm_mm=bw, shared=beam_light is not None,
+                    norm=None if beam_norm is None or beam_light is not None else tuple(float(v) for v in beam_norm))
     info = dict(response=r, factors=factors, step_deg=step, counts_used=float(n.sum()),
                 two_theta_resolution_deg=res_deg, two_theta_resolution_columns=res_deg / step, s4_mm=s4,
                 all_offset_weights=sxw, two_theta_per_mm=per_mm,
