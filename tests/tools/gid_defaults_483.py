@@ -231,6 +231,7 @@ def conditions(rows):
                          distance_error_median_mm=float(np.median(dm - TRUE_DP)),
                          distance_error_rms_mm=float(np.sqrt(np.mean((dm - TRUE_DP) ** 2))),
                          distance_coverage=float(np.mean(np.abs(dp) < 1)) if len(dp) else '',
+                         distance_pull_sd=float(np.std(dp, ddof=1)) if len(dp) > 1 else '',
                          join_bias_mean=float(np.mean(jb)), join_bias_se=float(np.std(jb, ddof=1) / math.sqrt(len(jb))),
                          join_pull_sd=float(np.std(jp, ddof=1)) if len(jp) > 1 else '',
                          join_within_1sigma=float(np.mean(np.abs(jp) < 1)) if len(jp) else '')
@@ -445,9 +446,11 @@ def figure(path, rows, conds, nx):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--out', default=OUT_DEFAULT)
-    ap.add_argument('--seeds', type=int, default=10, help='Poisson sets per condition (header × light)')
+    ap.add_argument('--seeds', type=int, default=30, help='Poisson sets per condition (header × light; #490: 10 sets read one '
+                    "condition's pull SD 1.49, 30 read 1.01)")
     ap.add_argument('--jobs', type=int, default=4, help='processes for the synthetic sets')
-    ap.add_argument('--figure-only', action='store_true', help='redraw from the CSVs in --out')
+    ap.add_argument('--figure-only', action='store_true',
+                    help='conditions.csv and the figure again from synthetic.csv and nx.csv in --out')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     os.chdir(ROOT)
@@ -465,7 +468,9 @@ def main(argv=None):
                         r[k] = x if np.isfinite(x) else v
             return rr
         rows, nx = read('synthetic.csv'), read('nx.csv')
-        figure(os.path.join(a.out, 'defaults_483.png'), rows, read('conditions.csv'), nx)
+        conds = conditions(rows)
+        write_csv(os.path.join(a.out, 'conditions.csv'), conds)
+        figure(os.path.join(a.out, 'defaults_483.png'), rows, conds, nx)
         print('wrote', a.out)
         return
     nx = nx_rows()

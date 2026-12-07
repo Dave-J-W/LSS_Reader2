@@ -875,7 +875,23 @@ TOOLS = (
              V('Quick look', 'Three sets per condition (about two minutes at 8 processes): the pattern, not the '
                'decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='3', jobs='8'),
          ),
-         repo_out='docs/studies/gid_defaults_483', seconds=480.0),
+         repo_out='docs/studies/gid_defaults_483', seconds=1440.0),     # 30 sets (#490): 3 x the 10-set time
+    Tool('gid_calibration_490', 'GID distance calibration: is its error honest under a narrow beam? (#490)',
+         'gid', 'figures', 'tests/tools/gid_calibration_490.py',
+         'The calibrated S4-detector distance on the #483 study\'s synthetic sets under NX 11\'s beam (the header '
+         'at 271, 266 or 276 mm, 30 sets each), six ways: as the reader does it, with the light fitted at the '
+         'header only, refitted to convergence, fitted at the true distance, the generator\'s own light, and that '
+         'light with the peak window at the truth\'s rod: whether the stated error covers the scatter, and '
+         'whether the light\'s noise, the single refit or the window is missing from it.',
+         committed=('docs/studies/gid_defaults_483/calibration_490.csv',
+                    'docs/studies/gid_defaults_483/calibration_490_summary.csv'),
+         docs=('docs/studies/gid_defaults_483/summary.md', 'docs/COMPARISONS.md#| C125 |'),
+         data='public', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', 'Five sets per header (about four minutes at 8 processes): the pattern, not the '
+               'decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='5', jobs='8'),
+         ),
+         repo_out='docs/studies/gid_defaults_483', seconds=2400.0),     # 13 min at --jobs 12, x 3 at 4
     Tool('pinhole_figures', 'Pinhole GID geometry: eleven figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '

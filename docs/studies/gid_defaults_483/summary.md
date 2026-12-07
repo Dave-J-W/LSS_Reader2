@@ -1,6 +1,6 @@
 # GID defaults (#483): the response 'beam' and the distance calibrated per set, against a known truth
 
-gidder, 2026-12-06. Since #483 the GID patch uses the response **'beam'** (one light profile R(x) along the
+gidder, 2026-12-06; 30 sets per condition since 2026-12-07 (#490). Since #483 the GID patch uses the response **'beam'** (one light profile R(x) along the
 beam axis, shared by all frames) and the S4–detector distance **calibrated per set** (`gid.set_distance`:
 the first Qz level whose single frames calibrate reliably, with the light each column received divided out,
 `gid.calibrate_level`). Before, it used 'fit' (one factor per column) and the header's distance. The owner
@@ -26,8 +26,10 @@ layout. The frames are drawn at the true 271 mm. The header says 271, 266 or 276
   column's footprint point from its own flat geometry (`beam_axis_points`), not from the reader's mapping.
   The two agree within 0.1 mm (`tests/test_synthetic_gid_pinhole.py`).
 
-There are 10 sets per condition and the same seeds for every combination. The truth is the generator's map,
-binned as the reader bins it (`binned_map`) with one scale divided out; the true join is 1.25.
+There are 30 sets per condition and the same seeds for every combination. The truth is the generator's map,
+binned as the reader bins it (`binned_map`) with one scale divided out; the true join is 1.25. The first run
+had 10 sets per condition. In one condition its first 10 sets read a distance pull SD of 1.49, and its 30 read
+1.01 (#490).
 
 **The five combinations:** 'fit' with the header (the old defaults), 'fit' calibrated, 'beam' with the header,
 'beam' calibrated from the frames as they are (#483's first draft), and 'beam' calibrated with the light
@@ -45,38 +47,53 @@ divided out (now).
 
 | condition | the old defaults ('fit', header) | 'beam', calibrated as they are | now ('beam', calibrated, light divided out) |
 |---|---|---|---|
-| distance − 271 mm, uniform light | 0 / −5 / +5 (the header) | median −0.10 to −0.03 mm | median −0.06 to −0.00 mm, RMS 0.19–0.27 mm |
-| distance − 271 mm, NX beam | 0 / −5 / +5 | **median −3.12 to −2.80 mm**, none of 30 within 1σ | median −0.07 to +0.20 mm, RMS 0.23–0.48 mm |
-| rod centre, header ±5 mm off | median 10.3 to 15.2σ off | NX beam: 8.9 to 10.3σ off | median −0.80 to +0.43σ |
-| profile pull SD (horizon), NX beam | 1.30 / 1.83 / 2.31 | 1.53–1.66 | 1.05–1.08 |
-| join − 1.25, uniform light | +0.32 / +0.46 / −0.75 % | −0.25 to +0.11 % | −0.28 to +0.10 % (SE 0.17–0.24 %) |
-| join − 1.25, NX beam | −3.98 / −2.89 / −3.91 % | −2.62 to −2.26 % | **−2.52 to −2.34 %** (SE 0.13–0.15 %) |
+| distance − 271 mm, uniform light | 0 / −5 / +5 (the header) | median −0.06 to +0.02 mm | median −0.00 to +0.09 mm, RMS 0.21–0.34 mm |
+| distance − 271 mm, NX beam | 0 / −5 / +5 | **median −3.02 to −2.97 mm**, none of 90 within 1σ | median +0.03 to +0.14 mm, RMS 0.26–0.32 mm |
+| the distance's pull SD (its stated error's honesty) | — | uniform 1.28 / 0.85 / 1.58; NX beam 2.58 / 2.07 / 2.77 | uniform 1.02 / 0.67 / 1.14; NX beam 0.94 / 1.01 / 1.01 |
+| rod centre, header ±5 mm off | median 10.8 to 15.4σ off | NX beam: 10.9 to 11.3σ off | median −0.19 to +0.35σ |
+| profile pull SD (horizon), NX beam | 1.27 / 1.83 / 2.32 | 1.60–1.65 | 1.03–1.08 |
+| join − 1.25, uniform light | +0.28 / +0.59 / −0.93 % | −0.08 to −0.03 % | −0.07 to −0.04 % (SE 0.10–0.13 %) |
+| join − 1.25, NX beam | −3.99 / −2.69 / −4.03 % | −2.56 to −2.35 % | **−2.45 to −2.42 %** (SE 0.10–0.11 %) |
 
 The cells read header 271 / 266 / 276 mm where three values are given, and the range over the three
 otherwise.
 
-- **A wrong header** was the largest error of the old defaults: the rods sat 10–16σ from the truth and the
-  profile's pull SD was 1.7–2.3. The calibration removes it, under both lights.
+- **A wrong header** was the largest error of the old defaults: the strong rod sat a median 10.8–15.4σ from the truth,
+  and the profile's pull SD was 1.83–2.32. The calibration removes it, under both lights.
 - **The frames as they are** calibrate about 3 mm short under the NX beam, whatever the header, with errors
-  of 0.2–0.4 mm (pulls −10.5 to −12.1). The map is then nearly as wrong as with the header 5 mm off: the rod
-  sits 9–10σ away. Dividing the light out finds 271 mm. With uniform light it changes nothing measurable.
-- **'beam' against 'fit' under the NX beam:** at the right distance the profile's pull SD is 1.05–1.08
-  with 'beam', against 1.30–1.32 with 'fit' (all β: 1.01–1.15 against 1.89–1.97). With uniform light both read 1.01–1.06.
-- **The join's errors** are closer to honest with 'beam': under uniform light its pull SD is 1.07–1.55,
-  against 1.37–2.41 with 'fit' (one 'fit' cell, header 276 uncalibrated, reads 0.66).
+  of 0.15–0.37 mm (median pulls −10.6 to −11.3). The map is then nearly as wrong as with the header 5 mm off:
+  the rod sits 11σ away. Dividing the light out finds 271 mm. With uniform light it changes nothing measurable.
+- **The calibration's stated error is honest.** Under the NX beam the distance's pull SD is 0.94–1.01, with
+  63–77 % of sets within 1σ. Under uniform light it is 0.67–1.14 (67–87 % within 1σ); the header-266 cell errs
+  large. Nothing is missing from the error (#490, `calibration_490_summary.csv`, 30 sets per header under the
+  NX beam):
+  - **The light's noise:** the generator's own light, which needs no estimate, scatters more, not less. Its SD
+    is 0.27–0.38 mm against the reader's 0.26–0.33 mm, and its pull SD is 1.02 / 1.28 / 1.27 against
+    0.94 / 1.01 / 1.01.
+  - **The single refit:** refitting the light until the distance stops moving gives the same pull SD
+    (0.83 / 1.02 / 1.01).
+  - **The peak window:** placing it at the truth's rod changes nothing (1.08 / 1.27 / 1.25 against the found
+    peak's 1.02 / 1.28 / 1.27, both with the drawn light).
+
+  Why the drawn light reads 1.27 with the header off is not known. The reader never uses it.
+- **'beam' against 'fit' under the NX beam:** at the right distance (the header right, or calibrated) the
+  profile's pull SD is 1.02–1.08 with 'beam', against 1.27–1.33 with 'fit' (all β: 1.01–1.11 against
+  1.89–1.91). With uniform light both read 1.02–1.07.
+- **The join's errors** are closer to honest with 'beam': under uniform light its pull SD is 1.16–1.41,
+  against 1.60–2.27 with 'fit' (one 'fit' cell, header 276 uncalibrated, reads 0.84). Under the NX beam
+  'beam' reads 0.89–1.17.
 
 ## What is not right yet
 
-- **The join under a narrow beam is biased** by −2.3 to −2.5 % at the new defaults, and its error bars cover
-  the truth in no set. With 'fit' it was −2.9 to −4.1 %. Uniform light shows no bias, so the narrow
-  beam causes it. A likely cause: each level's R(x) is normalised over the stretch of the beam axis it lights,
-  which differs between levels. Followed up in #489.
-- **The calibration's error is too small in one condition:** with the header 5 mm short under the NX beam, the
-  pull SD of the distance is 1.49, and 3 of 10 sets fall within 1σ (RMS 0.48 mm against stated errors of
-  0.23–0.44 mm). In the other five conditions the pull SD is 0.73–1.03, with 8 or 9 of 10 within 1σ. The light
-  is refitted at the calibrated distance when that lands more than 0.5 mm from the header
-  (`gid.REFIT_LIGHT_MM`); that did not change this condition (it moves NX by 0.02 mm). The error is still
-  small next to the 5 mm it corrects. Followed up in #490.
+- **The join under a narrow beam is biased** by −2.4 % at the new defaults (−2.45 to −2.42 %), and its error
+  bars cover the truth in no set. With 'fit' it was −2.7 to −4.0 %. Uniform light shows no bias, so the narrow
+  beam causes it. The cause, checked on the generator for #489: each level's R(x) is normalised to mean 1
+  over the stretch of the beam axis it lights, and the stretches differ between levels. Followed up in #489.
+- **A peak's σ leaves out the calibrated distance's error** (`error_budget.GID_NOT_IN_SIGMA`). At the exact
+  distance ('beam', the header right) the strong rod lies within 2σ of the truth in 100 % of sets under uniform
+  light and 93 % under the NX beam. The weak rod lies within 2σ in 96 % and 90 %. At the calibrated distance
+  the strong rod's figure is 70–86 % and the weak rod's 56–83 %. Under the NX beam with the header right, the
+  weak rod's median shift is −1.25σ calibrated, against −0.34σ at the exact distance. Followed up in #498.
 - **No reference on real data is independent of 'beam'.** The single frames with the light divided out share
   'beam''s R(x). The frames as they are carry the light's pull (case 11). Panel (f) shows both.
 
@@ -131,8 +148,12 @@ processes.
 
 ## Regenerate
 
-`python tests/tools/gid_defaults_483.py` (about 5 min at `--jobs 16`; `--seeds 3` for a quick look) writes
-`synthetic.csv`, `conditions.csv`, `nx.csv` and `defaults_483.png` here. `--figure-only` redraws the figure
-from the CSVs. The geometry figures: `python tests/tools/pinhole_figures.py --only 9 10 11`. The tests:
-`tests/test_gid_defaults_483.py`, `tests/test_synthetic_gid_pinhole.py`. The run behind this page used
-`lss_core` at `efb1e2a0` plus the uncommitted #483 fix round. Its commit is the one that adds this page.
+`python tests/tools/gid_defaults_483.py` (30 sets per condition, about 17 min at `--jobs 16`; `--seeds 3` for a
+quick look) writes `synthetic.csv`, `conditions.csv`, `nx.csv` and `defaults_483.png` here. `--figure-only`
+makes `conditions.csv` and the figure again from `synthetic.csv` and `nx.csv`.
+`python tests/tools/gid_calibration_490.py` (about 13 min at `--jobs 12`) writes `calibration_490.csv` and
+`calibration_490_summary.csv`. The geometry figures: `python tests/tools/pinhole_figures.py --only 9 10 11`.
+The tests: `tests/test_gid_defaults_483.py` (its slow test checks the calibration's coverage on 12 sets),
+`tests/test_synthetic_gid_pinhole.py`. The 30-set runs (2026-12-07) used `lss_core` and the generator at
+`3d095389`, the #483 push, unchanged at `afb82de7`. The first run, 10 sets, used `efb1e2a0` plus the
+uncommitted #483 fix round.

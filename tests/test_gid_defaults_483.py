@@ -168,6 +168,31 @@ def test_fit_calibrates_as_the_patch_does(short_header):
     assert 'calibration' not in res.info['join']['distance']          # the map's info holds plain values only
 
 
+@pytest.mark.slow
+def test_the_calibrations_error_covers_its_scatter_with_a_wrong_header_and_a_narrow_beam(tmp_path):
+    """#490: the stated error of the calibrated distance against its scatter over 12 synthetic sets, the header
+    5 mm short under the NX beam (the study's seeds and sets, docs/studies/gid_defaults_483). This is a guard
+    against gross errors, such as a stated error 2× too small or a bias. The measurement is the study's 30 sets
+    per condition (`conditions.csv`, `distance_pull_sd`): 1.01 here, where its first 10 sets read 1.49 and opened
+    #490. Over these 12 sets (measured 2026-12-07): pull SD 1.37, mean error +0.06 mm, stated errors 0.23 to
+    0.44 mm. An SD from 12 sets has a standard error of about 0.2, so the bounds are wide."""
+    gpar = GIDParams.for_detector((487, 195))
+    d, s = [], []
+    for seed in range(101, 113):
+        spec, truth = gp.make_set(str(tmp_path / str(seed)), levels=2, points=41, seed=seed, level_scales=[1.0, 0.8],
+                                  header_dp=266.0, beam=gp.NX_BEAM)
+        frames, _ = Experiment(spec).gid_frames(truth.scan_numbers())
+        c = gm.calibrate_level(gm.pinhole_frames(frames, gpar)[0], gpar)
+        assert c.reliable and c.light
+        d.append(c.distance_mm - TRUE_DP)
+        s.append(c.error_mm)
+    d, s = np.array(d), np.array(s)
+    pulls = d / s
+    assert 0.5 < np.std(pulls, ddof=1) < 1.8
+    assert abs(d.mean()) < 3 * np.std(d, ddof=1) / np.sqrt(len(d))           # no bias beyond its scatter
+    assert 0.15 < np.median(s) < 0.6
+
+
 @pytest.mark.gui
 def test_a_workbook_saved_before_483_restores_the_old_gid_settings(window, recorder):
     assert window.applySetting('gid', 'gid.columns', 21, {'gid': {'columns': 21}})

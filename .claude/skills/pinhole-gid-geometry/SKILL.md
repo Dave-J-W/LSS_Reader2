@@ -103,8 +103,10 @@ reader's `source_positions`.
   The response, not the distance, moves it.
 - **Synthetic** (the recipe above: header 276 mm, `NX_BEAM`, seed 1): the frames as they are give 267.7 ±
   0.3 mm, with the light divided out 270.9 ± 0.3 mm.
-- **Known limits** under a narrow beam: the join is still 2.3–2.5 % low (#489); with a wrong header the
-  distance's error is about 1.5× too small (#490).
+- **The calibration's error is honest:** its pull SD is 0.67–1.14 over 30 sets per condition (#490). Ten
+  sets read 1.49 in one condition: judge a pull SD on 30 sets or more.
+- **Known limits:** under a narrow beam the join is still 2.4 % low (#489). A peak's σ leaves out the
+  distance's error (#498).
 
 ## Related skills
 
