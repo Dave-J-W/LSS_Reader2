@@ -342,8 +342,10 @@ class ImagePanel(QtWidgets.QWidget):
         t.place_sat()                                   # a saturation overlay held covers the new extent too
 
     def colours(self, k):
-        """Tile ``k``'s pixels as drawn, uint8 RGB per data pixel (rows x columns, row 0 at the bottom): the
-        image pyqtgraph paints, from its colour table and levels. ValueError on a tile that has no frame."""
+        """Tile ``k``'s pixels as drawn, uint8 RGB (rows x columns, row 0 at the bottom): the image
+        pyqtgraph paints, from its colour table and levels. One per data pixel on the nearest screen
+        resampling; on bicubic (set_interpolation) the resampled copy's pixels. ValueError on a tile that has
+        no frame."""
         if self._tiles[k].data is None:
             raise ValueError('tile %d has no frame: set_frame first' % k)
         img = self._tiles[k].image
@@ -500,6 +502,9 @@ class ImagePanel(QtWidgets.QWidget):
         """On tile ``k``, fixed (not movable) regions: [dict(lo=, hi=, orientation='vertical'|'horizontal',
         colour='#257de0', alpha=0.10)], a vertical one spanning x from lo to hi. An empty list hides them."""
         t = self._tiles[k]
+        for s in shades:
+            if str(s.get('orientation', 'vertical')) not in ('vertical', 'horizontal'):
+                raise ValueError('no shade orientation %r' % s.get('orientation'))
         t.shade_specs = [dict(lo=float(s['lo']), hi=float(s['hi']), orientation=str(s.get('orientation', 'vertical')),
                               colour=s.get('colour', '#257de0'), alpha=float(s.get('alpha', 0.10))) for s in shades]
         used = {'vertical': 0, 'horizontal': 0}
