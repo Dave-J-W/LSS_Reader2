@@ -1,0 +1,24 @@
+quantity,frames as they are (before #483),light divided out (now),note
+Qz levels surveyed,286,286,189 sets with a level in 17 beamtimes; the same levels as C60
+levels whose light the level's 'beam' fit gives,,180,the others are calibrated as they are
+levels calibrated reliably,87,91,the frames as they are reproduce C60's 87 (distances within 0.6 mm)
+reliable both ways,82,82,
+distance now minus as they are: median (mm),,1.31,on the 82 levels reliable both ways
+distance now minus as they are: 16 % (mm),,0.17,
+distance now minus as they are: 84 % (mm),,2.52,
+levels moved by more than 1 mm,,47,of 82
+the move over the stated error: median,,1.28,
+calibrated distance: median (mm),267.2,268.9,the header 271 mm on every set
+calibrated distance: 16 % (mm),262.3,264.8,
+calibrated distance: 84 % (mm),270.1,271.8,
+stated error: median (mm),,1.03,
+beamtimes with at least 5 reliable levels,8,7,
+their SD of the distance: smallest (mm),1.8,2.6,
+their SD of the distance: median (mm),3.6,3.1,
+their SD of the distance: largest (mm),6.6,10.3,
+patched peak within 2 sigma of the single frames as they are: header / calibrated ('beam'),0.67 / 0.89,,85 sets: the calibrated level of each; this run
+patched peak within 2 sigma of the single frames as they are: header / calibrated ('fit'),0.66 / 0.91,,
+patched peak within 2 sigma of the single frames with the light divided out: header / calibrated ('beam'),,0.81 / 0.91,a reference that shares R(x) with 'beam'
+patched peak within 2 sigma of the single frames with the light divided out: header / calibrated ('fit'),,0.80 / 0.92,
+patched peak within 1 sigma: calibrated ('beam'),0.74,0.82,the two references
+patched / single-frame FWHM: median ('beam'),,1.05,against the light-divided frames; C60 gave 1.01 against the frames as they are at older code: not like for like

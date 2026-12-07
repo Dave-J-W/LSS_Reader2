@@ -5,8 +5,8 @@ beam axis, shared by all frames) and the S4–detector distance **calibrated per
 the first Qz level whose single frames calibrate reliably, with the light each column received divided out,
 `gid.calibrate_level`). Before, it used 'fit' (one factor per column) and the header's distance. The owner
 chose both on 2026-12-06. This study measures them against a known truth, and on the public NX data.
-**Measured** on synthetic sets and NX school 11 + 12; nothing here uses private data. The private GID survey
-is being rerun at this code, and its summary values will follow in a separate commit.
+**Measured** on synthetic sets and NX school 11 + 12, and on the owner's private GID sets (summary values
+only, in their own section and `private_survey.csv`).
 
 ![the study](defaults_483.png)
 
@@ -99,6 +99,35 @@ From `nx.csv`:
 - **Dividing the light out moves NX's distance by 0.1 mm only,** so NX's short distance is not this bias.
 - **Cost:** the first patch of a new selection takes about 11 s longer for the calibration (12.4 s against
   0.9 s); it is kept after.
+
+## The private survey (summary values only)
+
+The GID method survey (`tests/tools/gid_method_survey.py`, C60's tool) was rerun on the owner's PC at the
+code of the #483 push (`ee59dade`'s survey and `lss_core`), over the same 286 Qz levels (189 sets with a
+level, 17 beamtimes). Each level is calibrated as the reader now does (`gid.calibrate_level`) and, in the same
+run, as the frames are (the `raw_` columns, which reproduce C60's 87 reliable levels within 0.6 mm). Every
+number below is a row of `private_survey.csv`. No set, scan, file or date is named.
+
+- **Reliable levels:** 91 of 286 with the light divided out, against 87 as the frames are. The level's 'beam'
+  fit gave a light on 180 levels; the others are calibrated as they are.
+- **Dividing the light out moves the distance up** on real data, as it does on the synthetic beam. On the 82
+  levels reliable both ways, the median move is +1.3 mm (16–84 %: +0.2 to +2.5 mm), and 47 levels move by more
+  than 1 mm. The median move is 1.3 times the stated error. The calibrated distance is now a median 268.9 mm
+  (16–84 %: 264.8–271.8), against 267.2 mm (262.3–270.1) as the frames are. The header is 271 mm on every set.
+- **Within a beamtime the distance is still not stable.** In the 7 beamtimes with at least 5 reliable levels
+  the SD is 2.6–10.3 mm (median 3.1 mm), against 1.8–6.6 mm (median 3.6 mm) in 8 beamtimes as the frames are.
+  One value per beamtime is still not to be stored.
+- **The patched peak against the single frames** (each set's calibrated level, 85 sets): at the calibrated
+  distance it lies within 2σ of the frames as they are in 89 % ('beam') and 91 % ('fit') of sets, against 67 %
+  and 66 % at the header. Against the frames with the light divided out (a reference that shares R(x) with
+  'beam'), 91 % and 92 %, against 81 % and 80 %. Within 1σ: 74 % and 82 % for 'beam' at the calibrated
+  distance, by the two references.
+- **Not like for like:** the patched / single-frame width ratio is 1.05 against the light-divided frames. C60
+  gave 1.01 against the frames as they are, at older code. The run keeps no width of the frames as they are,
+  so the two can't be separated here.
+
+The private generator lives with the data (`sample_data/private/gid/`). The survey took 1 h 20 min in 12
+processes.
 
 ## Regenerate
 
