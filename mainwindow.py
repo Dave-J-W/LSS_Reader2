@@ -145,7 +145,7 @@ def experimentNow(spec,held=None):
     return key,exp
 
 
-def timelineWork(progress,spec,held,fit_cache,want,rows,data):
+def timelineWork(progress,spec,held,fit_cache,want,rows,data,build_cache=None):
     """The timeline tab's reading (#477), on a worker: no Qt object is touched. ``held``: the window's (key,
     Experiment) of ``spec`` (experimentNow); ``fit_cache``: its sample-height fits (lss_core.timeline.build); ``want``:
     the remembered environment column (None: none remembered yet; '': "Environment: none" chosen, which is kept);
@@ -159,7 +159,7 @@ def timelineWork(progress,spec,held,fit_cache,want,rows,data):
     held=experimentNow(spec,held)
     exp=held[1]
     p.step(text='scans, events and sample heights')
-    tl=timelinemod.build(exp,fit_cache=fit_cache)
+    tl=timelinemod.build(exp,fit_cache=fit_cache,cache=build_cache)  # build_cache: what the last build can lend (#502)
     p.step(text='the environment column')
     cols=timelinemod.environment_columns(exp)
     names=[c for c,_k,_e in cols]
@@ -12368,7 +12368,8 @@ class MainWindow (QMainWindow):
         try:
             try:
                 out=self.runInBackground(self.TIMELINE_TASK,timelineWork,spec,held,self.timelineFitCache(spec),
-                                         self.prefs.get('timeline_env'),rows,data)
+                                         self.prefs.get('timeline_env'),rows,data,
+                                         build_cache=self.timelineBuildCache(spec))
             except progressmod.Cancelled:
                 self.timelineAgain,self.timelineDoseAgain=None,False   # Cancel drops what was asked meanwhile
                 if getattr(self,'timelineDrawn',None)!=spec:     # a file just opened: the old one's timeline is not it
@@ -12428,6 +12429,16 @@ class MainWindow (QMainWindow):
         held=getattr(self,'_timelineFolderCache',None)
         if held is None or held[0]!=spec:
             held=self._timelineFolderCache=(spec,FrameListing())
+        return held[1]
+
+    def timelineBuildCache(self,spec):
+        """#502: what a timeline build of SPEC file ``spec`` lends the next one (lss_core.timeline.build's ``cache``),
+        so that a live tick makes again only the scans and comments that changed. One dict per file, as
+        timelineFitCache."""
+        spec=os.path.abspath(spec)
+        held=getattr(self,'_timelineBuildCache',None)
+        if held is None or held[0]!=spec:
+            held=self._timelineBuildCache=(spec,{})
         return held[1]
 
     def timelineFitCache(self,spec):

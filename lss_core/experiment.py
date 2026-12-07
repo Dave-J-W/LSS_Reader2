@@ -536,15 +536,16 @@ class Experiment:
         self._read = (end, _digest(''.join(getattr(r, 'SpecFileFull', ())[:end])))
         self._series = None                 # series_info(): worked out once per reading of the file (#476)
 
-    def series_info(self):
+    def series_info(self, cache=None):
         """(ScanInfo list, every series, scan -> the scan whose #D starts its series' clock), for this reading of
         the file: ``lss_core.series.scan_info`` and ``all_series`` worked out once (#476). Before, ``point_times``
         ran both over the whole file for every scan it was asked about, so the timeline of N scans cost N² (3.6
         minutes at 3,000 scans). The result is shared: read it, don't change it. A file grown since is a new
-        reading (``refreshed``), with its own."""
+        reading (``refreshed``), with its own. ``cache``: scan_info's, kept by the caller between readings of a
+        growing file (#493, #502); used only by the call that works them out."""
         if self._series is None:
             from . import series as sermod
-            info = sermod.scan_info(self._data, self._par)
+            info = sermod.scan_info(self._data, self._par, cache=cache)
             groups = sermod.all_series(info)
             first = {}
             for g in groups:                    # a scan's first series in all_series' order, as before

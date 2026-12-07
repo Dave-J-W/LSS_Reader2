@@ -150,24 +150,70 @@ def _number(text):
 def comments(path):
     """(after_scan, local seconds, message) of every dated #C line, and
     the line numbers of the #E lines, in file order."""
-    out, sessions, scan = [], [], 0
+    out, sessions = [], []
     with open(path, errors='replace') as f:
-        for k, line in enumerate(f):
-            if line.startswith('#S '):
-                try:
-                    scan = int(line.split()[1])
-                except (IndexError, ValueError):
-                    pass
-            elif line.startswith('#E'):
-                sessions.append((k, scan))
-            elif line.startswith('#C'):
-                m = COMMENT.match(line.rstrip('\n'))
-                if m:
-                    try:
-                        out.append((scan, _local_seconds(m.group(1)), m.group(2)))
-                    except ValueError:
-                        pass
+        _comment_lines(f, 0, 0, out, sessions)
     return out, sessions
+
+
+def _comment_lines(lines, k, scan, out, sessions):
+    """comments' reading of ``lines``, the first of them line ``k`` of the file, after scan ``scan``: what it finds
+    is added to ``out`` and ``sessions``. Returns (the number of the next line, the scan after it)."""
+    for line in lines:
+        if line.startswith('#S '):
+            try:
+                scan = int(line.split()[1])
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith('#E'):
+            sessions.append((k, scan))
+        elif line.startswith('#C'):
+            m = COMMENT.match(line.rstrip('\n'))
+            if m:
+                try:
+                    out.append((scan, _local_seconds(m.group(1)), m.group(2)))
+                except ValueError:
+                    pass
+        k += 1
+    return k, scan
+
+
+def _comments_read_on(path, cache):
+    """comments(path), and how many of its dated comments are the first ones of the last call with this ``cache``
+    (a dict): when the file has only grown since (the bytes read then are the same now), it is read on from the
+    last whole line read then, so that a live tick doesn't read the whole file again (#502). The same as
+    comments(path) in every case: a line still being written is read, but read again next time."""
+    import hashlib
+    import io
+    with open(path, 'rb') as f:
+        data = f.read()
+    held = cache.get('comments')
+    view = memoryview(data)
+    h = None
+    if held is not None and held[0] == path and len(data) >= held[1]:
+        h = hashlib.blake2b(view[:held[1]], digest_size=16)
+        if h.digest() != held[2]:
+            h = None                                    # changed, not grown: read again from the start
+    if h is not None:
+        _path, start, digest, k, scan, found, sessions = held
+    else:
+        h, start, k, scan, found, sessions = hashlib.blake2b(digest_size=16), 0, 0, 0, [], []
+        digest = h.digest()
+    kept = len(found)
+    whole = data.rfind(b'\n') + 1                     # up to the end of the last whole line
+    if whole > start:
+        found, sessions = list(found), list(sessions)
+        with io.TextIOWrapper(io.BytesIO(data[start:whole]), errors='replace') as f:     # as open() reads it
+            k, scan = _comment_lines(f, k, scan, found, sessions)
+        h.update(view[start:whole])
+        start, digest = whole, h.digest()
+    cache['comments'] = (path, start, digest, k, scan, found, sessions)
+    out, sess = found, sessions
+    if len(data) > start:                               # a line still being written: read, not kept
+        out, sess = list(found), list(sessions)
+        with io.TextIOWrapper(io.BytesIO(data[start:]), errors='replace') as f:
+            _comment_lines(f, k, scan, out, sess)
+    return out, sess, kept
 
 
 def comment_event(after_scan, t, message, height_motor=HEIGHT_MOTOR):
@@ -221,16 +267,27 @@ def _span_times(exp, n):
     return t0, t1
 
 
-def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True, fit_cache=None):
+def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True, fit_cache=None, cache=None):
     """The timeline of ``exp`` (lss_core.experiment.Experiment).
 
     ``fit_cache``: a dict the caller keeps between builds (#476), so that a live tick refits only the height scans
     that are new or changed: each fit is kept under its scan number and a digest of the columns it was made from,
     and the same columns give the same fit. Most of a long run's build is these fits (5.8 of 6.5 s at 3,000 scans,
-    800 of them height scans). None: every height scan is fitted, as before."""
+    800 of them height scans). None: every height scan is fitted, as before.
+
+    ``cache``: a dict the caller keeps between builds of one file (#502), so that a live tick makes again only what
+    changed. At 3,000 scans a build made some 25,000 objects again on every tick, and so many short-lived objects
+    set off most of the tick's full garbage collections (0.035 s each, with the window waiting). A scan's span,
+    sx position and step and its height scan are taken over while its header and columns are the objects they
+    were made from: a live read re-reads only from the file's last scan, and gives every scan it reads new ones
+    (as lss_core.series.scan_info's cache relies on). The highest-numbered scan, still being written in a live run,
+    is never taken over, nor a scan whose series' clock starts from it. The dated comments are read on from where
+    the last build's reading ended when the file has only grown. The result is the same as without it. None:
+    everything made again, as before."""
     tl = Timeline()
     nums = sorted(exp.scans)
-    scan_infos, groups, _ = exp.series_info()          # once per reading of the file (#476)
+    c = cache if cache is not None else {}
+    scan_infos, groups, first = exp.series_info(cache=c.setdefault('scan_info', {}))   # once per reading (#476)
     info = {i.num: i for i in scan_infos}
     kind_of = {}
     for g in groups:
@@ -248,48 +305,96 @@ def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True,
     tl.utc_offset = float(offset or 0.0)
     tl.mnemonics = learn_mnemonics(exp.scans[n] for n in nums)
     height_motor = tl.mnemonics.get('sh', HEIGHT_MOTOR)
-    # scan spans
+    # scan spans: one taken over while its scan's header and columns, its kind, whether it was aborted and the
+    # header of the scan its series' clock starts from are the objects and values it was made from (#502)
+    last_scan = nums[-1] if nums else None
+    was, now = c.get('spans', {}), {}
     for n in nums:
         sc = exp.scans[n]
-        t0, t1 = _span_times(exp, n)
-        if t0 is None:
-            tl.notes.append('scan %d: no time' % n)
-            continue
         i = info.get(n)
         kind = 'height' if peaks.is_height_scan(sc.command) else kind_of.get(n, 'other')
-        npts = len(next(iter(sc.columns.values()))) if sc.columns else 0
-        tl.spans.append(ScanSpan(n, sc.command, t0, t1, npts, bool(i.aborted) if i else False, kind))
+        aborted = bool(i.aborted) if i else False
+        f = first.get(n)
+        fpar = exp.scans[f].parameters if f in exp.scans else None
+        hit = was.get(n) if n != last_scan and f != last_scan else None
+        if (hit is not None and hit[0] is sc.parameters and hit[1] is fpar and hit[2] == kind
+                and hit[3] == aborted and len(hit[4]) == len(sc.columns)
+                and all(a is b for a, b in zip(hit[4], sc.columns.values()))):
+            span = hit[5]
+        else:
+            hit = None
+            t0, t1 = _span_times(exp, n)
+            if t0 is None:
+                span = None
+            else:
+                npts = len(next(iter(sc.columns.values()))) if sc.columns else 0
+                span = ScanSpan(n, sc.command, t0, t1, npts, aborted, kind)
+        if n != last_scan and f != last_scan:
+            now[n] = hit or (sc.parameters, fpar, kind, aborted, tuple(sc.columns.values()), span)
+        if span is None:
+            tl.notes.append('scan %d: no time' % n)
+            continue
+        tl.spans.append(span)
+    c['spans'] = now
     # dated comments: resets, aborts, macro files; further #E lines: session restarts
-    found, sessions = comments(exp.specfile)
-    for after, local, message in found:
-        ev = comment_event(after, local - (offset or 0.0), message, height_motor)
-        if ev is not None:
-            tl.events.append(ev)
+    held = c.pop('comment_events', None)               # put back below: a build stopped between leaves none
+    found, sessions, kept = _comments_read_on(exp.specfile, c)
+    shift = offset or 0.0
+    if held is None or held[0] != (shift, height_motor) or len(held[1]) != kept:
+        held = ((shift, height_motor), [])
+    made = list(held[1])                               # of the comments the last build read too: as it made them
+    for after, local, message in found[len(made):]:
+        made.append(comment_event(after, local - shift, message, height_motor))
+    whole = len(c['comments'][5])                      # those of whole lines: the next build reads on after them
+    c['comment_events'] = ((shift, height_motor), made[:whole])
+    tl.events.extend(ev for ev in made if ev is not None)
     span_of = {s.scan: s for s in tl.spans}
     for _line, after in sessions[1:]:
         nxt = [s for s in tl.spans if s.scan > after]
         t = nxt[0].t0 if nxt else (span_of[after].t1 if after in span_of else float('nan'))
         tl.events.append(Event(t, 'session', after, 'SPEC session restarted (#E)'))
-    # gaps
+    # gaps: one taken over while the scans on either side are the spans it was made from
+    was, now = c.get('gaps', {}), {}
     for a, b in zip(tl.spans, tl.spans[1:]):
         if b.t0 - a.t1 > gap_minutes * 60.0:
-            tl.events.append(Event(a.t1, 'gap', a.scan, 'no scan for %.0f min' % ((b.t0 - a.t1) / 60.0),
-                                   duration=b.t0 - a.t1))
-    tl.events.sort(key=lambda e: (e.t, e.after_scan))
-    # motor steps from #P
+            hit = was.get(a.scan)
+            if hit is None or hit[0] is not a or hit[1] is not b or hit[2] != gap_minutes:
+                hit = (a, b, gap_minutes, Event(a.t1, 'gap', a.scan, 'no scan for %.0f min' % ((b.t0 - a.t1) / 60.0),
+                                                duration=b.t0 - a.t1))
+            now[a.scan] = hit
+            tl.events.append(hit[3])
+    c['gaps'] = now
+    _sort_events(tl.events)
+    # motor steps from #P: a position and a step taken over while their spans are the ones they were made from
     for motor in motors:
         last = None
+        was, now = c.get(('positions', motor), {}), {}
         for s in tl.spans:
             v = exp.scans[s.scan].parameters.get(motor)
             if not isinstance(v, (int, float)):
                 continue
-            tl.positions.setdefault(motor, []).append((s.scan, s.t0, float(v)))
-            if last is not None and abs(v - last[1]) > STEP_TOLERANCE:
-                tl.steps.append(Step(motor, s.scan, last[0].t1, s.t0, float(last[1]), float(v)))
+            hit = was.get(s.scan)
+            prev = last[0] if last is not None else None
+            if hit is None or hit[0] is not s or hit[1] is not prev:
+                step = None
+                if last is not None and abs(v - last[1]) > STEP_TOLERANCE:
+                    step = Step(motor, s.scan, last[0].t1, s.t0, float(last[1]), float(v))
+                hit = (s, prev, (s.scan, s.t0, float(v)), step)
+            now[s.scan] = hit
+            tl.positions.setdefault(motor, []).append(hit[2])
+            if hit[3] is not None:
+                tl.steps.append(hit[3])
             last = (s, v)
-    # sample-height scans and their fits
+        c[('positions', motor)] = now
+    # sample-height scans and their fits: one taken over while its span is the one it was made from
+    was, now = c.get('heights', {}), {}
     for s in tl.spans:
         if s.kind != 'height':
+            continue
+        hit = was.get(s.scan)
+        if hit is not None and hit[0] is s and hit[1] == fit_heights:
+            now[s.scan] = hit
+            tl.heights.append(hit[2])
             continue
         cols = exp.scans[s.scan].columns
         sx = exp.scans[s.scan].parameters.get('Sample_X')
@@ -307,8 +412,29 @@ def build(exp, motors=DEFAULT_MOTORS, gap_minutes=GAP_MINUTES, fit_heights=True,
                     fit_cache[key] = fit
         else:
             fit = peaks.SuperGaussianFit(False, 'no Pilatus and Monc columns' if fit_heights else 'not fitted')
-        tl.heights.append(HeightScan(s.scan, s.t0, fit, sx if isinstance(sx, (int, float)) else None, x, y))
+        hs = HeightScan(s.scan, s.t0, fit, sx if isinstance(sx, (int, float)) else None, x, y)
+        now[s.scan] = (s, fit_heights, hs)
+        tl.heights.append(hs)
+    c['heights'] = now
     return tl
+
+
+def _sort_events(events):
+    """Sort ``events`` by (time, scan after), ties in the order given: by two stable sorts on scalar keys, with no
+    key tuple per event (#502), or by the tuple when a time is NaN (the two orders differ only then)."""
+    if any(e.t != e.t for e in events):
+        events.sort(key=lambda e: (e.t, e.after_scan))
+    else:
+        events.sort(key=_after_scan)
+        events.sort(key=_time)
+
+
+def _time(e):
+    return e.t
+
+
+def _after_scan(e):
+    return e.after_scan
 
 
 def _digest_columns(*cols):
