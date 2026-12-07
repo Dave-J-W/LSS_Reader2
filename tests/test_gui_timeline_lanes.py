@@ -266,3 +266,141 @@ def test_a_right_click_on_a_set_zero_that_is_not_listed_offers_only_the_note(qap
     assert shown == [['Add a note here…']]
     host.close()
     assert recorder.exceptions == []
+
+
+# ---- #477: the level of detail (Task 4)
+
+
+def _tip_at(v, qapp, pos):
+    """The tooltip a real help event at viewport point ``pos`` shows ('' for none)."""
+    from PyQt5.QtCore import QEvent
+    from PyQt5.QtGui import QHelpEvent
+    from PyQt5.QtWidgets import QToolTip
+    QToolTip.hideText()
+    qapp.sendEvent(v.viewport(), QHelpEvent(QEvent.ToolTip, pos, v.viewport().mapToGlobal(pos)))
+    return QToolTip.text() if QToolTip.isVisible() else ''
+
+
+@needs_nx
+def test_the_event_markers_are_rows_of_dots_with_their_tooltips(qapp, recorder):
+    """#477: 5,800 markers (the macro files loaded, the re-references) were an item each, piled on a few hundred
+    pixel columns at Fit all (15 ms of a paint, 3,000 scans). Now a row of dots each, one dot per pixel column,
+    and the tooltip of the nearest dot under the cursor."""
+    from PyQt5.QtCore import QPoint
+    from PyQt5.QtWidgets import QGraphicsEllipseItem
+    host, v = _host(qapp)
+    v.set_timeline(timelinemod.build(Experiment(NX)))
+    rows = v._marks()
+    assert [(row.y, row.r) for row in rows] == [(26.0, 3.5), (40.0, 2.0)]
+    tips = v.mark_tips()
+    resets = [e for e in v.timeline.events if e.kind == 'reset']
+    assert sum('re-referenced by' in t for t in tips) == len(resets) == 3
+    assert len(tips) == len(resets) + len([e for e in v.timeline.events if e.kind == 'macro'])
+    assert not any(isinstance(it, QGraphicsEllipseItem) for it in v.scene().items())
+    e = resets[0]
+    at = v.mapFromScene(e.t - v.t0, rows[0].scenePos().y() + rows[0].y)
+    assert 're-referenced by' in _tip_at(v, qapp, at)
+    assert v.mark_at(at)[1] is e and v.mark_at(at + QPoint(0, 8)) is None
+    v.zoom(50.0)
+    v.centerOn(e.t - v.t0, 50)
+    at = v.mapFromScene(e.t - v.t0, rows[0].scenePos().y() + rows[0].y)
+    assert v.mark_at(at + QPoint(5, 0))[1] is e and v.mark_at(at + QPoint(9, 0)) is None   # radius 3.5 + 2 px
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_sx_line_is_drawn_in_pieces_that_join_up(qapp, recorder, tmp_path):
+    """#477: one sx path of 4,200 points took 70 ms to paint at Fit all (3,000 scans), the same in pieces of 50
+    points 8 ms. The pieces join end to start and together are the step line."""
+    ((exp, tl),) = _timelines(tmp_path, (3,))
+    host, v = _host(qapp)
+    v.set_timeline(tl)
+    pieces = [[(p.elementAt(k).x, p.elementAt(k).y) for k in range(p.elementCount())]
+              for p in (it.path() for it in v.items['sx_path'])]
+    assert len(pieces) > 1 and all(len(p) <= timelineview.SX_PIECE + 1 for p in pieces)
+    assert all(a[-1] == b[0] for a, b in zip(pieces, pieces[1:]))
+    track, y = tl.positions['Sample_X'], v._sx_y                            # the steps, as one path drew them
+    want = [(track[0][1] - v.t0, y(track[0][2]))]
+    for (_na, _ta, va), (_nb, tb, vb) in zip(track, track[1:]):
+        want += [(tb - v.t0, y(va)), (tb - v.t0, y(vb))]
+    want.append((max(s.t1 for s in tl.spans) - v.t0, y(track[-1][2])))
+
+    def once(points):                                                        # a path keeps no point twice running
+        return [xy for k, xy in enumerate(points) if k == 0 or xy != points[k - 1]]
+    assert once([pieces[0][0]] + [xy for p in pieces for xy in p[1:]]) == once(want)
+    assert all(it.toolTip().startswith('sx (Sample_X)') for it in v.items['sx_path'])
+    host.close()
+    assert recorder.exceptions == []
+
+
+def _overlaps(v, items):
+    """Pairs of the shown ``items`` whose boxes (px) come closer than CROWD_GAP."""
+    m = v.transform().m11()
+    shown = [(it.scenePos().x() * m, it.scenePos().y(), it.boundingRect().width(), it.boundingRect().height())
+             for it in items if it.isVisible()]
+    g = timelineview.CROWD_GAP
+    return [(a, b) for i, a in enumerate(shown) for b in shown[i + 1:]
+            if not (a[0] + a[2] + g <= b[0] + 1e-6 or b[0] + b[2] + g <= a[0] + 1e-6 or a[1] + a[3] <= b[1]
+                    or b[1] + b[3] <= a[1])]
+
+
+@needs_nx
+def test_declutter_looks_at_the_view_and_a_scroll_at_what_comes_into_it(qapp, recorder, tmp_path):
+    """#477: the declutter looked at every label and thumbnail at every zoom; now at those in view (and those just
+    left of it that could reach into it): the others are not drawn, and a scroll by the user declutters what comes
+    into view."""
+    ((exp, tl),) = _timelines(tmp_path, (4,))
+    host, v = _host(qapp)
+    v.set_timeline(tl)
+    v.zoom(20.0)
+    v.horizontalScrollBar().setValue(v.horizontalScrollBar().minimum())     # a scroll: the left end in view
+    vw = v.viewport().width()
+
+    def in_view():
+        left, right = v.mapToScene(0, 0).x(), v.mapToScene(vw, 0).x()
+        return [it for it in v.crowd if left <= it.scenePos().x() <= right]
+    looked = []
+    for it in v.crowd:                                                        # which items the declutter looks at
+        it.setVisible = (lambda real, item: lambda on: (looked.append(item), real(on)))(it.setVisible, it)
+    v.declutter()
+    assert in_view() and set(in_view()) <= set(looked) and len(set(looked)) < len(v.crowd) / 2
+    assert _overlaps(v, in_view()) == []
+    looked.clear()
+    v.horizontalScrollBar().setValue(v.horizontalScrollBar().maximum())     # the right end, by a scroll
+    assert in_view() and set(in_view()) <= set(looked)
+    assert _overlaps(v, in_view()) == []
+    host.close()
+    assert recorder.exceptions == []
+
+
+def test_the_view_draws_without_antialiasing_and_its_curves_with_it(qapp, recorder):
+    """#477: antialiasing off for the bars, lines and fills (a paint at Fit all: 41 ms without, 66 ms with it, at
+    3,000 scans; on whole pixels they are crisper); the thumbnails, the dots and the sx and environment lines (1.4
+    or 1.5 px wide: 1 px here and 2 px there without it) turn it on for themselves."""
+    from PyQt5.QtGui import QImage, QPainter, QPainterPath
+    from PyQt5.QtWidgets import QStyleOptionGraphicsItem
+    host, v = _host(qapp)
+    assert not v.renderHints() & QPainter.Antialiasing
+
+    class Painter(QPainter):
+        def __init__(self, device):
+            super().__init__(device)
+            self.hints = []
+
+        def setRenderHint(self, hint, on=True):
+            self.hints.append((hint, on))
+            super().setRenderHint(hint, on)
+    image = QImage(200, 100, QImage.Format_RGB32)
+    path = QPainterPath()
+    path.lineTo(10, 10)
+    rows = timelineview._Marks(5, 2, '#9a9a9a')
+    rows.set_marks([1.0, 2.0], ['a', 'b'], str)
+    x, y, model, size = _cases()[0]
+    for item in (timelineview.HeightThumb(x, y, model, True, size), timelineview._SmoothPath(path), rows):
+        p = Painter(image)
+        item.paint(p, QStyleOptionGraphicsItem())
+        p.end()
+        assert (QPainter.Antialiasing, True) in p.hints
+    host.close()
+    assert recorder.exceptions == []

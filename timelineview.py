@@ -32,11 +32,13 @@ in milliseconds). Time is the scene's x in seconds from the first scan;
 items that must not stretch (labels, markers) ignore the view's transform.
 """
 import bisect
+import contextlib
 import time
 
-from PyQt5.QtCore import Qt, QEvent, QRectF, pyqtSignal
+import numpy as np
+from PyQt5.QtCore import Qt, QEvent, QPointF, QRectF, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF, QTransform
-from PyQt5.QtWidgets import (QCheckBox, QComboBox, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem, QGraphicsRectItem,
+from PyQt5.QtWidgets import (QCheckBox, QComboBox, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem, QGraphicsRectItem,
                              QGraphicsScene, QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QMenu,
                              QPushButton, QToolTip, QVBoxLayout, QWidget)
 
@@ -74,6 +76,10 @@ AXIS_TIP = ('The file\'s local clock, with the date at the left and at every mid
             'select the scans in that time range in the scan list')
 TICK_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400)
 CROWD_GAP = 4                                 # px kept between two labels or thumbnails of one row (#306)
+# #477, measured at 3,000 scans (NX school repeated, Fit all): one sx path of 4,200 points took 70 ms to paint, the
+# same in pieces of 50 points 8 ms; 5,800 event markers took 15 ms as items, 4 ms as two rows of dots
+SX_PIECE = 50                                 # points of the sx line per path
+MARK_SLOP = 2                                 # px around an event marker that still show its tooltip
 
 
 def lane_top(key, lanes=LANES):
@@ -136,6 +142,60 @@ class _Lane(QGraphicsItem):
 
     def paint(self, painter, option, widget=None):
         pass
+
+
+class _Marks(QGraphicsItem):
+    """One row of event markers (#477: the re-references, the macro files loaded), drawn as one item: a dot of
+    ``r`` px at each event's time, one per pixel column (thousands of them share a few hundred columns at Fit all),
+    only those in view. ``events`` and ``tip_of(event)``: what each one says; the view shows the nearest one's
+    tooltip (TimelineView.mark_at). Its box spans the whole row, so any repaint of the row draws it."""
+
+    def __init__(self, y, r, colour, parent=None):
+        super().__init__(parent)
+        self.y, self.r, self.colour = float(y), float(r), QColor(colour)
+        self.xs = np.zeros(0)
+        self.events = []
+        self.tip_of = lambda e: ''
+
+    def set_marks(self, xs, events, tip_of):
+        order = np.argsort(np.asarray(xs, float), kind='stable')
+        self.xs = np.asarray(xs, float)[order]
+        self.events = [events[k] for k in order]
+        self.tip_of = tip_of
+        self.update()
+
+    def boundingRect(self):
+        return QRectF(-1e9, self.y - self.r - 1, 2e9, 2 * self.r + 2)
+
+    def paint(self, painter, option, widget=None):
+        if not len(self.xs):
+            return
+        t = painter.worldTransform()
+        m, dx = t.m11(), t.dx()
+        reach = self.r + 1
+        a = np.searchsorted(self.xs, (-reach - dx) / m)
+        b = np.searchsorted(self.xs, (painter.device().width() + reach - dx) / m, 'right')
+        px = np.unique(np.rint(self.xs[a:b] * m + dx))
+        y = t.map(QPointF(0.0, self.y)).y()
+        painter.save()
+        painter.resetTransform()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(QPen(self.colour, 1.0))
+        painter.setBrush(QBrush(self.colour))
+        for x in px.tolist():
+            painter.drawEllipse(QPointF(x, y), self.r, self.r)
+        painter.restore()
+
+
+class _SmoothPath(QGraphicsPathItem):
+    """A path drawn with antialiasing (#477: the view draws without it; a line 1.4 or 1.5 px wide drawn without it
+    is 1 px here and 2 px there): the sx line and the environment's."""
+
+    def paint(self, painter, option, widget=None):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        super().paint(painter, option, widget)
+        painter.restore()
 
 
 class HeightThumb(QGraphicsItem):
@@ -201,6 +261,8 @@ class HeightThumb(QGraphicsItem):
         return QRectF(0, 0, self.size[0], self.size[1])
 
     def paint(self, painter, option, widget=None):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)        # curves (#477: the view draws without it)
         painter.setBrush(QBrush(QColor('white')))
         painter.setPen(QPen(QColor(KIND_COLOURS['height'] if self.ok else '#bdbdbd'), 1.2))
         painter.drawRect(self.boundingRect())
@@ -210,6 +272,7 @@ class HeightThumb(QGraphicsItem):
         if self.fit:
             painter.setPen(QPen(QColor(KIND_COLOURS['height']), 1.4))
             painter.drawPolyline(self._polys[1])
+        painter.restore()
 
 
 class ResultThumb(HeightThumb):
@@ -249,12 +312,15 @@ class ResultThumb(HeightThumb):
             painter.setFont(f)
             painter.drawText(self.boundingRect(), Qt.AlignCenter | Qt.TextWordWrap, it.placeholder)
             return
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)        # curves (#477: the view draws without it)
         painter.setBrush(QBrush(QColor('white')))
         painter.setPen(QPen(QColor('#e08000' if it.stale else colour), 1.4, Qt.DashLine if it.stale else Qt.SolidLine))
         painter.drawRect(self.boundingRect())
         if self.points:
             painter.setPen(QPen(QColor(colour), 1.0))
             painter.drawPolyline(self._polys[0])
+        painter.restore()
 
 
 class TimelineView(QGraphicsView):
@@ -272,7 +338,9 @@ class TimelineView(QGraphicsView):
         super().__init__(parent)
         self.setObjectName('timelineView')
         self.setScene(QGraphicsScene(self))
-        self.setRenderHint(QPainter.Antialiasing)
+        # #477: no antialiasing for the bars, lines and fills (straight, on whole pixels: crisper, and a paint at Fit
+        # all took 41 ms without it against 66 ms with it, 3,000 scans); the thumbnails and the event dots keep it
+        self.setRenderHint(QPainter.Antialiasing, False)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -292,6 +360,9 @@ class TimelineView(QGraphicsView):
         self._frame = None               # #477: (t0, UTC offset) the items were drawn for; another: drawn anew
         self._crowds, self._extra_crowd = {}, []
         self.made = 0                    # #477: items made so far (a live tick makes only the new scans')
+        self._quiet = 0                  # #477: inside a zoom or a fit, which declutter once at their end
+        self._crowd_x = None             # #477: the crowd sorted by scene x, and its widest item (px); None: to sort
+        self.horizontalScrollBar().valueChanged.connect(self._scrolled)
         self.notes = []
         self.answer_of = lambda event: ''
         self.dose = None                 # F107: a lss_core.timeline.DoseTrack, drawn over the sx line
@@ -328,10 +399,12 @@ class TimelineView(QGraphicsView):
         self.rthumb = (int(round(rh * THUMB_ASPECT)), rh)
         self.lanesChanged.emit()
         if self.timeline is not None and self._frame is not None:
-            for name, lane in self.groups.items():
-                lane.setPos(0, self._group_y(name))
-            self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
-            self._draw(self.timeline)
+            self._crowd_x = None                                # the declutter's boxes move and grow: made again
+            with self._still():
+                for name, lane in self.groups.items():
+                    lane.setPos(0, self._group_y(name))
+                self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
+                self._draw(self.timeline)
             if declutter:
                 self.declutter()
             self.viewport().update()
@@ -351,7 +424,7 @@ class TimelineView(QGraphicsView):
         self._band = self._drag = None
         self.timeline = None
         self._order, self._starts = [], []
-        self.crowd = []
+        self.crowd, self._crowd_x = [], None
         self.items = self._no_items()
 
     @staticmethod
@@ -368,7 +441,7 @@ class TimelineView(QGraphicsView):
             if item.scene() is sc:
                 sc.removeItem(item)
         self.groups, self._frame, self._extra_crowd = {}, None, []
-        self.crowd = []
+        self.crowd, self._crowd_x = [], None
         self.items = self._no_items()
 
     def set_timeline(self, tl, notes=()):
@@ -397,14 +470,15 @@ class TimelineView(QGraphicsView):
             self._frame, fitted = frame, True
         self.t0, self.span = t0, max(t1 - t0, 1.0)
         self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
-        self._draw(tl)
-        if fitted:
-            self.fit_all()
-        else:
-            self.setTransform(keep[0])
-            self.horizontalScrollBar().setValue(keep[1])
-            self.declutter()
-            self.viewport().update()
+        with self._still():
+            self._draw(tl)
+            if fitted:
+                self.fit_all()
+            else:
+                self.setTransform(keep[0])
+                self.horizontalScrollBar().setValue(keep[1])
+                self.declutter()
+                self.viewport().update()
 
     def _draw(self, tl):
         """Every lane of ``tl`` drawn by key (_sync); ``items`` and ``crowd`` from what is drawn."""
@@ -430,7 +504,9 @@ class TimelineView(QGraphicsView):
         self.viewport().update()
 
     def _gather(self):
-        self.crowd = [it for name in sorted(self._crowds) for it in self._crowds[name]] + list(self._extra_crowd)
+        crowd = [it for name in sorted(self._crowds) for it in self._crowds[name]] + list(self._extra_crowd)
+        if crowd != self.crowd:                                 # sorted again only when other items are in it
+            self.crowd, self._crowd_x = crowd, None
 
     # the groups' stacking (the lane separators lowest, the gaps' hatching under the lanes, the dose over the sx line,
     # the "set sh 0" and session lines over everything), and where each group's origin is
@@ -514,6 +590,7 @@ class TimelineView(QGraphicsView):
             if parent is None:
                 self._extra_crowd.append(item)
                 self.crowd.append(item)
+                self._crowd_x = None
         return item
 
     def _crowd_of(self, name, entries):
@@ -523,17 +600,25 @@ class TimelineView(QGraphicsView):
         """#306: from left to right, an item is shown only if its box (in pixels) clears, by CROWD_GAP, every item
         already shown that it could reach: labels at different heights (the sx values sit at their own height)
         are compared too. The items keep their pixel size, so only the zoom changes their spacing: called after
-        every zoom and resize."""
+        every zoom and resize, and after a scroll. #477: only the items in view (and those just left of it that
+        could reach into it) are looked at; the others are not drawn, and are looked at when they come into view."""
         m = self.transform().m11()
-        boxes = []
-        for item in self.crowd:
-            try:
-                p = item.scenePos()
-                r = item.boundingRect()
-            except RuntimeError:                       # the scene was cleared
-                continue
-            boxes.append((p.x() * m, p.y(), r.width(), r.height(), item))
-        boxes.sort(key=lambda b: b[0])
+        if self._crowd_x is None:                      # their boxes (scene x, y, px wide, high), by x
+            placed = []
+            for item in self.crowd:
+                try:
+                    p, r = item.scenePos(), item.boundingRect()
+                except RuntimeError:                   # the scene was cleared
+                    continue
+                placed.append((p.x(), p.y(), r.width(), r.height(), item))
+            placed.sort(key=lambda b: b[0])
+            self._crowd_x = ([b[0] for b in placed], placed, max([b[2] for b in placed] or [0.0]))
+        xs, placed, widest = self._crowd_x
+        vw = self.viewport().width()
+        left, right = self.mapToScene(0, 0).x(), self.mapToScene(vw, 0).x()
+        a = bisect.bisect_left(xs, left - (widest + CROWD_GAP) / m)
+        b = bisect.bisect_right(xs, right)
+        boxes = [(x * m, y, w, h, item) for x, y, w, h, item in placed[a:b]]
         shown = []                                     # (left, top, right, bottom) of the items shown, in reach
         g = CROWD_GAP
         for x, y, w, h, item in boxes:
@@ -543,19 +628,44 @@ class TimelineView(QGraphicsView):
             if free:
                 shown.append((x, y, x + w, y + h))
 
-    def _marker(self, x, y, r, colour, tip, data=None, outline=None, parent=None):
-        item = QGraphicsEllipseItem(-r, -r, 2 * r, 2 * r, parent)
-        item.setPos(x, y)
-        item.setBrush(QBrush(QColor(colour)))
-        item.setPen(self._pen(outline or colour))
-        item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
-        item.setToolTip(tip)
-        if data is not None:
-            item.setData(0, data)
-            item.setCursor(Qt.PointingHandCursor)
-        if parent is None:
-            self.scene().addItem(item)
-        return item
+    def _scrolled(self, _value):
+        """A scroll by the user (a drag, the scroll bar): what came into view is decluttered (#477)."""
+        if not self._quiet and self.timeline is not None:
+            self.declutter()
+
+    @contextlib.contextmanager
+    def _still(self):
+        """No declutter on each scroll inside (a zoom, a fit, a redraw): the caller declutters once at its end."""
+        self._quiet += 1
+        try:
+            yield
+        finally:
+            self._quiet -= 1
+
+    def mark_at(self, pos):
+        """The event marker (_Marks) nearest the viewport point ``pos`` within its radius and MARK_SLOP px: (its row,
+        its event), or None."""
+        sc = self.mapToScene(pos)
+        m = self.transform().m11()
+        best = None
+        for row in self._marks():
+            if abs(sc.y() - row.scenePos().y() - row.y) > row.r + MARK_SLOP or not len(row.xs):
+                continue
+            k = int(np.searchsorted(row.xs, sc.x()))
+            for j in (k - 1, k):
+                if 0 <= j < len(row.xs):
+                    d = abs(row.xs[j] - sc.x()) * m
+                    if d <= row.r + MARK_SLOP and (best is None or d < best[0]):
+                        best = (d, row, row.events[j])
+        return None if best is None else best[1:]
+
+    def _marks(self):
+        lane = self.groups.get('events')
+        return [] if lane is None else [items[0] for key, items in lane.entries.items() if key[0][0] == 'marks']
+
+    def mark_tips(self):
+        """Every event marker's tooltip, row by row, in time order."""
+        return [row.tip_of(e) for row in self._marks() for e in row.events]
 
     def _grid(self):
         pairs = []
@@ -670,34 +780,44 @@ class TimelineView(QGraphicsView):
         def ypos(v):                                            # in the lane (its group's origin is its top)
             return h - 8 - (v - lo) * scale if scale else h / 2.0
         self._sx_y = ypos
-        geometry = (lo, hi, h)                                  # what the path's corners depend on
         end = max(s.t1 for s in tl.spans)
-        pairs = [(('path', tuple(track), end, geometry), lambda lane: self._make_sx_path(track, end, ypos, lo, hi, lane)),
-                 (('first', track[0]), lambda lane: [self._label(self.mm(track[0][2]), self._x(track[0][1]),
-                                                                           ypos(track[0][2]) - 14, colour='#666666',
-                                                                           crowd=True, parent=lane)])]
+        tip = ('sx (Sample_X) at the start of each scan, from its #P line, %g to %g mm: a move between '
+               'scans is dated only to the interval between them (research §3)' % (lo, hi))
+        pairs = [(('piece', piece, tip), lambda lane, piece=piece: [self._make_sx_piece(piece, tip, lane)])
+                 for piece in self._sx_pieces(track, end, ypos)]       # a live tick remakes the last piece only
+        n = len(pairs)
+        pairs.append((('first', track[0]), lambda lane: [self._label(
+            self.mm(track[0][2]), self._x(track[0][1]), ypos(track[0][2]) - 14, colour='#666666', crowd=True,
+            parent=lane)]))
         pairs += [(('step', st.scan, st.old, st.new, st.t_before, st.t_after),
                    lambda lane, st=st: [self._make_step(st, ypos, lane)]) for st in tl.steps]
         got = self._sync('sx', pairs)
-        self.items['sx_path'] = got[0]
-        self.items['steps'] = [items[0] for items in got[2:]]
-        for value, (label,) in zip([track[0][2]] + [st.new for st in tl.steps], got[1:]):   # at the lane's scale
+        self.items['sx_path'] = [items[0] for items in got[:n]]
+        self.items['steps'] = [items[0] for items in got[n + 1:]]
+        for value, (label,) in zip([track[0][2]] + [st.new for st in tl.steps], got[n:]):   # at the lane's scale
             if label.y() != ypos(value) - 14:
                 label.setY(ypos(value) - 14)
-        self._crowd_of('sx', got[1:])
+                self._crowd_x = None                             # the declutter's boxes: made again
+        self._crowd_of('sx', got[n:])
 
-    def _make_sx_path(self, track, end, ypos, lo, hi, lane):
-        path = QPainterPath()
-        path.moveTo(self._x(track[0][1]), ypos(track[0][2]))
+    def _sx_pieces(self, track, end, ypos):
+        """The sx line's corners as steps, in pieces of SX_PIECE + 1 points, each starting where the last ended (#477:
+        one path of 4,200 points took 70 ms to paint at Fit all, the same in pieces of 50 took 8 ms)."""
+        points = [(self._x(track[0][1]), ypos(track[0][2]))]
         for (_na, _ta, va), (_nb, tb, vb) in zip(track, track[1:]):
-            path.lineTo(self._x(tb), ypos(va))
-            path.lineTo(self._x(tb), ypos(vb))
-        path.lineTo(self._x(end), ypos(track[-1][2]))
-        item = QGraphicsPathItem(path, lane)
+            points += [(self._x(tb), ypos(va)), (self._x(tb), ypos(vb))]
+        points.append((self._x(end), ypos(track[-1][2])))
+        return [tuple(points[k:k + SX_PIECE + 1]) for k in range(0, max(len(points) - 1, 1), SX_PIECE)]
+
+    def _make_sx_piece(self, piece, tip, lane):
+        path = QPainterPath()
+        path.moveTo(*piece[0])
+        for xy in piece[1:]:
+            path.lineTo(*xy)
+        item = _SmoothPath(path, lane)
         item.setPen(self._pen('#444444', 1.5))
-        item.setToolTip('sx (Sample_X) at the start of each scan, from its #P line, %g to %g mm: a move between '
-                        'scans is dated only to the interval between them (research §3)' % (lo, hi))
-        return [item]
+        item.setToolTip(tip)
+        return item
 
     def _make_step(self, st, ypos, lane):
         tip = ('sx %g → %g mm before S# %d, between %s and %s (local clock); a large sx move calls for a new '
@@ -822,7 +942,7 @@ class TimelineView(QGraphicsView):
         for k, (t, v) in enumerate(zip(ts.tolist(), vs.tolist())):
             py = h - 7 - (v - lo) * scale if scale else h / 2.0
             (path.moveTo if k == 0 else path.lineTo)(self._x(t), py)
-        item = QGraphicsPathItem(path, lane)
+        item = _SmoothPath(path, lane)
         item.setPen(self._pen('#00838f', 1.4))
         return item
 
@@ -874,22 +994,39 @@ class TimelineView(QGraphicsView):
         tall = self.total_height() - AXIS_H
         v = self._v
         pairs, shown = [], []
+        rows = {'reset': ([], []), 'macro': ([], [])}
         for e in tl.events:
-            if e.kind == 'gap':
+            if e.kind in rows:                                   # a dot in its row (#477)
+                rows[e.kind][0].append(self._x(e.t))
+                rows[e.kind][1].append(e)
+            if e.kind in ('gap', 'macro'):
                 continue
             answer = self.answer_of(e) if e.kind == 'set-zero' else ''
             key = ('event', e.kind, v(e.t), e.after_scan, e.text, e.motor, v(e.old), v(e.new), answer)
             pairs.append((key, lambda lane, e=e, answer=answer: self._make_event(e, answer, tall, lane)))
             shown.append(e)
-        got = self._sync('events', pairs)
+        marks = [(('marks', kind), lambda lane, y=y, r=r, kind=kind: [_Marks(y, r, EVENT_COLOURS[kind], lane)])
+                 for kind, y, r in (('reset', 26, 3.5), ('macro', 40, 2.0))]
+        got = self._sync('events', marks + pairs)
+        for kind, (row,) in zip(('reset', 'macro'), got[:2]):
+            row.set_marks(rows[kind][0], rows[kind][1], self._mark_tip)
+        got = got[2:]
         for e, items in zip(shown, got):
             if e.kind in ('set-zero', 'session') and items[0].line().y2() != tall:    # across every lane
                 x = self._x(e.t)
                 items[0].setLine(x, 0, x, tall)
-            self.items['events'].append(items[0])
+            if e.kind != 'reset':                                # a re-reference's marker is in its row
+                self.items['events'].append(items[0])
             if e.kind == 'set-zero':
                 self.items['set_zero'].append((e, items[0], items[1]))
         self._crowd_of('events', got)
+
+    def _mark_tip(self, e):
+        local = self.clock(e.t, True)
+        if e.kind == 'reset':
+            return ('%s at %s (after scan %d): re-referenced by %+.1f µm' %
+                    (e.text, local, e.after_scan, 1000.0 * (e.shift or 0.0)))
+        return '%s at %s (%s)' % (e.text, local, 'file header' if e.after_scan == 0 else 'after scan %d' % e.after_scan)
 
     def _make_event(self, e, answer, tall, lane):
         """The items of event ``e``: the first is its line, marker or "×"; a set-zero's and a re-reference's label
@@ -915,12 +1052,9 @@ class TimelineView(QGraphicsView):
                               parent=lane)
             lab.setData(0, ('set-zero', e.t, e.after_scan))
             return [line, lab]
-        if e.kind == 'reset':
-            tip = ('%s at %s (after scan %d): re-referenced by %+.1f µm' %
-                   (e.text, local, e.after_scan, 1000.0 * (e.shift or 0.0)))
-            return [self._marker(x, y + 26, 3.5, colour, tip, parent=lane),
-                    self._label('%+.1f µm' % (1000.0 * (e.shift or 0.0)), x, y + 30, colour=colour, tip=tip, size=7,
-                                crowd=True, parent=lane)]
+        if e.kind == 'reset':                                    # its marker: a dot in the row (_Marks)
+            return [self._label('%+.1f µm' % (1000.0 * (e.shift or 0.0)), x, y + 30, colour=colour,
+                                tip=self._mark_tip(e), size=7, crowd=True, parent=lane)]
         if e.kind == 'abort':
             tip = '%s at %s (scan %d)' % (e.text, local, e.after_scan)
             return [self._label('×', x, y + 16, colour=colour, tip=tip, size=10, bold=True, crowd=True, parent=lane)]
@@ -929,9 +1063,7 @@ class TimelineView(QGraphicsView):
             line.setPen(self._pen(colour, 1.0, Qt.DotLine))
             line.setToolTip('%s before scan %d' % (e.text, e.after_scan + 1))
             return [line]
-        tip = '%s at %s (%s)' % (e.text, local, 'file header' if e.after_scan == 0 else       # a macro file loaded
-                                  'after scan %d' % e.after_scan)
-        return [self._marker(x, y + 40, 2.0, colour, tip, parent=lane)]
+        raise ValueError(e.kind)                                 # a macro file loaded: a dot in its row
 
     def _notes(self):
         _y, h = self.lane_top('notes')
@@ -1012,17 +1144,19 @@ class TimelineView(QGraphicsView):
         return [s.scan for s in self._order if s.t1 >= t0 and s.t0 <= t1]
 
     def fit_all(self):
-        w = max(self.viewport().width(), 100)
-        self.setTransform(QTransform.fromScale(w / (1.04 * self.span), 1.0))
-        self.horizontalScrollBar().setValue(self.horizontalScrollBar().minimum())
-        self.centerOn(self.span / 2.0, self.total_height() / 2.0)
+        with self._still():
+            w = max(self.viewport().width(), 100)
+            self.setTransform(QTransform.fromScale(w / (1.04 * self.span), 1.0))
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().minimum())
+            self.centerOn(self.span / 2.0, self.total_height() / 2.0)
         self.declutter()
         self.viewport().update()
 
     def zoom(self, factor):
         m = self.transform().m11()
         factor = max(min(factor, 2000.0 / m), 1e-4 / m)             # 1 px per 2 ms down to 1 px per 3 h
-        self.scale(factor, 1.0)
+        with self._still():
+            self.scale(factor, 1.0)
         self.declutter()
         self.viewport().update()
 
@@ -1090,6 +1224,11 @@ class TimelineView(QGraphicsView):
         if ev.type() == QEvent.ToolTip and ev.pos().y() < AXIS_H and self.timeline is not None:
             QToolTip.showText(ev.globalPos(), AXIS_TIP, self.viewport())
             return True
+        if ev.type() == QEvent.ToolTip and self.timeline is not None:
+            hit = self.mark_at(ev.pos())                       # an event marker's (#477: drawn in rows of dots)
+            if hit is not None:
+                QToolTip.showText(ev.globalPos(), hit[0].tip_of(hit[1]), self.viewport())
+                return True
         return super().viewportEvent(ev)
 
     def resizeEvent(self, ev):

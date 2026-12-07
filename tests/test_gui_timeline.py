@@ -54,7 +54,7 @@ def test_the_nx_timeline_is_drawn_when_the_tab_is_shown(nx, qapp, recorder):
     assert sorted(v.items['heights']) == [4, 5, 10, 13]
     assert 'no reflected beam' in v.items['heights'][4].toolTip()
     assert 'µm' in v.items['heights'][10].toolTip() and 'p 3.' in v.items['heights'][10].toolTip()
-    tips = [i.toolTip() for i in v.items['events']]
+    tips = [i.toolTip() for i in v.items['events']] + v.mark_tips()     # #477: the markers, rows of dots
     assert sum('new sample?' in t for t in tips) == 1
     assert sum('re-referenced by' in t for t in tips) == 3
     assert sum('aborted' in t for t in tips) == 4
