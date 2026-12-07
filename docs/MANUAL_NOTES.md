@@ -1906,7 +1906,7 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 ## Help > Error contributions: the example frame is a zoomable panel (#465, 2026-12-07)
 
 - **Control:** the frame under the error figure (Reflectivity tab).
-- **What it does:** it is drawn on the same panel as the Pilatus frames: wheel to zoom, left-drag to pan, right-drag a box to zoom into it. The signal box is white and the two background boxes cyan (they were orange). The counts S, L and R stand above each box.
+- **What it does:** it is drawn on the same panel as the Pilatus frames: wheel to zoom, left-drag to pan, right-drag a box to zoom into it. The signal box is white and the two background boxes cyan, as before (the tooltip called them orange). The counts S, L and R stand above each box.
 - **Caveat:** a run with no frame (the released one) shows a message and no title.
 - **Where:** `errorwindow.py` `draw_frame`; `views/image.py`.
 
