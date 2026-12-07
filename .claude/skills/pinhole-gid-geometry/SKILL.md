@@ -99,14 +99,15 @@ reader's `source_positions`.
 - **Header and calibration:** header 271 mm; calibrated on the low Qz level, 265.9 ± 1.2 mm. Dividing the light
   out moves it by 0.1 mm.
 - **Single frames of scan 11's peak at 16.63°:** χ²/dof 3.69 at the header, 1.41 at the calibrated distance.
-- **Join (middle / low Qz):** 1.0864 ± 0.0136 with 'fit' and the header; 1.1623 ± 0.0146 at the defaults.
-  The response, not the distance, moves it.
+- **Join (middle / low Qz):** 1.0864 ± 0.0136 with 'fit' and the header; 1.2038 ± 0.0151 at the defaults.
+  It was 1.1623 before #489, when each level's light had its own scale. The map is the same: a join factor
+  that moves with the light's scale leaves the patched map alone. The response moves it most.
 - **Synthetic** (the recipe above: header 276 mm, `NX_BEAM`, seed 1): the frames as they are give 267.7 ±
   0.3 mm, with the light divided out 270.9 ± 0.3 mm.
 - **The calibration's error is honest:** its pull SD is 0.67–1.14 over 30 sets per condition (#490). Ten
   sets read 1.49 in one condition: judge a pull SD on 30 sets or more.
-- **Known limits:** under a narrow beam the join is still 2.4 % low (#489). A peak's σ leaves out the
-  distance's error (#498).
+- **Known limits:** on real data the levels' light differs in shape, so the join factor carries about ±1 %
+  beside its error (#500). A peak's σ leaves out the distance's error (#498).
 
 ## Related skills
 

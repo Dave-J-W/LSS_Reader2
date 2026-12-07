@@ -32,7 +32,8 @@ ground truth for where a peak is, docs/handoff_out/06-gid-method-comparison.md; 
 as they are).
 
 Writes to ``--out``: synthetic.csv (one row per set and combination), conditions.csv (per condition and
-combination: medians, means and coverage), nx.csv, and defaults_483.png. The private survey's aggregate is made
+combination: medians, means and coverage), nx.csv, nx_light.csv and nx_light_margins.csv (NX's two levels'
+light and the join's matching of them, #489), and defaults_483.png. The private survey's aggregate is made
 beside the private data (docs/studies/gid_defaults_483/summary.md says where); only summary values are public.
 
     python tests/tools/gid_defaults_483.py [--out DIR] [--seeds N] [--jobs N]
@@ -293,6 +294,40 @@ def nx_rows():
     return rows
 
 
+NX_LIGHT_MARGINS_MM = (0, 1, 2, 3, 5, 8, 12)
+
+
+def nx_light():
+    """NX 11 + 12 at the calibrated distance (#489, #500): both levels' R(x), the response 'beam' each over its
+    own stretch, on the bins of the stretch both light (level 1's interpolated at level 2's bins) and their
+    ratio; and level 2's factor (level 1's mean over level 2's there, `pinhole.shared_light`) for the stretch
+    less 0-12 mm at each end. The patch uses `pinhole.BEAM_NORM_MARGIN_MM`. Returns (bins, margins)."""
+    import dataclasses
+    _app()
+    from lss_core import gid as gm, pinhole as ph
+    from lss_core.experiment import Experiment
+    frames, _ = Experiment(NX).gid_frames(NX_SCANS)
+    base = gm.GIDParams()
+    d_mm, _ = gm.patch_distance(frames, base)
+    gp = dataclasses.replace(base, pinhole_distance_mm=d_mm) if d_mm else base
+    byqz = gm.pinhole_frames(frames, gp)
+    edges = ph.shared_edges([f for lv in byqz for f in lv])
+    beams = [ph.level_map(lv, gp.row_min, gp.row_max, response='beam', edges=edges)[4]['beam'] for lv in byqz[:2]]
+    st = [ph.lit_stretch(lv) for lv in byqz[:2]]
+    lo, hi = max(s[0] for s in st), min(s[1] for s in st)
+    (x1, r1), (x2, r2) = ((np.asarray(b['x_mm'], float), np.asarray(b['response'], float)) for b in beams)
+    sel = (r2 > 0) & (x2 >= lo) & (x2 <= hi)
+    i1 = np.interp(x2[sel], x1[r1 > 0], r1[r1 > 0])
+    bins = [dict(x_mm=float(x), r_level1=float(a), r_level2=float(b), ratio=float(b / a))
+            for x, a, b in zip(x2[sel], i1, r2[sel])]
+    margins = []
+    for m in NX_LIGHT_MARGINS_MM:
+        a, b = (ph.shared_light(bm, (lo + m, hi - m)) for bm in beams)
+        margins.append(dict(margin_mm=m, stretch_lo_mm=lo + m, stretch_hi_mm=hi - m,
+                            level2_factor=(a / b) if a and b else '', default=m == ph.BEAM_NORM_MARGIN_MM))
+    return bins, margins
+
+
 def write_csv(path, rows):
     keys = []
     for r in rows:
@@ -449,12 +484,21 @@ def main(argv=None):
     ap.add_argument('--seeds', type=int, default=30, help='Poisson sets per condition (header × light; #490: 10 sets read one '
                     "condition's pull SD 1.49, 30 read 1.01)")
     ap.add_argument('--jobs', type=int, default=4, help='processes for the synthetic sets')
+    ap.add_argument('--nx-light-only', action='store_true',
+                    help='nx_light.csv and nx_light_margins.csv only (about 20 s)')
     ap.add_argument('--figure-only', action='store_true',
                     help='conditions.csv and the figure again from synthetic.csv and nx.csv in --out')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     os.chdir(ROOT)
     os.environ.setdefault('LSS_READER_WORKERS', '1')
+    if a.nx_light_only or not a.figure_only:
+        bins, margins = nx_light()
+        write_csv(os.path.join(a.out, 'nx_light.csv'), bins)
+        write_csv(os.path.join(a.out, 'nx_light_margins.csv'), margins)
+        if a.nx_light_only:
+            print('wrote', a.out)
+            return
     if a.figure_only:
         def read(n):
             with open(os.path.join(a.out, n), encoding='utf-8') as f:

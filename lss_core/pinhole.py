@@ -751,7 +751,61 @@ def source_positions(frames, ncols):
     return out
 
 
-def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, iterations=20, scans=None):
+def lit_stretch(frames, ncols=None):
+    """(first, last) point on the beam axis (mm) that the usable columns of ``frames`` look at
+    (``source_positions`` over ``frame_columns``): the stretch whose light the response 'beam' finds; None
+    where no usable column looks at the beam axis."""
+    ncols = ncols or frames[0].counts.shape[1]
+    xs = source_positions(frames, ncols)
+    use = np.zeros(xs.shape, bool)
+    for k, f in enumerate(frames):
+        use[k, frame_columns(f, ncols)] = True
+    xs = xs[use & np.isfinite(xs)]
+    return (float(xs.min()), float(xs.max())) if xs.size else None
+
+
+BEAM_NORM_MIN_MM = 5.0   # a stretch shared by every level shorter than this: each level keeps its own scale (#489)
+# #489: the shared stretch less this at each end. A level's last bins are lit by few columns, at the footprint's
+# edges, and they move with the distance: matched over them, a header 5 mm long put the join +2.0 % off under
+# uniform light (10 synthetic sets), against +0.02 % with two bins left out
+BEAM_NORM_MARGIN_MM = 2 * BEAM_BIN_MM
+
+
+def common_beam_stretch(levels):
+    """The stretch of the beam axis (mm) that every level of a set lights (#489). Over it the response
+    'beam' of every level after the first is matched to the first level's (``beam_response``'s ``norm``,
+    ``shared_light``), so that all levels carry the light on the first level's scale. Each level's R(x)
+    normalised over its own stretch made the levels' maps differ in scale by the mean light over the two
+    stretches, and the join took that up (a narrow beam: −2.4 % on a synthetic NX-like set). None for one
+    level, or where the levels share less than ``BEAM_NORM_MIN_MM``. The stretch leaves out
+    ``BEAM_NORM_MARGIN_MM`` at each end, where a level's bins are lit by few columns."""
+    if len(levels) < 2:
+        return None
+    got = [lit_stretch(lv) for lv in levels]
+    if any(g is None for g in got):
+        return None
+    lo, hi = max(g[0] for g in got) + BEAM_NORM_MARGIN_MM, min(g[1] for g in got) - BEAM_NORM_MARGIN_MM
+    return (lo, hi) if hi - lo >= BEAM_NORM_MIN_MM else None
+
+
+def _shared_bins(centres, r, stretch, bin_mm):
+    sel = (r > 0) & (centres >= stretch[0]) & (centres <= stretch[1])
+    return sel if sel.sum() * bin_mm >= BEAM_NORM_MIN_MM else None
+
+
+def shared_light(beam, stretch, bin_mm=BEAM_BIN_MM):
+    """The mean of a level's R(x) (``level_map``'s info['beam']) over its lit bins in ``stretch`` (first,
+    last; mm): what every other level's R(x) is matched to there (#489); None where fewer than
+    ``BEAM_NORM_MIN_MM`` of lit bins lie in it."""
+    if not beam or stretch is None:
+        return None
+    x, r = np.asarray(beam.get('x_mm', []), float), np.asarray(beam.get('response', []), float)
+    sel = _shared_bins(x, r, stretch, bin_mm) if len(x) else None
+    return float(r[sel].mean()) if sel is not None and r[sel].mean() > 0 else None
+
+
+def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, iterations=20, scans=None,
+                  norm=None):
     """The response as a function of the point on the beam axis a column
     looks at (owner, 2026-11-19): one profile R(x), shared by all frames,
     estimated as ``column_response`` does (alternately S(2θ) = ΣN/Σ(W·R) and
@@ -759,7 +813,12 @@ def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, itera
     A per-column response cannot follow the light a column receives when the
     column-to-beam-axis mapping changes with Det_Th, as it does with a narrow
     Gaussian beam (physics_notes 2026-11-19). Returns (R per frame and column,
-    (x bin centres, R(x))), R normalised to mean 1 over the bins with light."""
+    (x bin centres, R(x))), R normalised to mean 1 over the bins with light.
+    ``norm`` (first, last, mean; #489): R scaled instead so that its mean over
+    the lit bins whose centres lie between first and last (mm; the stretch
+    every level of a set lights, ``common_beam_stretch``) is ``mean`` (the
+    first level's there, ``shared_light``), where at least
+    ``BEAM_NORM_MIN_MM`` of lit bins lie in it."""
     nb = len(edges) - 1
     idx = np.digitize(theta, edges) - 1
     fin = np.isfinite(xsrc)
@@ -790,8 +849,12 @@ def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, itera
         lit = den > 0
         if lit.any() and r[lit].mean() > 0:
             r = r / r[lit].mean()
-    per = np.where(xb >= 0, r[np.clip(xb, 0, nx - 1)], 1.0)
     centres = x0 + bin_mm * (np.arange(nx) + 0.5)
+    if norm is not None and norm[2] is not None:            # #489: the first level's scale of the light
+        shared = _shared_bins(centres, r, norm[:2], bin_mm)
+        if shared is not None and r[shared].mean() > 0:
+            r = r * (float(norm[2]) / r[shared].mean())
+    per = np.where(xb >= 0, r[np.clip(xb, 0, nx - 1)], 1.0)
     return per, (centres, r)
 
 
@@ -1387,7 +1450,7 @@ def _widest_common_window(seen):
 
 def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_step_deg=0.0, log=None,
               min_frames=2, edges=None, beam_centre_mm=None, beam_fwhm_um=None, beam_h_fwhm_mm=BEAM_H_FWHM_MM,
-              apply_joins=True, angles='exact', join_estimator='ml'):
+              apply_joins=True, angles='exact', join_estimator='ml', beam_norm=None):
     """Pinhole map of one Qz level: every usable column at its own 2θ,
     binned as ΣN/ΣW; scans of the level joined by one factor each (fitted on
     the rows-summed profiles over their common bins, as the window's
@@ -1421,7 +1484,11 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     the exact angles either way). ``join_estimator`` 'ml' (the default
     since 2026-11-23, P46): the scans' factors by ``ratio_ml``; 'ivw': the
     inverse-variance mean of the bins' ratios, as before (biased low when
-    bins hold few counts)."""
+    bins hold few counts). ``beam_norm`` (response 'beam', #489): (first,
+    last, mean): R(x) scaled so that its mean over that stretch of the beam
+    axis (mm; the one every level of a set lights, ``common_beam_stretch``)
+    is the first level's there (``shared_light``), so that the levels' maps
+    carry the light on one scale; None: mean 1 over the level's own lit bins."""
     if angles not in ('exact', 'per_axis'):
         raise ValueError("angles: 'exact' or 'per_axis', not %r" % (angles,))
     if join_estimator not in ('ml', 'ivw'):
@@ -1506,7 +1573,8 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     elif response == 'beam':
         xsrc = source_positions(frames, ncols)
         xsrc = np.where(np.isfinite(theta).any(axis=1), xsrc, np.nan)       # usable columns only
-        rfc, beam = beam_response(theta, nfit, w, edges, xsrc, scans=[f.scan for f in frames])
+        rfc, beam = beam_response(theta, nfit, w, edges, xsrc, scans=[f.scan for f in frames],
+                                  norm=beam_norm)
         w = w * rfc[:, None, :]
         with np.errstate(invalid='ignore', divide='ignore'):
             used = np.isfinite(xsrc)
@@ -1636,7 +1704,8 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     res_deg, s4 = two_theta_resolution(frames[len(frames) // 2])
     if beam is not None:
         bc, bw = profile_width(*beam)
-        beam = dict(x_mm=beam[0], response=beam[1], centre_mm=bc, fwhm_mm=bw)
+        beam = dict(x_mm=beam[0], response=beam[1], centre_mm=bc, fwhm_mm=bw,
+                    norm=None if beam_norm is None else tuple(float(v) for v in beam_norm))
     info = dict(response=r, factors=factors, step_deg=step, counts_used=float(n.sum()),
                 two_theta_resolution_deg=res_deg, two_theta_resolution_columns=res_deg / step, s4_mm=s4,
                 beam=beam, physical=phys, joins_applied=bool(apply_joins), consistency_chi2=consistency, narrow_bins_dropped=narrow_dropped,

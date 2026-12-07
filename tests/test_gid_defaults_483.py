@@ -119,11 +119,16 @@ def test_a_beam_profile_is_what_the_response_beam_follows(tmp_path):
     """The generator's beam (`gp.beam_light`): expected counts, two levels, the header right. The response 'beam'
     gives the truth binned as the reader bins it, up to one scale, within a few per cent; one factor per column
     ('fit') cannot follow light that moves across the columns with Det_Th (measured on 41 frames: 5-95 % of
-    map / truth 0.972-1.025 with 'beam', 0.904-1.326 with 'fit')."""
+    map / truth 0.972-1.025 with 'beam', 0.904-1.326 with 'fit').
+
+    #489: the join between the levels is the true 1.25 with 'beam', since the second level's R(x) is matched to
+    the first level's over the stretch of the beam axis both levels light (`pinhole.common_beam_stretch`). With
+    each normalised over its own stretch, the join was 2.42 % low: over level 2's stretch the beam's mean light
+    is higher. 'fit' still reads 3.99 % low; it is not the default."""
     spec, truth = gp.make_set(str(tmp_path), levels=2, points=41, seed=None, level_scales=[1, 0.8], beam=gp.NX_BEAM)
     assert truth.beam == gp.NX_BEAM and truth.constants['beam_norm'] > 0
     e = Experiment(spec)
-    spread = {}
+    spread, join = {}, {}
     for resp in ('beam', 'fit'):
         r = e.gid(truth.scan_numbers(), params=GIDParams.for_detector((487, 195), response=resp, distance='header'))
         ref = truth.binned_map(r.x, r.y)
@@ -131,8 +136,45 @@ def test_a_beam_profile_is_what_the_response_beam_follows(tmp_path):
         rel = r.data[ok] / ref[ok]
         rel = rel / np.median(rel)
         spread[resp] = np.percentile(rel, [5, 95])
+        join[resp] = r.info['join']['factors']['middle Qz'][0] / 1.25 - 1
+        stretch = r.info['join']['beam_norm']
+        assert (stretch is not None) == (resp == 'beam')
     assert spread['beam'][0] > 0.95 and spread['beam'][1] < 1.05
     assert spread['fit'][1] - spread['fit'][0] > 3 * (spread['beam'][1] - spread['beam'][0])
+    assert abs(join['beam']) < 0.003 and join['fit'] < -0.02                   # measured +0.03 % and −3.99 %
+
+
+def test_the_levels_share_one_scale_of_the_light(tmp_path):
+    """#489: the stretch of the beam axis every level lights; over it each later level's R(x) is matched to the
+    first level's, whose map stays as it is on its own; only the later levels' scale moves."""
+    spec, truth = gp.make_set(str(tmp_path), levels=2, points=41, seed=None, beam=gp.NX_BEAM)
+    e = Experiment(spec)
+    frames, _ = e.gid_frames(truth.scan_numbers())
+    gpar = GIDParams.for_detector((487, 195), distance='header')
+    byqz = gm.pinhole_frames(frames, gpar)
+    stretches = [ph.lit_stretch(lv) for lv in byqz]
+    lo, hi = ph.common_beam_stretch(byqz)
+    m = ph.BEAM_NORM_MARGIN_MM                                          # the ends, lit by few columns, left out
+    assert lo == max(s[0] for s in stretches) + m and hi == min(s[1] for s in stretches) - m
+    assert hi - lo > ph.BEAM_NORM_MIN_MM
+    assert ph.common_beam_stretch(byqz[:1]) is None                     # one level keeps its own scale
+    edges = ph.shared_edges([f for lv in byqz for f in lv])
+    first = ph.level_map(byqz[0], 15, 486, response='beam', edges=edges)
+    mean0 = ph.shared_light(first[4]['beam'], (lo, hi))
+    later = ph.level_map(byqz[1], 15, 486, response='beam', edges=edges, beam_norm=(lo, hi, mean0))
+    own = ph.level_map(byqz[1], 15, 486, response='beam', edges=edges)    # its own stretch, as before #489
+    r, r_own = (np.asarray(m[4]['beam']['response']) for m in (later, own))
+    assert ph.shared_light(later[4]['beam'], (lo, hi)) == pytest.approx(mean0, rel=1e-12)
+    assert np.mean(r_own[r_own > 0]) == pytest.approx(1.0, abs=1e-9) and own[4]['beam']['norm'] is None
+    k = mean0 / ph.shared_light(own[4]['beam'], (lo, hi))               # R(x) times k, the map divided by k
+    assert np.allclose(r, r_own * k) and abs(k - 1) > 0.01             # the narrow beam: a few per cent
+    ok = np.isfinite(later[2]) & np.isfinite(own[2]) & (own[2] > 0)
+    assert np.median(later[2][ok] / own[2][ok]) == pytest.approx(1 / k, rel=1e-6)
+    # the patch: the first level's map as on its own, the second matched to it
+    p = gm.pinhole_patch(frames, gpar)
+    info = p[3]['beam_norm']
+    assert info['stretch_mm'] == (lo, hi) and info['first_level_mean'] == pytest.approx(mean0, rel=1e-12)
+    assert p[2][0]['beam']['norm'] is None and p[2][1]['beam']['norm'] == pytest.approx((lo, hi, mean0))
 
 
 def test_a_recipe_written_before_483_remakes_with_the_old_defaults(short_header):

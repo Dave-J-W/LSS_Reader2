@@ -759,6 +759,11 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
         gp = dataclasses.replace(gp, pinhole_distance_mm=d_mm)
         byqz = pinhole_frames(frames, gp)
     edges = pinhole.shared_edges([f for level in byqz for f in level])
+    # #489: with the response 'beam', every level's R(x) after the first matched to the first level's over the
+    # stretch of the beam axis all of them light, so that the join between levels sees one scale of the light,
+    # not the mean light over each level's own stretch; the first level's map is as it is on its own
+    stretch = pinhole.common_beam_stretch(byqz) if gp.response == 'beam' else None
+    norm = [None]
     infos, level_info, levels = [], [], []
     log = [] if log is None else log
     lock, finished = threading.Lock(), [0]
@@ -773,7 +778,8 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
                                         min_frames=gp.min_frames, edges=edges,
                                         beam_centre_mm=gp.beam_centre_mm, beam_fwhm_um=gp.beam_fwhm_um or None,
                                         beam_h_fwhm_mm=gp.beam_h_fwhm_mm, apply_joins=gp.apply_joins,
-                                        angles=gp.angles, join_estimator=gp.join_estimator)
+                                        angles=gp.angles, join_estimator=gp.join_estimator,
+                                        beam_norm=norm[0] if k else None)
             except ValueError as e:
                 raise GIDError('The %s level (scans %s) could not be mapped: %s.' % (LEVEL_NAMES[k], scans, e))
             if np.size(res[0]) == 0:
@@ -792,7 +798,14 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
                 finished[0] += 1
         return out
 
-    for k, (res, scans, own, err) in enumerate(parallel_map(map_level, range(len(byqz)), workers=workers)):
+    if stretch is None:
+        mapped = parallel_map(map_level, range(len(byqz)), workers=workers)
+    else:                                             # the first level's light first: the others match it
+        first = map_level(0)
+        shared = pinhole.shared_light((first[0][4].get('beam') if first[0] else None), stretch)
+        norm[0] = None if shared is None else (stretch[0], stretch[1], shared)
+        mapped = [first] + list(parallel_map(map_level, range(1, len(byqz)), workers=workers))
+    for k, (res, scans, own, err) in enumerate(mapped):
         log.extend(own)
         if err is not None:
             raise err
@@ -815,6 +828,8 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
         raise GIDError('The Qz levels could not be joined: %s.%s' % (e, hint))
     patch = [np.vstack((np.full(len(beta), t), beta, I[b], S[b])).T for b, t in enumerate(tt)]
     jinfo['distance'] = {k: v for k, v in distance.items() if k != 'calibration'}   # plain values only
+    jinfo['beam_norm'] = None if norm[0] is None else dict(stretch_mm=(float(norm[0][0]), float(norm[0][1])),
+                                                           first_level_mean=float(norm[0][2]))   # #489
     if progress is not None:
         progress('joined', len(byqz), len(byqz))
     return patch, levels, level_info, jinfo

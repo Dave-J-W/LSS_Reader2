@@ -868,7 +868,8 @@ TOOLS = (
          'used, the join against 1.25, where the rods sit and the 2θ profile against the truth binned as the reader '
          'bins it. And the public NX 11 + 12: the join, the distance and the patched peak against the single frames.',
          committed=('docs/studies/gid_defaults_483/defaults_483.png', 'docs/studies/gid_defaults_483/synthetic.csv',
-                    'docs/studies/gid_defaults_483/conditions.csv', 'docs/studies/gid_defaults_483/nx.csv'),
+                    'docs/studies/gid_defaults_483/conditions.csv', 'docs/studies/gid_defaults_483/nx.csv',
+                    'docs/studies/gid_defaults_483/nx_light.csv', 'docs/studies/gid_defaults_483/nx_light_margins.csv'),
          docs=('docs/studies/gid_defaults_483/summary.md', 'docs/COMPARISONS.md#| C125 |'),
          data='public', defaults={'--out': OUT},
          variations=(
