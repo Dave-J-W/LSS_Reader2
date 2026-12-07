@@ -76,14 +76,30 @@ def fonts():
     return len(QFontDatabase().families())
 
 
-def measure(window, qapp, folder, copies, steps=STEPS):
+def _quiet(w, qapp, seconds=10.0):
+    """Handle events until two checks in a row find no 'Timeline' task and no follow-up asked for (a follow-up is
+    queued with a zero timer, so events are handled before each check); fail after ``seconds`` of wall time."""
+    import threading
+    pause = threading.Event()
+    end, clear = time.perf_counter() + seconds, 0
+    while clear < 2:
+        qapp.processEvents()
+        busy = (w.TIMELINE_TASK in w.backgroundLabels or getattr(w, 'timelineAgain', None) is not None
+                or getattr(w, 'timelineDoseAgain', False))
+        clear = 0 if busy else clear + 1
+        if time.perf_counter() > end:
+            raise AssertionError('the timeline was still being read or followed up after %.0f s' % seconds)
+        pause.wait(0.005)
+
+
+def measure(window, qapp, folder, copies, steps=STEPS, reps=1):
     """{step: value} of the timeline at ``copies`` × 15 scans, for the ``steps`` asked (STEPS):
     'first': (s, freeze) of the tab shown, the file read and drawn; 'fresh': s, the view drawn again from nothing;
     'paint': s, a paint at Fit all; 'live': (s, freeze, items made) of the timeline's update after one scan more;
     'tick': (s, freeze) of a whole live tick (liveUpdate, until the timeline has the new scan); 'zoom': s, the worst
     of 5 zoom steps in from Fit all, painted; 'hover': (s, s) average and worst of 60 mouse moves over the lanes;
     'env': (s, s) the Environment lane on (Monc) and off, painted; 'resize': s, the window 80 px taller (the lanes
-    grow), painted."""
+    grow), painted. With ``reps`` > 1 the 'live' and 'tick' values are lists of ``reps`` such tuples."""
     path, add = growing(folder, copies)
     w = window
     w.resize(1600, 1000)
@@ -117,21 +133,29 @@ def measure(window, qapp, folder, copies, steps=STEPS):
         paint()
         out['paint'] = min(beat.run(paint)[0] for _ in range(3))
     if 'live' in steps:
-        add()
-        made = getattr(v, 'made', 0)
-        total, freeze = beat.run(lambda: (w.updateTimeline(), paint()))
-        out['live'] = (total, freeze, getattr(v, 'made', 0) - made)
+        got = []
+        for _ in range(reps):
+            add()
+            made = getattr(v, 'made', 0)
+            total, freeze = beat.run(lambda: (w.updateTimeline(), paint()))
+            got.append((total, freeze, getattr(v, 'made', 0) - made))
+        out['live'] = got if reps > 1 else got[0]
     if 'tick' in steps:
-        add()
-        n = len(v.items['scans'])
+        got = []
+        for _ in range(reps):
+            add()
+            n = len(v.items['scans'])
 
-        def tick():
-            w.liveUpdate()
-            for _ in range(200):
-                qapp.processEvents()                            # the timeline follows the tick, and is painted
-                if len(v.items['scans']) > n:
-                    break
-        out['tick'] = beat.run(tick)
+            def tick():
+                w.liveUpdate()
+                for _ in range(200):
+                    qapp.processEvents()                        # the timeline follows the tick, and is painted
+                    if len(v.items['scans']) > n:
+                        break
+            got.append(beat.run(tick))
+            assert len(v.items['scans']) == n + 1 == len(v.timeline.spans),                 'the tick did not draw the new scan: %d items, %d scans in the timeline' % (
+                    len(v.items['scans']), len(v.timeline.spans))
+        out['tick'] = got if reps > 1 else got[0]
     if 'zoom' in steps:
         v.fit_all()
         paint()
@@ -154,9 +178,5 @@ def measure(window, qapp, folder, copies, steps=STEPS):
         out['resize'] = beat.run(lambda: (w.resize(1600, h + 80), paint()))[0]
         w.resize(1600, h)
         qapp.processEvents()
-    for _ in range(400):                                       # no 'Timeline' task left running
-        if w.TIMELINE_TASK not in w.backgroundLabels:
-            break
-        qapp.processEvents()
-        time.sleep(0.005)
+    _quiet(w, qapp)
     return out

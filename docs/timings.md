@@ -78,17 +78,17 @@ Written by `pytest -m bench -n0 tests/test_bench_mca_spectra.py`. Synthetic 2048
 <!-- bench:timeline -->
 ## The timeline tab at thousands of scans (#477)
 
-Written by `pytest -m bench -n0 tests/test_bench_timeline.py`. NX school's 15 scans repeated (public data), the real window at its least height, offscreen Qt (304 font families: with none, no label is drawn), AMD64, Python 3.12.4. Seconds; single run. "Longest freeze": the longest time the window handled no event. The aims are #477's, at 3,000 scans.
+Written by `pytest -m bench -n0 tests/test_bench_timeline.py`. NX school's 15 scans repeated (public data), the real window at its least height, offscreen Qt (304 font families: with none, no label is drawn), AMD64, Python 3.12.4. Seconds; one run, except "one scan more": median (range) of 3 runs. "Longest freeze": the longest time the window handled no event. The freeze varies with where Python's full garbage collection falls (about 0.04 s: measured 0.057-0.080 s with it disabled, 0.104-0.142 s with it). The aims are #477's, at 3,000 scans.
 
 | Step | 300 scans | 3,000 scans | Aim at 3,000 |
 |---|---|---|---|
-| the tab shown: the file read and drawn (s; longest freeze) | 0.616; 0.085 | 5.103; 0.389 |  |
-| the view drawn again from nothing | 0.040 | 0.379 |  |
-| a paint at Fit all | 0.007 | 0.025 |  |
-| one scan more: the timeline's update (s; longest freeze; items made) | 0.059; 0.031; 5 | 0.531; 0.141; 5 | freeze < 0.1 |
-| one scan more: the whole live tick (s; longest freeze) | 0.074; 0.051 | 0.693; 0.122 | freeze < 0.1 |
-| a zoom step in from Fit all, painted (worst of 5) | 0.010 | 0.031 | < 0.05 |
-| a mouse move over the lanes (average; worst of 60) | 0.000; 0.001 | 0.001; 0.001 | < 0.05 |
-| the Environment lane on (Monc); off | 0.044; 0.010 | 0.222; 0.042 |  |
-| the window 80 px taller: the lanes grow | 0.035 | 0.174 |  |
+| the tab shown: the file read and drawn (s; longest freeze) | 0.369; 0.074 | 3.554; 0.322 |  |
+| the view drawn again from nothing | 0.032 | 0.313 |  |
+| a paint at Fit all | 0.005 | 0.020 |  |
+| one scan more: the timeline's update (s; longest freeze; items made) | 0.044 (0.044-0.044); 0.024 (0.022-0.032); 5 | 0.394 (0.391-0.396); 0.073 (0.072-0.104); 5 | freeze < 0.1 |
+| one scan more: the whole live tick (s; longest freeze) | 0.051 (0.050-0.054); 0.037 (0.036-0.038) | 0.483 (0.482-0.491); 0.089 (0.088-0.090) | freeze < 0.1 |
+| a zoom step in from Fit all, painted (worst of 5) | 0.006 | 0.025 | < 0.05 |
+| a mouse move over the lanes (average; worst of 60) | 0.000; 0.000 | 0.001; 0.001 | < 0.05 |
+| the Environment lane on (Monc); off | 0.026; 0.008 | 0.213; 0.035 |  |
+| the window 80 px taller: the lanes grow | 0.020 | 0.119 |  |
 <!-- /bench:timeline -->

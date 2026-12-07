@@ -9,6 +9,7 @@ marks ``<!-- bench:timeline -->`` (tests/benchout.py). Run with
 The aims are #477's: a live tick under 100 ms and an interaction under 50 ms at 3,000 scans."""
 import os
 import platform
+import statistics
 
 import pytest
 
@@ -34,6 +35,10 @@ ROWS = (('first', 'the tab shown: the file read and drawn (s; longest freeze)', 
 
 
 def _cell(v):
+    if isinstance(v, list):                                    # runs of one step: median (range) of each value
+        cols = list(zip(*v))
+        return '; '.join(('%d' % statistics.median(c)) if isinstance(c[0], int) else
+                         '%.3f (%.3f-%.3f)' % (statistics.median(c), min(c), max(c)) for c in cols)
     if isinstance(v, tuple):
         return '; '.join(('%d' % x) if isinstance(x, int) else ('%.3f' % x) for x in v)
     return '%.3f' % v
@@ -44,12 +49,13 @@ def test_timeline_timings(window, qapp, recorder, tmp_path):
     for copies in (20, 200):
         folder = tmp_path / ('n%d' % copies)
         folder.mkdir()
-        got[copies] = tb.measure(window, qapp, folder, copies)
+        got[copies] = tb.measure(window, qapp, folder, copies, reps=3)
     lines = ['## The timeline tab at thousands of scans (#477)', '',
              'Written by `pytest -m bench -n0 tests/test_bench_timeline.py`. NX school\'s 15 scans repeated (public '
              'data), the real window at its least height, offscreen Qt (%d font families: with none, no label is '
-             'drawn), %s, Python %s. Seconds; single run. "Longest freeze": the longest time the window handled no '
-             'event. The aims are #477\'s, at 3,000 scans.' % (tb.fonts(), platform.machine(),
+             'drawn), %s, Python %s. Seconds; one run, except "one scan more": median (range) of 3 runs. "Longest freeze": the longest time the window handled no '
+             'event. The freeze varies with where Python\'s full garbage collection falls (about 0.04 s: measured 0.057-0.080 s '
+             'with it disabled, 0.104-0.142 s with it). The aims are #477\'s, at 3,000 scans.' % (tb.fonts(), platform.machine(),
                                                                 platform.python_version()), '',
              '| Step | 300 scans | 3,000 scans | Aim at 3,000 |', '|---|---|---|---|']
     lines += ['| %s | %s | %s | %s |' % (text, _cell(got[20][k]), _cell(got[200][k]), aim) for k, text, aim in ROWS]
