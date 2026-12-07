@@ -47,8 +47,9 @@ def test_nx_example(window, qapp, recorder):
     from PyQt5.QtWidgets import QToolTip
     assert 'Qz 0.1' in QToolTip.text() and eb.LABELS['monitor'] in QToolTip.text()
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))
-    fax = page.frameWidget.canvas.figure.axes[0]
-    assert len(fax.patches) == 3 and 'net' in fax.get_title()
+    frame = page.frameWidget.state()['frames'][0]
+    assert frame['data'] is not None and len(frame['boxes']) == 3 and 'net' in frame['title']
+    assert [s['text'][:4] for s in frame['texts']] == ['S = ', 'L = ', 'R = ']
     tabs = w.errorWindow.tabs
     assert tabs.count() == 6 and tabs.isTabEnabled(1) and tabs.isTabEnabled(2)       # + Joins and misses, Between scans
     assert tabs.isTabEnabled(3) and not tabs.isTabEnabled(4) and not tabs.isTabEnabled(5)
@@ -94,7 +95,7 @@ def test_real_released_run_example(window, qapp, recorder):
     assert b is not None and 'series A' in page.partsWidget.canvas.figure.axes[0].get_title()
     from lss_core import error_budget as eb
     assert np.allclose(np.sqrt(sum(b.parts[n] ** 2 for n in eb.PARTS)), b.sigma_total, rtol=1e-6)
-    assert 'never a frame' in page.frameWidget.canvas.figure.texts[0].get_text()
+    assert 'never a frame' in page.frameWidget.state()['message']
     rows = {page.table.item(i, 0).text(): page.table.item(i, 3).text() for i in range(page.table.rowCount())}
     assert rows['Between scans (step error, 17c)'] == 'off in the example (0)'
     assert recorder.exceptions == []

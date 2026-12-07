@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QLabel, QMainW
                              QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from mplwidget import MplWidget
+from views.image import ImagePanel
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 NX = os.path.join(ROOT, 'sample_data', 'NX_school', '2026sep', '20260923')
@@ -161,11 +162,11 @@ class ReflectivityPage(QWidget):
             'the next scan\'s scale factor (and so the patch\'s error) begins. Hover over either panel for every '
             'part\'s value at that Qz. The measurement parts add in quadrature to the measurement error exactly; '
             'with the patch they add to the total.')
-        self.frameWidget = MplWidget(figs)
+        self.frameWidget = ImagePanel(figs, colorbar=False)
         self.frameWidget.setObjectName('errFramePlotWidget')
-        self.frameWidget.canvas.setToolTip(
+        self.frameWidget.setToolTip(
             'Where the counting error comes from: one frame (log colour scale, per Monc) with the signal box (white) '
-            'and the two background boxes (orange) that Ref Patch sums, and the raw counts in each. The net signal '
+            'and the two background boxes (cyan) that Ref Patch sums, and the raw counts in each. The net signal '
             'is S − (L + R)/2, and its variance N_S + (N_L + N_R)/4, before the monitor and the counting scale.')
         figs.addWidget(self.partsWidget)
         figs.addWidget(self.frameWidget)
@@ -223,9 +224,9 @@ class ReflectivityPage(QWidget):
             self.breakdown = None
             self.summaryLabel.setText('Not shown: %s' % e)
             self.summaryLabel.setToolTip('')
-            for w in (self.partsWidget, self.frameWidget):
-                w.canvas.figure.clf()
-                w.canvas.draw()
+            self.partsWidget.canvas.figure.clf()
+            self.partsWidget.canvas.draw()
+            self.clear_frame('')
             for i in range(len(ROWS)):
                 self.table.item(i, 3).setText('')
             return
@@ -238,10 +239,14 @@ class ReflectivityPage(QWidget):
                 raise ValueError('a released run: only its breakdown is published, never a frame')
             self.draw_frame(exp, scans)
         except (ValueError, KeyError, IndexError, OSError) as e:
-            self.frameWidget.canvas.figure.clf()
-            self.frameWidget.canvas.figure.text(0.5, 0.5, 'No frame: %s' % e, ha='center', va='center', wrap=True)
-            self.frameWidget.canvas.draw()
+            self.clear_frame('No frame: %s' % e)
         self.fill_sizes(b, res)
+
+    def clear_frame(self, message):
+        """No frame on the panel, its boxes and counts gone, and ``message`` over it."""
+        self.frameWidget.set_overlays(0)
+        self.frameWidget.set_texts(0, [])
+        self.frameWidget.clear(message)
 
     def numbers(self, b):
         """The headline numbers: the patch's share of the variance above the first join (min, max), the excess's
@@ -408,42 +413,31 @@ class ReflectivityPage(QWidget):
 
     def draw_frame(self, exp, scans):
         from lss_core import display
-        import roipanel
         img, boxes, (ns, nl, nr), mon, scan, point = example_frame(exp, scans)
-        fig = self.frameWidget.canvas.figure
-        fig.clf()
-        ax = fig.add_subplot(111)
-        self.frameWidget.canvas.ax = ax
-        region = display.roi_region(boxes, img.shape, 'H')
-        from matplotlib.colors import LogNorm
-        from matplotlib.patches import Rectangle
-        import matplotlib
+        h, w = img.shape[:2]
         pos = img[img > 0]
-        cm = matplotlib.colormaps['viridis']
-        cm = cm.with_extremes(bad=cm(0.0), under=cm(0.0))       # empty pixels dark, so the white box shows
-        ax.imshow(img, origin='lower', interpolation='nearest', cmap=cm, aspect='auto',
-                  norm=LogNorm(vmin=max(float(np.percentile(pos, 5)), 1e-12) if pos.size else 1e-6,
-                               vmax=float(img.max()) if img.max() > 0 else 1.0))
-        names = ('S', 'L', 'R')
-        for k, ((_, b), n) in enumerate(zip(boxes[:3], (ns, nl, nr))):
-            ax.add_patch(Rectangle((b[2] - 0.5, b[0] - 0.5), b[3] - b[2], b[1] - b[0], fill=False,
-                                   ec=roipanel.SIGNAL_COLOUR if k == 0 else roipanel.BG_COLOUR, lw=1.4,
-                                   path_effects=roipanel.STROKE))
-            ax.annotate('%s = %.0f' % (names[k], n), ((b[2] + b[3]) / 2.0, b[1] - 0.5), xytext=(0, 3),
-                        textcoords='offset points', ha='center', va='bottom', color='w', fontsize='small',
-                        path_effects=roipanel.STROKE)
-        if region is not None:
-            r0, r1, c0, c1 = region
-            ax.set_xlim(c0 - 0.5, c1 - 0.5)
-            ax.set_ylim(r0 - 0.5, r1 + 3.5)                  # room for the counts above the boxes
+        panel = self.frameWidget
+        panel.set_scale(True, max(float(np.percentile(pos, 5)), 1e-12) if pos.size else 1e-6,
+                        float(img.max()) if img.max() > 0 else 1.0, 'viridis')
         net = ns - (nl + nr) / 2.0
         var = ns + (nl + nr) / 4.0
-        ax.set_title('S# %d pt %d: net %.0f ± %.0f counts (%.2g %%)' % (scan, point, net, np.sqrt(var),
-                                                                        100 * np.sqrt(var) / net if net else np.nan),
-                     fontsize='small')
-        ax.set_xlabel('column')
-        ax.set_ylabel('row')
-        self.frameWidget.canvas.draw()
+        extent = (-0.5, w - 0.5, -0.5, h - 0.5)
+        panel.set_frame(0, img, extent, 'S# %d pt %d: net %.0f ± %.0f counts (%.2g %%)'
+                        % (scan, point, net, np.sqrt(var), 100 * np.sqrt(var) / net if net else np.nan))
+        names = ('S', 'L', 'R')
+        shown = [b for _, b in boxes[:3]]
+        panel.set_overlays(0, boxes=[dict(rect=display.box_rect(b, extent, img.shape), role='signal' if k == 0 else 'bg')
+                                     for k, b in enumerate(shown)])
+        panel.set_texts(0, [dict(x=(b[2] + b[3]) / 2.0, y=b[1] - 0.5, text='%s = %.0f' % (names[k], n),
+                                 anchor=(0.5, 1.0), colour='w')
+                            for k, (b, n) in enumerate(zip(shown, (ns, nl, nr)))])
+        panel.set_labels('column', 'row')
+        region = display.roi_region(boxes, img.shape, 'H')
+        if region is not None:
+            r0, r1, c0, c1 = region
+            panel.set_view_range(((c0 - 0.5, c1 - 0.5), (r0 - 0.5, r1 + 3.5)))     # room for the counts above the boxes
+        else:
+            panel.fit_all()
 
     def open_evidence(self, row, col):
         path = self.table.item(row, 5).data(EVIDENCE_ROLE) if col == 5 else None
