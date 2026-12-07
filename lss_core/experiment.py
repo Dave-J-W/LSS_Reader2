@@ -505,8 +505,17 @@ class GIDResult:
         return list(((self.info or {}).get('join') or {}).get('unscaled_seams') or [])
 
 
+def _hasher(lines=()):
+    """A digest of lines read from a SPEC file, open for more (#414, #505): whether the part an update goes on from
+    is unchanged. The digest of lines[:b] is that of lines[:a] updated with lines[a:b], so a refresh hashes the
+    file once, not twice."""
+    h = hashlib.blake2b(digest_size=16)
+    h.update(''.join(lines).encode('utf-8', 'surrogatepass'))
+    return h
+
+
 def _digest(text):
-    """A digest of text read from a SPEC file: whether the part an update goes on from is unchanged (#414)."""
+    """A digest of text read from a SPEC file (``_hasher``'s, of the same text)."""
     return hashlib.blake2b(text.encode('utf-8', 'surrogatepass'), digest_size=16).digest()
 
 
@@ -521,20 +530,41 @@ class Experiment:
         self._beam_fits = {}
         self._take(specread(self.specfile))
 
-    def _take(self, r):
+    def _take(self, r, prev=None, hashed=None):
         """Hold a reading of the SPEC file (``specread``): its Data and Par, its scans, and where a reading of the
         file grown since goes on from (``refreshed``: the line of the last scan, and a digest of the lines above
-        it)."""
+        it).
+
+        ``prev``, ``hashed`` (``refreshed``, #505): the Experiment this reading goes on from, and ``(line, hasher)``,
+        the digest of the file's lines above ``line`` already taken. A scan that is not ``prev``'s last, and whose
+        Data and Par entries are the objects ``prev`` held, keeps ``prev``'s Scan: a live read re-reads only the
+        last scan and leaves the others' entries as they were. So a tick at 3,000 scans builds one Scan, not 3,000.
+        The Scans are shared with ``prev``: read them, don't change them."""
         self._data, self._par = r.Data, r.Par
+        held, pd, pp, last = {}, {}, {}, None
+        if prev is not None:
+            held, pd, pp = prev.scans, prev._data, prev._par
+            nums = pd.get('ScanNums') or []
+            last = nums[-1] if nums else None
         self.scans = {}
         for n in sorted(set(r.Data.get('ScanNums', []))):
-            d = r.Data[n]
+            d, p = r.Data[n], r.Par[n]
+            s = held.get(n) if n != last else None
+            if s is not None and pd.get(n) is d and pp.get(n) is p:
+                self.scans[n] = s
+                continue
             cols = {k: v for k, v in d.items() if isinstance(v, np.ndarray)}
-            self.scans[n] = Scan(n, d['ScanLine'].split(None, 2)[-1].strip(),
-                                 r.Par[n].get('Detector'), cols, r.Par[n])
+            self.scans[n] = Scan(n, d['ScanLine'].split(None, 2)[-1].strip(), p.get('Detector'), cols, p)
         end = getattr(r, 'endLineNum', 0) or 0
-        self._read = (end, _digest(''.join(getattr(r, 'SpecFileFull', ())[:end])))
+        lines = getattr(r, 'SpecFileFull', ())
+        if hashed is not None and hashed[0] <= end:
+            h = hashed[1]
+            h.update(''.join(lines[hashed[0]:end]).encode('utf-8', 'surrogatepass'))
+            self._read = (end, h.digest())
+        else:
+            self._read = (end, _digest(''.join(lines[:end])))
         self._series = None                 # series_info(): worked out once per reading of the file (#476)
+        self._series_was = None if prev is None else prev._series   # kept when no scan changed (#505)
 
     def series_info(self, cache=None):
         """(ScanInfo list, every series, scan -> the scan whose #D starts its series' clock), for this reading of
@@ -542,10 +572,15 @@ class Experiment:
         ran both over the whole file for every scan it was asked about, so the timeline of N scans cost N² (3.6
         minutes at 3,000 scans). The result is shared: read it, don't change it. A file grown since is a new
         reading (``refreshed``), with its own. ``cache``: scan_info's, kept by the caller between readings of a
-        growing file (#493, #502); used only by the call that works them out."""
+        growing file (#493, #502); used only by the call that works them out. A reading by ``refreshed`` in which no
+        scan's ScanInfo changed shares the reading's before (#505): ``all_series`` is a function of them alone."""
         if self._series is None:
             from . import series as sermod
             info = sermod.scan_info(self._data, self._par, cache=cache)
+            was, self._series_was = self._series_was, None
+            if was is not None and was[0] == info:   # a tick on which no scan changed: the same series (#505)
+                self._series = was
+                return was
             groups = sermod.all_series(info)
             first = {}
             for g in groups:                    # a scan's first series in all_series' order, as before
@@ -567,7 +602,7 @@ class Experiment:
         from spec_routines import specread
         import copy
         end, before = self._read
-        r = None
+        r = h = None
         if end > 0 and 'NumOfScans' in self._data:
             data = dict(self._data)                     # the reader adds to these: copies, this one's stay as they are
             data['ScanNums'] = list(self._data.get('ScanNums', []))
@@ -576,10 +611,15 @@ class Experiment:
                              par=dict(self._par))
             except Exception:                           # read in full below, as a new Experiment would
                 r = None
-            if r is not None and (len(r.SpecFileFull) < end or _digest(''.join(r.SpecFileFull[:end])) != before):
+            if r is not None and len(r.SpecFileFull) >= end:
+                h = _hasher(r.SpecFileFull[:end])
+            if r is not None and (h is None or h.digest() != before):
                 r = None                                # not grown but changed: what was read may not stand
         new = copy.copy(self)
-        new._take(r if r is not None else specread(self.specfile))
+        if r is not None:
+            new._take(r, prev=self, hashed=(end, h))     # the scans that did not change keep their objects (#505)
+        else:
+            new._take(specread(self.specfile))
         return new
 
     def point_times(self, scan):

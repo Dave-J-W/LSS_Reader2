@@ -87,6 +87,12 @@ def _grow(source, tmp_path):
         assert {n: (id(s), id(s.columns), id(s.parameters)) for n, s in exp.scans.items()} == before
         assert exp._data['ScanNums'] == nums                  # the one it was called on: left as it was
         _holds_the_same(got, new)
+        assert got._read == new._read                         # the digest carried on is a fresh read's (#505)
+        kept = [n for n in got.scans if got.scans[n] is exp.scans.get(n)]
+        # #505: a scan whose entries the live read left as they were keeps its Scan; the one read again doesn't
+        assert nums[-1] not in kept
+        assert kept == [n for n in got.scans if n != nums[-1] and n in exp.scans
+                        and got._data[n] is exp._data[n] and got._par[n] is exp._par[n]]
         reads.append(got)
         exp = got
     return reads
@@ -143,6 +149,8 @@ def test_only_what_the_file_gained_is_read(tmp_path, monkeypatch):
     got = exp.refreshed()
     assert starts == [exp._read[0]] and starts[0] > 0         # one reading, from the last scan read on
     _holds_the_same(got, Experiment(str(live)))
+    last = exp._data['ScanNums'][-1]                          # #505: only the last scan read and the new ones are built
+    assert [n for n in got.scans if got.scans[n] is not exp.scans.get(n)] == [n for n in got.scans if n >= last]
 
 
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
@@ -163,6 +171,26 @@ def test_a_file_changed_above_the_last_scan_is_read_again_in_full(tmp_path, chan
     live.write_text(text, encoding='utf-8')
     got = exp.refreshed()
     _holds_the_same(got, Experiment(str(live)))
+    assert not any(got.scans[n] is exp.scans.get(n) for n in got.scans)     # read in full: nothing kept (#505)
     assert list(got.scans) != list(exp.scans) or any(
         not np.array_equal(got.scans[n].columns[c], exp.scans[n].columns[c])
         for n in got.scans for c in got.scans[n].columns)
+
+
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_a_tick_with_no_scan_changed_keeps_the_series_and_a_grown_file_has_a_fresh_reads(tmp_path):
+    """#505: series_info of a refreshed reading in which no scan changed is the reading's before (all_series is a
+    function of the ScanInfo alone); once a scan grew, it is worked out again, as a fresh read's."""
+    text = open(NX, encoding='utf-8').read()
+    live = tmp_path / 'live'
+    cut = [m.start() for m in re.finditer(r'(?m)^#S ', text)][12]
+    live.write_text(text[:cut], encoding='utf-8', newline='')
+    exp = Experiment(str(live))
+    before = exp.series_info()
+    same = exp.refreshed()                                    # the file did not change
+    assert same.series_info() is before
+    live.write_text(text[:cut + 200], encoding='utf-8', newline='')
+    grown = same.refreshed()
+    got, fresh = grown.series_info(), Experiment(str(live)).series_info()
+    assert got is not before
+    assert got[0] == fresh[0] and repr(got[1]) == repr(fresh[1]) and got[2] == fresh[2]

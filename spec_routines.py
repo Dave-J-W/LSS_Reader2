@@ -141,8 +141,12 @@ class specread:
             # incremental reads so that a refresh continues from it
             # file headers (#E Unix s, #D local) above each scan: the time zone of
             # its #D (lss_core.timing); a file can hold several, one per SPEC session
+            # the lines that may be #E or #O headers, found in one pass (#505: two full passes cost 0.02 s per live
+            # tick at 3,000 scans); each is tested below as before, in file order
+            heads=[k_e for k_e,l_e in enumerate(fdata) if l_e[:1]=='#' and l_e[1:2] in 'EO']
             fileheads=[]
-            for k_e,l_e in enumerate(fdata):
+            for k_e in heads:
+                l_e=fdata[k_e]
                 if l_e[:2]=='#E':
                     d_e=next((x for x in fdata[k_e+1:k_e+4] if x[:2]=='#D'),'')
                     try:
@@ -153,7 +157,8 @@ class specread:
             # with the scans' #P names, which the macro cuts to 8 characters
             # ('Two_Thet' for 'Two_Theta'; TODO area L, 2026-11-24)
             motorheads=[]
-            for k_e,l_e in enumerate(fdata):
+            for k_e in heads:
+                l_e=fdata[k_e]
                 if l_e[:2]=='#O' and l_e[2:3].isdigit():
                     tag=l_e.split()[0]
                     if tag=='#O0' or not motorheads:
