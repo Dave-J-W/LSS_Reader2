@@ -924,6 +924,8 @@ RETIRED = {
     'pilRoiLogCheckBox': 'One ROI close-up in this layout: its Log box is Reflectivity > ROI close-up > Log',
     'pilRoiPerSecondCheckBox': 'One ROI close-up in this layout: its per s box is Reflectivity > ROI close-up > per s',
     'pilRoiCuesLabel': 'One ROI close-up in this layout: its checks are under Reflectivity > ROI close-up',
+    'pilRoiFitPushButton': 'Fit of the main window\'s close-up image panel (#465 plan 2); here the close-up is a plot',
+    'refRoiFitPushButton': 'Fit of the main window\'s close-up image panel (#465 plan 2); here the close-up is a plot',
     'pilPeakCenDialog.peakCenTextBrowser': 'Removed 2026-11-24 (F95, Q-UI-B6): a message and marks instead of a modal box',
     'pilBadPixDialog.peakCenTextBrowser': 'Removed 2026-11-24 (F95, Q-UI-B6): the Bad Pixels list (Checks) instead of a modal box',
     # dialog chrome made unnecessary by inline groups
