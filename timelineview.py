@@ -33,6 +33,7 @@ items that must not stretch (labels, markers) ignore the view's transform.
 """
 import bisect
 import contextlib
+import itertools
 import time
 
 import numpy as np
@@ -129,12 +130,15 @@ def tick_step(span_s, target=8):
 class _Lane(QGraphicsItem):
     """A lane's items, as its children (#477), at the lane's top: a lane resized moves as one, and an overlay turned
     on or off redraws its own lane. Draws nothing itself. ``entries``: {key: [items]}, each entry made once and kept
-    while its key (everything it is drawn from) is wanted (TimelineView._sync)."""
+    while its key (everything it is drawn from) is wanted (TimelineView._sync). ``seen``: {key: the number of the
+    last drawing that wanted it}, the same keys as ``entries``."""
 
     def __init__(self, name):
         super().__init__()
         self.name = name
         self.entries = {}
+        self.seen = {}
+        self.stamp = 0
         self.setFlag(QGraphicsItem.ItemHasNoContents)
 
     def boundingRect(self):
@@ -529,27 +533,38 @@ class TimelineView(QGraphicsView):
         return lane
 
     def _sync(self, name, pairs):
-        """Lane ``name`` holds the entries of ``pairs`` ([(key, make)], in drawing order): an entry already drawn
-        under its key is kept as it is, the others are made (``make(lane)`` returns their items, made with the
-        lane's group as parent), and entries no longer wanted are removed. A key holds everything its entry is
-        drawn from. Returns the entries' items, in the order of ``pairs``."""
+        """Lane ``name`` holds the entries of ``pairs`` ((key, make) in drawing order, best a generator): an entry
+        already drawn under its key is kept as it is, the others are made (``make(lane)`` returns their items, made
+        with the lane's group as parent), and entries no longer wanted are removed. A key holds everything its entry
+        is drawn from; the same key again is an entry of its own. Returns the entries' items, in the order of
+        ``pairs``.
+
+        #492: the pairs are taken one at a time and a kept entry is only stamped (its key object stays the one it
+        was made under), so a live tick leaves nothing behind per unchanged scan and holds no list of them while it
+        runs: at 3,000 scans the drawing's objects had pushed the young ones into the old generation and set off a
+        full garbage collection (0.035 s) nearly every tick."""
         lane = self._lane(name)
-        seen, keyed = {}, []
-        for key, make in pairs:
-            n = seen[key] = seen.get(key, -1) + 1                # the same key twice: two entries
-            keyed.append(((key, n), make))
-        wanted = dict(keyed)
-        sc = self.scene()
-        for key in [k for k in lane.entries if k not in wanted]:
-            for item in lane.entries.pop(key):
-                sc.removeItem(item)
+        entries, seen = lane.entries, lane.seen
+        stamp = lane.stamp = lane.stamp + 1
         out = []
-        for key, make in keyed:
-            got = lane.entries.get(key)
+        for key, make in pairs:
+            if seen.get(key) == stamp:                           # the same key twice: two entries
+                n = 1
+                while seen.get((key, n)) == stamp:
+                    n += 1
+                key = (key, n)
+            seen[key] = stamp
+            got = entries.get(key)
             if got is None:
-                got = lane.entries[key] = list(make(lane))
+                got = entries[key] = list(make(lane))
                 self.made += len(got)
             out.append(got)
+        if len(entries) > len(out):                              # entries no longer wanted
+            sc = self.scene()
+            for key in [k for k, s in seen.items() if s != stamp]:
+                del seen[key]
+                for item in entries.pop(key):
+                    sc.removeItem(item)
         return out
 
     @staticmethod
@@ -673,7 +688,7 @@ class TimelineView(QGraphicsView):
 
     def _marks(self):
         lane = self.groups.get('events')
-        return [] if lane is None else [items[0] for key, items in lane.entries.items() if key[0][0] == 'marks']
+        return [] if lane is None else [items[0] for key, items in lane.entries.items() if key[0] == 'marks']
 
     def mark_tips(self):
         """Every event marker's tooltip, row by row, in time order."""
@@ -690,8 +705,8 @@ class TimelineView(QGraphicsView):
     def _gaps(self, tl):
         tall = self.total_height() - AXIS_H
         gaps = tl.of_kind('gap')
-        pairs = [(('gap', e.t, e.duration, e.text, e.after_scan), lambda lane, e=e: self._make_gap(e, tall, lane))
-                 for e in gaps]
+        pairs = ((('gap', e.t, e.duration, e.text, e.after_scan), lambda lane, e=e: self._make_gap(e, tall, lane))
+                 for e in gaps)
         self.items['gaps'] = [items[0] for items in self._sync('gaps', pairs)]
         for e, r in zip(gaps, self.items['gaps']):              # across every lane: as tall as they are now
             if r.rect().height() != tall:
@@ -707,8 +722,8 @@ class TimelineView(QGraphicsView):
 
     def _scans(self, tl):
         _y, h = self.lane_top('scans')
-        pairs = [(('scan', s.scan, s.command, s.t0, s.t1, s.points, s.aborted, s.kind, h),
-                  lambda lane, s=s: self._make_scan(s, h, lane)) for s in tl.spans]
+        pairs = ((('scan', s.scan, s.command, s.t0, s.t1, s.points, s.aborted, s.kind, h),
+                  lambda lane, s=s: self._make_scan(s, h, lane)) for s in tl.spans)
         self.items['scans'] = {s.scan: items[0] for s, items in zip(tl.spans, self._sync('scans', pairs))}
 
     def _make_scan(self, s, h, lane):
@@ -728,16 +743,17 @@ class TimelineView(QGraphicsView):
     def _heights(self, tl):
         tw, th = self.thumb
         v = self._v
-        pairs = []
-        for hs in tl.heights:
-            f = hs.fit
-            params = None if f.params is None else tuple(float(p) for p in f.params)
-            # the key stands for hs.x and hs.y by len(hs.x): a reading's arrays never change after they are read
-            # (a new reading gives new objects)
-            key = ('height', hs.scan, hs.t, f.ok, f.message, v(f.fwhm), v(f.fwhm_err), v(f.p), v(f.p_err),
-                   v(f.chi2_dof), v(f.gaussian_chi2_dof), params, v(hs.sx), 0 if hs.x is None else len(hs.x))
-            pairs.append((key, lambda lane, hs=hs: self._make_height(hs, lane)))
-        got = self._sync('height', pairs)
+
+        def pairs():
+            for hs in tl.heights:
+                f = hs.fit
+                params = None if f.params is None else tuple(float(p) for p in f.params)
+                # the key stands for hs.x and hs.y by len(hs.x): a reading's arrays never change after they are read
+                # (a new reading gives new objects)
+                key = ('height', hs.scan, hs.t, f.ok, f.message, v(f.fwhm), v(f.fwhm_err), v(f.p), v(f.p_err),
+                       v(f.chi2_dof), v(f.gaussian_chi2_dof), params, v(hs.sx), 0 if hs.x is None else len(hs.x))
+                yield key, lambda lane, hs=hs: self._make_height(hs, lane)
+        got = self._sync('height', pairs())
         for hs, (tick, item, label) in zip(tl.heights, got):     # at the lane's height: resized where they are
             if item.size != (tw, th):
                 x = self._x(hs.t)
@@ -795,15 +811,16 @@ class TimelineView(QGraphicsView):
         end = max(s.t1 for s in tl.spans)
         tip = ('sx (Sample_X) at the start of each scan, from its #P line, %g to %g mm: a move between '
                'scans is dated only to the interval between them (research §3)' % (lo, hi))
-        pairs = [(('piece', piece, tip), lambda lane, piece=piece: [self._make_sx_piece(piece, tip, lane)])
-                 for piece in self._sx_pieces(track, end, ypos)]       # a live tick remakes the last piece only
-        n = len(pairs)
-        pairs.append((('first', track[0]), lambda lane: [self._label(
-            self.mm(track[0][2]), self._x(track[0][1]), ypos(track[0][2]) - 14, colour='#666666', crowd=True,
-            parent=lane)]))
-        pairs += [(('step', st.scan, st.old, st.new, st.t_before, st.t_after),
-                   lambda lane, st=st: [self._make_step(st, ypos, lane)]) for st in tl.steps]
+        pairs = itertools.chain(
+            ((('piece', piece, tip), lambda lane, piece=piece: [self._make_sx_piece(piece, tip, lane)])
+             for piece in self._sx_pieces(track, end, ypos)),           # a live tick remakes the last piece only
+            [(('first', track[0]), lambda lane: [self._label(
+                self.mm(track[0][2]), self._x(track[0][1]), ypos(track[0][2]) - 14, colour='#666666', crowd=True,
+                parent=lane)])],
+            ((('step', st.scan, st.old, st.new, st.t_before, st.t_after),
+              lambda lane, st=st: [self._make_step(st, ypos, lane)]) for st in tl.steps))
         got = self._sync('sx', pairs)
+        n = len(got) - 1 - len(tl.steps)                         # the pieces
         self.items['sx_path'] = [items[0] for items in got[:n]]
         self.items['steps'] = [items[0] for items in got[n + 1:]]
         for value, (label,) in zip([track[0][2]] + [st.new for st in tl.steps], got[n:]):   # at the lane's scale
@@ -814,12 +831,24 @@ class TimelineView(QGraphicsView):
 
     def _sx_pieces(self, track, end, ypos):
         """The sx line's corners as steps, in pieces of SX_PIECE + 1 points, each starting where the last ended (#477:
-        one path of 4,200 points took 70 ms to paint at Fit all, the same in pieces of 50 took 8 ms)."""
-        points = [(self._x(track[0][1]), ypos(track[0][2]))]
-        for (_na, _ta, va), (_nb, tb, vb) in zip(track, track[1:]):
-            points += [(self._x(tb), ypos(va)), (self._x(tb), ypos(vb))]
-        points.append((self._x(end), ypos(track[-1][2])))
-        return [tuple(points[k:k + SX_PIECE + 1]) for k in range(0, max(len(points) - 1, 1), SX_PIECE)]
+        one path of 4,200 points took 70 ms to paint at Fit all, the same in pieces of 50 took 8 ms). A generator,
+        one piece at a time (#492: the whole line's corners at once were 6,000 tuples on every live tick)."""
+        x = self._x
+
+        def corners():
+            yield x(track[0][1]), ypos(track[0][2])
+            for (_na, _ta, va), (_nb, tb, vb) in zip(track, track[1:]):
+                yield x(tb), ypos(va)
+                yield x(tb), ypos(vb)
+            yield x(end), ypos(track[-1][2])
+        piece = []
+        for xy in corners():
+            piece.append(xy)
+            if len(piece) == SX_PIECE + 1:
+                yield tuple(piece)
+                piece = [xy]                                     # the next piece starts where this one ended
+        if len(piece) > 1:
+            yield tuple(piece)
 
     def _make_sx_piece(self, piece, tip, lane):
         path = QPainterPath()
@@ -862,9 +891,9 @@ class TimelineView(QGraphicsView):
             return
         # the key stands for it.data by the version: a reading's arrays never change after they are read (a new
         # reading gives new objects)
-        pairs = [(('result', it.rid, it.kind, it.label, it.version, tuple(it.scans), it.t0, it.t1, it.stale, it.origin,
+        pairs = ((('result', it.rid, it.kind, it.label, it.version, tuple(it.scans), it.t0, it.t1, it.stale, it.origin,
                    it.note, it.saved, it.series, it.placeholder),
-                  lambda lane, it=it: self._make_result(it, h, lane)) for it in self.reduced]
+                  lambda lane, it=it: self._make_result(it, h, lane)) for it in self.reduced)
         got = self._sync('reduced', pairs)
         for bar, thumb in got:                                  # at the lane's height: resized where they are
             thumb.set_size(self.rthumb)
@@ -971,17 +1000,18 @@ class TimelineView(QGraphicsView):
         as a fraction of the burn test's dose to a 5 % change
         (lss_core.timeline.dose_colour: teal 0, yellow 50 %, red 100 %, dark red
         200 % and above; grey without a scale)."""
-        pairs = []
         tr = self.dose
         rows = tr.rows if tr is not None and self._sx_y is not None else []
         v = self._v
-        for r in rows:
-            sc = tr.scales.get(r.burn) if r.burn is not None else None
-            scale = None if sc is None else (sc.dose, sc.quantity, sc.lower_bound, sc.note)
-            key = ('dose', r.scan, r.t0, r.t1, r.sx, r.spot, r.dose, r.cumulative, v(r.fraction), r.burn, r.own,
-                   scale, tr.unit)
-            pairs.append((key, lambda lane, r=r: [self._make_dose(r, tr, lane)]))
-        self.items['dose'] = [items[0] for items in self._sync('dose', pairs)]
+
+        def pairs():
+            for r in rows:
+                sc = tr.scales.get(r.burn) if r.burn is not None else None
+                scale = None if sc is None else (sc.dose, sc.quantity, sc.lower_bound, sc.note)
+                key = ('dose', r.scan, r.t0, r.t1, r.sx, r.spot, r.dose, r.cumulative, v(r.fraction), r.burn, r.own,
+                       scale, tr.unit)
+                yield key, lambda lane, r=r: [self._make_dose(r, tr, lane)]
+        self.items['dose'] = [items[0] for items in self._sync('dose', pairs())]
         for r, line in zip(rows, self.items['dose']):          # on the sx line, at its scale
             y = self._sx_y(r.sx)
             if line.line().y1() != y:
@@ -1006,21 +1036,23 @@ class TimelineView(QGraphicsView):
     def _events(self, tl):
         tall = self.total_height() - AXIS_H
         v = self._v
-        pairs, shown = [], []
+        shown = []
         rows = {'reset': ([], []), 'macro': ([], [])}
-        for e in tl.events:
-            if e.kind in rows and e.t == e.t:                    # a dot in its row (#477), none for a NaN time
-                rows[e.kind][0].append(self._x(e.t))
-                rows[e.kind][1].append(e)
-            if e.kind in ('gap', 'macro'):
-                continue
-            answer = self.answer_of(e) if e.kind == 'set-zero' else ''
-            key = ('event', e.kind, v(e.t), e.after_scan, e.text, e.motor, v(e.old), v(e.new), answer)
-            pairs.append((key, lambda lane, e=e, answer=answer: self._make_event(e, answer, tall, lane)))
-            shown.append(e)
+
+        def pairs():                                             # taken one at a time by _sync (#492)
+            for e in tl.events:
+                if e.kind in rows and e.t == e.t:                # a dot in its row (#477), none for a NaN time
+                    rows[e.kind][0].append(self._x(e.t))
+                    rows[e.kind][1].append(e)
+                if e.kind in ('gap', 'macro'):
+                    continue
+                answer = self.answer_of(e) if e.kind == 'set-zero' else ''
+                key = ('event', e.kind, v(e.t), e.after_scan, e.text, e.motor, v(e.old), v(e.new), answer)
+                yield key, lambda lane, e=e, answer=answer: self._make_event(e, answer, tall, lane)
+                shown.append(e)
         marks = [(('marks', kind), lambda lane, y=y, r=r, kind=kind: [_Marks(y, r, EVENT_COLOURS[kind], lane)])
                  for kind, y, r in (('reset', 26, 3.5), ('macro', 40, 2.0))]
-        got = self._sync('events', marks + pairs)
+        got = self._sync('events', itertools.chain(marks, pairs()))
         for kind, (row,) in zip(('reset', 'macro'), got[:2]):
             row.set_marks(rows[kind][0], rows[kind][1], self._mark_tip)
         got = got[2:]
@@ -1080,8 +1112,8 @@ class TimelineView(QGraphicsView):
 
     def _notes(self):
         _y, h = self.lane_top('notes')
-        pairs = [(('note', n.rid, n.version, n.t0, n.t1, n.label, n.text, h), lambda lane, n=n: self._make_note(n, h, lane))
-                 for n in self.notes if not n.event]               # an answer: shown on its event
+        pairs = ((('note', n.rid, n.version, n.t0, n.t1, n.label, n.text, h), lambda lane, n=n: self._make_note(n, h, lane))
+                 for n in self.notes if not n.event)               # an answer: shown on its event
         got = self._sync('notes', pairs)
         self.items['notes'] = [items[-1] for items in got]
         self._crowd_of('notes', got)

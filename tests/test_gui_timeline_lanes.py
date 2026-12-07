@@ -621,3 +621,84 @@ def test_the_lane_labels_do_not_hold_the_window_at_its_height(window, qapp, reco
     for key, _text, h in tab.view.lanes:                                 # each label beside its lane, as high
         assert tab.laneLabels[key].height() == h and tab.laneLabels[key].y() == tab.view.lane_top(key)[0]
     assert recorder.exceptions == []
+
+
+def test_a_lane_takes_its_pairs_one_at_a_time_and_keeps_an_entrys_first_key(qapp, recorder):
+    """#492: _sync takes (key, make) pairs from a generator one at a time, so that a live tick holds no list of
+    them; a kept entry stays under the key object it was made under (the equal key of a later drawing is let go),
+    the same key twice is two entries, and an entry no longer wanted leaves the scene."""
+    host, v = _host(qapp)
+    pulled, made_at = [0], []
+
+    def pairs(keys):
+        for k in keys:
+            pulled[0] += 1
+
+            def make(lane, k=k):
+                made_at.append((k, pulled[0]))
+                return [QGraphicsLineItem(0, 0, 1, 1, lane)]
+            yield ('test', k), make
+    first = v._sync('notes', pairs(['a', 'b', 'b', 'c']))
+    assert made_at == [('a', 1), ('b', 2), ('b', 3), ('c', 4)]              # each made as soon as it was taken
+    assert first[1] is not first[2]                                         # the same key twice: two entries
+    lane = v.groups['notes']
+    key_a = next(k for k in lane.entries if k == ('test', 'a'))
+    made_at.clear()
+    again = v._sync('notes', pairs(['a', 'b', 'b']))                        # 'c' no longer wanted
+    assert made_at == []
+    assert [g[0] for g in again] == [g[0] for g in first[:3]]               # the same items
+    assert next(k for k in lane.entries if k == ('test', 'a')) is key_a      # under the key it was made under
+    assert set(lane.entries) == set(lane.seen)
+    gone = first[3][0]
+    assert gone.scene() is None and len(lane.entries) == 3
+    host.close()
+    assert recorder.exceptions == []
+
+
+def _long_timeline(n):
+    """A timeline of ``n`` scans, as a fresh build of a long live run gives it: a step in sx every 4th scan, an
+    abort every 10th, a re-reference every 25th."""
+    tl = timelinemod.Timeline()
+    t, sx = 1.7e9, 10.0
+    for k in range(1, n + 1):
+        tl.spans.append(timelinemod.ScanSpan(k, 'ascan th 0 1 20 1', t, t + 50.0, 21, k % 10 == 0, 'other'))
+        if k % 4 == 0:
+            tl.steps.append(timelinemod.Step('Sample_X', k, t - 10.0, t, sx, sx + 0.5))
+            sx += 0.5
+        tl.positions.setdefault('Sample_X', []).append((k, t, sx))
+        if k % 10 == 0:
+            tl.events.append(timelinemod.Event(t + 50.0, 'abort', k, 'scan aborted'))
+        if k % 25 == 0:
+            tl.events.append(timelinemod.Event(t + 55.0, 'reset', k, 'set th 1.2', 'th', 1.0, 1.2))
+        t += 60.0
+    return tl
+
+
+def test_an_unchanged_long_run_drawn_again_sets_off_no_garbage_collection(qapp, recorder):
+    """#492: at 3,000 scans a live tick's drawing set off a young garbage collection about 57 times (the keys,
+    makers and pairs of every scan alive at once, then the sx line's 6,000 corners), which pushed the tick's
+    short-lived objects into the old generation and set off a full collection (0.035 s) nearly every tick. Drawn
+    again from a fresh build with nothing changed, the drawing now leaves nothing behind and holds no list of
+    pairs, so it sets off none (one at most: the young count is wherever it was when the drawing began)."""
+    import copy
+    import gc
+    host, v = _host(qapp)
+    tl = _long_timeline(3000)
+    v.set_timeline(tl)
+    fresh = copy.deepcopy(tl)                                               # equal, but new objects
+    made = v.made
+    runs = []
+
+    def cb(phase, info):
+        if phase == 'start':
+            runs.append(info['generation'])
+    gc.collect()
+    gc.callbacks.append(cb)
+    try:
+        v.set_timeline(fresh)
+    finally:
+        gc.callbacks.remove(cb)
+    assert v.made == made                                                   # nothing made again
+    assert len(runs) <= 1, runs
+    host.close()
+    assert recorder.exceptions == []
