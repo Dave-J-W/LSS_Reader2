@@ -6379,6 +6379,7 @@ class MainWindow (QMainWindow):
         rhost=QWidget()
         rhost.setSizePolicy(old.sizePolicy())
         rimage,rcanvas=views('ref',rhost)
+        rimage.setMinimumSize(180,120)       # never squeezed to nothing beside the profiles on a short tab
         rlog,rnumbers,rcues,rcursor,rpers,rfit=parts('ref',rhost)
         rv=QVBoxLayout(rhost)
         rv.setContentsMargins(0,0,0,0)

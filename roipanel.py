@@ -145,6 +145,7 @@ class RoiPanel:
         """No close-up: ``message`` on the panel, the profiles hidden, the labels emptied."""
         self._ready()
         self.view = None
+        self._zoom = None                  # a pan on the empty panel is not the next region's zoom
         self.panel.clear(message)
         self.panel.set_overlays(0)
         self.panel.set_marks(0, [])
@@ -235,12 +236,15 @@ class RoiPanel:
 
     @staticmethod
     def _saturated(view, shape):
-        """The panel's saturation overlay from the view's (soft, hard) masks, or None (none, or another shape)."""
+        """The panel's saturation overlay from the view's (soft, hard) masks, or None (none, another shape, or no
+        pixel above either limit: no full-frame overlay to build and paint at every movie step, as on the frames)."""
         sat = view.get('saturated')
         if sat is None or sat[0] is None or sat[1] is None or np.shape(sat[0]) != tuple(shape) \
                 or np.shape(sat[1]) != tuple(shape):
             return None
         soft, hard = np.asarray(sat[0], bool), np.asarray(sat[1], bool)
+        if not (soft.any() or hard.any()):
+            return None
         return display.saturation_rgba(soft & ~hard, hard)
 
     def _profiles(self, view, img, region, log):

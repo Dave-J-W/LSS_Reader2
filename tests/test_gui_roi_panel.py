@@ -225,7 +225,7 @@ def test_the_reflectivity_tab_shows_the_same_panel_and_analyzes_r(loaded, qapp, 
     assert not any(b['dashed'] for b in state['frames'][0]['boxes'])
     assert 'after Analyze' in w.ui.refRoiNumbersLabel.toolTip()
     images = [f['data'] for f in state['frames'] if f['data'] is not None]
-    assert len(images) == 1                                     # one close-up, no burned strip
+    assert state['tiles'] == 1 and len(images) == 1             # one close-up, no burned strip
     assert np.max(images[0]) == np.max(w.pilatus.imageData)     # no border written as 100 x max
     assert w.refRoi.panel.parentWidget() is w.ui.refADDataPlotWidget      # the close-up's host keeps the name
     assert recorder.exceptions == []
@@ -284,6 +284,8 @@ def test_the_close_up_is_the_whole_frame_on_the_image_panel(loaded, qapp, record
     w.pilRoi.show(dict(v, saturated=(soft, hard)))
     sat = w.pilRoi.panel.state()['frames'][0]['saturated']
     assert np.array_equal(sat, display.saturation_rgba(soft & ~hard, hard))
+    w.pilRoi.show(dict(v, saturated=(np.zeros_like(soft), np.zeros_like(hard))))  # nothing above a limit: none
+    assert w.pilRoi.panel.state()['frames'][0]['saturated'] is None
     w.pilRoi.show(dict(v, saturated=(soft[:-1], hard[:-1])))                     # another shape: none drawn
     assert w.pilRoi.panel.state()['frames'][0]['saturated'] is None
     w.pilRoi.show(dict(v, beam=(rows + 5.0, 3.0)))                               # the beam off the frame: no ×
