@@ -4,6 +4,7 @@ import os
 
 import numpy as np
 import pytest
+from PyQt5.QtCore import QPoint
 from PyQt5.QtWidgets import (QGraphicsLineItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsSimpleTextItem,
                              QVBoxLayout, QWidget)
 
@@ -232,5 +233,36 @@ def test_an_update_keeps_the_zoom_unless_the_whole_file_was_shown(qapp, recorder
     v.fit_all()
     v.set_timeline(tl4)
     assert v.is_fitted() and v.visible_span() == pytest.approx(1.04 * v.span, rel=1e-6)
+    host.close()
+    assert recorder.exceptions == []
+
+
+class _Ev:
+    """A stand-in for a QContextMenuEvent: the position and the global position."""
+
+    def pos(self):
+        return QPoint(5, 5)
+
+    def globalPos(self):
+        return QPoint(5, 5)
+
+
+def test_a_right_click_on_a_set_zero_that_is_not_listed_offers_only_the_note(qapp, recorder, monkeypatch):
+    """#477 fix: a "set sh 0" line whose time is NaN equals nothing, so the menu's lookup found none and raised
+    StopIteration in the event handler; now the menu offers the note alone."""
+    host, v = _host(qapp, (800, 400))
+    shown = []
+    monkeypatch.setattr(timelineview.QMenu, 'exec_', lambda self, pos=None: shown.append(
+        [a.text() for a in self.actions() if a.text()]))
+
+    class _Item:
+        def __init__(self, data):
+            self._d = data
+
+        def data(self, _k):
+            return self._d
+    monkeypatch.setattr(v, 'itemAt', lambda _pos: _Item(('set-zero', float('nan'), 3)))
+    v.contextMenuEvent(_Ev())
+    assert shown == [['Add a note here…']]
     host.close()
     assert recorder.exceptions == []

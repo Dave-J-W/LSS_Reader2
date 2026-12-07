@@ -610,6 +610,8 @@ class TimelineView(QGraphicsView):
         for hs in tl.heights:
             f = hs.fit
             params = None if f.params is None else tuple(float(p) for p in f.params)
+            # the key stands for hs.x and hs.y by len(hs.x): a reading's arrays never change after they are read
+            # (a new reading gives new objects)
             key = ('height', hs.scan, hs.t, f.ok, f.message, v(f.fwhm), v(f.fwhm_err), v(f.p), v(f.p_err),
                    v(f.chi2_dof), v(f.gaussian_chi2_dof), params, v(hs.sx), 0 if hs.x is None else len(hs.x))
             pairs.append((key, lambda lane, hs=hs: self._make_height(hs, lane)))
@@ -724,6 +726,8 @@ class TimelineView(QGraphicsView):
                                                                                      colour='#8c8c8c', parent=lane)])])
             self._crowds['reduced'] = []
             return
+        # the key stands for it.data by the version: a reading's arrays never change after they are read (a new
+        # reading gives new objects)
         pairs = [(('result', it.rid, it.kind, it.label, it.version, tuple(it.scans), it.t0, it.t1, it.stale, it.origin,
                    it.note, it.saved, it.series, it.placeholder),
                   lambda lane, it=it: self._make_result(it, h, lane)) for it in self.reduced]
@@ -802,6 +806,8 @@ class TimelineView(QGraphicsView):
                                                                       parent=lane)])]
         runs = list(zip(np.split(ts, cut), np.split(vs, cut), np.split(ns, cut)))
         for t, v, n in runs:
+            # the key stands for the values by their count and sum: a reading's arrays never change after they
+            # are read (a new reading gives new objects)
             key = ('scan', int(n[0]), len(t), float(t[0]), float(t[-1]), float(np.sum(v)), geometry)
             pairs.append((key, lambda lane, t=t, v=v: [self._make_env(t, v, lo, scale, h, lane)]))
         got = self._sync('env', pairs)
@@ -958,11 +964,13 @@ class TimelineView(QGraphicsView):
         t = self.t0 + self.mapToScene(ev.pos()).x()
         menu = QMenu(self)
         if isinstance(data, tuple) and data[:1] == ('set-zero',):
-            e = next(ev for ev, _line, _lab in self.items['set_zero'] if (ev.t, ev.after_scan) == tuple(data[1:]))
-            for answer in ('new sample', 'same sample'):
-                act = menu.addAction('A new sample' if answer == 'new sample' else 'The same sample')
-                act.triggered.connect(lambda _=False, a=answer, e=e: self.answerGiven.emit(float(e.t), int(e.after_scan), a))
-            menu.addSeparator()
+            e = next((z for z, _line, _lab in self.items['set_zero'] if (z.t, z.after_scan) == tuple(data[1:])), None)
+            if e is not None:                                  # none: its time is NaN (equal to nothing)
+                for answer in ('new sample', 'same sample'):
+                    act = menu.addAction('A new sample' if answer == 'new sample' else 'The same sample')
+                    act.triggered.connect(lambda _=False, a=answer, e=e: self.answerGiven.emit(float(e.t),
+                                                                                              int(e.after_scan), a))
+                menu.addSeparator()
         act = menu.addAction('Add a note here…')
         act.triggered.connect(lambda _=False, t=t: self.noteWanted.emit(float(t)))
         self.contextMenu = menu
