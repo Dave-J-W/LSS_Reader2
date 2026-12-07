@@ -344,7 +344,8 @@ def test_physical_response_and_joins_as_collected_in_the_worksheet(nx, qapp, rec
     d.gidBeamFwhmSpinBox.setValue(60.0)
     assert nx.gidParams.beam_centre_mm == 5.0 and nx.gidParams.beam_fwhm_um == 60.0
     d.findChild(QPushButton, 'gidDefaultsPushButton').click()
-    assert nx.gidParams.response == 'fit' and nx.gidParams.apply_joins and nx.gidParams.beam_centre_mm is None
+    # Defaults gives the defaults: the response 'beam' since #483 (2026-12-06, the OUTPUT_DECISIONS row; 'fit' before)
+    assert nx.gidParams.response == 'beam' and nx.gidParams.apply_joins and nx.gidParams.beam_centre_mm is None
 
 
 @pytest.mark.gui
