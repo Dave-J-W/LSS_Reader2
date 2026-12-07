@@ -30,7 +30,7 @@ ROWS = (('first', 'the tab shown: the file read and drawn (s; longest freeze)', 
         ('tick', 'one scan more: the whole live tick (s; longest freeze)', 'freeze < 0.1'),
         ('zoom', 'a zoom step in from Fit all, painted (worst of 5)', '< 0.05'),
         ('hover', 'a mouse move over the lanes (average; worst of 60)', '< 0.05'),
-        ('env', 'the Environment lane on (Monc); off', ''),
+        ('env', 'the Environment lane on (Monc); off (each: s; longest freeze)', ''),
         ('resize', 'the window 80 px taller: the lanes grow', ''))
 
 

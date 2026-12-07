@@ -82,13 +82,13 @@ Written by `pytest -m bench -n0 tests/test_bench_timeline.py`. NX school's 15 sc
 
 | Step | 300 scans | 3,000 scans | Aim at 3,000 |
 |---|---|---|---|
-| the tab shown: the file read and drawn (s; longest freeze) | 0.369; 0.074 | 3.554; 0.322 |  |
-| the view drawn again from nothing | 0.032 | 0.313 |  |
-| a paint at Fit all | 0.005 | 0.020 |  |
-| one scan more: the timeline's update (s; longest freeze; items made) | 0.044 (0.044-0.044); 0.024 (0.022-0.032); 5 | 0.394 (0.391-0.396); 0.073 (0.072-0.104); 5 | freeze < 0.1 |
-| one scan more: the whole live tick (s; longest freeze) | 0.051 (0.050-0.054); 0.037 (0.036-0.038) | 0.483 (0.482-0.491); 0.089 (0.088-0.090) | freeze < 0.1 |
+| the tab shown: the file read and drawn (s; longest freeze) | 0.362; 0.065 | 3.418; 0.328 |  |
+| the view drawn again from nothing | 0.031 | 0.295 |  |
+| a paint at Fit all | 0.005 | 0.019 |  |
+| one scan more: the timeline's update (s; longest freeze; items made) | 0.042 (0.041-0.043); 0.026 (0.021-0.029); 5 | 0.398 (0.383-0.417); 0.066 (0.063-0.104); 5 | freeze < 0.1 |
+| one scan more: the whole live tick (s; longest freeze) | 0.050 (0.048-0.052); 0.035 (0.035-0.036) | 0.468 (0.461-0.478); 0.084 (0.082-0.087) | freeze < 0.1 |
 | a zoom step in from Fit all, painted (worst of 5) | 0.006 | 0.025 | < 0.05 |
-| a mouse move over the lanes (average; worst of 60) | 0.000; 0.000 | 0.001; 0.001 | < 0.05 |
-| the Environment lane on (Monc); off | 0.026; 0.008 | 0.213; 0.035 |  |
-| the window 80 px taller: the lanes grow | 0.020 | 0.119 |  |
+| a mouse move over the lanes (average; worst of 60) | 0.000; 0.006 | 0.001; 0.001 | < 0.05 |
+| the Environment lane on (Monc); off (each: s; longest freeze) | 0.026; 0.026; 0.008; 0.008 | 0.211; 0.144; 0.034; 0.034 |  |
+| the window 80 px taller: the lanes grow | 0.019 | 0.108 |  |
 <!-- /bench:timeline -->

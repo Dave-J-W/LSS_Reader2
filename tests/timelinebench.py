@@ -98,7 +98,7 @@ def measure(window, qapp, folder, copies, steps=STEPS, reps=1):
     'paint': s, a paint at Fit all; 'live': (s, freeze, items made) of the timeline's update after one scan more;
     'tick': (s, freeze) of a whole live tick (liveUpdate, until the timeline has the new scan); 'zoom': s, the worst
     of 5 zoom steps in from Fit all, painted; 'hover': (s, s) average and worst of 60 mouse moves over the lanes;
-    'env': (s, s) the Environment lane on (Monc) and off, painted; 'resize': s, the window 80 px taller (the lanes
+    'env': (s, freeze, s, freeze) the Environment lane on (Monc) and off, painted (its column is read on a worker); 'resize': s, the window 80 px taller (the lanes
     grow), painted. With ``reps`` > 1 the 'live' and 'tick' values are lists of ``reps`` such tuples."""
     path, add = growing(folder, copies)
     w = window
@@ -170,9 +170,9 @@ def measure(window, qapp, folder, copies, steps=STEPS, reps=1):
         out['hover'] = (float(np.mean(times)), max(times))
     if 'env' in steps:
         box = tab.envComboBox
-        on = beat.run(lambda: (box.setCurrentIndex(box.findData('Monc')), paint()))[0]
-        off = beat.run(lambda: (box.setCurrentIndex(0), paint()))[0]
-        out['env'] = (on, off)
+        on = beat.run(lambda: (box.setCurrentIndex(box.findData('Monc')), paint()))
+        off = beat.run(lambda: (box.setCurrentIndex(0), paint()))
+        out['env'] = on + off                                  # (s, freeze) on, then off: the read runs on a worker
     if 'resize' in steps:
         h = w.height()
         out['resize'] = beat.run(lambda: (w.resize(1600, h + 80), paint()))[0]
