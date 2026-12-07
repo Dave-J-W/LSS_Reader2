@@ -177,6 +177,8 @@ class ReflectivityResult:
     joins: list = None                                 # the averaged chain's joins as the patch made them
     #                                                    (reflectivity.patch's ``joins``: the two curves after the
     #                                                    drops, the factor and its source; the atlas, 2026-12-04)
+    masked_boxes: list = field(default_factory=list)   # (scan, point, fraction): signal boxes with at least
+    #                                                    reflectivity.MASKED_WARN of their pixels left out (#463)
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -734,7 +736,10 @@ class Experiment:
         background boxes), and ``settings['saturated']`` says which. On such frames (#391) camserver's -2 pixels
         and the module edge (2 pixels) never enter a box, nor the edge ramp (2-7 pixels in) a background box: each
         box is summed over its other pixels times n / m. ``chip_boundary`` lists the points whose signal box
-        touches a chip boundary (a warning: larger pixels, charge sharing).
+        touches a chip boundary (a warning: larger pixels, charge sharing). #463: a frame without a detector record
+        (the Pilatus 1M) leaves its negative pixels (module gaps -1, bad pixels) out the same way;
+        ``masked_boxes`` lists (scan, point, fraction) where a signal box lost at least ``MASKED_WARN`` of its
+        pixels so.
 
         ``output`` (#379, #341; None is 'stitched', the default since 2026-12-03): the curve ``patched``, ``ref``
         and ``rrf`` hold. 'stitched': every factor fitted (``patching.chain``), every measured point scaled by its
@@ -754,6 +759,7 @@ class Experiment:
         per_scan, offsets, mons, pts, parts, tracks, spots = {}, [], {}, {}, {}, {}, {}
         full = []                          # (scan, point, n signal, n background): full counters in the boxes (#388)
         chips = []                         # (scan, point): signal box on a chip boundary (#391)
+        lost = []                          # (scan, point, fraction): signal box largely left out (#463)
         rates = {}                         # (scan, point): the rate correction's relative error (#388)
         roi_offsets = {}                   # (scan, point): the spot from the expected pixel, every frame (#449)
         frames = self.frames(scans)                    # one listing of the folders (a round trip each on a share)
@@ -786,6 +792,8 @@ class Experiment:
                 full.append((f.scan, f.index, nsat[0], nsat[1] + nsat[2]))
             if info.get('chip_boundary'):
                 chips.append((f.scan, f.index))
+            if info.get('masked', 0.0) >= refl.MASKED_WARN:
+                lost.append((f.scan, f.index, info['masked']))
             per_scan[f.scan] = row if first else np.vstack((per_scan[f.scan], row))
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)
@@ -860,6 +868,7 @@ class Experiment:
                                   if rates else None)
         res.chain, res.output_covdata, res.joins = chain, cd, joins
         res.roi_offsets = roi_offsets
+        res.masked_boxes = lost
         return res
 
     def _energy_kev(self, order):

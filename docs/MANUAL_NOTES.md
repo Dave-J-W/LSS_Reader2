@@ -1902,3 +1902,11 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   - With Dose ticked the dose is worked out on a worker. A burn is analysed again when its frames appear; each image folder is listed only when its modification time changes, so a share that does not update a folder's time would delay that. The beam's height (from every sample-height scan) and its width (unless one is typed in the Burn tab) are still worked out at each dose (about 8 s together at 3,000 scans, the plan's measurement; the window keeps answering; #494), and Cancel of a Dose waits for the whole burn analysis (#495).
   - Saved numbers and files are unchanged.
 - **Where:** `timelineview.py`; `mainwindow.py` `updateTimeline`, `timelineWork`, `updateTimelineDose`, `timelineDoseWork`; note `docs/notes/2026-12-06-timeline-thousands.md`.
+
+## Ref Patch on Pilatus 1M frames: the gaps and bad pixels are left out of the boxes (#463, 2026-12-07)
+
+- **Control:** Ref Patch (and `Experiment.reflectivity`) on Pilatus 1M frames.
+- **What it does:** the 1M stores its module gaps and bad pixels as negative values. They are now left out of the signal and background boxes: each box is summed over its other pixels and scaled up to its full size, as PILATUS3 frames already were (#391). Before, the negative values were summed in and the point's error was NaN.
+- **When to use it:** always: it is the default read. The legacy read ("PILATUS3 frames: as camserver stored") still sums every pixel.
+- **Caveat:** a message lists the points whose signal box lost a quarter or more of its pixels. Their value assumes the spot is as bright under the gap as beside it: check them, or move the box.
+- **Where:** `TwoDDetector._camserverTiers`; `lss_core/reflectivity.py` `frame_row` (`MASKED_WARN`); `mainwindow.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.

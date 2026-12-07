@@ -102,17 +102,25 @@ class TwoDDetector:
         frame whose detector has a record in ``lss_core/data/pilatus`` (``pilatus3.mask_tiers``), with every
         negative pixel (camserver's -2) put in tier 0. ``sumROI`` leaves tiers 0 and 1 out of every box and tier 2
         out of the background boxes; ``reflectivity.frame_row`` warns when a signal box touches tier 3. None
-        (every pixel summed, as before) for other frames and with ``images.FLAT_FIELD_EXACT`` off."""
+        (every pixel summed, as before) with ``images.FLAT_FIELD_EXACT`` off.
+
+        #463: a frame of a detector without a record (the Pilatus 1M, whose module gaps are -1 and its bad pixels
+        negative too) gets tier 0 at its negative pixels and ``TIER_NONE`` elsewhere, so that no box sums a -1 or
+        takes the NaN of its square root; None when it has none."""
         if not _images.FLAT_FIELD_EXACT:
             return None
         from lss_core import pilatus3
+        neg = np.asarray(frame) < 0
         try:
             tiers = pilatus3.mask_tiers(pilatus3.read_header(path))
         except (OSError, ValueError):
-            return None
+            tiers = None
         if tiers is None or tiers.shape != np.shape(frame):
-            return None
-        neg = np.asarray(frame) < 0
+            if not neg.any():
+                return None
+            tiers = np.full(np.shape(frame), pilatus3.TIER_NONE, np.int16)
+            tiers[neg] = 0
+            return tiers
         if np.any(neg & (tiers != 0)):          # a -2 outside camserver's mask file: this frame's own copy
             tiers = np.array(tiers)
             tiers[neg] = 0

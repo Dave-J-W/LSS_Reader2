@@ -92,6 +92,9 @@ def roi_bad_pixel_pass(image, centre, slit, bg, direction, factor, iterations=1)
 
 
 AXES = ('rows', 'columns')
+
+MASKED_WARN = 0.25      # #463: a signal box with this fraction of its pixels left out (tiers 0-1) is listed: its
+#                         sum over the rest times n / m assumes the light is as bright under the gap (assumption)
 SEARCH_1M = 15        # pixels searched beyond the 1M spot's possible span (#238; it fell up to 13 px short, #236)
 SPOT_SIGN_1M = -1     # a 2026 run's 1M spot sat at smaller column index than the beam (#236); before 2019, larger
 SPOT_BOX = 3          # the box summed to find a 1M spot: one hot pixel can't outshine a spot 1-2 px wide
@@ -223,7 +226,8 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     frame; None: every pixel summed), for a caller whose ``detector`` last opened
     another frame (the window); 'detector' (default) keeps the detector's. Tiers 0
     and 1 never enter a box, tier 2 not a background box; info adds
-    'chip_boundary' when the signal box touches tier 3. ``sigma_rate``: the
+    'chip_boundary' when the signal box touches tier 3, and 'masked', the fraction of the signal box's pixels
+    left out (#463: the 1M's gaps and bad pixels; ``MASKED_WARN``). ``sigma_rate``: the
     frame's rate-correction error per pixel (``pilatus3.PixelErrors.sigma_rate``,
     #388); info then adds 'sigma_rate', its sum over the signal box (fully
     correlated, and the background's left out: conservative), and 'rate_rel',
@@ -274,6 +278,9 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     if tiers is not None:                   # #391: a signal box on a chip boundary (larger pixels, charge sharing)
         b = detector.roiParts['boxes'][0]
         info['chip_boundary'] = bool(np.any(tiers[b] == 3))
+        from .pilatus3 import excluded
+        ex = excluded(tiers[b], 'signal')
+        info['masked'] = float(ex.sum()) / ex.size if ex.size else 0.0
     if saturated is not None:
         boxes = (detector.roiParts or {}).get('boxes', [])[:3]
         info['saturated'] = tuple(int(np.sum(saturated[b])) for b in boxes) + (0,) * (3 - len(boxes))

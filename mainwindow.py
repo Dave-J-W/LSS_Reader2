@@ -9594,6 +9594,7 @@ class MainWindow (QMainWindow):
         self.refFlagsPending=[]
         self.refSaturated=[]    # (scan, point, n signal, n background): full counters in the boxes (#388)
         self.refChipBoundary=[] # (scan, point): signal box on a PILATUS3 chip boundary (#391)
+        self.refMaskedBoxes=[]  # (scan, point, fraction): signal box largely in the 1M's gaps or bad pixels (#463)
         self.refRateRel={}      # (scan, point): the rate correction's relative error, the sidecar's term (#388)
         self.refErrorModel=self.errorModel   # recorded for the Script pane
         self.refRoiFactorUsed=self.refRoiBadPixelFactor()   # F95 B3, for the Script pane
@@ -9621,6 +9622,8 @@ class MainWindow (QMainWindow):
                 self.refSaturated.append((int(qkey),int(self.pilFrameNum[i]),nsat[0],nsat[1]+nsat[2]))
             if info.get('chip_boundary'):
                 self.refChipBoundary.append((int(qkey),int(self.pilFrameNum[i])))
+            if info.get('masked',0.0)>=reflectivity.MASKED_WARN:
+                self.refMaskedBoxes.append((int(qkey),int(self.pilFrameNum[i]),info['masked']))
             (cenx,ceny),(scenx,sceny)=info['centre'],info['expected']
             self.slit,self.bg=info['slit'],info['bg']
             if np.abs(cenx-scenx)>2:
@@ -9653,6 +9656,12 @@ class MainWindow (QMainWindow):
                         's' if len(self.refChipBoundary)!=1 else '',
                         ', '.join('S%d pt %d' % sp for sp in self.refChipBoundary[:8])
                         +(' ...' if len(self.refChipBoundary)>8 else '')),title='Ref Patch',level='info')
+        if self.refMaskedBoxes:
+            self.notify('Ref Patch: %d point%s had a quarter or more of the signal box in the detector\'s gaps or bad '
+                        'pixels (%s): the rest of the box is summed and scaled up, as if as bright under them.'
+                        % (len(self.refMaskedBoxes),'s' if len(self.refMaskedBoxes)!=1 else '',
+                           ', '.join('S%d pt %d (%.0f %%)' % (s,p,100*f) for s,p,f in self.refMaskedBoxes[:8])
+                           +(' ...' if len(self.refMaskedBoxes)>8 else '')),title='Ref Patch',level='warning')
         self.refPatchChecks()   # beam off centre, bad pixels in the ROI: a message and marks, no modal box (F95)
         if len(self.pilrefsort)==0:
             self.messageBox('Warning: no frame selected!!!')
