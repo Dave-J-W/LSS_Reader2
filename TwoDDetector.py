@@ -475,11 +475,18 @@ class TwoDDetector:
         row=np.arange(maxpix[1]-locwin,maxpix[1]+locwin+1)
         col=np.arange(maxpix[0]-locwin,maxpix[0]+locwin+1)
         col,row=np.meshgrid(col,row)
+        tiers=getattr(self,'pixelTiers',None)
+        if tiers is not None and np.shape(tiers)==np.shape(self.imageData):   # #464: masked pixels (tier 0: the 1M's gaps
+            t=np.asarray(tiers)[maxpix[1]-locwin:maxpix[1]+locwin+1,maxpix[0]-locwin:maxpix[0]+locwin+1]   # and bad pixels,
+            if t.shape==locdata.shape and np.any(t==0):     # camserver's -2) weigh nothing in the centroid
+                locdata=np.where(t==0,0.0,locdata)
         with np.errstate(invalid='ignore',divide='ignore'):
             locx=np.sum(locdata*col)/np.sum(locdata)
             locy=np.sum(locdata*row)/np.sum(locdata)
         if not (np.isfinite(locx) and np.isfinite(locy)):   # no counts about the peak (a dark frame): the brightest pixel
             return int(maxpix[0]), int(maxpix[1])           # (was: ValueError, int(NaN); found by the crash sweep 2026-11-25)
+        if abs(locx-maxpix[0])>locwin or abs(locy-maxpix[1])>locwin:   # #464: outside its own window (weights of both
+            return int(maxpix[0]), int(maxpix[1])           # signs summing near 0: 6.6e16 px on a real 1M frame)
         return int(round(locx,0)), int(round(locy,0))
 
     def peakFind(self, data, errordata, absfac=1,absnum=None,  slit=[10, 10],  cen=[10, 10], fac=1, min=0, max=1000, bg=None, cmap='gray', dir='h',mon=None,cenfit=0,gain=None):

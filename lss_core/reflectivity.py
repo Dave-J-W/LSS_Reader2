@@ -183,9 +183,17 @@ class SpotTrack:
             return guess, False, reg
         return [c0 + int(c) + b // 2, r0 + int(r) + b // 2], True, reg
 
-    def add(self, qz, centre, beam):
-        """Record this frame's spot (reader col, row) as the next frame's seed."""
-        self.history.append((float(qz), float(centre[0] - beam[0]), float(centre[1] - beam[1])))
+    def add(self, qz, centre, beam, shape=None):
+        """Record this frame's spot (reader col, row) as the next frame's seed. ``shape`` (rows, cols): a centre
+        outside the frame, or not finite, is not recorded (#464: one would make the next search cover half the
+        frame); returns whether it was."""
+        c, r = float(centre[0]), float(centre[1])
+        if not (math.isfinite(c) and math.isfinite(r)):
+            return False
+        if shape is not None and not (0 <= c < shape[1] and 0 <= r < shape[0]):
+            return False
+        self.history.append((float(qz), c - beam[0], r - beam[1]))
+        return True
 
     def follow(self, detector, image, error, monitor, beam_xy, qz, search=3):
         """Find this frame's spot and record it, without summing an ROI (to bring a track up to a later frame):
@@ -195,8 +203,7 @@ class SpotTrack:
         if not found:
             return None
         cen = detector.peakLocate(image, error, cen=start, mon=monitor, window=search)
-        self.add(qz, cen, beam)
-        return cen
+        return cen if self.add(qz, cen, beam, np.shape(image)) else None
 
 
 def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
@@ -297,7 +304,7 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     if track is not None:
         info.update(found=found, search=region)
         if found:
-            track.add(qz, (cenx, ceny), beam)
+            track.add(qz, (cenx, ceny), beam, np.shape(image))
     return row, info
 
 
