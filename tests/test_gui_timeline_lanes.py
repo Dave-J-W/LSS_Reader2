@@ -595,3 +595,29 @@ def test_a_session_line_made_on_a_live_tick_is_still_under_the_notes(qapp, recor
     assert v.groups['sessions'].zValue() < v.groups['notes'].zValue() < v.groups['dose'].zValue() if 'dose' in v.groups         else v.groups['sessions'].zValue() < v.groups['notes'].zValue()
     host.close()
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_lane_labels_do_not_hold_the_window_at_its_height(window, qapp, recorder, tmp_path):
+    """#477 (found by its dry run): the lanes' labels had fixed heights in a layout, so once the lanes had grown with
+    a tall window (#322), the window's next layout made their sum its least height, and it could not be made shorter
+    again (offscreen, before: 923 px when 700 were asked). The labels are now placed by hand beside their lanes. The
+    reading on a worker (#477) lets the window lay itself out during it, which made test_gui_timeline's
+    test_a_taller_tab_gives_taller_lanes_and_bigger_thumbnails fail now and then."""
+    from PyQt5.QtCore import QEvent
+    from PyQt5.QtWidgets import QApplication
+    window.resize(1600, 1000)
+    window.show()
+    window.openSpecFile(fname=NX)
+    window.directory = str(tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    tab = window.timelineTab
+    QApplication.sendPostedEvents(None, QEvent.LayoutRequest)            # what any later layout of the window does
+    window.layout().activate()
+    window.resize(1600, 700)
+    qapp.processEvents()
+    assert window.height() == 700
+    for key, _text, h in tab.view.lanes:                                 # each label beside its lane, as high
+        assert tab.laneLabels[key].height() == h and tab.laneLabels[key].y() == tab.view.lane_top(key)[0]
+    assert recorder.exceptions == []

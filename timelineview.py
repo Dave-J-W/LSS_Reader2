@@ -1360,29 +1360,31 @@ class TimelineTab(QWidget):
         self.legendLabels = {}
         v.addWidget(self.legend)
         body = QHBoxLayout()
-        labels = QVBoxLayout()
-        labels.setSpacing(0)
-        labels.addSpacing(AXIS_H)
+        # #477: the lanes' labels placed by hand beside their lanes (_lanes): in a layout, their fixed heights made
+        # the window's least height the grown lanes' (#322), so that it could not be made shorter again
+        self.labelColumn = QWidget(self)                            # no name: not a control (docs/gui inventory)
         self.laneLabels = {}
         for key, text, h in LANES:
-            lab = QLabel(text, self)
-            lab.setFixedHeight(h)
+            lab = QLabel(text, self.labelColumn)
             lab.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             lab.setStyleSheet('color: #444; padding-right: 4px;')
-            labels.addWidget(lab)
             self.laneLabels[key] = lab
-        labels.addStretch(1)
-        body.addLayout(labels)
+        self.labelColumn.setFixedWidth(max(lab.sizeHint().width() for lab in self.laneLabels.values()))
+        body.addWidget(self.labelColumn)
         self.view = TimelineView(self)
         body.addWidget(self.view, 1)
         v.addLayout(body, 1)
         self.fitButton.clicked.connect(self.view.fit_all)
         self.view.lanesChanged.connect(self._lanes)
         self.view.hovered.connect(self.cursorLabel.setText)
+        self._lanes()
 
     def _lanes(self):
+        """Each lane's label beside its lane, as high as it (#322 b), placed by hand (#477)."""
+        y = AXIS_H
         for key, _text, h in self.view.lanes:
-            self.laneLabels[key].setFixedHeight(h)
+            self.laneLabels[key].setGeometry(0, y, self.labelColumn.width(), h)
+            y += h
 
     def set_legend(self, tl):
         """The kinds of scan in ``tl``, each with its colour and how many; 'paler' for aborted scans when there are
