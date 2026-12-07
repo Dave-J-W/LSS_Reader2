@@ -24,6 +24,20 @@ pytestmark = pytest.mark.gui
 needs_nx = pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
 
 
+@pytest.fixture(autouse=True)
+def _nothing_left_tracked():
+    """#497: a test that fails part way leaves its Progress in ``pg.tracked()``, and later tests on the same xdist
+    worker then see it. Each test here starts with nothing tracked and leaves nothing behind (its own asserts on
+    ``tracked()`` still run first, so a leak of its own still fails it)."""
+    def clear():
+        for p in pg.tracked():
+            p.cancel()
+            p.finish()
+    clear()
+    yield
+    clear()
+
+
 def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, recorder):
     sp = window.statusProgress
     sp.refresh()
@@ -97,12 +111,17 @@ def test_a_background_task_shows_its_percent_then_hides(window, qapp, recorder):
         return 'ok'
 
     task = pg.BackgroundTask(work, label='Demo work')
-    assert reached.wait(20)
-    sp.refresh()
-    assert sp.isShowing() and 'Demo work' in sp.label.text() and 'first of four' in sp.label.text()
-    assert sp.bar.maximum() == 100 and sp.bar.value() == 25
-    assert 'Cancel stops' in sp.toolTip() and 'Elapsed' in sp.toolTip()
-    go.set()
+    try:
+        assert reached.wait(20)
+        sp.refresh()
+        # the label is elided to its fixed width by design (statusprogress.LABEL_W; wider fonts elide sooner, as on
+        # a scaled Windows display, #497); the tooltip has the whole text
+        assert sp.isShowing() and sp.label.text().startswith('Demo work')
+        assert sp.toolTip().splitlines()[0] == 'Demo work: first of four'
+        assert sp.bar.maximum() == 100 and sp.bar.value() == 25
+        assert 'Cancel stops' in sp.toolTip() and 'Elapsed' in sp.toolTip()
+    finally:
+        go.set()                                  # the worker never waits out its 20 s after a failed assert
     assert task.get(20) == 'ok'
     sp.refresh()
     assert not sp.isShowing() and pg.tracked() == []
@@ -113,11 +132,14 @@ def test_an_unknown_total_is_a_busy_bar_and_more_tasks_are_counted(window, qapp,
     sp = window.statusProgress
     a, b = pg.Progress('First job', track=True), pg.Progress('Second job', total=2, track=True)
     sp.refresh()
-    assert sp.bar.maximum() == 0 and 'First job' in sp.label.text() and '(+1 more)' in sp.label.text()
+    # the oldest is shown, the others counted (the label may be elided, #497; the tooltip has it whole)
+    assert sp.bar.maximum() == 0 and sp.label.text().startswith('First job')
+    assert sp.toolTip().splitlines()[0] == 'First job' and '1 more task running' in sp.toolTip()
     a.finish()
     b.step()
     sp.refresh()
-    assert sp.bar.maximum() == 100 and sp.bar.value() == 50 and 'Second job' in sp.label.text()
+    assert sp.bar.maximum() == 100 and sp.bar.value() == 50 and sp.label.text().startswith('Second job')
+    assert 'more task' not in sp.toolTip()
     b.finish()
     sp.refresh()
     assert not sp.isShowing()

@@ -24,6 +24,7 @@ thread still running.
 Results never depend on the number of workers: each item is computed by the same code alone, and the results are
 put back in item order.
 """
+import itertools
 import os
 import threading
 import time
@@ -38,6 +39,7 @@ _default_workers = None            # set_default_workers (no caller yet); None: 
 _pool_thread = threading.local()   # .active: this thread is a parallel_map worker (nested maps run in it)
 _tracked = weakref.WeakSet()
 _tracked_lock = threading.Lock()
+_order = itertools.count()          # the tie-break of tracked(): time.monotonic() ticks every ~15 ms on Windows (#497)
 
 Snapshot = namedtuple('Snapshot', 'label fraction text elapsed remaining finished cancelled')
 Snapshot.__doc__ = """What the status bar draws: ``fraction`` in [0, 1] or None (not known: a busy bar),
@@ -66,6 +68,7 @@ class Progress:
         self._children = []
         self._finished = False
         self._t0 = time.monotonic()
+        self._seq = next(_order)
         self._t1 = None
         if track and _parent is None:
             with _tracked_lock:
@@ -223,7 +226,7 @@ def tracked():
     """The unfinished Progress roots made with ``track=True``, oldest first (the status bar's list)."""
     with _tracked_lock:
         alive = [p for p in _tracked if not p.finished]
-    return sorted(alive, key=lambda p: p._t0)
+    return sorted(alive, key=lambda p: (p._t0, p._seq))
 
 
 # --- threads --------------------------------------------------------------------------------------------------
