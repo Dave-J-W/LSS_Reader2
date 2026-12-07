@@ -171,6 +171,40 @@ def timelineWork(progress,spec,held,fit_cache,want,rows,data):
     return dict(held=held,tl=tl,columns=cols,pick=pick,env=env,reduced=reduced)
 
 
+def timelineDoseWork(progress,spec,held,tl,width,notes,scales):
+    """F107's dose on the timeline (lss_core.timeline.dose_track) on a worker (#477): no Qt object is touched.
+    ``held``: the window's (key, Experiment) of ``spec`` (experimentNow); ``width``: the beam's width typed in the
+    Burn tab (mm), else from the slit scans (F109); the height from the sample-height scans. ``scales``: {(burn scan,
+    its points, beam, unit): (DoseScale, unit), or the error it raised}, kept by the window for its file, so that a
+    live tick analyses only the burns that are new or grew. Returns (held, track, width, height, the height's
+    source)."""
+    from lss_core import dose as dosemod
+    from lss_core import timeline as timelinemod
+    p=progressmod.ensure(progress)
+    p.start(3,'the beam')
+    held=experimentNow(spec,held)
+    exp=held[1]
+    width=float(width or exp.beam_width().width_mm or 1.0)
+    bh=exp.beam_height()
+    height=bh.height_mm if bh.height_mm else dosemod.DEFAULT_HEIGHT_MM
+    p.step(text='the dose of every scan and the burn tests')
+    points={sp.scan: sp.points for sp in tl.spans}
+
+    def scale_of(n,unit='photons'):
+        key=(n,points.get(n),(width,height),unit)
+        if key not in scales:
+            try:
+                scales[key]=timelinemod.burn_scale(exp,n,(width,height),unit)
+            except Exception as e:                  # kept too: not analysed again at every tick
+                scales[key]=e
+        if isinstance(scales[key],Exception):
+            raise scales[key]
+        return scales[key]
+    track=timelinemod.dose_track(exp,tl,(width,height),notes=notes,scale_of=scale_of)
+    p.step()
+    return held,track,width,height,bh.source
+
+
 def scanRanges(values):
     """'6-9, 11' for scan numbers: consecutive runs written as ranges."""
     v=sorted(int(x) for x in values)
@@ -12307,6 +12341,15 @@ class MainWindow (QMainWindow):
         if again is not None:
             QTimer.singleShot(0,lambda: self.updateTimeline(force=again))
 
+    def timelineScaleCache(self,spec):
+        """#477: the burn tests' dose scales of SPEC file ``spec`` (timelineDoseWork), kept between ticks; one dict
+        per file, as timelineFitCache."""
+        spec=os.path.abspath(spec)
+        held=getattr(self,'_timelineScaleCache',None)
+        if held is None or held[0]!=spec:
+            held=self._timelineScaleCache=(spec,{})
+        return held[1]
+
     def timelineFitCache(self,spec):
         """#476/#477: the sample-height fits of SPEC file ``spec``, kept between timeline builds (lss_core.timeline.build's
         ``fit_cache``), so that a live tick fits only the height scans that are new or changed. One dict per file:
@@ -12325,9 +12368,8 @@ class MainWindow (QMainWindow):
 
     def updateTimelineDose(self):
         """Work out the dose each spot has received (lss_core.timeline.dose_track)
-        and colour the sx line by it; kept while the file is unchanged."""
-        from lss_core import timeline as timelinemod
-        from lss_core import dose as dosemod
+        and colour the sx line by it; kept while the file is unchanged. #477: worked out on a worker
+        (timelineDoseWork), the burn tests' scales kept for the file (timelineScaleCache)."""
         tab=getattr(self,'timelineTab',None)
         if tab is None or tab.view.timeline is None:
             return
@@ -12338,24 +12380,40 @@ class MainWindow (QMainWindow):
         if cached[0]==self.timelineKey and cached[1] is not None:
             tab.view.set_dose(cached[1])
             return
+        if self.TIMELINE_TASK in self.backgroundLabels:      # a reading runs: it works the dose out after it
+            return
+        spec=self.specFileName
+        held=getattr(self,'_specExperiment',None)
+        key=self.timelineKey
+        out=None
         try:
-            exp=self.burnExperiment()
-            width=float((self.prefs.get('burn') or {}).get('beam_width') or exp.beam_width().width_mm or 1.0)   # F109
-            bh=exp.beam_height()
-            height=bh.height_mm if bh.height_mm else dosemod.DEFAULT_HEIGHT_MM
-            self.ui.statusBar.showMessage('Timeline: working out the dose of every scan and the burn tests...',5000)
-            track=timelinemod.dose_track(exp,tab.view.timeline,(width,height),notes=self.timelineNotes())
-        except Exception as e:
-            self.log.info('timeline dose not worked out: %s',e,exc_info=True)
-            self.notify('The dose could not be worked out for the timeline: %s' % e,title='Timeline')
-            tab.view.set_dose(None)
+            try:
+                self.ui.statusBar.showMessage('Timeline: working out the dose of every scan and the burn tests...',5000)
+                out=self.runInBackground(self.TIMELINE_TASK,timelineDoseWork,spec,held,tab.view.timeline,
+                                         (self.prefs.get('burn') or {}).get('beam_width'),self.timelineNotes(),
+                                         self.timelineScaleCache(spec))
+            except progressmod.Cancelled:
+                return                                       # as it was; Dose stays ticked, asked again next time
+            except Exception as e:
+                self.log.info('timeline dose not worked out: %s',e,exc_info=True)
+                self.notify('The dose could not be worked out for the timeline: %s' % e,title='Timeline')
+                tab.view.set_dose(None)
+                return
+        finally:
+            self.timelineFollowUp()                          # a reading asked for while the dose ran
+        if out is statusprogress.BUSY or self.specFileName!=spec or self.timelineKey!=key:
+            return                                           # another file or reading meanwhile: not this one's
+        held2,track,width,height,source=out
+        if getattr(self,'_specExperiment',None) is held:
+            self._specExperiment=held2
+        if not tab.doseCheckBox.isChecked():                 # unticked meanwhile
             return
         self.timelineDoseCache=(self.timelineKey,track)
         tab.view.set_dose(track)
         scales=[s for s in track.scales.values() if s is not None]
         tab.doseCheckBox.setToolTip(tab.doseCheckBox.toolTip().split('\n\n')[0]+'\n\n'+'\n'.join(
             ['%d scans, %s; beam %g x %.3g mm (%s).' % (len(track.rows),track.unit or 'no dose',width,height,
-                                                      bh.source or 'default')]
+                                                      source or 'default')]
             +['Scale: %s' % s.describe(track.unit) for s in scales]+track.notes))
 
     def timelineNotes(self):

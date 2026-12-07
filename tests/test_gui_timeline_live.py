@@ -336,3 +336,70 @@ def test_environment_none_is_kept_across_ticks(window, qapp, recorder, tmp_path,
     window.updateTimeline()
     assert len(v.items['scans']) == 45 and box.currentData() == '' and v.env is None
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_dose_is_worked_out_on_a_worker_and_only_new_burns_are_analysed(window, qapp, recorder, tmp_path,
+                                                                           monkeypatch):
+    """#477: with Dose ticked, a live tick worked the dose out in the window's thread, the burn tests analysed again
+    every time (seconds: the beam's height alone fits every sample-height scan). Now on a worker, with the burns'
+    scales kept for the file: a tick analyses only the burns that are new. A stand-in scale, as
+    tests/test_gui_timeline_dose.py uses."""
+    import threading
+    asked = []
+
+    def scale(exp, n, beam_mm, unit='photons', **kw):
+        asked.append((n, threading.current_thread() is threading.main_thread()))
+        return timelinemod.DoseScale(n, 1.0e13, 'intensity'), 'photons/mm2'
+    monkeypatch.setattr(timelinemod, 'burn_scale', scale)
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    tab.doseCheckBox.setChecked(True)
+    qapp.processEvents()
+    first = sorted({n for n, _main in asked})
+    assert first and set(first) <= {14, 15, 29, 30} and not any(main for _n, main in asked)
+    rows = len(tab.view.items['dose'])
+    assert rows == len(tab.view.dose.rows) > 0
+    long_nx(tmp_path / 'live', 3)                                        # 15 scans more: burns 44 and 45
+    window.updateTimeline()
+    again = [n for n, _main in asked[len(first):]]
+    assert again and set(again) <= {44, 45} and not any(main for _n, main in asked)
+    assert len(tab.view.items['dose']) == len(tab.view.dose.rows) > rows
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_timeline_asked_for_during_the_dose_is_read_after_it(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477: the dose runs under the Timeline task; a reading asked for while it runs is not lost."""
+    import threading
+    release = threading.Event()
+    started = threading.Event()
+    real = timelinemod.dose_track
+
+    def slow(*a, **kw):
+        started.set()
+        release.wait(5)
+        return real(*a, **kw)
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    monkeypatch.setattr(timelinemod, 'dose_track', slow)
+    reads = []
+    real_update = window.updateTimeline
+    monkeypatch.setattr(window, 'updateTimeline', lambda force=False: (reads.append(force), real_update(force))[1])
+    from PyQt5.QtCore import QTimer
+
+    def during():
+        window.updateTimeline(force=True)                                # asked for while the dose runs
+        release.set()
+    QTimer.singleShot(50, during)
+    tab.doseCheckBox.setChecked(True)
+    _settle(qapp)
+    assert reads[:1] == [True] and reads.count(True) >= 2               # the request itself, then its follow-up
+    assert window.TIMELINE_TASK not in window.backgroundLabels
+    assert recorder.exceptions == []
