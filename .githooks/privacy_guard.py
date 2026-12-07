@@ -8,7 +8,8 @@ It refuses:
 - raw detector data (``RAW`` extensions) and SPEC files (first bytes ``#F ``) outside the public sample folders
   (``PUBLIC``).
 
-It cannot judge a derived number, a figure or a file name: that is the periodic audit's job
+It cannot judge a derived number, a figure or a file name. Names and local paths are the push guard's
+(``push_guard.py``, run by ``pre-push``); derived numbers and figures are the periodic audit's
 (``docs/privacy_audit.md``). ``git commit --no-verify`` skips it: only with the owner's say-so.
 """
 import os
@@ -59,7 +60,7 @@ def main(argv):
         print('privacy guard: %s (%s)' % (p, why), file=sys.stderr)
     if bad:
         print('privacy guard: commit refused. Unstage these (git restore --staged <path>); the rules are in '
-              "AGENTS.md's sample_data/private row.", file=sys.stderr)
+              'docs/PRIVACY.md.', file=sys.stderr)
         return 1
     return 0
 

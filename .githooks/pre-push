@@ -1,0 +1,17 @@
+#!/bin/sh
+# Privacy guard at push time (owner, 2026-12-06): refuse a push that would publish a private name or a local
+# path (push_guard.py; the rules are in docs/PRIVACY.md). Enabled with the commit guard, once per clone:
+#     git config core.hooksPath .githooks
+# The interpreter is found as for pre-commit: `git config lss.python <path>`, else $LSS_PYTHON, else python3,
+# else python, each tried first (with no stdin, which carries git's list of refs). Without a working Python 3 the
+# push is refused: the guard fails closed.
+guard="$(dirname "$0")/push_guard.py"
+for py in "$(git config --get lss.python)" "$LSS_PYTHON" python3 python; do
+    [ -n "$py" ] || continue
+    if "$py" -c "import sys; sys.exit(sys.version_info[0] != 3)" </dev/null >/dev/null 2>&1; then
+        exec "$py" "$guard" "$@"
+    fi
+done
+echo "push guard: no working Python 3 found, push refused. Point the guard at one, once per clone:" >&2
+echo "    git config lss.python <path to python.exe>" >&2
+exit 1

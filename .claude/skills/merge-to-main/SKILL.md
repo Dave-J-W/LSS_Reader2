@@ -6,8 +6,9 @@ description: Bring a cloud session's claude/<name> branch into main of Dave-J-W/
 # Merge a session branch into main (D60)
 
 A cloud session can push only its own `claude/<name>` branch: GitHub refuses pushes to `main` (HTTP 403).
-So work reaches `main` through a pull request that is merged at once, as a record, never left open. Sessions
-with the owner's standing permission (main man, tools man, the GUI manager) do this themselves.
+So work reaches `main` through a pull request that is merged at once, as a record, never left open. A cloud
+session merges its own, except the perf session, whose pull requests main man merges (AGENTS.md "Where to
+commit").
 
 ## Steps
 
@@ -19,9 +20,8 @@ with the owner's standing permission (main man, tools man, the GUI manager) do t
 
        git fetch -q origin main && git merge --no-edit origin/main
 
-   - On a conflict in `docs/physics_notes.md` (two sessions appended entries), keep both, in date order. A
-     small script that splits on the markers and joins `mine + '\n\n' + theirs` does it.
-   - On a clash of COMPARISONS numbers (`| C61 |` taken on main meanwhile), take the next free number
+   - On a clash of numbered rows (a `| C61 |` in COMPARISONS, an invariant's I-number or a DATA_NEEDS row taken
+     on main meanwhile), take the next free number
      (`grep -o "^| C[0-9]*" docs/COMPARISONS.md | sort -t C -k2 -n | tail -1`) and re-point every reference.
      Say so in the merge commit.
 3. **Test what you changed, locally** (AGENTS.md rule 14). The quick suite is CI's job, not yours:
@@ -70,13 +70,15 @@ with the owner's standing permission (main man, tools man, the GUI manager) do t
 6. **Tell the others on issue #55** when the change matters to them: an API, a changed default, a new time
    for a suite.
 
-## Records that go with a change (AGENTS.md rule 11)
+## Records that go with a change
 
-- an output number changes: an `docs/OUTPUT_DECISIONS.md` row;
+AGENTS.md rules 5 and 11 list them; in short:
+- an output number changes: a `docs/OUTPUT_DECISIONS.md` row;
 - a method changes: a `docs/COMPARISONS.md` row;
-- something must be conserved: an invariant in `docs/physics_notes.md`;
-- the owner asked or answered something: a dated physics_notes entry;
-- a script call changes: `docs/SCRIPTING.md`;
-- the state of a feature changes: `docs/FEATURE_REQUESTS.md`;
-- who is on what changes: `docs/TODO.md`;
-- something was built: a line in `docs/ACCOMPLISHMENTS.md`.
+- a user-visible control: a tooltip and a `docs/MANUAL_NOTES.md` line;
+- a new script in `tests/tools/`: its `lss_toolbox/catalog.py` item;
+- the owner asked or answered something, or a finding: a new note in `docs/notes/`;
+- something must be conserved: an invariant in the table of `docs/physics_notes.md` (its log is frozen);
+- a script call changes: `docs/SCRIPTING.md`.
+
+Nothing else per commit: `docs/TODO.md` is frozen, tasks are issues, and generated files wait for a release.

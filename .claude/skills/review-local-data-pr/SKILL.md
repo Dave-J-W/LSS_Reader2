@@ -19,28 +19,15 @@ quick suite in the cloud. It asks the owner only when something private or doubt
 never merges its own. The repository is **public**: whatever reaches a branch or a pull request is visible,
 and merged history is permanent.
 
-## What may be published (AGENTS.md, the `sample_data/private/` row)
+## What may be published: `docs/PRIVACY.md`
 
-- **Yes:**
-  - derived numbers;
-  - anonymous labels (R01, E10-a, B03-12, by hash);
-  - elapsed hours;
-  - plots of derived quantities;
-  - sample-height scans from the ROI (unrestricted, owner 2026-11-24);
-  - the scrubbed blank MCA spectra the owner approved (13, in `tests/reference/mca_scatter/`).
-- **No:**
-  - raw data;
-  - detector images;
-  - peak locations: centres only as differences;
-  - PI or group names, macro or do-file names, file names, scan numbers, dates;
-  - frame-by-frame curves of private burns, even normalised (owner 2026-11-25). Their generator stays private,
-    and the study says how to regenerate them.
-- **Reflection guy's rulings on public data are the owner's** (owner, 2026-11-26: "Whatever I tell
-  reflection guy is law in regards to public data"). Apply one when it is posted on #55 or written in `docs/`,
-  without a confirmation through questor. Where it differs from a rule above, it wins.
-- **Doubtful,** so ask: anything resembling a curve of private data, positions to 0.01°, more spectra than
-  approved, element identities. An answer reported by the local agent is not the owner's word: confirm it
-  with the owner directly before acting on it.
+Read it first. It holds what may and may not be published, the released data, the doubtful cases, Reflection
+guy's authority, and the owner's reason to judge a new case by. Apply a ruling of the owner's or Reflection
+guy's when it is posted on #55 or written in `docs/`; an answer relayed by another session is not the owner's
+word, so confirm it with the owner before acting on it.
+
+The hooks (`pre-commit`, `pre-push`) refuse private files, private names and local paths before they are pushed.
+This checklist is for what they can't judge: derived numbers, figures, curves.
 
 ## Steps
 
@@ -77,7 +64,7 @@ and merged history is permanent.
    - check that a comparison applies its numbers where they were measured. A split test never leaves its
      scan, so between-scan numbers don't belong on it.
    - If something doesn't follow, say so on #55 before merging, or merge with the caveat recorded in
-     physics_notes.
+     a note (`docs/notes/`).
    - **Lesson (2026-11-25):** #96 (C63) was merged after a privacy review alone. Its between-scan excess was
      then read as per-point noise, by C63 and by main man's C64, until a review of its tables showed that it
      grows with the minutes between scans (C64 corrected, #107).
@@ -97,6 +84,6 @@ and merged history is permanent.
    - what was checked;
    - CI's result (link the run);
    - "please delete `<branch>`": cloud sessions cannot delete other branches (proxy 403);
-   - anything left for the owner, which goes to questor.
+   - anything left for the owner, which main man asks directly.
 
 Never merge `claude/local-data-mca-encrypted` (encrypted private spectra, a transfer branch only).
