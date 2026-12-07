@@ -127,3 +127,24 @@ def test_colours_run_from_teal_to_dark_red():
     assert T.dose_colour(3) == T.dose_colour(2) == (155, 34, 38) and T.dose_colour(None) == (140, 140, 140)
     r0, g0, _ = T.dose_colour(0.25)
     assert 42 < r0 < 233 and 157 < g0 < 196
+
+
+def test_cancel_stops_the_dose_at_the_next_scan_or_burn():
+    """#495: the dose is stepped per scan and per scan scaled, so Cancel (from the Timeline's status bar) stops it
+    before the next burn is analysed, not after all of them; the bar reaches the end when it isn't cancelled."""
+    from lss_core import progress as pg
+    tl, notes = _tl()
+    exp, scaled = _Exp(), []
+
+    def scale(n):
+        scaled.append(n)
+        p.cancel()                                      # cancelled while the first burn is analysed
+        return _scale(n)
+
+    p = pg.Progress('dose')
+    with pytest.raises(pg.Cancelled):
+        T.dose_track(exp, tl, (1.0, 0.04), notes, scale_of=scale, progress=p)
+    assert scaled == [4] and len(exp.asked) == 5        # every scan's dose, then stopped at the next row
+    p = pg.Progress('dose')
+    T.dose_track(_Exp(), tl, (1.0, 0.04), notes, scale_of=_scale, progress=p)
+    assert p.finished and p.fraction == 1.0

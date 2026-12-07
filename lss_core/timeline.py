@@ -487,19 +487,25 @@ def burn_scale(exp, burn, beam_mm, unit='photons', **kw):
                      note='no %.0f %% change within its own dose' % (100 * CHANGE)), _base_unit(res.dose_unit, scale)
 
 
-def dose_track(exp, tl, beam_mm, notes=(), motor='Sample_X', same_spot_mm=None, unit='photons', scale_of=None):
+def dose_track(exp, tl, beam_mm, notes=(), motor='Sample_X', same_spot_mm=None, unit='photons', scale_of=None,
+               progress=None):
     """The dose of every scan with a position, by spot, and its fraction of
     the relevant burn test's dose to a CHANGE change (module notes above).
     ``scale_of``: burn scan -> (DoseScale, unit), for tests (default
-    ``burn_scale``)."""
+    ``burn_scale``). ``progress``: stepped per scan, then per scan scaled (a burn analysed at its first use), so
+    that Cancel stops it at once (#495)."""
+    from lss_core import progress as progressmod
+    p = progressmod.ensure(progress)
+    p.start(2)
     scale_of = scale_of or (lambda n: burn_scale(exp, n, beam_mm, unit))
     tol = float(same_spot_mm) if same_spot_mm is not None else float(beam_mm[0]) / 2.0
     where = {n: v for n, _t, v in tl.positions.get(motor, [])}
     out = DoseTrack([])
     spots, totals = [], {}
-    for s in sorted(tl.spans, key=lambda s: s.t0):
-        if s.scan not in where:
-            continue
+    placed = [s for s in sorted(tl.spans, key=lambda s: s.t0) if s.scan in where]
+    st = p.stage(1, total=len(placed), text='the dose of every scan')
+    for s in placed:
+        st.step()
         try:
             d = exp.dose(s.scan, unit=unit, beam_mm=beam_mm)
         except Exception as e:          # a scan without a monitor, an energy, an angle: said, left out
@@ -517,13 +523,17 @@ def dose_track(exp, tl, beam_mm, notes=(), motor='Sample_X', same_spot_mm=None, 
             k = len(spots) - 1
         totals[k] = totals.get(k, 0.0) + d.total()
         out.rows.append(SpotDose(s.scan, s.t0, s.t1, sx, k, d.total(), totals[k]))
+    st.finish()
     burns = [s for s in tl.spans if s.kind == 'burn']
     if not burns:
         out.notes.append('no burn test in this file: no scale')
+        p.finish()
         return out
     seg, _cuts = sample_segments(tl, notes)
     mid = {b.scan: (b.t0 + b.t1) / 2.0 for b in burns}
+    st = p.stage(1, total=len(out.rows), text='the burn tests')
     for r in out.rows:
+        st.step()
         t = (r.t0 + r.t1) / 2.0
         own = [b for b in burns if seg(mid[b.scan]) == seg(t)]
         pick = min(own or burns, key=lambda b: abs(mid[b.scan] - t))
@@ -540,6 +550,7 @@ def dose_track(exp, tl, beam_mm, notes=(), motor='Sample_X', same_spot_mm=None, 
         sc = out.scales[pick.scan]
         if sc is not None and sc.dose > 0:
             r.fraction, r.burn, r.own = r.cumulative / sc.dose, pick.scan, bool(own)
+    p.finish()
     return out
 
 

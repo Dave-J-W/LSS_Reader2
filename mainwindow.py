@@ -258,10 +258,10 @@ def timelineDoseWork(progress,spec,held,tl,width,notes,scales,folders=None):
         if isinstance(got,tuple) and got and got[0]=='error':
             raise ValueError(got[1])                # a new exception each time: a kept one would grow its traceback
         return got
-    track=timelinemod.dose_track(exp,tl,(width,height),notes=notes,scale_of=scale_of)
+    with p.stage(1) as part:                        # stepped per scan and per burn: Cancel stops it at once (#495)
+        track=timelinemod.dose_track(exp,tl,(width,height),notes=notes,scale_of=scale_of,progress=part)
     for key in [k for k in scales if k not in used]:
         del scales[key]                             # only what this dose used stays
-    p.step()
     return held,track,width,height,bh.source
 
 
