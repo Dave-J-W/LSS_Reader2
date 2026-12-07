@@ -576,7 +576,7 @@ def test_a_folder_is_listed_once_by_doses_with_no_change_on_disk(recorder, tmp_p
     _fake_frames(spec, [14, 15, 29, 30])
     listed = []
     real = os.scandir
-    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)), real(p))[1])
+    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)) if not isinstance(p, int) else None, real(p))[1])
     scales, folders, held = {}, {}, None
     for _ in range(3):
         held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
@@ -612,7 +612,7 @@ def test_a_frame_added_to_the_folder_lists_it_again_and_analyses_its_burn_again(
     os.utime(folder, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))      # whatever the filesystem did
     listed = []
     real = os.scandir
-    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)), real(p))[1])
+    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)) if not isinstance(p, int) else None, real(p))[1])
     mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)
     assert listed and len(asked) > first
     assert recorder.exceptions == []
