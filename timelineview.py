@@ -508,8 +508,9 @@ class TimelineView(QGraphicsView):
 
     # the groups' stacking (the lane separators lowest, the gaps' hatching under the lanes, the dose over the sx line,
     # the "set sh 0" lines over everything; the session lines in a group of their own at 0, under the dose and the
-    # notes as they were: a child stacks only among its siblings), and where each group's origin is
-    GROUP_Z = {'grid': -10, 'gaps': -5, 'dose': 2, 'lines': 5, 'sessions': 0}
+    # notes as they were: a child stacks only among its siblings; the notes at 1 so that a sessions group made
+    # later, by a live tick, stays under them), and where each group's origin is
+    GROUP_Z = {'grid': -10, 'gaps': -5, 'dose': 2, 'lines': 5, 'sessions': 0, 'notes': 1}
 
     def _group_y(self, name):
         if name == 'grid':

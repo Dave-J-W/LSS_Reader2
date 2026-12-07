@@ -551,8 +551,8 @@ def test_small_fills_and_lines_keep_a_whole_pixel_width(qapp, recorder, tmp_path
             if all(img.pixel(px + d, py) == ref for d in (-1, 0, 1)):
                 bad.append((k, what))
     assert bad == []
-    assert all(it.pen().widthF() == 2.0 and it.pen().isCosmetic() for it in v.items['set_zero_lines']) \
-        if v.items.get('set_zero_lines') else True
+    lines = [line for _e, line, _lab in v.items['set_zero']]
+    assert lines and all(it.pen().widthF() == 2.0 and it.pen().isCosmetic() for it in lines)
     assert all(it.pen().capStyle() == Qt.FlatCap for it in v.items['sx_path'])
     host.close()
     assert recorder.exceptions == []
@@ -568,5 +568,30 @@ def test_an_event_with_no_time_has_no_dot(qapp, recorder, tmp_path):
     v.set_timeline(tl)
     assert len(v.mark_tips()) == len([e for e in tl.events if e.kind in ('reset', 'macro') and e.t == e.t])
     assert all(np.isfinite(row.xs).all() for row in v._marks())
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_session_line_made_on_a_live_tick_is_still_under_the_notes(qapp, recorder, tmp_path):
+    """#477 (Task 4's re-review): the sessions group, first made after the notes lane exists (a live tick brings
+    the first session event), painted over the notes: both were at z 0 and the later one is on top. The notes
+    lane is at z 1 (under the dose, at 2)."""
+    ((exp, tl),) = _timelines(tmp_path, (2,))
+    t0, t1 = tl.range()
+    mid = (t0 + t1) / 2.0
+    note = timelinemod.Note(mid - 50.0, 'a note', 'text', t1=mid + 50.0, rid='n1', version=1)
+    host, v = _host(qapp)
+    v.set_timeline(tl, [note])
+    assert 'sessions' not in v.groups
+    tl.events.append(timelinemod.Event(mid, 'session', 3, 'SPEC session restarted (#E)'))
+    v.set_timeline(tl, [note])                                       # the live tick: the first session event
+    (line,) = [it for it in v.scene().items() if isinstance(it, QGraphicsLineItem) and it.toolTip().startswith(
+        'SPEC session')]
+    (range_box,) = [it for it in v.scene().items() if isinstance(it, QGraphicsRectItem) and it.toolTip().startswith(
+        'a note')]
+    order = v.scene().items()                                        # topmost first
+    assert order.index(line) > order.index(range_box)
+    assert v.groups['sessions'].zValue() < v.groups['notes'].zValue() < v.groups['dose'].zValue() if 'dose' in v.groups         else v.groups['sessions'].zValue() < v.groups['notes'].zValue()
     host.close()
     assert recorder.exceptions == []
