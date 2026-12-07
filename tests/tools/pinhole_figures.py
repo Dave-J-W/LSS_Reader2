@@ -1,4 +1,5 @@
-"""Eight figures of the pinhole GID geometry (docs/figures/pinhole).
+"""Eleven figures of the pinhole GID geometry (docs/figures/pinhole); cases 9-11 (the S4-detector distance
+and its calibration, #483) are drawn by pinhole_figures_distance.py.
 
     python tests/tools/pinhole_figures.py [--out DIR] [--only N ...]
 
@@ -1586,7 +1587,8 @@ def main(argv=None):
             raise SystemExit('private data: write the figures outside the repository or under sample_data/private/ '
                              '(git-ignored), not to %s' % args.out)
     os.makedirs(args.out, exist_ok=True)
-    cases = [case1, case2, case3, case4, case5, case6, case7, case8]
+    import pinhole_figures_distance as dist                 # cases 9-11: the distance and the beam's light (#483)
+    cases = [case1, case2, case3, case4, case5, case6, case7, case8] + list(dist.CASES)
     for k, fn in enumerate(cases, 1):
         if not args.only or k in args.only:
             fn(args.out)

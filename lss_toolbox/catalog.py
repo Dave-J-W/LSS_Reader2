@@ -51,6 +51,8 @@ KINDS = {
 HELPERS = {
     'pinhole_frames.py': 'frame parameters of SPEC scans for lss_core.pinhole (used by pinhole_figures and '
                          'docs/SCRIPTING.md)',
+    'pinhole_figures_distance.py': "cases 9-11 of pinhole_figures (the S4-detector distance, its calibration and "
+                                   "the beam's light, #483), drawn through it",
     'xrf_template.py': "the template fit (a measured blank as the excitation scatter's shape), an engine of "
                        'xrf_tune (fitbench phase 4)',
     'xrf_template_source.py': 'the measured blank the template fit and Sherpa\'s W statistic are given (xrf_template, '
@@ -874,10 +876,12 @@ TOOLS = (
                'decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='3', jobs='8'),
          ),
          repo_out='docs/studies/gid_defaults_483', seconds=480.0),
-    Tool('pinhole_figures', 'Pinhole GID geometry: eight figures', 'gid', 'figures',
+    Tool('pinhole_figures', 'Pinhole GID geometry: eleven figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '
-         'column, the raised arm, the second module, footprint and usable columns, the S4 opening.',
+         'column, the raised arm, the second module, footprint and usable columns, the S4 opening; the '
+         'S4-detector distance and its calibration from single frames, the light on the footprint, and how a '
+         'narrow beam biases the calibration (#483).',
          committed=('docs/figures/pinhole',), docs=('docs/figures/pinhole/README.md',), data='public',
          defaults={'--out': OUT}, spec_option='--spec',
          variations=tuple(
@@ -886,7 +890,10 @@ TOOLS = (
                  (4, 'β depends on the column, not only on the row.'),
                  (7, 'Footprint and usable columns; the second module reached only below α ≈ 0.037°.'),
                  (8, 'The S4 opening swept 0.05-1.0 mm: 2θ acceptance, edge ramps, counts proportional to the '
-                     'opening; Det_Th 14/16/18°.'))) + (
+                     'opening; Det_Th 14/16/18°.'),
+                 (9, 'The S4-detector distance sets each column\'s 2θ; single frames calibrate it.'),
+                 (10, 'Each column sees its own footprint point, and the light there.'),
+                 (11, 'A narrow beam pulls each frame\'s peak; divided by the light, the true distance.'))) + (
              V('Case 8 at Det_Th 14°', 'The S4 figure for the frame at Det_Th 14° instead of 16°: the footprint '
                'seen per column grows (2.1 -> 2.4 mm).', 'docs/figures/pinhole/README.md#**The numbers** (NX,',
                only='8', case8_dth='14'),

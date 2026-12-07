@@ -1,4 +1,4 @@
-# Pinhole GID geometry: eight figures
+# Pinhole GID geometry: eleven figures
 
 Made by `python tests/tools/pinhole_figures.py [--out DIR] [--only N …]`
 (default: this folder). Each figure carries its explanations as labels on
@@ -75,7 +75,12 @@ where the old one-angle-per-row/column formulas are right (2); the one
 physical fact that makes them wrong, the pinhole (3); its consequence for
 β (4); the extra consequence when the arm is raised (5); why it matters
 for the planned second module (6); what makes a column usable (7); and
-what the finite width of the S4 "pinhole" does (8). Q vectors are not a
+what the finite width of the S4 "pinhole" does (8). Then the one number
+of the geometry the reader measures itself, the S4–detector distance:
+what it changes and how single frames calibrate it (9); the light the
+beam puts on the footprint point each column sees (10); and how that
+light, when the beam is narrow, biases the calibration unless it is
+divided out (11, #483). Q vectors are not a
 case: `lss_core.gid.products` computes Q from (2θ, β, α) by the standard
 formula; the errors were all in the angles.
 
@@ -296,6 +301,71 @@ for this figure and change no existing result (`pixel_angles`,
 `footprint_window`, `usable_columns`, `ray_geometry` bit-identical over
 3000 random geometries; tests in `tests/test_pinhole.py` check them
 against plain in-plane trigonometry).
+
+### Case 9 — The S4–detector distance, and its calibration from single frames
+`case9_distance_and_calibration.png` · NX scan 11, its first Qz level.
+
+**Look at:** (a) through the pinhole a column's 2θ is Det_Th + atan((c − c0)·p / D_p): its distance from the
+direct-beam column c0 over the S4–detector distance D_p. A wrong D_p stretches every column's angle about c0
+in proportion: at 265.9 mm instead of the header's 271, column 100 reads 37 m° higher and column 28 13 m° lower.
+(b) One frame's peak: one point per column (its counts over rows 43–159), fitted with a Gaussian on a line,
+centre 16.6331 ± 0.0049°. (c) The same peak in all 16 frames that hold it. Each Det_Th step puts the peak on
+other columns. At the header the centres drift by +0.0171° per degree of Det_Th, χ²/dof 3.69; at the
+calibrated 265.9 mm the drift is +0.0002 and χ²/dof 1.41; as far the other way, −0.0183. (d) The calibration:
+χ²/dof of the frames' centres about their mean, for every distance from 0.90 to 1.06 × the header in 1 mm
+steps. The result is the vertex of a parabola through the minimum, 265.9 ± 1.2 mm. The ± is where χ², scaled
+to 1 per dof at the minimum, rises by 1.
+
+**Why it matters:** the distance is the one geometry number that is not simply read from the header. A wrong
+one moves peaks by tens of m° at the detector's edges, and it smears a peak in the patched map, since every
+frame puts it somewhere else. The drift is a known fraction: about 1 − D_true / D_assumed degrees per degree.
+The calibration is "reliable" only if χ²/dof ≤ 25, |drift| ≤ 0.01 °/°, the vertex is inside the range tried
+and the error is under 5 mm (`calibrate_distance`); since #483 the reader calibrates each set this way by
+default (`gid.set_distance`, the first Qz level that calibrates reliably).
+
+Functions: `pixel_angles`, `frame_columns`, `single_frame_peaks` (the figure refits (b) as it does, and refuses
+to draw if the centre differs), `frames_agree`, `calibrate_distance`; `gid.calibrate_level`.
+
+### Case 10 — Each column sees its own point of the footprint, and the light there
+`case10_light_on_the_footprint.png` · NX scan 11.
+
+**Look at:** (a) where on the beam axis each column looks through S4 (`source_positions`): a different point
+for every column, and the mapping turns with Det_Th (14°, 16°, 18°). (b) The light along the footprint, from the
+data: the response "beam" fits one profile R(x) on the beam axis, shared by all frames (1 mm bins, mean 1 over
+the lit bins). The response "physical" models a Gaussian beam: 64 µm high at α 0.0905° is 41 mm FWHM along the
+footprint. (c) The light every frame × column receives (`level_light`: R(x) at each column's point). It follows
+the point, so it slides across the columns as Det_Th changes. (d) Across one peak's columns (the single-frame fit
+window), the light rises, falls or peaks, depending on the frame: from 1.12 to 0.60 at Det_Th 15.4°, from 0.69
+to 1.38 at 16.9°.
+
+**Why it matters:** no factor per column can describe light that moves across the columns ("fit" averages it
+over the frames); one profile in x can ("beam", the default since #483). And a single-frame fit of a peak sees
+the light's slope across it, which case 11 shows.
+
+Functions: `source_positions` (`ray_geometry`'s source point at the direct-beam row), `level_map(response=
+'beam'/'physical')`, `level_light`, `frame_columns`.
+
+### Case 11 — A narrow beam's light pulls each frame's peak; the frames then agree at a wrong distance
+`case11_beam_light_biases_the_calibration.png` · synthetic (`tests/synthetic/gid_pinhole.py`): NX 11's layout,
+one level of 41 frames drawn at 271 mm, a rod at 15.45°, the beam `NX_BEAM` (centre 5.7 mm, FWHM 40 mm along
+the beam). The generator puts the light on each column's point from its own flat geometry
+(`beam_axis_points`), not from the reader's mapping.
+
+**Look at:** (a) the frame whose peak the light pulls most (Det_Th 14.3°, expected counts). As recorded, its
+centre sits −0.0097° from the truth; divided by the light, +0.0008°. (b) Every frame at the true distance. With
+uniform light the centres do not drift; under the beam they drift by +11.06 m° per degree, as a wrong distance
+would make them; divided by the light, −0.30. (c) The calibration on Poisson frames, the header right. Uniform
+light gives 271.1 ± 0.3 mm; the beam as recorded gives 267.7 ± 0.3 mm, about 3 mm short and confidently wrong;
+divided by the light (what the reader does since #483, `gid.calibrate_level`), 270.8 ± 0.4 mm. (d) Each
+frame's pull follows the slope of ln(light) across the rod's columns.
+
+**Why it matters:** the calibration's error counts only the frames' scatter, so a bias that drifts smoothly with
+Det_Th passes every reliability check. Dividing the light out, as the level's own response "beam" finds it, is
+what makes the calibration safe under a narrow beam; with uniform light it changes nothing. On NX 11 + 12 it moves
+the calibrated distance by 0.1 mm only (265.8 → 265.9 mm), so NX's short distance is not this bias.
+
+Functions: `single_frame_peaks(light=)`, `calibrate_distance(light=)`, `level_light`; `gid.calibrate_level`.
+The study behind it: `docs/studies/gid_defaults_483/summary.md` (C125).
 
 ## Private data
 
