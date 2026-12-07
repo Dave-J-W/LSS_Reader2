@@ -615,7 +615,7 @@ INVENTORY = {
 }
 
 COMBO_ITEMS = {
-    'cutLegendLocComboBox': ['upper right', 'upper left', 'lower right', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
+    'cutLegendLocComboBox': ['upper right', 'upper left', 'lower left', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
     'gidComboBox': ['GID', 'GID Patch Relax', 'Export GID', 'Form Factor'],
     'gisaxsComboBox': ['GISAXS', 'Show GISAXS', 'Export GISAXS'],
     'mcaLegendLocComboBox': ['upper right', 'upper left', 'lower left', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
@@ -630,8 +630,8 @@ COMBO_ITEMS = {
     'pilCutDirComboBox': ['Q H Cut [Qz_min : Qz_max]', 'Q V Cut [Qxy_min : Qxy_max]', 'Pix H Cut [Pix_bottom : Pix_top]', 'Pix V Cut [Pix_left : Pix_right]'],
     'plotLegendLocComboBox': ['upper right', 'upper left', 'lower left', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
     'refBGDirComboBox': ['H', 'V'],
-    'refLegendLocComboBox': ['upper right', 'upper left', 'lower right', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
-    'spLegendLocComboBox': ['upper right', 'upper left', 'lower right', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
+    'refLegendLocComboBox': ['upper right', 'upper left', 'lower left', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
+    'spLegendLocComboBox': ['upper right', 'upper left', 'lower left', 'lower right', 'right', 'center left', 'center right', 'lower center', 'upper center', 'center'],
     'twodCMapComboBox': ['jet', 'gray', 'hot', 'summer', 'winter', 'nipy_spectral'],
     'twodIntPolComboBox': ['none', 'nearest', 'bilinear', 'bicubic'],
 }
