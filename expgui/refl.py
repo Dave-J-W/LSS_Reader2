@@ -898,7 +898,9 @@ class RawPage(QWidget):
         self.setObjectName('reflRawPage')
         self.history = None
         self.det = None
-        self.view = None                 # (xlim, ylim) kept while frames play
+        self._drawn_key = None           # _key() of the last frame drawn: the view is set when it changes
+        self._frames = {}                # path -> (image, error, pixel tiers), read once per series, oldest first
+        self._frames_for = None          # (the model's experiment, its scans) the frames belong to
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Reflectivity · Raw data', 'What was measured, before any patch: each frame with the '
@@ -934,8 +936,23 @@ class RawPage(QWidget):
         top = QWidget()
         tv = QVBoxLayout(top)
         tv.setContentsMargins(0, 0, 0, 0)
-        c1, self.figF, self.canF = figure_card('The frame: the ROI (white) and its two background boxes (orange), '
-                                               'where Ref Patch sums them', height=260)
+        # the frame on an image panel (#465 plan 2: the wheel zooms, a drag pans); the card is built by hand
+        from views.image import ImagePanel
+        c1 = QFrame()
+        c1.setFrameShape(QFrame.StyledPanel)
+        cv = QVBoxLayout(c1)
+        cv.setContentsMargins(4, 4, 4, 4)
+        cap = QLabel('The frame: the ROI (white) and its two background boxes (cyan), where Ref Patch sums them')
+        cap.setWordWrap(True)
+        cap.setStyleSheet('font-weight: 600;')
+        cv.addWidget(cap)
+        self.panel = ImagePanel(c1)
+        self.panel.setObjectName('reflRawFramePanel')
+        self.panel.setMinimumHeight(260)
+        self.panel.setToolTip('The frame in counts per Monc (counts when the monitor is not positive), row 0 at the '
+                              'bottom, with the boxes Ref Patch sums. The wheel zooms and a drag pans; the zoom is '
+                              'kept while the frames play')
+        cv.addWidget(self.panel, 1)
         tv.addWidget(c1, 1)
         bar = QHBoxLayout()
         self.prevButton = QPushButton('◀')
@@ -975,7 +992,7 @@ class RawPage(QWidget):
         self.playButton.toggled.connect(self.play)
         self.slider.valueChanged.connect(self.draw_frame)
         self.logCheck.toggled.connect(lambda *_: self.draw_frame())
-        self.zoomCheck.toggled.connect(lambda *_: (setattr(self, 'view', None), self.draw_frame()))
+        self.zoomCheck.toggled.connect(lambda *_: self.draw_frame())      # a new key: the zoom view, or the whole frame
         model.seriesChanged.connect(self.refresh)
         model.reduced.connect(self.draw_counts)
         self.shown_once = False
@@ -988,7 +1005,7 @@ class RawPage(QWidget):
             self.refresh()
 
     def refresh(self, *_a):
-        self.view = None
+        self._drawn_key = None           # the next frame is shown with the zoom box's view, or whole
         if not self.isVisible() and not self.shown_once:
             return
         frames = self.model.frames()
@@ -1051,69 +1068,89 @@ class RawPage(QWidget):
                 'centre %d, %d (%+d, %+d px from the beam pixel)' % (info['centre'][0], info['centre'][1],
                                                                      moved[0], moved[1]))
 
-    def draw_frame(self, *_a):
-        from matplotlib.patches import Rectangle
-        fig = self.figF
-        if fig.axes and self.view is not None:
-            pass
-        elif fig.axes and fig.axes[0].images and self.zoomCheck.isChecked() is False:
-            pass
-        if fig.axes and fig.axes[0].images:
-            ax0 = fig.axes[0]
-            self.view = (ax0.get_xlim(), ax0.get_ylim()) if getattr(self, '_drawn_key', None) == self._key() else None
-        fig.clf()
-        ax = fig.add_subplot(111)
-        frames = self.model.frames()
-        if not frames:
-            message_on(ax, 'Choose a series: its frames play here' if self.model.exp is not None else
-                       'Open a SPEC file (File › Open)')
-            self.frameLabel.setText('')
-            self.canF.draw_idle()
-            return
-        k = min(self.slider.value(), len(frames) - 1)
-        f = frames[k]
+    FRAMES_KEPT = 256                  # frames held in memory at most (oldest dropped first)
+    FRAMES_BYTES = 800e6               # and at most this many bytes (a 1M frame and its error take 16 MB)
+
+    def _frame_data(self, f):
+        """(image, error) of frame ``f`` as floats, read from disk once per series and kept (``self._frames``)."""
+        key = (self.model.exp, tuple(self.model.scans))
+        if self._frames_for is None or self._frames_for[0] is not key[0] or self._frames_for[1] != key[1]:
+            self._frames, self._frames_for = {}, key           # another series or SPEC file: nothing kept
         if self.det is None:
             from TwoDDetector import TwoDDetector
             self.det = TwoDDetector('Pilatus')
-        try:
+        hit = self._frames.get(f.path)
+        if hit is None:
             self.det.openFile(f.path)
-            image = np.array(self.det.imageData, float)
-            error = np.array(self.det.errorData, float)
-        except Exception as e:                     # noqa: BLE001 (a frame that cannot be read is said)
-            message_on(ax, 'Frame not read: %s' % e)
-            self.canF.draw_idle()
+            hit = (np.array(self.det.imageData, float), np.array(self.det.errorData, float),
+                   getattr(self.det, 'pixelTiers', None))
+            self._frames[f.path] = hit
+            while len(self._frames) > self.FRAMES_KEPT or (
+                    len(self._frames) > 1 and sum(v[0].nbytes + v[1].nbytes for v in self._frames.values())
+                    > self.FRAMES_BYTES):
+                self._frames.pop(next(iter(self._frames)))
+        else:
+            self.det.pixelTiers = hit[2]         # the boxes (frame_row) read the detector's tiers of this frame
+        return hit[0], hit[1]
+
+    def draw_frame(self, *_a):
+        from lss_core import display
+        panel = self.panel
+        frames = self.model.frames()
+        if not frames:
+            panel.clear('Choose a series: its frames play here' if self.model.exp is not None else
+                        'Open a SPEC file (File › Open)')
+            self._drawn_key = None
+            self.frameLabel.setText('')
             return
-        shown = np.where(image > 0, image, np.nan)
-        if self.logCheck.isChecked():
-            with np.errstate(invalid='ignore', divide='ignore'):
-                shown = np.log10(shown)
-        im = ax.imshow(shown, cmap='viridis', origin='upper', interpolation='nearest', aspect='auto')
-        fig.colorbar(im, ax=ax, label='log10 counts' if self.logCheck.isChecked() else 'counts', shrink=0.85)
-        note = ''
+        k = min(self.slider.value(), len(frames) - 1)
+        f = frames[k]
         try:
-            boxes, note = self.boxes(k, f, image, error)
+            image, error = self._frame_data(f)
+        except Exception as e:                     # noqa: BLE001 (a frame that cannot be read is said)
+            panel.clear('Frame not read: %s' % e)
+            self._drawn_key = None
+            return
+        per = f.monitor is not None and f.monitor > 0
+        shown = image / f.monitor if per else image
+        log = self.logCheck.isChecked()
+        try:
+            vmin, vmax = display.robust_limits([shown], log)
+            ok = bool(np.isfinite(shown).any() and np.isfinite(vmin) and np.isfinite(vmax))
+        except Exception:                          # noqa: BLE001 (nothing to scale)
+            ok = False
+        if not ok:
+            panel.clear('No counts on this frame')
+            self._drawn_key = None
+            return
+        vmin, vmax = display.safe_limits(vmin, vmax, log)
+        panel.set_scale(log, vmin, vmax, unit='counts / Monc' if per else 'counts')
+        rows, cols = shown.shape
+        panel.set_frame(0, shown, (-0.5, cols - 0.5, -0.5, rows - 0.5), '%d / %d' % (k + 1, len(frames)))
+        panel.set_labels('column (px)', 'row (px)')
+        try:
+            boxes, note = self.boxes(k, f, image, error)    # from the raw frame, never the per-Monc copy
         except Exception as e:                     # noqa: BLE001
             boxes, note = None, 'boxes not drawn: %s' % e
-        centre = None
+        specs, centre = [], None
         for i, (name, (r0, r1, c0, c1)) in enumerate(boxes or []):
-            ax.add_patch(Rectangle((c0 - 0.5, r0 - 0.5), c1 - c0, r1 - r0, fill=False,
-                                   ec='white' if i == 0 else '#ff9a3c', lw=1.2))
+            specs.append(dict(rect=(c0 - 0.5, r0 - 0.5, c1 - c0, r1 - r0), role='signal' if i == 0 else 'bg',
+                              dashed=False))
             if i == 0:
                 centre = ((c0 + c1) / 2.0, (r0 + r1) / 2.0)
-        if self.view is not None:
-            ax.set_xlim(*self.view[0])
-            ax.set_ylim(*self.view[1])
-        elif self.zoomCheck.isChecked() and centre is not None:
-            span = max(60, int(3 * max(parse_slit(self.model.settings['slit']))))
-            ax.set_xlim(centre[0] - span, centre[0] + span)
-            ax.set_ylim(centre[1] + span * 0.6, centre[1] - span * 0.6)
-        ax.set_xlabel('column (px)')
-        ax.set_ylabel('row (px)')
-        self._drawn_key = self._key()
+        panel.set_overlays(0, boxes=specs)
+        key = self._key()
+        if key != self._drawn_key:                 # a new series or the zoom box changed: the view; else the user's
+            if self.zoomCheck.isChecked() and centre is not None:
+                span = max(60, int(3 * max(parse_slit(self.model.settings['slit']))))
+                panel.set_view_range(((centre[0] - span, centre[0] + span),
+                                      (centre[1] - 0.6 * span, centre[1] + 0.6 * span)))
+            else:
+                panel.fit_all()
+        self._drawn_key = key
         self.frameLabel.setText('%d / %d' % (k + 1, len(frames)))
         self.info.setText('S# %d point %d · Qz %.4f 1/Å · Monc %.4g · absorber %s<br>%s' % (
             f.scan, f.index, f.qz, f.monitor, f.absorber, note))
-        self.canF.draw_idle()
 
     def _key(self):
         return (tuple(self.model.scans), self.zoomCheck.isChecked())

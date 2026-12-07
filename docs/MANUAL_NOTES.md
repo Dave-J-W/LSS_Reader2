@@ -1942,3 +1942,10 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **The zoom:** a zoom or pan is kept for the next frame of the movie while the close-up's region (the boxes and their margin) is the same; a frame with another region shows that region whole. **Fit** (next to Log and per s, on both tabs) shows the region again. The Reflectivity tab's matplotlib toolbar is gone: the panel zooms with the mouse.
 - **Saturated pixels** are tinted as on the frames (amber above the soft count-rate limit, red above the hard one), no longer marked with squares: the same pixels.
 - **Caveat:** the pixels stay square, so the region fills the view in one direction and more of the frame shows in the other, as before. Display only: the boxes, the sums and every number saved are unchanged.
+
+### The Experiment layout's frames movie (#465 plan 2)
+
+- **What:** Reflectivity > Raw data plays the series' frames on the same kind of panel as the Pilatus tab: the wheel zooms, a left drag pans, a right drag zooms to a box. Each frame is shown **per Monc** (counts / Monc on the colour bar; plain counts when the monitor is not positive), row 0 at the bottom, with the signal box white and the two background boxes cyan (they were orange).
+- **Read once:** a frame is read from disk once per series and kept (at most 256 frames, the oldest dropped first), so stepping back and forth, or playing again, does not read the files again. A new series or SPEC file starts the memory afresh.
+- **The zoom:** "zoom on the ROI" sets the view around the boxes when the series or that check box changes; a zoom you make is kept while the frames play. Unticked, the whole frame is shown.
+- **Caveat:** display only: the boxes are placed from the raw counts as before, and no saved number changes.

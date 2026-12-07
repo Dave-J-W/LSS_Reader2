@@ -104,7 +104,9 @@ def test_the_window_opens_a_file_and_every_page_works_in_both_hierarchies(qapp, 
         assert raw.slider.maximum() == len(m.frames()) - 1 > 0
         raw.slider.setValue(1)
         qapp.processEvents()
-        assert raw.figF.axes and raw.figF.axes[0].images and raw.figF.axes[0].patches     # the image, its boxes
+        st = raw.panel.state()['frames'][0]
+        assert st['data'] is not None and st['boxes']                    # the image, its boxes
+        assert [b['role'] for b in st['boxes']] == ['signal'] + ['bg'] * (len(st['boxes']) - 1)
         # Compare: both saved versions, from the workbook
         w.goto('reflectivity', 'compare')
         cmp_ = w.pages[('reflectivity', 'compare')]
@@ -118,6 +120,59 @@ def test_the_window_opens_a_file_and_every_page_works_in_both_hierarchies(qapp, 
         assert w.main.currentWidget().currentWidget() is red
         w.byExp.setChecked(True)
         qapp.processEvents()
+    finally:
+        R.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_the_raw_movie_shows_counts_per_monc_reads_each_frame_once_and_keeps_the_zoom(qapp, recorder, dataset,
+                                                                                    tmp_path):
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    try:
+        m = w.refl
+        w.goto('reflectivity', 'raw')
+        qapp.processEvents()
+        raw = w.pages[('reflectivity', 'raw')]
+        frames = m.frames()
+        n = len(frames)
+        assert n > 1 and raw.det is not None
+        calls = []
+        real = raw.det.openFile
+
+        def spy(path, *a, **k):                                          # an instance attribute: no global touched
+            calls.append(path)
+            return real(path, *a, **k)
+        raw.det.openFile = spy
+        for _ in range(2):                                               # back and forth over the same frames
+            for k in list(range(n)) + list(range(n - 1, -1, -1)):
+                raw.slider.setValue(k)
+        qapp.processEvents()
+        assert len(calls) <= n and len(set(calls)) == len(calls)         # each file opened at most once, none twice
+        # what is drawn is image / Monc (the raw frame read again, here without the spy)
+        from TwoDDetector import TwoDDetector
+        det = TwoDDetector('Pilatus')
+        for k in (0, n - 1):
+            raw.slider.setValue(k)
+            det.openFile(frames[k].path)
+            want = np.array(det.imageData, float) / frames[k].monitor
+            got = raw.panel.state()['frames'][0]
+            assert np.allclose(got['data'], want, equal_nan=True)
+            assert raw.panel.state()['scale']['unit'] == 'counts / Monc'
+        # zoom: centre +- span at the start (row 0 at the bottom), then the user's zoom kept while it plays
+        from expgui.refl import parse_slit
+        raw.zoomCheck.setChecked(False)
+        raw.zoomCheck.setChecked(True)
+        raw.slider.setValue(0)
+        (x0, x1), (y0, y1) = raw.panel.view_range()
+        span = max(60, int(3 * max(parse_slit(m.settings['slit']))))
+        assert x1 - x0 == pytest.approx(2 * span) and y1 - y0 == pytest.approx(1.2 * span)
+        mine = ((x0 + 5, x0 + 25), (y0 + 3, y0 + 15))
+        raw.panel.user_zoom(mine, 'box')
+        raw.slider.setValue(1)
+        got = raw.panel.view_range()
+        assert np.allclose(np.ravel(got), np.ravel(mine), atol=1e-6)
     finally:
         R.wait_workers()
         w.close()
