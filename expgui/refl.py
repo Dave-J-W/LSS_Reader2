@@ -1069,7 +1069,8 @@ class RawPage(QWidget):
                                                                      moved[0], moved[1]))
 
     FRAMES_KEPT = 256                  # frames held in memory at most (oldest dropped first)
-    FRAMES_BYTES = 800e6               # and at most this many bytes (a 1M frame and its error take 16 MB)
+    FRAMES_BYTES = 400e6               # and at most this many bytes (a 1M frame and its error take 16 MB; the
+                                       # window beside it holds ~110 MB)
 
     def _frame_data(self, f):
         """(image, error) of frame ``f`` as floats, read from disk once per series and kept (``self._frames``)."""
@@ -1081,7 +1082,8 @@ class RawPage(QWidget):
             self.det = TwoDDetector('Pilatus')
         hit = self._frames.get(f.path)
         if hit is None:
-            self.det.openFile(f.path)
+            if self.det.openFile(f.path) == -1:              # not read: nothing kept, said by draw_frame
+                raise IOError('%s could not be opened' % os.path.basename(f.path))
             hit = (np.array(self.det.imageData, float), np.array(self.det.errorData, float),
                    getattr(self.det, 'pixelTiers', None))
             self._frames[f.path] = hit
@@ -1124,7 +1126,7 @@ class RawPage(QWidget):
             self._drawn_key = None
             return
         vmin, vmax = display.safe_limits(vmin, vmax, log)
-        panel.set_scale(log, vmin, vmax, unit='counts / Monc' if per else 'counts')
+        panel.set_scale(log, vmin, vmax, unit='counts / Monc' if per else 'counts', redraw=False)   # set_frame draws
         rows, cols = shown.shape
         panel.set_frame(0, shown, (-0.5, cols - 0.5, -0.5, rows - 0.5), '%d / %d' % (k + 1, len(frames)))
         panel.set_labels('column (px)', 'row (px)')

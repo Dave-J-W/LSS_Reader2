@@ -232,10 +232,11 @@ class ImagePanel(QtWidgets.QWidget):
         self.set_labels(*self._labels)
 
     # ---- scale
-    def set_scale(self, log, vmin, vmax, cmap=display.DEFAULT_CMAP, unit=''):
+    def set_scale(self, log, vmin, vmax, cmap=display.DEFAULT_CMAP, unit='', redraw=True):
         """One colour scale for every tile: log or linear between vmin and vmax, the matplotlib map ``cmap``
         (DEFAULT_CMAP if matplotlib has no such map, display.map_name); ``unit`` labels the colour bar. The
-        frames shown are coloured again (their bad pixels depend on it). ValueError, and nothing changed, unless
+        frames shown are coloured again (their bad pixels depend on it), unless redraw is False: the caller sets
+        every tile's frame next, as a movie step does, and each is drawn once. ValueError, and nothing changed, unless
         vmin < vmax and, on a log scale, vmin > 0 (display.safe_limits makes typed limits so)."""
         vmin, vmax = float(vmin), float(vmax)
         if not (np.isfinite(vmin) and np.isfinite(vmax) and vmin < vmax and (vmin > 0 or not log)):
@@ -245,6 +246,8 @@ class ImagePanel(QtWidgets.QWidget):
         self._scale = dict(log=bool(log), vmin=vmin, vmax=vmax, cmap=name, unit=str(unit),
                            levels=display.colour_levels(log, vmin, vmax))
         self._apply_scale_items()
+        if not redraw:              # the caller sets every tile's frame next (a movie step): drawn once, there
+            return
         for t in self._tiles:
             if t.data is not None:
                 self._draw(t)
