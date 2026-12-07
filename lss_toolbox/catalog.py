@@ -53,6 +53,8 @@ HELPERS = {
                          'docs/SCRIPTING.md)',
     'pinhole_figures_distance.py': "cases 9-11 of pinhole_figures (the S4-detector distance, its calibration and "
                                    "the beam's light, #483), drawn through it",
+    'pinhole_figures_beam.py': "cases 12-15 of pinhole_figures (the response 'beam' from start to finish: the "
+                               'light on the footprint, the model, the fit, the checks), drawn through it',
     'xrf_template.py': "the template fit (a measured blank as the excitation scatter's shape), an engine of "
                        'xrf_tune (fitbench phase 4)',
     'xrf_template_source.py': 'the measured blank the template fit and Sherpa\'s W statistic are given (xrf_template, '
@@ -935,14 +937,16 @@ TOOLS = (
                'docs/studies/gid_defaults_483/summary.md#Regenerate', nx_only=True),
          ),
          repo_out='docs/studies/gid_defaults_483', seconds=6000.0),     # 26 min at --jobs 16, about 100 at 4
-    Tool('pinhole_figures', 'Pinhole GID geometry: eleven figures', 'gid', 'figures',
+    Tool('pinhole_figures', 'Pinhole GID geometry: fifteen figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '
          'column, the raised arm, the second module, footprint and usable columns, the S4 opening; the '
          'S4-detector distance and its calibration from single frames, the light on the footprint, and how a '
-         'narrow beam biases the calibration (#483).',
+         'narrow beam biases the calibration (#483); the response "beam" from start to finish: where the light '
+         'comes from, the model W × S(2θ) × R(x), the fit with one light per set (#500), and its checks.',
          committed=('docs/figures/pinhole',), docs=('docs/figures/pinhole/README.md',), data='public',
          defaults={'--out': OUT}, spec_option='--spec',
+         inputs=('docs/studies/gid_defaults_483/shared_light_500_summary.csv',),
          variations=tuple(
              V('Case %d only' % n, what, 'docs/figures/pinhole/README.md', only=str(n)) for n, what in (
                  (3, 'Top view: each column through the S4 pinhole.'),
@@ -952,7 +956,14 @@ TOOLS = (
                      'opening; Det_Th 14/16/18°.'),
                  (9, 'The S4-detector distance sets each column\'s 2θ; single frames calibrate it.'),
                  (10, 'Each column sees its own footprint point, and the light there.'),
-                 (11, 'A narrow beam pulls each frame\'s peak; divided by the light, the true distance.'))) + (
+                 (11, 'A narrow beam pulls each frame\'s peak; divided by the light, the true distance.'),
+                 (12, 'Where the light on the footprint comes from (the beam\'s height / sin α), and on which column '
+                      'each footprint point lands, frame by frame.'),
+                 (13, 'The model of the response "beam": counts = W × S(2θ) × R(x), and why a Det_Th scan tells '
+                      'S from R.'),
+                 (14, 'The fit: S and R in turn, one light for every Qz level (#500), and the joins.'),
+                 (15, 'The checks: the frames over the model, their χ² by response, and a known light found '
+                      'again.'))) + (
              V('Case 8 at Det_Th 14°', 'The S4 figure for the frame at Det_Th 14° instead of 16°: the footprint '
                'seen per column grows (2.1 -> 2.4 mm).', 'docs/figures/pinhole/README.md#**The numbers** (NX,',
                only='8', case8_dth='14'),

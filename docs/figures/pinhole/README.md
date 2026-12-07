@@ -1,4 +1,4 @@
-# Pinhole GID geometry: eleven figures
+# Pinhole GID geometry: fifteen figures
 
 Made by `python tests/tools/pinhole_figures.py [--out DIR] [--only N …]`
 (default: this folder). Each figure carries its explanations as labels on
@@ -80,7 +80,12 @@ of the geometry the reader measures itself, the S4–detector distance:
 what it changes and how single frames calibrate it (9); the light the
 beam puts on the footprint point each column sees (10); and how that
 light, when the beam is narrow, biases the calibration unless it is
-divided out (11, #483). Q vectors are not a
+divided out (11, #483). Then the response "beam", from start to finish:
+where the light on the footprint comes from and on which column each
+point of it lands (12); the model the reader fits, counts = W × S(2θ) ×
+R(x), and why a Det_Th scan can tell the scattering S from the light R
+(13); the fit itself, and why every Qz level shares one light (14, #500);
+and the checks, on NX and on a synthetic set with a known light (15). Q vectors are not a
 case: `lss_core.gid.products` computes Q from (2θ, β, α) by the standard
 formula; the errors were all in the angles.
 
@@ -367,6 +372,112 @@ the calibrated distance by 0.1 mm only (265.8 → 265.9 mm), so NX's short dista
 Functions: `single_frame_peaks(light=)`, `calibrate_distance(light=)`, `level_light`; `gid.calibrate_level`.
 The study behind it: `docs/studies/gid_defaults_483/summary.md` (C125).
 
+Cases 12 to 15 explain the response "beam" from start to finish (`tests/tools/pinhole_figures_beam.py`). Their NX
+set is NX 11 + 12 as the window patches it: at its calibrated distance, on the shared 2θ grid, with the one light
+`gid.pinhole_patch` finds; the script refuses to draw if its light differs from the patch's.
+
+### Case 12 — Where the light on the footprint comes from, and where it lands
+`case12_where_the_light_comes_from.png` · NX scan 11.
+
+**Look at:** (a) the side view, heights drawn ×112. The beam comes down at α = 0.0905°, and S1, 678 mm upstream,
+passes 100 µm of its height, so it lights 63.3 mm of the surface (100 µm / sin α). A ray at height u in the beam
+lands at x = u / sin α; the beam's centre lands at x = 5.8 mm. (a') The beam's height profile as the response
+"physical" models it: a Gaussian 64 µm FWHM, cut by S1. (b) Along the footprint that profile is stretched
+1 / sin α = 633 times: 64 µm becomes 41 mm. The light the data give, R(x) of the response "beam" (one light for
+NX 11 + 12, 1 mm bins), follows it, and the bars show which stretch of the axis each level's usable columns see.
+(c) The same seen from the arm, across the arm drawn ×8: the footprint turns with Det_Th (14° and 18°), and the
+rays from one footprint point through S4 land on another column in each frame: x = +30 mm on column 91 at 14°
+and 103 at 18°, x = +10 mm on 61 → 64, x = −10 mm on 34 → 31. (d) Over the scan the point x = 0 stays on the
+direct-beam column c0; every other point moves across the columns, and its 2θ moves with Det_Th (x = 10 mm is
+seen at 2θ 14.50° in the first frame and 18.64° in the last).
+
+**Why it matters:** the light is a property of the beam on the surface, not of the detector. Since Det_Th moves
+each footprint point across the columns, no factor per column can describe it (the response "fit" averages it
+over the frames); one profile along x can, and that is what the response "beam" fits.
+
+Functions: `footprint_length`, `level_map(response='physical'/'beam')`, `shared_beam`, `lit_stretch`,
+`ray_geometry`, `column_at_source`, `frame_columns`.
+
+### Case 13 — The model of the response "beam": counts = W × S(2θ) × R(x)
+`case13_the_model.png` · NX scan 11, the frame at Det_Th 16.0°.
+
+**Look at:** (a) one frame; its usable columns are 28–98. The drawing sums rows 15–486 per column; the fit uses
+every pixel. (b) That frame column by column, on three axes: the detector column, its 2θ (top) and the
+footprint point x it sees (below). The counts over the weight W (monitor × footprint area × polarisation, all
+known) follow the model S(2θ) × R(x): the scattering at the column's 2θ times the light at its point. R alone
+(dashed) is the smooth part; the peak is S's. (c) All 41 frames in the (2θ, x) plane: each frame samples it
+along its own line (the frame of (a) and (b) drawn black), and the Det_Th scan sweeps the lines across the
+plane. The rod at 16.65° stays at one 2θ for every x, except where x > 23 mm (case 15). (d) The two slices
+that separate S from R: hold 2θ fixed (the bins at 15.32° and 17.47°) and N / W across the frames traces R(x);
+hold x fixed (4.1 mm and 22.1 mm) and it traces S(2θ).
+
+**Why it matters:** there are two unknown functions, one of 2θ and one of x, and a single frame sees each
+column at one (2θ, x) only, so one frame cannot tell them apart. A Det_Th scan can, because it puts every 2θ
+in front of many x and every x in front of many 2θ.
+
+Functions: `frame_columns`, `_level_arrays` (the N, W and 2θ the fit sees), `source_positions`, `shared_beam`,
+`light_at`.
+
+### Case 14 — The fit: the scattering and the light in turn, one light for every Qz level
+`case14_the_fit.png` · NX 11 + 12.
+
+**Look at:** (a) the fit's two steps, alternated from R = 1: S(2θ) = ΣN / ΣW·R over each level's pixels in a
+2θ bin, then R(x) = ΣN / ΣW·S over the pixels whose column sees x; R is scaled to mean 1 over its lit bins, and
+each scan has its own scale. R after 1, 2, 3, 5 and 20 rounds: most of it is there after one. (b) S of each
+level after 1 and 20 rounds, in the bins two or more frames see. (c) The largest change of R from one round
+to the next falls geometrically, below 10⁻⁷ by round 20, where the reader stops; and the frames' χ²/dof about
+the level's map falls from about 16 (level 1) and 5 (level 2) with no light to its floor after two rounds.
+(d) The one light for the set against each level's own. Level 1 (41 frames over Det_Th 14.0–18.0°) finds
+nearly the same light on its own; level 2 (4 frames over 14.0–14.3°) cannot, since its frames hardly move
+across the columns, and its own light takes up part of its scattering. The join of the two levels on NX is
+1.2038 ± 0.0151 with each level's own light and 1.1569 ± 0.0146 with one light; on 30 synthetic sets of this
+layout (#500) the join read +31.8 % with each level's own light and −1.5 % with one.
+
+**Why it matters:** the light is the beam's, so it is the same for every Qz level of a set; sharing it lets the
+long level find it for the short one. Since #500 the reader fits one light per set by default
+(`beam_levels='shared'`); 'each' is kept as an option.
+
+Functions: `beam_response` (the figure calls it as `shared_beam` does, and refuses to draw if its 20 rounds
+differ), `shared_beam`, `level_map`, `light_at`; `gid.pinhole_patch` (the joins). The study behind (d):
+`docs/studies/gid_defaults_483/shared_light_500_summary.csv`.
+
+### Case 15 — The checks: the frames over the model, and a known light found again
+`case15_the_checks.png` · NX 11 + 12, and synthetic sets (`tests/synthetic/gid_pinhole.py`: NX 11 + 12's
+layout, the beam `NX_BEAM`, centre 5.7 mm and FWHM 40 mm along the beam).
+
+**Look at:** (a) what the model leaves: every column of every level-1 frame, counts over W·S·R, in the
+(2θ, x) plane. 91 % of its 2914 columns are within ±20 % of 1, where counting noise alone would put 98 %.
+Two places stand out. The rod at 16.65° is
+missing where its columns see x > 23 mm, and the light's edge at x ≈ −14 mm is sharper than R's 1 mm bins.
+(a') The rod frame by frame, with the light divided out, over the same of S. Its background is 0.88 to 1.09 in
+every frame. The rod above it is −0.15 to 0.19 in the 3 first frames (Det_Th ≤ 15.3°) and 0.66 to 1.66 after.
+In one scan the point x, the column and the time all move together, so this set cannot say which of them the
+rod follows. (b) How well the frames agree, χ²/dof about each level's map (1: counting noise only):
+
+| response | level 1 (41 frames) | level 2 (4 frames) |
+|---|---|---|
+| none | 15.96 | 5.44 |
+| fit: a factor per column | 2.09 | 0.88 |
+| beam, each level's own light | 2.70 | 1.13 |
+| beam, one light for the set (the default) | 2.69 | 2.52 |
+
+Level 2's 4 frames at one Det_Th agree with a light of their own by construction. "fit" frees about 100 column
+factors, "beam" about 47 bins of x, so a lower χ² for "fit" on NX alone does not make it right. (c) On a synthetic
+set with Poisson counts, the one light found lies within rms 0.024 of the generator's Gaussian; level 2's own
+light, from its 4 frames, within 0.216. (d) The patched map summed over β, over the truth binned as the reader
+bins it, on the same set with expected counts (no noise). The 5–95 % range of the ratio is 0.738–1.101 with no
+response, 0.909–1.018 with "fit", 0.968–1.019 with one light. With counting noise (in brackets on the figure),
+all three are dominated by the noise at the patch's low edge, which few frames see. The patch spans only the
+2θ both levels see (13.4–15.7°).
+
+**Why it matters:** the light divides out the frames' differences in the background, the bulk of every frame;
+what is left on level 1 (χ²/dof 2.7) is not counting noise, and the rod's absence in the first frames is one
+part of it that no light can model. How much of the 2.7 it explains is not measured here. The case for one
+light rests on known truths: the light comes back (c), the map comes back (d), and the join comes back (case 14).
+
+Functions: `level_map` (`consistency_chi2`; response 'none', 'fit', 'beam'), `shared_beam`, `light_at`;
+`Experiment.gid` (the window's patch); `make_set` and `GIDTruth.binned_map` of the synthetic generator.
+
 ## Private data
 
 The same figures can be drawn from another SPEC file, e.g. the owner's
@@ -376,14 +487,16 @@ private GID scans, without anything entering the repository:
         --low 163 --high 165 --label "private GID file" --out sample_data/private/figures/pinhole
 
 `--low` and `--high` are the low- and high-Qz GID scans (standing in for NX
-11 and 12). `sample_data/private/` is git-ignored, and the script refuses
+11 and 12). Cases 12 to 15 then draw that pair, except what is synthetic
+whatever the data: case 14 (d)'s join biases and case 15 (c), (d). `sample_data/private/` is git-ignored, and the script refuses
 to write figures of private data anywhere else inside the repository.
 
 ## Provenance and credit
 
 `tests/tools/pinhole_figures.py`, 2026-11-19 (redrawn 2026-11-20 for the
-P39 fix), from the public NX school data; each figure's header prints `git describe` of the code that drew
-it. The exact pixel transform is Mati Meron's IMG_COO_CONV (version 7.1,
+P39 fix), from the public NX school data; cases 9 to 11 (#483) by
+`pinhole_figures_distance.py`, cases 12 to 15 (2026-12-07) by `pinhole_figures_beam.py`. Each figure's header
+prints `git describe` of the code that drew it. The exact pixel transform is Mati Meron's IMG_COO_CONV (version 7.1,
 horizontal pinhole configuration; `docs/reference_code/idl/img_coo_conv.pro`),
 ported as `pinhole.pixel_angles`; IDL's footprint window (the option
 `footprint='idl'`) is his PD_PIN_RANGE.

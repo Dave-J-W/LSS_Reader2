@@ -1,5 +1,6 @@
-"""Eleven figures of the pinhole GID geometry (docs/figures/pinhole); cases 9-11 (the S4-detector distance
-and its calibration, #483) are drawn by pinhole_figures_distance.py.
+"""Fifteen figures of the pinhole GID geometry (docs/figures/pinhole); cases 9-11 (the S4-detector distance
+and its calibration, #483) are drawn by pinhole_figures_distance.py, cases 12-15 (the response 'beam' from
+start to finish) by pinhole_figures_beam.py.
 
     python tests/tools/pinhole_figures.py [--out DIR] [--only N ...]
 
@@ -16,7 +17,7 @@ only draws: it adds drawing offsets, arc interpolation between two
 directions the reader returned, where a ray crosses the S5 plane (a point
 on a ray the reader returned), clipping to a close-up box and convex hulls
 for shading, nothing that changes a number. Writes case1_*.png …
-case8_*.png into the output folder and nothing else; prints any text that
+case15_*.png into the output folder and nothing else; prints any text that
 overlaps other text or leaves the figure.
 """
 import argparse
@@ -1588,7 +1589,8 @@ def main(argv=None):
                              '(git-ignored), not to %s' % args.out)
     os.makedirs(args.out, exist_ok=True)
     import pinhole_figures_distance as dist                 # cases 9-11: the distance and the beam's light (#483)
-    cases = [case1, case2, case3, case4, case5, case6, case7, case8] + list(dist.CASES)
+    import pinhole_figures_beam as beam                     # cases 12-15: the response 'beam', start to finish
+    cases = [case1, case2, case3, case4, case5, case6, case7, case8] + list(dist.CASES) + list(beam.CASES)
     for k, fn in enumerate(cases, 1):
         if not args.only or k in args.only:
             fn(args.out)
