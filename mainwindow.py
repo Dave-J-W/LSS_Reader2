@@ -862,6 +862,10 @@ class MainWindow (QMainWindow):
         self.restoreWorkbookSettings()        # #145: the settings this file was last reduced with
         self.updateBadges()                   # #292: the monitor badge says when the file records no gain
         self.liveAtOpen()                     # #434: Live on by default
+        if self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
+            # #499: the tab on show draws the file just opened (not the previous one's timeline), once the
+            # opening is over (#477: the reading runs on a worker); a hidden tab reads it when shown
+            QTimer.singleShot(0,self.updateTimeline)
         # except:
         #     self.specData=specData_old
         #     self.specPar=specPar_old

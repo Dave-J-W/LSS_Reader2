@@ -754,3 +754,21 @@ def test_the_workbook_is_read_once_by_ticks_that_leave_it_unchanged(window, qapp
     assert len(calls) > n
     assert rid in {t.item.rid for t in window.timelineTab.view.items['reduced'] if t.item.rid}
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_file_opened_with_the_tab_on_show_replaces_the_previous_files_timeline(window, qapp, recorder, tmp_path):
+    """#499 (found by #477's final review): opening a file while the Timeline tab was on show left the previous
+    file's timeline drawn and live (Dose, clicks and Environment then acted on it) until the tab was shown again or a
+    live tick came. Now the new file's timeline is read and drawn after the opening."""
+    first = long_nx(tmp_path / 'first', 2)                          # 30 scans
+    _open(window, qapp, first, tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    _settle(qapp)
+    v = window.timelineTab.view
+    assert len(v.items['scans']) == 30 and window.timelineDrawn == first
+    _open(window, qapp, NX, tmp_path)                                # 15 scans, the tab still on show
+    _settle(qapp)
+    assert window.timelineDrawn == NX and len(v.items['scans']) == 15
+    assert window.TIMELINE_TASK not in window.backgroundLabels
+    assert recorder.exceptions == []
