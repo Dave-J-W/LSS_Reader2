@@ -23,7 +23,9 @@ This page holds the owner's rulings on the private data. AGENTS.md points here; 
 - peak locations (centres only as differences);
 - names of PIs or groups, macro or do-file names, file names, scan numbers and dates of private runs. A run's
   month (YYYY-MM, never the day) may be given up to August 2026; a later month only with the owner's permission
-  (owner, 2026-12-07, #504; `docs/notes/2026-12-07-private-run-months.md`);
+  (owner, 2026-12-07, #504; `docs/notes/2026-12-07-private-run-months.md`). A run's facility run cycle (YYYY-N)
+  may be given for every run, after August 2026 too (owner, 2026-12-07, #504;
+  `docs/notes/2026-12-07-private-run-cycles.md`);
 - frame-by-frame curves of private burns, even normalised and anonymised (owner, 2026-11-25). Their generator and
   figure stay under `sample_data/private/`, and the public study says where and how to regenerate them;
 - private figures: they stay under `sample_data/private/`.
