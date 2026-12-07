@@ -29,7 +29,7 @@ def _fit(w, qapp):
 
 def test_the_tooltip_shows_the_method(xf, qapp, recorder):
     w = xf
-    assert w.prefs.get('mca_fit_recommended') is True      # the default since 2026-12-06 (#485)
+    assert w.prefs.get('mca_fit_recommended') is False     # off by default (#485, #488)
     w.prefs['mca_fit_recommended'] = False
     off_rows, off_tip, off_cmd = _fit(w, qapp)
     assert 'chosen from the conditions' not in off_tip and 'chosen from the conditions' not in off_cmd

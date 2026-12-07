@@ -106,9 +106,10 @@ DEFAULTS = {
     # its fit: the series step (default, owner 2026-11-29 after #251), or each spectrum alone when this is on
     'mca_pymca_each': False,
     # Fit lines: the method chosen from the recognised conditions by the fit bench's rule table (fitbench phase 6;
-    # fluorescence.fit_line_series_recommended), the reader's fit as set where it cannot be run. On by default since
-    # 2026-12-06 (the owner: "Turn the recommender on by default in reader"; #485), its table frozen (#486)
-    'mca_fit_recommended': True,
+    # fluorescence.fit_line_series_recommended), the reader's fit as set where it cannot be run. Off by default: on for
+    # a few hours of 2026-12-06 (#485), then off again the same day (the owner, after #484's comparison: "use plain fit
+    # as default so we can get on with it"; its 10 keV series need tuning, #488). Its table is frozen (#486)
+    'mca_fit_recommended': False,
     'burn_legacy_tab': False,
     # the Pilatus frames display (F88, owner 2026-11-23, Q9): colour map, aspect, Axes, log per kind of
     # frame, typed limits per kind, the zoom and the Home zoom, and (F69) the movie's view, speed and

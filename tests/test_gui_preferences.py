@@ -85,7 +85,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'mca_fit_legacy': False, 'burn_legacy_tab': False,    # F86 Reduction options (2026-11-23)
                       'mca_pymca_beside': False,                            # PyMca beside Fit lines, off (owner, 2026-11-29)
                       'mca_pymca_each': False,                              # its fit: the series step by default (owner, 2026-11-29)
-                      'mca_fit_recommended': True,                          # the method from the conditions, on (#485, 2026-12-06)
+                      'mca_fit_recommended': False,                         # the method from the conditions, off (#485, #488)
                       'pil_display': {},                                    # F88 sticky frames display (2026-11-24)
                       'mca_fit_data_weights': False,                        # F90 P1 the default; data weights legacy (2026-11-24)
                       'mca_line_options': {'width': 'auto', 'noise_kev': 0.12, 'strip_escape': True},   # F90 P2, P3; F110; #344

@@ -339,9 +339,10 @@ def test_with_no_line_energy_the_line_found_is_used(series):
     assert _areas(got) == _areas(fluo.fit_line_series(data, free, detector_width=True, credible=False))
 
 
-def test_the_preference_is_on_by_default():
-    # the owner, 2026-12-06: "Turn the recommender on by default in reader" (#485); off until then
-    assert preferences.DEFAULTS['mca_fit_recommended'] is True
+def test_the_preference_is_off_by_default():
+    # the owner, 2026-12-06: on by default (#485), then off again the same day after #484's comparison ("use plain
+    # fit as default so we can get on with it"; the 10 keV series need tuning, #488)
+    assert preferences.DEFAULTS['mca_fit_recommended'] is False
 
 
 # ---- review round 2 ---------------------------------------------------------------------------------------------
