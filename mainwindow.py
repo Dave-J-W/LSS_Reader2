@@ -181,7 +181,7 @@ def timelineDoseWork(progress,spec,held,tl,width,notes,scales):
     from lss_core import dose as dosemod
     from lss_core import timeline as timelinemod
     p=progressmod.ensure(progress)
-    p.start(3,'the beam')
+    p.start(2,'the beam')
     held=experimentNow(spec,held)
     exp=held[1]
     width=float(width or exp.beam_width().width_mm or 1.0)
@@ -190,17 +190,27 @@ def timelineDoseWork(progress,spec,held,tl,width,notes,scales):
     p.step(text='the dose of every scan and the burn tests')
     points={sp.scan: sp.points for sp in tl.spans}
 
+    used=set()
+
     def scale_of(n,unit='photons'):
-        key=(n,points.get(n),(width,height),unit)
+        try:
+            frames=len(exp.frames([n]))                 # the frames found now: more of them, a new analysis
+        except Exception:
+            frames=None
+        key=(n,points.get(n),frames,(width,height),unit)
+        used.add(key)
         if key not in scales:
             try:
                 scales[key]=timelinemod.burn_scale(exp,n,(width,height),unit)
-            except Exception as e:                  # kept too: not analysed again at every tick
-                scales[key]=e
-        if isinstance(scales[key],Exception):
-            raise scales[key]
-        return scales[key]
+            except Exception as e:                  # kept too (its message: not analysed again at every tick)
+                scales[key]=('error',str(e))
+        got=scales[key]
+        if isinstance(got,tuple) and got and got[0]=='error':
+            raise ValueError(got[1])                # a new exception each time: a kept one would grow its traceback
+        return got
     track=timelinemod.dose_track(exp,tl,(width,height),notes=notes,scale_of=scale_of)
+    for key in [k for k in scales if k not in used]:
+        del scales[key]                             # only what this dose used stays
     p.step()
     return held,track,width,height,bh.source
 
@@ -12336,6 +12346,9 @@ class MainWindow (QMainWindow):
         """The timeline asked for while a reading ran (``timelineAgain``: the ``force`` of the request) is read once
         more now that it is over (#477); a forced reading takes the saved Environment column, so it also redoes
         a column chosen meanwhile. Called after every reading and every column read."""
+        if getattr(self,'timelineDoseAgain',False):          # Dose asked for while busy (the reading may not draw it)
+            self.timelineDoseAgain=False
+            QTimer.singleShot(0,self.updateTimelineDose)
         again=getattr(self,'timelineAgain',None)
         self.timelineAgain=None
         if again is not None:
@@ -12380,7 +12393,8 @@ class MainWindow (QMainWindow):
         if cached[0]==self.timelineKey and cached[1] is not None:
             tab.view.set_dose(cached[1])
             return
-        if self.TIMELINE_TASK in self.backgroundLabels:      # a reading runs: it works the dose out after it
+        if self.TIMELINE_TASK in self.backgroundLabels:      # a reading runs: asked again once it is over
+            self.timelineDoseAgain=True
             return
         spec=self.specFileName
         held=getattr(self,'_specExperiment',None)

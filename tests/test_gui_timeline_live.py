@@ -403,3 +403,132 @@ def test_a_timeline_asked_for_during_the_dose_is_read_after_it(window, qapp, rec
     assert reads[:1] == [True] and reads.count(True) >= 2               # the request itself, then its follow-up
     assert window.TIMELINE_TASK not in window.backgroundLabels
     assert recorder.exceptions == []
+
+
+def _stand_in_scale(monkeypatch, asked=None):
+    def scale(exp, n, beam_mm, unit='photons', **kw):
+        if asked is not None:
+            asked.append((n, tuple(beam_mm)))
+        return timelinemod.DoseScale(n, 1.0e13, 'intensity'), 'photons/mm2'
+    monkeypatch.setattr(timelinemod, 'burn_scale', scale)
+
+
+def _dose_worker_inputs(tmp_path, scans=2):
+    from lss_core.experiment import Experiment
+    spec = long_nx(tmp_path / 'live', scans)
+    tl = timelinemod.build(Experiment(spec))
+    return spec, tl
+
+
+@needs_nx
+def test_a_burn_that_fails_keeps_no_growing_traceback_across_doses(recorder, tmp_path, monkeypatch):
+    """#477 review: the burn's error is cached as its message and raised anew each time; re-raising one exception
+    object grew its traceback by every dose's frames (each holding that dose's Experiment and Timeline)."""
+    import mainwindow
+    import traceback
+
+    def failing(exp, n, beam_mm, unit='photons', **kw):
+        raise ValueError('scan %d: a burn test needs at least 3 frames with images (0)' % n)
+    monkeypatch.setattr(timelinemod, 'burn_scale', failing)
+    spec, tl = _dose_worker_inputs(tmp_path)
+    lengths = []
+    real = timelinemod.dose_track
+
+    def probing(exp, tl_, beam, notes=(), scale_of=None, **kw):
+        def wrapped(n, unit='photons'):
+            try:
+                return scale_of(n, unit)
+            except Exception as e:
+                lengths.append((n, len(traceback.extract_tb(e.__traceback__)), str(e)))
+                raise
+        return real(exp, tl_, beam, notes=notes, scale_of=wrapped, **kw)
+    monkeypatch.setattr(timelinemod, 'dose_track', probing)
+    scales, held = {}, None
+    for _ in range(10):
+        held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)[0]
+    assert lengths and len({(n, depth) for n, depth, _m in lengths}) == len({n for n, _d, _m in lengths})
+    assert all('at least 3 frames' in m for _n, _d, m in lengths)
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_burn_is_analysed_again_when_its_frames_appear(recorder, tmp_path, monkeypatch):
+    """#477 review: a burn analysed while its frames were not yet on disk is analysed again once they are (the
+    number of its frames found is part of what its scale is kept under)."""
+    import mainwindow
+    from lss_core.experiment import Experiment
+    asked = []
+    _stand_in_scale(monkeypatch, asked)
+    frames = {'n': 0}
+    real = Experiment.frames
+    monkeypatch.setattr(Experiment, 'frames', lambda self, scans: [None] * frames['n'])
+    spec, tl = _dose_worker_inputs(tmp_path)
+    scales, held = {}, None
+    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)[0]
+    first = len(asked)
+    assert first
+    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)[0]
+    assert len(asked) == first                                          # nothing changed: kept
+    frames['n'] = 20                                                    # the frames arrive
+    mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)
+    assert len(asked) == 2 * first
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_scale_cache_keeps_only_the_keys_the_last_dose_used(recorder, tmp_path, monkeypatch):
+    """#477 review: a dose with another beam size analyses the burns again and leaves no entries of the old one."""
+    import mainwindow
+    _stand_in_scale(monkeypatch)
+    spec, tl = _dose_worker_inputs(tmp_path)
+    scales = {}
+    held = mainwindow.timelineDoseWork(None, spec, None, tl, 1.0, [], scales)[0]
+    first = set(scales)
+    assert first
+    mainwindow.timelineDoseWork(None, spec, held, tl, 2.0, [], scales)
+    assert scales and not (set(scales) & first) and len(scales) == len(first)
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_dose_ticked_during_a_reading_that_is_cancelled_is_drawn_after_it(window, qapp, recorder, tmp_path,
+                                                                          monkeypatch):
+    """#477 review: Dose ticked while a reading runs is not lost when that reading is cancelled."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+    _stand_in_scale(monkeypatch)
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    long_nx(tmp_path / 'live', 3)
+    _blocking_build(monkeypatch, seconds=0.5)
+    QTimer.singleShot(50, lambda: tab.doseCheckBox.setChecked(True))
+    QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
+                                     if p.label == window.TIMELINE_TASK and not p.finished])
+    window.updateTimeline()
+    _settle(qapp, 200)
+    assert tab.doseCheckBox.isChecked() and tab.view.dose is not None and len(tab.view.items['dose']) > 0
+    assert window.TIMELINE_TASK not in window.backgroundLabels
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_dose_ticked_during_a_column_read_is_drawn_after_it(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477 review: a column read never draws the dose itself; Dose ticked meanwhile is drawn after it."""
+    from PyQt5.QtCore import QTimer
+    _stand_in_scale(monkeypatch)
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    box = tab.envComboBox
+    a = _other_columns(box)[0]
+    _slow_columns(monkeypatch)
+    QTimer.singleShot(100, lambda: tab.doseCheckBox.setChecked(True))
+    box.setCurrentIndex(box.findData(a))
+    _settle(qapp, 200)
+    assert tab.view.dose is not None and len(tab.view.items['dose']) > 0
+    assert recorder.exceptions == []
