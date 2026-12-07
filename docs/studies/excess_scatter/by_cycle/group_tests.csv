@@ -1,0 +1,9 @@
+subset,free,null,alternative,windows,groups_null,groups_alt,extra_parameters,dlnl,p_chi2,null_median,null_95,p_null,n_null
+all,X,one,cycle,26182,1,4,3,116.6,2.707e-50,5.065,11.05,0,100
+all,X,cycle,beamtime,26182,4,17,13,51.02,6.691e-16,7.562,13.85,0,100
+all,s and X,one,cycle,26182,1,4,6,129.7,3.927e-53,14.23,23.74,0,100
+all,s and X,cycle,beamtime,26182,4,17,26,95.59,4.243e-27,35.23,51.02,0,100
+bright,X,one,cycle,7514,1,4,3,107.4,2.715e-46,2.848,7.392,0,100
+bright,X,cycle,beamtime,7514,4,17,13,54.58,2.733e-17,6.918,12.72,0,100
+bright,s and X,one,cycle,7514,1,4,6,115.5,4.916e-47,6.198,11.23,0,100
+bright,s and X,cycle,beamtime,7514,4,17,26,72.99,1.136e-18,13.51,21,0,100

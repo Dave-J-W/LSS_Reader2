@@ -631,6 +631,32 @@ TOOLS = (
                'docs/studies/within_scan_correlation/summary.md## The known-truth check', trials='3', series='100'),
          ),
          repo_out='docs/studies/within_scan_correlation', seconds=40),
+    Tool('excess_by_cycle', 'The excess and the time noise by facility run cycle (#504, addendum A9)',
+         'refl', 'figures', 'tests/tools/excess_by_cycle.py',
+         'C112\'s within-scan excess and C113\'s fixed-position series, grouped by the facility run cycle of each '
+         'beamtime (every private one is after the 2025-12-01 upgrade): X per beamtime in time order with its '
+         'bootstrap over scans and its counting-only replays, the counting scale by counts per cycle, and C113\'s '
+         'u at 10 s per series (figure by_cycle.png); C113\'s series and the per-beamtime closure summed by '
+         'cycle; X\'s rank correlation with time and the counting scale\'s with X (trend.csv); the counting scales, '
+         'model (a)\'s and the calibrated one (counting_scale.csv). It reads the committed tables the private scripts '
+         'wrote (no private file).',
+         committed=('docs/studies/excess_scatter/by_cycle/by_cycle.png',
+                    'docs/studies/excess_scatter/by_cycle/time_stability_by_cycle.csv',
+                    'docs/studies/excess_scatter/by_cycle/closure_by_cycle.csv',
+                    'docs/studies/excess_scatter/by_cycle/trend.csv',
+                    'docs/studies/excess_scatter/by_cycle/counting_scale.csv'),
+         docs=('docs/studies/excess_scatter/by_cycle/summary.md', 'docs/COMPARISONS.md#| C130 |'),
+         inputs=('docs/studies/excess_scatter/by_cycle/beamtimes.csv',
+                 'docs/studies/excess_scatter/by_cycle/per_beamtime.csv',
+                 'docs/studies/excess_scatter/by_cycle/per_cycle_counts.csv',
+                 'docs/studies/excess_scatter/by_cycle/group_tests.csv',
+                 'docs/studies/excess_scatter/by_cycle/per_cycle.csv',
+                 'docs/studies/excess_scatter/by_cycle/group_permutation.csv',
+                 'docs/studies/excess_scatter/by_cycle/closure_by_beamtime.csv',
+                 'docs/studies/time_stability/series.csv',
+                 'docs/studies/time_stability/per_series.csv'),
+         data='public', defaults={'--out': OUT},
+         repo_out='docs/studies/excess_scatter/by_cycle', seconds=5),
     Tool('excess_scatter_walkthrough', 'Walkthrough: scatter beyond counting, from one scan to the verdict '
          '(DATA_NEEDS row 15, ELI5)', 'refl', 'figures', 'tests/tools/excess_scatter_walkthrough.py',
          'The whole chain of the excess-scatter study (rule 13): one NX school scan with its counting errors; the '

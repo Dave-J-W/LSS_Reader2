@@ -1,0 +1,19 @@
+order,beamtime,run_cycle,upgrade_side,energy_keV,c112_runs,c113_series,settings
+1,Bc17f,2025-3,after 2025-12-01,10.0,S5994,0,"compound-lens (CRL) motors configured, in no other beamtime (configured, not known to be in use)"
+2,B2792,2026-1,after 2025-12-01,10.0,Sbee0,1,no energy motor in the motor list (as all of 2026-1)
+3,B97f2,2026-1,after 2025-12-01,10.0,Sd53d,1,no energy motor in the motor list (as all of 2026-1)
+4,B4b47,2026-1,after 2025-12-01,10.0,Sbe18,0,no energy motor in the motor list (as all of 2026-1)
+5,B1698,2026-2,after 2025-12-01,10.0,S5b3a Sd5d4,2,
+6,Be9d6,2026-2,after 2025-12-01,10.0,Sa31c,4,
+7,B9618,2026-2,after 2025-12-01,10.0,S1f8a,3,
+8,B81d4,2026-2,after 2025-12-01,10.0,S7c27,0,
+9,B095e,2026-2,after 2025-12-01,10.0,Sa87e,1,
+10,B0af1,2026-3a,after 2025-12-01,10.0,S9138,3,
+11,Bf109,2026-3a,after 2025-12-01,10.0,S19ca,0,
+12,B00c7,2026-3a,after 2025-12-01,10.0,Secb8,0,
+13,Ba193,2026-3a,after 2025-12-01,10.0,S9944,8,
+14,B6668,2026-3a,after 2025-12-01,10.0,S25d3,1,
+15,Bc36b,2026-3a,after 2025-12-01,10.0,Se105,2,
+16,B6d0f,2026-3a,after 2025-12-01,10.0,S97b2,4,
+17,Bbe45,2026-3a,after 2025-12-01,10.0,Sb794,0,
+18,B079d,2026-3b,after 2025-12-01,30.0,,22,"another detector arm (its stages in the motor list), monitor gain 50-200 nA/V (5 uA/V elsewhere)"

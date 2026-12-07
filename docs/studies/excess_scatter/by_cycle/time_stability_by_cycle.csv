@@ -1,0 +1,8 @@
+run_cycle,group,series,beamtimes,energy_keV,counts_per_frame_median,low_background,u_2s_measured,u_2s_above_0,u_2s_below_0,u_2s_low_bg_median_pct,u_2s_low_bg_min_pct,u_2s_low_bg_max_pct,u_10s_measured,u_10s_above_0,u_10s_below_0,u_10s_low_bg_median_pct,u_10s_low_bg_min_pct,u_10s_low_bg_max_pct
+2026-1,faint 10 s,2,2,10.0,1.16e+04,0,0,0,0,,,,2,0,0,,,
+2026-2,faint 10 s,10,4,10.0,2.69e+04,3,0,0,0,,,,10,2,1,-0.218,-0.579,0.071
+2026-3a,faint 10 s,18,5,10.0,3.42e+04,11,0,0,0,,,,18,8,1,0.484,-0.41,24.1
+2026-3b,bright 10 s,1,1,30.0,2.31e+07,1,0,0,0,,,,1,1,0,,0.071,0.071
+2026-3b,changing,4,1,30.0,6e+05,4,4,4,0,10.5,0.677,60.4,4,4,0,15.5,0.378,52.7
+2026-3b,other,2,1,30.0,1.1e+05,2,1,1,0,,7,7,0,0,0,,,
+2026-3b,still,15,1,30.0,2.46e+06,15,15,15,0,0.106,0.066,0.232,15,15,0,0.065,0.03,0.094

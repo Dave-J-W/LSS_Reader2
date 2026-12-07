@@ -1,0 +1,5 @@
+subset,free,windows,dlnl_cycle_over_one,shuffled_median,shuffled_84,shuffled_95,shuffled_max,p_shuffled,shuffles
+all,X,26182,116.6,37.58,88.42,106,124.3,0.03,200
+all,s and X,26182,129.7,54.26,109.6,126.9,137.5,0.025,200
+bright,X,7514,107.4,35.26,82.4,99.25,124.2,0.025,200
+bright,s and X,7514,115.5,47.81,88.14,107,127.2,0.02,200
