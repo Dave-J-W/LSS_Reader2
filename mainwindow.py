@@ -171,12 +171,60 @@ def timelineWork(progress,spec,held,fit_cache,want,rows,data):
     return dict(held=held,tl=tl,columns=cols,pick=pick,env=env,reduced=reduced)
 
 
-def timelineDoseWork(progress,spec,held,tl,width,notes,scales):
+def timelineFrameCount(exp,n,folders,checked=None):
+    """The number of scan ``n``'s frames Experiment.frames finds, counted from one listing of its image folder
+    (#477: a glob per burn per dose reads the whole folder each time, minutes on a network share). ``folders``:
+    {folder: (modification time, {scan: {frame index}})}, kept by the window for its file: a folder is listed
+    again only when its modification time changed (a missing one counts 0). ``checked``: {folder: its index} of
+    this dose, so that a folder is looked at once per dose. None where Experiment.frames would raise."""
+    import re
+    scan=exp.scans[n]
+    if 'Pilatus' not in scan.detectors:
+        return None
+    if scan.columns.get('Monc',scan.columns.get('monc')) is None or 'L' not in scan.columns:
+        return None
+    folder=exp.image_folder(n)
+    if checked is not None and folder in checked:
+        index=checked[folder]
+    else:
+        try:
+            mtime=os.stat(folder).st_mtime_ns
+        except OSError:
+            mtime=None
+        held=folders.get(folder)
+        if held is None or held[0]!=mtime or mtime is None:
+            index={}
+            if mtime is not None:
+                name=re.compile(re.escape(os.path.basename(exp.specfile))+r'_SCAN-(\d+)_',
+                                re.I if os.name=='nt' else 0)
+                try:
+                    with os.scandir(folder) as it:
+                        for entry in it:
+                            m=name.match(entry.name)
+                            if m:
+                                try:
+                                    idx=int(entry.name.split('_')[-1].split('.')[0])
+                                except ValueError:
+                                    continue
+                                index.setdefault(int(m.group(1)),set()).add(idx)
+                except OSError:
+                    index={}
+            folders[folder]=(mtime,index)
+        else:
+            index=held[1]
+        if checked is not None:
+            checked[folder]=index
+    have=index.get(n,())
+    return sum(1 for j in range(len(scan.columns['L'])) if j in have)
+
+
+def timelineDoseWork(progress,spec,held,tl,width,notes,scales,folders=None):
     """F107's dose on the timeline (lss_core.timeline.dose_track) on a worker (#477): no Qt object is touched.
     ``held``: the window's (key, Experiment) of ``spec`` (experimentNow); ``width``: the beam's width typed in the
     Burn tab (mm), else from the slit scans (F109); the height from the sample-height scans. ``scales``: {(burn scan,
-    its points, beam, unit): (DoseScale, unit), or the error it raised}, kept by the window for its file, so that a
-    live tick analyses only the burns that are new or grew. Returns (held, track, width, height, the height's
+    its points, the frames found, beam, unit): (DoseScale, unit), or ('error', its message)}, kept by the window
+    for its file, so that a live tick analyses only the burns that are new or grew (only the keys the last dose used
+    stay). ``folders``: the image folders' listings (timelineFrameCount), kept the same way. Returns (held, track, width, height, the height's
     source)."""
     from lss_core import dose as dosemod
     from lss_core import timeline as timelinemod
@@ -191,10 +239,12 @@ def timelineDoseWork(progress,spec,held,tl,width,notes,scales):
     points={sp.scan: sp.points for sp in tl.spans}
 
     used=set()
+    folders={} if folders is None else folders
+    checked={}
 
     def scale_of(n,unit='photons'):
         try:
-            frames=len(exp.frames([n]))                 # the frames found now: more of them, a new analysis
+            frames=timelineFrameCount(exp,n,folders,checked)   # the frames found now: more of them, a new analysis
         except Exception:
             frames=None
         key=(n,points.get(n),frames,(width,height),unit)
@@ -12346,13 +12396,18 @@ class MainWindow (QMainWindow):
         """The timeline asked for while a reading ran (``timelineAgain``: the ``force`` of the request) is read once
         more now that it is over (#477); a forced reading takes the saved Environment column, so it also redoes
         a column chosen meanwhile. Called after every reading and every column read."""
-        if getattr(self,'timelineDoseAgain',False):          # Dose asked for while busy (the reading may not draw it)
-            self.timelineDoseAgain=False
-            QTimer.singleShot(0,self.updateTimelineDose)
         again=getattr(self,'timelineAgain',None)
         self.timelineAgain=None
-        if again is not None:
-            QTimer.singleShot(0,lambda: self.updateTimeline(force=again))
+        if again is not None:                                # the reading draws the dose too: not worked out twice
+            def reread():
+                self.updateTimeline(force=again)
+                if getattr(self,'timelineDoseAgain',False) and self.TIMELINE_TASK not in self.backgroundLabels:
+                    self.timelineDoseAgain=False             # the reading did not draw it (unchanged, cancelled)
+                    self.updateTimelineDose()
+            QTimer.singleShot(0,reread)
+        elif getattr(self,'timelineDoseAgain',False):        # Dose asked for while busy (the reading may not draw it)
+            self.timelineDoseAgain=False
+            QTimer.singleShot(0,self.updateTimelineDose)
 
     def timelineScaleCache(self,spec):
         """#477: the burn tests' dose scales of SPEC file ``spec`` (timelineDoseWork), kept between ticks; one dict
@@ -12361,6 +12416,14 @@ class MainWindow (QMainWindow):
         held=getattr(self,'_timelineScaleCache',None)
         if held is None or held[0]!=spec:
             held=self._timelineScaleCache=(spec,{})
+        return held[1]
+
+    def timelineFolderCache(self,spec):
+        """#477: the image folders' listings of SPEC file ``spec`` (timelineFrameCount), one dict per file."""
+        spec=os.path.abspath(spec)
+        held=getattr(self,'_timelineFolderCache',None)
+        if held is None or held[0]!=spec:
+            held=self._timelineFolderCache=(spec,{})
         return held[1]
 
     def timelineFitCache(self,spec):
@@ -12405,7 +12468,7 @@ class MainWindow (QMainWindow):
                 self.ui.statusBar.showMessage('Timeline: working out the dose of every scan and the burn tests...',5000)
                 out=self.runInBackground(self.TIMELINE_TASK,timelineDoseWork,spec,held,tab.view.timeline,
                                          (self.prefs.get('burn') or {}).get('beam_width'),self.timelineNotes(),
-                                         self.timelineScaleCache(spec))
+                                         self.timelineScaleCache(spec),self.timelineFolderCache(spec))
             except progressmod.Cancelled:
                 return                                       # as it was; Dose stays ticked, asked again next time
             except Exception as e:

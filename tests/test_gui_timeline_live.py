@@ -413,6 +413,17 @@ def _stand_in_scale(monkeypatch, asked=None):
     monkeypatch.setattr(timelinemod, 'burn_scale', scale)
 
 
+def _fake_frames(spec, scans, count=5):
+    """Empty image files named as the detector's (``<spec>_SCAN-<n>_<i>.tif``) in the Experiment's image folder."""
+    from lss_core.experiment import Experiment
+    exp = Experiment(spec)
+    for n in scans:
+        folder = exp.image_folder(n)
+        os.makedirs(folder, exist_ok=True)
+        for i in range(count):
+            open(os.path.join(folder, '%s_SCAN-%d_%d.tif' % (os.path.basename(spec), n, i)), 'wb').close()
+
+
 def _dose_worker_inputs(tmp_path, scans=2):
     from lss_core.experiment import Experiment
     spec = long_nx(tmp_path / 'live', scans)
@@ -456,21 +467,17 @@ def test_a_burn_is_analysed_again_when_its_frames_appear(recorder, tmp_path, mon
     """#477 review: a burn analysed while its frames were not yet on disk is analysed again once they are (the
     number of its frames found is part of what its scale is kept under)."""
     import mainwindow
-    from lss_core.experiment import Experiment
     asked = []
     _stand_in_scale(monkeypatch, asked)
-    frames = {'n': 0}
-    real = Experiment.frames
-    monkeypatch.setattr(Experiment, 'frames', lambda self, scans: [None] * frames['n'])
-    spec, tl = _dose_worker_inputs(tmp_path)
-    scales, held = {}, None
-    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)[0]
+    spec, tl = _dose_worker_inputs(tmp_path)                            # no image folder yet: 0 frames
+    scales, folders, held = {}, {}, None
+    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
     first = len(asked)
     assert first
-    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)[0]
+    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
     assert len(asked) == first                                          # nothing changed: kept
-    frames['n'] = 20                                                    # the frames arrive
-    mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales)
+    _fake_frames(spec, [14, 15, 29, 30], 20)                            # the frames arrive
+    mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)
     assert len(asked) == 2 * first
     assert recorder.exceptions == []
 
@@ -531,4 +538,111 @@ def test_dose_ticked_during_a_column_read_is_drawn_after_it(window, qapp, record
     box.setCurrentIndex(box.findData(a))
     _settle(qapp, 200)
     assert tab.view.dose is not None and len(tab.view.items['dose']) > 0
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_frames_counted_from_one_listing_equal_those_of_the_experiment(recorder, tmp_path):
+    """#477 review: the burn's frames counted from the folder's listing (timelineFrameCount) are those of
+    Experiment.frames, for every Pilatus scan of NX school and of the long copy."""
+    import mainwindow
+    from lss_core.experiment import Experiment
+    copy = long_nx(tmp_path / 'live', 2)
+    _fake_frames(copy, [14, 15, 29], 5)
+    _fake_frames(copy, [30], 2)                                         # fewer than its points
+    for spec in (NX, copy):
+        exp = Experiment(spec)
+        folders = {}
+        counted = 0
+        for n, scan in exp.scans.items():
+            if 'Pilatus' not in scan.detectors:
+                continue
+            assert mainwindow.timelineFrameCount(exp, n, folders) == len(exp.frames([n]))
+            counted += 1
+        assert counted > 0
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_folder_is_listed_once_by_doses_with_no_change_on_disk(recorder, tmp_path, monkeypatch):
+    """#477 review: a dose lists each image folder at most once (not once per burn), and not again while the
+    folder's modification time is the same."""
+    import mainwindow
+    _stand_in_scale(monkeypatch)
+    spec, tl = _dose_worker_inputs(tmp_path)
+    _fake_frames(spec, [14, 15, 29, 30])
+    listed = []
+    real = os.scandir
+    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)), real(p))[1])
+    scales, folders, held = {}, {}, None
+    for _ in range(3):
+        held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
+    assert len(listed) == 1
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_frame_added_to_the_folder_lists_it_again_and_analyses_its_burn_again(recorder, tmp_path, monkeypatch):
+    """#477 review: a frame arriving in the image folder changes its modification time: the next dose lists it
+    again and analyses the burn that gained it again."""
+    import mainwindow
+    from lss_core.experiment import Experiment
+    asked = []
+    _stand_in_scale(monkeypatch, asked)
+    spec, tl = _dose_worker_inputs(tmp_path)
+    _fake_frames(spec, [14, 15, 29, 30])
+    exp = Experiment(spec)
+    n = 14
+    folder = exp.image_folder(n)
+    assert os.path.isdir(folder)
+    scales, folders, held = {}, {}, None
+    held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
+    first = len(asked)
+    assert first
+    name = os.path.basename(spec)
+    extra = [f for f in os.listdir(folder) if f.startswith('%s_SCAN-%d_' % (name, n))][0]
+    path = os.path.join(folder, extra)
+    new = os.path.join(folder, '%s_SCAN-%d_%d.%s' % (name, n, 5, extra.split('.')[-1]))
+    import shutil
+    shutil.copy(path, new)
+    st = os.stat(folder)
+    os.utime(folder, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))      # whatever the filesystem did
+    listed = []
+    real = os.scandir
+    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)), real(p))[1])
+    mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)
+    assert listed and len(asked) > first
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_dose_and_forced_reading_asked_during_a_cancelled_reading_run_one_dose(window, qapp, recorder, tmp_path,
+                                                                              monkeypatch):
+    """#477 review: a Dose request and a forced reading made during one reading that is then cancelled: the
+    reading is run (it draws the dose), the dose is not worked out first on the old timeline."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+    _stand_in_scale(monkeypatch)
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    long_nx(tmp_path / 'live', 3)
+    doses = []
+    real = timelinemod.dose_track
+
+    def counting(*a, **k):
+        doses.append(1)
+        return real(*a, **k)
+    monkeypatch.setattr(timelinemod, 'dose_track', counting)
+    _blocking_build(monkeypatch, seconds=0.5)
+    QTimer.singleShot(40, lambda: tab.doseCheckBox.setChecked(True))
+    QTimer.singleShot(60, lambda: window.updateTimeline(force=True))
+    QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
+                                     if p.label == window.TIMELINE_TASK and not p.finished])
+    window.updateTimeline()
+    _settle(qapp, 300)
+    assert len(tab.view.items['scans']) == 45 and len(tab.view.items['dose']) > 0
+    assert len(doses) == 1 and not window.timelineDoseAgain
     assert recorder.exceptions == []
