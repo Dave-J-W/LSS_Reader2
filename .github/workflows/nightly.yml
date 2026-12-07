@@ -16,12 +16,18 @@ on:
         description: 'Also run pytest -m release (before a release)'
         type: boolean
         default: false
+      blas_pin:
+        description: "OpenBLAS kernel (#482): Haswell, as every scheduled run; none runs unpinned"
+        type: choice
+        options: [Haswell, none]
+        default: Haswell
 
 permissions:
   contents: read
 
+# a dispatched run is its own group (#482: several unpinned runs at once), the scheduled one queues behind none
 concurrency:
-  group: nightly
+  group: nightly${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +42,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
-      OPENBLAS_CORETYPE: Haswell        # #407: one BLAS kernel on every runner (AVX-512 ones took other minima)
+      # #407: one BLAS kernel on every runner (AVX-512 ones took other minima); a dispatch may run unpinned (#482)
+      OPENBLAS_CORETYPE: ${{ inputs.blas_pin == 'none' && 'unpinned' || 'Haswell' }}
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -59,8 +66,15 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1
       - name: Install
         run: pip install -r requirements-dev.txt
+      - name: Runner CPU and BLAS
+        run: |
+          if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; echo "OPENBLAS_CORETYPE unset (#482)"; fi
+          lscpu | grep -E 'Model name|^CPU\(s\)' | cut -c1-160
+          grep -o -m1 -w avx512f /proc/cpuinfo || echo "no avx512f"
       - name: pytest -m ${{ matrix.mark }}
-        run: python -m pytest -q -p no:cacheprovider -rfE --tb=short -m ${{ matrix.mark }}
+        run: |
+          if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; fi
+          python -m pytest -q -p no:cacheprovider -rfE --tb=short -m ${{ matrix.mark }}
 
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.release
