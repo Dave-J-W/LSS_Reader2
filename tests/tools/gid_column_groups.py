@@ -399,7 +399,9 @@ def run(frames, gp):
 def compute(spec, scans, ngroups=3, columns='all', response='fit', footprint='exact', axes='Q'):
     """Frames, groups, one patch per set of columns (all, then each group),
     the comparisons and the maps."""
-    gp = gm.GIDParams(response=response, footprint=footprint)
+    # the header's distance, as this study's committed products were made (the reader calibrates it per set since
+    # #483, 2026-12-06)
+    gp = gm.GIDParams(response=response, footprint=footprint, distance='header')
     exp = Experiment(spec)
     frames, _ = exp.gid_frames(scans)
     lev = level_keys(frames, gp)
@@ -887,14 +889,14 @@ def main(argv=None):
     for r in rows:
         keys += [k for k in r if k not in keys]
     written.append(stem + '_factors.csv')
-    with open(written[-1], 'w', newline='') as f:
+    with open(written[-1], 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=keys)
         w.writeheader()
         for r in rows:
             w.writerow({k: ('%.6g' % v if isinstance(v, float) else v) for k, v in r.items()})
     S = summary(C)
     written.append(stem + '_summary.json')
-    with open(written[-1], 'w') as f:
+    with open(written[-1], 'w', encoding='utf-8') as f:
         json.dump(S, f, indent=1, ensure_ascii=False)
         f.write('\n')
     for r in rows:

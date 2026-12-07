@@ -22,7 +22,9 @@ SPEC = 'sample_data/NX_school/2026sep/20260923'
 
 @pytest.fixture(scope='module')
 def nx():
-    return Experiment(SPEC).gid([11, 12])                 # two Qz levels, one join (1.088 ± 0.014)
+    # the map as before #483 (response fitted, the header's distance): this file's numbers are #245's and #448's,
+    # not the defaults'
+    return Experiment(SPEC).gid([11, 12], params=dict(gid.BEFORE_483))     # two Qz levels, one join (1.088 ± 0.014)
 
 
 def test_the_parts_rebuild_each_bins_error(nx):
@@ -164,6 +166,7 @@ def test_the_window_uses_the_parts(window, qapp, recorder, tmp_path, nx):
     qapp.processEvents()
     sweep._select_scans(window, qapp, [10, 11])
     sweep._select_images(window, qapp)
+    window.gidParams = dataclasses.replace(window.gidParams, **gid.BEFORE_483)    # as the fixture's map
     window.gidPatchPushButton.click()
     qapp.processEvents()
     assert window.gidPinholeMap and window.gidErrorParts() is not None

@@ -795,6 +795,34 @@ def beam_response(theta, counts, weights, edges, xsrc, bin_mm=BEAM_BIN_MM, itera
     return per, (centres, r)
 
 
+LIGHT_MIN = 0.05       # columns lit below this fraction of the mean light are left out of a single-frame fit (#483)
+
+
+def level_light(level, row_lo, row_hi):
+    """The light each column of each frame of ``level`` received (#483): the response 'beam' fitted on the level
+    at the frames' own distance (``level_map``, ``beam_response``: one profile R(x) along the beam axis, mean 1
+    over its lit bins), interpolated at the point each column looks at (``source_positions``). Shape (frames,
+    columns); NaN where the profile has no light. A single frame's peak spans a few columns, and with a narrow
+    beam their light differs: its fitted centre then moves with the light as Det_Th moves the columns along the
+    beam axis, and a distance calibrated from such frames is biased (3 mm short on a synthetic NX-like beam,
+    docs/studies/gid_defaults_483). ``calibrate_distance`` divides it out. The frames' normalisation (``scale``:
+    absorbers, photons) is left out, since the light is the beam's: the same light, to the last bit, however the
+    map is normalised. Raises ValueError when the level gives no profile."""
+    from dataclasses import replace
+    info = level_map([replace(f, scale=1.0) if f.scale != 1.0 else f for f in level], row_lo, row_hi,
+                     response='beam')[4]
+    b = info.get('beam') or {}
+    xb, rb = np.asarray(b.get('x_mm', []), float), np.asarray(b.get('response', []), float)
+    ok = np.isfinite(xb) & np.isfinite(rb) & (rb > 0)
+    if ok.sum() < 2:
+        raise ValueError('no beam profile on the level')
+    xs = source_positions(level, level[0].counts.shape[1])
+    fin = np.isfinite(xs) & (xs >= xb[ok][0]) & (xs <= xb[ok][-1])
+    out = np.full(xs.shape, np.nan)
+    out[fin] = np.interp(xs[fin], xb[ok], rb[ok])
+    return out
+
+
 def profile_width(x, r):
     """(centre, FWHM) of a profile R(x): centre of mass of the part above
     half its maximum, FWHM between the first and last points above half."""
@@ -978,7 +1006,7 @@ def _gauss_line(x, a, c, s, b0, b1):
     return a * np.exp(-0.5 * ((x - c) / s) ** 2) + b0 + b1 * (x - c)
 
 
-def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None):
+def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None, light=None):
     """A peak fitted in every single frame of ``level`` that holds it, with
     no patching (owner, 2026-11-21: an unpatched frame is the ground truth
     for a peak's position and width). Each frame's usable columns, exact
@@ -986,13 +1014,16 @@ def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None):
     each column's counts over ``rows`` (first, last) per monitor count at
     the column's mean 2θ (no binning: a fixed 2θ grid aliases the columns
     and biases the centre by ±0.02°), a Gaussian on a line over peak_deg ±
-    half_deg. Frames whose fit
+    half_deg. ``light`` (#483): the light each column of each frame received
+    (``level_light``, frames × columns), divided out of the counts and their
+    errors, the columns lit below ``LIGHT_MIN`` left out; None: none divided.
+    Frames whose fit
     fails or is implausible are left out. Returns an array of rows (Det_Th,
     centre, its error, FWHM, its error), degrees."""
     from dataclasses import replace
     from .fitcore import peaks
     out = []
-    for f in level:
+    for k, f in enumerate(level):
         g = f.geom if distance is None else replace(f.geom, d_pinhole=float(distance))
         r0, r1 = rows if rows is not None else (0, f.counts.shape[0] - 1)
         cols = frame_columns(replace(f, geom=g), f.counts.shape[1])
@@ -1001,13 +1032,20 @@ def single_frame_peaks(level, peak_deg, half_deg=0.4, rows=None, distance=None):
         tt, _ = pixel_angles(g, np.arange(r0, r1 + 1), cols)
         x = np.degrees(tt).mean(axis=0)                       # each column at its own mean 2θ: no binning
         n, v = (a.sum(axis=0) for a in frame_counts(f, r0, r1, cols))      # #466: a background subtracted
+        lt = np.ones(len(cols))
+        if light is not None:
+            lt = np.asarray(light[k], float)[cols]
+            lit = np.isfinite(lt) & (lt >= LIGHT_MIN)
+            if lit.sum() < 3:
+                continue
+            x, n, v, lt = x[lit], n[lit], v[lit], lt[lit]
         if not (x.min() < peak_deg - half_deg and x.max() > peak_deg + half_deg):
             continue
         ok = np.abs(x - peak_deg) <= half_deg
         if ok.sum() < 8:
             continue
         nrow = r1 - r0 + 1
-        x, y, e = x[ok], n[ok] / f.monitor / nrow, np.sqrt(np.maximum(v[ok], 1)) / f.monitor / nrow
+        x, y, e = x[ok], n[ok] / f.monitor / nrow / lt[ok], np.sqrt(np.maximum(v[ok], 1)) / f.monitor / nrow / lt[ok]
         r = peaks.fit(x, y, e, peaks.FitOptions(shape='gaussian', background='linear', n_peaks=1,
                                                 centres=(float(x[np.argmax(y)]),), window=2 * half_deg,
                                                 scale_errors=True))
@@ -1116,13 +1154,14 @@ class DistanceCalibration:
     scan: np.ndarray
     reliable: bool = True
     why: str = ''
+    light: bool = False      # the light each column received divided out (#483, ``level_light``)
 
 
 MAX_CAL_CHI2 = 25.0    # single frames agreeing worse than this: no calibration (NX 5.3, owner's 163: 11.8)
 
 
 def calibrate_distance(level, peak_deg=None, half_deg=0.4, beta_deg=(-0.1, 2.0), rel_range=(0.90, 1.06),
-                       step_mm=1.0, min_frames=5):
+                       step_mm=1.0, min_frames=5, light=None):
     """S4–detector distance from single frames (owner, 2026-11-21: "calibrate
     from single frames"): a peak fitted in every frame that holds it
     (``single_frame_peaks``) must sit at one 2θ whatever columns see it; a
@@ -1133,18 +1172,21 @@ def calibrate_distance(level, peak_deg=None, half_deg=0.4, beta_deg=(-0.1, 2.0),
     freedom at the minimum, rises by 1. ``peak_deg`` None: the strongest
     peak that at least ``min_frames`` single frames fit (``strongest_peak``
     candidates, strongest first); rows from ``beta_deg`` (near the horizon,
-    where GID peaks are brightest). Raises ValueError when too few frames
-    hold the peak."""
+    where GID peaks are brightest). ``light``: the light each column of each
+    frame received (``level_light``), divided out of every single frame
+    (#483: with a narrow beam it otherwise biases the distance; the reader's
+    calibrations pass it, ``gid.calibrate_level``); None: the counts as they
+    are, as before. Raises ValueError when too few frames hold the peak."""
     header = float(level[0].geom.d_pinhole)
     rows = rows_for_beta(level[0], beta_deg)
     cands = [peak_deg] if peak_deg is not None else strongest_peak(level, rows, half_deg, all_candidates=True)
     grid = np.arange(header * rel_range[0], header * rel_range[1] + step_mm / 2, step_mm)
     for peak_deg in cands:                              # the strongest peak that single frames fit
-        if len(single_frame_peaks(level, peak_deg, half_deg, rows, header)) < min_frames:
+        if len(single_frame_peaks(level, peak_deg, half_deg, rows, header, light)) < min_frames:
             continue
         scan = []
         for d in grid:
-            pk = single_frame_peaks(level, peak_deg, half_deg, rows, d)
+            pk = single_frame_peaks(level, peak_deg, half_deg, rows, d, light)
             if len(pk) >= min_frames:
                 m, me, chi, drift, fw = frames_agree(pk)
                 scan.append((d, len(pk), m, chi, drift, fw))
@@ -1163,8 +1205,8 @@ def calibrate_distance(level, peak_deg=None, half_deg=0.4, beta_deg=(-0.1, 2.0),
             best = float(-b / (2 * a))
             cmin = max(float(c - b * b / (4 * a)), 1e-9)
             err = float(math.sqrt(cmin / (a * max(scan[k, 1] - 1, 1))))
-    at = single_frame_peaks(level, peak_deg, half_deg, rows, best)
-    hd = single_frame_peaks(level, peak_deg, half_deg, rows, None)
+    at = single_frame_peaks(level, peak_deg, half_deg, rows, best, light)
+    hd = single_frame_peaks(level, peak_deg, half_deg, rows, None, light)
     m, _, chi, drift, fw = frames_agree(at) if len(at) >= 3 else (float('nan'),) * 5
     _, _, chi_h, drift_h, _ = frames_agree(hd) if len(hd) >= 3 else (float('nan'),) * 5
     why = []
@@ -1179,7 +1221,7 @@ def calibrate_distance(level, peak_deg=None, half_deg=0.4, beta_deg=(-0.1, 2.0),
     if not err < 5.0:
         why.append('the distance is poorly defined (+/- %.1f mm)' % err)
     return DistanceCalibration(best, err, header, float(peak_deg), rows, half_deg, len(at), chi, drift, chi_h,
-                               drift_h, m, fw, scan, not why, '; '.join(why))
+                               drift_h, m, fw, scan, not why, '; '.join(why), light is not None)
 
 
 def fit_pinhole_distance(profiles, dth_deg, c0, peak_deg, d_guess, window, half_width=6, min_frames=6):

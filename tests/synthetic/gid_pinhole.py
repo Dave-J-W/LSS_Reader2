@@ -195,6 +195,40 @@ class RodTruth:
         return out
 
 
+NX_BEAM = (5.7, 40.0)                # NX 11's beam as response 'physical' fits it: centre 5.7 mm, 64 µm high (#483)
+
+
+def beam_axis_points(g, ncols=195):
+    """Where on the beam axis (mm) each column of a frame of geometry ``g`` looks through S4, worked out here in
+    the horizontal plane and not with `pinhole.source_positions` (the #483 review: the generator's light made with
+    the reader's own mapping would hide an error in it). The pixel of column c lies (c − c0)·p across the arm at
+    the sample–detector distance D; the S4 line crosses the arm at D − D_p; the ray through both meets the beam
+    axis at x = (D − D_p)(cos 2θ₀ − sin 2θ₀ · v_x / v_y), v = D_p·h + (c − c0)·p·k, h = (cos, sin) of Det_Th and k
+    = h turned by 90°. D is the header's plus the arm's rise to the level (g_l3 (1/cos β0 − 1), #G0); the arm's
+    tilt by β0 is left out, which the reader's ``ray_geometry`` keeps: the two agree within 0.1 mm on NX's three
+    levels (β0 up to 7°; tests/test_synthetic_gid_pinhole.py). NaN where the ray runs along the beam axis or
+    meets it beyond S4."""
+    d, Dp = g.dth, g.d_pinhole
+    D = g.d_sample + g.g_l3 * (1.0 / math.cos(g.beta0) - 1.0)
+    u = (np.arange(ncols, dtype=float) - g.c0) * ph.PIXEL_MM
+    vx, vy = Dp * math.cos(d) - u * math.sin(d), Dp * math.sin(d) + u * math.cos(d)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        x = (D - Dp) * (math.cos(d) - math.sin(d) * vx / vy)
+    return np.where(vy * math.sin(d) > 0, x, np.nan)
+
+
+def beam_light(pf, beam, ncols=195):
+    """The light a Gaussian beam puts on the footprint point each column of frame ``pf`` looks at (#483):
+    exp(−4 ln 2 ((x − centre)/FWHM)²), x the point on the beam axis (mm) from `beam_axis_points`, ``beam``
+    (centre, FWHM) in mm along the beam axis (`NX_BEAM`: NX 11's 64 µm-high beam at α 0.0905°, about 40 mm along
+    the footprint). The column-to-beam-axis mapping moves with Det_Th, so this is no column response: what the
+    reader's response 'beam' models and 'fit' cannot follow. 0 where no ray runs forward."""
+    c, fw = beam
+    x = beam_axis_points(pf.geom, ncols)
+    with np.errstate(invalid='ignore'):
+        return np.where(np.isfinite(x), np.exp(-4 * math.log(2) * ((x - c) / fw) ** 2), 0.0)
+
+
 def smooth_response(ncols=195, depth=0.35):
     """A column response with mean 1 (a smooth dip towards the edges and a slope), to show that the fit finds it."""
     c = np.arange(ncols)
@@ -235,6 +269,7 @@ class GIDTruth:
     noise: bool = True
     response: object = None          # the column response written (None: flat)
     constants: dict = field(default_factory=dict)
+    beam: object = None              # (centre, FWHM) mm of the beam's light along its axis (`beam_light`), or None
     row_min: int = 15                # the reader's default rows (GIDParams)
     row_max: int = 486
 
@@ -255,9 +290,10 @@ class GIDTruth:
         """The truth binned as the reader bins it: on the cells of a map (``X``, ``Y``: the 2θ and β meshes of
         ``Experiment.gid``'s result, β rows × 2θ columns, regular grids; degrees), the weighted mean of T over the
         pixels of every frame that fall in the cell, weighted by what the reader divides by (monitor × area ×
-        polarisation × column response × the unit's scale over the first unit's), times the first scan's scale and
-        the mean monitor: what a perfect patch returns. Differs from ``map_at`` (T at the cell's centre) where T
-        changes within a cell, by the pixels' positions in it (up to about 10 % on a rod's flank). Cells no pixel
+        polarisation × column response × the beam's light × the unit's scale over the first unit's), times the
+        first scan's scale and the mean monitor: what a perfect patch returns (with a beam, up to one factor: the
+        reader's response normalises the light its own way). Differs from ``map_at`` (T at the cell's centre) where
+        T changes within a cell, by the pixels' positions in it (up to about 10 % on a rod's flank). Cells no pixel
         falls in are NaN."""
         X, Y = np.asarray(X, float), np.asarray(Y, float)
         xs, ys = X[0], Y[:, 0]
@@ -274,10 +310,12 @@ class GIDTruth:
             lv = self.levels[f['level']]
             an = math.asin(lv['qz'] * self.constants['wavelength'] / (4 * math.pi))
             b0 = math.asin(2 * math.sin(an) - math.sin(a_true))
-            tt, bb, w, lit, _ = frame_model(f['dth_deg'], an, a_true, b0, self.constants['wavelength'], f['monitor'], f['scan'])
+            tt, bb, w, lit, pf = frame_model(f['dth_deg'], an, a_true, b0, self.constants['wavelength'], f['monitor'], f['scan'])
             w = w * f['monitor'] * (f['scale'] / s0) * lit[None, :]
             if self.response is not None:
                 w = w * self.response[None, :]
+            if self.beam is not None:
+                w = w * beam_light(pf, self.beam)[None, :]
             tt, bb = np.degrees(tt), np.degrees(bb)
             t = self.truth(tt, bb)
             sel = w > 0
@@ -331,7 +369,8 @@ def _parts(first, last, k, overlap):
 
 def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0, 18.0), seed=None, truth=None,
              monitor=1.0e6, ctime=7.0, level_scales=None, scan_scales=None, overlap=0.3, response=None,
-             first_scan=1, compress=True, monitor_jitter=0.002, t0=T0_EPOCH, frames_dir='pilatus'):
+             first_scan=1, compress=True, monitor_jitter=0.002, t0=T0_EPOCH, frames_dir='pilatus', header_dp=None,
+             beam=None):
     """Write ``root``/``name`` (SPEC) and ``root``/``frames_dir``/``name``_SCAN-n_####.tif: Det_Th scans at
     ``levels`` Qz levels (an integer 1..19, or a list of Qz values; module docstring), ``scans_per_level`` scans
     each, ``points`` frames per scan (the first scan alone: NX's 41 over 14°..18°).
@@ -341,7 +380,11 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     count (default 1 for the first level and 1 for the others: the map then needs no join factor; give for
     instance ``[1, 0.8, 0.64]``); ``scan_scales``: the same per scan within a level, multiplying (default 1).
     ``response``: a column response (array of 195, mean 1) or ``'smooth'`` (`smooth_response`), default flat.
-    ``monitor_jitter``: the monitor's relative scatter between points (seeded). Returns (SPEC path, `GIDTruth`)."""
+    ``monitor_jitter``: the monitor's relative scatter between points (seeded). ``header_dp``: the S4-detector
+    distance the scans' ``#B1`` states (mm; default the true `DP` the frames are drawn at), so that a header off
+    by a known amount tests a distance calibration (#483). ``beam``: (centre, FWHM) in mm of the beam's light along
+    its axis (`beam_light`, `NX_BEAM`), multiplying each frame's columns by the light on the footprint point they see,
+    normalised to mean 1 over the frames' lit columns (default None: uniform light). Returns (SPEC path, `GIDTruth`)."""
     root = str(root)
     truth = truth or RodTruth()
     qzs, betas = level_betas(levels, truth.alpha_deg, truth.wavelength)
@@ -360,10 +403,12 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     os.makedirs(os.path.join(root, frames_dir), exist_ok=True)
     alpha_in = _r(truth.alpha_deg)                                   # In_Rot as written
     a_true = math.radians(alpha_in)
-    if resp is not None:
+    beam_norm = 1.0
+    if resp is not None or beam is not None:
         # the reader fits the response up to its mean over the columns it uses: normalise to that, so that the
-        # map's scale is the truth's
-        used = np.zeros(195, bool)
+        # map's scale is the truth's (the beam's light: to its mean over the frames' lit columns, the scale then
+        # the truth's only roughly, since the reader's 'beam' normalises over its bins on the beam axis)
+        used, light = np.zeros(195, bool), []
         for q, b in zip(qzs, betas):
             an = math.asin(q * truth.wavelength / (4 * math.pi))
             b0 = math.asin(2 * math.sin(an) - math.sin(a_true))
@@ -373,8 +418,14 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
                                          (_r(_P_VALUES['S1L']) + _r(_P_VALUES['S1R']), _r(_P_VALUES['S1T']) + _r(_P_VALUES['S1B']),
                                           _r(_P_VALUES['S4L']) + _r(_P_VALUES['S4R']), a_true, S2D, DP),
                                          (_r(_P_VALUES['S5L']), _r(_P_VALUES['S5R'])), G_L[1] - G_L[0], 0)
-                    used[ph.frame_columns(pf, 195)] = True
-        resp = resp / resp[used].mean()
+                    cols = ph.frame_columns(pf, 195)
+                    used[cols] = True
+                    if beam is not None:
+                        light.append(beam_light(pf, beam)[cols])
+        if resp is not None:
+            resp = resp / resp[used].mean()
+        if beam is not None:
+            beam_norm = float(np.mean(np.concatenate(light)))
     texts, scans, levels_out, frames = [], {}, [], []
     num = first_scan
     epoch = float(t0) + 3600.0
@@ -396,6 +447,8 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
                 mu = mons[i] * scale * w * lit[None, :] * truth(np.degrees(tt), np.degrees(bb))
                 if resp is not None:
                     mu = mu * resp[None, :]
+                if beam is not None:
+                    mu = mu * (beam_light(_pf, beam) / beam_norm)[None, :]
                 img = rng.poisson(mu).astype(np.int64) if rng is not None else mu
                 write_frame(os.path.join(root, frames_dir, '%s_SCAN-%d_%04d.tif' % (name, num, i)), img, compress)
                 t = epoch + i * (ctime + 3.0)
@@ -408,7 +461,8 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
                           Sample_X=_P_VALUES['Sample_X'] - j, Out_Ht=_P_VALUES['Out_Ht'] + 0.5 * k)
             texts.append(scan_text(num, 'ascan  dth %g %g  %d %g' % (dths[0], dths[-1], points - 1, ctime), epoch, ctime,
                                    GID_COLUMNS, rows, motors, qz=qz_k, hk=(rows[0][1], 0.0),
-                                   image='%s_SCAN-%d_0000.tif' % (name, num)))
+                                   image='%s_SCAN-%d_0000.tif' % (name, num),
+                                   dp=DP if header_dp is None else float(header_dp)))
             scans[num] = dict(level=k, part=j, dth_start=float(dths[0]), dth_stop=float(dths[-1]), points=points,
                               scale=scale, seconds=ctime)
             level['scans'].append(num)
@@ -419,7 +473,10 @@ def make_set(root, name='gid', levels=3, scans_per_level=1, points=41, dth=(14.0
     with open(spec, 'w', newline='\n') as f:
         f.write(file_header(name, t0))
         f.writelines(texts)
-    consts = dict(wavelength=truth.wavelength, alpha_deg=alpha_in, s2d=S2D, dp=DP, g_l=list(G_L), db_row=DB_ROW,
-                  db_col=DB_COL, ctime=ctime, monitor=monitor, qz_decimals=GIDParams().qz_decimals)
+    consts = dict(wavelength=truth.wavelength, alpha_deg=alpha_in, s2d=S2D, dp=DP,
+                  header_dp=DP if header_dp is None else float(header_dp), g_l=list(G_L), db_row=DB_ROW,
+                  db_col=DB_COL, ctime=ctime, monitor=monitor, qz_decimals=GIDParams().qz_decimals,
+                  beam_norm=beam_norm)
     return spec, GIDTruth(truth, levels_out, scans, frames, name, seed, seed is not None,
-                          None if resp is None else resp, consts)
+                          None if resp is None else resp, consts,
+                          None if beam is None else (float(beam[0]), float(beam[1])))

@@ -99,7 +99,9 @@ def test_gid_worksheet_limits_follow_the_frames(window, qapp, recorder, monkeypa
     d = _sheet(w, qapp)
     rmax, cols = d.gidRowMaxSpinBox, d.gidColumnsSpinBox
     assert (rmax.value(), cols.maximum(), w.gidEffectiveParams().row_max) == (486, 195, 486)   # the 100K, as before
-    assert w.gidParams.changed() == [] and w.gidRowMaxFollows and w.gidScriptSettings()[1] == []
+    # #483: a pinhole recipe always names the response and the distance, so that a recipe of today remakes as it
+    # was made after a later change of default (before, no setting at the defaults: a deliberate change)
+    assert w.gidParams.changed() == [] and w.gidRowMaxFollows and w.gidScriptSettings()[1] == ['response', 'distance']
     monkeypatch.setattr(w.pilatus, 'NROWS', LARGER[0], raising=False)
     monkeypatch.setattr(w.pilatus, 'NCOLS', LARGER[1], raising=False)
     d = _sheet(w, qapp)
@@ -108,14 +110,14 @@ def test_gid_worksheet_limits_follow_the_frames(window, qapp, recorder, monkeypa
     qapp.processEvents()
     assert not w.gidRowMaxFollows and w.gidEffectiveParams().row_max == 486
     assert w.gidEffectiveParams().changed() == []           # the class default, but not what exp.gid takes here:
-    assert w.gidScriptSettings()[1] == ['row_max']          # the script names it
+    assert w.gidScriptSettings()[1] == ['row_max', 'response', 'distance']   # the script names it (and #483's two)
     rmax.setValue(700)
     assert w.gidEffectiveParams().row_max == 700 and 'row_max' in w.gidEffectiveParams().changed()
     [b for b in d.findChildren(QPushButton) if b.objectName() == 'gidDefaultsPushButton'][0].click()
     qapp.processEvents()
     assert w.gidRowMaxFollows and rmax.value() == LARGER[0] - 1
     assert w.gidEffectiveParams().row_max == LARGER[0] - 1
-    assert w.gidScriptSettings()[1] == ['row_max']          # a script names the larger detector's row
+    assert w.gidScriptSettings()[1] == ['row_max', 'response', 'distance']   # the larger detector's row (and #483's two)
     assert recorder.exceptions == []
 
 

@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(HERE, 'tools'))
 import gid_column_groups as tool  # noqa: E402
 
 from lss_core.experiment import Experiment  # noqa: E402
+from lss_core import gid  # noqa: E402
 
 
 def test_writes_its_files_and_every_group_has_a_finite_factor(tmp_path):
@@ -57,7 +58,9 @@ def test_one_group_is_the_readers_patch(tmp_path):
     every, one = S['sets']
     assert tuple(one['columns']) == tuple(every['columns'])
     assert one['level_columns'] == every['level_columns']
-    reader = [j for j in Experiment(tool.NX).gid([11, 12]).joins if j['kind'].startswith('vertical')]
+    # the tool's settings (response 'fit', the header's distance), the reader's before #483
+    reader = [j for j in Experiment(tool.NX).gid([11, 12], params=dict(gid.BEFORE_483)).joins
+              if j['kind'].startswith('vertical')]
     assert len(reader) == 1
     for s in (every, one):
         (j,) = s['joins']

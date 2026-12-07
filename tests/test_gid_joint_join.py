@@ -141,7 +141,8 @@ def test_nx_two_levels_the_ratio_drifts_along_two_theta():
     at high 2θ, where the ratio is lowest). With the physical response the drift is smaller (2.2 per dof),
     and the factor 1.116 (joint) or 1.127 (chain): the response, not the method, moves it most."""
     frames, _ = Experiment(SPEC).gid_frames([11, 12])
-    gp = gm.GIDParams.for_detector(np.shape(frames[0].data))
+    # the response fitted at the header's distance, as before #483: this test is about the join's method
+    gp = gm.GIDParams.for_detector(np.shape(frames[0].data), **gm.BEFORE_483)
     chain = gm.pinhole_patch(frames, gp)[3]
     log = []
     joint = gm.pinhole_patch(frames, dataclasses.replace(gp, join_method='joint'), log=log)[3]

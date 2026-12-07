@@ -16,10 +16,15 @@ whose frames are on disk; ``--list`` gives sets by hand. For every set:
    physical+fit, none; joins applied), at the header S4–detector distance;
 2. the single-frame distance calibration of each Qz level
    (``pinhole.calibrate_distance``: the strongest peak that single frames
-   fit, the distance where they agree);
+   fit, the distance where they agree), as the reader calibrates since #483
+   (``gid.calibrate_level``: the light each column received divided out),
+   and of the frames as they are (the ``raw_`` columns, as before #483);
 3. at the calibrated distance (first reliable level), the pinhole methods
    again, and the peak of the patched map against the single frames
-   (centre and width: the unpatched frames are the ground truth);
+   (centre and width: the unpatched frames are the ground truth; with the
+   light divided out, which shares its R(x) with the response 'beam' and so
+   is no independent reference for it, and as they are in
+   ``single_centre_raw``, which the light pulls, docs/figures/pinhole case 11);
 4. with ``--split``: each level of one scan with at least 30 frames split
    into two overlapping scans, the second's counts × 0.8, and the scale
    each method recovers (true 1.25).
@@ -51,9 +56,12 @@ sys.path.insert(0, ROOT)
 from lss_core import gid as gm, pinhole as ph, series            # noqa: E402
 from lss_core.experiment import Experiment                       # noqa: E402
 
-METHODS = [('legacy', dict(pinhole=False)), ('fit', dict(response='fit')), ('beam', dict(response='beam')),
-           ('physical', dict(response='physical')), ('physical+fit', dict(response='physical+fit')),
-           ('none', dict(response='none'))]
+# every method at the distance the survey gives it (pinhole_distance_mm: 0 for the header's, else the calibrated
+# one): 'header', so that the reader's own per-set calibration (the default since #483) doesn't stand in for it
+METHODS = [(n, dict(k, distance='header')) for n, k in (
+    ('legacy', dict(pinhole=False)), ('fit', dict(response='fit')), ('beam', dict(response='beam')),
+    ('physical', dict(response='physical')), ('physical+fit', dict(response='physical+fit')),
+    ('none', dict(response='none')))]
 PEAK_HALF = 0.4
 PEAK_BETA = (-0.1, 2.0)
 
@@ -201,37 +209,47 @@ def main():
         try:
             e = Experiment(st['spec'])
             list(run_methods(e, st, 0.0, rows_m, rows_j, 'header'))
-            cal_d, cal_level = None, 0
+            cal_d, cal_level, cal_light = None, 0, None
             if not a.no_calibration:
                 frames, _ = e.gid_frames(st['scans'])
                 for k, lv in enumerate(gm.pinhole_frames(frames, gm.GIDParams())):
-                    try:
-                        c = ph.calibrate_distance(lv, peak_deg=st['peak'])
-                        rows_c.append(dict(set=st['label'], level=k + 1, distance_mm=c.distance_mm, error_mm=c.error_mm,
-                                           header_mm=c.header_mm, reliable=c.reliable, why=c.why, peak_deg=c.peak_deg,
-                                           frames=c.frames, chi2_dof=c.chi2_dof, drift=c.drift,
-                                           chi2_dof_header=c.chi2_dof_header, drift_header=c.drift_header,
-                                           centre_deg=c.centre_deg, fwhm_deg=c.fwhm_deg))
+                    try:      # as the reader calibrates (gid.calibrate_level: the light divided out, refitted)
+                        c, light = gm.calibrate_level(lv, gm.GIDParams(), peak_deg=st['peak'], with_light=True)
+                        row = dict(set=st['label'], level=k + 1, distance_mm=c.distance_mm, error_mm=c.error_mm,
+                                   header_mm=c.header_mm, reliable=c.reliable, why=c.why, peak_deg=c.peak_deg,
+                                   frames=c.frames, chi2_dof=c.chi2_dof, drift=c.drift,
+                                   chi2_dof_header=c.chi2_dof_header, drift_header=c.drift_header,
+                                   centre_deg=c.centre_deg, fwhm_deg=c.fwhm_deg, light=c.light)
                         if c.reliable and cal_d is None:
-                            cal_d, cal_level = c, k
+                            cal_d, cal_level, cal_light = c, k, light
                     except ValueError as ex:
-                        rows_c.append(dict(set=st['label'], level=k + 1, reliable=False, why=str(ex)))
+                        row = dict(set=st['label'], level=k + 1, reliable=False, why=str(ex), light=False)
+                    try:      # the frames as they are, as before #483: on every level, so a blank is never "no"
+                        r0 = ph.calibrate_distance(lv, peak_deg=st['peak'])
+                        row.update(raw_distance_mm=r0.distance_mm, raw_error_mm=r0.error_mm,
+                                   raw_reliable=r0.reliable, raw_chi2_dof=r0.chi2_dof, raw_why=r0.why)
+                    except ValueError as ex:
+                        row.update(raw_reliable=False, raw_why=str(ex))
+                    rows_c.append(row)
             if cal_d is not None:
                 list(run_methods(e, st, round(cal_d.distance_mm, 1), rows_m, rows_j, 'calibrated'))
                 levels = gm.pinhole_frames(e.gid_frames(st['scans'])[0], gm.GIDParams())
                 lv0 = levels[cal_level]
                 lscans = sorted({f.scan for f in lv0})              # the calibrated level's own map: a joined
                 for tag, dist in (('header', None), ('calibrated', cal_d.distance_mm)):   # map is cut to the
-                    sf = ph.single_frame_peaks(lv0, cal_d.peak_deg, PEAK_HALF, cal_d.rows, dist)  # levels' common 2θ
-                    if len(sf) < 3:
+                    sf = ph.single_frame_peaks(lv0, cal_d.peak_deg, PEAK_HALF, cal_d.rows, dist, cal_light)  # the
+                    if len(sf) < 3:                                                  # levels' common 2θ
                         continue
                     m, me, chi, drift, fw = ph.frames_agree(sf)
+                    sr = ph.single_frame_peaks(lv0, cal_d.peak_deg, PEAK_HALF, cal_d.rows, dist)
+                    m_raw = ph.frames_agree(sr)[0] if len(sr) >= 3 else ''
                     for name, kw in METHODS:
                         r = e.gid(lscans, params=gm.GIDParams(pinhole_distance_mm=round(dist, 1) if dist else 0.0, **kw),
                                   axes='Angles')
                         pk = peak_of_map(r, cal_d.peak_deg)
                         rows_t.append(dict(set=st['label'], level=cal_level + 1, distance=tag, method=name, single_centre=m,
                                            single_centre_err=me, single_fwhm=fw, single_chi2=chi, single_frames=len(sf),
+                                           single_centre_raw=m_raw, light=cal_light is not None,
                                            patched_centre=pk[0] if pk else '', patched_centre_err=pk[1] if pk else '',
                                            patched_fwhm=pk[2] if pk else '',
                                            width_ratio=(pk[2] / fw) if pk else ''))

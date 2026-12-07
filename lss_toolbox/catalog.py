@@ -857,6 +857,23 @@ TOOLS = (
                'decimals (the 64-row blocks move by up to 5 points, and their sparsest bin can read 65 %).', 'docs/studies/gid_low_counts/summary.md#10 maps per level is a quick look', repeats='10'),
          ),
          repo_out='docs/studies/gid_low_counts', seconds=330.0),
+    Tool('gid_defaults_483', 'GID defaults: response \'beam\' and the calibrated distance, against a truth (#483)',
+         'gid', 'figures', 'tests/tools/gid_defaults_483.py',
+         'Five patches side by side: the response \'fit\' or \'beam\', the S4-detector distance from the header or '
+         'calibrated from single frames (as they are, or with the beam\'s light divided out: the reader now), on '
+         'synthetic pinhole sets with a known truth (two Qz levels of 41 Poisson frames as NX 11 + 12, drawn at '
+         '271 mm with the header at 271, 266 or 276 mm, under uniform light or NX 11\'s beam profile): the distance '
+         'used, the join against 1.25, where the rods sit and the 2θ profile against the truth binned as the reader '
+         'bins it. And the public NX 11 + 12: the join, the distance and the patched peak against the single frames.',
+         committed=('docs/studies/gid_defaults_483/defaults_483.png', 'docs/studies/gid_defaults_483/synthetic.csv',
+                    'docs/studies/gid_defaults_483/conditions.csv', 'docs/studies/gid_defaults_483/nx.csv'),
+         docs=('docs/studies/gid_defaults_483/summary.md', 'docs/COMPARISONS.md#| C125 |'),
+         data='public', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', 'Three sets per condition (about two minutes at 8 processes): the pattern, not the '
+               'decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='3', jobs='8'),
+         ),
+         repo_out='docs/studies/gid_defaults_483', seconds=480.0),
     Tool('pinhole_figures', 'Pinhole GID geometry: eight figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '

@@ -1144,7 +1144,8 @@ class Experiment:
         """GID map of the frames of ``scans``, as the window's "GID Patch"
         (``relax``: "GID Patch Relax") with the GID worksheet's settings
         ``params`` (lss_core.gid.GIDParams; default: pinhole geometry, as
-        the window, and the frames' last row, ``GIDParams.for_detector``). ``axes``: 'Q' or 'Angles', what ``save`` writes;
+        the window, and the frames' last row, ``GIDParams.for_detector``; a dict: those defaults with its settings,
+        as a recipe without ``params`` remakes, #483). ``axes``: 'Q' or 'Angles', what ``save`` writes;
         ``points``, ``db_pos`` (typed direct beam, column and row), the
         bad-pixel settings and ``errors`` (legacy patch only) as the window.
         ``background`` (#469): the window's background frames, {scan: [points]}, taken out of every frame at
@@ -1164,7 +1165,10 @@ class Experiment:
                 background_factor) * norm.counts_per_unit(
                 f.monitor, absfac if absfac is not None else self.absorber_model(f.scan), f.absorber,
                 self._scan_gain(f.scan, monitor_gain, per_photon))) for f in frames]
-        gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data)) if params is None else params   # the frames' last row
+        if params is None or isinstance(params, dict):     # the frames' last row; a dict: settings on top (#483)
+            gp = gidmod.GIDParams.for_detector(np.shape(frames[0].data), **(params or {}))
+        else:
+            gp = params
         log, warnings = [], []
         info = None
         note = gidmod.absorber_note(frames, gp.normalise)

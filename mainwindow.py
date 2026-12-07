@@ -8083,13 +8083,34 @@ class MainWindow (QMainWindow):
                        'normalisation (F45; lss_core/pinhole.py). Off: the patch above, columns summed at the frame '
                        'angle. The settings above that apply: rows, Qz grouping, area correction, polarisation.')
         pdist=spin('gidPinholeDistSpinBox',0,2000,gp.pinhole_distance_mm,'S4 (pinhole) to detector distance, mm. '
-                   '0: the header value (#B1 4th number, 271 on NX). "Fit" estimates it from a peak\'s drift; the fit '
-                   'depends on the columns used by several mm (column response), so the header value is the default.',dbl=True)
+                   '0: as the choice beside it says (by default calibrated for the frames selected, else the header '
+                   'value: #B1 4th number, 271 on NX). A value typed here, or filled in by "Fit", is used for every '
+                   'frame instead.',dbl=True)
+        dmode=QComboBox(g)
+        dmode.setObjectName('gidDistanceComboBox')
+        dmode.addItems([gidmod.DISTANCE_WORDS[k] for k in gidmod.DISTANCES])
+        dmode.setCurrentIndex(gidmod.DISTANCES.index(gp.distance) if gp.distance in gidmod.DISTANCES else 0)
+        dmode.setToolTip('The S4-detector distance when none is typed (0 beside it). "Calibrated per set" (the default '
+                         'since 2026-12-06, the owner, #483): before each patch the distance is calibrated from single '
+                         'frames as "Fit" does (the beam\'s light divided out), on the first Qz level that calibrates '
+                         'reliably (enough frames hold the '
+                         'peak, they agree, no drift with Det_Th is left, the best distance is inside the range tried '
+                         'and known to 5 mm); where no level does, the header value. Before #483, with the frames as '
+                         'they are (no light divided out), the GID method survey found it '
+                         'reliable on 30 % of 286 private levels; there the patched peak\'s centre agreed with the '
+                         'single frames within 2 sigma in 91 % of sets, against 65 % at the header value '
+                         '(docs/studies/gid_method_survey, C60). The distance used and why are shown under Levels '
+                         'after the patch. It takes about 10 s for a new selection the first time (kept after). '
+                         '"The header value": the distance in the scan header, as before 2026-12-06. '
+                         'lss_core.gid.set_distance.')
         resp=QComboBox(g)
         resp.setObjectName('gidResponseComboBox')
         resp.addItems(['fit','beam','physical','physical+fit','none'])
         resp.setCurrentText(gp.response)
-        resp.setToolTip('Column response: "fit" estimates each column\'s relative sensitivity from the data (the '
+        resp.setToolTip('Column response ("beam" is the default since 2026-12-06, the owner, #483; "fit" before: on '
+                        '194 private sets "beam" was within 1.40 x the best frames-agree chi2/dof on 90 % of levels, '
+                        'worst 2.85 x, and "fit" worst 14 x, docs/studies/gid_method_survey, C59): '
+                        '"fit" estimates each column\'s relative sensitivity from the data (the '
                         'same 2theta is seen by many columns in different frames); "beam" estimates one profile '
                         'along the beam axis instead, shared by all frames: through S4 each column sees one point '
                         'of the lit strip, and that point moves with Det_Th, so a narrow (Gaussian) beam lights a '
@@ -8161,11 +8182,15 @@ class MainWindow (QMainWindow):
         fit.setToolTip('Calibrate the S4-detector distance from single frames (owner, 2026-11-21): the strongest peak '
                        'of the first Qz level is fitted in every frame that holds it, without patching; a wrong distance '
                        'makes it drift with the column that sees it, so the distance where the frames agree best is '
-                       'the calibrated one. Filled in above when reliable (enough frames, they agree, no drift left); '
-                       'otherwise only shown, with the reason. lss_core.pinhole.calibrate_distance.')
+                       'the calibrated one. The light each column received (response "beam" fitted on the level) is '
+                       'divided out of the frames first (#483): with a narrow beam the frames as they are calibrate '
+                       'a few mm short (3 mm on a synthetic NX-like beam, docs/studies/gid_defaults_483). Filled in '
+                       'above when reliable (enough frames, they agree, no drift left); otherwise only shown, with '
+                       'the reason. lss_core.gid.calibrate_level.')
         fitl=QLabel('',g)
         fitl.setObjectName('gidFitLabel')
         prow=QHBoxLayout()
+        prow.addWidget(dmode)
         prow.addWidget(pdist)
         prow.addWidget(fit)
         prow.addWidget(fitl)
@@ -8234,6 +8259,7 @@ class MainWindow (QMainWindow):
                                             area_correction=area.isChecked(),hard_slit_offset_mm=hard.value(),
                                             polarisation=pol.isChecked(),vjoin_kind=kind.currentText(),
                                             pinhole=pin.isChecked(),pinhole_distance_mm=pdist.value(),
+                                            distance=gidmod.DISTANCES[dmode.currentIndex()],
                                             response=resp.currentText(),arm_correction=arm.isChecked(),
                                             min_frames=minf.value(),footprint='exact' if foot.currentIndex()==0 else 'idl',
                                             beam_fwhm_um=bfw.value(),beam_h_fwhm_mm=bhw.value(),apply_joins=joins.isChecked(),
@@ -8243,7 +8269,7 @@ class MainWindow (QMainWindow):
                                             normalise=gidmod.NORMALISE[norm.currentIndex()])
             normalise_label()
             hard.setEnabled(area.isChecked())
-            for w in (pdist,resp,arm,fit,minf,trans,foot,joins,unm):
+            for w in (pdist,dmode,resp,arm,fit,minf,trans,foot,joins,unm):
                 w.setEnabled(pin.isChecked())
             physical=pin.isChecked() and resp.currentText().startswith('physical')
             for w in (bfw,bcf,bhw):
@@ -8264,6 +8290,7 @@ class MainWindow (QMainWindow):
             kind.setCurrentText(dflt.vjoin_kind)
             pin.setChecked(dflt.pinhole)
             pdist.setValue(dflt.pinhole_distance_mm)
+            dmode.setCurrentIndex(gidmod.DISTANCES.index(dflt.distance))
             resp.setCurrentText(dflt.response)
             arm.setChecked(dflt.arm_correction)
             minf.setValue(dflt.min_frames)
@@ -8279,13 +8306,15 @@ class MainWindow (QMainWindow):
             apply()
 
         def fitdist():
-            r=self.gidFitPinholeDistance()
-            if r:
+            got=self.gidFitPinholeDistance()
+            if got:
+                r,lvname=got
                 fitl.setText('%.1f +/- %.1f%s' % (r.distance_mm,r.error_mm,'' if r.reliable else ' (not used)'))
-                fitl.setToolTip('Single frames: peak at 2theta %.3f deg in %d frames (rows %d-%d), frames agree chi2/dof '
-                                '%.2f, drift %.4f deg/deg; at the header value (%.1f mm): chi2/dof %.2f, drift %.4f. %s'
-                                % (r.peak_deg,r.frames,r.rows[0],r.rows[1],r.chi2_dof,r.drift,r.header_mm,
-                                   r.chi2_dof_header,r.drift_header,
+                fitl.setToolTip('Single frames of the %s level%s: peak at 2theta %.3f deg in %d frames (rows %d-%d), '
+                                'frames agree chi2/dof %.2f, drift %.4f deg/deg; at the header value (%.1f mm): '
+                                'chi2/dof %.2f, drift %.4f. %s'
+                                % (lvname,' (the beam\'s light divided out)' if r.light else '',r.peak_deg,r.frames,
+                                   r.rows[0],r.rows[1],r.chi2_dof,r.drift,r.header_mm,r.chi2_dof_header,r.drift_header,
                                    'Filled in above.' if r.reliable else 'Not used: %s.' % r.why))
                 if r.reliable:
                     pdist.setValue(round(r.distance_mm,1))
@@ -8301,6 +8330,7 @@ class MainWindow (QMainWindow):
         pin.toggled.connect(apply)
         arm.toggled.connect(apply)
         resp.currentIndexChanged.connect(apply)
+        dmode.currentIndexChanged.connect(apply)
         foot.currentIndexChanged.connect(apply)
         for w_ in (bfw,bce,bhw):
             w_.valueChanged.connect(apply)
@@ -8318,6 +8348,7 @@ class MainWindow (QMainWindow):
         d.gidHardSlitSpinBox,d.gidPolCheckBox,d.gidVJoinKindComboBox=hard,pol,kind
         d.gidLevelsLabel,d.gidJoinTable=levels,t
         d.gidPinholeCheckBox,d.gidPinholeDistSpinBox,d.gidResponseComboBox,d.gidArmCheckBox=pin,pdist,resp,arm
+        d.gidDistanceComboBox=dmode
         d.gidFitDistancePushButton,d.gidFitLabel=fit,fitl
         d.gidTransverseComboBox,d.gidMinFramesSpinBox=trans,minf
         d.gidFootprintComboBox=foot
@@ -8379,6 +8410,23 @@ class MainWindow (QMainWindow):
                 text+='; beam on the sample: centre %.1f mm, FWHM %.1f mm (response "beam")' % (beam['centre_mm'],beam['fwhm_mm'])
                 tip+=(' Beam: the response along the beam axis, x = 0 at the sample centre, positive downstream; '
                       'its centre and FWHM are where and how long the lit strip is.')
+        dist=(getattr(self,'gidJoinInfo',None) or {}).get('distance') if self.gidParams.pinhole else None
+        if dist:
+            if dist['source']=='calibrated':
+                text+='\nS4-detector %.1f +/- %.1f mm, calibrated on the %s level (header %.1f mm)' % (
+                    dist['distance_mm'],dist['error_mm'],dist['level'],dist['header_mm'])
+            elif dist['source']=='set':
+                text+='\nS4-detector %.1f mm, as typed (header %.1f mm)' % (dist['distance_mm'],dist['header_mm'])
+            else:
+                text+='\nS4-detector %.1f mm, the header value' % dist['header_mm']
+            tip+=(' S4-detector: the distance the map was made at (the worksheet\'s Distance choice). %s'
+                  % ('Not calibrated: %s.' % '; '.join('%s: %s' % t for t in dist['tried'])
+                     if dist['source']=='header' and dist['tried'] else
+                     'Calibrated from %d single frames (chi2/dof %.2f), %s; levels tried before: %s.' % (
+                         dist['frames'],dist['chi2_dof'],
+                         'the beam\'s light divided out' if dist.get('light') else 'the frames as they are (no beam '
+                         'profile on the level)','; '.join('%s: %s' % t for t in dist['tried']) or 'none')
+                     if dist['source']=='calibrated' else ''))
         d.gidLevelsLabel.setText(text)
         d.gidLevelsLabel.setToolTip(tip)
         t=d.gidJoinTable
@@ -8707,18 +8755,23 @@ class MainWindow (QMainWindow):
         return prod
 
     def gidFitPinholeDistance(self):
-        """S4 -> detector distance calibrated from single frames of the first
-        Qz level (lss_core.pinhole.calibrate_distance); None on failure."""
+        """S4 -> detector distance calibrated from single frames as the patch
+        calibrates it by default (lss_core.gid.calibrate_frames, #483: the
+        patch's settings, the background left out, the beam's light divided
+        out, the first Qz level that calibrates reliably): (the level's
+        pinhole.DistanceCalibration, the level's name); None on failure."""
         if self.det!='Pilatus' or len(getattr(self,'selectedPilFramesNums',[]))<6:
             self.messageBox('Select the frames of a GID scan (at least 6) first.')
             return None
-        gp=dataclasses.replace(self.gidParams,pinhole_distance_mm=0.0)        # start from the header value
         try:
-            level=gidmod.pinhole_frames(self.gidFrames(),gp)[0]
-            return pinhole.calibrate_distance(level)
+            got=gidmod.calibrate_frames(self.gidFrames(),self.gidEffectiveParams())
         except (ValueError,IndexError,KeyError,gidmod.GIDError) as e:   # GIDError: e.g. per photon, no gain (sweep)
             self.messageBox('No distance calibration: %s.' % e)
             return None
+        if got.get('calibration') is None:
+            self.messageBox('No distance calibration: %s.' % '; '.join('%s: %s' % t for t in got['tried']))
+            return None
+        return got['calibration'],got['level']
 
     def calArea(self, areainfo, dth):
         """Footprint fraction (lss_core.gid.cal_area) with the H slit field."""
@@ -8921,6 +8974,8 @@ class MainWindow (QMainWindow):
         changed=gp.changed()
         if not changed and gp!=gidmod.GIDParams.for_detector(self.pilShape()):
             changed=['row_max']
+        if gp.pinhole:                 # #483: always named, so that a recipe of today remakes as it was made
+            changed+=[k for k in gidmod.BEFORE_483 if k not in changed]
         return gp,changed
 
     def gidBackgroundScript(self):
@@ -13638,7 +13693,10 @@ class MainWindow (QMainWindow):
         if key.startswith('gid.'):
             from dataclasses import fields as _fields
             names={f.name for f in _fields(gidmod.GIDParams)}
-            g=section.get('gid') or {}
+            g=dict(section.get('gid') or {})
+            if g and 'distance' not in g:          # saved before #483 (2026-12-06): the header distance then
+                for k,v in gidmod.BEFORE_483.items():
+                    g.setdefault(k,v)
             self.gidParams=gidmod.GIDParams(**{k:v for k,v in g.items() if k in names})
             return True
         return False

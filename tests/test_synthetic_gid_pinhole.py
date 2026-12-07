@@ -26,7 +26,9 @@ from lss_core.experiment import Experiment
 from lss_core.gid import GIDParams
 from synthetic import gid_pinhole as gp
 
-NOFIT = dict(response='none')
+# no response fitted, and the frames' own (header) distance: these tests check the binning, the joins and the
+# response against the truth as written (#483's calibration has tests of its own, below)
+NOFIT = dict(response='none', distance='header')
 
 
 def _hash(folder):
@@ -107,7 +109,7 @@ def test_a_truth_without_structure_comes_back_exactly(tmp_path):
     """No rods, no tilt, flat response, two levels: the forward model is the reader's own to 1e-6."""
     flat = gp.RodTruth(rods=(), diffuse=1e-5, tilt_per_deg=0.0, beta_decay_deg=1e9)
     spec, truth = gp.make_set(str(tmp_path), levels=2, points=11, seed=None, truth=flat)
-    res = Experiment(spec).gid(truth.scan_numbers())                 # the default patch, response fitted
+    res = Experiment(spec).gid(truth.scan_numbers())                 # the default patch ('beam' since #483)
     ref = truth.map_at(res.x, res.y)
     ok = np.isfinite(res.data)
     assert ok.sum() > 10000
@@ -174,11 +176,36 @@ def test_scan_factors_are_exact_where_the_truth_has_no_structure(tmp_path):
     assert f[2][0] == pytest.approx(1 / 1.1, rel=1e-6) and f[3][0] == pytest.approx(1 / 0.9, rel=1e-6)
 
 
+def test_the_beams_light_uses_a_mapping_of_its_own(monkeypatch):
+    """The generator puts a beam's light on the footprint point each column sees from its own flat geometry
+    (gp.beam_axis_points), not from the reader's pinhole.source_positions, so that an error in the reader's
+    mapping does not cancel in a study (#483 review). The two agree within 0.1 mm on NX's three levels (measured:
+    0.09 mm at β0 7.1°, the arm's tilt that the flat geometry leaves out)."""
+    from lss_core import pinhole as ph
+    worst = 0.0
+    for beta0 in gp.level_betas(3)[1]:
+        for dth in np.arange(10.0, 24.0, 1.0):
+            g = gp._geometry(dth, math.radians(gp.ALPHA_DEG), math.radians(gp.ALPHA_DEG), math.radians(beta0), 1.0)
+            pf = ph.PinholeFrame(np.zeros((1, 195)), 1.0, g, (1, 1, 1, 0, gp.S2D, gp.DP), (0, 0), 0, 0)
+            ours, theirs = gp.beam_axis_points(g), ph.source_positions([pf], 195)[0]
+            ok = np.isfinite(ours) & np.isfinite(theirs) & (np.abs(theirs) < 60)
+            assert ok.sum() > 100
+            worst = max(worst, float(np.max(np.abs(ours - theirs)[ok])))
+    assert worst < 0.1
+
+    def refused(*a, **k):
+        raise AssertionError('the generator called the reader\'s mapping')
+    monkeypatch.setattr(ph, 'source_positions', refused)
+    assert np.isfinite(gp.beam_light(pf, gp.NX_BEAM)).all()
+
+
 def test_the_fitted_column_response_stays_within_a_few_percent(tmp_path):
-    """As coded: the default patch (response fitted) on frames with a smooth column response and rods. The fit
-    trades part of the rods' structure into the response (a degeneracy of the method, not of the data)."""
+    """As coded: the response fitted per column (the default before #483) on frames with a smooth column response
+    and rods. The fit trades part of the rods' structure into the response (a degeneracy of the method, not of the
+    data)."""
     spec, truth = gp.make_set(str(tmp_path), levels=2, points=21, seed=None, response='smooth')
-    res = Experiment(spec).gid(truth.scan_numbers())
+    res = Experiment(spec).gid(truth.scan_numbers(), params=GIDParams.for_detector((487, 195), response='fit',
+                                                                                distance='header'))
     ref = truth.binned_map(res.x, res.y)
     ok = np.isfinite(res.data) & np.isfinite(ref)
     rel = res.data[ok] / ref[ok]

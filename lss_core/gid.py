@@ -24,10 +24,13 @@ the GID worksheet (F61). Where each one acts:
   vertical join (Qz levels); the horizontal join is linear.
 - ``pinhole``: patch in pinhole geometry instead (lss_core.pinhole, F45):
   every usable column at its own 2θ; the default (owner, 2026-11-18: pinhole
-  is how GID is measured); off gives the patch above exactly as before. ``pinhole_distance_mm``: S4 → detector, 0 for the header
-  value; ``response``: 'fit' (one factor per column), 'beam' (one
-  profile along the beam axis shared by all frames, for a narrow Gaussian
-  beam; owner, 2026-11-19) or 'none';
+  is how GID is measured); off gives the patch above exactly as before. ``pinhole_distance_mm``: S4 → detector, 0 for
+  ``distance``'s (a value typed or calibrated by the worksheet's Fit wins); ``distance``: 'calibrate' (the
+  default since 2026-12-06, #483: calibrated per set from single frames, the first Qz level that calibrates
+  reliably, ``set_distance``; the header value where none does) or 'header' (the header value, before);
+  ``response``: 'beam' (the default since 2026-12-06, #483: one profile along the beam axis shared by all
+  frames, for a narrow Gaussian beam; owner, 2026-11-19), 'fit' (one factor per column, the default before)
+  or 'none';
   ``arm_correction``: the g_l3 term in the vertical distance;
   ``min_frames``: 2θ bins seen by fewer frames are left out (map edges);
   ``transverse``: 2θ range of a map joined from several Qz levels,
@@ -74,7 +77,10 @@ class GIDParams:
     vjoin_kind: str = 'cubic'
     pinhole: bool = True
     pinhole_distance_mm: float = 0.0
-    response: str = 'fit'
+    # #483 (owner, 2026-12-06, MQ-12: "yes, make response 'beam' with per-set distance calibration the default");
+    # 'fit' and 'header' before. A recipe written before names neither, and remakes with them (lss_core.live)
+    response: str = 'beam'
+    distance: str = 'calibrate'
     arm_correction: bool = True
     min_frames: int = 2
     transverse: str = 'intersection'
@@ -571,6 +577,163 @@ def pinhole_frames(frames, params):
     return out
 
 
+DISTANCES = ('calibrate', 'header')
+DISTANCE_WORDS = {'calibrate': 'calibrated per set (header where it cannot be)', 'header': 'the header value'}
+# what a recipe written before #483 (2026-12-06) meant by naming neither setting (lss_core.live.remake)
+BEFORE_483 = {'response': 'fit', 'distance': 'header'}
+_DISTANCE_CACHE, _DISTANCE_CACHE_SIZE = {}, 16
+_DISTANCE_LOCK = None
+
+
+def _distance_key(frames, params):
+    """What a set's calibration depends on: each frame's counts, background and geometry, and the settings that
+    make the levels' frames (``pinhole_frames``) and the rows the light is fitted on; a hash of the arrays, so
+    that an edited frame is calibrated again."""
+    import hashlib
+    h = hashlib.sha1()
+    for f in frames:
+        for a in (f.data, f.background, f.background_var):
+            if a is not None:
+                h.update(np.ascontiguousarray(a, dtype=float).tobytes())
+        h.update(repr((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength, f.centre,
+                       f.s2d, f.pdist, f.background_scale, sorted((k, repr(v)) for k, v in f.params.items())))
+                 .encode())
+    p = params
+    h.update(repr((p.qz_decimals, p.arm_correction, p.normalise, repr(p.absfac), p.footprint, p.row_min,
+                   p.row_max)).encode())                        # the rows the light is fitted on
+    return h.hexdigest()
+
+
+REFIT_LIGHT_MM = 0.5   # a calibration this far from the header fits the light again at the calibrated distance
+
+
+def _level_at(level, d_mm):
+    """The level's frames with the S4–detector distance ``d_mm`` in their geometry and footprint inputs, as
+    ``pinhole_frames`` makes them at that distance."""
+    import dataclasses
+    return [dataclasses.replace(f, geom=dataclasses.replace(f.geom, d_pinhole=float(d_mm)),
+                                areainfo=tuple(f.areainfo[:5]) + (float(d_mm),)) for f in level]
+
+
+def calibrate_level(level, params=None, peak_deg=None, with_light=False):
+    """``pinhole.calibrate_distance`` on one Qz level (``pinhole_frames``' frames at the header value), with the
+    light each column received divided out of the single frames (#483: ``pinhole.level_light``, the response
+    'beam' fitted on the level, rows ``params``' row_min..row_max). The light is fitted at the header distance;
+    where the calibration lands more than ``REFIT_LIGHT_MM`` from it, the light is fitted again at the calibrated
+    distance and the frames calibrated with that (once: the review of #483 found the coverage of the error
+    0.4 with the header 5 mm short and 0.9 with it right, from a light fitted on a blurred S(2θ)). On a synthetic
+    NX-like beam the frames as they are calibrate 3 mm short whatever the header, with errors of 0.2-0.4 mm, and
+    the light divided out finds the true distance; with uniform light both find it (docs/studies/
+    gid_defaults_483, C125). Where the level gives no beam profile, the frames as they are (the result's
+    ``light`` False). The set's calibration (``set_distance``) and the window's Fit both call this.
+    ``peak_deg``: the peak to calibrate on (None: the strongest, ``pinhole.calibrate_distance``);
+    ``with_light``: return (the calibration, the light divided out or None), for the GID method survey."""
+    from . import pinhole
+    gp = params or GIDParams()
+    rows = (gp.row_min, min(gp.row_max, level[0].counts.shape[0] - 1))
+
+    def light_of(lv):
+        try:
+            return pinhole.level_light(lv, *rows)
+        except (ValueError, IndexError, ZeroDivisionError):
+            return None
+    light = light_of(level)
+    c = pinhole.calibrate_distance(level, peak_deg=peak_deg, light=light)
+    if light is not None and c.reliable and abs(c.distance_mm - c.header_mm) > REFIT_LIGHT_MM:
+        again = light_of(_level_at(level, c.distance_mm))
+        if again is not None:
+            c2 = pinhole.calibrate_distance(level, peak_deg=peak_deg, light=again)
+            if c2.reliable:
+                c, light = c2, again
+    return (c, light) if with_light else c
+
+
+def measured_frames(frames):
+    """The frames as measured: a background frame left out (#467), as the response is fitted. The distance is
+    calibrated on these, so that a background frame (one with its own peaks, or a scale off in its last bits)
+    leaves the set's distance, and so the bins each level keeps, as they are without it."""
+    import dataclasses
+    return [dataclasses.replace(f, background=None, background_var=None, background_scale=0.0)
+            if f.background is not None else f for f in frames]
+
+
+def set_distance(byqz, params=None):
+    """The S4–detector distance of a set (#483; the owner, 2026-12-06): calibrated from single frames
+    (``calibrate_level``: the light each column received divided out) on the first Qz level that calibrates
+    reliably, as the GID method survey took it (``docs/studies/gid_method_survey``, C60, measured before #483
+    with the frames as they are: reliable on 30 % of levels; at the calibrated distance the single frames agree
+    better and the patched peak's centre agrees with them within 2σ in 91 % of sets, against 65 % at the header
+    value). ``byqz``: ``pinhole_frames``' levels at the header value; ``params``: the rows the light is fitted
+    on. Returns a dict: ``source`` 'calibrated' or 'header', ``distance_mm`` (None for the header),
+    ``error_mm``, ``header_mm``, ``level`` (the level's name), ``frames``, ``chi2_dof`` and ``light`` (divided
+    out or not) of the calibration, ``tried`` [(level, why not)], and ``calibration``: the level's
+    ``pinhole.DistanceCalibration`` (the first level's that gave one where none is reliable; None where none
+    did)."""
+    header = float(byqz[0][0].geom.d_pinhole) if byqz and byqz[0] else float('nan')
+    tried, first = [], None
+    for k, level in enumerate(byqz):
+        name = LEVEL_NAMES[k]
+        try:
+            c = calibrate_level(level, params)
+        except (ValueError, IndexError) as e:
+            tried.append((name, str(e)))
+            continue
+        if c.reliable:
+            return dict(source='calibrated', distance_mm=float(c.distance_mm), error_mm=float(c.error_mm),
+                        header_mm=float(c.header_mm), level=name, frames=int(c.frames), chi2_dof=float(c.chi2_dof),
+                        light=bool(c.light), tried=tried, calibration=c)
+        tried.append((name, c.why))
+        first = first or (name, c)
+    return dict(source='header', distance_mm=None, error_mm=None, header_mm=header,
+                level=first[0] if first else None, frames=0, chi2_dof=None, light=False, tried=tried,
+                calibration=first[1] if first else None)
+
+
+def calibrate_frames(frames, params):
+    """``set_distance`` on a set's frames as the patch calibrates them (``patch_distance`` with ``distance``
+    'calibrate' and no distance typed: the background left out, ``params`` as the patch takes them, the levels
+    walked, the result kept for the patch): the worksheet's Fit calls this, so that Fit and the default agree."""
+    import dataclasses
+    return patch_distance(frames, dataclasses.replace(params, distance='calibrate', pinhole_distance_mm=0.0))[1]
+
+
+def patch_distance(frames, params, byqz=None):
+    """(distance in mm to patch at, or 0.0 for each frame's header value; how it was set, a dict as
+    ``set_distance``'s with ``source`` 'set' for a distance typed or calibrated by the worksheet's Fit, 'header'
+    for ``distance`` 'header', else ``set_distance``'s). The calibration is kept for the last sets patched
+    (``_DISTANCE_CACHE``), so that the window's live re-patches pay it once per selection."""
+    global _DISTANCE_LOCK
+    import threading
+    gp = params
+    if gp.distance not in DISTANCES:
+        raise GIDError("distance %r: use %s" % (gp.distance, ' or '.join("'%s'" % d for d in DISTANCES)))
+    if gp.pinhole_distance_mm:
+        return float(gp.pinhole_distance_mm), dict(source='set', distance_mm=float(gp.pinhole_distance_mm),
+                                                   error_mm=None, header_mm=float(frames[0].pdist), level=None,
+                                                   frames=0, chi2_dof=None, light=False, tried=[],
+                                                   calibration=None)
+    if gp.distance == 'header':
+        return 0.0, dict(source='header', distance_mm=None, error_mm=None, header_mm=float(frames[0].pdist),
+                         level=None, frames=0, chi2_dof=None, light=False, calibration=None,
+                         tried=[('every level', "the setting 'header'")])
+    if _DISTANCE_LOCK is None:
+        _DISTANCE_LOCK = threading.Lock()
+    measured = measured_frames(frames)       # the counts as measured, as the response is fitted (#467)
+    if any(f is not g for f, g in zip(frames, measured)):
+        byqz = None
+    key = _distance_key(measured, gp)
+    with _DISTANCE_LOCK:
+        got = _DISTANCE_CACHE.get(key)
+    if got is None:
+        got = set_distance(byqz if byqz is not None else pinhole_frames(measured, gp), gp)
+        with _DISTANCE_LOCK:
+            if len(_DISTANCE_CACHE) >= _DISTANCE_CACHE_SIZE:
+                _DISTANCE_CACHE.pop(next(iter(_DISTANCE_CACHE)))
+            _DISTANCE_CACHE[key] = got
+    got = dict(got, tried=list(got['tried']))
+    return (got['distance_mm'] or 0.0), got
+
+
 def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     """GID patch in pinhole geometry (F45, F62; lss_core.pinhole). Returns
     (patch, levels, level_info, join_info). ``progress`` (#303, the window
@@ -579,19 +742,25 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     joined; without it nothing changes. The Qz levels are mapped on threads (#398;
     ``workers``, else ``LSS_READER_WORKERS`` or the CPU count, see lss_core.progress); the result, the log and
     the error raised do not depend on the number of workers (the log lists the levels in order, and the
-    error is that of the first level that cannot be mapped)."""
+    error is that of the first level that cannot be mapped). The S4–detector distance (#483): ``patch_distance``,
+    the set's calibrated distance by default; how it was set is ``join_info['distance']``."""
+    import dataclasses
     from . import pinhole
     from .progress import parallel_map
     import threading
     gp = params
     byqz = pinhole_frames(frames, params)
-    edges = pinhole.shared_edges([f for level in byqz for f in level])
-    infos, level_info, levels = [], [], []
-    log = [] if log is None else log
     if len(byqz) > len(LEVEL_NAMES):
         raise GIDError('The selected frames lie at %d Qz levels; a GID patch takes at most %d (the frames of '
                        'detector-angle scans at a few Qz), not one frame per Qz as in a reflectivity scan.'
                        % (len(byqz), len(LEVEL_NAMES)))
+    d_mm, distance = patch_distance(frames, gp, byqz)
+    if d_mm and not gp.pinhole_distance_mm:            # the set's calibrated distance, for every frame
+        gp = dataclasses.replace(gp, pinhole_distance_mm=d_mm)
+        byqz = pinhole_frames(frames, gp)
+    edges = pinhole.shared_edges([f for level in byqz for f in level])
+    infos, level_info, levels = [], [], []
+    log = [] if log is None else log
     lock, finished = threading.Lock(), [0]
 
     def map_level(k):
@@ -645,6 +814,7 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
                     'its seam marked; its scale is then not checked against the level below.')
         raise GIDError('The Qz levels could not be joined: %s.%s' % (e, hint))
     patch = [np.vstack((np.full(len(beta), t), beta, I[b], S[b])).T for b, t in enumerate(tt)]
+    jinfo['distance'] = {k: v for k, v in distance.items() if k != 'calibration'}   # plain values only
     if progress is not None:
         progress('joined', len(byqz), len(byqz))
     return patch, levels, level_info, jinfo

@@ -58,6 +58,10 @@ def _value(node):
             raise RecipeError('call to %s is not allowed in a recipe' % name)
         args = [_value(a) for a in node.args]
         kw = {k.arg: _value(k.value) for k in node.keywords}
+        if name == 'GIDParams' and not args:
+            from .gid import BEFORE_483
+            for k, v in BEFORE_483.items():      # written before 2026-12-06, when 'fit' and the header were the
+                kw.setdefault(k, v)              # defaults; since #483 the window's recipe names both
         return cons[name](*args, **kw)
     try:
         return ast.literal_eval(node)
@@ -176,6 +180,9 @@ def remake(recipe, scans, exp, then=None, now=None):
         kw['monitor_gain'] = False   # written before 2026-12-01, when no monitor_gain= meant off (#333)
     if call.method == 'burn' and 'estimator' not in kw:
         kw['estimator'] = 'stretched'   # written before 2026-11-28, when it was the default (lss_core.burn.DEFAULT_ESTIMATOR)
+    if call.method == 'gid' and 'params' not in kw:
+        from .gid import BEFORE_483
+        kw['params'] = dict(BEFORE_483)  # written before 2026-12-06 (#483): the response 'fit', the header distance
     raw = kw.pop('points', None)
     if call.method == 'burn' and isinstance(raw, (list, tuple)):       # a burn's points: one scan's list
         raw = {int(call.args[0]): list(raw)}
