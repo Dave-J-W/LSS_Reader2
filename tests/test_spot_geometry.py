@@ -55,8 +55,9 @@ def test_on_a_tilted_plane_the_hits_trace_the_cones_section():
         assert np.max(np.abs(a @ coef)) < 1e-9 * np.max(np.abs(coef)) * D * D
         lam = np.linalg.eigvalsh(np.array([[coef[0], coef[1] / 2], [coef[1] / 2, coef[2]]]))
         lo, hi = sorted(np.abs(lam))
-        ecc = math.sqrt(1 - lo / hi)
-        assert ecc == pytest.approx(math.sin(tau) / math.cos(two_a), abs=1e-6)
+        # e² = 1 - lo/hi, compared squared: near a circle sqrt() turns a 1e-12 rounding of the SVD (which differs
+        # between BLAS kernels, #482) into 1e-6 of e
+        assert 1 - lo / hi == pytest.approx((math.sin(tau) / math.cos(two_a)) ** 2, abs=1e-9)
         if tau_deg == 0:
             assert np.allclose(np.hypot(u, v), D * math.tan(two_a))
 
