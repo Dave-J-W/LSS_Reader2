@@ -27,10 +27,13 @@ is given as for the 100K, across the reflection then along it, and 'H' still mea
 the row is not fixed (real frames, #236, #335): with the detector still, the spot sits D tan 2α / p from the beam
 (``spot_shift``), at smaller column index in a 2026 run (742–758 px per Å⁻¹) but at larger index and 450 px per
 Å⁻¹, drifting sideways, in a run before 2019; in specular scans above Qz 0.2 the 1M's stage follows the
-reflection and the spot stays 3–4 px from the beam, except on the first frame (about 144 px out, the stage not yet
-moved). SPEC does not say which. So ``SpotTrack`` finds the spot on every frame of a scan, seeded by the frames
-before it: it searches from the beam pixel to where the spot would be if it went on as before, ``SEARCH_1M``
-pixels beyond, for the brightest 3 × 3 box, and peakLocate centres the box there.
+reflection and the spot stays near the beam, except on the first frames (about 144 px out, the stage not yet
+moved): 12–20 px from it on one newer run, beside a spot 2–4 px from it that is there before the stage moves, so not
+the reflection (#464, ``docs/notes/2026-12-07-1m-reflection-is-the-moving-spot.md``). SPEC does not say which. So ``SpotTrack`` finds the spot on every frame of a scan from the frames before
+it and the geometry (#464): the specular ray's hit on the detector's plane (``specular_hit``, the 2α cone's
+section) less the stage's move, with the coupling, the sample's roll, the plane's tilt and the beam pixel's error
+fitted to the spots found so far (``fit_spot_model``). It searches about that prediction, by its spread, for the
+brightest 3 × 3 box, and peakLocate centres the box there.
 """
 import math
 
@@ -109,6 +112,105 @@ def spot_shift(qz, wavelength, distance, sign=SPOT_SIGN_1M):
     return sign * float(distance) * math.tan(2 * alpha) / PIXEL_MM
 
 
+# The 1M spot's geometry (#464; owner, 2026-12-07: "use the prior information (frames in sequence with
+# easy-to-find spot) and geometry (conic section)"). The specular ray leaves the sample at 2α from the direct beam;
+# where it meets the detector's plane is the point of the 2α cone's section by that plane (a circle on a plane
+# square to the beam, an ellipse on a tilted one) at the ray's azimuth. The 1M's stage may move the plane along
+# its own vertical by some share of D tan 2α (the coupling: 0 still, 1 followed), which SPEC does not record, so
+# the coupling, the azimuth (the sample's roll), the plane's tilt and the beam pixel's error are fitted to the
+# scan's frames so far (``fit_spot_model``), each held near a prior when the frames can't tell it.
+GEOM_NAMES = ('dcol0', 'drow0', 'roll', 'coupling', 'tilt')   # px, px, rad, 1, rad
+GEOM_PRIOR = {'dcol0': (0.0, 5.0),        # the header's beam pixel off by a few px; a followed spot 3-4 px out (#236)
+              'drow0': (0.0, 5.0),
+              'roll': (0.0, math.radians(2.0)),          # before 2019: 47 px sideways per Å⁻¹, a roll under 2°
+              #                                            against D tan 2α (#236)
+              'coupling': (0.5, 1.0),                    # still (0), followed (1), past it (1.14 before 2019)
+              'tilt': (0.0, math.radians(2.0))}          # (mean, sd); assumptions, wide against what was measured
+GEOM_SIGMA_PX = 1.0     # a found spot's centre against the model (peakLocate on a 1-2 px spot)
+GEOM_TOL = 3.0          # px: a spot farther than this from the model, plus twice its prediction's sd, is off it
+GEOM_FRAMES = 4         # frames on one model before it is settled: one more than its three along the row
+GEOM_WINDOW = 2         # px: the search's half-width about the prediction, plus twice the prediction's sd
+
+
+def two_alpha(qz, wavelength):
+    """The specular reflection's angle from the direct beam, 2 asin(Qz λ / 4π) (rad)."""
+    return 2 * np.arcsin(np.clip(np.asarray(qz, float) * float(wavelength) / (4 * math.pi), -1.0, 1.0))
+
+
+def specular_hit(two_a, distance, roll=0.0, tilt=0.0):
+    """Where the specular ray meets the detector's plane: (across, along) in mm from the direct beam's point.
+
+    The sample at the origin, the direct beam along x, z up. The ray leaves at ``two_a`` from the beam in the plane
+    turned ``roll`` (rad) about the beam from the vertical: d = (cos 2α, sin 2α sin roll, sin 2α cos roll). The
+    plane holds the beam's point (D, 0, 0); its normal (cos τ, 0, sin τ) is tilted ``tilt`` (rad) about y, and its
+    axes are across = y and along = (−sin τ, 0, cos τ). The ray meets it at t d, t = D cos τ / (d · n). Square to
+    the beam (τ = 0) this is D tan 2α (sin roll, cos roll); over every roll at one 2α the points trace the cone's
+    section, an ellipse of eccentricity sin τ / cos 2α."""
+    two_a, roll = np.asarray(two_a, float), np.asarray(roll, float)
+    c2, s2 = np.cos(two_a), np.sin(two_a)
+    ct, st = math.cos(tilt), math.sin(tilt)
+    t = float(distance) * ct / (c2 * ct + s2 * np.cos(roll) * st)
+    hx, hy, hz = t * c2, t * s2 * np.sin(roll), t * s2 * np.cos(roll)
+    return hy, -(hx - float(distance)) * st + hz * ct
+
+
+def spot_model(qz, wavelength, distance, params, sign=SPOT_SIGN_1M):
+    """The spot's (dcol, drow) from the beam pixel, in the reader's frame of the 1M, for ``params`` (``GEOM_NAMES``):
+    the ray's hit (``specular_hit``) less the stage's move, coupling × D tan 2α along the plane's vertical, in pixels,
+    along the row with ``sign`` (``SPOT_SIGN_1M``), plus the beam pixel's error."""
+    a_c, a_r, roll, coupling, tilt = params
+    ta = two_alpha(qz, wavelength)
+    across, along = specular_hit(ta, distance, roll, tilt)
+    along = along - coupling * float(distance) * np.tan(ta)
+    return a_c + sign * along / PIXEL_MM, a_r + across / PIXEL_MM
+
+
+def fit_spot_model(points, wavelength, distance, sign=SPOT_SIGN_1M, prior=None):
+    """The geometry (``GEOM_NAMES``) that puts the spots ``points`` [(qz, dcol, drow)] where they were found, by least
+    squares, each spot's centre weighted 1 / ``GEOM_SIGMA_PX`` and each parameter held to its prior (``GEOM_PRIOR``:
+    mean, sd), so that one or two frames give a usable prediction. Returns (params, the spots' distances from the
+    model in px, the params' covariance: the inverse of JᵀJ at the solution, scaled up by the spots' reduced χ²
+    when it is above 1)."""
+    from scipy.optimize import least_squares
+    prior = prior or GEOM_PRIOR
+    mean = np.array([prior[k][0] for k in GEOM_NAMES])
+    sd = np.array([prior[k][1] for k in GEOM_NAMES])
+    q, dc, dr = (np.array([p[i] for p in points], float) for i in range(3))
+    x0 = mean.copy()
+    if len(q):                       # start from the last spot's coupling, the rest at their priors
+        g = float(distance) * math.tan(float(two_alpha(q[-1], wavelength))) / PIXEL_MM
+        if g > 0:
+            x0[3] = 1.0 - sign * dc[-1] / g
+
+    def res(x):
+        mc, mr = spot_model(q, wavelength, distance, x, sign)
+        return np.concatenate([(mc - dc) / GEOM_SIGMA_PX, (mr - dr) / GEOM_SIGMA_PX, (x - mean) / sd])
+    sol = least_squares(res, x0, x_scale=sd)
+    x, jac = sol.x, sol.jac
+    mc, mr = spot_model(q, wavelength, distance, x, sign)
+    d = np.hypot(mc - dc, mr - dr)
+    cov = np.linalg.pinv(jac.T @ jac)
+    if len(q):
+        cov = cov * max(1.0, float(np.sum(d ** 2)) / GEOM_SIGMA_PX ** 2 / (2 * len(q)))
+    return x, d, cov
+
+
+def spot_spread(qz, wavelength, distance, params, cov, sign=SPOT_SIGN_1M):
+    """The sd (px) of ``spot_model``'s prediction at ``qz`` from the params' covariance, the distance's sd over
+    its two directions (linear propagation, the gradient by central differences)."""
+    p = np.asarray(params, float)
+    h = np.array([GEOM_PRIOR[k][1] for k in GEOM_NAMES]) * 1e-4
+    grad = []
+    for i in range(len(p)):
+        e = np.zeros(len(p))
+        e[i] = h[i]
+        a = np.array(spot_model(qz, wavelength, distance, p + e, sign), float)
+        b = np.array(spot_model(qz, wavelength, distance, p - e, sign), float)
+        grad.append((a - b) / (2 * h[i]))
+    g = np.array(grad).T                                  # (2, n)
+    return float(math.sqrt(max(np.trace(g @ cov @ g.T), 0.0)))
+
+
 def beam_pixel(image, beam_xy):
     """The direct beam's (column, row) in the reader's frame: the header's X mirrored, NCOLS − X − 1."""
     return [image.shape[1] - beam_xy[0] - 1, beam_xy[1]]
@@ -132,41 +234,77 @@ class SpotTrack:
     either way along the beam's row, by an amount set by the run's geometry, or stay by the beam when the 1M's
     stage follows the reflection, and SPEC does not say which (module docstring).
 
-    One track per scan, fed its frames in order (``frame_row(track=…)`` or ``follow``). On each frame:
+    One track per scan, fed its frames in order (``frame_row(track=…)`` or ``follow``). The spots found so far fit
+    the scan's geometry (``fit_spot_model``, #464): the specular ray's hit on the detector's plane less the stage's
+    move, with the coupling, the roll, the tilt and the beam pixel's error fitted. On each frame:
 
-    - **predict:** the spot's offset from the beam pixel, the last frame's scaled by Qz / its Qz (a moving spot's
-      offset, along the row and sideways, goes as Qz; a followed one stays within a pixel or two of where it was);
-      on the first frame, the beam pixel;
-    - **search:** the brightest ``SPOT_BOX`` × ``SPOT_BOX`` sum of counts (masked pixels as 0) in a rectangle
-      covering the beam pixel, the last frame's spot and the prediction, ``margin`` pixels beyond. On the first
-      frame it covers D tan 2α / p either way along the row (a detector that partly follows moves the spot less):
-      that holds the first frame of a scan whose stage has not moved yet, and the later frames come back to the
-      beam within the rectangle;
-    - **found:** that box's counts are less likely than the ``SPOT_SIGMAS`` one-sided tail of a Poisson draw about
-      the rectangle's mean box, the boxes overlapping the brightest left out, and at least ``SPOT_FLOOR`` (#464: the
-      median box plus 5 sqrt(median) asked for only 5 counts on a dark frame, so noise of 2-count pixels was
-      "found"; on a dark region a box now needs 11). Then peakLocate
-      centres the ROI there, and the frame's spot seeds the next. Otherwise (a dark frame) the ROI goes to the
-      prediction and the track keeps its last spot.
+    - **predict:** where that geometry puts the spot at this frame's Qz; on the first frame, the beam pixel;
+    - **search:** once ``GEOM_FRAMES`` spots lie on one model (each within ``GEOM_TOL`` of it), only around its
+      prediction, ``GEOM_WINDOW`` pixels plus twice the prediction's sd (``spread``, from the fit's covariance)
+      either way: a streak or a brighter patch further out is
+      not looked at (#464 items 3, 4). If the spot isn't there, around where a followed stage (coupling 1) would
+      hold it: a stage that starts to follow late (the first two or three frames) moves the spot back to the beam.
+      Before that, the rectangle covering the beam pixel, the last frame's spot and the prediction, ``margin``
+      pixels beyond; on the first frame it covers D tan 2α / p either way along the row;
+    - **found:** the brightest ``SPOT_BOX`` × ``SPOT_BOX`` sum of counts (masked pixels as 0) searched is less likely
+      than the ``SPOT_SIGMAS`` one-sided tail of a Poisson draw about the rectangle's mean box, the boxes
+      overlapping it left out, and at least ``SPOT_FLOOR`` (``spot_beats``). Then peakLocate centres the ROI there
+      and the spot joins the fit. Otherwise (a dark frame) the ROI goes to the prediction and the track is unchanged;
+    - **on the geometry:** once the model is settled, a centre farther than ``GEOM_TOL`` plus twice the prediction's sd
+      from its prediction (a box
+      on a streak, on a dim frame) is not the spot: the ROI goes to the prediction, the frame counts as not found,
+      and the model is unchanged (``on_geometry``);
+    - **the model's frames:** before that, a spot the model so far can't hold within ``GEOM_TOL`` starts it again
+      from the frames it can (a stage that lagged); a spot found where a followed (or still) stage would hold it, off
+      the settled model, starts it again from that frame.
 
-    A brighter thing in the rectangle than the reflection (a direct beam passing the sample) would be taken for
-    it; ``frame_row``'s info says where it looked ('search') and whether it found ('found')."""
+    Until the model is settled, a brighter thing in the rectangle than the reflection (a direct beam passing the
+    sample) would be taken for it; ``frame_row``'s info says where it looked ('search') and whether it found
+    ('found'), and ``params`` the geometry fitted."""
 
-    def __init__(self, wavelength, distance, margin=SEARCH_1M, box=SPOT_BOX, sigmas=SPOT_SIGMAS):
+    def __init__(self, wavelength, distance, margin=SEARCH_1M, box=SPOT_BOX, sigmas=SPOT_SIGMAS, sign=SPOT_SIGN_1M):
         self.wavelength, self.distance = float(wavelength), float(distance)
-        self.margin, self.box, self.sigmas = int(margin), int(box), float(sigmas)
+        self.margin, self.box, self.sigmas, self.sign = int(margin), int(box), float(sigmas), sign
         self.history = []          # (qz, dcol, drow): each found spot's offset from the beam pixel, in order
+        self.start = 0             # the first spot of ``history`` the model is fitted to
+        self.params, self.cov, self.rms = None, None, 0.0   # the geometry (GEOM_NAMES), its covariance, the rms (px)
+        self._switch = False       # this frame's spot was found where another coupling holds it
+
+    @property
+    def settled(self):
+        """Enough spots on one model (``GEOM_FRAMES``) to search around its prediction only."""
+        return self.params is not None and len(self.history) - self.start >= GEOM_FRAMES
+
+    def on_geometry(self, qz, centre, beam):
+        """Whether a centre (reader col, row) can be this frame's spot: within ``GEOM_TOL`` plus twice the
+        prediction's sd of the settled model's prediction, or found where another coupling holds it (``seed``);
+        always, before the model settles."""
+        if self._switch or not self.settled:
+            return True
+        pc, pr = self.predict(qz)
+        d = math.hypot(float(centre[0]) - beam[0] - pc, float(centre[1]) - beam[1] - pr)
+        return d <= GEOM_TOL + 2 * self.spread(qz)
 
     def predict(self, qz):
         """The spot's expected (dcol, drow) from the beam pixel at ``qz``."""
-        if not self.history:
+        if self.params is None:
             return 0.0, 0.0
-        q0, dc, dr = self.history[-1]
-        k = float(qz) / q0 if q0 > 0 and qz > 0 else 1.0
-        return dc * k, dr * k
+        c, r = spot_model(qz, self.wavelength, self.distance, self.params, self.sign)
+        return float(c), float(r)
 
-    def region(self, beam, qz, shape):
-        """The rectangle searched, (col0, col1, row0, row1) inclusive, within a frame of ``shape`` (rows, cols)."""
+    def spread(self, qz):
+        """The sd (px) of the prediction at ``qz`` (``spot_spread``); 0 before a spot is found."""
+        if self.params is None:
+            return 0.0
+        return spot_spread(qz, self.wavelength, self.distance, self.params, self.cov, self.sign)
+
+    def half_window(self, qz):
+        """The settled search's half-width (px) at ``qz``."""
+        return int(math.ceil(min(GEOM_WINDOW + 2 * self.spread(qz), self.margin)))
+
+    def _wide(self, beam, qz, shape):
+        """The rectangle covering the beam pixel, the last spot and the prediction (on the first frame
+        D tan 2α / p either way along the row), ``margin`` beyond: (col0, col1, row0, row1) inclusive."""
         pc, pr = self.predict(qz)
         if self.history:
             _, lc, lr = self.history[-1]
@@ -175,41 +313,107 @@ class SpotTrack:
             s = abs(spot_shift(qz, self.wavelength, self.distance)) if self.distance > 0 else 0.0
             cs, rs = (-s, s), (0.0,)
         m = self.margin
-        c0 = max(int(math.floor(beam[0] + min(cs))) - m, 0)
-        c1 = min(int(math.ceil(beam[0] + max(cs))) + m, shape[1] - 1)
-        r0 = max(int(math.floor(beam[1] + min(rs))) - m, 0)
-        r1 = min(int(math.ceil(beam[1] + max(rs))) + m, shape[0] - 1)
-        return c0, c1, r0, r1
+        return (max(int(math.floor(beam[0] + min(cs))) - m, 0),
+                min(int(math.ceil(beam[0] + max(cs))) + m, shape[1] - 1),
+                max(int(math.floor(beam[1] + min(rs))) - m, 0),
+                min(int(math.ceil(beam[1] + max(rs))) + m, shape[0] - 1))
+
+    @staticmethod
+    def _window(beam, offset, half, shape):
+        c, r = beam[0] + offset[0], beam[1] + offset[1]
+        return (max(int(math.floor(c)) - half, 0), min(int(math.ceil(c)) + half, shape[1] - 1),
+                max(int(math.floor(r)) - half, 0), min(int(math.ceil(r)) + half, shape[0] - 1))
+
+    def region(self, beam, qz, shape):
+        """Where the spot is searched for first, (col0, col1, row0, row1) inclusive, within a frame of ``shape``
+        (rows, cols): about the prediction, ``half_window`` either way, once a spot is found; on the first frame the
+        wide rectangle."""
+        if self.params is None:
+            return self._wide(beam, qz, shape)
+        return self._window(beam, self.predict(qz), self.half_window(qz), shape)
+
+    def _fallbacks(self, beam, qz, shape):
+        """Where to look when the spot is not about the prediction: settled, about where a followed (coupling 1)
+        and a still (0) stage would hold it, if apart from the prediction; before that, the wide rectangle."""
+        if not self.settled:
+            return [self._wide(beam, qz, shape)]
+        pc, pr = self.predict(qz)
+        half, out = self.half_window(qz), []
+        for coupling in (1.0, 0.0):
+            p = np.array(self.params, float)
+            p[3] = coupling
+            fc, fr = (float(v) for v in spot_model(qz, self.wavelength, self.distance, p, self.sign))
+            if math.hypot(fc - pc, fr - pr) > half:
+                out.append(self._window(beam, (fc, fr), half, shape))
+        return out
 
     def seed(self, image, beam, qz):
         """(col, row) where peakLocate starts on this frame, whether the spot was found there, and the region."""
+        self._switch = False
         pc, pr = self.predict(qz)
         guess = [int(round(beam[0] + pc)), int(round(beam[1] + pr))]
-        c0, c1, r0, r1 = reg = self.region(beam, qz, image.shape)
+        shape = np.shape(image)
+        first = self.region(beam, qz, shape)
+        rest = self._fallbacks(beam, qz, shape) if self.params is not None else []
+        rects = [first] + rest + [self._wide(beam, qz, shape)]       # the wide one sets the background's boxes too
+        c0, r0 = min(q[0] for q in rects), min(q[2] for q in rects)
+        c1, r1 = max(q[1] for q in rects), max(q[3] for q in rects)
         b = self.box
         sub = np.nan_to_num(np.asarray(image[r0:r1 + 1, c0:c1 + 1], float), nan=0.0, posinf=0.0, neginf=0.0)
         sub[sub < 0] = 0.0                                   # the 1M's gaps and bad pixels (-1, -2)
         if sub.shape[0] < b or sub.shape[1] < b:
-            return guess, False, reg
+            return guess, False, first
         cum = np.zeros((sub.shape[0] + 1, sub.shape[1] + 1))
         cum[1:, 1:] = sub.cumsum(0).cumsum(1)
-        sums = cum[b:, b:] - cum[:-b, b:] - cum[b:, :-b] + cum[:-b, :-b]
-        r, c = np.unravel_index(int(np.argmax(sums)), sums.shape)
-        if not spot_beats(sums, r, c, b, self.sigmas):
-            return guess, False, reg
-        return [c0 + int(c) + b // 2, r0 + int(r) + b // 2], True, reg
+        sums = cum[b:, b:] - cum[:-b, b:] - cum[b:, :-b] + cum[:-b, :-b]    # the box whose corner is [r, c]
+        cols = c0 + np.arange(sums.shape[1]) + b // 2                       # ... and its centre pixel
+        rows = r0 + np.arange(sums.shape[0]) + b // 2
+
+        def best(rect):
+            """The brightest box centred in ``rect``, if it is a spot: its centre (col, row), else None."""
+            a0, a1, q0, q1 = rect
+            ok = ((rows >= q0) & (rows <= q1))[:, None] & ((cols >= a0) & (cols <= a1))[None, :]
+            if not ok.any():
+                return None
+            r, c = np.unravel_index(int(np.argmax(np.where(ok, sums, -np.inf))), sums.shape)
+            return [int(cols[c]), int(rows[r])] if spot_beats(sums, r, c, b, self.sigmas) else None
+
+        hit = best(first)
+        if hit:
+            return hit, True, first
+        for rect in rest:
+            hit = best(rect)
+            if hit:
+                self._switch = self.settled          # another coupling than the settled model's: begin again there
+                return hit, True, rect
+        return guess, False, first
 
     def add(self, qz, centre, beam, shape=None):
-        """Record this frame's spot (reader col, row) as the next frame's seed. ``shape`` (rows, cols): a centre
+        """Record this frame's spot (reader col, row) and fit the geometry again. ``shape`` (rows, cols): a centre
         outside the frame, or not finite, is not recorded (#464: one would make the next search cover half the
-        frame); returns whether it was."""
+        frame), nor one off the settled model (``on_geometry``); returns whether it was."""
         c, r = float(centre[0]), float(centre[1])
         if not (math.isfinite(c) and math.isfinite(r)):
             return False
         if shape is not None and not (0 <= c < shape[1] and 0 <= r < shape[0]):
             return False
+        if not self.on_geometry(qz, (c, r), beam):
+            return False
         self.history.append((float(qz), c - beam[0], r - beam[1]))
+        if self._switch:                                     # a stage that started to follow: begin again here
+            self.start, self._switch = len(self.history) - 1, False
+        self._refit()
         return True
+
+    def _refit(self):
+        """Fit the model to its spots, dropping the oldest until it holds every one within ``GEOM_TOL``."""
+        while True:
+            params, d, cov = fit_spot_model(self.history[self.start:], self.wavelength, self.distance, self.sign)
+            if len(self.history) - self.start <= 1 or float(np.max(d)) <= GEOM_TOL:
+                break
+            self.start += 1
+        self.params, self.cov = params, cov
+        self.rms = float(np.sqrt(np.mean(d ** 2))) if len(d) else 0.0
 
     def follow(self, detector, image, error, monitor, beam_xy, qz, search=3):
         """Find this frame's spot and record it, without summing an ROI (to bring a track up to a later frame):
@@ -275,6 +479,9 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
             scen = [int(round(beam[0] + pc)), int(round(beam[1] + pr))]
             start, found, region = track.seed(image, beam, qz)
     cenx, ceny = detector.peakLocate(image, error, cen=start, mon=monitor, window=search)
+    off = track is not None and not (found and track.on_geometry(qz, (cenx, ceny), beam))
+    if off:                                 # #464: a dark frame, or a centre not where the geometry puts the spot
+        found, (cenx, ceny) = False, scen
     slitx, slity = slit
     if direction == 'H':
         bg = bg_offset_deg * distance * np.pi / 180 / PIXEL_MM / slitx
@@ -290,6 +497,8 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
             for c, r in corrected:
                 error[r, c] = np.sqrt(max(image[r, c], 0.0))
             cenx, ceny = detector.peakLocate(image, error, cen=start, mon=monitor, window=search)   # detector's arrays from the corrected frame
+            if off:
+                cenx, ceny = scen
     sig, sigerr, lbg, lbgerr, rbg, rbgerr = detector.sumROI(slit=use, cen=[cenx, ceny],
                                                            dir=direction, bg=bg)
     net, neterr = detector.netROI()     # legacy: sqrt(sigerr² + (lbgerr² + rbgerr²)/4)

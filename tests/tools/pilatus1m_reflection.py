@@ -4,18 +4,21 @@ hand-off 12, `docs/handoff_out/12-pilatus-1m-reflection.md`).
 On the 1M the spot moves along the beam's row, but by how much and which way depends on the run: with the detector
 still, D tan 2α / p from the beam (``lss_core.reflectivity.spot_shift``) toward smaller reader columns in a 2026
 run; the other way and by 450 px per Å⁻¹ before 2019; and in specular scans above Qz 0.2 not at all, the 1M's stage
-following the reflection, except on the first frame (#335, #338). So the reader finds the spot frame by frame
-(``SpotTrack``, used by ``Experiment.reflectivity`` and the window's Ref Patch): it searches from the beam pixel to
-where the spot would be if it went on as before, and seeds the next frame with what it found. This runner reduces
-every 1M scan it is given exactly as ``Experiment.reflectivity`` does (same slit, background, direction, errors and
-search) and measures:
+following the reflection, except on the first frame or two (#335, #338). So the reader finds the spot frame by
+frame (``SpotTrack``, used by ``Experiment.reflectivity`` and the window's Ref Patch): it fits the scan's geometry
+(the coupling of the 1M's stage to the reflection, the roll, the tilt, the beam pixel's error) to the spots found so
+far and searches about its prediction (#464). This runner reduces every 1M scan it is given exactly as
+``Experiment.reflectivity`` does (same slit, background, direction, errors and search), frames below Qz
+``QZ_MAX`` only (above it the scans are not specular), and measures:
 
 - each frame: the spot's offset from the beam pixel along the row and across it, the still detector's
   prediction there, how far the spot was from where the track expected it, whether it was found, its strength
   (net / error), and whether it sat at the edge of the search (the box may then be on something else);
-- per scan: the kind (the spot moving with Qz, or followed: within 6 px of the beam after the first frame), the
-  offsets per Å⁻¹ along and across, the motion over the still detector's (1: still; negative: the other way;
-  near 0: followed), the first frame's lag in a followed scan, and the track's largest miss.
+- per scan: the coupling the track fitted last (0: a still 1M; 1: followed; above 1: the other way), the kind
+  (followed: the coupling within ``COUPLED`` of 1; else moving), the offsets per Å⁻¹ along and across, the motion
+  over the still detector's (1: still; negative: the other way; near 0: followed), the first frame's lag in a
+  followed scan (from the first spot on the track's last model, so a lag of two or three frames is measured too), and
+  the track's largest miss.
 
     python tests/tools/pilatus1m_reflection.py --spec SPEC [SPEC ...] --out DIR [--scans N ...]
 
@@ -36,7 +39,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 
 CLEAR_SNR = 5.0        # a frame's spot is clear when its net signal is 5 errors or more
-FOLLOWED_PX = 6.0      # a scan is followed when every clear spot after the first is this near the beam (real: 3-4)
+QZ_MAX = 1.25          # frames at or above this Qz are left out: no specular spot there on real scans (#464 item 5)
+COUPLED = 0.05         # a scan is followed when its fitted coupling is this near 1 (#464): a run before 2019, 1.14
 EDGE_PX = 2            # a spot this near the search rectangle's border is "at the edge"
 HC_KEV_A = 12.398419843   # h c in keV Å
 
@@ -62,14 +66,15 @@ def is_1m_reflectivity(exp, scan):
         frames = exp.frames([scan])
     except Exception:
         return False
-    qz = [f.qz for f in frames]
+    qz = [f.qz for f in frames if f.qz < QZ_MAX]
     return len(qz) >= 3 and max(qz) - min(qz) > 0.005
 
 
 def measure_scan(exp, scan, slit=(21, 11), bg_offset=0.5, direction='H', errors=None):
     """Every frame of ``scan``, reduced as ``Experiment.reflectivity`` reduces it: a dict per frame with qz, still
     (the still detector's offset, px), along and across (the spot's offset from the beam pixel), dx and dy (from
-    where the track expected it), found, snr and edge."""
+    where the track expected it), found, snr and edge, and the coupling the track fitted last and whether the frame's
+    spot is on that last model ('on_model'). Frames at Qz ``QZ_MAX`` and above are left out."""
     from TwoDDetector import TwoDDetector
     from lss_core import reflectivity as refl
     from lss_core.errors import as_model
@@ -78,6 +83,8 @@ def measure_scan(exp, scan, slit=(21, 11), bg_offset=0.5, direction='H', errors=
     sp = exp.scans[scan].parameters
     track, rows, first = None, [], True
     for f in exp.frames([scan]):
+        if not f.qz < QZ_MAX:
+            continue
         det.openFile(f.path)
         if track is None:
             track = refl.SpotTrack(sp['Wavelength'], f.distance)
@@ -90,7 +97,12 @@ def measure_scan(exp, scan, slit=(21, 11), bg_offset=0.5, direction='H', errors=
         rows.append(dict(qz=float(f.qz), still=float(refl.spot_shift(f.qz, sp['Wavelength'], f.distance)),
                          along=float(cx - beam[0]), across=float(cy - beam[1]),
                          dx=float(info['offset'][0]), dy=float(info['offset'][1]), found=bool(info['found']),
-                         snr=float(row[1] / row[2]) if row[2] > 0 else float('nan'), edge=bool(edge)))
+                         snr=float(row[1] / row[2]) if row[2] > 0 else float('nan'), edge=bool(edge),
+                         n_spots=len(track.history)))
+    coupling = float(track.params[3]) if track is not None and track.params is not None else float('nan')
+    for r in rows:
+        r['coupling'] = coupling
+        r['on_model'] = r.pop('n_spots') > track.start
     return rows
 
 
@@ -100,20 +112,23 @@ def summarise(rows):
     still detector's; the first frame's lag when followed; the track's largest miss after the first two frames."""
     clear = [r for r in rows if r['found'] and np.isfinite(r['snr']) and r['snr'] >= CLEAR_SNR and not r['edge']]
     later = [r for r in clear if r is not rows[0]]
-    followed = bool(later) and all(abs(r['along']) <= FOLLOWED_PX for r in later)
+    coupling = rows[0]['coupling'] if rows else float('nan')
+    followed = bool(later) and abs(coupling - 1.0) <= COUPLED
 
     def per(sel, key, by='qz'):
         x = np.array([r[by] for r in sel], float)
         y = np.array([r[key] for r in sel], float)
         return float(np.sum(x * y) / np.sum(x * x)) if len(sel) and np.any(x) else float('nan')
-    lag = rows[0]['along'] - later[0]['along'] if followed and rows[0] in clear else float('nan')
+    held = [r for r in clear if r['on_model']]
+    lag = rows[0]['along'] - held[0]['along'] if followed and rows[0] in clear and held and held[0] is not rows[0] \
+        else float('nan')
     miss = [math.hypot(r['dx'], r['dy']) for r in clear if r is not rows[0] and r is not rows[1]] if len(rows) > 2 \
         else []
     return dict(frames=len(rows), found=sum(r['found'] for r in rows), clear=len(clear),
                 at_edge=sum(r['edge'] for r in rows), kind='followed' if followed else ('moving' if later else 'unclear'),
                 along_per_qz=per(later, 'along'), across_per_qz=per(later, 'across'),
                 over_still=per(later, 'along', by='still'), first_lag=lag,
-                max_miss=float(max(miss)) if miss else float('nan'))
+                max_miss=float(max(miss)) if miss else float('nan'), coupling=coupling)
 
 
 def main(argv=None):
@@ -137,6 +152,8 @@ def main(argv=None):
             except Exception as e:          # a scan that cannot be reduced is listed, not fatal
                 print('skipped a scan: %s' % type(e).__name__)
                 continue
+            if not rows:
+                continue
             n += 1
             label = 'R1M-%02d' % n
             energy = HC_KEV_A / float(exp.scans[scan].parameters['Wavelength'])
@@ -148,7 +165,7 @@ def main(argv=None):
             s = summarise(rows)
             scans_out.append((label, '%.2f' % energy, s['frames'], s['found'], s['clear'], s['at_edge'], s['kind'],
                               '%.0f' % s['along_per_qz'], '%.0f' % s['across_per_qz'], '%.3f' % s['over_still'],
-                              '%.0f' % s['first_lag'], '%.1f' % s['max_miss']))
+                              '%.0f' % s['first_lag'], '%.1f' % s['max_miss'], '%.3f' % s['coupling']))
             print('%s: %d frames, %d found, %d clear, %d at the edge; %s, %s px per 1/A along, %s across, %s of a '
                   'still detector' % (label, s['frames'], s['found'], s['clear'], s['at_edge'], s['kind'],
                                       '%.0f' % s['along_per_qz'], '%.0f' % s['across_per_qz'], '%.3f' % s['over_still']))
@@ -162,7 +179,7 @@ def main(argv=None):
                                 'found', 'snr', 'at_edge'], frames_out)
     write('public_scans.csv', ['label', 'energy_kev', 'frames', 'found', 'clear', 'at_edge', 'kind',
                                'along_px_per_inv_a', 'across_px_per_inv_a', 'over_still', 'first_lag_px',
-                               'max_miss_px'], scans_out)
+                               'max_miss_px', 'coupling'], scans_out)
     write('key_private.csv', ['label', 'spec_file', 'scan'], key)
     print('%d scan%s; tables in %s (key_private.csv stays private)' % (n, '' if n == 1 else 's', out))
     return scans_out

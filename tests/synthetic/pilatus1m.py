@@ -11,11 +11,18 @@ real pixel. The shapes and rates were measured on real 1M frames, and only those
   leaves the beam pixel along the file's rows by D tan 2α / p, toward larger file rows (smaller reader columns).
   Real: 742-758 px per Å⁻¹, which D 2000 mm and λ 0.4 Å give.
 - ``'following'``: a specular scan above Qz 0.2 in which the 1M's stage (``PD1M_X``, ``PD1M_Z``) follows the
-  reflection, so the spot stays 3-4 px from the beam pixel. Optionally (the default) the first frame sits where a
+  reflection, so the spot stays 3-4 px from the beam pixel (as hand-off 12 measured; on one newer run that was most
+  likely a spot by the beam pixel that is not the reflection, which sat 12-20 px out: #464,
+  ``docs/notes/2026-12-07-1m-reflection-is-the-moving-spot.md``). Optionally (the default) the first frame sits where a
   still detector would put it (about 148 px out at Qz 0.2), as on real data where the stage had not yet moved.
 - ``'reversed'``: a reflectivity series with the arm set for each point (as in a run before 2019). The spot walks
   the other way, toward smaller file rows (larger reader columns), by 450 px per Å⁻¹, and drifts sideways by
   47 px per Å⁻¹. The owner says the sideways drift matches the geometry.
+
+**Two more, made by the exact geometry** (#464; ``ray_hit``, ``Kind.coupling``): ``'tilted'``, a still 1M on a
+plane tilted 4° with the sample rolled 1.5° and the header's beam pixel off by (2, -3) px; ``'lagging'``, a
+followed scan whose stage starts on the fourth frame, with 70 % of the spot in a streak along the row, a brighter
+patch 39 px from the beam and a spot too faint to find by Qz 1.2.
 
 The SPEC file does not say which kind a scan is. Real files give ``PD1M_X`` and ``PD1M_Z`` only at a scan's
 start (``#P8`` there; here in the ``#P0`` block) and never record whether tracking was on. So the generator
@@ -95,6 +102,15 @@ class Kind:
     n0: float = 1.6e5                  # net counts per second at qz[0]
     power: float = 1.0
     bad_pixels: int = 200
+    # The exact geometry (#464), when ``coupling`` is set: the specular ray, turned ``roll`` degrees about the beam,
+    # meets the detector's plane, tilted ``tilt`` degrees about the horizontal (``ray_hit``), and the stage moves the
+    # plane up by ``coupling`` x D tan 2α (0 still, 1 followed), except on the first ``lag`` frames (not yet moved)
+    coupling: float = None
+    roll: float = 0.0
+    tilt: float = 0.0
+    lag: int = 0
+    beam_error: tuple = (0.0, 0.0)   # file (rows, cols) from the header's beam pixel to the true one
+    patch: tuple = None          # a brighter rectangle: (file row, file col, rows, cols, counts per pixel per second)
 
 
 PRESETS = {
@@ -107,6 +123,15 @@ PRESETS = {
                      distance=2800.0, wavelength=1.24, rows_per_q=-450.0, cols_per_q=47.0,
                      sigma_along=(0.62, 2.9), sigma_across=2.0, streak_share=0.1, background=0.6, n0=3.8e4,
                      power=2.0),
+    # the exact geometry (#464): a still 1M on a plane tilted 4° with the sample rolled 1.5°, up to Qz 0.15 as above
+    'tilted': Kind('tilted', tuple(np.round(np.linspace(0.04, 0.15, 8), 4)), 3.0, coupling=0.0, roll=1.5, tilt=4.0,
+                   beam_error=(2.0, -3.0)),
+    # a followed scan whose stage starts on the fourth frame, with a strong streak along the row (as at Qz above
+    # 0.3) and a brighter patch whose corner is 39 px from the beam (as at Qz 0.8-1.2; #464 items 3 and 4)
+    'lagging': Kind('lagging', tuple(np.round(np.linspace(0.2, 1.2, 21), 4)), 7.0, coupling=1.0, lag=3,
+                    beam_error=(3.5, 0.0),
+                    sigma_along=(1.85, 0.0), sigma_across=0.9, streak_share=0.7, streak_px=25.0, background=1.3,
+                    n0=1.0e6, power=6.0, patch=(542, 560, 60, 60, 2.0)),
 }
 
 
@@ -140,12 +165,33 @@ def still_shift(qz, wavelength, distance):
     return distance * math.tan(2 * a) / PIXEL_MM
 
 
+def ray_hit(qz, wavelength, distance, roll_deg=0.0, tilt_deg=0.0):
+    """(file rows, file columns) in pixels from the beam pixel where the specular ray meets the detector's plane,
+    solved as three linear equations s d = P0 + u a + v b (the ray from the sample; the plane through the beam's
+    point P0 = (D, 0, 0) along its axes a, b), written apart from the reader's closed form on purpose
+    (``lss_core.reflectivity.specular_hit``), so that a test can hold one against the other. The beam along x, z up;
+    the ray at 2α from it, turned ``roll_deg`` about it from the vertical; the plane tilted ``tilt_deg`` about y."""
+    a2 = 2 * math.asin(qz * wavelength / (4 * math.pi))
+    phi, tau = math.radians(roll_deg), math.radians(tilt_deg)
+    d = np.array([math.cos(a2), math.sin(a2) * math.sin(phi), math.sin(a2) * math.cos(phi)])
+    across = np.array([0.0, 1.0, 0.0])
+    up = np.array([-math.sin(tau), 0.0, math.cos(tau)])
+    s, u, v = np.linalg.solve(np.column_stack([d, -across, -up]), np.array([distance, 0.0, 0.0]))
+    return v / PIXEL_MM, u / PIXEL_MM
+
+
 def positions(kind):
     """(file row, file column, tracking) of the spot for each point of ``kind``."""
     y0, x0 = kind.beam[1], kind.beam[0]
     out = []
     for j, q in enumerate(kind.qz):
-        if kind.fixed_rows is not None and not (kind.first_frame_lag and j == 0):
+        if kind.coupling is not None:
+            dy, dx = ray_hit(q, kind.wavelength, kind.distance, kind.roll, kind.tilt)
+            moved = j >= kind.lag
+            if moved:
+                dy -= kind.coupling * kind.distance * math.tan(2 * math.asin(q * kind.wavelength / (4 * math.pi)))                     / PIXEL_MM
+            out.append((y0 + kind.beam_error[0] + dy, x0 + kind.beam_error[1] + dx, moved and kind.coupling > 0))
+        elif kind.fixed_rows is not None and not (kind.first_frame_lag and j == 0):
             out.append((y0 + kind.fixed_rows, x0, True))
         elif kind.fixed_rows is not None:
             out.append((y0 + still_shift(q, kind.wavelength, kind.distance), x0, False))
@@ -195,6 +241,9 @@ def frame(kind, j, row, col, rng, m, noise=True):
     toward = 1 if kind.beam[1] > row else -1
     shape, (r0, c0) = spot_image(row, col, sa, kind.sigma_across, kind.streak_share, kind.streak_px, toward)
     lam = np.full((H, W), kind.background * t)
+    if kind.patch is not None:
+        pr, pc, ph, pw, level = kind.patch
+        lam[pr:pr + ph, pc:pc + pw] += level * t
     rs, cs = slice(max(r0, 0), min(r0 + shape.shape[0], H)), slice(max(c0, 0), min(c0 + shape.shape[1], W))
     lam[rs, cs] += n * shape[rs.start - r0:rs.stop - r0, cs.start - c0:cs.stop - c0]
     img = rng.poisson(lam).astype(np.int32) if noise else np.round(lam).astype(np.int32)

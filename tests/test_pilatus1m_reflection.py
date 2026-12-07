@@ -33,13 +33,15 @@ def test_the_offsets_are_measured_frame_by_frame(tmp_path):
     along = np.array([float(f['along_px']) for f in frames])
     assert np.all(still < 0) and still[0] == pytest.approx(-27.5, abs=0.1)   # smaller column index, as in 2026
     assert np.all(np.abs((along - still)[[0, 1, 3]]) <= 1.0) and (along - still)[2] == pytest.approx(5.0, abs=1.0)
-    assert [float(f['dx_px']) for f in frames] == [-28, 1, 5, -7]           # from the beam, then from the track
-    assert all(f['found'] == '1' and f['at_edge'] == '0' and abs(float(f['across_px'])) <= 1 and float(f['snr']) > 5
-               for f in frames)
+    assert [float(f['dx_px']) for f in frames] == [-28, 1, 4, -7]           # from the beam, then from the track
+    assert all(f['found'] == '1' and abs(float(f['across_px'])) <= 1 and float(f['snr']) > 5 for f in frames)
+    # the step back out is 7 px from the geometry fitted to three spots, one of them 5 px short: inside the search
+    # about the prediction (its spread on three spots), near its edge (#464)
+    assert [f['at_edge'] for f in frames] == ['0', '0', '0', '1']
     s = _read(out / 'public_scans.csv')[0]
-    assert (s['frames'], s['found'], s['clear'], s['at_edge'], s['kind']) == ('4', '4', '4', '0', 'moving')
+    assert (s['frames'], s['found'], s['clear'], s['at_edge'], s['kind']) == ('4', '4', '3', '1', 'moving')
     assert 0.9 < float(s['over_still']) < 1.0                               # the short frame pulls it below 1
-    assert float(s['max_miss_px']) == pytest.approx(7.0, abs=1.0)
+    assert float(s['max_miss_px']) == pytest.approx(4.0, abs=1.0)        # the short spot; the step back is at the edge
     assert s['first_lag_px'] == 'nan' and float(s['energy_kev']) == pytest.approx(10.0, abs=0.1)
 
 

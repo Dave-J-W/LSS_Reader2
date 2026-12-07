@@ -120,9 +120,10 @@ def test_1m_reflectivity_finds_the_spot_along_the_row(tmp_path):
     net = r.per_scan[1][:, 1]
     assert np.allclose(net / net[0], amp / amp[0], rtol=0.01)
     # offsets from where the box expected the spot (#238, 2026-12-01; before, from D tan 2α / p: point 2 only):
-    # the first frame's from the beam pixel, then each from the last spot scaled by Qz, so the 5 px short spot of
-    # point 2 and the step back out at point 3 are reported (> 2 px)
-    assert [o[:3] for o in r.beam_offsets] == [(1, 0, -28), (1, 2, 5), (1, 3, -7)]
+    # the first frame's from the beam pixel, then each from the geometry fitted to the spots before it (#464,
+    # 2026-12-07; before, the last spot scaled by Qz: 5 px at point 2), so the 5 px short spot of point 2 and the
+    # step back out at point 3 are reported (> 2 px)
+    assert [o[:3] for o in r.beam_offsets] == [(1, 0, -28), (1, 2, 4), (1, 3, -7)]
     assert all(found for (_, _, found) in r.spots.values()) and len(r.spots) == 4
     f = exp.frames([1])[0]
     det = TwoDDetector('Pilatus')
@@ -153,9 +154,10 @@ def _spot_frame(spot=None, hot=None, shape=(60, 400), bg=2.0, amp=400.0, seed=0)
     return img
 
 
-def test_spot_track_predicts_from_the_last_spot_and_searches_the_span():
-    """SpotTrack (#238): the first frame searched D tan 2α / p either way along the row; later frames from the
-    beam pixel to the last spot scaled by Qz, SEARCH_1M beyond; offsets in the reader's frame."""
+def test_spot_track_predicts_from_the_geometry_and_searches_about_it():
+    """SpotTrack (#238): the first frame searched D tan 2α / p either way along the row; later frames about where
+    the geometry fitted to the spots so far puts it (#464), ``half_window`` either way; offsets in the reader's
+    frame."""
     from lss_core import reflectivity as refl
     t = refl.SpotTrack(synth.WAVELENGTH, D_1M)
     beam = [200, 30]
@@ -165,10 +167,14 @@ def test_spot_track_predicts_from_the_last_spot_and_searches_the_span():
     assert (r0, r1) == (30 - refl.SEARCH_1M, 30 + refl.SEARCH_1M)
     assert t.predict(0.02) == (0.0, 0.0)
     t.add(0.02, (180, 31), beam)
-    assert t.predict(0.04) == (-40.0, 2.0)                     # twice the Qz, twice the offset, both ways
-    assert t.region(beam, 0.04, (60, 400)) == (160 - refl.SEARCH_1M, 200 + refl.SEARCH_1M, 30 - refl.SEARCH_1M,
-                                               32 + refl.SEARCH_1M)
-    assert t.region(beam, 0.04, (40, 210))[1] == 209 and t.region(beam, 0.04, (40, 210))[3] == 39   # inside the frame
+    pc, pr = t.predict(0.04)            # a spot 20 px out where a still 1M puts it 27.5: coupling 0.27, roll 3°
+    assert pc == pytest.approx(-40.0, abs=0.5) and 0.9 <= pr <= 2.0   # one spot cannot tell a roll from the beam
+    #                                                                  pixel's error: about twice along, 1-2 px across
+    h = t.half_window(0.04)
+    assert refl.GEOM_WINDOW < h <= refl.SEARCH_1M
+    c0, c1, r0, r1 = t.region(beam, 0.04, (60, 400))
+    assert c0 <= 200 + pc - h + 1 and c1 >= 200 + pc + h - 1 and r0 <= 32 - h + 1 and r1 >= 32 + h - 1
+    assert t.region(beam, 0.04, (40, 170))[1] == 169             # inside the frame
 
 
 def test_spot_track_outlasts_a_hot_pixel_and_a_dark_frame():
