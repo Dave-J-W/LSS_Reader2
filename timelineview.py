@@ -228,7 +228,6 @@ class HeightThumb(QGraphicsItem):
         """The points and the fit in the thumbnail's pixels: (data, fit) as lists of (x, y). #477: the x range is
         worked out once, and the points mapped as arrays (the range was worked out again for every point: 52,000
         np.ptp calls, 0.5 s of the view's 1.2 s at 3,000 scans); the same numbers as before, bit for bit."""
-        import numpy as np
         if x is None or y is None or len(x) < 2:
             return [], []
         x, y = np.asarray(x, float), np.asarray(y, float)
@@ -254,7 +253,6 @@ class HeightThumb(QGraphicsItem):
 
     def _polygons(self):
         """The data and the fit as QPolygonF, made once (#477: paint made a QPointF per point at every paint)."""
-        from PyQt5.QtCore import QPointF
         return tuple(QPolygonF([QPointF(px, py) for px, py in pts]) for pts in (self.points, self.fit))
 
     def boundingRect(self):
@@ -283,7 +281,6 @@ class ResultThumb(HeightThumb):
     date; a dashed grey box saying why for a placeholder."""
 
     def __init__(self, item, size=(THUMB_W, THUMB_H)):
-        import numpy as np
         d = item.data
         x = y = None
         if item.kind == 'gid map':
@@ -356,12 +353,13 @@ class TimelineView(QGraphicsView):
         self.span = 1.0
         self.offset = 0.0
         self.items = self._no_items()
-        self.groups = {}                 # #477: name -> _Lane: the lanes, and 'grid', 'gaps', 'lines' across them
+        self.groups = {}                 # #477: name -> _Lane: the lanes, and 'grid', 'gaps', 'lines', 'sessions' across them
         self._frame = None               # #477: (t0, UTC offset) the items were drawn for; another: drawn anew
         self._crowds, self._extra_crowd = {}, []
         self.made = 0                    # #477: items made so far (a live tick makes only the new scans')
         self._quiet = 0                  # #477: inside a zoom or a fit, which declutter once at their end
         self._crowd_x = None             # #477: the crowd sorted by scene x, and its widest item (px); None: to sort
+        self._shown = None               # #477: (scale, shown? per item of _crowd_x): the walk from the first label
         self.horizontalScrollBar().valueChanged.connect(self._scrolled)
         self.notes = []
         self.answer_of = lambda event: ''
@@ -469,8 +467,8 @@ class TimelineView(QGraphicsView):
             self._drop()
             self._frame, fitted = frame, True
         self.t0, self.span = t0, max(t1 - t0, 1.0)
-        self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
         with self._still():
+            self.scene().setSceneRect(QRectF(-0.02 * self.span, 0, 1.04 * self.span, self.total_height()))
             self._draw(tl)
             if fitted:
                 self.fit_all()
@@ -509,13 +507,14 @@ class TimelineView(QGraphicsView):
             self.crowd, self._crowd_x = crowd, None
 
     # the groups' stacking (the lane separators lowest, the gaps' hatching under the lanes, the dose over the sx line,
-    # the "set sh 0" and session lines over everything), and where each group's origin is
-    GROUP_Z = {'grid': -10, 'gaps': -5, 'dose': 2, 'lines': 5}
+    # the "set sh 0" lines over everything; the session lines in a group of their own at 0, under the dose and the
+    # notes as they were: a child stacks only among its siblings), and where each group's origin is
+    GROUP_Z = {'grid': -10, 'gaps': -5, 'dose': 2, 'lines': 5, 'sessions': 0}
 
     def _group_y(self, name):
         if name == 'grid':
             return 0.0
-        if name in ('gaps', 'lines'):
+        if name in ('gaps', 'lines', 'sessions'):
             return float(AXIS_H)                                # across every lane, from the axis down
         return float(self.lane_top('sx' if name == 'dose' else name)[0])
 
@@ -613,20 +612,32 @@ class TimelineView(QGraphicsView):
                 placed.append((p.x(), p.y(), r.width(), r.height(), item))
             placed.sort(key=lambda b: b[0])
             self._crowd_x = ([b[0] for b in placed], placed, max([b[2] for b in placed] or [0.0]))
+            self._shown = None
         xs, placed, widest = self._crowd_x
+        if self._shown is None or self._shown[0] != m:    # the answer of a walk from the first label, at this scale
+            self._shown = (m, self._walk(placed, m))
+        answer = self._shown[1]
         vw = self.viewport().width()
         left, right = self.mapToScene(0, 0).x(), self.mapToScene(vw, 0).x()
         a = bisect.bisect_left(xs, left - (widest + CROWD_GAP) / m)
         b = bisect.bisect_right(xs, right)
-        boxes = [(x * m, y, w, h, item) for x, y, w, h, item in placed[a:b]]
-        shown = []                                     # (left, top, right, bottom) of the items shown, in reach
-        g = CROWD_GAP
-        for x, y, w, h, item in boxes:
+        for k in range(a, b):                          # only these are set: a scroll never changes the answer
+            placed[k][4].setVisible(answer[k])
+
+    @staticmethod
+    def _walk(placed, m):
+        """Which of the crowd (``placed``, by x) are shown at scale ``m``, walking from the first: plain numbers, a
+        few thousand of them (#477: the answer must not depend on where the view starts, or the labels would
+        change as the user scrolls)."""
+        out, shown, g = [], [], CROWD_GAP              # shown: (left, top, right, bottom) of those in reach
+        for x, y, w, h, _item in placed:
+            x *= m
             shown = [b for b in shown if b[2] + g > x]   # the ones ending before x can no longer overlap
             free = all(not (y < b[3] and b[1] < y + h) for b in shown)
-            item.setVisible(free)
+            out.append(free)
             if free:
                 shown.append((x, y, x + w, y + h))
+        return out
 
     def _scrolled(self, _value):
         """A scroll by the user (a drag, the scroll bar): what came into view is decluttered (#477)."""
@@ -815,7 +826,9 @@ class TimelineView(QGraphicsView):
         for xy in piece[1:]:
             path.lineTo(*xy)
         item = _SmoothPath(path, lane)
-        item.setPen(self._pen('#444444', 1.5))
+        pen = self._pen('#444444', 1.5)
+        pen.setCapStyle(Qt.FlatCap)                             # the pieces abut without a doubled corner
+        item.setPen(pen)
         item.setToolTip(tip)
         return item
 
@@ -876,7 +889,7 @@ class TimelineView(QGraphicsView):
             data = ('result', it.rid)
         bar = QGraphicsRectItem(self._x(it.t0), h - 6, max(self._x(it.t1) - self._x(it.t0), 1e-9), 3, lane)
         bar.setBrush(QBrush(QColor('#bdbdbd')))
-        bar.setPen(QPen(Qt.NoPen))
+        bar.setPen(self._pen('#bdbdbd'))                        # a 1 px outline: never narrower than a pixel
         bar.setToolTip(tip)
         thumb = ResultThumb(it, self.rthumb)
         thumb.setParentItem(lane)
@@ -896,7 +909,6 @@ class TimelineView(QGraphicsView):
     def _env(self):
         """The chosen column as a strip chart, one line per scan (no line drawn
         across the time between scans), scaled to the lane."""
-        import numpy as np
         _y, h = self.lane_top('env')
         tr = self.env
         self.items['env'] = []
@@ -921,17 +933,17 @@ class TimelineView(QGraphicsView):
         ts, vs, ns = ts[order], vs[order], ns[order]
         cut = np.flatnonzero(np.diff(ns)) + 1
         geometry = (tr.name, unit, lo, hi, h)
-        pairs = [(('label', geometry, tip), lambda lane: [self._label('%s%s  %.4g – %.4g' % (tr.name, unit, lo, hi), 4,
-                                                                      1, colour='#00838f', tip=tip, size=7,
-                                                                      parent=lane)])]
+        pairs = []
         runs = list(zip(np.split(ts, cut), np.split(vs, cut), np.split(ns, cut)))
         for t, v, n in runs:
             # the key stands for the values by their count and sum: a reading's arrays never change after they
             # are read (a new reading gives new objects)
             key = ('scan', int(n[0]), len(t), float(t[0]), float(t[-1]), float(np.sum(v)), geometry)
             pairs.append((key, lambda lane, t=t, v=v: [self._make_env(t, v, lo, scale, h, lane)]))
+        pairs.append((('label', geometry, tip), lambda lane: [self._label(       # last: drawn over the paths
+            '%s%s  %.4g – %.4g' % (tr.name, unit, lo, hi), 4, 1, colour='#00838f', tip=tip, size=7, parent=lane)]))
         got = self._sync('env', pairs)
-        for (t, v, n), (item,) in zip(runs, got[1:]):           # the tooltip says how many points: kept up to date
+        for (t, v, n), (item,) in zip(runs, got[:-1]):           # the tooltip says how many points: kept up to date
             text = 'S# %d · %s' % (int(n[0]), tip)
             if item.toolTip() != text:
                 item.setToolTip(text)
@@ -996,7 +1008,7 @@ class TimelineView(QGraphicsView):
         pairs, shown = [], []
         rows = {'reset': ([], []), 'macro': ([], [])}
         for e in tl.events:
-            if e.kind in rows:                                   # a dot in its row (#477)
+            if e.kind in rows and e.t == e.t:                    # a dot in its row (#477), none for a NaN time
                 rows[e.kind][0].append(self._x(e.t))
                 rows[e.kind][1].append(e)
             if e.kind in ('gap', 'macro'):
@@ -1030,7 +1042,7 @@ class TimelineView(QGraphicsView):
 
     def _make_event(self, e, answer, tall, lane):
         """The items of event ``e``: the first is its line, marker or "×"; a set-zero's and a re-reference's label
-        next. The lines across every lane belong to the 'lines' group (its origin is below the axis)."""
+        next. The lines across every lane belong to the 'lines' and 'sessions' groups (below the axis)."""
         y = 0                                                  # the events lane is the first: its top is the axis
         x = self._x(e.t)
         colour = EVENT_COLOURS.get(e.kind, '#555555')
@@ -1040,7 +1052,7 @@ class TimelineView(QGraphicsView):
                 colour = '#8c8c8c'
             style = Qt.DashLine if not answer else Qt.SolidLine
             line = QGraphicsLineItem(x, 0, x, tall, self._lane('lines'))
-            line.setPen(self._pen(colour, 1.6, style))
+            line.setPen(self._pen(colour, 2.0, style))      # whole pixels: 1.6 was 1 or 2 by x
             tip = ('%s: %s reset from %g to 0 at %s (after scan %d). "set sh 0" is almost always a new sample, '
                    'occasionally the same one after conditions changed (owner, F83). %s Right-click to answer; '
                    'the answer is kept in the workbook as a note.' %
@@ -1059,7 +1071,7 @@ class TimelineView(QGraphicsView):
             tip = '%s at %s (scan %d)' % (e.text, local, e.after_scan)
             return [self._label('×', x, y + 16, colour=colour, tip=tip, size=10, bold=True, crowd=True, parent=lane)]
         if e.kind == 'session':
-            line = QGraphicsLineItem(x, 0, x, tall, self._lane('lines'))
+            line = QGraphicsLineItem(x, 0, x, tall, self._lane('sessions'))
             line.setPen(self._pen(colour, 1.0, Qt.DotLine))
             line.setToolTip('%s before scan %d' % (e.text, e.after_scan + 1))
             return [line]
@@ -1080,7 +1092,7 @@ class TimelineView(QGraphicsView):
         out = []
         if n.t1 is not None and n.t1 > n.t0:
             r = QGraphicsRectItem(QRectF(x, 4, n.t1 - n.t0, h - 8), lane)
-            r.setPen(QPen(Qt.NoPen))
+            r.setPen(self._pen(QColor(255, 230, 120, 120)))     # a 1 px outline: a short range stays visible
             r.setBrush(QBrush(QColor(255, 230, 120, 120)))
             r.setToolTip(tip)
             out.append(r)
@@ -1234,9 +1246,11 @@ class TimelineView(QGraphicsView):
     def resizeEvent(self, ev):
         refit = self.timeline is not None and self.is_fitted()
         super().resizeEvent(ev)
-        self.fit_lanes(declutter=not refit)                     # a fit follows: it declutters (#477)
+        changed = self.fit_lanes(declutter=not refit)           # a fit follows: it declutters (#477)
         if refit:
             self.fit_all()
+        elif not changed and self.timeline is not None:         # a wider view: its new strip decluttered
+            self.declutter()
 
     def visible_span(self):
         m = self.transform().m11()

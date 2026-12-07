@@ -404,3 +404,169 @@ def test_the_view_draws_without_antialiasing_and_its_curves_with_it(qapp, record
         assert (QPainter.Antialiasing, True) in p.hints
     host.close()
     assert recorder.exceptions == []
+
+
+# ---- #477: the level of detail, fix round 1 (Task 4's review)
+
+
+def _crowd_walk(v):
+    """The labels and thumbnails shown by a walk over the whole crowd from its first item, as BASE declutters it:
+    {item: shown?}, worked out on the items themselves (independent of the view's own cache)."""
+    m, g = v.transform().m11(), timelineview.CROWD_GAP
+    boxes = sorted(((it.scenePos().x() * m, it.scenePos().y(), it.boundingRect().width(),
+                     it.boundingRect().height(), it) for it in v.crowd), key=lambda b: b[0])
+    shown, out = [], {}
+    for x, y, w, h, it in boxes:
+        shown = [b for b in shown if b[2] + g > x]
+        free = all(not (y < b[3] and b[1] < y + h) for b in shown)
+        out[it] = free
+        if free:
+            shown.append((x, y, x + w, y + h))
+    return out
+
+
+def _in_view(v):
+    vw = v.viewport().width()
+    left, right = v.mapToScene(0, 0).x(), v.mapToScene(vw, 0).x()
+    return [it for it in v.crowd if left <= it.scenePos().x() <= right]
+
+
+@needs_nx
+def test_the_labels_shown_are_the_same_at_every_scroll(qapp, recorder, tmp_path):
+    """#477 (Task 4's review): the declutter of what is in view started its walk at the view's left edge, so the
+    labels shown depended on the scroll and changed during a drag (NX repeated 12 times: 12 of 150 labels differ
+    from a walk over the whole crowd at the worst scroll). Now the answer is the whole crowd's, and a scroll only
+    shows it."""
+    ((exp, tl),) = _timelines(tmp_path, (12,))
+    host, v = _host(qapp, (800, 700))
+    v.set_timeline(tl)
+    v.zoom(2.0)
+    bar = v.horizontalScrollBar()
+    positions = list(range(bar.minimum(), bar.maximum(), max((bar.maximum() - bar.minimum()) // 40, 1)))
+    wrong = 0
+    for value in positions + positions[::-1][::3]:                    # a drag: the bar moved, step by step
+        bar.setValue(value)
+        want = _crowd_walk(v)
+        wrong += sum(it.isVisible() != want[it] for it in _in_view(v))
+    assert len(positions) > 10 and wrong == 0
+    for factor in (2.0, 0.5):                                         # and after a zoom, then a scroll
+        v.zoom(factor)
+        bar.setValue(bar.minimum() + (bar.maximum() - bar.minimum()) // 3)
+        want = _crowd_walk(v)
+        assert _in_view(v) and all(it.isVisible() == want[it] for it in _in_view(v))
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_wider_view_declutters_what_comes_into_it(qapp, recorder, tmp_path):
+    """#477 (Task 4's review): a width-only resize while zoomed in left the strip that came into view undecluttered
+    (600 to 1700 px at x4: 34 of 199 items in view wrong)."""
+    ((exp, tl),) = _timelines(tmp_path, (12,))
+    host, v = _host(qapp, (600, 700))
+    v.set_timeline(tl)
+    v.zoom(4.0)
+    assert not v.is_fitted()
+    host.resize(1700, 700)
+    for _ in range(5):
+        qapp.processEvents()
+    assert v.viewport().width() > 1500
+    want = _crowd_walk(v)
+    assert len(_in_view(v)) > 50 and all(it.isVisible() == want[it] for it in _in_view(v))
+    assert _overlaps(v, _in_view(v)) == []
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_session_lines_are_under_the_dose_and_the_notes(qapp, recorder, tmp_path):
+    """#477 (Task 3's review): a session line is a child of a group that paints above the dose lines and the notes;
+    at BASE it was under both. Its own group at z 0, made before the notes lane."""
+    ((exp, tl),) = _timelines(tmp_path, (2,))
+    t0, t1 = tl.range()
+    mid = (t0 + t1) / 2.0
+    tl.events.append(timelinemod.Event(mid, 'session', 3, 'SPEC session restarted (#E)'))
+    note = timelinemod.Note(mid - 50.0, 'a note', 'text', t1=mid + 50.0, rid='n1', version=1)
+    host, v = _host(qapp)
+    v.set_timeline(tl, [note])
+    (line,) = [it for it in v.scene().items() if isinstance(it, QGraphicsLineItem) and it.toolTip().startswith(
+        'SPEC session')]
+    (range_box,) = [it for it in v.scene().items() if isinstance(it, QGraphicsRectItem) and it.toolTip().startswith(
+        'a note')]
+    order = v.scene().items()                                       # topmost first
+    assert order.index(line) > order.index(range_box)
+    assert v.groups['sessions'].zValue() <= v.groups['notes'].zValue() < v.groups['lines'].zValue()
+    assert v.groups['sessions'].scenePos().y() == timelineview.AXIS_H           # from the axis down, across the lanes
+    assert line.line().y2() == v.total_height() - timelineview.AXIS_H
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_env_range_label_is_over_the_env_paths(qapp, recorder, tmp_path):
+    """#477 (Task 3's review): the range label was made first, so the paths painted over it. It is drawn last."""
+    ((exp, tl),) = _timelines(tmp_path, (2,))
+    spans = tl.spans[:2]
+    t = np.linspace(spans[0].t0, spans[-1].t1, 40)
+    track = timelinemod.ColumnTrack('Monc', '', t, np.linspace(0.0, 1.0, 40),
+                                    np.array([spans[0].scan] * 20 + [spans[1].scan] * 20))
+    host, v = _host(qapp)
+    v.set_timeline(tl)
+    v.set_env(track)
+    paths = v.items['env']
+    (label,) = [it for it in v.groups['env'].childItems() if isinstance(it, QGraphicsSimpleTextItem)]
+    order = v.scene().items()                                       # topmost first
+    assert len(paths) == 2 and all(order.index(label) < order.index(p) for p in paths)
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_small_fills_and_lines_keep_a_whole_pixel_width(qapp, recorder, tmp_path):
+    """#477 (Task 4's review): with antialiasing off a fill under a pixel wide with no outline (the result bar, a
+    short note's range) vanished at some x, and a 1.6 px line was 1 or 2 px by x. Each stays visible at every
+    sub-pixel offset; the set-zero line has a whole-pixel width; the sx pieces end flat."""
+    from PyQt5.QtCore import Qt
+    ((exp, tl),) = _timelines(tmp_path, (2,))
+    t0, t1 = tl.range()
+    host, v = _host(qapp)
+    v.set_timeline(tl)
+    m = v.transform().m11()
+    bad = []
+    for k in range(5):
+        x = t0 + (t1 - t0) * 0.37 + k * 0.2 / m                       # fifths of a pixel apart
+        red = timelinemod.Reduced('', 'reflectivity', 'R', 1, [tl.spans[0].scan], x, x, placeholder='not reduced')
+        note = timelinemod.Note(x, 'n', 'text', t1=x + 0.3 / m, rid='n1', version=1)
+        v.set_reduced([red])
+        v.set_timeline(tl, [note])
+        qapp.processEvents()
+        img = v.viewport().grab().toImage()
+        (bar,) = [it for it in v.scene().items() if isinstance(it, QGraphicsRectItem) and it.rect().height() == 3
+                  and it.toolTip().startswith('reflectivity series')]
+        (box,) = [it for it in v.scene().items() if isinstance(it, QGraphicsRectItem) and it.toolTip().startswith('n\n')]
+        for what, item, row in (('bar', bar, bar.sceneBoundingRect().center().y()),
+                                ('note', box, box.sceneBoundingRect().bottom() - 4)):
+            px, py = v.mapFromScene(item.sceneBoundingRect().left(), row).x(), v.mapFromScene(0, row).y()
+            ref = img.pixel(px - 12, py)
+            if all(img.pixel(px + d, py) == ref for d in (-1, 0, 1)):
+                bad.append((k, what))
+    assert bad == []
+    assert all(it.pen().widthF() == 2.0 and it.pen().isCosmetic() for it in v.items['set_zero_lines']) \
+        if v.items.get('set_zero_lines') else True
+    assert all(it.pen().capStyle() == Qt.FlatCap for it in v.items['sx_path'])
+    host.close()
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_an_event_with_no_time_has_no_dot(qapp, recorder, tmp_path):
+    """#477 (Task 4's review): an event with a NaN time is left out of the rows of dots."""
+    ((exp, tl),) = _timelines(tmp_path, (2,))
+    t0, _t1 = tl.range()
+    tl.events.append(timelinemod.Event(float('nan'), 'macro', 1, 'a macro with no time'))
+    host, v = _host(qapp)
+    v.set_timeline(tl)
+    assert len(v.mark_tips()) == len([e for e in tl.events if e.kind in ('reset', 'macro') and e.t == e.t])
+    assert all(np.isfinite(row.xs).all() for row in v._marks())
+    host.close()
+    assert recorder.exceptions == []
