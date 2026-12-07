@@ -12372,7 +12372,11 @@ class MainWindow (QMainWindow):
                 out=self.runInBackground(self.TIMELINE_TASK,timelineWork,spec,held,self.timelineFitCache(spec),
                                          self.prefs.get('timeline_env'),rows,data)
             except progressmod.Cancelled:
-                pass                                             # left as it was; the next change reads it again
+                self.timelineAgain,self.timelineDoseAgain=None,False   # Cancel drops what was asked meanwhile
+                if getattr(self,'timelineDrawn',None)!=spec:     # a file just opened: the old one's timeline is not it
+                    tab.show_message('The reading of %s was cancelled: show the tab again to read it.'
+                                     % os.path.basename(spec))
+                    self.timelineKey=self.timelineDrawn=self.timelineExperiment=None
             except Exception as e:
                 self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)
                 if getattr(self,'specFileName',None)==spec:      # not the error of another file's reading
@@ -12470,6 +12474,7 @@ class MainWindow (QMainWindow):
                                          (self.prefs.get('burn') or {}).get('beam_width'),self.timelineNotes(),
                                          self.timelineScaleCache(spec),self.timelineFolderCache(spec))
             except progressmod.Cancelled:
+                self.timelineAgain,self.timelineDoseAgain=None,False   # Cancel drops what was asked meanwhile
                 return                                       # as it was; Dose stays ticked, asked again next time
             except Exception as e:
                 self.log.info('timeline dose not worked out: %s',e,exc_info=True)
@@ -12478,7 +12483,7 @@ class MainWindow (QMainWindow):
                 return
         finally:
             self.timelineFollowUp()                          # a reading asked for while the dose ran
-        if out is statusprogress.BUSY or self.specFileName!=spec or self.timelineKey!=key:
+        if self.specFileName!=spec or self.timelineKey!=key:
             return                                           # another file or reading meanwhile: not this one's
         held2,track,width,height,source=out
         if getattr(self,'_specExperiment',None) is held:
@@ -12498,10 +12503,19 @@ class MainWindow (QMainWindow):
         kind 'note' (research §5); none when there is no workbook yet (it is
         not created to look)."""
         from lss_core import timeline as timelinemod
-        if not os.path.exists(self.workbookPath()):
+        sig=self.timelineBookSignature()
+        if sig is None:
             return []
+        held=self.timelineBookCache()
+        if held.get('sig')==sig and 'notes' in held:
+            return held['notes']
         try:
-            return timelinemod.notes_from_rows(self.openWorkbook().results(timelinemod.NOTE_KIND))
+            notes=timelinemod.notes_from_rows(self.openWorkbook().results(timelinemod.NOTE_KIND))
+            if held.get('sig')!=sig:
+                held.clear()
+            held['sig']=sig
+            held['notes']=notes
+            return notes
         except Exception as e:
             self.log.info('timeline notes not read: %s',e,exc_info=True)
             return []
@@ -12591,6 +12605,7 @@ class MainWindow (QMainWindow):
         try:
             track=self.runInBackground(self.TIMELINE_TASK,read)
         except progressmod.Cancelled:
+            self.timelineAgain,self.timelineDoseAgain=None,False   # Cancel drops what was asked meanwhile
             shown=str(getattr(tab.view.env,'name','') or '')   # Cancel: the combo goes back to the track the lane
             tab.envComboBox.blockSignals(True)                 # still shows, the preference to what it was
             tab.envComboBox.setCurrentIndex(max(0,tab.envComboBox.findData(shown)))
@@ -12610,14 +12625,39 @@ class MainWindow (QMainWindow):
         """The workbook's saved results and their data, read in one pass, for the reduced lane (phase 1d; #477: read
         here, placed on the timeline by timelineWork); none when there is no workbook yet (it is not created to
         look)."""
+        sig=self.timelineBookSignature()
+        held=self.timelineBookCache()
+        if sig is not None and held.get('sig')==sig and 'results' in held:
+            return held['results']
         rows,data=[],{}
-        if os.path.exists(self.workbookPath()):
+        if sig is not None:
             try:
                 wb=self.openWorkbook()
                 rows,data=wb.results(),wb.all_data()
             except Exception as e:
                 self.log.info('timeline: the workbook was not read: %s',e,exc_info=True)
+                return rows,data
+            if held.get('sig')!=sig:
+                held.clear()
+            held['sig']=sig
+            held['results']=(rows,data)
         return rows,data
+
+    def timelineBookSignature(self):
+        """(path, modification time, size) of the workbook, None when there is none (#477: what the timeline's saved
+        results and notes are kept by, not read in the window's thread at every tick)."""
+        path=self.workbookPath()
+        try:
+            st=os.stat(path)
+        except OSError:
+            return None
+        return (os.path.abspath(path),st.st_mtime_ns,st.st_size)
+
+    def timelineBookCache(self):
+        held=getattr(self,'_timelineBookCache',None)
+        if held is None:
+            held=self._timelineBookCache={}
+        return held
 
     def timelineResultClicked(self,rid):
         """A saved result clicked on the reduced lane: a reflectivity is ticked on
@@ -13698,6 +13738,7 @@ class MainWindow (QMainWindow):
     def saveWorkbook(self,wb):
         wb.save()
         self.workbookCache=(wb.path,os.path.getmtime(wb.path),wb)
+        self.timelineBookCache().clear()                     # #477: the timeline's saved results read again
 
     def isShownItem(self,kind,item):
         """Whether a saved item is what a display shows (a reflectivity's 'R',

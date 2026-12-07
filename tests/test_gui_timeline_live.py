@@ -498,9 +498,10 @@ def test_the_scale_cache_keeps_only_the_keys_the_last_dose_used(recorder, tmp_pa
 
 
 @needs_nx
-def test_dose_ticked_during_a_reading_that_is_cancelled_is_drawn_after_it(window, qapp, recorder, tmp_path,
-                                                                          monkeypatch):
-    """#477 review: Dose ticked while a reading runs is not lost when that reading is cancelled."""
+def test_dose_ticked_during_a_reading_that_is_cancelled_waits_for_the_next_request(window, qapp, recorder, tmp_path,
+                                                                                   monkeypatch):
+    """#477 review, changed by the final review (Cancel drops what was asked meanwhile): Dose ticked while a reading
+    runs and that reading cancelled: no dose at once; the next request draws it."""
     from PyQt5.QtCore import QTimer
     from lss_core import progress as progressmod
     _stand_in_scale(monkeypatch)
@@ -516,8 +517,10 @@ def test_dose_ticked_during_a_reading_that_is_cancelled_is_drawn_after_it(window
                                      if p.label == window.TIMELINE_TASK and not p.finished])
     window.updateTimeline()
     _settle(qapp, 200)
-    assert tab.doseCheckBox.isChecked() and tab.view.dose is not None and len(tab.view.items['dose']) > 0
+    assert tab.doseCheckBox.isChecked() and tab.view.dose is None
     assert window.TIMELINE_TASK not in window.backgroundLabels
+    window.updateTimeline(force=True)
+    assert tab.view.dose is not None and len(tab.view.items['dose']) > 0
     assert recorder.exceptions == []
 
 
@@ -616,10 +619,10 @@ def test_a_frame_added_to_the_folder_lists_it_again_and_analyses_its_burn_again(
 
 
 @needs_nx
-def test_dose_and_forced_reading_asked_during_a_cancelled_reading_run_one_dose(window, qapp, recorder, tmp_path,
-                                                                              monkeypatch):
-    """#477 review: a Dose request and a forced reading made during one reading that is then cancelled: the
-    reading is run (it draws the dose), the dose is not worked out first on the old timeline."""
+def test_dose_and_forced_reading_asked_during_a_reading_run_one_dose(window, qapp, recorder, tmp_path,
+                                                                    monkeypatch):
+    """#477 review: a Dose request and a forced reading made during one reading: the reading's end draws the
+    dose, and the follow-up reading does not work it out a second time."""
     from PyQt5.QtCore import QTimer
     from lss_core import progress as progressmod
     _stand_in_scale(monkeypatch)
@@ -639,8 +642,6 @@ def test_dose_and_forced_reading_asked_during_a_cancelled_reading_run_one_dose(w
     _blocking_build(monkeypatch, seconds=0.5)
     QTimer.singleShot(40, lambda: tab.doseCheckBox.setChecked(True))
     QTimer.singleShot(60, lambda: window.updateTimeline(force=True))
-    QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
-                                     if p.label == window.TIMELINE_TASK and not p.finished])
     window.updateTimeline()
     _settle(qapp, 300)
     assert len(tab.view.items['scans']) == 45 and len(tab.view.items['dose']) > 0
@@ -662,4 +663,94 @@ def test_a_live_tick_at_300_scans_stays_quick_and_makes_only_the_new_scans_items
     assert 0 < made <= 20, made
     assert total < 1.5 and freeze < 0.75, got['live']
     assert got['zoom'] < 0.3 and got['hover'][0] < 0.15, got
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_cancel_of_a_newly_opened_files_reading_clears_the_old_timeline(window, qapp, recorder, tmp_path,
+                                                                        monkeypatch):
+    """#477 final review: Cancel of another file's first reading left the previous file's timeline on show and
+    live (Dose drew the new file's dose over it). Now the tab is cleared, with a message."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+    _stand_in_scale(monkeypatch)
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    v = tab.view
+    assert len(v.items['scans']) == 30
+    _blocking_build(monkeypatch, seconds=0.5)
+    QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
+                                     if p.label == window.TIMELINE_TASK and not p.finished])
+    window.openSpecFile(fname=NX)
+    window.directory = str(tmp_path)
+    window.updateTimeline()                                              # shown for B: its reading, cancelled
+    _settle(qapp, 150)
+    assert window.specFileName == NX
+    assert not v.items['scans'] and v.timeline is None and window.timelineKey is None
+    assert 'cancelled' in tab.infoLabel.text()
+    monkeypatch.undo()
+    tab.doseCheckBox.setChecked(True)
+    _settle(qapp, 100)
+    assert v.dose is None and not v.items['dose']
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_cancel_drops_the_requests_queued_meanwhile(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477 final review: Cancel of a reading drops the requests made meanwhile (a live tick, Dose): no reading
+    follows until the next tick or action asks again."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    tab = window.timelineTab
+    window.ui.PlotWidget.setCurrentWidget(tab)
+    qapp.processEvents()
+    long_nx(tmp_path / 'live', 3)
+    threads = _blocking_build(monkeypatch, seconds=0.5)
+    QTimer.singleShot(40, lambda: tab.doseCheckBox.setChecked(True))
+    QTimer.singleShot(60, lambda: window.updateTimeline(force=True))
+    QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
+                                     if p.label == window.TIMELINE_TASK and not p.finished])
+    window.updateTimeline()
+    _settle(qapp, 300)
+    assert len(threads) == 1 and len(tab.view.items['scans']) == 30      # no second reading began
+    assert not window.timelineAgain and not window.timelineDoseAgain
+    window.updateTimeline()                                              # the next tick asks again
+    assert len(tab.view.items['scans']) == 45
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_workbook_is_read_once_by_ticks_that_leave_it_unchanged(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477 final review: the saved results and notes are kept by the workbook's modification time and size, not
+    read in the window's thread at every tick; a result saved between ticks is shown at the next one."""
+    import numpy as np
+    from lss_core import workbook
+    calls = []
+    real = workbook.Workbook.all_data
+    monkeypatch.setattr(workbook.Workbook, 'all_data', lambda self: (calls.append(1), real(self))[1])
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    wb = window.openWorkbook()
+    ref = np.column_stack([np.linspace(0.02, 0.4, 30), np.logspace(0, -6, 30), np.logspace(-2, -8, 30)])
+    wb.add_result('reflectivity', scans=[6, 7, 8, 9], data=ref, columns=['Qz', 'R', 'dR'], label='R')
+    window.saveWorkbook(wb)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    window.updateTimeline(force=True)
+    n = len(calls)
+    assert n >= 1
+    window.updateTimeline(force=True)
+    window.updateTimeline(force=True)
+    assert len(calls) == n                                               # unchanged workbook: read once
+    wb = window.openWorkbook()
+    rid = wb.add_result('reflectivity', scans=[11, 12], data=ref, columns=['Qz', 'R', 'dR'], label='R')
+    window.saveWorkbook(wb)
+    window.updateTimeline()
+    assert len(calls) > n
+    assert rid in {t.item.rid for t in window.timelineTab.view.items['reduced'] if t.item.rid}
     assert recorder.exceptions == []
