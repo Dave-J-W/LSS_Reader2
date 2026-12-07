@@ -29,19 +29,23 @@ def test_a_gid_burn_opens_the_gid_tab_with_its_frames_and_fits(window, qapp, rec
     _open(w, qapp, tmp_path)
     tab = w.gidTab
     assert w.pilKind == 'burn-gid' and w.ui.PlotWidget.currentWidget() is tab
-    axes = tab.plot.canvas.fig.axes
-    titles = [a.get_title(loc='left') for a in axes]
-    assert any('first frame' in t for t in titles) and any('last frame' in t for t in titles)
+    st = tab.frames.state()
+    titles = [f['title'] for f in st['frames']]
+    assert st['tiles'] == 2 and 'first frame' in titles[0] and 'last frame' in titles[1]
+    assert all(f['data'] is not None and f['ylabel'] in ('Qz (Å⁻¹)', '') for f in st['frames'])
     # #431 (owner, 2026-12-03): the first and last line cuts on one axis, each with its fit
-    assert sum('line cut' in t for t in titles) == 1
-    head = next(t for t in titles if 'line cut' in t)
-    assert 'first χ²/dof' in head and 'last χ²/dof' in head
-    img, cut = tab.axes[0]
-    assert tab.axes[1][1] is cut and cut.get_shared_x_axes().joined(img, cut)   # registered: one Qxy axis
+    cut = tab.cut
+    assert tab.plot.canvas.fig.axes == [cut]
+    head = cut.get_title(loc='left')
+    assert 'line cut' in head and 'first χ²/dof' in head and 'last χ²/dof' in head
+    x0, x1 = st['frames'][0]['extent'][:2]
+    assert cut.get_xlim() == pytest.approx((x0, x1))                       # one Qxy axis, the frames' extent
+    assert tab.splitter.objectName() == 'gidBurnSplitter' and tab.frames.objectName() == 'gidFramesPanel'
     labels = [t.get_text() for t in cut.get_legend().get_texts()]
     assert any('first frame' in t for t in labels) and any('last frame' in t for t in labels)
     assert sum(t.startswith('fit') for t in labels) == 2
-    assert len(img.images) == 1 and tab.band[0] < tab.band[1]
+    assert st['band'] == pytest.approx(tab.band) and tab.band[0] < tab.band[1]
+    assert all(f['shades'] and f['shades'][0]['orientation'] == 'vertical' for f in st['frames'])   # the window
     assert tab.autoBox.isChecked() and tab.burnButton.isEnabled() and not w.gidBurnState['typed']
     assert 'χ²/dof' in tab.statusLabel.text() and 'rows' in tab.infoLabel.text()
     assert recorder.exceptions == []
@@ -66,7 +70,9 @@ def test_a_band_set_on_the_gid_tab_is_measured_and_used_by_the_burn_test(window,
     tab = w.gidTab
     auto_rows = w.gidBurnState['rows']
     lo, hi = tab.band
-    tab._set(lo, lo + 0.6 * (hi - lo))                                   # as a drag or the typed fields
+    region = tab.frames._tiles[1].band                                   # the user drags the band on the last frame
+    region.setRegion((lo, lo + 0.6 * (hi - lo)))
+    region.sigRegionChangeFinished.emit(region)
     qapp.processEvents()
     st = w.gidBurnState
     assert st['typed'] and st['rows'][0] == auto_rows[0] and st['rows'][1] < auto_rows[1]
@@ -124,4 +130,27 @@ def test_a_setting_changed_while_measuring_starts_again(window, qapp, recorder, 
     for _ in range(20):
         qapp.processEvents()
     assert changed and len(starts) == 2 and w.burnResult is not None and not w._burnRunning
+    assert recorder.exceptions == []
+
+
+def test_zooming_the_frames_moves_the_line_cut_with_them(window, qapp, recorder, tmp_path):
+    """What sharex gave: the cut's Qxy limits follow the frames' zoom."""
+    w = window
+    _open(w, qapp, tmp_path)
+    tab = w.gidTab
+    (x0, x1), (y0, y1) = tab.frames.view_range(0)
+    tab.frames.user_zoom(((x0 + 0.25 * (x1 - x0), x0 + 0.5 * (x1 - x0)), (y0, y1)))
+    qapp.processEvents()
+    assert tab.cut.get_xlim() == pytest.approx((x0 + 0.25 * (x1 - x0), x0 + 0.5 * (x1 - x0)))
+    assert recorder.exceptions == []
+
+
+def test_an_empty_gid_tab_clears_the_frames_and_the_cut(window, qapp, recorder, tmp_path):
+    w = window
+    _open(w, qapp, tmp_path)
+    tab = w.gidTab
+    tab.empty('nothing here')
+    st = tab.frames.state()
+    assert st['message'] == 'nothing here' and all(f['data'] is None and f['title'] == '' for f in st['frames'])
+    assert st['band'] is None and tab.cut is None and not tab.burnButton.isEnabled()
     assert recorder.exceptions == []

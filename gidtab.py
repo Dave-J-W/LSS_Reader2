@@ -3,17 +3,20 @@ opens that tab. When there is a static angle 'burn test' of GID type, the GID ta
 and show the first and last frame detector images, and the fit of the first frame and last frame line cuts that
 the burn testing will use, allow user to change the qz range easily."
 
-The page: the first and last frames in Q (Qxy across, Qz up) with the band of Qz summed into the line cut shaded;
+The page: the first and last frames in Q (Qxy across, Qz up) on the image panel (views/image.py, #465 plan 2)
+with the band of Qz summed into the line cut shaded and dragged there;
 under them, both line cuts on one axis with the fits the burn test makes of them (``burnview.draw_first_last``;
-#431, the owner, 2026-12-03: "compare the first and last frames on the same axis"), sharing the images' Qxy axis. The band is typed (Qz from, to) or dragged on either image; "From the mean
+#431, the owner, 2026-12-03: "compare the first and last frames on the same axis"), following the frames' Qxy axis (the frames' zoom moves the cut's limits). The band is typed (Qz from, to) or dragged on either frame; "From the mean
 frame" goes back to the burn test's own choice (the rows where the mean frame's signal is, Q-BURN-6). The window
 does the measuring (``MainWindow.showGidBurn``); this page draws (``show_burn``) and reports what the user changes.
 """
 import numpy as np
 from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QDoubleSpinBox, QCheckBox, QPushButton)
+from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QDoubleSpinBox, QCheckBox, QPushButton,
+                             QSplitter)
 
 import burnview
+from lss_core import display
 
 
 class GidTab(QWidget):
@@ -42,7 +45,7 @@ class GidTab(QWidget):
             s.setSuffix(' Å⁻¹')
             s.setKeyboardTracking(False)
             s.setToolTip('The %s of the band of Qz summed into each frame\'s line cut (the burn test sums these '
-                         'detector rows). Type it, or drag across either image; the fits are redone at once. '
+                         'detector rows). Type it, or drag the band on either frame; the fits are redone at once. '
                          '"From the mean frame" goes back to the burn test\'s own choice' % end)
             s.valueChanged.connect(self._typed)
         row.addWidget(self.loSpin)
@@ -64,15 +67,27 @@ class GidTab(QWidget):
         self.burnButton.setEnabled(False)
         row.addWidget(self.burnButton)
         lay.addLayout(row)
+        from views.image import ImagePanel
+        self.splitter = QSplitter(Qt.Vertical, self)
+        self.splitter.setObjectName('gidBurnSplitter')
+        self.splitter.setChildrenCollapsible(False)
+        self.frames = ImagePanel(self, colorbar=False)
+        self.frames.setObjectName('gidFramesPanel')
         self.plot = MplWidget(self)
         self.plot.setObjectName('gidPlotWidget')
-        lay.addWidget(self.plot, 1)
+        self.splitter.addWidget(self.frames)
+        self.splitter.addWidget(self.plot)
+        self.splitter.setStretchFactor(0, 5)               # the frames over the cut as 1.25 : 1.0, as the gridspec was
+        self.splitter.setStretchFactor(1, 4)
+        self.splitter.setSizes([500, 400])
+        lay.addWidget(self.splitter, 1)
+        self.frames.band_changed.connect(self._dragged)
+        self.frames.view_changed.connect(self._zoomed)
         self.statusLabel = QLabel('', self)
         self.statusLabel.setObjectName('gidStatusLabel')
         self.statusLabel.setWordWrap(True)
         lay.addWidget(self.statusLabel)
-        self.axes = {}
-        self.spans = []
+        self.cut = None                   # the line cut's matplotlib axes (None while empty)
         self._quiet = False
         self.band = None
         self.empty()
@@ -80,15 +95,14 @@ class GidTab(QWidget):
     # ---- drawing ----
 
     def empty(self, text=None):
-        fig = self.plot.canvas.fig
-        fig.clf()
-        ax = fig.add_subplot(111)
-        ax.axis('off')
-        ax.text(0.5, 0.5, text or 'Select the frames of a static-angle GID scan (a GID burn test): its first and '
-                'last frames and the fits of their line cuts appear here.', ha='center', va='center', wrap=True,
-                transform=ax.transAxes)
-        self.axes = {}
-        self.spans = []
+        self.frames.clear(text or 'Select the frames of a static-angle GID scan (a GID burn test): its first and '
+                          'last frames and the fits of their line cuts appear here.')
+        self.frames.set_band(None)
+        for k in range(self.frames.tiles()):
+            self.frames.set_shades(k, [])
+        self.plot.canvas.fig.clf()
+        self.cut = None
+        self.band = None
         self.burnButton.setEnabled(False)
         self.plot.canvas.draw()
 
@@ -96,44 +110,35 @@ class GidTab(QWidget):
         """``frames``: [(image, extent, title)] of the first and last frame (extent: Qxy0, Qxy1, Qz0, Qz1);
         ``profiles``, ``details``: their line cuts and the burn test's fits; ``reference``: the window and
         shape of the burn's reading; ``band``: (Qz low, high) summed; ``rows``: the detector rows."""
-        from matplotlib.colors import LogNorm, Normalize
-        from matplotlib.widgets import SpanSelector
-        fig = self.plot.canvas.fig
-        fig.clf()
-        gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1.0])
-        burnview.tight_stack(fig)
         imgs = [np.asarray(f[0], float) for f in frames]
         pos = np.concatenate([a[np.isfinite(a) & (a > 0)] for a in imgs]) if imgs else np.zeros(0)
         if log and pos.size:
-            norm = LogNorm(vmin=float(np.percentile(pos, 1.0)), vmax=float(np.percentile(pos, 99.999)))
+            lo, hi = float(np.percentile(pos, 1.0)), float(np.percentile(pos, 99.999))
         else:
+            log = False
             allv = np.concatenate([a[np.isfinite(a)] for a in imgs]) if imgs else np.zeros(1)
-            norm = Normalize(vmin=float(np.percentile(allv, 1.0)), vmax=float(np.percentile(allv, 99.999)))
-        self.axes = {}
-        self.spans = []
-        first_img = None
-        cut = None
-        for k, ((img, ext, title), prof, det) in enumerate(zip(frames, profiles, details)):
-            ax = fig.add_subplot(gs[0, k], sharey=first_img, sharex=first_img)
-            first_img = first_img or ax
-            ax.imshow(img, origin='lower', extent=ext, aspect='auto', norm=norm, cmap=cmap, interpolation='nearest')
-            ax.axhspan(band[0], band[1], color='w', alpha=0.18, lw=0)
-            for b in band:
-                ax.axhline(b, color='w', lw=1.0, ls='--')
-            ax.set_title(title, fontsize=fontsize, loc='left')
-            ax.set_ylabel('$Q_z$ (Å$^{-1}$)', fontsize=fontsize)
-            ax.tick_params(axis='x', labelbottom=False)
-            if cut is None:                       # #431: one axis for both line cuts, across the two columns
-                cut = fig.add_subplot(gs[1, :], sharex=ax)
-            if reference is not None and 'window' in reference:
-                ax.axvspan(*reference['window'], color='#257de0', alpha=0.10, lw=0)
-            self.axes[k] = (ax, cut)
-            self.spans.append(SpanSelector(ax, self._dragged, 'vertical', useblit=False, interactive=False,
-                                           props=dict(alpha=0.25, facecolor='w')))
-        if cut is not None:
-            tags = [f[2].split(' ', 2)[-1] if f[2].startswith('S# ') else f[2] for f in frames]   # 'pt 1 (first frame)'
-            burnview.draw_first_last(cut, profiles, reference, details, tags,
-                                     'line cuts, rows %d–%d' % tuple(rows), fontsize=fontsize)
+            lo, hi = float(np.percentile(allv, 1.0)), float(np.percentile(allv, 99.999))
+        lo, hi = display.safe_limits(lo, hi, log)
+        fr = self.frames
+        fr.set_tiles(len(frames))
+        fr.set_scale(log, lo, hi, cmap)
+        fr.set_labels('', 'Qz (Å⁻¹)')
+        for k, (img, ext, title) in enumerate(frames):
+            fr.set_frame(k, img, ext, title)
+            window = reference['window'] if reference is not None and 'window' in reference else None
+            fr.set_shades(k, [] if window is None else
+                          [dict(lo=window[0], hi=window[1], orientation='vertical', colour='#257de0', alpha=0.10)])
+        fr.set_band(band)
+        fr.fit_all()
+        fig = self.plot.canvas.fig
+        fig.clf()
+        self.cut = cut = fig.add_subplot(111)
+        burnview.tight_stack(fig)
+        tags = [f[2].split(' ', 2)[-1] if f[2].startswith('S# ') else f[2] for f in frames]   # 'pt 1 (first frame)'
+        burnview.draw_first_last(cut, profiles, reference, details, tags,
+                                 'line cuts, rows %d–%d' % tuple(rows), fontsize=fontsize)
+        if frames:
+            cut.set_xlim(frames[0][1][0], frames[0][1][1])      # the frames' Qxy, as sharex gave
         self.band = tuple(band)
         self._quiet = True
         self.loSpin.setValue(float(band[0]))
@@ -143,6 +148,12 @@ class GidTab(QWidget):
         self.burnButton.setEnabled(True)
         self.plot.canvas.draw()
 
+    def _zoomed(self, r, how):
+        """The user zoomed the frames: the line cut shows the same Qxy (what sharex gave)."""
+        if self.cut is not None:
+            self.cut.set_xlim(*r[0])
+            self.plot.canvas.draw_idle()
+
     def status(self, text, tip=''):
         self.statusLabel.setText(text)
         self.statusLabel.setToolTip(tip)
@@ -150,6 +161,7 @@ class GidTab(QWidget):
     # ---- what the user changes ----
 
     def _dragged(self, lo, hi):
+        """The band was dragged on a frame (ImagePanel.band_changed)."""
         if hi - lo <= 0:
             return
         self._set(lo, hi)
