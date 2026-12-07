@@ -252,7 +252,8 @@ def test_a_live_tick_during_a_column_read_is_drawn_after_it(window, qapp, record
 @needs_nx
 def test_cancel_of_a_column_read_puts_the_combo_back(window, qapp, recorder, tmp_path, monkeypatch):
     """#477: Cancel during a column read leaves the lane as it was; the combo and the saved preference go back to
-    the column the lane still shows (they must not say the column that was never drawn)."""
+    the column the lane still shows and the preference to what it was (absent stays absent: saving '' would
+    count as a chosen "Environment: none")."""
     from PyQt5.QtCore import QTimer
     from lss_core import progress as progressmod
     spec = long_nx(tmp_path / 'live', 2)
@@ -261,13 +262,16 @@ def test_cancel_of_a_column_read_puts_the_combo_back(window, qapp, recorder, tmp
     qapp.processEvents()
     box, v = window.timelineTab.envComboBox, window.timelineTab.view
     shown = box.currentData()
+    before = window.prefs.get('timeline_env')                            # nothing saved: the file has no such column
+    assert before is None
     a = _other_columns(box)[0]
     _slow_columns(monkeypatch, 0.5)
     QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
                                     if p.label == window.TIMELINE_TASK and not p.finished])
     box.setCurrentIndex(box.findData(a))
     _settle(qapp, 20)
-    assert box.currentData() == shown and window.prefs.get('timeline_env') == shown
+    assert box.currentData() == shown and window.prefs.get('timeline_env') == before
+    assert 'timeline_env' not in window.prefs                            # not a chosen "none": a later file may pick
     assert getattr(v.env, 'name', '') == (shown or '')
     assert recorder.exceptions == []
 

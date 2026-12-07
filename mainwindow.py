@@ -148,7 +148,8 @@ def experimentNow(spec,held=None):
 def timelineWork(progress,spec,held,fit_cache,want,rows,data):
     """The timeline tab's reading (#477), on a worker: no Qt object is touched. ``held``: the window's (key,
     Experiment) of ``spec`` (experimentNow); ``fit_cache``: its sample-height fits (lss_core.timeline.build); ``want``:
-    the remembered environment column (None: none remembered yet; '': "Environment: none" chosen, which is kept); ``rows``, ``data``: the workbook's saved results. Returns a dict: ``held``
+    the remembered environment column (None: none remembered yet; '': "Environment: none" chosen, which is kept);
+    ``rows``, ``data``: the workbook's saved results. Returns a dict: ``held``
     (the Experiment as it is now), ``tl``, ``columns`` (environment_columns), ``pick`` (the column drawn, '' for
     none: ``want`` if the file has it, else the first environment-like one), ``env`` (its ColumnTrack, or None) and
     ``reduced`` (reduced_items). Cancel stops it between its steps."""
@@ -12273,27 +12274,29 @@ class MainWindow (QMainWindow):
         notes=self.timelineNotes()
         out=None
         try:
-            out=self.runInBackground(self.TIMELINE_TASK,timelineWork,spec,held,self.timelineFitCache(spec),
-                                     self.prefs.get('timeline_env'),rows,data)
-        except progressmod.Cancelled:
-            pass                                             # left as it was; the next change reads it again
-        except Exception as e:
-            self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)
-            if getattr(self,'specFileName',None)==spec:      # not the error of another file's reading
-                tab.show_message('The timeline could not be read: %s (detail in the log).' % e)
-                self.timelineKey=None
-        if isinstance(out,dict) and getattr(self,'specFileName',None)==spec:   # not another file opened meanwhile
-            if getattr(self,'_specExperiment',None) is held:
-                self._specExperiment=out['held']             # #414: one Experiment for the window
-            if getattr(self,'timelineDrawn',None)!=spec:
-                tab.view.dose=None                           # another file's: not drawn on this one
-            tab.view.reduced=out['reduced']
-            tab.view.env=self.timelineEnvChoices(out['held'][1],out['columns'],out['pick'],out['env'])
-            tab.show_timeline(out['tl'],os.path.basename(spec),notes)
-            self.timelineKey,self.timelineDrawn=key,spec
-            if tab.doseCheckBox.isChecked():
-                self.updateTimelineDose()
-        self.timelineFollowUp()
+            try:
+                out=self.runInBackground(self.TIMELINE_TASK,timelineWork,spec,held,self.timelineFitCache(spec),
+                                         self.prefs.get('timeline_env'),rows,data)
+            except progressmod.Cancelled:
+                pass                                             # left as it was; the next change reads it again
+            except Exception as e:
+                self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)
+                if getattr(self,'specFileName',None)==spec:      # not the error of another file's reading
+                    tab.show_message('The timeline could not be read: %s (detail in the log).' % e)
+                    self.timelineKey=None
+            if isinstance(out,dict) and getattr(self,'specFileName',None)==spec:   # not another file opened meanwhile
+                if getattr(self,'_specExperiment',None) is held:
+                    self._specExperiment=out['held']             # #414: one Experiment for the window
+                if getattr(self,'timelineDrawn',None)!=spec:
+                    tab.view.dose=None                           # another file's: not drawn on this one
+                tab.view.reduced=out['reduced']
+                tab.view.env=self.timelineEnvChoices(out['held'][1],out['columns'],out['pick'],out['env'])
+                tab.show_timeline(out['tl'],os.path.basename(spec),notes)
+                self.timelineKey,self.timelineDrawn=key,spec
+                if tab.doseCheckBox.isChecked():
+                    self.updateTimelineDose()
+        finally:
+            self.timelineFollowUp()                          # also when the drawing raised
 
     def timelineFollowUp(self):
         """The timeline asked for while a reading ran (``timelineAgain``: the ``force`` of the request) is read once
@@ -12435,6 +12438,7 @@ class MainWindow (QMainWindow):
         if tab is None or exp is None:
             return
         name=str(tab.envComboBox.currentData() or '')
+        before=self.prefs.get('timeline_env')                # None: nothing saved (the first such column is taken)
         self.setPreference('timeline_env',name)
         if not name:
             tab.view.set_env(None)
@@ -12452,11 +12456,15 @@ class MainWindow (QMainWindow):
         try:
             track=self.runInBackground(self.TIMELINE_TASK,read)
         except progressmod.Cancelled:
-            shown=str(getattr(tab.view.env,'name','') or '')   # Cancel: the combo and the preference go back
-            tab.envComboBox.blockSignals(True)                 # to the track the lane still shows
+            shown=str(getattr(tab.view.env,'name','') or '')   # Cancel: the combo goes back to the track the lane
+            tab.envComboBox.blockSignals(True)                 # still shows, the preference to what it was
             tab.envComboBox.setCurrentIndex(max(0,tab.envComboBox.findData(shown)))
             tab.envComboBox.blockSignals(False)
-            self.setPreference('timeline_env',shown)
+            if before is None:                                 # as it was: not saved, so not a chosen "none"
+                self.prefs.pop('timeline_env',None)
+                prefs_store.save(self.prefs)
+            else:
+                self.setPreference('timeline_env',before)
             track=statusprogress.BUSY
         finally:
             self.timelineFollowUp()                          # a request made during the column read
