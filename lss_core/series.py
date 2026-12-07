@@ -373,12 +373,25 @@ def all_series(info, growing=False):
     return sorted(lined + guessed, key=first)
 
 
-def scan_info(data, par):
-    """ScanInfo for every scan of a specread result (Data, Par), file order."""
+def scan_info(data, par, cache=None):
+    """ScanInfo for every scan of a specread result (Data, Par), file order.
+
+    ``cache``: a dict the caller keeps between readings of a growing file (live mode, #493). A scan that is not the
+    file's last, and whose Data and Par entries are the same objects as at the last call, keeps its ScanInfo:
+    a live read (specread with ``data=``, ``par=``) re-reads only the last scan and leaves the others' entries as
+    they were. The last scan is never kept (it may be re-read in place), and a re-read file has new entries, so
+    nothing stale is kept. The result is the same as without a cache."""
     out = []
     nums = list(dict.fromkeys(data.get('ScanNums', [])))      # a scan number once, in file order
+    last = nums[-1] if nums else None
+    kept = {}
     for num in nums:
         d, p = data.get(num, {}), par.get(num, {})
+        hit = cache.get(num) if cache is not None and num != last else None
+        if hit is not None and hit[0] is d and hit[1] is p:
+            out.append(hit[2])
+            kept[num] = hit
+            continue
         line = d.get('ScanLine', '')
         cmd = ' '.join(line.split()[2:])
         cols = [v for k, v in d.items() if k not in ('ScanVar', 'ScanLine', 'StartScanLineNum', 'Message')
@@ -389,4 +402,9 @@ def scan_info(data, par):
             qz = (float(d['L'][0]), float(d['L'][-1]))
         out.append(ScanInfo(num, cmd, points, planned_points(cmd), p.get('AbortedAfter'), p.get('Series'),
                             p.get('SeriesEnd'), p.get('Detector', ''), qz, p.get('SeriesMacro', '') or ''))
+        if cache is not None and num != last:
+            kept[num] = (d, p, out[-1])
+    if cache is not None:
+        cache.clear()
+        cache.update(kept)
     return out

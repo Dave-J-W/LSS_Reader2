@@ -315,3 +315,28 @@ def test_spectra_appended_to_an_mca_file_are_picked_up(window, qapp, recorder, d
     assert window.countSpectra(mca) == 3
     window.liveCheckBox.setChecked(False)
     assert recorder.exceptions == []
+
+
+def test_a_quiet_live_read_leaves_the_series_list_alone(window, qapp, recorder, tmp_path):
+    """#493: a live read with no new scan doesn't fill the Series list and the rows again (0.04-0.05 s of every tick
+    at 3,000 scans); one that brings a scan does, and the new row gets its series tooltip."""
+    from test_series import _scan
+    spec = synth.write_spec(str(tmp_path / 's'), [_scan(1, sid='r1', i=1, n=4), _scan(2, sid='r1', i=2, n=4)])
+    window.openSpecFile(fname=spec)
+    window.directory = str(tmp_path)
+    qapp.processEvents()
+    window.liveCheckBox.setChecked(True)
+    window.liveRead()           # live on: the last series is now in progress, so the list shows it once more
+    box, filled = window.seriesComboBox, []
+    clear = box.clear
+    box.clear = lambda: (filled.append(1), clear())
+    window.liveRead()
+    assert filled == [] and [s.data_scans for s in window.seriesList] == [[1, 2]]
+    with open(spec, 'a') as f:
+        f.write(_scan(3, sid='r1', i=3, n=4))
+    window.liveRead()
+    assert filled == [1] and [s.data_scans for s in window.seriesList] == [[1, 2, 3]]
+    assert window.ui.scanListWidget.item(2).toolTip().startswith('reflectivity series r1: scan 3 of 4')
+    window.liveRead()
+    assert filled == [1]
+    assert recorder.exceptions == []

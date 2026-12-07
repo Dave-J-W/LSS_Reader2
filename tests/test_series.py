@@ -253,3 +253,24 @@ def test_an_update_lists_each_scan_once(tmp_path):
     assert r2.Data['ScanNums'] == [1, 2, 3]
     got = series.infer(series.scan_info(r2.Data, r2.Par))
     assert [(g.kind, g.data_scans) for g in got] == [('reflectivity', [1, 2, 3])]
+
+
+def test_scan_info_keeps_only_the_scans_a_live_read_left_alone(tmp_path):
+    """#493: with a cache, scan_info gives what it gives without one. A scan that is not the last, and whose
+    entries a live read left as they were, keeps its ScanInfo (the same object). The last scan, which a live
+    read re-reads, is never kept, and an entry that was replaced is read again."""
+    spec = synth.write_spec(str(tmp_path / 's'), [_scan(1), _scan(2)])
+    r = specread(spec, data={}, par={})
+    cache = {}
+    first = series.scan_info(r.Data, r.Par, cache)
+    assert first == series.scan_info(r.Data, r.Par) and set(cache) == {1}
+    with open(spec, 'a') as f:                                   # the file grows, read as liveRead reads it
+        f.write(_scan(3))
+    r2 = specread(spec, startLineNum=r.endLineNum, endScanNum=r.Data['NumOfScans'], data=r.Data, par=r.Par)
+    again = series.scan_info(r2.Data, r2.Par, cache)
+    assert again == series.scan_info(r2.Data, r2.Par) and [x.num for x in again] == [1, 2, 3]
+    assert again[0] is first[0] and set(cache) == {1, 2}
+    r2.Data[1] = dict(r2.Data[1], ScanLine=r2.Data[1]['ScanLine'].replace('hklscan', 'ascan', 1))
+    third = series.scan_info(r2.Data, r2.Par, cache)
+    assert third[0] is not first[0] and third[0].command.startswith('ascan')
+    assert third == series.scan_info(r2.Data, r2.Par)

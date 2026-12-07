@@ -1084,22 +1084,40 @@ class MainWindow (QMainWindow):
         self.seriesComboBox=box
         self.seriesList=[]
 
-    def updateSeries(self):
+    def updateSeries(self,live=False):
         """The series of the open file (lss_core.series.all_series) into the
-        Series list and the scan rows' tooltips and tints."""
+        Series list and the scan rows' tooltips and tints.
+
+        ``live`` (a live tick, liveRead; #493): the scans' ScanInfo is kept
+        between readings (scan_info's cache), the series are worked out again
+        only when a scan changed, and the list and the rows are filled again
+        only when what they show changed (a new scan, a series' status or
+        membership). At 3,000 scans that was 0.04-0.05 s of every tick."""
         from PyQt5.QtGui import QBrush, QColor
         box=getattr(self,'seriesComboBox',None)
         if box is None:
             return
+        cache=self.__dict__.setdefault('_scanInfoCache',{})
+        growing=self.liveOn()
         try:
-            info=seriesmod.scan_info(self.specData,self.specPar)
+            info=seriesmod.scan_info(self.specData,self.specPar,cache)
             self.scanPoints=self.dataCounts({x.num:x.points for x in info})
-            found=seriesmod.all_series(info,growing=self.liveOn())   # live: the last series may be in progress
+            last=getattr(self,'_seriesFrom',None)
+            if live and last is not None and last[0]==info and last[1]==growing:
+                found=last[2]                        # no scan changed: the same series
+            else:
+                found=seriesmod.all_series(info,growing=growing)   # live: the last series may be in progress
+            self._seriesFrom=(info,growing,found)
         except Exception as e:                       # a nicety: the list works without it
             self.log.info('series not found: %s',e)
             found=[]
+            self._seriesFrom=None
         self.seriesAll=found
         self.seriesList=[s for s in found if s.data_scans]
+        shown=(len(self.scanlines),list(found))     # Series are dataclasses: == compares every field
+        if live and shown==getattr(self,'_seriesShown',None):
+            return                                   # the list and the rows show this already
+        self._seriesShown=shown
         box.blockSignals(True)
         box.clear()
         box.addItem('Series: choose to select its scans' if self.seriesList else 'Series: none found')
@@ -1441,7 +1459,7 @@ class MainWindow (QMainWindow):
             self.specData,self.specPar={},{}
             self.readSpecFile()
             return new,[]
-        self.updateSeries()
+        self.updateSeries(live=True)                 # #493: only what changed since the last tick
         grown=[n for n in scannums if n in old_pts and self.scanPoints.get(n,0)>old_pts[n]]
         self.checkStaleResults()
         if (new or grown) and self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
