@@ -42,23 +42,16 @@ def test_the_tooltip_shows_the_method(xf, qapp, recorder):
     assert on_tip.endswith(off_tip)                     # the list's own tooltip follows the choice
     assert 'the method chosen from the conditions' in on_cmd
     assert len(on_rows) == len(off_rows)
+    # refilling the list restores its own tooltip: window sums refill it, and no fit was chosen. This was a test of
+    # its own; it shares these fits now, since each Fit lines here costs 6 s locally and up to 50 s on CI (#491)
+    assert on_tip != off_tip
+    w.mcaSumAll()
+    qapp.processEvents()
+    assert w.ui.mcaDataListWidget.toolTip() == off_tip
     w.prefs['mca_fit_recommended'] = False             # off again: the tooltip and the rows as before
     again_rows, again_tip, _ = _fit(w, qapp)
     assert again_tip == off_tip
     assert repr(again_rows) == repr(off_rows)
-    assert recorder.exceptions == []
-
-
-def test_refilling_the_list_restores_its_own_tooltip(xf, qapp, recorder):
-    w = xf
-    w.prefs['mca_fit_recommended'] = False
-    _, off_tip, _ = _fit(w, qapp)
-    w.prefs['mca_fit_recommended'] = True
-    _, on_tip, _ = _fit(w, qapp)
-    assert on_tip != off_tip
-    w.mcaSumAll()                                       # window sums refill the list: no fit was chosen
-    qapp.processEvents()
-    assert w.ui.mcaDataListWidget.toolTip() == off_tip
     assert recorder.exceptions == []
 
 
