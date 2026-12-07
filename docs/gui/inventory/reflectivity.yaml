@@ -162,7 +162,7 @@
   needs: "a Qz selected"
   shown: always
   tooltip: false
-  notes: "Since 2026-11-24 (F71): the ROI close-up panel (roipanel.RoiPanel), the same as the Pilatus tab's: boxes as outlines from sumROI's arithmetic (the burned-in borders and the 2 px misplaced background box gone), profiles, sums, checks; Log box and labels beside it. Has a matplotlib toolbar."
+  notes: "Since 2026-11-24 (F71): the ROI close-up panel (roipanel.RoiPanel), the same as the Pilatus tab's: boxes as outlines from sumROI's arithmetic (the burned-in borders and the 2 px misplaced background box gone), profiles, sums, checks; Log box and labels beside it. Since 2026-12-07 (#465 plan 2) the frame is on the image panel (wheel zoom, drag pan, Fit), the profiles on a matplotlib canvas beside it."
 - id: refRoiLogCheckBox
   kind: checkbox
   label: "Log"
@@ -185,6 +185,17 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-28 (F20, #192)."
+- id: refRoiFitPushButton
+  kind: button
+  label: "Fit"
+  where: "Reflectivity > ROI close-up, after per s"
+  handler: RoiPanel.fit
+  does: "Shows the close-up's region again after a wheel zoom or a pan of the close-up"
+  workflows: [reflectivity]
+  needs: "a Qz selected"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-07 (#465 plan 2): it takes the place of the matplotlib toolbar the close-up had."
 - id: refRoiCuesLabel
   kind: label
   label: "off centre 30 % · clipped 2 %"

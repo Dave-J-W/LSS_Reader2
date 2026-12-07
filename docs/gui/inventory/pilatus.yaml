@@ -146,6 +146,17 @@
   shown: "with the close-up"
   tooltip: true
   notes: "Added 2026-11-28 (F20, #192). Off by default; kept like Log (pil_display['roi_per_s']). The close-up and colour bar stay per Monc."
+- id: pilRoiFitPushButton
+  kind: button
+  label: "Fit"
+  where: "Pilatus > ROI close-up, after per s"
+  handler: RoiPanel.fit
+  does: "Shows the close-up's region again after a wheel zoom or a pan of the close-up"
+  workflows: [reflectivity, burn-ref]
+  needs: "a close-up shown"
+  shown: "with the close-up"
+  tooltip: true
+  notes: "Added 2026-12-07 (#465 plan 2): the close-up's frame is on the image panel (wheel zoom, drag pan)."
 - id: pilRoiCuesLabel
   kind: label
   label: "off centre 30 % · clipped 2 %"
