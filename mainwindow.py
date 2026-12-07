@@ -2452,6 +2452,8 @@ class MainWindow (QMainWindow):
         from mplwidget import MplCanvas
         MplCanvas.map_export_interpolation=self.mapInterpolation('map_export')
         shown=self.mapInterpolation()
+        if hasattr(self,'pilGisaxs'):          # the GISAXS panel (#465 plan 2): a map shown is updated in place
+            self.pilGisaxs.set_interpolation('bicubic' if shown=='bicubic' else 'nearest',self.mapInterpolation('map_export'))
         for c in self.findChildren(MplCanvas):
             ims=[im for ax in c.figure.axes for im in ax.images if getattr(im,'_lss_map',False)]
             for im in ims:
@@ -5232,6 +5234,7 @@ class MainWindow (QMainWindow):
         self.ui.pilCursorLabel=cursor
         self.pilFrames.cursor.connect(self.pilCursorMoved)
         self.pilFrames.view_changed.connect(self.pilViewMoved)
+        self.pilGisaxs.cursor.connect(self.pilCursorMoved)       # GISAXS: the same readout; its zoom is not kept
         for name,text,slot,tip in (
                 ('pilHomePushButton','Home',self.pilHome,
                  'Back to the remembered zoom: the last box drawn with the right mouse button (the whole frame if '
@@ -5325,13 +5328,18 @@ class MainWindow (QMainWindow):
 
     REAL_AXES=display.REAL_AXES      # the Axes box's real-space choice: one literal, display's (extent_for)
 
+    def pilShowPage(self,widget):
+        """Turn the Pilatus stack to ``widget`` (the GISAXS panel, the wait label, the matplotlib page). A wheel zoom
+        of the frames not reported yet is remembered first, as every page that hides them must (#465)."""
+        self.pilFrames.flush_report()
+        self.ui.pilStack.setCurrentWidget(widget)
+
     def pilFigureReset(self):
         """The matplotlib page shown, its figure cleared for another view (the GID map, GISAXS) and its layout
         engine dropped: those views' tight layouts and colour bars cannot be mixed with an engine left over
         (matplotlib refuses a new engine once a colour bar exists). The frames stay on their panel, the stack's
         other page (#465); a wheel zoom of them not reported yet is remembered first."""
-        self.pilFrames.flush_report()
-        self.ui.pilStack.setCurrentWidget(self.ui.pilMplWidget)
+        self.pilShowPage(self.ui.pilMplWidget)
         fig=self.ui.pilMplWidget.canvas.fig
         fig.clf()
         try:
@@ -5849,6 +5857,9 @@ class MainWindow (QMainWindow):
 
     def pilFitAll(self,*args):
         self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Fit all, not after
+        if self.pilGisaxsShown():
+            self.pilGisaxs.fit_all()
+            return
         if not self.pilFramesShown():
             self.pilGenericFit()
             return
@@ -5858,23 +5869,30 @@ class MainWindow (QMainWindow):
 
     PIL_SAVE_DPI=150
 
+    def pilGisaxsShown(self):
+        """True when the Pilatus tab shows the GISAXS panel (#465 plan 2)."""
+        return self.ui.pilStack.currentWidget() is self.ui.pilGisaxsPanel and self.pilGISAXSshow!=0
+
     def pilMplShows(self):
-        """True when the Pilatus tab shows its matplotlib page with something drawn on it (the GID map, GISAXS).
+        """True when the Pilatus tab shows its matplotlib page with something drawn on it (the GID map).
         The page is shown at start-up with its canvas's one empty axes, and cleared by pilFigureReset."""
         return (self.ui.pilStack.currentWidget() is self.ui.pilMplWidget
                 and any(ax.has_data() for ax in self.ui.pilMplWidget.canvas.fig.axes))
 
     def pilSaveImage(self,*args):
         """Save image… (#465): the frames shown, as the panel shows them, in a file drawn by matplotlib
-        (views.image_save). The GID map and GISAXS views are saved with their toolbar's Save. With neither shown,
-        no dialog: there is nothing to save (#465 final review: it saved the empty matplotlib page)."""
-        if not self.pilFramesShown():
+        (views.image_save), and GISAXS likewise from its own panel. The GID map is saved with its toolbar's Save.
+        With none shown, no dialog: there is nothing to save (#465 final review: it saved the empty matplotlib
+        page)."""
+        gisaxs=self.pilGisaxsShown()
+        if not gisaxs and not self.pilFramesShown():
             if self.pilMplShows():
                 self.ui.pilMplWidget.toolbar.save_figure()
             else:
                 self.saveNotice('Show frames, a GID map or GISAXS first.')
             return
-        name,chosen=QFileDialog.getSaveFileName(self,'Save the frames shown',self.directory,
+        name,chosen=QFileDialog.getSaveFileName(self,'Save the GISAXS map shown' if gisaxs else 'Save the frames shown',
+                                                self.directory,
                                                 'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[:2]
         name=str(name)
         if not name:
@@ -5884,7 +5902,7 @@ class MainWindow (QMainWindow):
             name+=ext
         from views import image_save
         try:
-            image_save.save_image(self.pilFrames.state(),name,dpi=self.PIL_SAVE_DPI)
+            image_save.save_image((self.pilGisaxs if gisaxs else self.pilFrames).state(),name,dpi=self.PIL_SAVE_DPI)
         except Exception as e:
             self.notify('The image was not saved: %s' % e)
             return
@@ -5892,6 +5910,9 @@ class MainWindow (QMainWindow):
 
     def pilHome(self,*args):
         self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Home, not after
+        if self.pilGisaxsShown():
+            self.pilGisaxs.fit_all()         # GISAXS keeps no zoom between draws: its Home is the whole map
+            return
         if not self.pilFramesShown():
             self.pilGenericFit()
             return
@@ -6397,12 +6418,26 @@ class MainWindow (QMainWindow):
         panel.setObjectName('pilFramesPanel')
         stack.addWidget(panel)
         stack.addWidget(mpl)
+        gisaxs=ImagePanel(stack)                # GISAXS (#465 plan 2): its own panel, drawn afresh at every Show
+        gisaxs.setObjectName('pilGisaxsPanel')
+        stack.addWidget(gisaxs)
+        wait=QLabel('',stack)                   # the GID patch's progress, as text
+        wait.setObjectName('pilWaitLabel')
+        wait.setWordWrap(True)
+        wait.setAlignment(Qt.AlignCenter)
+        f=wait.font()
+        f.setPointSizeF(f.pointSizeF()*1.2)
+        wait.setFont(f)
+        stack.addWidget(wait)
         stack.setCurrentWidget(mpl)
         v.addWidget(stack,1)
         row=QHBoxLayout()
         row.setSpacing(4)
         v.addLayout(row)
         self.pilFrames=panel
+        self.pilGisaxs=gisaxs
+        self.ui.pilGisaxsPanel=gisaxs
+        self.ui.pilWaitLabel=wait
         self.ui.pilFramesPanel=panel
         self.ui.pilStack=stack
         self.ui.pilViewHost=host
@@ -7972,7 +8007,7 @@ class MainWindow (QMainWindow):
                     self.distance = np.array(self.pilSelected_Dist)
                     self.xcenter = np.array(self.pilatus.NCOLS - self.pilSelectedX)
                     self.ycenter = np.array(self.pilSelectedY)
-            self.pilFigureReset()
+            self.pilShowPage(self.ui.pilGisaxsPanel)
             cmap = str(self.ui.pilCMapComboBox.currentText())
             vmax = float(self.ui.pilMaxLineEdit.text())
             vmin = float(self.ui.pilMinLineEdit.text())
@@ -7981,9 +8016,6 @@ class MainWindow (QMainWindow):
             aspect = str(self.ui.pilAspectComboBox.currentText())
             xlabel = r'$Q_{xy}$' + ' ' + r'$[\AA^{-1}]$'
             ylabel = r'$Q_z$' + ' ' + r'$[\AA^{-1}]$'
-            ax = self.ui.pilMplWidget.canvas.fig.add_subplot(1, 1, 1)
-            ax.set_xlabel(xlabel, fontsize=16)
-            ax.set_ylabel(ylabel, fontsize=16)
             pilY_deg = np.arctan(-(self.ycenter[0] - pilY) * self.pilatus.pix_size / self.distance[0]) + np.arcsin(2 * np.sin(self.alpha[0]) - np.sin(self.truealpha[0]))  # beta in rad
             if self.ui.pilPinholeCheckBox.checkState()!= 0:
                 self.distance = np.array(self.pilSelected_PDist)  # distance between S4 & S5 for pinhole setup
@@ -8012,20 +8044,16 @@ class MainWindow (QMainWindow):
             self.pilXbin=qxy
             self.pilYbin=qz
             self.extent=[self.pilXbin[0][0],self.pilXbin[0][-1],self.pilYbin[0][0],self.pilYbin[-1][0]]
-            if self.ui.pilLogIntCheckBox.checkState() != 0:
-                self.logData = np.log10(np.where(self.pilDataBin <= 0, 1e-10, self.pilDataBin))
-                p = self.mapImshow(ax,self.logData, extent=self.extent, vmax=np.log10(vmax),vmin=np.log10(vmin), cmap=cmap, aspect=aspect, origin='lower')
-                self.Zdata = self.logData
-            else:
-                p = self.mapImshow(ax,self.pilDataBin, extent=self.extent, vmax=vmax, vmin=vmin, cmap=cmap,aspect=aspect, origin='lower')
-                self.Zdata = self.pilDataBin
-            ax.set_aspect(aspect)
-            ax.set_title("GISAXS")
-            ax.format_coord=self.format_pil_coord
-            self.ui.pilMplWidget.canvas.fig.colorbar(p)
-            self.ui.pilMplWidget.canvas.fig.tight_layout()
-            self.ui.pilMplWidget.canvas.fig.subplots_adjust(top=0.9)
-            self.ui.pilMplWidget.canvas.draw()
+            log = self.ui.pilLogIntCheckBox.checkState() != 0
+            P = self.pilGisaxs
+            unit = 'counts' if self.gisaxsRawCounts() else display.units(False, self.pilPer())
+            P.set_scale(log, *display.safe_limits(vmin, vmax, log), cmap, unit)       # the panel logs the map itself
+            P.set_frame(0, self.pilDataBin, self.extent, 'GISAXS')
+            P.set_labels(display.screen_label(xlabel), display.screen_label(ylabel))
+            P.set_aspect(aspect)
+            P.set_interpolation('bicubic' if self.mapInterpolation('map_display') == 'bicubic' else 'nearest',
+                                self.mapInterpolation('map_export'))
+            P.fit_all()
 
     def savePilGISAXS(self):
         try:
@@ -8720,16 +8748,13 @@ class MainWindow (QMainWindow):
         return job if job.key==self.gidPatchKey(frames,gp) else None
 
     def gidWaitForJob(self,job):
-        """GID Patch pressed while its background job runs: the figure says how far the job is, updated as it
+        """GID Patch pressed while its background job runs: a label says how far the job is, updated as it
         goes, and the window keeps handling events until the job ends; then GID Patch goes on with its result
         (the callers, the worksheet's Patch among them, read the map when GID Patch returns)."""
         import time as _time
-        fig=self.ui.pilMplWidget.canvas.fig
-        self.pilFigureReset()
-        ax=fig.add_subplot(111)
-        ax.axis('off')
-        text=ax.text(0.5,0.5,'',ha='center',va='center',fontsize=mpl.rcParams['font.size']*1.2,transform=ax.transAxes)
-        self.gidWaitText=text
+        label=self.ui.pilWaitLabel
+        self.pilShowPage(label)
+        label.setText('')
         shown=None
         while not job.done:
             k,n=job.levels_done
@@ -8737,8 +8762,7 @@ class MainWindow (QMainWindow):
                  % (job.stage,'' if not n else '  ·  %d of %d levels' % (k,n)))
             if msg!=shown:
                 shown=msg
-                text.set_text(msg)
-                self.ui.pilMplWidget.canvas.draw()
+                label.setText(msg)
                 self.ui.statusBar.showMessage(msg.replace('\n',': '))
             QApplication.processEvents()
             job.wait(0.05)

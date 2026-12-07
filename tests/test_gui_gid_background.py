@@ -54,20 +54,21 @@ def test_pressed_while_patching_it_shows_how_far_and_then_the_map(window, qapp, 
     _select(w, qapp, tmp_path)
     job = w.gidJob
     seen, pages = [], []
-    real_draw = w.ui.pilMplWidget.canvas.draw
+    lab = w.ui.pilWaitLabel
+    real_set = lab.setText
 
-    def draw(*a):
-        t = getattr(w, 'gidWaitText', None)
-        if t is not None and t.figure is not None and t.get_text():
-            seen.append(t.get_text())
+    def set_text(t):
+        if t:
+            seen.append(t)
             pages.append(w.ui.pilStack.currentWidget())       # the page shown while it says how far (#465)
-        return real_draw(*a)
-    monkeypatch.setattr(w.ui.pilMplWidget.canvas, 'draw', draw)
+        return real_set(t)
+    monkeypatch.setattr(lab, 'setText', set_text)
     assert not job.done                                                # pressed before the job ends
     w.gidPatchPushButton.click()
     qapp.processEvents()
     assert job.done and seen and all('in the background' in t for t in seen)
-    assert all(page is w.ui.pilMplWidget for page in pages)            # what the user sees: the map's page
+    assert all(page is lab for page in pages)                          # what the user sees: the wait label's page
+    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget          # and then the map's page
     assert w.pilGIDshow and w.gidPinholeMap and hasattr(w, 'gidax')   # then the map, as GID Patch returns
     assert recorder.exceptions == []
 

@@ -238,7 +238,7 @@ def test_home_clicked_before_a_wheel_settles_returns_to_the_box(loaded, qapp, re
 
 
 def test_a_wheel_zoom_made_just_before_the_gisaxs_view_is_remembered(loaded, qapp, recorder):
-    """showPilGISAXS sets its flag before pilFigureReset, whose flush sends the wheel's report: the zoom the wheel
+    """showPilGISAXS sets its flag before pilShowPage, whose flush sends the wheel's report: the zoom the wheel
     made is remembered for the frames' return, in the axes they were drawn in."""
     w = loaded
     P = _moving(w, qapp)
@@ -246,9 +246,9 @@ def test_a_wheel_zoom_made_just_before_the_gisaxs_view_is_remembered(loaded, qap
     panelpix.wheel(P, 0, x0 + 0.3 * (x1 - x0), y0 + 0.4 * (y1 - y0), notches=2)
     wheeled = np.ravel(P.view_range(0))
     assert w.pilDisplay.get('zoom') is None                     # not reported yet
-    w.pilGISAXSshow = 1                                         # as showPilGISAXS does, before the reset
-    w.pilFigureReset()
-    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget
+    w.pilGISAXSshow = 1                                         # as showPilGISAXS does, before the page turns
+    w.pilShowPage(w.ui.pilGisaxsPanel)
+    assert w.ui.pilStack.currentWidget() is w.ui.pilGisaxsPanel
     z = w.pilDisplay['zoom']
     assert np.ravel([z['x'], z['y']]) == pytest.approx(wheeled) and z['axes'] == 'Pixels'
     assert w.pilDisplay.get('home') is None                     # a wheel is not a box
