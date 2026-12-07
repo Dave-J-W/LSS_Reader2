@@ -11,12 +11,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      blas_pin:
+        description: "OpenBLAS kernel: Haswell (the pin of #407), or none (OpenBLAS picks by the CPU; the pin's test, #482)"
+        type: choice
+        options: [Haswell, none]
+        default: Haswell
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.ref }}
+  # a dispatched run is a group of its own, so it never cancels a push's run nor is cancelled by one
+  group: tests-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +34,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
-      OPENBLAS_CORETYPE: Haswell        # #407: one BLAS kernel on every runner (AVX-512 ones took other minima)
+      # #407: one BLAS kernel on every runner (AVX-512 ones took other minima); a dispatched run may leave it out
+      OPENBLAS_CORETYPE: ${{ inputs.blas_pin == 'none' && 'unpinned' || 'Haswell' }}
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -55,9 +63,13 @@ jobs:
       # matched to the machine it ran on.
       - name: Runner CPU and BLAS
         run: |
+          if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; echo "OPENBLAS_CORETYPE unset (#482)"; fi
+          python -c "import threadpoolctl, numpy; [print(i.get('internal_api'), i.get('version'), i.get('architecture')) for i in threadpoolctl.threadpool_info()]" 2>/dev/null || true
           lscpu | grep -E 'Model name|^CPU\(s\)|Flags' | cut -c1-160
           python -c "import numpy; numpy.show_config()" 2>/dev/null | grep -iE 'openblas|architecture|cpu' | head -8 || true
       # --durations: the 40 slowest test phases over 5 s are listed at the end of the log, so the suite's
       # growth (#417: 10-18 min a run on 2026-12-03) can be read off CI's own run.
       - name: Quick suite
-        run: python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5
+        run: |
+          if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; fi
+          python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5

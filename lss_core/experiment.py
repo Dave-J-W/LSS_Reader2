@@ -409,7 +409,8 @@ class GIDResult:
         rows within ``range`` (1/Å) along Qxy, 'Q V' (or 'V') sums the Qxy columns within it along Qz. The
         window's arithmetic exactly: from the first row (column) at or above range[0] up to, but not
         including, the last one at or below range[1]. Returns (N, 3): x, the sum, its error: √Σσ², or for a
-        pinhole map with level joins √(Σ counting² + (Σ join)²), the join part common to a level (#245)."""
+        pinhole map with level joins √(Σ counting² + (Σ join)²), the join part common to a level (#245), with
+        one count added once where the cut's counting variance is below 3.5 counts² (#448)."""
         from . import gid as gidmod
         p = self.products('Q')
         x, y, d, e = (np.asarray(p[k], float) for k in ('x', 'y', 'data', 'err'))
@@ -417,10 +418,10 @@ class GIDResult:
         lo, hi = float(range[0]), float(range[1])
         if str(direction).split()[-1].upper().startswith('H'):
             ini, fin = np.where(y[:, 0] >= lo)[0][0], np.where(y[:, 0] <= hi)[0][-1]
-            blk = None if ep is None else (ep['counting'][ini:fin, :], ep['join'][ini:fin, :])
+            blk = gidmod.cut_parts(ep, np.s_[ini:fin, :])
             return np.vstack((x[0, :], np.sum(d[ini:fin, :], axis=0), gidmod.summed_error(e[ini:fin, :], blk, 0))).T
         ini, fin = np.where(x[0, :] >= lo)[0][0], np.where(x[0, :] <= hi)[0][-1]
-        blk = None if ep is None else (ep['counting'][:, ini:fin], ep['join'][:, ini:fin])
+        blk = gidmod.cut_parts(ep, np.s_[:, ini:fin])
         return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
 
     def save(self, name, axes=None):

@@ -836,6 +836,27 @@ TOOLS = (
          seconds=0.1),
 
     # ------------------------------------------------------------ GID
+    Tool('gid_low_counts', 'A faint GID map cell\'s error bar, and the sums of faint cells (#448)', 'gid', 'figures',
+         'tests/tools/gid_low_counts.py',
+         'One cell\'s exact Poisson coverage, and synthetic pinhole maps (two Qz levels of 41 frames, as NX 11 + 12) '
+         'patched by the reader at 0.01 to about 900 expected counts a cell (1-99 %: 0.04-88 at the lower count '
+         'level, 0.15-350 at the higher): how often I ± σ holds the truth with σ = √ΣN/ΣW '
+         '(before), with one count added below 3.5 counts (the reader now) and always; and for sums of 1-64 rows, '
+         'the counting parts only, each cell\'s σ in quadrature, and one count added once per faint block (the '
+         'reader now), with the sums whose σ is below one of their cells\'. One cell\'s exact coverage over ranges '
+         'of the truth for five rules. With the public NX 11 + 12 map\'s cells of σ 0 before and after.',
+         committed=('docs/studies/gid_low_counts/slide1_a_faint_cell.png',
+                    'docs/studies/gid_low_counts/slide2_sums_of_cells.png',
+                    'docs/studies/gid_low_counts/cells.csv', 'docs/studies/gid_low_counts/blocks.csv',
+                    'docs/studies/gid_low_counts/nx.csv', 'docs/studies/gid_low_counts/exact.csv',
+                    'docs/studies/gid_low_counts/below_a_cell.csv'),
+         docs=('docs/studies/gid_low_counts/summary.md', 'docs/COMPARISONS.md#| C123 |'),
+         data='public', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', 'Both slides from 10 maps per count level (about half a minute): the pattern, not the '
+               'decimals (the 64-row blocks move by up to 5 points, and their sparsest bin can read 65 %).', 'docs/studies/gid_low_counts/summary.md#10 maps per level is a quick look', repeats='10'),
+         ),
+         repo_out='docs/studies/gid_low_counts', seconds=330.0),
     Tool('pinhole_figures', 'Pinhole GID geometry: eight figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '

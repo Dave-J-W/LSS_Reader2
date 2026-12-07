@@ -122,6 +122,7 @@ def test_merge_skips_a_missing_value():
 
 def test_window_fit_lines_reports_both_and_exports_both(loaded, qapp, dataset, recorder, tmp_path):
     sweep.state_mca_frames(loaded, qapp, dataset)
+    loaded.prefs['mca_fit_recommended'] = False      # this test is about the reader's fit as set (off by default until #485)
     loaded.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert recorder.exceptions == []

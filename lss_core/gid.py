@@ -662,27 +662,95 @@ def map_arrays(patch):
 
 
 def error_parts(join_info, shape=None):
-    """(counting, join): the two parts of a pinhole map's error in the map's layout (β rows × 2θ columns, as
-    ``map_arrays``), from ``pinhole.join_levels``' info; None when the info does not hold them (the legacy
-    patch, an older map) or ``shape`` differs. σ² = counting² + join² per bin; the join part is common to every
-    cell of a level (#245, from #244)."""
+    """(counting, join, one_count): the parts of a pinhole map's error in the map's layout (β rows × 2θ columns,
+    as ``map_arrays``), from ``pinhole.join_levels``' info; None when the info does not hold them (the legacy
+    patch, an older map) or ``shape`` differs. ``one_count`` is the σ of one count in each cell (#448); a map
+    made before it gives (counting, join). σ² = counting² + floor² + join² per bin, floor = ``cell_floor``
+    (one count where the cell's counting variance is below ``pinhole.LOW_COUNTS``); the join part is common to
+    every cell of a level (#245, from #244)."""
     if not join_info or join_info.get('counting_err') is None or join_info.get('join_err') is None:
         return None
     c, j = np.asarray(join_info['counting_err'], float).T, np.asarray(join_info['join_err'], float).T
     if shape is not None and (c.shape != tuple(shape) or j.shape != tuple(shape)):
         return None
-    return c, j
+    if join_info.get('one_count_err') is None:
+        return c, j
+    u = np.asarray(join_info['one_count_err'], float).T
+    return (c, j, u) if u.shape == c.shape else (c, j)
+
+
+def _count_var(c, u):
+    """The counting variance in counts² of cells (counting part ``c``, the σ of one count ``u``) and where it is
+    known (u finite and positive: a cell the patch filled, or outside the data, has none)."""
+    c, u = np.asarray(c, float), np.asarray(u, float)
+    ok = np.isfinite(u) & (u > 0) & np.isfinite(c)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return np.where(ok, (c / np.where(ok, u, 1.0)) ** 2, 0.0), ok
+
+
+def cell_floor(counting, one_count):
+    """The part one count adds to each cell's σ (#448): its ``one_count`` where its counting variance is below
+    ``pinhole.LOW_COUNTS`` counts², else 0."""
+    from .pinhole import LOW_COUNTS
+    var, ok = _count_var(counting, one_count)
+    return np.where(ok & (var < LOW_COUNTS), np.asarray(one_count, float), 0.0)
+
+
+def block_floor(counting, one_count, axis=0, floor=None):
+    """The part one count adds to the error of a sum of cells along ``axis`` (#448): where the cells' counting
+    variance summed is below ``pinhole.LOW_COUNTS`` counts², the largest σ of one count among its cells (one
+    count, wherever it would fall: never below a cell's own floor, so while the sum stays under 3.5 counts a cell
+    added to it cannot shrink its error); else 0, as a single cell's floor goes at 3.5 counts. Past 3.5 counts a
+    sum can read a smaller σ than an empty cell in it whose one count is large (a cell barely exposed: one count
+    there is conservative for its rate). Such sums are rare (0.2-1.5 % of the sums on synthetic maps) and still
+    hold the truth 63-75 % of the time, at a median 0.88-1.02 × their true σ (C123), so the floor is not raised
+    to that cell's σ. A block of no cells adds 0. A
+    block of one cell is that cell: its ``floor`` where given (``cell_floor`` on Angles; on the Q grid what the
+    interpolated σ holds beyond its counting and join parts, ``products``), so that a one-row cut is the map's σ;
+    else ``cell_floor``."""
+    from .pinhole import LOW_COUNTS
+    c = np.asarray(counting, float)
+    if floor is not None and c.shape[axis] == 1:
+        return np.take(np.nan_to_num(np.asarray(floor, float)), 0, axis=axis)
+    var, ok = _count_var(c, one_count)
+    u = np.where(ok, np.asarray(one_count, float), 0.0)
+    # initial=0: a block of no cells (a cut whose range holds no row) adds nothing, as its other parts
+    return np.where(np.sum(var, axis=axis) < LOW_COUNTS, np.max(u, axis=axis, initial=0.0), 0.0)
+
+
+def with_floor(parts):
+    """``parts`` with the cells' floors as a fourth part: (counting, join, one_count, ``cell_floor``); as they
+    are when they hold no one_count (a map made before #448) or a floor already."""
+    if parts is None or len(parts) != 3:
+        return parts
+    return tuple(parts) + (cell_floor(parts[0], parts[2]),)
+
+
+def cut_parts(err_parts, index):
+    """The parts of a block of the map (``index``: what selects it, e.g. ``np.s_[a:b, :]``) for
+    ``summed_error``, from a products' ``err_parts`` dict; None without one."""
+    if err_parts is None:
+        return None
+    return tuple(err_parts[k][index] for k in ('counting', 'join', 'one_count', 'floor')
+                 if err_parts.get(k) is not None)
 
 
 def summed_error(err, parts=None, axis=0):
     """The error of a sum of map cells along ``axis`` (arrays already cut to the block summed): √Σσ² over the
     cells, or, with ``parts`` = (counting, join), √(Σ counting² + (Σ join)²): the level-join part is common to a
     level's cells, so it adds linearly (#245; Reflection guy's #244: on NX 11+12 the β-integrated error was 4 %
-    too small, up to 6 %). Linear over the cells of different levels too, as the map's own σ adds them."""
+    too small, up to 6 %). Linear over the cells of different levels too, as the map's own σ adds them. With
+    ``parts`` = (counting, join, one_count[, floor]) (#448), one count is added once for the block, where its
+    counting variance is below 3.5 counts² (``block_floor``), not the one count of each faint cell: per cell, a
+    sum of many faint cells would get an error up to several times too large (C123: 6.8 times for 64 rows of 1-2
+    counts)."""
     if parts is None:
         return np.sqrt(np.sum(np.asarray(err) ** 2, axis=axis))
-    c, j = parts
-    return np.sqrt(np.sum(np.asarray(c) ** 2, axis=axis) + np.sum(np.asarray(j), axis=axis) ** 2)
+    c, j = parts[0], parts[1]
+    var = np.sum(np.asarray(c) ** 2, axis=axis) + np.sum(np.asarray(j), axis=axis) ** 2
+    if len(parts) > 2:
+        var = var + block_floor(c, parts[2], axis, parts[3] if len(parts) > 3 else None) ** 2
+    return np.sqrt(var)
 
 
 def griddata(points, values, xi, method='linear', fill_value=np.nan, triangulation=None):
@@ -704,14 +772,22 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
     rectangle, filled with 1e-10, as "GID Patch Relax"); with h (integrated
     over the vertical axis), v (over the horizontal one) and four vertical
     slices vc. ``alpha``: true incidence angle (rad) of the first frame.
-    ``parts``: the error's (counting, join) parts (``error_parts``); then the
-    integrals add the join part linearly (``summed_error``, #245) and the
-    result holds ``err_parts`` on its grid."""
-    pc = pj = None
+    ``parts``: the error's (counting, join[, one_count]) parts
+    (``error_parts``); then the integrals add the join part linearly and one
+    count once per faint block (``summed_error``, #245, #448), and the result
+    holds ``err_parts`` on its grid: with one_count (regridded like σ, NaN
+    outside the data), also each cell's floor: ``cell_floor`` on Angles; on
+    the Q grid what σ holds beyond its counting and join parts,
+    √(σ² − counting² − join²) of the regridded arrays, never negative (σ is
+    a norm of its parts, and a linear interpolation of a norm is at least the
+    norm of the interpolated parts). So a one-row cut is the map's σ on
+    either grid (#448)."""
+    parts = None if parts is None else tuple(parts)[:3]          # a floor given is remade on the grid
+    pp = None
     if axes == 'Angles':
         x, y, d, e = X, Y, D, E
         if parts is not None:
-            pc, pj = parts
+            pp = with_floor(parts)
     elif axes == 'Q':
         k0 = 2 * np.pi / wavelength
         xq = k0 * np.sqrt(np.cos(alpha) ** 2 + np.cos(Y / 180 * np.pi) ** 2
@@ -729,8 +805,8 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
             d = griddata((xq.ravel(), yq.ravel()), D.ravel(), (qxy, qz), method='linear', triangulation=tri)
             e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', triangulation=tri)
             if parts is not None:
-                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
-                                   triangulation=tri) for a in parts)
+                pp = tuple(griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
+                                    triangulation=tri) for a in parts)
         else:
             # as many bins as the first row has columns, scaled by the whole map's Qxy span over that row's:
             # its last − first, in size (it can run backwards), its full span when that is zero, the column
@@ -749,12 +825,14 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
             e = griddata((xq.ravel(), yq.ravel()), E.ravel(), (qxy, qz), method='linear', fill_value=1e-10,
                          triangulation=tri)
             if parts is not None:
-                pc, pj = (griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
-                                   fill_value=f, triangulation=tri) for a, f in zip(parts, (1e-10, 0.0)))
+                pp = tuple(griddata((xq.ravel(), yq.ravel()), np.asarray(a).ravel(), (qxy, qz), method='linear',
+                                    fill_value=f, triangulation=tri) for a, f in zip(parts, (1e-10, 0.0, np.nan)))
         x, y = qxy, qz
+        if pp is not None and len(pp) == 3:
+            with np.errstate(invalid='ignore'):
+                pp = pp + (np.sqrt(np.clip(np.asarray(e) ** 2 - pp[0] ** 2 - pp[1] ** 2, 0.0, None)),)
     else:
         raise ValueError("axes must be 'Angles' or 'Q'")
-    pp = None if pc is None else (pc, pj)
     h = np.vstack((x[0, :], np.sum(d, axis=0), summed_error(e, pp, 0))).transpose()
     v = np.vstack((y[:, 0], np.sum(d, axis=1), summed_error(e, pp, 1))).transpose()
     vc_ran = np.linspace(np.where(y[:, 0] > 0)[0][0], np.where(y[:, 0] > 0)[0][-1], 5)
@@ -763,11 +841,11 @@ def products(X, Y, D, E, axes, alpha, wavelength, relax=False, parts=None):
     vc = {}
     for i in range(4):
         a, b = int(vc_ran[i]), int(vc_ran[i + 1])
-        blk = None if pp is None else (pc[a:b, :], pj[a:b, :])
+        blk = None if pp is None else tuple(p_[a:b, :] for p_ in pp)
         vc[i] = np.vstack((x[0, :], np.sum(d[a:b, :], axis=0), summed_error(e[a:b, :], blk, 0))).transpose()
     out = dict(axes=axes, x=x, y=y, data=d, err=e, h=h, v=v, vc=vc)
     if pp is not None:
-        out['err_parts'] = dict(counting=pc, join=pj)
+        out['err_parts'] = dict(zip(('counting', 'join', 'one_count', 'floor'), pp))
     return out
 
 
