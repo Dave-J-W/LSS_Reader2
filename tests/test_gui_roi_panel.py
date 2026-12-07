@@ -44,6 +44,25 @@ def _as_ref_patch(w, i):
     return row, info, d
 
 
+def _rect(box, shape):
+    """The outline of ``box`` (r0, r1, c0, c1) on the close-up, as the matplotlib Rectangle's bounds were before
+    #465 plan 2: (x, y, w, h) on the extent (-0.5, columns - 0.5, -0.5, rows - 0.5), the pixels numpy sums."""
+    r0, r1, c0, c1 = display.box_on_frame(box, shape)
+    return (c0 - 0.5, r0 - 0.5, float(c1 - c0), float(r1 - r0))
+
+
+def _shows_region(view, region):
+    """``view`` ((x0, x1), (y0, y1)) is ``region`` (r0, r1, c0, c1) whole, padded along one axis only (the
+    aspect lock keeps the pixels square)."""
+    (x0, x1), (y0, y1) = view
+    r0, r1, c0, c1 = region
+    eps = 1e-6
+    whole = x0 <= c0 - 0.5 + eps and x1 >= c1 - 0.5 - eps and y0 <= r0 - 0.5 + eps and y1 >= r1 - 0.5 - eps
+    tight = ((abs(x0 - (c0 - 0.5)) < eps and abs(x1 - (c1 - 0.5)) < eps)
+             or (abs(y0 - (r0 - 0.5)) < eps and abs(y1 - (r1 - 0.5)) < eps))
+    return whole and tight
+
+
 def test_the_pilatus_panel_follows_the_movie_with_ref_patchs_sums(loaded, qapp, recorder):
     w = loaded
     _all_of(w, qapp, [0])
@@ -135,7 +154,7 @@ def test_the_panel_is_hidden_for_frames_without_a_roi(loaded, qapp, recorder, mo
     w.ui.gixSumCheckBox.setChecked(True)                                             # "Sum All": no ROI drawn
     w.pilDrawFrames()
     assert w.pilMode == 'sum' and not w.ui.pilRoiPanel.isHidden() and w.pilRoi.view is None
-    assert 'Sum All' in w.pilRoi.art['note'].get_text()
+    assert 'Sum All' in w.pilRoi.panel.state()['message']
     assert w.pilFrames.state()['frames'][0]['boxes'] == []
     assert recorder.exceptions == []
 
@@ -151,11 +170,14 @@ def test_boxes_moved_by_the_peak_search_leave_dashed_ones(loaded, qapp, recorder
     v = w.pilRoi.view
     assert dict(v['boxes'])['signal'][2:] == (87, 108)                            # centred on column 97
     assert dict(v['old'])['signal'][2:] == (85, 106)                              # the SPEC position
-    assert [p.get_visible() for p in w.pilRoi.art['old']] == [True, True, True]
-    assert all(p.get_linestyle() == '--' for p in w.pilRoi.art['old'])
+    boxes = w.pilRoi.panel.state()['frames'][0]['boxes']
+    shape = v['image'].shape
+    assert [b['rect'] for b in boxes if b['dashed']] == [_rect(b, shape) for _, b in v['old']]    # all three
+    assert [b['rect'] for b in boxes if not b['dashed']] == [_rect(b, shape) for _, b in v['boxes']]
+    assert [b['role'] for b in boxes if b['dashed']] == ['signal', 'bg', 'bg']
     assert 'dashed' in w.ui.pilRoiNumbersLabel.toolTip()
     w.pilMovieShowFrame(1)                                                          # a frame where it did not move
-    assert w.pilRoi.view['old'] is None and not any(p.get_visible() for p in w.pilRoi.art['old'])
+    assert w.pilRoi.view['old'] is None and not any(b['dashed'] for b in w.pilRoi.panel.state()['frames'][0]['boxes'])
     assert recorder.exceptions == []
 
 
@@ -166,10 +188,11 @@ def test_log_is_one_setting_for_both_panels(loaded, qapp, recorder):
     w.ui.pilRoiLogCheckBox.setChecked(False)
     qapp.processEvents()
     assert not w.ui.refRoiLogCheckBox.isChecked() and w.pilDisplay['roi_log'] is False
-    assert type(w.pilRoi.art['im'].norm).__name__ == 'Normalize'
+    assert w.pilRoi.panel.state()['scale']['log'] is False                            # was: a Normalize norm
     assert w.pilRoi.art['axc'].get_yscale() == 'linear'
     w.ui.refRoiLogCheckBox.setChecked(True)
     assert w.ui.pilRoiLogCheckBox.isChecked() and w.pilRoi.art['axc'].get_yscale() == 'log'
+    assert w.pilRoi.panel.state()['scale']['log'] is True
     assert recorder.exceptions == []
 
 
@@ -198,26 +221,118 @@ def test_the_reflectivity_tab_shows_the_same_panel_and_analyzes_r(loaded, qapp, 
     s = v['sums']
     assert ('%.4e' % s[6], '%.4e' % s[7]) == (w.ui.refRLineEdit.text(), w.ui.refRErrLineEdit.text())
     assert dict(v['boxes'])['signal'] == (93, 104, 90, 111) and v['old'] is None
-    assert not any(p.get_visible() for p in w.refRoi.art['old'])
+    state = w.refRoi.panel.state()
+    assert not any(b['dashed'] for b in state['frames'][0]['boxes'])
     assert 'after Analyze' in w.ui.refRoiNumbersLabel.toolTip()
-    images = [im for ax in w.ui.refADDataPlotWidget.canvas.fig.axes for im in ax.get_images()]
+    images = [f['data'] for f in state['frames'] if f['data'] is not None]
     assert len(images) == 1                                     # one close-up, no burned strip
-    assert np.max(images[0].get_array()) == np.max(w.pilatus.imageData)   # no border written as 100 x max
+    assert np.max(images[0]) == np.max(w.pilatus.imageData)     # no border written as 100 x max
+    assert w.refRoi.panel.parentWidget() is w.ui.refADDataPlotWidget      # the close-up's host keeps the name
     assert recorder.exceptions == []
 
 
 def test_the_close_ups_cursor_reads_the_pixel_under_it(loaded, qapp, recorder):
-    """R6: before, format_coord_ref swapped rows and columns and used the Pilatus tab's extent."""
-    from matplotlib.backend_bases import MouseEvent
+    """R6: before, format_coord_ref swapped rows and columns and used the Pilatus tab's extent. A real mouse move
+    over the close-up's image panel (#465 plan 2), then out of it."""
+    import panelpix
     w = loaded
+    w.resize(1600, 1000)
+    qapp.processEvents()
     _all_of(w, qapp, [0])
     panel = w.pilRoi
-    canvas = panel.canvas
-    canvas.draw()
-    ax = panel.art['ax']
-    x, y = ax.transData.transform((97.0, 100.0))
-    ev = MouseEvent('motion_notify_event', canvas, x, y)
-    canvas.callbacks.process('motion_notify_event', ev)
+    x, y = panelpix.mouse_move(panel.panel, 0, 97.0, 100.0)
+    col, row = int(np.floor(x + 0.5)), int(np.floor(y + 0.5))
+    assert (col, row) == (97, 100)
     img = panel.view['image']
     assert w.ui.pilRoiCursorLabel.text() == 'col 97, row 100: %.4g' % img[100, 97]
+    panelpix.mouse_leave(panel.panel)
+    assert w.ui.pilRoiCursorLabel.text() == ''
+    assert recorder.exceptions == []
+
+
+def test_the_close_up_is_the_whole_frame_on_the_image_panel(loaded, qapp, recorder):
+    """#465 plan 2: the close-up is the whole frame on a one-tile image panel, on the close-up's own scale
+    (display.roi_limits), square pixels, the view on the region; the boxes outlined as they were, the beam a
+    white ×, the pixels above the count-rate limits tinted as on the frames (display.saturation_rgba)."""
+    w = loaded
+    _all_of(w, qapp, [0])
+    v = w.pilRoi.view
+    s = w.pilRoi.panel.state()
+    f = s['frames'][0]
+    img = np.asarray(v['image'], dtype=float)
+    rows, cols = img.shape
+    assert s['tiles'] == 1 and s['aspect'] == 'equal' and s['colorbar']
+    assert f['data'].shape == img.shape and np.array_equal(f['data'], img, equal_nan=True)      # not cut
+    assert f['extent'] == (-0.5, cols - 0.5, -0.5, rows - 0.5)
+    lo, hi = display.safe_limits(*display.roi_limits(img, v['boxes'], v['region'], True), True)
+    assert (s['scale']['log'], s['scale']['vmin'], s['scale']['vmax']) == (True, lo, hi)
+    assert s['scale']['cmap'] == display.map_name(str(w.ui.pilCMapComboBox.currentText()))
+    assert v['title'] in f['title'] and v['units'] in f['title']
+    assert _shows_region(f['view'], v['region'])
+    assert [b['rect'] for b in f['boxes']] == [_rect(b, img.shape) for _, b in v['boxes']]
+    assert [b['role'] for b in f['boxes']] == ['signal', 'bg', 'bg'] and not any(b['dashed'] for b in f['boxes'])
+    beam = v['beam']
+    if beam is not None and -0.5 <= beam[0] <= rows - 0.5 and -0.5 <= beam[1] <= cols - 0.5:
+        assert f['marks'] == [dict(x=float(beam[1]), y=float(beam[0]), symbol='x', colour='w', size=9.0)]
+    else:
+        assert f['marks'] == []
+    # the saturation overlay from the view's masks
+    soft = np.zeros(img.shape, bool)
+    hard = np.zeros(img.shape, bool)
+    soft[100, 95:99] = True
+    hard[100, 97] = True
+    w.pilRoi.show(dict(v, saturated=(soft, hard)))
+    sat = w.pilRoi.panel.state()['frames'][0]['saturated']
+    assert np.array_equal(sat, display.saturation_rgba(soft & ~hard, hard))
+    w.pilRoi.show(dict(v, saturated=(soft[:-1], hard[:-1])))                     # another shape: none drawn
+    assert w.pilRoi.panel.state()['frames'][0]['saturated'] is None
+    w.pilRoi.show(dict(v, beam=(rows + 5.0, 3.0)))                               # the beam off the frame: no ×
+    assert w.pilRoi.panel.state()['frames'][0]['marks'] == []
+    assert recorder.exceptions == []
+
+
+def test_a_zoom_of_the_close_up_is_kept_while_its_region_stays(loaded, qapp, recorder):
+    """The user's wheel zoom or pan of a close-up stays for the next frame of the movie while the region is the
+    same, and gives way to the region when it changes; the Reflectivity tab's Fit shows the region again."""
+    w = loaded
+    _all_of(w, qapp, [0])
+    roi = w.pilRoi
+    v = roi.view
+    r0, r1, c0, c1 = v['region']
+    first = roi.panel.view_range()
+    zoom = ((c0 + 2.0, c0 + 12.0), (r0 + 1.0, r0 + 6.0))
+    roi.panel.user_zoom(zoom, 'box')
+    kept = roi.panel.view_range()
+    assert kept != first
+    roi.show(dict(v))                                                            # the next frame, same region
+    assert np.ravel(roi.panel.view_range()) == pytest.approx(np.ravel(kept))
+    wheel = ((c0 + 3.0, c0 + 11.0), (r0 + 1.0, r0 + 5.0))
+    roi.panel.user_zoom(wheel, 'wheel')                                          # a wheel's report is still pending
+    turned = roi.panel.view_range()
+    roi.show(dict(v))
+    assert np.ravel(roi.panel.view_range()) == pytest.approx(np.ravel(turned))
+    w.pilMovieShowFrame(1)                                                       # the movie's next frame
+    assert w.pilRoi.view['frame'] != v['frame'] and tuple(w.pilRoi.view['region']) == tuple(v['region'])
+    assert np.ravel(roi.panel.view_range()) == pytest.approx(np.ravel(turned))   # its region is the same: kept
+    v = w.pilRoi.view
+    r0, r1, c0, c1 = v['region']
+    roi.panel.user_zoom(zoom, 'box')
+    moved = (r0, r1 + 2, c0, c1)                                                 # another region: shown whole
+    roi.show(dict(v, region=moved))
+    assert _shows_region(roi.panel.view_range(), moved)
+    # the Reflectivity tab: Fit shows the region again
+    w.ui.pilRefPushButton.click()
+    qapp.processEvents()
+    w.ui.refQzListWidget.clearSelection()
+    w.ui.refQzListWidget.item(2).setSelected(True)
+    qapp.processEvents()
+    ref = w.refRoi
+    assert _shows_region(ref.panel.view_range(), ref.view['region'])
+    ref.panel.user_zoom(((90.0, 95.0), (95.0, 99.0)), 'drag')
+    assert not _shows_region(ref.panel.view_range(), ref.view['region'])
+    button = w.ui.refRoiFitPushButton
+    assert button.toolTip() and button.text() == 'Fit'
+    button.click()
+    assert _shows_region(ref.panel.view_range(), ref.view['region'])
+    assert w.ui.pilRoiFitPushButton.toolTip()
     assert recorder.exceptions == []

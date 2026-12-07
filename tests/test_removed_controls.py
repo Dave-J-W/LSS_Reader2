@@ -67,6 +67,6 @@ def test_the_apex_tab_is_gone_and_the_roi_image_uses_the_pilatus_colour_map(load
     qapp.processEvents()
     loaded.ui.refAnalyzePushButton.click()
     qapp.processEvents()
-    images = [im for ax in loaded.ui.refADDataPlotWidget.canvas.fig.axes for im in ax.get_images()]
-    assert images and all(im.get_cmap().name == 'gray' for im in images)
+    state = loaded.refRoi.panel.state()                     # #465 plan 2: the close-up on an image panel
+    assert state['frames'][0]['data'] is not None and state['scale']['cmap'] == 'gray'
     assert recorder.exceptions == []

@@ -176,6 +176,7 @@ class AtlasWidget(QWidget):
         from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
         from matplotlib.figure import Figure
         from roipanel import RoiPanel
+        from views.image import ImagePanel
         side = QFrame()
         side.setFrameShape(QFrame.StyledPanel)
         v = QVBoxLayout(side)
@@ -189,13 +190,22 @@ class AtlasWidget(QWidget):
         self.roiLog.setChecked(True)
         self.roiLog.setToolTip('The close-up\'s colour scale: log (default) or linear')
         v.addWidget(self.roiLog)
-        rfig = Figure(figsize=(3, 4))
+        # the frame on an image panel (#465 plan 2: the wheel zooms, a drag pans), its profiles on a canvas below
+        self.roiImage = ImagePanel(side)
+        self.roiImage.setObjectName('reflAtlasRoiImage')
+        self.roiImage.setToolTip('The point\'s frame, zoomed to its boxes (white: signal, cyan: background; the '
+                                 'pixels outlined are the pixels summed). The whole frame is there: the wheel zooms, '
+                                 'a drag pans')
+        self.roiImage.setMinimumSize(240, 160)
+        self.roiImage.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        v.addWidget(self.roiImage, 2)
+        rfig = Figure(figsize=(3, 2.5))
         self.roiCanvas = FigureCanvasQTAgg(rfig)
         self.roiCanvas.setObjectName('reflAtlasRoiCanvas')
         self.roiCanvas.setMinimumWidth(240)
-        self.roiCanvas.setMinimumHeight(300)
+        self.roiCanvas.setMinimumHeight(180)
         self.roiCanvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        v.addWidget(self.roiCanvas, 1)
+        v.addWidget(self.roiCanvas, 3)
         self.roiNumbers, self.roiCues, self.roiCursor = QLabel(''), QLabel(''), QLabel('')
         for w in (self.roiNumbers, self.roiCues):
             w.setWordWrap(True)
@@ -209,7 +219,8 @@ class AtlasWidget(QWidget):
         self.pointLabel.setToolTip('The point clicked: its scan and frame, Qz, R and its error, the sums of its '
                                    'boxes and the error\'s parts (as Help › Error contributions)')
         v.addWidget(self.pointLabel)
-        self.roi = RoiPanel(self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog, wide=False)
+        self.roi = RoiPanel(self.roiImage, self.roiCanvas, self.roiNumbers, self.roiCues, self.roiCursor, self.roiLog,
+                            wide=False)
         self.roi.clear('Click a point of the atlas: its frame shows here')
         self.roiLog.stateChanged.connect(lambda *_: self.roi.view is not None and self.roi.show(self.roi.view))
         self.selected = None

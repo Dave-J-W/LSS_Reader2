@@ -6281,13 +6281,17 @@ class MainWindow (QMainWindow):
                    '(cyan) and a margin of diffuse scattering around them, on its own colour scale (the top at the '
                    '99.9th percentile of the signal box). The boxes are drawn from sumROI\'s own arithmetic '
                    '(lss_core.display.roi_boxes): the pixels outlined are the pixels summed. Dashed: the boxes '
-                   'before the peak search (owner, Q-IMG-16). Below: each column summed over the signal box\'s '
-                   'rows and each row over its columns, the boxes shaded and the background level subtracted '
-                   'dotted. Squares: pixels above the count-rate limits; ×: the direct beam')
+                   'before the peak search (owner, Q-IMG-16). Tinted as on the frames: pixels above the count-rate '
+                   'limits; ×: the direct beam. The whole frame is there: the wheel zooms, a drag pans (kept for '
+                   'the next frame while its region is the same), Fit shows the region again. The profiles: each '
+                   'column summed over the signal box\'s rows and each row over its columns, the boxes shaded and '
+                   'the background level subtracted dotted')
 
     def initRoiPanels(self):
-        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QSplitter, QSizePolicy
+        from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QSplitter, QSizePolicy,
+                                     QPushButton)
         from mpl2dwidget import MplCanvas
+        from views.image import ImagePanel
         self._roiDetector=TwoDDetector('Pilatus')
 
         def parts(prefix,host):
@@ -6309,31 +6313,49 @@ class MainWindow (QMainWindow):
                             'errors. That is what saturation and absorber choices are judged by (F20, #192). The '
                             'close-up and its colour bar stay per Monc, and nothing exported changes. One setting '
                             'for both tabs')
+            fit=QPushButton('Fit',host)
+            fit.setToolTip('Show the close-up\'s region again (the boxes and their margin), after a wheel zoom or '
+                           'a drag. A zoom is otherwise kept for the next frame while the region is the same')
+            fit.setSizePolicy(QSizePolicy.Fixed,QSizePolicy.Fixed)
             for name,w in (('RoiLogCheckBox',log),('RoiNumbersLabel',numbers),('RoiCuesLabel',cues),
-                           ('RoiCursorLabel',cursor),('RoiPerSecondCheckBox',pers)):
+                           ('RoiCursorLabel',cursor),('RoiPerSecondCheckBox',pers),('RoiFitPushButton',fit)):
                 w.setObjectName(prefix+name)
                 setattr(self.ui,prefix+name,w)
             for w in (numbers,cues,cursor):
                 w.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
                 w.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            return log,numbers,cues,cursor,pers
+            return log,numbers,cues,cursor,pers,fit
 
-        # the Pilatus tab: a panel beside the frame, in a splitter (either side can be widened)
+        def views(prefix,host):
+            """The close-up's frame (an image panel, one tile) and its profiles' canvas (#465 plan 2)."""
+            image=ImagePanel(host)
+            image.setObjectName(prefix+'RoiImage')
+            image.setToolTip(self.ROI_PANEL_TIP)
+            setattr(self.ui,prefix+'RoiImage',image)
+            canvas=MplCanvas()
+            canvas.setObjectName(prefix+'RoiCanvas')
+            canvas.setToolTip(self.ROI_PANEL_TIP)
+            setattr(self.ui,prefix+'RoiCanvas',canvas)
+            return image,canvas
+
+        # the Pilatus tab: a panel beside the frame, in a splitter (either side can be widened); the frame above
+        # its profiles
         host=self.ui.pilViewHost
         panel=QWidget()
         panel.setObjectName('pilRoiPanel')
         self.ui.pilRoiPanel=panel
-        canvas=MplCanvas()
-        canvas.setObjectName('pilRoiCanvas')
-        canvas.setToolTip(self.ROI_PANEL_TIP)
-        canvas.setMinimumSize(180,240)
-        log,numbers,cues,cursor,pers=parts('pil',panel)
+        image,canvas=views('pil',panel)
+        image.setMinimumSize(180,140)
+        canvas.setMinimumSize(180,160)
+        log,numbers,cues,cursor,pers,fit=parts('pil',panel)
         v=QVBoxLayout(panel)
         v.setContentsMargins(0,0,0,0)
-        v.addWidget(canvas,1)
+        v.addWidget(image,2)
+        v.addWidget(canvas,3)
         row=QHBoxLayout()
         row.addWidget(log)
         row.addWidget(pers)
+        row.addWidget(fit)
         row.addWidget(cursor,1)
         v.addLayout(row)
         numbers.setWordWrap(True)
@@ -6348,16 +6370,35 @@ class MainWindow (QMainWindow):
         split.setStretchFactor(0,3)
         split.setStretchFactor(1,1)
         split.setSizes([3000,1000])
-        self.pilRoi=RoiPanel(canvas,numbers,cues,cursor,log,wide=False)
-        # the Reflectivity tab: the same panel in its close-up canvas, with its labels on one row
-        rhost=self.ui.refADDataPlotWidget
-        rhost.canvas.setToolTip(self.ROI_PANEL_TIP)
-        rlog,rnumbers,rcues,rcursor,rpers=parts('ref',rhost)
+        self.pilRoi=RoiPanel(image,canvas,numbers,cues,cursor,log,wide=False)
+        fit.clicked.connect(self.pilRoi.fit)
+        # the Reflectivity tab: the same panel in a host that takes the place of the .ui's matplotlib widget (its
+        # toolbar goes: the panel zooms with the wheel, Fit shows the region again), the frame on the left, the
+        # profiles on the right, the labels on one row below them as before; self.ui.refADDataPlotWidget names it
+        old=self.ui.refADDataPlotWidget
+        rhost=QWidget()
+        rhost.setSizePolicy(old.sizePolicy())
+        rimage,rcanvas=views('ref',rhost)
+        rlog,rnumbers,rcues,rcursor,rpers,rfit=parts('ref',rhost)
+        rv=QVBoxLayout(rhost)
+        rv.setContentsMargins(0,0,0,0)
+        body=QHBoxLayout()
+        body.addWidget(rimage,3)
+        body.addWidget(rcanvas,2)
+        rv.addLayout(body,1)
         row=QHBoxLayout()
-        for w,stretch in ((rlog,0),(rpers,0),(rnumbers,2),(rcues,3),(rcursor,1)):
+        for w,stretch in ((rlog,0),(rpers,0),(rfit,0),(rnumbers,2),(rcues,3),(rcursor,1)):
             row.addWidget(w,stretch)
-        rhost.vbl.insertLayout(1,row)
-        self.refRoi=RoiPanel(rhost.canvas,rnumbers,rcues,rcursor,rlog,wide=True)
+        rv.addLayout(row)
+        self._replaceInLayout(old,rhost)
+        old.hide()
+        old.setObjectName('')
+        old.setParent(None)
+        old.deleteLater()
+        rhost.setObjectName('refADDataPlotWidget')
+        self.ui.refADDataPlotWidget=rhost
+        self.refRoi=RoiPanel(rimage,rcanvas,rnumbers,rcues,rcursor,rlog,wide=True)
+        rfit.clicked.connect(self.refRoi.fit)
         self.roiApplySettings()
         for box in (log,rlog):
             box.stateChanged.connect(self.roiLogChanged)
@@ -9255,7 +9296,7 @@ class MainWindow (QMainWindow):
         
        
     def updateRefPilPlotData(self):
-        self.ui.refADDataPlotWidget.canvas.fig.clf()
+        self.refRoi.clear('Select a Qz')          # the close-up empty until a Qz is chosen (was: its figure cleared)
         dist=float(self.ui.pilSDDistLineEdit.text())
         cmap=str(self.ui.pilCMapComboBox.currentText())
         # self.disconnect(self.ui.refQzListWidget, SIGNAL('itemSelectionChanged()'),self.refQzListSelectionChanged)
