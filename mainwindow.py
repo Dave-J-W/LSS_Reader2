@@ -6426,7 +6426,10 @@ class MainWindow (QMainWindow):
         wait.setWordWrap(True)
         wait.setAlignment(Qt.AlignCenter)
         f=wait.font()
-        f.setPointSizeF(f.pointSizeF()*1.2)
+        if f.pointSizeF()>0:                    # -1 for a font sized in pixels
+            f.setPointSizeF(f.pointSizeF()*1.2)
+        else:
+            f.setPixelSize(int(round(f.pixelSize()*1.2)))
         wait.setFont(f)
         stack.addWidget(wait)
         stack.setCurrentWidget(mpl)
