@@ -13,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       blas_pin:
-        description: "OpenBLAS kernel: Haswell (the pin of #407), or none (OpenBLAS picks by the CPU; the pin's test, #482)"
+        description: "OpenBLAS kernel: none (OpenBLAS picks by the CPU, as for users; every run since #482), or Haswell (the old pin of #407, to compare)"
         type: choice
-        options: [Haswell, none]
-        default: Haswell
+        options: [none, Haswell]
+        default: none
 
 permissions:
   contents: read
@@ -34,8 +34,9 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
-      # #407: one BLAS kernel on every runner (AVX-512 ones took other minima); a dispatched run may leave it out
-      OPENBLAS_CORETYPE: ${{ inputs.blas_pin == 'none' && 'unpinned' || 'Haswell' }}
+      # #482: no BLAS pin (green unpinned on 8 of 8 quick runs and 12 of 12 nightly jobs, AVX-512 runners among them;
+      # under #407's Haswell pin, AMD Zen 4/5 runners segfaulted in matrix products). A dispatch may set it to compare
+      OPENBLAS_CORETYPE: ${{ inputs.blas_pin == 'Haswell' && 'Haswell' || 'unpinned' }}
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4

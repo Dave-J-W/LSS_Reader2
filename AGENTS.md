@@ -265,6 +265,8 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
   - Many small fits go to the worker processes (`lss_core.procpool.ordered_map`, #424). The function must be
     module-level in a module without Qt, and its items must pickle. The suite runs with
     `LSS_READER_PROCESSES=0`; only `test_procpool.py` starts a pool. Results must not depend on the pool (I48).
-- **CI pins OpenBLAS's kernels** (`OPENBLAS_CORETYPE=Haswell`, #407). On AMD EPYC 9V74 runners a matrix product
-  can then segfault ("worker crashed"). When a test fails only on CI, check the runner's CPU first. For this
-  crash, rerun the job and tell main man on #55.
+- **CI runs OpenBLAS unpinned, as users do** (#482, 2026-12-06; #407's Haswell pin made AMD Zen 4/5 runners
+  segfault in matrix products). Runners differ (AMD EPYC 7763, 9V74, 9V45; Intel Xeon 8573C, 6975P-C), and each
+  run's "Runner CPU and BLAS" step logs which. When a test fails only on CI, check that CPU first: a fit whose
+  answer depends on the BLAS kernel needs a better start or tolerance, never a pin (#482). A dispatch with
+  `blas_pin=Haswell` runs the old pin, to compare.
