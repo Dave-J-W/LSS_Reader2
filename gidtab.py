@@ -90,6 +90,7 @@ class GidTab(QWidget):
         self.cut = None                   # the line cut's matplotlib axes (None while empty)
         self._quiet = False
         self.band = None
+        self._extents, self._view = None, None   # the frames shown and the user's zoom of them
         self.empty()
 
     # ---- drawing ----
@@ -103,6 +104,7 @@ class GidTab(QWidget):
         self.plot.canvas.fig.clf()
         self.cut = None
         self.band = None
+        self._extents, self._view = None, None   # the frames shown and the user's zoom of them
         self.burnButton.setEnabled(False)
         self.plot.canvas.draw()
 
@@ -129,7 +131,13 @@ class GidTab(QWidget):
             fr.set_shades(k, [] if window is None else
                           [dict(lo=window[0], hi=window[1], orientation='vertical', colour='#257de0', alpha=0.10)])
         fr.set_band(band)
-        fr.fit_all()
+        extents = [tuple(float(v) for v in f[1]) for f in frames]
+        if extents != self._extents:          # other frames: each shown whole, the user's zoom forgotten
+            self._extents, self._view = extents, None
+        if self._view is None:
+            fr.fit_all()
+        else:                                 # the same frames drawn again (a band moved): the zoom kept
+            fr.set_view_range(self._view)
         fig = self.plot.canvas.fig
         fig.clf()
         self.cut = cut = fig.add_subplot(111)
@@ -137,7 +145,9 @@ class GidTab(QWidget):
         tags = [f[2].split(' ', 2)[-1] if f[2].startswith('S# ') else f[2] for f in frames]   # 'pt 1 (first frame)'
         burnview.draw_first_last(cut, profiles, reference, details, tags,
                                  'line cuts, rows %d–%d' % tuple(rows), fontsize=fontsize)
-        if frames:
+        if self._view is not None:
+            cut.set_xlim(*self._view[0])                        # the frames' zoom, as sharex gave
+        elif frames:
             cut.set_xlim(frames[0][1][0], frames[0][1][1])      # the frames' Qxy, as sharex gave
         self.band = tuple(band)
         self._quiet = True
@@ -149,7 +159,9 @@ class GidTab(QWidget):
         self.plot.canvas.draw()
 
     def _zoomed(self, r, how):
-        """The user zoomed the frames: the line cut shows the same Qxy (what sharex gave)."""
+        """The user zoomed the frames: the line cut shows the same Qxy (what sharex gave), and the zoom is kept
+        while the same frames are drawn again (a band moved)."""
+        self._view = (tuple(r[0]), tuple(r[1]))
         if self.cut is not None:
             self.cut.set_xlim(*r[0])
             self.plot.canvas.draw_idle()

@@ -154,3 +154,28 @@ def test_an_empty_gid_tab_clears_the_frames_and_the_cut(window, qapp, recorder, 
     assert st['message'] == 'nothing here' and all(f['data'] is None and f['title'] == '' for f in st['frames'])
     assert st['band'] is None and tab.cut is None and not tab.burnButton.isEnabled()
     assert recorder.exceptions == []
+
+
+def test_a_zoom_of_the_frames_is_kept_when_the_band_is_dragged(window, qapp, recorder, tmp_path):
+    """The same frames drawn again for a new band keep the user's zoom, and the cut its Qxy; other frames are
+    shown whole."""
+    w = window
+    _open(w, qapp, tmp_path)
+    tab = w.gidTab
+    (x0, x1), (y0, y1) = tab.frames.view_range(0)
+    zoom = ((x0 + 0.25 * (x1 - x0), x0 + 0.5 * (x1 - x0)), (y0 + 0.1 * (y1 - y0), y0 + 0.9 * (y1 - y0)))
+    tab.frames.user_zoom(zoom)
+    qapp.processEvents()
+    lo, hi = tab.band
+    region = tab.frames._tiles[0].band
+    region.setRegion((lo, lo + 0.6 * (hi - lo)))
+    region.sigRegionChangeFinished.emit(region)
+    qapp.processEvents()
+    assert tab.band[1] < hi                                          # drawn again with the new band
+    for k in range(tab.frames.tiles()):
+        assert np.allclose(np.ravel(tab.frames.view_range(k)), np.ravel(zoom))
+    assert tab.cut.get_xlim() == pytest.approx(zoom[0])
+    tab.empty()
+    _open(w, qapp, tmp_path / 'other', seed=6)                     # other frames: shown whole
+    assert tab._view is None
+    assert recorder.exceptions == []
