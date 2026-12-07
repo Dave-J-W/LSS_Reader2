@@ -48,7 +48,7 @@ re-implement them.
 - **Leading candidate (inferred, not shown):** something that does not repeat when the
   spectrometer moves from point to point.
 
-Scripts and full tables: the XModJointFit audit (doc 29 there), available on request.
+Scripts and full tables: the XModJointFit audit (doc 29 there), available on request. The whole picture as of 2026-12-07, with the protocols for A1 and A2: `docs/EXCESS_ERROR_SUMMARY_XMODJOINTFIT.md`.
 
 ## Rows
 
