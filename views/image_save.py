@@ -16,7 +16,8 @@ from lss_core import display
 def figure_for(state, size=(8.0, 4.5)):
     """A matplotlib Figure of the panel's ``state``: the same tiles, values, extents, scale, colour map (its bad
     colour the lowest, as on screen), titles, axis names, boxes, lines and saturation overlays, stacked as on
-    screen (display.Z)."""
+    screen (display.Z); also the marks, texts, curves, shades and the band, the interpolation the state names,
+    no colour bar when the panel has none, and, for a cleared panel, its message in grey at the centre."""
     s = state['scale']
     cm = matplotlib.colormaps[display.map_name(s['cmap'])]
     cm = cm.with_extremes(bad=cm(0.0))
@@ -28,6 +29,7 @@ def figure_for(state, size=(8.0, 4.5)):
     axs = [fig.add_subplot(rows, cols, k + 1) for k in range(n)]
     halo = [patheffects.withStroke(linewidth=display.BOX_HALO, foreground='black')]
     im = None
+    band = state.get('band')
     for ax, f in zip(axs, state['frames']):
         if f['data'] is None:
             ax.set_axis_off()
@@ -44,6 +46,25 @@ def figure_for(state, size=(8.0, 4.5)):
             ax.add_patch(Rectangle((x, y), w, h, fill=False, ec=display.BOX_COLOURS.get(b['role'], 'white'),
                                    lw=display.BOX_WIDTH, ls='--' if b['dashed'] else '-', zorder=display.Z['box'],
                                    path_effects=halo))
+        for m in f.get('marks', ()):
+            ax.plot([m['x']], [m['y']], ls='', marker=m['symbol'], color=m['colour'], mfc='none',
+                    ms=m['size'], mew=1.5, zorder=display.Z['mark'])
+        for c in f.get('curves', ()):
+            ax.plot(c['x'], c['y'], color=c['colour'], ls='--' if c['dashed'] else '-', lw=display.LINE_WIDTH,
+                    zorder=display.Z['curve'])
+        for s in f.get('shades', ()):
+            span = ax.axvspan if s['orientation'] == 'vertical' else ax.axhspan
+            span(s['lo'], s['hi'], color=s['colour'], alpha=s['alpha'], lw=0, zorder=display.Z['shade'])
+        for s in f.get('texts', ()):
+            ax_, ay = s['anchor']
+            ax.text(s['x'], s['y'], s['text'], color=s['colour'], fontsize='small', zorder=display.Z['text'],
+                    ha='left' if ax_ < 0.25 else 'right' if ax_ > 0.75 else 'center',
+                    va='top' if ay < 0.25 else 'bottom' if ay > 0.75 else 'center',
+                    bbox=dict(boxstyle='square,pad=0.2', fc=(0, 0, 0, 0.6), ec='none'))
+        if band is not None:
+            ax.axhspan(band[0], band[1], color='w', alpha=display.BAND_ALPHA, lw=0, zorder=display.Z['band'])
+            for y in band:
+                ax.axhline(y, color='w', ls='--', lw=display.LINE_WIDTH, zorder=display.Z['band'])
         (vx0, vx1), (vy0, vy1) = f['view']
         ax.set_xlim(vx0, vx1)
         ax.set_ylim(vy0, vy1)
@@ -54,7 +75,9 @@ def figure_for(state, size=(8.0, 4.5)):
             ax.text(0.02, 0.97, f['note'], transform=ax.transAxes, ha='left', va='top', fontsize='small',
                     color='white', zorder=display.Z['note'],
                     bbox=dict(boxstyle='round,pad=0.2', fc=display.NOTE_RGBA, ec='none'))
-    if im is not None:
+    if state.get('message'):
+        fig.text(0.5, 0.5, state['message'], ha='center', va='center', color='0.5', wrap=True)
+    if im is not None and state.get('colorbar', True):
         bar = fig.colorbar(im, ax=axs, format='%.1e')
         bar.set_label(s.get('unit', ''))
     if state.get('title'):

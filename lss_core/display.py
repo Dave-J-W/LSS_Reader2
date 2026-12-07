@@ -978,7 +978,9 @@ NOTE_RGBA = (0.75, 0.0, 0.0, 0.8)                  # the saturation note's box, 
 LINE_WIDTH = 1.5                                   # the detector-arm line's width (dashed white)
 # How a frame's drawings stack, bottom to top: z-values on screen, zorders in saved files. Each box's black halo
 # lies just under its outline; the saved file draws the halo with the outline (a path effect), at Z['box'].
-Z = {'frame': 0.0, 'saturation': 3.0, 'line': 4.0, 'halo': 4.9, 'box': 5.0, 'note': 6.0}
+Z = {'frame': 0.0, 'band': 1.0, 'shade': 2.0, 'saturation': 3.0, 'line': 4.0, 'halo': 4.9, 'box': 5.0,
+     'curve': 5.2, 'mark': 5.4, 'text': 5.6, 'note': 6.0}
+BAND_ALPHA = 0.18                                  # the draggable band's white fill (the burn tab's look)
 
 
 def tile_grid(n):

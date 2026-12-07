@@ -590,3 +590,170 @@ def test_the_saved_figure_stacks_the_drawings_as_the_screen_does(panel, recorder
     assert saved == sorted(saved) and len(set(saved)) == 5           # the same order in the file
     assert t.halos[0].zValue() < t.boxes[0].zValue() and t.line.zValue() < t.halos[0].zValue()
     assert recorder.exceptions == []
+
+
+# ---- what the other views need (#465 plan 2, task 1)
+def scene_items(panel):
+    return len(panel.glw.scene().items())
+
+
+def test_clear_shows_a_message_and_a_frame_ends_it(panel, recorder):
+    panel.set_tiles(2)
+    panel.set_scale(False, 0, 10)
+    for k in range(2):
+        panel.set_frame(k, np.ones((10, 20)), (0, 20, 0, 10))
+    panel.clear('no frames here')
+    s = panel.state()
+    assert s['message'] == 'no frames here' and all(f['data'] is None for f in s['frames'])
+    assert all(not t.image.isVisible() for t in panel._tiles) and panel._msg.text() == 'no frames here'
+    assert not panel._msg.isHidden()
+    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
+    assert panel.state()['message'] == '' and panel._msg.isHidden() and panel._tiles[0].image.isVisible()
+    assert recorder.exceptions == []
+
+
+def test_marks_texts_curves_and_shades_round_trip_and_do_not_leak(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    marks = [dict(x=1, y=2, symbol='x'), dict(x=3, y=4, symbol='s', colour='r', size=12)]
+    texts = [dict(x=5, y=6, text='a'), dict(x=7, y=8, text='b', anchor=(0, 0), colour='y')]
+    curves = [dict(x=[0, 1, 2], y=[1, 2, 1]), dict(x=[0, 5], y=[3, 3], colour='r', dashed=True)]
+    shades = [dict(lo=2, hi=4, orientation='vertical'), dict(lo=1, hi=3, orientation='horizontal', alpha=0.2)]
+    panel.set_marks(0, marks)
+    panel.set_texts(0, texts)
+    panel.set_curves(0, curves)
+    panel.set_shades(0, shades)
+    f = panel.state()['frames'][0]
+    assert [(m['x'], m['y'], m['symbol'], m['colour'], m['size']) for m in f['marks']] == \
+        [(1, 2, 'x', 'w', 9), (3, 4, 's', 'r', 12)]
+    assert [(s['text'], s['anchor'], s['colour']) for s in f['texts']] == [('a', (0.5, 1.0), 'w'), ('b', (0, 0), 'y')]
+    assert [c['dashed'] for c in f['curves']] == [False, True] and list(f['curves'][0]['y']) == [1, 2, 1]
+    assert [(s['lo'], s['hi'], s['orientation'], s['alpha']) for s in f['shades']] == \
+        [(2, 4, 'vertical', 0.10), (1, 3, 'horizontal', 0.2)]
+    t = panel._tiles[0]
+    both = t.shade_items['vertical'] + t.shade_items['horizontal']
+    assert t.marks.isVisible() and [i.isVisible() for i in t.text_items] == [True, True]
+    assert [i.isVisible() for i in t.curve_items] == [True, True]
+    assert [i.getRegion() for i in both] == [(2, 4), (1, 3)] and all(not i.movable for i in both)
+    before = scene_items(panel)
+    panel.set_texts(0, texts[:1])
+    panel.set_curves(0, curves[:1])
+    panel.set_shades(0, shades[:1])
+    panel.set_marks(0, marks[:1])
+    assert scene_items(panel) == before
+    assert [i.isVisible() for i in t.text_items] == [True, False]
+    assert [i.isVisible() for i in t.curve_items] == [True, False]
+    assert [i.isVisible() for i in t.shade_items['vertical']] == [True]
+    assert [i.isVisible() for i in t.shade_items['horizontal']] == [False]
+    for setter in (panel.set_marks, panel.set_texts, panel.set_curves, panel.set_shades):
+        setter(0, [])
+    f = panel.state()['frames'][0]
+    assert f['marks'] == f['texts'] == f['curves'] == f['shades'] == []
+    assert not t.marks.isVisible() and not any(i.isVisible() for i in t.text_items + t.curve_items + both)
+    assert scene_items(panel) == before
+    assert recorder.exceptions == []
+
+
+def test_the_band_is_on_every_tile_and_follows_the_user(panel, qapp, recorder):
+    two_tiles(panel, qapp)
+    got = []
+    panel.band_changed.connect(lambda lo, hi: got.append((lo, hi)))
+    assert panel.band() is None and not any(t.band.isVisible() for t in panel._tiles)
+    panel.set_band((0.1, 0.2))
+    assert got == [] and panel.band() == (0.1, 0.2)
+    assert all(t.band.isVisible() and t.band.orientation == 'horizontal' and t.band.getRegion() == (0.1, 0.2)
+               for t in panel._tiles)
+    region = panel._tiles[0].band
+    region.setRegion((0.12, 0.25))
+    region.sigRegionChangeFinished.emit(region)
+    assert got == [(0.12, 0.25)] and panel.band() == (0.12, 0.25)
+    assert panel._tiles[1].band.getRegion() == (0.12, 0.25) and panel.state()['band'] == (0.12, 0.25)
+    panel.set_tiles(3)                                   # a new layout keeps the band
+    assert all(t.band.isVisible() and t.band.getRegion() == (0.12, 0.25) for t in panel._tiles)
+    panel.set_band(None)
+    assert panel.band() is None and not any(t.band.isVisible() for t in panel._tiles) and len(got) == 1
+    assert recorder.exceptions == []
+
+
+def test_a_panel_without_a_colour_bar_has_none_whatever_the_tiles(qapp, recorder):
+    import pyqtgraph as pg
+    from views.image import ImagePanel
+    p = ImagePanel(colorbar=False)
+    for n in (1, 2):
+        p.set_tiles(n)
+        p.set_scale(False, 0, 10)
+        assert not [i for i in p.glw.ci.items if isinstance(i, pg.ColorBarItem)]
+    assert p.state()['colorbar'] is False
+    q = ImagePanel()
+    assert [i for i in q.glw.ci.items if isinstance(i, pg.ColorBarItem)] and q.state()['colorbar'] is True
+    for w in (p, q):
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_bicubic_draws_a_resampled_copy_and_the_data_stays_as_given(panel, recorder):
+    a = np.arange(200, dtype=float).reshape(10, 20) + 1
+    panel.set_scale(False, 0, 300)
+    panel.set_frame(0, a, (0, 20, 0, 10))
+    img = panel._tiles[0].image
+    assert img.image.shape == (10, 20)
+    panel.set_interpolation('bicubic')
+    assert img.image.shape == (80, 160)                  # 1024 / 20 = 52, capped at 8
+    assert panel.value_at(0, 0.5, 0.5) == a[0, 0] and panel.value_at(0, 19.5, 9.5) == a[9, 19]
+    assert np.array_equal(panel.state()['frames'][0]['data'], a) and panel.state()['interpolation'] == 'bicubic'
+    r = img.boundingRect()
+    assert (r.width(), r.height()) == pytest.approx((160, 80))     # the item's own pixels; setRect maps them
+    assert img.mapRectToParent(r).width() == pytest.approx(20)
+    panel.set_interpolation('nearest', 'bicubic')
+    assert img.image.shape == (10, 20) and panel.state()['interpolation'] == 'bicubic'
+    with pytest.raises(ValueError):
+        panel.set_interpolation('lanczos')
+    with pytest.raises(ValueError):
+        panel.set_interpolation('nearest', 'lanczos')
+    assert panel.state()['interpolation'] == 'bicubic'
+    assert recorder.exceptions == []
+
+
+def test_bicubic_factor_and_bad_pixels_stay_bad(panel, recorder):
+    panel.set_scale(True, 1.0, 100.0)
+    a = np.full((600, 300), 10.0)
+    a[100:103, 50:53] = -1.0                              # bad on a log scale
+    a[5, 5] = np.nan
+    panel.set_interpolation('bicubic')
+    panel.set_frame(0, a, (0, 300, 0, 600))
+    s = panel._tiles[0].image.image
+    assert s.shape == (1200, 600)                         # f = 2: the smallest with f * 600 >= 1024
+    assert np.isneginf(s[200:206, 100:106]).all() and np.isneginf(s[10:12, 10:12]).all()
+    assert np.isneginf(s).sum() == 36 + 4                 # nothing else, nothing smeared
+    panel.set_frame(0, np.ones((1100, 20)), (0, 20, 0, 1100))
+    assert panel._tiles[0].image.image.shape == (1100, 20)    # long enough already: not resampled
+    assert recorder.exceptions == []
+
+
+def test_the_saved_figure_draws_every_extra(panel, qapp, recorder):
+    import matplotlib.patches
+    from views import image_save
+    two_tiles(panel, qapp)
+    panel.set_marks(0, [dict(x=1, y=2, symbol='x'), dict(x=3, y=4, symbol='o')])
+    panel.set_texts(0, [dict(x=5, y=6, text='peak', anchor=(0.5, 1.0))])
+    panel.set_curves(0, [dict(x=[0, 1], y=[1, 2]), dict(x=[0, 5], y=[3, 3], dashed=True)])
+    panel.set_shades(0, [dict(lo=2, hi=4, orientation='vertical'), dict(lo=1, hi=3, orientation='horizontal')])
+    panel.set_band((0.1, 0.2))
+    panel.set_interpolation('nearest', 'bicubic')
+    st = panel.state()
+    fig = image_save.figure_for(st)
+    ax = [a for a in fig.axes if a.images][0]
+    assert sorted(l.get_marker() for l in ax.lines if l.get_linestyle() == 'None') == ['o', 'x']
+    assert [t.get_text() for t in ax.texts] == ['peak']
+    assert (ax.texts[0].get_ha(), ax.texts[0].get_va()) == ('center', 'bottom')
+    lines = [l for l in ax.lines if l.get_linestyle() != 'None']
+    assert len(lines) == 4 and sorted(l.get_linestyle() for l in lines) == ['-', '--', '--', '--']   # 2 curves + 2 edges
+    assert len([p for p in ax.patches if isinstance(p, matplotlib.patches.Rectangle)]) == 3   # two shades and the band
+    assert ax.images[0].get_interpolation() == 'bicubic' == st['interpolation']
+    assert len(fig.axes) == 3                                                 # two tiles and one colour bar
+    assert len(image_save.figure_for(dict(st, colorbar=False)).axes) == 2
+    panel.clear('nothing to show here')
+    fig = image_save.figure_for(panel.state())
+    assert [t.get_text() for t in fig.texts] == ['nothing to show here'] and len(fig.axes) == 2
+    assert all(not a.axison for a in fig.axes) and not any(a.images for a in fig.axes)
+    assert recorder.exceptions == []

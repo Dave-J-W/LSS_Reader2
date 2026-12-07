@@ -104,6 +104,24 @@ class _Tile:
         self.line.setVisible(False)
         self.note.setVisible(False)
         self.vb.sigRangeChanged.connect(self.place_note)
+        # the marks (one scatter item), the texts, curves and shades (items made as needed, hidden when unused),
+        # and the band's region (one per tile, kept in step by the panel)
+        self.marks = pg.ScatterPlotItem()
+        self.marks.setZValue(display.Z['mark'])
+        self.plot.addItem(self.marks)
+        self.marks.setVisible(False)
+        self.text_items, self.curve_items = [], []
+        self.shade_items = {'vertical': [], 'horizontal': []}
+        self.mark_specs, self.text_specs, self.curve_specs, self.shade_specs = [], [], [], []
+        self.band = pg.LinearRegionItem(values=(0, 1), orientation='horizontal', movable=True,
+                                        brush=pg.mkBrush(255, 255, 255, int(round(255 * display.BAND_ALPHA))),
+                                        pen=pg.mkPen('w', width=display.LINE_WIDTH,
+                                                     style=QtCore.Qt.PenStyle.DashLine),
+                                        hoverPen=pg.mkPen('w', width=display.LINE_WIDTH + 1,
+                                                          style=QtCore.Qt.PenStyle.DashLine))
+        self.band.setZValue(display.Z['band'])
+        self.plot.addItem(self.band, ignoreBounds=True)
+        self.band.setVisible(False)
 
     def place_note(self, *args):
         (x0, x1), (y0, y1) = self.vb.viewRange()
@@ -117,9 +135,11 @@ class _Tile:
 
 
 class ImagePanel(QtWidgets.QWidget):
-    """1 to display.MAX_TILES detector frames side by side on one colour scale, with one colour bar.
+    """1 to display.MAX_TILES detector frames side by side on one colour scale, with one colour bar (none when
+    made with ``colorbar=False``).
 
-    The window's calls: set_tiles, set_scale, set_frame, set_labels, set_aspect, set_title, set_overlays,
+    The window's calls: set_tiles, set_scale, set_frame, clear, set_labels, set_aspect, set_title, set_overlays,
+    set_marks / set_texts / set_curves / set_shades, set_band / band, set_interpolation,
     view_range / set_view_range / fit_all / flush_report; and state() for saving and tests. Before anything is
     drawn it holds one empty tile (its state's data is None). Nothing is rendered until the panel is painted:
     pyqtgraph colours an image at paint (READ ImageItem.paint), so a panel on a hidden tab costs nothing.
@@ -129,6 +149,7 @@ class ImagePanel(QtWidgets.QWidget):
     - ``cursor(k, x, y, value)``: the mouse is over tile ``k`` at (x, y), and ``value`` is the pixel there (None
       off its frame). When the mouse leaves every tile (to the panel's margins, or out of the panel) it is sent
       once as ``cursor(-1, nan, nan, None)``, so that the readout shows nothing.
+    - ``band_changed(lo, hi)``: the user's drag of the band has ended (never sent for set_band).
     - ``view_changed(range, how)``: a move by the user has ended. ``range`` is ((x0, x1), (y0, y1)), shown on
       every tile; ``how`` is 'drag' or 'box' (reported at once) or 'wheel' (reported once the wheel has stopped
       for WHEEL_SETTLE_MS, with the range its last notch left). A pan (left or middle button) is followed by
@@ -141,13 +162,29 @@ class ImagePanel(QtWidgets.QWidget):
     cursor = QtCore.pyqtSignal(int, float, float, object)
     view_changed = QtCore.pyqtSignal(object, str)
 
-    def __init__(self, parent=None):
+    band_changed = QtCore.pyqtSignal(float, float)
+
+    def __init__(self, parent=None, colorbar=True):
         super().__init__(parent)
         self.glw = pg.GraphicsLayoutWidget()
         self.glw.setBackground('w')
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.addWidget(self.glw)
+        self._colorbar = bool(colorbar)
+        self._bar = None
+        self._band = None               # (lo, hi) in y units, or None
+        self._band_reported = None      # the last (lo, hi) band_changed sent, or set_band set
+        self._band_sync = False         # the panel is moving the other tiles' regions itself
+        self._interp = dict(screen='nearest', saved=None)
+        self._message = ''
+        # the message of a cleared panel: a label over the graphics widget, so that it stays centred on a resize
+        self._msg = QtWidgets.QLabel(self.glw)
+        self._msg.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self._msg.setWordWrap(True)
+        self._msg.setStyleSheet('color: #808080; background: transparent;')
+        self._msg.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._msg.hide()
         self._tiles = []
         self._scale = dict(log=False, vmin=0.0, vmax=1.0, cmap=display.DEFAULT_CMAP, unit='', levels=(0.0, 1.0))
         self._lut = lut(display.DEFAULT_CMAP)
@@ -181,10 +218,15 @@ class ImagePanel(QtWidgets.QWidget):
         self._tiles = [_Tile(self, k) for k in range(n)]
         for k, t in enumerate(self._tiles):
             self.glw.addItem(t.plot, row=1 + k // cols, col=k % cols)
-        self._bar = pg.ColorBarItem(values=self._scale['levels'], interactive=False,
-                                    colorMap=pg.ColorMap(np.linspace(0, 1, 256), self._lut))
-        self.glw.addItem(self._bar, row=1, col=cols, rowspan=rows)
+        if self._colorbar:
+            self._bar = pg.ColorBarItem(values=self._scale['levels'], interactive=False,
+                                        colorMap=pg.ColorMap(np.linspace(0, 1, 256), self._lut))
+            self.glw.addItem(self._bar, row=1, col=cols, rowspan=rows)
         self._cols = cols
+        for t in self._tiles:
+            t.band.sigRegionChanged.connect(self._band_moved)
+            t.band.sigRegionChangeFinished.connect(self._band_finished)
+        self._show_band()
         self._apply_scale_items()
         self.set_aspect(self._aspect)
         self.set_labels(*self._labels)
@@ -214,10 +256,11 @@ class ImagePanel(QtWidgets.QWidget):
 
     def _apply_scale_items(self):
         s = self._scale
-        self._bar.setColorMap(pg.ColorMap(np.linspace(0, 1, 256), self._lut))
-        self._bar.setLevels(s['levels'])
-        self._bar.axis.setLogMode(s['log'])
-        self._bar.axis.setLabel(s['unit'])
+        if self._bar is not None:
+            self._bar.setColorMap(pg.ColorMap(np.linspace(0, 1, 256), self._lut))
+            self._bar.setLevels(s['levels'])
+            self._bar.axis.setLogMode(s['log'])
+            self._bar.axis.setLabel(s['unit'])
         for t in self._tiles:
             t.image.setLookupTable(self._lut)
 
@@ -231,10 +274,67 @@ class ImagePanel(QtWidgets.QWidget):
         if title is not None:
             t.title = str(title)
             t.plot.setTitle(t.title)
+        if self._message:
+            self._set_message('')
         self._draw(t)
+
+    def clear(self, message=''):
+        """No frame on any tile, and ``message`` (grey, word-wrapped) centred over the panel; a later set_frame
+        ends it. Minimal: it hides the images and the saturation overlays and forgets the data; the marks, texts,
+        curves, shades, boxes, lines and the band are the caller's to reset."""
+        for t in self._tiles:
+            t.data = None
+            t.extent = None
+            t.shape = None
+            t.saturated = None
+            t.image.setVisible(False)
+            t.sat.setVisible(False)
+        self._set_message(message)
+
+    def _set_message(self, message):
+        self._message = str(message or '')
+        self._msg.setText(self._message)
+        self._msg.setGeometry(self.glw.rect())
+        self._msg.setVisible(bool(self._message))
+        if self._message:
+            self._msg.raise_()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._msg.setGeometry(self.glw.rect())
+
+    def set_interpolation(self, screen='nearest', saved=None):
+        """How maps are smoothed. ``screen`` 'nearest' (pixels as they are) or 'bicubic' (each tile is drawn from
+        a copy resampled by scipy.ndimage.zoom, order 3, by the smallest whole factor that makes its longer side
+        at least 1024 px, at most 8; bad pixels stay in the lowest colour); value_at, the cursor and state() read
+        the data given. ``saved`` is what state()['interpolation'] (and so a saved file) says: 'nearest',
+        'bicubic' or None (as on screen). ValueError, and nothing changed, for any other name."""
+        if screen not in ('nearest', 'bicubic') or saved not in (None, 'nearest', 'bicubic'):
+            raise ValueError('no interpolation %r / %r' % (screen, saved))
+        self._interp = dict(screen=screen, saved=saved)
+        for t in self._tiles:
+            if t.data is not None:
+                self._draw(t)
+
+    @staticmethod
+    def _resampled(drawn, levels):
+        """``drawn`` smoothed by the whole factor that makes it at least 1024 px on its longer side (at most 8);
+        itself when that is 1. The -inf pixels (bad) are filled with the low level for the zoom and put back from a
+        nearest-neighbour zoom of their mask, so they never smear."""
+        f = int(min(8, max(1, -(-1024 // max(drawn.shape[:2])))))
+        if f == 1 or drawn.ndim != 2:
+            return drawn
+        from scipy import ndimage
+        bad = ~np.isfinite(drawn)
+        smooth = ndimage.zoom(np.where(bad, levels[0], drawn), f, order=3)
+        smooth[ndimage.zoom(bad.astype(np.uint8), f, order=0).astype(bool)] = -np.inf
+        return smooth
 
     def _draw(self, t):
         drawn, levels = display.colour_frame(t.data, self._scale['log'], self._scale['vmin'], self._scale['vmax'])
+        if self._interp['screen'] == 'bicubic':
+            drawn = self._resampled(drawn, levels)
+        t.image.setVisible(True)
         t.image.setImage(drawn, autoLevels=False, levels=levels, autoDownsample=False)
         x0, x1, y0, y1 = t.extent
         t.image.setRect(x0, y0, x1 - x0, y1 - y0)       # after every setImage: cheap, and never stale (skill)
@@ -340,6 +440,134 @@ class ImagePanel(QtWidgets.QWidget):
         t.note.setText(t.note_text)
         t.note.setVisible(bool(t.note_text))
         t.place_note()
+
+    def set_marks(self, k, marks):
+        """On tile ``k``, markers: [dict(x=, y=, symbol='x'|'s'|'o', colour='w', size=9)] in extent units, drawn
+        open (an outline of ``colour``). An empty list hides them; each call replaces the last."""
+        t = self._tiles[k]
+        t.mark_specs = [dict(x=float(m['x']), y=float(m['y']), symbol=str(m.get('symbol', 'o')),
+                             colour=m.get('colour', 'w'), size=float(m.get('size', 9))) for m in marks]
+        spots = [dict(pos=(m['x'], m['y']), symbol=m['symbol'], size=m['size'], brush=pg.mkBrush(None),
+                      pen=pg.mkPen(m['colour'], width=1.5)) for m in t.mark_specs]
+        t.marks.setData(spots=spots)
+        t.marks.setVisible(bool(spots))
+
+    def set_texts(self, k, texts):
+        """On tile ``k``, texts: [dict(x=, y=, text=, anchor=(0.5, 1.0), colour='w')], each at (x, y) in extent
+        units with the pyqtgraph anchor (the text's own point put on (x, y); (0.5, 1.0) is bottom centre), over
+        a dark translucent box so that it reads on any colour. An empty list hides them."""
+        t = self._tiles[k]
+        t.text_specs = [dict(x=float(s['x']), y=float(s['y']), text=str(s['text']),
+                             anchor=tuple(float(a) for a in s.get('anchor', (0.5, 1.0))),
+                             colour=s.get('colour', 'w')) for s in texts]
+        while len(t.text_items) < len(t.text_specs):
+            item = pg.TextItem('', fill=pg.mkBrush(0, 0, 0, 150))
+            item.setZValue(display.Z['text'])
+            t.plot.addItem(item, ignoreBounds=True)
+            t.text_items.append(item)
+        for j, item in enumerate(t.text_items):
+            if j >= len(t.text_specs):
+                item.setVisible(False)
+                continue
+            s = t.text_specs[j]
+            item.setText(s['text'], color=s['colour'])
+            item.setAnchor(s['anchor'])
+            item.setPos(s['x'], s['y'])
+            item.setVisible(True)
+
+    def set_curves(self, k, curves):
+        """On tile ``k``, lines: [dict(x=array, y=array, colour='w', dashed=False)] in extent units. An empty list
+        hides them."""
+        t = self._tiles[k]
+        t.curve_specs = [dict(x=np.asarray(c['x'], float), y=np.asarray(c['y'], float), colour=c.get('colour', 'w'),
+                              dashed=bool(c.get('dashed', False))) for c in curves]
+        while len(t.curve_items) < len(t.curve_specs):
+            item = pg.PlotCurveItem()
+            item.setZValue(display.Z['curve'])
+            t.plot.addItem(item, ignoreBounds=True)
+            t.curve_items.append(item)
+        for j, item in enumerate(t.curve_items):
+            if j >= len(t.curve_specs):
+                item.setVisible(False)
+                continue
+            c = t.curve_specs[j]
+            style = QtCore.Qt.PenStyle.DashLine if c['dashed'] else QtCore.Qt.PenStyle.SolidLine
+            item.setPen(pg.mkPen(c['colour'], width=display.LINE_WIDTH, style=style))
+            item.setData(c['x'], c['y'])
+            item.setVisible(True)
+
+    def set_shades(self, k, shades):
+        """On tile ``k``, fixed (not movable) regions: [dict(lo=, hi=, orientation='vertical'|'horizontal',
+        colour='#257de0', alpha=0.10)], a vertical one spanning x from lo to hi. An empty list hides them."""
+        t = self._tiles[k]
+        t.shade_specs = [dict(lo=float(s['lo']), hi=float(s['hi']), orientation=str(s.get('orientation', 'vertical')),
+                              colour=s.get('colour', '#257de0'), alpha=float(s.get('alpha', 0.10))) for s in shades]
+        used = {'vertical': 0, 'horizontal': 0}
+        for s in t.shade_specs:
+            if s['orientation'] not in used:
+                raise ValueError('no shade orientation %r' % s['orientation'])
+            pool = t.shade_items[s['orientation']]
+            if len(pool) <= used[s['orientation']]:
+                item = pg.LinearRegionItem(orientation=s['orientation'], movable=False, pen=pg.mkPen(None))
+                item.setZValue(display.Z['shade'])
+                t.plot.addItem(item, ignoreBounds=True)
+                pool.append(item)
+            item = pool[used[s['orientation']]]
+            used[s['orientation']] += 1
+            colour = pg.mkColor(s['colour'])
+            colour.setAlpha(int(round(255 * s['alpha'])))
+            item.setBrush(pg.mkBrush(colour))
+            item.setRegion((s['lo'], s['hi']))
+            item.setVisible(True)
+        for o, pool in t.shade_items.items():
+            for item in pool[used[o]:]:
+                item.setVisible(False)
+
+    # ---- the band
+    def set_band(self, band):
+        """One horizontal region on every tile, (lo, hi) in y units, which the user drags by its edges or its
+        body (band_changed, once a drag has ended); None hides it. Never emits band_changed."""
+        self._band = None if band is None else (float(min(band)), float(max(band)))
+        self._band_reported = self._band
+        self._show_band()
+
+    def band(self):
+        """(lo, hi) as shown, or None."""
+        return self._band
+
+    def _show_band(self):
+        self._band_sync = True
+        try:
+            for t in self._tiles:
+                if self._band is not None:
+                    t.band.setRegion(self._band)
+                t.band.setVisible(self._band is not None)
+        finally:
+            self._band_sync = False
+
+    def _band_moved(self, region):
+        """A tile's band moved (sigRegionChanged): the other tiles follow, their signals held."""
+        if self._band_sync:
+            return
+        self._band_sync = True
+        try:
+            r = tuple(float(v) for v in region.getRegion())
+            self._band = r
+            for t in self._tiles:
+                if t.band is not region:
+                    t.band.setRegion(r)
+        finally:
+            self._band_sync = False
+
+    def _band_finished(self, region):
+        """The user's drag has ended: keep it, bring every tile level, and report."""
+        if self._band_sync:
+            return
+        lo, hi = (float(v) for v in region.getRegion())
+        self._band_moved(region)
+        if (lo, hi) != self._band_reported:     # pyqtgraph's setRegion also ends with this signal: once per value
+            self._band_reported = (lo, hi)
+            self.band_changed.emit(lo, hi)
 
     # ---- the view
     def viewbox(self, k):
@@ -465,6 +693,10 @@ class ImagePanel(QtWidgets.QWidget):
             frames.append(dict(data=t.data, extent=t.extent, title=t.title, xlabel=t.labels[0], ylabel=t.labels[1],
                                view=self.view_range(k), ticklabels=t.ticks,
                                boxes=[dict(b) for b in t.box_specs], lines=list(t.lines),
-                               saturated=t.saturated, note=t.note_text))
+                               saturated=t.saturated, note=t.note_text,
+                               marks=[dict(m) for m in t.mark_specs], texts=[dict(s) for s in t.text_specs],
+                               curves=[dict(c) for c in t.curve_specs], shades=[dict(s) for s in t.shade_specs]))
+        saved = self._interp['saved'] or self._interp['screen']
         return dict(tiles=len(self._tiles), title=self._title_text, aspect=self._aspect,
-                    interpolation=display.INTERPOLATION, scale=self.scale(), frames=frames)
+                    interpolation=saved, scale=self.scale(), frames=frames, message=self._message,
+                    band=self._band, colorbar=self._colorbar)
