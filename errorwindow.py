@@ -417,8 +417,8 @@ class ReflectivityPage(QWidget):
         h, w = img.shape[:2]
         pos = img[img > 0]
         panel = self.frameWidget
-        panel.set_scale(True, max(float(np.percentile(pos, 5)), 1e-12) if pos.size else 1e-6,
-                        float(img.max()) if img.max() > 0 else 1.0, 'viridis')
+        panel.set_scale(True, *display.safe_limits(max(float(np.percentile(pos, 5)), 1e-12) if pos.size else 1e-6,
+                                                   float(img.max()) if img.max() > 0 else 1.0, True), 'viridis')
         net = ns - (nl + nr) / 2.0
         var = ns + (nl + nr) / 4.0
         extent = (-0.5, w - 0.5, -0.5, h - 0.5)

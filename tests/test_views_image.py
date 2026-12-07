@@ -597,6 +597,18 @@ def scene_items(panel):
     return len(panel.glw.scene().items())
 
 
+def test_clear_empties_every_tiles_title(panel, recorder):
+    panel.set_tiles(2)
+    panel.set_scale(False, 0, 10)
+    for k in range(2):
+        panel.set_frame(k, np.ones((10, 20)), (0, 20, 0, 10), 'frame %d' % k)
+    assert [f['title'] for f in panel.state()['frames']] == ['frame 0', 'frame 1']
+    panel.clear('none')
+    assert [f['title'] for f in panel.state()['frames']] == ['', '']
+    assert panel.state()['message'] == 'none'
+    assert recorder.exceptions == []
+
+
 def test_clear_shows_a_message_and_a_frame_ends_it(panel, recorder):
     panel.set_tiles(2)
     panel.set_scale(False, 0, 10)

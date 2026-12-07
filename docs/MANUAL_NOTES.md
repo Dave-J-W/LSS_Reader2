@@ -1903,6 +1903,13 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
   - Saved numbers and files are unchanged.
 - **Where:** `timelineview.py`; `mainwindow.py` `updateTimeline`, `timelineWork`, `updateTimelineDose`, `timelineDoseWork`; note `docs/notes/2026-12-06-timeline-thousands.md`.
 
+## Help > Error contributions: the example frame is a zoomable panel (#465, 2026-12-07)
+
+- **Control:** the frame under the error figure (Reflectivity tab).
+- **What it does:** it is drawn on the same panel as the Pilatus frames: wheel to zoom, left-drag to pan, right-drag a box to zoom into it. The signal box is white and the two background boxes cyan (they were orange). The counts S, L and R stand above each box.
+- **Caveat:** a run with no frame (the released one) shows a message and no title.
+- **Where:** `errorwindow.py` `draw_frame`; `views/image.py`.
+
 ## Ref Patch on Pilatus 1M frames: the gaps and bad pixels are left out of the boxes (#463, 2026-12-07)
 
 - **Control:** Ref Patch (and `Experiment.reflectivity`) on Pilatus 1M frames.

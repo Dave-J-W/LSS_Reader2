@@ -101,6 +101,40 @@ def test_real_released_run_example(window, qapp, recorder):
     assert recorder.exceptions == []
 
 
+@pytest.mark.skipif(not os.path.exists(errorwindow.NX) or not os.path.exists(errorwindow.REAL_A),
+                    reason='NX_school data or the released run\'s table not here')
+def test_no_frame_example_leaves_no_old_title(window, qapp, recorder):
+    """A good example, then the released run (no frame): the old frame's title does not stand over the message."""
+    w = window
+    w.actionErrorContributions.trigger()
+    qapp.processEvents()
+    page = w.errorWindow.reflectivity
+    assert 'net' in page.frameWidget.state()['frames'][0]['title']
+    page.exampleComboBox.setCurrentIndex(page.exampleComboBox.findData('real_a'))
+    qapp.processEvents()
+    s = page.frameWidget.state()
+    assert s['frames'][0]['title'] == '' and 'never a frame' in s['message']
+    assert recorder.exceptions == []
+
+
+def test_frame_with_one_positive_pixel_is_drawn(window, qapp, recorder, monkeypatch):
+    """Its 5th percentile of positives equals its maximum: the scale is made drawable, not refused."""
+    w = window
+    w.actionErrorContributions.trigger()
+    qapp.processEvents()
+    page = w.errorWindow.reflectivity
+    img = np.zeros((20, 30))
+    img[10, 15] = 3.0
+    boxes = [('S', (8, 12, 10, 20)), ('L', (4, 8, 10, 20)), ('R', (12, 16, 10, 20))]
+    monkeypatch.setattr(errorwindow, 'example_frame', lambda exp, scans: (img, boxes, (3, 0, 0), 1.0, 6, 1))
+    page.draw_frame(None, [6])
+    f = page.frameWidget.state()
+    assert f['frames'][0]['data'] is not None and f['scale']['vmin'] < f['scale']['vmax']
+    assert f['message'] == ''
+    assert f['frames'][0]['boxes'][0]['rect'] == (9.5, 7.5, 10.0, 4.0)       # the signal box (r0, r1, c0, c1)
+    assert recorder.exceptions == []
+
+
 @pytest.mark.skipif(not os.path.exists(errorwindow.NX), reason='NX_school data not present')
 def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     """NX school 11 + 12, the default pinhole patch (docs/notes/2026-11-29-error-contributions-gid-tab.md,

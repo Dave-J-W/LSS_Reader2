@@ -281,8 +281,11 @@ class ImagePanel(QtWidgets.QWidget):
     def clear(self, message=''):
         """No frame on any tile, and ``message`` (grey, word-wrapped) centred over the panel; a later set_frame
         ends it. Minimal: it hides the images and the saturation overlays and forgets the data; the marks, texts,
-        curves, shades, boxes, lines and the band are the caller's to reset."""
+        curves, shades, boxes, lines and the band are the caller's to reset. Every tile's title is emptied (the
+        title of a frame that is gone would stand over the message)."""
         for t in self._tiles:
+            t.title = ''
+            t.plot.setTitle('')
             t.data = None
             t.extent = None
             t.shape = None
