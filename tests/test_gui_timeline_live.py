@@ -646,3 +646,20 @@ def test_dose_and_forced_reading_asked_during_a_cancelled_reading_run_one_dose(w
     assert len(tab.view.items['scans']) == 45 and len(tab.view.items['dose']) > 0
     assert len(doses) == 1 and not window.timelineDoseAgain
     assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_live_tick_at_300_scans_stays_quick_and_makes_only_the_new_scans_items(window, qapp, recorder, tmp_path):
+    """The quick suite's guard (#477), at 300 scans (NX school repeated; tests/timelinebench.py): one scan more makes a
+    handful of items, and its update, its longest freeze, a zoom step and a mouse move stay quick. MEASURED in the
+    plan's dry run (the CPU shared with other sessions): the update 0.04-0.05 s, its longest freeze 0.02-0.03 s, 5
+    items made; a zoom step 0.006-0.009 s; a mouse move 0.001 s. Before #477: the update 0.27 s, all of it a freeze,
+    and every item made again. The item count is the check of substance (it does not depend on the machine); the time
+    limits are about 30 times the local values, for CI's slower runners."""
+    import timelinebench as tb
+    got = tb.measure(window, qapp, tmp_path, 20, steps=('live', 'zoom', 'hover'))
+    total, freeze, made = got['live']
+    assert 0 < made <= 20, made
+    assert total < 1.5 and freeze < 0.75, got['live']
+    assert got['zoom'] < 0.3 and got['hover'][0] < 0.15, got
+    assert recorder.exceptions == []
