@@ -11,7 +11,6 @@
 Frames are matched to image files by the frame number in the file name,
 and images are read through the shared cache (lss_core.images).
 """
-import glob
 import hashlib
 import math
 import os
@@ -68,6 +67,61 @@ class Scan:
         with both ``#B0`` and ``#V``. ``detector`` is the last one, as the window has always taken it."""
         found = tuple(self.parameters.get('Detectors') or ())
         return found or ((self.detector,) if self.detector else ())
+
+
+@dataclass
+class FrameListing:
+    """The frame files of image folders, one listing per folder and SPEC file name, kept between calls
+    (``Experiment.frames(..., listing=)``, #496): a folder is listed again only when its modification time
+    changed, so that a live tick or a dose doesn't read a whole folder of frames once per scan (minutes on a
+    network share). A file is a frame of scan n when its name is ``<spec file>_SCAN-<n>_...``, its point the
+    number after the last '_' (as the reader always matched them, case-blind on Windows like glob there).
+
+    ``once``: look at each folder at most once (no new stat) until ``new_pass()``: one dose, one ``frames`` call.
+    Not thread-safe: one owner at a time (the window hands its listing to one worker at a time)."""
+
+    def __init__(self, once=False):
+        self._held = {}            # (folder, spec name) -> (mtime_ns or None, {scan: {point: path}})
+        self._seen = set() if once else None
+        self.listed = 0            # folders read so far (for tests and timings)
+
+    def new_pass(self):
+        """Start a pass in which each folder is looked at once (its modification time read once)."""
+        self._seen = set()
+
+    def files(self, folder, spec_name, scan):
+        """{point: path} of scan ``scan``'s frame files in ``folder`` ({} for a missing folder)."""
+        key = (folder, spec_name)
+        held = self._held.get(key)
+        if held is None or self._seen is None or key not in self._seen:
+            try:
+                mtime = os.stat(folder).st_mtime_ns
+            except OSError:
+                mtime = None
+            if held is None or mtime is None or held[0] != mtime:
+                held = self._held[key] = (mtime, self._list(folder, spec_name) if mtime is not None else {})
+            if self._seen is not None:
+                self._seen.add(key)
+        return held[1].get(scan, {})
+
+    def _list(self, folder, spec_name):
+        import re
+        name = re.compile(re.escape(spec_name) + r'_SCAN-(\d+)_', re.I if os.name == 'nt' else 0)
+        index = {}
+        self.listed += 1
+        try:
+            with os.scandir(folder) as it:
+                for entry in it:
+                    m = name.match(entry.name)
+                    if m:
+                        try:
+                            j = int(entry.name.split('_')[-1].split('.')[0])
+                        except ValueError:
+                            continue
+                        index.setdefault(int(m.group(1)), {})[j] = os.path.join(folder, entry.name)
+        except OSError:
+            return {}
+        return index
 
 
 @dataclass
@@ -554,34 +608,39 @@ class Experiment:
         sub = self.scans[scan].parameters.get('ImageFolder')
         return os.path.join(os.path.dirname(self.specfile), sub) if sub else self.folder
 
-    def frames(self, scans):
+    def frames(self, scans, listing=None):
         """Frame records of the Pilatus scans ``scans`` that have an image (100K frames in ``pilatus/``, 1M
         frames in ``pilatus1m/``, by the scan's header). A scan with both a Pilatus and a Vortex (F53) counts:
-        its frames are here and its spectra in ``spectra``."""
+        its frames are here and its spectra in ``spectra``. ``listing``: a FrameListing kept between calls (a
+        folder listed again only when it changed, #496); by default each folder is listed once per call."""
         out = []
-        name = os.path.basename(self.specfile)
+        listing = listing if listing is not None else FrameListing(once=True)
         for n in sorted(scans):
+            files = self.frame_files(n, listing)
             scan = self.scans[n]
-            if 'Pilatus' not in scan.detectors:
-                raise ValueError('scan %d is not a Pilatus scan' % n)
-            files = {}
-            folder = self.image_folder(n)
-            for path in glob.glob(os.path.join(folder, '%s_SCAN-%d_*' % (name, n))):
-                try:
-                    files[int(path.split('_')[-1].split('.')[0])] = path
-                except ValueError:
-                    pass
             monc = scan.columns.get('Monc', scan.columns.get('monc'))
             p = scan.parameters
-            if monc is None or 'L' not in scan.columns:
-                raise ValueError(self._missing_columns(n, [c for c, v in (('Monc', monc), ('L', scan.columns.get('L')))
-                                                           if v is None]))
             for j, qz in enumerate(scan.columns['L']):
                 if j in files:
                     out.append(Frame(n, j, files[j], float(qz), float(monc[j]),
                                      absorber_setting(p), (p['DBPos'][1], p['DBPos'][0]),
                                      float(p['S2D_Dist'])))
         return out
+
+    def frame_files(self, n, listing=None):
+        """{point: path} of Pilatus scan ``n``'s frames on disk, for its points only (what ``frames`` makes its
+        records of, without reading the header values a record needs). ValueError where ``frames`` raises it: not
+        a Pilatus scan, or no Monc or L column. ``listing``: as ``frames``."""
+        scan = self.scans[n]
+        if 'Pilatus' not in scan.detectors:
+            raise ValueError('scan %d is not a Pilatus scan' % n)
+        monc = scan.columns.get('Monc', scan.columns.get('monc'))
+        if monc is None or 'L' not in scan.columns:
+            raise ValueError(self._missing_columns(n, [c for c, v in (('Monc', monc), ('L', scan.columns.get('L')))
+                                                       if v is None]))
+        listing = listing if listing is not None else FrameListing(once=True)
+        files = listing.files(self.image_folder(n), os.path.basename(self.specfile), n)
+        return {j: files[j] for j in range(len(scan.columns['L'])) if j in files}
 
     def _no_frames(self, scans):
         """Which of ``scans`` have no frame, and where they were looked for (#461)."""

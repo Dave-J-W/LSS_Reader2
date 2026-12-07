@@ -5,6 +5,7 @@ import os
 import pytest
 
 from lss_core import timeline as timelinemod
+from lss_core.experiment import FrameListing
 from test_point_times_once import long_nx
 
 pytestmark = pytest.mark.gui
@@ -470,7 +471,7 @@ def test_a_burn_is_analysed_again_when_its_frames_appear(recorder, tmp_path, mon
     asked = []
     _stand_in_scale(monkeypatch, asked)
     spec, tl = _dose_worker_inputs(tmp_path)                            # no image folder yet: 0 frames
-    scales, folders, held = {}, {}, None
+    scales, folders, held = {}, FrameListing(), None
     held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
     first = len(asked)
     assert first
@@ -555,7 +556,7 @@ def test_the_frames_counted_from_one_listing_equal_those_of_the_experiment(recor
     _fake_frames(copy, [30], 2)                                         # fewer than its points
     for spec in (NX, copy):
         exp = Experiment(spec)
-        folders = {}
+        folders = FrameListing()
         counted = 0
         for n, scan in exp.scans.items():
             if 'Pilatus' not in scan.detectors:
@@ -574,13 +575,10 @@ def test_a_folder_is_listed_once_by_doses_with_no_change_on_disk(recorder, tmp_p
     _stand_in_scale(monkeypatch)
     spec, tl = _dose_worker_inputs(tmp_path)
     _fake_frames(spec, [14, 15, 29, 30])
-    listed = []
-    real = os.scandir
-    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)) if not isinstance(p, int) else None, real(p))[1])
-    scales, folders, held = {}, {}, None
+    scales, folders, held = {}, FrameListing(), None
     for _ in range(3):
         held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
-    assert len(listed) == 1
+    assert folders.listed == 1
     assert recorder.exceptions == []
 
 
@@ -598,7 +596,7 @@ def test_a_frame_added_to_the_folder_lists_it_again_and_analyses_its_burn_again(
     n = 14
     folder = exp.image_folder(n)
     assert os.path.isdir(folder)
-    scales, folders, held = {}, {}, None
+    scales, folders, held = {}, FrameListing(), None
     held = mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)[0]
     first = len(asked)
     assert first
@@ -610,11 +608,9 @@ def test_a_frame_added_to_the_folder_lists_it_again_and_analyses_its_burn_again(
     shutil.copy(path, new)
     st = os.stat(folder)
     os.utime(folder, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))      # whatever the filesystem did
-    listed = []
-    real = os.scandir
-    monkeypatch.setattr(mainwindow.os, 'scandir', lambda p='.': (listed.append(os.fspath(p)) if not isinstance(p, int) else None, real(p))[1])
+    before = folders.listed
     mainwindow.timelineDoseWork(None, spec, held, tl, 1.0, [], scales, folders)
-    assert listed and len(asked) > first
+    assert folders.listed > before and len(asked) > first
     assert recorder.exceptions == []
 
 
