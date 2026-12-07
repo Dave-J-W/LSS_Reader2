@@ -199,7 +199,10 @@ class GIDBreakdown:
 
 GID_NOT_IN_SIGMA = ('the monitor (0.04 %, negligible against the counting)',
                     'the absorber factor (not applied per monitor; GIDParams.normalise)',
-                    'the S4 distance (a shift and blur of 2θ)', 'stray light (not subtracted)',
+                    'the S4 distance (a shift and blur of 2θ; in a fitted in-plane centre\'s σ in the window and '
+                    'GIDResult.distance_error, #498)',
+                    'the move of each cell onto its bin\'s centre (#501): its neighbours\' counting noise, 0.2 % of a '
+                    'cell\'s variance (median; 95 % within 1.7 %, at most 20 %) on NX 11 + 12', 'stray light (not subtracted)',
                     'the background (the error of subtracted frames is not propagated)',
                     'a within-scan excess (no counting scale for GID)', 'drift between repeated levels')
 

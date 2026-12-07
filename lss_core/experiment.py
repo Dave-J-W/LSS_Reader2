@@ -480,6 +480,19 @@ class GIDResult:
         blk = gidmod.cut_parts(ep, np.s_[:, ini:fin])
         return np.vstack((y[:, 0], np.sum(d[:, ini:fin], axis=1), gidmod.summed_error(e[:, ini:fin], blk, 1))).T
 
+    def distance_error(self, centre, range=None, axes='Q'):
+        """The σ an in-plane centre fitted on this map takes from the S4–detector distance's error (#498,
+        lss_core.gid.centre_distance_error): ``centre`` the Qxy (1/Å) of a peak of the 'Q H' cut over the Qz
+        ``range`` (its middle gives β; None: β = 0), or with ``axes`` 'Angles' its 2θ (degrees). Add it to the
+        fit's σ in quadrature. None where the distance's error is not known (the header's or a typed distance)
+        or the map is no pinhole patch."""
+        from . import gid as gidmod
+        ji = (self.info or {}).get('join')
+        if axes == 'Angles':
+            return gidmod.centre_distance_error(ji, centre)
+        beta = 0.0 if range is None else gidmod.cut_beta(range, self.alpha, self.wavelength)
+        return gidmod.centre_distance_error(ji, centre, 'Q', self.alpha, self.wavelength, beta)
+
     def save(self, name, axes=None):
         """The window's "Save GID" files; ``axes`` defaults to the one given
         to Experiment.gid."""

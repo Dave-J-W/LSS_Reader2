@@ -106,8 +106,16 @@ reader's `source_positions`.
   0.3 mm, with the light divided out 270.9 ± 0.3 mm.
 - **The calibration's error is honest:** its pull SD is 0.67–1.14 over 30 sets per condition (#490). Ten
   sets read 1.49 in one condition: judge a pull SD on 30 sets or more.
+- **Cells on their bins' centres (#501):** a cell's ΣN/ΣW is the intensity at its pixels' mean 2θ, which sits
+  about 0.07 bin (median on NX) off the bin's centre. `join_levels` moves each interior cell to the centre
+  from its neighbours (`info['two_theta_offset']`); the first and last bins keep theirs. Before this, a rod's
+  centre read about 0.0023° low at the exact distance (within 2σ 0–18 % of sets; now 90–97 %,
+  `centres_498_summary.csv`).
+- **The distance's error in a centre (#498):** `gid.centre_distance_error(join_info, centre, ...)` gives
+  |∂2θ/∂D|·σ_D from `info['two_theta_per_mm']`; `GIDResult.distance_error` and the window's Fit peaks on an
+  H cut add it. Only for a calibrated distance (a typed or header one has no σ) and only in-plane.
 - **Known limits:** on real data the levels' light differs in shape, so the join factor carries about ±1 %
-  beside its error (#500). A peak's σ leaves out the distance's error (#498).
+  beside its error (#500). The workbook's Fits sheet keeps the fit's σ alone.
 
 ## Related skills
 

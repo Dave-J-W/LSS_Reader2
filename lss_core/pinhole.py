@@ -122,6 +122,29 @@ def pixel_angles(g, rows, cols):
     return d - np.arctan2(u, v), np.arctan2(w, np.hypot(u, v))
 
 
+DISTANCE_STEP_MM = 0.5      # the central difference of two_theta_per_mm (#498): relative error ~(step/D_p)², 3e-6
+
+
+def two_theta_per_mm(g, ncols, row=None, angles='exact'):
+    """∂2θ/∂D_p of every column in degrees per mm (#498): how far the column's 2θ moves when the S4–detector
+    distance is 1 mm longer, at pixel row ``row`` (the direct-beam row r0 by default; a column's 2θ moves
+    with the row by < 0.04° on NX, and its derivative much less). A central difference (± ``DISTANCE_STEP_MM``)
+    of the transform the map's angles come from: ``pixel_angles``, or ``column_two_theta`` for ``angles``
+    'per_axis'. For the flat detector it is −sin δ cos δ / D_p, δ the column's angle from the arm: −0.020°/mm
+    5.4° from it at 271 mm. Zero where the transform does not use D_p (Det_Th ≤ 1°, D_p ≤ the step), as there
+    the distance moves nothing. β moves too, < 0.005°/mm 2° below the direct beam: left out."""
+    if pinhole_distance(g) != g.d_pinhole or g.d_pinhole <= DISTANCE_STEP_MM:
+        return np.zeros(ncols)
+    h = DISTANCE_STEP_MM
+    gp, gm = (dataclasses.replace(g, d_pinhole=g.d_pinhole + s) for s in (h, -h))
+    if angles == 'per_axis':
+        tp, tm = column_two_theta(ncols, gp), column_two_theta(ncols, gm)
+    else:
+        r = [g.r0 if row is None else row]
+        tp, tm = pixel_angles(gp, r, np.arange(ncols))[0][0], pixel_angles(gm, r, np.arange(ncols))[0][0]
+    return np.degrees(tp - tm) / (2 * h)
+
+
 @dataclass
 class Ray:
     """The ray that reaches one pixel, in the lab frame (mm; x along the
@@ -196,6 +219,83 @@ def ray_geometry(g, row, col, slit_offset=0.0):
                direction=ray / np.linalg.norm(ray), wx=float(wx), wy=float(wy),
                u=float(pv.dot(eh)), v=float(pv.dot(hd)), w=float(pv[2]),
                two_theta=math.atan2(ray[1], ray[0]), beta=math.atan2(ray[2], math.hypot(ray[0], ray[1])))
+
+
+def cell_offsets(levels, tt, beta, rows=None, scales=None):
+    """#501, #498: for the cells of a joined map (its 2θ bins at ``tt``, its β rows at ``beta``), the W-weighted mean
+    2θ of their pixels less the bin's centre (degrees), from the levels' ``level_map`` info['all_offset_weights']
+    and ['all_weights'], each level row on the map's row ``rows`` gives (``join_levels``' info['level_rows'], -1
+    for none; by default the level's own rows, one level) and each level's weights times ``scales`` (its
+    info['level_scales'], the chain's factors as applied; by default 1: the joint fit's own scales are left out,
+    a cell holds two levels only on a seam's rows); and each bin's shift in 2θ per mm of S4–detector distance,
+    the levels' info['two_theta_per_mm'] weighted by their weights in the bin. (offsets (bins × rows), per_mm
+    (bins)); (None, None) for levels made before #501."""
+    if not levels or any(lv.get('all_offset_weights') is None or lv.get('two_theta_per_mm') is None
+                         for lv in levels):
+        return None, None
+    edges = np.asarray(levels[0]['edges'], float)
+    nb, beta = len(edges) - 1, np.asarray(beta, float)
+    num, den = np.zeros((len(beta), nb)), np.zeros((len(beta), nb))
+    pn, pd = np.zeros(nb), np.zeros(nb)
+    for k, lv in enumerate(levels):
+        sc = 1.0 if scales is None else float(scales[k])
+        aw, ao = np.asarray(lv['all_weights'], float) * sc, np.asarray(lv['all_offset_weights'], float) * sc
+        j = np.arange(aw.shape[1]) if rows is None else np.asarray(rows[k], int)
+        use = (j >= 0) & (j < len(beta))
+        np.add.at(num, j[use], ao.T[use])
+        np.add.at(den, j[use], aw.T[use])
+        k = np.asarray(lv['keep'], bool)
+        ws = aw[k].sum(axis=1)
+        pn[k] += ws * np.asarray(lv['two_theta_per_mm'], float)
+        pd[k] += ws
+    jt = np.clip(np.digitize(np.asarray(tt, float), edges) - 1, 0, nb - 1)
+    n_, d_ = num[:, jt].T, den[:, jt].T
+    off = np.where(d_ > 0, n_ / np.where(d_ > 0, d_, 1.0), 0.0)
+    return off, np.where(pd[jt] > 0, pn[jt] / np.where(pd[jt] > 0, pd[jt], 1.0), 0.0)
+
+
+def _on_centres(levels, out):
+    """``join_levels``' result with every cell's value put on its bin's centre (#501): I − o ∂I/∂2θ, o the cell's
+    pixels' W-weighted mean 2θ less the centre (``cell_offsets``), ∂I/∂2θ the difference of its neighbours along
+    2θ over their own positions, centre + o; the first and the last bin, and a cell beside NaN, keep their value
+    (a one-sided difference would weigh the cell's own noise by up to 1.5). Exact for an intensity linear in 2θ;
+    what is left is about o²/2 times its second derivative. o is about 0.07 bin where many frames fill a bin, up
+    to 0.5 bin where one or two do (near the map's ends). The neighbours' counting noise comes in with weight
+    k = o / (their distance), adding k²(c₊² + c₋²) to the cell's variance: σ leaves it out
+    (``error_budget.GID_NOT_IN_SIGMA``), so that the counting part stays the cell's own counts (#448). The join
+    parts are relative errors of the value, so they follow it (× the new value over the old), and σ with them.
+    info['two_theta_offset'] (bins × rows, degrees) and info['two_theta_per_mm'] (#498, dict(two_theta_deg,
+    per_mm)) hold them; None for levels made before #501."""
+    tt, beta, i, s, info = out
+    off, per = cell_offsets(levels, tt, beta, info.get('level_rows'), info.get('level_scales'))
+    info['two_theta_offset'] = off
+    info['two_theta_per_mm'] = None if per is None else dict(two_theta_deg=np.asarray(tt, float), per_mm=per)
+    if off is None or len(tt) < 3:
+        return tt, beta, i, s, info
+    i0, s = np.asarray(i, float), np.asarray(s, float)
+    x = np.asarray(tt, float)[:, None] + off                              # where each cell's value is
+    c = i0.copy()
+    with np.errstate(invalid='ignore', divide='ignore'):
+        c[1:-1] = i0[1:-1] - off[1:-1] * (i0[2:] - i0[:-2]) / (x[2:] - x[:-2])
+    done = np.isfinite(c)
+    i = np.where(done, c, i0)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        scale = np.where(done & (i0 != 0), i / np.where(i0 != 0, i0, 1.0), 1.0)
+    if info.get('join_err') is not None:
+        j0 = np.nan_to_num(np.asarray(info['join_err'], float))
+        s = np.sqrt(np.clip(s ** 2 + j0 ** 2 * (scale ** 2 - 1), 0.0, None))
+    for key in ('join_err', 'level_join_err', 'scan_join_err'):
+        if info.get(key) is not None:
+            info[key] = np.asarray(info[key], float) * scale
+    return tt, beta, i, s, info
+
+
+def _bin_sum(theta, beta, values, edges, bedges, idx):
+    """Σ ``values`` per (2θ bin, β bin), the cells of ``bin_counts_2d`` (``idx`` its bins of theta, beta)."""
+    nb, nbb = len(edges) - 1, len(bedges) - 1
+    i, j = idx
+    ok = np.isfinite(theta) & np.isfinite(beta) & (i >= 0) & (i < nb) & (j >= 0) & (j < nbb)
+    return np.bincount((i * nbb + j)[ok], weights=np.asarray(values, float)[ok], minlength=nb * nbb).reshape(nb, nbb)
 
 
 def bin_counts_2d(theta, beta, counts, weights, edges, bedges, idx=None, variance=None):
@@ -1488,7 +1588,12 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     last, mean): R(x) scaled so that its mean over that stretch of the beam
     axis (mm; the one every level of a set lights, ``common_beam_stretch``)
     is the first level's there (``shared_light``), so that the levels' maps
-    carry the light on one scale; None: mean 1 over the level's own lit bins."""
+    carry the light on one scale; None: mean 1 over the level's own lit bins. info['two_theta_per_mm']
+    (#498): each kept bin's shift in 2θ (degrees) per mm of S4–detector distance, its pixels'
+    ``two_theta_per_mm`` weighted by W: a feature of the map moves by it when the distance is off.
+    info['all_offset_weights'] (#501): Σ W (2θ − the bin's centre) over each cell's pixels, the layout of
+    'all_weights': I = ΣN/ΣW is the intensity at the cell's pixels' mean 2θ, which sits off the centre
+    (on NX 11 + 12 0.08 bin, median; up to 0.4); ``join_levels`` puts the map's values on the centres."""
     if angles not in ('exact', 'per_axis'):
         raise ValueError("angles: 'exact' or 'per_axis', not %r" % (angles,))
     if join_estimator not in ('ml', 'ivw'):
@@ -1498,7 +1603,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     g0 = frames[0].geom
     step = bin_step_deg if bin_step_deg > 0 else math.degrees(PIXEL_MM / g0.d_pinhole)
     rows = np.arange(row_lo, row_hi + 1)
-    theta, beta_px, n, w, v, gross = [], [], [], [], [], []
+    theta, beta_px, n, w, v, gross, per_mm = [], [], [], [], [], [], []
     for f in frames:
         cols = frame_columns(f, ncols)
         if angles == 'per_axis':                                         # before 2026-11-19 (C21)
@@ -1510,6 +1615,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
         use[cols] = True
         theta.append(np.where(use[None, :], np.degrees(tt), np.nan))
         beta_px.append(np.degrees(bb))
+        per_mm.append(two_theta_per_mm(f.geom, ncols, 0.5 * (row_lo + row_hi), angles))   # #498, per column
         nf, vf = frame_counts(f, row_lo, row_hi)
         n.append(nf)
         v.append(vf)
@@ -1701,6 +1807,16 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
     bcentres = 0.5 * (bedges[:-1] + bedges[1:])
     mean_m = float(np.mean([f.monitor for f in frames]))
     sn_k, sw_k = sn[:, bkeep], sw[:, bkeep]
+    # #501: Σ W (2θ − the bin's centre) of each cell's pixels: I = ΣN/ΣW is the intensity at their W-weighted mean
+    # 2θ, not at the bin's centre. With Det_Th steps commensurate with the column pitch the pixels fall at a few
+    # phases in the bins, and that mean sat 0.08 bin off the centre (median on NX); join_levels puts the map's values back
+    # on the centres (``cell_offsets``). #498: each kept bin's shift per mm of S4–detector distance, the mean of
+    # its pixels' ∂2θ/∂D_p weighted by W, as I moves by that mean when every pixel's 2θ moves by its own
+    rel = np.where(np.isfinite(theta), theta - centres[np.clip(tidx, 0, len(centres) - 1)], 0.0)
+    sxw = _bin_sum(theta, beta_px, w * rel, edges, bedges, (tidx, bidx_px))[:, bkeep]
+    sdw = _bin_sum(theta, beta_px, w * np.array(per_mm)[:, None, :], edges, bedges, (tidx, bidx_px))[:, bkeep]
+    wsum = sw_k[keep].sum(axis=1)
+    per_mm = np.where(wsum > 0, sdw[keep].sum(axis=1) / np.where(wsum > 0, wsum, 1.0), 0.0)
     res_deg, s4 = two_theta_resolution(frames[len(frames) // 2])
     if beam is not None:
         bc, bw = profile_width(*beam)
@@ -1708,6 +1824,7 @@ def level_map(frames, row_lo, row_hi, response='fit', area=True, pol=True, bin_s
                     norm=None if beam_norm is None else tuple(float(v) for v in beam_norm))
     info = dict(response=r, factors=factors, step_deg=step, counts_used=float(n.sum()),
                 two_theta_resolution_deg=res_deg, two_theta_resolution_columns=res_deg / step, s4_mm=s4,
+                all_offset_weights=sxw, two_theta_per_mm=per_mm,
                 beam=beam, physical=phys, joins_applied=bool(apply_joins), consistency_chi2=consistency, narrow_bins_dropped=narrow_dropped,
                 sum_counts=sn_k[keep], sum_weights=sw_k[keep], frames_per_bin=nframes[keep],
                 scan_join_rel=scan_rel[:, bkeep], scan_cov=None if scan_cov is None else dict(scans=list(joined), cov=scan_cov),
@@ -1990,7 +2107,10 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
       an anchor). With ``apply`` False it is not used.
 
     Returns (two_theta_deg, beta_deg, I (bins, β), σ, info); I is per
-    monitor count × the mean monitor of all levels."""
+    monitor count × the mean monitor of all levels, each cell's value put on
+    its bin's centre (#501, ``_on_centres``: the cell's ΣN/ΣW is the
+    intensity at its pixels' mean 2θ); info['two_theta_per_mm'] each bin's
+    shift per mm of S4–detector distance (#498)."""
     if unmatched not in ('refuse', 'unscaled'):
         raise ValueError("unmatched %r: use 'refuse' or 'unscaled'" % (unmatched,))
     if method not in ('chain', 'joint'):
@@ -2000,7 +2120,7 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         if joint and lv.get('scan_chain') and lv['scan_chain'].get('counts') is None:
             raise ValueError("method 'joint': a level's info holds no counts per scan (made before #263)")
     if len(levels) == 1 and joint and levels[0].get('scan_chain'):
-        return _join_one_level_joint(levels[0], transverse, log, labels)
+        return _on_centres(levels, _join_one_level_joint(levels[0], transverse, log, labels))
     if len(levels) == 1:                                 # nothing to join: the level's own rows
         lv = levels[0]
         k = lv['keep']
@@ -2012,10 +2132,10 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
         sj = i * np.asarray(rel, float)[k] if rel is not None else np.zeros_like(s)
         unit, fl = one_count(_cell_var(lv)[k], lv['all_weights'][k])               # #448
         c = 0.5 * (lv['edges'][:-1] + lv['edges'][1:])[k]
-        return c, lv['beta'], i * m, np.sqrt(s ** 2 + fl ** 2 + sj ** 2) * m, dict(
+        return _on_centres(levels, (c, lv['beta'], i * m, np.sqrt(s ** 2 + fl ** 2 + sj ** 2) * m, dict(
             factors={}, transverse=transverse, sum_counts=lv['all_counts'][k], sum_weights=lv['all_weights'][k],
             counting_err=s * m, one_count_err=unit * m, join_err=sj * m, level_join_err=np.zeros_like(s),
-            scan_join_err=sj * m, level_cov=dict(levels=list(labels or ['level 1'])[:1], cov=np.zeros((1, 1))))
+            scan_join_err=sj * m, level_cov=dict(levels=list(labels or ['level 1'])[:1], cov=np.zeros((1, 1))))))
     edges = levels[0]['edges']
     for lv in levels[1:]:
         if len(lv['edges']) != len(edges) or not np.allclose(lv['edges'], edges):
@@ -2033,9 +2153,10 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
     nbeta = len(bedges) - 1
     order = sorted(range(len(levels)), key=lambda k: float(levels[k]['beta'].min()))
     labels = labels or ['level %d' % (k + 1) for k in range(len(levels))]
-    rebinned, unit_w, unit_n, rebinned_var = [], [], [], []
+    rebinned, unit_w, unit_n, rebinned_var, row_of = [], [], [], [], []
     for lv in levels:
         j = np.clip(np.digitize(lv['beta'], bedges) - 1, 0, nbeta - 1)
+        row_of.append(j)                                          # #501: where each level row went
         kept = lv['keep']
         chain = lv.get('scan_chain')
         K = len(chain['weights']) if chain else 0
@@ -2240,9 +2361,13 @@ def join_levels(levels, transverse='intersection', log=None, labels=None, apply=
                                       if levels[k].get('scan_chain') else None)
                                      for k, u in _unit_index(units)], cov=unit_cov),
                 join_method='joint' if jfit is not None else 'chain')
+    back = np.full(nbeta, -1)
+    back[np.flatnonzero(rows)] = np.arange(int(rows.sum()))
+    info['level_rows'] = [back[j] for j in row_of]          # #501: each level row's row in the map (-1: none)
+    info['level_scales'] = [1.0 / lev_fac.get(k, 1.0) for k in range(len(levels))]   # the chain's, as applied
     if jfit is not None:
         info.update(jextra)
-    return centres[sel], bcent[rows], i[sel][:, rows] * mean_m, s[sel][:, rows] * mean_m, info
+    return _on_centres(levels, (centres[sel], bcent[rows], i[sel][:, rows] * mean_m, s[sel][:, rows] * mean_m, info))
 
 
 def _scan_factor(lv, u):

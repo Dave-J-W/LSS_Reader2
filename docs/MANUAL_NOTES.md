@@ -1910,3 +1910,11 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **When to use it:** always: it is the default read. The legacy read ("PILATUS3 frames: as camserver stored") still sums every pixel.
 - **Caveat:** a message lists the points whose signal box lost a quarter or more of its pixels. Their value assumes the spot is as bright under the gap as beside it: check them, or move the box.
 - **Where:** `TwoDDetector._camserverTiers`; `lss_core/reflectivity.py` `frame_row` (`MASKED_WARN`); `mainwindow.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.
+
+## GID cut fits: a centre carries the S4-detector distance's error; the map's cells sit on their bins' centres (#498, #501, 2026-12-07)
+
+- **Control:** Fit peaks on a GID cut (the fit's summary under the plot, and Save fits).
+- **What it does:** with the distance calibrated per set (the default), a peak fitted on an H cut (along 2θ or Qxy) shows its centre as "centre ± total (fit, S4 distance)": the fit's error and the distance's, |∂2θ/∂D|·σ_D, in quadrature. The map is made at one distance, and every feature moves when it is off, by about 0.02° per mm at 5° from the arm. Save fits writes `centre_err_distance` and `centre_err_total` beside `centre_err`, which stays the fit's. The tooltips say so.
+- **The map's cells (#501):** each cell of the pinhole map now holds the intensity at its bin's centre. Before, it held the mean over its pixels, at their mean 2θ, which sat about 0.08 bin off the centre on NX 11 + 12, so a rod's centre read about 0.002° low. On NX the values moved by 0.025σ (median); the join factor and the distance are unchanged.
+- **When to use it:** whenever a peak's position is compared between samples or with a model: the total is the honest error.
+- **Caveat:** nothing is added for a typed or header distance (they carry no error), for V cuts (along β or Qz), or in the workbook's Fits sheet, which keeps the fit's σ. The noise the move onto the centre takes from the neighbours is left out of σ (0.2 % of a cell's variance, median on NX). Scripting: `GIDResult.distance_error` (`docs/SCRIPTING.md`). The numbers: C127, `docs/studies/gid_defaults_483/centres_498_summary.csv`.

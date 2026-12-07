@@ -875,6 +875,9 @@ TOOLS = (
          variations=(
              V('Quick look', 'Three sets per condition (about two minutes at 8 processes): the pattern, not the '
                'decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='3', jobs='8'),
+             V('NX only', 'The public NX 11 + 12 again (nx.csv, nx_light.csv, nx_light_margins.csv), then the '
+               'conditions and the figure from the synthetic sets already run (about two minutes).',
+               'docs/studies/gid_defaults_483/summary.md#Regenerate', nx_only=True),
          ),
          repo_out='docs/studies/gid_defaults_483', seconds=1440.0),     # 30 sets (#490): 3 x the 10-set time
     Tool('gid_calibration_490', 'GID distance calibration: is its error honest under a narrow beam? (#490)',
@@ -893,6 +896,25 @@ TOOLS = (
                'decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='5', jobs='8'),
          ),
          repo_out='docs/studies/gid_defaults_483', seconds=2400.0),     # 13 min at --jobs 12, x 3 at 4
+    Tool('gid_centres_498', 'GID rod centres: within 2 sigma of the truth, before and after #501 and #498',
+         'gid', 'figures', 'tests/tools/gid_centres_498.py',
+         'Both rods of the #483 study\'s synthetic sets (uniform light or NX 11\'s beam, the header at 271, 266 or '
+         '276 mm, 30 sets each), fitted at the calibrated and at the exact distance on the map before #501 (each '
+         'cell\'s value at its pixels\' mean 2theta) and after (on its bin\'s centre), with and without the '
+         'distance\'s error in the centre\'s sigma: how often the true centre lies within 2 sigma. On the public '
+         'NX 11 + 12: how far the cells sat off their centres and how far their values moved.',
+         committed=('docs/studies/gid_defaults_483/centres_498.csv',
+                    'docs/studies/gid_defaults_483/centres_498_summary.csv',
+                    'docs/studies/gid_defaults_483/nx_centres_501.csv'),
+         docs=('docs/studies/gid_defaults_483/summary.md', 'docs/COMPARISONS.md#| C127 |'),
+         data='public', defaults={'--out': OUT},
+         variations=(
+             V('Quick look', 'Five sets per light and header (about three minutes at 8 processes): the pattern, '
+               'not the decimals.', 'docs/studies/gid_defaults_483/summary.md#Regenerate', seeds='5', jobs='8'),
+             V('NX only', 'The public NX 11 + 12 alone (about a minute).',
+               'docs/studies/gid_defaults_483/summary.md#Regenerate', nx_only=True),
+         ),
+         repo_out='docs/studies/gid_defaults_483', seconds=1800.0),     # 8 min at --jobs 16, about 30 at 4
     Tool('pinhole_figures', 'Pinhole GID geometry: eleven figures', 'gid', 'figures',
          'tests/tools/pinhole_figures.py',
          'The pinhole geometry drawn from the reader\'s own code: lab frame, direct beam, top view, β per '

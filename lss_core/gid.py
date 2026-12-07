@@ -743,7 +743,8 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     ``workers``, else ``LSS_READER_WORKERS`` or the CPU count, see lss_core.progress); the result, the log and
     the error raised do not depend on the number of workers (the log lists the levels in order, and the
     error is that of the first level that cannot be mapped). The S4–detector distance (#483): ``patch_distance``,
-    the set's calibrated distance by default; how it was set is ``join_info['distance']``."""
+    the set's calibrated distance by default; how it was set is ``join_info['distance']``, and how far each
+    bin moves in 2θ per mm of it ``join_info['two_theta_per_mm']`` (#498, ``centre_distance_error``)."""
     import dataclasses
     from . import pinhole
     from .progress import parallel_map
@@ -833,6 +834,57 @@ def pinhole_patch(frames, params, log=None, progress=None, workers=None):
     if progress is not None:
         progress('joined', len(byqz), len(byqz))
     return patch, levels, level_info, jinfo
+
+
+def distance_per_mm(join_info, two_theta_deg):
+    """∂2θ/∂D at ``two_theta_deg`` (degrees per mm of S4–detector distance, #498): how far a feature of a pinhole
+    patch at that 2θ moves when the distance the map was made at is 1 mm longer, interpolated linearly between
+    the patch's bins (``pinhole.cell_offsets``; outside them the nearest bin's). None for a map without it (the
+    legacy patch, one made before #498)."""
+    d = (join_info or {}).get('two_theta_per_mm')
+    if not d or len(d['two_theta_deg']) == 0:
+        return None
+    return np.interp(two_theta_deg, d['two_theta_deg'], d['per_mm'])
+
+
+def centre_distance_error(join_info, centre, axes='Angles', alpha=None, wavelength=None, beta_deg=0.0,
+                          error_mm=None):
+    """The σ an in-plane centre fitted on a pinhole patch takes from the S4–detector distance's error (#498):
+    |∂2θ/∂D|·σ_D. The map is made at one distance, and its cells' σ leave that distance's error out
+    (``error_budget.GID_NOT_IN_SIGMA``): every feature moves together when the distance is off, so this is no
+    error of a cell, but it is one of a fitted centre (add it to the fit's σ in quadrature: they are
+    independent). ``centre``: 2θ in degrees (``axes`` 'Angles'), or Qxy in 1/Å ('Q') at exit angle ``beta_deg``,
+    incidence ``alpha`` (rad) and ``wavelength`` (Å), as ``products`` maps it; then σ in 1/Å. σ_D:
+    ``error_mm``, else the calibrated distance's (join_info['distance']['error_mm']). None where neither is
+    known (the header's or a typed distance: the reader does not know their error) or the map holds no
+    ∂2θ/∂D (``distance_per_mm``). Centres along Qz (β) are not covered: the distance moves β by < 0.005° per
+    mm (``pinhole.two_theta_per_mm``)."""
+    if error_mm is None:
+        dist = (join_info or {}).get('distance') or {}
+        error_mm = dist.get('error_mm') if dist.get('source') == 'calibrated' else None
+    if error_mm is None or not np.isfinite(error_mm):
+        return None
+    if axes == 'Angles':
+        per = distance_per_mm(join_info, centre)
+        return None if per is None else float(abs(per) * error_mm)
+    if axes != 'Q':
+        raise ValueError("axes %r: 'Angles' or 'Q'" % (axes,))
+    k0 = 2 * np.pi / wavelength
+    ca, cb = np.cos(alpha), np.cos(np.radians(beta_deg))
+    c2t = np.clip((ca ** 2 + cb ** 2 - (centre / k0) ** 2) / (2 * ca * cb), -1.0, 1.0)
+    tt = np.degrees(np.arccos(c2t))
+    per = distance_per_mm(join_info, tt)
+    if per is None or not centre:
+        return None
+    dq_dtt = k0 ** 2 * ca * cb * np.sin(np.radians(tt)) / centre            # 1/Å per radian of 2θ
+    return float(abs(dq_dtt * np.radians(per)) * error_mm)
+
+
+def cut_beta(qz_range, alpha, wavelength):
+    """The exit angle β (degrees) at the middle of an H cut's Qz range (1/Å), Qz = k0 (sin α + sin β) as
+    ``products`` maps it; ``alpha`` in rad, ``wavelength`` in Å. For ``centre_distance_error``."""
+    qz = 0.5 * (float(qz_range[0]) + float(qz_range[1]))
+    return float(np.degrees(np.arcsin(np.clip(qz * wavelength / (2 * np.pi) - np.sin(alpha), -1.0, 1.0))))
 
 
 def map_arrays(patch):

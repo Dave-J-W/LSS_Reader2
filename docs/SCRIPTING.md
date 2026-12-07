@@ -519,6 +519,19 @@ The error of a cut or an integral of a pinhole map (2026-11-29, #245) adds the l
 cells it is common to: √(Σ counting² + (Σ join)²). `gid.products('Q')['err_parts']` holds the two parts; `join`
 holds the level and the scan joins' factors together (since 2026-11-29).
 
+A peak fitted on a Q H cut of a pinhole map made at a calibrated S4-detector distance takes that distance's error
+too (2026-12-07, #498): every feature moves together when the distance is off, so it is in no cell's σ. Add it to
+the fit's σ in quadrature, as the window's Fit peaks does:
+
+    from lss_core.fitcore import peaks
+    fits = peaks.fit_all(cut[:, 0], cut[:, 1], cut[:, 2])
+    p = fits[0].peaks[0]
+    sd = gid.distance_error(p.centre, (0.05, 0.10))       # 1/Å; None for a typed or the header's distance
+    total = (p.centre_err ** 2 + (sd or 0) ** 2) ** 0.5   # gid.distance_error(c, axes='Angles') for a 2θ centre
+
+Since 2026-12-07 (#501) each cell of a pinhole map holds the intensity at its bin's centre; before, it held the
+mean over the pixels in the bin, at their mean 2θ, 0.08 bin off the centre (median on NX 11 + 12; up to 0.4 bin).
+
 One scan's column against another, as the SpecPlot saves it (2026-11-27, #145; the recipe of a saved
 SpecPlot curve, remade live when the scan gains points):
 

@@ -8,8 +8,9 @@ it, ``GIDTruth.binned_map``). Tolerances, each measured on these data (2026-12-0
   forward model (area fraction, polarisation, exact pixel angles, the footprint's columns) is the reader's;
 * with rods, response 'none' and the truth binned as the reader bins it: median 1.000, 90 % of the cells within 1 %
   (5-95 %: 0.999-1.003), the worst cells at a map's border (few frames, the β resampling of the level join) 9 %;
-* the truth at the cell's centre instead differs by up to 20 % on a rod's flank (the pixels of a cell sit at
-  other offsets in it, by frame): why the binned truth is the reference;
+* the truth at the cell's centre differed by up to 20 % on a rod's flank (the pixels of a cell sit at other
+  offsets in it, by frame); since #501 (2026-12-07) the map's values are put on the cells' centres, and so is the
+  binned truth (``on_centres``): the truth at the centre is then within 3.5 %, the binned truth within 2.7 %;
 * the default patch fits the column response; with rods it trades some of their structure into it: 5-95 % of the
   cells within 5 % (the reader's, not the data's: measured, not a bound the generator guarantees);
 * joins: the level factor is the truth's within 3 σ (σ the reader's own error) and the scan factor too.
@@ -127,10 +128,15 @@ def test_the_map_is_the_truth_binned_as_the_reader_bins_it(three, three_map):
     assert np.mean(np.abs(rel - 1) < 0.01) > 0.90
     assert np.percentile(rel, 5) > 0.99 and np.percentile(rel, 95) < 1.01
     assert np.max(np.abs(rel - 1)) < 0.15                              # the border cells
-    # the truth at the cell's centre is no reference where a rod is steep (module docstring)
+    # #501: the map's values sit on the cells' centres, so the truth there (map_at) is near them too, off by half
+    # its second derivative times the pixels' spread in a cell (measured 2026-12-07: 95 % within 1.1 %, at most
+    # 3.5 %, on a steep rod's flank); the truth's mean over each cell's pixels, the map before #501, is off by up
+    # to 22 % (it was the reference, and map_at was off by more than 10 %)
     pt = truth.map_at(res.x, res.y)
-    rel_pt = res.data[ok] / pt[ok]
-    assert np.max(np.abs(rel_pt - 1)) > 2 * np.max(np.abs(rel - 1)) * 0.5 and np.max(np.abs(rel_pt - 1)) > 0.1
+    rel_pt = np.abs(res.data[ok] / pt[ok] - 1)
+    assert np.percentile(rel_pt, 95) < 0.02 and np.max(rel_pt) < 0.06
+    old = truth.binned_map(res.x, res.y, on_centres=False)
+    assert np.max(np.abs(res.data[ok] / old[ok] - 1)) > 0.1
     # two rods: the brightest cell is on the stronger one, at its 2θ
     k = np.unravel_index(np.nanargmax(res.data), res.data.shape)
     assert res.x[k] == pytest.approx(truth.truth.rods[0].centre_deg, abs=0.1)

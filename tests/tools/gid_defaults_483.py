@@ -21,8 +21,9 @@ column-to-beam-axis mapping moves with Det_Th. For each set and combination:
 
 * the distance the patch used, against 271 (and its pull: the stated error's honesty);
 * the join factor against 1.25 (its bias and its pull);
-* the two rods' centres and widths in the β-summed profile (β −0.1° to 2°, as the calibration's rows) against the
-  same fit to the truth binned as the reader bins it (`GIDTruth.binned_map`), the shift in the patch's own σ;
+* the two rods' centres in the β-summed profile (β −0.1° to 2°, as the calibration's rows) against their true
+  centres (since #501; before, against the same fit to the truth binned as the reader bins it), the shift in the
+  patch's own σ and (#498) with the calibrated distance's error added; their widths against the binned truth's;
 * the β-summed 2θ profile against the truth's, up to one scale (with a beam the response's normalisation): the
   pull SD of its bins (1 when only counting noise is left), near the horizon and over all β.
 
@@ -151,6 +152,7 @@ def one_set(job):
     header, light, seed = job
     _app()
     from synthetic import gid_pinhole as gp
+    from lss_core import gid as gm
     from lss_core.experiment import Experiment
     from lss_core.gid import GIDParams
     root = tempfile.mkdtemp(prefix='gid483_')
@@ -181,8 +183,12 @@ def one_set(job):
             for j, c in enumerate(RODS):
                 p, q = _peak(r.x, r.y, r.data, r.err, c), _peak(r.x, r.y, ref, r.err, c)
                 if p and q:
-                    row['rod%d_shift_deg' % (j + 1)] = p[0] - q[0]
-                    row['rod%d_shift_sigma' % (j + 1)] = (p[0] - q[0]) / p[1] if p[1] else ''
+                    # against the rod's true centre (#501: the binned truth's fit carried the cells' offset too)
+                    sd = gm.centre_distance_error(r.info['join'], p[0], error_mm=d.get('error_mm') or None)
+                    row['rod%d_shift_deg' % (j + 1)] = p[0] - c
+                    row['rod%d_shift_sigma' % (j + 1)] = (p[0] - c) / p[1] if p[1] else ''
+                    row['rod%d_distance_sigma_deg' % (j + 1)] = '' if sd is None else sd
+                    row['rod%d_shift_sigma_total' % (j + 1)] = (p[0] - c) / math.hypot(p[1], sd or 0.0) if p[1] else ''
                     row['rod%d_width_ratio' % (j + 1)] = p[2] / q[2] if q[2] else ''
             rows.append(row)
     finally:
@@ -242,6 +248,10 @@ def conditions(rows):
                     s = fin(col('rod%d_shift_sigma' % j))
                     c['rod%d_shift_sigma_median' % j] = float(np.median(s)) if len(s) else ''
                     c['rod%d_within_2sigma' % j] = float(np.mean(np.abs(s) < 2)) if len(s) else ''
+                    st = fin(col('rod%d_shift_sigma_total' % j))       # #498: the distance's error added
+                    c['rod%d_within_2sigma_total' % j] = float(np.mean(np.abs(st) < 2)) if len(st) else ''
+                    ds = fin(col('rod%d_distance_sigma_deg' % j))
+                    c['rod%d_distance_sigma_median_deg' % j] = float(np.median(ds)) if len(ds) else ''
                     w = fin(col('rod%d_width_ratio' % j))
                     c['rod%d_width_ratio_median' % j] = float(np.median(w)) if len(w) else ''
                 c['seconds_median'] = float(np.median(col('seconds')))
@@ -266,6 +276,7 @@ def nx_rows():
     lscans = sorted({f.scan for f in byqz[k0]})
     rows = []
     for resp, dist in COMBOS:
+        gm._DISTANCE_CACHE.clear()                  # time a first patch: the reference above calibrated already
         t = time.time()
         r, d = patch(e, NX_SCANS, resp, dist, base)
         sec = time.time() - t
@@ -407,7 +418,7 @@ def figure(path, rows, conds, nx):
     a.axhline(0, color='k', lw=0.8, ls=':')
     for v in (-2, 2):
         a.axhline(v, color='#999', lw=0.6, ls='--')
-    a.set_ylabel('rod at 15.45°: centre − truth\'s (patch\'s σ)')
+    a.set_ylabel('rod at 15.45°: centre − true centre (patch\'s σ)')
     a.set_title('(b) Where the strong rod sits in the map (dashes: ±2σ)', fontsize=10.5, loc='left')
     a = ax[0, 2]
     _by_combo(a, rows, 'join_bias', scale=100)
@@ -472,8 +483,8 @@ def figure(path, rows, conds, nx):
     yl = a.get_ylim()
     a.set_ylim(yl[0], yl[1] + 0.45 * (yl[1] - yl[0]))
     fig.text(0.05, 0.008, 'Made by tests/tools/gid_defaults_483.py (synthetic.csv, conditions.csv and nx.csv beside '
-             'this figure). Profiles and rods: the map summed over β; the truth binned as the reader bins it, one '
-             'scale divided out.', fontsize=8, color='#555')
+             'this figure). Profiles and rods: the map summed over β; profiles against the truth binned as the reader '
+             'bins it, one scale divided out; rods against their true centres, in the fit\'s σ.', fontsize=8, color='#555')
     fig.savefig(path, dpi=105)
     plt.close(fig)
 
@@ -488,6 +499,9 @@ def main(argv=None):
                     help='nx_light.csv and nx_light_margins.csv only (about 20 s)')
     ap.add_argument('--figure-only', action='store_true',
                     help='conditions.csv and the figure again from synthetic.csv and nx.csv in --out')
+    ap.add_argument('--nx-only', action='store_true',
+                    help='the NX files again (nx.csv, nx_light*.csv), then conditions.csv and the figure from '
+                    'synthetic.csv in --out (about two minutes)')
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     os.chdir(ROOT)
@@ -499,7 +513,7 @@ def main(argv=None):
         if a.nx_light_only:
             print('wrote', a.out)
             return
-    if a.figure_only:
+    if a.figure_only or a.nx_only:
         def read(n):
             with open(os.path.join(a.out, n), encoding='utf-8') as f:
                 rr = list(csv.DictReader(f))
@@ -511,7 +525,12 @@ def main(argv=None):
                         x = _num(v)
                         r[k] = x if np.isfinite(x) else v
             return rr
-        rows, nx = read('synthetic.csv'), read('nx.csv')
+        rows = read('synthetic.csv')
+        if a.nx_only:
+            nx = nx_rows()
+            write_csv(os.path.join(a.out, 'nx.csv'), nx)
+        else:
+            nx = read('nx.csv')
         conds = conditions(rows)
         write_csv(os.path.join(a.out, 'conditions.csv'), conds)
         figure(os.path.join(a.out, 'defaults_483.png'), rows, conds, nx)

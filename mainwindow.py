@@ -11867,6 +11867,7 @@ class MainWindow (QMainWindow):
             self.messageBox('Please enter the range with the format "min:max"')
             self.updatePilCutRange()
             return
+        self.gidCutKind=None              # #498: ('H', Qz from, Qz to) of an in-plane cut of the map, else None
         # if str(self.ui.pilAxesComboBox.currentText())=='Angles':
         #     if str(self.ui.pilCutDirComboBox.currentText())=='H Cut':
         #         ini=np.where(self.pilGIDYAxs[:,0]>=start)[0][0]
@@ -11887,6 +11888,7 @@ class MainWindow (QMainWindow):
                 ep=getattr(self,'pilGIDErrParts_Q',None)       # #245: the level-join part adds linearly; #448: one count per faint cut
                 blk=gidmod.cut_parts(ep,np.s_[ini:fin,:])
                 self.cutData=np.vstack((xaxis,np.sum(self.pilGIDData_Q[ini:fin,:],axis=0),gidmod.summed_error(self.pilGIDDataErr_Q[ini:fin,:],blk,0))).transpose()
+                self.gidCutKind=('H',start,end)
             elif self.ui.pilCutDirComboBox.currentIndex()==1:
                 ini=np.where(self.pilGIDXAxs_Q[0,:]>=start)[0][0]
                 fin=np.where(self.pilGIDXAxs_Q[0,:]<=end)[0][-1]
@@ -13019,11 +13021,14 @@ class MainWindow (QMainWindow):
                 pass
         self.cutFitArtists=[]
         self.cutFitResults=[]
+        self.cutFitDistance=[]
         opts=self.peakFitOptions
         self.cutFitOptionsUsed=opts            # the recipe of a saved fitted cut repeats this fit (#145)
         for k,(label,x,y,s,scale) in enumerate(curves):
             groups=peaks.fit_all(x,y,s,opts)
             self.cutFitResults.append((label,groups))
+            dist=self.gidCutDistanceErrors(groups) if label=='GID cut' else None
+            self.cutFitDistance.append(dist)
             colour='C%d' % (k%10) if label!='GID cut' else 'k'
             for g in groups:
                 if not g.peaks or not np.all(np.isfinite(g.window)):
@@ -13034,6 +13039,11 @@ class MainWindow (QMainWindow):
                     self.cutFitArtists.append(ax.axvline(p.centre,color=colour,lw=0.6,ls=':'))
             good=[g for g in groups if g.ok]
             text='; '.join(g.summary() for g in groups) if groups else 'no fit'
+            if dist:
+                text+=('; with the S4-detector distance\'s error (+/- %.2g mm): %s' % (
+                    self.gidJoinInfo['distance']['error_mm'],', '.join(
+                        'peak %d +/- %.2g' % (k+1,float(np.hypot(p.centre_err,d))) for g,row in zip(groups,dist)
+                        for k,(p,d) in enumerate(zip(g.peaks,row)) if d is not None)))
             self.notify('Fit of %s: %s' % (label,text),title='Peak fit',level='info' if good else 'warning')
         self.drawCutResiduals(curves)
         self.ui.cutPlotMplWidget.canvas.draw()
@@ -13048,14 +13058,39 @@ class MainWindow (QMainWindow):
 
     def cutFitSummary(self):
         lines=[]
-        for label,groups in self.cutFitResults:
-            for g in groups:
+        for (label,groups),dist in zip(self.cutFitResults,self.cutFitDistances()):
+            for g,row in zip(groups,dist):
                 if not g.ok:
                     lines.append('%s: %s' % (label,g.message))
-                for k,p in enumerate(g.peaks):
-                    lines.append('%s #%d: centre %.5g +/- %.2g, FWHM %.4g +/- %.2g, area %.4g +/- %.2g (chi2/dof %.2f)'
-                                 % (label,k+1,p.centre,p.centre_err,p.fwhm,p.fwhm_err,p.area,p.area_err,g.chi2_dof))
+                for k,(p,d) in enumerate(zip(g.peaks,row)):
+                    centre=('%.5g +/- %.2g' % (p.centre,p.centre_err) if d is None else
+                            '%.5g +/- %.2g (fit %.2g, S4 distance %.2g)' % (p.centre,float(np.hypot(p.centre_err,d)),p.centre_err,d))
+                    lines.append('%s #%d: centre %s, FWHM %.4g +/- %.2g, area %.4g +/- %.2g (chi2/dof %.2f)'
+                                 % (label,k+1,centre,p.fwhm,p.fwhm_err,p.area,p.area_err,g.chi2_dof))
         return '\n'.join(lines) or 'not fitted yet'
+
+    def cutFitDistances(self):
+        """Per fitted cut, per group, per peak: the sigma its centre takes from the S4-detector distance's
+        error (#498), or None; in the order of cutFitResults."""
+        kept=getattr(self,'cutFitDistance',None) or []
+        return [kept[i] if i<len(kept) and kept[i] is not None else [[None]*len(g.peaks) for g in groups]
+                for i,(label,groups) in enumerate(self.cutFitResults)]
+
+    def gidCutDistanceErrors(self,groups):
+        """#498: the sigma each fitted centre of the GID cut takes from the S4-detector distance's error
+        (lss_core.gid.centre_distance_error), per group and peak; None unless the cut is an in-plane (H) cut
+        of a pinhole map made at a calibrated distance (a typed or the header's distance has no known error)."""
+        kind=getattr(self,'gidCutKind',None)
+        ji=getattr(self,'gidJoinInfo',None)
+        if not kind or kind[0]!='H' or not getattr(self,'gidPinholeMap',False) or not ji:
+            return None
+        try:
+            lam,alpha=float(self.wavelength[0]),float(self.truealpha[0])
+        except (AttributeError,IndexError,TypeError,ValueError):
+            return None
+        beta=gidmod.cut_beta(kind[1:],alpha,lam)
+        out=[[gidmod.centre_distance_error(ji,p.centre,'Q',alpha,lam,beta) for p in g.peaks] for g in groups]
+        return out if any(d is not None for row in out for d in row) else None
 
     def saveCutFits(self):
         if not self.cutFitResults:
@@ -13066,12 +13101,16 @@ class MainWindow (QMainWindow):
         if not name:
             return
         with open(name,'w') as f:
-            f.write('# cut\tpeak\tcentre\tcentre_err\tfwhm\tfwhm_err\theight\theight_err\tarea\tarea_err\tchi2_dof\tshape\tbackground\n')
-            for label,groups in self.cutFitResults:
-                for g in groups:
-                    for row in g.table():
-                        f.write('%s\t%d\t%s\t%.4f\t%s\t%s\n' % (label,row[0],'\t'.join('%.8g' % v for v in row[1:]),g.chi2_dof,
-                                                              g.options.shape,g.options.background))
+            # #498: centre_err is the fit's; the S4-detector distance's part and the two in quadrature follow
+            f.write('# cut\tpeak\tcentre\tcentre_err\tfwhm\tfwhm_err\theight\theight_err\tarea\tarea_err\tchi2_dof\tshape\tbackground'
+                    '\tcentre_err_distance\tcentre_err_total\n')
+            for (label,groups),dist in zip(self.cutFitResults,self.cutFitDistances()):
+                for g,drow in zip(groups,dist):
+                    for row,d in zip(g.table(),drow):
+                        f.write('%s\t%d\t%s\t%.4f\t%s\t%s\t%s\t%s\n' % (label,row[0],'\t'.join('%.8g' % v for v in row[1:]),g.chi2_dof,
+                                                                      g.options.shape,g.options.background,
+                                                                      '' if d is None else '%.8g' % d,
+                                                                      '%.8g' % (row[2] if d is None else float(np.hypot(row[2],d)))))
         self.notify('Peak fits saved: %s' % name,title='Peak fit',level='info')
 
     def showCutFitOptions(self):
@@ -13175,12 +13214,20 @@ class MainWindow (QMainWindow):
         res.setObjectName('%sFitResultLabel' % which); res.setWordWrap(True)
         from PyQt5.QtCore import Qt as QtC
         res.setTextInteractionFlags(QtC.TextSelectableByMouse)
-        res.setToolTip('The last fit of every cut; also in the Messages pane.')
+        res.setToolTip('The last fit of every cut; also in the Messages pane.'+(
+            ' A GID cut along Qxy of a pinhole map made at a calibrated S4-detector distance: the centre\'s +/- '
+            'adds, in quadrature, how far the distance\'s own error moves it (|d2theta/dD| x the distance\'s '
+            'sigma, #498); "fit" and "S4 distance" are the two parts. The map\'s cells leave it out: it moves every '
+            'feature together. Not added for a typed or the header\'s distance (their error is not known), nor '
+            'along Qz (the distance moves beta by under 0.005 deg per mm).' if which=='cut' else ''))
         lay.addWidget(res)
         buttons=QHBoxLayout()
         go=QPushButton('Fit now',d); go.setObjectName('cutFitNowPushButton'); go.setToolTip('Fit the plotted cuts with these options')
         save=QPushButton('Export results...',d); save.setObjectName('cutFitSavePushButton')
-        save.setToolTip('Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof).')
+        save.setToolTip('Write the last fits as a tab-separated table (cut, peak, centre, FWHM, height, area with errors, chi2/dof)'+(
+            '; then the S4-detector distance\'s part of the centre\'s error and the total (#498; centre_err is the '
+            'fit\'s, the total the two in quadrature; empty and the fit\'s where the distance\'s error is not known).'
+            if which=='cut' else '.'))
         close=QPushButton('Close',d)
         for w in (go,save,close):
             buttons.addWidget(w)

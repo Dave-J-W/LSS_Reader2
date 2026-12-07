@@ -1,0 +1,22 @@
+quantity,statistic,value,unit
+distance,calibrated,265.9093627713206,mm
+distance,error,1.2410038157722367,mm
+a cell off its bin centre,median,0.07531730028632423,bins
+a cell off its bin centre,95 %,0.20708962781938922,bins
+a cell off its bin centre,max,0.3742090387346465,bins
+a value moved,median,0.024556246063667228,sigma
+a value moved,95 %,0.14542061168403478,sigma
+a value moved,99 %,0.23682400978818785,sigma
+a value moved,max,0.7004605549735823,sigma
+a value moved,median,0.013456235395276739,relative
+a value moved,95 %,0.14056521323078003,relative
+the neighbours' variance over the cell's,median,0.0018145471059152231,fraction
+the neighbours' variance over the cell's,95 %,0.017479984544322025,fraction
+the neighbours' variance over the cell's,99 %,0.0322085139493242,fraction
+the neighbours' variance over the cell's,max,0.20071631199672607,fraction
+the peak minus its single frames,before,-0.0005959197245744008,deg
+the peak minus its single frames,before,-0.15720183251686914,sigma
+the peak minus its single frames,after,-0.00033335646772059135,deg
+the peak minus its single frames,after,-0.08724654272409284,sigma
+the peak's fit sigma,after,0.0035932378635845355,deg
+the peak's distance term,after,0.0020514441366578573,deg

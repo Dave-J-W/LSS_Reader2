@@ -286,14 +286,19 @@ class GIDTruth:
         mean_m = float(np.mean([f['monitor'] for f in self.frames]))
         return mean_m * first * self.truth(tt_deg, beta_deg)
 
-    def binned_map(self, X, Y, scans=None):
+    def binned_map(self, X, Y, scans=None, on_centres=True):
         """The truth binned as the reader bins it: on the cells of a map (``X``, ``Y``: the 2θ and β meshes of
         ``Experiment.gid``'s result, β rows × 2θ columns, regular grids; degrees), the weighted mean of T over the
         pixels of every frame that fall in the cell, weighted by what the reader divides by (monitor × area ×
         polarisation × column response × the beam's light × the unit's scale over the first unit's), times the
         first scan's scale and the mean monitor: what a perfect patch returns (with a beam, up to one factor: the
-        reader's response normalises the light its own way). Differs from ``map_at`` (T at the cell's centre) where
-        T changes within a cell, by the pixels' positions in it (up to about 10 % on a rod's flank). Cells no pixel
+        reader's response normalises the light its own way). That mean is T at the pixels' mean 2θ, which sits up
+        to 0.1 cell off the cell's centre (#501); ``on_centres`` (the default, as the reader's map since #501)
+        moves it onto the centre to first order, less the pixels' W-weighted mean offset from the centre times
+        their W-weighted mean ∂T/∂2θ (a central difference of T, ± 1e-4°): this code's own, apart from the
+        reader's. False: the mean as it is, as the reader's map before #501. Differs from ``map_at`` (T at the
+        cell's centre) where T curves within a cell (then by half its second derivative times the pixels' spread;
+        with ``on_centres`` False also by their mean offset, up to about 10 % on a rod's flank). Cells no pixel
         falls in are NaN."""
         X, Y = np.asarray(X, float), np.asarray(Y, float)
         xs, ys = X[0], Y[:, 0]
@@ -304,6 +309,7 @@ class GIDTruth:
         s0 = self.scans[self.scan_numbers()[0]]['scale']
         a_true = math.radians(self.constants['alpha_deg'])
         num, den = np.zeros((len(ys), len(xs))), np.zeros((len(ys), len(xs)))
+        off, slope = np.zeros_like(num), np.zeros_like(num)
         for f in self.frames:
             if f['scan'] not in use:
                 continue
@@ -323,9 +329,17 @@ class GIDTruth:
             hd, _, _ = np.histogram2d(bb[sel], tt[sel], bins=[ye, xe], weights=w[sel])
             num += hn
             den += hd
+            if on_centres:
+                rel = tt - xs[np.clip(np.digitize(tt, xe) - 1, 0, len(xs) - 1)]
+                dt = (self.truth(tt + 1e-4, bb) - self.truth(tt - 1e-4, bb)) / 2e-4
+                off += np.histogram2d(bb[sel], tt[sel], bins=[ye, xe], weights=(w * rel)[sel])[0]
+                slope += np.histogram2d(bb[sel], tt[sel], bins=[ye, xe], weights=(w * dt)[sel])[0]
         mean_m = float(np.mean([f['monitor'] for f in self.frames if f['scan'] in use]))
         with np.errstate(invalid='ignore', divide='ignore'):
-            return np.where(den > 0, num / den, np.nan) * s0 * mean_m
+            m = np.where(den > 0, num / den, np.nan)
+            if on_centres:
+                m = m - np.where(den > 0, off / den * slope / den, 0.0)
+            return m * s0 * mean_m
 
     def true_factors(self):
         """Each scan's scale relative to the first scan's: what the reader's join factor undoes (factor ≈ the
