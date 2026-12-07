@@ -131,6 +131,45 @@ def runRemake(job):
     return kind,items,livemod.with_scans(job['recipe'],used,pts),res
 
 
+def experimentNow(spec,held=None):
+    """(key, Experiment) of SPEC file ``spec`` as it is now (#414): ``held``, the last such pair, when the file has
+    not changed since; else its Experiment brought up to date (Experiment.refreshed: only what the file gained is
+    read, as a new object) or, for another file, a new reading. No Qt (#477: the timeline's worker calls it)."""
+    from lss_core.experiment import Experiment
+    spec=os.path.abspath(spec)
+    st=os.stat(spec)
+    key=(spec,st.st_mtime_ns,st.st_size)
+    if held is not None and held[0]==key:
+        return held
+    exp=held[1].refreshed() if held is not None and held[0][0]==spec else Experiment(spec)
+    return key,exp
+
+
+def timelineWork(progress,spec,held,fit_cache,want,rows,data):
+    """The timeline tab's reading (#477), on a worker: no Qt object is touched. ``held``: the window's (key,
+    Experiment) of ``spec`` (experimentNow); ``fit_cache``: its sample-height fits (lss_core.timeline.build); ``want``:
+    the remembered environment column; ``rows``, ``data``: the workbook's saved results. Returns a dict: ``held``
+    (the Experiment as it is now), ``tl``, ``columns`` (environment_columns), ``pick`` (the column drawn, '' for
+    none: ``want`` if the file has it, else the first environment-like one), ``env`` (its ColumnTrack, or None) and
+    ``reduced`` (reduced_items). Cancel stops it between its steps."""
+    from lss_core import timeline as timelinemod
+    p=progressmod.ensure(progress)
+    p.start(4,'reading the file')
+    held=experimentNow(spec,held)
+    exp=held[1]
+    p.step(text='scans, events and sample heights')
+    tl=timelinemod.build(exp,fit_cache=fit_cache)
+    p.step(text='the environment column')
+    cols=timelinemod.environment_columns(exp)
+    names=[c for c,_k,_e in cols]
+    pick=want if want in names else next((c for c,_k,env in cols if env),'')
+    env=timelinemod.column_track(exp,pick) if pick else None
+    p.step(text='saved results')
+    reduced=timelinemod.reduced_items(tl,rows,data)
+    p.step()
+    return dict(held=held,tl=tl,columns=cols,pick=pick,env=env,reduced=reduced)
+
+
 def scanRanges(values):
     """'6-9, 11' for scan numbers: consecutive runs written as ranges."""
     v=sorted(int(x) for x in values)
@@ -1307,7 +1346,9 @@ class MainWindow (QMainWindow):
         grown=[n for n in scannums if n in old_pts and self.scanPoints.get(n,0)>old_pts[n]]
         self.checkStaleResults()
         if (new or grown) and self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
-            self.updateTimeline()       # F83: the timeline on show follows the growing file
+            # F83: the timeline on show follows the growing file; #477: once this tick is over (its reading runs on a
+            # worker, and the window handles events meanwhile: not in the middle of this update)
+            QTimer.singleShot(0,self.updateTimeline)
         return new,grown
 
     def liveUpdate(self):
@@ -7067,16 +7108,8 @@ class MainWindow (QMainWindow):
         what it gained (Experiment.refreshed: the same scans, bit for bit, as
         a new reading). Each update is a new object: whoever still holds the
         last one (a burn being measured, a remake) is not disturbed."""
-        from lss_core.experiment import Experiment
-        spec=os.path.abspath(self.specFileName)
-        st=os.stat(spec)
-        key=(spec,st.st_mtime_ns,st.st_size)
-        held=getattr(self,'_specExperiment',None)
-        if held is not None and held[0]==key:
-            return held[1]
-        exp=held[1].refreshed() if held is not None and held[0][0]==spec else Experiment(spec)
-        self._specExperiment=(key,exp)
-        return exp
+        self._specExperiment=experimentNow(self.specFileName,getattr(self,'_specExperiment',None))
+        return self._specExperiment[1]
 
     def burnScans(self):
         """The burn scans of the selected frames, in order (F98: several at once)."""
@@ -12214,8 +12247,12 @@ class MainWindow (QMainWindow):
         if self.ui.PlotWidget.currentWidget() is getattr(self,'timelineTab',None):
             self.updateTimeline()
 
+    TIMELINE_TASK='Timeline'                   # #477: the label of its readings on a worker (status bar, Cancel)
+
     def updateTimeline(self,force=False):
-        """Read the timeline of the open SPEC file again if it changed."""
+        """Read the timeline of the open SPEC file again if it changed. #477: the reading runs on a worker
+        (timelineWork, by runInBackground: the window keeps handling events, the status bar shows it with Cancel),
+        then the view draws only what changed. Asked again while a reading runs: once more after it."""
         tab=getattr(self,'timelineTab',None)
         spec=getattr(self,'specFileName',None)
         if tab is None:
@@ -12228,22 +12265,37 @@ class MainWindow (QMainWindow):
         key=(spec,os.path.getmtime(spec),os.path.getsize(spec),os.path.getmtime(book) if os.path.exists(book) else None)
         if key==self.timelineKey and not force:
             return
-        from lss_core import timeline as timelinemod
+        if self.TIMELINE_TASK in self.backgroundLabels:      # one is being read: this one follows it
+            self.timelineAgain=bool(force or getattr(self,'timelineAgain',False))
+            return
+        held=getattr(self,'_specExperiment',None)
+        rows,data=self.timelineResults()
+        notes=self.timelineNotes()
+        out=None
         try:
-            exp=self.specExperiment()           # #414: not read again in full at every refresh
-            tl=timelinemod.build(exp,fit_cache=self.timelineFitCache(spec))     # #477: only new height scans fitted
+            out=self.runInBackground(self.TIMELINE_TASK,timelineWork,spec,held,self.timelineFitCache(spec),
+                                     str(self.prefs.get('timeline_env') or ''),rows,data)
+        except progressmod.Cancelled:
+            pass                                             # left as it was; the next change reads it again
         except Exception as e:
             self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)
             tab.show_message('The timeline could not be read: %s (detail in the log).' % e)
             self.timelineKey=None
-            return
-        tab.view.dose=None
-        tab.view.reduced=self.timelineReduced(tl)
-        tab.view.env=self.timelineEnvChoices(exp)
-        tab.show_timeline(tl,os.path.basename(spec),self.timelineNotes())
-        self.timelineKey=key
-        if tab.doseCheckBox.isChecked():
-            self.updateTimelineDose()
+        if isinstance(out,dict) and getattr(self,'specFileName',None)==spec:   # not another file opened meanwhile
+            if getattr(self,'_specExperiment',None) is held:
+                self._specExperiment=out['held']             # #414: one Experiment for the window
+            if getattr(self,'timelineDrawn',None)!=spec:
+                tab.view.dose=None                           # another file's: not drawn on this one
+            tab.view.reduced=out['reduced']
+            tab.view.env=self.timelineEnvChoices(out['held'][1],out['columns'],out['pick'],out['env'])
+            tab.show_timeline(out['tl'],os.path.basename(spec),notes)
+            self.timelineKey,self.timelineDrawn=key,spec
+            if tab.doseCheckBox.isChecked():
+                self.updateTimelineDose()
+        again=getattr(self,'timelineAgain',None)
+        self.timelineAgain=None
+        if again is not None:
+            QTimer.singleShot(0,lambda: self.updateTimeline(force=again))
 
     def timelineFitCache(self,spec):
         """#476/#477: the sample-height fits of SPEC file ``spec``, kept between timeline builds (lss_core.timeline.build's
@@ -12346,27 +12398,28 @@ class MainWindow (QMainWindow):
         item=timelinemod.note_item(t,text.split('\n',1)[0][:60],text,scans=before[-1:])
         self.timelineSaveNote(item)
 
-    def timelineEnvChoices(self,exp):
-        """Fill the Environment choice with the file's columns (environment-like
-        names first) and return the chosen one's track: the remembered column
-        if the file has it, else the first environment-like one, else none."""
-        from lss_core import timeline as timelinemod
+    def timelineEnvChoices(self,exp,cols,pick,track):
+        """Fill the Environment choice with the file's columns ``cols`` (environment_columns: environment-like names
+        first), choose ``pick`` and return its ``track`` (timelineWork chose and read them: the remembered column if
+        the file has it, else the first environment-like one, else none). #477: the list is made again only when
+        its columns are others (a live tick changes only how many scans have them, in the tooltips), so that a tick
+        does not close the list while it is open."""
         box=self.timelineTab.envComboBox
-        cols=timelinemod.environment_columns(exp)
-        want=str(self.prefs.get('timeline_env') or '')
-        names=[c for c,_k,_e in cols]
-        pick=want if want in names else next((c for c,_k,env in cols if env),'')
+        names=[(c,env) for c,_k,env in cols]
         box.blockSignals(True)
-        box.clear()
-        box.addItem('Environment: none','')
-        for c,k,env in cols:
-            box.addItem('Environment: %s%s' % (c,' (environment?)' if env else ''),c)
-            box.setItemData(box.count()-1,'%s: in %d scan%s%s' % (c,k,'s' if k!=1 else '',
+        if names!=getattr(self,'timelineEnvNames',None) or box.count()!=len(cols)+1:
+            box.clear()
+            box.addItem('Environment: none','')
+            for c,_k,env in cols:
+                box.addItem('Environment: %s%s' % (c,' (environment?)' if env else ''),c)
+            self.timelineEnvNames=names
+        for i,(c,k,env) in enumerate(cols,1):
+            box.setItemData(i,'%s: in %d scan%s%s' % (c,k,'s' if k!=1 else '',
                             '; its name looks like an environment reading' if env else ''),Qt.ToolTipRole)
         box.setCurrentIndex(max(0,box.findData(pick)))
         box.blockSignals(False)
         self.timelineExperiment=exp
-        return timelinemod.column_track(exp,pick) if pick else None
+        return track
 
     def timelineEnvChanged(self,*args):
         from lss_core import timeline as timelinemod
@@ -12376,13 +12429,23 @@ class MainWindow (QMainWindow):
             return
         name=str(tab.envComboBox.currentData() or '')
         self.setPreference('timeline_env',name)
-        tab.view.set_env(timelinemod.column_track(exp,name) if name else None)
+        if not name:
+            tab.view.set_env(None)
+            return
+        if self.TIMELINE_TASK in self.backgroundLabels:      # a reading runs: one more after it, with this column
+            self.timelineAgain=True
+            return
+        try:
+            track=self.runInBackground(self.TIMELINE_TASK,lambda progress: timelinemod.column_track(exp,name))
+        except progressmod.Cancelled:
+            return
+        if track is not statusprogress.BUSY and str(tab.envComboBox.currentData() or '')==name:
+            tab.view.set_env(track)                          # #477: the environment lane alone drawn again
 
-    def timelineReduced(self,tl):
-        """The reduced lane's items (phase 1d): the workbook's saved results at
-        their scans' times, read in one pass; placeholders only when there is
-        no workbook yet (it is not created to look)."""
-        from lss_core import timeline as timelinemod
+    def timelineResults(self):
+        """The workbook's saved results and their data, read in one pass, for the reduced lane (phase 1d; #477: read
+        here, placed on the timeline by timelineWork); none when there is no workbook yet (it is not created to
+        look)."""
         rows,data=[],{}
         if os.path.exists(self.workbookPath()):
             try:
@@ -12390,7 +12453,7 @@ class MainWindow (QMainWindow):
                 rows,data=wb.results(),wb.all_data()
             except Exception as e:
                 self.log.info('timeline: the workbook was not read: %s',e,exc_info=True)
-        return timelinemod.reduced_items(tl,rows,data)
+        return rows,data
 
     def timelineResultClicked(self,rid):
         """A saved result clicked on the reduced lane: a reflectivity is ticked on
