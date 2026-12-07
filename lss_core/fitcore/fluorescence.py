@@ -1067,7 +1067,7 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
     return ref, each, 0, o, words, e_used, kind
 
 
-# ---- the fit method chosen from the conditions (experimental; fitbench phase 6, task 4) ----------------------
+# ---- the fit method chosen from the conditions (fitbench phase 6, task 4; on by default, LSS_Reader2 #485) ----
 
 RULES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'fit_rules.json')
 RECOMMEND_TYPES = ('time_series', 'single_spectrum', 'xfntr', 'detection_limit')
@@ -1178,6 +1178,30 @@ def reader_method(method_id, n_spectra):
     return None, '%s is %s' % (mid or 'no method', _ENGINE_WORDS.get(engine, 'not one of the reader\'s fits'))
 
 
+ONE_SPECTRUM_WIDTH = (
+    "one spectrum's own width comes only from its noise, so the fit keeps the detector's width, as Fit lines does "
+    "for one spectrum (#334); with the width free, a calibration off by 0.3 % (gain) or 0.02 keV (offset) let it run "
+    "to 0.25-0.41 keV and read 2.8 x the line with errors 3 x too small (LSS_Reader2 #484)")
+
+
+def one_spectrum_twin(method_id):
+    """The detector's-width form of a free-width reader fit, for one spectrum (LSS_Reader2 #484, #486): the same
+    weights and escape stripping with the width from the detector, with the line check where the id had it
+    ('+credible': a '+fallback' id's fallback is the detector's width already); ``readereach:`` kept. None where the
+    reader has no such fit (``fit_data``: data weights)."""
+    mid = str(method_id or '')
+    each = mid.startswith('readereach:m=')
+    base, _, check = (mid[len('readereach:m='):] if each else mid).partition('+')
+    o = READER_FITS.get(base)
+    if o is None:
+        return None
+    want = dict(o, detector_width=True)
+    twin = next((b for b, f in READER_FITS.items() if f == want), None)
+    if twin is None:
+        return None
+    return ('readereach:m=' if each else '') + twin + ('+credible' if check in ('credible', 'fallback') else '')
+
+
 def keeps_fallback(method_id):
     """True for a '+fallback' id (xrf-fitbench #31): the reader's fit as Fit lines runs it, whose fallback (the line at
     the detector's width where the check or the line test refuses the sum's line) is its number, as the bench
@@ -1224,6 +1248,20 @@ def _method_words(rules, m):
     return '%s (%s)' % (lab, m) if lab and lab != m else str(m)
 
 
+def _reader_fit_words(m):
+    """Plain words for one of the reader's own fit ids from its options (``reader_method``); None for any other.
+    They name one spectrum's detector's-width twin, which the table doesn't label (LSS_Reader2 #484)."""
+    fit, _ = reader_method(m, 1)
+    if fit is None:
+        return None
+    return ', '.join(p for p in (
+        "The reader's Poisson fit" if fit['poisson'] else "The reader's fit with data weights",
+        "width fixed at the detector's resolution" if fit['detector_width'] else None,
+        'Si escape peaks stripped' if fit['strip_escapes'] else None,
+        "with Fit lines' check of the sum's line and its line test" if fit['credible'] else None,
+        'each spectrum alone' if m.startswith('readereach:') else None) if p)
+
+
 def _level_words(rules, axis, level):
     w = (rules or {}).get('level_words', {}).get(axis, {}).get(level)
     return w or '%s %s' % (axis.replace('_', ' '), str(level).replace('_', ' '))
@@ -1232,8 +1270,9 @@ def _level_words(rules, axis, level):
 def fit_line_series_recommended(data, options, poisson=True, detector_width=False, noise_kev=0.12,
                                 strip_escapes=True, credible=True, beam_kev=None, experiment_type=None,
                                 rules=None, angle_deg=90.0, noise_set=False, progress=None):
-    """``fit_line_series`` with its method chosen from the conditions (experimental, off by default in the
-    window: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The inputs are
+    """``fit_line_series`` with its method chosen from the conditions (on by default in the window since
+    2026-12-06, the owner, LSS_Reader2 #485: the preference 'mca_fit_recommended'; fitbench phase 6, task 4). The
+    inputs are
     ``fit_line_series``', plus the beam energy (keV, None when not known), the experiment type
     (``RECOMMEND_TYPES``; default 'time_series' for a series, 'single_spectrum' for one spectrum), the
     scattering angle, and ``noise_set``: True where the user has set the detector's noise (``noise_was_set``).
@@ -1258,7 +1297,12 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
        cell's ``reader_fallback``: the best of the reader's own fits by the table's rule, fitbench.rules step 8),
        each one the reader has: one of its own fits (``READER_FITS``, '+credible', '+fallback', ``readereach`` on
        one spectrum), by its ``fit_line_series`` options. A fit with the width from the detector (``p1p2``,
-       ``p1p2p3``) is used only where ``noise_set``: with the default noise its width is an assumption. Each fit is
+       ``p1p2p3``) is used only where ``noise_set``: with the default noise its width is an assumption. **One
+       spectrum keeps the detector's width** (LSS_Reader2 #484, a defect fixed at once under #486): a free-width
+       choice runs as its detector's-width form (``one_spectrum_twin``: 'readereach:m=p1p3+fallback' as
+       'readereach:m=p1p2p3+credible'), its errors as fitted (scale 1: the table's scale is the free width's),
+       and with the noise not set it is passed over, so the fit as set runs (the detector's width for one
+       spectrum, from the run where it is measured, #459). Each fit is
        tried on its own: one that raises is recorded ('failed: <reason>') and the next is tried. The first that
        gives a number is the result; the area method's errors are times the cell's ``error_scale``, a table
        fallback's times its own in the cell (``fallback_scales``, by the same rule; 1 in a table without them), a
@@ -1390,9 +1434,20 @@ def fit_line_series_recommended(data, options, poisson=True, detector_width=Fals
                         error_scale=scale, reason=' '.join(said), label=_method_words(table, m))
             return both
 
+        ran = set()
         for m in order:
             role, scale = roles[m]
             fit, why = reader_method(m, n)
+            if fit is not None and n == 1 and not fit['detector_width']:
+                # LSS_Reader2 #484 (a defect fixed at once, #486): one spectrum keeps the detector's width (#334)
+                twin = one_spectrum_twin(m)
+                tried.append((m, 'run at the detector\'s width instead: %s' % ONE_SPECTRUM_WIDTH))
+                if twin is None or twin in ran:
+                    continue
+                if not (table.get('labels') or {}).get(twin):     # the table labels no twin: words from its options
+                    table = dict(table, labels=dict(table.get('labels') or {}, **{twin: _reader_fit_words(twin)}))
+                m, fit, scale, role = twin, dict(fit, detector_width=True), 1.0, role + ", at the detector's width"
+            ran.add(m)
             if fit is not None and fit['detector_width'] and not noise_set:
                 fit, why = None, '%s %s' % (m, DETECTOR_WIDTH_NEEDS)
             if fit is None:
@@ -1434,15 +1489,15 @@ def recommended_words(both):
     """The tooltip of a ``fit_line_series_recommended`` result: the method that ran, then the reason."""
     m = both.get('method')
     if m != 'default':
-        head = 'Fit method chosen from the conditions (experimental): %s.' % (both.get('label') or m)
+        head = 'Fit method chosen from the conditions: %s.' % (both.get('label') or m)
         if not (both.get('fit') or {}).get('credible', True):
             head += ' Without the check of the sum\'s line (#259): where the line found cannot be the element\'s, ' \
                     'it still gives a number.'
     elif not both.get('chosen'):
-        head = ('Fit method chosen from the conditions (experimental): none chosen, so the reader\'s fit as set '
+        head = ('Fit method chosen from the conditions: none chosen, so the reader\'s fit as set '
                 'ran (why below).')
     else:
-        head = ('Fit method chosen from the conditions (experimental): the table chose %s, but neither it nor its '
+        head = ('Fit method chosen from the conditions: the table chose %s, but neither it nor its '
                 'fallbacks could be used here, so the reader\'s fit as set ran (why below).' % both['chosen'])
     return head + '\n' + both.get('reason', '').replace('`', '')      # the table's reasons are Markdown
 
@@ -1451,8 +1506,8 @@ def recommended_command(both):
     """The Script recipe's and the notify's words for what ran: the method (plain words and id) where a table
     method ran, else "none ran; the reader's fit as set"."""
     if both.get('method', 'default') == 'default':
-        return "the method chosen from the conditions (experimental): none ran; the reader's fit as set"
-    return 'the method chosen from the conditions (experimental): %s' % (both.get('label') or both['method'])
+        return "the method chosen from the conditions: none ran; the reader's fit as set"
+    return 'the method chosen from the conditions: %s' % (both.get('label') or both['method'])
 
 
 # ---- multi-element detectors (owner, 2026-11-19) ------------------------------------

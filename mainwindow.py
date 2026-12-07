@@ -12816,7 +12816,7 @@ class MainWindow (QMainWindow):
             noise.setToolTip('The detector\'s electronic noise as a FWHM (keV): calibrate it on a strong peak, '
                              'noise^2 = FWHM^2 - 8 ln2 x 3.65 eV x 0.115 x E (0.12 keV is typical of a Vortex; an assumption). '
                              'Once you change it, the reader remembers that you set it: only then does the fit chosen '
-                             'from the conditions (Preferences, experimental) use a fit with the width from the detector. '
+                             'from the conditions (Preferences) use a fit with the width from the detector. '
                              'Until you set it, Fit lines measures the noise from the elastic peak\'s width on the '
                              'series\' sum wherever the beam energy is known (#Energy, else the scan\'s wavelength; '
                              '#459), and uses that in place of 0.12 keV; the Messages pane says what it measured, or why '
@@ -14429,9 +14429,9 @@ class MainWindow (QMainWindow):
         self.notify('Fit lines, %d spectra: %s%s; XeRay beside '
                     'it%s. XeRay\'s error is sqrt(counts in the window), too small where the background is large.'
                     % (len(nums),"the reader's fit (the default; plotted, merged and exported)" if 'method' not in both
-                       else "the reader's fit as set (the fit chosen from the conditions, experimental, ran none of "
-                       "the table's methods; plotted, merged and exported)" if ran is None else
-                       '%s (chosen from the conditions, experimental; plotted, merged and exported)' % ran,
+                       else "the reader's fit as set (the fit chosen from the conditions ran none of the table's "
+                       "methods; plotted, merged and exported)" if ran is None else
+                       '%s (chosen from the conditions; plotted, merged and exported)' % ran,
                        ' (sum: %s)' % ref.summary() if each else ' failed (%s)' % (ref.message or 'no line'),
                        ', %d of its fits failed' % bad if bad else ''),
                     title='Fit lines',level='info')

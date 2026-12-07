@@ -184,33 +184,39 @@ def test_the_committed_table_on_the_known_case(series):
     assert np.allclose([e for _, e in _areas(set_)], [last['p1p2p3'] * e for _, e in plain])
     one = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam, noise_set=True)
     # xrf-fitbench #31 (synced 2026-12-06): the single-spectrum cell's area method is the reader's fit with the
-    # app's fallback, readereach:m=p1p3+fallback, benched as grid part 7 (before, readereach:m=p1p2p3, the width
-    # from the detector and no check: a deliberate change of this expectation). On this spectrum its line test
-    # falls back to the detector's width, and a '+fallback' id's fallback is its number (``keeps_fallback``): the
-    # plain fit's areas, its errors times the cell's error scale
-    m = 'readereach:m=p1p3+fallback'
-    assert one['experiment_type'] == 'single_spectrum' and one['method'] == m and one['fallback']
-    fit = fluo.reader_method(m, 1)[0]
-    assert fit == dict(poisson=True, detector_width=False, strip_escapes=True, credible=True)
+    # app's fallback, readereach:m=p1p3+fallback, benched as grid part 7. LSS_Reader2 #484 (xrf-fitbench #42, a
+    # defect fixed at once under #486): one spectrum keeps the detector's width, so that choice runs as its twin
+    # readereach:m=p1p2p3+credible, with its own errors (error scale 1). Before, the spectrum's own width with its
+    # errors times the cell's scale, which ran to 2.8 x the line off calibration: a deliberate change of this
+    # expectation
+    m, twin = 'readereach:m=p1p3+fallback', 'readereach:m=p1p2p3+credible'
+    assert one['experiment_type'] == 'single_spectrum' and one['chosen'] == m and one['method'] == twin
+    assert one['error_scale'] == 1.0 and (m, "run at the detector's width instead: " + fluo.ONE_SPECTRUM_WIDTH) \
+        in one['tried'] and (twin, 'ran') in one['tried']
+    fit = fluo.reader_method(twin, 1)[0]
+    assert fit == dict(poisson=True, detector_width=True, strip_escapes=True, credible=True) == one['fit']
     plain = _areas(fluo.fit_line_series(data[:1], o, noise_set=True, beam_kev=beam, **fit))
-    assert [a for a, _ in _areas(one)] == [a for a, _ in plain]
-    assert np.allclose([e for _, e in _areas(one)], [one['error_scale'] * e for _, e in plain])
+    assert _areas(one) == plain
     words = fluo.recommended_words(one)
-    assert words.startswith('Fit method chosen from the conditions (experimental): %s (%s).'
-                            % (table['labels'][m], m))
+    # the table labels no twin: its words come from its options (xrf-fitbench #42), never the bare id
+    assert twin not in table['labels']
+    assert words.startswith("Fit method chosen from the conditions: The reader's Poisson fit, width fixed at the "
+                            "detector's resolution, Si escape peaks stripped, with Fit lines' check of the sum's "
+                            "line and its line test, each spectrum alone (%s)." % twin)
     assert "Without the check of the sum's line (#259)" not in words.splitlines()[0]   # it has the check now
     assert '`' not in words
     unset = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
-    # with the noise not set the same method runs, as it needs no width from the detector, and its fallback is
-    # kept (before #31, the method without the width from the detector fell back and was passed over, and the
-    # reader's fit as set ran: 'default', a deliberate change of this expectation). Its fallback then takes the
-    # width from the run or the default noise, which the bench has not scored (xrf-fitbench #34)
-    assert unset['method'] == m and unset['fallback'] and (m, 'ran') in unset['tried']
-    assert _areas(unset) != _areas(one)              # another width than the set noise's
-    with pytest.MonkeyPatch.context() as mp:            # with the line test off the spectrum's own line stands
+    # with the noise not set the twin can't run (it takes its width from a noise set), nor can the cell's other
+    # detector's-width fallback, so the reader's fit as set runs, at the width the caller passes (before, the
+    # spectrum's own width ran, its fallback at the run's width or the default noise, which the bench had not
+    # scored, xrf-fitbench #34: a deliberate change of this expectation)
+    assert unset['method'] == 'default' and unset['chosen'] == m
+    assert ('%s' % twin, 'not run: %s %s' % (twin, fluo.DETECTOR_WIDTH_NEEDS)) in unset['tried']
+    assert _areas(unset) == _areas(fluo.fit_line_series(data[:1], o, beam_kev=beam, **unset['fit']))
+    with pytest.MonkeyPatch.context() as mp:            # the line test plays no part in that choice
         mp.setattr(fluo, 'LINE_DELTA_CHI2', float('-inf'))
         free = fluo.fit_line_series_recommended(data[:1], o, beam_kev=beam)
-    assert free['method'] == m and not free['fallback']
+    assert free['method'] == 'default'
 
 
 def test_the_fallbacks_are_tried_in_order(series):
@@ -288,7 +294,7 @@ def test_the_messages_say_why_in_plain_words(series):
     data, o, beam = series
     nob = fluo.fit_line_series_recommended(data, o, beam_kev=None)
     assert 'beam energy is not known' in nob['reason'] and 'the table is not asked' in nob['reason']
-    assert fluo.recommended_words(nob).startswith('Fit method chosen from the conditions (experimental): none '
+    assert fluo.recommended_words(nob).startswith('Fit method chosen from the conditions: none '
                                                   "chosen, so the reader's fit as set ran")
     import dataclasses
     empty = dataclasses.replace(o, centres=(o.centres[0],), x_range=(30.0, 31.0))
@@ -467,10 +473,10 @@ def test_the_words_are_plain():
     assert table['labels'] and all(table['labels'].values())
     assert table['level_words']['scatter_proximity']['far'] == 'far from the excitation scatter'
     both = dict(method='p1p3', label="The reader's Poisson fit (p1p3)", fit=dict(credible=False), reason='r')
-    assert fluo.recommended_command(both) == ("the method chosen from the conditions (experimental): The reader's "
+    assert fluo.recommended_command(both) == ("the method chosen from the conditions: The reader's "
                                               "Poisson fit (p1p3)")
     assert fluo.recommended_command(dict(method='default')) == (
-        "the method chosen from the conditions (experimental): none ran; the reader's fit as set")
+        "the method chosen from the conditions: none ran; the reader's fit as set")
     words = fluo.recommended_words(both)
     assert "Without the check of the sum's line (#259)" in words
     assert 'Without the check' not in fluo.recommended_words(dict(both, fit=dict(credible=True)))

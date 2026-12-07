@@ -1,4 +1,4 @@
-"""The preference "Choose the fit method from the conditions (experimental)" (fitbench phase 6, task 4): with it
+"""The preference "Choose the fit method from the conditions" (fitbench phase 6, task 4): with it
 on, Fit lines calls lss_core.fitcore.fluorescence.fit_line_series_recommended and the fit list's tooltip says the method,
 the conditions and why; with it off (the default), the rows are those of fit_line_series as before."""
 import pytest
@@ -37,10 +37,10 @@ def test_the_tooltip_shows_the_method(xf, qapp, recorder):
     on_rows, on_tip, on_cmd = _fit(w, qapp)
     # the synthetic XFNTR curve: its Qz takes 3 or more levels, so the type is the XFNTR curve's, and the tooltip says why
     assert on_tip.startswith('Experiment type: xfntr (') and 'Qz levels' in on_tip.splitlines()[0]
-    assert 'Fit method chosen from the conditions (experimental):' in on_tip
+    assert 'Fit method chosen from the conditions:' in on_tip
     assert 'Recognised:' in on_tip                      # the file states the beam energy: the conditions are told
     assert on_tip.endswith(off_tip)                     # the list's own tooltip follows the choice
-    assert 'the method chosen from the conditions (experimental)' in on_cmd
+    assert 'the method chosen from the conditions' in on_cmd
     assert len(on_rows) == len(off_rows)
     w.prefs['mca_fit_recommended'] = False             # off again: the tooltip and the rows as before
     again_rows, again_tip, _ = _fit(w, qapp)
@@ -134,10 +134,10 @@ def test_noise_set_is_unchanged_by_the_other_options(window, qapp, recorder, kep
 
 
 def _tooltip_method(tip):
-    """The bench id the tooltip names as what ran: 'Fit method chosen from the conditions (experimental): label
+    """The bench id the tooltip names as what ran: 'Fit method chosen from the conditions: label
     (id).'"""
     head = [ln for ln in tip.splitlines() if ln.startswith('Fit method chosen from the conditions')][0]
-    return head.split('): ', 1)[1].split('.', 1)[0].rsplit('(', 1)[1].rstrip(')')
+    return head.split('conditions: ', 1)[1].split('.', 1)[0].rsplit('(', 1)[1].rstrip(')')
 
 
 def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
@@ -168,6 +168,11 @@ def test_a_chosen_method_runs_through_the_committed_table(xf, qapp, recorder):
     scale = w.mcaLinesFit['error_scale']
     assert on_rows[0][3] == pytest.approx(r.peaks[j].area / step)
     assert on_rows[0][4] == pytest.approx(r.peaks[j].area_err / step * scale)
+    # LSS_Reader2 #484 (a defect fixed at once, #486): one spectrum keeps the detector's width in the recommender;
+    # the table's readereach:m=p1p3+fallback runs as its twin readereach:m=p1p2p3+credible with its own errors
+    # (before, the spectrum's own width, its errors times the cell's scale: a deliberate change of this expectation)
+    assert mid == 'readereach:m=p1p2p3+credible' and fit['detector_width'] and scale == 1.0
+    assert 'run at the detector\'s width instead' in tip
     default = dict(poisson=True, detector_width=True, strip_escapes=True, credible=True)   # auto, one spectrum (#344)
     if {k: fit[k] for k in ('detector_width', 'strip_escapes', 'poisson')} != \
             {k: default[k] for k in ('detector_width', 'strip_escapes', 'poisson')}:
