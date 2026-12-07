@@ -95,7 +95,8 @@ def test_the_reading_runs_on_a_worker_while_the_window_handles_events(window, qa
     window.ui.PlotWidget.setCurrentWidget(window.timelineTab)          # shown: read and drawn
     timer.stop()
     assert threads and all(t is not threading.main_thread() for t in threads)
-    assert len(ticks) >= 10                                             # 0.25 s of waiting: about 50 ticks
+    assert len(ticks) >= 3          # the wait handles events every 20 ms, so a 5 ms timer fires at most once per poll:
+    #                                 14-15 measured in 0.25 s; 3 only needs the window to keep running (not 0)
     assert len(window.timelineTab.view.items['scans']) == 30 and window.timelineKey is not None
     assert window.TIMELINE_TASK not in window.backgroundLabels
     assert recorder.exceptions == []
@@ -179,4 +180,155 @@ def test_cancel_leaves_the_timeline_as_it_was(window, qapp, recorder, tmp_path, 
     assert len(v.items['scans']) == 30 and window.timelineKey == key
     window.updateTimeline()
     assert len(v.items['scans']) == 45 and window.timelineKey != key
+    assert recorder.exceptions == []
+
+
+def _slow_columns(monkeypatch, seconds=0.4):
+    """lss_core.timeline.column_track waiting ``seconds`` first (the chosen column's read, on a worker)."""
+    import threading
+    real = timelinemod.column_track
+
+    def column_track(exp, name):
+        threading.Event().wait(seconds)
+        return real(exp, name)
+    monkeypatch.setattr(timelinemod, 'column_track', column_track)
+
+
+def _settle(qapp, polls=100):
+    import threading
+    pause = threading.Event()
+    for _ in range(polls):
+        qapp.processEvents()
+        pause.wait(0.005)
+
+
+def _other_columns(box):
+    return [box.itemData(i) for i in range(1, box.count()) if box.itemData(i) != box.currentData()]
+
+
+@needs_nx
+def test_two_quick_environment_changes_leave_the_lane_on_the_combos_choice(window, qapp, recorder, tmp_path,
+                                                                           monkeypatch):
+    """#477: the Environment column is read on a worker; a second change made while the first column is read is
+    not lost: the lane ends up on the column the combo (and the saved preference) say."""
+    from PyQt5.QtCore import QTimer
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    box, v = window.timelineTab.envComboBox, window.timelineTab.view
+    a, b = _other_columns(box)[:2]
+    _slow_columns(monkeypatch)
+    QTimer.singleShot(100, lambda: box.setCurrentIndex(box.findData(b)))
+    box.setCurrentIndex(box.findData(a))
+    _settle(qapp, 200)
+    assert box.currentData() == b and v.env.name == b and window.prefs.get('timeline_env') == b
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_a_live_tick_during_a_column_read_is_drawn_after_it(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477: a live tick's request for the timeline made while a chosen column is read is not lost: the grown
+    file is drawn once the read is over."""
+    from PyQt5.QtCore import QTimer
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    box, v = window.timelineTab.envComboBox, window.timelineTab.view
+    a = _other_columns(box)[0]
+    _slow_columns(monkeypatch)
+
+    def tick():
+        long_nx(tmp_path / 'live', 3)
+        window.updateSpecFile()
+    QTimer.singleShot(100, tick)
+    box.setCurrentIndex(box.findData(a))
+    _settle(qapp, 200)
+    assert len(v.items['scans']) == 45 and v.env.name == a and window.timelineAgain is None
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_cancel_of_a_column_read_puts_the_combo_back(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477: Cancel during a column read leaves the lane as it was; the combo and the saved preference go back to
+    the column the lane still shows (they must not say the column that was never drawn)."""
+    from PyQt5.QtCore import QTimer
+    from lss_core import progress as progressmod
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    box, v = window.timelineTab.envComboBox, window.timelineTab.view
+    shown = box.currentData()
+    a = _other_columns(box)[0]
+    _slow_columns(monkeypatch, 0.5)
+    QTimer.singleShot(100, lambda: [p.cancel() for p in progressmod.tracked()
+                                    if p.label == window.TIMELINE_TASK and not p.finished])
+    box.setCurrentIndex(box.findData(a))
+    _settle(qapp, 20)
+    assert box.currentData() == shown and window.prefs.get('timeline_env') == shown
+    assert getattr(v.env, 'name', '') == (shown or '')
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_the_failed_reading_of_another_file_is_not_shown_on_the_new_one(window, qapp, recorder, tmp_path,
+                                                                        monkeypatch):
+    """#477: a reading that fails after another file was opened is only logged: its message is not put on the new
+    file's timeline and the new file's key is not cleared."""
+    import threading
+    import mainwindow
+    from PyQt5.QtCore import QTimer
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    tab = window.timelineTab
+    long_nx(tmp_path / 'live', 3)
+    release = threading.Event()
+    real = mainwindow.timelineWork
+    calls = []
+
+    def work(*a, **k):
+        if not calls:
+            calls.append(1)
+            release.wait(20.0)
+            raise RuntimeError('boom')
+        return real(*a, **k)
+    monkeypatch.setattr(mainwindow, 'timelineWork', work)
+    messages = []
+    real_message = tab.show_message
+    monkeypatch.setattr(tab, 'show_message', lambda text, *a, **k: messages.append(text) or real_message(text, *a, **k))
+
+    def other():
+        window.openSpecFile(fname=NX)
+        window.directory = str(tmp_path)
+        release.set()
+    QTimer.singleShot(50, other)
+    window.updateTimeline()
+    assert window.specFileName == NX and messages == []
+    window.updateTimeline()
+    assert messages == [] and sorted(tab.view.items['scans']) == list(range(1, 16)) and window.timelineKey[0] == NX
+    assert recorder.exceptions == []
+
+
+@needs_nx
+def test_environment_none_is_kept_across_ticks(window, qapp, recorder, tmp_path, monkeypatch):
+    """#477: "Environment: none" is a choice and stays chosen at the next tick, even on a file that has an
+    environment-like column (only no saved choice, or a column no longer in the file, takes the first such one)."""
+    real = timelinemod.environment_columns
+    monkeypatch.setattr(timelinemod, 'environment_columns',
+                        lambda exp: [(c, k, True) for c, k, _e in real(exp)])
+    spec = long_nx(tmp_path / 'live', 2)
+    _open(window, qapp, spec, tmp_path)
+    window.ui.PlotWidget.setCurrentWidget(window.timelineTab)
+    qapp.processEvents()
+    box, v = window.timelineTab.envComboBox, window.timelineTab.view
+    assert box.currentData() and v.env is not None                      # nothing saved yet: the first such column
+    box.setCurrentIndex(0)                                              # Environment: none
+    assert window.prefs.get('timeline_env') == '' and v.env is None
+    long_nx(tmp_path / 'live', 3)
+    window.updateTimeline()
+    assert len(v.items['scans']) == 45 and box.currentData() == '' and v.env is None
     assert recorder.exceptions == []

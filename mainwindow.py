@@ -148,7 +148,7 @@ def experimentNow(spec,held=None):
 def timelineWork(progress,spec,held,fit_cache,want,rows,data):
     """The timeline tab's reading (#477), on a worker: no Qt object is touched. ``held``: the window's (key,
     Experiment) of ``spec`` (experimentNow); ``fit_cache``: its sample-height fits (lss_core.timeline.build); ``want``:
-    the remembered environment column; ``rows``, ``data``: the workbook's saved results. Returns a dict: ``held``
+    the remembered environment column (None: none remembered yet; '': "Environment: none" chosen, which is kept); ``rows``, ``data``: the workbook's saved results. Returns a dict: ``held``
     (the Experiment as it is now), ``tl``, ``columns`` (environment_columns), ``pick`` (the column drawn, '' for
     none: ``want`` if the file has it, else the first environment-like one), ``env`` (its ColumnTrack, or None) and
     ``reduced`` (reduced_items). Cancel stops it between its steps."""
@@ -162,7 +162,7 @@ def timelineWork(progress,spec,held,fit_cache,want,rows,data):
     p.step(text='the environment column')
     cols=timelinemod.environment_columns(exp)
     names=[c for c,_k,_e in cols]
-    pick=want if want in names else next((c for c,_k,env in cols if env),'')
+    pick=want if (want=='' or want in names) else next((c for c,_k,env in cols if env),'')
     env=timelinemod.column_track(exp,pick) if pick else None
     p.step(text='saved results')
     reduced=timelinemod.reduced_items(tl,rows,data)
@@ -12274,13 +12274,14 @@ class MainWindow (QMainWindow):
         out=None
         try:
             out=self.runInBackground(self.TIMELINE_TASK,timelineWork,spec,held,self.timelineFitCache(spec),
-                                     str(self.prefs.get('timeline_env') or ''),rows,data)
+                                     self.prefs.get('timeline_env'),rows,data)
         except progressmod.Cancelled:
             pass                                             # left as it was; the next change reads it again
         except Exception as e:
             self.log.info('timeline of %s not drawn: %s',spec,e,exc_info=True)
-            tab.show_message('The timeline could not be read: %s (detail in the log).' % e)
-            self.timelineKey=None
+            if getattr(self,'specFileName',None)==spec:      # not the error of another file's reading
+                tab.show_message('The timeline could not be read: %s (detail in the log).' % e)
+                self.timelineKey=None
         if isinstance(out,dict) and getattr(self,'specFileName',None)==spec:   # not another file opened meanwhile
             if getattr(self,'_specExperiment',None) is held:
                 self._specExperiment=out['held']             # #414: one Experiment for the window
@@ -12292,6 +12293,12 @@ class MainWindow (QMainWindow):
             self.timelineKey,self.timelineDrawn=key,spec
             if tab.doseCheckBox.isChecked():
                 self.updateTimelineDose()
+        self.timelineFollowUp()
+
+    def timelineFollowUp(self):
+        """The timeline asked for while a reading ran (``timelineAgain``: the ``force`` of the request) is read once
+        more now that it is over (#477); a forced reading takes the saved Environment column, so it also redoes
+        a column chosen meanwhile. Called after every reading and every column read."""
         again=getattr(self,'timelineAgain',None)
         self.timelineAgain=None
         if again is not None:
@@ -12431,14 +12438,28 @@ class MainWindow (QMainWindow):
         self.setPreference('timeline_env',name)
         if not name:
             tab.view.set_env(None)
-            return
         if self.TIMELINE_TASK in self.backgroundLabels:      # a reading runs: one more after it, with this column
             self.timelineAgain=True
             return
-        try:
-            track=self.runInBackground(self.TIMELINE_TASK,lambda progress: timelinemod.column_track(exp,name))
-        except progressmod.Cancelled:
+        if not name:
             return
+        def read(progress):                                  # Cancel stops it after its one step
+            p=progressmod.ensure(progress)
+            p.start(1,'the environment column')
+            track=timelinemod.column_track(exp,name)
+            p.step()
+            return track
+        try:
+            track=self.runInBackground(self.TIMELINE_TASK,read)
+        except progressmod.Cancelled:
+            shown=str(getattr(tab.view.env,'name','') or '')   # Cancel: the combo and the preference go back
+            tab.envComboBox.blockSignals(True)                 # to the track the lane still shows
+            tab.envComboBox.setCurrentIndex(max(0,tab.envComboBox.findData(shown)))
+            tab.envComboBox.blockSignals(False)
+            self.setPreference('timeline_env',shown)
+            track=statusprogress.BUSY
+        finally:
+            self.timelineFollowUp()                          # a request made during the column read
         if track is not statusprogress.BUSY and str(tab.envComboBox.currentData() or '')==name:
             tab.view.set_env(track)                          # #477: the environment lane alone drawn again
 
