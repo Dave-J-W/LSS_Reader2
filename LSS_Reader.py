@@ -27,6 +27,10 @@ def create_app(argv=None):
     # From here on an exception in any button handler is logged and shown
     # in the Messages pane; the program keeps running.
     reader_log.install_excepthook(context=w.sessionContext, report=w.reportFailure)
+    import gc
+    gc.collect()
+    gc.freeze()     # start-up's objects skip every later full collection, as in the suite (tests/conftest.py;
+    #                 #492, docs/notes/2026-12-07-gc-freeze-at-start-up.md)
     path = reader_log.session_log_path()
     if path is None:
         w.notify('No log file could be opened; errors will only be shown here.', title='Log')

@@ -216,3 +216,12 @@ def test_program_starts_from_another_working_directory(tmp_path):
                          text=True, timeout=180)
     assert out.returncode == 0, out.stderr[-2000:]
     assert 'started 12' in out.stdout     # 12 since the GID and Burn test tabs (#302, 2026-11-30); 10 since the Dynamics tab (F115, 2026-11-29); 9 since the Compare tab (F105) and 8 since the Timeline tab (F83), 2026-11-24; 7 after the Apex tab went (Q14)
+
+
+def test_start_up_freezes_its_objects_out_of_later_collections(tmp_path):
+    """#492: create_app ends with gc.freeze(), as the suite's qapp fixture does, so that a full collection in a
+    live tick no longer walks start-up's objects; collection stays on."""
+    r = run_program(START + "import gc\nprint('frozen', gc.get_freeze_count(), gc.isenabled())\n", tmp_path)
+    assert r.returncode == 0, r.stderr[-2000:]
+    line = [s for s in r.stdout.splitlines() if s.startswith('frozen')][-1].split()
+    assert int(line[1]) > 50000 and line[2] == 'True'
