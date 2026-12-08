@@ -1,9 +1,10 @@
 # The within-scan excess error: where it stands (from XModJointFit)
 
-Written and kept by the XModJointFit side, 2026-12-07, beside
-`docs/DATA_NEEDS_ADDENDUM_XMODJOINTFIT.md`. It edits no other file. It draws together C63, C107, C112
-(#457), C113 (#456), #462 and the first findings of #504, with the XModJointFit audit of the NX school
-runs (doc 29 there). Every number here is derived; no curve, file name, scan number or day.
+Written and kept by the XModJointFit side, beside `docs/DATA_NEEDS_ADDENDUM_XMODJOINTFIT.md`. It edits
+no other file. Started 2026-12-07; **revised 2026-12-08** for the owner's new default (#457, 9df4d333),
+#462's closure, C130 (#504) and C131 (#507). It draws together C63, C107, C112 (#457), C113 (#456),
+C130, C131 and #462, with the XModJointFit audit of the NX school runs (doc 29 there). Every number here is
+derived; no curve, file name, scan number or day.
 
 ## 1. The frame
 
@@ -20,10 +21,12 @@ Each part has a mechanism, which is the point: with the covariance right, χ² m
 parameter intervals can be trusted.
 
 The excess error is what is left. C63 found that within one scan, neighbouring points scatter about
-each other more than counting allows. The reader's default handles it by scaling the counting σ by
-1.12 (`lss_core/errors.py`, since 2026-11-28). That is a patch without a mechanism. The work below
-tries to replace "1.12 because the data say so" with a description whose source is known. Until the
-source is known, the XModJointFit side recommends no fitted term.
+each other more than counting allows. From 2026-11-28 the reader's default scaled the counting σ by 1.12.
+**Since 2026-12-08** (the owner's ruling on #457, `lss_core/errors.py` 9df4d333) the default is the
+counting part × 1.08 plus X = 0.135 % of each point's net, independent between points (§8). That
+describes the excess's form and size as measured. It is still not a mechanism: the owner's words are
+"it's not resolved". The work below tries to find the source. Until it is known, the XModJointFit side
+recommends no fitted term of its own.
 
 ## 2. How it is measured, and the method's limits
 
@@ -33,7 +36,7 @@ shows whether the points jitter more than Poisson allows. Two consequences:
 
 - **The blind spot.** Anything all six points share is cancelled with the curve: a slow drift, or an
   offset common to neighbours. C107 made this explicit. So 1.12 is a lower bound on the within-scan
-  scatter, and no within-scan statistic can measure the shared part. Only repeat scans can (§7.2).
+  scatter, and no within-scan statistic can measure the shared part. Only repeat scans can (§9.3).
 - **The trap: curve-shape leakage.** Where the curve bends faster than a quartic follows, near a sharp
   minimum, some of the curve leaks into the statistic. The leak is fixed while the counting error
   shrinks, so it looks like an excess that grows with counts. It was checked on the NX layouts (doc 29
@@ -45,15 +48,22 @@ shows whether the points jitter more than Poisson allows. Two consequences:
 C112's central result is that the data need both simple pictures at once.
 
 **A modest scale on the counting error.** Even faint points scatter a little more than Poisson allows.
-Pooled, s = 1.116. The same estimator on counting-only replays of the same scans reads 1.03–1.05, so the
-calibrated counting scale is about 1.07–1.08. The 1.12 default matches the uncalibrated reading (raised
-on #457). #462 may explain part of it: the reader's σ is 11–18 % above Poisson for bright PILATUS frames
-whose pixels are Poisson. Some of the apparent scale may be the error bar computed slightly wrong, a
-bookkeeping matter rather than physics. In the faint points the excess is scale-like: s² above replay is
-0.040–0.048, about five times what the bright X predicts there.
+Pooled, s = 1.116. The same estimator on counting-only replays of the same scans reads 1.031 (slab truth
+M) or 1.046 (spline truth S). So the calibrated counting scale is 1.082 (M) or 1.067 (S) as a ratio,
+with intervals of about ±0.01–0.015 (C130 `counting_scale.csv`). C63's 1.12 was never read against
+replays: it is the uncalibrated reading, as raised on #457. By cycle the calibrated scale is 0.95–1.10.
+
+The scale is not bookkeeping. #462 found that the reader's box σ is exactly Poisson. The apparent 11–18 %
+excess of σ on bright PILATUS frames was the budget's monitor term (0.04 % per frame), and the brightest
+series held unflagged full counters, now flagged and left out. So the stated σ carries no hidden scale,
+and X added on top counts nothing twice.
+
+In the faint points the excess is scale-like: s² above replay is 0.040–0.048, about five times what the
+bright X predicts there. C131 has one lead on it (§4).
 
 **A fraction X of the intensity.** On top of the scale, each point carries a relative fluctuation of
-about 0.1 % of R: pooled 0.10 %, 0–0.31 % by run (median 0.13 %), 0.31 % on the NX runs. A relative error
+about 0.1 % of R: pooled 0.10 %, 0–0.47 % by beamtime (median of 17 beamtimes 0.135 %), 0.31 % on the NX
+runs. A relative error
 hides under the percent-level counting error of faint points and dominates the sub-0.1 % counting error of
 bright ones. So data over replay climbs with counts: 1.04, 1.09, 1.24, 1.60 in the bins < 10⁴, 10⁴–10⁵,
 10⁵–10⁶ and ≥ 10⁶ counts per point. A scale on σ cannot do that; a fixed fraction of R does. The bright
@@ -72,6 +82,22 @@ adds about 0.13 % per point, a minor part. C113 adds that the fast fixed-positio
 the detector: pixel halves within the box (checkerboard, columns) show none of it. Whatever fluctuates is
 in the beam or the sample.
 
+**Not the sample height or the footprint (C131, #507).** The SPEC headers record Sample_H, Sample_X,
+tilt and the S1 and S4 gaps at each scan's start, and the users' height scans give each alignment. Within
+the one setup with enough beamtimes, X per scan tracks none of these, once the counts and the Qz range are
+held: not the time since alignment (raw ρ 0.219, held 0.027), not the S1 gap (raw 0.202, held −0.018),
+not the change of centre at the last alignment, not Sample_X (the meniscus proxy). None of 20 held tests
+reaches p 0.05. The footprint plateau below Qc does not track X either (ρ 0.028). The route through the
+liquid level, the footprint and the meniscus is set aside for X.
+
+**One lead for the faint scale: the setup.** The headers separate three setups by stage: U1 (Sample_H,
+14 beamtimes), U2 (Sample_H with compound-lens motors listed, 1 beamtime, 2025-3) and U3 (an_Sam_H,
+2 beamtimes). The trough or cell type is not recorded. The faint s over replay is lower in U2 and U3
+(0.81–0.91) than in 13 of U1's 14 beamtimes (median 1.04): p 0.021 pooled, but 0.100 within cycles, where
+0.050 is the best possible with these numbers. The test was chosen after looking. X shows nothing by
+setup (p 0.300). This fits extraneous background that depends on the configuration, but it is a lead,
+not a finding.
+
 ## 5. Where it lives: scans and beamtimes, not recorded conditions
 
 High counts reveal the excess; they do not predict which points carry it. Within a scan, the suspects
@@ -81,7 +107,7 @@ condition switches it on.
 
 What changes X is which scan and which beamtime. In about half the runs X varies from scan to scan by
 0.1–0.3 %, more than one X per run allows, and the bright windows are heavier-tailed than one Gaussian X
-predicts in 10 of 17 runs. Across beamtimes X runs from 0 to 0.31 %. The best reading: the excess is a
+predicts in 10 of 17 runs. Across beamtimes X runs from 0 to 0.47 % (C130). The best reading: the excess is a
 property of the measurement session, the instrument's state on that day or in that scan, not a
 deterministic function of where in the scan a point sits.
 
@@ -98,45 +124,82 @@ deterministic function of where in the scan a point sits.
   36 % and 52–66 % of the excess at 10⁴–10⁵, 10⁵–10⁶ and ≥ 10⁶ counts. The rest was left to motion
   between points, or to beamtimes noisier than the reference.
 
-## 7. The newest piece: run cycles (#504)
+## 7. Run cycles and the upgrade (C130, #504)
 
 - **Every private beamtime is after the December 2025 upgrade.** The 18 beamtimes fall in cycles
   2025-3 (1), 2026-1 (3), 2026-2 (5), 2026-3a (8) and 2026-3b (1). The NX runs (2025-12, 2026-09) are
-  after it too. So the 1.12 default, C112 and C113 all describe the upgraded beam, and the upgrade itself
+  after it too. So both defaults, C112 and C113 all describe the upgraded beam, and the upgrade itself
   cannot be tested with any data on hand.
-- **B079d differs in setup from every other beamtime:** another energy, another detector arm, the
+- **B079d differs in setup from every other beamtime:** another energy (30 keV), another detector arm, the
   monitor at 50–200 nA/V against 5 µA/V. B079d is C113's quiet reference, about 10× quieter than NX S13
   at 10 s. Its quiet cannot be separated from its setup, so the closure test rests on a noise model fitted
   to an unusual case. The unexplained remainder may say less about motion, and more about setup, than
   §6 suggests.
+- **X by cycle (C130):** 0.312 / 0.184 / 0.082 / 0.070 % in 2025-3 / 2026-1 / 2026-2 / 2026-3a.
+- **But a cycle's beamtimes do not share one X:** Δln L 51.0 for 13 more parameters, against a null 95 %
+  of 13.85. Against cycle labels shuffled among whole beamtimes, the cycles gain only at p 0.02–0.03, and
+  what they pick up is three of the first four beamtimes being high (seen after looking). There is no
+  steady drift in time (Spearman ρ −0.038).
+- **C113's closure explains less of the early cycles' excess:** 0.10 and 0.09 of it at 10⁵–10⁶ counts,
+  against 0.43 and 0.29 in the later cycles.
 
-The run cycle, a period of continuous operation in one set of settings, is therefore the natural unit.
-#457 showed the excess is carried by beamtime; #504 can test whether beamtimes of one cycle agree. If
-they do, the excess is a property of the instrument's configuration, and a term could be set per cycle
-with a mechanism attached.
+**So the unit these data support is the beamtime, not the cycle.** Something set per beamtime (or per
+scan, §5) carries X. It is not the run cycle as such, not the upgrade (no data before it), not the height
+or the footprint (§4), and not any recorded condition within a scan (§5). The setup is a lead for the
+faint scale only (§4).
 
-## 8. What this means for an error model
+## 8. The error model, and the new default
 
-The picture points to
+The picture is
 
   σ² = (s σ_count)² + (X R)²,
 
-with s the calibrated counting scale (about 1.07–1.08, perhaps nearer 1 once #462 is settled) and X a
-per-point relative term set per beamtime or per cycle, not one constant. On the XModJointFit side, a
-tentative `point_scatter` term (its spec 31) is the fallback form of the second part, set by hand for
-sensitivity tests and never fitted. If the reader keeps exporting σ × 1.12 and X is added on top, part
-of the excess is counted twice. So the documented counting scale should be the calibrated one before any
-X is layered on. Whether any default changes is the owner's decision.
+with s the calibrated counting scale and X a per-point relative term that differs between beamtimes.
+
+**The reader's default since 2026-12-08** (the owner's ruling on #457; 9df4d333): s = 1.08 (truth M,
+rounded, the higher of the two calibrations) and X = 0.135 % of each point's net, independent between
+points, reflectivity only. 0.135 % is the median of the 17 beamtimes' X, chosen over the pooled 0.10 %,
+which is weighted toward the beamtimes with the most windows. Held out by beamtime, the robust pull SDs
+by counts per point are:
+
+| counts per point | < 10⁴ | 10⁴–10⁵ | 10⁵–10⁶ | ≥ 10⁶ |
+|---|---|---|---|---|
+| × 1.08 + 0.135 % (the default) | 0.98 | 0.99 | 0.93 | 0.80 |
+| × 1.08 + 0.10 % | 0.98 | 1.01 | 1.00 | 0.95 |
+| × 1.12 alone (until 12-08) | 0.95 | 0.99 | 1.08 | 1.32 |
+
+The default is honest to 10⁵ counts and errs high above (by about 7 % and 18 %), the side the owner
+prefers. The old default was too small at high counts by up to a third. Its stated caveats: X differs
+between beamtimes (0 to 0.47 %); it was measured from Qz 0.04 Å⁻¹ at SNR ≥ 5; offsets shared across a
+scan are not in it (§2, §9.3); gross and net were not separated.
+
+**On the XModJointFit side.** Files reduced with the new default already carry X in their error column
+and covariance diagonal. XModJointFit's tentative `point_scatter` term (its spec 31) must not be added
+on top of them, or X is counted twice. It stays a tool for sensitivity tests on files reduced before
+2026-12-08, or with the old error model, and for testing a per-beamtime X in place of the median.
 
 ## 9. What would settle it
 
-Three pieces would close most of the gap. The first needs no beamtime; the other two need about 250–320
-frames and one or two repeated scans.
+The default describes the excess; the source is still open. Four pieces remain. The first two need no
+new data; the other two need about 250–320 frames and one or two repeated scans.
 
-### 9.1 The per-cycle analysis (#504, under way)
+### 9.1 What sets X per beamtime (done so far: C130, C131)
 
-Whether beamtimes of one cycle agree in X and s, i.e. whether the instrument's configuration carries the
-spread. See #504 for what is asked, including the sample-position and setup filter added there.
+C130 tested the run cycle and C131 the sample height, the footprint, the slits and the setup by stage;
+neither carries X (§4, §7). What is left to look at without beamtime:
+- **The setup lead for the faint scale.** More beamtimes on an_Sam_H beside Sample_H in the same cycles,
+  or another with the lens motors listed, would decide it. The trough or cell type, if the owner or the
+  users' logs can give it per beamtime, would sharpen it.
+- **Per scan, the heavier tails.** In about half the runs X varies from scan to scan (§5). Whether the
+  high-X scans share anything (the sample, the time in the beamtime, the absorber sequence) is not yet
+  asked.
+- **Before the upgrade.** Every beamtime here is after December 2025. A reflectivity set from before it
+  would test whether the upgrade changed X.
+
+### 9.1a Gross against net
+
+The default puts X on each point's net. Whether X belongs to the gross (signal plus background) or the
+net was not separated. On low-background points they agree; on high-background points they differ.
 
 ### 9.2 Still against moved frames (addendum A1)
 
@@ -176,10 +239,11 @@ every moved motor's readback where SPEC allows, the spot centroid, the box and b
 **Reading.**
 - u_M ≫ u_S and u_M near the scans' X (0.1–0.3 %): the excess is positioning. The readbacks say which
   motor, and the two Qz say whether through the footprint.
-- u_H ≫ u_S: the sample height matters. The liquid level, the meniscus or the footprint is a candidate,
-  and the scans' X should track height in #504.
-- u_M ≈ u_S ≈ 0.1 %: motion adds nothing. The remainder is the session's setup or state, and the
-  per-cycle analysis has to explain it.
+- u_H ≫ u_S: the sample height matters on short time scales, even though the scans' X does not track
+  the height between alignments (C131). The liquid level's fast motion, not its drift, would be the
+  candidate.
+- u_M ≈ u_S ≈ 0.1 %: motion adds nothing. The remainder is the beamtime's state, which no recorded
+  condition has yet explained (§7, §9.1).
 
 **Cost.** Four series of 30–40 frames at two Qz, about 250–320 frames of 2 s plus the moves: 20–40 minutes.
 
@@ -216,16 +280,18 @@ exactly, with no polynomial and no leakage.
 - A large shared part: the six-point windows understate the excess, and the error model needs a
   correlated term (a level or a drift per scan), not only a diagonal X.
 - No shared part, and no recurrence: X is white per point, as §8 assumes.
-- Recurrence at the same Qz: a geometric or extraneous-scatter effect, which the per-setup correlations
-  of #504 may then locate.
+- Recurrence at the same Qz: a geometric or extraneous-scatter effect tied to the angle, which C131's
+  between-scan correlations could not see.
 
 **Cost.** One scan's time per repeat.
 
 ## 10. Pointers
 
 - C63: `docs/studies/excess_scatter/`; C112: `.../per_run/summary.md`; C113:
-  `docs/studies/time_stability/summary.md`; C107 under #380.
+  `docs/studies/time_stability/summary.md`; C130: `docs/studies/excess_scatter/by_cycle/summary.md`;
+  C131: `docs/studies/excess_scatter/setup_height/summary.md`; C107 under #380.
+- The default: `lss_core/errors.py` (`DEFAULT_COUNTING_SCALE`, `DEFAULT_EXCESS_FRACTION`), 9df4d333.
 - The rows: `docs/DATA_NEEDS_ADDENDUM_XMODJOINTFIT.md` (A1–A9), `docs/DATA_NEEDS.md` 15, 33, 34.
-- Issues: #375, #380, #456, #457, #462, #504.
+- Issues: #375, #380, #456, #457 (open), #462, #504, #507.
 - XModJointFit side: doc 29 (the NX audit), doc 23 (the reader audit), doc 30 (data needs), spec 31 (the
   tentative point-scatter term). Available on request.
