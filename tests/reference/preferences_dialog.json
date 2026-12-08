@@ -4,10 +4,14 @@
   "prefBadgesComboBox",
   "prefBurnLegacyCheckBox",
   "prefCalibratedCheckBox",
+  "prefClosePushButton",
   "prefContent",
+  "prefFoilRangeLabel",
   "prefFoilTable",
   "prefGisaxsRawCheckBox",
   "prefLowBackgroundSpinBox",
+  "prefMapDisplayComboBox",
+  "prefMapExportComboBox",
   "prefMcaChannelBoxes",
   "prefMcaFitDataWeightsCheckBox",
   "prefMcaFitLegacyCheckBox",
@@ -24,6 +28,7 @@
   "prefPatchOutputComboBox",
   "prefPatchThresholdSpinBox",
   "prefPilatusFfLegacyCheckBox",
+  "prefPlottingGroup",
   "prefReductionGroup",
   "prefRefKeepSaturatedCheckBox",
   "prefRepeatsLegacyCheckBox",
@@ -698,7 +703,7 @@
               2
              ],
              "checkable": true,
-             "checked": false,
+             "checked": true,
              "class": "WrappingCheckBox",
              "enabled": true,
              "name": "prefPatchBetweenScansCheckBox",
@@ -707,7 +712,7 @@
               0
              ],
              "text": "Between-scan error",
-             "tooltip": "Joint fit: add to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt, #375), and on whether the slope changed across the join (the join table's \"slope changes\"): moved with a changed slope, 3.3 % at Qz 0.05-0.25 1/A when the overlap points are a minute or more apart and 12 % above 0.25; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above; none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R after a second stepped join, whose overlap fit is weighted by the wider errors). The script line says between_scans=True; Help, Error contributions, \"Between scans\" explains it. Off by default. Either way the covariance sidecar gives this step as its optional term \"between_scan\" (in the patch when this is on, offered when off) so a fit can switch it on or off (#375); its tails are heavier than a Gaussian's."
+             "tooltip": "Joint fit: add to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c, docs/studies/excess_remedy_real/joins). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt, #375), and on whether the slope changed across the join (the join table's \"slope changes\"): moved with a changed slope, 3.3 % at Qz 0.05-0.25 1/A when the overlap points are a minute or more apart and 12 % above 0.25; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above; none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R after a second stepped join, whose overlap fit is weighted by the wider errors). The script line says between_scans=True; Help, Error contributions, \"Between scans\" explains it. On by default since 2026-12-08 (#520; off before). Either way the covariance sidecar gives this step as its optional term \"between_scan\" (in the patch when this is on, offered when off) so a fit can switch it on or off (#375); its tails are heavier than a Gaussian's."
             }
            ]
           },
@@ -1796,12 +1801,12 @@
     [
      "setPreference",
      "patch_between_scans",
-     true
+     false
     ],
     [
      "setPreference",
      "patch_between_scans",
-     false
+     true
     ]
    ],
    "disabled_when_changed": []

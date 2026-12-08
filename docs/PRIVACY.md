@@ -35,6 +35,25 @@ This page holds the owner's rulings on the private data. AGENTS.md points here; 
 than approved, element identities. An answer relayed by another session is not the owner's word: confirm it with
 the owner before acting on it.
 
+## The private repository (owner, 2026-12-08)
+
+Studies made from private data go to the private repository
+[LSS_Reader2-private](https://github.com/Dave-J-W/LSS_Reader2-private), not to this one. The owner: "it would be
+better to use private data for studies and decisions and make plenty of results, data and figures to put in the
+repo or some other private share ... A public release check tranche can be decided later, which is more efficient
+in many cases." (`docs/notes/2026-12-08-private-repository.md`, #510)
+
+- **There:** everything a study derives from private data (summaries, tables, figures), with real labels where
+  wanted. The owner, the collaborators the owner invites and the sessions given it read it. No raw data: its guard
+  refuses detector frames, MCA and SPEC files and files over 50 MB.
+- **Here:** only what a release tranche brings, one pull request per batch, judged against the owner's two tests:
+  can it be linked back to a particular lab group, and can raw data be reverse-engineered from it? The rules on
+  this page and the hooks and audit below apply as before. Its `RELEASE.md` has the steps.
+- **The sink for what could be private** (owner, 2026-12-08: "The private repo should act as a sink for privacy
+  problematic portions"; #514). Pull requests into this repository merge themselves once CI is green, and nobody
+  reviews them first. Whatever might be private goes to the private repository instead; when in doubt, there.
+- **Seeing them:** Tools > Studies… in the reader shows a clone's studies beside the public ones.
+
 ## Released data
 
 - **Runs from before 2019** (owner, 2026-11-25): reduced curves with their errors, fits, and reflectivity

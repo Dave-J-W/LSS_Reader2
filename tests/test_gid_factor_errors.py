@@ -33,18 +33,25 @@ def test_factor_rel_one_part_independent_and_correlated():
     assert a == pytest.approx([0.25, 0.75])                            # the shares of the reference
 
 
-@pytest.fixture(scope='module')
-def split11():
-    """NX scan 11 split into two scans of one level (as tests/test_gid_scan_join.py): A frames 0–20, B 15–40."""
+SPLITS = {'short': (slice(0, 9), slice(5, 14)),           # quick (#439): about 5 s to patch
+          'full': (slice(0, 21), slice(15, None))}        # as tests/test_gid_scan_join.py: 164 s on CI, nightly
+
+
+@pytest.fixture(scope='module', params=['short', pytest.param('full', marks=pytest.mark.slow)])
+def split11(request):
+    """NX scan 11 split into two scans of one level: A frames 0–8 and B 5–13 (quick), or A 0–20 and B 15–40 (as
+    tests/test_gid_scan_join.py, slow). (I, info, joins, σ): the patch's intensity and σ."""
+    a, b = SPLITS[request.param]
     frames, _ = Experiment(SPEC).gid_frames([11])
-    b = [dataclasses.replace(f, scan=f.scan + 1000) for f in frames[15:]]
     log = []
-    patch, _, _, jinfo = gm.pinhole_patch(frames[:21] + b, gm.GIDParams(response='none'), log=log)
-    return np.array([p[:, 2] for p in patch]), jinfo, [x for x in log if x.get('kind') == 'horizontal (2theta)']
+    patch, _, _, jinfo = gm.pinhole_patch(frames[a] + [dataclasses.replace(f, scan=f.scan + 1000) for f in frames[b]],
+                                          gm.GIDParams(response='none'), log=log)
+    return (np.array([p[:, 2] for p in patch]), jinfo, [x for x in log if x.get('kind') == 'horizontal (2theta)'],
+            np.array([p[:, 3] for p in patch]))
 
 
 def test_a_scan_joins_error_reaches_the_map(split11):
-    I, info, joins = split11
+    I, info, joins, _ = split11
     assert len(joins) == 1
     rel = joins[0]['error'] / joins[0]['factor']
     r = info['scan_join_err'] / I
@@ -58,11 +65,7 @@ def test_a_scan_joins_error_reaches_the_map(split11):
 
 
 def test_the_patch_sigma_holds_it(split11):
-    I, info, _ = split11
-    frames, _ = Experiment(SPEC).gid_frames([11])
-    b = [dataclasses.replace(f, scan=f.scan + 1000) for f in frames[15:]]
-    patch = gm.pinhole_patch(frames[:21] + b, gm.GIDParams(response='none'))[0]
-    S = np.array([p[:, 3] for p in patch])
+    I, info, _, S = split11                         # the patch's own σ (it was made a second time, #439)
     ok = np.isfinite(S)
     fl = gm.cell_floor(info['counting_err'], info['one_count_err'])      # #448: a cell of 0-3 counts, one count
     assert (fl[ok] > 0).any()

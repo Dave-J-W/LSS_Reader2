@@ -114,7 +114,7 @@ def test_an_optional_key_is_absent_until_chosen(tmp_path, monkeypatch):
     """timeline_env (#477): absent, the file's first environment column is drawn; '' is "Environment: none",
     chosen, and is kept as such."""
     monkeypatch.setenv(preferences.ENV, str(tmp_path / 'p.json'))
-    assert preferences.OPTIONAL == {'timeline_env': str}
+    assert preferences.OPTIONAL == {'timeline_env': str, 'private_studies_dir': str}    # the second: Studies window
     assert set(preferences.OPTIONAL).isdisjoint(preferences.DEFAULTS)     # else load()'s DEFAULTS branch wins
     p = preferences.load()
     assert 'timeline_env' not in p

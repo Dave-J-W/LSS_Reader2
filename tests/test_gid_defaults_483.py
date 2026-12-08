@@ -69,6 +69,7 @@ def test_the_calibration_is_kept_for_the_next_patch(short_header):
     assert gm._distance_key(np_frames, gpar) == key
 
 
+@pytest.mark.slow       # 43 s on CI (#439); the default's quick guard is test_a_wrong_header_is_calibrated_away
 def test_the_patch_says_which_distance_it_used(short_header):
     e, truth, frames, level = short_header
     res = e.gid(truth.scan_numbers(), params=GIDParams.for_detector((487, 195)))
@@ -84,6 +85,7 @@ def nx_beam(tmp_path_factory):
     return _level(tmp_path_factory.mktemp('beam'), 271.0, gp.NX_BEAM)
 
 
+@pytest.mark.slow       # 58 s on CI (#439); the default's quick guard is test_a_wrong_header_is_calibrated_away
 def test_the_beams_light_is_divided_out_of_the_calibration(nx_beam):
     """The light differs across the few columns a single frame's peak spans, and Det_Th moves those columns along
     the beam axis: the frames as they are calibrate about 3 mm short (measured 267.9 ± 0.2 mm), confidently; with
@@ -109,6 +111,7 @@ def test_the_beams_light_is_divided_out_of_the_calibration(nx_beam):
         c.distance_mm, abs=1e-6)
 
 
+@pytest.mark.slow       # 28 s on CI (#439); the default's quick guard is test_a_wrong_header_is_calibrated_away
 def test_without_a_beam_profile_the_frames_are_calibrated_as_they_are(nx_beam, monkeypatch):
     e, truth, frames, level = nx_beam
 
@@ -119,6 +122,7 @@ def test_without_a_beam_profile_the_frames_are_calibrated_as_they_are(nx_beam, m
     assert not c.light and c.distance_mm == pytest.approx(ph.calibrate_distance(level).distance_mm, abs=1e-9)
 
 
+@pytest.mark.slow       # 35 s on CI (#439); the default's quick guard is test_a_wrong_header_is_calibrated_away
 def test_a_beam_profile_is_what_the_response_beam_follows(tmp_path):
     """The generator's beam (`gp.beam_light`): expected counts, two levels, the header right. The response 'beam'
     gives the truth binned as the reader bins it, up to one scale, within a few per cent; one factor per column
@@ -205,6 +209,7 @@ def test_a_recipe_written_before_483_remakes_with_the_old_defaults(short_header)
     assert (new.kwargs['params'].response, new.kwargs['params'].distance) == ('beam', 'calibrate')
 
 
+@pytest.mark.slow       # 39 s on CI (#439); the default's quick guard is test_a_wrong_header_is_calibrated_away
 def test_fit_calibrates_as_the_patch_does(short_header):
     """The worksheet's Fit (gid.calibrate_frames) gives the distance the default patch calibrates, with a
     background frame selected too: both leave it out (#467)."""

@@ -26,7 +26,9 @@ def test_nx_example(window, qapp, recorder):
     assert np.allclose(tot, b.sigma_total, rtol=1e-9)
     (plo, phi), ex, mon = page.numbers(b)
     assert plo < 0.4 and phi > 0.8                       # main man's NX note: 33-88 % above the first join
-    assert ex == pytest.approx((1.12 ** 2 - 1) / 1.12 ** 2, abs=0.01)
+    # the excess's share of the counting variance: (1.08² - 1) / 1.08² = 0.143 from the scale, the X of #457
+    # adds the rest (0.176 on NX with X 0.135 %; 0.203 with 1.12 alone, before 2026-12-08)
+    assert ex == pytest.approx(0.176, abs=0.01)
     assert mon == pytest.approx(4e-4, rel=0.3)
     assert 'Patch factors' in page.summaryLabel.text()
     fig = page.partsWidget.canvas.figure

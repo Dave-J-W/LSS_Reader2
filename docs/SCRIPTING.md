@@ -95,7 +95,7 @@ fresnel.subphase('NaCl 6 % (1.07 M)').qc          # 0.0221: Qc from the subphase
 fresnel.qc_from_density(0.3333)                   # 0.02173 (water at 25 °C)
 ref = exp.reflectivity([6, 7, 8, 9]).ref           # Qz, R, σ
 p = fresnel.propose_qoff(ref[:, 0], ref[:, 1], ref[:, 2], qc=0.0217)
-p.qoff, p.sigma, p.note                           # NX school: -0.00028 Å⁻¹ (the window's preset is 0)
+p.qoff, p.sigma, p.note                           # NX school: -0.00029 Å⁻¹ (the window's preset is 0)
 exp.reflectivity([6, 7, 8, 9], qoff=p.qoff)        # R/R_F with it
 ```
 
@@ -658,6 +658,11 @@ correlated foils). `lss_core.uncertainty` holds the method-free pieces
 (`chain_covariance`, `steps_to_phi`, `combine`, `total_sigma`,
 `stitched_covariance`, `pulls`). The legacy patch and export are
 unchanged.
+
+The stitched output's step errors are, by default, a parametric bootstrap of the whole guard (#374,
+2026-12-08): the rung the guard picks follows the noise, and the chosen fit's own error misses that. About 1 s
+a patch of 4 scans. `exp.reflectivity(..., step_error='sandwich')` (or `LSS_READER_STEP_ERROR=sandwich`) gives
+the fit's own error, as before; `r.settings['step_error']` says which, and `r.covariance()` replays it.
 
 ### Exporting the covariance for model fits (2026-11-22)
 

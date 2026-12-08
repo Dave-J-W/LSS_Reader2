@@ -57,8 +57,8 @@ ROWS = (
      'Reflectivity tab: Slit(H,V) (the box), Errors pane', ('docs/reports/error_propagation.md',)),
     ('counting_background', 'Counting, background boxes', 'yes', 'σ² = (N_L + N_R) / 4M² (their mean is subtracted)',
      'Reflectivity tab: BG Offset, direction', ('docs/reports/error_propagation.md',)),
-    ('excess', 'Within-scan excess (counting × 1.12)', 'yes (default since 2026-11-28)',
-     'σ_counting × √(s² − 1), s = 1.12', 'Errors pane: Budget, counting scale',
+    ('excess', 'Within-scan excess (counting × 1.08, + 0.135 % of R)', 'yes (default since 2026-12-08, #457)',
+     '√((s² − 1) σ_counting² + (X · net)²), s = 1.08, X = 0.135 %', 'Errors pane: Budget, counting scale, excess fraction',
      ('docs/studies/excess_scatter', 'docs/studies/excess_remedy_real')),
     ('monitor', 'Monitor', 'yes', 'budget: 0.04 % (Gaussian) of each frame\'s whole net sum; legacy: I²/M³ per pixel',
      'Errors pane: monitor model', ('docs/reports/monitor_noise.md',)),
@@ -70,7 +70,7 @@ ROWS = (
      'Absorber factor, "cal" (calibrated foils)', ('docs/reports/ref_patch_joint_fit.md', 'docs/studies/excess_remedy_real')),
     ('bad_pixels', 'Bad pixels in the ROI', 'an option', 'a pixel above factor × its neighbours\' median is replaced',
      'Reflectivity tab: Bad Pixel Correction fac (10 suggested)', ('docs/studies/roi_bad_pixels',)),
-    ('between_scans', 'Between scans (step error, 17c)', 'an option, off by default',
+    ('between_scans', 'Between scans (step error, 17c)', 'on by default since 2026-12-08 (#520)',
      'X per join into the factors\' covariance, by whether the sample moved and the slope changed (#375; the '
      'Between scans tab): moved with a changed slope, 3.3 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 12 % above '
      '0.25; moved otherwise, 0.80 % and 5.6 %; stayed, 0 below 0.25 and 5.6 % above; 0 below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
@@ -138,7 +138,7 @@ class ReflectivityPage(QWidget):
         self.exampleComboBox.addItem('This file: the Ref Patch on show', 'loaded')
         self.exampleComboBox.addItem('A real run, released (before 2019, series A)', 'real_a')
         self.exampleComboBox.setToolTip('The data the figures and the table\'s sizes come from: the public NX school '
-                                        'file (scans 6–9 with the default patch and errors: budget, counting × 1.12), '
+                                        'file (scans 6–9 with the default patch and errors: budget, counting × 1.08, + 0.135 %), '
                                         'or the loaded file\'s Ref Patch, rebuilt from its recipe '
                                         '(lss_core.live.remake) with the settings it was made with, or a real run '
                                         'released for figures (before 2019, anonymous: Reflection guy\'s series A, '
@@ -479,8 +479,9 @@ GID_ROWS = (
      ('docs/studies/gid_unscaled_seams',)),
     ('stray', 'Stray light, beam path', 'no: not subtracted', '10–14 % of an off-specular frame near the horizon '
      '(a bound)', '—', ('docs/studies/gid_stray_light',)),
-    ('background', 'Background', 'no: subtracted frames\' error not propagated', '—', 'GID worksheet: background '
-     'frames', ('docs/notes/2026-11-29-error-contributions-gid-tab.md',)),
+    ('background', 'Background frame', 'yes (since 2026-12-05, #466)', 'the raw counts minus the scaled background, '
+     'N − kB, binned with the variance N + k²σ_B² (k: the frame\'s raw counts per unit of B, the factor included)',
+     'GID worksheet: background frames', ('docs/COMPARISONS.md',)),
     ('excess', 'Within-scan excess', 'no (no counting scale for GID)', 'not measured for GID; the burn pulls '
      '(SD 1.00–1.25) hint at one', '—', ('docs/notes/2026-11-29-error-contributions-gid-tab.md',)),
     ('repeat', 'Repeat drift (a level measured twice)', 'no', '4.7 % between repeats', '—',
@@ -880,8 +881,8 @@ class BetweenScansPage(QWidget):
         head.setObjectName('errBsHeadLabel')
         head.setToolTip('What this tab explains, in words used throughout:\n' +
                         '\n'.join('• %s: %s' % t for t in TERMS) +
-                        '\n\nWhere it is set: Preferences, Reduction options, "Between-scan error" (off by '
-                        'default), or Experiment.reflectivity(between_scans=True). The study: '
+                        '\n\nWhere it is set: Preferences, Reduction options, "Between-scan error" (on by '
+                        'default since 2026-12-08, #520), or Experiment.reflectivity(between_scans=True). The study: '
                         'docs/studies/excess_remedy_real/joins/summary.md.')
         v.addWidget(head)
         split = QSplitter(Qt.Vertical, self)

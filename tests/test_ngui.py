@@ -19,7 +19,10 @@ def _inventory_ids():
     return ids
 
 
-def test_every_inventory_id_is_placed_once_or_retired():
+def test_ngui_places_each_control_once_and_only_inventoried_ones():
+    """Placed at most once, never both placed and retired, and nothing placed or retired that the inventory lacks.
+    That every inventoried control is placed or retired waits, like the inventory itself, for the release
+    (rule 11): test_every_inventory_id_is_placed_or_retired."""
     from collections import Counter
     from ngui import layout
     inv = set(_inventory_ids())
@@ -29,8 +32,16 @@ def test_every_inventory_id_is_placed_once_or_retired():
     assert sorted(set(placed) - inv) == [], 'placed but unknown to the inventory'
     assert sorted(set(layout.RETIRED) - inv) == [], 'retired but unknown to the inventory'
     assert sorted(set(placed) & set(layout.RETIRED)) == [], 'both placed and retired'
-    assert sorted(inv - set(placed) - set(layout.RETIRED)) == [], 'neither placed nor retired'
     assert all(isinstance(r, str) and len(r) > 10 for r in layout.RETIRED.values())
+
+
+@pytest.mark.release      # rule 11 (2026-11-27): the inventory is brought up to date before a release, not per commit
+def test_every_inventory_id_is_placed_or_retired():
+    """Before #512 this ran in the quick suite and turned main red five times in six days (2026-12-03 to 12-08),
+    each time for an inventory entry that ngui did not place yet."""
+    from ngui import layout
+    placed = {cid for cid, _ in layout.placements()}
+    assert sorted(set(_inventory_ids()) - placed - set(layout.RETIRED)) == [], 'neither placed nor retired'
 
 
 def test_no_output_group_and_no_save_or_export_buttons_in_tabs():
@@ -53,6 +64,7 @@ def test_no_output_group_and_no_save_or_export_buttons_in_tabs():
             'mcaSaveWorkbookPushButton', 'burnSavePushButton', 'gidComboBox'} == notes
 
 
+@pytest.mark.release      # rule 11: a generated file, brought up to date before a release (#512)
 def test_generated_inventory_text_is_up_to_date():
     sys.path.insert(0, os.path.join(ROOT, 'tests', 'tools'))
     import ngui_inventory

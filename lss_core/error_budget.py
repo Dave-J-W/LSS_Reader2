@@ -7,9 +7,11 @@ Per output point of a ``ReflectivityResult`` (the curve as exported,
 - **counting, signal box**: Poisson on the counts in the specular box;
 - **counting, background boxes**: Poisson on the two background boxes,
   (σ_L² + σ_R²)/4 since the background is their mean;
-- **excess**: what the counting scale adds, √(s² − 1) × the counting part
-  (s = 1.12 by default since 2026-11-28: the within-scan scatter of real
-  data, C63; DATA_NEEDS 17a); zero under legacy errors or s = 1;
+- **excess**: the within-scan excess of real data (C112): what the counting
+  scale adds, √(s² − 1) × the counting part, and the excess fraction X of
+  the net, in quadrature (s = 1.08 and X = 0.135 % by default since
+  2026-12-08, #457; s = 1.12 alone before); zero under legacy errors or
+  s = 1, X = 0;
 - **monitor**: the monitor's uncertainty (budget: 0.04 % on each frame's
   whole net signal; legacy: each pixel's I²/M³, as the legacy files);
 - **patch**: the scale factors that join the scans, from their covariance
@@ -48,7 +50,7 @@ import numpy as np
 
 PARTS = ('counting_signal', 'counting_background', 'excess', 'monitor', 'patch', 'between_scans')
 LABELS = {'counting_signal': 'counting, signal box', 'counting_background': 'counting, background boxes',
-          'excess': 'within-scan excess (counting scale)', 'monitor': 'monitor', 'patch': 'patch scale factors',
+          'excess': 'within-scan excess (counting scale, fraction)', 'monitor': 'monitor', 'patch': 'patch scale factors',
           'between_scans': 'between scans (step error, 17c)'}
 MEASUREMENT = PARTS[:4]
 QZ_TOL = 1e-9          # frames and output points share Qz exactly; this only absorbs float noise
@@ -115,7 +117,7 @@ def _step_sigma(result, sigma):
         K = sigma.shape[0]
         sigma_step = ce.between_scan_cov(None, [float(steps.get(j, 0.0) or 0.0) for j in range(K - 1)])
         bare = output_curve(result.per_scan, result.order, st.get('drops'), out, None, st.get('foil_prior') or None,
-                            result.absorbers)
+                            result.absorbers, st.get('step_error', 'sandwich'))
         if not np.allclose(bare.Sigma + sigma_step, sigma, rtol=1e-9, atol=1e-15):
             raise ValueError('the stitched output replayed without the step terms does not give the covariance of '
                              'the result less theirs')

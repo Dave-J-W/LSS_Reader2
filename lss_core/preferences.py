@@ -23,8 +23,8 @@ DEFAULTS = {
     'patch_foil_prior': True,
     # Ref Patch, joint fit: add the between-scan step error to each join's factor error
     # (patching.BETWEEN_SCANS_SPLIT, DATA_NEEDS 17c: by whether the sample moved; the script's
-    # between_scans=True; #375). Off by default
-    'patch_between_scans': False,
+    # between_scans=True; #375). On by default since 2026-12-08 (owner, #520); off before
+    'patch_between_scans': True,
     # Ref Patch: how the factor at a join is fitted, 'joint' (one curve through both
     # scans, lss_core.patching; default since 2026-11-22, the gauntlet) or 'legacy'
     'ref_patch_method': 'joint',
@@ -152,6 +152,10 @@ OPTIONAL = {
     # the Timeline tab's environment column (#477; mainwindow.timelineWork): absent, the file's first environment-like
     # column is drawn; '' the user chose "Environment: none"; a name, that column
     'timeline_env': str,
+    # Tools > Studies…: the clone of the private repository LSS_Reader2-private chosen in the Studies window (owner,
+    # 2026-12-08; lss_toolbox.studies.find_private); absent, the clone is looked for beside the reader and where
+    # clones usually go
+    'private_studies_dir': str,
 }
 
 

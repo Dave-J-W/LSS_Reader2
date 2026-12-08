@@ -2,6 +2,7 @@
 
     python -m lss_toolbox                  # the window (no reader needed)
     python -m lss_toolbox --item pinhole_figures
+    python -m lss_toolbox --studies        # the Studies window: docs/studies and the private repository's
     python -m lss_toolbox --render         # rewrite docs/TOOLS.md from the catalogue
     python -m lss_toolbox --stale          # committed products older than their code
     python -m lss_toolbox --list           # items, one per line
@@ -194,6 +195,8 @@ def audit(only=None, max_seconds=None, report=None, record=False):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m lss_toolbox', description=__doc__.split('\n')[0])
     ap.add_argument('--item', help='open the window at this item (an id from --list)')
+    ap.add_argument('--studies', action='store_true',
+                    help='open the Studies window: docs/studies and, once downloaded, the private repository\'s')
     ap.add_argument('--render', action='store_true', help='rewrite docs/TOOLS.md')
     ap.add_argument('--stale', action='store_true', help='report the staleness of every committed product')
     ap.add_argument('--list', action='store_true', help='list the items')
@@ -220,6 +223,9 @@ def main(argv=None):
             for t in catalog.in_category(cat):
                 print('%-24s %-10s %s > %s' % (t.id, t.kind, name, t.title))
         return 0
+    if a.studies:
+        from . import studyview
+        return studyview.main()
     from PyQt5 import QtWidgets
     from . import window
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)

@@ -7,12 +7,19 @@ description: "Review and merge a pull request from the owner's local data agent 
 
 **Since 2026-12-02 the sessions on the owner's PC push to `main` directly** (owner: "reduce the overhead of
 the PR diffs looking for private data, instead doing that less frequently"; AGENTS.md "Where to commit").
+**Since 2026-12-08 every session reaches `main` by a pull request that merges itself once CI is green** (owner;
+AGENTS.md "Where to commit", #514). None is reviewed before it merges, so the periodic audit below is the review,
+and anything that could be private belongs in the private repository LSS_Reader2-private.
+
 This checklist now serves two uses:
 - **the periodic audit** of what reached `main`: weekly, before every tag, and when the owner asks. Read every
   file in `git diff --stat <last audited> origin/main` against "What may be published" below, then add a line
   to `docs/privacy_audit.md`. A finding goes to the owner at once;
 - **the last `claude/local-data-*` pull requests**, opened before the change: review them as below, merge
   them, and open no new ones.
+- **a release tranche** from the private repository LSS_Reader2-private (owner, 2026-12-08): one pull
+  request per batch of `candidate` studies, read against this checklist and the owner's two tests (linked to a
+  lab group? raw data reverse-engineerable?). What stays in the private repository is not reviewed per push.
 
 **The owner's standing rule (2026-11-24):** main man merges these once they pass its privacy review and the
 quick suite in the cloud. It asks the owner only when something private or doubtful shows up. The local agent

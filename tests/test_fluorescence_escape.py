@@ -99,6 +99,14 @@ def test_auto_leaves_an_escape_on_the_line_alone():
     assert [r.peaks[auto['j']].area for r in auto['each']] == [r.peaks[strip['j']].area for r in strip['each']]
 
 
+def test_auto_fits_the_escape_under_ti_k():
+    """Quick (#439): on one series of the test below, 'auto' fits the escape under Ti K at 6.1 keV."""
+    bc, data, o, _ = _series(TI, 0)
+    b = fluo.fit_line_series(data, o, strip_escapes='auto', noise_kev=bc.cond.detector.noise)
+    assert b['escape'] and b['escape']['used'] and len(b['each']) == len(data)
+
+
+@pytest.mark.slow       # 31 s on CI (#439); the quick wiring is the test above
 def test_auto_removes_the_ti_k_bias():
     """The defect: stripped at Reed's place and size, Ti K at 6.1 keV reads about 3σ low per spectrum (the
     escape's residual under the line). With the escape fitted the mean pull is within ±1 and the SD near 1."""
@@ -207,6 +215,22 @@ def test_scripts_save_the_limits(tmp_path):
     assert lines[0].startswith('#test, fallback: ') and res.command == 'test'
 
 
+def _la_l_options():
+    from dataclasses import replace
+    bc = xb.design(('E6.1-d',))['E6.1-d|La L|3000|3']
+    assert el.edge_lines(bc) == pytest.approx([5.042], abs=2e-3)
+    two = el._options(bc)
+    assert two.n_peaks == 2 and two.x_range[0] == bc.cond.box_range()[0] and two.x_range[1] > 5.042 + 0.15
+    return bc, replace(two, n_peaks=1, centres=two.centres[:1], x_range=bc.cond.box_range()), two
+
+
+def test_la_l_fits_lb1_apart():
+    """Quick (#439): the La L box reaches past Lβ1, which gets a peak of its own; the capture factors are the slow
+    test below."""
+    _la_l_options()
+
+
+@pytest.mark.slow       # 25 s on CI (#439)
 def test_la_l_reads_right_with_lb1_fitted_apart():
     """#365: La L on the broadest 6.1 keV blank (E6.1-d) read +22 to +44 % high at strong lines. The box
     (±2 line widths) ends 0.03 keV below Lβ1 (5.04 keV, 0.58 of Lα), so 40 % of Lβ1 falls inside it; one
@@ -214,12 +238,7 @@ def test_la_l_reads_right_with_lb1_fitted_apart():
     calibrates the truth. Noise-free (the thinned blank's expectation plus the line's, the blank alone
     subtracted), the capture factor on the blank over the twin's: about 1.18 with one peak in the box, within
     a few % with Lβ1 fitted as a peak of its own (``xrf_escape_limits.edge_lines``; measured 2026-12-02)."""
-    from dataclasses import replace
-    bc = xb.design(('E6.1-d',))['E6.1-d|La L|3000|3']
-    assert el.edge_lines(bc) == pytest.approx([5.042], abs=2e-3)
-    two = el._options(bc)
-    assert two.n_peaks == 2 and two.x_range[0] == bc.cond.box_range()[0] and two.x_range[1] > 5.042 + 0.15
-    one = replace(two, n_peaks=1, centres=two.centres[:1], x_range=bc.cond.box_range())
+    bc, one, two = _la_l_options()
     spec = bc.spectra()
     truth = xb.mm.family_photons(spec, bc.cond.target)
     blank = bc.blank['counts'].astype(float) * bc.p

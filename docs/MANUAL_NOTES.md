@@ -122,11 +122,19 @@ Each line: feature — where — default — script — notes entry (date).
     (not the spectra on show, which may be normalised) for channel widths that repeat every 2, 3, 4 or 8
     channels. It says in the Messages pane what it finds: the period, and how much each class of channels holds
     over their common level. When it cannot test (counts that are not whole numbers, or whose scatter is not
-    Poisson's), it says why. Nothing is said when it finds nothing, and the fit is not changed: whether a found
-    pattern should change the fit is still to be studied. A box sum barely sees such a pattern; a per-channel fit
-    sees it as structure (chi²/dof above 1). Caveat: on spectra of 1024 channels or fewer the test may wrongly
-    refuse raw counts as scaled (xrf-fitbench #44). Scripting: `Experiment.fluorescence(...).checks` carries
-    the same message, and `.width` the whole result.
+    Poisson's), it says why. Nothing is said when it finds nothing, and the fit is not changed. A box sum barely
+    sees such a pattern; a per-channel fit sees it as structure (chi²/dof above 1). Scripting:
+    `Experiment.fluorescence(...).checks` carries the same message, and `.width` the whole result.
+    - **Why the fit is not changed** (2026-12-08, xrf-fitbench `docs/studies/width_pattern/`, synthetic):
+      - A pattern of the real readout's size (±2 %) moves Fit lines' area by a fixed fraction, whatever the
+        counts: at most 0.08 % on 3 eV channels, 0.15 % on 10 eV and 0.29 % on 20 eV.
+      - That is more than a series mean's counting error only from about 10⁵ counts of the line per spectrum: at
+        10⁵, in 1 and 3 of 30 spectra on 10 and 20 eV channels; at 10⁶, in 6 to 21 of 30.
+      - On 20 eV channels the test never found the pattern, so no correction keyed to it would act there.
+      - Where it does find it, dividing the counts by the found widths removes most of the bias, nearly as well
+        as rebinning, and keeps the channels. That is the option to add if a real series ever needs it.
+    - **Caveat:** the test may wrongly refuse raw counts as scaled. On synthetic spectra it did so in up to 7
+      of 30 series of 1229 channels, and in 2 or 3 of 30 of 4096 channels at 10³ counts (xrf-fitbench #44).
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 0.15 keV)", off by default. With it on, Fit lines also fits each spectrum with
   PyMca and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt`
@@ -164,11 +172,15 @@ Each line: feature — where — default — script — notes entry (date).
   the gain correction (**on by default**) and **Monc Photons** (per incident photon), for every tab
   (cuts, background, GID too) — `monitor_gain=True`, `per_photon=True` — Notes 2026-11-17, 2026-11-19 and
   2026-11-30 "normalisation controls". Until 2026-11-30 they were the "/ gain" and "/ photon" boxes, off.
-- Errors pane: Legacy / Budget, monitor model, **Counting scale** (Budget only) — `errors=` — Notes
-  2026-11-17 "The error budget, built". **Since 2026-11-28 the default is Budget with the counting scale
-  1.12** (the owner): every reflectivity error bar is about 11 % larger than the legacy numbers on NX, the
-  values unchanged. Why 1.12: real points scatter 1.12 × their counting errors within a scan, and with it
-  the real split tests come out honest (DATA_NEEDS 17a). When to choose Legacy: to reproduce files made
+- Errors pane: Legacy / Budget, monitor model, **Counting scale** and **Excess fraction (%)** (Budget only) —
+  `errors=` — Notes 2026-11-17 "The error budget, built". **Since 2026-12-08 the default is Budget with the
+  counting scale 1.08 and the excess fraction 0.135 %** (the owner on #457; the scale 1.12 alone from
+  2026-11-28): reflectivity error bars about 7 % larger than the legacy numbers on NX, the values unchanged.
+  Why: real points scatter more than their counting errors within a scan, by a scale and by a fixed fraction
+  of each point; with both, the errors of beamtimes they were not fitted to come out honest up to 1e5 counts per
+  point and a little large above (7–18 %, the side the owner prefers), where 1.12 alone was too small at high
+  counts (C112). The fraction is the median of 17 beamtimes (the owner, "use the median R error for now"). Caveat: the fraction differs between
+  beamtimes (0 to 0.47 %), and it was measured from Qz 0.04 Å⁻¹ up. When to choose Legacy: to reproduce files made
   before, or the legacy export byte for byte. Caveat: it does not touch misses between scans. A workbook
   saved earlier restores its own model when the file is reopened.
 
@@ -882,7 +894,7 @@ Each line: feature — where — default — script — notes entry (date).
 - **Reflectivity:**
   - **Figure 1:** each part of σ_R/R (in % of R) against Qz, and each part's share of the point's variance. The
     parts are counting in the signal box, counting in the background boxes, the within-scan excess (counting
-    × 1.12), the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+    × 1.08 and the fraction X 0.135 %), the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
     - Each part has its own colour, line style and marker, and its own texture in the lower panel. One legend
       on the right explains both panels (the owner, 2026-11-29: the lines were hard to tell apart).
     - The shaded bands with S6, S7, … show which scan each point comes from; a dotted line marks each join.
@@ -1399,7 +1411,7 @@ stable (burn tests), the confident 5 % time.
 
 - **"sample moved" in the Ref Patch join table (2026-12-03, #375).** A join where Sample_X or Tilt changed between the two scans says "sample moved"; its tooltip gives the changes. The beam is then on another, less dosed spot: the fitted factor measures the level change between the spots, and the slope check looks for a change of shape it cannot absorb. Sample_H is not counted, because the diffractometer moves it with the angle at every join. The script's `exp.join_checks(...)` has the same flag (`JoinCheck.moved`). Reports only; nothing is changed.
 
-- **"Between-scan error" (2026-12-03, #375).** Preferences, Ref Patch group, beside "Foil prior"; off by default. On, the joint patch adds to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt; the join table's "sample moved"): moved *and* the slope changed across the join (the join table's "slope changes"), 3.3 % at Qz 0.05–0.25 1/Å when the overlap points are a minute or more apart and 12 % above 0.25, because the new spot differs in shape as well as level; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above, whatever the slope; none below 0.05 either way. Old files whose headers lack the motors count as moved. A join whose slope cannot be judged (fewer than 3 overlap points a side) takes the moved value. The error column and the covariance grow; the values stay put to about 1e-4 of R (exactly, with a step at one join only; #422 asks whether the next join's fit should ignore the wider errors). The Script pane says `between_scans=True`. When to use it: when the joins' stated errors look too small (the join table's misses), or to compare fits. Either way, the covariance sidecar gives this step as its optional term `between_scan` (in the patch when on, offered when off), so a fitter can switch it on or off; its tails are heavier than a Gaussian's (the 95 % steps are in its provenance). The legacy patch never uses it.
+- **"Between-scan error" (2026-12-03, #375).** Preferences, Ref Patch group, beside "Foil prior"; on by default since 2026-12-08 (#520; off before). On, the joint patch adds to each join's factor error the step that real joins show between two scans and that the overlap fit cannot see (DATA_NEEDS 17c). It is a step from one spot to another, so it depends on whether the sample moved between the scans (Sample_X or Tilt; the join table's "sample moved"): moved *and* the slope changed across the join (the join table's "slope changes"), 3.3 % at Qz 0.05–0.25 1/Å when the overlap points are a minute or more apart and 12 % above 0.25, because the new spot differs in shape as well as level; moved otherwise, 0.80 % and 5.6 %; not moved, none below 0.25 and 5.6 % above, whatever the slope; none below 0.05 either way. Old files whose headers lack the motors count as moved. A join whose slope cannot be judged (fewer than 3 overlap points a side) takes the moved value. The error column and the covariance grow; the values stay put to about 1e-4 of R (exactly, with a step at one join only; #422 asks whether the next join's fit should ignore the wider errors). The Script pane says `between_scans=True`. When to use it: when the joins' stated errors look too small (the join table's misses), or to compare fits. Either way, the covariance sidecar gives this step as its optional term `between_scan` (in the patch when on, offered when off), so a fitter can switch it on or off; its tails are heavier than a Gaussian's (the 95 % steps are in its provenance). The legacy patch never uses it.
 
 - **Help, Error contributions, "Joins and misses" tab (2026-12-03).** One figure, three made-up replicates of the same join above Qz 0.25 (same earlier scan, three versions of the later one), each the two scans on top (R divided by the true curve; the later scan hollow as measured and filled once multiplied by the fitted factor) and below it the fitted factor f with ± σ and ± 3 σ against the true factor (1: the same absorber). A: a hit, f within 3 σ. B: the sample moved, the later scan came back 7 % brighter; the fit lines the scans up, but f is 6.6 σ from the truth: a miss. C: the new spot also has another slope; the shapes cross, the slope check flags it (z = −4.5) and f is 4 σ off. In green, the same factor with the reader's extra error X (5.6 % for B, 12 % for C): no longer misses. The caption defines, on this figure, the words the Between scans tab uses: join, overlap, earlier and later scan, scale factor f, error bar σ, true factor, hit, miss, step d = ln(f / true), sample moved, slope changed, extra error X. Read it before the Between scans tab. The data are made up from a fixed seed; the fit, the slope check and X are the reader's own.
 - **Help, Error contributions, "Between scans" tab (2026-12-03, #375).** Three figures, each with a plain title and a caption, that explain the between-scan step error (the "Between-scan error" preference above) without the study. Read them left to right:
@@ -2015,3 +2027,18 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **The Preferences dialog itself is unchanged.** It is built from one table (`prefsdialog.py`): a new option is one
   row there and one key in `lss_core/preferences.py` (and, in the tests, its key in the stored dict of
   `test_gui_preferences.py` and a deliberate rewrite of the dialog's fingerprint).
+
+## Tools > Studies…: the studies, public and private (#510, 2026-12-08)
+
+- **What:** a window listing every study of `docs/studies` and, once the private repository LSS_Reader2-private is
+  cloned, its studies too: each one's summary (its figures fitted to the pane), figures, files and status (private,
+  candidate, released, never). The filter takes any text, for example "candidate" or an issue number. Also
+  `python -m lss_toolbox --studies`. Code: `lss_toolbox/studies.py` (GUI-free), `lss_toolbox/studyview.py`.
+- **When:** to read a study's results and figures without leaving the reader, and to see which private studies wait
+  for a release tranche.
+- **Where it looks:** `$LSS_PRIVATE_STUDIES`, else the folder chosen with Choose folder… (kept as the preference
+  `private_studies_dir`), else a folder named LSS_Reader2-private beside LSS_Reader2 or in the home folder,
+  `Documents/GitHub` (GitHub Desktop), `source/repos`, `git` or `repos`.
+- **Caveats:** the private studies can be read only by those the owner invites to that repository; without a clone
+  the window says how to get one. The packaged program carries no documents, so it links to the public studies on
+  GitHub. The window only reads.

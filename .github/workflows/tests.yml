@@ -27,10 +27,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quick:
+  # #511: the quick suite as three jobs side by side, each with every third test (LSS_SHARD, tests/conftest.py):
+  # about 6-7 min a run instead of 17-20. The job "quick" at the end is green only when all three are, under the
+  # check name that the skills and merges wait on.
+  shard:
+    name: quick ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false             # every part runs to the end, so one run lists all of its failures
+      matrix:
+        shard: [1, 2, 3]
     env:
+      LSS_SHARD: ${{ matrix.shard }}/3
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
@@ -55,8 +64,12 @@ jobs:
         with:
           path: ${{ env.pythonLocation }}
           key: env-${{ runner.os }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('requirements.txt', 'requirements-dev.txt') }}-${{ steps.week.outputs.week }}
+      # #511: on the first run in three parts, apt-get update alone took 7 min on one part (a slow mirror; 10 s on
+      # the others). Install from the runner image's package lists first; update only when that fails.
       - name: Qt's system libraries (offscreen)
-        run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1
+        run: |
+          pkgs="libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1"
+          sudo apt-get install -y -q $pkgs || { sudo apt-get update -q && sudo apt-get install -y -q $pkgs; }
       - name: Install
         run: pip install -r requirements-dev.txt
       # #407: three fluorescence tests fail on some runs and pass on others with the same code; no single test
@@ -74,3 +87,16 @@ jobs:
         run: |
           if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; fi
           python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5
+
+  # The check of record (AGENTS.md rule 14): green when every part of the quick suite passed. Skipped when the run
+  # is cancelled (a newer push), so a cancelled run is never reported red.
+  quick:
+    needs: shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the quick suite passed
+        run: |
+          echo "the three parts: ${{ needs.shard.result }}"
+          test "${{ needs.shard.result }}" = success

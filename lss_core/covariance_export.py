@@ -286,8 +286,11 @@ def joint_covdata(per_scan, order, drops=None, factors=None, qc=0.0217, qoff=0.0
                 fac=[float(v) for v in res.factors], phi=[float(v) for v in res.phi],
                 joins=[dict(delta=j.delta, err=j.err, err_counting=j.err_counting, chi2_dof=j.chi2 / max(j.dof, 1),
                             dof=j.dof, order=j.order, n_ext=j.n_ext, space=j.space, likelihood=j.likelihood,
-                            prior=j.prior, prior_used=j.prior_used, z=j.z, why=j.why, flags=list(j.flags))
-                       for j in res.joins], merge=merge)
+                            prior=j.prior, prior_used=j.prior_used, z=j.z, why=j.why, flags=list(j.flags),
+                            **({} if j.bootstrap is None else dict(err_sandwich=j.err_sandwich,
+                                                                   bootstrap=dict(j.bootstrap))))
+                       for j in res.joins], merge=merge,
+                step_error='bootstrap' if any(j.bootstrap is not None for j in res.joins) else 'sandwich')
     if dark:
         prov['dark_points_one_count'] = dark
     return from_stitched(st, ['S%s' % k for k in order], prov)

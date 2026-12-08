@@ -481,6 +481,8 @@ GID = {
             C('gidHardSlitSpinBox', 'Hard slit (mm)'),
             C('gidPinholeCheckBox', 'Pinhole: angle per column'),
             ROW(C('gidPinholeDistSpinBox', 'S4–detector (mm)'), C('gidFitDistancePushButton', 'Fit')),
+            C('gidDistanceComboBox', 'When none is typed',
+              items=['calibrated per set (header where it cannot be)', 'the header value']),   # #483
             C('gidFitLabel', 'fitted: —'),
             C('gidDistanceLabel', 'Sample–detector: 650 mm'),
             C('gidNormaliseComboBox', 'Normalise', items=['per monitor', 'absorbers out', 'per incident photon']),
@@ -858,6 +860,8 @@ EXPORT = [
 Q14 = 'dead today; retired pending owner question 14'
 INLINE = 'nothing to close: the window\'s contents are now inline'
 RETIRED = {
+    'excessFractionLineEdit': "The Errors pane's second within-scan term (#457, 2026-12-08); this layout's Errors "
+                              "group shows the counting scale, which stands for both",
     'pilSaveImagePushButton': "The main window's Save image… below the Pilatus view (#465); this layout has no save buttons in a tab (D61)",
     'burnDoseSummaryLabel': 'The Burn tab\'s verdict card in this layout; the main window shows it in the burn dock (F109)',
     'burnDock': 'The Burn tab in this layout; the main window docks the burn window (F95 B10)',

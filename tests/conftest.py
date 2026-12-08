@@ -48,6 +48,9 @@ os.environ['LSS_READER_PROCESSES'] = '0'
 # measures every frame). The tests of those features turn them on with monkeypatch.setenv(..., '1').
 os.environ['LSS_READER_LIVE_AT_OPEN'] = '0'
 os.environ['LSS_READER_GID_AUTO_BURN'] = '0'
+# #374: the stitched output's bootstrap step error (the default, 150-1000 refits a join) would add about a second to
+# every Ref Patch of the suite: the fit's own error here; tests/test_step_bootstrap.py turns it on
+os.environ['LSS_READER_STEP_ERROR'] = 'sandwich'
 # the image cache's default budget is a quarter of the machine's memory (4 GB
 # here) in every test process; each test's data are new files, never hit again
 os.environ.setdefault('LSS_READER_RAM_CACHE_MB', '512')
@@ -85,11 +88,33 @@ def is_fitbench_copy(filename):
     return name.startswith(FITBENCH_COPY) and name.endswith('.py') and name not in FITBENCH_KEPT
 
 
+SHARD_ENV = 'LSS_SHARD'      # 'i/N': only every N-th test, from the i-th (CI runs the quick suite as N jobs, tests.yml)
+
+
+def shard_of(nodeids, shard):
+    """The test ids of shard 'i/N': every N-th of ``nodeids`` in sorted order, from the i-th. Spread this way, a
+    file's tests land in every shard, so the shards take about equal time."""
+    try:
+        i, n = (int(x) for x in shard.split('/'))
+    except ValueError:
+        i = n = 0
+    if not 1 <= i <= n:
+        raise pytest.UsageError('%s=%s: give i/N with 1 <= i <= N' % (SHARD_ENV, shard))
+    return set(sorted(nodeids)[i - 1::n])
+
+
 @pytest.hookimpl(tryfirst=True)       # before -m deselects by marker
 def pytest_collection_modifyitems(config, items):
     for item in items:
         if is_fitbench_copy(item.fspath):
             item.add_marker(pytest.mark.fitbench)
+    shard = os.environ.get(SHARD_ENV)
+    if shard:
+        mine = shard_of([it.nodeid for it in items], shard)
+        dropped = [it for it in items if it.nodeid not in mine]
+        if dropped:
+            config.hook.pytest_deselected(items=dropped)
+            items[:] = [it for it in items if it.nodeid in mine]
 
 
 def _wants_serial(config):

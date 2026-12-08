@@ -91,6 +91,7 @@ def test_no_width_error_where_the_width_is_not_fitted_on_the_sum():
     assert not kept['fallback'] and len(kept['width_err']) == len(wide)
 
 
+@pytest.mark.slow       # 74 s on CI (#439); the width error's wiring is the three tests above, in quick
 def test_the_width_error_makes_a_wide_line_honest(monkeypatch):
     """Known truth, 16 series of 10 (not one seed): a line of 1500 counts at 1.4 × the detector's width, where the
     sum's width is held but poorly determined. Measured 2026-12-04 (60 series, docs/notes/

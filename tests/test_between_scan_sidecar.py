@@ -48,7 +48,7 @@ def test_the_term_is_the_chain_with_only_the_steps():
 
 def test_on_it_is_taken_out_of_stitch_and_given_as_optional(run, tmp_path):
     exp, scans = run
-    off = exp.reflectivity(scans, errors='budget')
+    off = exp.reflectivity(scans, errors='budget', between_scans=False)
     on = exp.reflectivity(scans, errors='budget', between_scans=True)
     ref_on, _ = on.covariance()
     ref_off, _ = off.covariance()

@@ -577,7 +577,8 @@ def error_parts(detector, monitor):
     same units: (counting in the signal box, counting in the background
     boxes, the counting scale's excess, the monitor). Their squares add to
     netROI's error squared. Budget: the counting parts unscaled, the excess
-    sqrt(s² - 1) times their sum, the monitor amplitudes on the net signal.
+    sqrt((s² - 1) × their sum² + (X · net)²) (the counting scale and the
+    excess fraction, #457), the monitor amplitudes on the net signal.
     Legacy: each pixel's I/M² is counting and its I²/M³ is the monitor, in
     each box as netROI combines them; no excess."""
     p = detector.roiParts
@@ -589,6 +590,8 @@ def error_parts(detector, monitor):
             for key, a in p['monitor'][k].items():
                 amps[key] = amps.get(key, 0.0) - a / 2.0
         mon = float(np.sum([a * a for a in amps.values()])) if amps else 0.0
+        v = p['values']
+        xf = float(getattr(detector.errors, 'excess_fraction', 0.0)) * (v[0] - (v[2] + v[4]) / 2.0)   # #457
     else:
         img, err = detector.imageData, detector.errorData
         cnt, mvar = [], []
@@ -599,10 +602,10 @@ def error_parts(detector, monitor):
         cnt += [0.0] * (3 - len(cnt))
         mvar += [0.0] * (3 - len(mvar))
         cS, cL, cR = cnt
-        s = 1.0
+        s, xf = 1.0, 0.0
         mon = mvar[0] + (mvar[1] + mvar[2]) / 4.0
     bgc = math.sqrt((cL ** 2 + cR ** 2) / 4.0)
-    excess = math.sqrt(max(s * s - 1.0, 0.0)) * math.sqrt(cS ** 2 + bgc ** 2)
+    excess = math.sqrt(max(s * s - 1.0, 0.0) * (cS ** 2 + bgc ** 2) + xf * xf)
     return (float(cS), float(bgc), float(excess), math.sqrt(mon))
 
 
@@ -726,6 +729,27 @@ def drop_points(per_scan, order, points, drops):
         data_q = np.concatenate([data_q[:o1[-1] + 1], tail_q])
         data_o = data_o[:o1[-1] + 1] + list(tail_o)
     return removed, data_o
+
+
+def without_dropped(per_scan, order, points, drops):
+    """``per_scan`` and ``points`` with the rows the patch dialog's ``drops`` remove taken out of their scans, as a
+    mask of them would (``drop_points``): what the between-scan step error reads (#520: a dropped point must not
+    set a join's first Qz, its minutes or its slope, so a drop and the same point masked give the same term).
+    Unchanged when there are no drops or no point numbers, or the drops can't be placed."""
+    if not drops or not points or any(k not in points for k in order):
+        return per_scan, points
+    try:
+        removed, _ = drop_points(per_scan, order, points, drops)
+    except ValueError:
+        return per_scan, points
+    gone = set(removed)
+    ps, pp = dict(per_scan), dict(points)
+    for k in order:
+        keep = [i for i, p in enumerate(points[k]) if (int(k), int(p)) not in gone]
+        if len(keep) < len(points[k]):
+            ps[k] = np.atleast_2d(np.asarray(per_scan[k], float))[keep]
+            pp[k] = [points[k][i] for i in keep]
+    return ps, pp
 
 
 PATCH_METHODS = ('joint', 'legacy')

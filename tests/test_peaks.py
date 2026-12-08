@@ -251,6 +251,17 @@ def test_scan_shape_picks_peak_edge_or_box():
     assert box.peaks[0].centre == pytest.approx(-0.05, abs=0.01) and box.peaks[0].fwhm == pytest.approx(0.7, abs=0.02)
 
 
+def test_line_index_picks_the_peak_nearest_the_first_centre():
+    """Quick (#439): line_index on a result built by hand, the tallest peak first as fit_series orders them. The
+    fit itself is the slow test below."""
+    def peak(centre, height):
+        return peaks.Peak(centre, 0.001, 0.18, 0.01, height, 1.0, height * 0.19, 1.0)
+    ref = peaks.FitResult([peak(8.26, 400.0), peak(8.631, 60.0)], np.zeros(2), 8.5, 1.0, 1.0, (7.8, 9.3), 151, True)
+    assert peaks.line_index(ref, (8.631, 8.26)) == 1 and peaks.line_index(ref, (8.25,)) == 0
+    assert peaks.line_index(ref) == 0 and peaks.line_index(peaks.FitResult([], np.zeros(0), 0, 1, 0, (0, 1), 0, False)) is None
+
+
+@pytest.mark.slow       # 23 s on CI (#439): the two-line fit takes thousands of iterations; quick: the test above
 def test_line_index_is_the_first_given_line_not_the_tallest():
     """F90, P5 (2026-11-24): with several lines placed, the line asked for
     is the first one given (the element's), even when another is taller."""
@@ -270,10 +281,21 @@ def test_series_fits_each_spectrum_by_poisson_likelihood():
     """F90 P1 (the default since 2026-11-24, rule 12): each spectrum's
     heights by Poisson maximum likelihood. A line of ~300 counts on 1 count
     per channel: the old data weights read it low (Neyman's χ²), the
-    Poisson step does not; at high counts the two agree."""
+    Poisson step does not; at high counts the two agree. Quick (#439): 5
+    seeds (Neyman's mean −7.8 standard errors there, Poisson's −0.2); the
+    40 seeds are the slow test below."""
+    _poisson_against_data(5)
+
+
+@pytest.mark.slow       # 55 s on CI (#439); 5 seeds are the quick test above
+def test_series_fits_each_spectrum_by_poisson_likelihood_over_40_seeds():
+    _poisson_against_data(40)
+
+
+def _poisson_against_data(seeds):
     e = np.linspace(5.6, 7.2, 161)
     got = {'poisson': [], 'data': []}
-    for seed in range(40):
+    for seed in range(seeds):
         mu = 1.0 + _gauss(e, 6.40, 0.15, 20.0)                   # area ≈ 20 × 0.15 × 1.0645 / 0.01 = 319 counts
         ys = [_poisson(mu, 100 * seed + k) for k in range(8)]
         sig = [np.sqrt(y) for y in ys]                            # as normalise_spectrum: 0 where no counts

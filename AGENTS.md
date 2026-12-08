@@ -61,6 +61,8 @@ on private data are in `docs/PRIVACY.md`.
     - a new or changed method: a row in `docs/COMPARISONS.md` (old against new, data, result, evidence, how to
       regenerate);
     - a new script in `tests/tools/`: its item in `lss_toolbox/catalog.py` (the quick suite checks this).
+    - a change to an error term: its row in `docs/UNCERTAINTY.md` (in the error bar or not, its size and source,
+      its status).
 
     **Make no bookkeeping-only commits.** Generated files are brought up to date only before a release or when
     someone asks (the `tools-freshness` skill), then checked by `pytest -m release`:
@@ -100,27 +102,41 @@ on private data are in `docs/PRIVACY.md`.
 push to `chemmatcars/LSS_Reader`, the original this fork came from. Start from
 `git fetch origin && git log -1 --oneline origin/main`.
 
-**Sessions on the owner's PC** (the three lanes) push to `main` directly. Pushing needs no permission.
-- Run `git pull --rebase origin main` before starting and before every push.
-- Never force-push `main` or rewrite pushed history. If a rebase conflicts in someone else's lines,
-  `git rebase --abort` and ask on the task's issue.
+**`main` takes pull requests only, each merged once CI's `quick` is green on its head** (owner, 2026-12-08:
+"PRs that merge themselves. The private repo should act as a sink for privacy problematic portions"; #514).
+- A branch rule on `main` requires the check `quick` for every session alike, since all share one GitHub
+  account; `main` can't be force-pushed or deleted.
+- Nobody reviews these pull requests for privacy. What could be private goes to LSS_Reader2-private instead
+  (`docs/PRIVACY.md`); the hooks still read every push, and main man's periodic audit stays.
+- Never force-push or rewrite pushed history, on any branch.
+- Numbered rows (C-numbers in `COMPARISONS.md`, `DATA_NEEDS` rows, invariant I-numbers) take the next free
+  number after the merge of `origin/main`.
+- If `main` turns red after a merge, the merge's author fixes or reverts it at once, by a pull request.
+
+**Sessions on the owner's PC** (the three lanes) each push one branch, `claude/main-man`, `claude/gui` or
+`claude/local-data`, and let its pull request merge itself:
+
+    git fetch origin && git merge origin/main             # before work and before every push
+    git push -u origin HEAD:claude/<lane>
+    gh pr create --base main --head claude/<lane> --fill  # once per pull request; later pushes join it
+    gh pr merge claude/<lane> --auto --merge              # it merges itself, with a merge commit, once quick is green
+
 - Push when a piece of work is done, and at the latest at the end of every turn that changed files. Work in
   progress may go too, marked "WIP", if the tests of what it touches pass.
-- When main man sets a push order on #55, follow it.
-- Numbered rows (C-numbers in `COMPARISONS.md`, `DATA_NEEDS` rows, invariant I-numbers) take the next free
-  number after the pull.
-- CI checks every push to `main`. If yours turns it red, fix it or revert your commit at once.
+- If its CI turns red, fix it on the branch and push again; `main` stays green meanwhile.
+- After the merge, bring the branch level: `git fetch origin && git merge --ff-only origin/main`.
+- When main man sets a merge order on #55, follow it.
 
-**Cloud sessions** can push only their own `claude/<name>` branch.
+**Cloud sessions** push only their own `claude/<name>` branch.
 - Merge `origin/main` into it before every push.
 - It reaches `main` by a pull request merged with a merge commit, never squash or rebase, once CI is green on
-  the head merged (the `merge-to-main` skill). Main man merges the perf session's; other cloud sessions merge
-  their own.
+  the head merged (the `merge-to-main` skill; `gh pr` is refused in the cloud, so it is done by REST). Main man
+  merges the perf session's; other cloud sessions merge their own.
 - A pull request is a record: never leave one open. Afterwards, bring the branch level with `main`.
 
-**No other branches.** One exception: `claude/figures-on-runner`, which the workflow "figures on the runner"
-pushes. Main man merges its pull request once its quick run is green. **Never merge
-`claude/local-data-mca-encrypted`.**
+**No other branches** than each session's own `claude/<name>`. One exception: `claude/figures-on-runner`, which
+the workflow "figures on the runner" pushes. Main man merges its pull request once its quick run is green.
+**Never merge `claude/local-data-mca-encrypted`.**
 
 ## Privacy
 
@@ -131,6 +147,8 @@ publishing anything derived from private data.
   or dates of private runs.
 - The repository is public, and pushed history is permanent: a leak is fixed forward; only the owner may decide
   otherwise.
+- **Studies on private data write to the private repository LSS_Reader2-private** (owner, 2026-12-08), cloned
+  beside this one; only a release tranche brings anything from it here (`docs/PRIVACY.md`, its `RELEASE.md`).
 
 **Enable the hooks once per clone:** `git config core.hooksPath .githooks`. On Windows, also
 `git config lss.python <path to python.exe>`: a bare `python` can be the Microsoft Store stub.
@@ -182,7 +200,8 @@ data.
 
     pip install -r requirements-dev.txt   # a fresh cloud session lacks PyQt5 etc.: ~10 s
     pytest tests/test_<area>.py   # what you changed: run this locally (rule 14)
-    pytest                 # quick suite, ~5 min; CI runs it on every pull request and push to main
+    pytest                 # quick suite, ~16 min on 4 CPUs; CI runs it as three jobs side by side (#511) on every pull
+                           # request and push to main; LSS_SHARD=2/3 pytest reruns one part as CI did
     pytest -m slow         # real-data regressions, ~4 min: when real-data reduction or a dialog's input changed
     pytest -m sweep        # crash inventory, ~9 min, in the background: when the window changed
     pytest -m fitbench     # the frozen copy of xrf-fitbench's tests, nightly only (#417; their master runs them)
@@ -203,6 +222,7 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
 | `docs/notes/` | Notes, one file per entry (rule 5); template in its `README.md` |
 | `docs/physics_notes.md` | The invariants table (live) and the Q&A log up to 2026-11-27 (frozen) |
 | `docs/OUTPUT_DECISIONS.md`, `docs/COMPARISONS.md` | Every default or decision that changes output numbers; old-vs-new method comparisons (`docs/comparisons_data/`: their CSVs, public data only) |
+| `docs/UNCERTAINTY.md` | The uncertainty account: every error term of every reduction flow, its size and status, and where a study pays (owner, 2026-12-08) |
 | `docs/MANUAL_NOTES.md`, `docs/manual/` | Breadcrumbs for the manual, and the manual; `controls.md` is generated by `tests/tools/dump_tooltips.py` |
 | `docs/FEATURE_REQUESTS.md`, `docs/SCOPE.md` | Requirements R1–R4 and requests F1… (add new ones with the date); the plan, with every request placed |
 | `docs/ASSESSMENT.md`, `docs/PHYSICS_ISSUES.md` | Structure, physics to preserve, numbered defects; physics and mathematics issues, with sizes and how each is known |
@@ -227,6 +247,7 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
 | `tests/`, `docs/SYNTHETIC_DATA.md`, `tests/synthetic/` | The suite (`synth.py`, `sweep.py`); synthetic data with a known truth, up to a whole beamtime (`synthetic.beamtime.cached('medium')`) |
 | `sample_data/NX_school/`, `sample_data/pilatus1m_released/` | Real public data: the NX school beamtime; three released Pilatus 1M frames |
 | `sample_data/bu/`, `sample_data/private/` | The owner's private data: git-ignored, never committed. What may be published from it: `docs/PRIVACY.md` |
+| `LSS_Reader2-private` (a private repository, cloned beside this one) | Studies made from private data, and the release tranches that bring some of them here (owner, 2026-12-08); Tools > Studies… shows them |
 
 ## Things that will bite you
 

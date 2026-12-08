@@ -87,17 +87,18 @@ def test_an_exact_background_is_taken_out_exactly(flat):
     assert np.all(E1[ok] > E0[ok])                                 # N = S + kB counts more: more noise
 
 
-def test_the_maps_errors_cover_its_scatter_with_a_measured_background(flat):
+@pytest.mark.parametrize('draws', [2, pytest.param(20, marks=pytest.mark.slow)])     # 20: 63 s on CI (#439)
+def test_the_maps_errors_cover_its_scatter_with_a_measured_background(flat, draws):
     """Poisson frames on a background of 20 counts a pixel (70 × the signal), the background frame measured once
     at the same monitor (its own Poisson noise): (map − truth) / σ has spread 1.0007 and mean 0.003 (measured
-    2026-12-05, 54054 cells × 20 draws). With σ_B left out the spread is 1.42: the background frame's noise is
-    half of the variance. As before #466 (the normalised difference binned as counts) the map was ×8.4e-6 of the
-    truth and its error ×2.5e-4 of this one's."""
+    2026-12-05, 54054 cells × 20 draws; 1.012 and 0.003 over the first 2). With σ_B left out the spread is 1.42:
+    the background frame's noise is half of the variance. As before #466 (the normalised difference binned as
+    counts) the map was ×8.4e-6 of the truth and its error ×2.5e-4 of this one's. Quick (#439): 2 draws."""
     rng = np.random.default_rng(466)
     D0, _ = _map(flat)
     ok = np.isfinite(D0)
     pulls, short = [], []
-    for _ in range(20):
+    for _ in range(draws):
         MB = 1.0e6
         NB = rng.poisson(2e-5 * MB, np.shape(flat[0].data)).astype(float)
         B, VB = NB / MB, NB / MB ** 2
@@ -113,6 +114,7 @@ def test_the_maps_errors_cover_its_scatter_with_a_measured_background(flat):
     assert np.std(short) > 1.15
 
 
+@pytest.mark.slow       # 74 s on CI (#439): four patches of NX 11 + 12; a background is an option, not a default
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
 def test_which_bins_a_level_keeps_does_not_depend_on_the_last_bits_of_the_background():
     """#467: NX 11 + 12 with frame 0 of scan 11 as the background at factor 1 (a frame with its own peaks, so much
@@ -164,6 +166,26 @@ def test_the_slit_patch_takes_the_background_out_of_the_counts():
 
 @pytest.mark.gui
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_a_background_at_factor_0_leaves_the_frames_counts_as_they_were(window, qapp, recorder, tmp_path):
+    """Quick (#439): at factor 0 the counts and variances the patch receives are those read without a
+    background, frame by frame (the maps themselves are the slow test below); at factor 1 the background
+    frame's own counts net to 0."""
+    w = window
+    _, _, bg_frame, before = _nx_with_background(w, qapp, tmp_path, '0', patch=False)
+    gpar = w.gidEffectiveParams()
+    after = w.gidFrames()
+    assert len(after) == len(before) and all(f.background is not None for f in after)
+    for a, b in zip(gidmod.pinhole_frames(before, gpar)[0], gidmod.pinhole_frames(after, gpar)[0]):
+        n0, v0 = pinhole.frame_counts(a)
+        n1, v1 = pinhole.frame_counts(b)
+        assert np.allclose(n1, n0, rtol=1e-9, atol=0) and np.allclose(v1, v0, rtol=1e-9, atol=0)
+    _factor_1_nets_the_background_frame(w, qapp, gpar, bg_frame)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.slow       # 110 s on CI (#439); the frames' counts are the quick test above
+@pytest.mark.gui
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
 def test_a_background_at_factor_0_leaves_the_windows_map_as_it_was(window, qapp, recorder, tmp_path):
     """Before #466: ×4.5e-5 in the map, ×0.0067 in its error. Now equal to rounding. At factor 1 the
     background frame's own counts net to 0 (the scale k is the frame's). No map is patched at factor 1: this
@@ -171,12 +193,17 @@ def test_a_background_at_factor_0_leaves_the_windows_map_as_it_was(window, qapp,
     response cannot use, and on CI's Linux runner the patch then refused ("middle Qz has no 2theta bins in
     common", run 47558847104, 2026-12-05) where it ran here."""
     w = window
-    D0, E0, bg_frame = _nx_with_background(w, qapp, tmp_path, '0')
+    D0, E0, bg_frame, _ = _nx_with_background(w, qapp, tmp_path, '0')
     gpar = w.gidEffectiveParams()
     D1, E1 = _patch(w, gpar)
     ok = np.isfinite(D0)
     assert ok.sum() > 1000 and np.array_equal(ok, np.isfinite(D1))
     assert np.allclose(D1[ok], D0[ok], rtol=1e-9, atol=0) and np.allclose(E1[ok], E0[ok], rtol=1e-9, atol=0)
+    _factor_1_nets_the_background_frame(w, qapp, gpar, bg_frame)
+    assert recorder.exceptions == []
+
+
+def _factor_1_nets_the_background_frame(w, qapp, gpar, bg_frame):
     w.ui.bgFacLineEdit.setText('1')
     w.ui.bgFacLineEdit.returnPressed.emit()
     qapp.processEvents()
@@ -188,7 +215,6 @@ def test_a_background_at_factor_0_leaves_the_windows_map_as_it_was(window, qapp,
     use = raw >= 0
     assert f0.background_scale > 0 and np.max(np.abs(n[use])) < 1e-9 * raw.max()
     assert np.allclose(v[use], raw[use] + np.asarray(f0.error, float)[use] ** 2, rtol=1e-9)
-    assert recorder.exceptions == []
 
 
 def _patch(w, gpar):
@@ -203,9 +229,10 @@ def _select(w, qapp, scans):
     qapp.processEvents()
 
 
-def _nx_with_background(w, qapp, tmp_path, factor):
-    """NX 11 + 12 open, their map without a background (D0, E0), then the frames read again with frame 0 of
-    scan 11 as the window's background at ``factor``. Returns (D0, E0, the background frame's index)."""
+def _nx_with_background(w, qapp, tmp_path, factor, patch=True):
+    """NX 11 + 12 open, their map without a background (D0, E0; None without ``patch``), then the frames read
+    again with frame 0 of scan 11 as the window's background at ``factor``. Returns (D0, E0, the background
+    frame's index, the frames read without a background)."""
     import sweep
     w.prefs['auto_save'] = False
     w.prefs['gid_background_patch'] = False
@@ -215,7 +242,8 @@ def _nx_with_background(w, qapp, tmp_path, factor):
     _select(w, qapp, (11, 12))
     gpar = w.gidEffectiveParams()
     assert gpar.pinhole
-    D0, E0 = _patch(w, gpar)
+    before = w.gidFrames()
+    D0, E0 = _patch(w, gpar) if patch else (None, None)
     sweep._select_images(w, qapp, [0])
     qapp.processEvents()
     (bg_frame,) = w.selectedPilFramesNums
@@ -225,9 +253,25 @@ def _nx_with_background(w, qapp, tmp_path, factor):
     w.ui.backgroundListWidget.item(0).setSelected(True)
     qapp.processEvents()
     assert set(w.pilBgScale) == set(w.selectedPilFramesNums)
-    return D0, E0, bg_frame
+    return D0, E0, bg_frame, before
 
 
+@pytest.mark.gui
+@pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
+def test_a_background_maps_recipe_names_its_background(window, qapp, recorder, tmp_path):
+    """Quick (#439): with a background on, the map's recipe names the background frames and their factor, and a
+    frame added to the Background list is read again as counts first; that the recipe remakes the map is the
+    slow test below."""
+    w = window
+    _, _, bg_frame, _ = _nx_with_background(w, qapp, tmp_path, '0.02', patch=False)
+    point = int(w.pilFrameNum[bg_frame])
+    recipe = w.recipe(lambda name: w.gidScript(name, 'Q'))
+    assert 'background={11: [%d]}' % point in recipe and 'background_factor=0.02' in recipe
+    _a_frame_added_while_a_background_is_on(w, qapp)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.slow       # 46 s on CI (#439): three patches; the recipe's text is the quick test above
 @pytest.mark.gui
 @pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')
 def test_a_background_map_has_a_recipe_that_remakes_it(window, qapp, recorder, tmp_path):
@@ -238,7 +282,7 @@ def test_a_background_map_has_a_recipe_that_remakes_it(window, qapp, recorder, t
     positive where the fitted response needs them (#467)."""
     from lss_core import live, workbook
     w = window
-    D0, _, bg_frame = _nx_with_background(w, qapp, tmp_path, '0.02')
+    D0, _, bg_frame, _ = _nx_with_background(w, qapp, tmp_path, '0.02')
     gpar = w.gidEffectiveParams()
     D, E = _patch(w, gpar)
     assert not np.allclose(D, D0, equal_nan=True)                    # the background is taken out
@@ -272,10 +316,17 @@ def test_a_background_map_has_a_recipe_that_remakes_it(window, qapp, recorder, t
     assert 'background={11: [%d]}' % point in one
     _, res2, _, _ = live.remake(one, [11, 12], exp)
     assert np.allclose(res2.data, D, rtol=1e-9, atol=0, equal_nan=True)
-    # a frame added to the Background list while a background is on: clearing the list drops its selection, so
-    # the window reads the frame again as counts before it keeps it; the recipe names it, and its background
-    # (Experiment.gid_background) is the window's to rounding
+    _a_frame_added_while_a_background_is_on(w, qapp)
+    assert recorder.exceptions == []
+
+
+def _a_frame_added_while_a_background_is_on(w, qapp):
+    """A frame added to the Background list while a background is on: clearing the list drops its selection, so
+    the window reads the frame again as counts before it keeps it; the recipe names it, and its background
+    (Experiment.gid_background) is the window's to rounding. Frames from another SPEC file cannot be named."""
+    from lss_core import live
     import sweep
+    exp = Experiment(NX)
     sweep._select_images(w, qapp, [1])
     qapp.processEvents()
     assert w.pilBgScale                                               # read with the background on
@@ -294,7 +345,6 @@ def test_a_background_map_has_a_recipe_that_remakes_it(window, qapp, recorder, t
     # background frames added from another SPEC file cannot be named: no script line, no recipe
     w.bgSpec = 'another SPEC file'
     assert w.gidScript('x', 'Q').startswith('#') and w.recipe(lambda name: w.gidScript(name, 'Q')) == ''
-    assert recorder.exceptions == []
 
 
 def test_frame_counts_masks_and_does_not_clip():

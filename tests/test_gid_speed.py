@@ -152,9 +152,14 @@ def _compare(a, b):
         assert a == b
 
 
-def test_the_patch_does_not_depend_on_the_number_of_workers(monkeypatch):
-    frames = make_gid_frames(3, nscans=2)             # two scans a level: each level logs its scan join
-    gp = gm.GIDParams.for_detector((NR, NC))
+# quick (#439): 11 frames a level on a detector of 200 rows; the full size (21 frames, 487 rows) nightly
+SIZES = [dict(dths=np.arange(14.0, 16.01, 0.2), rows=200), pytest.param(dict(rows=NR), marks=pytest.mark.slow)]
+
+
+@pytest.mark.parametrize('size', SIZES)
+def test_the_patch_does_not_depend_on_the_number_of_workers(monkeypatch, size):
+    frames = make_gid_frames(3, nscans=2, **size)     # two scans a level: each level logs its scan join
+    gp = gm.GIDParams.for_detector((size['rows'], NC))
     res = []
     for w in ('1', '4'):
         monkeypatch.setenv('LSS_READER_WORKERS', w)
@@ -165,6 +170,7 @@ def test_the_patch_does_not_depend_on_the_number_of_workers(monkeypatch):
     assert ranks and ranks == sorted(ranks)                              # the log lists the levels in order
 
 
+@pytest.mark.slow       # 59 s on CI (#439); I47's quick check is the synthetic test above
 def test_nx_patch_does_not_depend_on_the_number_of_workers(monkeypatch):
     frames, _ = Experiment(SPEC).gid_frames([11, 12])
     gp = gm.GIDParams.for_detector(np.shape(frames[0].data))
@@ -176,9 +182,10 @@ def test_nx_patch_does_not_depend_on_the_number_of_workers(monkeypatch):
     _compare(res[0], res[1])
 
 
-def test_progress_counts_levels_up_and_ends_joined(monkeypatch):
-    frames = make_gid_frames(3)
-    gp = gm.GIDParams.for_detector((NR, NC))
+@pytest.mark.parametrize('size', SIZES)
+def test_progress_counts_levels_up_and_ends_joined(monkeypatch, size):
+    frames = make_gid_frames(3, **size)
+    gp = gm.GIDParams.for_detector((size['rows'], NC))
     for w in ('1', '4'):
         monkeypatch.setenv('LSS_READER_WORKERS', w)
         calls = []

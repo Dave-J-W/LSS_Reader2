@@ -29,9 +29,12 @@ def _map(frames, gp, det):
     return [np.asarray(v, float) for v in gid.map_arrays(a)]
 
 
-@pytest.mark.parametrize('pinhole', [True, False])
-def test_absorbers_and_photons_scale_a_one_setting_map(nx11, pinhole):
+@pytest.mark.parametrize('pinhole, first', [(True, 9), pytest.param(True, None, marks=pytest.mark.slow), (False, None)])
+def test_absorbers_and_photons_scale_a_one_setting_map(nx11, pinhole, first):
+    """Quick (#439): the pinhole map of the first 9 frames; all of scan 11's frames (106 s on CI, three patches)
+    nightly. The scale does not depend on how many frames are patched."""
     exp, frames, det, gp = nx11
+    frames = frames[:first]
     gp = dataclasses.replace(gp, pinhole=pinhole)
     assert gp.normalise == 'monitor' and gid.GIDParams().normalise == 'monitor'
     base = _map(frames, gp, det)

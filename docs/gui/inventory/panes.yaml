@@ -127,12 +127,23 @@
   label: "Counting scale"
   where: "Errors pane"
   handler: setErrorModel
-  does: "Budget only: multiplies the counting part of each reflectivity point's error (default 1.12, the within-scan scatter of real data; C63, DATA_NEEDS 17a)"
+  does: "Budget only: multiplies the counting part of each reflectivity point's error (default 1.08 with the excess fraction, the within-scan scatter of real data; C112, #457; 1.12 alone before)"
   workflows: [session, reflectivity]
   needs: ""
   shown: with errorDock
   tooltip: true
-  notes: "Default since 2026-11-28 (the owner). Disabled under Legacy. Saved in and restored from the workbook's settings."
+  notes: "Default since 2026-11-28 (the owner); 1.08 with the excess fraction since 2026-12-08 (#457). Disabled under Legacy. Saved in and restored from the workbook's settings."
+- id: excessFractionLineEdit
+  kind: lineedit
+  label: "Excess fraction (%)"
+  where: "Errors pane"
+  handler: setErrorModel
+  does: "Budget only: adds this fraction of each reflectivity point to its error in quadrature, independent from point to point (default 0.135 %, the median of 17 beamtimes; C112, #457)"
+  workflows: [session, reflectivity]
+  needs: ""
+  shown: with errorDock
+  tooltip: true
+  notes: "Default since 2026-12-08 (the owner, #457). Disabled under Legacy. Saved in and restored from the workbook's settings (0 for one saved before)."
 - id: monitorKindComboBox
   kind: combo
   label: "Monitor model"

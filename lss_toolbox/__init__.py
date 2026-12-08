@@ -18,7 +18,10 @@ from what's in the repo and so don't drift").
 - ``render``: ``docs/TOOLS.md``, written from the catalogue (a test keeps
   it in step);
 - ``window`` / ``menu`` (Qt): the Tools window with one page per item, and
-  the Tools menu the reader installs (``menu.install(main_window)``).
+  the Tools menu the reader installs (``menu.install(main_window)``);
+- ``studies`` / ``studyview`` (Qt): the Studies window, Tools > Studies…:
+  the summaries and figures of docs/studies and, once downloaded, of the
+  private repository LSS_Reader2-private (owner, 2026-12-08).
 
 Runs as its own program too: ``python -m lss_toolbox`` (the window),
 ``python -m lss_toolbox --render`` (rewrites docs/TOOLS.md),
