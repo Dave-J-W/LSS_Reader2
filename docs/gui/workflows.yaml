@@ -72,7 +72,7 @@ shared_steps:
   - id: shared.errors
     do: Choose the error model (Budget default since 2026-11-28, counting part x 1.12; or Legacy)
     where: Errors pane (dock)
-    controls: [errorModeComboBox, monitorKindComboBox, errorModel_sigma, countingScaleLineEdit]
+    controls: [errorModeComboBox, monitorKindComboBox, errorModel_sigma, countingScaleLineEdit, excessFractionLineEdit]
     user_decides: Budget (default; its counting scale, 1.12) or Legacy (the byte-identical legacy files)
     automatic: yes
     could_be_automatic: ""

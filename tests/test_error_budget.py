@@ -342,13 +342,17 @@ def test_nx_reflectivity_budget_changes_only_errors(exact, monkeypatch):
 
 def test_the_default_is_budget_with_the_counting_part_scaled():
     """The owner, 2026-11-28 (after DATA_NEEDS 17a, #204): with no errors= a
-    reduction uses budget errors with the counting part x 1.12; 'budget' and
-    a dict without 'counting_scale' keep scale 1, and 'legacy' stays legacy."""
+    reduction uses budget errors with the counting part scaled, x 1.08 plus
+    X = 0.135 % since 2026-12-08 (#457; x 1.12 alone before); 'budget' and a
+    dict without 'counting_scale' or 'excess_fraction' keep scale 1 and X 0,
+    and 'legacy' stays legacy."""
     from lss_core import errors as errmod
     d = as_model(None)
-    assert d is errmod.DEFAULT and d.budget and d.counting_scale == 1.12 == errmod.DEFAULT_COUNTING_SCALE
+    assert d is errmod.DEFAULT and d.budget and d.counting_scale == 1.08 == errmod.DEFAULT_COUNTING_SCALE
+    assert d.excess_fraction == 0.00135 == errmod.DEFAULT_EXCESS_FRACTION
     assert d.monitor == MonitorModel()
     assert as_model('budget').counting_scale == 1.0 and as_model({'mode': 'budget'}).counting_scale == 1.0
+    assert as_model('budget').excess_fraction == 0.0 == as_model({'mode': 'budget'}).excess_fraction
     assert not as_model('legacy').budget
     assert as_model(eval(script_kw(d).split('=', 1)[1])) == d               # the default round-trips too
 

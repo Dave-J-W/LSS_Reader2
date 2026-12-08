@@ -15,7 +15,8 @@ def test_mca_channels_take_no_counting_scale():
     m = 1e5
     default = fluorescence.normalise_spectrum(counts, par, m, cal, errors=None)
     unscaled = fluorescence.normalise_spectrum(counts, par, m, cal, errors='budget')
-    assert errors.DEFAULT.counting_scale == errors.DEFAULT_COUNTING_SCALE == 1.12
+    assert errors.DEFAULT.counting_scale == errors.DEFAULT_COUNTING_SCALE == 1.08      # #457, 2026-12-08
+    assert errors.DEFAULT.excess_fraction == errors.DEFAULT_EXCESS_FRACTION == 0.00135  # the MCA takes neither
     assert np.array_equal(default, unscaled)
     tc = 10.0 / 9.0
     u = errors.DEFAULT.monitor.relative(m)

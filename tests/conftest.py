@@ -48,6 +48,9 @@ os.environ['LSS_READER_PROCESSES'] = '0'
 # measures every frame). The tests of those features turn them on with monkeypatch.setenv(..., '1').
 os.environ['LSS_READER_LIVE_AT_OPEN'] = '0'
 os.environ['LSS_READER_GID_AUTO_BURN'] = '0'
+# #374: the stitched output's bootstrap step error (the default, 150-1000 refits a join) would add about a second to
+# every Ref Patch of the suite: the fit's own error here; tests/test_step_bootstrap.py turns it on
+os.environ['LSS_READER_STEP_ERROR'] = 'sandwich'
 # the image cache's default budget is a quarter of the machine's memory (4 GB
 # here) in every test process; each test's data are new files, never hit again
 os.environ.setdefault('LSS_READER_RAM_CACHE_MB', '512')

@@ -29,18 +29,20 @@ def _budget(w, qapp, g=None):
 
 
 def test_default_is_budget_with_the_counting_scale_and_the_pane_switches(window, qapp, recorder):
-    """Budget errors with the counting part x 1.12 are the default since
-    2026-11-28 (the owner, after DATA_NEEDS 17a, #204); Legacy stays a choice."""
+    """Budget errors with the counting part scaled are the default since
+    2026-11-28 (the owner, after DATA_NEEDS 17a, #204): x 1.08 plus X 0.135 %
+    since 2026-12-08 (#457); Legacy stays a choice."""
     from lss_core import errors as errmod
     w = window
     assert w.absfac == ABSFAC_10KEV == 1.4247    # 50 um Al at 10 keV (owner, 2026-11-17)
     assert w.ui.AbsFacLineEdit.text() == '1.4247'
-    assert w.errorModel == errmod.DEFAULT and w.errorModel.counting_scale == 1.12 and w.pilatus.errors is w.errorModel
-    assert w.errorModeComboBox.currentIndex() == 1 and w.countingScaleLineEdit.text() == '1.12'
+    assert w.errorModel == errmod.DEFAULT and w.errorModel.counting_scale == 1.08 and w.pilatus.errors is w.errorModel
+    assert w.errorModeComboBox.currentIndex() == 1 and w.countingScaleLineEdit.text() == '1.08'
+    assert w.errorModel.excess_fraction == 0.00135 and float(w.excessFractionLineEdit.text()) == pytest.approx(0.135)
     w.errorModeComboBox.setCurrentIndex(0)                         # legacy: the scale does not apply
     w.setErrorModel()
-    assert w.errorModel.mode == 'legacy' and w.errorModel.counting_scale == 1.0
-    assert not w.countingScaleLineEdit.isEnabled()
+    assert w.errorModel.mode == 'legacy' and w.errorModel.counting_scale == 1.0 and w.errorModel.excess_fraction == 0.0
+    assert not w.countingScaleLineEdit.isEnabled() and not w.excessFractionLineEdit.isEnabled()
     assert w.errorFields['sigma'].text() == '0.04'
     assert w.errorModel.monitor.kind == 'gaussian' and w.errorModel.monitor.sigma == U0
     _budget(w, qapp, g=4.0)
@@ -150,7 +152,7 @@ def test_budget_ref_patch_script_reproduces_the_export(loaded, qapp, recorder, t
     _export(w, qapp, recorder, gui)
     text = w.scriptView.toPlainText()
     assert ("errors={'mode': 'budget', 'kind': 'counting', 'f': 0.0, 'sigma_dark': 0.0, 'g': 3.0, "
-            "'counting_scale': 1.12}") in text                  # the default scale since 2026-11-28
+            "'counting_scale': 1.08, 'excess_fraction': 0.00135}") in text     # the default since 2026-12-08
     script = str(tmp_path / 'script')
     _run_script(text.replace(repr(gui), repr(script)), tmp_path)
     _same_files(gui, script)

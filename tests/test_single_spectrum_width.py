@@ -8,6 +8,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -48,6 +49,7 @@ def _one_spectrum_reads(dw):
     return np.mean(rel), np.std(rel, ddof=1), np.std(pulls, ddof=1)
 
 
+@pytest.mark.slow       # 44 s on CI (#439); the default's wiring is the test above, in quick
 def test_on_one_spectrum_the_detectors_width_reads_the_truth_better(monkeypatch):
     """The 40 draws measured (seeds 0-39, deterministic) at a line equal to the background in its box: the
     free width scatters more and claims too little; ten draws are too few to compare spreads. The free width is

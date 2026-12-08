@@ -659,6 +659,11 @@ correlated foils). `lss_core.uncertainty` holds the method-free pieces
 `stitched_covariance`, `pulls`). The legacy patch and export are
 unchanged.
 
+The stitched output's step errors are, by default, a parametric bootstrap of the whole guard (#374,
+2026-12-08): the rung the guard picks follows the noise, and the chosen fit's own error misses that. About 1 s
+a patch of 4 scans. `exp.reflectivity(..., step_error='sandwich')` (or `LSS_READER_STEP_ERROR=sandwich`) gives
+the fit's own error, as before; `r.settings['step_error']` says which, and `r.covariance()` replays it.
+
 ### Exporting the covariance for model fits (2026-11-22)
 
 ```python

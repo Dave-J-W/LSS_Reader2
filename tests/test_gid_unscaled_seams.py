@@ -126,14 +126,15 @@ def test_seam_note_labels_saved_files_only_when_a_seam_is_unscaled(tmp_path):
         assert np.array_equal(np.loadtxt(p), np.loadtxt(q))       # and read back alike
 
 
-def test_the_patch_refuses_with_a_hint_and_joins_when_asked(monkeypatch):
+@pytest.mark.parametrize('step', [0.3, pytest.param(0.1, marks=pytest.mark.slow)])     # 0.1: 25 s on CI (#439)
+def test_the_patch_refuses_with_a_hint_and_joins_when_asked(monkeypatch, step):
     """gid.pinhole_patch: by default the GIDError names the stopgap; with
     GIDParams(unmatched_levels='unscaled') the patch is made and its join info
-    carries the seam."""
+    carries the seam. Quick (#439): frames every 0.3 deg; every 0.1 deg nightly."""
 
     def fake_frames(frames, params):
         rng = np.random.default_rng(3)
-        return [_level(np.arange(14.0, 17.01, 0.1), 0.09, 1.0, rng), _level(np.arange(14.5, 17.51, 0.1), 10.0, 1.0, rng)]
+        return [_level(np.arange(14.0, 17.01, step), 0.09, 1.0, rng), _level(np.arange(14.5, 17.51, step), 10.0, 1.0, rng)]
     monkeypatch.setattr(gm, 'pinhole_frames', fake_frames)
     with pytest.raises(gm.GIDError, match='Join levels without overlap'):
         gm.pinhole_patch([], gm.GIDParams(response='none', area_correction=False, polarisation=False))

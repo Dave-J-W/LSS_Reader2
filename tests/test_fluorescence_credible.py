@@ -177,6 +177,7 @@ def test_the_series_window_is_the_box():
     assert a['ref'].window[0] <= lo + 0.011 and a['ref'].window[1] >= hi - 0.011
 
 
+@pytest.mark.slow                     # 38 s on CI (#439); the box window's wiring is test_the_series_window_is_the_box
 def test_the_box_window_reads_a_strong_line_on_a_curved_background_honestly():
     """Known truth, 16 series of 10 (fit-statistics-pitfalls 8: not one seed): a line of 3000 counts on a curved
     background. Measured 2026-12-03 (40 series): the window before #407 (±0.8 FWHM here) read pull SD 1.71 and
@@ -204,6 +205,22 @@ def test_a_single_spectrum_keeps_its_window():
 
 # ---- #407: never refuse: the fallback at the detector's width -----------------------------------------------
 
+def _detection_limit(rep):
+    data = _curved(np.random.default_rng([4072, 100, rep]), 100)
+    b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
+    assert b['refused'] == '' and len(b['each']) == len(data)                   # never refused
+    return b
+
+
+def test_the_fallback_reads_a_line_at_the_detection_limit():
+    """Quick (#439): one series of the test below. The check refuses the sum's line and the fallback reads every
+    spectrum, with a finite area and a positive error."""
+    b = _detection_limit(1)
+    assert b['fallback']
+    assert all(np.isfinite(r.peaks[b['j']].area) and r.peaks[b['j']].area_err > 0 for r in b['each'])
+
+
+@pytest.mark.slow                     # 133 s on CI (#439); one series is test_the_fallback_reads_a_line_at_...
 def test_the_fallback_is_honest_at_the_detection_limit():
     """Known truth, 24 series of 10 (not one seed): a line of 100 counts (half the background of one channel per
     0.01 keV, about 7 % of the box's counts) on the curved background; the check refuses the sum's line in most
@@ -212,9 +229,7 @@ def test_the_fallback_is_honest_at_the_detection_limit():
     weakest). Bounds: |pull mean| below 0.35, SD 0.8–1.2, at least 150 pulls."""
     pulls = []
     for rep in range(24):
-        data = _curved(np.random.default_rng([4072, 100, rep]), 100)
-        b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
-        assert b['refused'] == '' and len(b['each']) == len(data)               # never refused
+        b = _detection_limit(rep)
         if b['fallback']:
             pulls += [_pull(r, b['j'], 100) for r in b['each']]
     p = np.array(pulls)
@@ -222,15 +237,29 @@ def test_the_fallback_is_honest_at_the_detection_limit():
     assert abs(p.mean()) < 0.35 and 0.8 < p.std() < 1.2
 
 
+def _no_line(rep):
+    data = _curved(np.random.default_rng([4072, 0, rep]), 0)
+    b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
+    assert b['fallback'] and b['refused'] == '' and len(b['limits']) == len(data)
+    return b
+
+
+def test_the_fallback_reads_no_line():
+    """Quick (#439): one series of the test below. No line: every spectrum falls back, with its limit, and the
+    areas are not clipped at 0."""
+    b = _no_line(0)
+    areas = [r.peaks[b['j']].area for r in b['each']]
+    assert min(areas) < 0 < max(areas)
+
+
+@pytest.mark.slow                     # 78 s on CI (#439); one series is test_the_fallback_reads_no_line
 def test_the_fallback_reads_no_line_as_zero_with_its_sign():
     """No line at all (16 series of 10): the sum shows none or none credible, every spectrum falls back, the
     areas scatter about 0 with both signs (never clipped) and pull SD near 1 (measured: mean +0.01, SD 0.94 over
     40 series)."""
     pulls, negative = [], 0
     for rep in range(16):
-        data = _curved(np.random.default_rng([4072, 0, rep]), 0)
-        b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
-        assert b['fallback'] and b['refused'] == '' and len(b['limits']) == len(data)
+        b = _no_line(rep)
         pulls += [_pull(r, b['j'], 0) for r in b['each']]
         negative += sum(r.peaks[b['j']].area < 0 for r in b['each'])
     p = np.array(pulls)
@@ -287,19 +316,30 @@ def test_the_fallback_passes_progress_and_does_not_depend_on_it(monkeypatch):
     assert [r.peaks[0].area for r in a['each']] == [r.peaks[0].area for r in b['each']]
 
 
-def test_a_strong_line_off_the_asked_energy_is_read_at_the_sums_line():
-    """#407 review: Cu Kα of 30000 counts at 8.15 keV asked at 8.05 (a calibration offset of 0.55 FWHM): the
-    check refuses the sum's line (its centre), and the fixed-shape fit at the asked energy does not describe the
-    sum (it read 14342 ± 256, pull −61, with the sum's χ²/dof 3128 unread). Now the fallback reads the sum's fit,
-    runs at the sum's line and says so. 6 series of 10: every pull within ±4, the mean within ±1."""
+def _off_energy_pulls(reps):
     pulls = []
-    for rep in range(6):
+    for rep in reps:
         data = _curved(np.random.default_rng([4073, rep]), 30000, at=8.15)
         b = fluo.fit_line_series(data, _box_options(), strip_escapes=False)
         assert b['refused'] == '' and b['fallback_kind'] == 'centre' and 'from the 8.050 keV asked' in b['fallback']
         assert 'at the sum\'s line, 8.15' in b['fallback'] and b['width_at'] == pytest.approx(8.15, abs=0.01)
         pulls += [_pull(r, b['j'], 30000) for r in b['each']]
-    p = np.array(pulls)
+    return np.array(pulls)
+
+
+def test_a_strong_line_off_the_asked_energy_is_read_at_the_sums_line():
+    """#407 review: Cu Kα of 30000 counts at 8.15 keV asked at 8.05 (a calibration offset of 0.55 FWHM): the
+    check refuses the sum's line (its centre), and the fixed-shape fit at the asked energy does not describe the
+    sum (it read 14342 ± 256, pull −61, with the sum's χ²/dof 3128 unread). Now the fallback reads the sum's fit,
+    runs at the sum's line and says so. Quick (#439): one series of 10, every pull within ±4; the six series are
+    the slow test below."""
+    assert np.abs(_off_energy_pulls([0])).max() < 4
+
+
+@pytest.mark.slow                     # 20 s on CI (#439)
+def test_a_strong_line_off_the_asked_energy_reads_honestly_over_six_series():
+    """The test above over 6 series of 10: every pull within ±4, the mean within ±1."""
+    p = _off_energy_pulls(range(6))
     assert np.abs(p).max() < 4 and abs(p.mean()) < 1
 
 

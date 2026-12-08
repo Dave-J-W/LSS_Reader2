@@ -51,7 +51,7 @@ def study(peak, bkg, draws=300, seed=448, gain=1.0, w=1.0):
     return est.mean(), est.std() / math.sqrt(draws), 100 * np.mean(np.abs(est - peak) <= sig), np.mean(held)
 
 
-@pytest.mark.parametrize('bkg', [10.0, 100.0])
+@pytest.mark.parametrize('bkg', [10.0, pytest.param(100.0, marks=pytest.mark.slow)])    # 100: 73 s on CI (#439)
 def test_no_peak_reads_zero_within_its_error_and_the_errors_cover(bkg):
     mean, sem, cover, held = study(0, bkg)
     assert abs(mean) < 3.5 * sem + 0.5, (mean, sem)          # was +38 and +127

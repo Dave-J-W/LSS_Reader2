@@ -108,6 +108,8 @@ class JoinFit:
     z: float = None
     why: str = ''
     flags: list = field(default_factory=list)
+    err_sandwich: float = None     # #374: the fit's own error, when ``err`` is the bootstrap's (bootstrap_joint_factor)
+    bootstrap: dict = None         # #374: how the bootstrap error was made (draws, kurtosis, precision, generator)
 
     @property
     def factor(self):
@@ -341,6 +343,163 @@ def joint_factor(a, b, order=4, n_ext=N_EXT, space='rrf', qc=QC, qoff=0.0, likel
                          % (ADEQUATE_P, o, e, red, how))
         return result(r, o, e)
     raise ValueError('no joint fit possible at this join: %s' % last_err)
+
+
+# ---- #374: the step error of the whole guard, by a parametric bootstrap -------------------------------------
+# The guard picks its rung (order, window) from the data, so the rung changes from one noise draw to the next, and
+# that choice adds spread the chosen rung's sandwich error cannot see: on nx_like the step pull SD was 1.06-1.12
+# with the guard choosing, 0.90-1.00 with the rung fixed (#374). The bootstrap reruns the whole guard on draws from
+# the guard's own rule at the largest window and takes the spread of δ. The owner, 2026-12-08: the default, shown
+# in two stages in the window (the fit's error at once, the bootstrap's when it is done).
+STEP_ERRORS = ('bootstrap', 'sandwich')
+DEFAULT_STEP_ERROR = 'bootstrap'
+BOOT_FIRST = 100        # draws before the kurtosis is read
+BOOT_EPS = 0.05         # the bootstrap SD's relative precision aimed at: sqrt((κ - 1) / (4 B))
+BOOT_CAP = 1000         # draws at most
+BOOT_MIN = 20           # fewer good draws than this: the fit's own error is kept, with a flag
+
+
+def step_error_mode(mode=None):
+    """The step error to use: ``mode``, else ``$LSS_READER_STEP_ERROR`` (the test session's 'sandwich', so that
+    every Ref Patch in the suite does not run a bootstrap; its own tests turn it on), else ``DEFAULT_STEP_ERROR``."""
+    import os
+    m = mode or os.environ.get('LSS_READER_STEP_ERROR') or DEFAULT_STEP_ERROR
+    if m not in STEP_ERRORS:
+        raise ValueError('step error must be one of %s, not %r' % (STEP_ERRORS, m))
+    return m
+
+
+def _data_seed(a, b):
+    """A seed made from the two scans' points, so that the same data give the same bootstrap (an export is
+    reproducible) and the result does not depend on the order joins are worked on, nor on the worker processes."""
+    import hashlib
+    h = hashlib.blake2b(digest_size=8)
+    for s in (a, b):
+        for arr in (s.q, s.y, s.sigma):
+            h.update(np.ascontiguousarray(arr, dtype=float).tobytes())
+    return int.from_bytes(h.digest(), 'little')
+
+
+def _split_kw(kw):
+    """(rung_fit's keywords, joint_factor's) of a joint_factor call's keywords."""
+    fit = {k: kw[k] for k in ('space', 'qc', 'qoff', 'likelihood', 'prior', 'snr_min') if k in kw}
+    return fit, dict(kw)
+
+
+def bootstrap_generator(a, b, order=4, n_ext=N_EXT, **kw):
+    """The rung the draws come from (#374): the guard's rule at the largest window, the lowest order whose χ² p
+    reaches ``GUARD_P``, else the best p there. None when no rung of that window fits."""
+    fitkw, _ = _split_kw(kw)
+    gen, best = None, -1.0
+    for o, e in guard_ladder(a, b, order, n_ext):
+        if e != n_ext:
+            continue
+        try:
+            rf = rung_fit(a, b, o, e, **fitkw)
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        if not (np.isfinite(rf.delta) and np.isfinite(rf.chi2)):
+            continue
+        if rf.p_chi2 >= GUARD_P:
+            return rf
+        if rf.p_chi2 > best:
+            gen, best = rf, rf.p_chi2
+    return gen
+
+
+def bootstrap_step_error(a, b, fit, order=4, n_ext=N_EXT, seed=None, first=BOOT_FIRST, eps=BOOT_EPS,
+                         cap=BOOT_CAP, **kw):
+    """(error, info) of the step δ of ``fit`` (the ``joint_factor`` of scans ``a``, ``b`` with ``kw``), from the
+    spread of the whole guard over parametric draws (#374, the thread's ``boot2``):
+
+    - the draws: the generator's curve (``bootstrap_generator``) on every point of its window, Gaussian noise of
+      the fit's variance law σ² μ / max(|y|, σ) (a point's σ² over its value, times the mean), σ redrawn the same
+      way; points outside that window, and points with σ 0, as measured;
+    - B: ``first`` draws, then enough for a relative precision ``eps`` of the SD, ⌈(κ − 1) / (4 eps²)⌉ with κ the
+      draws' kurtosis (rung switching makes δ* non-Gaussian), asked again after each batch until met, at most
+      ``cap``;
+    - error: the SD of δ* times the fit's inflate-only factor (the overlap's excess scatter, as the fit's own
+      error carries it); where the generator itself fits badly (p < ``ADEQUATE_P``: the fake world is then too
+      clean to trust) at least the fit's own error.
+
+    The seed is made from the data (``_data_seed``) unless given. ``info``: draws, failed, kurtosis, eps (the
+    precision reached), the generator's order, window and p, floored. When the generator or the draws fail, the
+    fit's own error with info['fallback'] saying why."""
+    from scipy.stats import kurtosis
+    _, jkw = _split_kw(kw)
+    gen = bootstrap_generator(a, b, order, n_ext, **kw)
+    if gen is None:
+        return float(fit.err), dict(fallback='no rung of the largest window fits')
+    space = kw.get('space', 'rrf')
+    qc, qoff = kw.get('qc', QC), kw.get('qoff', 0.0)
+
+    def base(q):
+        return fresnel(q + qoff, qc) if space == 'rrf' else np.ones(np.shape(q))
+    ia, ib = gen.ia, gen.ib
+    mu_a = base(a.q[ia]) * np.exp(gen.curve(a.q[ia]))
+    mu_b = base(b.q[ib]) * np.exp(gen.curve(b.q[ib]) - gen.delta)
+
+    def law(s):
+        y, sg = s.y, s.sigma
+        return np.divide(sg ** 2, np.maximum(np.abs(y), sg), out=np.zeros_like(sg), where=sg > 0)
+    ka, kb = law(a)[ia], law(b)[ib]
+    rng = np.random.default_rng(_data_seed(a, b) if seed is None else seed)
+    deltas, failed = [], 0
+
+    def draw(n):
+        nonlocal failed
+        for _ in range(n):
+            ya, yb, sa, sb = a.y.copy(), b.y.copy(), a.sigma.copy(), b.sigma.copy()
+            va = np.where(ka > 0, mu_a + rng.standard_normal(len(ia)) * np.sqrt(ka * mu_a), a.y[ia])
+            vb = np.where(kb > 0, mu_b + rng.standard_normal(len(ib)) * np.sqrt(kb * mu_b), b.y[ib])
+            ya[ia], yb[ib] = va, vb
+            sa[ia] = np.where(ka > 0, np.sqrt(ka * np.abs(va)), a.sigma[ia])
+            sb[ib] = np.where(kb > 0, np.sqrt(kb * np.abs(vb)), b.sigma[ib])
+            try:
+                d = joint_factor(Scan(a.q, ya, sa), Scan(b.q, yb, sb), order, n_ext, **jkw).delta
+            except (ValueError, np.linalg.LinAlgError):
+                failed += 1
+                continue
+            if np.isfinite(d):
+                deltas.append(d)
+            else:
+                failed += 1
+    draw(first)
+    while len(deltas) >= 4:                 # more draws can raise κ (a rare rung switch): ask again, up to cap
+        k = float(kurtosis(deltas, fisher=False))
+        need = min(cap, int(math.ceil(max(k - 1.0, 0.0) / (4.0 * eps ** 2))))
+        if need <= len(deltas) + failed:
+            break
+        draw(need - len(deltas) - failed)
+    if len(deltas) < BOOT_MIN:
+        return float(fit.err), dict(fallback='%d of %d draws fitted' % (len(deltas), len(deltas) + failed),
+                                    draws=len(deltas), failed=failed)
+    k = float(kurtosis(deltas, fisher=False))
+    infl = unc.inflate(1.0, fit.chi2, fit.dof) if kw.get('inflate', True) else 1.0
+    err = float(np.std(deltas, ddof=1)) * infl
+    floored = bool(gen.p_chi2 < ADEQUATE_P and fit.err > err)
+    if floored:
+        err = float(fit.err)
+    return err, dict(draws=len(deltas), failed=failed, kurtosis=k,
+                     eps=float(math.sqrt(max(k - 1.0, 0.0) / (4.0 * len(deltas)))),
+                     generator=dict(order=int(gen.order), n_ext=int(gen.n_ext), p=float(gen.p_chi2)),
+                     inflation=float(infl), floored=floored)
+
+
+def bootstrap_joint_factor(a, b, order=4, n_ext=N_EXT, **kw):
+    """``joint_factor``, its ``err`` the step error of the whole guard (``bootstrap_step_error``, #374; the
+    default since 2026-12-08). δ is the guard's, unchanged; ``err_sandwich`` keeps the fit's own error and
+    ``bootstrap`` how the new one was made. A fitter for ``chain``."""
+    j = joint_factor(a, b, order, n_ext, **kw)
+    err, info = bootstrap_step_error(a, b, j, order, n_ext, **kw)
+    j.err_sandwich, j.err, j.bootstrap = float(j.err), float(err), info
+    return j
+
+
+def _fit_join(item):
+    """One join of ``chain`` (module level, for the worker processes): fitter(a, b, **kw)."""
+    fitter, a, b, kw = item
+    return fitter(a, b, **kw)
 
 
 def _ratio_fit(r, re, ia, ib, method, inflate):
@@ -636,15 +795,19 @@ def chain(scans, fitter=None, prior=None, monitor_ratios=None, tol=0.03, z_max=3
     changes nothing. Returns a ``PatchResult``."""
     fitter = fitter or joint_factor
     K = len(scans)
+    if fitter is bootstrap_joint_factor and K > 2:     # #374: the joins' bootstraps on the worker processes
+        from .procpool import ordered_map
+        fitted = list(ordered_map(_fit_join, [(fitter, scans[m - 1], scans[m], kw) for m in range(1, K)]))
+    else:
+        fitted = [fitter(scans[m - 1], scans[m], **kw) for m in range(1, K)]
     joins = []
-    for m in range(1, K):
-        j = fitter(scans[m - 1], scans[m], **kw)
+    for m, j in enumerate(fitted, 1):
         if j is None:
             raise ValueError('join %d (%s → %s): no factor' % (m, scans[m - 1].label, scans[m].label))
         joins.append(j)
     steps = np.array([j.delta for j in joins])
     C = np.diag([j.err ** 2 for j in joins])
-    method = getattr(fitter, '__name__', 'fit')
+    method = 'joint_factor+bootstrap' if fitter is bootstrap_joint_factor else getattr(fitter, '__name__', 'fit')
     if prior is not None:
         mean, Cp = prior
         mr = monitor_ratios if monitor_ratios is not None else [None] * (K - 1)

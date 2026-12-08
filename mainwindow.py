@@ -3645,14 +3645,29 @@ class MainWindow (QMainWindow):
         self.countingScaleLineEdit.setObjectName('countingScaleLineEdit')
         self.countingScaleLineEdit.setValidator(QDoubleValidator(0.01,100.0,6,self.countingScaleLineEdit))
         self.countingScaleLineEdit.setToolTip('Budget only: the counting part of each reflectivity point\'s error is '
-                                              'multiplied by this (1 leaves it as Poisson). Default 1.12: real points '
-                                              'scatter 1.12 x their counting errors within a scan (C63), and with it '
-                                              'the real split tests come out honest (robust pull SD 0.98 on 1100 '
-                                              'splits; DATA_NEEDS 17a). It does not touch the monitor term, any value, '
-                                              'or the misses between scans. The owner made it the default, 2026-11-28.')
+                                              'multiplied by this (1 leaves it as Poisson). Default 1.08, with the excess '
+                                              'fraction below: together they are the within-scan scatter of real points '
+                                              '(C112, 17 beamtimes; the owner on #457, 2026-12-08; 1.12 alone before). '
+                                              'It does not touch the monitor term, any value, or the misses between scans.')
         self.countingScaleLineEdit.editingFinished.connect(self.setErrorModel)
         self.countingScaleLabel=QLabel('Counting scale',w)
         form.addRow(self.countingScaleLabel,self.countingScaleLineEdit)
+        self.excessFractionLineEdit=QLineEdit(repr(100.0*self.errorModel.excess_fraction),w)
+        self.excessFractionLineEdit.setObjectName('excessFractionLineEdit')
+        self.excessFractionLineEdit.setValidator(QDoubleValidator(0.0,50.0,6,self.excessFractionLineEdit))
+        self.excessFractionLineEdit.setToolTip('Budget only: a scatter of this fraction of each reflectivity point (in %) '
+                                               'is added in quadrature to its error, independent from point to point '
+                                               '(0 adds nothing). Default 0.135 %, the median of 17 beamtimes, with the '
+                                               'counting scale 1.08: the errors of real points from beamtimes it was not '
+                                               'fitted to come out honest up to 1e5 counts per point and a little large '
+                                               'above (7-18 %), where 1.12 alone gave too small errors there (#457, C112; '
+                                               'the owner chose the median, 2026-12-08).\nCaveat: it differs between '
+                                               'beamtimes (0 to 0.47 %), so one value is a compromise; it was measured '
+                                               'at Qz from 0.04 1/A with signal-to-noise 5 and more. Scan-wide offsets '
+                                               'are not in it (the misses between scans).')
+        self.excessFractionLineEdit.editingFinished.connect(self.setErrorModel)
+        self.excessFractionLabel=QLabel('Excess fraction (%)',w)
+        form.addRow(self.excessFractionLabel,self.excessFractionLineEdit)
         self.monitorKindComboBox=QComboBox(w)
         self.monitorKindComboBox.setObjectName('monitorKindComboBox')
         self.monitorKindComboBox.addItems(['Gaussian','Student t','Counting'])
@@ -3752,7 +3767,7 @@ class MainWindow (QMainWindow):
         for name,e in self.errorFields.items():
             e.setEnabled(name in used)
             self.errorFieldLabels[name].setEnabled(name in used)
-        for wdg in (self.countingScaleLineEdit,self.countingScaleLabel):
+        for wdg in (self.countingScaleLineEdit,self.countingScaleLabel,self.excessFractionLineEdit,self.excessFractionLabel):
             wdg.setEnabled(self.errorModeComboBox.currentIndex()==1)
         text=self.errorModel.describe()
         if not self.errorModel.budget:
@@ -3789,7 +3804,15 @@ class MainWindow (QMainWindow):
         if not scale>0:
             scale=errmod.DEFAULT_COUNTING_SCALE
         self.countingScaleLineEdit.setText(repr(scale))
-        new=ErrorModel(mode,MonitorModel(**vals),scale if mode=='budget' else 1.0,self.lowBackground())
+        try:
+            frac=float(self.excessFractionLineEdit.text())/100.0
+        except ValueError:
+            frac=errmod.DEFAULT_EXCESS_FRACTION
+        if not 0.0<=frac<0.5:
+            frac=errmod.DEFAULT_EXCESS_FRACTION
+        self.excessFractionLineEdit.setText(repr(100.0*frac))
+        new=ErrorModel(mode,MonitorModel(**vals),scale if mode=='budget' else 1.0,self.lowBackground(),
+                       frac if mode=='budget' else 0.0)
         if new==self.errorModel:
             self.showErrorModel()
             return
@@ -11095,6 +11118,11 @@ class MainWindow (QMainWindow):
         if out!=expmod.output_used(None,getattr(self,'refMethodUsed',reflectivity.DEFAULT_PATCH_METHOD),
                                    getattr(self,'refFactors',None)):
             kw.append('output=%r' % out)
+        if out!='averaged':                            # #374: always said, so an older recipe remakes as it was
+            cd=getattr(self,'refOutputCD',None)
+            mode=(getattr(cd,'provenance',None) or {}).get('step_error') if cd is not None else None
+            from lss_core import patching as _patching
+            kw.append('step_error=%r' % (mode or _patching.step_error_mode()))
         cov=getattr(self,'refCovarianceCheckBox',None)   # the sidecars too, as Export wrote them
         save=('ref.save(%r, covariance=%r)' % (name,'sidecar')) if (cov is not None and cov.isChecked()) else ('ref.save(%r)' % name)
         lines=['ref = exp.reflectivity(%r, %s)' % (scans,', '.join(kw)),save]
@@ -11519,8 +11547,12 @@ class MainWindow (QMainWindow):
                       'spectra\'s raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says '
                       'in the Messages pane what it finds (the period and how much each class of channels holds over '
                       'the common level) or why it could not test; the fit is not changed. A box sum barely sees such '
-                      'a pattern; a per-channel fit sees it as structure. On spectra of 1024 channels or fewer the test '
-                      'may wrongly refuse raw counts as scaled (xrf-fitbench #44).')
+                      'a pattern; a per-channel fit sees it as structure. On synthetic spectra a pattern of ±2 % moved '
+                      'a line\'s area by at most 0.08 % (3 eV channels) to 0.29 % (20 eV), more than a series mean\'s '
+                      'counting error only from about 10^5 counts per spectrum, so the fit is left as it is '
+                      '(xrf-fitbench, docs/studies/width_pattern). The test may wrongly refuse raw counts as scaled: '
+                      'on synthetic spectra it did in up to 7 of 30 series of 1229 channels, and in 2 or 3 of 30 of '
+                      '4096 channels at few counts (xrf-fitbench #44).')
         fo=QPushButton('Fit options...',self)
         fo.setObjectName('mcaFitOptionsPushButton')
         fo.setToolTip('Shape, background, number of lines or their energies, sensitivity, for "Fit lines".')
@@ -13467,6 +13499,7 @@ class MainWindow (QMainWindow):
         out['per_photon']=bool(getattr(self,'monitorPhotons',False))
         out['error_model']=str(getattr(self.errorModel,'budget',False) and 'budget' or 'legacy')
         out['counting_scale']=float(getattr(self.errorModel,'counting_scale',1.0))
+        out['excess_fraction']=float(getattr(self.errorModel,'excess_fraction',0.0))
         try:                                  # #145: the monitor model too, so a reopened file gets it back
             from dataclasses import asdict as _asdict
             out['monitor_model']=_asdict(self.errorModel.monitor)
@@ -13495,7 +13528,7 @@ class MainWindow (QMainWindow):
                 'reflectivity':self.reflectivityFieldSettings()}
 
     RESTORED_SECTIONS=('peak_fit','mca_fit','reduction','reflectivity')
-    RESTORE_LABELS={'error_model':'error model','counting_scale':'counting scale','monitor_gain':'Monc gain','per_photon':'per photon',
+    RESTORE_LABELS={'error_model':'error model','counting_scale':'counting scale','excess_fraction':'excess fraction','monitor_gain':'Monc gain','per_photon':'per photon',
                     'absorber':'absorber factor','bg_offset':'background offset','slit':'ROI size','qc':'Qc',
                     'qoff':'Qoff','norm_factor_on':'norm factor on','norm_factor':'norm factor'}
 
@@ -13569,7 +13602,7 @@ class MainWindow (QMainWindow):
             photons=bool(section.get('per_photon',self.monitorPhotons))
             self.setMonitorMode(gain or photons,photons)
             return True
-        if key in ('error_model','counting_scale') or key.startswith('monitor_model.'):
+        if key in ('error_model','counting_scale','excess_fraction') or key.startswith('monitor_model.'):
             mm=dict(section.get('monitor_model') or {})
             if mm.get('kind') in ('gaussian','student_t','counting'):
                 self.monitorKindComboBox.setCurrentIndex(('gaussian','student_t','counting').index(mm['kind']))
@@ -13579,6 +13612,8 @@ class MainWindow (QMainWindow):
                     e.setText(repr(v))
             # a workbook saved before 2026-11-28 has no counting scale: its budget errors were not scaled
             self.countingScaleLineEdit.setText(repr(float(section.get('counting_scale',1.0))))
+            # nor, before 2026-12-08 (#457), an excess fraction: none was added
+            self.excessFractionLineEdit.setText(repr(100.0*float(section.get('excess_fraction',0.0))))
             self.errorModeComboBox.setCurrentIndex(1 if section.get('error_model')=='budget' else 0)
             self.setErrorModel()
             return True
