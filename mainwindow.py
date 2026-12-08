@@ -7824,7 +7824,7 @@ class MainWindow (QMainWindow):
         timer.setInterval(400)
         timer.timeout.connect(self.gidWorksheetPatch)
         again=QPushButton('Patch',d)
-        again.setObjectName('gidPatchPushButton')
+        again.setObjectName('gidWorksheetPatchPushButton')   # not the window's GID Patch (gidPatchPushButton)
         again.setToolTip('Patch the selected frames again with these settings')
         reset=QPushButton('Defaults',d)
         reset.setObjectName('gidDefaultsPushButton')
