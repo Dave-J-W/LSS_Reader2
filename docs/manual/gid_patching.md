@@ -364,7 +364,15 @@ recovered on the NX split (true 1.25):**
 | owner's 386–389 (Det_Th 9–17°) | **1.67 / 2.24** | 4.61 / 4.50 | 7.04 / 7.26 | 4.62 / 3.17 | 23 / 31 |
 | scan scale recovered (true 1.25; by likelihood since 2026-11-23, P46) | 1.2572 (1.2565 before) | 1.2574 (1.2567) | 1.2558 (1.2549) | 1.2535 (1.2530) | 1.239 (1.240) |
 
-**The decision: 'fit' stays the default** (with joins applied): it is the
+**Update, 2026-12-06 (#483):** the owner moved two defaults on the evidence of a survey of private
+sets: the response is now 'beam', with one light for the whole set (since #500, 2026-12-07), and the
+S4–detector distance is calibrated per set. The next paragraph is the decision of 2026-11-23, kept as
+history. On NX 11 + 12 the two levels join at 1.1569 ± 0.0146; 'fit' with the header distance gave
+1.0864 ± 0.0136. On synthetic sets with a known truth 'beam' joins unbiased, and 'fit' 3 to 4 % low under a
+narrow beam. Recipes saved before remake with 'fit' and the header value. The study:
+`docs/studies/gid_defaults_483/summary.md`.
+
+**The decision of 2026-11-23: 'fit' stays the default** (with joins applied): it is the
 best or close to the best on every data set, assumes nothing about the
 beam, and now recovers a scale between scans. 'physical+fit' is better on
 three sets by 5–25 % but clearly worse on the low-Det_Th set (386–389):
@@ -435,7 +443,9 @@ distances 0.90–1.06 × the header value) and fills in the S4–detector
 distance when the result is reliable (enough frames, they agree, no drift
 left, an error below 5 mm); otherwise it shows the result and why it was
 not used (e.g. the owner's 386 + 387: no peak that single frames fit
-cleanly). The header value stays the default until Fit is pressed.
+cleanly). Since 2026-12-06 the calibration runs by itself before a patch (the default
+choice "calibrated per set (header where it cannot be)", chapter 6); the header value is used where no
+level calibrates.
 
 ## 4. The options
 
@@ -461,7 +471,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 | Pinhole: angle per column (`pinhole`) | on / off (on, D40) | See section 3. | See section 3. |
 | Columns per frame (`columns`, legacy only) | integer (3) | A wider band gives more counts. | Blurs 2θ by the band's width (the band is placed at one angle); the area correction must follow (it does, through the band width). |
 | Footprint window (`footprint`, pinhole) | exact / IDL (exact, D51) | **Exact**: uses every column that sees the footprint through the whole S4 opening: on NX +3.3 % counts, 2θ to 19.93° (IDL: 19.82°), Bragg peak unmoved (measured). **IDL's**: reproduces earlier maps and the IDL code exactly. | **Exact**: on raised-arm frames (β0 > 1°) the high edge stays at IDL's, because the extra 3–4 columns there catch a stray-light streak (P40b; NX: 2.4× brighter in rows 60–150 than lower rows, against 1.5× in the old edge columns; measured). So only the lower level gains the edge columns, which shifts the NX level factor from 1.115 to 1.088 ± 0.014 (1.097 to 1.068 before P46, 2026-11-23; a normalisation, not an error of the map). **IDL's**: drops a few lit columns at the high-2θ edge (P39). |
-| S4–detector (mm) (`pinhole_distance_mm`; section 3d) | number (0 = header, 271 on NX) | A typed value overrides a wrong header. "Fit" estimates it from a feature's drift (diagnostic). | The fit depends on the column response by several mm (258–280 on NX); use it to check, not to set. |
+| S4–detector (mm) (`pinhole_distance_mm`; section 3d) | number (0 = as the choice beside it says: calibrated per set, else the header; 271 on NX) | A typed value overrides both. "Fit" estimates it from a feature's drift. The choice beside it, "calibrated per set (header where it cannot be)" (default since 2026-12-06) or "the header value", sets what 0 means. | The fit depends on the column response by several mm (258–280 on NX); use it to check, not to set. |
 | Arm correction (`arm_correction`) | on / off (on) | Includes the arm's own offset (`g_l3`) in the sample–detector distance used for β. | — (off only to compare with older maps). |
 
 ### 4.3 Weights
@@ -470,7 +480,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 |---|---|---|---|
 | Area correction (`area_correction`), hard slit offset (`hard_slit_offset_mm`) | on (on), 32 mm | Divides by the fraction of the footprint the slits let the detector see, which changes with Det_Th. The 32 mm shortens the sample–detector distance with hard slits. | Uniform footprint assumed (S1v / sin α); a narrow Gaussian beam is not uniform (see "Column response"). At negative in-plane offsets the fraction is now worked out at \|2θ offset\|, as the footprint is symmetric across the beam (2026-12-03, #401; before, it was 2 % off at ±20°, P5, and in some geometries stopped the patch). |
 | Polarisation (`polarisation`) | on (on) | Divides by 1 − (sin 2θ cos β)², the horizontally polarised synchrotron beam's factor. | Not small: 5.1 % at 2θ = 13°, 7.6 % at 16°, 11.7 % at 20° (from the formula, β = 0), changing across a map; off only to compare. |
-| Column response (`response`, pinhole) | fit / beam / physical / physical+fit / none (fit; section 3c) | **fit**: one factor per column, estimated from the data (the same 2θ is seen by many columns in different frames): absorbs pixel sensitivity, S4 and S5 edge effects and the mean illumination. **beam**: one profile along the beam axis shared by all frames: through S4 each column sees one point of the footprint, and that point moves with Det_Th, so a narrow beam lights a column differently in each frame; it also measures the beam's size and position on the sample (NX: footprint FWHM 33 mm along the beam, i.e. ≤ 52 µm vertically; 36 µm above the beyond-footprint floor; measured). **physical+fit**: the physical R times one factor per column (mean 1) for what physics misses; keeps the physical scale; best frame agreement on three of four data sets. **physical**: R from the geometry (rays through each column's pixel and the S4 opening) and a Gaussian beam clipped by S1; only the beam's centre and vertical FWHM free (fitted or typed); absolute scale kept; recovers a scale between scans (1.255 for 1.25). **none**: flat. | **fit**: cannot follow illumination that changes from frame to frame: on synthetic frames lit by a 30 µm beam, 0.93–1.04 of the truth inside, 0.71–2.8 at the edges (measured). **beam**: 0.98–1.02 inside, 0.88–1.04 at the edges on the same frames (measured), but assumes the illumination is the same for all frames of a level (sample height drift breaks this) and does not absorb pixel-to-pixel sensitivity. **physical+fit**: worse than 'fit' on low-Det_Th data (386–389), where one Gaussian beam per level does not describe the light well enough. **physical**: χ²/dof 5–8 on real data (one beam per level does not describe everything: P40a light, drift); slower (~1 s per level for the fit). **none**: no correction at all. |
+| Column response (`response`, pinhole) | fit / beam / physical / physical+fit / none (beam since 2026-12-06, fit before; section 3c) | **fit**: one factor per column, estimated from the data (the same 2θ is seen by many columns in different frames): absorbs pixel sensitivity, S4 and S5 edge effects and the mean illumination. **beam**: one profile along the beam axis shared by all frames: through S4 each column sees one point of the footprint, and that point moves with Det_Th, so a narrow beam lights a column differently in each frame; it also measures the beam's size and position on the sample (NX: footprint FWHM 33 mm along the beam, i.e. ≤ 52 µm vertically; 36 µm above the beyond-footprint floor; measured). **physical+fit**: the physical R times one factor per column (mean 1) for what physics misses; keeps the physical scale; best frame agreement on three of four data sets. **physical**: R from the geometry (rays through each column's pixel and the S4 opening) and a Gaussian beam clipped by S1; only the beam's centre and vertical FWHM free (fitted or typed); absolute scale kept; recovers a scale between scans (1.255 for 1.25). **none**: flat. | **fit**: cannot follow illumination that changes from frame to frame: on synthetic frames lit by a 30 µm beam, 0.93–1.04 of the truth inside, 0.71–2.8 at the edges (measured). **beam**: 0.98–1.02 inside, 0.88–1.04 at the edges on the same frames (measured), but assumes the illumination is the same for all frames of a level (sample height drift breaks this) and does not absorb pixel-to-pixel sensitivity. **physical+fit**: worse than 'fit' on low-Det_Th data (386–389), where one Gaussian beam per level does not describe the light well enough. **physical**: χ²/dof 5–8 on real data (one beam per level does not describe everything: P40a light, drift); slower (~1 s per level for the fit). **none**: no correction at all. |
 
 ### 4.4 Binning (pinhole)
 
@@ -505,7 +515,7 @@ the label in GID > Worksheet; `name` is the `GIDParams` field.
 ## 5. Choosing
 
 - **Most data (pinhole slit set, Det_Th > 1°):** the defaults (section 3c): pinhole,
-  exact footprint window, response 'fit', intersection. Look at the worksheet's
+  exact footprint window, response 'beam' with the distance calibrated per set, intersection. Look at the worksheet's
   join table: a level factor with χ²/dof well above 1 means the levels
   disagree in their β overlap (illumination change, stray light, wrong
   geometry).

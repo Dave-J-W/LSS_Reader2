@@ -13,6 +13,10 @@ from mainwindow import MainWindow
 
 pytestmark = pytest.mark.gui
 
+# #439: Fit lines over the line's own window (5.6-7.2 keV) in quick, 0.1-0.2 s a fit; over the whole spectrum, the
+# Range as it ships (0:100000 eV), 5-10 s a fit here and up to 20 s on CI, nightly (slow)
+RANGES = [pytest.param('5600:7200', id='line'), pytest.param(None, id='whole', marks=pytest.mark.slow)]
+
 
 @pytest.mark.parametrize('name, endings, stem', [
     ('/d/run_flu.txt', ('_flu_xeray.txt', '_flu.txt'), '/d/run'),
@@ -26,7 +30,8 @@ def test_export_stem(name, endings, stem):
     assert MainWindow.exportStem(name, endings) == stem
 
 
-def test_fluorescence_export_with_a_typed_ending(window, qapp, recorder, tmp_path):
+@pytest.mark.parametrize('rng', RANGES)
+def test_fluorescence_export_with_a_typed_ending(window, qapp, recorder, tmp_path, rng):
     spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
     w = window
     w.openSpecFile(fname=spec)
@@ -35,6 +40,8 @@ def test_fluorescence_export_with_a_typed_ending(window, qapp, recorder, tmp_pat
     qapp.processEvents()
     sweep._select_scans(w, qapp, None)
     sweep._select_images(w, qapp, None)
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     recorder.save_name = str(tmp_path / 'run_flu.txt')                 # typed with the ending

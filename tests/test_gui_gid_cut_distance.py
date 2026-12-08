@@ -10,6 +10,7 @@ import dataclasses
 import numpy as np
 import pytest
 
+import gidkeep
 from lss_core import gid as gm
 from lss_core.experiment import Experiment
 from synthetic import gid_pinhole as gp
@@ -19,13 +20,16 @@ pytestmark = pytest.mark.gui
 QZ = (0.0, 0.3)
 
 
-@pytest.fixture(scope='module')
-def calibrated_set(tmp_path_factory):
+@pytest.fixture(scope='module', params=[pytest.param(15, id='15pts'),
+                                        pytest.param(41, id='41pts', marks=pytest.mark.slow)])
+def calibrated_set(tmp_path_factory, request):
     """The #483 generator's two levels under NX's beam, the header 5 mm short: the distance is calibrated.
-    (SPEC path, scans, the map)."""
+    (SPEC path, scans, the map). #439: in quick 15 frames a level (calibrated reliably, 270.9 ± 0.5 mm for the
+    true 271), so that the calibration takes 5 s here, not the 15 s (and 32 s on CI) of NX's 41 frames a level;
+    nightly (slow) the 41."""
     root = str(tmp_path_factory.mktemp('gid498'))
-    spec, truth = gp.make_set(root, levels=2, points=41, seed=3, level_scales=[1.0, 0.8], header_dp=266.0,
-                              beam=gp.NX_BEAM)
+    spec, truth = gp.make_set(root, levels=2, points=request.param, seed=3, level_scales=[1.0, 0.8],
+                              header_dp=266.0, beam=gp.NX_BEAM)
     scans = truth.scan_numbers()
     return spec, scans, Experiment(spec).gid(scans, params=gm.GIDParams.for_detector((487, 195)))
 
@@ -33,6 +37,13 @@ def calibrated_set(tmp_path_factory):
 @pytest.fixture(scope='module')
 def calibrated(calibrated_set):
     return calibrated_set[2]
+
+
+@pytest.fixture(autouse=True)
+def _kept_regridding(monkeypatch):
+    """#439: the map's regridding to Q (lss_core.gid.products, 2.5 s a call) made once in the process
+    (tests/gidkeep.py), not again for each cut taken here and in the remakes."""
+    gidkeep.keep(monkeypatch, patch=False)
 
 
 def _fit(window, r, join):
@@ -85,6 +96,31 @@ def test_without_a_calibrated_distance_nothing_is_added(window, qapp, recorder, 
         assert row[-2] == '' and float(row[-1]) == pytest.approx(p.centre_err, rel=1e-6)
     window.gidCutKind = ('V',) + QZ                       # nor along Qz
     assert window.gidCutDistanceErrors(window.cutFitResults[0][1]) is None
+
+
+def test_the_windows_gid_patch_calibrates_the_distance_as_it_ships(window, qapp, recorder, calibrated_set, tmp_path):
+    """#439 review: the quick suite's GID Patch in the window with the distance as it ships ('calibrate'), on the
+    module's set (calibrated already in this process: lss_core.gid's distance cache), to the same distance."""
+    import sweep
+    spec, scans, r = calibrated_set
+    w = window
+    w.prefs['auto_save'] = False
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    assert w.gidParams.distance == gm.GIDParams().distance == 'calibrate'
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [w.scanRow(s) for s in scans])
+    w.flushPendingSelection()
+    qapp.processEvents()
+    assert w.gidJob is not None and w.gidJob.wait(120) and w.gidJob.error is None
+    w.gidPatchPushButton.click()
+    for _ in range(4):
+        qapp.processEvents()
+    assert w.gidPinholeMap
+    got, want = w.gidJoinInfo['distance'], r.info['join']['distance']
+    assert got['source'] == 'calibrated'
+    assert got['distance_mm'] == pytest.approx(want['distance_mm'], rel=1e-9)
+    assert recorder.exceptions == []
 
 
 class _Made:

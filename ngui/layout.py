@@ -868,6 +868,8 @@ RETIRED = {
     'worksheetDock': 'GID > Worksheet group in this layout; the main window docks the worksheet (F95 B10)',
     'cutfitDock': 'The fit options are inline groups in this layout; the main window docks them (F95 B10)',
     'mcafitDock': 'The fit options are inline groups in this layout; the main window docks them (F95 B10)',
+    'gidWorksheetPatchPushButton': "The worksheet's Patch; this layout's one Patch (Joins) is the window's GID Patch, "
+                                   "which patches with the same settings",
     'burnExportPushButton': 'File > Export… (Burn test) in this layout; the main window puts it beside Save (F95 B9)',
     'mcaSpectraSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it beside Export Spectrum (F95 B9)',
     'plotSaveWorkbookPushButton': 'One Save… per result in this layout (D61); the main window has it on the Plot tab (F95 B9)',

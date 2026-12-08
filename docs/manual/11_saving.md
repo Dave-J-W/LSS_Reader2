@@ -103,7 +103,7 @@ fluorescence exports, Messages and the status bar list the files written and any
 
 **Export** on the Reflectivity tab proposes a name made of the SPEC file's name, the sample and the scans,
 and goes to the folder the last Export went to. It always writes `_ref.txt` and `_rrf.txt`; R/RF only chooses
-what is plotted. Two boxes beside it, both on by default, add:
+what is plotted. Three boxes beside it add (the first two are on by default):
 
 - **+ covariance:** the sidecars `_ref.cov.json` and `_rrf.cov.json`, for a fitter that can use the
   correlations of the patch. They also carry optional terms a fitter may switch on (the step between scans,
@@ -113,6 +113,10 @@ what is plotted. Two boxes beside it, both on by default, add:
   reduction step; type the data owner's name and affiliation once in **Preferences → ORSO header**. Its columns are
   Qz, R, sR and, where the curve's critical edge gives one, sQz. Where that edge fit is not reliable there is
   no sQz column, and the header says why.
+- **+ legacy** (off by default): `<name>_ref_legacy.txt` and `<name>_rrf_legacy.txt`, the Ref Patch on show
+  patched again by the legacy method, for regression checks and comparisons with older reductions, not for
+  fitting ([chapter 5](05_reflectivity.md#export)). The two main files do not change. The box is kept
+  between sessions.
 
 Export first saves the result on show to the workbook (quietly, only if it is not there yet) and writes the
 files from that saved result. A reflectivity saved before 2026-12-01 cannot be written as `.ort`.

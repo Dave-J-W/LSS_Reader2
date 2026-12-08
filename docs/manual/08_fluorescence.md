@@ -149,6 +149,12 @@ the area's error that comes from the uncertainty of that width. It is kept apart
 The options are kept between sessions, and with the result in the workbook. The command saved with the fit
 says which options were used.
 
+Fit lines also tests the sum of the selected spectra's raw counts for channel widths that repeat every 2, 3,
+4 or 8 channels (a readout's pattern). The Messages pane says what it finds: the period, and how much each
+class of channels holds over their common level; when it cannot test (counts that are not whole numbers, or
+whose scatter is not Poisson's) it says why. This is a warning only: nothing is said when it finds nothing,
+and the fit is not changed. A line's area from a box sum barely sees such a pattern.
+
 More choices are in **File → Preferences → Reduction options**, all off by default:
 
 - **Fit lines: data weights (legacy)** weights each spectrum by its error bars instead of Poisson maximum
@@ -163,7 +169,10 @@ More choices are in **File → Preferences → Reduction options**, all off by d
   conditions of the spectra (counts, the scatter, the detector, the type of experiment) and pick among the
   reader's own fits by the fit bench's table. The list's tooltip says what it recognised, what it tried and what
   ran. Unticked, Fit lines runs the reader's fit exactly as set in the Fit options. On the 10 keV water blanks
-  its series read worse than that fit, so it is off until it has been tuned there (#488).
+  its series read worse than that fit, so it is off until it has been tuned there (#488). When it is on, a
+single spectrum is fitted at the detector's width with its own errors, as Fit lines as set fits one
+spectrum, not at a width of its own: with the energy scale a little off, the spectrum's own width ran away
+and read the line about 2.8 times too large (#484).
 
 The old Fit dialog, with Fit, Fit All and Accept, is still there: tick **Fluorescence fit: legacy Fit
 dialog** in Preferences → Reduction options, or Ctrl+click Fit lines.

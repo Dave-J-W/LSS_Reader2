@@ -68,7 +68,7 @@ def test_worksheet_shows_the_joins_and_defaults_change_nothing(nx, qapp, recorde
     assert j['factor'] > 0 and j['error'] > 0 and np.isfinite(j['chi2'])
     assert 'low Qz: S 11, 41 frames' in d.gidLevelsLabel.text() and 'middle Qz: S 12, 4 frames' in d.gidLevelsLabel.text()
     from PyQt5.QtWidgets import QPushButton
-    d.findChild(QPushButton, 'gidPatchPushButton').click()     # same settings: same map
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()     # same settings: same map
     qapp.processEvents()
     assert nx.pilGIDData.tobytes() == before.tobytes()
     assert recorder.exceptions == []
@@ -84,7 +84,7 @@ def test_worksheet_settings_act_on_the_patch(nx, qapp, recorder):
     plain = nx.pilGIDData.copy()
     _menu(nx, qapp, 'Worksheet')
     d = nx.gidWorksheet
-    patch = d.findChild(QPushButton, 'gidPatchPushButton')
+    patch = d.findChild(QPushButton, 'gidWorksheetPatchPushButton')
     d.gidRowMinSpinBox.setValue(30)                           # 15 fewer rows per level
     patch.click()
     qapp.processEvents()
@@ -126,7 +126,7 @@ def test_pinhole_mode_from_the_worksheet(nx, qapp, recorder):
     assert not d.gidPinholeCheckBox.isChecked() and not d.gidPinholeDistSpinBox.isEnabled()
     d.gidPinholeCheckBox.setChecked(True)
     assert nx.gidParams.pinhole and not d.gidColumnsSpinBox.isEnabled()
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert recorder.exceptions == []
     assert nx.pilGIDData.shape[1] > 150                       # 2θ bins of one column (0.036°) over 13.3-20°
@@ -148,7 +148,7 @@ def test_pinhole_mode_from_the_worksheet(nx, qapp, recorder):
     assert fitted == pytest.approx(265.2, abs=1.5) and d.gidPinholeDistSpinBox.value() == pytest.approx(fitted, abs=0.05)
     d.gidPinholeDistSpinBox.setValue(0.0)
     d.gidPinholeCheckBox.setChecked(False)
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert nx.pilGIDData.tobytes() == legacy.tobytes()
 
@@ -239,7 +239,7 @@ def test_pinhole_join_of_nx_scans_11_and_12(window, qapp, recorder, tmp_path):
     _menu(w, qapp, 'Worksheet')
     d = w.gidWorksheet
     d.gidTransverseComboBox.setCurrentIndex(1)                 # all
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert w.pilGIDData.shape[1] >= common[1] and np.isnan(w.pilGIDData).any()
     recorder.save_name = str(tmp_path / 'joined')
@@ -260,7 +260,7 @@ def test_beam_response_and_resolution_in_the_worksheet(nx, qapp, recorder):
     d.gidPinholeCheckBox.setChecked(True)
     d.gidResponseComboBox.setCurrentText('beam')
     from PyQt5.QtWidgets import QPushButton
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert nx.gidParams.response == 'beam' and recorder.exceptions == []
     text = d.gidLevelsLabel.text()
@@ -282,10 +282,10 @@ def test_footprint_window_choice_in_the_worksheet(nx, qapp, recorder):
     from PyQt5.QtWidgets import QPushButton
     d.gidPinholeCheckBox.setChecked(True)
     assert d.gidFootprintComboBox.currentText() == 'exact'
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     d.gidFootprintComboBox.setCurrentIndex(1)
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert nx.gidParams.footprint == 'idl' and recorder.exceptions == []
     d.findChild(QPushButton, 'gidDefaultsPushButton').click()
@@ -332,7 +332,7 @@ def test_physical_response_and_joins_as_collected_in_the_worksheet(nx, qapp, rec
     d.gidResponseComboBox.setCurrentText('physical')
     assert d.gidBeamFwhmSpinBox.isEnabled() and not d.gidBeamCentreSpinBox.isEnabled()
     d.gidApplyJoinsCheckBox.setChecked(False)
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert recorder.exceptions == []
     assert nx.gidParams.response == 'physical' and nx.gidParams.apply_joins is False
@@ -361,12 +361,12 @@ def test_unscaled_seams_are_opt_in_and_change_nothing_where_levels_overlap(nx, q
     from PyQt5.QtWidgets import QPushButton
     assert not d.gidUnmatchedLevelsCheckBox.isChecked() and nx.gidParams.unmatched_levels == 'refuse'
     d.gidPinholeCheckBox.setChecked(True)
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     before = [d.gidJoinTable.item(r, 5).text() for r in range(d.gidJoinTable.rowCount())]
     d.gidUnmatchedLevelsCheckBox.setChecked(True)
     assert nx.gidParams.unmatched_levels == 'unscaled'
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert recorder.exceptions == []
     t = d.gidJoinTable
@@ -392,7 +392,7 @@ def test_worksheet_updates_the_map_on_every_change(nx, qapp, recorder):
     from PyQt5.QtWidgets import QPushButton
     assert d.gidLiveCheckBox.isChecked()
     d.gidPinholeCheckBox.setChecked(True)
-    d.findChild(QPushButton, 'gidPatchPushButton').click()
+    d.findChild(QPushButton, 'gidWorksheetPatchPushButton').click()
     qapp.processEvents()
     assert 'frames agree: chi2/dof' in d.gidLevelsLabel.text()
     d.gidResponseComboBox.setCurrentText('physical+fit')

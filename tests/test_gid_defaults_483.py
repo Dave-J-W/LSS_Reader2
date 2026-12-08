@@ -63,6 +63,10 @@ def test_the_calibration_is_kept_for_the_next_patch(short_header):
     b = gm.patch_distance(frames, dataclasses.replace(gpar, response='fit'))[1]   # the response is not in the key
     assert a == b and a is not b
     assert gm._distance_key(frames, dataclasses.replace(gpar, row_min=20)) != key   # the light's rows are
+    # #439: the same numbers as NumPy scalars (as the window's frames carry them) are the same set
+    np_frames = [dataclasses.replace(f, monitor=np.float64(f.monitor), qz=np.float64(f.qz),
+                                     centre=tuple(np.array(c)[()] for c in f.centre)) for f in frames]
+    assert gm._distance_key(np_frames, gpar) == key
 
 
 @pytest.mark.slow       # 43 s on CI (#439); the default's quick guard is test_a_wrong_header_is_calibrated_away

@@ -1471,7 +1471,7 @@
   shown: always
   tooltip: true
   notes: "Word 'live' also used for the left panel's Live (file watching): different meanings."
-- id: gidPatchPushButton
+- id: gidWorksheetPatchPushButton
   kind: button
   label: "Patch"
   where: "GID patching worksheet"

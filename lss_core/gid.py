@@ -590,19 +590,30 @@ _DISTANCE_CACHE, _DISTANCE_CACHE_SIZE = {}, 16
 _DISTANCE_LOCK = None
 
 
+def _plain(v):
+    """``v`` with NumPy scalars as Python numbers, in tuples and lists too: their repr is the value's, whichever made
+    it (the window's frames carry ``np.float64(…)``, the scripting API's plain floats, #439)."""
+    if isinstance(v, np.generic):
+        return v.item()
+    if isinstance(v, (tuple, list)):
+        return tuple(_plain(x) for x in v)
+    return v
+
+
 def _distance_key(frames, params):
     """What a set's calibration depends on: each frame's counts, background and geometry, and the settings that
     make the levels' frames (``pinhole_frames``) and the rows the light is fitted on; a hash of the arrays, so
-    that an edited frame is calibrated again."""
+    that an edited frame is calibrated again. Numbers by value (``_plain``), so that the same set read by the
+    window and by the scripting API has one key."""
     import hashlib
     h = hashlib.sha1()
     for f in frames:
         for a in (f.data, f.background, f.background_var):
             if a is not None:
                 h.update(np.ascontiguousarray(a, dtype=float).tobytes())
-        h.update(repr((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength, f.centre,
-                       f.s2d, f.pdist, f.background_scale, sorted((k, repr(v)) for k, v in f.params.items())))
-                 .encode())
+        h.update(repr(_plain((f.monitor, f.absorber, f.scan, f.qz, f.alpha, f.true_alpha, f.dth, f.wavelength,
+                              f.centre, f.s2d, f.pdist, f.background_scale))
+                      + tuple(sorted((k, repr(_plain(v))) for k, v in f.params.items()))).encode())
     p = params
     h.update(repr((p.qz_decimals, p.arm_correction, p.normalise, repr(p.absfac), p.footprint, p.row_min,
                    p.row_max)).encode())                        # the rows the light is fitted on
