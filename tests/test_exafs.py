@@ -249,3 +249,139 @@ def test_seven_elements_and_a_fixed_energy_merge(tmp_path):
                          "one's axis"]
     assert any('different energy calibrations' in s for s in open(off.save(str(tmp_path / 'off.dat')),
                                                                      encoding='utf-8'))
+
+
+# --- the line fitted instead of summed (exafs.fitted; the owner, 2026-12-08) -----------------------------------
+
+FWHM_KEV = 0.15             # the synthetic line's width, about the 7-element detector's at 5 keV
+BG = 2.0                    # flat background, counts per channel
+
+
+def _write_line(root, last_empty=False, noise=False, seed=0):
+    """An energy scan as ``_write``'s, the line a Gaussian of FWHM_KEV at LINE_KEV on a flat background of BG
+    counts per channel: the line's area is mu(E) x monitor / a(E) x live/real, the background's the same at
+    every point. ``last_empty``: one more point, the scan aborted, its spectrum with no count at all and a
+    monitor of 10."""
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rng = np.random.default_rng(seed)
+    motors = {m: 0.0 for m in il.MOTORS}
+    motors['Absorber'] = ABSORBER
+    text = il.file_header(NAME, il.T0_EPOCH)
+    ctime, n = 2.0, 1
+    mon = (2e5 * (1 + 0.1 * np.sin(np.arange(len(E)) + n))).astype(int)
+    a = np.array([absmod.attenuation(absmod.for_energy(e)[0], ABSORBER) for e in E])
+    area = mu_true(E) * mon / a * 0.95
+    x = np.arange(1200) * il.CALIB[1]
+    sig = FWHM_KEV / 2.3548
+    shape = il.CALIB[1] * np.exp(-0.5 * ((x - LINE_KEV) / sig) ** 2) / (sig * np.sqrt(2 * np.pi))
+    scale = 1 if noise else 1000                     # noiseless: counts and monitor x 1000, written as integers
+    spectra = [(rng.poisson(A * shape + BG) if noise else np.rint((A * shape + BG) * scale)) for A in area]
+    energies, monitors = list(E), list(mon * scale)
+    if last_empty:
+        spectra.append(np.zeros(1200))
+        energies.append(E[-1] + 0.005)
+        monitors.append(10)
+    epochs = [il.T0_EPOCH + 100 * n + 3.0 * k for k in range(len(spectra))]
+    mca = '%s_%d_mca' % (NAME, n)
+    il.mca_file(os.path.join(root, 'vortex', mca), NAME, n, epochs, spectra, ctime, np.array(monitors),
+                energies=np.array(energies))
+    rows = [[energies[k], 0, 0, 0.016, epochs[k] - il.T0_EPOCH, ctime, monitors[k] / scale, monitors[k] / scale, 0]
+            for k in range(len(spectra))]
+    t = il.scan_text(n, 'escan 6.21 6.06 6.68 2 0.000000', il.T0_EPOCH + 100 * n, ctime, motors, COLUMNS, rows,
+                     mca=mca)
+    text += t.replace('#A Absorber 0', '#A Absorber %d' % ABSORBER).replace(
+        '#W Wavelength %g' % il.WAVELENGTH, '#W Wavelength %g' % (12.398419843320026 / 6.21))
+    path = os.path.join(root, NAME)
+    with open(path, 'w', newline='\n') as f:
+        f.write(text)
+    return path
+
+
+BOX = (LINE_KEV - 0.275, LINE_KEV + 0.275)
+
+
+def test_the_fitted_line_gives_mu_without_the_background(tmp_path):
+    """Noiseless: the fitted area gives mu(E) back (the line named, either background), on ``exafs``' scale;
+    the window sum carries the background on top (BG x the box's channels per point), the fit does not."""
+    exp = Experiment(_write_line(str(tmp_path)))
+    s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
+    for bg in ('quadratic', 'linear'):
+        r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, background=bg, errors='legacy', monitor_gain=False)
+        assert r.rows.shape == (len(E), 5) and np.allclose(r.rows[:, 0], E * 1000)
+        assert np.allclose(r.rows[:, 3], mu_true(E), rtol=2e-3), bg
+        assert np.allclose(r.rows[:, 2], r.rows[:, 3] * r.rows[:, 1])       # IF = mu x I0
+        assert 'EXAFS Fit lines' in r.command and 'line=5 keV' in r.command and 'background=%s' % bg in r.command
+        assert set(r.fits) == {1} and not r.fits[1].get('fallback')
+    assert np.all(s.rows[:, 3] > r.rows[:, 3] * 1.2)            # the sum holds the background too
+    assert np.allclose(r.absorber, s.absorber)                   # the same per-point factor
+
+
+def test_an_empty_aborted_point_is_left_out_and_said(tmp_path):
+    """A real aborted scan's last spectrum held no count in the box, and the whole scan's Fit lines raised
+    (LinAlgError from fitcore's Poisson step). ``fitted`` fits again without such points and says so."""
+    from lss_core.fitcore import peaks
+    path = _write_line(str(tmp_path), last_empty=True)
+    exp = Experiment(path)
+    flu = exp.fluorescence([1], window=BOX, errors='legacy', monitor_gain=False)
+    with pytest.raises(np.linalg.LinAlgError):                  # what the window's Fit lines meets
+        flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=BOX, centres=[LINE_KEV]))
+    r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    assert len(r.rows) == len(E) + 1 and np.allclose(r.rows[:-1, 3], mu_true(E), rtol=2e-3)
+    assert any('point %d in (no count in the window' % (len(E) + 1) in n for n in r.notes), r.notes
+    # the empty point: 0, its error one count's (tc x a / I0, as the window sum's), never left without a number
+    s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
+    assert r.rows[-1, 3] == 0 and r.rows[-1, 4] == pytest.approx(s.rows[-1, 4], rel=1e-9)
+    assert r.rows[-1, 4] == pytest.approx(r.absorber[-1] / 0.95 / r.rows[-1, 1], rel=1e-9)
+
+
+def test_a_scan_of_empty_points_only_still_gets_numbers(tmp_path):
+    """An aborted scan of three points, none with a count in the box (a real one): every point 0 with one
+    count's error, no fit, and the notes say so."""
+    path = _write_line(str(tmp_path))
+    mca = os.path.join(os.path.dirname(path), 'vortex', '%s_1_mca' % NAME)
+    text = open(mca, encoding='utf-8').read()
+    import re
+    text = re.sub(r'@A [^#]*', lambda m: re.sub(r'\d+', '0', m.group(0)), text)      # every count 0
+    with open(mca, 'w', newline='\n', encoding='utf-8') as f:
+        f.write(text)
+    r = exafs.fitted(Experiment(path), [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    assert len(r.rows) == len(E) and np.all(r.rows[:, 3] == 0) and np.all(r.rows[:, 4] > 0)
+    assert r.fits == {1: None} and any("they are 0 with one count's error" in n for n in r.notes)
+
+
+def test_the_fitted_errors_cover_the_noise(tmp_path):
+    """Poisson counts: the fitted mu about the truth, in units of its error, has a spread of about 1."""
+    exp = Experiment(_write_line(str(tmp_path), noise=True, seed=3))
+    r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    z = (r.rows[:, 3] - mu_true(E)) / r.rows[:, 4]
+    assert 0.6 < np.std(z) < 1.5 and abs(np.mean(z)) < 0.6
+
+
+def test_edge_line():
+    assert exafs.edge_line(6.21)[0] == 'Nd L' and exafs.edge_line(6.21)[2] == 5.2302
+    assert exafs.edge_line(7.246)[0] == 'Gd L' and exafs.edge_line(9.244)[0] == 'Lu L'
+    assert exafs.edge_line(8.98)[0] == 'Cu K' and exafs.edge_line(8.98)[2] == 8.0478
+    assert exafs.edge_line(12.0) is None
+
+
+def test_the_batch_tool_fits_every_energy_scan(tmp_path):
+    """tests/tools/exafs_batch.py on the synthetic scan with its aborted point: the summary says every fit ran,
+    the point left out, and it writes the column files and the pages."""
+    import csv
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'exafs_batch', os.path.join(os.path.dirname(__file__), 'tools', 'exafs_batch.py'))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    path = _write_line(str(tmp_path / 'data'), last_empty=True)
+    out = tmp_path / 'out'
+    tool.main(['--spec', path, '--out', str(out), '--line', str(LINE_KEV)])
+    rows = list(csv.DictReader(open(out / 'summary.csv', encoding='utf-8')))
+    assert [r['background'] for r in rows] == ['window sum', 'quadratic', 'linear']
+    assert all(r['status'] == 'ok' for r in rows), rows
+    assert all('no count in the window' in rows[k]['notes'] for k in (1, 2))
+    # above the edge the line is 60-90 counts a point under BG x 111 channels of background: about 0.29
+    assert 0.25 < float(rows[1]['fit_over_sum_above_edge']) < 0.33
+    for f in ('%s_1_sum.dat' % NAME, '%s_1_fit_quadratic.dat' % NAME, '%s_1_fit_linear.dat' % NAME,
+              'exafs_pages.pdf', 'exafs_page_01.png'):
+        assert (out / f).exists(), f

@@ -809,6 +809,19 @@ error. `merge` adds scans as ΣIF / ΣI0 at equal energies. The absorber factor 
 energy (the foils' transmission changes along the scan; `absorbers='scan'` for one factor, as
 `fluorescence`). Edge, pre- and post-edge lines, normalisation and χ(k) are Athena's or Larch's.
 
+The line fitted instead of summed (2026-12-08):
+
+    fam, edge, line = exafs.edge_line(6.21)             # ('Nd L', 6.208, 5.2302): the La1 of the nearest L3 edge
+    r = exafs.fitted(exp, [12], window=(line - 0.275, line + 0.275), line_kev=line)
+    r.save('scan_12_fit.dat')                           # the same columns; IF is the fitted area
+
+Each scan's spectra go through the window's Fit lines as one series (its defaults; `background='linear'` or
+any `fit_lines` keyword over them), and the area is put on `exafs`' scale, the absorber factor at each point's
+energy. The fit takes the background under the line out, which the window sum keeps. `r.notes` names any
+fallback (#407), points left out, and an aborted point with no count in the window, without which the scan is
+fitted again (with it, Fit lines raises). Every energy scan of a file at once, with pages of their curves:
+`python tests/tools/exafs_batch.py --spec FILE --out FOLDER --workers 4` (`docs/notes/2026-12-08-exafs-fit-lines.md`).
+
 ## Per-point times (2026-11-19)
 
     t = exp.point_times(11)
