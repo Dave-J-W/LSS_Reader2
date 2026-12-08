@@ -136,12 +136,27 @@ def test_frame_with_one_positive_pixel_is_drawn(window, qapp, recorder, monkeypa
 
 
 @pytest.mark.skipif(not os.path.exists(errorwindow.NX), reason='NX_school data not present')
-def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
+@pytest.mark.parametrize('distance', [pytest.param('header', id='header'),
+                                      pytest.param('calibrate', id='calibrated', marks=pytest.mark.slow)])
+def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder, monkeypatch, distance):
     """NX school 11 + 12, the default pinhole patch (docs/notes/2026-11-29-error-contributions-gid-tab.md,
     section 5): the join 1.0878 ± 0.0136, per bin median σ/I 0.577, integrated over β the counting 2.3 % of I and
     the level term 0.04 % in quadrature against 0.7 % added linearly. Changed on purpose since: the join by #390,
     and the per bin median by #448's one-count floor (2026-12-06, OUTPUT_DECISIONS): the median bin holds 3 counts,
-    1/√3 = 0.577 → about √4/3, 0.662; the integrals over β, the note's figure, are unchanged."""
+    1/√3 = 0.577 → about √4/3, 0.662; the integrals over β, the note's figure, are unchanged.
+
+    #439: the numbers are those of the default patch, at the set's calibrated S4-detector distance (#483), whose
+    calibration took 15-28 s here and 35 s on CI: nightly (slow). In quick the tab on NX patched at the header's
+    distance, every check but the numbers that depend on the distance: the tab reduced when first shown, the join
+    and the medians it states, the parts adding up per bin, the figures and the table."""
+    from lss_core.experiment import Experiment
+    if distance == 'header':
+        real_gid = Experiment.gid
+
+        def at_the_header(self, scans, params=None, *a, **k):
+            return real_gid(self, scans, dict(params or {}, distance='header') if not hasattr(params, 'pinhole')
+                            else params, *a, **k)
+        monkeypatch.setattr(Experiment, 'gid', at_the_header)
     w = window
     w.actionErrorContributions.trigger()
     qapp.processEvents()
@@ -153,22 +168,27 @@ def test_gid_tab_reproduces_reflection_guys_numbers(window, qapp, recorder):
     b = page.breakdown
     assert b is not None and win.gidShown
     j = [x for x in page.result.joins if x.get('applied', True)][0]
-    # the join 1.0878 before the flat field was applied exactly (#390, 2026-12-03): 1.0864 ± 0.0136; at #483's
-    # defaults (the response 'beam', the set's calibrated distance, 2026-12-06, OUTPUT_DECISIONS): 1.1623 ± 0.0146
-    # (1.1612 with the single frames calibrated without the beam's light divided out: 265.8 mm against 265.9).
-    # #489 (2026-12-07, OUTPUT_DECISIONS): 1.2038 ± 0.0151, the second level's light matched to the first's over
-    # the stretch of the beam axis both light; the map and its σ are unchanged (to 1e-15), only the factor moves.
-    # #500 (2026-12-07, OUTPUT_DECISIONS): 1.1569 ± 0.0146, one light fitted on both levels at once (scan 12
-    # stopped after 4 frames, too few to tell its own light from its scattering)
-    assert j['factor'] == pytest.approx(1.1569, abs=1e-4) and j['error'] == pytest.approx(0.0146, abs=1e-4)
+    assert page.result.info['join']['distance']['source'] == {'header': 'header', 'calibrate': 'calibrated'}[distance]
     per_bin, cnt, lin, quad = page.numbers(b)
-    # 0.577 before #448's one-count floor (2026-12-06): a cell of 0-3 counts adds one count's variance
-    assert per_bin == pytest.approx(0.662, rel=0.01)
-    assert cnt == pytest.approx(0.023, abs=0.001)
-    assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
+    assert all(np.isfinite(v) and v > 0 for v in (j['factor'], j['error'], per_bin, cnt, lin, quad))
+    assert '%.4f' % j['factor'] in page.summaryLabel.text() and '%.3g' % per_bin in page.summaryLabel.text()
+    if distance == 'calibrate':                              # the numbers, at the distance as it ships
+        # the join 1.0878 before the flat field was applied exactly (#390, 2026-12-03): 1.0864 ± 0.0136; at #483's
+        # defaults (the response 'beam', the set's calibrated distance, 2026-12-06, OUTPUT_DECISIONS): 1.1623 ± 0.0146
+        # (1.1612 with the single frames calibrated without the beam's light divided out: 265.8 mm against 265.9).
+        # #489 (2026-12-07, OUTPUT_DECISIONS): 1.2038 ± 0.0151, the second level's light matched to the first's over
+        # the stretch of the beam axis both light; the map and its σ are unchanged (to 1e-15), only the factor moves.
+        # #500 (2026-12-07, OUTPUT_DECISIONS): 1.1569 ± 0.0146, one light fitted on both levels at once (scan 12
+        # stopped after 4 frames, too few to tell its own light from its scattering)
+        assert j['factor'] == pytest.approx(1.1569, abs=1e-4) and j['error'] == pytest.approx(0.0146, abs=1e-4)
+        per_bin, cnt, lin, quad = page.numbers(b)
+        # 0.577 before #448's one-count floor (2026-12-06): a cell of 0-3 counts adds one count's variance
+        assert per_bin == pytest.approx(0.662, rel=0.01)
+        assert cnt == pytest.approx(0.023, abs=0.001)
+        assert quad == pytest.approx(0.0004, abs=0.0005) and lin == pytest.approx(0.007, abs=0.0005)
+        assert '1.1569' in page.summaryLabel.text()
     assert np.allclose(np.sqrt(b.parts['counting'] ** 2 + b.parts['level_joins'] ** 2)[np.isfinite(b.err)],
                        b.err[np.isfinite(b.err)], rtol=1e-9)      # the parts add up per bin
-    assert '1.1569' in page.summaryLabel.text()
     axes = page.partsWidget.canvas.figure.axes
     assert any('Qxy' in a.get_xlabel() for a in axes for a in [a] + list(getattr(a, 'child_axes', [])))
     assert all(page.table.item(i, 3).text() for i in range(page.table.rowCount()))

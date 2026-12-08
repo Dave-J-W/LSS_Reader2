@@ -171,12 +171,16 @@ def free_windows(app):
     process (PyQt5 aborts on an unhandled slot exception).
     """
     import gc
-    from PyQt5 import QtCore
+    from PyQt5 import QtCore, sip
     raised = []
     hook = sys.excepthook
     sys.excepthook = lambda t, v, tb: raised.append((t, v, tb))
     try:
         for w in app.topLevelWidgets():
+            if sip.isdeleted(w):
+                # gone since the list was made: a bare QWidget, freed while a window before it in the list closed
+                # (#439, MEASURED 2026-12-08 with QT_QPA_PLATFORM=windows)
+                continue
             if w.windowType() != QtCore.Qt.Desktop and not _owned_by_python(w):
                 w.close()
                 w.deleteLater()

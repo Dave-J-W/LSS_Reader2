@@ -10,6 +10,7 @@ import dataclasses
 import numpy as np
 import pytest
 
+import gidkeep
 from lss_core import gid as gm
 from lss_core.experiment import Experiment
 from synthetic import gid_pinhole as gp
@@ -19,13 +20,16 @@ pytestmark = pytest.mark.gui
 QZ = (0.0, 0.3)
 
 
-@pytest.fixture(scope='module')
-def calibrated_set(tmp_path_factory):
+@pytest.fixture(scope='module', params=[pytest.param(15, id='15pts'),
+                                        pytest.param(41, id='41pts', marks=pytest.mark.slow)])
+def calibrated_set(tmp_path_factory, request):
     """The #483 generator's two levels under NX's beam, the header 5 mm short: the distance is calibrated.
-    (SPEC path, scans, the map)."""
+    (SPEC path, scans, the map). #439: in quick 15 frames a level (calibrated reliably, 270.9 ± 0.5 mm for the
+    true 271), so that the calibration takes 5 s here, not the 15 s (and 32 s on CI) of NX's 41 frames a level;
+    nightly (slow) the 41."""
     root = str(tmp_path_factory.mktemp('gid498'))
-    spec, truth = gp.make_set(root, levels=2, points=41, seed=3, level_scales=[1.0, 0.8], header_dp=266.0,
-                              beam=gp.NX_BEAM)
+    spec, truth = gp.make_set(root, levels=2, points=request.param, seed=3, level_scales=[1.0, 0.8],
+                              header_dp=266.0, beam=gp.NX_BEAM)
     scans = truth.scan_numbers()
     return spec, scans, Experiment(spec).gid(scans, params=gm.GIDParams.for_detector((487, 195)))
 
@@ -33,6 +37,13 @@ def calibrated_set(tmp_path_factory):
 @pytest.fixture(scope='module')
 def calibrated(calibrated_set):
     return calibrated_set[2]
+
+
+@pytest.fixture(autouse=True)
+def _kept_regridding(monkeypatch):
+    """#439: the map's regridding to Q (lss_core.gid.products, 2.5 s a call) made once in the process
+    (tests/gidkeep.py), not again for each cut taken here and in the remakes."""
+    gidkeep.keep(monkeypatch, patch=False)
 
 
 def _fit(window, r, join):

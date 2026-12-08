@@ -443,7 +443,13 @@ def test_the_spec_read_is_mirrored_and_closed(window, qapp, recorder, monkeypatc
 
 
 @needs_nx
-def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_path, monkeypatch):
+@pytest.mark.parametrize('distance', [pytest.param('header', id='header'),
+                                      pytest.param('calibrate', id='calibrated', marks=pytest.mark.slow)])
+def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_path, monkeypatch, distance):
+    """#439: in quick the patch at the header's S4-detector distance, so that the set's distance is not calibrated
+    (12-20 s here, 34 s on CI, once in each process: the levels reported do not depend on it); nightly (slow) at the
+    calibrated distance, as it ships."""
+    import dataclasses
     w = window
     w.prefs['auto_save'] = False
     seen = []
@@ -460,12 +466,14 @@ def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_p
     monkeypatch.setattr(gidmod, 'pinhole_patch', watch)
     w.openSpecFile(fname=NX)
     w.directory = str(tmp_path)
+    w.gidParams = dataclasses.replace(w.gidParams, distance=distance)        # before the selection starts the job
     qapp.processEvents()
     sweep._select_scans(w, qapp, [w.scanRow(11), w.scanRow(12)])
     w.flushPendingSelection()
     qapp.processEvents()
     job = w.gidJob
     assert job.wait(120) and job.error is None and job.levels_done == (2, 2)
+    assert job.result['joins']['distance']['source'] == {'header': 'header', 'calibrate': 'calibrated'}[distance]
     assert seen[0] == ('first', None, True)                  # busy while the levels are not yet known
     levels = [s for s in seen if s[0] == 'level']
     assert [round(f, 2) for _, f, _ in levels] == [0.33, 0.67] and 'Qz level 2 of 2' in levels[-1][2]

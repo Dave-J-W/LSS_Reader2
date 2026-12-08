@@ -12,6 +12,7 @@ import os
 import numpy as np
 import pytest
 
+import gidkeep
 import sweep
 from lss_core import display
 from lss_core import gid as gidmod
@@ -20,11 +21,39 @@ NX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '
                   '2026sep', '20260923')
 pytestmark = [pytest.mark.gui, pytest.mark.skipif(not os.path.exists(NX), reason='NX_school data not present')]
 
+# #439: the S4-detector distance every map here is patched at. Quick: the header's ('header', a setting the
+# worksheet ships), so that no test calibrates it: the set's calibration (#483, lss_core.gid.set_distance) took
+# 12-20 s here and 35-40 s on CI, once in each process, and these tests check the window, not the distance
+# (tests/test_gid_defaults_483.py and the rest of gidder's check that). Nightly (slow): every test again at the
+# distance as it ships, calibrated from the set.
+_DISTANCE = ['header']
+
+
+@pytest.fixture(autouse=True, params=[pytest.param('header', id='header'),
+                                      pytest.param('calibrate', id='calibrated', marks=pytest.mark.slow)])
+def gid_distance(request):
+    _DISTANCE[0] = request.param
+    yield request.param
+    _DISTANCE[0] = 'header'
+
+
+@pytest.fixture
+def kept_patches(monkeypatch, gid_distance):
+    """#439: in quick, the NX patch and its regridding made once in each process (tests/gidkeep.py: handed out as
+    deep copies, made by the first test to ask), True. Nightly (slow, the calibrated distance) every test patches
+    and regrids for itself, as before: False."""
+    if gid_distance != 'header':
+        return False
+    gidkeep.keep(monkeypatch)
+    return True
+
 
 def _select(w, qapp, tmp_path):
+    import dataclasses
     w.prefs['auto_save'] = False
     w.openSpecFile(fname=NX)
     w.directory = str(tmp_path)
+    w.gidParams = dataclasses.replace(w.gidParams, distance=_DISTANCE[0])     # before the selection starts the job
     qapp.processEvents()
     sweep._select_scans(w, qapp, [w.scanRow(11), w.scanRow(12)])      # Select All: every frame
     w.flushPendingSelection()
@@ -44,7 +73,8 @@ def _patched(w, qapp, tmp_path, size=None):
     return w.pilGid
 
 
-def test_the_patch_is_made_in_the_background_and_shown_at_once(window, qapp, recorder, tmp_path, monkeypatch):
+def test_the_patch_is_made_in_the_background_and_shown_at_once(window, qapp, recorder, tmp_path, monkeypatch,
+                                                              gid_distance, kept_patches):
     w = window
     _select(w, qapp, tmp_path)
     job = w.gidJob
@@ -60,15 +90,33 @@ def test_the_patch_is_made_in_the_background_and_shown_at_once(window, qapp, rec
     assert 'patch' not in calls and 'Q' not in calls                  # nothing patched nor regridded again
     shown = w.pilGid.panel.state()['frames'][0]['data']
     assert w.pilGIDshow and w.gidPinholeMap and shown is not None and np.array_equal(shown, w.Zdata, equal_nan=True)
-    # the same map as patched here, bit for bit
-    patch, levels, info, joins = real_patch(w.gidFrames(), w.gidEffectiveParams())
-    X, Y, D, E = gidmod.map_arrays(patch)
+    X, Y, D, E = gidmod.map_arrays(job.result['patch'])               # the job's map, taken as it is
     assert np.array_equal(D, w.pilGIDData, equal_nan=True) and np.array_equal(E, w.pilGIDDataErr, equal_nan=True)
+    if gid_distance == 'calibrate':
+        # nightly (#439: a second NX patch, 3 s here at the header's distance, 15-40 s with the calibration): the same
+        # map as patched here, bit for bit
+        patch, levels, info, joins = real_patch(w.gidFrames(), w.gidEffectiveParams())
+        X, Y, D, E = gidmod.map_arrays(patch)
+        assert np.array_equal(D, w.pilGIDData, equal_nan=True) and np.array_equal(E, w.pilGIDDataErr, equal_nan=True)
+    assert w.gidJoinInfo['distance']['source'] == {'header': 'header', 'calibrate': 'calibrated'}[gid_distance]
     assert recorder.exceptions == []
 
 
-def test_pressed_while_patching_it_shows_how_far_and_then_the_map(window, qapp, recorder, tmp_path, monkeypatch):
+def test_pressed_while_patching_it_shows_how_far_and_then_the_map(window, qapp, recorder, tmp_path, monkeypatch,
+                                                                  kept_patches):
+    """#439: in quick the job's patch is the kept one, held until the wait label says how far (so the job still
+    runs when GID Patch is pressed); nightly (slow) the patch as it ships, running for as long as it takes."""
+    import threading
     w = window
+    shown_wait = threading.Event()
+    if kept_patches:
+        kept = gidmod.pinhole_patch
+
+        def held(*a, **k):
+            if threading.current_thread() is not threading.main_thread():
+                shown_wait.wait(120)                  # the background job: running until the wait label says how far
+            return kept(*a, **k)
+        monkeypatch.setattr(gidmod, 'pinhole_patch', held)
     _select(w, qapp, tmp_path)
     job = w.gidJob
     seen, pages = [], []
@@ -79,6 +127,7 @@ def test_pressed_while_patching_it_shows_how_far_and_then_the_map(window, qapp, 
         if t:
             seen.append(t)
             pages.append(w.ui.pilStack.currentWidget())       # the page shown while it says how far (#465)
+            shown_wait.set()
         return real_set(t)
     monkeypatch.setattr(lab, 'setText', set_text)
     assert not job.done                                                # pressed before the job ends
@@ -285,7 +334,7 @@ def _clear(V):
                for c in V.canvases())
 
 
-def test_the_patched_map_fills_the_view_registered_and_clear(window, qapp, recorder, tmp_path):
+def test_the_patched_map_fills_the_view_registered_and_clear(window, qapp, recorder, tmp_path, kept_patches):
     w = window
     V = _patched(w, qapp, tmp_path, size=(1700, 1050))
     assert w.ui.pilStack.currentWidget() is V                          # the map's page, sized by the stack (#465)
@@ -306,7 +355,7 @@ def test_the_patched_map_fills_the_view_registered_and_clear(window, qapp, recor
     assert recorder.exceptions == []
 
 
-def test_a_live_update_keeps_the_zoom_and_the_limits_follow_the_map(window, qapp, recorder, tmp_path):
+def test_a_live_update_keeps_the_zoom_and_the_limits_follow_the_map(window, qapp, recorder, tmp_path, kept_patches):
     w = window
     V = _patched(w, qapp, tmp_path, size=(1600, 1000))
     P = V.panel
@@ -334,7 +383,7 @@ def test_a_live_update_keeps_the_zoom_and_the_limits_follow_the_map(window, qapp
     assert recorder.exceptions == []
 
 
-def test_fit_all_home_and_the_readout_on_the_gid_map(window, qapp, recorder, tmp_path):
+def test_fit_all_home_and_the_readout_on_the_gid_map(window, qapp, recorder, tmp_path, kept_patches):
     w = window
     V = _patched(w, qapp, tmp_path, size=(1600, 1000))
     P = V.panel
@@ -355,7 +404,7 @@ def test_fit_all_home_and_the_readout_on_the_gid_map(window, qapp, recorder, tmp
     assert recorder.exceptions == []
 
 
-def test_a_negative_min_with_log_int_draws_the_map(window, qapp, recorder, tmp_path):
+def test_a_negative_min_with_log_int_draws_the_map(window, qapp, recorder, tmp_path, kept_patches):
     """A typed Min the scale cannot take (here negative, with Log Int) is made drawable (display.safe_limits), as
     on the frames: before, the map was blank."""
     w = window
@@ -373,7 +422,8 @@ def test_a_negative_min_with_log_int_draws_the_map(window, qapp, recorder, tmp_p
     assert recorder.exceptions == []
 
 
-def test_save_image_writes_the_map_and_its_profiles_in_one_figure(window, qapp, recorder, tmp_path, monkeypatch):
+def test_save_image_writes_the_map_and_its_profiles_in_one_figure(window, qapp, recorder, tmp_path, monkeypatch,
+                                                                  kept_patches):
     from views import gid_result
     w = window
     V = _patched(w, qapp, tmp_path, size=(1600, 1000))
@@ -426,7 +476,7 @@ def _refuse(monkeypatch, seen=None):
 
 
 def test_a_refused_re_patch_leaves_the_last_good_map_shown_saved_and_exported(window, qapp, recorder, tmp_path,
-                                                                             monkeypatch):
+                                                                             monkeypatch, kept_patches):
     """Review I1 (#465 plan 2): a GID map is shown, GID Patch is pressed again with other settings and the new map
     is refused (gid.products, in Q). The window held the refused map's arrays and limits while the old map stayed
     on screen. Now the last good map is put back whole: the screen, the Min/Max boxes, the colour scale, Save
@@ -483,7 +533,8 @@ def test_a_refused_re_patch_leaves_the_last_good_map_shown_saved_and_exported(wi
     assert recorder.exceptions == []
 
 
-def test_a_refused_first_patch_clears_the_gid_view_and_leaves_no_map(window, qapp, recorder, tmp_path, monkeypatch):
+def test_a_refused_first_patch_clears_the_gid_view_and_leaves_no_map(window, qapp, recorder, tmp_path, monkeypatch,
+                                                                     kept_patches):
     """Review I1, with no map before: the GID view is cleared with the reason, the frames stay shown with their
     Min/Max, and Save image and Export GID have no GID map to write."""
     from views import gid_result
@@ -519,9 +570,14 @@ def test_a_refused_first_patch_clears_the_gid_view_and_leaves_no_map(window, qap
     assert recorder.exceptions == []
 
 
-def test_a_refusal_after_the_wait_turns_back_from_the_wait_label(window, qapp, recorder, tmp_path, monkeypatch):
+@pytest.mark.parametrize('before', [pytest.param('frames', id='frames'),
+                                    pytest.param('gisaxs', id='gisaxs', marks=pytest.mark.slow)])
+def test_a_refusal_after_the_wait_turns_back_from_the_wait_label(window, qapp, recorder, tmp_path, monkeypatch,
+                                                                 kept_patches, before):
     """Review M2: GID Patch pressed while its background job runs shows the wait label; when the patch is then
-    refused, the page shown before (here GISAXS) comes back, not the "patching in the background" text."""
+    refused, the page shown before comes back, not the "patching in the background" text. #439: the frames' page in
+    quick; GISAXS nightly (slow), since the summed GISAXS of NX 11 + 12 is regridded to Q in the window's thread
+    (scipy's griddata), 12 s here and more on CI."""
     import threading
     w = window
     waiting = threading.Event()
@@ -534,11 +590,14 @@ def test_a_refusal_after_the_wait_turns_back_from_the_wait_label(window, qapp, r
     _select(w, qapp, tmp_path)
     job = w.gidJob
     assert job is not None and not job.done
-    w.ui.gixSumCheckBox.setChecked(True)
-    w.showPilGISAXS()
-    qapp.processEvents()
+    page, shown = w.ui.pilFramesPanel, (0, 0)
+    if before == 'gisaxs':
+        w.ui.gixSumCheckBox.setChecked(True)
+        w.showPilGISAXS()
+        qapp.processEvents()
+        page, shown = w.ui.pilGisaxsPanel, (0, 1)
     assert not job.done
-    assert w.pilGISAXSshow == 1 and w.ui.pilStack.currentWidget() is w.ui.pilGisaxsPanel
+    assert (w.pilGIDshow, w.pilGISAXSshow) == shown and w.ui.pilStack.currentWidget() is page
     pages = []
     real_show = w.pilShowPage
     monkeypatch.setattr(w, 'pilShowPage', lambda p: (pages.append(p), real_show(p),
@@ -546,13 +605,13 @@ def test_a_refusal_after_the_wait_turns_back_from_the_wait_label(window, qapp, r
     w.gidPatchPushButton.click()
     qapp.processEvents()
     assert w.ui.pilWaitLabel in pages                   # it waited
-    assert (w.pilGIDshow, w.pilGISAXSshow) == (0, 1)
-    assert w.ui.pilStack.currentWidget() is w.ui.pilGisaxsPanel
+    assert (w.pilGIDshow, w.pilGISAXSshow) == shown
+    assert w.ui.pilStack.currentWidget() is page
     assert any('the new patch was refused' in m for m in recorder.messages)
     assert recorder.exceptions == []
 
 
-def test_pixels_or_mm_with_the_gid_map_shown_keep_its_page_and_profiles(window, qapp, recorder, tmp_path):
+def test_pixels_or_mm_with_the_gid_map_shown_keep_its_page_and_profiles(window, qapp, recorder, tmp_path, kept_patches):
     """Review M1: the Axes box set to Pixels (or mm) while the GID map is shown did nothing (the Q map stayed,
     labelled in Q). As before #465 plan 2: the GID page stays, its profiles as they were beside an empty map that
     says why; back in Q the whole map is shown again, registered."""
@@ -575,7 +634,8 @@ def test_pixels_or_mm_with_the_gid_map_shown_keep_its_page_and_profiles(window, 
     assert recorder.exceptions == []
 
 
-def test_a_change_of_the_map_alone_leaves_the_profiles_drawn(window, qapp, recorder, tmp_path, monkeypatch):
+def test_a_change_of_the_map_alone_leaves_the_profiles_drawn(window, qapp, recorder, tmp_path, monkeypatch,
+                                                             kept_patches):
     """Review M3: the colour map, Min/Max or the interpolation change only the map: the profiles are not cleared
     and drawn again. A live update draws each profile once (not again for the panel's layout pass), and a change
     of plot options still draws them afresh, so that "as drawn" undoes a style."""
@@ -649,7 +709,8 @@ def _refuse_the_patch(monkeypatch, w):
     monkeypatch.setattr(w, 'gidFinishMap', no_map)
 
 
-def test_a_refused_patch_restores_the_relax_of_the_map_shown(window, qapp, recorder, tmp_path, monkeypatch):
+def test_a_refused_patch_restores_the_relax_of_the_map_shown(window, qapp, recorder, tmp_path, monkeypatch,
+                                                             kept_patches):
     """Review N1 (#465 plan 2): the Relax a map was made with is recorded wherever the map is made (a live update or
     a remake too, through gidShowMap), so a refused patch puts back the Relax of the map shown, and the map drawn
     again is that map. With no map before, a refused GID Patch Relax leaves Relax as it was before the press."""
@@ -686,7 +747,7 @@ def test_a_refused_relax_patch_with_no_map_before_leaves_relax_off(window, qapp,
 
 
 def test_a_patch_refused_for_its_frames_says_so_once_and_draws_nothing_again(window, qapp, recorder, tmp_path,
-                                                                             monkeypatch):
+                                                                             monkeypatch, kept_patches):
     """Review N2: frames without GID levels (gidFrames' ValueError) are refused before anything is overwritten: the
     map shown stays as it is drawn (not drawn again), and the user is told once, by GID Patch's own message."""
     w = window
@@ -738,7 +799,7 @@ def test_a_refused_legacy_patch_puts_the_absorber_factor_back(loaded, qapp, data
     assert recorder.exceptions == []
 
 
-def test_the_gid_command_records_the_whole_patch(window, qapp, recorder, tmp_path):
+def test_the_gid_command_records_the_whole_patch(window, qapp, recorder, tmp_path, kept_patches):
     """pilGIDPlot's command (the text the workbook keeps as the last command): a '#' inside its line once made the
     rest a comment, so it was only "GID Patch, scans=[". It now names the scans, the slit and the axes."""
     from mainwindow import listText
