@@ -21,7 +21,13 @@
   methods nor its rule table enter them, and the recommender is off by default (#485).
 - **The data exist.** The detector inventory counted 180 seven-element `escan` scans with spectra
   (`docs/studies/detector_inventory/summary.md`, §3).
-- **The real-data check, if it is wanted:** #531, parked. It compares repeat scans with each other, since real
-  scans have no truth, and the window sum with the fit. Its results go to LSS_Reader2-private.
-- **How it is known:** reading only (xrf-fitbench at f71777f, this repository at 83fdf93).
+- **Then the owner tested real EXAFS scans** (the same day): "the data did not seem to support a fixed line
+  center position", and "the background terms should vary smoothly in an exafs scan, not change slope and shape
+  wildly". Both come from `peaks.fit_series`:
+  - it holds the centre and width it fits on the scan's sum at every point;
+  - it fits each point's background independently of its neighbours.
+
+  "We just need good fits": #531 (gidder) fixes the fits, with private tests only. #533 does the same for XFNTR
+  curves, whose fitbench results are synthetic too.
+- **How it is known:** reading only (xrf-fitbench at f71777f, this repository at 83fdf93); the owner's own test.
 - **Numbers that changed:** none.
