@@ -808,6 +808,9 @@ gain-corrected), IF (the line's counts × real/live time × the absorber factor)
 error. `merge` adds scans as ΣIF / ΣI0 at equal energies. The absorber factor is taken at each point's
 energy (the foils' transmission changes along the scan; `absorbers='scan'` for one factor, as
 `fluorescence`). Edge, pre- and post-edge lines, normalisation and χ(k) are Athena's or Larch's.
+Since 2026-12-08 a point whose monitor counted below 2000 counts per second of its real time is left out,
+and `r.notes` says how many (`exafs.MIN_MONITOR_CPS`; the owner: "if monc is below 2000 cps then don't
+bother with that data"); `min_monitor_cps=0` keeps them.
 
 The line fitted instead of summed (2026-12-08):
 

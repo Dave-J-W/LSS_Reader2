@@ -27,6 +27,10 @@ What the owner asked for, and what is here:
   between the scan's ends that is the same at every absorber setting. Athena's or Larch's pre- and post-edge
   normalisation takes such a smooth factor out.
 - **The monitor's gain:** as ``fluorescence`` (``monitor_gain``, the SR570's #M line).
+- **A slow monitor:** a point whose monitor counted below ``MIN_MONITOR_CPS`` (2000 counts per second of the
+  block's real time) is left out, and the notes say how many (the owner, 2026-12-08: "if monc is below 2000
+  cps then don't bother with that data"; a beam dump, a scan's aborted last point, the points SPEC writes
+  after an abort). ``min_monitor_cps=0`` keeps them.
 - **Several elements:** their spectra are added channel by channel (``fluorescence.combine_channels``). Where
   their energy calibrations differ, the sum is on the first element's axis, which blurs the line: the result's
   notes and the file's header say so.
@@ -45,7 +49,7 @@ scans ... don't lose the capability"): each scan's spectra go through the window
 the same scale: the area of the normalised spectrum (× real/live time, × the scan's absorber factor, over the
 monitor and its gain) times the per-point factor over the scan's. The window sum keeps the background under the
 line; the fit takes it out, so below the edge the fit gives about 0 where the sum gives the background. Points
-with no monitor are left out, as in ``exafs``. **An aborted point whose spectrum holds no count in the box**
+with no monitor or a slow one are left out, as in ``exafs``. **A point whose spectrum holds no count in the box**
 makes the whole series' fit raise (fitcore ``peaks._poisson_step`` divides by its zero weights, LinAlgError);
 ``fitted`` then gives such points 0 with one count's error, as the window sum does, fits the series again
 without them, and its notes name them (a scan of empty points only gets those rows and no fit). Measured on 180 real
@@ -61,6 +65,9 @@ from .fitcore import fluorescence as fluo
 from .errors import as_model
 
 COLUMNS = ('energy_eV', 'I0', 'IF', 'mu', 'mu_err')
+# the owner, 2026-12-08: "if monc is below 2000 cps then don't bother with that data": a point whose monitor
+# counted below this rate (counts per second of the block's real time) is left out, and the notes say how many
+MIN_MONITOR_CPS = 2000.0
 MERGE_TOL_EV = 0.1           # points of different scans closer than this in energy are merged
 
 
@@ -130,6 +137,23 @@ class ExafsResult:
         return path
 
 
+def _too_slow(m, par, min_cps):
+    """True when the monitor ``m`` counted below ``min_cps`` per second of the block's real time (#@CTIME);
+    False when no rate is asked for or the real time is not known."""
+    if not min_cps:
+        return False
+    try:
+        t = float(par['Time'][1])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return False
+    return t > 0 and m / t < float(min_cps)
+
+
+def _slow_note(scan, k, monitor, min_cps):
+    return ('scan %d: %d point%s with %s below %g counts/s left out' % (scan, k, '' if k == 1 else 's', monitor,
+                                                                      float(min_cps)))
+
+
 def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
     p = exp.scans[scan].parameters
     n = p.get('Absorber')
@@ -147,17 +171,18 @@ def _absorber(exp, scan, energy_kev, mode, calibrated_foils, absfac):
 
 
 def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, absorbers='point',
-          calibrated_foils=True, absfac=None, errors=None):
+          calibrated_foils=True, absfac=None, errors=None, min_monitor_cps=MIN_MONITOR_CPS):
     """The EXAFS curve of the energy scans ``scans`` of ``exp`` (an ``Experiment``): see the module
     docstring. ``window``: the line's (lo, hi) in keV; ``absorbers``: 'point' or 'scan'; ``absfac``: a fixed
     factor per unit (or ``absorbers.Foils``) for every point instead; ``errors``: as ``fluorescence`` (the
-    monitor's term from the budget model, or Poisson in 'legacy')."""
+    monitor's term from the budget model, or Poisson in 'legacy'); ``min_monitor_cps``: points whose monitor
+    counted below this rate are left out (``MIN_MONITOR_CPS``, the owner's 2000 counts/s; 0 keeps them)."""
     if absorbers not in ('point', 'scan'):
         raise ValueError("absorbers: 'point' or 'scan'")
     from .experiment import monitor_factor
     model = as_model(errors)
     rows, owners, factors, notes = [], [], [], []
-    no_monitor, mismatch = {}, {}
+    no_monitor, mismatch, slow = {}, {}, {}
     for scan, num, data, par in exp.spectra(scans, channels):
         if par.get('CalibMismatch'):
             mismatch[scan] = mismatch.get(scan, 0) + 1
@@ -168,6 +193,9 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
         m = float(data[monitor])
         if not m > 0:                               # a beam dump, a gap: the point has no mu; left out, said
             no_monitor[scan] = no_monitor.get(scan, 0) + 1
+            continue
+        if _too_slow(m, par, min_monitor_cps):      # the owner's 2000 counts/s: left out, said
+            slow[scan] = slow.get(scan, 0) + 1
             continue
         s = fluo.normalise_spectrum(data['Vortex'], par, None, par['Calib'])     # energy axis, raw counts
         n_counts = float(fluo.window_sum(s, window[0], window[1])[0])
@@ -199,6 +227,8 @@ def exafs(exp, scans, window, channels=None, monitor='Monc', monitor_gain=True, 
                      "one's axis" % (scan, k, '' if k == 1 else 's'))
     for scan, k in sorted(no_monitor.items()):
         notes.append('scan %d: %d point%s with no %s left out' % (scan, k, '' if k == 1 else 's', monitor))
+    for scan, k in sorted(slow.items()):
+        notes.append(_slow_note(scan, k, monitor, min_monitor_cps))
     command = ('EXAFS, scans=[%s], window=[%g:%g] keV, absorbers=%s, channels=%s'
                % (', '.join(str(n) for n in sorted(scans)), window[0], window[1],
                   'fixed' if absfac is not None else absorbers, 'all' if not channels else list(channels)))
@@ -234,7 +264,7 @@ def _empty_in_box(spectrum, window):
 
 def fitted(exp, scans, window, line_kev=None, background='quadratic', options=None, channels=None,
            monitor='Monc', monitor_gain=True, absorbers='point', calibrated_foils=True, absfac=None, errors=None,
-           **fit):
+           min_monitor_cps=MIN_MONITOR_CPS, **fit):
     """The EXAFS curve of ``scans`` with each point's line fitted (the window's Fit lines) instead of summed over
     ``window`` (keV): see the module docstring. Each scan is fitted as one series. ``line_kev``: the line's energy
     (names the line, which turns on Fit lines' check of the sum's line and its fallback, #407; None: the range
@@ -242,7 +272,7 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
     ``options``: a whole ``peaks.FitOptions`` instead (its ``x_range`` is set to ``window`` when None); ``fit``:
     ``FluorescenceResult.fit_lines``' keywords, over the window's defaults (Poisson, the width auto, 0.12 keV
     noise not set, Si escapes stripped, the beam energy the scan's first #Energy, #459). The other arguments as
-    ``exafs``. Returns an ``ExafsResult`` whose IF is the fitted area on ``exafs``' scale, whose mu_err is the
+    ``exafs``, ``min_monitor_cps`` too: points whose monitor counted below it are left out before the fit. Returns an ``ExafsResult`` whose IF is the fitted area on ``exafs``' scale, whose mu_err is the
     fit's error, and whose ``fits`` holds each scan's Fit lines result; points the fit gave no number are left
     out, and the notes say so, with each scan's fallback (#407) and the points left out."""
     import dataclasses
@@ -269,17 +299,22 @@ def fitted(exp, scans, window, line_kev=None, background='quadratic', options=No
                 g = 1.0
                 notes.append('scan %d: Monc gain unknown, no gain factor' % scan)
         a_flu = fluo.absorber_factor(absfac if absfac is not None else exp.absorber_model(scan), p.get('Absorber'))
-        keep = []
+        keep, none, slow = [], 0, 0
         for k, (_, num, data, par) in enumerate(pts):
             if par.get('Energy') is None:
                 raise ValueError('scan %d, point %s: its MCA block has no #Energy line, so the point has no energy'
                                  % (scan, num))
-            if float(data[monitor]) > 0:
+            m = float(data[monitor])
+            if not m > 0:
+                none += 1
+            elif _too_slow(m, par, min_monitor_cps):
+                slow += 1
+            else:
                 keep.append(k)
-        if len(keep) < len(pts):
-            notes.append('scan %d: %d point%s with no %s left out' % (scan, len(pts) - len(keep),
-                                                                       '' if len(pts) - len(keep) == 1 else 's',
-                                                                       monitor))
+        if none:
+            notes.append('scan %d: %d point%s with no %s left out' % (scan, none, '' if none == 1 else 's', monitor))
+        if slow:
+            notes.append(_slow_note(scan, slow, monitor, min_monitor_cps))
         spectra, frows = flu.spectra, flu.rows
 
         def select(idx):

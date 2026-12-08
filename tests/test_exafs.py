@@ -318,20 +318,43 @@ def test_the_fitted_line_gives_mu_without_the_background(tmp_path):
 
 def test_an_empty_aborted_point_is_left_out_and_said(tmp_path):
     """A real aborted scan's last spectrum held no count in the box, and the whole scan's Fit lines raised
-    (LinAlgError from fitcore's Poisson step). ``fitted`` fits again without such points and says so."""
+    (LinAlgError from fitcore's Poisson step). The owner's 2000 counts/s rule leaves such a point out first (its
+    monitor counted 10 in 2 s); with the rule off (``min_monitor_cps=0``), ``fitted`` gives it 0 with one count's
+    error, fits the rest, and says so."""
     from lss_core.fitcore import peaks
     path = _write_line(str(tmp_path), last_empty=True)
     exp = Experiment(path)
     flu = exp.fluorescence([1], window=BOX, errors='legacy', monitor_gain=False)
     with pytest.raises(np.linalg.LinAlgError):                  # what the window's Fit lines meets
         flu.fit_lines(peaks.FitOptions(background='quadratic', n_peaks=1, x_range=BOX, centres=[LINE_KEV]))
-    r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    dflt = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
+    assert len(dflt.rows) == len(E) and np.allclose(dflt.rows[:, 3], mu_true(E), rtol=2e-3)
+    assert dflt.notes == ['scan 1: 1 point with Monc below 2000 counts/s left out'], dflt.notes
+    r = exafs.fitted(exp, [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False, min_monitor_cps=0)
     assert len(r.rows) == len(E) + 1 and np.allclose(r.rows[:-1, 3], mu_true(E), rtol=2e-3)
     assert any('point %d in (no count in the window' % (len(E) + 1) in n for n in r.notes), r.notes
     # the empty point: 0, its error one count's (tc x a / I0, as the window sum's), never left without a number
-    s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False)
+    s = exafs.exafs(exp, [1], window=BOX, errors='legacy', monitor_gain=False, min_monitor_cps=0)
     assert r.rows[-1, 3] == 0 and r.rows[-1, 4] == pytest.approx(s.rows[-1, 4], rel=1e-9)
     assert r.rows[-1, 4] == pytest.approx(r.absorber[-1] / 0.95 / r.rows[-1, 1], rel=1e-9)
+
+
+def test_a_slow_monitor_is_left_out(tmp_path):
+    """The owner, 2026-12-08: "if monc is below 2000 cps then don't bother with that data". A point whose Monc
+    counted below 2000 per second of its real time is left out of the window sum and of the fit, and the notes
+    say how many; at or above it, and with ``min_monitor_cps=0``, it stays."""
+    path = _write(str(tmp_path), scans=(1,))
+    with open(os.path.join(os.path.dirname(path), 'vortex', '%s_1_mca' % NAME), encoding='utf-8') as f:
+        first_monc = next(l for l in f if l.startswith('#Monc '))
+    _edit_mca(path, 1, first_monc, '#Monc 3998 0\n')                    # 1999 counts/s over the block's 2 s
+    exp = Experiment(path)
+    r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
+    assert len(r.rows) == len(E) - 1 and r.notes == ['scan 1: 1 point with Monc below 2000 counts/s left out']
+    assert len(exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False,
+                           min_monitor_cps=0).rows) == len(E)
+    assert len(exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False,
+                           min_monitor_cps=1999).rows) == len(E)
+    assert exafs.MIN_MONITOR_CPS == 2000
 
 
 def test_a_scan_of_empty_points_only_still_gets_numbers(tmp_path):
@@ -347,6 +370,14 @@ def test_a_scan_of_empty_points_only_still_gets_numbers(tmp_path):
     r = exafs.fitted(Experiment(path), [1], BOX, line_kev=LINE_KEV, errors='legacy', monitor_gain=False)
     assert len(r.rows) == len(E) and np.all(r.rows[:, 3] == 0) and np.all(r.rows[:, 4] > 0)
     assert r.fits == {1: None} and any("they are 0 with one count's error" in n for n in r.notes)
+    # the batch tool's page says there is nothing to draw, instead of drawing the one-count bands
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'exafs_batch', os.path.join(os.path.dirname(__file__), 'tools', 'exafs_batch.py'))
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool.main(['--spec', path, '--out', str(tmp_path / 'out'), '--line', str(LINE_KEV)])
+    assert (tmp_path / 'out' / 'exafs_page_01.png').exists()
 
 
 def test_the_fitted_errors_cover_the_noise(tmp_path):
@@ -366,7 +397,7 @@ def test_edge_line():
 
 def test_the_batch_tool_fits_every_energy_scan(tmp_path):
     """tests/tools/exafs_batch.py on the synthetic scan with its aborted point: the summary says every fit ran,
-    the point left out, and it writes the column files and the pages."""
+    the point left out (its monitor below 2000 counts/s), and it writes the column files and the pages."""
     import csv
     import importlib.util
     spec = importlib.util.spec_from_file_location(
@@ -379,7 +410,7 @@ def test_the_batch_tool_fits_every_energy_scan(tmp_path):
     rows = list(csv.DictReader(open(out / 'summary.csv', encoding='utf-8')))
     assert [r['background'] for r in rows] == ['window sum', 'quadratic', 'linear']
     assert all(r['status'] == 'ok' for r in rows), rows
-    assert all('no count in the window' in rows[k]['notes'] for k in (1, 2))
+    assert all('1 point with Monc below 2000 counts/s left out' in rows[k]['notes'] for k in (0, 1, 2))
     # above the edge the line is 60-90 counts a point under BG x 111 channels of background: about 0.29
     assert 0.25 < float(rows[1]['fit_over_sum_above_edge']) < 0.33
     for f in ('%s_1_sum.dat' % NAME, '%s_1_fit_quadratic.dat' % NAME, '%s_1_fit_linear.dat' % NAME,
