@@ -819,6 +819,7 @@ EXPORT = [
             items=['Text (as today)', 'HDF5', 'CSV']),
         C('refCovarianceCheckBox', '+ covariance', note='Reflectivity: the covariance matrix of the points too'),
         C('refOrsoCheckBox', '+ ORSO', note='Reflectivity: the ORSO file (<name>.ort) too, on by default'),
+        C('refLegacyCheckBox', '+ legacy', note='Reflectivity: the legacy patch files (<name>_ref_legacy.txt) too, off by default'),
     ]),
     G('Contents', '', [
         C('refExportPushButton', 'Reflectivity (_ref.txt, _rrf.txt)', kind='radio'),

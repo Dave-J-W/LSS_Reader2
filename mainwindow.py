@@ -10840,6 +10840,8 @@ class MainWindow (QMainWindow):
             self.recordExport(wb,rec,done)
             if self.refCovarianceCheckBox.isChecked():
                 self.saveRefCovariance(self.saveFileName)
+            if self.refLegacyCheckBox.isChecked():
+                self.saveRefLegacy(self.saveFileName)
             self.scriptLine(self.reflectivityScript(self.saveFileName))
 
     # ---- F79 (owner; tools man's core, lss_core.fresnel): Qc from the subphase, Qoff proposed ----
@@ -11375,6 +11377,21 @@ class MainWindow (QMainWindow):
         if found:
             found[0].insertWidget(found[1]+2,orso)
         self.refOrsoCheckBox=orso
+        legacy=QCheckBox('+ legacy',self)   # #372 (owner, 2026-12-07: a tick box, off by default)
+        legacy.setObjectName('refLegacyCheckBox')
+        legacy.setChecked(bool(self.prefs.get('export_legacy',False)))
+        legacy.setToolTip('Off by default (owner, 2026-12-07). Export also writes <name>_ref_legacy.txt and '
+                          '<name>_rrf_legacy.txt: the same scans, drops and known ratios patched by the legacy '
+                          'method (the original oneDjoin: each scan scaled in turn, the error of its factor folded into '
+                          'its points), the files the reader wrote before the joint patch (byte for byte with the legacy error model and flat field, the settings they were written with). They are for '
+                          'regression checks and comparisons (covariance contract, docs/handoff/19 section 2.5), not '
+                          'for fitting: their error column leaves out how the errors of the factors carry from scan to scan. '
+                          '_ref.txt and _rrf.txt do not change. Only for a Ref Patch; a message says why when they '
+                          'cannot be made.')
+        legacy.toggled.connect(lambda on:self.setPreference('export_legacy',bool(on)))
+        if found:
+            found[0].insertWidget(found[1]+3,legacy)
+        self.refLegacyCheckBox=legacy
 
     def refCorrections(self):
         """The reduction of the reflectivity on show, in words, for the ORSO header (F25, #148)."""
@@ -11443,6 +11460,43 @@ class MainWindow (QMainWindow):
             return
         if written:
             self.notify('Covariance written: '+', '.join(os.path.basename(p) for p in written),title=title,level='info')
+
+    def refLegacyArrays(self):
+        """#372: (ref, rrf) arrays of the legacy patch of the Ref Patch on show (docs/handoff/19 section 2.5): the
+        unscaled scans, drops and known ratios it was made from, patched by the legacy method
+        (covariance_export.tracked_chain 'legacy', its folded error column), then the window's Qc, Qoff and
+        normalisation (covariance_export.finish), as Experiment.save(covariance='contract') writes them. A patch of
+        one scan has no join: its arrays are those on show. Raises ValueError when there is no Ref Patch on show."""
+        from lss_core import covariance_export as ce
+        if getattr(self,'refpatchindex',0)!=1:
+            raise ValueError('they exist only for a Ref Patch')
+        inp=getattr(self,'refPatchInput',None)
+        order=list(getattr(self,'refPatchOrder',[]) or [])
+        if inp is None or len(order)<2:
+            rrf=getattr(self,'RrfData',None)
+            return (np.asarray(self.normRefData,dtype=float)[:,:3],
+                    None if rrf is None else np.asarray(rrf,dtype=float)[:,:3])
+        nf=float(self.ui.refNormLineEdit.text()) if self.ui.refNormFacCheckBox.checkState()>0 else None
+        chain=ce.tracked_chain(inp,order,self.refDrops,getattr(self,'refFactors',None),'legacy',None)
+        ref,rrf=ce.finish(chain.covdata('legacy'),self.refQc,self.refQoff,nf,True)
+        return ref.array(),(None if rrf is None else rrf.array())
+
+    def saveRefLegacy(self,name):
+        """#372: <name>_ref_legacy.txt and <name>_rrf_legacy.txt beside the files just exported (refLegacyArrays),
+        in the files' own format; a message says which, or why none."""
+        from lss_core import covariance_export as ce
+        title='Legacy files'
+        try:
+            ref,rrf=self.refLegacyArrays()
+        except Exception as e:
+            self.notify('No legacy files written: %s' % e,title=title)
+            return
+        written=[name+'_ref_legacy.txt']
+        np.savetxt(written[0],ref,fmt=ce.TEXT_FMT)
+        if rrf is not None:
+            written.append(name+'_rrf_legacy.txt')
+            np.savetxt(written[1],rrf,fmt=ce.TEXT_FMT)
+        self.notify('Legacy files written: '+', '.join(os.path.basename(p) for p in written),title=title,level='info')
 
     def refCovData(self):
         """(ref, rrf) CovData of the reflectivity on show (lss_core.covariance_export): the stitched output's

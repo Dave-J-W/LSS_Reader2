@@ -5,7 +5,8 @@ Purpose: acceptance test 1 of docs/handoff/19-lss-reader-covariance-contract.md
 written by the unmodified reduction code. Since 2026-12-03 (owner) the check is to 1 ppm, on the numbers
 each file is written from, not byte for byte: ``tests/legacy_golden.py``. After the covariance work, the
 program must still be able to write these bytes, as ``_ref_legacy.txt`` /
-``_rrf_legacy.txt``; set LEGACY_SUFFIX below to ``'_legacy'`` at that point.
+``_rrf_legacy.txt``. Since 2026-12-07 (#372) the window does so when "+ legacy" is ticked, with any patch method:
+``test_legacy_box_writes_the_fixtures_beside_the_default_patch`` holds those files to the same fixtures.
 The only change the hand-off permits is the Qz-squared aliasing fix (trap
 T8), which affects the ``qz2`` case alone; it was made on 2026-11-17 and the
 ``qz2`` fixture was regenerated then (it is now identical to ``plain``).
@@ -208,3 +209,34 @@ def test_merge_scales_the_new_scan_in_place_as_coded(window):
     window.oneDjoin(mk(q1, 1.0), new, mtype='merge')
     assert new[:, 1] == pytest.approx(before[:, 1] * 1.42)
     assert not np.allclose(new[:, 2], before[:, 2])
+
+
+# ---- #372: the legacy files beside a joint patch (the "+ legacy" box) ------
+
+@pytest.mark.parametrize('case', list(SYNTHETIC_CASES))
+def test_legacy_box_writes_the_fixtures_beside_the_default_patch(case, loaded, qapp, recorder, tmp_path,
+                                                                 monkeypatch):
+    """Acceptance test 1 of docs/handoff/19 (section 2.5) in the window: with the default (joint) patch and the
+    "+ legacy" box ticked (owner, 2026-12-07), Export also writes <name>_ref_legacy.txt and _rrf_legacy.txt,
+    which hold the legacy fixtures to rule 3's tolerance. The error model and flat field are the fixtures' own
+    (they were written with them); the patch method and the main files are the window's default."""
+    loaded.setPreference('ref_qoff_mode', 'manual')    # the fixtures have Qoff 0 (the qoff case sets its own)
+    loaded.refLegacyCheckBox.setChecked(True)
+    seen = legacy_golden.capture(monkeypatch)
+    out = str(tmp_path / 'out')
+    ref, rrf = reduce_and_save(loaded, qapp, recorder, out, [0, 1], method=None, **SYNTHETIC_CASES[case])
+    assert loaded.prefs.get('ref_patch_method', 'joint') != 'legacy'
+    assert os.path.exists(ref) and os.path.exists(rrf)
+    for kind in ('ref', 'rrf'):
+        fixture = '%s_%s' % (SAME_AS.get((case, kind), case), kind)
+        legacy_golden.compare('%s_%s' % (case, kind), '%s_%s_legacy.txt' % (out, kind), seen, fixture)
+    assert any('Legacy files written' in str(m) for m in recorder.messages)
+
+
+def test_legacy_box_is_off_by_default_and_writes_nothing_then(loaded, qapp, recorder, tmp_path):
+    """Owner, 2026-12-07: the everyday export stays two files."""
+    assert not loaded.refLegacyCheckBox.isChecked()
+    out = str(tmp_path / 'out')
+    reduce_and_save(loaded, qapp, recorder, out, [0, 1], method=None)
+    assert os.path.exists(out + '_ref.txt') and os.path.exists(out + '_rrf.txt')
+    assert not [f for f in os.listdir(tmp_path) if f.endswith('_legacy.txt')]

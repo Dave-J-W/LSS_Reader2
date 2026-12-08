@@ -409,6 +409,17 @@
   shown: always
   tooltip: true
   notes: "Added 2026-11-27 (F25, #148; owner: a checkbox, on by default). Built in code by setupRefCovarianceBox. The owner's name and affiliation come from Preferences > ORSO header."
+- id: refLegacyCheckBox
+  kind: checkbox
+  label: "+ legacy"
+  where: "Reflectivity > bottom, after + ORSO"
+  handler: saveRefLegacy
+  does: "When ticked (off by default), Export also writes <name>_ref_legacy.txt and <name>_rrf_legacy.txt: the Ref Patch on show patched by the legacy method, in the legacy files' format (covariance contract, docs/handoff/19 section 2.5)"
+  workflows: [reflectivity]
+  needs: "a Ref Patch on show (a message says why when there is none)"
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-07 (#372; owner: a tick box, off by default; the everyday export stays two files). Built in code by setupRefCovarianceBox. With the legacy error model and flat field the files hold the legacy fixtures (tests/test_ref_export_golden.py)."
 - id: refSaveWorkbookPushButton
   kind: button
   label: "Save"

@@ -690,7 +690,7 @@ workflows:
       - id: ref.export
         do: Export - <name>_ref.txt and <name>_rrf.txt (Q, R, sigma); the Script pane records exp.reflectivity(...)
         where: Reflectivity tab > Export
-        controls: [refExportPushButton, refCovarianceCheckBox, refOrsoCheckBox]
+        controls: [refExportPushButton, refCovarianceCheckBox, refOrsoCheckBox, refLegacyCheckBox]
         user_decides: file name; whether to write the covariance sidecars (+ covariance, on by default since 2026-12-01, #340)
         automatic: no
         could_be_automatic: name from the sample and series (guess)
