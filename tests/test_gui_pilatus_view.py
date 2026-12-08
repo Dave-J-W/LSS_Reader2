@@ -365,6 +365,9 @@ def test_save_image_on_the_gid_map_page_writes_the_map_and_its_profiles(loaded, 
     monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
     w.ui.pilSaveImagePushButton.click()                     # the page cleared, nothing drawn on it: nothing to save
     assert calls == []
+    w.ui.pilMplWidget.canvas.fig.add_subplot(111).imshow(np.ones((4, 4)))       # a map drawn there (until Task 8
+    w.ui.pilSaveImagePushButton.click()                     # removes the page): the toolbar's Save
+    assert len(calls) == 1
     sweep.state_pilatus_one_frame(w, qapp, dataset)        # a GID map of one frame: the legacy patch, in angles
     w.seriesWhere = {}
     w.updateToolAvailability()
@@ -378,7 +381,7 @@ def test_save_image_on_the_gid_map_page_writes_the_map_and_its_profiles(loaded, 
     monkeypatch.setattr(gid_result, 'figure_for', lambda st, *a, **k: (made.append(real(st, *a, **k)), made[-1])[1])
     recorder.save_name = str(tmp_path / 'gid.png')
     w.ui.pilSaveImagePushButton.click()
-    assert calls == [] and (tmp_path / 'gid.png').stat().st_size > 1000
+    assert len(calls) == 1 and (tmp_path / 'gid.png').stat().st_size > 1000    # not the toolbar's Save
     assert len(made) == 1 and len(made[0].axes) == 5        # the map, its colour bar, the three profiles
     assert len([a for a in made[0].axes if a.images]) == 1 and len([a for a in made[0].axes if a.lines]) == 3
     assert recorder.exceptions == []

@@ -11,9 +11,10 @@ tuning later"; docs/gui/screens/2026-12-07-gid-layout-candidates.png, top right)
 The profiles follow the map (``register``): the axes of the profile below span the map's plot area across, those of
 the profile beside it span it from top to bottom, in pixels, and their limits on that shared axis are the map's view
 range; the cuts take the map's Qxy range. The limits follow every step of a move of the view; the places are redone
-at every resize, every layout change of the panel and the end of every move. The window decides what is shown (the numbers, the scale, the preferences); this widget lays it
-out and draws it. ``figure_for`` / ``save_image`` write the whole result as one matplotlib figure laid out as before
-(the map, its colour bar and the three profiles in a 2 x 3 grid), at the map's zoom.
+at every resize, every layout change of the panel and the end of every move. The window decides what is shown (the
+numbers, the scale, the preferences); this widget lays it out and draws it. ``figure_for`` / ``save_image`` write
+the whole result as one matplotlib figure laid out as before (the map, its colour bar and the three profiles in a
+2 x 3 grid), at the map's zoom.
 
 The profiles' drawing is the window's pilGIDPlot code before #465 plan 2, moved here (``draw_qz_profile``,
 ``draw_qxy_profile``, ``draw_cuts``): the same errorbars, log scales on Log Int, offsets and separators, and titles
@@ -129,6 +130,7 @@ class GidResultView(QtWidgets.QWidget):
         for k, s in enumerate(ROW_STRETCH):
             grid.setRowStretch(k, s)
         self._shown = False                     # a result drawn (set_profiles)
+        self._map_on = False                    # a map on the panel (set_map; clear and clear_map end it)
         self._h = self._v = self._vc = None
         self._log = False
         self._labels = labels_for('Q')
@@ -140,6 +142,10 @@ class GidResultView(QtWidgets.QWidget):
         self._timer = self._single(0, self.register)
         self._limits = self._single(0, self.follow)
         self._settle = self._single(SETTLE_MS, self.register)
+        # the profiles drawn after a registration, on a turn of their own: a layout pass of the panel that comes in
+        # between (its colour bar's labels widened by a new Max, after a live update) asks for another
+        # registration, and stops this draw, so the profiles are drawn once, in their last places (review M3)
+        self._paint = self._single(0, self._draw)
         vb = self.panel.viewbox(0)
         vb.sigRangeChanged.connect(self._moved)
         vb.geometryChanged.connect(self._later)
@@ -159,8 +165,9 @@ class GidResultView(QtWidgets.QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         c = mplwidget.MplCanvas()
         c.setObjectName(name + 'Canvas')
-        c.ax.set_axis_off()             # nothing drawn yet: no empty frame, and not a plot of the Plot options (ax.clear
-        #                                 switches it on again at the first set_profiles)
+        # nothing drawn yet: no empty frame, and not a plot of the Plot options (ax.clear switches it on again at the
+        # first set_profiles)
+        c.ax.set_axis_off()
         lay.addWidget(c)
         ignored = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Ignored)
         host.setSizePolicy(ignored)
@@ -181,10 +188,34 @@ class GidResultView(QtWidgets.QWidget):
         old = self.panel.state()['frames'][0]['extent']
         new = tuple(float(v) for v in extent)
         self.panel.set_frame(0, data, new, '')
+        was_on, self._map_on = self._map_on, True
         kept = old is not None and tuple(old) == new
         if not kept:
             self.panel.fit_all()
+        if not was_on:
+            self._later()                       # the profiles follow the map again (clear_map left them be)
         return kept
+
+    def clear_map(self, message):
+        """No map on the panel, ``message`` over it (the window's Axes in Pixels or mm: the map has only Angles or
+        Q, and before #465 plan 2 its axes were left empty there); the profiles stay as drawn, on their own
+        ranges, until the next set_map."""
+        self.panel.clear(message)
+        self.panel.set_curves(0, [])
+        self.panel.set_title('')
+        self._map_on = False
+
+    def clear(self, message):
+        """Nothing shown: no map (``message`` over the panel, e.g. why a patch was refused) and no profiles."""
+        self.clear_map(message)
+        for t in (self._timer, self._limits, self._settle, self._paint):
+            t.stop()
+        for c in self.canvases():
+            c.ax.clear()
+            c.ax.set_axis_off()
+            c.draw_idle()
+        self._shown = False
+        self._h = self._v = self._vc = None
 
     def set_interpolation(self, screen, saved):
         """The map's resampling on screen and in a saved figure (ImagePanel.set_interpolation), set only when it
@@ -195,15 +226,27 @@ class GidResultView(QtWidgets.QWidget):
 
     def set_profiles(self, gid_h, gid_v, gid_vc, log, labels):
         """The three profiles drawn afresh on their canvases (the same axes: their places are kept), then laid
-        against the map (``register``)."""
-        self._h, self._v, self._vc, self._log, self._labels = gid_h, gid_v, gid_vc, bool(log), dict(labels)
+        against the map (``register``, on the next turn of the event loop, so that the panel's own layout pass
+        after a new map, e.g. its colour bar's labels widened by a new Max, is one registration with it). Left as
+        they are when the profiles shown are these (the same values, scale and labels: a change of the map's
+        colour map, limits, aspect or interpolation) and no change of plot options asked for a redraw
+        (mplwidget.reset_plot_options marks the figure). Returns True when they were drawn."""
+        labels = dict(labels)
+        restyled = any(getattr(c.figure, '_lss_restyled', False) for c in self.canvases())
+        if (self._shown and not restyled and bool(log) == self._log and labels == self._labels
+                and _same(gid_h, self._h) and _same(gid_v, self._v) and _same(gid_vc, self._vc)):
+            return False
+        self._h, self._v, self._vc, self._log, self._labels = gid_h, gid_v, gid_vc, bool(log), labels
         for c in self.canvases():
             c.ax.clear()
+            c.figure._lss_restyled = False
         draw_qz_profile(self.qz.ax, gid_v, log, labels)
         draw_qxy_profile(self.qxy.ax, gid_h, log, labels)
         draw_cuts(self.cuts.ax, gid_vc, labels)
         self._shown = True
-        self.register()
+        self._shared_limits()                   # right at any draw before the registration
+        self._timer.start()
+        return True
 
     def state(self):
         """What is shown, for figure_for: the map panel's state and the profiles' data, scale and labels."""
@@ -212,7 +255,12 @@ class GidResultView(QtWidgets.QWidget):
 
     # ---- the profiles follow the map
     def _later(self, *args):
+        self._paint.stop()                      # registered again first, then drawn
         self._timer.start()
+
+    def _draw(self):
+        for c in self.canvases():
+            c.draw_idle()
 
     def _moved(self, *args):
         self._limits.start()
@@ -222,14 +270,21 @@ class GidResultView(QtWidgets.QWidget):
         """The profiles' limits on the shared axis the map's view range (the Qxy profile's and the cuts' x, the Qz
         profile's y), their places as they are: at every step of a zoom or pan."""
         self._limits.stop()
-        if not self._shown:
+        if not self._shown or not self._map_on:
+            return
+        self._shared_limits()
+        for c in self.canvases():
+            c.draw_idle()
+
+    def _shared_limits(self):
+        """The shared axes' limits the map's view range (none while no map is on the panel: the profiles keep
+        their own)."""
+        if not self._map_on:
             return
         (x0, x1), (y0, y1) = self.panel.view_range(0)
         self.qxy.ax.set_xlim(x0, x1)
         self.cuts.ax.set_xlim(x0, x1)
         self.qz.ax.set_ylim(y0, y1)
-        for c in self.canvases():
-            c.draw_idle()
 
     def eventFilter(self, obj, ev):
         if ev.type() in (QtCore.QEvent.Type.Resize, QtCore.QEvent.Type.Show) and obj in self.canvases():
@@ -257,21 +312,17 @@ class GidResultView(QtWidgets.QWidget):
         down, exactly over the map's plot area (each other side keeps the room its labels need). Where a
         profile's labels need more room than the map's axis beside them leaves, that axis is widened. Called at
         resize and layout change and at the end of a user's move (on the next turn of the event loop), once a
-        view moved by the program has settled (SETTLE_MS), and by set_profiles; every step of a move in between
-        sets the limits alone (``follow``)."""
+        view moved by the program has settled (SETTLE_MS), and after set_profiles; every step of a move in between
+        sets the limits alone (``follow``). The profiles are drawn on the next turn (``_paint``)."""
         for t in (self._timer, self._limits, self._settle):
             t.stop()
         if not self._shown:
             return
-        (x0, x1), (y0, y1) = self.panel.view_range(0)
-        self.qxy.ax.set_xlim(x0, x1)
-        self.cuts.ax.set_xlim(x0, x1)
-        self.qz.ax.set_ylim(y0, y1)
+        self._shared_limits()
         rect = self.map_rect()
         if rect is not None:
             self._place(rect)
-        for c in self.canvases():
-            c.draw_idle()
+        self._paint.start()
 
     def _origin(self, c):
         p = c.mapTo(self, QtCore.QPoint(0, 0))
@@ -319,6 +370,27 @@ class GidResultView(QtWidgets.QWidget):
         if fixed is None or abs(want - fixed) > 1:
             self._room[side] = want
             (axis.setHeight if side == 'bottom' else axis.setWidth)(want)
+
+
+def _same(a, b):
+    """Whether two profiles' data are the same values: arrays (NaN equal to NaN), or dicts, lists or tuples of
+    them."""
+    if a is b:
+        return True
+    if a is None or b is None:
+        return False
+    if isinstance(a, dict) or isinstance(b, dict):
+        return (isinstance(a, dict) and isinstance(b, dict) and a.keys() == b.keys()
+                and all(_same(a[k], b[k]) for k in a))
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    try:
+        a, b = np.asarray(a), np.asarray(b)
+        if a.shape != b.shape:
+            return False
+        return bool(np.array_equal(a, b, equal_nan=a.dtype.kind in 'fc' and b.dtype.kind in 'fc'))
+    except (TypeError, ValueError):
+        return False
 
 
 def _ratio(c):

@@ -332,3 +332,225 @@ def test_save_image_writes_the_map_and_its_profiles_in_one_figure(window, qapp, 
     assert not ax.get_xlabel() and ax.get_ylabel() == V.state()['labels']['y']
     assert fig._suptitle.get_text() == P.state()['title']
     assert recorder.exceptions == []
+
+
+def _export(w, path):
+    """Export GID's files for the stem ``path``: {suffix: their text}."""
+    import glob
+    w.saveGIDData()
+    return {os.path.basename(f)[len(os.path.basename(path)):]: open(f).read() for f in sorted(glob.glob(path + '_*'))}
+
+
+def _refuse(monkeypatch, seen=None):
+    """lss_core.gid.products refusing every map (as for a map whose rows share no Qxy range), and the map arrays
+    of a patch kept in ``seen``."""
+    def refuse(*a, **k):
+        raise gidmod.GIDError('no Qxy range is shared by every row')
+    monkeypatch.setattr(gidmod, 'products', refuse)
+    if seen is not None:
+        real = gidmod.map_arrays
+        monkeypatch.setattr(gidmod, 'map_arrays', lambda *a, **k: (seen.append(real(*a, **k)), seen[-1])[1])
+
+
+def test_a_refused_re_patch_leaves_the_last_good_map_shown_saved_and_exported(window, qapp, recorder, tmp_path,
+                                                                             monkeypatch):
+    """Review I1 (#465 plan 2): a GID map is shown, GID Patch is pressed again with other settings and the new map
+    is refused (gid.products, in Q). The window held the refused map's arrays and limits while the old map stayed
+    on screen. Now the last good map is put back whole: the screen, the Min/Max boxes, the colour scale, Save
+    image and Export GID all show and write it, and the message says the new patch was refused and the previous
+    map stays shown."""
+    import dataclasses
+    from views import gid_result
+    w = window
+    V = _patched(w, qapp, tmp_path, size=(1600, 1000))
+    P = V.panel
+    assert w.ui.pilStack.currentWidget() is V and w.pilGIDshow
+    good = w.pilGIDData.copy()
+    zdata = np.array(w.Zdata)
+    texts = (w.ui.pilMinLineEdit.text(), w.ui.pilMaxLineEdit.text())
+    scale = P.scale()
+    recorder.save_name = str(tmp_path / 'before')
+    exported = _export(w, str(tmp_path / 'before'))
+    assert exported and all(exported.values())
+    seen = []
+    _refuse(monkeypatch, seen)
+    w.gidParams = dataclasses.replace(w.gidParams, row_min=40)          # another map: patched here, not the job's
+    n = len(recorder.messages)
+    w.gidPatchPushButton.click()
+    for _ in range(4):
+        qapp.processEvents()
+    assert seen and not np.array_equal(seen[-1][2], good, equal_nan=True)  # the refused map was another one
+    said = recorder.messages[n:]
+    assert any('the new patch was refused' in m and 'no Qxy range common to its rows' in m
+               and 'The previous map stays shown.' in m for m in said), said
+    # the map held is the map shown
+    assert w.pilGIDshow == 1 and w.ui.pilStack.currentWidget() is V
+    assert np.array_equal(w.pilGIDData, good, equal_nan=True)
+    assert np.array_equal(w.Zdata, zdata, equal_nan=True)
+    assert np.array_equal(P.state()['frames'][0]['data'], zdata, equal_nan=True)
+    assert (w.ui.pilMinLineEdit.text(), w.ui.pilMaxLineEdit.text()) == texts
+    assert (P.scale()['vmin'], P.scale()['vmax']) == pytest.approx((scale['vmin'], scale['vmax']))
+    log = w.ui.pilLogIntCheckBox.checkState() != 0
+    assert (P.scale()['vmin'], P.scale()['vmax']) == pytest.approx(display.safe_limits(float(texts[0]),
+                                                                                       float(texts[1]), log))
+    # Save image writes it
+    made = []
+    real = gid_result.figure_for
+    monkeypatch.setattr(gid_result, 'figure_for', lambda st, *a, **k: (made.append(real(st, *a, **k)), made[-1])[1])
+    recorder.save_name = str(tmp_path / 'gid.png')
+    w.ui.pilSaveImagePushButton.click()
+    assert len(made) == 1 and (tmp_path / 'gid.png').stat().st_size > 1000
+    ax = [a for a in made[0].axes if a.images][0]
+    drawn = np.ma.filled(np.ma.masked_invalid(ax.images[0].get_array()).astype(float), np.nan)
+    assert np.array_equal(drawn, np.where(np.isfinite(zdata), zdata, np.nan), equal_nan=True)
+    # and Export GID the same files as before the refused patch (gid.products still refuses: the kept regridding)
+    recorder.save_name = str(tmp_path / 'after')
+    assert _export(w, str(tmp_path / 'after')) == exported
+    _registered(V, qapp)
+    assert recorder.exceptions == []
+
+
+def test_a_refused_first_patch_clears_the_gid_view_and_leaves_no_map(window, qapp, recorder, tmp_path, monkeypatch):
+    """Review I1, with no map before: the GID view is cleared with the reason, the frames stay shown with their
+    Min/Max, and Save image and Export GID have no GID map to write."""
+    from views import gid_result
+    w = window
+    w.prefs['gid_background_patch'] = False             # patched in the window
+    _select(w, qapp, tmp_path)
+    texts = (w.ui.pilMinLineEdit.text(), w.ui.pilMaxLineEdit.text())
+    _refuse(monkeypatch)
+    n = len(recorder.messages)
+    w.gidPatchPushButton.click()
+    for _ in range(4):
+        qapp.processEvents()
+    said = recorder.messages[n:]
+    assert any('the new patch was refused' in m and 'no Qxy range common to its rows' in m for m in said), said
+    assert not any('previous map' in m for m in said)
+    assert w.pilGIDshow == 0 and w.ui.pilStack.currentWidget() is w.ui.pilFramesPanel
+    assert getattr(w, 'pilGIDData', None) is None
+    V = w.pilGid
+    st = V.panel.state()
+    assert st['frames'][0]['data'] is None and 'no Qxy range common to its rows' in st['message']
+    assert V.state()['v'] is None and not any(c.ax.lines for c in V.canvases())
+    assert (w.ui.pilMinLineEdit.text(), w.ui.pilMaxLineEdit.text()) == texts
+    made = []
+    monkeypatch.setattr(gid_result, 'figure_for', lambda *a, **k: made.append(a))
+    recorder.save_name = str(tmp_path / 'frames.png')
+    w.ui.pilSaveImagePushButton.click()                 # the frames shown: they are saved, not a GID figure
+    assert made == [] and (tmp_path / 'frames.png').exists()
+    n = len(recorder.messages)
+    recorder.save_name = str(tmp_path / 'export')
+    w.saveGIDData()
+    assert any('Make a GID map first' in m for m in recorder.messages[n:])
+    assert not [f for f in os.listdir(tmp_path) if f.startswith('export')]
+    assert recorder.exceptions == []
+
+
+def test_a_refusal_after_the_wait_turns_back_from_the_wait_label(window, qapp, recorder, tmp_path, monkeypatch):
+    """Review M2: GID Patch pressed while its background job runs shows the wait label; when the patch is then
+    refused, the page shown before (here GISAXS) comes back, not the "patching in the background" text."""
+    import threading
+    w = window
+    waiting = threading.Event()
+
+    def slow_refusal(*a, **k):
+        if threading.current_thread() is not threading.main_thread():
+            waiting.wait(120)                           # the background job: running until the wait label is shown
+        raise gidmod.GIDError('no Qxy range is shared by every row')
+    monkeypatch.setattr(gidmod, 'products', slow_refusal)
+    _select(w, qapp, tmp_path)
+    job = w.gidJob
+    assert job is not None and not job.done
+    w.ui.gixSumCheckBox.setChecked(True)
+    w.showPilGISAXS()
+    qapp.processEvents()
+    assert not job.done
+    assert w.pilGISAXSshow == 1 and w.ui.pilStack.currentWidget() is w.ui.pilGisaxsPanel
+    pages = []
+    real_show = w.pilShowPage
+    monkeypatch.setattr(w, 'pilShowPage', lambda p: (pages.append(p), real_show(p),
+                                                     p is w.ui.pilWaitLabel and waiting.set())[1])
+    w.gidPatchPushButton.click()
+    qapp.processEvents()
+    assert w.ui.pilWaitLabel in pages                   # it waited
+    assert (w.pilGIDshow, w.pilGISAXSshow) == (0, 1)
+    assert w.ui.pilStack.currentWidget() is w.ui.pilGisaxsPanel
+    assert any('the new patch was refused' in m for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+def test_pixels_or_mm_with_the_gid_map_shown_keep_its_page_and_profiles(window, qapp, recorder, tmp_path):
+    """Review M1: the Axes box set to Pixels (or mm) while the GID map is shown did nothing (the Q map stayed,
+    labelled in Q). As before #465 plan 2: the GID page stays, its profiles as they were beside an empty map that
+    says why; back in Q the whole map is shown again, registered."""
+    w = window
+    V = _patched(w, qapp, tmp_path, size=(1600, 1000))
+    lines = [len(c.ax.lines) for c in V.canvases()]
+    w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Pixels'))
+    qapp.processEvents()
+    assert w.pilGIDshow == 1 and w.ui.pilStack.currentWidget() is V
+    st = V.panel.state()
+    assert st['frames'][0]['data'] is None and 'Angles or Q' in st['message']
+    assert [len(c.ax.lines) for c in V.canvases()] == lines and all(lines)
+    w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Q'))
+    qapp.processEvents()
+    st = V.panel.state()
+    assert not st['message'] and np.array_equal(st['frames'][0]['data'], w.Zdata, equal_nan=True)
+    x0, x1, y0, y1 = st['frames'][0]['extent']
+    assert np.ravel(V.panel.view_range(0)) == pytest.approx([x0, x1, y0, y1])
+    _registered(V, qapp)
+    assert recorder.exceptions == []
+
+
+def test_a_change_of_the_map_alone_leaves_the_profiles_drawn(window, qapp, recorder, tmp_path, monkeypatch):
+    """Review M3: the colour map, Min/Max or the interpolation change only the map: the profiles are not cleared
+    and drawn again. A live update draws each profile once (not again for the panel's layout pass), and a change
+    of plot options still draws them afresh, so that "as drawn" undoes a style."""
+    import mplwidget
+    from views import gid_result
+    w = window
+    V = _patched(w, qapp, tmp_path, size=(1600, 1000))
+    for _ in range(4):
+        qapp.processEvents()
+    made, draws = [], {c.objectName(): 0 for c in V.canvases()}
+    for name in ('draw_qz_profile', 'draw_qxy_profile', 'draw_cuts'):
+        real = getattr(gid_result, name)
+        monkeypatch.setattr(gid_result, name,
+                            (lambda r, n: lambda *a, **k: (made.append(n), r(*a, **k))[1])(real, name))
+    for c in V.canvases():
+        real = c.draw
+        monkeypatch.setattr(c, 'draw', (lambda r, n: lambda: (draws.__setitem__(n, draws[n] + 1), r())[1])(
+            real, c.objectName()))
+    cm = w.ui.pilCMapComboBox
+    was = cm.currentIndex()
+    cm.setCurrentIndex((was + 1) % cm.count())                             # the colour map
+    qapp.processEvents()
+    cm.setCurrentIndex(was)                                                 # (and back: the pixel checks need colour)
+    w.ui.pilMaxLineEdit.setText('%g' % (0.5 * float(w.ui.pilMaxLineEdit.text())))
+    w.ui.pilMaxLineEdit.returnPressed.emit()                                # a typed Max
+    w.pilGid.set_interpolation('bicubic', None)                             # the smoothing
+    for _ in range(6):
+        qapp.processEvents()
+    assert made == [] and set(draws.values()) == {0}, (made, draws)
+    w.pilGIDData = w.pilGIDData * 2.0                                       # a live update: new profiles
+    w.gidShowMap()
+    for _ in range(6):
+        qapp.processEvents()
+    assert sorted(made) == ['draw_cuts', 'draw_qxy_profile', 'draw_qz_profile']
+    assert set(draws.values()) == {1}, draws                               # once each
+    _registered(V, qapp)
+    # plot options: a line width set, then taken back ("as drawn"): the profiles drawn afresh each time
+    del made[:]
+    wide = dict(mplwidget.PLOT_OPTION_DEFAULTS, linewidth=4.0)
+    w.setPlotOptions('pilatusTab', wide)
+    qapp.processEvents()
+    assert len(made) == 3
+    V.qz.draw()
+    assert V.qz.ax.lines[0].get_linewidth() == pytest.approx(4.0)
+    w.setPlotOptions('pilatusTab', dict(mplwidget.PLOT_OPTION_DEFAULTS))
+    qapp.processEvents()
+    assert len(made) == 6
+    V.qz.draw()
+    import matplotlib
+    assert V.qz.ax.lines[0].get_linewidth() == pytest.approx(matplotlib.rcParams['lines.linewidth'])
+    assert recorder.exceptions == []
