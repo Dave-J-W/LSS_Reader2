@@ -57,8 +57,8 @@ ROWS = (
      'Reflectivity tab: Slit(H,V) (the box), Errors pane', ('docs/reports/error_propagation.md',)),
     ('counting_background', 'Counting, background boxes', 'yes', 'σ² = (N_L + N_R) / 4M² (their mean is subtracted)',
      'Reflectivity tab: BG Offset, direction', ('docs/reports/error_propagation.md',)),
-    ('excess', 'Within-scan excess (counting × 1.12)', 'yes (default since 2026-11-28)',
-     'σ_counting × √(s² − 1), s = 1.12', 'Errors pane: Budget, counting scale',
+    ('excess', 'Within-scan excess (counting × 1.08, + 0.135 % of R)', 'yes (default since 2026-12-08, #457)',
+     '√((s² − 1) σ_counting² + (X · net)²), s = 1.08, X = 0.135 %', 'Errors pane: Budget, counting scale, excess fraction',
      ('docs/studies/excess_scatter', 'docs/studies/excess_remedy_real')),
     ('monitor', 'Monitor', 'yes', 'budget: 0.04 % (Gaussian) of each frame\'s whole net sum; legacy: I²/M³ per pixel',
      'Errors pane: monitor model', ('docs/reports/monitor_noise.md',)),
@@ -138,7 +138,7 @@ class ReflectivityPage(QWidget):
         self.exampleComboBox.addItem('This file: the Ref Patch on show', 'loaded')
         self.exampleComboBox.addItem('A real run, released (before 2019, series A)', 'real_a')
         self.exampleComboBox.setToolTip('The data the figures and the table\'s sizes come from: the public NX school '
-                                        'file (scans 6–9 with the default patch and errors: budget, counting × 1.12), '
+                                        'file (scans 6–9 with the default patch and errors: budget, counting × 1.08, + 0.135 %), '
                                         'or the loaded file\'s Ref Patch, rebuilt from its recipe '
                                         '(lss_core.live.remake) with the settings it was made with, or a real run '
                                         'released for figures (before 2019, anonymous: Reflection guy\'s series A, '

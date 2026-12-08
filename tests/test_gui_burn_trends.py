@@ -40,13 +40,14 @@ def test_dialog_opens_on_the_analysed_trends(burn, qapp, recorder):
     res = burn.burnResult
     assert res is not None and res.trends['intensity'].best == 'exponential'
     text = d.burnResultLabel.text()
-    assert 'Intensity: changing' in text and '5 % change in ≥ 20.5 s' in text
+    # 20.5 s with the counting scale 1.12 alone; 20.4 s since the excess fraction (#457, 2026-12-08)
+    assert 'Intensity: changing' in text and '5 % change in ≥ 20.4 s' in text
     assert 'AICc' in d.burnResultLabel.toolTip()
     axes = [a for a in d.burnTrendPlotWidget.canvas.fig.axes if a.axison]
     assert len(axes) == 1 and len(axes[0].lines) >= 4          # data and four models
     assert axes[0].child_axes and '% of t = 0' in axes[0].child_axes[0].get_ylabel()   # normalised, right axis
     side = ''.join(t.get_text() for a in d.burnTrendPlotWidget.canvas.fig.axes for t in a.texts)
-    assert 'Intensity' in side and 'best: exp' in side and '5 % in ≥ 20.5 s' in side     # summary beside
+    assert 'Intensity' in side and 'best: exp' in side and '5 % in ≥ 20.4 s' in side     # summary beside (20.5 s before #457)
     assert "exp.burn(1, estimator='separated', beam_mm=(1.0, 0.04), errors=" in burn.burnScript   # the estimator always (#143)        # the prefilled 1 mm beam (owner, 2026-11-25)
     d.refPushButton.click()                                    # the legacy plot: its own tab
     assert d.burnTabWidget.currentIndex() == 1

@@ -164,11 +164,15 @@ Each line: feature — where — default — script — notes entry (date).
   the gain correction (**on by default**) and **Monc Photons** (per incident photon), for every tab
   (cuts, background, GID too) — `monitor_gain=True`, `per_photon=True` — Notes 2026-11-17, 2026-11-19 and
   2026-11-30 "normalisation controls". Until 2026-11-30 they were the "/ gain" and "/ photon" boxes, off.
-- Errors pane: Legacy / Budget, monitor model, **Counting scale** (Budget only) — `errors=` — Notes
-  2026-11-17 "The error budget, built". **Since 2026-11-28 the default is Budget with the counting scale
-  1.12** (the owner): every reflectivity error bar is about 11 % larger than the legacy numbers on NX, the
-  values unchanged. Why 1.12: real points scatter 1.12 × their counting errors within a scan, and with it
-  the real split tests come out honest (DATA_NEEDS 17a). When to choose Legacy: to reproduce files made
+- Errors pane: Legacy / Budget, monitor model, **Counting scale** and **Excess fraction (%)** (Budget only) —
+  `errors=` — Notes 2026-11-17 "The error budget, built". **Since 2026-12-08 the default is Budget with the
+  counting scale 1.08 and the excess fraction 0.135 %** (the owner on #457; the scale 1.12 alone from
+  2026-11-28): reflectivity error bars about 7 % larger than the legacy numbers on NX, the values unchanged.
+  Why: real points scatter more than their counting errors within a scan, by a scale and by a fixed fraction
+  of each point; with both, the errors of beamtimes they were not fitted to come out honest up to 1e5 counts per
+  point and a little large above (7–18 %, the side the owner prefers), where 1.12 alone was too small at high
+  counts (C112). The fraction is the median of 17 beamtimes (the owner, "use the median R error for now"). Caveat: the fraction differs between
+  beamtimes (0 to 0.47 %), and it was measured from Qz 0.04 Å⁻¹ up. When to choose Legacy: to reproduce files made
   before, or the legacy export byte for byte. Caveat: it does not touch misses between scans. A workbook
   saved earlier restores its own model when the file is reopened.
 
@@ -882,7 +886,7 @@ Each line: feature — where — default — script — notes entry (date).
 - **Reflectivity:**
   - **Figure 1:** each part of σ_R/R (in % of R) against Qz, and each part's share of the point's variance. The
     parts are counting in the signal box, counting in the background boxes, the within-scan excess (counting
-    × 1.12), the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
+    × 1.08 and the fraction X 0.135 %), the monitor, and the patch's scale factors. The total is √diag C; the file's error column is dashed.
     - Each part has its own colour, line style and marker, and its own texture in the lower panel. One legend
       on the right explains both panels (the owner, 2026-11-29: the lines were hard to tell apart).
     - The shaded bands with S6, S7, … show which scan each point comes from; a dotted line marks each join.

@@ -367,8 +367,9 @@ class TwoDDetector:
     def netROI(self):
         """(net, error) of the boxes of the last sumROI: S - (B1 + B2)/2.
         Legacy: sqrt(sigerr^2 + (b1err^2 + b2err^2)/4), each box error with
-        its own monitor term. Budget: counting parts in quadrature, then the
-        monitor amplitude of each frame on the net signal."""
+        its own monitor term. Budget: counting parts (x the counting scale) in
+        quadrature, the monitor amplitude of each frame on the net signal, and
+        the excess fraction X of the net (#457)."""
         p=self.roiParts
         sig,sigerr,lbg,lbgerr,rbg,rbgerr=p['values']
         net=sig-(lbg+rbg)/2.0
@@ -381,7 +382,8 @@ class TwoDDetector:
         for key,a in p['monitor'][2].items():
             amps[key]=amps.get(key,0.0)-a/2.0
         mon=float(np.sum([a*a for a in amps.values()])) if amps else 0.0
-        return net, np.sqrt(cS**2+(cL**2+cR**2)/4+mon)
+        x=float(getattr(self.errors,'excess_fraction',0.0))*net   # #457: X of the net, point to point; 0 by default
+        return net, np.sqrt(cS**2+(cL**2+cR**2)/4+mon+x*x)
 
     def setROI(self, data,errordata, absfac=1,absnum=None, slit=[11, 11], cen=[10, 10], bg=None,dir='h',mon=None,gain=None):
         """Sets the ROI of the image file using slit size and center of the ROI and calculates the total counts in the ROI"""

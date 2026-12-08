@@ -22,17 +22,27 @@ Two models, chosen per reduction (``ErrorModel.mode``):
     So for one frame, var(S/M) = Σσ_i²/M² + (S/M)²·u_M², and for a
     background-subtracted box var = [σ_S² + (σ_L²+σ_R²)/4]/M² + (N/M)²·u_M².
 
-    ``counting_scale`` (budget only; 1, the default, changes nothing):
-    multiplies the counting part of a reflectivity point's error, s² ×
-    [σ_S² + (σ_L²+σ_R²)/4]/M². C63 measured s ≈ 1.12 on the owner's data
-    (the within-scan scatter, 384 series); C64 showed that it explains the
-    real split tests' under-coverage and fixes it, and the real split tests
-    confirmed it (DATA_NEEDS 17a, #204: robust pull SD 1.09 -> 0.98 on 1100
-    splits). **The default since 2026-11-28** (the owner, after #204: "Yes,
-    make it the default"): ``DEFAULT``, the budget model with s = 1.12, is
-    what a reduction uses when no ``errors`` is given; 'legacy' and
-    'budget' (s = 1) stay choices. **Reflectivity only** (#264): s was
-    measured on reflectivity ROI counts, so an MCA channel
+    ``counting_scale`` (budget only; 1 changes nothing): multiplies the
+    counting part of a reflectivity point's error, s² ×
+    [σ_S² + (σ_L²+σ_R²)/4]/M². ``excess_fraction`` X (budget only; 0 changes
+    nothing): adds (X · net)² to the point's variance, a scatter of a fixed
+    fraction of each point's net, independent from point to point. Together
+    they are the within-scan excess of real data: var ln R = s² (σ/R)² + X²
+    per point (C112's model (c), calibrated against counting-only replays).
+    History: s = 1.12 alone was the default from 2026-11-28 (C63, C64, the
+    real split tests: DATA_NEEDS 17a, #204). **Since 2026-12-08** (the owner
+    on #457: "the new numbers should be used by default to replace the
+    1.12"; then "use the median R error for now") ``DEFAULT`` is the budget
+    model with s = 1.08 and X = 0.135 %, the median of 17 beamtimes' X. On
+    real windows of beamtimes it was not fitted to, pull SD 0.98-0.99 up to
+    1e5 counts per point, 0.93 at 1e5-1e6 and 0.80 above: honest, then
+    erring high (the owner prefers that side). s = 1.12 alone gave 1.08 at
+    1e5-1e6 and 1.32 above (too small errors), 0.95 below 1e4; the pooled
+    X = 0.10 % was honest from 1e4 up. X varies between beamtimes (0 to
+    0.47 %), so one constant is a compromise; it was measured at
+    Qz >= 0.04 1/Å and signal-to-noise >= 5 only. 'legacy' and
+    'budget' (s = 1, X = 0) stay choices. **Reflectivity only** (#264): both
+    were measured on reflectivity ROI counts, so an MCA channel
     (``fluorescence.normalise_spectrum``) and a GID bin keep their counting
     error unscaled under the default; only its monitor term applies there.
 
@@ -151,6 +161,7 @@ class ErrorModel:
     monitor: MonitorModel = None
     counting_scale: float = 1.0
     low_background: float = LOW_BACKGROUND   # #448: budget only, background counts per box below which +1 count
+    excess_fraction: float = 0.0             # #457: budget only, X: (X · net)² added to a reflectivity point's variance
 
     def __post_init__(self):
         self.low_background = float(self.low_background)
@@ -165,6 +176,11 @@ class ErrorModel:
             raise ValueError('counting_scale must be positive, not %r' % self.counting_scale)
         if self.mode == 'legacy' and self.counting_scale != 1.0:
             raise ValueError('counting_scale applies to the budget model only (the legacy numbers never change)')
+        self.excess_fraction = float(self.excess_fraction)
+        if not 0.0 <= self.excess_fraction < 1.0:
+            raise ValueError('excess_fraction must be in [0, 1), not %r' % self.excess_fraction)
+        if self.mode == 'legacy' and self.excess_fraction != 0.0:
+            raise ValueError('excess_fraction applies to the budget model only (the legacy numbers never change)')
 
     @property
     def budget(self):
@@ -174,6 +190,8 @@ class ErrorModel:
         if not self.budget:
             return 'legacy (per-pixel I/M^2 + I^2/M^3, summed in quadrature)'
         scale = '' if self.counting_scale == 1.0 else '; counting part x %g' % self.counting_scale
+        if self.excess_fraction:
+            scale += '; + %g %% of the net per point' % (100.0 * self.excess_fraction)
         if self.low_background != LOW_BACKGROUND:
             scale += ('; one count per box below %g background counts' % self.low_background
                       if self.low_background > 0 else '; no count added on a dark background')
@@ -181,17 +199,20 @@ class ErrorModel:
 
 
 LEGACY = ErrorModel('legacy')
-DEFAULT_COUNTING_SCALE = 1.12   # C63's within-scan scale, confirmed on the real split tests (17a, #204)
-# The reduction's default since 2026-11-28 (the owner): budget errors, the counting part x 1.12. Before, the
-# default was LEGACY (D20); the legacy export fixtures are made with errors='legacy' explicitly.
-DEFAULT = ErrorModel('budget', MonitorModel(), DEFAULT_COUNTING_SCALE)
+DEFAULT_COUNTING_SCALE = 1.08   # #457, C112 (c) calibrated: the within-scan scale beside X (1.12 alone until 12-08)
+DEFAULT_EXCESS_FRACTION = 0.00135  # #457, C112 (c): X = 0.135 % of each point's net, the median of 17 beamtimes
+# The reduction's default (the owner): budget errors since 2026-11-28, the counting part x 1.12 until 2026-12-08,
+# then x 1.08 plus X = 0.135 % (#457). Before 11-28 the default was LEGACY (D20); the legacy export fixtures are
+# made with errors='legacy' explicitly.
+DEFAULT = ErrorModel('budget', MonitorModel(), DEFAULT_COUNTING_SCALE, LOW_BACKGROUND, DEFAULT_EXCESS_FRACTION)
 
 
 def as_model(errors):
-    """Accept None (``DEFAULT``: budget, counting part x 1.12, since
-    2026-11-28), 'legacy', 'budget' (counting scale 1), an ErrorModel, or a
-    dict such as {'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004}
-    (counting scale 1 unless it says 'counting_scale')."""
+    """Accept None (``DEFAULT``: budget, counting part x 1.08 and X 0.135 %,
+    since 2026-12-08), 'legacy', 'budget' (counting scale 1, X 0), an
+    ErrorModel, or a dict such as {'mode': 'budget', 'kind': 'gaussian',
+    'sigma': 0.0004} (counting scale 1 and X 0 unless it says
+    'counting_scale' or 'excess_fraction')."""
     if errors is None:
         return DEFAULT
     if isinstance(errors, ErrorModel):
@@ -201,7 +222,8 @@ def as_model(errors):
         mode = d.pop('mode', 'budget')
         scale = d.pop('counting_scale', 1.0)
         low = d.pop('low_background', LOW_BACKGROUND)
-        return ErrorModel(mode, MonitorModel(**d), scale, low)
+        x = d.pop('excess_fraction', 0.0)
+        return ErrorModel(mode, MonitorModel(**d), scale, low, x)
     return ErrorModel(str(errors))
 
 
@@ -215,6 +237,8 @@ def script_kw(model):
         lit = lit[:-1] + ", 'counting_scale': %r}" % model.counting_scale
     if model.low_background != LOW_BACKGROUND:
         lit = lit[:-1] + ", 'low_background': %r}" % model.low_background
+    if model.excess_fraction != 0.0:
+        lit = lit[:-1] + ", 'excess_fraction': %r}" % model.excess_fraction
     return 'errors=' + lit
 
 

@@ -38,20 +38,22 @@ def test_the_parts_add_to_the_points_errors(nx, errors):
     assert b.table().shape == (len(b.qz), 5 + len(eb.PARTS))
 
 
-def test_the_excess_is_the_counting_scale_and_only_under_budget(nx):
-    s = errmod.DEFAULT_COUNTING_SCALE
-    for (scan, point), p in nx[None].frame_parts.items():         # the default: budget, counting x 1.12
+def test_the_excess_is_the_counting_scale_and_the_fraction_and_only_under_budget(nx):
+    s, x, u = errmod.DEFAULT_COUNTING_SCALE, errmod.DEFAULT_EXCESS_FRACTION, errmod.DEFAULT.monitor.sigma
+    for (scan, point), p in nx[None].frame_parts.items():         # the default: counting x 1.08, + X 0.135 % (#457)
         counting2 = p[1] ** 2 + p[2] ** 2
-        assert p[3] ** 2 == pytest.approx((s * s - 1) * counting2, rel=1e-12)
+        net = p[4] / u                                              # one frame a point: the monitor is u_M x net
+        assert p[3] ** 2 == pytest.approx((s * s - 1) * counting2 + (x * net) ** 2, rel=1e-9)
     assert all(p[3] == 0 for p in nx['legacy'].frame_parts.values())
     assert all(p[3] == 0 for p in nx['budget'].frame_parts.values())   # 'budget' alone: scale 1
     d, b = eb.reflectivity(nx[None]), eb.reflectivity(nx['budget'])
-    # the excess is extra: the counting part is the same (to the patch factors, which the weights move by ~1e-4)
-    # on points of one scan; where the stitched output (#379) merges two scans' points at one Qz, their inverse
-    # variance weights follow the error model, so those few points move (3 of NX's 9 by up to 1 %)
+    # the excess is extra: the counting part is the same (to the patch factors, which the weights move by 2.4e-4
+    # at most) on points of one scan; where the stitched output (#379) merges two scans' points at one Qz, their
+    # inverse variance weights follow the error model, so those few points move: up to 1 % with s alone, 11-31 %
+    # with X (#457, 2026-12-08), which weights the brighter scan's frame down and so the other frame's share up
     one = (nx[None].covariance()[0].W > 0).sum(axis=1) == 1
-    assert np.allclose(d.parts['counting_signal'][one], b.parts['counting_signal'][one], rtol=1e-4)
-    assert np.allclose(d.parts['counting_signal'], b.parts['counting_signal'], rtol=1e-2)
+    assert np.allclose(d.parts['counting_signal'][one], b.parts['counting_signal'][one], rtol=5e-4, atol=0)
+    assert np.allclose(d.parts['counting_signal'], b.parts['counting_signal'], rtol=0.35, atol=0)
 
 
 def test_the_monitor_part_follows_the_model(nx):
