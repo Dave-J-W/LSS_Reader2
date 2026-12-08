@@ -11095,6 +11095,11 @@ class MainWindow (QMainWindow):
         if out!=expmod.output_used(None,getattr(self,'refMethodUsed',reflectivity.DEFAULT_PATCH_METHOD),
                                    getattr(self,'refFactors',None)):
             kw.append('output=%r' % out)
+        if out!='averaged':                            # #374: always said, so an older recipe remakes as it was
+            cd=getattr(self,'refOutputCD',None)
+            mode=(getattr(cd,'provenance',None) or {}).get('step_error') if cd is not None else None
+            from lss_core import patching as _patching
+            kw.append('step_error=%r' % (mode or _patching.step_error_mode()))
         cov=getattr(self,'refCovarianceCheckBox',None)   # the sidecars too, as Export wrote them
         save=('ref.save(%r, covariance=%r)' % (name,'sidecar')) if (cov is not None and cov.isChecked()) else ('ref.save(%r)' % name)
         lines=['ref = exp.reflectivity(%r, %s)' % (scans,', '.join(kw)),save]

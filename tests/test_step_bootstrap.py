@@ -131,3 +131,23 @@ def test_the_bootstrap_brings_the_factor_pulls_to_one_on_nx_like():
     sd_s, sd_b = np.std(np.ravel(ps), ddof=1), np.std(np.ravel(pb), ddof=1)
     assert 0.88 <= sd_b <= 1.10, (sd_s, sd_b)
     assert sd_s > sd_b and np.mean(ratio) > 1.05, (sd_s, sd_b, np.mean(ratio))
+
+
+def test_a_recipe_from_before_remakes_with_the_fits_own_error(monkeypatch):
+    """A reflectivity recipe written before 2026-12-08 has no step_error=: it remakes with the fit's own error, as
+    it was made, so a saved result does not turn stale (live.remake; the window's recipe always says which)."""
+    import os
+    from lss_core import live
+    from lss_core.experiment import Experiment
+    nx = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                      'sample_data', 'NX_school', '2026sep', '20260923')
+    if not os.path.exists(nx):
+        pytest.skip('NX_school data not present')
+    monkeypatch.delenv('LSS_READER_STEP_ERROR')                     # the bootstrap is the default here
+    exp = Experiment(nx)
+    _, old, _, _ = live.remake("ref = exp.reflectivity([6, 7, 8, 9], errors='budget')\nref.save('x')",
+                               [6, 7, 8, 9], exp)
+    assert old.settings['step_error'] == 'sandwich'
+    _, new, _, _ = live.remake("ref = exp.reflectivity([6, 7, 8, 9], errors='budget', step_error='bootstrap')\n"
+                               "ref.save('x')", [6, 7, 8, 9], exp)
+    assert new.settings['step_error'] == 'bootstrap'
