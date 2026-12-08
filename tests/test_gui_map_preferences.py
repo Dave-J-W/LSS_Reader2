@@ -4,14 +4,12 @@ maps (the GID map, the hit map, GISAXS) are resampled on screen (default fast: e
 and in saved figures (default smooth: bicubic, the look before; or pixels, or as on screen). The numbers never
 change; the Pilatus frames stay pixel by pixel (Q-IMG-8).
 
-The GID map is on its image panel since #465 plan 2: on screen, the panel's resampling; saved, the map's image in
-the figure Save image… writes (views.gid_result.figure_for).
-
 NX school scans 11 + 12 (public; two Qz levels, the pinhole patch)."""
 import os
 
 import pytest
 
+import mplwidget
 from lss_core import display
 from test_gui_gid_background import NX, _select
 
@@ -20,16 +18,15 @@ pytestmark = [pytest.mark.gui, pytest.mark.skipif(not os.path.exists(NX), reason
 
 @pytest.fixture
 def saved(monkeypatch):
-    """The resampling of the map in each figure Save image… makes of the GID result."""
-    from views import gid_result
+    """The resampling of each map at the moment a figure is saved."""
     seen = []
-    real = gid_result.figure_for
+    orig = mplwidget.FigureCanvas.print_figure
 
-    def spy(state, *a, **k):
-        fig = real(state, *a, **k)
-        seen.append([im.get_interpolation() for ax in fig.axes for im in ax.images])
-        return fig
-    monkeypatch.setattr(gid_result, 'figure_for', spy)
+    def spy(self, *a, **k):
+        seen.append([im.get_interpolation() for ax in self.figure.axes for im in ax.images
+                     if getattr(im, '_lss_map', False)])
+        return orig(self, *a, **k)
+    monkeypatch.setattr(mplwidget.FigureCanvas, 'print_figure', spy)
     return seen
 
 
@@ -38,47 +35,42 @@ def _map(w, qapp, tmp_path):
     w.gidJob.wait(120)
     w.gidPatchPushButton.click()
     qapp.processEvents()
-    P = w.pilGid.panel
-    assert P.state()['frames'][0]['data'] is not None
-    assert w.ui.pilStack.currentWidget() is w.ui.pilGidPage           # the map's page is the one shown (#465)
-    return P
-
-
-def _save(w, recorder, path):
-    recorder.save_name = str(path)
-    w.ui.pilSaveImagePushButton.click()
-    assert os.path.getsize(str(path)) > 0
+    assert getattr(w.gid_p, '_lss_map', False)
+    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget         # the map's page is the one shown (#465)
+    return w.gid_p
 
 
 def test_fast_on_screen_smooth_when_saved(window, qapp, recorder, tmp_path, saved):
     w = window
-    P = _map(w, qapp, tmp_path)
-    assert P._interp['screen'] == 'nearest'                             # fast on screen, by default
+    im = _map(w, qapp, tmp_path)
+    assert im.get_interpolation() == 'nearest'                          # fast on screen, by default
     assert w.pilFrames.state()['interpolation'] == display.INTERPOLATION   # the frames: pixels (Q-IMG-8)
-    _save(w, recorder, tmp_path / 'map.png')
+    fig = w.ui.pilMplWidget.canvas.fig
+    fig.savefig(str(tmp_path / 'map.png'), dpi=40)
     assert saved == [['bicubic']]                                       # smooth in the saved figure...
-    assert P._interp['screen'] == 'nearest'                             # ...and fast on screen after it
+    assert im.get_interpolation() == 'nearest'                          # ...and fast on screen after it
+    assert os.path.getsize(str(tmp_path / 'map.png')) > 0
     assert recorder.exceptions == []
 
 
 def test_the_preferences_apply_at_once_and_are_kept(window, qapp, recorder, tmp_path, saved):
     w = window
-    P = _map(w, qapp, tmp_path)
+    im = _map(w, qapp, tmp_path)
     w.showPreferences()
     d = w.preferencesDialog
     shown = d.findChild(type(w.ui.pilAxesComboBox), 'prefMapDisplayComboBox')
     export = d.findChild(type(w.ui.pilAxesComboBox), 'prefMapExportComboBox')
     assert shown.toolTip() and export.toolTip()
     shown.setCurrentIndex(shown.findData('smooth'))
-    assert P._interp['screen'] == 'bicubic' and w.prefs['map_display'] == 'smooth'
+    assert im.get_interpolation() == 'bicubic' and w.prefs['map_display'] == 'smooth'
     export.setCurrentIndex(export.findData('fast'))
-    _save(w, recorder, tmp_path / 'a.png')
+    w.ui.pilMplWidget.canvas.fig.savefig(str(tmp_path / 'a.png'), dpi=40)
     export.setCurrentIndex(export.findData(display.MAP_EXPORT_AS_SHOWN))
-    _save(w, recorder, tmp_path / 'b.png')
+    w.ui.pilMplWidget.canvas.fig.savefig(str(tmp_path / 'b.png'), dpi=40)
     assert saved == [['nearest'], ['bicubic']]                          # pixels; then as on screen (smooth)
     assert w.prefs['map_export'] == display.MAP_EXPORT_AS_SHOWN
     shown.setCurrentIndex(shown.findData('fast'))
     export.setCurrentIndex(export.findData('smooth'))                   # back to the defaults (the prefs file is
-    assert P._interp['screen'] == 'nearest'                             # the test's own)
+    assert im.get_interpolation() == 'nearest'                          # the test's own)
     d.close()
     assert recorder.exceptions == []

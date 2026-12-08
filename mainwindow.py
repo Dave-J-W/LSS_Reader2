@@ -2454,8 +2454,6 @@ class MainWindow (QMainWindow):
         shown=self.mapInterpolation()
         if hasattr(self,'pilGisaxs'):          # the GISAXS panel (#465 plan 2): a map shown is updated in place
             self.pilGisaxs.set_interpolation('bicubic' if shown=='bicubic' else 'nearest',self.mapInterpolation('map_export'))
-        if hasattr(self,'pilGid'):             # the GID map's panel (#465 plan 2), likewise
-            self.pilGid.set_interpolation('bicubic' if shown=='bicubic' else 'nearest',self.mapInterpolation('map_export'))
         for c in self.findChildren(MplCanvas):
             ims=[im for ax in c.figure.axes for im in ax.images if getattr(im,'_lss_map',False)]
             for im in ims:
@@ -5229,29 +5227,25 @@ class MainWindow (QMainWindow):
         cursor=QLabel('',self.ui.pilViewHost)
         cursor.setObjectName('pilCursorLabel')
         cursor.setToolTip('The point under the cursor in the frames\' axes, and the value of the frame under it '
-                          '(per Monc, absorber-corrected, as the colour bar); on the GID map and GISAXS, the point '
-                          'in the map\'s axes and the map\'s value there (as the colour bar, not its log). Wheel: '
-                          'zoom; drag: pan; drag with the right mouse button: zoom to a box (remembered: Home; on '
-                          'the GID map and GISAXS, Home shows the whole map)')
+                          '(per Monc, absorber-corrected, as the colour bar). Wheel: zoom; drag: pan; drag with '
+                          'the right mouse button: zoom to a box (remembered: Home)')
         cursor.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
         cursor.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.ui.pilCursorLabel=cursor
         self.pilFrames.cursor.connect(self.pilCursorMoved)
         self.pilFrames.view_changed.connect(self.pilViewMoved)
         self.pilGisaxs.cursor.connect(self.pilCursorMoved)       # GISAXS: the same readout; its zoom is not kept
-        self.pilGid.panel.cursor.connect(self.pilCursorMoved)    # the GID map: the same readout (#465 plan 2)
         for name,text,slot,tip in (
                 ('pilHomePushButton','Home',self.pilHome,
                  'Back to the remembered zoom: the last box drawn with the right mouse button (the whole frame if '
                  'none). The zoom is kept between frames, scans and sessions, and forgotten when another SPEC '
-                 'file is opened (owner, 2026-11-23, Q9). On the GID map and GISAXS: the whole map'),
+                 'file is opened (owner, 2026-11-23, Q9)'),
                 ('pilFitAllPushButton','Fit all',self.pilFitAll,
-                 'Show the whole frame (on the GID map and GISAXS, the whole map; the GID profiles follow it). '
-                 'The remembered zoom of the frames stays: Home brings it back.'),
+                 'Show the whole frame. The remembered zoom stays: Home brings it back.'),
                 ('pilSaveImagePushButton','Save image…',self.pilSaveImage,
-                 'Save the view shown as a picture (PNG, PDF or SVG), drawn by matplotlib at %d dpi: the frames '
-                 'or GISAXS with the same colour scale, zoom, titles and boxes; the GID map with its three '
-                 'profiles in one figure, laid out as on screen, at the map\'s zoom' % self.PIL_SAVE_DPI),
+                 'Save the frames shown as a picture (PNG, PDF or SVG): the same frames, colour scale, zoom, '
+                 'titles and boxes, drawn by matplotlib at %d dpi. On the GID map and GISAXS views, the '
+                 'toolbar\'s Save does it' % self.PIL_SAVE_DPI),
                 ):
             b=QPushButton(text,self.ui.pilViewHost)
             b.setObjectName(name)
@@ -5826,8 +5820,8 @@ class MainWindow (QMainWindow):
         """The user zoomed or panned the frames (the panel's view_changed): remembered and kept; a box drawn with
         the right mouse button is the Home view too (Q9). The zoom is in the Axes choice of the frames drawn
         (pilExtAxes), which a wheel's late report may no longer share with the Axes box. Taken while the panel
-        is the page shown, even with the GID map or GISAXS flag already set: their page turn (pilShowPage) flushes
-        a wheel's report first. A new SPEC file (pilMode None) drops a late one."""
+        is the page shown, even with the GID map or GISAXS flag already set: their pilFigureReset flushes a wheel's
+        report before it turns the page. A new SPEC file (pilMode None) drops a late one."""
         if getattr(self,'pilMode',None) is None or self.ui.pilStack.currentWidget() is not self.pilFrames:
             return
         axes=getattr(self,'pilExtAxes',None) or str(self.ui.pilAxesComboBox.currentText())
@@ -5866,9 +5860,6 @@ class MainWindow (QMainWindow):
         if self.pilGisaxsShown():
             self.pilGisaxs.fit_all()
             return
-        if self.pilGidShown():
-            self.pilGid.panel.fit_all()      # the whole map; the profiles follow it (views.gid_result)
-            return
         if not self.pilFramesShown():
             self.pilGenericFit()
             return
@@ -5882,33 +5873,26 @@ class MainWindow (QMainWindow):
         """True when the Pilatus tab shows the GISAXS panel (#465 plan 2)."""
         return self.ui.pilStack.currentWidget() is self.ui.pilGisaxsPanel and self.pilGISAXSshow!=0
 
-    def pilGidShown(self):
-        """True when the Pilatus tab shows the GID patched result's page (#465 plan 2)."""
-        return self.ui.pilStack.currentWidget() is self.ui.pilGidPage and self.pilGIDshow!=0
-
     def pilMplShows(self):
-        """True when the Pilatus tab shows its matplotlib page with something drawn on it. Nothing draws there since
-        the GID map has its own page (#465 plan 2); the page is shown at start-up with its canvas's one empty axes,
-        and cleared by pilFigureReset."""
+        """True when the Pilatus tab shows its matplotlib page with something drawn on it (the GID map).
+        The page is shown at start-up with its canvas's one empty axes, and cleared by pilFigureReset."""
         return (self.ui.pilStack.currentWidget() is self.ui.pilMplWidget
                 and any(ax.has_data() for ax in self.ui.pilMplWidget.canvas.fig.axes))
 
     def pilSaveImage(self,*args):
         """Save image… (#465): the frames shown, as the panel shows them, in a file drawn by matplotlib
-        (views.image_save), and GISAXS likewise from its own panel; the GID map and its three profiles in one
-        figure laid out as on screen, at the map's zoom (views.gid_result, #465 plan 2). With none shown, no
-        dialog: there is nothing to save (#465 final review: it saved the empty matplotlib page)."""
+        (views.image_save), and GISAXS likewise from its own panel. The GID map is saved with its toolbar's Save.
+        With none shown, no dialog: there is nothing to save (#465 final review: it saved the empty matplotlib
+        page)."""
         gisaxs=self.pilGisaxsShown()
-        gid=self.pilGidShown()
-        if not gisaxs and not gid and not self.pilFramesShown():
+        if not gisaxs and not self.pilFramesShown():
             if self.pilMplShows():
                 self.ui.pilMplWidget.toolbar.save_figure()
             else:
                 self.saveNotice('Show frames, a GID map or GISAXS first.')
             return
-        caption=('Save the GID map and its profiles shown' if gid else 'Save the GISAXS map shown' if gisaxs
-                 else 'Save the frames shown')
-        name,chosen=QFileDialog.getSaveFileName(self,caption,self.directory,
+        name,chosen=QFileDialog.getSaveFileName(self,'Save the GISAXS map shown' if gisaxs else 'Save the frames shown',
+                                                self.directory,
                                                 'PNG (*.png);;PDF (*.pdf);;SVG (*.svg)')[:2]
         name=str(name)
         if not name:
@@ -5916,12 +5900,9 @@ class MainWindow (QMainWindow):
         if not os.path.splitext(name)[1]:       # matplotlib would add .png itself: name the file that is written
             ext=next((e for e in ('.png','.pdf','.svg') if '*'+e in str(chosen)),'.png')
             name+=ext
-        from views import image_save, gid_result
+        from views import image_save
         try:
-            if gid:
-                gid_result.save_image(self.pilGid.state(),name,dpi=self.PIL_SAVE_DPI)
-            else:
-                image_save.save_image((self.pilGisaxs if gisaxs else self.pilFrames).state(),name,dpi=self.PIL_SAVE_DPI)
+            image_save.save_image((self.pilGisaxs if gisaxs else self.pilFrames).state(),name,dpi=self.PIL_SAVE_DPI)
         except Exception as e:
             self.notify('The image was not saved: %s' % e)
             return
@@ -5931,9 +5912,6 @@ class MainWindow (QMainWindow):
         self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Home, not after
         if self.pilGisaxsShown():
             self.pilGisaxs.fit_all()         # GISAXS keeps no zoom between draws: its Home is the whole map
-            return
-        if self.pilGidShown():
-            self.pilGid.panel.fit_all()      # the GID map keeps a zoom only across its redraws: Home is the whole map
             return
         if not self.pilFramesShown():
             self.pilGenericFit()
@@ -6485,10 +6463,6 @@ class MainWindow (QMainWindow):
         gisaxs=ImagePanel(stack)                # GISAXS (#465 plan 2): its own panel, drawn afresh at every Show
         gisaxs.setObjectName('pilGisaxsPanel')
         stack.addWidget(gisaxs)
-        from views.gid_result import GidResultView
-        gid=GidResultView(stack)                # the GID patched result (#465 plan 2): the map on its panel, the
-        gid.setObjectName('pilGidPage')         # profiles around it, as the owner chose (layout A)
-        stack.addWidget(gid)
         wait=QLabel('',stack)                   # the GID patch's progress, as text
         wait.setObjectName('pilWaitLabel')
         wait.setWordWrap(True)
@@ -6508,9 +6482,6 @@ class MainWindow (QMainWindow):
         self.pilFrames=panel
         self.pilGisaxs=gisaxs
         self.ui.pilGisaxsPanel=gisaxs
-        self.pilGid=gid
-        self.ui.pilGidPage=gid
-        self.ui.pilGidPanel=gid.panel
         self.ui.pilWaitLabel=wait
         self.ui.pilFramesPanel=panel
         self.ui.pilStack=stack
@@ -8716,7 +8687,6 @@ class MainWindow (QMainWindow):
 
     def pilGIDpatchData(self):
         before=(self.pilGIDshow,self.pilGISAXSshow)     # put back if the patch is refused (the crash sweep, 2026-11-24)
-        snap=self.gidMapSnapshot()                      # and the last good map with them (#465 plan 2, review I1)
         if self.pilGIDshow==0:
             # self.disconnect(self.ui.pilAxesComboBox, SIGNAL('currentIndexChanged(int)'), self.update2dPlots)
             self.ui.pilAxesComboBox.currentIndexChanged.disconnect(self.update2dPlots)
@@ -8725,17 +8695,11 @@ class MainWindow (QMainWindow):
             self.ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.pilGIDshow=1
         self.pilGISAXSshow=0
-        # the view on screen stays until the map is drawn on its own page (pilGIDPlot), or comes back as it was if
-        # the patch is refused (#465 plan 2: the matplotlib page was cleared here, and a refused patch left it blank)
-        self.pilFrames.flush_report()
+        self.pilFigureReset()
         gp=self.gidEffectiveParams()
         self.gidJoinLog=[]
         self.gidLevels=[]
-        try:
-            frames=self.gidFrames()
-        except ValueError as e:
-            self.gidPatchRefused(before,snap,str(e),say=True)   # the callers say why (gidPatch, gidWorksheetPatch)
-            raise
+        frames=self.gidFrames()
         note=gidmod.absorber_note(frames,gp.normalise)
         seen=self.__dict__.setdefault('_gidAbsorberNotes',set())
         if note and note not in seen:                  # owner, 2026-11-29: "for now only warn on mixed settings"
@@ -8746,11 +8710,7 @@ class MainWindow (QMainWindow):
             self.gidWaitForJob(job)                           # #303: its progress shown until it ends
             if job is not self.gidJobFor(self.selectedPilFramesNums,gp):
                 job=None                                      # the selection changed meanwhile: patched here
-                try:
-                    frames=self.gidFrames()
-                except ValueError as e:
-                    self.gidPatchRefused(before,snap,str(e),say=True)
-                    raise
+                frames=self.gidFrames()
         try:
             if job is not None and job.result is not None:   # #303: patched in the background already
                 r=job.result
@@ -8766,11 +8726,11 @@ class MainWindow (QMainWindow):
                 self.absfac=self.absorberModel()
                 patch,self.gidLevels=gidmod.legacy_patch(frames,gp,self.pilatus,log=self.gidJoinLog,warn=self.messageBox)
         except gidmod.GIDError as e:
-            kept=self.gidPatchRefused(before,snap,str(e))
-            self.notify('GID Patch: the new patch was refused: %s.%s' % (str(e).rstrip('.'),kept),title='GID Patch')
+            self.gidPatchRefused(before)
+            self.messageBox(str(e))
             return
-        except ValueError as e:
-            self.gidPatchRefused(before,snap,str(e),say=True)   # the callers say why (gidPatch, gidWorksheetPatch)
+        except ValueError:
+            self.gidPatchRefused(before)      # the callers say why (gidPatch, gidWorksheetPatch)
             raise
         self.pilPatchData=patch
         self.gidPinholeMap=bool(gp.pinhole)        # the map's error parts are the pinhole joins' (#245)
@@ -8783,13 +8743,10 @@ class MainWindow (QMainWindow):
             # frames that are not a GID series can give a map whose rows share no Qxy range: its Q grid
             # is empty and gid.products fails (the crash sweep, 2026-11-24). Refused, with the reason.
             self.log.info('GID map not drawn: %s',e,exc_info=True)
-            why=('the patched map has no Qxy range common to its rows, so it cannot be shown in Q (frames of a GID '
-                 'series are needed; GID Patch Relax fills the corners)')
-            kept=self.gidPatchRefused(before,snap,why[0].upper()+why[1:]+'.')
-            self.notify('GID Patch: the new patch was refused: %s.%s Detail in the log.' % (why,kept),
+            self.gidPatchRefused(before)
+            self.notify('GID Patch: the patched map has no Qxy range common to its rows, so it cannot be shown in '
+                        'Q (frames of a GID series are needed; GID Patch Relax fills the corners). Detail in the log.',
                         title='GID Patch')
-            return
-        self.gidMapRelax=getattr(self,'pilGIDRelax',0)     # what the map shown was patched with (a refusal restores it)
 
     # ---- #303: the GID patch computed in the background (the owner, 2026-11-30) ----
 
@@ -8856,78 +8813,14 @@ class MainWindow (QMainWindow):
             job.wait(0.05)
         self.ui.statusBar.clearMessage()
 
-    # what a GID patch overwrites of the map held (the patch, the map, its regridding and profiles, its labels and
-    # command): taken before a patch, put back when it is refused (#465 plan 2, review I1)
-    GID_MAP_STATE=('pilGIDXAxs','pilGIDYAxs','pilGIDData','pilGIDDataErr','pilPatchData','gidLevels','gidJoinLog',
-                   'gidPinholeInfo','gidJoinInfo','gidPinholeMap','gidProductsKept','gidMapRelax','pilxleft',
-                   'pilxright','imageMax','imageMin','Zdata','extent','gid_h','gid_v','gid_vc','pilGIDXAxs_Q',
-                   'pilGIDYAxs_Q','pilGIDData_Q','pilGIDDataErr_Q','pilGIDErrParts_Q','pilGIDxlabel','pilGIDylabel',
-                   'command')
-
-    def gidMapSnapshot(self):
-        """The GID map held now, before a patch: every attribute the patch overwrites (GID_MAP_STATE; lists
-        copied), the Min/Max boxes and sliders, the Axes box, Relax and the page shown."""
-        d=self.__dict__
-        ui=self.ui
-        return dict(held={k:(list(d[k]) if isinstance(d[k],list) else d[k]) for k in self.GID_MAP_STATE if k in d},
-                    texts=(ui.pilMinLineEdit.text(),ui.pilMaxLineEdit.text()),
-                    sliders=(ui.pilMinHorizontalSlider.value(),ui.pilMaxHorizontalSlider.value()),
-                    axes=ui.pilAxesComboBox.currentIndex(),relax=getattr(self,'pilGIDRelax',0),
-                    page=ui.pilStack.currentWidget())
-
-    def gidMapRestore(self,snap):
-        """Put back the map held of ``snap`` (gidMapSnapshot): what Export GID, Save to workbook and the worksheet
-        read, and the boxes, as they were (the sliders' setValue draws nothing: they act on release)."""
-        held=snap['held']
-        for k in self.GID_MAP_STATE:
-            if k in held:
-                setattr(self,k,held[k])
-            else:
-                self.__dict__.pop(k,None)
-        ui=self.ui
-        ui.pilMinLineEdit.setText(snap['texts'][0])
-        ui.pilMaxLineEdit.setText(snap['texts'][1])
-        ui.pilMinHorizontalSlider.setValue(snap['sliders'][0])
-        ui.pilMaxHorizontalSlider.setValue(snap['sliders'][1])
-        if ui.pilAxesComboBox.currentIndex()!=snap['axes']:       # pilGIDpatchData put Pixels or mm to Q
-            ui.pilAxesComboBox.currentIndexChanged.disconnect(self.update2dPlots)
-            ui.pilAxesComboBox.setCurrentIndex(snap['axes'])
-            ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
-        self.pilGIDRelax=snap['relax'] if 'gidMapRelax' not in held else held['gidMapRelax']
-
-    def gidPatchRefused(self,before,snap=None,reason='',say=False):
-        """A GID patch that stopped: the display comes back as it was shown. It used to leave the GID display
-        switched on with no patch, so the next redraw (Log Int, Axes, a frame) raised AttributeError or IndexError
-        in pilGIDPlot (the crash sweep, 2026-11-24).
-
-        With ``snap`` (gidMapSnapshot, taken before the patch; #465 plan 2, review I1) the last good map is put
-        back whole, so the screen, Save image and Export GID show and write the same map: drawn again when it was
-        shown; with no map before, the GID view is cleared with ``reason``. The page shown before comes back from
-        the wait label. Returns ' The previous map stays shown.' when it does, else ''; ``say``: that said in a
-        message of its own (the callers that raise say why)."""
+    def gidPatchRefused(self,before):
+        """A GID patch that stopped: the frames come back as they were shown.
+        It used to leave the GID display switched on with no patch, so the
+        next redraw (Log Int, Axes, a frame) raised AttributeError or
+        IndexError in pilGIDPlot (the crash sweep, 2026-11-24)."""
         self.pilGIDshow,self.pilGISAXSshow=before
-        note=''
-        if snap is not None:
-            self.gidMapRestore(snap)
-            if snap['held'].get('pilGIDData') is None:
-                self.pilGid.clear(reason or 'GID Patch refused')
-            elif self.pilGIDshow and len(getattr(self,'selectedPilFramesNums',[]))!=0:
-                try:
-                    self.pilGIDPlot()
-                    note=' The previous map stays shown.'
-                except (IndexError,ValueError,gidmod.GIDError) as e:   # not expected: it was drawn before
-                    self.log.info('the previous GID map not drawn again: %s',e,exc_info=True)
-                    self.pilGid.clear(reason or 'GID Patch refused')
         if not self.pilGIDshow and not self.pilGISAXSshow and len(getattr(self,'selectedPilFramesNums',[]))!=0:
             self.updatePilPlotData()
-        if self.ui.pilStack.currentWidget() is self.ui.pilWaitLabel:      # review M2: not left on the wait label
-            page=None if snap is None else snap['page']
-            self.pilShowPage(page if page is not None and page is not self.ui.pilWaitLabel
-                             else self.ui.pilGidPage if self.pilGIDshow
-                             else self.ui.pilGisaxsPanel if self.pilGISAXSshow else self.ui.pilFramesPanel)
-        if say and note:
-            self.notify('GID Patch: the new patch was refused.'+note,title='GID Patch')
-        return note
 
     def gidEffectiveParams(self):
         """The worksheet's settings with the H slit field as the column count
@@ -9002,9 +8895,7 @@ class MainWindow (QMainWindow):
         self.gidShowMap()
 
     def gidShowMap(self):
-        """Colour limits, the plot and the worksheet's results for the map arrays. The limits follow the new map
-        (as before #465 plan 2); the plot is redrawn in place on its page (pilGIDPlot), so a live update keeps the
-        user's zoom while the map's extent is the same."""
+        """Colour limits, the plot and the worksheet's results for the map arrays."""
         self.imageMax=np.nanmax(self.pilGIDData)     # nan-aware: the pinhole 'all' range leaves cells empty
         self.imageMin=np.nanmin(self.pilGIDData[np.nonzero(np.nan_to_num(self.pilGIDData))])
         self.ui.pilMaxLineEdit.setText(str(self.imageMax)) #set the vmax/vmin in the lineedit and slider 
@@ -9076,31 +8967,30 @@ class MainWindow (QMainWindow):
         return gidmod.cal_area(areainfo,dth,float(self.ui.pilHSlitLineEdit.text()),self.gidParams.hard_slit_offset_mm)
 
     def pilGIDPlot(self):
-        """The GID patched result on its page of the Pilatus stack (#465 plan 2, the owner's layout A): the map
-        regridded as before (gidProducts: no number changes) on the page's image panel, the three profiles on the
-        canvases around it (views.gid_result). Drawn in place: the zoom is kept while the map's extent is the same
-        (a live update, Log Int, the colour map, the limits), and the profiles follow the map's view."""
-        axes=str(self.ui.pilAxesComboBox.currentText())
-        from views import gid_result
-        view=self.pilGid
-        if axes not in ('Angles','Q'):
-            # the map has only these axes (pilGIDpatchData chose one). Pixels or mm chosen while it is shown: as
-            # before #465 plan 2, its page with the profiles as they were and no map (review M1)
-            self.pilShowPage(view)
-            view.clear_map('The GID map has Angles or Q axes only: choose one in Axes.')
-            return
-        P=view.panel
+        self.pilFigureReset()
         aspect=str(self.ui.pilAspectComboBox.currentText())
         vmax=float(self.ui.pilMaxLineEdit.text())
         vmin=float(self.ui.pilMinLineEdit.text())
         cmap=str(self.ui.pilCMapComboBox.currentText())
-        log=self.ui.pilLogIntCheckBox.checkState()!=0
         # #303 (the owner, 2026-11-30: "check all the axes labels for covering the images; use all the screen real
-        # estate to show the patched image; try and keep all the plots registered and scaled to each other"): the
-        # whole view, the profile beside the map on the map's Qz axis, the one below on its Qxy axis, registered
-        # in pixels (views.gid_result.GidResultView.register)
-        curves=[]
-        if axes=='Angles':
+        # estate to show the patched image; try and keep all the plots registered and scaled to each other"):
+        # the whole canvas (it had a third: columns 3-7 of 12), the profile beside the map on the map's Qz axis,
+        # the one below on its Qxy axis, the colour bar in a cell of its own, the layout from the text
+        fig=self.ui.pilMplWidget.canvas.fig
+        try:
+            fig.set_layout_engine('constrained',h_pad=0.02,w_pad=0.02,hspace=0.02,wspace=0.02)
+        except Exception:
+            pass
+        gs=fig.add_gridspec(2,3,width_ratios=[5.2,0.14,1.7],height_ratios=[2.7,1.0])
+        self.gidax=fig.add_subplot(gs[0,0])                          # the map
+        self.gidCax=fig.add_subplot(gs[0,1])                         # its colour bar
+        self.gidax_v=fig.add_subplot(gs[0,2],sharey=self.gidax)      # integrated over Qxy: the map's Qz
+        self.gidax_h=fig.add_subplot(gs[1,0],sharex=self.gidax)      # integrated over Qz: the map's Qxy
+        self.gidax_vc=fig.add_subplot(gs[1,2])                       # Qz-binned, on the map's Qxy range
+        alpha=self.truealpha[0]  #get alpha
+        k0=2*np.pi/self.wavelength[0] #get wavevector    
+        
+        if str(self.ui.pilAxesComboBox.currentText())=='Angles':   
             self.pilGIDxlabel=r'$2\theta$'+' '+r'$[\deg]$'
             self.pilGIDylabel=r'$\beta$'+' '+r'$[\deg]$'
             fint=interp1d(self.pilGIDXAxs[0], self.pilGIDData, kind='linear')   # interpolate the data along x-axis
@@ -9108,9 +8998,25 @@ class MainWindow (QMainWindow):
             inter_pilGIDData=fint(newpilGIDXAxis)
             self.Zdata=inter_pilGIDData
             self.extent=[self.pilGIDXAxs[0][0],self.pilGIDXAxs[0][-1],self.pilGIDYAxs[0][0],self.pilGIDYAxs[-1][-1]]
+            if self.ui.pilLogIntCheckBox.checkState()!=0:
+                self.gid_p=self.mapImshow(self.gidax,np.log10(inter_pilGIDData),extent=self.extent,vmax=np.log10(vmax),vmin=np.log10(vmin),cmap=cmap,aspect=aspect,origin='lower')            
+            else:
+                self.gid_p=self.mapImshow(self.gidax,inter_pilGIDData,extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower') 
+           # self.ui.pilMplWidget.canvas.fig.colorbar(self.gid_p)
+            #get the h-cut data and label
             prod=self.gidProducts('Angles')
             self.gid_h,self.gid_v,self.gid_vc=prod['h'],prod['v'],prod['vc']
-        if axes=='Q':
+            self.gidax_h.set_xlabel(r'$2\theta$'+' '+r'$[\deg]$')
+            self.gidax_h.set_title('Integrated over '+r'$\beta$')
+            #get the v-cut data
+            self.gidax_v.set_ylabel(r'$\beta$'+' '+r'$[\deg]$')
+            self.gidax_v.set_title('Integrated over '+r'$2\theta$')
+            #get the v-slice-cut data
+            self.gidax_vc.set_title(r'$\beta$'+'-binned')
+            self.gidax_vc.set_xlabel(r'$2\theta$'+' '+r'$[\deg]$')
+            
+        
+        if str(self.ui.pilAxesComboBox.currentText())=='Q':
             self.pilGIDxlabel=r'$Q_{xy}$'+' '+r'$[\AA^{-1}]$'
             self.pilGIDylabel=r'$Q_z$'+' '+r'$[\AA^{-1}]$'
             prod=self.gidProducts('Q')
@@ -9122,8 +9028,13 @@ class MainWindow (QMainWindow):
             inter_pilGIDData_Q=fint(newpilGIDXAxis)
             self.Zdata=inter_pilGIDData_Q
             self.extent=[self.pilGIDXAxs_Q[0][0],self.pilGIDXAxs_Q[0][-1],self.pilGIDYAxs_Q[0][0],self.pilGIDYAxs_Q[-1][-1]]
-            # the form factors' minima over the map, white lines (the curves the map's axes drew before #465 plan 2)
+            if self.ui.pilLogIntCheckBox.checkState()!=0:
+                self.gid_p=self.mapImshow(self.gidax,np.log10(inter_pilGIDData_Q),extent=self.extent,vmax=np.log10(vmax),vmin=np.log10(vmin),cmap=cmap,aspect=aspect,origin='lower')            
+            else:
+                self.gid_p=self.mapImshow(self.gidax,inter_pilGIDData_Q,extent=self.extent,vmax=vmax,vmin=vmin,cmap=cmap,aspect=aspect,origin='lower')            
+           
             if self.formfactor_r>0:  #for the sphere ff
+                self.gidax.autoscale(False)
                 qxymin=self.pilGIDXAxs_Q[0][np.where(self.pilGIDXAxs_Q[0]>0)[0][0]]
                 qzmin=self.pilGIDYAxs_Q[:,0][np.where(self.pilGIDYAxs_Q[:,0]>0)[0][0]]
                 qmin=np.sqrt(qxymin**2+qzmin**2)  # get min q in the 2d plot
@@ -9131,17 +9042,19 @@ class MainWindow (QMainWindow):
                 from sympy import Symbol, solve     # here, not at the top: a faster start (#412)
                 x=Symbol('x')
                 anmin=solve((x-qmin*self.formfactor_r)*(x**2-8/3)-2,x)
-                anmax=solve((x-qmax*self.formfactor_r)*(x**2-8/3)-2,x)
+                anmax=solve((x-qmax*self.formfactor_r)*(x**2-8/3)-2,x)                
                 nmin=anmin[-1]/np.pi-0.5     #get min n based on radius and min q
                 nmax=anmax[-1]/np.pi-0.5     #get min n based on radius and min q
+               # print int(nmin+1), int(nmax+1),anmin,anmax
                 if int(nmin)==int(nmax):
                     self.messageBox('Warning: not form factor minimun in the plot range.')
                 for i in range(int(nmin+1),int(nmax+1)):                 # get n range
                     totq=((i+0.5)*np.pi-2/((i+0.5)**2*np.pi**2-8/3))/self.formfactor_r #get total q for n
                     plotqxy=np.linspace(self.pilGIDXAxs_Q[0][0],totq,100)   # get the x-axis for formfactor for ith order
                     plotqz=np.sqrt(totq**2-plotqxy**2)       # get the y-axis for formfactor for ith order
-                    curves.append(dict(x=plotqxy,y=plotqz,colour='w'))
+                    self.gidax.plot(plotqxy, plotqz, 'w-', linewidth=1.5)
             if self.formfactor_rxy>0 and self.formfactor_rz>0: #for ellipsoid ff
+                self.gidax.autoscale(False)
                 qxymin=self.pilGIDXAxs_Q[0][np.where(self.pilGIDXAxs_Q[0]>0)[0][0]]
                 qzmin=self.pilGIDYAxs_Q[:,0][np.where(self.pilGIDYAxs_Q[:,0]>0)[0][0]]
                 qmin=np.sqrt(qxymin**2*self.formfactor_rxy**2+qzmin**2*self.formfactor_rz**2) #get min q for ellipsoid
@@ -9149,31 +9062,79 @@ class MainWindow (QMainWindow):
                 from sympy import Symbol, solve     # here, not at the top (#412)
                 x=Symbol('x')
                 anmin=solve((x-qmin)*(x**2-8/3)-2,x)
-                anmax=solve((x-qmax)*(x**2-8/3)-2,x)
+                anmax=solve((x-qmax)*(x**2-8/3)-2,x)                
                 nmin=anmin[-1]/np.pi-0.5     #get min n based on radius and min q
                 nmax=anmax[-1]/np.pi-0.5     #get min n based on radius and min q
+                #print int(nmin+1),int(nmax+1),anmin,anmax
                 if int(nmin)==int(nmax):
                     self.messageBox('Warning: not form factor minimun in the plot range.')
                 for i in range(int(nmin+1),int(nmax+1)):                 # get n range
                     totq=(i+0.5)*np.pi-2/((i+0.5)**2*np.pi**2-8/3) #get total qr for n
                     plotqxy=np.linspace(self.pilGIDXAxs_Q[0][0],totq/self.formfactor_rxy,100)   # get the x-axis for formfactor for ith order
                     plotqz=np.nan_to_num(np.sqrt((totq**2-plotqxy**2*self.formfactor_rxy**2)/self.formfactor_rz**2))       # get the y-axis for formfactor for ith order
-                    curves.append(dict(x=plotqxy,y=plotqz,colour='w'))
-        labels=gid_result.labels_for(axes)
-        self.pilShowPage(view)          # the numbers are made: the map's page (a refused map never shows it)
-        # the map: the values (the panel logs them on Log Int), the typed limits made drawable (a negative Min with
-        # Log Int blanked the map before), the resampling of the Plotting preferences
-        shown=self.mapInterpolation('map_display')
-        view.set_interpolation('bicubic' if shown=='bicubic' else 'nearest',self.mapInterpolation('map_export'))
-        P.set_scale(log,*display.safe_limits(vmin,vmax,log),cmap,'I (a.u.)',redraw=False)
-        P.set_labels(display.screen_label(self.pilGIDxlabel),display.screen_label(self.pilGIDylabel))
-        P.set_aspect(aspect)
-        P.set_title('%s  S# %s' % (os.path.basename(str(self.specFileName)),listText(np.sort(self.selectedScanNums))))
-        P.set_curves(0,curves)
-        view.set_map(self.Zdata,self.extent)
-        view.set_profiles(self.gid_h,self.gid_v,self.gid_vc,log,labels)
+                    self.gidax.plot(plotqxy, plotqz, 'w-', linewidth=1.5)
+             #get the h-cut data and label
+            self.gidax_h.set_xlabel(r'$Q_{xy}$'+' '+r'$[\AA^{-1}]$')
+            self.gidax_h.set_title('Integrated over '+r'$Q_z$')
+            #get the v-cut data
+            self.gidax_v.set_ylabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
+            self.gidax_v.set_title('Integrated over '+r'$Q_{xy}$')
+            #get the v-slice-cut data
+            self.gidax_vc.set_title(r'$Q_z$'+'-binned')
+            self.gidax_vc.set_xlabel(r'$Q_{xy}$ '+r'$[\AA^{-1}]$')
+        
+        self.gidax.set_aspect(aspect)
+        self.gidax.set_xlabel(self.pilGIDxlabel)
+        self.gidax.set_ylabel(self.pilGIDylabel)
+        self.gidax.set_title('Two-dimensional Data')
+        self.gidax.format_coord=self.format_pil_coord
+        vc_max=max(np.max(self.gid_vc[0][:,1]),np.max(self.gid_vc[1][:,1]),np.max(self.gid_vc[2][:,1]),np.max(self.gid_vc[3][:,1]))
+        #self.gidax_v.errorbar(self.gid_v[:,1]/np.max(self.gid_v[:,1]),self.gid_v[:,0],xerr=self.gid_v[:,2]/np.max(self.gid_v[:,1]),fmt='b-')
+        self.gidax_v.errorbar(self.gid_v[:,1],self.gid_v[:,0],xerr=self.gid_v[:,2],fmt='b-')
+        #self.gidax_h.errorbar(self.gid_h[:,0],self.gid_h[:,1]/np.max(self.gid_h[:,1]),self.gid_h[:,2]/np.max(self.gid_h[:,1]),fmt='b-')
+        self.gidax_h.errorbar(self.gid_h[:,0],self.gid_h[:,1],self.gid_h[:,2],fmt='b-')
+        for i in range(4):
+            #self.gidax_vc.errorbar(self.gid_vc[i][:,0], (self.gid_vc[i][:,1]+vc_max*i)/vc_max/4, self.gid_vc[i][:,2]/vc_max/4, fmt='b-')
+            self.gidax_vc.errorbar(self.gid_vc[i][:,0], self.gid_vc[i][:,1]+vc_max*i, self.gid_vc[i][:,2], fmt='b-')
+        for i in range(3):
+            #self.gidax_vc.plot(self.gid_vc[i][:,0],(i+1)*0.25*np.ones_like(self.gid_vc[i]),'r--')
+            self.gidax_vc.plot(self.gid_vc[i][:,0],(i+1)*vc_max*np.ones_like(self.gid_vc[i]),'r--')
+        # the two lower panels are short: a rotated 'Intensity (a.u.)' ran past them into the panel above (#303)
+        self.gidax_h.set_ylabel('I (a.u.)')
+        self.gidax_v.set_xlabel('Intensity (a.u.)')
+        self.gidax_vc.set_ylabel('I (a.u.)')
+        self.gidax_v.yaxis.tick_right()
+        self.gidax_v.yaxis.set_label_position("right")
+        self.gidax_h.set_xlim(self.gid_h[:,0][0],self.gid_h[:,0][-1])
+        self.gidax_vc.set_xlim(self.gid_h[:,0][0],self.gid_h[:,0][-1])
+        self.gidax_v.set_ylim(self.gid_v[:,0][0],self.gid_v[:,0][-1])
+        if self.ui.pilLogIntCheckBox.checkState()!=0:
+            self.gidax_h.set_yscale('log')
+            self.gidax_v.set_xscale('log')
+        else:
+            self.gidax_h.set_yscale('linear')
+            self.gidax_v.set_xscale('linear')
+        #    self.gidax_v.xaxis.set_ticks(np.linspace(0,1,3))
+        #    self.gidax_h.yaxis.set_ticks(np.linspace(0,1,3))
+        #self.gidax_vc.xaxis.set_ticks(np.linspace(float(format(self.gid_vc[0][:,0][0],'.2g')),float(format(self.gid_vc[0][:,0][-1],'.2g')),3))
+        #self.gidax_v.locator_params(axis = 'x', nbins = 4)
+        self.gidax_vc.locator_params(axis = 'x', nbins = 4)
+        fig.suptitle('%s  S# %s' % (os.path.basename(str(self.specFileName)),listText(np.sort(self.selectedScanNums))))
+        fig.colorbar(self.gid_p,cax=self.gidCax,format="%.1e")
+        # #303: the titles inside their panels (they sat on the panels above), the map's Qxy ticks on the profile
+        # under it (registered), the Qz-binned panel on the map's Qxy range
+        for ax in (self.gidax,self.gidax_h,self.gidax_v,self.gidax_vc):
+            t=ax.get_title()
+            if t:
+                ax.set_title('')
+                ax.text(0.015,0.97,t,transform=ax.transAxes,ha='left',va='top',fontsize='small',zorder=6,
+                        bbox=dict(boxstyle='round,pad=0.2',fc='white',ec='none',alpha=0.75))
+        self.gidax.tick_params(axis='x',labelbottom=False)
+        self.gidax.set_xlabel('')
+        self.gidax_vc.set_xlim(self.gidax.get_xlim())
+        self.ui.pilMplWidget.canvas.draw()
         self.command=('GID Patch Relax' if getattr(self,'pilGIDRelax',0) else 'GID Patch')+', scans=['   # as the drop-down's text gave it (Q-GID-5)+listText(np.sort(self.selectedScanNums))+'], sli=['+self.ui.pilHSlitLineEdit.text()+'], /'+self.ui.pilAxesComboBox.currentText()
-
+        
     def saveGIDData(self):
         axes=str(self.ui.pilAxesComboBox.currentText())
         if axes not in ('Angles','Q') or getattr(self,'pilGIDData',None) is None:
@@ -13006,9 +12967,7 @@ class MainWindow (QMainWindow):
         key=self.plotTabKey(i)
         redraws={
             'specPlotTab':(lambda: bool(getattr(self,'selectedScanNums',None)),self.updateSpecPlotData),
-            # an array of frames: bool() of two or more raised, and the tab was not redrawn (#465 plan 2, fix round 1)
-            'pilatusTab':(lambda: getattr(self,'selectedPilFramesNums',None) is not None
-                                  and len(self.selectedPilFramesNums)>0,self.updatePilPlotData),
+            'pilatusTab':(lambda: bool(getattr(self,'selectedPilFramesNums',None)),self.updatePilPlotData),
             'refTab':(lambda: len(getattr(self,'refData',[]) or [])>0,self.updateRefPlotData),
             'cutAreaTab':(lambda: len(getattr(self,'cutData',[]) or [])>0,self.updateCutPlotData),
             'mcaTab':(lambda: bool(getattr(self,'selectedMcaScanNums',None)),self.updateMcaPlotData),

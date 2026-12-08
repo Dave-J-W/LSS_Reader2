@@ -585,11 +585,6 @@ class ImagePanel(QtWidgets.QWidget):
         """Tile ``k``'s pyqtgraph ViewBox. It is kept while the number of tiles stays, so a redraw is in place."""
         return self._tiles[k].vb
 
-    def axis(self, k, side):
-        """Tile ``k``'s pyqtgraph AxisItem on ``side`` ('left' or 'bottom'): for a host that lays other plots
-        against the tile and gives them room beside it (views.gid_result). Kept while the number of tiles stays."""
-        return self._tiles[k].plot.getAxis(side)
-
     def user_zoom(self, r, how='box', k=0):
         """What a zoom or pan of tile ``k`` by the user to ((x0, x1), (y0, y1)) does: shown on every tile and
         reported by view_changed (``how``: 'box', 'drag' or 'wheel'; a wheel's report comes once the wheel has
