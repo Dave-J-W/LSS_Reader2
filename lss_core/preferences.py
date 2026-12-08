@@ -135,8 +135,8 @@ DEFAULTS = {
     'worker_processes': True,
     # the Timeline tab's Dose box (F107, Q-TL-7): the sx line coloured by the dose received; off by default
     'timeline_dose': False,
-    # the burn options were applied since 2026-11-28 (#143): a saved 'stretched' is then the user's choice, not the
-    # old default (MainWindow.burnOptions); False until the first Apply
+    # the burn options were changed since 2026-11-28 (#143): a saved 'stretched' is then the user's choice, not the
+    # old default (MainWindow.burnOptions); False until a burn option is first changed (burnOptionsChanged)
     'burn_estimator_2026_11_28': False,
     # GID: a patchable series selected starts its patch in the background (gidbackground; docs/manual/06_gid.md);
     # no control: False here turns it off

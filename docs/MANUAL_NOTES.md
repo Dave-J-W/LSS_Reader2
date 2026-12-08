@@ -2005,9 +2005,13 @@ One line per changed interaction; the sections above give the details, `docs/not
 ## Preferences kept between sessions (#465 plan 3, 2026-12-08)
 
 - **Kept at a restart now:** the Timeline tab's Dose box and its Environment column, Export's "+ legacy" box and the
-  burn options' estimator once applied held only until the program closed; they are now kept like every other
+  burn options' estimator once chosen held only until the program closed; they are now kept like every other
   preference. Never choosing an Environment column still lets each file show its first one.
+- **Caveat:** a 'stretched' burn estimator chosen before this version still reads as 'separated' until it is
+  picked again. "Environment: none", once chosen, now holds at every start, and a Dose box left on analyses the
+  burns whenever a file's Timeline is drawn after a restart (a few seconds, as its tooltip says).
 - **`gid_background_patch`** (on) is now read from the preferences file, so setting it to false there turns off the
   background GID patch, as the GID chapter says.
 - **The Preferences dialog itself is unchanged.** It is built from one table (`prefsdialog.py`): a new option is one
-  row there and one key in `lss_core/preferences.py`.
+  row there and one key in `lss_core/preferences.py` (and, in the tests, its key in the stored dict of
+  `test_gui_preferences.py` and a deliberate rewrite of the dialog's fingerprint).

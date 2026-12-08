@@ -1,9 +1,11 @@
 """File > Preferences, built from one table (#465 plan 3; spec C2).
 
 GROUPS and ROWS are the dialog: a new option is one Row, and one entry in set_preference's BEFORE_SAVE or
-AFTER_SAVE (Task 3) if the window must act on it at once. Its key goes in lss_core.preferences.DEFAULTS (or
+AFTER_SAVE if the window must act on it at once. Its key goes in lss_core.preferences.DEFAULTS (or
 OPTIONAL), or it is not kept at a restart (tests/test_preferences_kept.py); a preference set elsewhere in the window
-goes in NOT_IN_DIALOG (tests/test_prefsdialog.py).
+goes in NOT_IN_DIALOG (tests/test_prefsdialog.py). Two tests change with a new option, deliberately: its key joins
+the stored dict of tests/test_gui_preferences.py::test_settings_are_saved_and_read_back, and the dialog's
+fingerprint is rewritten (LSS_UPDATE_PREFS_DIALOG=1, tests/test_gui_preferences_table.py), or that test fails.
 
 ROWS are in the order the controls are made, which is the dialog's tab order: column 2's groups, then column 3's,
 then column 1's Reduction options (#479 moved the groups, not the order). Short labels; the explanations are in

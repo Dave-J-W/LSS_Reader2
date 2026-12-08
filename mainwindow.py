@@ -48,7 +48,7 @@ from lss_core import progress as progressmod
 from lss_core.fitcore import mca_checks
 import statusprogress
 import prefsdialog
-from prefsdialog import WrappingCheckBox, FittingScrollArea   # #479's classes, moved (#465 plan 3); a test imports them from here
+from prefsdialog import WrappingCheckBox, FittingScrollArea   # #479's classes, moved (#465 plan 3); still importable from here, where they were (a test imports WrappingCheckBox)
 from lss_core import trends as trendmod
 from lss_core import burn as burnmod
 from lss_core import series as seriesmod

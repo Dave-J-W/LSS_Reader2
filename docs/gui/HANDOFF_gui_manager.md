@@ -82,11 +82,12 @@ labelled `lane:gui` (AGENTS.md rule 15); this file only points at them.
   - `timelineRangeSelected`.
 - `gidtab.py`, `burnview.py`, `gidbackground.py`: the GID tab, the Burn test tab's live drawing and the
   background GID patch job (#302, #303).
+- `prefsdialog.py`: File > Preferences, built from one table, and `setPreference`'s effects (#465 plan 3).
 
 ## Lessons
 
 - **Preferences:** a new preference key goes into `tests/test_gui_preferences.py`'s expected dict. CI failed on
-  this on 2026-12-01.
+  this on 2026-12-01. A Preferences option is a `prefsdialog.Row` plus its key in `lss_core.preferences.DEFAULTS`.
 - **Inventory:** `workflows:` must name ids that exist in `docs/gui/workflows.yaml` (day-ref, burn-ref, burn-gid,
   burn-fluo, reflectivity, gid, xfntr, exafs, session, ...). `test_toolbox_freshness` runs
   `gui_map.py --check` in the quick suite.

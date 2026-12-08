@@ -115,6 +115,7 @@ def test_an_optional_key_is_absent_until_chosen(tmp_path, monkeypatch):
     chosen, and is kept as such."""
     monkeypatch.setenv(preferences.ENV, str(tmp_path / 'p.json'))
     assert preferences.OPTIONAL == {'timeline_env': str}
+    assert set(preferences.OPTIONAL).isdisjoint(preferences.DEFAULTS)     # else load()'s DEFAULTS branch wins
     p = preferences.load()
     assert 'timeline_env' not in p
     assert preferences.save(p) is None and 'timeline_env' not in preferences.load()
