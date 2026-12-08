@@ -1240,6 +1240,17 @@
   shown: always
   tooltip: true
   notes: ""
+- id: gidDistanceComboBox
+  kind: combo
+  label: "calibrated per set (header where it cannot be) / the header value"
+  where: "GID patching worksheet > Settings"
+  handler: apply
+  does: "The S4-detector distance when none is typed: calibrated per set from single frames (default since 2026-12-06, #483), else the header value"
+  workflows: [gid]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Added 2026-12-06 (#483); entered at the 2.1.5 release (rule 11)."
 - id: gidNormaliseComboBox
   kind: combo
   label: "Normalise"

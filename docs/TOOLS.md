@@ -62,6 +62,7 @@ container on 2026-11-23 with the defaults shown.
 | [A peak on a shoulder: which burn estimator reads the truth? (P44)](#burn-shoulder-study) | figures | Synthetic GID burns with a known truth (fade, broadening, shift, a growing or fading shoulder, an NX 15-like broadening fade) on four shoulder shapes and at fewer counts: the bias, pulls, coverage and verdicts of the template, the legacy moments and the two split estimators (the shoulder held unstretched), and NX school burns 14 and 15 under every estimator: figures S1-S5. | public (NX school or committed tables) | 5400 s | `docs/studies/burn_shoulder` |
 | [Walkthrough: a GID burn from the frames to the verdict, split or not (P44, ELI5)](#burn-shoulder-walkthrough) | figures | The whole chain on NX school burn 15, for the owner's standing order (2026-11-25): a raw frame and its line cut, the mean frame split into a shoulder and a peak, one frame fitted by the template and by the split with residuals, the per-frame intensity and width with their lines, the verdicts by AICc, and the calibration of the intervals on 60 synthetic burns: figures BW1-BW6. | public (NX school or committed tables) | 60 s | `docs/studies/burn_shoulder/walkthrough` |
 | [Burns against dose: damage or a changing sample?](#burn-dose-figure) | figures | NX burn scans 14 and 15 (absorbers 12 and 8) against clock time and against dose (Σ Monc × foil transmission): a beam-driven change coincides against dose, a sample changing by itself against time. | NX school by default; any SPEC file | 3 s | `docs/figures/burn_dose` |
+| [A burn's faint frame: is the stretched reading honest? (#448)](#burn-faint) | figures | Synthetic Poisson frames (40 points, a peak of FWHM 6 points, the shape known, normalised as a real frame is) at backgrounds of 1-100 counts a point and peaks of 0-1000 counts, with and without a real stretch: what the stretched reading reads and how often I ± σ holds the truth, before #448's fix (weights from the observed counts, w and δ always free) and after (model weights on frames of few counts, w and δ held where the peak is below 3 σ). | synthetic (public) | 600 s | `docs/studies/burn_faint/slide1_what_it_reads.png`<br>`docs/studies/burn_faint/slide2_is_the_error_honest.png`<br>`docs/studies/burn_faint/coverage.csv` |
 
 ### Reflectivity patching
 
@@ -82,6 +83,8 @@ container on 2026-11-23 with the defaults shown.
 | [Walkthrough: why join error bars are too small, from two scans to the verdict (C61, ELI5)](#guard-error-walkthrough) | figures | The whole chain of the guard's-error study, for the owner's standing order (2026-11-25): two scans and the factor read off their shared points, with and without 2 % hidden scatter; the joint fit drawn over its data with its residuals; the guard's ladder of p-values; the pulls and coverage over 400 replicates, today's rule against honest per-point errors; a fringed join, where inflating by the order-4 chi2 fails; and a real NX school scan split with a known factor: figures W1-W6. | public (NX school or committed tables) | 6 s | `docs/studies/guard_error/walkthrough` |
 | [Scatter beyond counting statistics: the estimators on known truth (DATA_NEEDS row 15)](#excess-scatter) | figures | Synthetic reflectivity series (water, DPPC, a 100 Å film) with a known per-point excess X, a slow drift or outliers (0.3 % and 3 % of points): the 6-point within-scan difference (core plus outliers, one Gaussian, median) against the truth (figure X1); a stated σ too small by a known s, and the scale model that finds it (figure X2); then the pull SD of today's joint fit on C61's joins with the within-scan excess measured on real data (pulls.csv). | synthetic (public) | 900 s | `docs/studies/excess_scatter/X1_known_truth.png`<br>`docs/studies/excess_scatter/known_truth.csv`<br>`docs/studies/excess_scatter/X2_scale_known_truth.png`<br>`docs/studies/excess_scatter/known_truth_scale.csv`<br>`docs/studies/excess_scatter/pulls.csv`<br>`docs/studies/excess_scatter/numbers.json` |
 | [Correlated error within a scan: what 6-point differences can see (#380, C107)](#within-scan-correlation) | figures | Synthetic reflectivity series (water and DPPC, and a 100 Å film) with C63's total excess made independent or partly shared by neighbouring points (AR(1), ρ 0.5 and 0.8), a drift or outliers: the lag pattern of 6-point differences against its exact prediction for independent errors, the mean z² C63's scale reads, and the same over every k-th point (figure C1). The real numbers (figure C2) come from a private run that imports this tool. | synthetic (public) | 40 s | `docs/studies/within_scan_correlation/C1_known_truth.png`<br>`docs/studies/within_scan_correlation/known_truth.csv`<br>`docs/studies/within_scan_correlation/known_truth_lags.csv`<br>`docs/studies/within_scan_correlation/numbers.json` |
+| [The excess against the setup and the sample height (#507)](#excess-setup-height) | figures | C112's within-scan excess against what the SPEC headers say of the setup (the height stage, the CRL motors) and of the sample height: per scan, the time since its last height alignment and that alignment's change of centre in a fixed frame; rank correlations pooled within beamtimes, raw and with the counts and the Qz range held fixed; model (c)'s X per quartile; X and the faint s per setup and cycle against counting-only replays; each set's plateau below Qc and footprint length against its X; each beamtime's faint s and X (#504's table) by setup, with an exact rank test (figure setup_height.png, table setup_rank_test.csv). It reads the committed tables the private scripts wrote (no private file). | public (NX school or committed tables) | 5 s | `docs/studies/excess_scatter/setup_height/setup_height.png`<br>`docs/studies/excess_scatter/setup_height/setup_rank_test.csv`<br>`docs/studies/excess_scatter/setup_height/test_counts.csv` |
+| [The excess and the time noise by facility run cycle (#504, addendum A9)](#excess-by-cycle) | figures | C112's within-scan excess and C113's fixed-position series, grouped by the facility run cycle of each beamtime (every private one is after the 2025-12-01 upgrade): X per beamtime in time order with its bootstrap over scans and its counting-only replays, the counting scale by counts per cycle, and C113's u at 10 s per series (figure by_cycle.png); C113's series and the per-beamtime closure summed by cycle; X's rank correlation with time and the counting scale's with X (trend.csv); the counting scales, model (a)'s and the calibrated one (counting_scale.csv). It reads the committed tables the private scripts wrote (no private file). | public (NX school or committed tables) | 5 s | `docs/studies/excess_scatter/by_cycle/by_cycle.png`<br>`docs/studies/excess_scatter/by_cycle/time_stability_by_cycle.csv`<br>`docs/studies/excess_scatter/by_cycle/closure_by_cycle.csv`<br>`docs/studies/excess_scatter/by_cycle/trend.csv`<br>`docs/studies/excess_scatter/by_cycle/counting_scale.csv` |
 | [Walkthrough: scatter beyond counting, from one scan to the verdict (DATA_NEEDS row 15, ELI5)](#excess-scatter-walkthrough) | figures | The whole chain of the excess-scatter study (rule 13): one NX school scan with its counting errors; the 6-point difference within the scan; the likelihood and the core + outlier model on known truth; the real within-scan results by what they might follow, from the committed derived tables: figures W1-W4. | public (NX school or committed tables) | 40 s | `docs/studies/excess_scatter/walkthrough` |
 | [Real examples: frames, series and windows from released runs (C63, before 2019)](#excess-scatter-released) | figures | The excess-scatter study on real data anyone can rerun: two reflectivity frames with the reader's boxes (R1), four cherry-picked series and their window pulls (R2), single windows, their weights, where the big ones sit and why six points (R3), and every window of 96 released series pooled against the 18 private runs (R4). From the committed extract in docs/studies/excess_scatter/released/ (runs before 2019, released by the owner for figures, anonymous). | public (NX school or committed tables) | 10 s | `docs/studies/excess_scatter/released/R1_frames.png`<br>`docs/studies/excess_scatter/released/R2_series.png`<br>`docs/studies/excess_scatter/released/R3_windows.png`<br>`docs/studies/excess_scatter/released/R4_pool.png`<br>`docs/studies/excess_scatter/released/numbers.json` |
 | [Pilatus 1M: where the specular spot lands, frame by frame (hand-off 12)](#pilatus1m-reflection) | data | Every frame of the 1M reflectivity scans you give it, reduced as Experiment.reflectivity reduces it (the spot found frame by frame, #238): its offset from the beam, how far it was from where the search expected it, its strength, whether it sat at the search's edge; per scan the kind (moving or followed), the offsets per 1/A and over a still detector's. Public tables carry anonymous labels and pixel offsets only; the key stays private. For the data sessions (hand-off 12). | private (not in the repository) |  | — |
@@ -108,7 +111,12 @@ container on 2026-11-23 with the defaults shown.
 
 | Item | Kind | What it demonstrates | Data | Time | Committed products |
 |---|---|---|---|---|---|
-| [Pinhole GID geometry: eight figures](#pinhole-figures) | figures | The pinhole geometry drawn from the reader's own code: lab frame, direct beam, top view, β per column, the raised arm, the second module, footprint and usable columns, the S4 opening. | public (NX school or committed tables) |  | `docs/figures/pinhole` |
+| [A faint GID map cell's error bar, and the sums of faint cells (#448)](#gid-low-counts) | figures | One cell's exact Poisson coverage, and synthetic pinhole maps (two Qz levels of 41 frames, as NX 11 + 12) patched by the reader at 0.01 to about 900 expected counts a cell (1-99 %: 0.04-88 at the lower count level, 0.15-350 at the higher): how often I ± σ holds the truth with σ = √ΣN/ΣW (before), with one count added below 3.5 counts (the reader now) and always; and for sums of 1-64 rows, the counting parts only, each cell's σ in quadrature, and one count added once per faint block (the reader now), with the sums whose σ is below one of their cells'. One cell's exact coverage over ranges of the truth for five rules. With the public NX 11 + 12 map's cells of σ 0 before and after. | public (NX school or committed tables) | 330 s | `docs/studies/gid_low_counts/slide1_a_faint_cell.png`<br>`docs/studies/gid_low_counts/slide2_sums_of_cells.png`<br>`docs/studies/gid_low_counts/cells.csv`<br>`docs/studies/gid_low_counts/blocks.csv`<br>`docs/studies/gid_low_counts/nx.csv`<br>`docs/studies/gid_low_counts/exact.csv`<br>`docs/studies/gid_low_counts/below_a_cell.csv` |
+| [GID defaults: response 'beam' and the calibrated distance, against a truth (#483)](#gid-defaults-483) | figures | Five patches side by side: the response 'fit' or 'beam', the S4-detector distance from the header or calibrated from single frames (as they are, or with the beam's light divided out: the reader now), on synthetic pinhole sets with a known truth (two Qz levels of 41 Poisson frames as NX 11 + 12, drawn at 271 mm with the header at 271, 266 or 276 mm, under uniform light or NX 11's beam profile): the distance used, the join against 1.25, where the rods sit and the 2θ profile against the truth binned as the reader bins it. And the public NX 11 + 12: the join, the distance and the patched peak against the single frames. | public (NX school or committed tables) | 1440 s | `docs/studies/gid_defaults_483/defaults_483.png`<br>`docs/studies/gid_defaults_483/synthetic.csv`<br>`docs/studies/gid_defaults_483/conditions.csv`<br>`docs/studies/gid_defaults_483/nx.csv`<br>`docs/studies/gid_defaults_483/nx_light.csv`<br>`docs/studies/gid_defaults_483/nx_light_margins.csv` |
+| [GID distance calibration: is its error honest under a narrow beam? (#490)](#gid-calibration-490) | figures | The calibrated S4-detector distance on the #483 study's synthetic sets under NX 11's beam (the header at 271, 266 or 276 mm, 30 sets each), six ways: as the reader does it, with the light fitted at the header only, refitted to convergence, fitted at the true distance, the generator's own light, and that light with the peak window at the truth's rod: whether the stated error covers the scatter, and whether the light's noise, the single refit or the window is missing from it. | public (NX school or committed tables) | 2400 s | `docs/studies/gid_defaults_483/calibration_490.csv`<br>`docs/studies/gid_defaults_483/calibration_490_summary.csv` |
+| [GID rod centres: within 2 sigma of the truth, before and after #501 and #498](#gid-centres-498) | figures | Both rods of the #483 study's synthetic sets (uniform light or NX 11's beam, the header at 271, 266 or 276 mm, 30 sets each), fitted at the calibrated and at the exact distance on the map before #501 (each cell's value at its pixels' mean 2theta) and after (on its bin's centre), with and without the distance's error in the centre's sigma: how often the true centre lies within 2 sigma. On the public NX 11 + 12: how far the cells sat off their centres and how far their values moved. | public (NX school or committed tables) | 1800 s | `docs/studies/gid_defaults_483/centres_498.csv`<br>`docs/studies/gid_defaults_483/centres_498_summary.csv`<br>`docs/studies/gid_defaults_483/nx_centres_501.csv` |
+| [GID light: each Qz level its own, or one for the set (#500)](#gid-shared-light-500) | figures | The #483 study's synthetic sets drawn in NX 11 + 12's layout (scan 12 stopped after 4 frames) and in the full one, patched with each level's own light R(x) and with one light fitted on all levels at once (the default since #500): the join against the truth, the profiles' pull SD, the strong rod. On the public NX 11 + 12: the stretch of the beam axis a column accepts through S4 and what its blur does, and the join with each setting. | public (NX school or committed tables) | 6000 s | `docs/studies/gid_defaults_483/shared_light_500.csv`<br>`docs/studies/gid_defaults_483/shared_light_500_summary.csv`<br>`docs/studies/gid_defaults_483/nx_light_500.csv` |
+| [Pinhole GID geometry: fifteen figures](#pinhole-figures) | figures | The pinhole geometry drawn from the reader's own code: lab frame, direct beam, top view, β per column, the raised arm, the second module, footprint and usable columns, the S4 opening; the S4-detector distance and its calibration from single frames, the light on the footprint, and how a narrow beam biases the calibration (#483); the response "beam" from start to finish: where the light comes from, the model W × S(2θ) × R(x), the fit with one light per set (#500), and its checks. | public (NX school or committed tables) |  | `docs/figures/pinhole` |
 | [GID patching diagrams (manual)](#gid-patching-diagrams) | figures | The manual's eight diagrams of GID patching: frame anatomy, columns to 2θ, frames covering 2θ, pixels to cells, levels and overlaps, the join factor, 2θ within a scan, the scan join. | public (NX school or committed tables) | 36 s | `docs/manual/figures/gid_patching` |
 | [Legacy vs pinhole GID patch](#gid-compare-figures) | figures | Before and after: the legacy 3-column patch against the pinhole patch on the same scans (maps, profiles, joins). | NX school by default; any SPEC file | 7 s | `docs/figures/gid_compare` |
 | [Beam profile from GID data](#pinhole-beam-figure) | figures | The beam profile the "beam" response measures along the beam axis, and the beam height it implies (about 52 µm on NX scan 11). | NX school by default; any SPEC file | 7 s | `docs/figures/pinhole_beam` |
@@ -388,6 +396,25 @@ Variations:
 | Nominal foils (1.4247 per unit) | The flux ratio of the docs' "4.1x" instead of the calibrated 4.68: the dose ratio of the drifts moves from 0.79 to 0.90. | `docs/physics_notes.md#The position drifts` | `python tests/tools/burn_dose_figure.py --out '{out}' --absorbers nominal` |
 | One spot measured twice | Scan 15's dose and time follow scan 14's: 15 starts where 14 ended, as one spot would. | `docs/handoff_out/07-burn-trends.md#scans at different` | `python tests/tools/burn_dose_figure.py --out '{out}' --join` |
 | Moments estimator | The legacy moments instead of the template. | `docs/handoff_out/07-burn-trends.md` | `python tests/tools/burn_dose_figure.py --out '{out}' --estimator moments` |
+
+<a id="burn-faint"></a>
+
+### A burn's faint frame: is the stretched reading honest? (#448)
+
+Synthetic Poisson frames (40 points, a peak of FWHM 6 points, the shape known, normalised as a real frame is) at backgrounds of 1-100 counts a point and peaks of 0-1000 counts, with and without a real stretch: what the stretched reading reads and how often I ± σ holds the truth, before #448's fix (weights from the observed counts, w and δ always free) and after (model weights on frames of few counts, w and δ held where the peak is below 3 σ).
+
+- Menu: Tools > Burn tests; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/burn_faint_study.py`
+- Explained in: `docs/studies/burn_faint/summary.md`, `docs/COMPARISONS.md#| C120 |`
+- Committed products: `docs/studies/burn_faint/slide1_what_it_reads.png`, `docs/studies/burn_faint/slide2_is_the_error_honest.png`, `docs/studies/burn_faint/coverage.csv`; replaced from the window with the settings that made them (into `docs/studies/burn_faint`)
+- Run:
+
+      python tests/tools/burn_faint_study.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Quick look | Both slides from 200 frames per case (about a minute): the pattern, not the decimals. | `docs/studies/burn_faint/summary.md#200 frames per case is a quick look` | `python tests/tools/burn_faint_study.py --out '{out}' --repeats 200` |
 
 <a id="qoff-walkthrough"></a>
 
@@ -699,6 +726,34 @@ Variations:
 | Variation | Shows | Source | Command |
 |---|---|---|---|
 | Quick look | 3 estimates of 100 series per case: the pattern of C1 in a few seconds. | `docs/studies/within_scan_correlation/summary.md## The known-truth check` | `python tests/tools/within_scan_correlation.py --out '{out}' --trials 3 --series 100` |
+
+<a id="excess-setup-height"></a>
+
+### The excess against the setup and the sample height (#507)
+
+C112's within-scan excess against what the SPEC headers say of the setup (the height stage, the CRL motors) and of the sample height: per scan, the time since its last height alignment and that alignment's change of centre in a fixed frame; rank correlations pooled within beamtimes, raw and with the counts and the Qz range held fixed; model (c)'s X per quartile; X and the faint s per setup and cycle against counting-only replays; each set's plateau below Qc and footprint length against its X; each beamtime's faint s and X (#504's table) by setup, with an exact rank test (figure setup_height.png, table setup_rank_test.csv). It reads the committed tables the private scripts wrote (no private file).
+
+- Menu: Tools > Reflectivity patching; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/excess_setup_height.py`
+- Explained in: `docs/studies/excess_scatter/setup_height/summary.md`, `docs/COMPARISONS.md#| C131 |`
+- Committed products: `docs/studies/excess_scatter/setup_height/setup_height.png`, `docs/studies/excess_scatter/setup_height/setup_rank_test.csv`, `docs/studies/excess_scatter/setup_height/test_counts.csv`; replaced from the window with the settings that made them (into `docs/studies/excess_scatter/setup_height`)
+- Run:
+
+      python tests/tools/excess_setup_height.py --out '{out}'
+
+
+<a id="excess-by-cycle"></a>
+
+### The excess and the time noise by facility run cycle (#504, addendum A9)
+
+C112's within-scan excess and C113's fixed-position series, grouped by the facility run cycle of each beamtime (every private one is after the 2025-12-01 upgrade): X per beamtime in time order with its bootstrap over scans and its counting-only replays, the counting scale by counts per cycle, and C113's u at 10 s per series (figure by_cycle.png); C113's series and the per-beamtime closure summed by cycle; X's rank correlation with time and the counting scale's with X (trend.csv); the counting scales, model (a)'s and the calibrated one (counting_scale.csv). It reads the committed tables the private scripts wrote (no private file).
+
+- Menu: Tools > Reflectivity patching; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/excess_by_cycle.py`
+- Explained in: `docs/studies/excess_scatter/by_cycle/summary.md`, `docs/COMPARISONS.md#| C130 |`
+- Committed products: `docs/studies/excess_scatter/by_cycle/by_cycle.png`, `docs/studies/excess_scatter/by_cycle/time_stability_by_cycle.csv`, `docs/studies/excess_scatter/by_cycle/closure_by_cycle.csv`, `docs/studies/excess_scatter/by_cycle/trend.csv`, `docs/studies/excess_scatter/by_cycle/counting_scale.csv`; replaced from the window with the settings that made them (into `docs/studies/excess_scatter/by_cycle`)
+- Run:
+
+      python tests/tools/excess_by_cycle.py --out '{out}'
+
 
 <a id="excess-scatter-walkthrough"></a>
 
@@ -1040,11 +1095,109 @@ The PILATUS3 study (#393) from DECTRIS's public calibration files: A, the loss a
       python tests/tools/pilatus3_figures.py --out '{out}'
 
 
+<a id="gid-low-counts"></a>
+
+### A faint GID map cell's error bar, and the sums of faint cells (#448)
+
+One cell's exact Poisson coverage, and synthetic pinhole maps (two Qz levels of 41 frames, as NX 11 + 12) patched by the reader at 0.01 to about 900 expected counts a cell (1-99 %: 0.04-88 at the lower count level, 0.15-350 at the higher): how often I ± σ holds the truth with σ = √ΣN/ΣW (before), with one count added below 3.5 counts (the reader now) and always; and for sums of 1-64 rows, the counting parts only, each cell's σ in quadrature, and one count added once per faint block (the reader now), with the sums whose σ is below one of their cells'. One cell's exact coverage over ranges of the truth for five rules. With the public NX 11 + 12 map's cells of σ 0 before and after.
+
+- Menu: Tools > GID and pinhole geometry; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/gid_low_counts.py`
+- Explained in: `docs/studies/gid_low_counts/summary.md`, `docs/COMPARISONS.md#| C123 |`
+- Committed products: `docs/studies/gid_low_counts/slide1_a_faint_cell.png`, `docs/studies/gid_low_counts/slide2_sums_of_cells.png`, `docs/studies/gid_low_counts/cells.csv`, `docs/studies/gid_low_counts/blocks.csv`, `docs/studies/gid_low_counts/nx.csv`, `docs/studies/gid_low_counts/exact.csv`, `docs/studies/gid_low_counts/below_a_cell.csv`; replaced from the window with the settings that made them (into `docs/studies/gid_low_counts`)
+- Run:
+
+      python tests/tools/gid_low_counts.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Quick look | Both slides from 10 maps per count level (about half a minute): the pattern, not the decimals (the 64-row blocks move by up to 5 points, and their sparsest bin can read 65 %). | `docs/studies/gid_low_counts/summary.md#10 maps per level is a quick look` | `python tests/tools/gid_low_counts.py --out '{out}' --repeats 10` |
+
+<a id="gid-defaults-483"></a>
+
+### GID defaults: response 'beam' and the calibrated distance, against a truth (#483)
+
+Five patches side by side: the response 'fit' or 'beam', the S4-detector distance from the header or calibrated from single frames (as they are, or with the beam's light divided out: the reader now), on synthetic pinhole sets with a known truth (two Qz levels of 41 Poisson frames as NX 11 + 12, drawn at 271 mm with the header at 271, 266 or 276 mm, under uniform light or NX 11's beam profile): the distance used, the join against 1.25, where the rods sit and the 2θ profile against the truth binned as the reader bins it. And the public NX 11 + 12: the join, the distance and the patched peak against the single frames.
+
+- Menu: Tools > GID and pinhole geometry; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/gid_defaults_483.py`
+- Explained in: `docs/studies/gid_defaults_483/summary.md`, `docs/COMPARISONS.md#| C125 |`
+- Committed products: `docs/studies/gid_defaults_483/defaults_483.png`, `docs/studies/gid_defaults_483/synthetic.csv`, `docs/studies/gid_defaults_483/conditions.csv`, `docs/studies/gid_defaults_483/nx.csv`, `docs/studies/gid_defaults_483/nx_light.csv`, `docs/studies/gid_defaults_483/nx_light_margins.csv`; replaced from the window with the settings that made them (into `docs/studies/gid_defaults_483`)
+- Run:
+
+      python tests/tools/gid_defaults_483.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Quick look | Three sets per condition (about two minutes at 8 processes): the pattern, not the decimals. | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_defaults_483.py --out '{out}' --seeds 3 --jobs 8` |
+| NX only | The public NX 11 + 12 again (nx.csv, nx_light.csv, nx_light_margins.csv), then the conditions and the figure from the synthetic sets already run (about two minutes). | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_defaults_483.py --out '{out}' --nx-only` |
+
+<a id="gid-calibration-490"></a>
+
+### GID distance calibration: is its error honest under a narrow beam? (#490)
+
+The calibrated S4-detector distance on the #483 study's synthetic sets under NX 11's beam (the header at 271, 266 or 276 mm, 30 sets each), six ways: as the reader does it, with the light fitted at the header only, refitted to convergence, fitted at the true distance, the generator's own light, and that light with the peak window at the truth's rod: whether the stated error covers the scatter, and whether the light's noise, the single refit or the window is missing from it.
+
+- Menu: Tools > GID and pinhole geometry; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/gid_calibration_490.py`
+- Explained in: `docs/studies/gid_defaults_483/summary.md`, `docs/COMPARISONS.md#| C125 |`
+- Committed products: `docs/studies/gid_defaults_483/calibration_490.csv`, `docs/studies/gid_defaults_483/calibration_490_summary.csv`; replaced from the window with the settings that made them (into `docs/studies/gid_defaults_483`)
+- Run:
+
+      python tests/tools/gid_calibration_490.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Quick look | Five sets per header (about four minutes at 8 processes): the pattern, not the decimals. | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_calibration_490.py --out '{out}' --seeds 5 --jobs 8` |
+
+<a id="gid-centres-498"></a>
+
+### GID rod centres: within 2 sigma of the truth, before and after #501 and #498
+
+Both rods of the #483 study's synthetic sets (uniform light or NX 11's beam, the header at 271, 266 or 276 mm, 30 sets each), fitted at the calibrated and at the exact distance on the map before #501 (each cell's value at its pixels' mean 2theta) and after (on its bin's centre), with and without the distance's error in the centre's sigma: how often the true centre lies within 2 sigma. On the public NX 11 + 12: how far the cells sat off their centres and how far their values moved.
+
+- Menu: Tools > GID and pinhole geometry; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/gid_centres_498.py`
+- Explained in: `docs/studies/gid_defaults_483/summary.md`, `docs/COMPARISONS.md#| C127 |`
+- Committed products: `docs/studies/gid_defaults_483/centres_498.csv`, `docs/studies/gid_defaults_483/centres_498_summary.csv`, `docs/studies/gid_defaults_483/nx_centres_501.csv`; replaced from the window with the settings that made them (into `docs/studies/gid_defaults_483`)
+- Run:
+
+      python tests/tools/gid_centres_498.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Quick look | Five sets per light and header (about three minutes at 8 processes): the pattern, not the decimals. | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_centres_498.py --out '{out}' --seeds 5 --jobs 8` |
+| NX only | The public NX 11 + 12 alone (about a minute). | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_centres_498.py --out '{out}' --nx-only` |
+
+<a id="gid-shared-light-500"></a>
+
+### GID light: each Qz level its own, or one for the set (#500)
+
+The #483 study's synthetic sets drawn in NX 11 + 12's layout (scan 12 stopped after 4 frames) and in the full one, patched with each level's own light R(x) and with one light fitted on all levels at once (the default since #500): the join against the truth, the profiles' pull SD, the strong rod. On the public NX 11 + 12: the stretch of the beam axis a column accepts through S4 and what its blur does, and the join with each setting.
+
+- Menu: Tools > GID and pinhole geometry; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/gid_shared_light_500.py`
+- Explained in: `docs/studies/gid_defaults_483/summary.md`, `docs/COMPARISONS.md#| C128 |`
+- Committed products: `docs/studies/gid_defaults_483/shared_light_500.csv`, `docs/studies/gid_defaults_483/shared_light_500_summary.csv`, `docs/studies/gid_defaults_483/nx_light_500.csv`; replaced from the window with the settings that made them (into `docs/studies/gid_defaults_483`)
+- Run:
+
+      python tests/tools/gid_shared_light_500.py --out '{out}'
+
+Variations:
+
+| Variation | Shows | Source | Command |
+|---|---|---|---|
+| Quick look | Three sets per layout, light and header (about four minutes at 12 processes): the pattern, not the decimals. | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_shared_light_500.py --out '{out}' --seeds 3 --jobs 12` |
+| NX only | The public NX 11 + 12 alone (about half a minute). | `docs/studies/gid_defaults_483/summary.md#Regenerate` | `python tests/tools/gid_shared_light_500.py --out '{out}' --nx-only` |
+
 <a id="pinhole-figures"></a>
 
-### Pinhole GID geometry: eight figures
+### Pinhole GID geometry: fifteen figures
 
-The pinhole geometry drawn from the reader's own code: lab frame, direct beam, top view, β per column, the raised arm, the second module, footprint and usable columns, the S4 opening.
+The pinhole geometry drawn from the reader's own code: lab frame, direct beam, top view, β per column, the raised arm, the second module, footprint and usable columns, the S4 opening; the S4-detector distance and its calibration from single frames, the light on the footprint, and how a narrow beam biases the calibration (#483); the response "beam" from start to finish: where the light comes from, the model W × S(2θ) × R(x), the fit with one light per set (#500), and its checks.
 
 - Menu: Tools > GID and pinhole geometry; kind: figures (figures (PNG) and the numbers behind them); script: `tests/tools/pinhole_figures.py`
 - Explained in: `docs/figures/pinhole/README.md`
@@ -1061,6 +1214,13 @@ Variations:
 | Case 4 only | β depends on the column, not only on the row. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 4` |
 | Case 7 only | Footprint and usable columns; the second module reached only below α ≈ 0.037°. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 7` |
 | Case 8 only | The S4 opening swept 0.05-1.0 mm: 2θ acceptance, edge ramps, counts proportional to the opening; Det_Th 14/16/18°. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 8` |
+| Case 9 only | The S4-detector distance sets each column's 2θ; single frames calibrate it. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 9` |
+| Case 10 only | Each column sees its own footprint point, and the light there. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 10` |
+| Case 11 only | A narrow beam pulls each frame's peak; divided by the light, the true distance. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 11` |
+| Case 12 only | Where the light on the footprint comes from (the beam's height / sin α), and on which column each footprint point lands, frame by frame. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 12` |
+| Case 13 only | The model of the response "beam": counts = W × S(2θ) × R(x), and why a Det_Th scan tells S from R. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 13` |
+| Case 14 only | The fit: S and R in turn, one light for every Qz level (#500), and the joins. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 14` |
+| Case 15 only | The checks: the frames over the model, their χ² by response, and a known light found again. | `docs/figures/pinhole/README.md` | `python tests/tools/pinhole_figures.py --out '{out}' --only 15` |
 | Case 8 at Det_Th 14° | The S4 figure for the frame at Det_Th 14° instead of 16°: the footprint seen per column grows (2.1 -> 2.4 mm). | `docs/figures/pinhole/README.md#**The numbers** (NX,` | `python tests/tools/pinhole_figures.py --out '{out}' --only 8 --case8-dth 14` |
 | Case 8 with S4 0.05, 0.2 and 1.0 mm | The 2θ acceptance of one column for a pinhole four times narrower and five times wider than NX's 0.2 mm. | `docs/figures/pinhole/README.md#| S4 opening` | `python tests/tools/pinhole_figures.py --out '{out}' --only 8 --case8-openings 0.05,0.2,1.0` |
 
@@ -2250,7 +2410,10 @@ Opened from the reader (Tools > All tools…, or any item) or on its own (`pytho
 ## Helpers (not items)
 
 - `tests/tools/bench_compare.py`: a command-line benchmark: two checkouts timed case by case on NX and the synthetic beamtime, interleaved, each run a fresh process (#398; docs/notes/2026-12-03-speed-progress-threads.md)
+- `tests/tools/bench_image_views.py`: a command-line benchmark: one redraw of each image view (error window, GISAXS, ROI close-up, GID result and burn, the Experiment movie) timed in one checkout on NX (#465 plan 2; docs/notes/2026-12-07-other-views-on-the-panel.md)
 - `tests/tools/bench_pool_vs_threads.py`: a command-line benchmark: many small least-squares fits one by one, on threads and on warm processes, and whether the results are identical (#398)
+- `tests/tools/pinhole_figures_beam.py`: cases 12-15 of pinhole_figures (the response 'beam' from start to finish: the light on the footprint, the model, the fit, the checks), drawn through it
+- `tests/tools/pinhole_figures_distance.py`: cases 9-11 of pinhole_figures (the S4-detector distance, its calibration and the beam's light, #483), drawn through it
 - `tests/tools/pinhole_frames.py`: frame parameters of SPEC scans for lss_core.pinhole (used by pinhole_figures and docs/SCRIPTING.md)
 - `tests/tools/speed_survey.py`: a command-line profiler: lss_core's calls and the window's steps on NX, timed and profiled (#406; docs/notes/2026-12-03-speed-survey.md)
 - `tests/tools/sync_fitcore.py`: a maintenance command: vendors xrf-fitbench's fitcore/ into lss_core/fitcore/ at a fitbench commit and rewrites its pin (#447; lss_core/fitcore/PINNED.md)
