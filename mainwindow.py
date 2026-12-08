@@ -11547,8 +11547,12 @@ class MainWindow (QMainWindow):
                       'spectra\'s raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says '
                       'in the Messages pane what it finds (the period and how much each class of channels holds over '
                       'the common level) or why it could not test; the fit is not changed. A box sum barely sees such '
-                      'a pattern; a per-channel fit sees it as structure. On spectra of 1024 channels or fewer the test '
-                      'may wrongly refuse raw counts as scaled (xrf-fitbench #44).')
+                      'a pattern; a per-channel fit sees it as structure. On synthetic spectra a pattern of ±2 % moved '
+                      'a line\'s area by at most 0.08 % (3 eV channels) to 0.29 % (20 eV), more than a series mean\'s '
+                      'counting error only from about 10^5 counts per spectrum, so the fit is left as it is '
+                      '(xrf-fitbench, docs/studies/width_pattern). The test may wrongly refuse raw counts as scaled: '
+                      'on synthetic spectra it did in up to 7 of 30 series of 1229 channels, and in 2 or 3 of 30 of '
+                      '4096 channels at few counts (xrf-fitbench #44).')
         fo=QPushButton('Fit options...',self)
         fo.setObjectName('mcaFitOptionsPushButton')
         fo.setToolTip('Shape, background, number of lines or their energies, sensitivity, for "Fit lines".')

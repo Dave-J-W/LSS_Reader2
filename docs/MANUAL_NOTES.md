@@ -122,11 +122,19 @@ Each line: feature — where — default — script — notes entry (date).
     (not the spectra on show, which may be normalised) for channel widths that repeat every 2, 3, 4 or 8
     channels. It says in the Messages pane what it finds: the period, and how much each class of channels holds
     over their common level. When it cannot test (counts that are not whole numbers, or whose scatter is not
-    Poisson's), it says why. Nothing is said when it finds nothing, and the fit is not changed: whether a found
-    pattern should change the fit is still to be studied. A box sum barely sees such a pattern; a per-channel fit
-    sees it as structure (chi²/dof above 1). Caveat: on spectra of 1024 channels or fewer the test may wrongly
-    refuse raw counts as scaled (xrf-fitbench #44). Scripting: `Experiment.fluorescence(...).checks` carries
-    the same message, and `.width` the whole result.
+    Poisson's), it says why. Nothing is said when it finds nothing, and the fit is not changed. A box sum barely
+    sees such a pattern; a per-channel fit sees it as structure (chi²/dof above 1). Scripting:
+    `Experiment.fluorescence(...).checks` carries the same message, and `.width` the whole result.
+    - **Why the fit is not changed** (2026-12-08, xrf-fitbench `docs/studies/width_pattern/`, synthetic):
+      - A pattern of the real readout's size (±2 %) moves Fit lines' area by a fixed fraction, whatever the
+        counts: at most 0.08 % on 3 eV channels, 0.15 % on 10 eV and 0.29 % on 20 eV.
+      - That is more than a series mean's counting error only from about 10⁵ counts of the line per spectrum: at
+        10⁵, in 1 and 3 of 30 spectra on 10 and 20 eV channels; at 10⁶, in 6 to 21 of 30.
+      - On 20 eV channels the test never found the pattern, so no correction keyed to it would act there.
+      - Where it does find it, dividing the counts by the found widths removes most of the bias, nearly as well
+        as rebinning, and keeps the channels. That is the option to add if a real series ever needs it.
+    - **Caveat:** the test may wrongly refuse raw counts as scaled. On synthetic spectra it did so in up to 7
+      of 30 series of 1229 channels, and in 2 or 3 of 30 of 4096 channels at 10³ counts (xrf-fitbench #44).
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 0.15 keV)", off by default. With it on, Fit lines also fits each spectrum with
   PyMca and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt`
