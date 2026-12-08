@@ -38,7 +38,7 @@ def test_the_default_top_is_about_100x_higher_on_a_bright_spot(loaded, qapp, rec
 def test_view_and_colour_buttons_are_apart_and_full_scale_spans_the_frames(loaded, qapp, recorder):
     w = loaded
     _frame(w, qapp)
-    tb = w.ui.pilMplWidget.toolbar
+    from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
     row = w.ui.horizontalLayout_28
     assert row.indexOf(w.ui.pilAutoScalePushButton) >= 0 and row.indexOf(w.ui.pilFullScalePushButton) >= 0
     assert row.indexOf(w.ui.pilMaxLineEdit) < row.indexOf(w.ui.pilAutoScalePushButton)        # by the limits
@@ -46,7 +46,7 @@ def test_view_and_colour_buttons_are_apart_and_full_scale_spans_the_frames(loade
     assert host.isAncestorOf(w.ui.pilHomePushButton) and host.isAncestorOf(w.ui.pilFitAllPushButton)
     assert not host.isAncestorOf(w.ui.pilAutoScalePushButton) and not host.isAncestorOf(w.ui.pilFullScalePushButton)
     assert row.indexOf(w.ui.pilHomePushButton) < 0
-    assert w.ui.pilHomePushButton not in [tb.widgetForAction(a) for a in tb.actions()]
+    assert not host.findChildren(NavigationToolbar2QT)      # no toolbar in the view (#465 plan 2): Home is its own
     w.ui.pilFullScalePushButton.click()
     sc = w.pilFrames.state()['scale']
     assert (sc['vmin'], sc['vmax']) == pytest.approx(display.safe_limits(w.imageMin, w.imageMax, True))

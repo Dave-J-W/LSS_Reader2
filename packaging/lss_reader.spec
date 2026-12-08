@@ -22,7 +22,7 @@ for p in sorted(glob.glob(os.path.join(ROOT, 'lss_core', 'data', 'pilatus', '**'
         datas += [(p, os.path.dirname(os.path.relpath(p, ROOT)))]
 
 # .ui files name their custom widgets by module; uic imports them at run time
-hidden = ['mplwidget', 'mpl2dwidget', 'matplotlib.backends.backend_qt5agg']
+hidden = ['mplwidget', 'matplotlib.backends.backend_qt5agg']
 # the ngui prototype window (F82), imported inside MainWindow.setNgui only
 hidden += ['ngui', 'ngui.window', 'ngui.layout', 'ngui.theme', 'ngui.inventory_text']
 # the experiment-layout prototype (2026-12-02), imported inside MainWindow.showExperimentLayouts only

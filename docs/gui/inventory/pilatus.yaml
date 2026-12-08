@@ -107,7 +107,7 @@
   label: ""
   where: "Pilatus"
   handler: ""
-  does: "The selected frames (at most 6 tiles, sampled, one shared colour bar), one summed frame, GISAXS or GID map; matplotlib toolbar below with Home, Fit all and Auto scale"
+  does: "The Pilatus view's place: the selected frames (at most 4 tiles, one shared colour bar), one summed frame, GISAXS or the GID map with its profiles, each on its own page of the view (#465); since #465 plan 2 the .ui's widget is an empty placeholder (the start-up page), no matplotlib toolbar"
   workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid]
   needs: "frames selected"
   shown: always

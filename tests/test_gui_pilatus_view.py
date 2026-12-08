@@ -1,10 +1,11 @@
-"""The Pilatus tab's view (#465): a host with the frames' panel and the matplotlib page (GID map, GISAXS) in one
-stack, the movie bar and the view's buttons below it, the ROI close-up beside it; the frames drawn on the panel."""
+"""The Pilatus tab's view (#465): a host with the frames' panel, the empty start-up page, GISAXS's panel, the GID
+result's page and the wait label in one stack, the movie bar and the view's buttons below it, the ROI close-up beside
+it; the frames drawn on the panel."""
 import os
 
 import numpy as np
 import pytest
-from PyQt5.QtWidgets import QSplitter, QStackedWidget
+from PyQt5.QtWidgets import QSplitter, QStackedWidget, QWidget
 
 import panelpix
 import sweep
@@ -29,9 +30,11 @@ def test_the_view_host_holds_the_stack_and_the_buttons(window, recorder):
     assert isinstance(s, QStackedWidget) and s.widget(0) is w.pilFrames and s.widget(1) is w.ui.pilMplWidget
     host = w.ui.pilViewHost
     assert s.parentWidget() is host and w.ui.pilMovieSlider.parentWidget() is host
+    assert type(w.ui.pilMplWidget) is QWidget and not w.ui.pilMplWidget.children()     # an empty placeholder
+    from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
     for b in (w.ui.pilHomePushButton, w.ui.pilFitAllPushButton):
         assert b.parentWidget() is host and b.toolTip()
-        assert b not in w.ui.pilMplWidget.toolbar.findChildren(type(b))
+    assert not host.findChildren(NavigationToolbar2QT)      # the buttons are the view's own: no toolbar in it
     assert w.findChild(QSplitter, 'pilRoiSplitter').widget(0) is host
     assert recorder.exceptions == []
 
@@ -40,8 +43,10 @@ def test_the_gid_map_page_and_the_frames_page(loaded, qapp, recorder):
     w = loaded
     _frames(w, qapp)
     assert w.ui.pilStack.currentWidget() is w.pilFrames      # the frames are drawn on the panel
-    w.pilFigureReset()
-    assert w.ui.pilStack.currentWidget() is w.ui.pilMplWidget
+    w.pilShowPage(w.ui.pilGidPage)
+    assert w.ui.pilStack.currentWidget() is w.ui.pilGidPage
+    w.pilShowPage(w.pilFrames)
+    assert w.ui.pilStack.currentWidget() is w.pilFrames
     assert recorder.exceptions == []
 
 
@@ -354,20 +359,20 @@ def test_save_image_writes_the_frames_shown(loaded, qapp, recorder, tmp_path, mo
 def test_save_image_on_the_gid_map_page_writes_the_map_and_its_profiles(loaded, qapp, dataset, recorder, monkeypatch,
                                                                         tmp_path):
     """Save image… on the GID patched result (#465 plan 2): one figure of the map, its colour bar and its three
-    profiles (views.gid_result.figure_for), not the matplotlib toolbar's Save of a page nothing draws on now."""
+    profiles (views.gid_result.figure_for); the empty start-up page has nothing to save."""
     import dataclasses
+    from PyQt5.QtWidgets import QFileDialog
     from views import gid_result
     w = loaded
     _frames(w, qapp)
-    w.pilFigureReset()
+    w.pilShowPage(w.ui.pilMplWidget)
     assert w.ui.pilStack.currentIndex() == 1
-    calls, made = [], []
-    monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
-    w.ui.pilSaveImagePushButton.click()                     # the page cleared, nothing drawn on it: nothing to save
-    assert calls == []
-    w.ui.pilMplWidget.canvas.fig.add_subplot(111).imshow(np.ones((4, 4)))       # a map drawn there (until Task 8
-    w.ui.pilSaveImagePushButton.click()                     # removes the page): the toolbar's Save
-    assert len(calls) == 1
+    made, dialogs = [], []
+    monkeypatch.setattr(QFileDialog, 'getSaveFileName',
+                        staticmethod(lambda *a, **k: (dialogs.append(a), (recorder.save_name, ''))[1]))
+    n = len(recorder.messages)
+    w.ui.pilSaveImagePushButton.click()                     # the empty page: nothing to save, and said so
+    assert dialogs == [] and recorder.messages[n:] == ['Show frames, a GID map or GISAXS first.']
     sweep.state_pilatus_one_frame(w, qapp, dataset)        # a GID map of one frame: the legacy patch, in angles
     w.seriesWhere = {}
     w.updateToolAvailability()
@@ -381,7 +386,7 @@ def test_save_image_on_the_gid_map_page_writes_the_map_and_its_profiles(loaded, 
     monkeypatch.setattr(gid_result, 'figure_for', lambda st, *a, **k: (made.append(real(st, *a, **k)), made[-1])[1])
     recorder.save_name = str(tmp_path / 'gid.png')
     w.ui.pilSaveImagePushButton.click()
-    assert len(calls) == 1 and (tmp_path / 'gid.png').stat().st_size > 1000    # not the toolbar's Save
+    assert len(dialogs) == 1 and (tmp_path / 'gid.png').stat().st_size > 1000  # one dialog, one file
     assert len(made) == 1 and len(made[0].axes) == 5        # the map, its colour bar, the three profiles
     assert len([a for a in made[0].axes if a.images]) == 1 and len([a for a in made[0].axes if a.lines]) == 3
     assert recorder.exceptions == []
@@ -392,12 +397,11 @@ def test_save_image_with_nothing_shown_says_so(window, qapp, recorder, monkeypat
     review of #465: it fell to the toolbar's Save of the empty matplotlib page)."""
     from PyQt5.QtWidgets import QFileDialog
     w = window
-    dialogs, calls = [], []
+    dialogs = []
     monkeypatch.setattr(QFileDialog, 'getSaveFileName', staticmethod(lambda *a, **k: (dialogs.append(a), ('', ''))[1]))
-    monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
     n = len(recorder.messages)
     w.ui.pilSaveImagePushButton.click()
-    assert dialogs == [] and calls == []
+    assert dialogs == [] and not hasattr(w.ui.pilMplWidget, 'toolbar')    # no dialog, and no toolbar Save to fall to
     assert recorder.messages[n:] == ['Show frames, a GID map or GISAXS first.']
     assert recorder.exceptions == []
 

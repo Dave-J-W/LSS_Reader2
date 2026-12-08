@@ -1976,3 +1976,15 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **A refused patch keeps the last good map:** when GID Patch is pressed again and the new map is refused (for example, its rows share no Qxy range), the map shown before stays, with its Min/Max, and Save image… and Export GID write that map; the message says the new patch was refused and that the previous map stays shown. With no map before, the frames (or GISAXS) stay shown. After a wait for the background patch, the view shown before comes back.
 - **Axes in Pixels or mm:** the map has Angles or Q axes only. Chosen while it is shown, the page stays, with the profiles as they were and no map; choose Angles or Q to see the map again.
 - **Caveat:** display only: the patch, the regridding to Q, the profiles' numbers and Export GID are unchanged. With "equal" aspect the map keeps its plot area and shows more around the data, so the profiles still line up with it.
+
+## The image views on the panel: what changed for the user (#465 plan 2, 2026-12-07)
+
+One line per changed interaction; the sections above give the details, `docs/notes/2026-12-07-other-views-on-the-panel.md` the measurements.
+
+- **GID tab, burn band:** the band of Qz summed is dragged on either frame (or typed, as before); the line cut follows the frames' zoom in Qxy.
+- **ROI close-ups:** the wheel zooms, a left drag pans, a right drag zooms to a box; **Fit** shows the region again; a zoom is kept for the next frame while the region is the same.
+- **Experiment layout movie:** each frame per Monc (counts / Monc on the colour bar), read from disk once per series; a zoom you make is kept while it plays.
+- **GID map:** a live update or remake with the same extent keeps your zoom; Fit all and Home show the whole map; the profiles follow the map.
+- **GISAXS and the error window's frame:** zoom with the mouse as on the frames; GISAXS has the readout under the view and Save image….
+- **No matplotlib toolbar on the Pilatus tab:** Home, Fit all and Save image… below the view do its work. Preferences > Plotting, "Maps in saved figures", now applies to Save image… of the GID map and of GISAXS (no other map is drawn by matplotlib any more).
+- **Stays matplotlib:** the 2D tab (the file's own grid, `pcolormesh`), the GID map's three profiles, the close-ups' profiles, the GID burn's line cut and every 1D plot.

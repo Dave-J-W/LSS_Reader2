@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QFileDialog, QProgressDialog, QMessageBox
 from PyQt5.Qt import *
 from spec_routines import specread, is_spec_file
 from mca_routines import mcaread
-from mplwidget import MplWidget, mesh, index_labels, mark_map
+from mplwidget import MplWidget, mesh, index_labels
 import roipanel
 from roipanel import RoiPanel
 from matplotlib.widgets import MultiCursor
@@ -777,7 +777,7 @@ class MainWindow (QMainWindow):
 
     def showAbout(self):
         cwd=os.path.dirname(resource('mainwindow.py'))
-        files=['mainwindow.py','mainwindow.ui','LSS_Reader.py','mca_routines.py','mpl2dwidget.py','mplwidget.py','spec_routines.py','TwoDDetector.py','logo.png']
+        files=['mainwindow.py','mainwindow.ui','LSS_Reader.py','mca_routines.py','mplwidget.py','spec_routines.py','TwoDDetector.py','logo.png']
         fname=[cwd+'/'+fname for fname in files if os.path.exists(cwd+'/'+fname)]
         # a packaged build holds no .py files: date it by its .ui file and logo, or the executable
         updateTime=max([os.path.getmtime(fn) for fn in fname] or [os.path.getmtime(sys.executable)])
@@ -2434,11 +2434,6 @@ class MainWindow (QMainWindow):
         self.preferencesDialog=None
         self.applyMapPreferences()            # #415: the saved figures' maps from the start
 
-    def mapImshow(self,ax,data,**kw):
-        """A map (GID map, hit map, GISAXS) drawn with the Plotting preference's resampling (#415): fast (each map
-        pixel as it is) or smooth (bicubic, the look before), and the saved figures' own choice when saved."""
-        return mark_map(ax.imshow(data,interpolation=self.mapInterpolation(),**kw))
-
     def mapInterpolation(self,key='map_display'):
         """matplotlib's resampling for maps on screen ('map_display') or in saved figures ('map_export'; None: as
         on screen)."""
@@ -2448,20 +2443,13 @@ class MainWindow (QMainWindow):
         return display.MAP_INTERPOLATION.get(v,display.MAP_INTERPOLATION['fast' if key=='map_display' else 'smooth'])
 
     def applyMapPreferences(self):
-        """The Plotting preferences on the maps drawn now, and on the next saved figure (#415)."""
-        from mplwidget import MplCanvas
-        MplCanvas.map_export_interpolation=self.mapInterpolation('map_export')
+        """The Plotting preferences on the maps drawn now (GISAXS and the GID map, each on its image panel) and on
+        their next Save image… (#415, #465 plan 2)."""
         shown=self.mapInterpolation()
         if hasattr(self,'pilGisaxs'):          # the GISAXS panel (#465 plan 2): a map shown is updated in place
             self.pilGisaxs.set_interpolation('bicubic' if shown=='bicubic' else 'nearest',self.mapInterpolation('map_export'))
         if hasattr(self,'pilGid'):             # the GID map's panel (#465 plan 2), likewise
             self.pilGid.set_interpolation('bicubic' if shown=='bicubic' else 'nearest',self.mapInterpolation('map_export'))
-        for c in self.findChildren(MplCanvas):
-            ims=[im for ax in c.figure.axes for im in ax.images if getattr(im,'_lss_map',False)]
-            for im in ims:
-                im.set_interpolation(shown)
-            if ims:
-                c.draw_idle()
 
     def setMapPreference(self,key,value):
         self.setPreference(key,value)
@@ -2781,7 +2769,7 @@ class MainWindow (QMainWindow):
         mshow.addItem('Fast (pixels as they are)','fast')
         mshow.addItem('Smooth (bicubic)','smooth')
         mshow.setCurrentIndex(max(0,mshow.findData(self.prefs.get('map_display','fast'))))
-        mshow.setToolTip('How the GID map, the hit map and the GISAXS view are resampled onto the screen. Fast '
+        mshow.setToolTip('How the GID map and the GISAXS view are resampled onto the screen. Fast '
                          '(default since 2026-12-03, #415): each map pixel drawn as it is, the quickest draw (on the '
                          'NX GID map 0.17 s instead of 0.24 s). Smooth: bicubic interpolation between map pixels, '
                          'the look before; it smooths the picture and adds no information. Only the picture changes: '
@@ -2794,7 +2782,8 @@ class MainWindow (QMainWindow):
         msave.addItem('Pixels as they are','fast')
         msave.addItem('As on screen',display.MAP_EXPORT_AS_SHOWN)
         msave.setCurrentIndex(max(0,msave.findData(self.prefs.get('map_export','smooth'))))
-        msave.setToolTip('How the maps are resampled in a saved figure (a plot toolbar\'s Save): Smooth (default, '
+        msave.setToolTip('How the GID map and the GISAXS view are resampled in a figure saved with Save image… below '
+                         'the Pilatus view: Smooth (default, '
                          'bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes '
                          'its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass '
                          'through this: they are the map\'s numbers.')
@@ -5292,16 +5281,6 @@ class MainWindow (QMainWindow):
                          'kept for this kind of frame when you let go. On a log scale the slider moves evenly in '
                          'log10 between the smallest and largest values of the frames'
                          % ('bottom' if s is self.ui.pilMinHorizontalSlider else 'top'))
-        for a in self.ui.pilMplWidget.toolbar.actions():
-            # the toolbar shows only with the GID map and GISAXS (#465: the frames are on the pyqtgraph panel); its
-            # house icon is the window's Fit all, which there fits every plot to its data (pilGenericFit)
-            if a.text()=='Home':
-                try:
-                    a.triggered.disconnect()
-                except TypeError:
-                    pass
-                a.triggered.connect(self.pilFitAll)
-                a.setToolTip('Fit all: every plot of the GID map or GISAXS shows all its data')
         for e in (self.ui.pilMinLineEdit,self.ui.pilMaxLineEdit):
             e.returnPressed.disconnect(self.update2dPlots)
             e.returnPressed.connect(self.pilLimitsTyped)
@@ -5335,23 +5314,11 @@ class MainWindow (QMainWindow):
     REAL_AXES=display.REAL_AXES      # the Axes box's real-space choice: one literal, display's (extent_for)
 
     def pilShowPage(self,widget):
-        """Turn the Pilatus stack to ``widget`` (the GISAXS panel, the wait label, the matplotlib page). A wheel zoom
-        of the frames not reported yet is remembered first, as every page that hides them must (#465)."""
+        """Turn the Pilatus stack to ``widget`` (the GISAXS panel, the GID result's page, the wait label, the empty
+        start-up page). A wheel zoom of the frames not reported yet is remembered first, as every page that hides
+        them must (#465)."""
         self.pilFrames.flush_report()
         self.ui.pilStack.setCurrentWidget(widget)
-
-    def pilFigureReset(self):
-        """The matplotlib page shown, its figure cleared for another view (the GID map, GISAXS) and its layout
-        engine dropped: those views' tight layouts and colour bars cannot be mixed with an engine left over
-        (matplotlib refuses a new engine once a colour bar exists). The frames stay on their panel, the stack's
-        other page (#465); a wheel zoom of them not reported yet is remembered first."""
-        self.pilShowPage(self.ui.pilMplWidget)
-        fig=self.ui.pilMplWidget.canvas.fig
-        fig.clf()
-        try:
-            fig.set_layout_engine(None)
-        except Exception:
-            pass
 
     def pilApplyDisplay(self):
         """The remembered colour map, aspect and Axes into their boxes (no redraw)."""
@@ -5848,19 +5815,6 @@ class MainWindow (QMainWindow):
         else:
             self.ui.pilCursorLabel.setText('x=%.2f, y=%.2f'%(x,y))
 
-    def pilGenericFit(self):
-        """Fit all on the GID map or GISAXS views: every axes to its data."""
-        canvas=self.ui.pilMplWidget.canvas
-        for ax in canvas.fig.axes:
-            if ax.images:
-                e=ax.images[0].get_extent()
-                ax.set_xlim(e[0],e[1])
-                ax.set_ylim(e[2],e[3])
-            else:
-                ax.relim()
-                ax.autoscale()
-        canvas.draw()
-
     def pilFitAll(self,*args):
         self.pilFrames.flush_report()        # a wheel zoom not reported yet is remembered before Fit all, not after
         if self.pilGisaxsShown():
@@ -5869,8 +5823,7 @@ class MainWindow (QMainWindow):
         if self.pilGidShown():
             self.pilGid.panel.fit_all()      # the whole map; the profiles follow it (views.gid_result)
             return
-        if not self.pilFramesShown():
-            self.pilGenericFit()
+        if not self.pilFramesShown():        # the empty start-up page or the wait label: nothing to fit
             return
         self.pilDisplay['zoom']=None
         self.pilApplyZoom()
@@ -5886,13 +5839,6 @@ class MainWindow (QMainWindow):
         """True when the Pilatus tab shows the GID patched result's page (#465 plan 2)."""
         return self.ui.pilStack.currentWidget() is self.ui.pilGidPage and self.pilGIDshow!=0
 
-    def pilMplShows(self):
-        """True when the Pilatus tab shows its matplotlib page with something drawn on it. Nothing draws there since
-        the GID map has its own page (#465 plan 2); the page is shown at start-up with its canvas's one empty axes,
-        and cleared by pilFigureReset."""
-        return (self.ui.pilStack.currentWidget() is self.ui.pilMplWidget
-                and any(ax.has_data() for ax in self.ui.pilMplWidget.canvas.fig.axes))
-
     def pilSaveImage(self,*args):
         """Save image… (#465): the frames shown, as the panel shows them, in a file drawn by matplotlib
         (views.image_save), and GISAXS likewise from its own panel; the GID map and its three profiles in one
@@ -5901,10 +5847,7 @@ class MainWindow (QMainWindow):
         gisaxs=self.pilGisaxsShown()
         gid=self.pilGidShown()
         if not gisaxs and not gid and not self.pilFramesShown():
-            if self.pilMplShows():
-                self.ui.pilMplWidget.toolbar.save_figure()
-            else:
-                self.saveNotice('Show frames, a GID map or GISAXS first.')
+            self.saveNotice('Show frames, a GID map or GISAXS first.')
             return
         caption=('Save the GID map and its profiles shown' if gid else 'Save the GISAXS map shown' if gisaxs
                  else 'Save the frames shown')
@@ -5935,8 +5878,7 @@ class MainWindow (QMainWindow):
         if self.pilGidShown():
             self.pilGid.panel.fit_all()      # the GID map keeps a zoom only across its redraws: Home is the whole map
             return
-        if not self.pilFramesShown():
-            self.pilGenericFit()
+        if not self.pilFramesShown():        # the empty start-up page or the wait label: nothing to show whole
             return
         home=self.pilDisplay.get('home')
         if home and home.get('axes')!=str(self.ui.pilAxesComboBox.currentText()):
@@ -6312,7 +6254,7 @@ class MainWindow (QMainWindow):
     def initRoiPanels(self):
         from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QCheckBox, QSplitter, QSizePolicy,
                                      QPushButton)
-        from mpl2dwidget import MplCanvas
+        from mplwidget import MplCanvas
         from views.image import ImagePanel
         self._roiDetector=TwoDDetector('Pilatus')
 
@@ -6394,8 +6336,8 @@ class MainWindow (QMainWindow):
         split.setSizes([3000,1000])
         self.pilRoi=RoiPanel(image,canvas,numbers,cues,cursor,log,wide=False)
         fit.clicked.connect(self.pilRoi.fit)
-        # the Reflectivity tab: the same panel in a host that takes the place of the .ui's matplotlib widget (its
-        # toolbar goes: the panel zooms with the wheel, Fit shows the region again), the frame on the left, the
+        # the Reflectivity tab: the same panel in a host that takes the place of the .ui's empty placeholder (no
+        # toolbar: the panel zooms with the wheel, Fit shows the region again), the frame on the left, the
         # profiles on the right, the labels on one row below them as before; self.ui.refADDataPlotWidget names it
         old=self.ui.refADDataPlotWidget
         rhost=QWidget()

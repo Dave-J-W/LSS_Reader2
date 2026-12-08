@@ -460,7 +460,7 @@ INVENTORY = {
     'pilAxesComboBox': ('combo', 'Axes:', 'Pilatus', 'Image axes in Pixels (Pixel X, Pixel Y), Angles, Q or Real space (mm from the direct beam, the pixel size 0.172 mm; last)'),
     'pilCMapComboBox': ('combo', 'CMap:', 'Pilatus', 'Colour map (viridis by default; magma, inferno, cividis, jet, gray, hot, summer, winter, rainbow)'),
     'pilAspectComboBox': ('combo', 'Aspect:', 'Pilatus', 'Image aspect auto or equal'),
-    'pilMplWidget': ('plot', '', 'Pilatus', 'The selected frames (at most 6 tiles, sampled, one shared colour bar), one summed frame, GISAXS or GID map; matplotlib toolbar below with Home, Fit all and Auto scale'),
+    'pilMplWidget': ('plot', '', 'Pilatus', "The Pilatus view's place: the selected frames (at most 4 tiles, one shared colour bar), one summed frame, GISAXS or the GID map with its profiles, each on its own page of the view (#465); since #465 plan 2 the .ui's widget is an empty placeholder (the start-up page), no matplotlib toolbar"),
     'pilRoiPanel': ('plot', '', 'Pilatus, beside the frame (splitter)', "The ROI close-up of the frame on show (F71): signal and background boxes drawn from sumROI's arithmetic, the profiles, the sums and the checks; follows the movie"),
     'pilRoiLogCheckBox': ('checkbox', 'Log', 'Pilatus > ROI close-up', 'Log colour scale of the close-up and log profiles; one setting for both tabs'),
     'pilRoiPerSecondCheckBox': ('checkbox', 'per s', 'Pilatus > ROI close-up, after Log', "The close-up's numbers as raw counts per second (box counts / Seconds, no monitor or absorber); one setting for both tabs"),

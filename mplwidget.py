@@ -634,9 +634,6 @@ class MplCanvas(FigureCanvas):
 	same picture twice). ``LSS_READER_DRAW_HIDDEN=1`` draws every canvas at
 	once, as before."""
 	defer_hidden = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
-	# #415: the resampling of maps (images marked by mark_map) in a saved figure; None: as on screen. Set by the
-	# window from the preference 'map_export'
-	map_export_interpolation = None
 
 	def __init__(self):
 		self.fig = Figure()
@@ -675,22 +672,6 @@ class MplCanvas(FigureCanvas):
 		except RuntimeError:                     # the Qt object is already deleted
 			return False
 
-	def print_figure(self, *args, **kwargs):
-		"""savefig (the toolbar's Save): the maps with the saved figures' resampling (#415), as shown after."""
-		choice = self.map_export_interpolation
-		swapped = []
-		if choice:
-			for ax in self.figure.axes:
-				for im in ax.images:
-					if getattr(im, '_lss_map', False) and im.get_interpolation() != choice:
-						swapped.append((im, im.get_interpolation()))
-						im.set_interpolation(choice)
-		try:
-			return FigureCanvas.print_figure(self, *args, **kwargs)
-		finally:
-			for im, old in swapped:
-				im.set_interpolation(old)
-
 	def paintEvent(self, event):
 		if getattr(self, '_lss_draw_waiting', False):
 			self.draw()                          # #415: shown now; drawn before the old picture is painted
@@ -718,12 +699,6 @@ class MplCanvas(FigureCanvas):
 			logging.getLogger('lss_reader').exception('plot options not applied')
 		FigureCanvas.draw(self)
 		self._draw_pending = False               # #415: an idle draw asked for before this one is done
-
-def mark_map(im):
-	"""Mark an image as a map (#415): its resampling follows the Plotting preferences, on screen and in saved
-	figures. Returns it."""
-	im._lss_map = True
-	return im
 
 
 class MplWidget(QtWidgets.QWidget):

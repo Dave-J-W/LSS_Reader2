@@ -20,8 +20,8 @@ On your own machine (same platform as the build you want):
 ## What is in it
 
 - `packaging/lss_reader.spec`: every `.ui` file and the four icons; the
-  custom widget modules the `.ui` files import (`mplwidget`,
-  `mpl2dwidget`). No machine-specific paths.
+  custom widget module the `.ui` files import (`mplwidget`; `mpl2dwidget`
+  went in #465 plan 2). No machine-specific paths.
 - `packaging/requirements-build.txt`: library versions pinned to the
   ones the test suite passed with. Change them only with a full test run.
 - `LSS_Reader --self-test SPEC PREFIX`: opens the window (so the `.ui`
