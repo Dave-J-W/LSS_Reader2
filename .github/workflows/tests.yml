@@ -27,10 +27,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quick:
+  # #511: the quick suite as three jobs side by side, each with every third test (LSS_SHARD, tests/conftest.py):
+  # about 6-7 min a run instead of 17-20. The job "quick" at the end is green only when all three are, under the
+  # check name that the skills and merges wait on.
+  shard:
+    name: quick ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false             # every part runs to the end, so one run lists all of its failures
+      matrix:
+        shard: [1, 2, 3]
     env:
+      LSS_SHARD: ${{ matrix.shard }}/3
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: '1'
@@ -74,3 +83,16 @@ jobs:
         run: |
           if [ "$OPENBLAS_CORETYPE" = unpinned ]; then unset OPENBLAS_CORETYPE; fi
           python -m pytest -q -p no:cacheprovider -rfE --tb=short --durations=40 --durations-min=5
+
+  # The check of record (AGENTS.md rule 14): green when every part of the quick suite passed. Skipped when the run
+  # is cancelled (a newer push), so a cancelled run is never reported red.
+  quick:
+    needs: shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the quick suite passed
+        run: |
+          echo "the three parts: ${{ needs.shard.result }}"
+          test "${{ needs.shard.result }}" = success
