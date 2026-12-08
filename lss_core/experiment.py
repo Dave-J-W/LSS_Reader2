@@ -223,12 +223,16 @@ class ReflectivityResult:
         elif method == 'stitched' and out in ('stitched', 'points'):    # the output itself (#379)
             if error_column == 'legacy':
                 raise ValueError("the 'stitched' output has no folded error column")
-            cd = output_curve(self.per_scan, self.order, drops, out, steps, prior, self.absorbers)
+            cd = output_curve(self.per_scan, self.order, drops, out, steps, prior, self.absorbers,
+                              st.get('step_error', 'sandwich'))      # results of before #374: the fit's own
         elif method == 'stitched':
             if error_column == 'legacy':
                 raise ValueError("the 'stitched' output has no folded error column")
+            from . import patching
+            boot = patching.step_error_mode(st.get('step_error', 'sandwich')) == 'bootstrap'
             cd = ce.joint_covdata(self.per_scan, self.order, drops, factors, qc=st.get('qc', 0.0217),
                                   qoff=st.get('qoff', 0.0), step_terms=steps,
+                                  fitter=patching.bootstrap_joint_factor if boot else None,
                                   **ce.chain_prior(self.order, prior, self.absorbers))
         else:
             raise ValueError("method %r: None, 'joint', 'legacy', 'corrected' or 'stitched'" % method)
@@ -330,17 +334,21 @@ def output_used(output, method, factors=None):
     return output
 
 
-def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, absorbers=None):
+def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, absorbers=None, step_error=None):
     """The stitched output before normalisation (#379, #341), as ``CovData``: every factor fitted
     (``patching.chain``, with the foil prior ``prior`` and the foils ``absorbers`` as the patch took them),
     every measured point scaled by its scan's factor, then (``output`` 'stitched') averaged where Q_z coincide
     or ('points') all kept; error column √diag C. ``covariance_export.joint_covdata``, which raises ValueError
     for drops of the merged curve. The factors are fitted as the patch's joint fits are (``patching``'s Qc and
-    no Qoff, as ``reflectivity.join_factor``), so the output does not move with the reduction's Qc or Qoff."""
+    no Qoff, as ``reflectivity.join_factor``), so the output does not move with the reduction's Qc or Qoff.
+    ``step_error`` (#374): 'bootstrap' (the default since 2026-12-08, ``patching.step_error_mode``): each step's
+    error is the spread of the whole guard (``patching.bootstrap_joint_factor``); 'sandwich': the fit's own error,
+    as before (the window's first stage)."""
     from . import covariance_export as ce, patching
     merge = {'stitched': 'coincident', 'points': 'none'}[output]
+    fitter = patching.bootstrap_joint_factor if patching.step_error_mode(step_error) == 'bootstrap' else None
     return ce.joint_covdata(per_scan, order, drops, None, qc=patching.QC, qoff=0.0, merge=merge,
-                            step_terms=step_terms or None, **ce.chain_prior(order, prior, absorbers))
+                            step_terms=step_terms or None, fitter=fitter, **ce.chain_prior(order, prior, absorbers))
 
 
 from .fitcore.fluorescence import ref_centre     # noqa: E402,F401  (moved into fitcore, #447)
@@ -774,7 +782,7 @@ class Experiment:
                      drops=None, merge_repeats=False, merge=None, repeats='monitors', low_qz_slit=False, points=None,
                      bad_pixel_iterations=0, bad_pixel_factor=1, errors=None, factors=None,
                      method=refl.DEFAULT_PATCH_METHOD, mask=None, roi_bad_pixel_factor=None, between_scans=None,
-                     foil_prior=True, workers=None, saturated='exclude', output=None):
+                     foil_prior=True, workers=None, saturated='exclude', output=None, step_error=None):
         """Specular reflectivity of ``scans``, as the window's Ref Patch with
         the same settings (defaults are the window's defaults for Pilatus
         data). ``drops``: {join number: [indices]} as typed into the patch
@@ -852,6 +860,12 @@ class Experiment:
         (``reflectivity.patch``: each scan merged into the curve so far, as before 2026-12-03). The legacy patch,
         known ratios (``factors``) and drops of the merged curve give 'averaged' (a note says why); the chain is
         always ``chain``, and ``settings['output']`` says which curve was given.
+
+        ``step_error`` (#374; None is 'bootstrap', the default since 2026-12-08, owner): the stitched output's step
+        errors. 'bootstrap': each join's error is the spread of the whole guard over parametric draws
+        (``patching.bootstrap_joint_factor``: about 1 ms a draw, 150-1000 draws a join, on the worker processes),
+        which takes in the guard's choice of rung; 'sandwich': the chosen fit's own error, as before (about 10 %
+        small on series like NX's). ``settings['step_error']`` says which.
 
         ``workers``: threads that read the frames beforehand (None: lss_core.progress.workers(); 1: one at a
         time). The values never depend on it (#398)."""
@@ -943,10 +957,13 @@ class Experiment:
                              prior=prior, joins=joins)
         chain = patched
         used = output_used(output, method, factors)
+        from . import patching as _patching
+        step_mode = _patching.step_error_mode(step_error)      # #374: the stitched output's step errors
         cd = None
         if used != 'averaged':
             try:
-                cd = output_curve(per_scan, order, drops, used, step_terms, prior, self._foil_settings(order))
+                cd = output_curve(per_scan, order, drops, used, step_terms, prior, self._foil_settings(order),
+                                  step_mode)
             except ValueError as e:                # drops of the merged curve: the chain is the output (#379)
                 notes.append((None, 'the averaged chain is the output: %s' % e))
                 used = 'averaged'
@@ -970,7 +987,7 @@ class Experiment:
         res = ReflectivityResult(per_scan, order, patched, ref, out_rrf, offsets, method, notes,
                                   dict(qc=qc, qoff=qoff, norm_factor=norm_factor, rrf=rrf, drops=drops,
                                        factors=factors, method=method, repeats=repeats, output=used,
-                                       mask=[list(sp) for sp in masked] if mask else None, saturated=saturated,
+                                       step_error=step_mode, mask=[list(sp) for sp in masked] if mask else None, saturated=saturated,
                                        **extra),
                                   {k: list(pts[k]) for k in per_scan}, masked, parts, spots,
                                   self._foil_settings(order) if factors or prior else None,

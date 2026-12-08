@@ -115,7 +115,7 @@ def _step_sigma(result, sigma):
         K = sigma.shape[0]
         sigma_step = ce.between_scan_cov(None, [float(steps.get(j, 0.0) or 0.0) for j in range(K - 1)])
         bare = output_curve(result.per_scan, result.order, st.get('drops'), out, None, st.get('foil_prior') or None,
-                            result.absorbers)
+                            result.absorbers, st.get('step_error', 'sandwich'))
         if not np.allclose(bare.Sigma + sigma_step, sigma, rtol=1e-9, atol=1e-15):
             raise ValueError('the stitched output replayed without the step terms does not give the covariance of '
                              'the result less theirs')
