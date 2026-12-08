@@ -98,6 +98,31 @@ def test_without_a_calibrated_distance_nothing_is_added(window, qapp, recorder, 
     assert window.gidCutDistanceErrors(window.cutFitResults[0][1]) is None
 
 
+def test_the_windows_gid_patch_calibrates_the_distance_as_it_ships(window, qapp, recorder, calibrated_set, tmp_path):
+    """#439 review: the quick suite's GID Patch in the window with the distance as it ships ('calibrate'), on the
+    module's set (calibrated already in this process: lss_core.gid's distance cache), to the same distance."""
+    import sweep
+    spec, scans, r = calibrated_set
+    w = window
+    w.prefs['auto_save'] = False
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    assert w.gidParams.distance == gm.GIDParams().distance == 'calibrate'
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, [w.scanRow(s) for s in scans])
+    w.flushPendingSelection()
+    qapp.processEvents()
+    assert w.gidJob is not None and w.gidJob.wait(120) and w.gidJob.error is None
+    w.gidPatchPushButton.click()
+    for _ in range(4):
+        qapp.processEvents()
+    assert w.gidPinholeMap
+    got, want = w.gidJoinInfo['distance'], r.info['join']['distance']
+    assert got['source'] == 'calibrated'
+    assert got['distance_mm'] == pytest.approx(want['distance_mm'], rel=1e-9)
+    assert recorder.exceptions == []
+
+
 class _Made:
     """An Experiment whose gid() gives the module's map (a copy), so that a remake runs without patching again."""
 

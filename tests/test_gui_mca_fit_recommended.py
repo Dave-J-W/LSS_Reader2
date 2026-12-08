@@ -63,6 +63,17 @@ def test_the_tooltip_shows_the_method(xf, qapp, recorder, rng):
     assert recorder.exceptions == []
 
 
+def test_fit_lines_over_the_range_as_it_ships_one_spectrum(xf, qapp, recorder):
+    """#439 review: the quick suite's one Fit lines over the whole spectrum, the Range as it ships, on one spectrum
+    (the cases above fit nine there only nightly)."""
+    w = xf
+    assert w.ui.mcaRanLineEdit.text() == '0:100000'
+    sweep._select_images(w, qapp, [4])
+    rows, tip, cmd = _fit(w, qapp)
+    assert len(rows) == 1 and all(v == v for v in rows[0])          # one row, no NaN
+    assert recorder.exceptions == []
+
+
 def test_the_type_from_the_selection(xf):
     w = xf
     nums = list(w.selectedMcaScanNums)

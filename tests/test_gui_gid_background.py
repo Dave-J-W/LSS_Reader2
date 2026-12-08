@@ -92,12 +92,11 @@ def test_the_patch_is_made_in_the_background_and_shown_at_once(window, qapp, rec
     assert w.pilGIDshow and w.gidPinholeMap and shown is not None and np.array_equal(shown, w.Zdata, equal_nan=True)
     X, Y, D, E = gidmod.map_arrays(job.result['patch'])               # the job's map, taken as it is
     assert np.array_equal(D, w.pilGIDData, equal_nan=True) and np.array_equal(E, w.pilGIDDataErr, equal_nan=True)
-    if gid_distance == 'calibrate':
-        # nightly (#439: a second NX patch, 3 s here at the header's distance, 15-40 s with the calibration): the same
-        # map as patched here, bit for bit
-        patch, levels, info, joins = real_patch(w.gidFrames(), w.gidEffectiveParams())
-        X, Y, D, E = gidmod.map_arrays(patch)
-        assert np.array_equal(D, w.pilGIDData, equal_nan=True) and np.array_equal(E, w.pilGIDDataErr, equal_nan=True)
+    # the same map as patched here, bit for bit (#439: in quick the kept patch, a copy made once in the process;
+    # nightly a second NX patch, at the calibrated distance)
+    patch, levels, info, joins = real_patch(w.gidFrames(), w.gidEffectiveParams())
+    X, Y, D, E = gidmod.map_arrays(patch)
+    assert np.array_equal(D, w.pilGIDData, equal_nan=True) and np.array_equal(E, w.pilGIDDataErr, equal_nan=True)
     assert w.gidJoinInfo['distance']['source'] == {'header': 'header', 'calibrate': 'calibrated'}[gid_distance]
     assert recorder.exceptions == []
 
