@@ -78,14 +78,16 @@ EDGE = '#b9b8b1'         # map edges (left out)
 SCB = '#0d6e9e'          # scan B of the split of scan 11 (diagram 8; scan A is LV1; validated with LV1 and LEG)
 INK, INK2, MUTED, GRID = '#0b0b0b', '#52514e', '#898781', '#e1e0d9'
 
-plt.rcParams.update({
+# the figures' style, set by main() (not at import: a test that imports this module would carry it into
+# every later plot in its process)
+STYLE = {
     'figure.facecolor': 'white', 'axes.facecolor': 'white', 'savefig.facecolor': 'white',
     'axes.edgecolor': '#c3c2b7', 'axes.labelcolor': INK2, 'axes.titlesize': 10.5,
     'axes.titleweight': 'bold', 'axes.titlelocation': 'left', 'axes.labelsize': 9.5,
     'xtick.color': MUTED, 'ytick.color': MUTED, 'xtick.labelcolor': INK2, 'ytick.labelcolor': INK2,
     'xtick.labelsize': 8.5, 'ytick.labelsize': 8.5, 'font.size': 9, 'legend.frameon': False,
     'legend.fontsize': 8.5, 'axes.spines.top': False, 'axes.spines.right': False,
-    'hatch.linewidth': 0.7, 'text.color': INK})
+    'hatch.linewidth': 0.7, 'text.color': INK}
 
 
 def deg(x):
@@ -1246,6 +1248,7 @@ def main(argv=None):
     ap.add_argument('--out', default=OUT, help='output folder (default %(default)s)')
     ap.add_argument('--only', type=int, nargs='*', help='diagram numbers to draw (default: all)')
     a = ap.parse_args(argv)
+    plt.rcParams.update(STYLE)
     os.makedirs(a.out, exist_ok=True)
     for k in (a.only or sorted(FIGURES)):
         FIGURES[k](a.out)

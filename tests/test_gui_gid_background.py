@@ -161,7 +161,11 @@ def _pixel_edges(V):
     AssertionError when an edge is not found, saying which, where it was looked for and the best coverage there
     (so a renderer that draws otherwise says how), with the sizes and the state of the canvases."""
     from PyQt5.QtCore import QPoint
+    import matplotlib
     import panelpix
+    spines = {k: matplotlib.rcParams[k] for k in matplotlib.rcParams if k.startswith('axes.spines.')}
+    assert spines == {k: matplotlib.rcParamsDefault[k] for k in spines}, \
+        'matplotlib settings leaked into this test (the spines are not matplotlib\'s defaults): %s' % spines
     q = V.grab().toImage()
     a = panelpix._rgb(q).astype(int)
     d = q.devicePixelRatio()

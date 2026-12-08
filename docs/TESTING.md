@@ -156,6 +156,7 @@ second one follows.
 | `recorder` | Makes modal dialogs and menus return at once (a menu Qt opens itself, such as a button's, is closed as soon as it is shown) and records `messages` (message-box texts), `dialogs`, `menus`, and `exceptions` raised in Qt slots. Controls what file dialogs return: `open_name`, `open_names`, `save_name`, `directory` (empty means "cancelled"). |
 | `window` | A fresh `MainWindow` (uses `recorder`), output directory set to `tmp_path`; deleted afterwards with `free_windows`. |
 | (automatic) | After any test that used `qapp`: `free_windows(qapp)`. A test that creates windows of its own need not close them. |
+| (automatic) | Every test ends with matplotlib's rcParams as it started (`matplotlib.rc_context()`). A figure script in `tests/tools` sets its style for the whole process; run in-process by one test, it turned off the spines of every later plot in that worker (CI, 2026-12-08). Keep a script's `plt.rcParams.update` inside `main()`, never at import. |
 | `dataset` | Path of a synthetic SPEC file with `pilatus/` and `vortex/` beside it: scans 1–2 reflectivity (scan 2 through one absorber), 3 fluorescence, 4 a motor scan. |
 | `loaded` | `window` with `dataset` opened. |
 

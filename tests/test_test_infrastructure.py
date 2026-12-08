@@ -157,3 +157,17 @@ def test_the_frozen_fitbench_copy_runs_nightly_only():
         assert 'not fitbench' in f.read()
     with open(os.path.join(root, '.github', 'workflows', 'nightly.yml'), encoding='utf-8') as f:
         assert 'mark: [slow, sweep, fitbench]' in f.read()
+
+
+def test_a_tests_matplotlib_settings_end_with_it(request):
+    """matplotlib's rcParams changed inside a test are put back when it ends (the autouse fixture), so a figure
+    script a test runs in-process cannot restyle the plots of later tests in its worker (CI, 2026-12-08: the top
+    and right spines turned off by one, and the GID result's pixel check found none)."""
+    import matplotlib
+    assert '_matplotlib_settings_restored' in request.fixturenames
+    before = {k: matplotlib.rcParams[k] for k in ('axes.spines.top', 'axes.spines.right', 'font.size')}
+    with conftest.matplotlib_settings_kept():
+        matplotlib.rcParams.update({'axes.spines.top': not before['axes.spines.top'],
+                                    'axes.spines.right': not before['axes.spines.right'],
+                                    'font.size': before['font.size'] + 3})
+    assert {k: matplotlib.rcParams[k] for k in before} == before

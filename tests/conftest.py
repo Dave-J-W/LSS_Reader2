@@ -14,6 +14,7 @@ os.environ.setdefault('MPLBACKEND', 'Agg')
 # keep every log the program writes out of the repository and sample data;
 # the three temporary folders made here are removed when the process ends
 import atexit  # noqa: E402
+import contextlib  # noqa: E402
 import shutil  # noqa: E402
 import tempfile  # noqa: E402
 
@@ -226,6 +227,25 @@ def _pilatus_reading_restored():
 
 
 _NUMPY_ERR = np.geterr()        # numpy's floating-point error mode as the test session started
+
+
+@contextlib.contextmanager
+def matplotlib_settings_kept():
+    """matplotlib's rcParams as they were on entry, restored on exit, whatever the code inside changed."""
+    import matplotlib
+    with matplotlib.rc_context():
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _matplotlib_settings_restored():
+    """Every test ends with matplotlib's rcParams as it started. Figure scripts in ``tests/tools`` set their style
+    with ``plt.rcParams.update`` for the whole process; run in-process by a test (``test_ref_guard_study``, for
+    one), they turned off the top and right spines of every later plot in the same worker, and the GID result's
+    pixel check found no spines there (CI, 2026-12-08, twice on #465 plan 2). The Tools window runs the scripts in
+    a subprocess, so users' windows never saw it."""
+    with matplotlib_settings_kept():
+        yield
 
 
 @pytest.fixture(autouse=True)

@@ -56,7 +56,9 @@ RAMP = ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d36
 CMAP = LinearSegmentedColormap.from_list('blue_ramp', RAMP)
 CMAP.set_under('#e9f1fc')
 
-plt.rcParams.update({
+# the figures' style, set by main() (not at import: a test that imports this module would carry it into
+# every later plot in its process)
+STYLE = {
     'figure.facecolor': SURFACE, 'axes.facecolor': SURFACE, 'savefig.facecolor': SURFACE,
     'axes.edgecolor': AXIS, 'axes.labelcolor': INK2, 'axes.titlecolor': INK, 'axes.titlesize': 11,
     'axes.titleweight': 'bold', 'axes.titlelocation': 'left', 'axes.labelsize': 9.5,
@@ -64,7 +66,7 @@ plt.rcParams.update({
     'xtick.labelsize': 8.5, 'ytick.labelsize': 8.5, 'axes.grid': True, 'grid.color': GRID,
     'grid.linewidth': 0.6, 'axes.axisbelow': True, 'font.size': 9, 'legend.frameon': False,
     'legend.fontsize': 8.5, 'axes.spines.top': False, 'axes.spines.right': False,
-    'lines.linewidth': 1.6, 'text.color': INK})
+    'lines.linewidth': 1.6, 'text.color': INK}
 
 QXY, QZ, INVA = r'$Q_{xy}$', r'$Q_z$', r'$\AA^{-1}$'
 
@@ -674,6 +676,7 @@ def main(argv=None):
     ap.add_argument('--title', default=None, help='data set name in the figure titles')
     ap.add_argument('--note', default='', help='short caveat appended to the titles, in brackets')
     a = ap.parse_args(argv)
+    plt.rcParams.update(STYLE)
     _check_private(a.spec, a.out)
     os.makedirs(a.out, exist_ok=True)
     scans = [int(s) for s in a.scans.split(',')]
