@@ -54,8 +54,14 @@ def test_free_windows_keeps_a_slot_exception_from_aborting(qapp):
     g.show()
     raised = conftest.free_windows(qapp)
     assert [type(v) for _, v, _ in raised] == [RuntimeError]
+    from PyQt5 import sip
     from PyQt5.QtCore import Qt
-    assert all(w.windowType() == Qt.Desktop for w in qapp.topLevelWidgets())
+    assert sip.isdeleted(g)
+    # Left on purpose: pyqtgraph's menus and bare hidden widgets, which an earlier test in this worker may have made
+    # (conftest._owned_by_python, #465). Asserting only Desktop failed by test order on CI (#528).
+    left = [type(w).__name__ for w in qapp.topLevelWidgets()
+            if not sip.isdeleted(w) and w.windowType() != Qt.Desktop and not conftest._owned_by_python(w)]
+    assert left == []
 
 
 def test_tmp_path_kept_only_for_failures(pytestconfig):
