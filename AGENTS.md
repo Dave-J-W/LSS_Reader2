@@ -95,6 +95,17 @@ on private data are in `docs/PRIVACY.md`.
       asks).
     - **New work you find** gets its own issue, not a line in `docs/TODO.md` (frozen) or a hand-off. Hand-offs
       hold only how a session works, not its task list.
+16. **No fit ships without real data** (owner, 2026-12-08). This rule came after #531: the EXAFS and XFNTR fits
+    had been benched on synthetic data only, and the owner's first real EXAFS scan showed them wrong.
+    - A fit method, a default or a rule-table row for an experiment type ships only after it has passed a test on
+      real data of that type. The types are single spectrum, time series, XFNTR curve, EXAFS scan, detection
+      limit, GID and reflectivity.
+    - Private data are fine. Mark the test `private`; `tests/private_data.py` finds the data.
+    - Run it on the owner's PC (`pytest -m private`), or from any session on the PC runner with
+      `python tools/real_data.py --ref <branch>` in LSS_Reader2-private (#540, #541). Say
+      `private: N passed on <sha>` in the pull request.
+    - Why: a synthetic test shows that the code does what it means; only real data show that what it means is
+      right.
 
 ## Where to commit
 
@@ -204,6 +215,8 @@ data.
                            # request and push to main; LSS_SHARD=2/3 pytest reruns one part as CI did
     pytest -m slow         # real-data regressions, ~4 min: when real-data reduction or a dialog's input changed
     pytest -m sweep        # crash inventory, ~9 min, in the background: when the window changed
+    pytest -m private      # the tests on the owner's private data (rule 16): on the owner's PC, or from any session
+                           # with LSS_Reader2-private's tools/real_data.py --ref <branch>, on the PC runner
     pytest -m fitbench     # the frozen copy of xrf-fitbench's tests, nightly only (#417; their master runs them)
     pytest -m release      # generated docs, inventories and committed figures are current (rule 11): before a release
     pytest -m bench -s     # rewrites docs/timings.md

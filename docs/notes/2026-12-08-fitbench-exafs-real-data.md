@@ -29,5 +29,12 @@
 
   "We just need good fits": #531 (gidder) fixes the fits, with private tests only. #533 does the same for XFNTR
   curves, whose fitbench results are synthetic too.
+- **The owner's decisions, the same evening:**
+  - "I'm not releasing until this embarrassment is resolved": 2.1.5 waits for #531 only, and #533 follows the
+    release.
+  - Rule 16 (AGENTS.md): no fit ships without a test on real data of its experiment type.
+  - A self-hosted runner on the owner's PC (#540), so that any session can start the tests on the private data
+    (#541) and fitbench's runs on them (#542). "Fitbench is some hot garbage if agents operating in it can't
+    schedule a test on real data": its runner had waited for the owner's go, and its design skipped private runs.
 - **How it is known:** reading only (xrf-fitbench at f71777f, this repository at 83fdf93); the owner's own test.
 - **Numbers that changed:** none.
