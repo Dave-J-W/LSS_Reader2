@@ -237,7 +237,9 @@ photons instead, N = (M − 50 Hz·t)·q(E)·S/(500 nA/V) (`lss_core.flux`,
 xray_fluxor route D; includes the gain; bounds ±3.6 % below 13 keV, a
 common scale not in the errors); scans where it is not known are listed
 the same way). `flu.checks` is '' or what the spectra's `#@CHANN` headers say against the channels they hold
-(`lss_core.fitcore.mca_checks.chann_series`, #408; as the window's Fit lines reports it). `flu.spectra` holds the
+(`lss_core.fitcore.mca_checks.chann_series`, #408; as the window's Fit lines reports it), then what the
+channel-width test says of the raw counts' sum when it finds a period or refuses (`lss_core.experiment.width_check`,
+#458); `flu.width` is that test's whole result (None when not made). `flu.spectra` holds the
 normalised spectra, `flu.rows` the [frame, Qz, energy, intensity, error]
 rows. Checked byte for byte against the window's `_flu.txt` on synthetic
 and real data.

@@ -117,8 +117,16 @@ Each line: feature — where — default — script — notes entry (date).
     spectrum's `#@CHANN n first last reduction` disagrees with the channels it holds, or gives a reduction other
     than 1 (the reader numbers the channels one by one from `first`, so the energies may be shifted or
     stretched). The fit runs as before; the message is a warning. The check of a periodic pattern in the channel
-    widths (`mca_checks.channel_width_pattern`) finds a real readout's pattern since 2026-12-04 (#419), but Fit
-    lines does not call it yet.
+    widths (`mca_checks.channel_width_pattern`) finds a real readout's pattern since 2026-12-04 (#419).
+  - **The channel widths** (2026-12-08, #458): Fit lines also tests the sum of the selected spectra's raw counts
+    (not the spectra on show, which may be normalised) for channel widths that repeat every 2, 3, 4 or 8
+    channels. It says in the Messages pane what it finds: the period, and how much each class of channels holds
+    over their common level. When it cannot test (counts that are not whole numbers, or whose scatter is not
+    Poisson's), it says why. Nothing is said when it finds nothing, and the fit is not changed: whether a found
+    pattern should change the fit is still to be studied. A box sum barely sees such a pattern; a per-channel fit
+    sees it as structure (chi²/dof above 1). Caveat: on spectra of 1024 channels or fewer the test may wrongly
+    refuse raw counts as scaled (xrf-fitbench #44). Scripting: `Experiment.fluorescence(...).checks` carries
+    the same message, and `.width` the whole result.
 - **PyMca beside** (2026-11-29, the owner: "as an option only"; #144, C78). Preferences > Reduction options >
   "Fit lines: PyMca beside (SNIP 0.15 keV)", off by default. With it on, Fit lines also fits each spectrum with
   PyMca and shows its area beside the reader's fit: "PyMca" in the list, triangles on the plot, `_flu_pymca.txt`

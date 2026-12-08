@@ -134,6 +134,57 @@ def test_script_reports_the_header(tmp_path):
     assert m.startswith('#@CHANN 500 0 499 1 disagrees') and 'holds 512' in m and 'spectra)' not in m
 
 
+WIDTHS = np.array([0.02, -0.01, -0.02, 0.01])         # channel k is (1 + WIDTHS[k mod 4]) times as wide
+
+
+def _patterned_xfntr(seed):
+    """synth.xfntr_spectrum as Poisson counts on a smooth background, the widths repeating every 4 channels."""
+    plain = synth.xfntr_spectrum
+
+    def spectrum(qz):
+        raw, line = plain(qz)
+        ch = np.arange(1, synth.XF_CHANNELS + 1)
+        mean = (raw + 300.0 * np.exp(-ch / 400.0) + 50.0) * (1 + WIDTHS[ch % 4])
+        return np.random.default_rng([seed, int(round(qz * 1e4))]).poisson(mean).astype(float), line
+    return spectrum
+
+
+def test_script_reports_the_widths(tmp_path, monkeypatch):
+    """Experiment.fluorescence runs the width test on the raw counts' sum, as Fit lines does (#458): said in
+    ``checks`` when it finds a period, the whole result in ``width``; the plain synthetic files say nothing."""
+    from lss_core.experiment import Experiment
+    scans = range(1, len(synth.XF_QZ) + 1)
+    spec, _ = synth.make_xfntr_dataset(tmp_path / 'plain')
+    r = Experiment(spec).fluorescence(scans, window=(5.6, 7.2))
+    assert r.checks == '' and not r.width['found'] and not r.width['refused']
+    monkeypatch.setattr(synth, 'xfntr_spectrum', _patterned_xfntr(458))
+    spec, _ = synth.make_xfntr_dataset(tmp_path / 'widths')
+    r = Experiment(spec).fluorescence(scans, window=(5.6, 7.2))
+    assert r.checks.startswith('The channel widths repeat every 4 channels') and r.width['period'] == 4
+    assert np.abs(r.width['amplitude'] - WIDTHS).max() < 0.004              # classes from channel 1, as the energies
+
+
+def test_width_check_not_made():
+    from lss_core.experiment import width_check
+    assert width_check([], {}) == ('', None)
+    assert width_check([np.ones(600), np.ones(500)], {}) == ('', None)       # spectra of different lengths
+    said, r = width_check([np.ones(600) * 1.5], {})
+    assert r['refused'] and said.startswith('The channel-width test needs raw counts (whole numbers)')
+
+
+@pytest.mark.xfail(strict=True, reason='xrf-fitbench #44: the pooled bound of the refusal has no error of its own')
+def test_short_raw_spectra_not_refused():
+    """Raw Poisson counts of 512 channels (the patterned synthetic XFNTR series' sum) are never refused as scaled.
+    Today 5 of these 20 seeds are; remove this xfail with the sync that fixes it."""
+    refused = []
+    for seed in range(458, 478):
+        f = _patterned_xfntr(seed)
+        s = np.sum([f(q)[0] for q in synth.XF_QZ], axis=0)
+        if mc.channel_width_pattern(s, first=1)['refused']:
+            refused.append(seed)
+    assert refused == []
+
+
 def _read_with_header(tmp_path, header):
     from mca_routines import mcaread
     p = tmp_path / 'one_mca'

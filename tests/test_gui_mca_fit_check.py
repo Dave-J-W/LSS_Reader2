@@ -52,6 +52,24 @@ def xf_kb(window, qapp, tmp_path, monkeypatch):
     return _open(window, qapp, tmp_path)
 
 
+WIDTHS = np.array([0.02, -0.01, -0.02, 0.01])         # channel k is (1 + WIDTHS[k mod 4]) times as wide (#458)
+
+
+@pytest.fixture
+def xf_widths(window, qapp, tmp_path, monkeypatch):
+    """The series as Poisson counts on a smooth background, the channels' widths repeating every 4 channels. Seed
+    458: at 512 channels some seeds are refused as scaled (xrf-fitbench #44; test_mca_checks)."""
+    plain = synth.xfntr_spectrum
+
+    def patterned(qz):
+        raw, line = plain(qz)
+        ch = np.arange(1, synth.XF_CHANNELS + 1)
+        mean = (raw + 300.0 * np.exp(-ch / 400.0) + 50.0) * (1 + WIDTHS[ch % 4])
+        return np.random.default_rng([458, int(round(qz * 1e4))]).poisson(mean).astype(float), line
+    monkeypatch.setattr(synth, 'xfntr_spectrum', patterned)
+    return _open(window, qapp, tmp_path)
+
+
 def _check(w):
     return w.mcaCheckPages[0]
 
@@ -90,6 +108,46 @@ def test_fit_lines_reports_the_header(xf, qapp, recorder):
     assert len(said) == 1 and said[0].startswith('Fit lines: #@CHANN 500 0 499 1 disagrees'), said
     assert 'holds 512' in said[0] and 'spectra)' not in said[0]
     assert np.allclose(np.array(w.mcaIntData, float), np.array(before, float), equal_nan=True)
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_reports_the_channel_widths(xf_widths, qapp, recorder):
+    """#458: Fit lines tests the raw counts' sum for a periodic pattern in the channel widths and says, once, what
+    it finds: the period and each class's excess, the classes numbered by channel number mod 4 from the file's
+    first channel (1 here: no #@CHANN). The fit is the same with or without the test."""
+    w = xf_widths
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    said = [m for m in recorder.messages if 'channel widths' in m]
+    assert len(said) == 1 and said[0].startswith('Fit lines: The channel widths repeat every 4 channels'), said
+    r = w.mcaWidthResult
+    assert r['found'] and r['period'] == 4 and not r['refused']
+    assert np.abs(r['amplitude'] - WIDTHS).max() < 0.004
+    before = np.array(w.mcaIntData, float)
+    w.mcaWidthCheck = lambda nums: ''                                          # the same fit, the test left out
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert np.allclose(np.array(w.mcaIntData, float), before, equal_nan=True)
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_width_test_quiet_or_refused(xf, qapp, recorder):
+    """#458: nothing is said when the test finds nothing (the plain synthetic spectra: too few counts outside the
+    lines to test); raw counts that are not whole numbers are refused, and that is said, with the fit unchanged."""
+    w = xf
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    assert not any('channel-width' in m or 'channel widths' in m for m in recorder.messages)
+    assert not w.mcaWidthResult['found'] and not w.mcaWidthResult['refused']
+    before = np.array(w.mcaIntData, float)
+    for n in w.selectedMcaScanNums:                                            # only the test reads the raw counts
+        w.mcaData[n]['Vortex'] = list(np.asarray(w.mcaData[n]['Vortex'], float) * 1.5 + 0.25)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    said = [m for m in recorder.messages if 'channel-width' in m]
+    assert len(said) == 1 and said[0].startswith('Fit lines: The channel-width test needs raw counts'), said
+    assert w.mcaWidthResult['refused']
+    assert np.allclose(np.array(w.mcaIntData, float), before, equal_nan=True)
     assert recorder.exceptions == []
 
 

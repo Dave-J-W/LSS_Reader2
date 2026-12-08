@@ -346,13 +346,33 @@ def output_curve(per_scan, order, drops, output, step_terms=None, prior=None, ab
 from .fitcore.fluorescence import ref_centre     # noqa: E402,F401  (moved into fitcore, #447)
 
 
+def width_check(raws, par):
+    """(message, result) of lss_core.fitcore.mca_checks.channel_width_pattern on the sum of the raw counts ``raws``
+    (one array per spectrum), the channels numbered from ``par``'s first (``fluorescence.first_channel``), as the
+    energies are (#458). ``message``: '' unless the test found a period or refused; ``result``: the test's dict,
+    None when it was not made (no spectra, or spectra of different lengths). What Fit lines reports beside the
+    ``#@CHANN`` check; the fit is not changed."""
+    try:
+        raw = np.sum([np.asarray(r, dtype=float) for r in raws], axis=0)
+    except (TypeError, ValueError):
+        return '', None
+    if not len(raws) or raw.ndim != 1:
+        return '', None
+    from .fitcore import mca_checks
+    from .fitcore.fluorescence import first_channel
+    r = mca_checks.channel_width_pattern(raw, first=first_channel(par))
+    return (r['message'] if (r['found'] or r['refused']) else ''), r
+
+
 @dataclass
 class FluorescenceResult:
     spectra: list         # (N, 3) energy, normalised counts, error, per spectrum
     rows: list            # [frame, qz, energy, intensity, error] per spectrum
     command: str
     unknown_gain: list = field(default_factory=list)   # scans with no known Monc gain
-    checks: str = ''      # the spectra's #@CHANN headers against their channels (lss_core.fitcore.mca_checks.chann_series; #408)
+    checks: str = ''      # the spectra's #@CHANN headers against their channels (lss_core.fitcore.mca_checks.chann_series; #408),
+                          # then what the channel-width test says of their raw counts' sum (width_check; #458)
+    width: dict = None    # the channel-width test's whole result (mca_checks.channel_width_pattern; None: not made)
 
     pymca: dict = None    # after fit_lines(pymca=True): PyMca beside the reader's fit (lss_core.fitcore.xrf_pymca)
 
@@ -1684,11 +1704,14 @@ class Experiment:
         ``result.unknown_gain``. ``result.checks``: '' or what the spectra's
         ``#@CHANN`` headers say against the channels they hold
         (lss_core.fitcore.mca_checks.chann_series, as the window's Fit lines reports
-        it; #408).
+        it; #408), then what the channel-width test says of the spectra's raw
+        counts' sum when it finds a period or refuses (``width_check``; #458),
+        its whole result in ``result.width``.
         """
         model = as_model(errors)
-        spectra, rows, unknown, pars = [], [], [], []
+        spectra, rows, unknown, pars, raws = [], [], [], [], []
         for k, (scan, num, data, par) in enumerate(self.spectra(scans, channels)):
+            raws.append(data['Vortex'])
             cal = calibration if calibration is not None else par['Calib']
             mon = None if monitor is None else data[monitor]
             p = self.scans[scan].parameters
@@ -1715,4 +1738,6 @@ class Experiment:
                    + '], energy range=[' + str(ini) + ':' + str(fin) + ']')
         from .fitcore import mca_checks
         checks = mca_checks.chann_series(pars, [len(s) for s in spectra])
-        return FluorescenceResult(spectra, rows, command, unknown, checks=checks)
+        said, width = width_check(raws, pars[0]) if pars else ('', None)       # #458
+        checks = ' '.join(m for m in (checks, said) if m)
+        return FluorescenceResult(spectra, rows, command, unknown, checks=checks, width=width)

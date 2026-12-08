@@ -54,7 +54,7 @@ from lss_core import live as livemod
 from lss_core import display
 from lss_core.absorbers import ABSFAC_10KEV
 from lss_core.monitor import gain_factor, scan_rate
-from lss_core.experiment import monitor_factor, absorber_setting
+from lss_core.experiment import monitor_factor, absorber_setting, width_check
 from lss_core.errors import ErrorModel, MonitorModel, MonitorTerms, script_kw, ELECTRONICS
 from lss_core import errors as errmod
 #from TwoD_Integrate import integrate_2d
@@ -12093,7 +12093,12 @@ class MainWindow (QMainWindow):
                       'background is large (pull SD 1.92, up to 11.7; accurate in 6 of 192 on real blanks). Both report the '
                       'line asked for (the first energy given in Fit options, the element\'s; the strongest when none is '
                       'given) as its area over the channel width (the same units as Sum All, background removed). "Fit '
-                      'options..." beside it sets the shape, background, lines.')
+                      'options..." beside it sets the shape, background, lines. Before fitting it tests the sum of the '
+                      'spectra\'s raw counts for channel widths that repeat every 2, 3, 4 or 8 channels (#458) and says '
+                      'in the Messages pane what it finds (the period and how much each class of channels holds over '
+                      'the common level) or why it could not test; the fit is not changed. A box sum barely sees such '
+                      'a pattern; a per-channel fit sees it as structure. On spectra of 1024 channels or fewer the test '
+                      'may wrongly refuse raw counts as scaled (xrf-fitbench #44).')
         fo=QPushButton('Fit options...',self)
         fo.setObjectName('mcaFitOptionsPushButton')
         fo.setToolTip('Shape, background, number of lines or their energies, sensitivity, for "Fit lines".')
@@ -14807,6 +14812,20 @@ class MainWindow (QMainWindow):
         lw.setToolTip(base)
         return base
 
+    def mcaWidthCheck(self,nums):
+        """'' or what the channel-width test (lss_core.fitcore.mca_checks.channel_width_pattern) says of spectra
+        ``nums`` (#458): made once, on the sum of their raw counts (it needs raw counts, and the spectra on show may
+        be normalised), the channels numbered from the file's first, as the energies are
+        (lss_core.experiment.width_check). Said when it finds a period or refuses; the fit is not changed. The whole
+        result is kept in ``mcaWidthResult`` (None when the test was not made)."""
+        self.mcaWidthResult=None
+        try:
+            raws=[self.mcaData[n]['Vortex'] for n in nums]
+        except (KeyError,TypeError):                     # no raw counts
+            return ''
+        said,self.mcaWidthResult=width_check(raws,self.mcaPar[nums[0]])
+        return said
+
     def mcaFitLines(self):
         """Fit the selected spectra's line two ways (F110, owner 2026-11-26, revised the same day): the
         reader's Poisson fit (lss_core.fitcore.peaks.fit_series: the width from the sum, Si escapes stripped), the
@@ -14824,6 +14843,9 @@ class MainWindow (QMainWindow):
         chann=mca_checks.chann_series([self.mcaPar[n] for n in nums],[len(d) for d in data])    # #408
         if chann:
             self.notify('Fit lines: '+chann,title='Fit lines')
+        width=self.mcaWidthCheck(nums)                  # #458: the channel widths, on the raw counts' sum
+        if width:
+            self.notify('Fit lines: '+width,title='Fit lines')
         lopt=self.mcaLineOptions()
         x=data[0][:,0]
         o=self.mcaFitOptions
