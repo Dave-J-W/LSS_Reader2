@@ -195,7 +195,7 @@
   label: "Save image…"
   where: "Pilatus (image toolbar)"
   handler: pilSaveImage
-  does: "Saves the frames shown as PNG, PDF or SVG at 150 dpi, drawn by matplotlib from what the panel shows; on the GID map or GISAXS it is the toolbar's Save"
+  does: "Saves the frames shown as PNG, PDF or SVG at 150 dpi, drawn by matplotlib from what the panel shows: the frames or GISAXS with their colour scale, zoom, titles and boxes; the GID map with its three profiles in one figure, laid out as on screen"
   workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid, general]
   needs: "frames, a GID map or GISAXS shown"
   shown: always

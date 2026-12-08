@@ -219,6 +219,10 @@ def test_a_kept_frame_brings_its_pixel_tiers_back_and_a_new_reading_reads_again(
         raw.slider.setValue(1)                     # another reading: read again, nothing kept from before
         assert calls[-1] == frames[1].path and len(calls) == 3
         assert list(raw._frames) == [frames[1].path]
+        monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', not images.FLAT_FIELD_EXACT)
+        raw.reading_changed()                      # the preference changed back: the frame shown is read at once
+        assert calls[-1] == frames[1].path and len(calls) == 4 and raw.slider.value() == 1
+        assert list(raw._frames) == [frames[1].path]
     finally:
         R.wait_workers()
         w.close()

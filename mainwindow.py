@@ -3118,6 +3118,10 @@ class MainWindow (QMainWindow):
             self.applyMcaFitMode()
         if key=='pilatus_ff_legacy':
             images.FLAT_FIELD_EXACT=not value
+            ew=getattr(self,'experimentLayoutsWindow',None)     # its raw frame on the screen: read again now
+            raw=getattr(ew,'pages',{}).get(('reflectivity','raw')) if ew is not None else None
+            if raw is not None:
+                raw.reading_changed()
         if key=='worker_processes':        # #424: started in the background, or stopped
             from lss_core import procpool
             if value:
@@ -6408,8 +6412,8 @@ class MainWindow (QMainWindow):
         return True
 
     def pilBuildViewHost(self):
-        """#465: the Pilatus tab's view. A stack holds the frames' panel (views.image, pyqtgraph) and the
-        matplotlib canvas of the GID map and GISAXS, so neither clears the other's figure; below it the movie bar
+        """#465: the Pilatus tab's view. A stack holds the frames' panel (views.image, pyqtgraph), the empty
+        start-up page (pilMplWidget), GISAXS's panel, the GID result's page and the wait label; below it the movie bar
         (initPilMovie) and the view's buttons. initRoiPanels puts the ROI close-up beside the host."""
         from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget
         from views.image import ImagePanel

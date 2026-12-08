@@ -180,3 +180,28 @@ def test_a_wrapped_check_box_shows_its_keyboard_focus(window, qapp, recorder):
     assert _focus_differs(QCheckBox(text), qapp) == (True, True)         # the control: Qt's own box shows it here
     assert _focus_differs(WrappingCheckBox(text), qapp) == (True, True)
     assert recorder.exceptions == []
+
+
+def test_the_pilatus3_reading_redraws_the_experiment_windows_raw_frame(window, recorder, monkeypatch):
+    """#465 plan 2 (Task 8's review, M7): a change of the PILATUS3 reading preference sets images.FLAT_FIELD_EXACT
+    and has the Experiment layouts window's raw page read its frame again at once (RawPage.reading_changed)."""
+    from lss_core import images
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', images.FLAT_FIELD_EXACT)
+    calls = []
+
+    class Raw:
+        def reading_changed(self):
+            calls.append(images.FLAT_FIELD_EXACT)
+
+    class Experiment:
+        pages = {('reflectivity', 'raw'): Raw()}
+    window.experimentLayoutsWindow = Experiment()
+    legacy = bool(window.prefs.get('pilatus_ff_legacy', False))
+    window.setPreference('pilatus_ff_legacy', not legacy)
+    assert calls == [legacy] and images.FLAT_FIELD_EXACT == legacy
+    window.setPreference('pilatus_ff_legacy', not legacy)      # the same value: nothing again
+    assert calls == [legacy]
+    window.experimentLayoutsWindow = None
+    window.setPreference('pilatus_ff_legacy', legacy)          # no Experiment window: no error
+    assert images.FLAT_FIELD_EXACT == (not legacy) and calls == [legacy]
+    assert recorder.exceptions == []

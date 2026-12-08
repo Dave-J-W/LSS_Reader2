@@ -110,7 +110,7 @@ class _Tile:
         self.marks.setZValue(display.Z['mark'])
         self.plot.addItem(self.marks)
         self.marks.setVisible(False)
-        self.mark_halo = pg.ScatterPlotItem()          # the marks' black halo, just under them (roipanel.STROKE's)
+        self.mark_halo = pg.ScatterPlotItem()          # the marks' black halo, just under them (as the boxes' halo)
         self.mark_halo.setZValue(display.Z['mark'] - 0.05)
         self.plot.addItem(self.mark_halo)
         self.mark_halo.setVisible(False)
@@ -177,6 +177,7 @@ class ImagePanel(QtWidgets.QWidget):
         lay.addWidget(self.glw)
         self._colorbar = bool(colorbar)
         self._bar = None
+        self._bar_off = False           # clear hid the colour bar, and no frame has been set since
         self._band = None               # (lo, hi) in y units, or None
         self._band_reported = None      # the last (lo, hi) band_changed sent, or set_band set
         self._band_sync = False         # the panel is moving the other tiles' regions itself
@@ -225,7 +226,11 @@ class ImagePanel(QtWidgets.QWidget):
         if self._colorbar:
             self._bar = pg.ColorBarItem(values=self._scale['levels'], interactive=False,
                                         colorMap=pg.ColorMap(np.linspace(0, 1, 256), self._lut))
+            sp = self._bar.sizePolicy()
+            sp.setRetainSizeWhenHidden(True)        # hidden by clear, it keeps its room: the tiles don't widen
+            self._bar.setSizePolicy(sp)
             self.glw.addItem(self._bar, row=1, col=cols, rowspan=rows)
+            self._bar.setVisible(not self._bar_off)  # still hidden after a clear, until a frame comes
         self._cols = cols
         for t in self._tiles:
             t.band.sigRegionChanged.connect(self._band_moved)
@@ -283,6 +288,7 @@ class ImagePanel(QtWidgets.QWidget):
             t.plot.setTitle(t.title)
         if self._message:
             self._set_message('')
+        self._bar_off = False
         if self._bar is not None and not self._bar.isVisible():
             self._bar.setVisible(True)                  # hidden by clear: a frame has its scale again
         self._draw(t)
@@ -293,8 +299,9 @@ class ImagePanel(QtWidgets.QWidget):
         the frame gone) and forgets the data; the marks, texts, curves, shades, boxes, lines and the band are the
         caller's to reset. Every tile's title is emptied (the title of a frame that is gone would stand over the
         message)."""
+        self._bar_off = True
         if self._bar is not None:
-            self._bar.setVisible(False)
+            self._bar.setVisible(False)                 # its room is kept (set_tiles): the tiles don't move
         for t in self._tiles:
             t.title = ''
             t.plot.setTitle('')

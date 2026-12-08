@@ -1004,6 +1004,13 @@ class RawPage(QWidget):
             self.shown_once = True
             self.refresh()
 
+    def reading_changed(self):
+        """The PILATUS3 reading preference changed (``images.FLAT_FIELD_EXACT``): the frame on the screen is read
+        again and drawn at once, at the same zoom (the main window's setPreference calls this). Nothing before the
+        page is first shown."""
+        if self.shown_once:
+            self.draw_frame()
+
     def refresh(self, *_a):
         self._drawn_key = None           # the next frame is shown with the zoom box's view, or whole
         if not self.isVisible() and not self.shown_once:

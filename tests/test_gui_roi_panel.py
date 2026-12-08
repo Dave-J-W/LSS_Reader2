@@ -295,8 +295,9 @@ def test_the_close_up_is_the_whole_frame_on_the_image_panel(loaded, qapp, record
 
 def test_a_message_hides_the_close_ups_colour_bar_and_the_beam_keeps_its_halo(loaded, qapp, recorder):
     """#465 plan 2 (Task 5's review): under a message the colour bar is hidden (its scale was the frame's that is
-    gone) and comes back with the next frame; the beam's white × has its black halo again (roipanel.STROKE's, on
+    gone) and comes back with the next frame; the beam's white × has its black halo again (as the boxes' halo, on
     the screen and in a saved file), drawn just under it."""
+    from matplotlib import patheffects
     from views import image_save
     w = loaded
     _all_of(w, qapp, [0])
@@ -314,7 +315,16 @@ def test_a_message_hides_the_close_ups_colour_bar_and_the_beam_keeps_its_halo(lo
     assert t.mark_halo.zValue() < t.marks.zValue()
     fig = image_save.figure_for(P.state())                     # the saved file: the × with a black stroke
     xs = [ln for ax in fig.axes for ln in ax.lines if ln.get_marker() == 'x']
-    assert len(xs) == 1 and [e._gc['linewidth'] for e in xs[0].get_path_effects()] == [display.MARK_HALO]
+    fig.canvas.draw()
+    effects = xs[0].get_path_effects() if len(xs) == 1 else []
+    assert len(xs) == 1 and [type(e) for e in effects] == [patheffects.withStroke]
+
+    def black():                                               # the near-black pixels drawn
+        fig.canvas.draw()
+        return int((np.asarray(fig.canvas.buffer_rgba())[..., :3] < 30).all(axis=-1).sum())
+    with_halo = black()
+    xs[0].set_path_effects([])
+    assert with_halo > black()                                 # the stroke is drawn: black around the ×
     w.pilRoi.clear('No ROI here')
     s = P.state()
     assert s['message'] == 'No ROI here' and not s['colorbar_shown']
