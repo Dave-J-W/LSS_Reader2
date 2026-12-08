@@ -387,7 +387,7 @@
   label: ""
   where: "Preferences > Plotting"
   handler: setMapPreference('map_display')
-  does: "How the GID map, the hit map and the GISAXS view are resampled on screen: Fast (default) or Smooth"
+  does: "How the GID map and the GISAXS view are resampled on screen: Fast (default) or Smooth"
   workflows: [gid, gisaxs]
   needs: ""
   shown: always

@@ -36,11 +36,11 @@ DEFAULT_LOG = {'ref': True, 'gid': True, 'gisaxs': True, 'burn-ref': True, 'burn
 DEFAULT_CMAP = 'viridis'                                     # Q-IMG-14
 CMAPS = ('viridis', 'magma', 'inferno', 'cividis', 'jet', 'gray', 'hot', 'summer', 'winter', 'rainbow')
 INTERPOLATION = 'nearest'                                    # Q-IMG-8: pixels are data
-# The maps (GID map, hit map, GISAXS), resampled onto the screen (owner, 2026-12-03, #415: "We can display data
+# The maps (the GID map and GISAXS), resampled onto the screen (owner, 2026-12-03, #415: "We can display data
 # faster and less accurate and save data and figures using the accurate processing"): the preferences
 # 'map_display' (on screen) and 'map_export' (saved figures). 'fast' draws each map pixel as it is (nearest),
 # 'smooth' interpolates bicubically (the reader's look before). Measured on the NX GID map of scans 11+12 (807 x 630
-# on a 4030 x 688 canvas): a draw 0.17 s fast, 0.24 s smooth. Never the numbers: exports of data read the arrays.
+# on a 4030 x 688 canvas, matplotlib's draw before #465): 0.17 s fast, 0.24 s smooth. Never the numbers: exports of data read the arrays.
 # The Pilatus frames stay 'nearest' either way (Q-IMG-8).
 MAP_INTERPOLATION = {'fast': 'nearest', 'smooth': 'bicubic'}
 MAP_EXPORT_AS_SHOWN = 'as_shown'
@@ -976,6 +976,8 @@ BOX_WIDTH = 1.0                                    # the frames' ROI outline wid
 BOX_HALO = 2.8                                     # the width of its black halo (roipanel.STROKE)
 NOTE_RGBA = (0.75, 0.0, 0.0, 0.8)                  # the saturation note's box, float RGBA
 LINE_WIDTH = 1.5                                   # the detector-arm line's width (dashed white)
+MARK_WIDTH = 1.5                                   # a mark's outline (the close-ups' × on the direct beam)
+MARK_HALO = MARK_WIDTH + (BOX_HALO - BOX_WIDTH)    # its black halo, as far beyond the line as the boxes' halo
 # How a frame's drawings stack, bottom to top: z-values on screen, zorders in saved files. Each box's black halo
 # lies just under its outline; the saved file draws the halo with the outline (a path effect), at Z['box'].
 Z = {'frame': 0.0, 'band': 1.0, 'shade': 2.0, 'saturation': 3.0, 'line': 4.0, 'halo': 4.9, 'box': 5.0,

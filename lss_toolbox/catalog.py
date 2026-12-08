@@ -67,7 +67,10 @@ HELPERS = {
                                 'warm processes, and whether the results are identical (#398)',
     'bench_compare.py': 'a command-line benchmark: two checkouts timed case by case on NX and the synthetic beamtime, '
                         'interleaved, each run a fresh process (#398; docs/notes/2026-12-03-speed-progress-threads.md)',
-    'speed_survey.py': "a command-line profiler: lss_core's calls and the window's steps on NX, timed and profiled "
+    'bench_image_views.py': "a command-line benchmark: one redraw of each image view (error window, GISAXS, ROI "
+                            'close-up, GID result and burn, the Experiment movie) timed in one checkout on NX '
+                            '(#465 plan 2; docs/notes/2026-12-07-other-views-on-the-panel.md)',
+    'speed_survey.py':"a command-line profiler: lss_core's calls and the window's steps on NX, timed and profiled "
                        '(#406; docs/notes/2026-12-03-speed-survey.md)',
     'sync_fitcore.py': "a maintenance command: vendors xrf-fitbench's fitcore/ into lss_core/fitcore/ at a fitbench "
                        'commit and rewrites its pin (#447; lss_core/fitcore/PINNED.md)',

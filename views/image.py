@@ -110,6 +110,10 @@ class _Tile:
         self.marks.setZValue(display.Z['mark'])
         self.plot.addItem(self.marks)
         self.marks.setVisible(False)
+        self.mark_halo = pg.ScatterPlotItem()          # the marks' black halo, just under them (as the boxes' halo)
+        self.mark_halo.setZValue(display.Z['mark'] - 0.05)
+        self.plot.addItem(self.mark_halo)
+        self.mark_halo.setVisible(False)
         self.text_items, self.curve_items = [], []
         self.shade_items = {'vertical': [], 'horizontal': []}
         self.mark_specs, self.text_specs, self.curve_specs, self.shade_specs = [], [], [], []
@@ -173,6 +177,7 @@ class ImagePanel(QtWidgets.QWidget):
         lay.addWidget(self.glw)
         self._colorbar = bool(colorbar)
         self._bar = None
+        self._bar_off = False           # clear hid the colour bar, and no frame has been set since
         self._band = None               # (lo, hi) in y units, or None
         self._band_reported = None      # the last (lo, hi) band_changed sent, or set_band set
         self._band_sync = False         # the panel is moving the other tiles' regions itself
@@ -221,7 +226,11 @@ class ImagePanel(QtWidgets.QWidget):
         if self._colorbar:
             self._bar = pg.ColorBarItem(values=self._scale['levels'], interactive=False,
                                         colorMap=pg.ColorMap(np.linspace(0, 1, 256), self._lut))
+            sp = self._bar.sizePolicy()
+            sp.setRetainSizeWhenHidden(True)        # hidden by clear, it keeps its room: the tiles don't widen
+            self._bar.setSizePolicy(sp)
             self.glw.addItem(self._bar, row=1, col=cols, rowspan=rows)
+            self._bar.setVisible(not self._bar_off)  # still hidden after a clear, until a frame comes
         self._cols = cols
         for t in self._tiles:
             t.band.sigRegionChanged.connect(self._band_moved)
@@ -279,13 +288,20 @@ class ImagePanel(QtWidgets.QWidget):
             t.plot.setTitle(t.title)
         if self._message:
             self._set_message('')
+        self._bar_off = False
+        if self._bar is not None and not self._bar.isVisible():
+            self._bar.setVisible(True)                  # hidden by clear: a frame has its scale again
         self._draw(t)
 
     def clear(self, message=''):
         """No frame on any tile, and ``message`` (grey, word-wrapped) centred over the panel; a later set_frame
-        ends it. Minimal: it hides the images and the saturation overlays and forgets the data; the marks, texts,
-        curves, shades, boxes, lines and the band are the caller's to reset. Every tile's title is emptied (the
-        title of a frame that is gone would stand over the message)."""
+        ends it. Minimal: it hides the images, the saturation overlays and the colour bar (whose scale belonged to
+        the frame gone) and forgets the data; the marks, texts, curves, shades, boxes, lines and the band are the
+        caller's to reset. Every tile's title is emptied (the title of a frame that is gone would stand over the
+        message)."""
+        self._bar_off = True
+        if self._bar is not None:
+            self._bar.setVisible(False)                 # its room is kept (set_tiles): the tiles don't move
         for t in self._tiles:
             t.title = ''
             t.plot.setTitle('')
@@ -451,14 +467,19 @@ class ImagePanel(QtWidgets.QWidget):
 
     def set_marks(self, k, marks):
         """On tile ``k``, markers: [dict(x=, y=, symbol='x'|'s'|'o', colour='w', size=9)] in extent units, drawn
-        open (an outline of ``colour``). An empty list hides them; each call replaces the last."""
+        open (an outline of ``colour``, display.MARK_WIDTH wide) over a black halo (display.MARK_HALO wide, as the
+        boxes'), so that a white mark reads on the bright pixels too. An empty list hides them; each call replaces
+        the last."""
         t = self._tiles[k]
         t.mark_specs = [dict(x=float(m['x']), y=float(m['y']), symbol=str(m.get('symbol', 'o')),
                              colour=m.get('colour', 'w'), size=float(m.get('size', 9))) for m in marks]
         spots = [dict(pos=(m['x'], m['y']), symbol=m['symbol'], size=m['size'], brush=pg.mkBrush(None),
-                      pen=pg.mkPen(m['colour'], width=1.5)) for m in t.mark_specs]
+                      pen=pg.mkPen(m['colour'], width=display.MARK_WIDTH)) for m in t.mark_specs]
+        halos = [dict(s, pen=pg.mkPen('k', width=display.MARK_HALO)) for s in spots]
         t.marks.setData(spots=spots)
         t.marks.setVisible(bool(spots))
+        t.mark_halo.setData(spots=halos)
+        t.mark_halo.setVisible(bool(halos))
 
     def set_texts(self, k, texts):
         """On tile ``k``, texts: [dict(x=, y=, text=, anchor=(0.5, 1.0), colour='w')], each at (x, y) in extent
@@ -585,6 +606,11 @@ class ImagePanel(QtWidgets.QWidget):
         """Tile ``k``'s pyqtgraph ViewBox. It is kept while the number of tiles stays, so a redraw is in place."""
         return self._tiles[k].vb
 
+    def axis(self, k, side):
+        """Tile ``k``'s pyqtgraph AxisItem on ``side`` ('left' or 'bottom'): for a host that lays other plots
+        against the tile and gives them room beside it (views.gid_result). Kept while the number of tiles stays."""
+        return self._tiles[k].plot.getAxis(side)
+
     def user_zoom(self, r, how='box', k=0):
         """What a zoom or pan of tile ``k`` by the user to ((x0, x1), (y0, y1)) does: shown on every tile and
         reported by view_changed (``how``: 'box', 'drag' or 'wheel'; a wheel's report comes once the wheel has
@@ -710,4 +736,5 @@ class ImagePanel(QtWidgets.QWidget):
         saved = self._interp['saved'] or self._interp['screen']
         return dict(tiles=len(self._tiles), title=self._title_text, aspect=self._aspect,
                     interpolation=saved, scale=self.scale(), frames=frames, message=self._message,
-                    band=self._band, colorbar=self._colorbar)
+                    band=self._band, colorbar=self._colorbar,
+                    colorbar_shown=self._bar is not None and self._bar.isVisible())

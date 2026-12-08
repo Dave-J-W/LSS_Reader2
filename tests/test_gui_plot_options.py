@@ -101,9 +101,10 @@ def test_one_entry_matplotlibs_editor_from_inside(loaded, qapp, recorder):
     title, limits, labels, scales, line styles; one-off) is "Axes and
     curves..." inside Plot options. Other windows keep the icon."""
     w = loaded
-    for name in ('specPlotMplWidget', 'refRefDataPlotwidget', 'pilMplWidget'):
+    for name in ('specPlotMplWidget', 'refRefDataPlotwidget'):    # the Pilatus tab has no toolbar (#465 plan 2)
         tb = getattr(w.ui, name).canvas.toolbar
         assert not tb._actions['edit_parameters'].isVisible()
+    assert not hasattr(w.ui.pilMplWidget, 'canvas')
     p = w.mcaSpectra                          # #475: the spectra panel has no editor of its own (pyqtgraph's menu off)
     assert not p.vb.menuEnabled() and not p.plot.menuEnabled() and not p.findChildren(type(tb))
     canvas = _spec(w, qapp)

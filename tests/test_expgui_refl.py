@@ -145,11 +145,14 @@ def test_the_raw_movie_shows_counts_per_monc_reads_each_frame_once_and_keeps_the
             calls.append(path)
             return real(path, *a, **k)
         raw.det.openFile = spy
+        raw._frames.clear()                     # the frame shown at opening was read already: start with none kept
+        paths = [f.path for f in frames]
+        assert len(set(paths)) == n
         for _ in range(2):                                               # back and forth over the same frames
-            for k in list(range(n)) + list(range(n - 1, -1, -1)):
+            for k in list(range(1, n)) + list(range(n - 1, -1, -1)):
                 raw.slider.setValue(k)
         qapp.processEvents()
-        assert len(calls) <= n and len(set(calls)) == len(calls)         # each file opened at most once, none twice
+        assert sorted(calls) == sorted(paths)                            # each file opened exactly once
         # what is drawn is image / Monc (the raw frame read again, here without the spy)
         from TwoDDetector import TwoDDetector
         det = TwoDDetector('Pilatus')
@@ -173,6 +176,53 @@ def test_the_raw_movie_shows_counts_per_monc_reads_each_frame_once_and_keeps_the
         raw.slider.setValue(1)
         got = raw.panel.view_range()
         assert np.allclose(np.ravel(got), np.ravel(mine), atol=1e-6)
+    finally:
+        R.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_a_kept_frame_brings_its_pixel_tiers_back_and_a_new_reading_reads_again(qapp, recorder, dataset, tmp_path,
+                                                                                 monkeypatch):
+    """#465 plan 2 (Task 6's review): a frame shown from memory puts its own pixel tiers back on the detector (the
+    boxes, frame_row, read them there), not the tiers of the frame read last; and the PILATUS3 reading preference
+    ("as camserver stored", images.FLAT_FIELD_EXACT) changes the values read, so a change of it reads the frames
+    again."""
+    from lss_core import images, pilatus3
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    try:
+        w.goto('reflectivity', 'raw')
+        qapp.processEvents()
+        raw = w.pages[('reflectivity', 'raw')]
+        frames = w.refl.frames()
+        assert len(frames) > 1
+        calls, tiers = [], {}
+        real = raw.det.openFile
+
+        def spy(path, *a, **k):                    # each frame read gets tiers of its own (an instance attribute);
+            calls.append(path)                     # every pixel summed (TIER_NONE), so the boxes are as before
+            out = real(path, *a, **k)
+            raw.det.pixelTiers = tiers[path] = np.full(np.shape(raw.det.imageData), pilatus3.TIER_NONE)
+            return out
+        raw.det.openFile = spy
+        raw._frames.clear()
+        raw.slider.setValue(1)
+        raw.slider.setValue(0)                     # read: frame 0's tiers are the detector's
+        assert raw.det.pixelTiers is tiers[frames[0].path]
+        raw.slider.setValue(1)                     # from memory: frame 1's own tiers come back
+        assert raw.det.pixelTiers is tiers[frames[1].path]
+        raw.slider.setValue(0)
+        assert raw.det.pixelTiers is tiers[frames[0].path]
+        assert sorted(calls) == sorted([frames[0].path, frames[1].path])     # neither read twice
+        monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', not images.FLAT_FIELD_EXACT)
+        raw.slider.setValue(1)                     # another reading: read again, nothing kept from before
+        assert calls[-1] == frames[1].path and len(calls) == 3
+        assert list(raw._frames) == [frames[1].path]
+        monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', not images.FLAT_FIELD_EXACT)
+        raw.reading_changed()                      # the preference changed back: the frame shown is read at once
+        assert calls[-1] == frames[1].path and len(calls) == 4 and raw.slider.value() == 1
+        assert list(raw._frames) == [frames[1].path]
     finally:
         R.wait_workers()
         w.close()
