@@ -47,6 +47,7 @@ from lss_core import preferences as prefs_store
 from lss_core import progress as progressmod
 from lss_core.fitcore import mca_checks
 import statusprogress
+import mcaresults
 import prefsdialog
 from prefsdialog import WrappingCheckBox, FittingScrollArea   # #479's classes, moved (#465 plan 3); still importable from here, where they were (a test imports WrappingCheckBox)
 from lss_core import trends as trendmod
@@ -582,6 +583,11 @@ class MainWindow (QMainWindow):
         self.ui.mcaFitAllPushButton.clicked.connect(self.mcaPeakFitAll)
         self.ui.mcaSumAllPushButton.clicked.connect(self.mcaSumAll)
         self.ui.mcaAcceptPushButton.clicked.connect(self.mcaAcceptPeak)
+        # owner, 2026-12-08: the result rows under column headers, a click on one shows its fit in the Fit check
+        self.ui.mcaDataListWidget=mcaresults.ResultsList.replace(self.ui.mcaDataListWidget,
+                                                                 x_name=lambda:str(self.ui.mcaXAxisComboBox.currentText()))
+        self.ui.mcaDataListWidget.rowClicked.connect(self.mcaIntRowClicked)
+        self.ui.mcaXAxisComboBox.setCurrentIndex(2)     # owner, 2026-12-08: the integrals against energy by default
         self.ui.mcaXAxisComboBox.currentIndexChanged.connect(self.updateMcaInt)
         self.ui.mcaDelPushButton.clicked.connect(self.mcaDelIntData)
         self.ui.mcaMergePushButton.clicked.connect(self.mcaIntMergeDia)
@@ -2929,20 +2935,11 @@ class MainWindow (QMainWindow):
             self.mcaKeVData={}          # the same spectra in the core's keV, for the sums, fits and recipes
             self.mcaPlotFactors={}      # each spectrum's Offset factor, for its fits (mcaFitCurvesDrawn)
             fact=1.0
-
-            if len(self.selectedMcaScanNums) > 10:
-                self.progressDialog = QProgressDialog('Reading MCA Frames', 'Abort', 0, 100)
-                self.placeOverScans(self.progressDialog)
-                self.progressDialog.setWindowModality(Qt.WindowModal)
-                self.progressDialog.setWindowTitle('Wait')
-                self.progressDialog.setAutoClose(True)
-                self.progressDialog.setAutoReset(True)
-                self.progressDialog.setMinimum(1)
-                self.progressDialog.setMaximum(len(self.selectedMcaScanNums))
-                self.progressDialog.show()
-                mcaProg=self.startProgress('Reading MCA spectra',len(self.selectedMcaScanNums))
-            else:
-                mcaProg=None
+            # No loading window or progress here (owner, 2026-12-08: the status bar's "Reading MCA spectra" froze
+            # at 9 %): the files were read when the scans were selected (updateMcaImageList), and this loop only
+            # normalises and collects, about 40 ms for 150 spectra. Its modal window handled events at every
+            # step, so a click could start other work (Fit lines) inside the loop, and the loop's progress stayed
+            # in the status bar, unfinished, until that work ended.
             self.mcaMax=0
             self.absfac=self.absorberModel()
             self.mcaAbsfacUsed=self.absfac
@@ -2986,14 +2983,6 @@ class MainWindow (QMainWindow):
                     fact=fact*float(self.ui.mcaOffsetLineEdit.text())
                 self.mcaPlotFactors[i]=fact
                 self.mcaPlot(x,y,n,tc,fact,a)
-                if len(self.selectedMcaScanNums) > 10:
-                    self.progressDialog.setLabelText('Reading MCA Frame #' + str(i))
-                    self.updateProgress()
-                    if self.stepProgress(mcaProg,text='spectrum #'+str(i)) or self.progressDialog.wasCanceled() == True:
-                        break
-            if len(self.selectedMcaScanNums) > 10:
-                self.progressDialog.hide()
-                self.finishProgress(mcaProg)
             self.mcaPlotSettings(view='home')     # a new drawing: every point, or Plot options' fixed ranges
             self.ui.statusBar.showMessage('Done')
         
@@ -3302,6 +3291,9 @@ class MainWindow (QMainWindow):
                                'The interval reaches zero: quote the upper end only.' if lim['limit'] else ''))
 
     def updateMcaInt(self):
+        if not len(getattr(self,'mcaIntData',None) or []):      # no rows yet: X-axis changed before Sum All or Fit lines
+            self.ui.mcaDataListWidget.clear()
+            return
         try:
             self.ui.mcaDataListWidget.clear()
             for i in range(len(self.mcaIntData)):
@@ -14271,6 +14263,9 @@ class MainWindow (QMainWindow):
         lw.setToolTip(base)
         return base
 
+    MCA_WIDTH_SKIPPED=('the channel-width check was not made: it needs raw counts (whole numbers), and these are '
+                       'scaled (a live-time factor, for one). The fit is not affected.')
+
     def mcaWidthCheck(self,nums):
         """'' or what the channel-width test (lss_core.fitcore.mca_checks.channel_width_pattern) says of spectra
         ``nums`` (#458): made once, on the sum of their raw counts (it needs raw counts, and the spectra on show may
@@ -14304,7 +14299,11 @@ class MainWindow (QMainWindow):
             self.notify('Fit lines: '+chann,title='Fit lines')
         width=self.mcaWidthCheck(nums)                  # #458: the channel widths, on the raw counts' sum
         if width:
-            self.notify('Fit lines: '+width,title='Fit lines')
+            refused=bool((self.mcaWidthResult or {}).get('refused'))
+            # a refusal is a check not made, not a fault of the fit: said as information (owner, 2026-12-08: "What is
+            # the channel-width warning and why do I care?")
+            self.notify('Fit lines: '+(self.MCA_WIDTH_SKIPPED if refused else width),title='Fit lines',
+                        level='info' if refused else 'warning')
         lopt=self.mcaLineOptions()
         x=data[0][:,0]
         o=self.mcaFitOptions
@@ -14319,6 +14318,7 @@ class MainWindow (QMainWindow):
         # the detector's width from the elastic peak on the series' sum instead of assuming 0.12 keV
         beamKeV,beamFrom=self.mcaBeamEnergy(nums)
         typed=''
+        self.mcaShowFitCheck()         # owner, 2026-12-08: the Fit check on show while the fits run, then played
         try:
             if self.prefs.get('mca_fit_recommended',False):      # the method from the conditions (off by default, #485)
                 kind,kind_why=self.mcaExperimentType(nums)
@@ -14841,6 +14841,38 @@ class MainWindow (QMainWindow):
         e['pick'].blockSignals(False)
         self.mcaCheckPick(e,i)
 
+    def mcaShowFitCheck(self):
+        """The Fit check sub-tab brought forward (owner, 2026-12-08: "Bring the Fit check pane forward when fitting
+        starts"); its entry, or None without the sub-tabs."""
+        tabs=getattr(self,'mcaSubTabs',None)
+        pages=getattr(self,'mcaCheckPages',None) or []
+        if tabs is None or not pages:
+            return None
+        if tabs.currentIndex()!=1:
+            tabs.setCurrentIndex(1)
+        return pages[0]
+
+    def mcaIntRowClicked(self,row):
+        """A click on result row ``row`` shows that spectrum's fit in the Fit check, as its spectrum box does (owner,
+        2026-12-08). The row's frame names the spectrum; a merged row, which is no one spectrum, shows nothing new."""
+        rows=getattr(self,'mcaIntData',None)
+        if rows is None or not 0<=row<len(rows):
+            return
+        try:
+            n=int(round(float(rows[row][0])))-1          # the frame is the spectrum's number + 1
+        except (TypeError,ValueError,IndexError):
+            return
+        cur=self.mcaFitsCurrent()
+        nums=list(cur['nums']) if cur else [m for m in (getattr(self,'selectedMcaScanNums',None) or [])
+                                             if m in (getattr(self,'nomMcaData',None) or {})]
+        if n not in nums or abs(float(rows[row][0])-(n+1))>1e-9:
+            return
+        e=self.mcaShowFitCheck()
+        if e is None:
+            return
+        self.mcaCheckRefresh()
+        self.mcaCheckPick(e,nums.index(n))
+
     def mcaFitsCurrent(self):
         """Fit lines' results when they still belong to the spectra on show (the same spectra, the same values)."""
         fc=getattr(self,'mcaFitCurves',None)
@@ -14882,6 +14914,7 @@ class MainWindow (QMainWindow):
         beam,_src=self.mcaBeamEnergy()
         if beam:
             st['markers']+= [(beam,'elastic'),(xrf_lines.escape_kev(beam),'elastic esc')]
+            st['markers']=[m for m in st['markers'] if m[0] is not None]     # no escape below the Si K edge
         try:
             st['qc']=float(self.ui.refQcLineEdit.text())
         except (ValueError,AttributeError):
@@ -14894,6 +14927,7 @@ class MainWindow (QMainWindow):
         main=each[0].peaks[j]
         st['windows'].append((each[0].window[0],each[0].window[1],'tab:blue','fit window'))
         st['markers']+= [(main.centre,'line'),(xrf_lines.escape_kev(main.centre),'line esc')]
+        st['markers']=[m for m in st['markers'] if m[0] is not None]         # no escape below the Si K edge
         rows=np.asarray(getattr(self,'mcaIntData',[]) or [],float)
         xi=self.ui.mcaXAxisComboBox.currentIndex()
         if rows.ndim==2 and len(rows)==len(nums) and rows.shape[1]>=7:

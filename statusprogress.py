@@ -19,7 +19,10 @@ from PyQt5.QtWidgets import QWidget, QHBoxLayout, QLabel, QProgressBar, QPushBut
 from lss_core import progress as progressmod
 
 
-LABEL_W = 320       # px: the label's fixed width (a longer text is elided; the tooltip has it whole)
+LABEL_CHARS = 40    # the label's fixed width, in the font's average characters (a longer text is elided; the
+                    # tooltip has it whole). In characters, not pixels: 320 px and the bar's 14 px and Cancel's 18 px
+                    # clipped the text at 175 % display scaling (owner, 2026-12-08: "Why is the text and button
+                    # clipped for the progress?")
 
 
 def _clock(seconds):
@@ -38,17 +41,20 @@ class StatusProgress(QWidget):
         lay.setSpacing(6)
         self.label = QLabel(self)
         self.label.setObjectName('statusProgressLabel')
-        self.label.setFixedWidth(LABEL_W)
+        fm = self.label.fontMetrics()
+        self.labelWidth = LABEL_CHARS * fm.averageCharWidth()
+        self.label.setFixedWidth(self.labelWidth)
+        self.label.setFixedHeight(fm.height() + 2)
         self.bar = QProgressBar(self)
         self.bar.setObjectName('statusProgressBar')
-        self.bar.setFixedWidth(150)
-        self.bar.setFixedHeight(14)
+        self.bar.setFixedWidth(12 * fm.averageCharWidth())
+        self.bar.setFixedHeight(fm.height() + 2)
         self.bar.setTextVisible(True)
         self.bar.setRange(0, 100)
         self.cancelButton = QPushButton('Cancel', self)
         self.cancelButton.setObjectName('statusProgressCancelButton')
         self.cancelButton.setFlat(False)
-        self.cancelButton.setFixedHeight(18)
+        self.cancelButton.setFixedSize(self.cancelButton.sizeHint())      # its text's size in its font
         self.cancelButton.clicked.connect(self.cancelShown)
         for w in (self.label, self.bar, self.cancelButton):
             lay.addWidget(w)
@@ -85,7 +91,7 @@ class StatusProgress(QWidget):
             text += ': ' + s.text
         if s.cancelled:
             text += ' (cancelling)'
-        self.label.setText(self.label.fontMetrics().elidedText(text, Qt.ElideRight, LABEL_W))
+        self.label.setText(self.label.fontMetrics().elidedText(text, Qt.ElideRight, self.labelWidth))
         if s.fraction is None:
             if self.bar.maximum() != 0:
                 self.bar.setRange(0, 0)           # busy

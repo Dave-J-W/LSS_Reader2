@@ -46,6 +46,32 @@ def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, reco
     assert recorder.exceptions == []
 
 
+def test_the_parts_are_sized_from_their_font_not_in_fixed_pixels():
+    """Owner, 2026-12-08 (175 % display scaling): "Why is the text and button clipped for the progress?" The bar
+    was 14 px and Cancel 18 px high, the label 320 px wide, whatever the font: at 168 dpi the text is about 23 px.
+    With a font twice as tall, every part is tall enough for its text and the label as wide in characters."""
+    from PyQt5.QtGui import QFont
+    from PyQt5.QtWidgets import QApplication
+    import statusprogress
+    app = QApplication.instance()
+    saved = app.font()
+    try:
+        for px in (saved.pointSizeF() * 1.0, saved.pointSizeF() * 2.0):
+            f = QFont(saved)
+            f.setPointSizeF(px)
+            app.setFont(f)
+            sp = statusprogress.StatusProgress()
+            fm = sp.label.fontMetrics()
+            assert sp.label.height() >= fm.height() and sp.bar.height() >= fm.height()
+            assert sp.cancelButton.height() >= fm.height() + 2
+            assert sp.cancelButton.width() >= fm.horizontalAdvance('Cancel')
+            assert sp.labelWidth == statusprogress.LABEL_CHARS * fm.averageCharWidth()
+            assert sp.height() >= sp.cancelButton.height()
+            sp.deleteLater()
+    finally:
+        app.setFont(saved)
+
+
 def test_the_widget_keeps_its_own_width_in_a_wide_status_bar(window, qapp, recorder):
     # A progress bar's own size policy is Expanding, which made the whole widget take half the status bar's
     # spare room (a Cancel button 422 px wide in a 2705 px window, seen in a screenshot, 2026-12-03)
@@ -114,7 +140,7 @@ def test_a_background_task_shows_its_percent_then_hides(window, qapp, recorder):
     try:
         assert reached.wait(20)
         sp.refresh()
-        # the label is elided to its fixed width by design (statusprogress.LABEL_W; wider fonts elide sooner, as on
+        # the label is elided to its fixed width by design (statusprogress.LABEL_CHARS; wider fonts elide sooner, as on
         # a scaled Windows display, #497); the tooltip has the whole text
         assert sp.isShowing() and sp.label.text().startswith('Demo work')
         assert sp.toolTip().splitlines()[0] == 'Demo work: first of four'

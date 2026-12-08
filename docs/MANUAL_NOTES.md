@@ -2042,3 +2042,18 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Caveats:** the private studies can be read only by those the owner invites to that repository; without a clone
   the window says how to get one. The packaged program carries no documents, so it links to the public studies on
   GitHub. The window only reads.
+
+## The MCA tab after the owner's 2.1.5 test (2026-12-08)
+
+- **What:** the result list on the right has column headers (x as X-axis, I, dI, then dI width, XeRay and PyMca
+  as they apply; each header has a tooltip), and a click on a row shows its spectrum's fit in the Fit check, as the
+  spectrum box does. Fit lines brings the Fit check forward when it starts. X-axis is Energy by default. Plotting
+  the spectra opens no loading window and puts no progress in the status bar (the files are read when the scans are
+  selected; the loop took about 40 ms for 150 spectra, and its modal window let a click start other work inside
+  it, which left "Reading MCA spectra" at 9 % in the status bar). The status bar's progress is sized from its font,
+  so its text and Cancel are not clipped at 175 % display scaling. The spectra plot's text is set in pixels at the
+  canvas's 100 dpi, as its pens are: in points it was drawn at the screen's 168 dpi, 1.68 times the matplotlib
+  tabs'. A channel-width test that cannot run (counts not whole numbers) is said as information.
+- **When:** always.
+- **Caveats:** with all spectra at one beam energy (an XFNTR Qz series), Energy as x puts every point on one
+  vertical line: choose Qz. A merged row shows no fit when clicked.

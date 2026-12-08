@@ -101,6 +101,21 @@ def _px(pt):
     return round(float(pt) * PT_PX, 6)       # 0.72 pt is 1.0 px exactly: the fast path for 1 px pens (READ)
 
 
+def _font(pt):
+    """A QFont of ``pt`` matplotlib points, in pixels at the canvas's 100 dpi (as the pens): a QFont in points is drawn
+    at the screen's logical DPI, 168 at 175 % display scaling without Qt's high-DPI scaling, so the base size
+    mplwidget.match_plot_fonts sets for the 100 dpi canvases came out 1.68 times as tall here (owner, 2026-12-08:
+    "Why is the text so big in the MCA plot axes labels?")."""
+    f = QtGui.QFont()
+    f.setPixelSize(max(1, int(round(_px(pt)))))
+    return f
+
+
+def _css_px(pt):
+    """``pt`` matplotlib points as a CSS size in pixels, for pyqtgraph's labels (see _font)."""
+    return '%dpx' % max(1, int(round(_px(pt))))
+
+
 def _pen(colour, width_pt, style='-', alpha=None):
     return pg.mkPen(color=_qcolor(colour, alpha), width=_px(width_pt),
                     style=_STYLES.get(style, QtCore.Qt.PenStyle.SolidLine))
@@ -640,12 +655,11 @@ class SpectraPanel(QtWidgets.QWidget):
         hidden = opts.get('titles') == 'hidden'
         self._texts = dict(title='' if hidden else names.get(p['title'], p['title']),
                            x=names.get(p['xlabel'], p['xlabel']), y=names.get(p['ylabel'], p['ylabel']))
-        self._title.setText(self._texts['title'], color='k', size='%gpt' % (1.2 * base))
+        self._title.setText(self._texts['title'], color='k', size=_css_px(1.2 * base))
         self._title.setVisible(bool(self._texts['title']))
         self._title.setMaximumHeight(16777215 if self._texts['title'] else 0)
-        font = QtGui.QFont()
-        font.setPointSizeF(base)
-        style = {'color': 'k', 'font-size': '%gpt' % base}
+        font = _font(base)
+        style = {'color': 'k', 'font-size': _css_px(base)}
         self.plot.setLabel('bottom', self._texts['x'], **style)
         self.plot.setLabel('left', self._texts['y'], **style)
         grid_opt = opts.get('grid', AS)
@@ -683,13 +697,12 @@ class SpectraPanel(QtWidgets.QWidget):
         rb = self.res.getAxis('bottom')
         rb.setLogMode(p['logx'])
         rl = self.res.getAxis('left')
-        small = QtGui.QFont()
-        small.setPointSizeF(0.83 * base)                              # residuals.draw: 'small'
+        small = _font(0.83 * base)                                    # residuals.draw: 'small'
         for ax in (rb, rl):
             ax.setPen('k')
             ax.setTextPen('k')
             ax.setStyle(tickFont=small, tickLength=length)
-        self.res.setLabel('left', '(y−fit)/σ', **{'color': 'k', 'font-size': '%gpt' % (0.83 * base)})
+        self.res.setLabel('left', '(y−fit)/σ', **{'color': 'k', 'font-size': _css_px(0.83 * base)})
 
     def _draw_legend(self, p, opts):
         AS = mplwidget.AS_DRAWN
@@ -728,7 +741,7 @@ class SpectraPanel(QtWidgets.QWidget):
         self._legend_proxies = []
         if not shown:
             return
-        leg = pg.LegendItem(offset=None, labelTextColor='k', labelTextSize='%gpt' % self._base_pt, frame=frame,
+        leg = pg.LegendItem(offset=None, labelTextColor='k', labelTextSize=_css_px(self._base_pt), frame=frame,
                             pen=pg.mkPen('#cccccc') if frame else None,
                             brush=pg.mkBrush(255, 255, 255, 204) if frame else None)
         leg.setParentItem(self.vb)
@@ -773,8 +786,7 @@ class SpectraPanel(QtWidgets.QWidget):
             self.vb.removeItem(line)
             self.vb.removeItem(label)
         self._marker_items = []
-        font = QtGui.QFont()
-        font.setPointSizeF(LABEL_SCALE * self._base_pt)
+        font = _font(LABEL_SCALE * self._base_pt)
         for m in self._markers:
             st = mplwidget.MARKER_STYLE.get(m.get('kind'), mplwidget.MARKER_STYLE['line'])
             x = float(self._x(np.array([float(m['energy'])]))[0])
