@@ -400,6 +400,10 @@ NOT_IN_DIALOG = {
     'export_all_formats': 'File > Export all (exportAllRun)',
     'mca_range': 'the MCA tab\'s Range field (keepMcaRange)',
     'mca_split': 'the MCA tab\'s splitter (setupMcaLayout)',
+    'timeline_dose': 'the Timeline tab\'s Dose box (timelineDoseToggled)',
+    'burn_estimator_2026_11_28': 'the burn dialog\'s options, with "burn" (burnOptionsChanged)',
+    'gid_background_patch': 'nowhere: the preferences file only (gidBackgroundStart reads it)',
+    'export_legacy': 'Reflectivity Export, "+ legacy" (setupRefCovarianceBox)',
 }
 
 GROUP = {g.title: g for g in GROUPS}
@@ -673,18 +677,19 @@ def _burn_legacy_tab(window, value):
 
 
 def _calibrated_foils(window, value):
-    if not value and isinstance(window.absfac,absorbers.Foils):
+    if not value and isinstance(window.absfac, absorbers.Foils):
         window.ui.AbsFacLineEdit.setText(str(absorbers.factor_at(window.absfac.energy_kev)[0]))
-    window.notify('Absorbers: '+('calibrated foils where they apply' if value else '50 um Al per unit'),
-                  title='Absorbers',level='info')
+    window.notify('Absorbers: ' + ('calibrated foils where they apply' if value else '50 um Al per unit'),
+                  title='Absorbers', level='info')
     window.absFacFromEnergy()
 
 
 def _mca_channels_changed(window, value):
-    window.notify('Fluorescence detector: '+('all elements summed' if not value else
-                  'element(s) %s' % ', '.join(map(str,value))),title='Fluorescence detector',level='info')
-    scans=getattr(window,'selectedScanNums',None) or []
-    if scans and window.specPar.get(scans[0],{}).get('Detector')=='Vortex' and getattr(window,'mcafhead',None):
+    window.notify('Fluorescence detector: ' + ('all elements summed' if not value else
+                                                'element(s) %s' % ', '.join(map(str, value))),
+                  title='Fluorescence detector', level='info')
+    scans = getattr(window, 'selectedScanNums', None) or []
+    if scans and window.specPar.get(scans[0], {}).get('Detector') == 'Vortex' and getattr(window, 'mcafhead', None):
         window.forgetImageSelection()
         window.ui.imageListWidget.blockSignals(True)
         window.ui.imageListWidget.clear()       # rebuilt with the new elements (the list builder appends)

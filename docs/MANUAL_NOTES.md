@@ -2001,3 +2001,13 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Plot options on the Reflectivity close-up's profiles:** settings kept for "This plot" before #465 plan 2 still land on the same profile (the image used to be that canvas's first plot). A profile's own setting made on 2026-12-07 (kept under that day's keys) lands on the profile before it, or on none: set it again.
 - **Experiment layout movie and the PILATUS3 reading preference:** after the preference "PILATUS3: as camserver stored, sqrt errors (legacy)" is changed, the movie reads its frames again (they were kept as read before): the frame on the screen at once, at the same zoom, the others as they are shown.
 - **GID Patch refused:** a patch refused for frames with no GID levels says so once and leaves the map shown as it is; any refused patch puts back the Relax of the map shown and the absorber factor as they were.
+
+## Preferences kept between sessions (#465 plan 3, 2026-12-08)
+
+- **Kept at a restart now:** the Timeline tab's Dose box and its Environment column, Export's "+ legacy" box and the
+  burn options' estimator once applied held only until the program closed; they are now kept like every other
+  preference. Never choosing an Environment column still lets each file show its first one.
+- **`gid_background_patch`** (on) is now read from the preferences file, so setting it to false there turns off the
+  background GID patch, as the GID chapter says.
+- **The Preferences dialog itself is unchanged.** It is built from one table (`prefsdialog.py`): a new option is one
+  row there and one key in `lss_core/preferences.py`.

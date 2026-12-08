@@ -94,7 +94,11 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'export_folder': '',                                  # F105: no export folder yet (2026-11-25)
                       'export_all_formats': ['ref', 'rrf', 'txt'],          # #287: File > Export all's ticks (2026-12-01)
                       'mca_range': '0:100000', 'mca_split': [],               # the MCA Range and split, kept (2026-12-01)
-                      'worker_processes': True}                             # the burn's frames on worker processes (#424, 2026-12-03)
+                      'worker_processes': True,                             # the burn's frames on worker processes (#424, 2026-12-03)
+                      'timeline_dose': False,                               # kept at a restart since #465 plan 3
+                      'burn_estimator_2026_11_28': False,                   # the burn options' mark (#143), kept
+                      'gid_background_patch': True,                         # GID patches in the background (06_gid.md)
+                      'export_legacy': False}                               # Export's "+ legacy" (#372), kept
     assert preferences.load() == stored
     assert recorder.exceptions == []
 
@@ -221,6 +225,49 @@ def test_a_preference_acts_before_or_after_it_is_saved_as_before(window, recorde
     window.setPreference('state_badges', 'off')                 # the same value: nothing again
     assert order == ['badges', 'save', 'save', 'absorbers']
     assert any(m.startswith('Absorbers: ') for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+ACTS = {    # key -> (a value unlike the default, 'before' or 'after' the preferences file is written)
+    'ref_patch_method': ('legacy', 'before'), 'state_badges': ('off', 'before'),
+    'ref_low_background': (1.5, 'before'), 'mca_fit_legacy': (True, 'before'),
+    'pilatus_ff_legacy': (True, 'before'), 'worker_processes': (False, 'before'),
+    'burn_legacy_tab': (True, 'before'), 'calibrated_foils': (False, 'after'), 'mca_channels': ([1], 'after')}
+
+
+@pytest.mark.parametrize('key', sorted(ACTS))
+def test_each_effect_runs_on_its_side_of_the_save(key, window, recorder, monkeypatch):
+    """#465 plan 3: every key of prefsdialog's BEFORE_SAVE and AFTER_SAVE acts where setPreference acted, seen
+    through the window method (or module) its effect calls."""
+    from types import SimpleNamespace
+
+    import prefsdialog
+    from lss_core import images, procpool
+    assert set(ACTS) == set(prefsdialog.BEFORE_SAVE) | set(prefsdialog.AFTER_SAVE)
+    order = []
+    effect = lambda *a, **k: order.append('effect')                  # noqa: E731
+    real_save, real_notify = preferences.save, window.notify
+    monkeypatch.setattr(preferences, 'save', lambda p: order.append('save') or real_save(p))
+    for name in ('updateBadges', 'setErrorModel', 'applyMcaFitMode', 'absFacFromEnergy'):
+        monkeypatch.setattr(window, name, effect)
+    monkeypatch.setattr(window, 'errorFields', getattr(window, 'errorFields', None), raising=False)
+    monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', images.FLAT_FIELD_EXACT)
+    monkeypatch.setattr(window, 'experimentLayoutsWindow',
+                        SimpleNamespace(pages={('reflectivity', 'raw'): SimpleNamespace(reading_changed=effect)}),
+                        raising=False)
+    monkeypatch.setattr(procpool, 'start', effect)
+    monkeypatch.setattr(procpool, 'stop', effect)
+    monkeypatch.setattr(window, 'uipdburn', SimpleNamespace(burnTabWidget=SimpleNamespace(setTabVisible=effect)),
+                        raising=False)
+    monkeypatch.setattr(window, 'notify', lambda text, *a, **k: (
+        effect() if text.startswith('Fluorescence detector: ') else None) or real_notify(text, *a, **k))
+    value, side = ACTS[key]
+    assert window.prefs[key] != value
+    window.setPreference(key, value)
+    assert order == (['effect', 'save'] if side == 'before' else ['save', 'effect'])
+    assert (key in prefsdialog.BEFORE_SAVE) == (side == 'before')
+    window.setPreference(key, value)                                  # the same value: nothing again
+    assert len(order) == 2
     assert recorder.exceptions == []
 
 

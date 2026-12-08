@@ -1,7 +1,8 @@
 """User preferences of the window, kept between sessions.
 
 A small JSON file: ``$LSS_READER_PREFS`` if set (the tests set it to a
-temporary file), otherwise ``~/.lss_reader/preferences.json``. Unknown or
+temporary file), otherwise ``~/.lss_reader/preferences.json``. A key in
+OPTIONAL has no default: it is kept once chosen. Unknown or
 unreadable values fall back to the defaults; nothing here is needed by
 scripts, which pass every choice explicitly.
 """
@@ -132,6 +133,25 @@ DEFAULTS = {
     # many small fits on worker processes started with the program (#424, lss_core.procpool): the burn test's
     # frames, the σ_Q bootstrap (#411); their number: $LSS_READER_PROCESSES, else the CPUs less one, at most 4
     'worker_processes': True,
+    # the Timeline tab's Dose box (F107, Q-TL-7): the sx line coloured by the dose received; off by default
+    'timeline_dose': False,
+    # the burn options were applied since 2026-11-28 (#143): a saved 'stretched' is then the user's choice, not the
+    # old default (MainWindow.burnOptions); False until the first Apply
+    'burn_estimator_2026_11_28': False,
+    # GID: a patchable series selected starts its patch in the background (gidbackground; docs/manual/06_gid.md);
+    # no control: False here turns it off
+    'gid_background_patch': True,
+    # Reflectivity Export, "+ legacy": also the _ref_legacy.txt and _rrf_legacy.txt files (#372; owner, 2026-12-07:
+    # a tick box, off by default)
+    'export_legacy': False,
+}
+
+# Preferences with no default: absent until the user chooses, because a choice of '' differs from no choice.
+# key -> the type a stored value must have to be kept
+OPTIONAL = {
+    # the Timeline tab's environment column (#477; mainwindow.timelineWork): absent, the file's first environment-like
+    # column is drawn; '' the user chose "Environment: none"; a name, that column
+    'timeline_env': str,
 }
 
 
@@ -150,6 +170,8 @@ def load():
         if k in DEFAULTS and type(v) is type(DEFAULTS[k]) or (k in DEFAULTS and isinstance(DEFAULTS[k], float)
                                                                and isinstance(v, int) and not isinstance(v, bool)):
             prefs[k] = type(DEFAULTS[k])(v)
+        elif k in OPTIONAL and type(v) is OPTIONAL[k]:
+            prefs[k] = v
     return prefs
 
 
@@ -159,7 +181,7 @@ def save(prefs):
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, 'w') as f:
-            json.dump({k: prefs[k] for k in DEFAULTS if k in prefs}, f, indent=1)
+            json.dump({k: prefs[k] for k in list(DEFAULTS) + list(OPTIONAL) if k in prefs}, f, indent=1)
     except OSError as e:
         return str(e)
     return None
