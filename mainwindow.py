@@ -2572,51 +2572,8 @@ class MainWindow (QMainWindow):
             self.showPreferences()
 
     def setPreference(self,key,value):
-        if self.prefs.get(key)==value:
-            return
-        self.prefs[key]=value
-        if key in ('ref_patch_method','state_badges'):
-            self.updateBadges()
-        if key=='ref_low_background' and hasattr(self,'errorFields'):   # #448: the error model takes it at once
-            self.setErrorModel()
-        if key=='mca_fit_legacy':
-            self.applyMcaFitMode()
-        if key=='pilatus_ff_legacy':
-            images.FLAT_FIELD_EXACT=not value
-            ew=getattr(self,'experimentLayoutsWindow',None)     # its raw frame on the screen: read again now
-            raw=getattr(ew,'pages',{}).get(('reflectivity','raw')) if ew is not None else None
-            if raw is not None:
-                raw.reading_changed()
-        if key=='worker_processes':        # #424: started in the background, or stopped
-            from lss_core import procpool
-            if value:
-                procpool.start(on_ready=lambda state:self.log.info('worker processes: %s',procpool.describe()))
-            else:
-                procpool.stop()
-        if key=='burn_legacy_tab' and getattr(self,'uipdburn',None) is not None:
-            tabs=getattr(self.uipdburn,'burnTabWidget',None)
-            if tabs is not None:
-                tabs.setTabVisible(1,bool(value))
-        err=prefs_store.save(self.prefs)
-        if err and not getattr(self,'prefsSaveNoted',False):
-            self.prefsSaveNoted=True
-            self.notify('Preferences could not be saved (%s); they hold for this session.' % err,title='Preferences')
-        if key=='calibrated_foils':
-            if not value and isinstance(self.absfac,absorbers.Foils):
-                self.ui.AbsFacLineEdit.setText(str(absorbers.factor_at(self.absfac.energy_kev)[0]))
-            self.notify('Absorbers: '+('calibrated foils where they apply' if value else '50 um Al per unit'),
-                        title='Absorbers',level='info')
-            self.absFacFromEnergy()
-        if key=='mca_channels':
-            self.notify('Fluorescence detector: '+('all elements summed' if not value else
-                        'element(s) %s' % ', '.join(map(str,value))),title='Fluorescence detector',level='info')
-            scans=getattr(self,'selectedScanNums',None) or []
-            if scans and self.specPar.get(scans[0],{}).get('Detector')=='Vortex' and getattr(self,'mcafhead',None):
-                self.forgetImageSelection()
-                self.ui.imageListWidget.blockSignals(True)
-                self.ui.imageListWidget.clear()       # rebuilt with the new elements (the list builder appends)
-                self.ui.imageListWidget.blockSignals(False)
-                self.updateMcaImageList()
+        """Keep a preference, act on it at once and save it (prefsdialog.set_preference, #465 plan 3)."""
+        prefsdialog.set_preference(self,key,value)
 
     def setMonitorGain(self,on):
         """The gain correction on or off (the badge menu); with Monc Photons it stays on (photons include it)."""

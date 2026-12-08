@@ -18,7 +18,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboB
                              QPushButton, QScrollArea, QStyle, QStyleOptionButton, QStyleOptionFocusRect,
                              QStylePainter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from lss_core import absorbers, display
+from lss_core import absorbers, display, images
 from lss_core import preferences as prefs_store
 
 
@@ -568,7 +568,7 @@ def _connect(window, row, w):
     if row.kind == 'check':
         w.toggled.connect(lambda on: write(bool(on)))
     elif row.kind == 'combo':
-        w.currentIndexChanged.connect(lambda i: write(str(w.itemData(i))))
+        w.currentIndexChanged.connect(lambda i: write(w.itemData(i)))
     elif row.kind == 'spin':
         w.valueChanged.connect(lambda v: write(float(v)))
     elif row.kind == 'line':
@@ -634,3 +634,83 @@ def build(window):
     d.prefFoilTable = d.findChild(QTableWidget, 'prefFoilTable')
     d.prefClosePushButton = close
     return d
+
+
+def _badges(window, value):
+    window.updateBadges()
+
+
+def _low_background(window, value):
+    if hasattr(window, 'errorFields'):              # #448: the error model takes it at once
+        window.setErrorModel()
+
+
+def _mca_fit_mode(window, value):
+    window.applyMcaFitMode()
+
+
+def _pilatus_reading(window, value):
+    images.FLAT_FIELD_EXACT = not value
+    ew = getattr(window, 'experimentLayoutsWindow', None)     # its raw frame on the screen: read again now
+    raw = getattr(ew, 'pages', {}).get(('reflectivity', 'raw')) if ew is not None else None
+    if raw is not None:
+        raw.reading_changed()
+
+
+def _worker_processes(window, value):              # #424: started in the background, or stopped
+    from lss_core import procpool
+    if value:
+        procpool.start(on_ready=lambda state: window.log.info('worker processes: %s', procpool.describe()))
+    else:
+        procpool.stop()
+
+
+def _burn_legacy_tab(window, value):
+    if getattr(window, 'uipdburn', None) is not None:
+        tabs = getattr(window.uipdburn, 'burnTabWidget', None)
+        if tabs is not None:
+            tabs.setTabVisible(1, bool(value))
+
+
+def _calibrated_foils(window, value):
+    if not value and isinstance(window.absfac,absorbers.Foils):
+        window.ui.AbsFacLineEdit.setText(str(absorbers.factor_at(window.absfac.energy_kev)[0]))
+    window.notify('Absorbers: '+('calibrated foils where they apply' if value else '50 um Al per unit'),
+                  title='Absorbers',level='info')
+    window.absFacFromEnergy()
+
+
+def _mca_channels_changed(window, value):
+    window.notify('Fluorescence detector: '+('all elements summed' if not value else
+                  'element(s) %s' % ', '.join(map(str,value))),title='Fluorescence detector',level='info')
+    scans=getattr(window,'selectedScanNums',None) or []
+    if scans and window.specPar.get(scans[0],{}).get('Detector')=='Vortex' and getattr(window,'mcafhead',None):
+        window.forgetImageSelection()
+        window.ui.imageListWidget.blockSignals(True)
+        window.ui.imageListWidget.clear()       # rebuilt with the new elements (the list builder appends)
+        window.ui.imageListWidget.blockSignals(False)
+        window.updateMcaImageList()
+
+
+# what the window does at once when a preference changes, for the dialog and every other caller alike
+BEFORE_SAVE = {'ref_patch_method': _badges, 'state_badges': _badges, 'ref_low_background': _low_background,
+               'mca_fit_legacy': _mca_fit_mode, 'pilatus_ff_legacy': _pilatus_reading,
+               'worker_processes': _worker_processes, 'burn_legacy_tab': _burn_legacy_tab}
+AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed}
+
+
+def set_preference(window, key, value):
+    """MainWindow.setPreference (#465 plan 3): keep ``value`` in window.prefs, act on it (BEFORE_SAVE), write the
+    preferences file (a failure is said once a session), then act on what needs the file (AFTER_SAVE). An unchanged
+    value does nothing."""
+    if window.prefs.get(key) == value:
+        return
+    window.prefs[key] = value
+    if key in BEFORE_SAVE:
+        BEFORE_SAVE[key](window, value)
+    err = prefs_store.save(window.prefs)
+    if err and not getattr(window, 'prefsSaveNoted', False):
+        window.prefsSaveNoted = True
+        window.notify('Preferences could not be saved (%s); they hold for this session.' % err, title='Preferences')
+    if key in AFTER_SAVE:
+        AFTER_SAVE[key](window, value)

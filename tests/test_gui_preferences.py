@@ -205,3 +205,29 @@ def test_the_pilatus3_reading_redraws_the_experiment_windows_raw_frame(window, r
     window.setPreference('pilatus_ff_legacy', legacy)          # no Experiment window: no error
     assert images.FLAT_FIELD_EXACT == (not legacy) and calls == [legacy]
     assert recorder.exceptions == []
+
+
+def test_a_preference_acts_before_or_after_it_is_saved_as_before(window, recorder, monkeypatch):
+    """#465 plan 3: setPreference's effects moved into prefsdialog run where they ran: the badges before the
+    preferences file is written, the absorbers after it; an unchanged value does nothing."""
+    order = []
+    real = preferences.save
+    monkeypatch.setattr(preferences, 'save', lambda p: order.append('save') or real(p))
+    monkeypatch.setattr(window, 'updateBadges', lambda: order.append('badges'))
+    monkeypatch.setattr(window, 'absFacFromEnergy', lambda: order.append('absorbers'))
+    window.setPreference('state_badges', 'off')
+    window.setPreference('calibrated_foils', not window.prefs['calibrated_foils'])
+    assert order == ['badges', 'save', 'save', 'absorbers']
+    window.setPreference('state_badges', 'off')                 # the same value: nothing again
+    assert order == ['badges', 'save', 'save', 'absorbers']
+    assert any(m.startswith('Absorbers: ') for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+def test_what_acts_at_once_is_in_two_tables():
+    import prefsdialog
+    assert set(prefsdialog.BEFORE_SAVE) == {'ref_patch_method', 'state_badges', 'ref_low_background',
+                                            'mca_fit_legacy', 'pilatus_ff_legacy', 'worker_processes',
+                                            'burn_legacy_tab'}
+    assert set(prefsdialog.AFTER_SAVE) == {'calibrated_foils', 'mca_channels'}
+    assert set(prefsdialog.BEFORE_SAVE) | set(prefsdialog.AFTER_SAVE) <= set(preferences.DEFAULTS)
