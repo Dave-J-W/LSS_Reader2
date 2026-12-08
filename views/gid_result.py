@@ -46,6 +46,7 @@ MAP_TITLE = 'Two-dimensional Data'
 COLUMN_STRETCH = (52, 17)
 ROW_STRETCH = (27, 10)
 PAD_PX = 4              # room left around a profile's labels inside its canvas, in pixels
+MIN_AXES_PX = 20        # a profile's axes never smaller than this on a side its labels decide (CI red, 2026-12-08)
 SETTLE_MS = 150         # a view moved by the program (Fit all, Home) is registered whole once it has stopped
 
 
@@ -57,8 +58,15 @@ def labels_for(axes):
 def title_inside(ax, text):
     """A panel's title inside it, top left, on a white round box (#303: the titles sat on the panels above)."""
     if text:
-        ax.text(0.015, 0.97, text, transform=ax.transAxes, ha='left', va='top', fontsize='small', zorder=6,
-                bbox=dict(boxstyle='round,pad=0.2', fc='white', ec='none', alpha=0.75))
+        # 4 pt in from the top left corner (it was 1.5 % and 3 % of the panel: on a short panel with large fonts
+        # its box reached over the top spine), clipped to the panel
+        t = ax.annotate(text, xy=(0, 1), xycoords='axes fraction', xytext=(4, -4), textcoords='offset points',
+                        ha='left', va='top', fontsize='small', zorder=6,
+                        bbox=dict(boxstyle='round,pad=0.2', fc='white', ec='none', alpha=0.75))
+        t.set_clip_on(True)
+        # inside the panel by design: not a label the layout makes room for (on a panel smaller than the title,
+        # its overhang asked for room that made the panel smaller still, down to nothing)
+        t.set_in_layout(False)
 
 
 def draw_qz_profile(ax, gid_v, log, labels):
@@ -337,10 +345,12 @@ class GidResultView(QtWidgets.QWidget):
         ya = _fit(self.qxy, self.qxy.ax, x=across)
         yb = _fit(self.cuts, self.cuts.ax)
         if ya is not None and yb is not None and self.cuts.height() == self.qxy.height():
-            # the two lower panels level with each other: the larger room below and above for both
+            # the two lower panels level with each other: the larger room below and above for both (each kept as
+            # fitted where the two together would leave too little)
             lo, hi = max(ya[1][0], yb[1][0]), min(ya[1][1], yb[1][1])
-            _set(self.qxy.ax, ya[0], (lo, hi))
-            _set(self.cuts.ax, yb[0], (lo, hi))
+            if _usable((lo, hi), float(self.qxy.figure.bbox.height)):
+                _set(self.qxy.ax, ya[0], (lo, hi))
+                _set(self.cuts.ax, yb[0], (lo, hi))
         qx, qy = self._origin(self.qz)
         qh = float(self.qz.height())
         if qh >= 20 and self.qz.width() >= 20:
@@ -416,23 +426,49 @@ def _fit(c, ax, x=None, y=None):
     p = ax.get_position()
     xs = tuple(x) if x is not None else (p.x0, p.x1)
     ys = tuple(y) if y is not None else (p.y0, p.y1)
-    if x is None and not 0.0 < xs[0] < xs[1] < 1.0:
+    # a place left too small (or not one) is not a start: the labels of a collapsed axes are not the labels of
+    # an axes of its size (CI red, 2026-12-08: both profiles' free sides collapsed to nothing at 760 x 430)
+    if x is None and not _usable(xs, W):
         xs = (0.15, 0.85)
-    if y is None and not 0.0 < ys[0] < ys[1] < 1.0:
+    if y is None and not _usable(ys, H):
         ys = (0.2, 0.9)
-    for _ in range(2):                  # a second pass for tick labels that change with the axes' size
+    for _ in range(4):                  # more passes for tick labels that change with the axes' size
         _set(ax, xs, ys)
         r = c.get_renderer()
         tb = ax.get_tightbbox(r)
         e = ax.get_window_extent(r)
         if tb is None:
             break
+        nx, ny = xs, ys
         if x is None:
-            xs = ((e.x0 - tb.x0 + pad) / W, 1.0 - (tb.x1 - e.x1 + pad) / W)
+            nx = ((e.x0 - tb.x0 + pad) / W, 1.0 - (tb.x1 - e.x1 + pad) / W)
         if y is None:
-            ys = ((e.y0 - tb.y0 + pad) / H, 1.0 - (tb.y1 - e.y1 + pad) / H)
+            ny = ((e.y0 - tb.y0 + pad) / H, 1.0 - (tb.y1 - e.y1 + pad) / H)
+        moved = max(abs(nx[0] - xs[0]) * W, abs(nx[1] - xs[1]) * W, abs(ny[0] - ys[0]) * H, abs(ny[1] - ys[1]) * H)
+        xs, ys = nx, ny
+        if moved < 0.5:
+            break
+    # a canvas too small for its labels: the axes kept at a usable size (its labels may then be cut), never
+    # collapsed
+    if x is None and not _usable(xs, W):
+        xs = _least(xs, W)
+    if y is None and not _usable(ys, H):
+        ys = _least(ys, H)
     _set(ax, xs, ys)
     return xs, ys
+
+
+def _usable(span, size):
+    """Whether the figure fractions ``span`` (lo, hi) lie inside the figure and give at least MIN_AXES_PX of
+    ``size`` pixels."""
+    return 0.0 <= span[0] < span[1] <= 1.0 and (span[1] - span[0]) * size >= MIN_AXES_PX
+
+
+def _least(span, size):
+    """``span`` made usable: MIN_AXES_PX (or the whole figure, if smaller) about its middle, inside the figure."""
+    half = min(MIN_AXES_PX / size, 1.0) / 2.0
+    mid = min(max((span[0] + span[1]) / 2.0, half), 1.0 - half)
+    return mid - half, mid + half
 
 
 def _need(c, ax, side):

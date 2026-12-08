@@ -113,11 +113,41 @@ def _edges(V):
 SEARCH_PX = 15          # how far from where the code put an edge its pixels are looked for
 
 
-def _ends(mask, lo, hi):
-    """The first and last index in [lo, hi) where ``mask`` holds, or None."""
-    lo, hi = max(lo, 0), min(hi, len(mask))
-    k = np.nonzero(mask[lo:hi])[0]
-    return (lo + k.min(), lo + k.max()) if len(k) else None
+def _nearest(mask, at, s):
+    """The index within ``s`` of ``at`` where ``mask`` holds that is nearest to ``at`` (of two as near, the lower),
+    or None. The nearest, not the outermost:
+    on a short panel with large fonts the strokes of a tick label beside a spine are dark over the whole height
+    looked at too (MEASURED 2026-12-08, 16 pt at 760 x 430: a '1' 20 px left of the Qxy profile's left spine)."""
+    lo, hi = max(at - s, 0), min(at + s, len(mask))
+    k = lo + np.nonzero(mask[lo:hi])[0]
+    if not len(k):
+        return None
+    return int(k[np.argmin(np.abs(k - at))])
+
+
+def _settled(V, qapp, seconds=10.0):
+    """Events handled until the view has settled: none of its timers running (the registration, the limits, the
+    settling of a move, the draw after a registration) and no profile's draw asked for and not yet done, twice in
+    a row 20 ms apart. A fixed number of turns of the event loop was not enough where the axes carry drawn text
+    (CI's Linux, 2026-12-08): each change of a tick label's width takes a layout pass, a registration and a draw.
+    AssertionError naming what still waits after ``seconds`` (a registration that never converges)."""
+    import time
+    from PyQt5.QtTest import QTest
+
+    def waiting():
+        out = [n for n in ('_timer', '_limits', '_settle', '_paint') if getattr(V, n).isActive()]
+        return out + [c.objectName() + ' draw' for c in V.canvases()
+                      if getattr(c, '_draw_pending', False) or getattr(c, '_lss_draw_waiting', False)]
+    end = time.monotonic() + seconds
+    quiet = 0
+    while quiet < 2:
+        qapp.processEvents()
+        left = waiting()
+        quiet = quiet + 1 if not left else 0
+        if left and time.monotonic() > end:
+            raise AssertionError('the GID view did not settle in %g s: still waiting: %s' % (seconds, left))
+        QTest.qWait(20 if not left else 5)
+    qapp.processEvents()
 
 
 def _pixel_edges(V):
@@ -125,7 +155,11 @@ def _pixel_edges(V):
     right, top and bottom (the columns coloured over the whole height of the map's plot area, the rows coloured
     over its whole width), the Qxy profile's left and right spines (the columns dark over the whole height of its
     axes) and the Qz profile's top and bottom spines (the rows dark over its whole width). Each is looked for
-    within SEARCH_PX of where the code placed it, so the other panels' lines are not taken for it."""
+    within SEARCH_PX of where the code placed it, so the other panels' lines (and the tick labels and titles, which
+    cover only part of a row or column) are not taken for it.
+
+    AssertionError when an edge is not found, saying which, where it was looked for and the best coverage there
+    (so a renderer that draws otherwise says how), with the sizes and the state of the canvases."""
     from PyQt5.QtCore import QPoint
     import panelpix
     q = V.grab().toImage()
@@ -139,23 +173,54 @@ def _pixel_edges(V):
     s, inset = int(SEARCH_PX * d), int(6 * d)
     coloured = (a.max(axis=2) - a.min(axis=2)) > 30
     dark = a.max(axis=2) < 90
-    cols = (coloured[m[1] + inset:m[3] - inset].mean(axis=0) > 0.98)
-    rows = (coloured[:, m[0] + inset:m[2] - inset].mean(axis=1) > 0.98)
-    spines_x = (dark[h[1] + inset:h[3] - inset].mean(axis=0) > 0.98)
-    spines_y = (dark[:, v[0] + inset:v[2] - inset].mean(axis=1) > 0.98)
+
+    def cover(mask, lo, hi, axis):
+        """The fraction of each column (axis 0) or row (axis 1) of ``mask`` that holds over [lo, hi)."""
+        lo, hi = max(lo, 0), min(hi, mask.shape[axis])
+        if hi - lo < 1:
+            return np.zeros(mask.shape[1 - axis])
+        return (mask[lo:hi] if axis == 0 else mask[:, lo:hi]).mean(axis=axis)
+    cols_c = cover(coloured, m[1] + inset, m[3] - inset, 0)
+    rows_c = cover(coloured, m[0] + inset, m[2] - inset, 1)
+    spx_c = cover(dark, h[1] + inset, h[3] - inset, 0)
+    spy_c = cover(dark, v[0] + inset, v[2] - inset, 1)
+    cols, rows, spines_x, spines_y = cols_c > 0.98, rows_c > 0.98, spx_c > 0.98, spy_c > 0.98
     # the map's image: the coloured run from well inside it outwards (the colour bar beside it is coloured too)
-    image = [_run(cols, m[0] + s, -1), _run(rows, m[1] + s, -1), _run(cols, m[2] - s, 1), _run(rows, m[3] - s, 1)]
-    # the spines: the outer dark line near each edge (the first of a left or top one, the last of a right or bottom)
-    found = [_ends(spines_x, h[0] - s, h[0] + s), _ends(spines_x, h[2] - s, h[2] + s),
-             _ends(spines_y, v[1] - s, v[1] + s), _ends(spines_y, v[3] - s, v[3] + s)]
-    if any(f is None for f in image + found):
-        return None
+    starts = [(cols, cols_c, m[0] + s, -1), (rows, rows_c, m[1] + s, -1), (cols, cols_c, m[2] - s, 1),
+              (rows, rows_c, m[3] - s, 1)]
+    image = [_run(k, i, step) for k, _, i, step in starts]
+    # the spines: the dark line nearest to where each edge was placed
+    near = [(spines_x, spx_c, h[0]), (spines_x, spx_c, h[2]), (spines_y, spy_c, v[1]), (spines_y, spy_c, v[3])]
+    found = [_nearest(k, e, s) for k, _, e in near]
+    problems = []
+    names = ('left', 'top', 'right', 'bottom')
+    for k, (got, (_, c, i, _step)) in enumerate(zip(image, starts)):
+        if got is None:
+            what = 'column' if k % 2 == 0 else 'row'
+            problems.append('the map image\'s %s edge: the %s %d px inside it (at %d) is coloured over %.3f of the '
+                            'map\'s %s, not 0.98' % (names[k], what, s, i, c[i] if 0 <= i < len(c) else float('nan'),
+                                                     'height' if k % 2 == 0 else 'width'))
+    for k, (got, (_, c, e)) in enumerate(zip(found, near)):
+        if got is None:
+            lo, hi = max(e - s, 0), min(e + s, len(c))
+            best = (lo + int(np.argmax(c[lo:hi])), float(np.max(c[lo:hi]))) if hi > lo else (e, float('nan'))
+            what = ('the Qxy profile\'s left spine', 'the Qxy profile\'s right spine', 'the Qz profile\'s top spine',
+                    'the Qz profile\'s bottom spine')[k]
+            problems.append('%s: no %s within %d px of %d is dark (max < 90) over 0.98 of the axes (the darkest: '
+                            '%.3f at %d)' % (what, 'column' if k < 2 else 'row', s, e, best[1], best[0]))
+    if problems:
+        state = ['page %dx%d px, grab %dx%d at DPR %g' % (V.width(), V.height(), q.width(), q.height(), d),
+                 'the map\'s plot area (l, t, r, b) %s, the Qxy profile\'s axes %s, the Qz profile\'s %s' % (m, h, v)]
+        state += ['%s: visible %s, draw waiting %s, draw pending %s' % (
+            c.objectName(), c.isVisible(), getattr(c, '_lss_draw_waiting', None), getattr(c, '_draw_pending', None))
+            for c in V.canvases()]
+        raise AssertionError('registration not seen in the pixels drawn:\n  ' + '\n  '.join(problems + state))
     # where each edge lies: the image's outer boundary (its last pixel's far side on the right and at the
     # bottom), a spine's centre. At an edge that falls on half a pixel each rasteriser rounds its own way: up to a
     # pixel and a half apart for a true edge in the same place (MEASURED: the image's last column 2962, the
     # spine's 2964, both edges at 2963.5)
     ml, mt, mr, mb = image[0], image[1], image[2] + 1, image[3] + 1
-    hl, hr, vt, vb = [(f[0] if k % 2 == 0 else f[1]) + 0.5 for k, f in enumerate(found)]
+    hl, hr, vt, vb = [f + 0.5 for f in found]
     return dict(map=(ml / d, mt / d, mr / d, mb / d), qxy=(hl / d, hr / d), qz=(vt / d, vb / d))
 
 
@@ -171,11 +236,10 @@ def _run(mask, start, step):
 
 
 def _registered(V, qapp):
-    """The profiles on the map: the Qxy profile's axes across the map's plot area, the Qz profile's axes from
-    its top to its bottom, within 2 px, and their limits on the shared axis the map's view range; the cuts on the
-    map's Qxy range."""
-    for _ in range(6):
-        qapp.processEvents()
+    """The profiles on the map, once the view has settled (``_settled``): the Qxy profile's axes across the map's
+    plot area, the Qz profile's axes from its top to its bottom, within 2 px, and their limits on the shared axis
+    the map's view range; the cuts on the map's Qxy range; the same edges in the pixels drawn."""
+    _settled(V, qapp)
     m, h, v = _edges(V)
     assert abs(h[0] - m[0]) < 2 and abs(h[2] - m[2]) < 2, (m, h)        # the same width, on the screen too
     assert abs(v[1] - m[1]) < 2 and abs(v[3] - m[3]) < 2, (m, v)        # the same height
@@ -183,8 +247,13 @@ def _registered(V, qapp):
     assert V.qxy.ax.get_xlim() == pytest.approx((x0, x1))              # registered: one Qxy axis
     assert V.cuts.ax.get_xlim() == pytest.approx((x0, x1))
     assert V.qz.ax.get_ylim() == pytest.approx((y0, y1))               # one Qz axis
-    px = _pixel_edges(V)                       # and on the pixels drawn
-    assert px is not None
+    from views import gid_result
+    for c in V.canvases():                     # no profile collapsed on a side its labels decide (CI red, 2026-12-08)
+        e = c.ax.get_window_extent()
+        d = c.devicePixelRatioF()
+        assert e.width / d >= gid_result.MIN_AXES_PX - 1 and e.height / d >= gid_result.MIN_AXES_PX - 1, \
+            (c.objectName(), e.bounds, c.width(), c.height())
+    px = _pixel_edges(V)                       # and on the pixels drawn (AssertionError saying which edge is missing)
     (ml, mt, mr, mb), (hl, hr), (vt, vb) = px['map'], px['qxy'], px['qz']
     assert abs(hl - ml) <= 2 and abs(hr - mr) <= 2, px
     assert abs(vt - mt) <= 2 and abs(vb - mb) <= 2, px

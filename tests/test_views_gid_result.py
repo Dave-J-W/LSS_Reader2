@@ -2,6 +2,7 @@
 and profiles: the profiles registered to the map in pixels and limits at several sizes (small ones too, where the
 map's axes are widened for the profiles' labels), the zoom kept for a map of the same extent, and the saved figure.
 The same checks on the real NX school map in the window: tests/test_gui_gid_background.py."""
+import matplotlib
 import numpy as np
 import pytest
 from PyQt5 import QtWidgets
@@ -27,6 +28,13 @@ def _data(seed=0):
 
 @pytest.fixture
 def view(qapp):
+    # matplotlib's font size as a fresh session has it: a window made earlier in the same worker sets it from the
+    # tab font (mplwidget.match_plot_fonts: about 14 pt at 175 % display scaling), and it is global
+    with matplotlib.rc_context({'font.size': 10.0}):
+        yield from _view(qapp)
+
+
+def _view(qapp):
     host = QtWidgets.QWidget()
     lay = QtWidgets.QVBoxLayout(host)
     lay.setContentsMargins(0, 0, 0, 0)
@@ -52,42 +60,74 @@ def _show(V, log=True, seed=0):
     return kept
 
 
+@pytest.mark.parametrize('pt', [10.0, 14.0])        # matplotlib's default; the tab font's at 175 % scaling
 @pytest.mark.parametrize('size', [(1100, 640), (760, 430), (1500, 900)])
 @pytest.mark.parametrize('log', [True, False])
-def test_the_profiles_are_registered_to_the_map_at_any_size(view, qapp, recorder, size, log):
-    V = view
-    _show(V, log)
-    V.window().resize(*size)
-    _registered(V, qapp)
-    _clear(V)
-    x0, x1, y0, y1 = EXTENT
-    V.panel.user_zoom(((x0 + 0.1 * (x1 - x0), x0 + 0.4 * (x1 - x0)), (y0 + 0.5 * (y1 - y0), y0 + 0.9 * (y1 - y0))))
-    _registered(V, qapp)
-    _clear(V)
+def test_the_profiles_are_registered_to_the_map_at_any_size(view, qapp, recorder, size, log, pt):
+    with matplotlib.rc_context({'font.size': pt}):
+        V = view
+        _show(V, log)
+        V.window().resize(*size)
+        _registered(V, qapp)
+        _clear(V)
+        x0, x1, y0, y1 = EXTENT
+        V.panel.user_zoom(((x0 + 0.1 * (x1 - x0), x0 + 0.4 * (x1 - x0)),
+                           (y0 + 0.5 * (y1 - y0), y0 + 0.9 * (y1 - y0))))
+        _registered(V, qapp)
+        _clear(V)
     assert recorder.exceptions == []
+
+
+def _room_as_needed(V):
+    """Each side of the map's axes widened exactly when the profile's labels beside it need it: the axis at the
+    size kept in V._room when one is kept, else at pyqtgraph's own size for it (within 1 px)."""
+    for side in ('bottom', 'left'):
+        axis = V.panel.axis(0, side)
+        size = axis.size().height() if side == 'bottom' else axis.size().width()
+        want = V._room[side] if V._room[side] is not None else gid_result._natural_size(axis, side)
+        assert size == pytest.approx(want, abs=1), (side, size, V._room)
 
 
 def test_the_maps_axes_make_room_for_the_profiles_labels(view, qapp, recorder):
     """Labels of the profile beside the map that reach below it, and of the profile below that reach left of it,
-    widen the map's axis there, so they are not cut off; back to the axis's own size when they no longer need it
-    (here large labels, as the plot options can make them)."""
+    widen the map's axis there, so they are not cut off; back to what they need when they shrink (here large
+    labels, as the plot options can make them).
+
+    Where the map's own axes carry drawn tick labels (CI's Linux, a screen), the profiles' labels may need room at
+    the default sizes too, and that is right: this test asserted no room at the defaults until 2026-12-08, which
+    held only offscreen on Windows, where pyqtgraph draws no text. It now asserts what must hold at any size of
+    text: no label cut off, the axes widened exactly as kept, more room for larger labels, and the room the
+    defaults needed again once the labels are back to their size."""
     V = view
     _show(V)
     _registered(V, qapp)
-    assert V._room == {'bottom': None, 'left': None}
+    _clear(V)
+    _room_as_needed(V)
+    before = dict(V._room)
+    sizes = (V.panel.axis(0, 'bottom').size().height(), V.panel.axis(0, 'left').size().width())
+    size = (V.qz.ax.xaxis.label.get_fontsize(), V.qxy.ax.yaxis.label.get_fontsize())
     V.qz.ax.xaxis.label.set_fontsize(20)                # still narrower than its canvas
     V.qxy.ax.yaxis.label.set_fontsize(30)
     V.register()
     _registered(V, qapp)
     _clear(V)
+    _room_as_needed(V)
     assert V._room['bottom'] is not None and V._room['left'] is not None
-    assert V.panel.axis(0, 'bottom').size().height() == pytest.approx(V._room['bottom'], abs=1)
-    V.qz.ax.xaxis.label.set_fontsize(10)
-    V.qxy.ax.yaxis.label.set_fontsize(10)
+    assert V.panel.axis(0, 'bottom').size().height() > sizes[0]        # more room than the defaults needed
+    assert V.panel.axis(0, 'left').size().width() > sizes[1]
+    V.qz.ax.xaxis.label.set_fontsize(size[0])
+    V.qxy.ax.yaxis.label.set_fontsize(size[1])
     V.register()
     _registered(V, qapp)
-    assert V._room == {'bottom': None, 'left': None}
     _clear(V)
+    _room_as_needed(V)
+    for side in ('bottom', 'left'):                     # back to the defaults' need (None: the axis's own size)
+        if before[side] is None:
+            assert V._room[side] is None, V._room
+        else:
+            assert V._room[side] == pytest.approx(before[side], abs=1), (V._room, before)
+    back = (V.panel.axis(0, 'bottom').size().height(), V.panel.axis(0, 'left').size().width())
+    assert back == pytest.approx(sizes, abs=1)
     assert recorder.exceptions == []
 
 
