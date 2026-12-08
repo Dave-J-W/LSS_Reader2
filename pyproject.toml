@@ -10,6 +10,7 @@ markers = [
     "gui: needs a (headless) Qt main window",
     "bench: writes timing tables, not pass/fail",
     "slow: real-data regressions that take minutes",
+    "private: needs the owner's private data (tests/private_data.py), skipped where they are absent; run on the owner's PC or through the PC runner (AGENTS.md rule 16, docs/TESTING.md)",
     "sweep: clicks every button in several application states",
     "release: generated docs and committed products are current (AGENTS rule 11: run before a release, or when asked)",
     "fitbench: the frozen copy of xrf-fitbench's tests (tests/conftest.py FITBENCH_COPY); nightly only (owner, 2026-12-03, #417)",

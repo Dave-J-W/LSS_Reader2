@@ -1,8 +1,8 @@
 """Robustness on the private `bu` sample set (not in the repository).
 
-Skipped when sample_data/bu is absent. For every SPEC file: open it, select
-each scan in turn and its first frame, and require that nothing raises.
-Run with ``pytest -m slow``. Set LSS_BU_REPORT=path to also write what was
+Skipped when sample_data/bu (or $LSS_BU_DIR, ``private_data``) is absent. For every SPEC file: open it,
+select each scan in turn and its first frame, and require that nothing raises.
+Run with ``pytest -m private`` (or ``-m slow``). Set LSS_BU_REPORT=path to also write what was
 seen (frames, detector, messages, exceptions, seconds) as JSON.
 """
 import glob
@@ -13,10 +13,11 @@ import traceback
 
 import pytest
 
+import private_data
 import sweep
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BU = os.path.join(ROOT, 'sample_data', 'bu')
+BU = private_data.bu()
 
 
 def _spec_files():
@@ -29,7 +30,7 @@ def _spec_files():
     return out
 
 
-pytestmark = [pytest.mark.gui, pytest.mark.slow,
+pytestmark = [pytest.mark.gui, pytest.mark.slow, pytest.mark.private,
               pytest.mark.skipif(not os.path.isdir(BU),
                                  reason='private bu sample data not present')]
 

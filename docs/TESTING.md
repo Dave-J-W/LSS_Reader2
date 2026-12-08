@@ -28,6 +28,7 @@ Times measured 2026-11-23 on a 4-CPU, 16 GB cloud container, parallel
 |---|---|---|
 | `pytest` | fast suite: unit tests and GUI workflows on synthetic data | 16.5 min on GitHub's 4-CPU runner (2,849 tests at 7af93a46, 2026-12-08), run by CI as three jobs of about a third each since #511; earlier: ~5 min (1176 tests, 2026-11-24: 6 min 13 s on 4 workers beside another agent's job, 861 s CPU in all, at most 1.6 GB per worker and 4.9 GB together; ~2 min at 761 tests on 2026-11-23; 9 min 44 s in one process before 2026-11-23) |
 | `pytest -m slow` | regressions on real data in `sample_data/` | ~4 min (487 tests; ~25 min in one process) |
+| `pytest -m private` | the tests on the owner's private data (AGENTS.md rule 16), found by `tests/private_data.py`: `sample_data/bu` and `sample_data/private`, or `$LSS_BU_DIR` and `$LSS_PRIVATE_DIR`. They skip where the data are absent. From any session, `python tools/real_data.py --ref <branch>` in LSS_Reader2-private runs them on the PC runner and prints pytest's summary (#540, #541) | as the data |
 | `pytest -m fitbench` | the frozen copy of xrf-fitbench's tests (`test_fitbench*`, `test_xrf_*` but `pymca` and `lines`, `test_mca_scatter.py`; `conftest.FITBENCH_COPY`), out of the quick suite since 2026-12-03 (owner, #417): nightly, as their master `Dave-J-W/xrf-fitbench` runs them itself | 637 tests, ~250 s CPU |
 | `pytest -m bench -s` | timing table, rewrites `docs/timings.md` (always in one process) | ~30 s |
 | `pytest -m sweep` | crash inventory (see below); each state shared by 8 tests (`SWEEP_PARTS`), so more CPUs finish it sooner | ~9 min (194 tests, 2026-11-24, each control in a forked copy of the state window; 21 min 26 s building a window per control, `LSS_SWEEP_FORK=0`; ~3 h in one process before 2026-11-23): start it in the background |
@@ -69,7 +70,8 @@ state another test left behind.
   failures in 3 runs of 6.
 - `tests/tools/bench_compare.py` times two checkouts against each other, case by case.
 - Where the private data are present (the owner's PC, or a container that has them), `-m slow` also runs the tests
-  that read them; on GitHub they skip (#403).
+  that read them; on GitHub they skip (#403). They are marked `private` as well, so `-m private` runs them alone,
+  and a new one is marked the same way (rule 16; `tests/test_test_infrastructure.py` checks the marking).
 
 **Memory and disk (2026-11-23).** After every test that used Qt,
 `conftest.free_windows` deletes every window and dialog still open, closes
