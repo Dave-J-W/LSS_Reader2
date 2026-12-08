@@ -53,11 +53,13 @@ def test_about_box_without_source_files(window, qapp, recorder, tmp_path, monkey
 
 def test_about_box_shows_the_release(window, recorder):
     """Help > About said "Version: 1.1", the original's number, until
-    2026-11-26; it shows ``lss_core.__version__`` (2.0, the release plan's)."""
+    2026-11-26; it shows ``lss_core.__version__`` (2.0, the release plan's; 2.1.5 since 2026-12-08, the
+    owner's number for the release of main, #524)."""
     import lss_core
     window.showAbout()
-    assert lss_core.__version__ == '2.0'
-    assert any('Version: 2.0\n' in m for m in recorder.messages) and not any('1.1' in m for m in recorder.messages)
+    assert lss_core.__version__ == '2.1.5'
+    assert any('Version: 2.1.5\n' in m for m in recorder.messages)
+    assert not any('Version: 1.1' in m or 'Version: 2.0\n' in m for m in recorder.messages)
     assert recorder.exceptions == []
 
 
