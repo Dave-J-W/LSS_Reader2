@@ -273,6 +273,8 @@ def test_cancel_of_a_column_read_puts_the_combo_back(window, qapp, recorder, tmp
     _settle(qapp, 20)
     assert box.currentData() == shown and window.prefs.get('timeline_env') == before
     assert 'timeline_env' not in window.prefs                            # not a chosen "none": a later file may pick
+    from lss_core import preferences
+    assert 'timeline_env' not in preferences.load()                      # nor in the file, kept since #465 plan 3
     assert getattr(v.env, 'name', '') == (shown or '')
     assert recorder.exceptions == []
 
