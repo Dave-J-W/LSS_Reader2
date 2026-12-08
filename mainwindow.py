@@ -10090,10 +10090,12 @@ class MainWindow (QMainWindow):
         them (patching.join_minutes on the unscaled scans and each row's point)."""
         from lss_core import patching
         order=list(self.refPatchOrder)
-        inp=self.refPatchInput
+        # the rows the drops so far keep, as a mask of them would (#520: as Experiment.reflectivity reads them)
+        inp,pts=reflectivity.without_dropped(self.refPatchInput,order[:j+2],getattr(self,'refPatchPoints',None) or {},
+                                             {k:v for k,v in (getattr(self,'refDrops',None) or {}).items() if k<=j})
         try:
             mins=patching.join_minutes({k:inp[k] for k in order[j:j+2]},order[j:j+2],
-                                       getattr(self,'refPatchPoints',None) or {},
+                                       pts or {},
                                        lambda k:self.scanTimes(k).start)[0]
         except Exception:
             mins=None
@@ -11095,8 +11097,8 @@ class MainWindow (QMainWindow):
             kw.append('factors=%r' % {k:(float(v[0]),float(v[1])) for k,v in sorted(self.refFactors.items())})
         if getattr(self,'refMethodUsed','joint')!='legacy' and not getattr(self,'refFoilPriorUsed',True):
             kw.append('foil_prior=False')
-        if getattr(self,'refMethodUsed','joint')!='legacy' and getattr(self,'refBetweenScansUsed',False):
-            kw.append('between_scans=True')
+        if getattr(self,'refMethodUsed','joint')!='legacy':   # #520: always said, so a recipe remakes as it was
+            kw.append('between_scans=%r' % bool(getattr(self,'refBetweenScansUsed',False)))
         if self.refMerged:
             kw.append('merge=%r' % self.refMerged)
             if getattr(self,'refRepeatsUsed','monitors')!='monitors':

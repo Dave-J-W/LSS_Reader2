@@ -807,8 +807,10 @@ class Experiment:
         bad-pixel pass over each frame's three ROI boxes with this factor
         (reflectivity.roi_bad_pixel_pass, C62's arithmetic; F95 B3, off by default until rule 12).
         ``between_scans``: an extra step error between two joined scans, what
-        changes on the sample or beam between them (DATA_NEEDS 17c): None or
-        False (default) off; True the measured table, split by whether the
+        changes on the sample or beam between them (DATA_NEEDS 17c): None
+        (default) on for the joint patch since 2026-12-08 (owner, #520;
+        ``patching.DEFAULT_BETWEEN_SCANS``), off for the legacy one; False
+        off; True the measured table, split by whether the
         sample moved between the scans (``patching.BETWEEN_SCANS_SPLIT``, #375:
         moved with a changed slope across the join (joinchecks.slope_flagged),
         3.3 % at 0.05–0.25 once the overlap points are a minute or more apart
@@ -948,7 +950,11 @@ class Experiment:
         if nb:
             notes.append((None, "%d 1M frame%s with %d %% or more of the box's net in a band along the row (#506; "
                           'flagged, kept as measured)' %(nb, 's' if nb != 1 else '', round(100 * refl.ROW_BAND_WARN))))
-        step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
+        if between_scans is None:              # the default: on for the joint patch since 2026-12-08 (owner, #520)
+            from . import patching as _patching
+            between_scans = _patching.DEFAULT_BETWEEN_SCANS if method != 'legacy' else False
+        kept, kept_pts = refl.without_dropped(per_scan, order, pts, drops)    # the term reads the kept rows (#520)
+        step_terms, minutes = self._between_scans(kept, order, kept_pts, between_scans, method)
         if not between_scans:                   # still wanted: the sidecar offers the term (#375)
             minutes = self._join_minutes(per_scan, order, pts)
         prior = self._foil_prior(per_scan, order) if foil_prior and method != 'legacy' else {}

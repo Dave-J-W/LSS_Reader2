@@ -69,7 +69,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'map_display': 'fast',                                # maps drawn fast on screen (#415)
                       'map_export': 'smooth',                               # ...and smooth in saved figures
                       'patch_foil_prior': True,                             # the foil prior on (owner, 2026-12-02, #395)
-                      'patch_between_scans': False,                         # the between-scan step error off (#375)
+                      'patch_between_scans': True,                          # the between-scan step error on (#520, 2026-12-08)
                       'pilatus_ff_legacy': False,                           # PILATUS3 flat field exact (#390)
                       'ref_keep_saturated': False,                          # saturated points out of Ref Patch (#388)
                       # fitting options and saving (owner, 2026-11-21)

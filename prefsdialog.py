@@ -185,8 +185,8 @@ ROWS = (
              '5.6 %; not moved, none below 0.25 and 5.6 % above; '
              'none below 0.05 either way. The errors grow; the values barely change (about 1e-4 of R '
              'after a second stepped join, whose overlap fit is weighted by the wider errors). The script '
-             'line says between_scans=True; Help, Error contributions, "Between scans" explains it. Off by '
-             'default. Either way the covariance sidecar gives this step '
+             'line says between_scans=True; Help, Error contributions, "Between scans" explains it. On by '
+             'default since 2026-12-08 (#520; off before). Either way the covariance sidecar gives this step '
              'as its optional term "between_scan" (in the patch when this is on, offered when off) so a '
              'fit can switch it on or off (#375); its tails are heavier than a Gaussian\'s.')),
     # the Reduction options' two combos are made here, as before #479 moved them (Q-UI-B4): the tab order
