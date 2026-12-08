@@ -105,8 +105,7 @@ labelled `lane:gui` (AGENTS.md rule 15); this file only points at them.
 - **Never** `open(p, 'w').write(open(p).read())`: it truncates the file first.
 - **Hidden test windows** have small canvases (356 px). Resize and show the window for layout tests.
 - **matplotlib:**
-  - constrained layout can't switch engines once a colorbar exists (clear the figure and
-    `fig.set_layout_engine(None)` first; the Pilatus tab's `pilFigureReset` did, until #465 plan 2);
+  - constrained layout can't switch engines once a colorbar exists (use `pilFigureReset`);
   - pause it during live slider drags (60 ms a draw);
   - removing an artist after `ax.clear()` raises: check `artist.axes` first.
 - **Tests:**

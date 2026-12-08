@@ -900,7 +900,7 @@ class RawPage(QWidget):
         self.det = None
         self._drawn_key = None           # _key() of the last frame drawn: the view is set when it changes
         self._frames = {}                # path -> (image, error, pixel tiers), read once per series, oldest first
-        self._frames_for = None          # (the model's experiment, its scans, the PILATUS3 reading) the frames belong to
+        self._frames_for = None          # (the model's experiment, its scans) the frames belong to
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Reflectivity · Raw data', 'What was measured, before any patch: each frame with the '
@@ -1004,13 +1004,6 @@ class RawPage(QWidget):
             self.shown_once = True
             self.refresh()
 
-    def reading_changed(self):
-        """The PILATUS3 reading preference changed (``images.FLAT_FIELD_EXACT``): the frame on the screen is read
-        again and drawn at once, at the same zoom (the main window's setPreference calls this). Nothing before the
-        page is first shown."""
-        if self.shown_once:
-            self.draw_frame()
-
     def refresh(self, *_a):
         self._drawn_key = None           # the next frame is shown with the zoom box's view, or whole
         if not self.isVisible() and not self.shown_once:
@@ -1080,13 +1073,10 @@ class RawPage(QWidget):
                                        # window beside it holds ~110 MB)
 
     def _frame_data(self, f):
-        """(image, error) of frame ``f`` as floats, read from disk once per series and kept (``self._frames``).
-        Read again after the PILATUS3 reading preference changes ("as camserver stored", which is
-        ``images.FLAT_FIELD_EXACT``): the values, their errors and the pixels' tiers depend on it."""
-        from lss_core import images
-        key = (self.model.exp, tuple(self.model.scans), bool(images.FLAT_FIELD_EXACT))
-        if self._frames_for is None or self._frames_for[0] is not key[0] or self._frames_for[1:] != key[1:]:
-            self._frames, self._frames_for = {}, key           # another series, SPEC file or reading: nothing kept
+        """(image, error) of frame ``f`` as floats, read from disk once per series and kept (``self._frames``)."""
+        key = (self.model.exp, tuple(self.model.scans))
+        if self._frames_for is None or self._frames_for[0] is not key[0] or self._frames_for[1] != key[1]:
+            self._frames, self._frames_for = {}, key           # another series or SPEC file: nothing kept
         if self.det is None:
             from TwoDDetector import TwoDDetector
             self.det = TwoDDetector('Pilatus')

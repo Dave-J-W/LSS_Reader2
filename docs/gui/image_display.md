@@ -37,11 +37,7 @@ unused, was removed on 2026-12-01. No widget has a mouse handler: `mpl_connect` 
 application, and no `RectangleSelector` or `SpanSelector` is used. The only
 interaction is the toolbar's pan and zoom, and the status-bar readout [R]. Since #465 (2026-12-06): the Pilatus
 frames are drawn by a pyqtgraph panel (`views/image.py`) with wheel zoom, drag pan, right-drag box zoom and a
-readout label below the view; the toolbar remains only on the GID map and GISAXS page. Since #465 plan 2
-(2026-12-07): GISAXS, the GID map, the GID burn frames, the ROI close-ups, the error window's frame and the
-Experiment layout's movie are on the same panel too; the Pilatus tab has no toolbar, `mpl2dwidget.py` is gone and
-the table's `pilMplWidget` and `refADDataPlotWidget` are empty placeholders in `mainwindow.ui`
-(`docs/notes/2026-12-07-other-views-on-the-panel.md`). The table above is the state before #465.
+readout label below the view; the toolbar remains only on the GID map and GISAXS page.
 
 ### 1.2 Pilatus tab (views A, B): controls and defaults
 

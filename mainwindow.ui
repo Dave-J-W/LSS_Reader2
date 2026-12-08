@@ -781,7 +781,7 @@
           </layout>
          </item>
          <item row="1" column="0">
-          <widget class="QWidget" name="pilMplWidget" native="true">
+          <widget class="Mpl2DWidget" name="pilMplWidget" native="true">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
              <horstretch>0</horstretch>
@@ -1373,7 +1373,7 @@
             </layout>
            </item>
            <item>
-            <widget class="QWidget" name="refADDataPlotWidget" native="true">
+            <widget class="Mpl2DWidget" name="refADDataPlotWidget" native="true">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
                <horstretch>0</horstretch>
@@ -3584,6 +3584,12 @@ p, li { white-space: pre-wrap; }
    <class>MplWidget</class>
    <extends>QWidget</extends>
    <header location="global">mplwidget</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Mpl2DWidget</class>
+   <extends>QWidget</extends>
+   <header location="global">mpl2dwidget</header>
    <container>1</container>
   </customwidget>
  </customwidgets>

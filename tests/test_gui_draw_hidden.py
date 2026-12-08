@@ -116,7 +116,7 @@ def test_an_idle_draw_asked_before_an_explicit_draw_is_not_made(qapp, draws):
 
 def test_drawn_at_once_when_asked_or_not_in_a_shown_window(loaded, qapp, recorder, draws, monkeypatch):
     w = loaded
-    pil = w.ui.pilRoiCanvas              # a canvas of the Pilatus tab, behind SpecPlot (#465 plan 2: no other there)
+    pil = w.ui.pilMplWidget.canvas
     monkeypatch.setattr(mplwidget.MplCanvas, 'defer_hidden', False)     # LSS_READER_DRAW_HIDDEN=1
     w.ui.PlotWidget.setCurrentWidget(w.ui.specPlotTab)
     qapp.processEvents()

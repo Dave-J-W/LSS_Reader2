@@ -69,32 +69,6 @@ def test_the_typed_limits_and_the_log_box_reach_the_panel(loaded, qapp, recorder
     assert recorder.exceptions == []
 
 
-def test_log_and_the_colour_map_changed_while_gisaxs_is_shown(loaded, qapp, recorder):
-    """#465 plan 2 (Task 3's review): Log Int and the colour map, changed with GISAXS on screen, redraw GISAXS on its
-    panel with the new scale and map (not the frames), and the map itself stays the same numbers."""
-    w = loaded
-    P = _gisaxs(w, qapp)
-    data = np.array(P.state()['frames'][0]['data'])
-    log = w.ui.pilLogIntCheckBox.isChecked()
-    w.ui.pilLogIntCheckBox.setChecked(not log)
-    qapp.processEvents()
-    s = P.state()
-    assert w.ui.pilStack.currentWidget() is P and w.pilGISAXSshow == 1
-    assert bool(s['scale']['log']) == (not log)
-    assert np.array_equal(s['frames'][0]['data'], data, equal_nan=True)
-    vmin, vmax = display.safe_limits(float(w.ui.pilMinLineEdit.text()), float(w.ui.pilMaxLineEdit.text()), not log)
-    assert (s['scale']['vmin'], s['scale']['vmax']) == pytest.approx((vmin, vmax))
-    box = w.ui.pilCMapComboBox
-    other = next(box.itemText(i) for i in range(box.count()) if box.itemText(i) != s['scale']['cmap'])
-    box.setCurrentIndex(box.findText(other))
-    qapp.processEvents()
-    s = P.state()
-    assert w.ui.pilStack.currentWidget() is P and s['scale']['cmap'] == display.map_name(other)
-    assert bool(s['scale']['log']) == (not log)
-    assert np.array_equal(s['frames'][0]['data'], data, equal_nan=True)
-    assert recorder.exceptions == []
-
-
 def test_fit_all_on_the_gisaxs_page_shows_the_whole_map(loaded, qapp, recorder):
     w = loaded
     w.resize(1600, 1000)

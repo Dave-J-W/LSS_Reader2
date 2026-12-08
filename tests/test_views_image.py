@@ -624,32 +624,6 @@ def test_clear_shows_a_message_and_a_frame_ends_it(panel, recorder):
     assert recorder.exceptions == []
 
 
-def test_a_message_keeps_the_colour_bars_room_and_new_tiles_keep_it_hidden(panel, qapp, recorder):
-    """#465 plan 2 (Task 8's review, I1 and M1): the colour bar hidden under a message keeps its room, so the
-    tile is as wide with a message as with a frame (an 800-pixel panel); new tiles under the message keep the bar
-    hidden until a frame comes."""
-    panel.resize(800, 500)
-    panel.set_scale(False, 0, 10)
-    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
-    panelpix.settle(panel)
-
-    def width():
-        panelpix.settle(panel)
-        return panel._tiles[0].plot.geometry().width()
-    framed = width()
-    panel.clear('no frame here')
-    assert not panel.state()['colorbar_shown']
-    assert width() == pytest.approx(framed, abs=0.5)
-    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
-    assert panel.state()['colorbar_shown'] and width() == pytest.approx(framed, abs=0.5)
-    panel.clear('no frames here')
-    panel.set_tiles(2)
-    assert not panel.state()['colorbar_shown'] and panel.state()['message'] == 'no frames here'
-    panel.set_frame(0, np.ones((10, 20)), (0, 20, 0, 10))
-    assert panel.state()['colorbar_shown']
-    assert recorder.exceptions == []
-
-
 def test_marks_texts_curves_and_shades_round_trip_and_do_not_leak(panel, qapp, recorder):
     two_tiles(panel, qapp)
     marks = [dict(x=1, y=2, symbol='x'), dict(x=3, y=4, symbol='s', colour='r', size=12)]

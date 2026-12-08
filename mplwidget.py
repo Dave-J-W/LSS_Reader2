@@ -260,7 +260,7 @@ def _apply_plot(ax, p, tabwide):
 	return True
 
 
-def apply_plot_options(fig, opts, name=None, first=0):
+def apply_plot_options(fig, opts, name=None):
 	"""Apply a tab's plot options (F112, F114) to the axes of ``fig`` (the
 	canvas ``name``, for its plots' entries): font size (tick labels, axis
 	labels, legend; titles 1.2 x), tick numbers, about how many major ticks
@@ -268,12 +268,11 @@ def apply_plot_options(fig, opts, name=None, first=0):
 	grid; titles; then each plot's entry (renamed labels, fixed ranges,
 	curve styles with the tab's line width and marker size); then the
 	legend. Colour bars take the font size only; insets (``ax._lss_inset``:
-	the residual strips) are left as drawn. ``first``: the place of the
-	figure's first plot in the keys (MplCanvas.plot_first)."""
+	the residual strips) are left as drawn."""
 	from matplotlib.ticker import MaxNLocator
 	opts = dict(PLOT_OPTION_DEFAULTS, **(opts or {}))
 	plots = opts.get('plots') or {}
-	for k, ax in enumerate(main_axes(fig), first):
+	for k, ax in enumerate(main_axes(fig)):
 		styled = _apply_plot(ax, plots.get(plot_id(name, k)), opts)
 		if opts['titles'] == 'hidden':
 			ax.title.set_visible(False)
@@ -614,7 +613,6 @@ def reset_plot_options(fig):
 		ax._lss_fresh = True                          # fixed ranges: applied at the next draw
 	if getattr(fig, '_suptitle', None) is not None:
 		fig._suptitle.set_visible(True)
-	fig._lss_restyled = True                          # a view that skips an unchanged redraw draws afresh (#465)
 
 
 class MplCanvas(FigureCanvas):
@@ -635,9 +633,9 @@ class MplCanvas(FigureCanvas):
 	same picture twice). ``LSS_READER_DRAW_HIDDEN=1`` draws every canvas at
 	once, as before."""
 	defer_hidden = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
-	# the place of this canvas's first plot in the plot options' keys (plot_id): 1 for a canvas whose plot 0 went
-	# elsewhere, so the plots' kept entries stay theirs (the Reflectivity close-up's image, #465 plan 2)
-	plot_first = 0
+	# #415: the resampling of maps (images marked by mark_map) in a saved figure; None: as on screen. Set by the
+	# window from the preference 'map_export'
+	map_export_interpolation = None
 
 	def __init__(self):
 		self.fig = Figure()
@@ -676,6 +674,22 @@ class MplCanvas(FigureCanvas):
 		except RuntimeError:                     # the Qt object is already deleted
 			return False
 
+	def print_figure(self, *args, **kwargs):
+		"""savefig (the toolbar's Save): the maps with the saved figures' resampling (#415), as shown after."""
+		choice = self.map_export_interpolation
+		swapped = []
+		if choice:
+			for ax in self.figure.axes:
+				for im in ax.images:
+					if getattr(im, '_lss_map', False) and im.get_interpolation() != choice:
+						swapped.append((im, im.get_interpolation()))
+						im.set_interpolation(choice)
+		try:
+			return FigureCanvas.print_figure(self, *args, **kwargs)
+		finally:
+			for im, old in swapped:
+				im.set_interpolation(old)
+
 	def paintEvent(self, event):
 		if getattr(self, '_lss_draw_waiting', False):
 			self.draw()                          # #415: shown now; drawn before the old picture is painted
@@ -694,7 +708,7 @@ class MplCanvas(FigureCanvas):
 				if opts is not None or any(getattr(t, '_lss_orig', None) is not None for ax in self.figure.axes
 				                           for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
 					# every step is a no-op when unset; run so that a rename taken back is restored too
-					apply_plot_options(self.figure, opts or {}, self.plot_name(), self.plot_first)
+					apply_plot_options(self.figure, opts or {}, self.plot_name())
 			# F113: the index numbers that fit at this zoom, every draw (any canvas, the Ref Patch window's too)
 			declutter_index_labels(self.figure, show=(opts or {}).get('index', True))
 			declutter_line_markers(self.figure)       # #170: the MCA tab's line markers
@@ -703,6 +717,12 @@ class MplCanvas(FigureCanvas):
 			logging.getLogger('lss_reader').exception('plot options not applied')
 		FigureCanvas.draw(self)
 		self._draw_pending = False               # #415: an idle draw asked for before this one is done
+
+def mark_map(im):
+	"""Mark an image as a map (#415): its resampling follows the Plotting preferences, on screen and in saved
+	figures. Returns it."""
+	im._lss_map = True
+	return im
 
 
 class MplWidget(QtWidgets.QWidget):

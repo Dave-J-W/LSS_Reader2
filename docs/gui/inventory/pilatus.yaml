@@ -107,7 +107,7 @@
   label: ""
   where: "Pilatus"
   handler: ""
-  does: "The Pilatus view's place: the selected frames (at most 4 tiles, one shared colour bar), one summed frame, GISAXS or the GID map with its profiles, each on its own page of the view (#465); since #465 plan 2 the .ui's widget is an empty placeholder (the start-up page), no matplotlib toolbar"
+  does: "The selected frames (at most 6 tiles, sampled, one shared colour bar), one summed frame, GISAXS or GID map; matplotlib toolbar below with Home, Fit all and Auto scale"
   workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid]
   needs: "frames selected"
   shown: always
@@ -195,7 +195,7 @@
   label: "Save image…"
   where: "Pilatus (image toolbar)"
   handler: pilSaveImage
-  does: "Saves the frames shown as PNG, PDF or SVG at 150 dpi, drawn by matplotlib from what the panel shows: the frames or GISAXS with their colour scale, zoom, titles and boxes; the GID map with its three profiles in one figure, laid out as on screen"
+  does: "Saves the frames shown as PNG, PDF or SVG at 150 dpi, drawn by matplotlib from what the panel shows; on the GID map or GISAXS it is the toolbar's Save"
   workflows: [reflectivity, gid, gisaxs, cuts, burn-ref, burn-gid, general]
   needs: "frames, a GID map or GISAXS shown"
   shown: always
