@@ -15,8 +15,9 @@ def test_tools_menu_sits_before_help_and_lists_every_item(window, recorder):
     from lss_toolbox import catalog
     titles = [a.text().replace('&', '') for a in window.menuBar().actions()]
     assert titles.index('Tools') == titles.index('Help') - 1
-    assert set(window.ui.menuTools.toolActions) == {'all'} | {t.id for t in catalog.TOOLS}
+    assert set(window.ui.menuTools.toolActions) == {'all', 'studies'} | {t.id for t in catalog.TOOLS}
     assert window.toolsWindow is None                      # built when first asked for
+    assert window.studiesWindow is None                    # the Studies window too (test_studies.py)
     assert recorder.exceptions == []
 
 

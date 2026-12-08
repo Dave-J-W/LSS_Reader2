@@ -13,6 +13,9 @@ This checklist now serves two uses:
   to `docs/privacy_audit.md`. A finding goes to the owner at once;
 - **the last `claude/local-data-*` pull requests**, opened before the change: review them as below, merge
   them, and open no new ones.
+- **a release tranche** from the private repository LSS_Reader2-private (owner, 2026-12-08): one pull
+  request per batch of `candidate` studies, read against this checklist and the owner's two tests (linked to a
+  lab group? raw data reverse-engineerable?). What stays in the private repository is not reviewed per push.
 
 **The owner's standing rule (2026-11-24):** main man merges these once they pass its privacy review and the
 quick suite in the cloud. It asks the owner only when something private or doubtful shows up. The local agent

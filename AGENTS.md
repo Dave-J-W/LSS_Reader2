@@ -131,6 +131,8 @@ publishing anything derived from private data.
   or dates of private runs.
 - The repository is public, and pushed history is permanent: a leak is fixed forward; only the owner may decide
   otherwise.
+- **Studies on private data write to the private repository LSS_Reader2-private** (owner, 2026-12-08), cloned
+  beside this one; only a release tranche brings anything from it here (`docs/PRIVACY.md`, its `RELEASE.md`).
 
 **Enable the hooks once per clone:** `git config core.hooksPath .githooks`. On Windows, also
 `git config lss.python <path to python.exe>`: a bare `python` can be the Microsoft Store stub.
@@ -227,6 +229,7 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
 | `tests/`, `docs/SYNTHETIC_DATA.md`, `tests/synthetic/` | The suite (`synth.py`, `sweep.py`); synthetic data with a known truth, up to a whole beamtime (`synthetic.beamtime.cached('medium')`) |
 | `sample_data/NX_school/`, `sample_data/pilatus1m_released/` | Real public data: the NX school beamtime; three released Pilatus 1M frames |
 | `sample_data/bu/`, `sample_data/private/` | The owner's private data: git-ignored, never committed. What may be published from it: `docs/PRIVACY.md` |
+| `LSS_Reader2-private` (a private repository, cloned beside this one) | Studies made from private data, and the release tranches that bring some of them here (owner, 2026-12-08); Tools > Studies… shows them |
 
 ## Things that will bite you
 
