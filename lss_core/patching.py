@@ -627,6 +627,9 @@ BETWEEN_SCANS_SPLIT_95 = {'moved': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.048, 
                           'moved_slope': ((0.0, 0.05, 0.0, None), (0.05, 0.25, 0.13, 1.0),
                                           (0.25, math.inf, 0.23, None))}
 SPLIT_KEYS = ('moved', 'still', 'moved_slope')
+# The joint patch adds the between-scan step error by default since 2026-12-08 (owner, #520, after its before and
+# after: on three private beamtimes 21-44 % of a curve's points get larger error bars, NX 6-9 none). Off before.
+DEFAULT_BETWEEN_SCANS = True
 
 
 def between_scan_table(table):

@@ -50,7 +50,7 @@ follow Feldman and Cousins, Phys. Rev. D 57 (1998) 3873 (<https://doi.org/10.110
 | Within-scan excess | counting × s, plus X · net in quadrature; s = 1.08, X = 0.135 % (the median of 17 beamtimes) since 2026-12-08 (#457) | yes | pull SD 0.98–0.99 up to 1e5 counts a point, 0.93 at 1e5–1e6, 0.80 above, on beamtimes not fitted (`lss_core/errors.py`) | `tests/test_error_budget.py` | calibrated; X varies from 0 to 0.47 % between beamtimes, measured at Qz ≥ 0.04 Å⁻¹ only (#457, open) |
 | Monitor | §1 | yes | 0.04 % per frame | I15 | calibrated |
 | Patch scale factors | the joint fit's covariance Σ, carried as y · √(WΣWᵀ)ᵢᵢ and in the sidecar | in the covariance, not in each σ | the sandwich step error was about 10 % low on the NX-like plan (#374) | I10, I27, I28, I29 | exact as a covariance. Since 2026-12-08 a parametric bootstrap of the whole guard by default in scripts (#374, C132); the window's two-stage display is next |
-| Between-scan steps (17c) | X per join, by whether the sample moved and the slope changed (#375) | an option, off by default | 0.80–12 % per join where it applies (`errorwindow.ROWS`) | `tests/test_between_scans.py` | calibrated; off by default |
+| Between-scan steps (17c) | X per join, by whether the sample moved and the slope changed (#375) | yes, by default since 2026-12-08 (#520) | 0.80–12 % per join where it applies (`errorwindow.ROWS`) | `tests/test_between_scans.py` | calibrated; on by default (#520) |
 | Window against export | the Ref Patch window steps through the averaged chain; the export refits scan to scan | — | usually far below 1σ apart, at most 0.84σ on synthetic plans (#440) | — | gap (#440) |
 | An earlier step reweights the next overlap | the merged curve's error column holds the factors' errors | — | R moves by up to 2.5 × 10⁻⁵ relative (#422) | `tests/test_between_scans.py` | gap (#422), small |
 | Legacy stitch | cubic spline in linear intensity | legacy export only | factor 1.2–1.3 % low (P1) | `tests/test_stitching.py` (xfail) | gap, kept: the legacy files never change (rule 3) |
@@ -124,8 +124,8 @@ judgment (2026-12-08), for the owner to overrule.
 
 1. **GID stray light** (up to 10–14 % of a frame near the horizon, a bound) and **GID repeat drift** (4.7 % between
    repeats). Both are larger than any counting error of a GID integral, and neither is in an error bar.
-2. **Reflectivity between-scan steps** (0.80–12 % per join where the sample moved): calibrated but off by default, so
-   a decision rather than a study.
+2. **Reflectivity between-scan steps** (0.80–12 % per join where the sample moved): calibrated; on by default since
+   2026-12-08 (the owner's decision on #520).
 3. **Nominal absorber factors outside a patch** (13–24 % per step, P28): wherever frames are combined on the nominal
    factor (cuts, background images, fluorescence) instead of a measured scale.
 4. **Fit lines' energy calibration** (errors 16–17 % low, #487, parked) and the strong La L lines (#365).

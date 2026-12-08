@@ -115,11 +115,17 @@ def run(tmp_path_factory):
 
 def test_off_changes_nothing(run):
     exp, scans = run
-    base = exp.reflectivity(scans, errors='budget')
-    for off in (None, False):
+    base = exp.reflectivity(scans, errors='budget', between_scans=False)
+    for off in (False, 0):
         r = exp.reflectivity(scans, errors='budget', between_scans=off)
         assert np.array_equal(r.ref, base.ref) and np.array_equal(r.patched, base.patched)
         assert r.settings == base.settings and 'step_terms' not in r.settings
+    # the default since 2026-12-08 (owner, #520): on for the joint patch, off for the legacy one
+    assert patching.DEFAULT_BETWEEN_SCANS is True
+    default, on = exp.reflectivity(scans, errors='budget'), exp.reflectivity(scans, errors='budget', between_scans=True)
+    assert np.array_equal(default.ref, on.ref) and default.settings == on.settings and default.settings['step_terms']
+    leg = exp.reflectivity(scans, errors='budget', method='legacy')
+    assert 'step_terms' not in leg.settings
 
 
 LAST_ONLY = ((0.0, 0.25, 0.0, None), (0.25, math.inf, 0.056, None))   # a step at the last join only
@@ -128,7 +134,7 @@ LAST_ONLY = ((0.0, 0.25, 0.0, None), (0.25, math.inf, 0.056, None))   # a step a
 def test_on_values_unchanged_errors_grow(run):
     """A step at the last join only: today the values stay exactly as they were, and only the errors grow."""
     exp, scans = run
-    base = exp.reflectivity(scans, errors='budget')
+    base = exp.reflectivity(scans, errors='budget', between_scans=False)
     on = exp.reflectivity(scans, errors='budget', between_scans=LAST_ONLY)
     terms = on.settings['step_terms']
     assert terms and set(terms) == {len(on.order) - 2}
@@ -152,7 +158,7 @@ def test_an_earlier_step_moves_the_later_factors_slightly(run):
     of several %; the scans before the second join do not move at all. That is the averaged chain's; the stitched
     output (the default since #379) fits each join on the scans' own points, so its values do not move at all."""
     exp, scans = run
-    base = exp.reflectivity(scans, errors='budget', output='averaged')
+    base = exp.reflectivity(scans, errors='budget', output='averaged', between_scans=False)
     on = exp.reflectivity(scans, errors='budget', between_scans=True, output='averaged')
     assert set(on.settings['step_terms']) == {0, 1}
     assert np.array_equal(on.ref[:, 0], base.ref[:, 0])
@@ -160,7 +166,7 @@ def test_an_earlier_step_moves_the_later_factors_slightly(run):
     assert 0 < rel.max() < 1e-4
     q_second = float(on.per_scan[on.order[2]][:, 0].min())
     assert np.all(rel[on.ref[:, 0] < q_second - 1e-9] == 0)
-    st_base = exp.reflectivity(scans, errors='budget')
+    st_base = exp.reflectivity(scans, errors='budget', between_scans=False)
     st_on = exp.reflectivity(scans, errors='budget', between_scans=True)
     assert np.array_equal(st_on.ref[:, :2], st_base.ref[:, :2])
     assert np.all(st_on.ref[:, 2] >= st_base.ref[:, 2] * (1 - 1e-12))
@@ -181,3 +187,27 @@ def test_legacy_refuses(run):
     exp, scans = run
     with pytest.raises(ValueError, match='joint patch'):
         exp.reflectivity(scans, errors='budget', method='legacy', between_scans=True)
+
+
+def test_an_old_recipe_without_between_scans_remakes_with_it_off(run):
+    """Before 2026-12-08 no between_scans= meant off; the window's recipe now always says it (#520)."""
+    from lss_core import live
+    exp, scans = run
+    old = "ref = exp.reflectivity(%r, errors='budget')\nref.save('x')" % scans
+    call, res, used, pts = live.remake(old, scans, exp)
+    assert np.array_equal(res.ref, exp.reflectivity(scans, errors='budget', between_scans=False).ref)
+    assert 'step_terms' not in res.settings
+    new = "ref = exp.reflectivity(%r, errors='budget', between_scans=True)\nref.save('x')" % scans
+    call, res2, used, pts = live.remake(new, scans, exp)
+    assert np.array_equal(res2.ref, exp.reflectivity(scans, errors='budget').ref) and res2.settings['step_terms']
+
+
+def test_a_drop_and_the_same_point_masked_give_the_same_step(dataset):
+    """The term reads the rows the drops keep (#520): a dropped first point of the later scan must not set the
+    join's first Qz, so the drop and the mask (F92: the same curve) give the same step and the same curve."""
+    exp = Experiment(dataset)
+    scans = sorted(exp.scans)[:2]
+    d = exp.reflectivity(scans, drops={0: [0]})
+    m = exp.reflectivity(scans, mask=[(scans[1], 0)])
+    assert d.settings['step_terms'] == m.settings['step_terms'] and d.settings['step_terms']   # 0.008 here
+    assert np.allclose(d.ref, m.ref, rtol=1e-12, atol=0)

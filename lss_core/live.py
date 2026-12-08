@@ -206,6 +206,8 @@ def remake(recipe, scans, exp, then=None, now=None):
         kw['errors'] = 'legacy'      # written before 2026-11-28, when no errors= meant legacy (lss_core.errors.DEFAULT)
     if call.method == 'reflectivity' and 'step_error' not in kw:
         kw['step_error'] = 'sandwich'   # written before 2026-12-08, when the steps had the fit's own error (#374)
+    if call.method == 'reflectivity' and 'between_scans' not in kw:
+        kw['between_scans'] = False     # written before 2026-12-08, when no between_scans= meant off (#520)
     if call.method in ('cut', 'fluorescence') and 'absfac' not in kw:
         from .absorbers import ABSFAC_10KEV
         kw['absfac'] = ABSFAC_10KEV  # written before 2026-11-29, when no absfac= meant 50 um Al at 10 keV (absorber_model)

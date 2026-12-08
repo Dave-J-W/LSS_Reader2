@@ -82,13 +82,14 @@ def test_on_the_window_and_the_script_agree(three_scans, qapp, recorder, tmp_pat
 
 
 @pytest.mark.gui
-def test_off_by_default_offers_the_term(three_scans, qapp, recorder, tmp_path):
+def test_off_offers_the_term(three_scans, qapp, recorder, tmp_path):
     w = three_scans
-    assert w.prefs['patch_between_scans'] is False
+    assert w.prefs['patch_between_scans'] is True             # on by default since 2026-12-08 (owner, #520)
+    w.setPreference('patch_between_scans', False)
     out = str(tmp_path / 'off')
     _patch_and_export(w, qapp, recorder, out)
     assert not w.refBetweenScansUsed and not w.refStepTerms
-    assert 'between_scans' not in w.reflectivityScript('x')
+    assert 'between_scans=False' in w.reflectivityScript('x')   # always said, so the recipe remakes as it was
     opt = _side(out + '_ref.cov.json')['optional_terms'][0]
     assert opt['applied'] is False and any(opt['provenance']['steps'])
     assert recorder.exceptions == []

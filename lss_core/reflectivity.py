@@ -731,6 +731,27 @@ def drop_points(per_scan, order, points, drops):
     return removed, data_o
 
 
+def without_dropped(per_scan, order, points, drops):
+    """``per_scan`` and ``points`` with the rows the patch dialog's ``drops`` remove taken out of their scans, as a
+    mask of them would (``drop_points``): what the between-scan step error reads (#520: a dropped point must not
+    set a join's first Qz, its minutes or its slope, so a drop and the same point masked give the same term).
+    Unchanged when there are no drops or no point numbers, or the drops can't be placed."""
+    if not drops or not points or any(k not in points for k in order):
+        return per_scan, points
+    try:
+        removed, _ = drop_points(per_scan, order, points, drops)
+    except ValueError:
+        return per_scan, points
+    gone = set(removed)
+    ps, pp = dict(per_scan), dict(points)
+    for k in order:
+        keep = [i for i, p in enumerate(points[k]) if (int(k), int(p)) not in gone]
+        if len(keep) < len(points[k]):
+            ps[k] = np.atleast_2d(np.asarray(per_scan[k], float))[keep]
+            pp[k] = [points[k][i] for i in keep]
+    return ps, pp
+
+
 PATCH_METHODS = ('joint', 'legacy')
 DEFAULT_PATCH_METHOD = 'joint'     # 2026-11-22, the gauntlet (OUTPUT_DECISIONS, COMPARISONS C36)
 

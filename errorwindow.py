@@ -70,7 +70,7 @@ ROWS = (
      'Absorber factor, "cal" (calibrated foils)', ('docs/reports/ref_patch_joint_fit.md', 'docs/studies/excess_remedy_real')),
     ('bad_pixels', 'Bad pixels in the ROI', 'an option', 'a pixel above factor × its neighbours\' median is replaced',
      'Reflectivity tab: Bad Pixel Correction fac (10 suggested)', ('docs/studies/roi_bad_pixels',)),
-    ('between_scans', 'Between scans (step error, 17c)', 'an option, off by default',
+    ('between_scans', 'Between scans (step error, 17c)', 'on by default since 2026-12-08 (#520)',
      'X per join into the factors\' covariance, by whether the sample moved and the slope changed (#375; the '
      'Between scans tab): moved with a changed slope, 3.3 % at Qz 0.05–0.25 (joins ≥ 1 min apart) and 12 % above '
      '0.25; moved otherwise, 0.80 % and 5.6 %; stayed, 0 below 0.25 and 5.6 % above; 0 below 0.05. In the sidecar as the optional term between_scan', 'Preferences, Reduction options, '
@@ -881,8 +881,8 @@ class BetweenScansPage(QWidget):
         head.setObjectName('errBsHeadLabel')
         head.setToolTip('What this tab explains, in words used throughout:\n' +
                         '\n'.join('• %s: %s' % t for t in TERMS) +
-                        '\n\nWhere it is set: Preferences, Reduction options, "Between-scan error" (off by '
-                        'default), or Experiment.reflectivity(between_scans=True). The study: '
+                        '\n\nWhere it is set: Preferences, Reduction options, "Between-scan error" (on by '
+                        'default since 2026-12-08, #520), or Experiment.reflectivity(between_scans=True). The study: '
                         'docs/studies/excess_remedy_real/joins/summary.md.')
         v.addWidget(head)
         split = QSplitter(Qt.Vertical, self)
