@@ -7,6 +7,10 @@ description: "Review and merge a pull request from the owner's local data agent 
 
 **Since 2026-12-02 the sessions on the owner's PC push to `main` directly** (owner: "reduce the overhead of
 the PR diffs looking for private data, instead doing that less frequently"; AGENTS.md "Where to commit").
+**Since 2026-12-08 every session reaches `main` by a pull request that merges itself once CI is green** (owner;
+AGENTS.md "Where to commit", #514). None is reviewed before it merges, so the periodic audit below is the review,
+and anything that could be private belongs in the private repository LSS_Reader2-private.
+
 This checklist now serves two uses:
 - **the periodic audit** of what reached `main`: weekly, before every tag, and when the owner asks. Read every
   file in `git diff --stat <last audited> origin/main` against "What may be published" below, then add a line

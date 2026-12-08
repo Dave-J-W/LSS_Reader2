@@ -49,6 +49,9 @@ in many cases." (`docs/notes/2026-12-08-private-repository.md`, #510)
 - **Here:** only what a release tranche brings, one pull request per batch, judged against the owner's two tests:
   can it be linked back to a particular lab group, and can raw data be reverse-engineered from it? The rules on
   this page and the hooks and audit below apply as before. Its `RELEASE.md` has the steps.
+- **The sink for what could be private** (owner, 2026-12-08: "The private repo should act as a sink for privacy
+  problematic portions"; #514). Pull requests into this repository merge themselves once CI is green, and nobody
+  reviews them first. Whatever might be private goes to the private repository instead; when in doubt, there.
 - **Seeing them:** Tools > Studies… in the reader shows a clone's studies beside the public ones.
 
 ## Released data

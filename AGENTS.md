@@ -102,27 +102,41 @@ on private data are in `docs/PRIVACY.md`.
 push to `chemmatcars/LSS_Reader`, the original this fork came from. Start from
 `git fetch origin && git log -1 --oneline origin/main`.
 
-**Sessions on the owner's PC** (the three lanes) push to `main` directly. Pushing needs no permission.
-- Run `git pull --rebase origin main` before starting and before every push.
-- Never force-push `main` or rewrite pushed history. If a rebase conflicts in someone else's lines,
-  `git rebase --abort` and ask on the task's issue.
+**`main` takes pull requests only, each merged once CI's `quick` is green on its head** (owner, 2026-12-08:
+"PRs that merge themselves. The private repo should act as a sink for privacy problematic portions"; #514).
+- A branch rule on `main` requires the check `quick` for every session alike, since all share one GitHub
+  account; `main` can't be force-pushed or deleted.
+- Nobody reviews these pull requests for privacy. What could be private goes to LSS_Reader2-private instead
+  (`docs/PRIVACY.md`); the hooks still read every push, and main man's periodic audit stays.
+- Never force-push or rewrite pushed history, on any branch.
+- Numbered rows (C-numbers in `COMPARISONS.md`, `DATA_NEEDS` rows, invariant I-numbers) take the next free
+  number after the merge of `origin/main`.
+- If `main` turns red after a merge, the merge's author fixes or reverts it at once, by a pull request.
+
+**Sessions on the owner's PC** (the three lanes) each push one branch, `claude/main-man`, `claude/gui` or
+`claude/local-data`, and let its pull request merge itself:
+
+    git fetch origin && git merge origin/main             # before work and before every push
+    git push -u origin HEAD:claude/<lane>
+    gh pr create --base main --head claude/<lane> --fill  # once per pull request; later pushes join it
+    gh pr merge claude/<lane> --auto --merge              # it merges itself, with a merge commit, once quick is green
+
 - Push when a piece of work is done, and at the latest at the end of every turn that changed files. Work in
   progress may go too, marked "WIP", if the tests of what it touches pass.
-- When main man sets a push order on #55, follow it.
-- Numbered rows (C-numbers in `COMPARISONS.md`, `DATA_NEEDS` rows, invariant I-numbers) take the next free
-  number after the pull.
-- CI checks every push to `main`. If yours turns it red, fix it or revert your commit at once.
+- If its CI turns red, fix it on the branch and push again; `main` stays green meanwhile.
+- After the merge, bring the branch level: `git fetch origin && git merge --ff-only origin/main`.
+- When main man sets a merge order on #55, follow it.
 
-**Cloud sessions** can push only their own `claude/<name>` branch.
+**Cloud sessions** push only their own `claude/<name>` branch.
 - Merge `origin/main` into it before every push.
 - It reaches `main` by a pull request merged with a merge commit, never squash or rebase, once CI is green on
-  the head merged (the `merge-to-main` skill). Main man merges the perf session's; other cloud sessions merge
-  their own.
+  the head merged (the `merge-to-main` skill; `gh pr` is refused in the cloud, so it is done by REST). Main man
+  merges the perf session's; other cloud sessions merge their own.
 - A pull request is a record: never leave one open. Afterwards, bring the branch level with `main`.
 
-**No other branches.** One exception: `claude/figures-on-runner`, which the workflow "figures on the runner"
-pushes. Main man merges its pull request once its quick run is green. **Never merge
-`claude/local-data-mca-encrypted`.**
+**No other branches** than each session's own `claude/<name>`. One exception: `claude/figures-on-runner`, which
+the workflow "figures on the runner" pushes. Main man merges its pull request once its quick run is green.
+**Never merge `claude/local-data-mca-encrypted`.**
 
 ## Privacy
 
