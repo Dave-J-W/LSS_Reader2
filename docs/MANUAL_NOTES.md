@@ -2027,3 +2027,18 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **The Preferences dialog itself is unchanged.** It is built from one table (`prefsdialog.py`): a new option is one
   row there and one key in `lss_core/preferences.py` (and, in the tests, its key in the stored dict of
   `test_gui_preferences.py` and a deliberate rewrite of the dialog's fingerprint).
+
+## Tools > Studies…: the studies, public and private (#510, 2026-12-08)
+
+- **What:** a window listing every study of `docs/studies` and, once the private repository LSS_Reader2-private is
+  cloned, its studies too: each one's summary (its figures fitted to the pane), figures, files and status (private,
+  candidate, released, never). The filter takes any text, for example "candidate" or an issue number. Also
+  `python -m lss_toolbox --studies`. Code: `lss_toolbox/studies.py` (GUI-free), `lss_toolbox/studyview.py`.
+- **When:** to read a study's results and figures without leaving the reader, and to see which private studies wait
+  for a release tranche.
+- **Where it looks:** `$LSS_PRIVATE_STUDIES`, else the folder chosen with Choose folder… (kept as the preference
+  `private_studies_dir`), else a folder named LSS_Reader2-private beside LSS_Reader2 or in the home folder,
+  `Documents/GitHub` (GitHub Desktop), `source/repos`, `git` or `repos`.
+- **Caveats:** the private studies can be read only by those the owner invites to that repository; without a clone
+  the window says how to get one. The packaged program carries no documents, so it links to the public studies on
+  GitHub. The window only reads.

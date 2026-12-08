@@ -479,8 +479,9 @@ GID_ROWS = (
      ('docs/studies/gid_unscaled_seams',)),
     ('stray', 'Stray light, beam path', 'no: not subtracted', '10–14 % of an off-specular frame near the horizon '
      '(a bound)', '—', ('docs/studies/gid_stray_light',)),
-    ('background', 'Background', 'no: subtracted frames\' error not propagated', '—', 'GID worksheet: background '
-     'frames', ('docs/notes/2026-11-29-error-contributions-gid-tab.md',)),
+    ('background', 'Background frame', 'yes (since 2026-12-05, #466)', 'the raw counts minus the scaled background, '
+     'N − kB, binned with the variance N + k²σ_B² (k: the frame\'s raw counts per unit of B, the factor included)',
+     'GID worksheet: background frames', ('docs/COMPARISONS.md',)),
     ('excess', 'Within-scan excess', 'no (no counting scale for GID)', 'not measured for GID; the burn pulls '
      '(SD 1.00–1.25) hint at one', '—', ('docs/notes/2026-11-29-error-contributions-gid-tab.md',)),
     ('repeat', 'Repeat drift (a level measured twice)', 'no', '4.7 % between repeats', '—',

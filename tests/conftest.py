@@ -88,11 +88,33 @@ def is_fitbench_copy(filename):
     return name.startswith(FITBENCH_COPY) and name.endswith('.py') and name not in FITBENCH_KEPT
 
 
+SHARD_ENV = 'LSS_SHARD'      # 'i/N': only every N-th test, from the i-th (CI runs the quick suite as N jobs, tests.yml)
+
+
+def shard_of(nodeids, shard):
+    """The test ids of shard 'i/N': every N-th of ``nodeids`` in sorted order, from the i-th. Spread this way, a
+    file's tests land in every shard, so the shards take about equal time."""
+    try:
+        i, n = (int(x) for x in shard.split('/'))
+    except ValueError:
+        i = n = 0
+    if not 1 <= i <= n:
+        raise pytest.UsageError('%s=%s: give i/N with 1 <= i <= N' % (SHARD_ENV, shard))
+    return set(sorted(nodeids)[i - 1::n])
+
+
 @pytest.hookimpl(tryfirst=True)       # before -m deselects by marker
 def pytest_collection_modifyitems(config, items):
     for item in items:
         if is_fitbench_copy(item.fspath):
             item.add_marker(pytest.mark.fitbench)
+    shard = os.environ.get(SHARD_ENV)
+    if shard:
+        mine = shard_of([it.nodeid for it in items], shard)
+        dropped = [it for it in items if it.nodeid not in mine]
+        if dropped:
+            config.hook.pytest_deselected(items=dropped)
+            items[:] = [it for it in items if it.nodeid in mine]
 
 
 def _wants_serial(config):

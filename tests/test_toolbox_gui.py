@@ -61,7 +61,7 @@ def test_menu_on_a_bare_main_window(qapp, recorder):
     m = menu.install(mw)
     titles = [a.text() for a in mw.menuBar().actions()]
     assert titles == ['File', 'Tools', '&Help']
-    assert set(m.toolActions) == {'all'} | {t.id for t in catalog.TOOLS}
+    assert set(m.toolActions) == {'all', 'studies'} | {t.id for t in catalog.TOOLS}     # studies: test_studies.py
     subs = [a.menu().title() for a in m.actions() if a.menu()]
     assert subs == [name for cat, name in catalog.CATEGORIES if catalog.in_category(cat)]
     m.toolActions['pinhole_beam_profile'].trigger()
@@ -70,6 +70,9 @@ def test_menu_on_a_bare_main_window(qapp, recorder):
     m.toolActions['all'].trigger()
     assert w.stack.currentWidget() is w.overview and 'Burn tests' in w.overview.toPlainText()
     assert mw.toolsWindow is w                  # one window, kept
+    m.toolActions['studies'].trigger()          # a bare main window has no setPreference: the file keeps the folder
+    from lss_toolbox import studyview
+    assert mw.studiesWindow is not None and mw.studiesWindow.host.choose is studyview._choose_into_file
     w.wait_parsers(120)
     w.close()
     mw.close()

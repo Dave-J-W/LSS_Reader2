@@ -171,3 +171,15 @@ def test_a_tests_matplotlib_settings_end_with_it(request):
                                     'axes.spines.right': not before['axes.spines.right'],
                                     'font.size': before['font.size'] + 3})
     assert {k: matplotlib.rcParams[k] for k in before} == before
+
+
+def test_the_shards_of_the_quick_suite_split_it_exactly():
+    """CI runs the quick suite as three jobs (#511): every test in exactly one, a file's tests spread over all."""
+    ids = ['tests/test_%s.py::test_%d' % (f, k) for f in 'abc' for k in range(7)]
+    parts = [conftest.shard_of(ids, '%d/3' % i) for i in (1, 2, 3)]
+    assert sorted(len(p) for p in parts) == [7, 7, 7]
+    assert set.union(*parts) == set(ids) and sum(len(p) for p in parts) == len(ids)
+    assert all({i.split('::')[0] for i in p} == {'tests/test_%s.py' % f for f in 'abc'} for p in parts)
+    for bad in ('0/3', '4/3', '2', 'a/b'):
+        with pytest.raises(pytest.UsageError):
+            conftest.shard_of(ids, bad)

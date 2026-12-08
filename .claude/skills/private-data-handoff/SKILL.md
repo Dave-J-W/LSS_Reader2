@@ -30,6 +30,10 @@ reviews (`review-local-data-pr`).
 
 ## 2. The runner: anonymous labels, summary values, a private key
 
+- **Where the outputs go (owner, 2026-12-08):** a study folder of the private repository LSS_Reader2-private
+  (`--out <clone>/studies/<name>`, with its header; the guard below already allows it, being outside this
+  repository). Real labels are fine there. The anonymous public table below is what a release tranche needs:
+  build it when a tranche asks for one, not for every run.
 - **One entry point** in the study tool or a survey tool in `tests/tools/`:
   - `--real FILE...` or `--spec FILE ...`, finding the items itself with the reader's own tests
     (`series.is_burn`, `burn.is_gid`, the scan's Qz range);
@@ -84,8 +88,8 @@ In this order:
 6. **The expectation:** what the synthetic study predicts for each quantity at the real data's noise, as a
    table. Real results are then read in units of the synthetic SD, and say what each outcome would mean.
 7. **What to publish, and where:** the table's destination, the summary section's heading, which figures may
-   be published (summary figures; frame curves never) and where the others stay
-   (`sample_data/private/figures/`, with how to regenerate them).
+   be published (summary figures; frame curves never) and where the others stay (the study's folder in the
+   private repository, `status: private`, with how to regenerate them).
 8. **How to judge:** thresholds for a disagreement (for example, verdicts differ, or 2 × the larger σ after
    widening a known short interval).
 9. **What is not asked:** no default change, no new estimator before the questions are answered.

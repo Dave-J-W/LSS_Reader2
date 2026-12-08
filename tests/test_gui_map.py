@@ -36,14 +36,17 @@ def test_map_and_inventory_check_against_the_window(tmp_path):
 def test_a_control_missing_from_the_inventory_is_found(window, recorder):
     """The reverse check finds a control the inventory lacks: here the
     covariance box, which joined the window on 2026-11-22 after the
-    inventory was written and was caught only by reading the merge."""
+    inventory was written and was caught only by reading the merge. That
+    every control is inventoried is the release test's
+    (test_map_and_inventory_check_against_the_window): rule 11 lets a new
+    control wait for its entry until then (#512)."""
     sys.path.insert(0, os.path.join(HERE, 'tools'))
     import gui_map
     report = gui_map.Report()
     _, entries = gui_map.load_inventory(report)
     assert report.problems == []
-    assert gui_map.uninventoried_controls(window, entries) == []
+    waiting = set(gui_map.uninventoried_controls(window, entries))    # controls added since the last release
     fewer = [e for e in entries if e['id'] != 'refCovarianceCheckBox']
     assert len(fewer) == len(entries) - 1
-    assert gui_map.uninventoried_controls(window, fewer) == [('QCheckBox', 'refCovarianceCheckBox')]
+    assert set(gui_map.uninventoried_controls(window, fewer)) - waiting == {('QCheckBox', 'refCovarianceCheckBox')}
     assert recorder.exceptions == []

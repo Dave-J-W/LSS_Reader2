@@ -1,0 +1,143 @@
+# The uncertainty account: every error term of every reduction flow
+
+The owner, 2026-12-08: "A fair accounting of all the uncertainty calculations in all of the experiment reduction
+flows is useful, and good to keep updated. It could allow us to forgo some studies until later, and focus on the
+most important issues." (`docs/notes/2026-12-08-uncertainty-account.md`, #513)
+
+**How to read it.** One table per flow. A row is one source of uncertainty: how the reader computes it, whether it
+is in the error bar, its size where it has been measured (with the source), what checks it, and its status:
+
+- **exact**: propagated as the arithmetic requires, checked by a test or an invariant (I-numbers:
+  `docs/physics_notes.md`);
+- **calibrated**: an empirical model measured on real data, with its range;
+- **approximate**: a stated approximation of known size;
+- **gap**: missing or wrong, with its issue or P-number (`docs/PHYSICS_ISSUES.md`);
+- **unmeasured**: its size is not known;
+- **shift**: a systematic shift or blur of the x axis, reported beside the error bars, not in them.
+
+**How it stays current.** A commit that changes an error term changes its row here (AGENTS.md rule 11). Every size
+is quoted from the study, issue or P-number cited. Nothing here was measured anew: this first version is reading
+only (2026-12-08). The program shows the first two flows with live example numbers in Help > Error contributions
+(`errorwindow.py`: `ROWS`, `GID_ROWS`; the split itself is `lss_core/error_budget.py`).
+
+**Method.** First-order propagation of variances and covariances, JCGM 100:2008 (the GUM) §5.2
+(<https://www.bipm.org/en/doi/10.59161/JCGM100-2008E>), as `lss_core/errors.py` and
+`docs/reports/error_propagation.md` set out. Scale-factor covariances follow D'Agostini, Nucl. Instrum. Meth. A 346
+(1994) 306 (<https://doi.org/10.1016/0168-9002(94)90719-6>), `lss_core/uncertainty.py`. Intervals bounded at zero
+follow Feldman and Cousins, Phys. Rev. D 57 (1998) 3873 (<https://doi.org/10.1103/PhysRevD.57.3873>).
+
+## 1. Shared by every flow that counts photons
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| Counting, PILATUS3 pixel | Poisson on the counts the counter saw: FF·g·√n on the rate-corrected counts, not √stored (#388, P49) | yes | √N; √stored was low by ×1.04 at 1e5 cps, ×1.33 at 1e6 (P49) | I3, I4 | exact; the dispersion form awaits DATA_NEEDS 33 |
+| Counting, MCA channel | √N × real/live / M (`lss_core/fitcore/fluorescence.py`) | yes | √N | I22, I32 | exact |
+| Monitor `Monc` | budget model (the default): one amplitude per frame, value · u_M with u_M = 0.04 %, Gaussian (owner, 2026-11-17; `lss_core/errors.py`). Legacy: I²/M³ per pixel (P2, P3) | yes, once per frame | 0.04 % per frame: below a point's counting error up to about 6 × 10⁶ counts | I15, I16 | calibrated (the SR570 + V2F electronics; Student t and counting forms are options) |
+| Monitor dark offset | not subtracted | no | 0.03–0.12 % of typical monitor counts (P21) | — | gap (P21, open) |
+| Monitor gain (SR570 sensitivity) | an option (F52), off by default; patches measure the scale instead | no | the gain changes up to 50× within a file (P26) | — | approximate: matters only across a gain change that no patch spans |
+| Absorbers | no error of their own (owner, 2026-11-17): a patch measures the scale between scans; the calibrated foils are its prior | through the patch | nominal factors off by 13–24 % per step where frames are combined on them (P28) | I17 | calibrated in a patch; approximate elsewhere (P28) |
+| Dead time, MCA | × real/live per spectrum | no | — | — | approximate: the live-time clock taken as exact |
+| Pile-up, MCA | not corrected (`lss_core/pileup.py`, off) | no | — | — | gap (#409, #421) |
+| PILATUS3 rate correction | camserver's table; its own error is the covariance sidecar's optional term `rate_correction` | sidecar only | 0.03 % per pixel at 1e4 cps, 0.33 % at 1e5, 1.2 % at 4e5 (P51) | — | approximate (P51) |
+| PILATUS3 saturation | a reflectivity point whose box holds a full counter is left out, a lower bound (#388) | — | 8,560 of 8,560 clamped pixels caught (P50) | — | exact for reflectivity; gap for GID and burns, which do not flag them yet (P50) |
+| PILATUS3 flat field | camserver's, applied exactly (#390) | no | quantised to 1/1024 (P48) | — | exact |
+
+## 2. Reflectivity: the Ref Patch, joint fit (the default)
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| Counting, signal and background boxes | σ² = N_S/M² + (N_L + N_R)/4M² | yes | — | I4; `tests/test_error_budget_breakdown.py` | exact |
+| Within-scan excess | counting × s, plus X · net in quadrature; s = 1.08, X = 0.135 % (the median of 17 beamtimes) since 2026-12-08 (#457) | yes | pull SD 0.98–0.99 up to 1e5 counts a point, 0.93 at 1e5–1e6, 0.80 above, on beamtimes not fitted (`lss_core/errors.py`) | `tests/test_error_budget.py` | calibrated; X varies from 0 to 0.47 % between beamtimes, measured at Qz ≥ 0.04 Å⁻¹ only (#457, open) |
+| Monitor | §1 | yes | 0.04 % per frame | I15 | calibrated |
+| Patch scale factors | the joint fit's covariance Σ, carried as y · √(WΣWᵀ)ᵢᵢ and in the sidecar | in the covariance, not in each σ | the sandwich step error was about 10 % low on the NX-like plan (#374) | I10, I27, I28, I29 | exact as a covariance. Since 2026-12-08 a parametric bootstrap of the whole guard by default in scripts (#374, C132); the window's two-stage display is next |
+| Between-scan steps (17c) | X per join, by whether the sample moved and the slope changed (#375) | an option, off by default | 0.80–12 % per join where it applies (`errorwindow.ROWS`) | `tests/test_between_scans.py` | calibrated; off by default |
+| Window against export | the Ref Patch window steps through the averaged chain; the export refits scan to scan | — | usually far below 1σ apart, at most 0.84σ on synthetic plans (#440) | — | gap (#440) |
+| An earlier step reweights the next overlap | the merged curve's error column holds the factors' errors | — | R moves by up to 2.5 × 10⁻⁵ relative (#422) | `tests/test_between_scans.py` | gap (#422), small |
+| Legacy stitch | cubic spline in linear intensity | legacy export only | factor 1.2–1.3 % low (P1) | `tests/test_stitching.py` (xfail) | gap, kept: the legacy files never change (rule 3) |
+| ROI box | 2 pixels smaller per dimension than typed | a constant factor | 99.4 % of a σ = 2 px beam collected (P12) | — | approximate (P12, open) |
+| Bad pixels | replaced above factor × the neighbours' median, an option | an option | on synthetic sparse frames up to 11 error bars a point (DATA_NEEDS 16) | — | unmeasured on real data |
+| Qz offset | Qz − Qoff, Qoff proposed by the edge fit (`lss_core/fresnel.py`) | shift | — | `docs/studies/qoff` | shift |
+| Qz resolution | σ_Q, the `.ort`'s sQz | shift (a blur) | ΔQ FWHM 8.9 × 10⁻⁴ Å⁻¹ at 10 keV (DATA_NEEDS 13) | `docs/studies/qz_resolution` | shift |
+
+## 3. GID: the pinhole patch (the default)
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| Counting per (2θ, β) bin | σ = √ΣN / ΣW × the mean monitor; √(ΣN + 1)/ΣW where ΣN is under 3.5 (#448, C123) | yes | — | I51; `tests/test_error_budget_gid.py` | exact |
+| Background frame | the raw counts minus the scaled background, N − kB, with variance N + k²σ_B² (#466, C117) | yes | the map's pulls spread 1.0007 with it, 1.42 without (`tests/test_gid_background_frame.py`) | `tests/test_gid_background_frame.py` | exact |
+| Qz-level joins | σ_level/I = √(hᵀCh), common to a level, so added linearly in integrals and cuts (#245) | yes | — | `tests/test_error_budget_gid.py` | exact as coded |
+| Scan joins along 2θ | the likelihood ratio estimator, chained within a level | yes | bias within ±0.1 % down to 0.026 counts a pixel (P46) | `tests/test_pinhole.py` | exact |
+| Monitor | not in the pinhole path | no | 0.04 % per frame | — | approximate: negligible against the counting |
+| S4–detector distance | calibrated per set by default (#483); its error carried into cut centres (#498) | shift of 2θ | the header's 271 mm was 2–4 % long (P43) | `tests/test_gid_defaults_483.py` | shift; an independent measurement is #508 |
+| Footprint, polarisation, column response | exact corrections in W | no | — | `tests/test_gid_area.py` (P5) | exact |
+| Within-scan excess | none for GID | no | the burn pulls (SD 1.00–1.25) hint at one (`errorwindow.GID_ROWS`) | — | unmeasured |
+| Repeat drift | a level measured twice | no | 4.7 % between repeats (`docs/studies/gid_method_survey`) | — | unmeasured as an error term |
+| Stray light | not subtracted | no | 10–14 % of an off-specular frame near the horizon, a bound (P40, `docs/studies/gid_stray_light`) | — | gap |
+| Saturated pixels | not flagged (P50) | — | — | — | gap |
+
+## 4. GIOXS profiles, cuts and the GISAXS view
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| GIOXS 1-D: profile minus background, then averaged | σ² = Σ_g σ_g²/n² + Σ_k (Σ_g W_gk/n)² σ_bg,k², exact through the interpolation (#448, C122) | yes | coverage 68 % in every case (2,000 draws) | `tests/test_gioxs_errors.py` | exact |
+| Line and area cuts | frames divided by the monitor and multiplied by the absorber factor before cutting (P23), sums in quadrature | yes | — | `tests/test_gui_cuts.py` | exact within a frame; pixel limits off by one (P10, P11) |
+| GISAXS view | the specular column | — | one column, about 0.02° in 2θ (P35) | — | gap (P35, open) |
+
+## 5. MCA spectra, Fit lines and XFNTR
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| Normalised spectrum | legacy σ = √(N + N²/M)/M × real/live; budget √(τ²N/M² + y²u_M²), the monitor once on a window's sum | yes | — | I22, I32 | exact |
+| Absorber factor | absfac**n of the scan (F50), nominal | no | the nominal factors are off by 13–24 % per step (P28) | I17 | approximate (P28) |
+| The reader's line fit | Poisson likelihood; the line's position and width fitted on the series' sum and held for every spectrum | yes (dI) | pull SD 1.08 on real blanks (C66); bias −1.3 % with real line shapes (C69) | `tests/test_fluorescence_width_err.py` | calibrated |
+| The width's error, common to a series | its own column, dI_width (#420) | a column beside dI | — | `tests/test_fluorescence_width_err.py` | exact as coded |
+| Upper limits | Feldman–Cousins 95 % intervals where no line is credible (#261, #364) | a limit | coverage 0.60 → 0.96 on the public 6.1 keV blanks (#364) | I46 | exact |
+| Si escape | fitted on the sum where it matters (`strip_escapes='auto'`) | yes | Ti K mean \|pull\| 3.22 → 0.41 at 6.1 keV (#364) | `tests/test_fluorescence_escape.py` | calibrated |
+| Energy calibration | not in the fit's error | no | errors 16–17 % low, coverage 0.25 off calibration (#487) | — | gap (#487, parked) |
+| Strong La L lines on the broad 6.1 keV blank | — | — | +22 to +44 % high (#365) | — | gap (#365) |
+| Channel-width pattern | checked and reported (#458) | no | — | — | a warning only |
+| MCA Merge (XFNTR) | Σ(y²/σ²)/Σ(y/σ²) (P7) | yes | equals the pooled counts for Poisson points (I22) | I22 | exact for Poisson points |
+
+## 6. EXAFS output
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| μ = IF / I0 | IF's counting error carried through; the monitor's own term in each point; several points of an energy summed first (`lss_core/exafs.py`) | yes | — | `tests/test_exafs.py` | exact as coded |
+| Absorber factor along the scan | the calibrated foils at each point's energy (#363) | no | one foil's factor goes from 5.23 to 3.49 across 6.06–6.68 keV | `tests/test_exafs.py` | approximate: no error of its own |
+| Dead time | × real/live; the 7-element Xspress3 corrects its own | no | — | — | approximate (§1) |
+
+## 7. Burn tests
+
+| Term | How it is computed | In the error bar | Size | Checked by | Status |
+|---|---|---|---|---|---|
+| Reflectivity burn | each frame's counting errors (`lss_core/burn.py`) | yes | — | `tests/test_burn_default.py` | exact |
+| GID burn | the frames' errors as relative weights, their scale from the scatter about the most general model (owner, 2026-11-21) | yes, scatter-scaled | pull SD 1.00–1.25 | `tests/test_burn_faint.py` | approximate by design |
+| Trend model | constant, linear, exponential or double exponential, chosen by AICc (`lss_core/trends.py`) | no | — | — | unmeasured as an error |
+| The stretched GID estimator | a broadening peak on a shoulder reads as an intensity gain (P44) | — | — | — | gap (P44, #143) |
+
+## 8. Where a study pays, and where it can wait
+
+This reading ranks the terms that are **not** in the error bars by their documented size. It is the account's
+judgment (2026-12-08), for the owner to overrule.
+
+**Worth a study first** (large, or unmeasured on real data):
+
+1. **GID stray light** (up to 10–14 % of a frame near the horizon, a bound) and **GID repeat drift** (4.7 % between
+   repeats). Both are larger than any counting error of a GID integral, and neither is in an error bar.
+2. **Reflectivity between-scan steps** (0.80–12 % per join where the sample moved): calibrated but off by default, so
+   a decision rather than a study.
+3. **Nominal absorber factors outside a patch** (13–24 % per step, P28): wherever frames are combined on the nominal
+   factor (cuts, background images, fluorescence) instead of a measured scale.
+4. **Fit lines' energy calibration** (errors 16–17 % low, #487, parked) and the strong La L lines (#365).
+5. **The excess between beamtimes** (X from 0 to 0.47 %, #457): one constant is a compromise.
+
+**Correctness, not size:** #440 (the patch window shows factors that are not the exported ones) and the saturated
+pixels that GID and burns do not flag (P50).
+
+**Small; studies can wait:** the monitor's 0.04 % per frame; the monitor dark offset (≤ 0.12 %, P21); the ROI box
+(0.6 %, P12); #422 (2.5 × 10⁻⁵); the PILATUS3 rate correction below 1e5 cps (≤ 0.33 %, P51).
+
+## Not yet in this account
+
+The alignment fits in SpecPlot, the Qoff and Qc estimators' own errors, the dose and timeline arithmetic, and the
+GID legacy patch (P31–P37). Each gets its rows when someone next changes its error.

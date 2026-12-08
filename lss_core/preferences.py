@@ -152,6 +152,10 @@ OPTIONAL = {
     # the Timeline tab's environment column (#477; mainwindow.timelineWork): absent, the file's first environment-like
     # column is drawn; '' the user chose "Environment: none"; a name, that column
     'timeline_env': str,
+    # Tools > Studies…: the clone of the private repository LSS_Reader2-private chosen in the Studies window (owner,
+    # 2026-12-08; lss_toolbox.studies.find_private); absent, the clone is looked for beside the reader and where
+    # clones usually go
+    'private_studies_dir': str,
 }
 
 
