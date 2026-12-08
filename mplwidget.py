@@ -613,6 +613,7 @@ def reset_plot_options(fig):
 		ax._lss_fresh = True                          # fixed ranges: applied at the next draw
 	if getattr(fig, '_suptitle', None) is not None:
 		fig._suptitle.set_visible(True)
+	fig._lss_restyled = True                          # a view that skips an unchanged redraw draws afresh (#465)
 
 
 class MplCanvas(FigureCanvas):

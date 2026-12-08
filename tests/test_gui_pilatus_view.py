@@ -351,18 +351,39 @@ def test_save_image_writes_the_frames_shown(loaded, qapp, recorder, tmp_path, mo
     assert recorder.exceptions == []
 
 
-def test_save_image_on_the_gid_map_page_is_the_toolbars_save(loaded, qapp, recorder, monkeypatch):
+def test_save_image_on_the_gid_map_page_writes_the_map_and_its_profiles(loaded, qapp, dataset, recorder, monkeypatch,
+                                                                        tmp_path):
+    """Save image… on the GID patched result (#465 plan 2): one figure of the map, its colour bar and its three
+    profiles (views.gid_result.figure_for), not the matplotlib toolbar's Save of a page nothing draws on now."""
+    import dataclasses
+    from views import gid_result
     w = loaded
     _frames(w, qapp)
     w.pilFigureReset()
     assert w.ui.pilStack.currentIndex() == 1
-    calls = []
+    calls, made = [], []
     monkeypatch.setattr(w.ui.pilMplWidget.toolbar, 'save_figure', lambda *a: calls.append(a))
     w.ui.pilSaveImagePushButton.click()                     # the page cleared, nothing drawn on it: nothing to save
     assert calls == []
-    w.ui.pilMplWidget.canvas.fig.add_subplot(111).imshow(np.ones((4, 4)))       # a map drawn there
-    w.ui.pilSaveImagePushButton.click()
+    w.ui.pilMplWidget.canvas.fig.add_subplot(111).imshow(np.ones((4, 4)))       # a map drawn there (until Task 8
+    w.ui.pilSaveImagePushButton.click()                     # removes the page): the toolbar's Save
     assert len(calls) == 1
+    sweep.state_pilatus_one_frame(w, qapp, dataset)        # a GID map of one frame: the legacy patch, in angles
+    w.seriesWhere = {}
+    w.updateToolAvailability()
+    w.gidParams = dataclasses.replace(w.gidParams, pinhole=False)
+    w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Angles'))
+    qapp.processEvents()
+    w.gidPatchPushButton.click()
+    qapp.processEvents()
+    assert w.pilGIDshow == 1 and w.ui.pilStack.currentWidget() is w.ui.pilGidPage
+    real = gid_result.figure_for
+    monkeypatch.setattr(gid_result, 'figure_for', lambda st, *a, **k: (made.append(real(st, *a, **k)), made[-1])[1])
+    recorder.save_name = str(tmp_path / 'gid.png')
+    w.ui.pilSaveImagePushButton.click()
+    assert len(calls) == 1 and (tmp_path / 'gid.png').stat().st_size > 1000    # not the toolbar's Save
+    assert len(made) == 1 and len(made[0].axes) == 5        # the map, its colour bar, the three profiles
+    assert len([a for a in made[0].axes if a.images]) == 1 and len([a for a in made[0].axes if a.lines]) == 3
     assert recorder.exceptions == []
 
 
