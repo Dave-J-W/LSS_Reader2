@@ -233,13 +233,17 @@ status bar, whose tooltip names who has the file open.
 
 ## Preferences
 
-**File → Preferences** holds the settings kept between sessions, in one window of groups:
+**File → Preferences** holds the settings kept between sessions, in one window: a table of groups in three
+columns, with the explanations in the tooltips. Reduction options is the first column; Absorber foils, Ref
+Patch, Reflectivity errors and Fluorescence detector the second; Saving, ORSO header, Layout and Plotting the
+third.
 
 | Group | What it sets |
 |---|---|
 | Reduction options | For each action with an old and a new method, which one it uses; the reflectivity output; the PILATUS3 reading; fits on worker processes ([chapter 2](02_normalisation.md#old-and-new-methods)) |
 | Absorber foils | Whether the calibrated foil thicknesses are used, at every energy of the aluminium foils ([chapter 2](02_normalisation.md#absorbers)) |
-| Ref Patch | When a join uses the foils' known ratio instead of its fitted factor; the foil prior; the between-scan error ([chapter 5](05_reflectivity.md#the-known-ratio)) |
+| Ref Patch | When a join uses the foils' known ratio instead of its fitted factor; the foil prior; the between-scan error, on by default ([chapter 5](05_reflectivity.md#the-known-ratio)) |
+| Reflectivity errors | "One count more per box below" N background counts per box (3.5 by default; 0 turns it off): a point whose background boxes hold fewer counts than that gets one count more in each box's counting error, so its error bar is not 0 or too small. Values never change; the legacy error model ignores it |
 | Fluorescence detector | Which elements of the seven-element detector are summed ([chapter 8](08_fluorescence.md#the-detector)) |
 | Saving | Whether Save asks for a note, whether reductions save themselves, and whether a file's own settings come back when it is opened ([chapter 11](11_saving.md)) |
 | ORSO header | The name and affiliation written in the header of the `.ort` files ([chapter 5](05_reflectivity.md)) |
@@ -250,7 +254,11 @@ The **ngui (new layout, prototype)** box in the Layout group opens a second wind
 proposed layout. Nothing in it works; its tooltips say where each control lives today.
 
 Preferences are kept in `~/.lss_reader/preferences.json`. The display settings of the Pilatus tab (zoom,
-colour map, scale) are kept too, but are reset when another SPEC file is opened.
+colour map, scale) are kept too, but are reset when another SPEC file is opened. Five settings that used to
+be forgotten at a restart are kept now: the Timeline tab's Dose box and its Environment column, the Reflectivity
+Export's "+ legacy" box, the burn options' estimator once you have chosen it, and whether a GID patch starts
+in the background (set in the preferences file only). (A 'stretched' estimator
+chosen before 2.1.5 reads as 'separated' until you pick it again.)
 
 **Fits on worker processes** (Reduction options, on by default) starts a few worker processes in the
 background when the program opens. Many small fits then run on them at once: a burn test's frames, and

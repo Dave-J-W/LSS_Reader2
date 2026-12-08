@@ -98,11 +98,19 @@ The **Errors** pane (View → Errors, or click the errors badge) chooses how the
   the scan's own scatter, or Counting (a fixed fraction, the dark counts' scatter, and the quanta per
   count). The Gaussian and Student t values describe the present Monc electronics (an SR570 amplifier and
   a voltage-to-frequency converter). Re-measure them if the electronics change.
-  - **Counting scale** (1.12 by default) multiplies the counting part of each reflectivity point's error.
-    Real points scatter about 1.12 times their counting errors within a scan, and with this scale the
-    error bars come out honest on real data. On NX school the reflectivity error bars are about 11 %
-    larger than the legacy ones; the values do not change. 1 leaves the counting part as Poisson. It does
-    not cover the misses between scans ([chapter 5](05_reflectivity.md)).
+  - **Counting scale** (1.08 by default) multiplies the counting part of each reflectivity point's error.
+  - **Excess fraction (%)** (0.135 by default) adds a scatter of that fraction of each point's net, in
+    quadrature, independent from point to point. 0 adds nothing.
+  - Together they are the scatter that real points show within a scan, beyond their counting errors: the
+    counting part alone scales with the counts, and the excess fraction holds at the brightest points, where
+    1.12 alone read too small. Held out on 17 real beamtimes, the pair reads close to honest at low counts and
+    errs high at the brightest points. The 0.135 % is the beamtimes' median; it differs between them (0 to
+    0.47 %), so one value is a compromise. On NX school 6–9 the error bars are about 0.4 % smaller than with
+    1.12 alone (median), up to 40 % larger on the bright plateau; the values move by at most 4.4 × 10⁻⁴. Against the legacy model
+    the error bars are about 8 % larger.
+    1 and 0 leave the counting part as Poisson. Neither covers the misses between scans
+    ([chapter 5](05_reflectivity.md)). They apply to reflectivity only; MCA spectra and GID bins keep the
+    counting part as Poisson. A workbook saved before the excess fraction existed restores it as 0.
 - **Legacy:** the monitor treated as Poisson on every pixel and added in quadrature, with no counting
   scale. These are the numbers the reader gave before 2026-11-28. Choose it to reproduce files made
   earlier, or the legacy export exactly.

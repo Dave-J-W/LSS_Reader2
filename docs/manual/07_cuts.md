@@ -61,6 +61,14 @@ background, weighted by the error bars. The fits are drawn dashed over the cuts,
 area, with errors and χ²/dof, are listed in the Messages pane. A fit that does not describe its data says
 so, and a cut with nothing above the background says "no peak stands 5.0 sigma above the background".
 
+On an H cut of a GID map made at a calibrated S4–detector distance (the default,
+[chapter 6](06_gid.md#calibrating-the-s4detector-distance)), a peak's centre reads
+"centre ± total (fit, S4 distance)": the fit's error and the distance's in quadrature, since the whole map
+moves with the distance (about 0.02° per mm at 5° from the arm). Quote the total when comparing peak
+positions. Save fits writes `centre_err_distance` and `centre_err_total` beside `centre_err`, which stays the
+fit's, and the workbook's Fits sheet keeps both. Nothing is added for a typed or header distance, or for V
+cuts (along β or Qz); there the columns are empty.
+
 **Fit options...** (docked on the right) sets:
 
 - the shape: Gaussian, Lorentzian or pseudo-Voigt;
