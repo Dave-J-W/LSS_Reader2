@@ -126,3 +126,41 @@ def test_analyze_on_a_1m_frame_finds_the_spot_as_ref_patch_does(window, qapp, re
     qapp.processEvents()
     assert w.cen == [beam, w.pilY[i]]
     assert recorder.exceptions == []
+
+
+def test_ref_patch_flags_a_band_along_the_row_as_scripts_do(window, qapp, recorder, tmp_path):
+    """#506 (owner, 2026-12-07: flag it only): a 1M scan with a flat band along the beam's row. Ref Patch lists the
+    same shares as Experiment.reflectivity, says which frames are half band or more, marks them once the patch is
+    on show, counts them in the provenance tip and saves the shares with the R; the curve is as without the flag."""
+    from synthetic import pilatus1m as p1m
+    from lss_core.experiment import Experiment
+    from lss_core import reflectivity
+    from test_row_band import BAND, QUIET
+    spec, truth = p1m.make_run(str(tmp_path / 'data'), kinds=('following',), seed=5, band=BAND, **QUIET)
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    w.prefs['auto_save'] = False
+    sweep._select_scans(w, qapp, [w.scanRow(1)])
+    sweep._select_images(w, qapp)
+    w.ui.pilRefPatchPushButton.click()
+    qapp.processEvents()
+    ref = Experiment(spec).reflectivity([1], errors=w.errorModel, rrf=False)
+    assert [r[:2] for r in w.refRowBand] == [r[:2] for r in ref.row_band]
+    assert np.allclose([r[3] for r in w.refRowBand], [r[3] for r in ref.row_band], rtol=1e-12, atol=0)
+    flagged = sorted((s, p) for s, p, _, _ in ref.row_band_flagged)
+    assert flagged and len(flagged) < len(truth)
+    assert sorted((f['scan'], f['frame']) for f in w.refFlagsPending if f['kind'] == 'band') == flagged
+    said = [m for m in recorder.messages if 'band along the beam' in m]
+    assert len(said) == 1 and 'open circle' in said[0]
+    if hasattr(w, 'uirefpatch'):                              # Finish, when a patch window opened
+        w.uirefpatch.nextPushButton.click()
+        qapp.processEvents()
+    assert getattr(w, 'refpatchindex', 0) == 1, getattr(w, 'refpatchindex', None)
+    assert len(w.refFlagMarks.get('band', [])) == len({truth[p].qz for _, p in flagged})
+    labels = [l.get_label() for l in w.ui.refRefDataPlotwidget.canvas.ax.get_lines()]
+    assert 'band along the row: half the box or more' in labels
+    assert 'band along the row in %d frame' % len(flagged) in w.refProvenanceLabel.toolTip()
+    saved = w.refWorkbookItems(covariance=False)[0]['settings']['row_band']
+    assert [tuple(r[:2]) for r in saved] == [r[:2] for r in ref.row_band]
+    assert reflectivity.ROW_BAND_WARN == 0.5
+    assert recorder.exceptions == []

@@ -156,12 +156,34 @@ def edge_sqz(data, qc=None, energy_kev=10.0, beta=None, bootstrap=SQZ_BOOTSTRAP,
                                              ('; flags: ' + ', '.join(f.flags)) if f.flags else ''))
 
 
-def write_ort(path, data, spec_file, scans, wavelength, sqz=None, qc=None, beta=None, **kw):
+ROW_BAND_QZ_TOL = 5e-5     # a frame's Qz and a curve row's: the same point (as the window's marks match them)
+
+
+def row_band_column(qz, row_band):
+    """#506: each curve row's largest share of a band along the 1M's row among the frames at its Qz
+    (``row_band``: (scan, point, qz, share) of every 1M frame, ``ReflectivityResult.row_band``); NaN where no frame
+    is at that Qz."""
+    q = np.asarray(qz, float)
+    out = np.full(len(q), np.nan)
+    for _, _, fq, share in row_band or ():
+        if not np.isfinite(share):
+            continue
+        k = np.nonzero(np.abs(q - float(fq)) < ROW_BAND_QZ_TOL)[0]
+        out[k] = np.where(np.isnan(out[k]), share, np.maximum(out[k], share))
+    return out
+
+
+def write_ort(path, data, spec_file, scans, wavelength, sqz=None, qc=None, beta=None, row_band=None, **kw):
     """Write ``path`` (.ort): the header (``header``; its keywords) and the columns Qz R sR [sQz]. ``sqz``:
     None, sQz from ``data``'s fourth column when it has one with finite values; 'edge', σ_Q from the curve's
     own critical edge (``edge_sqz`` at ``qc`` and ``beta``, the energy from ``wavelength``), or no sQz
     column with the reason in the header where that fit is flagged; a number, that σ_Q on every row.
-    Returns the path."""
+
+    ``row_band`` (#506; owner, 2026-12-07: flag it only): the 1M frames' shares of a band along the row
+    (``ReflectivityResult.row_band``). The header's comment lists the rows at
+    ``reflectivity.ROW_BAND_WARN`` or more, and with an sQz column a fifth column ``row_band`` gives every
+    row's share (``row_band_column``). ORSO's fourth column is sQz, so there is no fifth column without one.
+    R is as measured. Returns the path."""
     from orsopy import fileio as fo
     d = np.asarray(data, float)
     if d.ndim != 2 or d.shape[1] < 3:
@@ -181,6 +203,24 @@ def write_ort(path, data, spec_file, scans, wavelength, sqz=None, qc=None, beta=
             if not (math.isfinite(sigma) and sigma > 0):
                 raise ValueError('ORSO export: sQz must be a positive number')
         d = d[:, :3] if sigma is None else np.column_stack([d[:, :3], np.full(len(d), sigma)])
+    extra = None
+    if row_band:
+        from . import reflectivity as refl
+        share = row_band_column(d[:, 0], row_band)
+        hit = np.nonzero(share >= refl.ROW_BAND_WARN)[0]
+        said = ('%d row%s of this curve (Qz %s) hold%s a 1M frame whose signal box is %d %% or more a band along '
+                "the beam's row, which the background boxes across the row leave in: kept as measured, flagged "
+                '(#506).' % (len(hit), 's' if len(hit) != 1 else '', ', '.join('%.4f' % d[k, 0] for k in hit),
+                             '' if len(hit) != 1 else 's', round(100 * refl.ROW_BAND_WARN))) if len(hit) else None
+        if said:
+            comment = said if not comment else comment + ' ' + said
+        if d.shape[1] >= 4:
+            extra = share
     info = header(d, spec_file, scans, wavelength, comment=comment, **kw)
+    if extra is not None:
+        info.columns.append(fo.Column('row_band', comment="the share of the 1M signal box a band along the beam's "
+                                      'row accounts for, the largest of the frames at this Qz (#506); NaN: no 1M '
+                                      'frame'))
+        d = np.column_stack([d, extra])
     fo.save_orso([fo.OrsoDataset(info, d)], path)
     return path

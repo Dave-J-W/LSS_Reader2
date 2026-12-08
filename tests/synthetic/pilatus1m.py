@@ -34,6 +34,8 @@ writes them the same way, and the kind lives only in the truth (``Frame.kind``, 
 - a streak on the beam's side of the spot, along the motion: an exponential of length ``streak_px``, from 4 px
   out, holding ``streak_share`` of the spot's counts;
 - a flat background, ``background`` counts per pixel per second;
+- optionally (``band``, #506) a flat band along the beam's row, narrow across it, which the reader's background
+  boxes (across the row) leave in the net;
 - Poisson noise on everything, with a fixed seed;
 - the 1M's module gaps at -1, as in the real files: five modules of 195 rows with 17-row gaps, two of 487
   columns with a 7-column gap, and two dead single columns. Also ``bad_pixels`` scattered pixels at -2. These
@@ -111,6 +113,8 @@ class Kind:
     lag: int = 0
     beam_error: tuple = (0.0, 0.0)   # file (rows, cols) from the header's beam pixel to the true one
     patch: tuple = None          # a brighter rectangle: (file row, file col, rows, cols, counts per pixel per second)
+    band: tuple = None           # #506: a flat band along the beam's row, (counts per pixel per second on its centre
+    #                              line, σ across the row in px, half-length along the row in px), on the beam's line
 
 
 PRESETS = {
@@ -231,21 +235,46 @@ def spot_image(row, col, sigma_along, sigma_across, streak_share, streak_px, tow
     return shape, (r0, c0)
 
 
-def frame(kind, j, row, col, rng, m, noise=True):
-    """One frame of ``kind`` at point ``j`` with its spot at (row, col): int32 counts with the mask applied, and
-    the expected net counts."""
+def band_image(kind):
+    """#506: the expected counts per second of ``kind.band`` on the whole frame (zeros without one): along the file
+    rows (the reader's row), centred on the true beam's file column, Gaussian across it."""
+    out = np.zeros((H, W))
+    if kind.band is None:
+        return out
+    level, sigma, half = kind.band
+    y0 = kind.beam[1] + kind.beam_error[0]
+    x0 = kind.beam[0] + kind.beam_error[1]
+    cols = np.arange(W) - x0
+    a, b = max(int(round(y0 - half)), 0), min(int(round(y0 + half)) + 1, H)
+    out[a:b, :] = level * np.exp(-0.5 * (cols / sigma) ** 2)
+    return out
+
+
+def expected_parts(kind, j, row, col):
+    """(spot, band, flat background) expected counts of point ``j`` with its spot at (row, col), each (H, W): what
+    ``frame`` draws its Poisson counts from (the patch is in the background), for a test's truth (#506)."""
     q = kind.qz[j]
     t = kind.seconds
     n = kind.n0 * (kind.qz[0] / q) ** kind.power * t
     sa = kind.sigma_along[0] + kind.sigma_along[1] * q
     toward = 1 if kind.beam[1] > row else -1
     shape, (r0, c0) = spot_image(row, col, sa, kind.sigma_across, kind.streak_share, kind.streak_px, toward)
-    lam = np.full((H, W), kind.background * t)
+    spot = np.zeros((H, W))
+    rs, cs = slice(max(r0, 0), min(r0 + shape.shape[0], H)), slice(max(c0, 0), min(c0 + shape.shape[1], W))
+    spot[rs, cs] = n * shape[rs.start - r0:rs.stop - r0, cs.start - c0:cs.stop - c0]
+    bg = np.full((H, W), kind.background * t)
     if kind.patch is not None:
         pr, pc, ph, pw, level = kind.patch
-        lam[pr:pr + ph, pc:pc + pw] += level * t
-    rs, cs = slice(max(r0, 0), min(r0 + shape.shape[0], H)), slice(max(c0, 0), min(c0 + shape.shape[1], W))
-    lam[rs, cs] += n * shape[rs.start - r0:rs.stop - r0, cs.start - c0:cs.stop - c0]
+        bg[pr:pr + ph, pc:pc + pw] += level * t
+    return spot, band_image(kind) * t, bg
+
+
+def frame(kind, j, row, col, rng, m, noise=True):
+    """One frame of ``kind`` at point ``j`` with its spot at (row, col): int32 counts with the mask applied, and
+    the expected net counts (the spot's; a band is not in them)."""
+    spot, band, bg = expected_parts(kind, j, row, col)
+    lam = spot + band + bg
+    n = kind.n0 * (kind.qz[0] / kind.qz[j]) ** kind.power * kind.seconds
     img = rng.poisson(lam).astype(np.int32) if noise else np.round(lam).astype(np.int32)
     img[m < 0] = m[m < 0]
     return img, n

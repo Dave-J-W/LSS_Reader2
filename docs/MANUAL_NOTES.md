@@ -1949,3 +1949,11 @@ drawn by pyqtgraph: zoom with the mouse, readout below the view" and "Save image
 - **Read once:** a frame is read from disk once per series and kept (at most 256 frames, the oldest dropped first), so stepping back and forth, or playing again, does not read the files again. A new series or SPEC file starts the memory afresh.
 - **The zoom:** "zoom on the ROI" sets the view around the boxes when the series or that check box changes; a zoom you make is kept while the frames play. Unticked, the whole frame is shown.
 - **Caveat:** display only: the boxes are placed from the raw counts as before, and no saved number changes.
+
+## Ref Patch on Pilatus 1M frames: a box that is half band along the row is flagged (#506, 2026-12-07)
+
+- **Control:** Ref Patch (and `Experiment.reflectivity`) on Pilatus 1M frames, its message and the Reflectivity plot's marks.
+- **What it does:** on some followed scans a flat band runs along the beam's row, and the 1M's background boxes (across the row) leave it in the net. Each frame's share of the box that such a band accounts for is read 16-32 px either side of the box along the row. A frame at half or more is named in Ref Patch's message, marked with an open green circle on the Reflectivity plot, and counted in the provenance tooltip. The shares are saved with the R, and the `.ort` export lists the flagged rows in its header, plus a `row_band` column when it has an sQz column.
+- **When to use it:** look at the flagged points before fitting. Where the band is most of the box, R there is mostly band, not the reflection, and the curve can level off at a floor.
+- **Caveat:** the net is kept as measured; the owner chose a flag over subtracting the band (2026-12-07). The 16-32 px windows assume the band is flat there; a spot's own streak in a window reads as band.
+- **Where:** `lss_core/reflectivity.py` `row_band_share` (`ROW_BAND_WARN`, `ROW_BAND_WINDOW`); `lss_core/orso.py` `write_ort`; `mainwindow.py` Ref Patch; its row in `OUTPUT_DECISIONS.md`.

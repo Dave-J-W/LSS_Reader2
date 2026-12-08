@@ -98,6 +98,11 @@ AXES = ('rows', 'columns')
 
 MASKED_WARN = 0.25      # #463: a signal box with this fraction of its pixels left out (tiers 0-1) is listed: its
 #                         sum over the rest times n / m assumes the light is as bright under the gap (assumption)
+ROW_BAND_WARN = 0.5     # #506 (owner, 2026-12-07: flag it only): a 1M signal box whose net is at least this share of a
+#                         flat band along the beam's row is flagged. The cross-row background boxes leave such a band in
+#                         the net: on followed scans of one newer beamtime a quarter of the frames at Qz 0.6-0.8 were
+#                         three-quarters band or more
+ROW_BAND_WINDOW = (16, 32)   # px beyond the signal box's edges, along the row, either side: where the band is read
 SEARCH_1M = 15        # pixels searched beyond the 1M spot's possible span (#238; it fell up to 13 px short, #236)
 SPOT_SIGN_1M = -1     # a 2026 run's 1M spot sat at smaller column index than the beam (#236); before 2019, larger
 SPOT_BOX = 3          # the box summed to find a 1M spot: one hot pixel can't outshine a spot 1-2 px wide
@@ -426,6 +431,37 @@ class SpotTrack:
         return cen if self.add(qz, cen, beam, np.shape(image)) else None
 
 
+def row_band_share(image, boxes, window=ROW_BAND_WINDOW):
+    """#506: the share of a 1M signal box's net that a flat band along the beam's row would account for. ``boxes``:
+    the signal box, then the two background boxes across the row (``TwoDDetector.roiParts['boxes']`` of an
+    axis='columns' ``frame_row``). Over the signal box's rows, each column's sum less the background boxes' mean per
+    pixel; the band is the mean of those column sums ``window`` px beyond the box's edges along the row (both sides,
+    cut at the frame's edge), over their mean in the box. Negative pixels (the 1M's gaps and bad pixels) are left
+    out. 1: the box holds only band; about 0: a compact spot on nothing. NaN when the box's net is not positive or
+    no band column is on the frame."""
+    img = np.asarray(image, float).copy()
+    img[img < 0] = np.nan
+    sig = boxes[0]
+    rows, cols = sig
+    bgp = np.concatenate([img[b].ravel() for b in boxes[1:3]]) if len(boxes) >= 3 else np.zeros(1)
+    level = np.nanmean(bgp) if np.isfinite(bgp).any() else 0.0
+    width = img.shape[1]
+
+    def columns(a, b):
+        a, b = max(a, 0), min(b, width)
+        if b <= a:
+            return np.zeros(0)
+        part = img[rows, a:b] - level
+        ok = np.isfinite(part).any(axis=0)
+        return np.nansum(part, axis=0)[ok]
+    box = columns(cols.start, cols.stop)
+    lo, hi = window
+    band = np.concatenate([columns(cols.start - hi, cols.start - lo), columns(cols.stop + lo, cols.stop + hi)])
+    if not box.size or not band.size or not np.mean(box) > 0:
+        return float('nan')
+    return float(np.mean(band) / np.mean(box))
+
+
 def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
               direction, distance, low_qz_slit, roi_bad_pixel_factor=None, axis='rows', shift=0.0, search=3,
               track=None, saturated=None, tiers='detector', sigma_rate=None):
@@ -458,7 +494,9 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
     frame's rate-correction error per pixel (``pilatus3.PixelErrors.sigma_rate``,
     #388); info then adds 'sigma_rate', its sum over the signal box (fully
     correlated, and the background's left out: conservative), and 'rate_rel',
-    that over the net signal (NaN where the net is not positive).
+    that over the net signal (NaN where the net is not positive). With a
+    ``track`` (the 1M), info adds 'row_band': ``row_band_share`` of the frame
+    (#506; a flag, the net is as before: ``ROW_BAND_WARN``).
     """
     if not isinstance(tiers, str):
         detector.pixelTiers = tiers
@@ -527,7 +565,7 @@ def frame_row(detector, image, error, monitor, beam_xy, qz, slit, bg_offset_deg,
         info['sigma_rate'] = sr
         info['rate_rel'] = sr / raw_net if raw_net > 0 else float('nan')
     if track is not None:
-        info.update(found=found, search=region)
+        info.update(found=found, search=region, row_band=row_band_share(image, detector.roiParts['boxes']))
         if found:
             track.add(qz, (cenx, ceny), beam, np.shape(image))
     return row, info

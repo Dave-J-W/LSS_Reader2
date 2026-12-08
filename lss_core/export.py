@@ -280,7 +280,7 @@ def _write_ort(rec, path, spec_file, options):
                    start_date=start, sqz='edge', qc=qc, beta=o.get('beta'),
                    owner_name=options.get('owner_name', ''), owner_affiliation=options.get('owner_affiliation', ''),
                    sample_name=o.get('sample', ''), corrections=list(o.get('corrections') or []),
-                   call=rec.recipe, version=lss_core.__version__)
+                   call=rec.recipe, version=lss_core.__version__, row_band=st.get('row_band'))
 
 
 def saved_covdata(rec):

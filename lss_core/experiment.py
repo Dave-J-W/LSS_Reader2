@@ -179,6 +179,14 @@ class ReflectivityResult:
     #                                                    drops, the factor and its source; the atlas, 2026-12-04)
     masked_boxes: list = field(default_factory=list)   # (scan, point, fraction): signal boxes with at least
     #                                                    reflectivity.MASKED_WARN of their pixels left out (#463)
+    row_band: list = field(default_factory=list)       # (scan, point, qz, share) of every 1M frame: the share of its
+    #                                                    box's net a flat band along the row accounts for (#506, a
+    #                                                    flag: reflectivity.ROW_BAND_WARN; the net is as before)
+
+    @property
+    def row_band_flagged(self):
+        """(scan, point, qz, share) of the 1M frames whose box is at least ``ROW_BAND_WARN`` band (#506)."""
+        return [r for r in self.row_band if r[3] >= refl.ROW_BAND_WARN]
 
     def covariance(self, method=None, error_column=None):
         """The stitched curve with its covariance, as written to the
@@ -793,7 +801,10 @@ class Experiment:
         touches a chip boundary (a warning: larger pixels, charge sharing). #463: a frame without a detector record
         (the Pilatus 1M) leaves its negative pixels (module gaps -1, bad pixels) out the same way;
         ``masked_boxes`` lists (scan, point, fraction) where a signal box lost at least ``MASKED_WARN`` of its
-        pixels so.
+        pixels so. ``row_band`` (#506; owner, 2026-12-07: flag it only) gives (scan, point, qz, share) for every 1M
+        frame: the share of its box's net that a flat band along the beam's row accounts for, which the background
+        boxes across the row leave in (``reflectivity.row_band_share``). ``row_band_flagged`` holds those at
+        ``ROW_BAND_WARN`` or more, and a note says how many. The net is not changed.
 
         ``output`` (#379, #341; None is 'stitched', the default since 2026-12-03): the curve ``patched``, ``ref``
         and ``rrf`` hold. 'stitched': every factor fitted (``patching.chain``), every measured point scaled by its
@@ -814,6 +825,7 @@ class Experiment:
         full = []                          # (scan, point, n signal, n background): full counters in the boxes (#388)
         chips = []                         # (scan, point): signal box on a chip boundary (#391)
         lost = []                          # (scan, point, fraction): signal box largely left out (#463)
+        band = []                          # (scan, point, qz, share): a 1M box's share of band along the row (#506)
         rates = {}                         # (scan, point): the rate correction's relative error (#388)
         roi_offsets = {}                   # (scan, point): the spot from the expected pixel, every frame (#449)
         frames = self.frames(scans)                    # one listing of the folders (a round trip each on a share)
@@ -848,6 +860,8 @@ class Experiment:
                 chips.append((f.scan, f.index))
             if info.get('masked', 0.0) >= refl.MASKED_WARN:
                 lost.append((f.scan, f.index, info['masked']))
+            if 'row_band' in info:
+                band.append((f.scan, f.index, float(f.qz), info['row_band']))
             per_scan[f.scan] = row if first else np.vstack((per_scan[f.scan], row))
             mons.setdefault(f.scan, []).append(f.monitor)
             pts.setdefault(f.scan, []).append(f.index)
@@ -877,6 +891,10 @@ class Experiment:
         notes = []
         if no_frame:
             notes.append((None, self._no_frames(no_frame) + ': left out'))
+        nb = sum(1 for r in band if r[3] >= refl.ROW_BAND_WARN)
+        if nb:
+            notes.append((None, "%d 1M frame%s with %d %% or more of the box's net in a band along the row (#506; "
+                          'flagged, kept as measured)' %(nb, 's' if nb != 1 else '', round(100 * refl.ROW_BAND_WARN))))
         step_terms, minutes = self._between_scans(per_scan, order, pts, between_scans, method)
         if not between_scans:                   # still wanted: the sidecar offers the term (#375)
             minutes = self._join_minutes(per_scan, order, pts)
@@ -923,6 +941,7 @@ class Experiment:
         res.chain, res.output_covdata, res.joins = chain, cd, joins
         res.roi_offsets = roi_offsets
         res.masked_boxes = lost
+        res.row_band = band
         return res
 
     def _energy_kev(self, order):

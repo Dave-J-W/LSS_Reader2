@@ -9669,6 +9669,7 @@ class MainWindow (QMainWindow):
         self.refSaturated=[]    # (scan, point, n signal, n background): full counters in the boxes (#388)
         self.refChipBoundary=[] # (scan, point): signal box on a PILATUS3 chip boundary (#391)
         self.refMaskedBoxes=[]  # (scan, point, fraction): signal box largely in the 1M's gaps or bad pixels (#463)
+        self.refRowBand=[]      # (scan, point, qz, share): a 1M box's share of a band along the row (#506, a flag)
         self.refRateRel={}      # (scan, point): the rate correction's relative error, the sidecar's term (#388)
         self.refErrorModel=self.errorModel   # recorded for the Script pane
         self.refRoiFactorUsed=self.refRoiBadPixelFactor()   # F95 B3, for the Script pane
@@ -9698,6 +9699,8 @@ class MainWindow (QMainWindow):
                 self.refChipBoundary.append((int(qkey),int(self.pilFrameNum[i])))
             if info.get('masked',0.0)>=reflectivity.MASKED_WARN:
                 self.refMaskedBoxes.append((int(qkey),int(self.pilFrameNum[i]),info['masked']))
+            if 'row_band' in info:
+                self.refRowBand.append((int(qkey),int(self.pilFrameNum[i]),float(self.pilFileQzs[i]),float(info['row_band'])))
             (cenx,ceny),(scenx,sceny)=info['centre'],info['expected']
             self.slit,self.bg=info['slit'],info['bg']
             if np.abs(cenx-scenx)>2:
@@ -9780,21 +9783,29 @@ class MainWindow (QMainWindow):
         for scan,frame,pix in self.pilBadPixInf:
             flags.append(dict(kind='badpix',scan=int(scan),frame=int(frame),qz=qz.get((int(scan),int(frame))),
                               pixels=[[int(x),int(y)] for x,y in pix]))
+        for scan,frame,_,share in getattr(self,'refRowBand',[]):   # #506: a flag only, the net is as measured
+            if share>=reflectivity.ROW_BAND_WARN:
+                flags.append(dict(kind='band',scan=int(scan),frame=int(frame),qz=qz.get((int(scan),int(frame))),
+                                  share=float(share)))
         self.refFlagsPending=flags
         if not flags:
             return
         parts=[]
         for kind,what in (('centre','the beam centre is more than 2 px from the expected one'),
-                          ('badpix','corrected bad pixels lie inside the signal box')):
+                          ('badpix','corrected bad pixels lie inside the signal box'),
+                          ('band',"half or more of the signal box's net is a band along the beam's row, which the "
+                                  'background boxes across the row leave in')):
             fr=sorted({(f['scan'],f['frame']) for f in flags if f['kind']==kind})
             if fr:
                 parts.append('%s in %d frame%s (%s)' % (what,len(fr),'s' if len(fr)!=1 else '',self.refFramesText(fr)))
         self.notify('Ref Patch: '+'; '.join(parts)+'. These points are marked on the Reflectivity plot (open square: '
-                    'beam off centre; cross: bad pixels), the bad pixels are listed per Qz under Bad Pixels, and the '
-                    'details are in the log.',title='Ref Patch',level='warning')
+                    'beam off centre; cross: bad pixels; open circle: band along the row), the bad pixels are listed '
+                    'per Qz under Bad Pixels, and the details are in the log.',title='Ref Patch',level='warning')
         for f in flags:
             self.log.info('Ref Patch check: scan %d frame %d (Qz %s): %s',f['scan'],f['frame'],f['qz'],
                           'beam centre %.1f px off in %s' % (f['pixels'],f['axis']) if f['kind']=='centre'
+                          else "a band along the row is %.0f %% of the box's net (#506; kept as measured)" % (100*f['share'])
+                          if f['kind']=='band'
                           else 'corrected bad pixels in the signal box at (x, y) %s' % f['pixels'])
 
     @staticmethod
@@ -9842,7 +9853,9 @@ class MainWindow (QMainWindow):
         qz0=np.asarray(qz0,dtype=float)
         styles=(('centre',dict(marker='s',ms=11,mfc='none',mec='tab:orange',mew=1.5,ls='none',
                                label='beam off centre (> 2 px)')),
-                ('badpix',dict(marker='x',ms=10,color='tab:red',mew=1.5,ls='none',label='bad pixels in the ROI')))
+                ('badpix',dict(marker='x',ms=10,color='tab:red',mew=1.5,ls='none',label='bad pixels in the ROI')),
+                ('band',dict(marker='o',ms=12,mfc='none',mec='tab:green',mew=1.3,ls='none',
+                             label='band along the row: half the box or more')))
         for kind,style in styles:
             idx=set()
             for f in flags:
@@ -14169,6 +14182,8 @@ class MainWindow (QMainWindow):
         if getattr(self,'refpatchindex',0)==1 and getattr(self,'refResultJoins',None):
             settings['joins']=[dict(r) for r in self.refResultJoins]
         settings.update(self.refExportSettings())        # #286: what its export needs, without the window
+        if getattr(self,'refpatchindex',0)==1 and getattr(self,'refRowBand',None):
+            settings['row_band']=[list(r) for r in self.refRowBand]   # #506: the txt export's row_band column
         items=[dict(scans=scans,data=d,columns=cols,label='R',settings=settings,
                     recipe=self.recipe(self.reflectivityScript))]
         cov=self.refCovariancePayload() if covariance and getattr(self,'refpatchindex',0)==1 else None
@@ -14423,9 +14438,12 @@ class MainWindow (QMainWindow):
             fl=getattr(self,'refFlags',[]) or []
             nc=len({(f['scan'],f['frame']) for f in fl if f['kind']=='centre'})
             nb=len({(f['scan'],f['frame']) for f in fl if f['kind']=='badpix'})
-            if nc or nb:
+            nr=len({(f['scan'],f['frame']) for f in fl if f['kind']=='band'})
+            if nc or nb or nr:
                 tip.append('Checks: beam centre more than 2 px off in %d frame%s (open squares), corrected bad pixels '
-                           'in the signal box in %d frame%s (crosses).' % (nc,'s' if nc!=1 else '',nb,'s' if nb!=1 else ''))
+                           'in the signal box in %d frame%s (crosses), half or more of the box a band along the row '
+                           'in %d frame%s (open circles; #506, kept as measured).'
+                           % (nc,'s' if nc!=1 else '',nb,'s' if nb!=1 else '',nr,'s' if nr!=1 else ''))
             nd=sum(len(d) for v in getattr(self,'refDrops',{}).values() for d in v)
             parts.append('%d point%s dropped' % (nd,'s' if nd!=1 else '') if nd else 'no points dropped')
             nm=len(getattr(self,'refMaskUsed',[]) or [])
