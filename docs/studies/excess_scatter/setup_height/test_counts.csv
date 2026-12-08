@@ -1,0 +1,49 @@
+rows,setup,response,predictor,p,tests,p_below_0_05,expected_by_chance,rho_above_0
+pooled within beamtimes (scans and sets),U1,all,all,raw,24,8,1.2,
+pooled within beamtimes (scans and sets),U1,all,all,counts and Qz range held,20,0,1,
+pooled within beamtimes (scans and sets),U2,all,all,raw,14,3,0.7,
+pooled within beamtimes (scans and sets),U2,all,all,counts and Qz range held,14,5,0.7,
+pooled within beamtimes (scans and sets),U3,all,all,raw,20,2,1,
+pooled within beamtimes (scans and sets),U3,all,all,counts and Qz range held,18,0,0.9,
+pooled within beamtimes (scans and sets),all,all,all,raw,24,7,1.2,
+pooled within beamtimes (scans and sets),all,all,all,counts and Qz range held,20,1,1,
+"per beamtime (15 scans or more), all setups",all,X_eb,abs_dF_um,raw,13,0,0.65,9
+"per beamtime (15 scans or more), all setups",all,X_eb,abs_dF_um,counts and Qz range held,13,0,0.65,8
+"per beamtime (15 scans or more), all setups",all,X_eb,dF_um,raw,13,1,0.65,6
+"per beamtime (15 scans or more), all setups",all,X_eb,dF_um,counts and Qz range held,13,1,0.65,7
+"per beamtime (15 scans or more), all setups",all,X_eb,s1_gap,raw,16,5,0.8,11
+"per beamtime (15 scans or more), all setups",all,X_eb,s1_gap,counts and Qz range held,16,1,0.8,8
+"per beamtime (15 scans or more), all setups",all,X_eb,since_h,raw,16,7,0.8,13
+"per beamtime (15 scans or more), all setups",all,X_eb,since_h,counts and Qz range held,16,5,0.8,8
+"per beamtime (15 scans or more), all setups",all,X_eb,sx_off_mm,raw,16,3,0.8,12
+"per beamtime (15 scans or more), all setups",all,X_eb,sx_off_mm,counts and Qz range held,16,2,0.8,11
+"per beamtime (15 scans or more), all setups",all,X_hat,abs_dF_um,raw,13,0,0.65,7
+"per beamtime (15 scans or more), all setups",all,X_hat,abs_dF_um,counts and Qz range held,13,0,0.65,7
+"per beamtime (15 scans or more), all setups",all,X_hat,dF_um,raw,13,1,0.65,8
+"per beamtime (15 scans or more), all setups",all,X_hat,dF_um,counts and Qz range held,13,1,0.65,6
+"per beamtime (15 scans or more), all setups",all,X_hat,s1_gap,raw,16,4,0.8,4
+"per beamtime (15 scans or more), all setups",all,X_hat,s1_gap,counts and Qz range held,16,1,0.8,6
+"per beamtime (15 scans or more), all setups",all,X_hat,since_h,raw,16,3,0.8,7
+"per beamtime (15 scans or more), all setups",all,X_hat,since_h,counts and Qz range held,16,1,0.8,8
+"per beamtime (15 scans or more), all setups",all,X_hat,sx_off_mm,raw,16,1,0.8,7
+"per beamtime (15 scans or more), all setups",all,X_hat,sx_off_mm,counts and Qz range held,16,1,0.8,9
+"per beamtime (15 scans or more), all setups",all,faint_M,abs_dF_um,raw,11,0,0.55,7
+"per beamtime (15 scans or more), all setups",all,faint_M,abs_dF_um,counts and Qz range held,11,0,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_M,dF_um,raw,11,0,0.55,10
+"per beamtime (15 scans or more), all setups",all,faint_M,dF_um,counts and Qz range held,11,0,0.55,7
+"per beamtime (15 scans or more), all setups",all,faint_M,s1_gap,raw,8,3,0.4,4
+"per beamtime (15 scans or more), all setups",all,faint_M,s1_gap,counts and Qz range held,8,1,0.4,5
+"per beamtime (15 scans or more), all setups",all,faint_M,since_h,raw,11,0,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_M,since_h,counts and Qz range held,11,0,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_M,sx_off_mm,raw,11,1,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_M,sx_off_mm,counts and Qz range held,11,1,0.55,5
+"per beamtime (15 scans or more), all setups",all,faint_S,abs_dF_um,raw,11,0,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_S,abs_dF_um,counts and Qz range held,11,0,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_S,dF_um,raw,11,2,0.55,8
+"per beamtime (15 scans or more), all setups",all,faint_S,dF_um,counts and Qz range held,11,2,0.55,7
+"per beamtime (15 scans or more), all setups",all,faint_S,s1_gap,raw,8,0,0.4,2
+"per beamtime (15 scans or more), all setups",all,faint_S,s1_gap,counts and Qz range held,8,0,0.4,6
+"per beamtime (15 scans or more), all setups",all,faint_S,since_h,raw,11,0,0.55,6
+"per beamtime (15 scans or more), all setups",all,faint_S,since_h,counts and Qz range held,11,0,0.55,4
+"per beamtime (15 scans or more), all setups",all,faint_S,sx_off_mm,raw,11,1,0.55,6
+"per beamtime (15 scans or more), all setups",all,faint_S,sx_off_mm,counts and Qz range held,11,1,0.55,6

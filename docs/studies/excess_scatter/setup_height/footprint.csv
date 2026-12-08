@@ -1,0 +1,11 @@
+scope,setup,response,predictor,beamtimes,scans,rho,rho_lo95,rho_hi95,p_perm,slope,slope_lo95,slope_hi95,slope_pairs_tied,y_mean,y_median
+"sets, pooled within beamtimes",U1,X_eb,plateau_level,13,360,0.0277362,-0.0842538,0.138705,0.605395,3.7309e-07,-3.24836e-05,0.000187201,0,0.00145657,0.00132958
+"sets, pooled within beamtimes",U1,X_eb,footprint_mm,2,42,-0.401521,-0.64648,-0.0956635,0.013986,-6.11853e-06,-1.41305e-05,-1.13282e-06,0,0.00143904,0.00136334
+"sets, pooled within beamtimes",U1,X_hat,plateau_level,13,360,0.0556084,-0.0584982,0.164907,0.295704,0.00032216,-0.000548728,0.00146533,0.0137996,0.00291483,0.0015675
+"sets, pooled within beamtimes",U1,X_hat,footprint_mm,2,42,-0.330718,-0.603698,-0.0175589,0.025974,-1.32867e-05,-4.25568e-05,-1.44665e-06,0,0.00170833,0.00142
+"sets, pooled within beamtimes",U3,X_eb,plateau_level,2,14,-0.25,-0.826964,0.365536,0.408591,-0.00108098,-0.0043221,0.00065852,0,0.00138233,0.00120861
+"sets, pooled within beamtimes",U3,X_hat,plateau_level,2,14,-0.232143,-0.826923,0.546517,0.447552,-0.000304425,-0.00759269,0.010987,0,0.00134286,0.0013625
+"sets, pooled within beamtimes",all,X_eb,plateau_level,15,374,0.0192953,-0.0898926,0.126857,0.707293,2.95639e-07,-3.27312e-05,0.000181909,0,0.00145379,0.00132346
+"sets, pooled within beamtimes",all,X_eb,footprint_mm,2,42,-0.401521,-0.641636,-0.0954006,0.010989,-6.11853e-06,-1.45252e-05,-1.15706e-06,0,0.00143904,0.00136334
+"sets, pooled within beamtimes",all,X_hat,plateau_level,15,374,0.0468527,-0.0656535,0.153699,0.351648,0.000306415,-0.000594164,0.00147001,0.0136909,0.00285598,0.001525
+"sets, pooled within beamtimes",all,X_hat,footprint_mm,2,42,-0.330718,-0.59393,-0.0322395,0.037962,-1.32867e-05,-4.19138e-05,-3.15723e-06,0,0.00170833,0.00142

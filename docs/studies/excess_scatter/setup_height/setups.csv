@@ -1,0 +1,10 @@
+setup,what,cycle,beamtimes,runs,scans,scans_aligned
+U1,the height stage 'sh' moves is Sample_H; no CRL motors listed,2026-1,3,3,382,249
+U1,the height stage 'sh' moves is Sample_H; no CRL motors listed,2026-2,4,5,521,473
+U1,the height stage 'sh' moves is Sample_H; no CRL motors listed,2026-3a,7,7,816,728
+U1,the height stage 'sh' moves is Sample_H; no CRL motors listed,all,14,15,1719,1450
+U2,the height stage 'sh' moves is Sample_H; CRL motors listed (in the beam or not: not recorded),2025-3,1,1,17,17
+U2,the height stage 'sh' moves is Sample_H; CRL motors listed (in the beam or not: not recorded),all,1,1,17,17
+U3,the height stage 'sh' moves is an_Sam_H (what that stage carries is not recorded),2026-2,1,1,25,25
+U3,the height stage 'sh' moves is an_Sam_H (what that stage carries is not recorded),2026-3a,1,1,28,28
+U3,the height stage 'sh' moves is an_Sam_H (what that stage carries is not recorded),all,2,2,53,53

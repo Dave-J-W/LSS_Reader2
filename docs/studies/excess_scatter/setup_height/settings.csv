@@ -1,0 +1,12 @@
+name,value,what
+min_scans_per_beamtime,5,scans (sets) a beamtime needs to enter a pooled test
+min_scans_own_row,15,scans a beamtime needs for its own row in correlations.csv
+min_faint_windows,3,faint windows a scan needs for its faint excess
+faint_from,1000,a faint window: counts per point from
+faint_to,10000,a faint window: counts per point below
+qz_tol,0.00015,"a height scan's Qz bin (1/A), for its fill's previous one"
+plateau_to,0.95,the plateau: points below this fraction of Qc
+min_beamtimes_timing,3,"a setup's timing quantiles, quartiles and plateaus are given only with this many beamtimes"
+bootstrap,1000,bootstrap draws per pooled test (a quarter per beamtime)
+permutations,1000,permutations per pooled test (a quarter per beamtime)
+bootstrap_group_fits,100,bootstrap draws per quartile and group fit

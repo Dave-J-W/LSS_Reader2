@@ -1,0 +1,7 @@
+quantity,what,test,others,cycles,U1_beamtimes,other_beamtimes,other_values,U1_min,U1_median,U1_max,U1_below_every_other,U1_above_every_other,T,relabellings,p_exact,p_smallest_possible
+s_over_rep_S_<1e4,"faint s over its replays' (S), #504's bin below 1e4 counts",pooled over cycles,U2 and U3,2025-3 2026-1 2026-2 2026-3a,14,3,0.8127 0.9096 0.9049,0.6815,1.0435,1.283,1,13,-1.05882,680,0.0205882,0.00294118
+s_over_rep_S_<1e4,"faint s over its replays' (S), #504's bin below 1e4 counts",within cycles,U3,2026-2 2026-3a,11,2,0.9096 0.9049,0.6815,1.035,1.283,1,10,-0.7125,40,0.1,0.05
+s_over_rep_M_<1e4,"faint s over its replays' (M), #504's bin below 1e4 counts",pooled over cycles,U2 and U3,2025-3 2026-1 2026-2 2026-3a,14,3,0.8315 0.8925 0.8454,0.7657,1.0115,1.133,1,13,-1.05882,680,0.0205882,0.00294118
+s_over_rep_M_<1e4,"faint s over its replays' (M), #504's bin below 1e4 counts",within cycles,U3,2026-2 2026-3a,11,2,0.8925 0.8454,0.7657,1.03,1.133,1,10,-0.7125,40,0.1,0.05
+x_c,"X, model (c), per beamtime",pooled over cycles,U2 and U3,2025-3 2026-1 2026-2 2026-3a,14,3,0.003121 0.001056 0.001751,1.734e-11,0.0013145,0.004648,6,1,0.529412,680,0.3,0.00294118
+x_c,"X, model (c), per beamtime",within cycles,U3,2026-2 2026-3a,11,2,0.001056 0.001751,1.734e-11,0.001023,0.004648,6,1,0.5125,40,0.25,0.05

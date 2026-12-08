@@ -1,0 +1,5 @@
+setup,scans,with_alignment,half_cut_between,change_between,same_surface,since_h_p25,since_h_median,since_h_p75,since_h_p95,with_dF,abs_dF_um_median,abs_dF_um_p95,dF_um_median,timings
+U1,1719,1709,146,250,1450,0.134444,0.229028,0.405903,0.70175,956,3.95,18.7075,-0.51,given
+U2,17,17,0,0,17,nan,nan,nan,nan,,nan,nan,nan,withheld: fewer than 3 beamtimes
+U3,53,53,0,0,53,nan,nan,nan,nan,,nan,nan,nan,withheld: fewer than 3 beamtimes
+all,1789,1779,146,250,1520,0.132778,0.227639,0.399306,0.700917,1020,3.84,18.5,-0.51,given

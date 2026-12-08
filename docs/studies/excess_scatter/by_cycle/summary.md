@@ -148,8 +148,9 @@ reproduces (median over beamtimes, with the range):
    Every beamtime here lies wholly inside one cycle.
 2. **Settings within a cycle.** What the headers record is compared beamtime by beamtime: the wavelength
    (`#W`), the monitor's gain (`#M`), the counters (`#L`), the geometry line (`#G0`) and the motor list
-   (`#O`). They do not record mirror or harmonic-mirror positions: this site's `#P` lines carry the motors'
-   names, not their positions. Only one beamtime differs within its cycle: B079d, the last of 2026-3, at
+   (`#O`). The motor positions were not compared: this reading took the `#P` lines for names only, but the
+   positions are on the unlabelled `#` line after each (corrected in
+   `docs/notes/2026-12-08-spec-headers-hold-motor-positions.md`). Only one beamtime differs within its cycle: B079d, the last of 2026-3, at
    30 keV (all others at 10 keV) with another detector arm in its motor list and the monitor at 50–200 nA/V
    (5 µA/V elsewhere). It is 2026-3b; the other eight of 2026-3 are 2026-3a. Two differences between cycles
    are configuration only: Bc17f (2025-3) has compound-lens (CRL) motors configured, no other beamtime does,

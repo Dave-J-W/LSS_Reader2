@@ -634,6 +634,30 @@ TOOLS = (
                'docs/studies/within_scan_correlation/summary.md## The known-truth check', trials='3', series='100'),
          ),
          repo_out='docs/studies/within_scan_correlation', seconds=40),
+    Tool('excess_setup_height', 'The excess against the setup and the sample height (#507)',
+         'refl', 'figures', 'tests/tools/excess_setup_height.py',
+         'C112\'s within-scan excess against what the SPEC headers say of the setup (the height stage, the CRL '
+         'motors) and of the sample height: per scan, the time since its last height alignment and that '
+         'alignment\'s change of centre in a fixed frame; rank correlations pooled within beamtimes, raw and with '
+         'the counts and the Qz range held fixed; model (c)\'s X per quartile; X and the faint s per setup and cycle '
+         'against counting-only replays; each set\'s plateau below Qc and footprint length against its X; each '
+         'beamtime\'s faint s and X (#504\'s table) by setup, with an exact rank test (figure setup_height.png, '
+         'table setup_rank_test.csv). It reads the committed tables the private scripts wrote (no private file).',
+         committed=('docs/studies/excess_scatter/setup_height/setup_height.png',
+                    'docs/studies/excess_scatter/setup_height/setup_rank_test.csv',
+                    'docs/studies/excess_scatter/setup_height/test_counts.csv'),
+         docs=('docs/studies/excess_scatter/setup_height/summary.md', 'docs/COMPARISONS.md#| C131 |'),
+         inputs=('docs/studies/excess_scatter/setup_height/setups.csv',
+                 'docs/studies/excess_scatter/setup_height/beamtime_setup.csv',
+                 'docs/studies/excess_scatter/setup_height/settings.csv',
+                 'docs/studies/excess_scatter/by_cycle/per_beamtime.csv',
+                 'docs/studies/excess_scatter/setup_height/alignment.csv',
+                 'docs/studies/excess_scatter/setup_height/correlations.csv',
+                 'docs/studies/excess_scatter/setup_height/binned.csv',
+                 'docs/studies/excess_scatter/setup_height/by_setup_cycle.csv',
+                 'docs/studies/excess_scatter/setup_height/footprint.csv'),
+         data='public', defaults={'--out': OUT},
+         repo_out='docs/studies/excess_scatter/setup_height', seconds=5),
     Tool('excess_by_cycle', 'The excess and the time noise by facility run cycle (#504, addendum A9)',
          'refl', 'figures', 'tests/tools/excess_by_cycle.py',
          'C112\'s within-scan excess and C113\'s fixed-position series, grouped by the facility run cycle of each '

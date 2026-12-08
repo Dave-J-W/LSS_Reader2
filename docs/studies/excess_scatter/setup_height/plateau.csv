@@ -1,0 +1,5 @@
+setup,sets,level_median,level_p10,level_p90,levels
+U1,361,-0.0394552,-0.375654,0.243185,given
+U2,,nan,nan,nan,withheld: fewer than 3 beamtimes
+U3,,nan,nan,nan,withheld: fewer than 3 beamtimes
+all,378,-0.0388854,-0.374805,0.240899,given
