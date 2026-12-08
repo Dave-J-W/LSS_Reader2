@@ -46,6 +46,38 @@ def test_the_widget_is_in_the_status_bar_and_hidden_when_idle(window, qapp, reco
     assert recorder.exceptions == []
 
 
+def test_the_parts_are_sized_from_their_font_not_in_fixed_pixels():
+    """Owner, 2026-12-08 (175 % display scaling): "Why is the text and button clipped for the progress?" The bar
+    was 14 px and Cancel 18 px high, the label 320 px wide, whatever the font: at 168 dpi the text is about 23 px.
+    With a font twice as tall, every part is tall enough for its text and the label as wide in characters."""
+    from PyQt5.QtGui import QFont
+    from PyQt5.QtWidgets import QApplication
+    import statusprogress
+    app = QApplication.instance()
+    saved = app.font()
+    try:
+        for px in (saved.pointSizeF() * 1.0, saved.pointSizeF() * 2.0):
+            f = QFont(saved)
+            f.setPointSizeF(px)
+            app.setFont(f)
+            sp = statusprogress.StatusProgress()
+            fm = sp.label.fontMetrics()
+            assert sp.label.height() >= fm.height() and sp.bar.height() >= fm.height()
+            assert sp.cancelButton.height() >= fm.height() + 2
+            assert sp.cancelButton.width() >= fm.horizontalAdvance('Cancel')
+            assert sp.labelWidth == statusprogress.LABEL_CHARS * fm.averageCharWidth()
+            assert sp.height() >= sp.cancelButton.height()
+            big = QFont(f)                                # the font changed after it was made, as the window does
+            big.setPointSizeF(px * 1.5)
+            sp.setFont(big)
+            fm = sp.label.fontMetrics()
+            assert sp.label.height() >= fm.height() and sp.bar.height() >= fm.height()
+            assert sp.labelWidth == statusprogress.LABEL_CHARS * fm.averageCharWidth()
+            sp.deleteLater()
+    finally:
+        app.setFont(saved)
+
+
 def test_the_widget_keeps_its_own_width_in_a_wide_status_bar(window, qapp, recorder):
     # A progress bar's own size policy is Expanding, which made the whole widget take half the status bar's
     # spare room (a Cancel button 422 px wide in a 2705 px window, seen in a screenshot, 2026-12-03)
@@ -114,7 +146,7 @@ def test_a_background_task_shows_its_percent_then_hides(window, qapp, recorder):
     try:
         assert reached.wait(20)
         sp.refresh()
-        # the label is elided to its fixed width by design (statusprogress.LABEL_W; wider fonts elide sooner, as on
+        # the label is elided to its fixed width by design (statusprogress.LABEL_CHARS; wider fonts elide sooner, as on
         # a scaled Windows display, #497); the tooltip has the whole text
         assert sp.isShowing() and sp.label.text().startswith('Demo work')
         assert sp.toolTip().splitlines()[0] == 'Demo work: first of four'
@@ -238,7 +270,8 @@ def test_mca_fit_lines_runs_in_the_background_with_the_same_rows(window, qapp, r
     rows = np.array(w.mcaIntData, float)
     assert len(rows) > 1 and np.isfinite(rows[:, 3]).any()
     # the same, computed on the window's thread (runInBackground replaced by a plain call)
-    monkeypatch.setattr(type(w), 'runInBackground', lambda self, label, fn, *a, **k: fn(pg.Progress(), *a, **k))
+    monkeypatch.setattr(type(w), 'runInBackground',
+                        lambda self, label, fn, *a, process=False, **k: fn(pg.Progress(), *a, **k))
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert np.array_equal(rows, np.array(w.mcaIntData, float), equal_nan=True)
@@ -258,7 +291,7 @@ def test_a_cancelled_mca_fit_leaves_the_window_as_it_was(window, qapp, recorder,
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert [list(r) for r in w.mcaIntData] == before
-    assert any('cancelled' in m for m in recorder.messages)
+    assert any('Fit lines: stopped' in m for m in recorder.messages)       # "stopped" since 2026-12-08
     assert not w.backgroundLabels and pg.tracked() == []
     assert recorder.exceptions == []
 
@@ -443,7 +476,13 @@ def test_the_spec_read_is_mirrored_and_closed(window, qapp, recorder, monkeypatc
 
 
 @needs_nx
-def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_path, monkeypatch):
+@pytest.mark.parametrize('distance', [pytest.param('header', id='header'),
+                                      pytest.param('calibrate', id='calibrated', marks=pytest.mark.slow)])
+def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_path, monkeypatch, distance):
+    """#439: in quick the patch at the header's S4-detector distance, so that the set's distance is not calibrated
+    (12-20 s here, 34 s on CI, once in each process: the levels reported do not depend on it); nightly (slow) at the
+    calibrated distance, as it ships."""
+    import dataclasses
     w = window
     w.prefs['auto_save'] = False
     seen = []
@@ -460,12 +499,14 @@ def test_the_gid_background_job_reports_its_levels(window, qapp, recorder, tmp_p
     monkeypatch.setattr(gidmod, 'pinhole_patch', watch)
     w.openSpecFile(fname=NX)
     w.directory = str(tmp_path)
+    w.gidParams = dataclasses.replace(w.gidParams, distance=distance)        # before the selection starts the job
     qapp.processEvents()
     sweep._select_scans(w, qapp, [w.scanRow(11), w.scanRow(12)])
     w.flushPendingSelection()
     qapp.processEvents()
     job = w.gidJob
     assert job.wait(120) and job.error is None and job.levels_done == (2, 2)
+    assert job.result['joins']['distance']['source'] == {'header': 'header', 'calibrate': 'calibrated'}[distance]
     assert seen[0] == ('first', None, True)                  # busy while the levels are not yet known
     levels = [s for s in seen if s[0] == 'level']
     assert [round(f, 2) for _, f, _ in levels] == [0.33, 0.67] and 'Qz level 2 of 2' in levels[-1][2]

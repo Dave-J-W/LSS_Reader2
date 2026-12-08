@@ -1,0 +1,97 @@
+"""lss_core.procjob: one long job (Fit lines) in a process of its own, so that the window stays smooth while it runs and
+Stop ends it at once (owner, 2026-12-08: "the GUI is too slow when 'fit lines' is running. it's unusable. There
+doesn't seem to be a 'stop fitting' button anywhere"). The suite runs with worker processes off
+(LSS_READER_PROCESSES=0), so these tests make the processes themselves; each start is 1-2 s on Windows."""
+import time
+
+import numpy as np
+import pytest
+
+import synth
+from lss_core import procjob
+from lss_core import progress as pg
+from lss_core.fitcore import peaks
+
+
+def _job_steps(progress, n, pause):
+    """A job of ``n`` steps of ``pause`` s, emitting each step's number; returns their sum."""
+    progress.start(total=n, text='steps')
+    for k in range(n):
+        time.sleep(pause)
+        progress.emit(k)
+        progress.step()
+    return sum(range(n))
+
+
+def _job_raises(progress):
+    raise ValueError('no line in the range')
+
+
+@pytest.fixture
+def no_spare():
+    procjob.stop()
+    yield
+    procjob.stop()
+
+
+def test_a_job_runs_in_its_own_process_with_its_progress_and_partials(no_spare):
+    t = procjob.ProcessTask(_job_steps, (5, 0.05), label='steps', track=False)
+    assert t.process.pid and t.wait(60)
+    assert t.get() == 10 and t.error is None and not t.cancelled
+    assert list(t.partials) == [0, 1, 2, 3, 4]
+    assert t.progress.finished and t.seconds > 0
+
+
+def test_an_error_in_the_job_is_raised_by_get(no_spare):
+    t = procjob.ProcessTask(_job_raises, label='raises', track=False)
+    assert t.wait(60)
+    with pytest.raises(ValueError, match='no line in the range'):
+        t.get()
+
+
+def test_cancel_ends_the_process_at_once(no_spare):
+    t = procjob.ProcessTask(_job_steps, (400, 0.05), label='long', track=False)     # 20 s of work
+    time.sleep(0.5)
+    t0 = time.perf_counter()
+    t.progress.cancel()                                   # as the status bar's Cancel or Stop fitting does
+    assert t.wait(10) and time.perf_counter() - t0 < 5
+    assert t.cancelled and not t.process.is_alive()
+    with pytest.raises(pg.Cancelled):
+        t.get()
+
+
+def test_a_warm_spare_is_taken_by_the_next_job(no_spare):
+    procjob.warm()
+    for _ in range(100):
+        if procjob._spare is not None:
+            break
+        time.sleep(0.05)
+    spare = procjob._spare
+    assert spare is not None
+    t = procjob.ProcessTask(_job_steps, (2, 0.0), label='quick', track=False)
+    assert t.process is spare[0] and t.get(60) == 1
+
+
+def test_with_worker_processes_off_start_gives_a_thread():
+    from lss_core import procpool
+    assert procpool.state() == 'off'                      # the suite: LSS_READER_PROCESSES=0
+    t = procjob.start(_job_steps, (2, 0.0), label='thread')
+    assert isinstance(t, pg.BackgroundTask) and t.get(30) == 1
+
+
+def test_fit_lines_in_a_process_gives_the_threads_numbers(tmp_path, no_spare):
+    """The same function on the same data: the reader's fit and XeRay's, identical (as I47 for the pool)."""
+    data = []
+    for q in synth.XF_QZ:
+        raw, _line = synth.xfntr_spectrum(q)
+        ch = np.arange(1, synth.XF_CHANNELS + 1)
+        e = synth.XF_CALIB[0] + synth.XF_CALIB[1] * ch
+        data.append(np.column_stack([e, raw, np.sqrt(np.maximum(raw, 1.0))]))
+    o = peaks.FitOptions(x_range=(5.6, 7.2))
+    here = procjob.fit_line_series(pg.Progress(), data, o)
+    t = procjob.ProcessTask(procjob.fit_line_series, (data, o), label='Fit lines', track=False)
+    there = t.get(120)
+    a = [f.peaks[here['j']].area for f in here['each']]
+    b = [f.peaks[there['j']].area for f in there['each']]
+    assert np.array_equal(a, b) and len(a) == len(synth.XF_QZ)
+    assert [f.area for f in here['xeray']] == [f.area for f in there['xeray']]

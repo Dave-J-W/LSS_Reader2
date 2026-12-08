@@ -24,6 +24,7 @@ thread still running.
 Results never depend on the number of workers: each item is computed by the same code alone, and the results are
 put back in item order.
 """
+import collections
 import itertools
 import os
 import threading
@@ -70,6 +71,7 @@ class Progress:
         self._t0 = time.monotonic()
         self._seq = next(_order)
         self._t1 = None
+        self.partials = collections.deque() if _parent is None else _parent.partials     # emit's, in order
         if track and _parent is None:
             with _tracked_lock:
                 _tracked.add(self)
@@ -107,6 +109,14 @@ class Progress:
             if text is not None:
                 self._text = text
         self.check()
+
+    def emit(self, obj):
+        """A result made before the task ends (one spectrum's fit), for whoever shows them as they come
+        (``partials``, the root's deque; in a process job, sent back at once: lss_core.procjob)."""
+        p = self
+        while p._parent is not None:
+            p = p._parent
+        p.emit(obj) if p is not self else self.partials.append(obj)
 
     def stage(self, weight=1, total=None, text=''):
         """A part of this task worth ``weight`` of its units, with its own ``total``; finish it (or use it as a

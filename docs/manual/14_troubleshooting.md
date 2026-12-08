@@ -73,8 +73,14 @@ Results made with older versions of the reader may differ in these cases:
   reduced before 18 November 2026, when the absorber factor began to follow the energy. Before, the
   10 keV factor was used unless you typed another.
 - **Reflectivity error bars** made before 28 November 2026 used the legacy error model; the default since
-  then (Budget, counting scale 1.12) gives error bars about 11 % larger, with the same values
-  ([chapter 2](02_normalisation.md#the-error-model)).
+  then (Budget) gives error bars about 8 % larger, with the same values
+  ([chapter 2](02_normalisation.md#the-error-model)). Until 8 December 2026 the Budget default was the
+  counting scale 1.12 alone (error bars about 11 % larger than legacy); it is now 1.08 with an excess
+  fraction of 0.135 %, which makes the brightest points' error bars larger and the rest about the same.
+- **Reflectivity error bars after a Ref Patch, made before 8 December 2026,** had no between-scan step error
+  unless you ticked it, and the step errors of the stitched curve were the fit's own, about 10 % small.
+  A recipe saved before remakes with the between-scan error off
+  ([chapter 5](05_reflectivity.md#how-a-join-is-fitted)).
 - **MCA energies** before 1 December 2026 were one channel higher, for files with a `#@CHANN` line.
 - **Fit lines** results made before 3 December 2026: the series was fitted over about ±1.1 line widths
   instead of the whole Range, which read high with errors 2–3 × too large; weak spectra were refused instead

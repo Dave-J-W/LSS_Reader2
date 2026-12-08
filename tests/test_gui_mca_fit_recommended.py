@@ -27,8 +27,16 @@ def _fit(w, qapp):
     return [list(r) for r in w.mcaIntData], w.ui.mcaDataListWidget.toolTip(), w.command
 
 
-def test_the_tooltip_shows_the_method(xf, qapp, recorder):
+# #439: Fit lines over the line's own window (5.6-7.2 keV) in quick, 0.1-0.2 s a fit; over the whole spectrum, the
+# Range as it ships (0:100000 eV), 5-10 s a fit here and up to 50 s on CI, nightly (slow)
+RANGES = [pytest.param('5600:7200', id='line'), pytest.param(None, id='whole', marks=pytest.mark.slow)]
+
+
+@pytest.mark.parametrize('rng', RANGES)
+def test_the_tooltip_shows_the_method(xf, qapp, recorder, rng):
     w = xf
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     assert w.prefs.get('mca_fit_recommended') is False     # off by default (#485, #488)
     w.prefs['mca_fit_recommended'] = False
     off_rows, off_tip, off_cmd = _fit(w, qapp)
@@ -52,6 +60,17 @@ def test_the_tooltip_shows_the_method(xf, qapp, recorder):
     again_rows, again_tip, _ = _fit(w, qapp)
     assert again_tip == off_tip
     assert repr(again_rows) == repr(off_rows)
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_over_the_range_as_it_ships_one_spectrum(xf, qapp, recorder):
+    """#439 review: the quick suite's one Fit lines over the whole spectrum, the Range as it ships, on one spectrum
+    (the cases above fit nine there only nightly)."""
+    w = xf
+    assert w.ui.mcaRanLineEdit.text() == '0:100000'
+    sweep._select_images(w, qapp, [4])
+    rows, tip, cmd = _fit(w, qapp)
+    assert len(rows) == 1 and all(v == v for v in rows[0])          # one row, no NaN
     assert recorder.exceptions == []
 
 

@@ -52,6 +52,14 @@ document describes, such as a **Quick look** with fewer replicates for a long ru
 open** for a synthetic data set). Beside Run: about how long a run takes, then the time so far, then the time
 it took. Results can be shown and opened in their folder.
 
+**Studies…** (in the Tools menu, also `python -m lss_toolbox --studies`) opens the Studies window: the
+summary and the figures of each study in `docs/studies`, and, once you have downloaded it (by the owner's
+invitation), those of the private companion repository `LSS_Reader2-private`. The window finds a clone by
+itself when it sits beside the program, or you choose its folder (the choice is kept between sessions). Each
+study shows its status (private, candidate, released or never; a study with no header counts as private), its
+summary with the figures fitted to the pane, its figures and its files, and a filter finds one by name. The
+window only reads: it changes nothing in the studies.
+
 **Data** says what the run reads: synthetic data or the shipped sample (nothing to choose), a SPEC file,
 several SPEC files or an archive folder. A page that takes SPEC files has the buttons **Shipped sample (NX
 school)** (the default), **SPEC file…**, **Archive folder…** (every SPEC file below it, for items that take

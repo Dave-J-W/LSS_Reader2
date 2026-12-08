@@ -1027,7 +1027,7 @@ flowchart TD
 | `gidLevelsLabel`  |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidJoinTable` join \| direction \| from \| to \| points \| factor \| chi2/dof |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidLiveCheckBox` Update the map on every change |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
-| `gidPatchPushButton` Patch |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
+| `gidWorksheetPatchPushButton` Patch |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
 | `gidDefaultsPushButton` Defaults |  |  |  |  | B |  |  |  |  |  |  |  |  |  |
 | `gidClosePushButton` Close |  |  |  |  | i |  |  |  |  |  |  |  |  |  |
 

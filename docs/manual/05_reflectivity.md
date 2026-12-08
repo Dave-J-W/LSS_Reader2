@@ -42,9 +42,25 @@ detector's masked pixels and the module edge, 2 pixels deep; the background boxe
 a signal box sits on a chip boundary, where pixels are larger and share charge; the point is kept.
 
 On a **Pilatus 1M** scan the reflection moves along the beam's row from frame to frame. Ref Patch and the
-box close-up find it on each frame, starting from where the scan's earlier frames put it, and turn the
-background boxes with it (H still means beside the spot). Check the close-up on the first frames: anything
-brighter than the reflection between the beam pixel and the spot would be taken for it.
+box close-up find it on each frame from the specular geometry, fitted to the spots found in the scan's
+earlier frames, and turn the background boxes with it (H still means beside the spot). A frame counts as
+having a spot only when its brightest box has more counts than the surrounding noise would give; on a dark
+frame the box stays where the geometry puts it. Check the close-up on the first frames: anything brighter
+than the reflection between the beam pixel and the spot would be taken for it, until a few spots fix the
+geometry.
+
+The 1M stores its module gaps and bad pixels as negative values. Ref Patch leaves them out of the signal and
+background boxes and scales each box up to its full size, as it does for PILATUS3 frames. A message lists
+the points whose signal box lost a quarter or more of its pixels: the value then assumes the spot is as
+bright under the gap as beside it, so check those points or move the box. The legacy reading (Preferences,
+"PILATUS3 frames: as camserver stored") still sums every pixel.
+
+On some scans a flat band runs along the beam's row, and the background boxes, which lie across the row,
+leave it in the net. A frame whose box is half or more band (read 16–32 pixels either side of the box along
+the row) is named in the Ref Patch message, marked with an open green circle on the Reflectivity plot, and
+counted in the tooltip of the line under the plot. Its net is kept as measured; look at these points before
+fitting, because where the band is most of the box, R is mostly band, and the curve can level off at a floor.
+The `.ort` export lists the flagged rows in its header.
 
 On the Pilatus tab:
 
@@ -103,7 +119,8 @@ The window shows one join at a time: the curve patched so far and the next scan,
 overlap, with each point's number. Below the plot: the fitted factor, its error, and how it was fitted.
 
 - **Next>>** accepts the join and goes on; on the last join it reads **Finish!** and puts the curve on the
-  Reflectivity tab.
+  Reflectivity tab. Finish! pauses briefly while the step errors are worked out ([below](#how-a-join-is-fitted)):
+  about 1.4 s on NX school 6–9, and up to about 6 s on long series.
 - **<< Back** undoes the last step: the last Drop, or the last join accepted. A join comes back as you left
   it. Going back and repeating the same steps gives the same curve.
 - **Cancel** (or Esc, or closing the window) stops the patch. The Reflectivity tab keeps the curve it had,
@@ -171,12 +188,22 @@ Two settings in File → Preferences → Ref Patch change the joint fit:
   ratio, each weighted by its error. The join table says "joint + foils" where it was used. It is not used
   across a slit change (Monc/Monp moved by more than 3 %, or no Monp), nor where the fit and the foils
   disagree by more than 3 σ; there the fit is used alone. Untick it for the fit alone.
-- **Between-scan error** (off by default): adds to each join's factor error the step that real joins show
-  between two scans and that the overlap fit cannot see. Its size depends on whether the sample moved
-  between the scans and whether the slope changed across the join (the join checks above); the tooltip gives
-  the values. The error bars grow; the values barely move. Use it when the joins' stated errors look too
-  small, or to compare fits. Help → Error contributions, tabs **Joins and misses** and **Between scans**,
-  explains it with figures.
+- **Between-scan error** (on by default since 2026-12-08): adds to each join's factor error the step that
+  real joins show between two scans and that the overlap fit cannot see. Its size depends on whether the
+  sample moved between the scans (the join table's "sample moved") and whether the slope changed across the
+  join (the join checks above): 0.8–12 %, none below Qz 0.05, and none for a sample that did not move below
+  Qz 0.25; the tooltip gives the values. The values do not change; only the error bars grow, after a join
+  where the step applies. On real beamtimes where the sample moved, a fifth to two fifths of a curve's
+  points get error bars more than 10 % larger. On NX school 6–9 nothing changes, since no join qualifies.
+  Untick it for the factor errors without the step. A recipe saved before 2026-12-08 has no setting for it
+  and remakes with it off, as it was made. The legacy fit never uses it. A dropped point and the same point
+  masked now give the same curve, since the step reads only the points a drop keeps. Help → Error
+  contributions, tabs **Joins and misses** and **Between scans**, explains it with figures.
+
+**The step errors of the stitched curve** are the spread of the whole guard, redrawn and refitted
+(a bootstrap), not the chosen fit's own error, which read about 10 % low. On NX school 6–9 the patched
+scans' errors are about 11 % larger (median). Finish! waits for it (a display that shows the joins at once
+and updates the error bars afterwards is planned). Values move only through the patch weights, by 0.027 % at most.
 
 ### The known ratio
 
@@ -284,6 +311,7 @@ can take half of a real sparse point. It is used by Ref Patch and Analyze.
 | `<name>_ref.txt` | Qz (Å⁻¹), R, σ_R: the normalised curve (Norm Ref) |
 | `<name>_rrf.txt` | Qz + Qoff, R/R_F, σ, at the Qc and Qoff in the fields, whether or not R/RF is ticked |
 | `<name>_ref.cov.json`, `<name>_rrf.cov.json` | With **+ covariance** (on by default): the errors' correlations |
+| `<name>_ref_legacy.txt`, `<name>_rrf_legacy.txt` | With **+ legacy** (off by default): the same scans patched by the legacy method, for comparison (below) |
 | `<name>.ort` | With **+ ORSO** (on by default): the ORSO reflectivity format, Qz, R, σ_R and the Qz resolution σ_Q fitted at the curve's own edge, with a header that records the sample, the beamline, the scans and the reduction |
 
 - The name is proposed from the SPEC file, the sample (when the macro recorded it) and the scans, for
@@ -306,6 +334,13 @@ when the Between-scan error preference is on) and, on PILATUS3 frames, the rate 
 (`rate_correction`). The text files do not change. The workbook keeps the patch's covariance with the
 result, so the sidecars can be written later without the SPEC file. Nothing is written if the patch on show
 cannot be replayed; a message says why. `docs/reports/downstream_covariance.md` explains how to use it.
+
+**+ legacy** (off by default; it sits after + ORSO). Export then also writes the Ref Patch on show patched
+again by the legacy method, each scan scaled in turn and the error of its factor folded into its points,
+in the legacy files' own format. They are for regression checks and comparisons with older reductions, not
+for fitting: their error column leaves out how the factors' errors carry from scan to scan. `_ref.txt` and
+`_rrf.txt` do not change. With the legacy error model and flat field they are byte for byte what the reader
+wrote before the joint patch. They need a Ref Patch; a message says why when there is none.
 
 **Save** stores the curve, with the settings that made it, in the workbook. A Ref Patch is saved
 automatically anyway; Save adds a version with a note ([chapter 11](11_saving.md)).

@@ -19,7 +19,10 @@ Pilatus tab, and a GID burn the GID tab ([chapter 1](01_window.md#the-tabs)).
   when the scan has it, otherwise the column before the last; any column of the scan; or **Monc Photons**,
   per incident photon. Monc and Monc Photons take the gain correction of the monitor badge; Monc Photons
   is one setting for the whole window ([chapter 2](02_normalisation.md#the-monitor)). The Y axis says what
-  it is divided by, for example "Pilatus / Monc (gain-corrected)".
+  it is divided by, for example "Pilatus / Monc (gain-corrected)". A scan whose detector is Monc itself
+  (Y1 = Monc) starts with Normalize unticked, so Y1 is the raw Monc and not Monc ÷ Monc = 1; tick it again
+  if you want it, and it stays ticked while you replot that selection. The next scan whose Y1 is not the
+  normalisation column gets the tick back.
 - **per s:** the Y columns as counts per second, the counts over the point's counting time (the Seconds
   column), with the counts' own relative error. Use it to judge saturation and absorber choices; with Monc
   Photons, Monc itself is shown in photons per second. While Normalize divides by a monitor or a counter,

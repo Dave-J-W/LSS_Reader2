@@ -77,8 +77,9 @@ The settings most often touched:
 | Area correction | on | Divide by the share of the footprint seen through the slits |
 | Polarisation | on | Divide by 1 − (sin 2θ cos β)² |
 | Normalise | per monitor | How each frame is normalised before the patch ([below](#normalise)); the label beside it says whether the absorber factor is applied |
-| S4-detector (mm) | 0: from the header | The pinhole's distance; **Fit** calibrates it from single frames ([below](#calibrating-the-s4detector-distance)) |
-| Column response | fit | How each column's sensitivity is found ([below](#the-column-response)) |
+| S4-detector (mm) | 0: as the choice beside it says | The pinhole's distance; a distance typed here is used for every frame. **Fit** calibrates it from single frames and fills it in ([below](#calibrating-the-s4detector-distance)) |
+| S4-detector choice (the box beside the distance) | calibrated per set (header where it cannot be) | The distance used when none is typed: "calibrated per set (header where it cannot be)" or "the header value" ([below](#calibrating-the-s4detector-distance)) |
+| Column response | beam | How each column's sensitivity is found ([below](#the-column-response)) |
 | Footprint window | exact | Which columns see the footprint through S4: traced ray by ray, or "IDL", centred on the direct-beam column as the IDL code did |
 | 2θ range across levels | common | The range every level covers, or "all" (each level's range, empty where it has no data) |
 | Frames per bin, at least | 2 | 2θ bins seen by fewer frames are left out (the map's edges) |
@@ -109,25 +110,54 @@ Scripts: `GIDParams(normalise='absorbers')`.
 The same 2θ is seen by many columns, in different frames, and the columns do not see the sample equally.
 The column response corrects for that:
 
-- **fit** (the default): one factor per column, estimated from the data. The frames of a level agree best
-  with it on every data set measured.
-- **beam:** one profile along the beam axis instead, shared by all frames. Better for a narrow beam, which
-  lights a column differently from frame to frame. It also gives the beam's centre and FWHM on the sample,
-  a check of the beam.
+- **beam** (the default since 2026-12-06): one profile along the beam axis, shared by all frames, and one
+  for the whole set: every Qz level sees the same beam on the same footprint, and each level keeps its own
+  intensity. The worksheet's Levels line says "one light for the set". It suits a narrow beam, which lights
+  a column differently from frame to frame, and a level of few frames (a scan that stopped early), which
+  could not tell its light from its scattering on its own. It also gives the beam's centre and FWHM on the
+  sample, a check of the beam. On NX 11 + 12 the join between the two levels reads 1.1569 ± 0.0146.
+- **fit** (the default before 2026-12-06): one factor per column, estimated from the data. It suits a
+  detector whose columns differ in sensitivity in a way the beam's profile cannot explain; under a narrow
+  beam it reads a join 3 to 4 % low on synthetic sets.
 - **physical:** computed from the geometry and a Gaussian beam, not fitted per column. Its fields: the
   beam's vertical FWHM in µm (0: fitted; take it from a half-cut), its centre (fitted unless you untick
   **fit**) and its horizontal FWHM (about 1 mm). It keeps each level's absolute scale.
 - **physical+fit:** the physical response times one factor per column for what physics misses.
 - **none:** flat.
 
-Every kind fits each scan's scale with it.
+Every kind fits each scan's scale with it. A recipe or workbook saved before 2026-12-06 remakes with
+'fit' and the header distance, as it was made. To give each level its own light, as before 2026-12-07, a
+script sets `GIDParams(beam_levels='each')`; the window has no control for it.
 
 ### Calibrating the S4–detector distance
+
+The box beside the S4-detector field chooses the distance used when none is typed (0 in the field). Its
+tooltip begins "The S4-detector distance when none is typed". Its two choices:
+
+- **calibrated per set (header where it cannot be)** (the default since 2026-12-06): before each patch the
+  reader calibrates the distance from the single frames of the first Qz level that calibrates reliably, as
+  **Fit** does, with the beam's light divided out first. Where no level calibrates, the header value is used.
+  The worksheet's Levels line names the distance used, the level it was calibrated on and its error; its
+  tooltip says why a level was not used. The first patch of a new selection takes about 10 s longer on NX
+  11 + 12 (the calibration is kept after). On NX 11 + 12 it gives 265.9 ± 1.2 mm against the header's 271.
+- **the header value:** the distance in the scan header (the fourth number of `#B1`; 271 mm on NX), as before
+  2026-12-06.
+
+A distance typed in the field wins over both choices. The calibration needs a narrow peak seen by at least 5
+single frames; where it fails, the header value is used.
 
 **Fit** fits the strongest peak of the first level in every single frame that holds it, without patching.
 A wrong distance makes the peak drift with the column that sees it; the distance where the frames agree is
 the calibrated one. It is filled in when reliable (enough frames, they agree, no drift left); otherwise it
 is only shown, and the label's tooltip says why.
+
+With a calibrated distance, a peak fitted on an H cut of the map (along 2θ or Qxy) shows its centre as
+"centre ± total (fit, S4 distance)": the fit's error and the distance's, in quadrature, because the whole
+map moves when the distance is off ([chapter 7](07_cuts.md#fitting-peaks-in-cuts)). A typed or header
+distance carries no error.
+
+Each cell of the pinhole map holds the intensity at its bin's centre, so a rod's centre is not read low by
+a fraction of a bin. A faint cell's error is never 0.
 
 ### Levels that do not overlap
 

@@ -11,6 +11,10 @@ import synth
 
 pytestmark = pytest.mark.gui
 
+# #439: Fit lines over the line's own window (5.6-7.2 keV) in quick, 0.1-0.2 s a fit; over the whole spectrum, the
+# Range as it ships (0:100000 eV), 5-10 s a fit here and up to 20 s on CI, nightly (slow)
+RANGES = [pytest.param('5600:7200', id='line'), pytest.param(None, id='whole', marks=pytest.mark.slow)]
+
 
 def _patched(w, qapp):
     w.prefs['auto_save'] = False
@@ -46,7 +50,8 @@ def test_the_reflectivity_export_says_what_it_wrote_and_replaced(loaded, qapp, r
     assert recorder.exceptions == []
 
 
-def test_the_fluorescence_export_says_what_it_wrote(window, qapp, recorder, tmp_path):
+@pytest.mark.parametrize('rng', RANGES)
+def test_the_fluorescence_export_says_what_it_wrote(window, qapp, recorder, tmp_path, rng):
     spec, truth = synth.make_xfntr_dataset(tmp_path / 'xf')
     w = window
     w.openSpecFile(fname=spec)
@@ -55,6 +60,8 @@ def test_the_fluorescence_export_says_what_it_wrote(window, qapp, recorder, tmp_
     qapp.processEvents()
     sweep._select_scans(w, qapp, None)
     sweep._select_images(w, qapp, None)
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     recorder.save_name = str(tmp_path / 'run')

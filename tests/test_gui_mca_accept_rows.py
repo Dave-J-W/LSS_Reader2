@@ -12,6 +12,9 @@ import synth
 pytestmark = pytest.mark.gui
 
 WINDOW = '5600:7200'
+# #439: Fit lines over WINDOW, the line's own, in quick (0.1-0.2 s a fit); over the whole spectrum, the Range as
+# it ships (0:100000 eV), 5 s a fit here and up to 19 s on CI, nightly (slow)
+RANGES = [pytest.param(WINDOW, id='line'), pytest.param(None, id='whole', marks=pytest.mark.slow)]
 
 
 @pytest.fixture
@@ -40,8 +43,11 @@ def _accept_one(w, qapp, row=4):
 
 
 
-def test_accept_after_fit_lines(xf, qapp, recorder, tmp_path):
+@pytest.mark.parametrize('rng', RANGES)
+def test_accept_after_fit_lines(xf, qapp, recorder, tmp_path, rng):
     w = xf
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     n = len(w.mcaIntData)
