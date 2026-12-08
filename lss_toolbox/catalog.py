@@ -1534,6 +1534,17 @@ TOOLS = (
                    'docs/studies/fitbench/design/exafs_range*.png'),
          inputs=('tests/synthetic/data/xrf_tables.json',),
          repo_ok=False, seconds=None),
+    Tool('exafs_batch', 'EXAFS: fit every energy scan of a SPEC file and draw its reduced curves', 'fluo',
+         'figures', 'tests/tools/exafs_batch.py',
+         "The owner's check of 2026-12-08 (\"confirm that we can fit all the exafs scans ... don't lose the "
+         "capability\"): every escan of the chosen SPEC file, its line the main line of the K or L3 edge nearest "
+         "the scan's energy (lss_core.exafs.edge_line) or one you give, the window sum (lss_core.exafs.exafs) and "
+         "the window's Fit lines with each background asked for (lss_core.exafs.fitted), all on one scale. "
+         "Writes summary.csv (what each fit says, the fallback, points left out, the fit over the sum above the "
+         "edge), an Athena column file per scan and fit, and pages of twelve scans each. The pages show the "
+         "curves: run it on private data only into a folder outside the repository.",
+         docs=('docs/SCRIPTING.md### EXAFS output', 'docs/notes/2026-12-08-exafs-fit-lines.md'),
+         data='any', defaults={'--out': OUT}, spec_option='--spec', repo_ok=False, seconds=None),
     Tool('xrf_surface_excess', 'XFNTR: the bulk calibration, the surface excess and its detection limit', 'fluo',
          'data', 'tests/tools/xrf_surface_excess.py',
          "Fitbench design studies (task 3, #276): synthetic XFNTR curves of the surface + bulk model "

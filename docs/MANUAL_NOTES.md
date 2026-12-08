@@ -104,8 +104,23 @@ Each line: feature — where — default — script — notes entry (date).
     another colour, and their tooltip says why and how (its error is conditional on the detector's width, an
     assumption when Detector noise is not set; a strong line off the asked energy is read at the sum's line, a
     misfit gets its errors scaled). Export writes "fallback: <why>" in _flu.txt's header (and the workbook's
-    label) and the 95 % intervals to _flu_limits.txt. A line asked for outside the Range gives no number. Also since #407 the series fit uses the whole Range (before, about
+    label) and the 95 % intervals to _flu_limits.txt. A line asked for outside the Range gave no number until
+    2026-12-08; the window now leaves it out of that fit (next bullet). Also since #407 the series fit uses the whole Range (before, about
     ±1.1 line widths around the line, which read high with errors 2–3 × too large).
+  - **The Fit options' energies are in eV** (2026-12-08; the owner: "Fix it completely"). Centres, the energy
+    range, Fixed FWHM and Window half width are typed and shown in the MCA tab's units, eV as its axis and Range
+    field (channels with the calibration off); the labels say which, and the fit gets keV. Before, the dialog
+    passed the typed number straight to the keV fit, so since the tab went to eV (2026-12-01) a centre typed as
+    8070 was 8070 keV and the reader's fit gave no number on any spectrum (only XeRay's showed).
+    - Options saved before (preferences, a workbook's Settings) hold the number as typed; one no line can have in
+      keV (a centre or range bound of 100 or more, a Fixed FWHM of 2 or more, a Window of 5 or more) is read as
+      eV, and the Messages pane says so when a workbook restores it. They are saved in keV from now on
+      (`x_units` 'keV').
+    - A line the Fit options name outside the range (a centre kept for another element's scans) is left out of
+      that fit, which finds the line in the range itself; the Messages pane names it, in eV, and says how to clear
+      it. The options keep it.
+    - Caveat: with the calibration off the fields show channels, and a centre set on the energy axis is read as
+      a channel number there (as the Range field is).
   - **The width's own error** (2026-12-04, #420): where the line's width is fitted on the sum of the series,
     each spectrum's area also gets dI_width, the error from that width's uncertainty, kept apart from dI
     (owner: "Keep the error terms separate"). It is the same for the whole series in direction: leave it out

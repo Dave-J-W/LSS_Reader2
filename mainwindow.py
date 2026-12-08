@@ -11499,7 +11499,10 @@ class MainWindow (QMainWindow):
         """"Fit peaks" and "Fit options..." beside the line-cut plot (owner,
         2026-11-21): every plotted cut fitted automatically (lss_core.fitcore.peaks)."""
         self.peakFitOptions=peaks.options_from_dict(self.prefs.get('peak_fit'))     # kept between sessions
-        self.mcaFitOptions=peaks.options_from_dict(self.prefs.get('mca_fit'),peaks.FitOptions(background='quadratic',n_peaks=1))
+        self.mcaFitOptions,note=self.mcaFitOptionsFromSaved(self.prefs.get('mca_fit'),
+                                                            peaks.FitOptions(background='quadratic',n_peaks=1))
+        if note:                # keV from here on; the preference is saved marked at the dialog's next change
+            self.log.info('Preferences: %s' % note)
         self.cutFitResults=[]
         self.cutFitArtists=[]
         self.cutFitDialog=None
@@ -12721,6 +12724,8 @@ class MainWindow (QMainWindow):
     def showCutFitOptions(self):
         if self.cutFitDialog is None:
             self.cutFitDialog=self.buildCutFitDialog()
+        else:
+            self.cutFitDialog.refreshFields()       # the options as they are now (a restore may have changed them)
         self.dockWindow('cutfit',self.cutFitDialog)
 
     def buildCutFitDialog(self,which='cut'):
@@ -12814,6 +12819,18 @@ class MainWindow (QMainWindow):
             form.addRow('Line width',dw)
             form.addRow('Detector noise (FWHM)',noise)
             form.addRow('Si escapes',esc)
+            # the energies in the MCA tab's units, as its Range field (2026-12-08); the fit gets keV
+            kept=' Typed in the MCA tab\'s units, eV as its axis and Range field (channels with the calibration off); ' \
+                 'the fit gets keV.'
+            win.setToolTip('Half width of each line\'s fit window; 0: three times the line\'s estimated FWHM (at least '
+                           '6 points). Lines whose windows overlap are fitted together.'+kept)
+            fw.setToolTip('A fixed FWHM for every line (e.g. the detector\'s resolution, about 150 eV at 6 keV); 0: '
+                          'fitted, or as "Line width" below says.'+kept)
+            rng.setToolTip('The energy range to fit, "min:max"; empty: the Range field\'s.'+kept)
+            cen.setToolTip('Line energies to start from, comma-separated, e.g. 8047.8 for Cu Ka1; empty: found '
+                           'automatically. Fit lines then fits the first one (the element\'s line) and needs it inside '
+                           'the range.'+kept+' Options saved before 2026-12-08 held the number as typed: an energy no '
+                           'line can have in keV (a centre of 100 or more) is read as eV.')
         lay.addLayout(form)
         res=QLabel(self.cutFitSummary() if which=='cut' else self.mcaFitSummary(),d)
         res.setObjectName('%sFitResultLabel' % which); res.setWordWrap(True)
@@ -12838,22 +12855,70 @@ class MainWindow (QMainWindow):
             buttons.addWidget(w)
         lay.addLayout(buttons)
 
+        mca=which=='mca'
+        shown={}            # what the energy fields show, and in which units: a field left as shown keeps its value
+
+        def refresh():
+            """Show the options as they are (keV for the MCA, in the tab's units), with the units in the labels."""
+            o=getattr(self,attr)
+            k=self.mcaTabScale() if mca else 1.0
+            ws=(shape,bg,npk,mpk,prom,win,fw,rng,cen,fix)
+            for w in ws:
+                w.blockSignals(True)
+            try:
+                shape.setCurrentText(o.shape)
+                bg.setCurrentText(o.background)
+                npk.setValue(o.n_peaks)
+                mpk.setValue(o.max_peaks)
+                prom.setValue(o.min_prominence)
+                win.setValue(o.window*k)
+                fw.setValue(o.fwhm*k)
+                rng.setText('' if o.x_range is None else '%g:%g' % (o.x_range[0]*k,o.x_range[1]*k))
+                cen.setText(', '.join('%g' % (c*k) for c in o.centres))
+                fix.setChecked(o.fix_centres)
+            finally:
+                for w in ws:
+                    w.blockSignals(False)
+            shown.update(k=k,win=win.value(),fw=fw.value(),rng=rng.text(),cen=cen.text())
+            if mca:
+                u=self.mcaUnitName()
+                for w,text in ((win,'Window half width (%s, 0 = automatic)'),(fw,'Fixed FWHM (%s, 0 = fitted)'),
+                               (rng,'Energy range (min:max, %s)'),(cen,'Centres (%s)')):
+                    lab=form.labelForField(w)
+                    if lab is not None:
+                        lab.setText(text % u)
+
         def apply(*_):
-            try:
-                xr=tuple(float(v) for v in rng.text().split(':')) if rng.text().strip() else None
-                if xr is not None and len(xr)!=2:
-                    raise ValueError
-            except ValueError:
-                xr=None
-            try:
-                cs=tuple(float(v) for v in cen.text().replace(';',',').split(',') if v.strip())
-            except ValueError:
-                cs=()
+            o=getattr(self,attr)
+            k=shown.get('k',1.0)            # the units the fields were shown in, which the user typed in
+            if rng.text()==shown.get('rng'):
+                xr=o.x_range
+            else:
+                try:
+                    xr=tuple(float(v)/k for v in rng.text().split(':')) if rng.text().strip() else None
+                    if xr is not None and len(xr)!=2:
+                        raise ValueError
+                except ValueError:
+                    xr=None
+            if cen.text()==shown.get('cen'):
+                cs=o.centres
+            else:
+                try:
+                    cs=tuple(float(v)/k for v in cen.text().replace(';',',').split(',') if v.strip())
+                except ValueError:
+                    cs=()
+            wv=o.window if win.value()==shown.get('win') else win.value()/k
+            fv=o.fwhm if fw.value()==shown.get('fw') else fw.value()/k
             new=peaks.FitOptions(shape=shape.currentText(),background=bg.currentText(),n_peaks=npk.value(),
-                                 max_peaks=mpk.value(),min_prominence=prom.value(),window=win.value(),
-                                 x_range=xr,centres=cs,fix_centres=fix.isChecked(),fwhm=fw.value())
+                                 max_peaks=mpk.value(),min_prominence=prom.value(),window=wv,
+                                 x_range=xr,centres=cs,fix_centres=fix.isChecked(),fwhm=fv)
             setattr(self,attr,new)
-            self.setPreference(pref,peaks.options_to_dict(new))          # kept between sessions
+            # kept between sessions; the MCA's in keV, and said so (2026-12-08)
+            self.setPreference(pref,self.mcaFitOptionsDict() if mca else peaks.options_to_dict(new))
+            if (self.mcaTabScale() if mca else 1.0)!=k:
+                refresh()                   # the tab's units changed since they were shown: show the new ones
+            else:
+                shown.update(win=win.value(),fw=fw.value(),rng=rng.text(),cen=cen.text())
             if which=='mca':
                 self.setPreference('mca_line_options',{'width':dw.currentData(),'noise_kev':noise.value(),
                                                        'strip_escape':MCA_ESCAPES[esc.currentData()],
@@ -12880,6 +12945,8 @@ class MainWindow (QMainWindow):
         close.clicked.connect(d.close)
         d.cutFitShapeComboBox,d.cutFitBackgroundComboBox,d.cutFitNumberSpinBox=shape,bg,npk
         d.cutFitRangeLineEdit,d.cutFitCentresLineEdit,d.cutFitNowPushButton=rng,cen,go
+        d.refreshFields=refresh
+        refresh()
         return d
 
     def addSaveButton(self,beside,handler,name):
@@ -12950,7 +13017,7 @@ class MainWindow (QMainWindow):
                     return []
             wb.set_scans(workbookmod.scan_rows(self.specData,self.specPar))
             wb.set_settings('peak_fit',peaks.options_to_dict(self.peakFitOptions))
-            wb.set_settings('mca_fit',peaks.options_to_dict(self.mcaFitOptions))
+            wb.set_settings('mca_fit',self.mcaFitOptionsDict())
             wb.set_settings('reduction',self.reductionSettings())
             wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
             for it in items:
@@ -13517,7 +13584,7 @@ class MainWindow (QMainWindow):
     def windowSettings(self):
         """Every setting the workbook keeps for a SPEC file (#145), as {section: {key: value}}."""
         return {'peak_fit':peaks.options_to_dict(self.peakFitOptions),
-                'mca_fit':peaks.options_to_dict(self.mcaFitOptions),
+                'mca_fit':self.mcaFitOptionsDict(),
                 'reduction':self.reductionSettings(),
                 'reflectivity':self.reflectivityFieldSettings()}
 
@@ -13536,6 +13603,10 @@ class MainWindow (QMainWindow):
         saved={k:v for k,v in workbookmod.read_settings(self.workbookPath()).items() if k in self.RESTORED_SECTIONS}
         if not saved:
             return []
+        unitsNote=''
+        if isinstance(saved.get('mca_fit'),dict):       # keV; energies saved in the tab's eV read as eV (2026-12-08)
+            o,unitsNote=self.mcaFitOptionsFromSaved(saved['mca_fit'],self.mcaFitOptions)
+            saved['mca_fit']=dict(peaks.options_to_dict(o),x_units='keV')
         changes=workbookmod.settings_changes(self.windowSettings(),saved)
         if not changes:
             return []
@@ -13551,15 +13622,31 @@ class MainWindow (QMainWindow):
                 (done if ok else skipped).append((sec,key,old,new))
         finally:
             self.restoringSettings=False
-        def show(v):
+        k_tab,unit=self.mcaTabScale(),self.mcaUnitName()
+
+        def show(v,s='',k=''):
+            if s=='mca_fit' and k in self.MCA_FIT_ENERGIES and v is not None:     # in the tab's units, as typed
+                try:
+                    if k=='x_range':
+                        return '%g:%g %s' % (float(v[0])*k_tab,float(v[1])*k_tab,unit)
+                    if k=='centres':
+                        return '[%s]' % ', '.join('%g %s' % (float(t)*k_tab,unit) for t in v)
+                    return '%g %s' % (float(v)*k_tab,unit)
+                except (TypeError,ValueError,IndexError):
+                    pass
             return ('%g' % v) if isinstance(v,float) else str(v)
         if done:
             self.notify('Settings restored from this file\'s workbook (%s): %s.%s' % (
                 os.path.basename(self.workbookPath()),
-                '; '.join('%s %s -> %s' % (self.RESTORE_LABELS.get(k,k.replace('_',' ')),show(o),show(n))
+                '; '.join('%s %s -> %s' % (self.RESTORE_LABELS.get(k,k.replace('_',' ')),show(o,s,k),show(n,s,k))
                           for s,k,o,n in done),
                 (' Not restored: %s.' % ', '.join(k for s,k,o,n in skipped)) if skipped else ''),
                 title='Workbook',level='info')
+            if unitsNote and any(s=='mca_fit' for s,k,o,n in done):
+                self.notify('Workbook: %s.' % unitsNote,title='Workbook',level='info')
+        for dlg in (getattr(self,'cutFitDialog',None),getattr(self,'mcaFitDialog',None)):
+            if dlg is not None:             # an open options dialog shows what was restored
+                dlg.refreshFields()
         return done
 
     def applySetting(self,sec,key,value,section):
@@ -14313,6 +14400,21 @@ class MainWindow (QMainWindow):
                 o=dataclasses.replace(o,x_range=(lo,hi))
             except ValueError:
                 pass
+        if o.centres and o.x_range is not None:
+            # a line the Fit options name outside the range has nothing to fit there, and the fit refused every
+            # spectrum (the owner, 2026-12-08: a centre restored from the workbook for another line). This fit leaves
+            # it out and finds the line in the range, as with no centre; the options keep it
+            lo,hi=min(o.x_range),max(o.x_range)
+            out=[c for c in o.centres if not lo<=c<=hi]
+            if out:
+                o=dataclasses.replace(o,centres=tuple(c for c in o.centres if lo<=c<=hi))
+                u=self.mcaUnitName()
+                self.notify('Fit lines: the Fit options name a line at %s, outside %s %g:%g %s; this fit leaves it out '
+                            'and %s. Fit options... keeps it: clear the Centres there, or set the range around the line.'
+                            % (', '.join('%g %s' % (c*k,u) for c in out),
+                               'the Fit options\' energy range' if self.mcaFitOptions.x_range is not None else 'the Range',
+                               lo*k,hi*k,u,'fits the lines named inside it' if o.centres else
+                               'finds the line in the range itself'),title='Fit lines')
         fit=dict(poisson=self.mcaFitPoisson(),detector_width=lopt['detector_width'],strip_escapes=lopt['strip_escape'])
         # #459 (owner, 2026-12-04): with the beam energy known and the detector noise not set, Fit lines measures
         # the detector's width from the elastic peak on the series' sum instead of assuming 0.12 keV
@@ -14510,6 +14612,48 @@ class MainWindow (QMainWindow):
         except (TypeError,ValueError):
             return 1000.0
         return 1.0 if (a,b,c)==(0.0,1.0,0.0) else 1000.0
+
+    # The Fit options' energies (FitOptions' centres, x_range, fwhm, window): the fit works in keV, the MCA tab in eV
+    # since 2026-12-01, so the dialog shows and reads the tab's units and the options are kept, and saved, in keV
+    # with x_units 'keV' (the owner, 2026-12-08, "Fix it completely": a centre typed as 8070 eV had gone to the fit
+    # as 8070 keV, and the reader's fit found no line on any spectrum)
+    MCA_FIT_ENERGIES=('centres','x_range','fwhm','window')
+    # Options saved without x_units hold what was typed: since 2026-12-01 the tab's eV. A value no line can have in
+    # keV is read as eV: a centre or range bound at or above 100 (the detectors read up to about 40 keV), a fixed
+    # FWHM at or above 2, a window half width at or above 5. Smaller values were typed in keV and stay.
+    MCA_FIT_EV_FROM={'centres':100.0,'x_range':100.0,'fwhm':2.0,'window':5.0}
+
+    @classmethod
+    def mcaFitOptionsFromSaved(cls,saved,default):
+        """FitOptions in keV from a saved 'mca_fit' dict (preferences or a workbook), and a note naming the
+        energies read as eV ('' when none was)."""
+        d=dict(saved or {})
+        said=[]
+        if d and d.get('x_units')!='keV':
+            for key,at in cls.MCA_FIT_EV_FROM.items():
+                v=d.get(key)
+                if v is None or (isinstance(v,(list,tuple)) and not len(v)):
+                    continue
+                try:
+                    vals=[float(t) for t in (v if isinstance(v,(list,tuple)) else [v])]
+                except (TypeError,ValueError):
+                    continue
+                if any(abs(t)>=at for t in vals):
+                    new=[t/1000.0 for t in vals]
+                    d[key]=new if isinstance(v,(list,tuple)) else new[0]
+                    said.append('%s %s' % (key.replace('_',' ').replace('fwhm','fixed FWHM'),
+                                           ', '.join('%g' % t for t in vals)))
+        o=peaks.options_from_dict(d,default)
+        return o,(('the Fit options\' %s were saved before the dialog read eV (2026-12-08) and are read as eV'
+                   % '; '.join(said)) if said else '')
+
+    def mcaFitOptionsDict(self):
+        """The Fit options as saved (preferences, workbook): keV, and said so."""
+        return dict(peaks.options_to_dict(self.mcaFitOptions),x_units='keV')
+
+    def mcaUnitName(self):
+        """The MCA tab's energy unit, as its axis: eV, or channels with the calibration off."""
+        return 'eV' if self.mcaTabScale()==1000.0 else 'channels'
 
     def mcaKeV(self,n):
         """Spectrum ``n`` as on show, with its energies in the core's keV (energy, value, error)."""
@@ -15033,6 +15177,8 @@ class MainWindow (QMainWindow):
     def showMcaFitOptions(self):
         if self.mcaFitDialog is None:
             self.mcaFitDialog=self.buildCutFitDialog('mca')
+        else:
+            self.mcaFitDialog.refreshFields()       # the options now, in the tab's units now (eV or channels)
         self.dockWindow('mcafit',self.mcaFitDialog)
 
     def updateCutPlotData(self):
