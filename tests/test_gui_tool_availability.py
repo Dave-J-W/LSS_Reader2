@@ -61,6 +61,7 @@ def test_gid_patch_with_frames_selected_runs(window, qapp, recorder, tmp_path):
     qapp.processEvents()
     assert recorder.exceptions == []
     assert window.pilGIDshow == 1
+    assert window.ui.pilStack.currentWidget() is window.ui.pilGidPage    # the map on its page (#465 plan 2)
 
 
 def test_gid_patch_on_frames_without_gid_levels_says_so(loaded, qapp, dataset, recorder):
@@ -105,6 +106,7 @@ def test_a_refused_gid_patch_leaves_the_frames_shown(loaded, qapp, dataset, reco
     qapp.processEvents()
     assert loaded.pilGIDshow == 0
     assert loaded.pilMode in ('movie', 'tiles', 'sum')         # the frames drawn again
+    assert loaded.ui.pilStack.currentWidget() is loaded.ui.pilFramesPanel   # and on screen (#465 plan 2)
     loaded.ui.pilLogIntCheckBox.toggle()
     qapp.processEvents()
     loaded.ui.pilAxesComboBox.setCurrentIndex((loaded.ui.pilAxesComboBox.currentIndex() + 1) % 3)
@@ -138,6 +140,8 @@ def test_a_gid_map_without_a_common_qxy_range_is_refused_in_q_and_drawn_in_angle
     loaded.gidPatchPushButton.click()
     qapp.processEvents()
     assert loaded.pilGIDshow == 1
+    assert loaded.ui.pilStack.currentWidget() is loaded.ui.pilGidPage    # the map on its page (#465 plan 2)
+    assert loaded.pilGid.panel.state()['frames'][0]['data'] is not None
     assert recorder.exceptions == []
 
 
