@@ -48,6 +48,7 @@ from lss_core import progress as progressmod
 from lss_core.fitcore import mca_checks
 import statusprogress
 import mcaresults
+from lss_core import procjob
 import prefsdialog
 from prefsdialog import WrappingCheckBox, FittingScrollArea   # #479's classes, moved (#465 plan 3); still importable from here, where they were (a test imports WrappingCheckBox)
 from lss_core import trends as trendmod
@@ -4049,22 +4050,29 @@ class MainWindow (QMainWindow):
             p.finish()
             self.statusProgress.refresh()
 
-    def runInBackground(self,label,fn,*args,**kwargs):
+    def runInBackground(self,label,fn,*args,process=False,**kwargs):
         """Run ``fn(progress, *args, **kwargs)`` on a worker thread (lss_core.progress.BackgroundTask: no Qt
         object may be touched in it) while this window keeps handling events and the status bar shows its
         progress with a Cancel button; returns the result, or raises what ``fn`` raised (``progressmod.Cancelled``
         when cancelled), so that callers and tests stay synchronous. The same ``label`` pressed again while it
-        runs is refused (a notice) and ``statusprogress.BUSY`` returned."""
+        runs is refused (a notice) and ``statusprogress.BUSY`` returned. ``process``: in a process of its own
+        (lss_core.procjob: ``fn`` module-level, its arguments and result pickle), so that a long fit holding the GIL
+        does not slow the window, and Cancel ends it at once; a thread when worker processes are off. The task is
+        ``backgroundTasks[label]`` while it runs."""
         if label in self.backgroundLabels:
             self.notify('%s is already running; wait for it or press Cancel in the status bar.' % label,
                         title=label,level='info')
             return statusprogress.BUSY
         self.backgroundLabels.add(label)
-        task=progressmod.BackgroundTask(fn,args,kwargs,label=label)
+        task=(procjob.start(fn,args,kwargs,label=label) if process else
+              progressmod.BackgroundTask(fn,args,kwargs,label=label))
+        tasks=self.__dict__.setdefault('backgroundTasks',{})
+        tasks[label]=task
         try:
             self.waitForTask(task)
         finally:
             self.backgroundLabels.discard(label)
+            tasks.pop(label,None)
         return task.get()
 
     def waitForTask(self,task,dialog=None):
@@ -14301,7 +14309,13 @@ class MainWindow (QMainWindow):
             fl.setText('Fit (legacy)' if legacy else 'Fit lines')
 
     def mcaFitAction(self):
-        """Fit lines, or the legacy fit when the Reduction options say so; Ctrl+click: the other, once."""
+        """Fit lines, or the legacy fit when the Reduction options say so; Ctrl+click: the other, once. While Fit
+        lines runs the button reads "Stop fitting" and stops it (owner, 2026-12-08: "There doesn't seem to be a 'stop
+        fitting' button anywhere")."""
+        task=(getattr(self,'backgroundTasks',None) or {}).get('Fit lines')
+        if task is not None and not task.done:
+            task.cancel()
+            return
         legacy=bool(self.prefs.get('mca_fit_legacy',False))
         if self.ctrlClicked():
             legacy=not legacy
@@ -14421,27 +14435,33 @@ class MainWindow (QMainWindow):
         beamKeV,beamFrom=self.mcaBeamEnergy(nums)
         typed=''
         self.mcaShowFitCheck()         # owner, 2026-12-08: the Fit check on show while the fits run, then played
+        fl=getattr(self,'mcaFitLinesPushButton',None)
+        if fl is not None:
+            fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
         try:
             if self.prefs.get('mca_fit_recommended',False):      # the method from the conditions (off by default, #485)
                 kind,kind_why=self.mcaExperimentType(nums)
                 noiseSet=self.mcaNoiseSet(lopt)
-                both=self.runInBackground('Fit lines',            # #398: off the window's thread
-                    lambda progress: fluorescence.fit_line_series_recommended(
-                        data,o,noise_kev=lopt['noise_kev'],beam_kev=beamKeV,experiment_type=kind,
-                        noise_set=noiseSet,progress=progress,**fit))
+                both=self.runInBackground('Fit lines',procjob.fit_line_series_recommended,   # #398, a process
+                    data,o,noise_kev=lopt['noise_kev'],beam_kev=beamKeV,experiment_type=kind,
+                    noise_set=noiseSet,process=True,**fit)
                 if both is statusprogress.BUSY:
                     return
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
-                both=self.runInBackground('Fit lines',            # #398: off the window's thread
-                    lambda progress: fluorescence.fit_line_series(data,o,noise_kev=lopt['noise_kev'],
-                                                                  noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
-                                                                  progress=progress,**fit))
+                both=self.runInBackground('Fit lines',procjob.fit_line_series,     # #398: in a process of its own
+                    data,o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
+                    process=True,**fit)
                 if both is statusprogress.BUSY:
                     return
         except progressmod.Cancelled:
-            self.notify('Fit lines: cancelled; the fits and plots are as they were.',title='Fit lines',level='info')
+            self.notify('Fit lines: stopped; the fits and plots are as they were.',title='Fit lines',level='info')
+            return
+        except procjob.JobFailed as e:
+            self.log.info('Fit lines: the fitting process failed',exc_info=True)
+            self.notify('Fit lines: the fitting process failed (%s); the fits and plots are as they were.' % e,
+                        title='Fit lines')
             return
         except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
             # a Range with no line in it made the fit raise (an SVD that did not converge; #353)
@@ -14450,6 +14470,8 @@ class MainWindow (QMainWindow):
             self.notify('Fit lines: no fit in the range %.6g:%.6g (%s). Is the line inside the Range (eV)?'
                         % (lo*k,hi*k,str(e).split('\n')[0][:80]),title='Fit lines')
             return
+        finally:
+            self.applyMcaFitMode()                # the button reads Fit lines again
         base=self.restoreMcaListToolTip()
         if 'method' in both:            # the choice and why, then what the list always says
             self.ui.mcaDataListWidget.setToolTip(typed+fluorescence.recommended_words(both)+('\n\n'+base if base else ''))

@@ -182,7 +182,9 @@ dialog** in Preferences → Reduction options, or Ctrl+click Fit lines.
 ## Fit check
 
 The **Fit check** sub-tab checks Fit lines four ways. It is drawn only while it is shown; Fit lines brings it
-forward when it starts, and steps through the fits when they are in.
+forward when it starts, and steps through the fits when they are in. While Fit lines runs, its button reads
+**Stop fitting**: a click stops it at once and leaves the fits and plots as they were (the status bar's Cancel
+does the same). The fit runs in a process of its own, so the window stays as quick as before meanwhile.
 
 - **(a) The sum** of the selected spectra as fitted, on a log scale, with the fit window, the line, its
   partner (Kβ for Kα, Lβ1 for Lα), the elastic line and their escapes marked.

@@ -2069,6 +2069,11 @@ One line per changed interaction; the sections above give the details, `docs/not
   so its text and Cancel are not clipped at 175 % display scaling. The spectra plot's text is set in pixels at the
   canvas's 100 dpi, as its pens are: in points it was drawn at the screen's 168 dpi, 1.68 times the matplotlib
   tabs'. A channel-width test that cannot run (counts not whole numbers) is said as information.
+- **Stop fitting** (the owner, the same day: "There doesn't seem to be a 'stop fitting' button anywhere"): while Fit
+  lines runs, its button reads Stop fitting and stops it; the status bar's Cancel does the same. Fit lines runs in a
+  process of its own (`lss_core.procjob`; a spare is kept started), so Stop ends it at once: on a real energy scan of
+  150 spectra, 0.06 s after the click, against 79 s on a thread, which stops only at the fit's next step (the
+  detector-width measurement has none for its 40 s). A thread when worker processes are off (Preferences).
 - **When:** always.
 - **Caveats:** with all spectra at one beam energy (an XFNTR Qz series), Energy as x puts every point on one
   vertical line: choose Qz. A merged row shows no fit when clicked.

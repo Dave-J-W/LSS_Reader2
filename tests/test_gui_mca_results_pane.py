@@ -136,3 +136,37 @@ def test_the_spectra_plots_text_is_in_canvas_pixels(window, qapp, tmp_path, reco
     assert bottom.style['tickFont'].pixelSize() == want
     assert '%dpx' % want in bottom.labelStyle.get('font-size', '')
     assert recorder.exceptions == []
+
+
+def test_the_fit_lines_button_reads_stop_fitting_and_stops_it(window, qapp, tmp_path, recorder, monkeypatch):
+    """Owner, 2026-12-08: "There doesn't seem to be a 'stop fitting' button anywhere". While Fit lines runs its
+    button reads "Stop fitting"; a click stops the fit at its next step and leaves the rows as they were."""
+    import threading
+    import time
+    from PyQt5.QtCore import QTimer
+    from lss_core.fitcore import fluorescence
+    w = _open(window, qapp, tmp_path)
+    w.mcaFitLinesPushButton.click()
+    qapp.processEvents()
+    before = [list(r) for r in w.mcaIntData]
+
+    def slow(data, options, progress=None, **k):                # 60 s of steps unless stopped
+        pause = threading.Event()
+        progress.start(total=600)
+        for _ in range(600):
+            pause.wait(0.1)
+            progress.step()
+    monkeypatch.setattr(fluorescence, 'fit_line_series', slow)
+    seen = []
+
+    def press():
+        seen.append(w.mcaFitLinesPushButton.text())
+        w.mcaFitLinesPushButton.click()
+    QTimer.singleShot(400, press)
+    t0 = time.perf_counter()
+    w.mcaFitLinesPushButton.click()
+    assert time.perf_counter() - t0 < 10
+    assert seen == ["Stop fitting"] and w.mcaFitLinesPushButton.text() == 'Fit lines'
+    assert any(m.startswith('Fit lines: stopped') for m in recorder.messages)
+    assert [list(r) for r in w.mcaIntData] == before
+    assert recorder.exceptions == []

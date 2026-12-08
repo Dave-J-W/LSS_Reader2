@@ -67,6 +67,12 @@ def test_the_parts_are_sized_from_their_font_not_in_fixed_pixels():
             assert sp.cancelButton.width() >= fm.horizontalAdvance('Cancel')
             assert sp.labelWidth == statusprogress.LABEL_CHARS * fm.averageCharWidth()
             assert sp.height() >= sp.cancelButton.height()
+            big = QFont(f)                                # the font changed after it was made, as the window does
+            big.setPointSizeF(px * 1.5)
+            sp.setFont(big)
+            fm = sp.label.fontMetrics()
+            assert sp.label.height() >= fm.height() and sp.bar.height() >= fm.height()
+            assert sp.labelWidth == statusprogress.LABEL_CHARS * fm.averageCharWidth()
             sp.deleteLater()
     finally:
         app.setFont(saved)
@@ -264,7 +270,8 @@ def test_mca_fit_lines_runs_in_the_background_with_the_same_rows(window, qapp, r
     rows = np.array(w.mcaIntData, float)
     assert len(rows) > 1 and np.isfinite(rows[:, 3]).any()
     # the same, computed on the window's thread (runInBackground replaced by a plain call)
-    monkeypatch.setattr(type(w), 'runInBackground', lambda self, label, fn, *a, **k: fn(pg.Progress(), *a, **k))
+    monkeypatch.setattr(type(w), 'runInBackground',
+                        lambda self, label, fn, *a, process=False, **k: fn(pg.Progress(), *a, **k))
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert np.array_equal(rows, np.array(w.mcaIntData, float), equal_nan=True)
@@ -284,7 +291,7 @@ def test_a_cancelled_mca_fit_leaves_the_window_as_it_was(window, qapp, recorder,
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert [list(r) for r in w.mcaIntData] == before
-    assert any('cancelled' in m for m in recorder.messages)
+    assert any('Fit lines: stopped' in m for m in recorder.messages)       # "stopped" since 2026-12-08
     assert not w.backgroundLabels and pg.tracked() == []
     assert recorder.exceptions == []
 

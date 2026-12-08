@@ -1,0 +1,287 @@
+"""One long job in a process of its own, with progress and a Stop that takes effect at once (owner, 2026-12-08:
+"the GUI is too slow when 'fit lines' is running. it's unusable. There doesn't seem to be a 'stop fitting' button
+anywhere").
+
+Why a process: Fit lines on a worker thread (``lss_core.progress.BackgroundTask``) runs scipy's fits, whose loops
+are Python, so the thread holds the GIL nearly all the time; the window's thread, which paints in Python too
+(pyqtgraph) and handles events every 20 ms, waits for the GIL at every step, and the window crawls. In a process of
+its own the job holds its own GIL. Why not the pool (``lss_core.procpool``): a running pool task cannot be stopped,
+and the pool's workers serve other work; a process made for the job is ended by Stop at once (1-2 s to start on
+Windows, against tens of seconds of fitting).
+
+``ProcessTask(fn, args, kwargs, label)`` has ``BackgroundTask``'s interface (``progress``, tracked for the status bar;
+``done``, ``result``, ``error``, ``seconds``, ``cancelled``, ``wait``, ``cancel``, ``get``). ``fn(progress, *args,
+**kwargs)`` runs in a spawned process with a Progress of its own, whose fraction and text are sent back about every
+0.15 s and copied into ``progress``. Cancel (``cancel()`` or the status bar's Cancel on ``progress``) ends the process;
+``error`` is then ``Cancelled``. ``fn``, the arguments and the result must pickle, and ``fn`` must be a module-level
+function of a module that does not import Qt (the child never imports the window).
+
+``start(fn, args, kwargs, label)``: a ProcessTask, or a BackgroundTask (a thread) when worker processes are off (the
+pool was not started: ``$LSS_READER_PROCESSES=0``, as in the test suite, or Preferences' "on worker processes" off)
+or a process cannot be started.
+Either gives the same numbers: the same function on the same data.
+
+``fit_line_series`` and ``fit_line_series_recommended``: the MCA tab's Fit lines, as such functions.
+
+A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
+start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
+and a new spare is started for the next. ``stop()`` ends the spare (the program's exit, tests).
+
+In the child, ``progress.emit(obj)`` sends ``obj`` back at once (a result as it is made, for the window to show
+before the job ends); the parent keeps them in ``ProcessTask.partials`` (a deque), in order.
+"""
+import collections
+import multiprocessing
+import threading
+import time
+
+from . import progress as progressmod
+
+SEND_EVERY = 0.15        # s between the child's progress messages
+_SCALE = 1000.0          # the parent's Progress counts the child's fraction in thousandths
+WARM = ('numpy', 'scipy.optimize', 'lss_core.fitcore.fluorescence', 'lss_core.fitcore.peaks')
+
+_lock = threading.Lock()
+_spare = None            # (process, connection) of the spare waiting for a job, or None
+
+
+def _spare_main(conn, warm):
+    """A spare: make the imports, then wait for one job (fn, args, kwargs) and run it; None ends it."""
+    import importlib
+    for m in warm:
+        try:
+            importlib.import_module(m)
+        except Exception:
+            pass
+    try:
+        job = conn.recv()
+    except (EOFError, OSError):
+        return
+    if job is None:
+        return
+    _child(conn, *job)
+
+
+def _new_spare():
+    ctx = multiprocessing.get_context('spawn')
+    parent, child = ctx.Pipe(duplex=True)
+    proc = ctx.Process(target=_spare_main, args=(child, WARM), daemon=True, name='lss-job')
+    proc.start()
+    child.close()
+    return proc, parent
+
+
+def warm():
+    """Start a spare process for the next job, if none waits (in the background: returns at once)."""
+    def make():
+        global _spare
+        with _lock:
+            if _spare is not None and _spare[0].is_alive():
+                return
+            try:
+                _spare = _new_spare()
+            except Exception:
+                _spare = None
+    threading.Thread(target=make, name='lss-job-warm', daemon=True).start()
+
+
+def _take_spare():
+    global _spare
+    with _lock:
+        s, _spare = _spare, None
+    if s is not None and not s[0].is_alive():
+        s = None
+    return s
+
+
+def stop():
+    """End the spare process, if any."""
+    s = _take_spare()
+    if s is not None:
+        try:
+            s[1].send(None)
+        except Exception:
+            pass
+        s[0].join(1.0)
+        if s[0].is_alive():
+            s[0].terminate()
+
+
+class JobFailed(RuntimeError):
+    """The job's process ended without a result (killed, out of memory), or its result could not be sent back."""
+
+
+def _child(conn, fn, args, kwargs):
+    """In the child: run ``fn`` with a Progress of its own, sending ('p', fraction, text) now and then, ('f', obj)
+    for each ``progress.emit(obj)``, then ('r', result) or ('e', error)."""
+    p = progressmod.Progress('job')
+    send_lock = threading.Lock()
+
+    def emit(obj):
+        with send_lock:
+            conn.send(('f', obj))
+    p.emit = emit
+    stop = threading.Event()
+
+    def report():
+        last = None
+        while not stop.wait(SEND_EVERY):
+            s = p.snapshot()
+            now = (s.fraction, s.text)
+            if now != last:
+                try:
+                    with send_lock:
+                        conn.send(('p',) + now)
+                except Exception:
+                    return
+                last = now
+    t = threading.Thread(target=report, daemon=True)
+    t.start()
+    try:
+        out = ('r', fn(p, *args, **kwargs))
+    except BaseException as e:                   # handed to the parent, which raises it from get()
+        out = ('e', e)
+    finally:
+        stop.set()
+        t.join(1.0)
+    try:
+        with send_lock:
+            conn.send(out)
+    except Exception as e:                       # a result or error that does not pickle
+        conn.send(('e', JobFailed('the job\'s %s could not be sent back: %s'
+                                     % ('result' if out[0] == 'r' else 'error', e))))
+    conn.close()
+
+
+class ProcessTask:
+    """``fn(progress, *args, **kwargs)`` in a process of its own; see the module's docstring."""
+
+    def __init__(self, fn, args=(), kwargs=None, label='', progress=None, track=True):
+        self.fn, self.args, self.kwargs = fn, tuple(args), dict(kwargs or {})
+        self.progress = progress if progress is not None else progressmod.Progress(label, track=track)
+        self.progress.update(done=0, total=_SCALE)
+        self.label = label or self.progress.label
+        self.result = None
+        self.error = None
+        self.seconds = None
+        self.partials = collections.deque()
+        self._done = threading.Event()
+        self._t = time.perf_counter()
+        spare = _take_spare()
+        try:
+            if spare is None:
+                spare = _new_spare()
+            self.process, self._conn = spare
+            self._conn.send((fn, self.args, self.kwargs))
+        except BaseException:
+            self.progress.finish()
+            self._done.set()
+            raise
+        warm()                                   # the next job's spare
+        self.thread = threading.Thread(target=self._watch, name='lss-job-watch', daemon=True)
+        self.thread.start()
+
+    def _watch(self):
+        """In the parent: copy the child's progress, take its result, end it when cancelled."""
+        try:
+            while True:
+                if self.progress.cancelled:
+                    self._end()
+                    self.error = progressmod.Cancelled('cancelled')
+                    return
+                try:
+                    ready = self._conn.poll(0.05)
+                    msg = self._conn.recv() if ready else None
+                except (EOFError, OSError):
+                    self.error = (progressmod.Cancelled('cancelled') if self.progress.cancelled else
+                                  JobFailed('the fitting process ended without a result (exit code %s)'
+                                               % self.process.exitcode))
+                    return
+                if msg is None:
+                    if not self.process.is_alive() and not self._conn.poll(0):
+                        self.error = JobFailed('the fitting process ended without a result (exit code %s)'
+                                                  % self.process.exitcode)
+                        return
+                    continue
+                kind = msg[0]
+                if kind == 'f':
+                    self.partials.append(msg[1])
+                elif kind == 'p':
+                    f, text = msg[1], msg[2]
+                    try:
+                        self.progress.update(done=None if f is None else f * _SCALE, text=text or None)
+                    except progressmod.Cancelled:
+                        pass
+                elif kind == 'r':
+                    self.result = msg[1]
+                    return
+                else:
+                    self.error = msg[1]
+                    return
+        finally:
+            self.seconds = time.perf_counter() - self._t
+            try:
+                self._conn.close()
+            except OSError:
+                pass
+            self.process.join(2.0)
+            if self.process.is_alive():
+                self._end()
+            self.progress.finish()
+            self._done.set()
+
+    def _end(self):
+        if self.process.is_alive():
+            self.process.terminate()
+            self.process.join(2.0)
+            if self.process.is_alive():
+                self.process.kill()
+                self.process.join(1.0)
+
+    @property
+    def done(self):
+        return self._done.is_set()
+
+    @property
+    def cancelled(self):
+        return isinstance(self.error, progressmod.Cancelled)
+
+    def wait(self, timeout=None):
+        return self._done.wait(timeout)
+
+    def cancel(self):
+        self.progress.cancel()
+
+    def get(self, timeout=None):
+        if not self._done.wait(timeout):
+            raise TimeoutError('%s still running after %s s' % (self.label or 'task', timeout))
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def start(fn, args=(), kwargs=None, label=''):
+    """A ProcessTask for ``fn``, or a BackgroundTask (a thread) when worker processes are off or a process cannot be
+    started; see the module's docstring."""
+    from . import procpool
+    if procpool.state() != 'off':
+        try:
+            return ProcessTask(fn, args, kwargs, label=label)
+        except Exception:                         # no process (a frozen build without freeze_support, a limit)
+            pass
+    return progressmod.BackgroundTask(fn, args, kwargs, label=label)
+
+
+# ---- the jobs: module-level, so that they pickle --------------------------------------------------------------
+
+def fit_line_series(progress, data, options, **kwargs):
+    """``fluorescence.fit_line_series(data, options, progress=progress, **kwargs)``: the MCA tab's Fit lines."""
+    from .fitcore import fluorescence
+    return fluorescence.fit_line_series(data, options, progress=progress, **kwargs)
+
+
+def fit_line_series_recommended(progress, data, options, **kwargs):
+    """``fluorescence.fit_line_series_recommended(..., progress=progress)``: Fit lines with the method from the
+    conditions (#485)."""
+    from .fitcore import fluorescence
+    return fluorescence.fit_line_series_recommended(data, options, progress=progress, **kwargs)
