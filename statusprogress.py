@@ -13,13 +13,16 @@ no Qt object is touched by a worker thread. Cancel calls ``Progress.cancel`` on 
 at its next step. ``MirroredDialog`` lets a loop that already drives a QProgressDialog (the SPEC read) mirror
 its count into the status bar without changing the loop.
 """
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QEvent
 from PyQt5.QtWidgets import QWidget, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy
 
 from lss_core import progress as progressmod
 
 
-LABEL_W = 320       # px: the label's fixed width (a longer text is elided; the tooltip has it whole)
+LABEL_CHARS = 40    # the label's fixed width, in the font's average characters (a longer text is elided; the
+                    # tooltip has it whole). In characters, not pixels: 320 px and the bar's 14 px and Cancel's 18 px
+                    # clipped the text at 175 % display scaling (owner, 2026-12-08: "Why is the text and button
+                    # clipped for the progress?")
 
 
 def _clock(seconds):
@@ -38,17 +41,13 @@ class StatusProgress(QWidget):
         lay.setSpacing(6)
         self.label = QLabel(self)
         self.label.setObjectName('statusProgressLabel')
-        self.label.setFixedWidth(LABEL_W)
         self.bar = QProgressBar(self)
         self.bar.setObjectName('statusProgressBar')
-        self.bar.setFixedWidth(150)
-        self.bar.setFixedHeight(14)
         self.bar.setTextVisible(True)
         self.bar.setRange(0, 100)
         self.cancelButton = QPushButton('Cancel', self)
         self.cancelButton.setObjectName('statusProgressCancelButton')
         self.cancelButton.setFlat(False)
-        self.cancelButton.setFixedHeight(18)
         self.cancelButton.clicked.connect(self.cancelShown)
         for w in (self.label, self.bar, self.cancelButton):
             lay.addWidget(w)
@@ -56,10 +55,27 @@ class StatusProgress(QWidget):
         # the whole widget share that room with the status bar's stretch (a Cancel button 422 px wide)
         self.bar.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.cancelButton.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        self.setFixedSize(lay.sizeHint())          # fixed: showing its parts never lays the window out again
+        self.fitToFont()
         self.shown = None              # the Progress drawn now
         self.more = 0
         self._showParts(False)
+
+    def fitToFont(self):
+        """The parts' sizes from their font, and the widget's fixed size from theirs (fixed: showing the parts never
+        lays the window out again). Again when the font changes: the window sets the application's fonts after this
+        widget is made (the tabs take the menu bar's font), and a size made from the first font clipped the text
+        (25 px for a 36 px font at 175 % display scaling, the owner's PC, 2026-12-08)."""
+        fm = self.label.fontMetrics()
+        self.labelWidth = LABEL_CHARS * fm.averageCharWidth()
+        self.label.setFixedSize(self.labelWidth, fm.height() + 2)
+        self.bar.setFixedSize(12 * fm.averageCharWidth(), fm.height() + 2)
+        self.cancelButton.setFixedSize(self.cancelButton.sizeHint())      # its text's size in its font
+        self.setFixedSize(self.layout().sizeHint())
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.FontChange:
+            self.fitToFont()
 
     def _showParts(self, on):
         for w in (self.label, self.bar, self.cancelButton):
@@ -85,7 +101,7 @@ class StatusProgress(QWidget):
             text += ': ' + s.text
         if s.cancelled:
             text += ' (cancelling)'
-        self.label.setText(self.label.fontMetrics().elidedText(text, Qt.ElideRight, LABEL_W))
+        self.label.setText(self.label.fontMetrics().elidedText(text, Qt.ElideRight, self.labelWidth))
         if s.fraction is None:
             if self.bar.maximum() != 0:
                 self.bar.setRange(0, 0)           # busy

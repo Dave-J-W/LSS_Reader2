@@ -255,7 +255,8 @@ def main(argv=None):
     try:
         return app.exec_()
     finally:
-        from lss_core import procpool
+        from lss_core import procpool, procjob
+        procjob.stop()
         procpool.stop()
 
 
@@ -269,6 +270,8 @@ def start_workers(w):
         return
     procpool.start(on_ready=lambda state: w.log.info('worker processes: %s', procpool.describe()))
     w.log.info('worker processes: %s', procpool.describe())
+    from lss_core import procjob
+    procjob.warm()          # a spare process for Fit lines (lss_core.procjob: the window stays smooth, Stop at once)
 
 
 if __name__ == '__main__':

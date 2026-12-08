@@ -51,8 +51,8 @@ Spectra are read from `vortex/<spec>_<n>_mca` beside the SPEC file: several spec
 ## One intensity per spectrum
 
 Set **Range** (min:max in eV) around the element's line and the background on either side, and choose the
-**X-axis** of the result: Frame, Qz (XFNTR) or Energy (EXAFS). The Range is kept between SPEC files and
-sessions: one value for all files. Then:
+**X-axis** of the result: Frame, Qz (XFNTR) or Energy (EXAFS, the default). The Range is kept between SPEC
+files and sessions: one value for all files. Then:
 
 - **Sum All** adds each spectrum's counts inside the window: the simplest measure, which includes the
   background under the line.
@@ -153,7 +153,9 @@ Fit lines also tests the sum of the selected spectra's raw counts for channel wi
 4 or 8 channels (a readout's pattern). The Messages pane says what it finds: the period, and how much each
 class of channels holds over their common level; when it cannot test (counts that are not whole numbers, or
 whose scatter is not Poisson's) it says why. This is a warning only: nothing is said when it finds nothing,
-and the fit is not changed. A line's area from a box sum barely sees such a pattern.
+and the fit is not changed. A line's area from a box sum barely sees such a pattern. Counts scaled by a
+live-time factor (1.00002 times a whole number, say) are not raw counts: the test is then not made, and the
+Messages pane says so as information, not as a warning.
 
 More choices are in **File → Preferences → Reduction options**, all off by default:
 
@@ -179,7 +181,10 @@ dialog** in Preferences → Reduction options, or Ctrl+click Fit lines.
 
 ## Fit check
 
-The **Fit check** sub-tab checks Fit lines four ways. It is drawn only while it is shown.
+The **Fit check** sub-tab checks Fit lines four ways. It is drawn only while it is shown; Fit lines brings it
+forward when it starts, and steps through the fits when they are in. While Fit lines runs, its button reads
+**Stop fitting**: a click stops it at once and leaves the fits and plots as they were (the status bar's Cancel
+does the same). The fit runs in a process of its own, so the window stays as quick as before meanwhile.
 
 - **(a) The sum** of the selected spectra as fitted, on a log scale, with the fit window, the line, its
   partner (Kβ for Kα, Lβ1 for Lα), the elastic line and their escapes marked.
@@ -202,7 +207,11 @@ small jitter in Qz (3 × 10⁻⁵ Å⁻¹) is allowed for in the error bars, thr
 Choose which scans to merge yourself: one run, one energy, one sample, the same line shape. A Merge drops the
 limits and dI_width of Fit lines, which belong to the rows it made.
 
-**Delete** removes the selected rows from the list.
+The list on the right holds one row per spectrum under column headers: the x value (as X-axis), **I** and
+**dI**, then, as they apply, **dI width**, **XeRay I** and **XeRay dI**, **PyMca I** and **PyMca dI**; each
+header's tooltip says what its column is. A click on a row shows that spectrum's fit in the Fit check, as the
+spectrum box does (a merged row is no one spectrum, and shows nothing new). **Delete** removes the selected
+rows from the list (Ctrl-click or Shift-click picks several).
 
 ## Export and Save
 

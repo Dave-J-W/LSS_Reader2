@@ -83,11 +83,13 @@ def test_sub_tabs_and_the_layouts_list(xf, qapp, recorder):
     e = _check(w)
     for b in (e['pick'], e['play'], e['half']):
         assert b.toolTip()
-    w.mcaFitLinesPushButton.click()
-    qapp.processEvents()
+    tabs.setCurrentIndex(2) if tabs.count() > 2 else None
+    w.mcaCheckChanged()
     assert e['dirty'] and e.get('state') is None                                # not drawn while hidden
-    tabs.setCurrentIndex(1)
+    tabs.setCurrentIndex(0)
+    w.mcaFitLinesPushButton.click()                 # owner, 2026-12-08: Fit lines brings the Fit check forward
     qapp.processEvents()
+    assert tabs.currentIndex() == 1
     assert not e['dirty'] and e['state'] and len(e['state']['fits']) == len(synth.XF_QZ)
     assert recorder.exceptions == []
 
@@ -133,7 +135,8 @@ def test_fit_lines_reports_the_channel_widths(xf_widths, qapp, recorder):
 
 def test_fit_lines_width_test_quiet_or_refused(xf, qapp, recorder):
     """#458: nothing is said when the test finds nothing (the plain synthetic spectra: too few counts outside the
-    lines to test); raw counts that are not whole numbers are refused, and that is said, with the fit unchanged."""
+    lines to test); raw counts that are not whole numbers are refused, and that is said as information (a check not
+    made, owner 2026-12-08), with the fit unchanged."""
     w = xf
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
@@ -145,7 +148,7 @@ def test_fit_lines_width_test_quiet_or_refused(xf, qapp, recorder):
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     said = [m for m in recorder.messages if 'channel-width' in m]
-    assert len(said) == 1 and said[0].startswith('Fit lines: The channel-width test needs raw counts'), said
+    assert len(said) == 1 and said[0] == 'Fit lines: ' + w.MCA_WIDTH_SKIPPED, said
     assert w.mcaWidthResult['refused']
     assert np.allclose(np.array(w.mcaIntData, float), before, equal_nan=True)
     assert recorder.exceptions == []
@@ -175,7 +178,7 @@ def test_the_four_panels(xf_kb, qapp, recorder):
     assert pulls and np.isfinite(pulls[-1].get_ydata()).all()
     # (c) the result: the reader's fit with XeRay and the side-band sum beside it
     r = st['rows']
-    assert len(r['x']) == n and r['xname'] == 'frame'
+    assert len(r['x']) == n and r['xname'] == 'energy'                         # the X-axis default (2026-12-08)
     assert np.all(np.isfinite(r['net'])) and np.all(np.isfinite(r['xeray']))
     assert sum(1 for l in ax['c'].lines if l.get_marker() == 'x') and sum(1 for l in ax['c'].lines if l.get_marker() == '+')
     # (d) Kβ/Kα: the Kβ put in at 0.12 of the line's area is read back (rounded counts, its own fit window)
