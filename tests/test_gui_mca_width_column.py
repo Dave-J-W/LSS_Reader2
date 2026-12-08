@@ -11,6 +11,10 @@ import synth
 
 pytestmark = pytest.mark.gui
 
+# #439: Fit lines over the line's own window (5.6-7.2 keV) in quick, 0.1-0.2 s a fit; over the whole spectrum, the
+# Range as it ships (0:100000 eV), 5-10 s a fit here and up to 20 s on CI, nightly (slow)
+RANGES = [pytest.param('5600:7200', id='line'), pytest.param(None, id='whole', marks=pytest.mark.slow)]
+
 
 @pytest.fixture
 def xf(window, qapp, tmp_path):
@@ -24,8 +28,11 @@ def xf(window, qapp, tmp_path):
     return window
 
 
-def test_the_width_error_is_its_own_column_and_file(xf, qapp, recorder, tmp_path):
+@pytest.mark.parametrize('rng', RANGES)
+def test_the_width_error_is_its_own_column_and_file(xf, qapp, recorder, tmp_path, rng):
     w = xf
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     we, step = w.mcaLineWidthErr
@@ -49,8 +56,11 @@ def test_the_width_error_is_its_own_column_and_file(xf, qapp, recorder, tmp_path
     assert recorder.exceptions == []
 
 
-def test_no_width_column_where_the_width_is_not_fitted_on_the_sum(xf, qapp, recorder):
+@pytest.mark.parametrize('rng', RANGES)
+def test_no_width_column_where_the_width_is_not_fitted_on_the_sum(xf, qapp, recorder, rng):
     w = xf
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     w.mcaLineWidthErr = None                                            # the fallback, the detector's width

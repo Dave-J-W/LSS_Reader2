@@ -27,8 +27,16 @@ def _fit(w, qapp):
     return [list(r) for r in w.mcaIntData], w.ui.mcaDataListWidget.toolTip(), w.command
 
 
-def test_the_tooltip_shows_the_method(xf, qapp, recorder):
+# #439: Fit lines over the line's own window (5.6-7.2 keV) in quick, 0.1-0.2 s a fit; over the whole spectrum, the
+# Range as it ships (0:100000 eV), 5-10 s a fit here and up to 50 s on CI, nightly (slow)
+RANGES = [pytest.param('5600:7200', id='line'), pytest.param(None, id='whole', marks=pytest.mark.slow)]
+
+
+@pytest.mark.parametrize('rng', RANGES)
+def test_the_tooltip_shows_the_method(xf, qapp, recorder, rng):
     w = xf
+    if rng:
+        w.ui.mcaRanLineEdit.setText(rng)
     assert w.prefs.get('mca_fit_recommended') is False     # off by default (#485, #488)
     w.prefs['mca_fit_recommended'] = False
     off_rows, off_tip, off_cmd = _fit(w, qapp)
