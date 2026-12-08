@@ -95,7 +95,7 @@ fresnel.subphase('NaCl 6 % (1.07 M)').qc          # 0.0221: Qc from the subphase
 fresnel.qc_from_density(0.3333)                   # 0.02173 (water at 25 °C)
 ref = exp.reflectivity([6, 7, 8, 9]).ref           # Qz, R, σ
 p = fresnel.propose_qoff(ref[:, 0], ref[:, 1], ref[:, 2], qc=0.0217)
-p.qoff, p.sigma, p.note                           # NX school: -0.00028 Å⁻¹ (the window's preset is 0)
+p.qoff, p.sigma, p.note                           # NX school: -0.00029 Å⁻¹ (the window's preset is 0)
 exp.reflectivity([6, 7, 8, 9], qoff=p.qoff)        # R/R_F with it
 ```
 

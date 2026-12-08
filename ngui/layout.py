@@ -481,6 +481,8 @@ GID = {
             C('gidHardSlitSpinBox', 'Hard slit (mm)'),
             C('gidPinholeCheckBox', 'Pinhole: angle per column'),
             ROW(C('gidPinholeDistSpinBox', 'S4–detector (mm)'), C('gidFitDistancePushButton', 'Fit')),
+            C('gidDistanceComboBox', 'When none is typed',
+              items=['calibrated per set (header where it cannot be)', 'the header value']),   # #483
             C('gidFitLabel', 'fitted: —'),
             C('gidDistanceLabel', 'Sample–detector: 650 mm'),
             C('gidNormaliseComboBox', 'Normalise', items=['per monitor', 'absorbers out', 'per incident photon']),

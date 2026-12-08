@@ -159,6 +159,7 @@ INVENTORY = {
     'gidPolCheckBox': ('checkbox', 'Polarisation', 'GID patching worksheet > Settings', 'Polarisation correction'),
     'gidVJoinKindComboBox': ('combo', 'vertical join', 'GID patching worksheet > Settings', 'Interpolation when Qz levels are joined'),
     'gidDistanceLabel': ('label', 'sample-detector', 'GID patching worksheet > Settings', 'Distance in use for the 3-column patch'),
+    'gidDistanceComboBox': ('combo', 'calibrated per set (header where it cannot be) / the header value', 'GID patching worksheet > Settings', 'The S4-detector distance when none is typed: calibrated per set from single frames (default since 2026-12-06, #483), else the header value'),
     'gidNormaliseComboBox': ('combo', 'Normalise', 'GID patching worksheet > Settings', 'How each frame is normalised before patching: per monitor (default), absorbers out (x A(n)), per incident photon'),
     'gidAbsorberLabel': ('label', 'not applied', 'GID patching worksheet > Settings', 'States whether the absorber factor is applied to GID frames (follows Normalise)'),
     'gidPinholeCheckBox': ('checkbox', 'Pinhole: angle per column', 'GID patching worksheet > Settings', 'Pinhole geometry: each pixel its own 2theta and beta through S4 (default)'),
