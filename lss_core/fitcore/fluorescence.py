@@ -561,7 +561,7 @@ def line_delta_chi2(x, fdata, templates, scale, ref, j, at=None):
 
 def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True,
                     credible=True, limits_when_refused=True, progress=None, fallback=True, noise_set=None,
-                    family=None, beam_kev=None, width_from_run=True, measured_noise=None):
+                    family=None, beam_kev=None, width_from_run=True, measured_noise=None, on_fit=None, on_xeray=None):
     """Both line fits of a series of normalised spectra (``data``: arrays of
     energy, y, σ on one energy axis), F110 (owner, 2026-11-26): both fits
     and both errors are reported. Revised the same day by the owner: the
@@ -697,7 +697,14 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
 
     ``progress`` (an ``lss_core.progress.Progress``, #398): stepped once per spectrum in each part (XeRay, the
     reader's fit, the fallback, the limits), the parts weighted by their share of the time; ``Cancelled`` is
-    raised between spectra once it is cancelled. The result does not depend on it."""
+    raised between spectra once it is cancelled. The result does not depend on it.
+
+    ``on_xeray`` and ``on_fit`` (functions, or None; for LSS_Reader2's Fit lines, which draws each fit as it comes
+    in, 2026-12-08): ``on_xeray(k, fit)`` with spectrum ``k``'s ``XeRayFit`` as soon as it is made, and ``on_fit(k,
+    fit)`` with its reader's ``peaks.FitResult`` (``peaks.fit_series``' ``on_fit``) from the series' fit and, where
+    the fallback runs, again from the fallback's; a fallback that moves to the sum's line or scales the errors makes
+    its final fits after that. They show progress only: the returned ``each`` and ``xeray`` are the result, which
+    does not depend on them."""
     import dataclasses
     from . import peaks
     prog = ensure(progress)
@@ -708,8 +715,10 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     centre = options.centres[0] if options.centres else None
     xr = []
     with prog.stage(55, n_spectra, 'XeRay fits') as sp:
-        for d in data:
+        for k, d in enumerate(data):
             xr.append(xeray_fit(x, d[:, 1], d[:, 2], options.x_range, centre))
+            if on_xeray is not None:
+                on_xeray(k, xr[-1])
             sp.step()
     data = [np.asarray(d, float) for d in data]
     given = abs(float(noise_kev) - NOISE_KEV_DEFAULT) > 1e-12
@@ -761,7 +770,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
     with prog.stage(30, text='Line fits') as sp:
         ref, each = peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                      weights='poisson' if poisson else 'data', templates=templates,
-                                     template_scale=scale, progress=sp)
+                                     template_scale=scale, progress=sp, on_fit=on_fit)
     j = peaks.line_index(ref, o.centres) if each else None
     refused, limits, why_fallback, found_at, fallback_kind, delta_chi2 = '', [], '', None, '', None
     if credible and each and j is not None:
@@ -789,7 +798,7 @@ def fit_line_series(data, options, poisson=True, detector_width=None, noise_kev=
                           'no line in the sum')
         with prog.stage(5, text='Fallback fits') as sp:
             got = _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, sp,
-                                 found_at=found_at, noise_set=noise_set, measured=noise_measured)
+                                 found_at=found_at, noise_set=noise_set, measured=noise_measured, on_fit=on_fit)
         limit_weight = 5
         if isinstance(got, str):                      # no fallback number either: say why
             refused = '%s; %s' % (why, got)
@@ -957,7 +966,7 @@ def _times_sqrt_chi2(r):
 
 
 def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why, progress=None, found_at=None,
-                   noise_set=None, measured=None):
+                   noise_set=None, measured=None, on_fit=None):
     """Fit lines' fallback (#407; fitbench's never-refuse rung, xrf-fitbench PR #4, in its simplest form), where
     the sum's line is not credible (#259) or the sum shows none: every spectrum fitted with the shape fixed, a
     Gaussian of the detector's width (``detector_fwhm`` at ``noise_kev``) at each asked line, the element's
@@ -1007,7 +1016,7 @@ def _fallback_fits(x, fdata, templates, options, centre, noise_kev, poisson, why
                                 (float(xw.min()), float(xw.max())), int(w.sum()), True, '', o)
         return peaks.fit_series(x, [d[:, 1] for d in fdata], [d[:, 2] for d in fdata], o,
                                 weights='poisson' if poisson else 'data', templates=templates, progress=sp,
-                                reference=shape) + (o,)
+                                reference=shape, on_fit=on_fit) + (o,)
 
     with prog.stage(2, text='Fallback fits') as sp:
         ref, each, o = at(float(centre), sp)
@@ -1593,6 +1602,13 @@ NOISE_RANGE_KEV = (0.03, 0.6)  # a measured noise outside it is not used. Below 
                                # every beam (the lower bound, 0.3 × that FWHM, gives a noise of 0 above 0.6 keV)
 WIDTH_STARTS = (0.75, 1.0, 1.5)  # × the default model's width at the beam: the elastic's width is started from each
 WIDTH_PROFILE_STEP = 0.03      # the width's statistical error from the χ² at (1 ± this) × the fitted width
+# each of measure_noise's fits stops after this many evaluations (a start that reaches it is skipped; a profile fit
+# that reaches it leaves the width without an error, not used). On the 1509 measurements of run_width's study sets
+# (synthetic, lines, Compton, the 13 public blanks), no fit that converged needed more than 2283 (a start, the
+# lines set; the profile's fits at most 570), and none failed, so every one of them reads the same as at the 20000
+# it was (2026-12-08, the reader's Fit lines too slow: a fit that does not converge cost up to 2 ms an evaluation,
+# 40 s for two of them)
+NOISE_FIT_MAX_NFEV = 5000
 FANO_SPREAD = 0.02             # the Fano factor's uncertainty about SI_FANO, for the width's error away from the beam
 LINE_REACH = 2.0               # detector widths beyond the window: a known line nearer than this is fitted with it
 LINE_ON_ELASTIC = 0.75         # detector widths: a known line nearer the beam than this cannot be told from the elastic
@@ -1681,7 +1697,8 @@ def measure_noise(x, total, beam_kev, sigma=None, mask=(), fano=SI_FANO, eps=SI_
     not reach the window, a known line on the elastic, fewer than 16 channels in it, the fit fails, the elastic's
     centre within ``ELASTIC_CENTRE_EDGE`` of the edge of its search (the energy calibration or the beam energy is off;
     such an axis gave a confident wrong width before #459's review), its FWHM within
-    ``WIDTH_EDGE`` of a bound, the FWHM's statistical error above ``WIDTH_PRECISION`` of it, the window's χ²/dof above
+    ``WIDTH_EDGE`` of a bound (at either bound the profile is not run: the three errors are None), the FWHM's
+    statistical error above ``WIDTH_PRECISION`` of it, the window's χ²/dof above
     ``ELASTIC_MISFIT``, or the noise outside ``NOISE_RANGE_KEV``."""
     from scipy.optimize import curve_fit
     from . import peaks
@@ -1766,7 +1783,8 @@ def measure_noise(x, total, beam_kev, sigma=None, mask=(), fano=SI_FANO, eps=SI_
             p0 = _inside([top, e0, k * fw0, 0.5 * top, q90, dop, 0.3, 0.03, 0.4, base, 0.0] + [0.05 * top] * len(known),
                          np.array(bounds[0], float), np.array(bounds[1], float))
             try:
-                p, cov = curve_fit(model, xw, yw, p0=p0, sigma=s, bounds=bounds, x_scale='jac', max_nfev=20000)
+                p, cov = curve_fit(model, xw, yw, p0=p0, sigma=s, bounds=bounds, x_scale='jac',
+                                   max_nfev=NOISE_FIT_MAX_NFEV)
             except Exception:                         # noqa: BLE001 (a start that fails is skipped)
                 continue
             chi2 = float(np.sum(((yw - model(xw, *p)) / s) ** 2))
@@ -1778,12 +1796,25 @@ def measure_noise(x, total, beam_kev, sigma=None, mask=(), fano=SI_FANO, eps=SI_
     dof = max(len(xw) - len(p), 1)
     chi2_dof = chi2 / dof
     fwhm, centre = float(p[2]), float(p[1])
+    cov_err =float(np.sqrt(cov[2, 2])) if np.ndim(cov) == 2 and np.isfinite(cov[2, 2]) and cov[2, 2] >= 0 else \
+        float('inf')
+    stat = 8 * np.log(2) * eps * fano * centre
+    noise = float(np.sqrt(fwhm ** 2 - stat)) if fwhm ** 2 > stat else 0.0
+    out = dict(out, noise_kev=noise, fwhm=fwhm, fwhm_cov_err=cov_err, centre=centre, chi2_dof=float(chi2_dof))
+    # a parameter at its bound is not a measurement: the bound decided it, so the profile below is not run (its
+    # errors stay None). It is also where the profile is slow: with the centre on its bound its two fits ran to
+    # 20000 evaluations each and failed, 40 s on a real energy scan's sum (the elastic moving across the scan)
+    if ELASTIC_SEARCH_KEV - abs(centre - e0) <= ELASTIC_CENTRE_EDGE:
+        return dict(out, why='the elastic peak sits %+.3g keV from the beam energy (%.4g keV against %.4g keV), at '
+                    'the edge of its search (+-%g keV): the energy calibration or the beam energy is off; correct '
+                    'it, or %s' % (centre - e0, centre, e0, ELASTIC_SEARCH_KEV, SET_NOISE))
+    if fwhm - bounds[0][2] <= WIDTH_EDGE * bounds[0][2] or bounds[1][2] - fwhm <= WIDTH_EDGE * bounds[1][2]:
+        return dict(out, why='the elastic peak\'s width is at its bound (%.3g keV, the bounds %.3g to %.3g keV): the '
+                    'bound decided it, not the data; %s' % (fwhm, bounds[0][2], bounds[1][2], SET_NOISE))
     # the width's error from the χ² profile: the fit again with the width held at (1 ± WIDTH_PROFILE_STEP) × its
     # value, the rest free from the best fit; curve_fit's covariance (kept as fwhm_cov_err) overstates it many times
     # where the elastic, the Compton peak and the tail trade against each other (the public blanks:
     # docs/studies/run_width/measure_blanks.csv, fwhm_cov_err against fwhm_stat_err)
-    cov_err = float(np.sqrt(cov[2, 2])) if np.ndim(cov) == 2 and np.isfinite(cov[2, 2]) and cov[2, 2] >= 0 else \
-        float('inf')
     keep = [k for k in range(len(p)) if k != 2]
     lb, ub = np.array(bounds[0], float)[keep], np.array(bounds[1], float)[keep]
     side = []
@@ -1795,26 +1826,15 @@ def measure_noise(x, total, beam_kev, sigma=None, mask=(), fano=SI_FANO, eps=SI_
                 return model(v, q[0], q[1], held, *q[2:])
             try:
                 q, _ = curve_fit(fixed, xw, yw, p0=_inside(p[keep], lb, ub), sigma=s,
-                                 bounds=(lb, ub), x_scale='jac', max_nfev=20000)
+                                 bounds=(lb, ub), x_scale='jac', max_nfev=NOISE_FIT_MAX_NFEV)
                 side.append(min(float(np.sum(((yw - fixed(xw, *q)) / s) ** 2)), chi2 + 1e300))
             except Exception:                         # noqa: BLE001 (no profile: no error, the width not used)
                 side.append(float('nan'))
     curv = (0.5 * (side[0] + side[1]) - chi2) / (WIDTH_PROFILE_STEP * fwhm) ** 2
     stat_err = float(np.sqrt(max(1.0, chi2_dof) / curv)) if np.isfinite(curv) and curv > 0 else float('inf')
     fwhm_err = float(np.hypot(stat_err, WIDTH_MODEL_SPREAD * fwhm))
-    stat = 8 * np.log(2) * eps * fano * centre
-    noise = float(np.sqrt(fwhm ** 2 - stat)) if fwhm ** 2 > stat else 0.0
     noise_err = float(fwhm * fwhm_err / noise) if noise > 0 else float('inf')
-    out = dict(out, noise_kev=noise, noise_err=noise_err, fwhm=fwhm, fwhm_err=fwhm_err, fwhm_stat_err=stat_err,
-               fwhm_cov_err=cov_err, centre=centre, chi2_dof=float(chi2_dof))
-    # a parameter at its bound is not a measurement: the bound decided it, and the profile above means little
-    if ELASTIC_SEARCH_KEV - abs(centre - e0) <= ELASTIC_CENTRE_EDGE:
-        return dict(out, why='the elastic peak sits %+.3g keV from the beam energy (%.4g keV against %.4g keV), at '
-                    'the edge of its search (+-%g keV): the energy calibration or the beam energy is off; correct '
-                    'it, or %s' % (centre - e0, centre, e0, ELASTIC_SEARCH_KEV, SET_NOISE))
-    if fwhm - bounds[0][2] <= WIDTH_EDGE * bounds[0][2] or bounds[1][2] - fwhm <= WIDTH_EDGE * bounds[1][2]:
-        return dict(out, why='the elastic peak\'s width is at its bound (%.3g keV, the bounds %.3g to %.3g keV): the '
-                    'bound decided it, not the data; %s' % (fwhm, bounds[0][2], bounds[1][2], SET_NOISE))
+    out = dict(out, noise_err=noise_err, fwhm_err=fwhm_err, fwhm_stat_err=stat_err)
     if not np.isfinite(stat_err):
         return dict(out, why='the elastic peak\'s width has no error: its chi2 does not rise when the width is held '
                     '%g %% either side of the fit (the profile failed or is flat), so the width is not measured; %s'

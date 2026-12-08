@@ -578,7 +578,7 @@ def _poisson_step(A, y, s, coef, iters=20):
 
 
 def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templates=None, template_scale=0.0,
-               progress=None, reference=None):
+               progress=None, reference=None, on_fit=None):
     """A series of spectra with the same lines (MCA, EXAFS, XFNTR): the sum
     of all spectra is fitted (``fit``) for the centres, widths and shape;
     each spectrum is then fitted with those fixed, its heights and
@@ -603,7 +603,11 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
     returned as the sum's, with ``reference.message`` (#407: Fit lines' fallback at the detector's width).
 
     ``progress`` (an ``lss_core.progress.Progress``, #398): started with one unit for the sum's fit and one per
-    spectrum, stepped as each is done; ``Cancelled`` is raised between spectra once it is cancelled."""
+    spectrum, stepped as each is done; ``Cancelled`` is raised between spectra once it is cancelled.
+
+    ``on_fit`` (a function, or None): called as ``on_fit(k, fit)`` with spectrum ``k``'s ``FitResult`` as soon as it
+    is made, for a window that draws each fit as it comes in (LSS_Reader2's Fit lines, 2026-12-08). The result
+    does not depend on it."""
     from ._deps import ensure
     if weights not in WEIGHTS:
         raise ValueError('weights %r: use one of %s' % (weights, ', '.join(WEIGHTS)))
@@ -669,6 +673,8 @@ def fit_series(x, spectra, sigmas=None, options=None, weights='poisson', templat
         prog.step()
         out.append(linear(Y[k][w], None if S is None else S[k][w], None if T is None else T[k][w],
                           'centres and widths %s' % given))
+        if on_fit is not None:
+            on_fit(k, out[-1])
     return ref, out
 
 
