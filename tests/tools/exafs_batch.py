@@ -176,6 +176,21 @@ def _short(word):
     return w if len(w) <= 60 else w[:57] + '...'
 
 
+def _short_caution(w):
+    """a caution's words made short for a legend line"""
+    import re
+    m = re.match(r"the sum's line is ([+-]?\d+) eV from the line asked for, ([\d.]+) keV wide", w)
+    if m:
+        return "the sum's line %s eV off, %s keV wide" % m.groups()
+    m = re.match(r'the fit below the edge is (\d+) % of its level above', w)
+    if m:
+        return 'the fit below the edge %s %% of above' % m.group(1)
+    m = re.match(r'the fit is ([\d.]+) x the window sum', w)
+    if m:
+        return 'the fit %s × the window sum' % m.group(1)
+    return w
+
+
 def _rel_sigma(f, edge_kev):
     """the median relative σ above the edge, in %"""
     if f is None or not len(f):
@@ -196,18 +211,23 @@ def panel(fig, cell, c, rows, backgrounds):
     top.set_title('Scan %d: %s %s %.3f keV, %s %.3f keV, absorber %s, %s points'
                   % (c['scan'], el, shell, c['edge'], line, c['line'], c.get('absorber'), n), fontsize=9, loc='left')
     s = c.get('sum')
-    ymax = 0.0
+    cur, band = [], []          # (lowest, highest) of each curve, and of its ±1σ band
     # a scan with no count in the box at any point (a closed absorber, say): its one-count errors, times the
     # absorber factor, would fill the panel, so its zeros are drawn without bands and the panel says why
     nothing = s is not None and len(s) > 0 and not np.any(s[:, 3])
 
     def tag(name, f):
         rs = _rel_sigma(f, c['edge'])
-        return '%s (± 1σ%s)' % (name, ', median %.2g %%' % rs if rs is not None else '')
+        med = '' if rs is None else ', median %s %%' % ('%.0f' % rs if rs >= 10 else '%.2g' % rs)
+        return '%s (± 1σ%s)' % (name, med)
+
+    def extent(f):
+        cur.append((float(np.nanmin(f[:, 3])), float(np.nanmax(f[:, 3]))))
+        band.append((float(np.nanmin(f[:, 3] - f[:, 4])), float(np.nanmax(f[:, 3] + f[:, 4]))))
     if s is not None and len(s):
         if not nothing:
             top.fill_between(s[:, 0], s[:, 3] - s[:, 4], s[:, 3] + s[:, 4], color=COLOURS['sum'], alpha=0.25, lw=0)
-            ymax = max(ymax, float(np.nanmax(s[:, 3] + s[:, 4])))
+            extent(s)
         top.plot(s[:, 0], s[:, 3], '-', lw=0.9, color=COLOURS['sum'], label=tag('window sum', s))
     for bg in backgrounds:
         f = c['fits'].get(bg)
@@ -216,7 +236,7 @@ def panel(fig, cell, c, rows, backgrounds):
         col = COLOURS.get(bg, '#444444')
         if not nothing:
             top.fill_between(f[:, 0], f[:, 3] - f[:, 4], f[:, 3] + f[:, 4], color=col, alpha=0.3, lw=0)
-            ymax = max(ymax, float(np.nanmax(f[:, 3] + f[:, 4])))
+            extent(f)
         top.plot(f[:, 0], f[:, 3], '-', lw=0.9, color=col,
                  label=tag('fit, %s background%s' % (bg, ' (default)' if bg == 'quadratic' else ''), f))
         r = over_sum(f, s)
@@ -229,7 +249,7 @@ def panel(fig, cell, c, rows, backgrounds):
         ax.tick_params(labelsize=8)
         ax.grid(alpha=0.2, lw=0.5)
     # the notes go into the legend as red lines, so they can never sit on it or on the data
-    words = ['CAUTION: ' + w for w in c.get('caution', [])]
+    words = ['CAUTION: ' + _short_caution(w) for w in c.get('caution', [])]
     for key in ['sum'] + list(backgrounds):
         for w in c['words'].get(key, []):
             t = _short(w)
@@ -238,11 +258,17 @@ def panel(fig, cell, c, rows, backgrounds):
     words = words[:4]
     handles, labels = top.get_legend_handles_labels()
     handles += [Line2D([], [], color='none') for _ in words]
-    # room above the curves for the legend: about 5.8 % of the axis per line, plus its frame
-    if ymax > 0:
-        lo = top.get_ylim()[0]
-        room = min(0.058 * (len(labels) + len(words)) + 0.06, 0.55)
-        top.set_ylim(lo, lo + (ymax - lo) / (1.0 - room))
+    # room above the curves for the legend: about 6.2 % of the axis per line, plus its frame
+    room = min(0.062 * (len(labels) + len(words)) + 0.07, 0.6)
+    if cur:
+        # the limits hold the curves and their bands, but a band reaches at most 30 % of the curves' span past
+        # them (a fallback fit's error can be several times its value): it then runs off the axis
+        cmin, cmax = min(a for a, _ in cur), max(b for _, b in cur)
+        span = max(cmax - cmin, abs(cmax), 1e-30)
+        lo = max(min(a for a, _ in band), cmin - 0.3 * span)
+        hi = min(max(b for _, b in band), cmax + 0.3 * span)
+        lo -= 0.04 * (hi - lo)
+        top.set_ylim(lo, lo + (hi - lo) / (1.0 - room))
     leg = top.legend(handles, labels + words, fontsize=6.8, loc='upper right', framealpha=0.9)
     for t in leg.get_texts()[len(labels):]:
         t.set_color('firebrick')
@@ -267,7 +293,7 @@ def panel(fig, cell, c, rows, backgrounds):
     bot.set_ylabel('fit / sum', fontsize=8.5)
     bot.set_xlabel('incident energy (eV)', fontsize=8.5)
     if nothing:
-        top.set_ylim(-1.0, 1.0 / (1.0 - room) if ymax > 0 else 2.0)
+        top.set_ylim(-1.0, -1.0 + 2.0 / (1.0 - room))
         top.text(0.5, 0.15, 'no count in the box at any of its %d points: nothing to draw\n'
                  '(one count\'s error, through absorber %s, is %.2g on this scale)'
                  % (len(s), c.get('absorber'), float(np.max(s[:, 4]))),
