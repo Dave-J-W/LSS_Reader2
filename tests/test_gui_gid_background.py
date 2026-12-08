@@ -554,3 +554,125 @@ def test_a_change_of_the_map_alone_leaves_the_profiles_drawn(window, qapp, recor
     import matplotlib
     assert V.qz.ax.lines[0].get_linewidth() == pytest.approx(matplotlib.rcParams['lines.linewidth'])
     assert recorder.exceptions == []
+
+
+def _menu(w, qapp, text):
+    i = w.ui.gidComboBox.findText(text)
+    w.ui.gidComboBox.setCurrentIndex(i)
+    w.ui.gidComboBox.activated.emit(i)
+    for _ in range(4):
+        qapp.processEvents()
+
+
+def _refuse_the_patch(monkeypatch, w):
+    """Every new patch refused: made here (pinhole or legacy) or taken from the background job (its map then)."""
+    def refuse(*a, **k):
+        raise gidmod.GIDError('this patch is refused')
+
+    def no_map():
+        raise IndexError('no Qxy range common to the rows')
+    monkeypatch.setattr(gidmod, 'pinhole_patch', refuse)
+    monkeypatch.setattr(gidmod, 'legacy_patch', refuse)
+    monkeypatch.setattr(w, 'gidFinishMap', no_map)
+
+
+def test_a_refused_patch_restores_the_relax_of_the_map_shown(window, qapp, recorder, tmp_path, monkeypatch):
+    """Review N1 (#465 plan 2): the Relax a map was made with is recorded wherever the map is made (a live update or
+    a remake too, through gidShowMap), so a refused patch puts back the Relax of the map shown, and the map drawn
+    again is that map. With no map before, a refused GID Patch Relax leaves Relax as it was before the press."""
+    w = window
+    V = _patched(w, qapp, tmp_path)
+    assert w.pilGIDshow and w.gidMapRelax == 0
+    w.pilGIDRelax = 1                          # a map made by another path with Relax on (as a remake made it)
+    w.gidShowMap()
+    assert w.gidMapRelax == 1
+    zdata = np.array(w.Zdata)
+    _refuse_the_patch(monkeypatch, w)
+    n = len(recorder.messages)
+    w.gidPatchPushButton.click()               # GID Patch (Relax off) refused
+    for _ in range(4):
+        qapp.processEvents()
+    assert any('the new patch was refused' in m for m in recorder.messages[n:])
+    assert w.pilGIDRelax == 1 and w.gidMapRelax == 1                  # the Relax of the map shown
+    assert np.array_equal(w.Zdata, zdata, equal_nan=True)
+    assert np.array_equal(V.panel.state()['frames'][0]['data'], zdata, equal_nan=True)
+    assert recorder.exceptions == []
+
+
+def test_a_refused_relax_patch_with_no_map_before_leaves_relax_off(window, qapp, recorder, tmp_path, monkeypatch):
+    """Review N1, with no map before: Relax was off before the press, and stays off after the refusal."""
+    w = window
+    w.prefs['gid_background_patch'] = False
+    _select(w, qapp, tmp_path)
+    assert not getattr(w, 'pilGIDRelax', 0)
+    _refuse_the_patch(monkeypatch, w)
+    _menu(w, qapp, 'GID Patch Relax')
+    assert any('the new patch was refused' in m for m in recorder.messages)
+    assert w.pilGIDshow == 0 and not w.pilGIDRelax
+    assert recorder.exceptions == []
+
+
+def test_a_patch_refused_for_its_frames_says_so_once_and_draws_nothing_again(window, qapp, recorder, tmp_path,
+                                                                             monkeypatch):
+    """Review N2: frames without GID levels (gidFrames' ValueError) are refused before anything is overwritten: the
+    map shown stays as it is drawn (not drawn again), and the user is told once, by GID Patch's own message."""
+    w = window
+    V = _patched(w, qapp, tmp_path)
+    zdata = np.array(w.Zdata)
+    levels, log = list(w.gidLevels), list(w.gidJoinLog)
+    drawn = []
+    real_plot = w.pilGIDPlot
+    monkeypatch.setattr(w, 'pilGIDPlot', lambda: (drawn.append(1), real_plot())[1])
+
+    def no_levels():
+        raise ValueError('no GID levels in these frames')
+    monkeypatch.setattr(w, 'gidFrames', no_levels)
+    n = len(recorder.messages)
+    w.gidPatchPushButton.click()
+    for _ in range(4):
+        qapp.processEvents()
+    said = recorder.messages[n:]
+    assert len(said) == 1 and 'hold no GID levels' in said[0], said
+    assert drawn == []
+    assert w.pilGIDshow == 1 and w.ui.pilStack.currentWidget() is V
+    assert np.array_equal(V.panel.state()['frames'][0]['data'], zdata, equal_nan=True)
+    assert (w.gidLevels, w.gidJoinLog) == (levels, log)                # what the press emptied, put back
+    assert recorder.exceptions == []
+
+
+def test_a_refused_legacy_patch_puts_the_absorber_factor_back(loaded, qapp, dataset, recorder, monkeypatch):
+    """Review N3: the legacy patch sets the window's absorber factor from the Absorber field before it patches; a
+    refusal puts the factor back as it was, with the rest of the map's state."""
+    import dataclasses
+    w = loaded
+    sweep.state_pilatus_one_frame(w, qapp, dataset)
+    w.seriesWhere = {}
+    w.updateToolAvailability()
+    w.gidParams = dataclasses.replace(w.gidParams, pinhole=False)
+    w.ui.pilAxesComboBox.setCurrentIndex(w.ui.pilAxesComboBox.findText('Angles'))
+    qapp.processEvents()
+    w.ui.AbsFacLineEdit.blockSignals(True)
+    w.ui.AbsFacLineEdit.setText('2.5')          # the field typed, not yet taken (no Enter)
+    w.ui.AbsFacLineEdit.blockSignals(False)
+    w.absfac = 1.2345                          # not what the Absorber field gives
+    assert w.absorberModel() == 2.5
+    _refuse_the_patch(monkeypatch, w)
+    n = len(recorder.messages)
+    w.gidPatchPushButton.click()
+    qapp.processEvents()
+    assert any('the new patch was refused' in m for m in recorder.messages[n:])
+    assert w.absfac == 1.2345 and w.pilGIDshow == 0
+    assert recorder.exceptions == []
+
+
+def test_the_gid_command_records_the_whole_patch(window, qapp, recorder, tmp_path):
+    """pilGIDPlot's command (the text the workbook keeps as the last command): a '#' inside its line once made the
+    rest a comment, so it was only "GID Patch, scans=[". It now names the scans, the slit and the axes."""
+    from mainwindow import listText
+    w = window
+    _patched(w, qapp, tmp_path)
+    axes = w.ui.pilAxesComboBox.currentText()
+    assert w.command == 'GID Patch, scans=[%s], sli=[%s], /%s' % (listText(np.sort(w.selectedScanNums)),
+                                                                 w.ui.pilHSlitLineEdit.text(), axes)
+    assert '11' in w.command and axes in ('Angles', 'Q')
+    assert recorder.exceptions == []

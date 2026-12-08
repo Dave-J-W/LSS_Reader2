@@ -976,6 +976,8 @@ BOX_WIDTH = 1.0                                    # the frames' ROI outline wid
 BOX_HALO = 2.8                                     # the width of its black halo (roipanel.STROKE)
 NOTE_RGBA = (0.75, 0.0, 0.0, 0.8)                  # the saturation note's box, float RGBA
 LINE_WIDTH = 1.5                                   # the detector-arm line's width (dashed white)
+MARK_WIDTH = 1.5                                   # a mark's outline (the close-ups' × on the direct beam)
+MARK_HALO = MARK_WIDTH + (BOX_HALO - BOX_WIDTH)    # its black halo, as far beyond the line as the boxes' halo
 # How a frame's drawings stack, bottom to top: z-values on screen, zorders in saved files. Each box's black halo
 # lies just under its outline; the saved file draws the halo with the outline (a path effect), at Z['box'].
 Z = {'frame': 0.0, 'band': 1.0, 'shade': 2.0, 'saturation': 3.0, 'line': 4.0, 'halo': 4.9, 'box': 5.0,

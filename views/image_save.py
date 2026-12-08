@@ -49,7 +49,8 @@ def draw_tile(ax, f, state, cm=None, norm=None):
                                path_effects=halo))
     for m in f.get('marks', ()):
         ax.plot([m['x']], [m['y']], ls='', marker=m['symbol'], color=m['colour'], mfc='none',
-                ms=m['size'], mew=1.5, zorder=display.Z['mark'])
+                ms=m['size'], mew=display.MARK_WIDTH, zorder=display.Z['mark'],
+                path_effects=[patheffects.withStroke(linewidth=display.MARK_HALO, foreground='black')])
     for c in f.get('curves', ()):
         ax.plot(c['x'], c['y'], color=c['colour'], ls='--' if c['dashed'] else '-', lw=display.LINE_WIDTH,
                 zorder=display.Z['curve'])

@@ -293,6 +293,70 @@ def test_the_close_up_is_the_whole_frame_on_the_image_panel(loaded, qapp, record
     assert recorder.exceptions == []
 
 
+def test_a_message_hides_the_close_ups_colour_bar_and_the_beam_keeps_its_halo(loaded, qapp, recorder):
+    """#465 plan 2 (Task 5's review): under a message the colour bar is hidden (its scale was the frame's that is
+    gone) and comes back with the next frame; the beam's white × has its black halo again (roipanel.STROKE's, on
+    the screen and in a saved file), drawn just under it."""
+    from views import image_save
+    w = loaded
+    _all_of(w, qapp, [0])
+    v = w.pilRoi.view
+    P = w.pilRoi.panel
+    assert P.state()['colorbar_shown']
+    w.pilRoi.show(dict(v, beam=(100.0, 97.0)))                 # the beam on the frame
+    t = P._tiles[0]
+    mark, halo = t.marks.points(), t.mark_halo.points()
+    assert len(mark) == len(halo) == 1 and t.marks.isVisible() and t.mark_halo.isVisible()
+    assert (halo[0].pos(), halo[0].symbol(), halo[0].size()) == (mark[0].pos(), mark[0].symbol(), mark[0].size())
+    assert halo[0].pen().color().name() == '#000000' and mark[0].pen().color().name() == '#ffffff'
+    assert halo[0].pen().widthF() == pytest.approx(display.MARK_HALO) and display.MARK_HALO > display.MARK_WIDTH
+    assert mark[0].pen().widthF() == pytest.approx(display.MARK_WIDTH)
+    assert t.mark_halo.zValue() < t.marks.zValue()
+    fig = image_save.figure_for(P.state())                     # the saved file: the × with a black stroke
+    xs = [ln for ax in fig.axes for ln in ax.lines if ln.get_marker() == 'x']
+    assert len(xs) == 1 and [e._gc['linewidth'] for e in xs[0].get_path_effects()] == [display.MARK_HALO]
+    w.pilRoi.clear('No ROI here')
+    s = P.state()
+    assert s['message'] == 'No ROI here' and not s['colorbar_shown']
+    assert not t.marks.isVisible() and not t.mark_halo.isVisible()
+    w.pilRoi.show(v)
+    s = P.state()
+    assert s['message'] == '' and s['colorbar_shown'] and s['frames'][0]['data'] is not None
+    assert recorder.exceptions == []
+
+
+def test_the_reflectivity_close_ups_profiles_keep_their_plot_option_keys(loaded, qapp, recorder):
+    """#465 plan 2 (Task 5's review): Plot options key each plot by its canvas's name and its place among the
+    canvas's plots. The close-up's canvas held the image (plot 0) before its profiles until the image moved to the
+    panel, which shifted the profiles' keys by one: an entry kept for the row profile ('...:2') would have landed
+    nowhere and the column profile's ('...:1') on the row profile. The profiles keep keys 1 and 2."""
+    import mplwidget
+    w = loaded
+    _all_of(w, qapp, [0])
+    w.ui.pilRefPushButton.click()
+    qapp.processEvents()
+    w.ui.refQzListWidget.clearSelection()
+    w.ui.refQzListWidget.item(2).setSelected(True)
+    qapp.processEvents()
+    pw = w.ui.PlotWidget
+    i = next(k for k in range(pw.count()) if pw.widget(k).isAncestorOf(w.ui.refADDataPlotWidget))
+    pw.setCurrentIndex(i)
+    qapp.processEvents()
+    key = w.plotTabKey(i)
+    art = w.refRoi.art
+    ids = {pid: ax for pid, _name, ax in w.plotTabAxes(key) if pid.startswith('refADDataPlotWidget:')}
+    assert ids == {'refADDataPlotWidget:1': art['axc'], 'refADDataPlotWidget:2': art['axr']}
+    views = dict(w.plotTabViews(i))[w.ui.refRoiCanvas]
+    assert [v[0] for v in views] == ['refADDataPlotWidget:1', 'refADDataPlotWidget:2']
+    # an entry kept for the row profile lands on the row profile, and not on the column profile
+    opts = dict(mplwidget.PLOT_OPTION_DEFAULTS, plots={'refADDataPlotWidget:2': {'labels': {'Σ columns': 'by row'}}})
+    w.setPlotOptions(key, opts)
+    qapp.processEvents()
+    w.ui.refRoiCanvas.draw()
+    assert art['axr'].yaxis.label.get_text() == 'by row' and art['axc'].yaxis.label.get_text() == 'Σ rows'
+    assert recorder.exceptions == []
+
+
 def test_a_zoom_of_the_close_up_is_kept_while_its_region_stays(loaded, qapp, recorder):
     """The user's wheel zoom or pan of a close-up stays for the next frame of the movie while the region is the
     same, and gives way to the region when it changes; the Reflectivity tab's Fit shows the region again."""

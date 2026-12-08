@@ -6343,6 +6343,7 @@ class MainWindow (QMainWindow):
         rhost=QWidget()
         rhost.setSizePolicy(old.sizePolicy())
         rimage,rcanvas=views('ref',rhost)
+        rcanvas.plot_first=1                 # plot 0 of this canvas was the image: the profiles keep keys 1 and 2
         rimage.setMinimumSize(180,120)       # never squeezed to nothing beside the profiles on a short tab
         rlog,rnumbers,rcues,rcursor,rpers,rfit=parts('ref',rhost)
         rv=QVBoxLayout(rhost)
@@ -8114,6 +8115,7 @@ class MainWindow (QMainWindow):
         if getattr(self,'det',None)!='Pilatus' or frames is None or len(frames)==0:
             self.notify('Select the GID scans and their frames first (Select All), then GID Patch.',title='GID Patch')
             return
+        self.gidRelaxBefore=getattr(self,'pilGIDRelax',0)     # put back if the patch is refused (gidMapSnapshot)
         self.pilGIDRelax=0
         try:
             self.pilGIDpatchData()
@@ -8124,6 +8126,7 @@ class MainWindow (QMainWindow):
 
     def pilGID(self):
         if str(self.ui.gidComboBox.currentText())=='GID Patch Relax':
+            self.gidRelaxBefore=getattr(self,'pilGIDRelax',0)
             self.pilGIDRelax=1
             self.pilGIDpatchData()
         elif str(self.ui.gidComboBox.currentText())=='Export GID':
@@ -8675,8 +8678,8 @@ class MainWindow (QMainWindow):
         self.gidLevels=[]
         try:
             frames=self.gidFrames()
-        except ValueError as e:
-            self.gidPatchRefused(before,snap,str(e),say=True)   # the callers say why (gidPatch, gidWorksheetPatch)
+        except ValueError as e:     # before any map was made: nothing to draw again; the callers say why
+            self.gidPatchRefused(before,snap,str(e),redraw=False)
             raise
         note=gidmod.absorber_note(frames,gp.normalise)
         seen=self.__dict__.setdefault('_gidAbsorberNotes',set())
@@ -8691,7 +8694,7 @@ class MainWindow (QMainWindow):
                 try:
                     frames=self.gidFrames()
                 except ValueError as e:
-                    self.gidPatchRefused(before,snap,str(e),say=True)
+                    self.gidPatchRefused(before,snap,str(e),redraw=False)
                     raise
         try:
             if job is not None and job.result is not None:   # #303: patched in the background already
@@ -8731,7 +8734,6 @@ class MainWindow (QMainWindow):
             self.notify('GID Patch: the new patch was refused: %s.%s Detail in the log.' % (why,kept),
                         title='GID Patch')
             return
-        self.gidMapRelax=getattr(self,'pilGIDRelax',0)     # what the map shown was patched with (a refusal restores it)
 
     # ---- #303: the GID patch computed in the background (the owner, 2026-11-30) ----
 
@@ -8804,7 +8806,7 @@ class MainWindow (QMainWindow):
                    'gidPinholeInfo','gidJoinInfo','gidPinholeMap','gidProductsKept','gidMapRelax','pilxleft',
                    'pilxright','imageMax','imageMin','Zdata','extent','gid_h','gid_v','gid_vc','pilGIDXAxs_Q',
                    'pilGIDYAxs_Q','pilGIDData_Q','pilGIDDataErr_Q','pilGIDErrParts_Q','pilGIDxlabel','pilGIDylabel',
-                   'command')
+                   'command','absfac')      # absfac: the legacy patch sets it from the Absorber field first
 
     def gidMapSnapshot(self):
         """The GID map held now, before a patch: every attribute the patch overwrites (GID_MAP_STATE; lists
@@ -8814,7 +8816,8 @@ class MainWindow (QMainWindow):
         return dict(held={k:(list(d[k]) if isinstance(d[k],list) else d[k]) for k in self.GID_MAP_STATE if k in d},
                     texts=(ui.pilMinLineEdit.text(),ui.pilMaxLineEdit.text()),
                     sliders=(ui.pilMinHorizontalSlider.value(),ui.pilMaxHorizontalSlider.value()),
-                    axes=ui.pilAxesComboBox.currentIndex(),relax=getattr(self,'pilGIDRelax',0),
+                    axes=ui.pilAxesComboBox.currentIndex(),
+                    relax=d.pop('gidRelaxBefore',getattr(self,'pilGIDRelax',0)),   # as before the button set it
                     page=ui.pilStack.currentWidget())
 
     def gidMapRestore(self,snap):
@@ -8837,7 +8840,7 @@ class MainWindow (QMainWindow):
             ui.pilAxesComboBox.currentIndexChanged.connect(self.update2dPlots)
         self.pilGIDRelax=snap['relax'] if 'gidMapRelax' not in held else held['gidMapRelax']
 
-    def gidPatchRefused(self,before,snap=None,reason='',say=False):
+    def gidPatchRefused(self,before,snap=None,reason='',say=False,redraw=True):
         """A GID patch that stopped: the display comes back as it was shown. It used to leave the GID display
         switched on with no patch, so the next redraw (Log Int, Axes, a frame) raised AttributeError or IndexError
         in pilGIDPlot (the crash sweep, 2026-11-24).
@@ -8846,13 +8849,17 @@ class MainWindow (QMainWindow):
         back whole, so the screen, Save image and Export GID show and write the same map: drawn again when it was
         shown; with no map before, the GID view is cleared with ``reason``. The page shown before comes back from
         the wait label. Returns ' The previous map stays shown.' when it does, else ''; ``say``: that said in a
-        message of its own (the callers that raise say why)."""
+        message of its own (the callers that raise say why). ``redraw=False``: refused before any map was made
+        (the frames hold no GID levels), so the map shown is still the one held and is not drawn again (review
+        N2: it was, and its message doubled the caller's)."""
         self.pilGIDshow,self.pilGISAXSshow=before
         note=''
         if snap is not None:
             self.gidMapRestore(snap)
             if snap['held'].get('pilGIDData') is None:
                 self.pilGid.clear(reason or 'GID Patch refused')
+            elif not redraw:
+                pass
             elif self.pilGIDshow and len(getattr(self,'selectedPilFramesNums',[]))!=0:
                 try:
                     self.pilGIDPlot()
@@ -8860,7 +8867,8 @@ class MainWindow (QMainWindow):
                 except (IndexError,ValueError,gidmod.GIDError) as e:   # not expected: it was drawn before
                     self.log.info('the previous GID map not drawn again: %s',e,exc_info=True)
                     self.pilGid.clear(reason or 'GID Patch refused')
-        if not self.pilGIDshow and not self.pilGISAXSshow and len(getattr(self,'selectedPilFramesNums',[]))!=0:
+        if (redraw and not self.pilGIDshow and not self.pilGISAXSshow
+                and len(getattr(self,'selectedPilFramesNums',[]))!=0):
             self.updatePilPlotData()
         if self.ui.pilStack.currentWidget() is self.ui.pilWaitLabel:      # review M2: not left on the wait label
             page=None if snap is None else snap['page']
@@ -8953,6 +8961,7 @@ class MainWindow (QMainWindow):
         self.ui.pilMinLineEdit.setText(str(self.imageMin))
         self.ui.pilMaxHorizontalSlider.setValue(int(float(self.ui.pilMaxLineEdit.text())*100/(self.imageMax-self.imageMin)))
         self.ui.pilMinHorizontalSlider.setValue(int(float(self.ui.pilMinLineEdit.text())*100/(self.imageMax-self.imageMin)))
+        self.gidMapRelax=getattr(self,'pilGIDRelax',0)     # what this map is regridded with, however it was made
         self.pilGIDPlot()   # go to plot function
         if self.gidWorksheet is not None and self.gidWorksheet.isVisible():
             self.gidWorksheetResults()
@@ -9114,7 +9123,10 @@ class MainWindow (QMainWindow):
         P.set_curves(0,curves)
         view.set_map(self.Zdata,self.extent)
         view.set_profiles(self.gid_h,self.gid_v,self.gid_vc,log,labels)
-        self.command=('GID Patch Relax' if getattr(self,'pilGIDRelax',0) else 'GID Patch')+', scans=['   # as the drop-down's text gave it (Q-GID-5)+listText(np.sort(self.selectedScanNums))+'], sli=['+self.ui.pilHSlitLineEdit.text()+'], /'+self.ui.pilAxesComboBox.currentText()
+        # the patch as the drop-down's text gave it (Q-GID-5); the workbook keeps it as the last command
+        self.command=(('GID Patch Relax' if getattr(self,'pilGIDRelax',0) else 'GID Patch')+', scans=['
+                      +listText(np.sort(self.selectedScanNums))+'], sli=['+self.ui.pilHSlitLineEdit.text()+'], /'
+                      +self.ui.pilAxesComboBox.currentText())
 
     def saveGIDData(self):
         axes=str(self.ui.pilAxesComboBox.currentText())
@@ -12916,7 +12928,7 @@ class MainWindow (QMainWindow):
                 what=' '.join(str(t['y'] or t['title'] or 'untitled').split())[:50]
                 out.append((p.plot_id(),'Plot %d: %s' % (len(out)+1,what),p))
             for c in self.plotTabCanvases(i):
-                for k,ax in enumerate(mplwidget.main_axes(c.figure)):
+                for k,ax in enumerate(mplwidget.main_axes(c.figure),getattr(c,'plot_first',0)):
                     what=mplwidget.drawn_text(ax.yaxis.label) or mplwidget.drawn_text(ax.title) or 'untitled'
                     what=' '.join(str(what).split())[:50]
                     out.append((mplwidget.plot_id(c.plot_name(),k),'Plot %d: %s' % (len(out)+1,what),ax))
@@ -12958,7 +12970,8 @@ class MainWindow (QMainWindow):
         out=[(p,[(p.plot_id(),)+p.scales()+p.view_range()]) for p in self.plotTabPanels(i)]
         for c in self.plotTabCanvases(i):
             out.append((c,[(mplwidget.plot_id(c.plot_name(),k),ax.get_xscale(),ax.get_yscale(),ax.get_xlim(),
-                            ax.get_ylim()) for k,ax in enumerate(mplwidget.main_axes(c.figure))]))
+                            ax.get_ylim()) for k,ax in enumerate(mplwidget.main_axes(c.figure),
+                                                                 getattr(c,'plot_first',0))]))
         return out
 
     def restorePlotTabViews(self,i,views,skip=()):

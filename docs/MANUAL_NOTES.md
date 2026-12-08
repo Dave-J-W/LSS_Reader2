@@ -1988,3 +1988,8 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **GISAXS and the error window's frame:** zoom with the mouse as on the frames; GISAXS has the readout under the view and Save image….
 - **No matplotlib toolbar on the Pilatus tab:** Home, Fit all and Save image… below the view do its work. Preferences > Plotting, "Maps in saved figures", now applies to Save image… of the GID map and of GISAXS (no other map is drawn by matplotlib any more).
 - **Stays matplotlib:** the 2D tab (the file's own grid, `pcolormesh`), the GID map's three profiles, the close-ups' profiles, the GID burn's line cut and every 1D plot.
+- **A message hides the colour bar:** an image panel with a message and no frame (a close-up with no ROI, "Sum All", a refused GID map) shows no colour bar; its scale belonged to the frame that is gone. It comes back with the next frame.
+- **The beam's × on the close-ups** has its black halo again, on screen and in a saved image, so it reads on bright pixels.
+- **Plot options on the Reflectivity close-up's profiles:** settings kept for "This plot" before #465 plan 2 still land on the same profile (the image used to be that canvas's first plot).
+- **Experiment layout movie and the PILATUS3 reading preference:** after the preference "PILATUS3: as camserver stored, sqrt errors (legacy)" is changed, the movie reads its frames again (they were kept as read before).
+- **GID Patch refused:** a patch refused for frames with no GID levels says so once and leaves the map shown as it is; any refused patch puts back the Relax of the map shown and the absorber factor as they were.

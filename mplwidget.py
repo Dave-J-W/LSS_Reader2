@@ -260,7 +260,7 @@ def _apply_plot(ax, p, tabwide):
 	return True
 
 
-def apply_plot_options(fig, opts, name=None):
+def apply_plot_options(fig, opts, name=None, first=0):
 	"""Apply a tab's plot options (F112, F114) to the axes of ``fig`` (the
 	canvas ``name``, for its plots' entries): font size (tick labels, axis
 	labels, legend; titles 1.2 x), tick numbers, about how many major ticks
@@ -268,11 +268,12 @@ def apply_plot_options(fig, opts, name=None):
 	grid; titles; then each plot's entry (renamed labels, fixed ranges,
 	curve styles with the tab's line width and marker size); then the
 	legend. Colour bars take the font size only; insets (``ax._lss_inset``:
-	the residual strips) are left as drawn."""
+	the residual strips) are left as drawn. ``first``: the place of the
+	figure's first plot in the keys (MplCanvas.plot_first)."""
 	from matplotlib.ticker import MaxNLocator
 	opts = dict(PLOT_OPTION_DEFAULTS, **(opts or {}))
 	plots = opts.get('plots') or {}
-	for k, ax in enumerate(main_axes(fig)):
+	for k, ax in enumerate(main_axes(fig), first):
 		styled = _apply_plot(ax, plots.get(plot_id(name, k)), opts)
 		if opts['titles'] == 'hidden':
 			ax.title.set_visible(False)
@@ -634,6 +635,9 @@ class MplCanvas(FigureCanvas):
 	same picture twice). ``LSS_READER_DRAW_HIDDEN=1`` draws every canvas at
 	once, as before."""
 	defer_hidden = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
+	# the place of this canvas's first plot in the plot options' keys (plot_id): 1 for a canvas whose plot 0 went
+	# elsewhere, so the plots' kept entries stay theirs (the Reflectivity close-up's image, #465 plan 2)
+	plot_first = 0
 
 	def __init__(self):
 		self.fig = Figure()
@@ -690,7 +694,7 @@ class MplCanvas(FigureCanvas):
 				if opts is not None or any(getattr(t, '_lss_orig', None) is not None for ax in self.figure.axes
 				                           for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
 					# every step is a no-op when unset; run so that a rename taken back is restored too
-					apply_plot_options(self.figure, opts or {}, self.plot_name())
+					apply_plot_options(self.figure, opts or {}, self.plot_name(), self.plot_first)
 			# F113: the index numbers that fit at this zoom, every draw (any canvas, the Ref Patch window's too)
 			declutter_index_labels(self.figure, show=(opts or {}).get('index', True))
 			declutter_line_markers(self.figure)       # #170: the MCA tab's line markers
