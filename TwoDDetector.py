@@ -92,7 +92,12 @@ class TwoDDetector:
         except (OSError, ValueError):
             return None
         if pe is None:
-            return None
+            # #462: a detector without a record (no flat field here) still has its full counters found from the
+            # header's Count_cutoff, so that the points are flagged as a known detector's are; errors unchanged
+            try:
+                return pilatus3.frame_saturation(path, frame)
+            except (OSError, ValueError):
+                return None
         use = ~pe.masked & ~pe.saturated & (self.imageData == frame)
         self.errorData = np.where(use, pe.sigma_stat, self.errorData)
         return pe

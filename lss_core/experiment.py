@@ -811,7 +811,8 @@ class Experiment:
 
         ``saturated`` (#388, default 'exclude' since 2026-12-03): a point whose signal or background box holds a
         full counter (a PILATUS3 frame with its camserver header and flat field, read with the flat field exact;
-        ``pilatus3.pixel_uncertainty``) is a lower bound, so it is left out before the patch, as a masked point
+        ``pilatus3.pixel_uncertainty``; #462: or, for a detector without a record, from the header's Count_cutoff
+        alone, ``pilatus3.saturated_by_cutoff``) is a lower bound, so it is left out before the patch, as a masked point
         is; 'keep' keeps it. Either way ``saturated`` lists (scan, point, n in the signal box, n in the
         background boxes), and ``settings['saturated']`` says which. On such frames (#391) camserver's -2 pixels
         and the module edge (2 pixels) never enter a box, nor the edge ramp (2-7 pixels in) a background box: each

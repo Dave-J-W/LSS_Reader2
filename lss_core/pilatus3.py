@@ -556,6 +556,55 @@ def pixel_uncertainty(values, header, table=None, exact=None, form='conservative
                        raw=n, loss=loss, exposure_s=t, form=form)
 
 
+# #462: full counters of a frame whose flat field is not in lss_core/data/pilatus (a detector without a record).
+SATURATION_Q_RANGE = (0.40, 1.07)   # q of camserver's 1/1024 grid that may occur: 2-0325's runs 0.426-1.054
+SATURATION_TOL = 3.5                # counts of c: the rule's -2, plus stored's half-count rounding over q >= 0.40
+
+
+def saturated_by_cutoff(values, header):
+    """#462: the full counters of a frame as camserver stored it, from its header alone (no flat field), or None
+    when the header gives no ``Count_cutoff``.
+
+    A full counter stores round(q c) with c within 2 counts of ``Count_cutoff`` (``pixel_uncertainty``'s rule,
+    c >= Count_cutoff - 2) and q the pixel's flat field on camserver's 1/1024 grid, so its stored value sits on
+    one of the grid points k / 1024 x Count_cutoff, about Count_cutoff / 1024 counts apart. A pixel is marked
+    when stored x 1024 / k, for the k nearest to it, lies within ``SATURATION_TOL`` counts of Count_cutoff, for
+    k / 1024 in ``SATURATION_Q_RANGE``. Every full counter is marked. A pixel that is not full is marked too when
+    its own value happens to fall on another q's grid point (about 7 values in each 1,200 of those above 0.4 x
+    Count_cutoff, so a rate past 40 % of the counter's maximum): conservative, as the rate correction is steep
+    there. Negative (masked) pixels are never marked."""
+    if header is None or not header.count_cutoff:
+        return None
+    s = np.asarray(values, float)
+    cut = float(header.count_cutoff)
+    lo, hi = SATURATION_Q_RANGE
+    with np.errstate(invalid='ignore'):
+        k = np.floor(s * 1024.0 / cut + 0.5)
+        cand = np.isfinite(s) & (k >= math.floor(lo * 1024)) & (k <= math.ceil(hi * 1024))
+        c = np.where(cand, s * 1024.0 / np.where(cand, k, 1.0), 0.0)
+    return cand & (np.abs(c - cut) <= SATURATION_TOL)
+
+
+def frame_saturation(path, values):
+    """#462: ``PixelErrors`` for a frame with a camserver header whose flat field is not in
+    ``lss_core/data/pilatus`` but which has full counters (``saturated_by_cutoff``), so that its points are
+    flagged and left out as a known detector's are (#388). Only ``saturated`` and ``masked`` (its negative pixels)
+    carry information: ``value`` is the frame as stored, ``sigma_stat`` sqrt(value) (NaN at the full counters),
+    ``sigma_rate``, ``raw`` and ``loss`` None, ``form`` 'saturation only'. None when the frame has no header, no
+    Count_cutoff or no full counter."""
+    h = read_header(path)
+    sat = saturated_by_cutoff(values, h)
+    if sat is None or not sat.any():
+        return None
+    s = np.asarray(values, float)
+    masked = ~(s >= 0)
+    with np.errstate(invalid='ignore'):
+        sigma = np.where(~masked & ~sat, np.sqrt(np.maximum(s, 0.0)), np.nan)
+    return PixelErrors(value=np.where(masked, np.nan, s), sigma_stat=sigma, sigma_rate=None, saturated=sat,
+                       masked=masked, raw=None, loss=None, exposure_s=float(h.exposure_s or 1.0),
+                       form='saturation only')
+
+
 def box_uncertainty(pe, box):
     """Sum of a box of ``PixelErrors`` (#388). ``box`` = (r0, r1, c0, c1) numpy slices, or a boolean mask.
 
