@@ -501,6 +501,24 @@ class GIDResult:
         beta = 0.0 if range is None else gidmod.cut_beta(range, self.alpha, self.wavelength)
         return gidmod.centre_distance_error(ji, centre, 'Q', self.alpha, self.wavelength, beta)
 
+    def fit_cut(self, direction, range, options=None):
+        """Peaks of a cut of the map (``cut``), as the window's "Fit peaks" on its GID cut
+        (lss_core.fitcore.peaks.fit_all): a list of FitResult, one per group of peaks. Their centres' σ are the
+        fit's; ``cut_distance_errors`` gives the S4–detector distance's part (#498, #503)."""
+        from .fitcore import peaks
+        c = self.cut(direction, range)
+        return peaks.fit_all(c[:, 0], c[:, 1], c[:, 2], options)
+
+    def cut_distance_errors(self, direction, range, groups):
+        """#503: per FitResult of ``groups`` (``fit_cut``), per peak, the σ its centre takes from the S4–detector
+        distance's error (``distance_error``; add it to the fit's in quadrature), as the window's fit of its GID
+        cut gives it; None for a 'Q V' cut (centres along Qz are not covered), or when no centre has one (the
+        header's or a typed distance, the legacy patch)."""
+        if not str(direction).split()[-1].upper().startswith('H'):
+            return None
+        out = [[self.distance_error(p.centre, range) for p in g.peaks] for g in groups]
+        return out if any(d is not None for row in out for d in row) else None
+
     def save(self, name, axes=None):
         """The window's "Save GID" files; ``axes`` defaults to the one given
         to Experiment.gid."""

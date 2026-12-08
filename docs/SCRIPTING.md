@@ -529,6 +529,12 @@ the fit's σ in quadrature, as the window's Fit peaks does:
     sd = gid.distance_error(p.centre, (0.05, 0.10))       # 1/Å; None for a typed or the header's distance
     total = (p.centre_err ** 2 + (sd or 0) ** 2) ** 0.5   # gid.distance_error(c, axes='Angles') for a 2θ centre
 
+The same in two calls (2026-12-08, #503), as the window's Fit peaks on its GID cut and as a saved fitted GID cut's
+recipe writes it:
+
+    fits = gid.fit_cut('Q H', (0.05, 0.10), peaks.FitOptions())          # peaks.fit_all on gid.cut(...)
+    sds = gid.cut_distance_errors('Q H', (0.05, 0.10), fits)              # per fit, per peak; None for 'Q V'
+
 Since 2026-12-07 (#501) each cell of a pinhole map holds the intensity at its bin's centre; before, it held the
 mean over the pixels in the bin, at their mean 2θ, 0.08 bin off the centre (median on NX 11 + 12; up to 0.4 bin).
 

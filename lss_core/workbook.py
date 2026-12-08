@@ -33,7 +33,11 @@ Data       the reduced data vectors, one row per point: result id, kind,
            (columns named in Saved)
 Fits       one row per fitted peak, edge or line: result id, kind, scans,
            label, curve, peak, centre, FWHM, height, area with errors,
-           χ²/dof, shape, background, fit kind, time
+           χ²/dof, shape, background, fit kind, time; for a peak of a GID
+           H cut of a pinhole map made at a calibrated S4–detector
+           distance, the σ its centre takes from the distance's error and
+           the two σ in quadrature (``centre_err_distance``,
+           ``centre_err_total``, #498, #503; empty elsewhere)
 Trends     quantities over time (burn tests, lss_core.trends): one row
            per quantity and model: χ²/dof, AICc (or QAICc), Δ, Akaike
            weight, parameters, best, stable, the time to a 5 % change
@@ -83,7 +87,7 @@ HEADERS = {
              'v7', 'v8'],
     'Fits': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'curve', 'peak', 'centre', 'centre_err',
              'fwhm', 'fwhm_err', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'shape', 'background',
-             'fit', 'saved'],
+             'fit', 'saved', 'centre_err_distance', 'centre_err_total'],
     'Trends': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'quantity', 'model', 'k', 'points',
                'chi2_dof', 'criterion', 'value', 'delta', 'weight', 'best', 'stable', 'params', 'change',
                'change_time', 'change_time_confident', 'confidence', 'time_axis', 'saved'],
@@ -293,11 +297,13 @@ class Workbook:
 
     def add_result(self, kind, scans, data=None, columns=(), label='', note='', settings=None, fits=(),
                    map_xyz=None, program=None, trends=(), time_axis='', series=None, recipe='', origin='user',
-                   covariance=None):
+                   covariance=None, fit_distance=None):
         """Store one result and return its id. ``kind``: one of ``KINDS``
         (or another short text); ``scans``: the scan numbers it comes from;
         ``data``: (N, k ≤ 6) array, named by ``columns``; ``fits``: (curve
-        label, lss_core.fitcore.peaks.FitResult or a list of them) pairs; ``map_xyz``:
+        label, lss_core.fitcore.peaks.FitResult or a list of them) pairs; ``fit_distance``: {curve label:
+        per FitResult, per peak, the σ its centre takes from the S4–detector distance's error, or None} (#503,
+        a GID H cut's fit: ``GIDResult.cut_distance_errors``), written with the total beside each peak; ``map_xyz``:
         (X, Y, value, error) 2-D arrays of a map; ``trends``: (quantity,
         lss_core.trends.TrendComparison) pairs, over ``time_axis``;
         ``series``: the series the scans belong to (``series_for``: dict with
@@ -331,8 +337,9 @@ class Workbook:
                 ws.append([rid, kind, first, st, label, version, i] + [_clean(v) for v in row] +
                           [None] * (MAX_VALUES - len(row)))
         for curve, res in fits:
-            for r in (res if isinstance(res, (list, tuple)) else [res]):
-                self._add_fit(rid, kind, first, st, label, version, curve, r, now)
+            dist = (fit_distance or {}).get(curve) or []
+            for j, r in enumerate(res if isinstance(res, (list, tuple)) else [res]):
+                self._add_fit(rid, kind, first, st, label, version, curve, r, now, dist[j] if j < len(dist) else None)
         for quantity, comp in trends:
             self._add_trend(rid, kind, first, st, label, version, quantity, comp, time_axis, now)
         if map_xyz is not None:
@@ -436,7 +443,7 @@ class Workbook:
         a = np.array([[np.nan if v is None else v for v in c] for c in cells], float)
         return a[:, 1], a[:, 0], a[:, 2], a[:, 3]
 
-    def _add_fit(self, rid, kind, first, st, label, version, curve, r, now):
+    def _add_fit(self, rid, kind, first, st, label, version, curve, r, now, dist=None):
         ws = self.wb['Fits']
         o = getattr(r, 'options', None)
         fitkind = getattr(r, 'kind', 'peak')
@@ -444,11 +451,16 @@ class Workbook:
             ws.append([rid, kind, first, st, label, version, curve, 0] + [None] * 9 +
                       [getattr(o, 'shape', None), getattr(o, 'background', None), 'failed: ' + r.message, now])
             return
+        dist = list(dist or [])
         for k, p in enumerate(r.peaks):
+            d = dist[k] if k < len(dist) else None
+            # #503: the distance's σ and the total, empty where it is not known (a typed or the header's
+            # distance, a V cut, any other curve), as the window's Save fits (#498) gives them
+            extra = [None, None] if d is None else [_clean(d), _clean(float(np.hypot(p.centre_err, d)))]
             ws.append([rid, kind, first, st, label, version, curve, k + 1] +
                       [_clean(v) for v in (p.centre, p.centre_err, p.fwhm, p.fwhm_err, p.height, p.height_err,
                                            p.area, p.area_err, r.chi2_dof)] +
-                      [p.shape, getattr(o, 'background', None), fitkind, now])
+                      [p.shape, getattr(o, 'background', None), fitkind, now] + extra)
 
     def _add_trend(self, rid, kind, first, st, label, version, quantity, comp, time_axis, now):
         ws = self.wb['Trends']
@@ -672,11 +684,11 @@ def settings_changes(current, saved):
 
 
 def content_key(kind, scans, data=None, columns=(), label='', settings=None, fits=(), map_xyz=None, trends=(),
-                **ignored):
+                fit_distance=None, **ignored):
     """A short digest of a result's content (kind, scans, label, columns,
-    values, settings, fits, map, trends): equal for a result redrawn
+    values, settings, fits, map, trends, the fits' distance σ): equal for a result redrawn
     without change, different as soon as anything that was computed
-    differs."""
+    differs. A result without distance σ (#503) keeps the digest it had before them."""
     import hashlib
     h = hashlib.sha1()
     h.update(json.dumps([kind, [int(x) for x in scans], label or '', list(columns)], default=str).encode())
@@ -690,6 +702,8 @@ def content_key(kind, scans, data=None, columns=(), label='', settings=None, fit
             h.update(('%s|%s' % (curve, r.summary() if hasattr(r, 'summary') else r)).encode())
     for q, comp in trends:
         h.update(('%s|%s' % (q, json.dumps(comp.table(), default=str))).encode())
+    if any(d is not None for rows in (fit_distance or {}).values() for row in (rows or []) for d in (row or [])):
+        h.update(json.dumps(sorted((str(k), v) for k, v in fit_distance.items()), default=str).encode())
     return h.hexdigest()[:16]
 
 

@@ -14533,19 +14533,23 @@ class MainWindow (QMainWindow):
         fits={label:groups for label,groups in self.cutFitResults}
         direction=str(self.ui.pilCutDirComboBox.currentText())
         settings=dict(direction=direction,range=str(self.ui.pilIntRangeLineEdit.text()),axes=str(self.ui.pilAxesComboBox.currentText()))
+        dists={label:d for (label,_),d in zip(self.cutFitResults,self.cutFitDistances())}   # #503: the S4 distance's σ
         items=[]
         recipe='' if curves[0][0]=='GID cut' else self.recipe(self.cutScript)
+        gidcut=None
         if curves[0][0]=='GID cut' and self.pilGISAXSshow==0 and self.ui.pilCutDirComboBox.currentIndex() in (0,1):
             try:                    # the GID map's recipe and the cut of it (#145)
                 lo,hi=(float(t) for t in str(self.ui.pilIntRangeLineEdit.text()).split(':'))
                 base=self.recipe(lambda name:self.gidScript(name,'Q'))
                 if base:
-                    recipe=base+'\ncut = gid.cut(%r, (%r, %r))' % (
-                        cuts.DIRECTIONS[self.ui.pilCutDirComboBox.currentIndex()],lo,hi)
+                    gidcut='%r, (%r, %r)' % (cuts.DIRECTIONS[self.ui.pilCutDirComboBox.currentIndex()],lo,hi)
+                    recipe=base+'\ncut = gid.cut(%s)' % gidcut
             except ValueError:
                 recipe=''
         if recipe and fits and getattr(self,'cutFitOptionsUsed',None) is not None:   # remade live with its fit (#145)
-            recipe='from lss_core.fitcore import peaks\n'+recipe+'\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,)
+            recipe='from lss_core.fitcore import peaks\n'+recipe+(
+                '\nfits = gid.fit_cut(%s, peaks.%r)' % (gidcut,self.cutFitOptionsUsed) if gidcut else   # #503
+                '\nfits = cut.fit(peaks.%r)' % (self.cutFitOptionsUsed,))
         for k,(label,x,y,sg,scale) in enumerate(curves):
             if label=='GID cut':
                 scans=sorted({int(n) for lv in getattr(self,'gidLevels',[]) for n in lv[1]})
@@ -14559,6 +14563,9 @@ class MainWindow (QMainWindow):
                               label='%s, %s %s' % (label,direction,settings['range']),settings=settings,
                               fits=[(label,fits[label])] if label in fits else [],
                               recipe=recipe))
+            d=dists.get(label)
+            if label in fits and d and any(v is not None for row in d for v in row):
+                items[-1]['fit_distance']={label:d}
         self.saveToWorkbook('gid cut' if curves[0][0]=='GID cut' else 'line cut',items,auto=getattr(self,'autoSaving',False))
 
     def saveMcaSpectraToWorkbook(self):

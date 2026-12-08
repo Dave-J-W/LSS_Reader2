@@ -19,7 +19,10 @@ arguments:
   window's "Fit lines", #145) before its merges;
 - on a cut (#145): ``<name>.summed_label = '...'`` and ``fits = <name>.fit(FitOptions(...))``, so a
   line cut is remade with its peak fits;
-- on a GID map (#145): ``cut = <name>.cut('Q H', (lo, hi))``, a GID cut of the map, remade with it;
+- on a GID map (#145): ``cut = <name>.cut('Q H', (lo, hi))``, a GID cut of the map, remade with it, and after
+  it ``fits = <name>.fit_cut('Q H', (lo, hi), FitOptions(...))`` (#503; the same cut), so a GID cut is remade
+  with its peak fits and their centres' S4–detector distance σ; also the ``fits = cut.fit(FitOptions(...))``
+  the window wrote before #503;
 - ``<name>.save(...)`` and ``print(...)`` (skipped: remaking writes no files).
 
 Anything else makes ``remake`` raise ``RecipeError`` with the reason; the
@@ -82,6 +85,17 @@ class Call:
     summed_label: str = None   # a cut's ``cut.summed_label = ...``
     lines: dict = None    # a fluorescence result's ``.fit_lines(...)`` keywords (#145)
     gid_cut: tuple = None  # a GID map's ``cut = gid.cut(direction, range)`` arguments (#145)
+    cut_name: str = None   # the name that cut is given (``cut``), whose ``.fit(...)`` the window wrote before #503
+
+
+def _cut_key(args, kws):
+    """(direction, (lo, hi)) of a GID cut's or its fit's arguments, to check that a fit is of the recipe's cut."""
+    direction = args[0] if args else kws.get('direction')
+    rng = args[1] if len(args) > 1 else kws.get('range')
+    try:
+        return str(direction), tuple(float(v) for v in rng)
+    except (TypeError, ValueError):
+        raise RecipeError('a GID cut needs a direction and a (from, to) range, not %r, %r' % (direction, rng))
 
 
 def parse(recipe):
@@ -110,9 +124,24 @@ def parse(recipe):
         if call is not None and call.method == 'gid' and isinstance(st, ast.Assign) and len(st.targets) == 1:
             v = st.value
             if (isinstance(st.targets[0], ast.Name) and isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute)
-                    and isinstance(v.func.value, ast.Name) and v.func.value.id == var and v.func.attr == 'cut'):
-                call.gid_cut = ([_value(a) for a in v.args], {k.arg: _value(k.value) for k in v.keywords})
-                continue
+                    and isinstance(v.func.value, ast.Name)):
+                on, attr = v.func.value.id, v.func.attr
+                args, kws = [_value(a) for a in v.args], {k.arg: _value(k.value) for k in v.keywords}
+                if on == var and attr == 'cut':
+                    call.gid_cut = (args, kws)
+                    call.cut_name = st.targets[0].id
+                    continue
+                if call.gid_cut is not None and on == var and attr == 'fit_cut':       # #503
+                    if _cut_key(args, kws) != _cut_key(*call.gid_cut):
+                        raise RecipeError("the fit is of another cut than the recipe's: %r, not %r"
+                                          % (_cut_key(args, kws), _cut_key(*call.gid_cut)))
+                    call.fitted = True
+                    call.fit = args[2] if len(args) > 2 else kws.get('options')
+                    continue
+                if call.gid_cut is not None and on == call.cut_name and attr == 'fit':  # as written before #503
+                    call.fitted = True
+                    call.fit = args[0] if args else (next(iter(kws.values())) if kws else None)
+                    continue
         if call is not None and call.method == 'cut' and isinstance(st, ast.Assign) and len(st.targets) == 1:
             t, v = st.targets[0], st.value
             if (isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == var
@@ -212,6 +241,11 @@ def remake(recipe, scans, exp, then=None, now=None):
         args, kws = call.gid_cut
         res.cut_data = res.cut(*args, **kws)
         res.cut_direction = str(args[0] if args else kws.get('direction', 'Q H'))
+        if call.fitted:                     # #503: as GIDResult.fit_cut, on the cut just made
+            from .fitcore import peaks
+            c = np.asarray(res.cut_data, float)
+            res.cut_fits = peaks.fit_all(c[:, 0], c[:, 1], c[:, 2], call.fit)
+            res.cut_fit_distance = res.cut_distance_errors(res.cut_direction, _cut_key(args, kws)[1], res.cut_fits)
     for m in call.merges:
         res.merge(**m)
     return call, res, used, pts
@@ -240,8 +274,15 @@ def item_for(call, res, scans, label=''):
         return kind, [dict(scans=list(scans), data=d, columns=cols, label=label or res.command, fits=fits)]
     if call.method == 'gid':
         if getattr(res, 'cut_data', None) is not None:      # a GID cut, saved as 'GID cut, <direction> <range>'
-            return 'gid cut', [dict(scans=list(scans), data=np.asarray(res.cut_data, float),
-                                    columns=[res.cut_direction.split()[0] + ' x', 'I', 'dI'], label='GID cut')]
+            item = dict(scans=list(scans), data=np.asarray(res.cut_data, float),
+                        columns=[res.cut_direction.split()[0] + ' x', 'I', 'dI'], label='GID cut')
+            fits = getattr(res, 'cut_fits', None)
+            if fits is not None:                           # with its peak fits, as the window saves them (#503)
+                item['fits'] = [('GID cut', fits)]
+                dist = getattr(res, 'cut_fit_distance', None)
+                if dist is not None:
+                    item['fit_distance'] = {'GID cut': dist}
+            return 'gid cut', [item]
         return kind, [dict(scans=list(scans), map_xyz=(res.x, res.y, res.data, res.err),
                            label=label or '2theta, beta (deg)')]
     if call.method == 'curve':

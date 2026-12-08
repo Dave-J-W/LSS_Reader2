@@ -1,6 +1,12 @@
 """#498: "Fit peaks" on a GID cut along Qxy of a pinhole map made at a calibrated S4-detector distance adds the
 distance's error to each fitted centre's σ, in quadrature, and says so; the export gives both parts. A typed or the
-header's distance has no known error: nothing is added."""
+header's distance has no known error: nothing is added.
+
+#503: the workbook's Fits sheet keeps both parts too (``centre_err_distance``, ``centre_err_total``), as the window
+saves a fitted GID cut and as its remake from the recipe writes it (the whole chain on a patch the window makes:
+tests/test_workbook_gid_fit_distance.py, slow)."""
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -14,12 +20,19 @@ QZ = (0.0, 0.3)
 
 
 @pytest.fixture(scope='module')
-def calibrated(tmp_path_factory):
-    """The #483 generator's two levels under NX's beam, the header 5 mm short: the distance is calibrated."""
+def calibrated_set(tmp_path_factory):
+    """The #483 generator's two levels under NX's beam, the header 5 mm short: the distance is calibrated.
+    (SPEC path, scans, the map)."""
     root = str(tmp_path_factory.mktemp('gid498'))
     spec, truth = gp.make_set(root, levels=2, points=41, seed=3, level_scales=[1.0, 0.8], header_dp=266.0,
                               beam=gp.NX_BEAM)
-    return Experiment(spec).gid(truth.scan_numbers(), params=gm.GIDParams.for_detector((487, 195)))
+    scans = truth.scan_numbers()
+    return spec, scans, Experiment(spec).gid(scans, params=gm.GIDParams.for_detector((487, 195)))
+
+
+@pytest.fixture(scope='module')
+def calibrated(calibrated_set):
+    return calibrated_set[2]
 
 
 def _fit(window, r, join):
@@ -72,3 +85,56 @@ def test_without_a_calibrated_distance_nothing_is_added(window, qapp, recorder, 
         assert row[-2] == '' and float(row[-1]) == pytest.approx(p.centre_err, rel=1e-6)
     window.gidCutKind = ('V',) + QZ                       # nor along Qz
     assert window.gidCutDistanceErrors(window.cutFitResults[0][1]) is None
+
+
+class _Made:
+    """An Experiment whose gid() gives the module's map (a copy), so that a remake runs without patching again."""
+
+    def __init__(self, r):
+        self.r = r
+
+    def gid(self, scans, *args, **kwargs):
+        return dataclasses.replace(self.r)
+
+
+def test_the_workbook_keeps_the_distance_term_and_a_remake_writes_the_same(window, qapp, recorder,
+                                                                           calibrated_set, tmp_path):
+    """#503: Save on the fitted GID cut writes each peak's distance σ and the total on the Fits sheet, as the fit
+    shows them; the recipe's ``fits = gid.fit_cut(...)`` remakes the same rows."""
+    from lss_core import live, workbook
+    spec, scans, r = calibrated_set
+    w = window
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.prefs['auto_save'] = False
+    w.prefs['save_asks_note'] = False
+    w.ui.pilCutDirComboBox.setCurrentIndex(0)
+    w.ui.pilIntRangeLineEdit.setText('%r:%r' % QZ)
+    got = _fit(w, r, r.info['join'])
+    w.saveCutsToWorkbook()
+    assert recorder.exceptions == []
+    wb = workbook.Workbook(w.workbookPath())
+    row = wb.results(kind='gid cut')[-1]
+    saved = wb.fits(rid=row['id'])
+    assert len(saved) == len(got)
+    for f, (p, d) in zip(saved, got):
+        assert f['centre_err'] == pytest.approx(p.centre_err, rel=1e-12)
+        assert f['centre_err_distance'] == pytest.approx(d, rel=1e-12)
+        assert f['centre_err_total'] == pytest.approx(np.hypot(p.centre_err, d), rel=1e-12)
+    recipe = ("from lss_core.fitcore import peaks\ngid = exp.gid(%r, axes='Q')\ncut = gid.cut('Q H', %r)\n"
+              "fits = gid.fit_cut('Q H', %r, peaks.%r)" % (scans, QZ, QZ, w.cutFitOptionsUsed))
+    call, res, used, pts = live.remake(recipe, scans, _Made(r))
+    kind, items = live.item_for(call, res, used)
+    assert kind == 'gid cut' and items[0]['label'] == 'GID cut'
+    nid = wb.add_result(kind, **dict(items[0], label=row['label']))
+    remade = wb.fits(rid=nid)
+    assert len(remade) == len(saved)
+    for a, b in zip(remade, saved):
+        for k in ('centre', 'centre_err', 'centre_err_distance', 'centre_err_total'):
+            assert a[k] == pytest.approx(b[k], rel=1e-9), k
+    legacy = live.remake(recipe.replace("gid.fit_cut('Q H', %r, " % (QZ,), 'cut.fit('), scans, _Made(r))[1]
+    assert [[p.centre for p in g.peaks] for g in legacy.cut_fits] == [[p.centre for p in g.peaks] for g in res.cut_fits]
+    xs = np.asarray(r.products('Q')['x'], float)[0]
+    vr = (float(xs[len(xs) // 3]), float(xs[2 * len(xs) // 3]))
+    vertical = live.remake(recipe.replace("'Q H', %r" % (QZ,), "'Q V', %r" % (vr,)), scans, _Made(r))[1]
+    assert vertical.cut_fits is not None and vertical.cut_fit_distance is None     # along Qz: no distance term
