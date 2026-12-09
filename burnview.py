@@ -14,6 +14,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSlider
 
 from lss_core import burn as burnmod
+from views import plot as V
 
 QUANTITIES = {'gid': ('intensity', 'centre', 'fwhm'), 'reflectivity': ('intensity',)}
 LIVE_HPAD = 0.02          # inches between the stacked panels (constrained layout): little white space (#302)
@@ -206,7 +207,7 @@ def draw_first_last(ax, profiles, reference, details, tags, title='', fontsize=N
         ax.axvspan(lo, hi, color='#257de0', alpha=0.08, lw=0, label='window fitted', zorder=0)
     for prof, det, tag, (c, cfit) in zip(profiles, details, tags, FIRST_LAST_COLOURS):
         p = np.asarray(prof, float)
-        ax.errorbar(p[:, 0], p[:, 1], p[:, 2], fmt='o', ms=2.5, lw=0.6, color=c, alpha=0.75, label=tag, zorder=2)
+        V.points(ax, p[:, 0], p[:, 1], p[:, 2], colour_=c, label=tag, zorder=2)          # first or last is the colour
         chi = float('nan')
         if reference is not None and det is not None:
             chi = float(det.get('chi2_dof', float('nan')))
@@ -217,15 +218,17 @@ def draw_first_last(ax, profiles, reference, details, tags, title='', fontsize=N
                 r = det['result']
                 xx, curve = getattr(r, 'x', None), getattr(r, 'fit', None)
             if curve is not None and xx is not None:
-                ax.plot(xx, curve, '-', color=cfit, lw=1.6, zorder=4,
-                        label='fit' + (', χ²/dof %.2f' % chi if chi == chi else ''))
+                V.fit_line(ax, xx, curve, colour_=cfit, ls='-', zorder=4,
+                           label='fit' + (', χ²/dof %.2f' % chi if chi == chi else ''))
         chis.append(chi)
     ax.set_xlabel('$Q_{xy}$ (Å$^{-1}$)', fontsize=fontsize)
     ax.set_ylabel('I / Monc', fontsize=fontsize)
     head = title + ''.join('   %s χ²/dof %.2f' % (w, x) for w, x in zip(('first', 'last'), chis) if x == x)
     ax.set_title(head, fontsize=fontsize, loc='left')
     if legend:
-        ax.legend(fontsize=0.8 * fontsize if fontsize else 'small', frameon=False, loc='upper right')
+        leg = V.legend(ax, loc='upper right')
+        for t in leg.get_texts():
+            t.set_fontsize(0.8 * fontsize if fontsize else 'small')
     return chis
 
 

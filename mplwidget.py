@@ -717,7 +717,7 @@ class MplWidget(QtWidgets.QWidget):
 
 
 
-def errorbars(ax, x, y, yerr, fmt='o-', label=None):
+def errorbars(ax, x, y, yerr, fmt='o-', label=None, lw=None, elw=None, ealpha=None, ms=None, mew=None, color=None):
 	"""``ax.errorbar``'s picture, drawn fast: the data as one line, and all
 	its error bars as one second line with a break (NaN) between bars,
 	where errorbar makes one path per bar. The bars are the same (same
@@ -726,17 +726,20 @@ def errorbars(ax, x, y, yerr, fmt='o-', label=None):
 	is built without a path object per point. Measured 2026-11-23, 100
 	spectra of 2048 channels, log y: built 2.0 -> 0.07 s, redrawn (pan,
 	zoom, resize) 2.4 -> 1.0 s. The legend shows the data line, without
-	errorbar's bar glyph. Returns (data line, bar line)."""
+	errorbar's bar glyph. ``lw`` (the data line's width), ``elw`` (the bars'; by default the data line's), ``ealpha`` (the
+	bars' opacity), ``ms``, ``mew`` and ``color``: given, they replace matplotlib's defaults (the toolkit's widths,
+	#465); left out, the picture is as it was. Returns (data line, bar line)."""
 	x = np.asarray(x, dtype=float)
 	y = np.asarray(y, dtype=float)
 	e = np.asarray(yerr, dtype=float) * np.ones_like(y)
-	line, = ax.plot(x, y, fmt, label=label)
+	given = dict(linewidth=lw, markersize=ms, markeredgewidth=mew, color=color)
+	line, = ax.plot(x, y, fmt, label=label, **{k: v for k, v in given.items() if v is not None})
 	bx = np.empty(3 * len(x))
 	by = np.empty(3 * len(x))
 	bx[0::3], bx[1::3], bx[2::3] = x, x, np.nan
 	by[0::3], by[1::3], by[2::3] = y - e, y + e, np.nan
-	bars, = ax.plot(bx, by, '-', color=line.get_color(), linewidth=line.get_linewidth(),
-	                zorder=line.get_zorder() - 0.1, label='_nolegend_')
+	bars, = ax.plot(bx, by, '-', color=line.get_color(), linewidth=line.get_linewidth() if elw is None else elw,
+	                alpha=ealpha, zorder=line.get_zorder() - 0.1, label='_nolegend_')
 	bars._lss_bar_of = line          # F114: a curve's style recolours its bars too
 	return line, bars
 

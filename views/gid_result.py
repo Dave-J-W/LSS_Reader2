@@ -28,6 +28,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
 import mplwidget
+from views import plot as V
 from views import image_save
 from views.image import ImagePanel
 
@@ -71,7 +72,9 @@ def title_inside(ax, text):
 
 def draw_qz_profile(ax, gid_v, log, labels):
     """The profile integrated over Qxy (or 2θ): intensity across, Qz (or β) up, its ticks and name on the right."""
-    ax.errorbar(gid_v[:, 1], gid_v[:, 0], xerr=gid_v[:, 2], fmt='b-')
+    s = np.where(np.isfinite(gid_v[:, 2]), gid_v[:, 2], 0.0)       # the bars run across: along x, not y
+    V.points(ax, gid_v[:, 1], gid_v[:, 0], None, k=0, joined=True, markers=False,
+             xerr=np.vstack([np.maximum(V.lower_error(gid_v[:, 1], s, log), 0.0), s]))
     ax.set_ylabel(labels['y'])
     # the panels are short: a rotated 'Intensity (a.u.)' ran past them into the panel above (#303)
     ax.set_xlabel('Intensity (a.u.)')
@@ -84,7 +87,7 @@ def draw_qz_profile(ax, gid_v, log, labels):
 
 def draw_qxy_profile(ax, gid_h, log, labels):
     """The profile integrated over Qz (or β): Qxy (or 2θ) across, intensity up."""
-    ax.errorbar(gid_h[:, 0], gid_h[:, 1], gid_h[:, 2], fmt='b-')
+    V.points(ax, gid_h[:, 0], gid_h[:, 1], gid_h[:, 2], k=0, joined=True, markers=False, log=log)
     ax.set_xlabel(labels['x'])
     ax.set_ylabel('I (a.u.)')
     ax.set_xlim(gid_h[:, 0][0], gid_h[:, 0][-1])
@@ -97,9 +100,9 @@ def draw_cuts(ax, gid_vc, labels):
     dashed lines between them."""
     vc_max = max(np.max(gid_vc[0][:, 1]), np.max(gid_vc[1][:, 1]), np.max(gid_vc[2][:, 1]), np.max(gid_vc[3][:, 1]))
     for i in range(4):
-        ax.errorbar(gid_vc[i][:, 0], gid_vc[i][:, 1] + vc_max * i, gid_vc[i][:, 2], fmt='b-')
+        V.points(ax, gid_vc[i][:, 0], gid_vc[i][:, 1] + vc_max * i, gid_vc[i][:, 2], k=i, joined=True, markers=False)
     for i in range(3):
-        ax.plot(gid_vc[i][:, 0], (i + 1) * vc_max * np.ones_like(gid_vc[i]), 'r--')
+        V.ref_line(ax, y=(i + 1) * vc_max, colour_='r', ls='--')
     ax.set_ylabel('I (a.u.)')
     ax.set_xlabel(labels['x'])
     ax.locator_params(axis='x', nbins=4)

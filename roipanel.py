@@ -31,6 +31,8 @@ from matplotlib.patches import Rectangle
 from matplotlib.ticker import FormatStrFormatter, LogLocator, NullLocator
 
 from lss_core import display
+from lss_core import plotstyle as S
+from views import plot as V
 
 SIGNAL_COLOUR = 'white'
 BG_COLOUR = 'cyan'
@@ -94,8 +96,8 @@ class RoiPanel:
         axc, axr = [fig.add_axes([0.1, 0.1, 0.5, 0.5]) for _ in range(2)]
         lines, levels, spans = {}, {}, {}
         for key, a in (('col', axc), ('row', axr)):
-            lines[key], = a.plot([], [], '-', color='k', lw=1.0, drawstyle='steps-mid')
-            levels[key], = a.plot([], [], ':', color='0.35', lw=1.0)
+            lines[key] = V.points(a, [], [], None, colour_='k', joined=True, markers=False, drawstyle='steps-mid').lines[0]
+            levels[key], = a.plot([], [], ':', color='0.35', lw=S.REF_LW)
             spans[key] = [a.add_patch(Rectangle((0, 0), 1, 1, transform=a.get_xaxis_transform(), ec='none',
                                                 fc='0.55' if k == 0 else BG_COLOUR, alpha=0.3, zorder=0))
                           for k in range(3)]
