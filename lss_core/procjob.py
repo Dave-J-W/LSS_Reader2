@@ -21,7 +21,11 @@ pool was not started: ``$LSS_READER_PROCESSES=0``, as in the test suite, or Pref
 or a process cannot be started.
 Either gives the same numbers: the same function on the same data.
 
-``fit_line_series`` and ``fit_line_series_recommended``: the MCA tab's Fit lines, as such functions.
+``fit_line_series`` and ``fit_line_series_recommended``: the MCA tab's Fit lines, as such functions. With
+``live=True``, ``fit_line_series`` emits each spectrum's fit as it is made: ``('xeray', k, XeRayFit)``, then
+``('fit', k, peaks.FitResult)`` (``fluorescence.fit_line_series``' ``on_xeray`` and ``on_fit``), for the window to
+draw before the job ends; the result does not depend on it. ``fit_line_series_recommended`` takes ``live`` and
+ignores it: its core function has no such hooks yet.
 
 A spare process is kept waiting, its imports made (``WARM``), so that a job does not wait the 1-2 s a process takes to
 start on Windows: ``warm()`` starts one (the window does at its start, when worker processes are on); a job takes it,
@@ -274,14 +278,18 @@ def start(fn, args=(), kwargs=None, label=''):
 
 # ---- the jobs: module-level, so that they pickle --------------------------------------------------------------
 
-def fit_line_series(progress, data, options, **kwargs):
-    """``fluorescence.fit_line_series(data, options, progress=progress, **kwargs)``: the MCA tab's Fit lines."""
+def fit_line_series(progress, data, options, live=False, **kwargs):
+    """``fluorescence.fit_line_series(data, options, progress=progress, **kwargs)``: the MCA tab's Fit lines.
+    ``live``: each fit emitted as it is made (``progress.emit``; the module's docstring)."""
     from .fitcore import fluorescence
+    if live:
+        kwargs['on_xeray'] = lambda k, fit: progress.emit(('xeray', k, fit))
+        kwargs['on_fit'] = lambda k, fit: progress.emit(('fit', k, fit))
     return fluorescence.fit_line_series(data, options, progress=progress, **kwargs)
 
 
-def fit_line_series_recommended(progress, data, options, **kwargs):
+def fit_line_series_recommended(progress, data, options, live=False, **kwargs):
     """``fluorescence.fit_line_series_recommended(..., progress=progress)``: Fit lines with the method from the
-    conditions (#485)."""
+    conditions (#485). ``live`` is ignored: the core function has no hooks for it."""
     from .fitcore import fluorescence
     return fluorescence.fit_line_series_recommended(data, options, progress=progress, **kwargs)

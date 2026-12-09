@@ -2099,3 +2099,17 @@ One line per changed interaction; the sections above give the details, `docs/not
   itself within seconds, and its result is dropped. Closing the window waits for it and then saves. On NX school
   6-9 the bootstrap takes 0.7 s on the worker processes; Finish! took about 2.0 s before and puts the curve up in
   about 1.3 s now (the rest of it is the Qoff proposal and the join checks).
+
+## Fit lines draws each fit as it comes (2026-12-09)
+
+- **What:** while Fit lines runs, the Fit check's panel (b) shows each spectrum's fit as soon as it is made:
+  XeRay's (grey, "the reader's to come"), then the reader's in its place, its spectrum picked in
+  the spectrum box. The owner's words (2026-12-08): "Original LSS-reader showed the data and then the fit as it
+  was being done". Panels (c) and (d) show nothing new until the result; then the Fit check plays the fits as
+  before.
+- **When:** the default Fit lines, with the Fit check on show. It is drawn at most every 0.15 s
+  (`MainWindow.PARTIAL_EVERY_S`).
+- **Caveats:** the method chosen from the conditions (Preferences, off by default, #485) is drawn only at the end:
+  its core function has no hooks for it yet. Stop, or a failed fit, puts the last run's fits back. The drawing
+  shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
+  `live=True`).

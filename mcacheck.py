@@ -99,16 +99,23 @@ def _panel_fit(axes, st, k):
         _empty(ax, 'no reader\'s fit for this spectrum' if fits else 'run Fit lines')
         return
     f, d = fits[i], st['spectra'][i]
+    xeray = not hasattr(f, 'background_at')        # Fit lines running: XeRay's fit until the reader's comes
+    if xeray and not f.ok:
+        _empty(ax, 'XeRay: %s; the reader\'s fit is to come' % (f.message or 'no fit'))
+        return
     lo, hi = f.window
     w = (d[:, 0] >= lo) & (d[:, 0] <= hi)
     x, y, s = d[w, 0], d[w, 1], d[w, 2]
     xx = np.linspace(lo, hi, max(300, 8 * int(w.sum())))
     ax.errorbar(x * k, y, s, fmt='o', ms=3, color='tab:blue', ecolor='tab:blue', elinewidth=0.8,
                 label=st['labels'][i])
-    ax.plot(xx * k, f.model(xx), '-', color='k', lw=1.6, label='fit, χ²/dof %.3g' % f.chi2_dof)
-    ax.plot(xx * k, f.background_at(xx), '--', color='0.4', lw=1.2, label='background')
+    ax.plot(xx * k, f.model(xx), '-', color='0.45' if xeray else 'k', lw=1.6,
+            label='XeRay\'s fit (the reader\'s to come)' if xeray else 'fit, χ²/dof %.3g' % f.chi2_dof)
+    ax.plot(xx * k, f.slope * xx + f.const if xeray else f.background_at(xx), '--', color='0.4', lw=1.2,
+            label='background')
     ax.set_ylabel('Intensity')
-    ax.set_title('(b) spectrum %d of %d, as fitted' % (i + 1, len(fits)), fontsize='small')
+    ax.set_title('(b) spectrum %d of %d, %s' % (i + 1, len(fits), 'fitting...' if st.get('live') else 'as fitted'),
+                 fontsize='small')
     ax.legend(loc='upper right', fontsize='x-small', frameon=False)
     ax.tick_params(labelbottom=False)
     sg = np.where(s > 0, s, np.nan)

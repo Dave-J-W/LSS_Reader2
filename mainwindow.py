@@ -4059,7 +4059,7 @@ class MainWindow (QMainWindow):
             p.finish()
             self.statusProgress.refresh()
 
-    def runInBackground(self,label,fn,*args,process=False,**kwargs):
+    def runInBackground(self,label,fn,*args,process=False,on_partial=None,**kwargs):
         """Run ``fn(progress, *args, **kwargs)`` on a worker thread (lss_core.progress.BackgroundTask: no Qt
         object may be touched in it) while this window keeps handling events and the status bar shows its
         progress with a Cancel button; returns the result, or raises what ``fn`` raised (``progressmod.Cancelled``
@@ -4067,7 +4067,8 @@ class MainWindow (QMainWindow):
         runs is refused (a notice) and ``statusprogress.BUSY`` returned. ``process``: in a process of its own
         (lss_core.procjob: ``fn`` module-level, its arguments and result pickle), so that a long fit holding the GIL
         does not slow the window, and Cancel ends it at once; a thread when worker processes are off. The task is
-        ``backgroundTasks[label]`` while it runs."""
+        ``backgroundTasks[label]`` while it runs. ``on_partial``: given what the task emitted since its last call
+        (waitForTask)."""
         if label in self.backgroundLabels:
             self.notify('%s is already running; wait for it or press Cancel in the status bar.' % label,
                         title=label,level='info')
@@ -4078,29 +4079,57 @@ class MainWindow (QMainWindow):
         tasks=self.__dict__.setdefault('backgroundTasks',{})
         tasks[label]=task
         try:
-            self.waitForTask(task)
+            self.waitForTask(task,on_partial=on_partial)
         finally:
             self.backgroundLabels.discard(label)
             tasks.pop(label,None)
         return task.get()
 
-    def waitForTask(self,task,dialog=None):
+    PARTIAL_EVERY_S=0.15      # s between two calls of waitForTask's on_partial: a drawing at most this often
+
+    def waitForTask(self,task,dialog=None,on_partial=None):
         """Wait in this thread for ``task`` (a progressmod.BackgroundTask), handling events every 20 ms: the window
         paints, and Cancel in the status bar or Abort in ``dialog`` (a loading window) stops the task. Live
         updates and remakes wait meanwhile for their next tick (liveTick, collectRemakes), because the caller is
-        in the middle of its work. Left by an exception, the task is cancelled (it stops at its next step)."""
+        in the middle of its work. Left by an exception, the task is cancelled (it stops at its next step).
+        ``on_partial(items)``: what the task emitted since the last call (``progress.emit``: one spectrum's fit, say),
+        at most every PARTIAL_EVERY_S, so that the window draws results as they come (owner, 2026-12-08: "Original
+        LSS-reader showed the data and then the fit as it was being done"). What is left when the task ends is not
+        handed over: the caller shows the result. A callback that raises is logged and not called again; the task
+        runs on."""
         self.waitingForTask=getattr(self,'waitingForTask',0)+1
+        last=time.monotonic()
         try:
             while not task.wait(0.02):
                 if dialog is not None and dialog.wasCanceled():
                     task.cancel()
                 self.statusProgress.refresh()
+                if on_partial is not None and time.monotonic()-last>=self.PARTIAL_EVERY_S:
+                    got=self.taskPartials(task)
+                    if got:
+                        try:
+                            on_partial(got)
+                        except Exception:
+                            self.log.exception('%s: a result could not be shown as it came',
+                                               getattr(task,'label','task'))
+                            on_partial=None
+                    last=time.monotonic()
                 QApplication.processEvents()
         finally:
             self.waitingForTask-=1
             if not task.done:
                 task.cancel()
         self.statusProgress.refresh()
+
+    @staticmethod
+    def taskPartials(task):
+        """What ``task`` emitted and nobody took yet, in order, taken: a process job's ``partials`` (lss_core.procjob),
+        a thread's on its progress."""
+        q=task.partials if hasattr(task,'partials') else getattr(task.progress,'partials',None)
+        out=[]
+        while q:
+            out.append(q.popleft())
+        return out
 
     def prefetchFrames(self,paths,dialog=None):
         """Read the frames ``paths`` concurrently into the memory cache on a worker thread
@@ -11754,6 +11783,26 @@ class MainWindow (QMainWindow):
                 return absorbers.energy_kev(wl),'from the wavelength of scan %s' % self.mcaScanOf.get(i)
         return None,''
 
+    @staticmethod
+    def mcaRunWidthWhy(meas,beam,energies):
+        """Why Fit lines did not measure the detector's width from the run (#459), in the window's words: the
+        core's reason (``meas['why']``), except where the elastic peak was found at the edge of its search and the
+        selected spectra's #Energy spans more than 1 eV. Then the cause is the beam moving across the selection (an
+        energy scan), which smears the elastic peak on the series' sum, not a calibration that is off, as the core's
+        reason says (gidder, 2026-12-08, on #531's real energy scans). Words only: what was measured or used is not
+        changed."""
+        why=(meas or {}).get('why') or 'not used'
+        es=[float(e) for e in energies if isinstance(e,(int,float)) and e>0]
+        centre=(meas or {}).get('centre')
+        if not es or beam is None or centre is None or max(es)-min(es)<=1e-3:
+            return why
+        if fluorescence.ELASTIC_SEARCH_KEV-abs(centre-beam)>fluorescence.ELASTIC_CENTRE_EDGE:
+            return why
+        return ('the beam energy changes across the selection (%.4g to %.4g keV), so the elastic peak moves across the '
+                'series\' sum, and the fit found it at the edge of its search, %+.3g keV from the first spectrum\'s '
+                '%.4g keV; select one energy to measure the width, or %s'
+                % (min(es),max(es),centre-beam,beam,fluorescence.SET_NOISE))
+
     def drawMcaLineMarkers(self):
         """#170: the markers the Lines choice asks for, on the spectra panel, which places their labels and hides the
         ones that would overlap at every zoom (#475). Returns them."""
@@ -14572,6 +14621,7 @@ class MainWindow (QMainWindow):
         beamKeV,beamFrom=self.mcaBeamEnergy(nums)
         typed=''
         self.mcaShowFitCheck()         # owner, 2026-12-08: the Fit check on show while the fits run, then played
+        both=None
         fl=getattr(self,'mcaFitLinesPushButton',None)
         if fl is not None:
             fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
@@ -14587,9 +14637,10 @@ class MainWindow (QMainWindow):
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
+                self.mcaLiveStart(nums)        # each fit drawn in the Fit check as it comes (owner, 2026-12-08)
                 both=self.runInBackground('Fit lines',procjob.fit_line_series,     # #398: in a process of its own
                     data,o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
-                    process=True,**fit)
+                    process=True,on_partial=self.mcaLiveFits,live=True,**fit)
                 if both is statusprogress.BUSY:
                     return
         except progressmod.Cancelled:
@@ -14609,6 +14660,7 @@ class MainWindow (QMainWindow):
             return
         finally:
             self.applyMcaFitMode()                # the button reads Fit lines again
+            self.mcaLiveEnd(redraw=not isinstance(both,dict))     # stopped or failed: the Fit check as it was
         base=self.restoreMcaListToolTip()
         if 'method' in both:            # the choice and why, then what the list always says
             self.ui.mcaDataListWidget.setToolTip(typed+fluorescence.recommended_words(both)+('\n\n'+base if base else ''))
@@ -14698,8 +14750,9 @@ class MainWindow (QMainWindow):
                         % (meas['centre'],beamKeV,beamFrom,noise['kev'],meas['noise_err'] or 0.0,
                            fluorescence.NOISE_KEV_DEFAULT),title='Fit lines',level='info')
         elif meas is not None:
+            energies=[(self.mcaPar.get(n) or {}).get('Energy') for n in nums]
             self.notify('Fit lines: the detector\'s width was not measured from the run (%s); the fit used %.3g keV.'
-                        % (meas.get('why') or 'not used',noise.get('kev',fluorescence.NOISE_KEV_DEFAULT)),
+                        % (self.mcaRunWidthWhy(meas,beamKeV,energies),noise.get('kev',fluorescence.NOISE_KEV_DEFAULT)),
                         title='Fit lines',level='info')
         esc_fit=both.get('escape')
         if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
@@ -15155,6 +15208,59 @@ class MainWindow (QMainWindow):
             tabs.setCurrentIndex(1)
         return pages[0]
 
+    def mcaLiveStart(self,nums):
+        """Fit lines starts: the Fit check's single-fit panel (b) is to show each spectrum's fit as it comes in
+        (mcaLiveFits), XeRay's first and the reader's in its place, the spectra and their sum as now; the last run's
+        fits, results and ratios are not shown meanwhile, as they are about to be replaced."""
+        self.mcaLive=dict(nums=list(nums),fits=[None]*len(nums),reader=[False]*len(nums),last=None)
+        for e in getattr(self,'mcaCheckPages',[]):
+            e['dirty']=True
+        if getattr(self,'mcaCheckTimer',None) is not None:
+            self.mcaCheckTimer.stop()
+        self.mcaCheckPicked=0
+        self.mcaCheckRefresh()
+
+    def mcaLiveFits(self,items):
+        """``items``: (kind, k, fit) as Fit lines makes them (lss_core.procjob, live): 'xeray' then 'fit' (the
+        reader's, which replaces XeRay's). The newest is shown in panel (b), its spectrum picked; on another tab or
+        sub-tab nothing is drawn, and the result plays when the fits are done."""
+        live=getattr(self,'mcaLive',None)
+        if not live:
+            return
+        for item in items:
+            try:
+                kind,k,f=item
+            except (TypeError,ValueError):
+                continue
+            if not (isinstance(k,int) and 0<=k<len(live['fits'])):
+                continue
+            if kind=='fit':
+                live['fits'][k]=f
+                live['reader'][k]=True
+            elif kind=='xeray' and not live['reader'][k]:
+                live['fits'][k]=f
+            else:
+                continue
+            live['last']=k
+        e=self.mcaCheckShown()
+        if live['last'] is None or e is None:
+            return
+        if not (e.get('state') or {}).get('live'):
+            e['dirty']=True                 # shown since the start: built from the live fits now
+        self.mcaCheckPick(e,live['last'])
+
+    def mcaLiveEnd(self,redraw=False):
+        """Fit lines ended. ``redraw``: it gave no result (stopped, failed), so the Fit check shows the last run's
+        fits again; after a result, mcaFitLines redraws it with the new ones."""
+        if getattr(self,'mcaLive',None) is None:
+            return
+        self.mcaLive=None
+        if redraw:
+            self.mcaCheckChanged()
+        else:
+            for e in getattr(self,'mcaCheckPages',[]):
+                e['dirty']=True
+
     def mcaIntRowClicked(self,row):
         """A click on result row ``row`` shows that spectrum's fit in the Fit check, as its spectrum box does (owner,
         2026-12-08). The row's frame names the spectrum; a merged row, which is no one spectrum, shows nothing new."""
@@ -15196,9 +15302,10 @@ class MainWindow (QMainWindow):
         Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
         from lss_core.fitcore import xrf_lines
-        cur=self.mcaFitsCurrent()
-        nums=cur['nums'] if cur else [n for n in (getattr(self,'selectedMcaScanNums',None) or [])
-                                       if n in (getattr(self,'nomMcaData',None) or {})]
+        live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
+        cur=None if live else self.mcaFitsCurrent()
+        nums=live['nums'] if live else cur['nums'] if cur else [
+            n for n in (getattr(self,'selectedMcaScanNums',None) or []) if n in (getattr(self,'nomMcaData',None) or {})]
         if not nums:
             return None
         lf=getattr(self,'mcaLinesFit',None) or {}
@@ -15222,6 +15329,9 @@ class MainWindow (QMainWindow):
             st['qc']=float(self.ui.refQcLineEdit.text())
         except (ValueError,AttributeError):
             st['qc']=None
+        if live:
+            st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
+            return st
         if not cur or not cur['each'] or cur['j'] is None:
             st['partner_why']='run Fit lines (the reader\'s fit) for the ratio'
             return st

@@ -271,7 +271,7 @@ def test_mca_fit_lines_runs_in_the_background_with_the_same_rows(window, qapp, r
     assert len(rows) > 1 and np.isfinite(rows[:, 3]).any()
     # the same, computed on the window's thread (runInBackground replaced by a plain call)
     monkeypatch.setattr(type(w), 'runInBackground',
-                        lambda self, label, fn, *a, process=False, **k: fn(pg.Progress(), *a, **k))
+                        lambda self, label, fn, *a, process=False, on_partial=None, **k: fn(pg.Progress(), *a, **k))
     w.mcaFitLinesPushButton.click()
     qapp.processEvents()
     assert np.array_equal(rows, np.array(w.mcaIntData, float), equal_nan=True)
