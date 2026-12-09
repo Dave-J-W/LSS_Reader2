@@ -81,9 +81,12 @@ def test_mca_spectra_are_drawn_with_one_bar_path_each(window, qapp, recorder, tm
     assert len(window.selectedMcaScanNums) == 60 and st['logy'] and p.scales() == ('linear', 'log')
     assert p.plot.getAxis('left').logMode and st['floor'] == (None, st['floor'][1]) and st['floor'][1] is not None
     # (the axis as drawn is a log one, and the data are drawn on the log floor: log10 of the values, zeros down to it)
-    curves = spectrapix.view_items(p, pg.PlotCurveItem)
+    floors = {id(c) for c in p._floors.values() if c.isVisible()}   # 2 px lines up to WIDE_MAX: a spectrum's segments
+    curves = [c for c in spectrapix.view_items(p, pg.PlotCurveItem) if id(c) not in floors]   # down to the log floor are
+    assert len(floors) <= 60                                     # one more path, unsmoothed (#552)
     assert len(curves) == 2 * 60                                                       # nothing else drawn as a path
-    bars = [c for c in curves if c.opts['connect'] == 'pairs']
+    bars = [c for c in curves if isinstance(c.opts['connect'], str) and c.opts['connect'] == 'pairs']   # a line
+    # split off the floor has a connect array
     assert len(bars) == 60 and all(len(b.getData()[0]) == 2 * 2048 for b in bars)     # one bar path each
     assert sum(len(c.getData()[0]) == 2048 for c in curves if c not in bars) == 60    # one data path each
     assert not spectrapix.view_items(p, pg.ScatterPlotItem)                            # no item per point
