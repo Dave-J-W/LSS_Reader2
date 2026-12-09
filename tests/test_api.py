@@ -11,6 +11,7 @@ import sys
 
 import pytest
 
+import private_data
 from lss_core import images
 from lss_core.experiment import Experiment
 
@@ -136,10 +137,11 @@ def test_script_reproduces_window_flu_file_synthetic(tmp_path):
         assert a.read() == b.read()
 
 
-BU = os.path.join(ROOT, 'sample_data', 'bu', '2026sep', '20260902')
+BU = private_data.bu('2026sep', '20260902')
 
 
 @pytest.mark.slow
+@pytest.mark.private
 @pytest.mark.skipif(not os.path.exists(BU), reason='private bu data not present')
 def test_script_reproduces_window_flu_file_real(tmp_path):
     import hashlib
@@ -148,6 +150,7 @@ def test_script_reproduces_window_flu_file_real(tmp_path):
     # the script asks for absfac= (#403); where their energy should come from is #423
     r = Experiment(BU).fluorescence([74, 75, 76, 77, 78, 79], window=(1, 1000), absfac=1.4247)
     r.save(str(tmp_path / 'out'), x='qz')
-    digest = hashlib.sha256(open(str(tmp_path / 'out_flu.txt'), 'rb').read()).hexdigest()
+    # hashed with LF newlines, so that the same file has one hash on Windows and elsewhere (#541)
+    digest = hashlib.sha256(open(str(tmp_path / 'out_flu.txt'), 'rb').read().replace(b'\r\n', b'\n')).hexdigest()
     stored = json.load(open(os.path.join(ROOT, 'tests', 'reference', 'private_hashes.json')))
     assert digest == stored['bu run, six getandsave_mca scans, _flu.txt (sum 1:1000, x = Qz)']

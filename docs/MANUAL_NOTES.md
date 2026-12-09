@@ -2057,6 +2057,13 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Caveats:** the private studies can be read only by those the owner invites to that repository; without a clone
   the window says how to get one. The packaged program carries no documents, so it links to the public studies on
   GitHub. The window only reads.
+- **The Trail tab** (2026-12-09, AGENTS.md rule 17, a trial):
+  - **What:** a study's step cards, as `python -m lss_toolbox.trail <study>/trail` drew them. It shows the
+    flowchart, with a figure at each step, then every card: the question, the smallest real check, what was found
+    and the decision. The tab is greyed out for a study with no cards.
+  - **When:** to follow how a result was reached, and to catch a fork (a grid, a benchmark, a synthetic study)
+    before work goes into it.
+  - **Caveat:** it shows the trail as last drawn. Draw it again after editing a card.
 
 ## The MCA tab after the owner's 2.1.5 test (2026-12-08)
 

@@ -11,6 +11,7 @@ import os
 import numpy as np
 import pytest
 
+import private_data
 import sweep
 import synth
 
@@ -19,7 +20,7 @@ pytestmark = pytest.mark.gui
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GOLDEN = os.path.join(ROOT, 'tests', 'reference', 'legacy_export')
 HASHES = os.path.join(ROOT, 'tests', 'reference', 'private_hashes.json')
-BU = os.path.join(ROOT, 'sample_data', 'bu', '2026sep', '20260902')
+BU = private_data.bu('2026sep', '20260902')
 UPDATE = bool(os.environ.get('LSS_UPDATE_GOLDEN'))
 
 LIVE = synth.XF_REAL / synth.XF_LIVE          # real / live time
@@ -168,10 +169,13 @@ def test_merge_of_repeated_points_as_coded(xf, qapp, recorder):
 
 
 @pytest.mark.slow
+@pytest.mark.private
 @pytest.mark.skipif(not os.path.exists(BU), reason='private bu data not present')
 def test_real_xfntr_export_matches_stored_hash(window, qapp, recorder, tmp_path):
-    """Scans 74-79 of bu/2026sep/20260902. The data are private, so only a
-    SHA-256 of the exported file is kept in the repository. The Range is typed
+    """Six getandsave_mca scans of a private run, as in test_api.py. The data
+    are private, so only a SHA-256 of the exported file is kept in the
+    repository, hashed with LF newlines so that it is the same on Windows
+    (#541). The Range is typed
     in eV (since 2026-12-01): 1 to 1000 keV, the script's window=(1, 1000) in
     test_api.py, which must give the same file (#403)."""
     window.openSpecFile(fname=BU)
@@ -190,12 +194,12 @@ def test_real_xfntr_export_matches_stored_hash(window, qapp, recorder, tmp_path)
     window.ui.mcaExportIntPushButton.click()
     qapp.processEvents()
     with open(str(tmp_path / 'out_flu.txt'), 'rb') as f:
-        digest = hashlib.sha256(f.read()).hexdigest()
+        digest = hashlib.sha256(f.read().replace(b'\r\n', b'\n')).hexdigest()
     stored = {}
     if os.path.exists(HASHES):
         with open(HASHES) as f:
             stored = json.load(f)
-    key = 'bu/2026sep/20260902 scans 74-79 _flu.txt (sum 1:1000, x = Qz)'
+    key = 'bu run, six getandsave_mca scans, _flu.txt (sum 1:1000, x = Qz)'   # test_api.py's label (86fb83d)
     if UPDATE:
         stored[key] = digest
         with open(HASHES, 'w') as f:
