@@ -812,6 +812,27 @@ Since 2026-12-08 a point whose monitor counted below 2000 counts per second of i
 and `r.notes` says how many (`exafs.MIN_MONITOR_CPS`; the owner: "if monc is below 2000 cps then don't
 bother with that data"); `min_monitor_cps=0` keeps them.
 
+Since 2026-12-09 points where the monitor and the detector disagree are left out too (#531). The witness is
+the elastic scatter over the monitor, which stays level where the sample saw what the monitor saw.
+`monc_level` picks the tests (`exafs.MONC_LEVELS`):
+
+| level | leaves out |
+|---|---|
+| 0 | nothing |
+| 1 | a monc drop (5 % below its neighbours' line) whose witness stands more than 4 sigma off its neighbours |
+| 2, the default | 1, and a witness more than 10 % off a line through its side of the edge (a slow drift, often at a scan's end) |
+| 3 | every monc drop, and a witness more than 5 % off that line |
+
+    r = exafs.exafs(exp, [12], window=(6.2, 6.6))        # level 2
+    d = r.doubt[12]                                      # per point: energy_kev, d_monc, step (sigma), drift (ln)
+    r1 = r.recut(1)                                      # another level, without reading the scan again
+    r7 = r.recut(2, drift_cut=0.07)                      # the drift's cut at 7 % instead: the bar
+    out, why = d.out(2, drift_cut=0.07)                  # which points that leaves out, and why ('step', 'drift', 'drop')
+
+`r.notes` says how many points each scan lost, and why. `fitted` fits the doubtful points with the rest (their
+spectra are sound; only the monitor they are divided by is off) and leaves them out after, so its `recut` does
+not fit again.
+
 The line fitted instead of summed (2026-12-08):
 
     fam, edge, line = exafs.edge_line(8.98)             # ('Cu K', 8.9789, 8.0478): the main line (Ka1 or La1) of the nearest K or L3 edge
