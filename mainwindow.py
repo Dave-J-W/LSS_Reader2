@@ -10016,9 +10016,11 @@ class MainWindow (QMainWindow):
             self.uirefpatchsamescan.plotWidget.canvas.ax.clear()
             self.uirefpatchsamescan.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
             self.uirefpatchsamescan.plotWidget.canvas.ax.set_ylabel('Reflectivity')
-            for i in range(len(self.pilrefsamescannum[self.pilrefsamescanorder])):
-                self.uirefpatchsamescan.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsamescannum[self.pilrefsamescanorder][i]][:,0],self.scanqzframe[self.pilrefsamescannum[self.pilrefsamescanorder][i]][:,1], self.scanqzframe[self.pilrefsamescannum[self.pilrefsamescanorder][i]][:,2], fmt='o-', label='#'+str(self.pilrefsamescannum[self.pilrefsamescanorder][i]))
-            self.uirefpatchsamescan.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
+            ax=self.uirefpatchsamescan.plotWidget.canvas.ax
+            for i,n in enumerate(self.pilrefsamescannum[self.pilrefsamescanorder]):
+                f=self.scanqzframe[n]
+                V.points(ax,f[:,0],f[:,1],f[:,2],k=i,label='#'+str(n),joined=True)
+            V.legend(ax)
             self.uirefpatchsamescan.plotWidget.canvas.draw()
 
     def pilRefSSDrop(self):
@@ -10100,22 +10102,7 @@ class MainWindow (QMainWindow):
                 if kfac is not None and fac:     # preview with the known ratio or the joint fit's factor
                     ymin,ymax=min(ymin,ymin*kfac/fac),max(ymax,ymax*kfac/fac)
                     fac=kfac
-                self.uirefpatch.plotWidget.canvas.ax.clear()
-                self.uirefpatch.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
-                self.uirefpatch.plotWidget.canvas.ax.set_ylabel('Reflectivity')
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsort[self.pilreforder]][:,0],self.scanqzframe[self.pilrefsort[self.pilreforder]][:,1],self.scanqzframe[self.pilrefsort[self.pilreforder]][:,2],fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder]))
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,1]*fac,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,2]*fac,fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder+1]))
-                k=np.flatnonzero(self.scanqzframe[self.pilrefsort[self.pilreforder]][:,0]>=xmin)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.scanqzframe[self.pilrefsort[self.pilreforder]][k,0],self.scanqzframe[self.pilrefsort[self.pilreforder]][k,1],[int(j)-len(self.scanqzframe[self.pilrefsort[self.pilreforder]]) for j in k],color='b',where='upper right')
-                k=np.flatnonzero(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0]<=xmax)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,1]*fac,[int(j) for j in k],color='r',where='lower left')
-                self.refDrawMasked(self.uirefpatch.plotWidget.canvas.ax,fac)
-                self.refDrawJoinFit(self.uirefpatch.plotWidget.canvas.ax)   # F74: the fit and its residuals
-                self.uirefpatch.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-                self.uirefpatch.plotWidget.canvas.ax.set_xlim(xmin,xmax)
-                self.uirefpatch.plotWidget.canvas.ax.set_ylim(ymin,ymax)
-              #  print xmin,xmax,ymin,ymax, fac
-                self.uirefpatch.plotWidget.canvas.draw()
+                self.refPatchDrawJoin(self.scanqzframe[self.pilrefsort[self.pilreforder]],'#'+str(self.pilrefsort[self.pilreforder]),fac,xmin,xmax,ymin,ymax)
                 self.updateRefJoinTable()
         else:
             if self.pilreforder==len(self.pilrefsort)-2:
@@ -10136,24 +10123,33 @@ class MainWindow (QMainWindow):
                 if kfac is not None and fac:     # preview with the known ratio or the joint fit's factor
                     ymin,ymax=min(ymin,ymin*kfac/fac),max(ymax,ymax*kfac/fac)
                     fac=kfac
-                self.uirefpatch.plotWidget.canvas.ax.clear()
-                self.uirefpatch.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
-                self.uirefpatch.plotWidget.canvas.ax.set_ylabel('Reflectivity')
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.pilrefdata[:,0],self.pilrefdata[:,1],self.pilrefdata[:,2],fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder]))
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,1]*fac,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,2]*fac,fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder+1]))
-                k=np.flatnonzero(self.pilrefdata[:,0]>=xmin)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.pilrefdata[k,0],self.pilrefdata[k,1],[int(j)-len(self.pilrefdata) for j in k],color='b',where='upper right')
-                k=np.flatnonzero(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0]<=xmax)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,1]*fac,[int(j) for j in k],color='r',where='lower left')
-                self.refDrawMasked(self.uirefpatch.plotWidget.canvas.ax,fac)
-                self.refDrawJoinFit(self.uirefpatch.plotWidget.canvas.ax)   # F74: the fit and its residuals
-                self.uirefpatch.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-                self.uirefpatch.plotWidget.canvas.ax.set_xlim(xmin,xmax)
-                self.uirefpatch.plotWidget.canvas.ax.set_ylim(ymin,ymax)
-            #    print xmin,xmax,ymin,ymax, fac
-                self.uirefpatch.plotWidget.canvas.draw()
+                self.refPatchDrawJoin(self.pilrefdata,'#'+str(self.pilrefsort[self.pilreforder]),fac,xmin,xmax,ymin,ymax)
                 self.updateRefJoinTable()
     
+    def refPatchDrawJoin(self,old,old_label,fac,xmin,xmax,ymin,ymax):
+        """The join on show in the Ref Patch window (one drawing for the first join and the later ones): the old curve
+        (the first scan, or the patched-so-far data) in the scan colour of its position in the patch order, the new scan
+        times fac in the next colour (so each scan has the colour here that it has in the Reflectivity tab), the index
+        numbers, the masked points, the joint fit and the limits. Drawing only."""
+        ax=self.uirefpatch.plotWidget.canvas.ax
+        new=self.scanqzframe[self.pilrefsort[self.pilreforder+1]]
+        p=self.pilreforder
+        ax.clear()
+        ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
+        ax.set_ylabel('Reflectivity')
+        V.points(ax,old[:,0],old[:,1],old[:,2],k=p,label=old_label,joined=True)
+        V.points(ax,new[:,0],new[:,1]*fac,new[:,2]*fac,k=p+1,label='#'+str(self.pilrefsort[p+1]),joined=True)
+        k=np.flatnonzero(old[:,0]>=xmin)   # F113: index numbers placed in points, crowded ones hidden at each draw
+        index_labels(ax,old[k,0],old[k,1],[int(j)-len(old) for j in k],color='b',where='upper right')
+        k=np.flatnonzero(new[:,0]<=xmax)
+        index_labels(ax,new[k,0],new[k,1]*fac,[int(j) for j in k],color='r',where='lower left')
+        self.refDrawMasked(ax,fac)
+        self.refDrawJoinFit(ax)   # F74: the fit and its residuals
+        V.legend(ax)
+        ax.set_xlim(xmin,xmax)
+        ax.set_ylim(ymin,ymax)
+        self.uirefpatch.plotWidget.canvas.draw()
+
     def pilRefPatchDrop(self):
         if self.pilreforder>=len(self.pilrefsort)-1:     # no join left (found by the crash sweep, 2026-11-23)
             self.notify('Every join is done: there is no next scan to drop points from.',title='Ref Patch')
@@ -10835,7 +10831,7 @@ class MainWindow (QMainWindow):
         if fit is None:
             return None
         red=fit['chi2']/fit['dof'] if fit['dof']>0 else None
-        ax.plot(fit['q'],fit['mu_a'],'--',color='k',lw=1,gid='joint fit',
+        ax.plot(fit['q'],fit['mu_a'],'--',color='k',lw=V.FIT_LW,gid='joint fit',
                 label=residuals.chi2_label('joint fit (order %d)' % fit['order'],red))
         for key,colour in (('a','C0'),('b','C1')):
             q,r=fit[key]
