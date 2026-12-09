@@ -89,16 +89,25 @@ def test_fit_lines_draws_each_fit_as_it_comes_then_the_result(xf, qapp, recorder
     monkeypatch.setattr(w, 'PARTIAL_EVERY_S', 0.0)
     real = fl.fit_line_series
 
+    drew_fit = threading.Event()                                 # the window has drawn one of the reader's fits
+
     def slowed(*a, on_xeray=None, on_fit=None, **k):             # each fit takes a moment, as on real data
-        def later(cb):
-            return None if cb is None else (lambda i, f: (cb(i, f), _pause(0.03)))
-        return real(*a, on_xeray=later(on_xeray), on_fit=later(on_fit), **k)
+        def later(cb, wait=False):
+            def call(i, f):
+                cb(i, f)
+                _pause(0.03)
+                if wait:               # the job may not end before a fit is drawn: what is left at its end is not
+                    drew_fit.wait(10.0)   # handed over, and a slow drawing let it end first (main, 2026-12-09)
+            return None if cb is None else call
+        return real(*a, on_xeray=later(on_xeray), on_fit=later(on_fit, wait=True), **k)
     monkeypatch.setattr(fl, 'fit_line_series', slowed)
     shown = []
     draw = w.mcaLiveFits
 
     def watch(items):
         draw(items)
+        if any(i[0] == 'fit' for i in items):
+            drew_fit.set()
         e = w.mcaCheckPages[0]
         shown.append(([i[0] for i in items], w.mcaCheckPicked, e['axes']['b'].get_title(),
                       e['axes']['b'].get_legend_handles_labels()[1]))
