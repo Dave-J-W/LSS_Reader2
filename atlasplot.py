@@ -26,7 +26,8 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Polygon
 
 from views import plot as V
-from views.plot import DATASET_COLOURS, SCAN_COLOURS
+# data, fit and curve lines take the toolkit's weights (views.plot); reference lines, thresholds and ranges keep theirs
+from views.plot import DATASET_COLOURS, GREY, SCAN_COLOURS
 # the error budget's parts, in the order and colours of Help › Error contributions (errorwindow.COLOURS)
 PART_ORDER = ('counting_signal', 'counting_background', 'excess', 'monitor', 'patch', 'between_scans')
 PART_COLOURS = {'counting_signal': '#257de0', 'counting_background': '#f47230', 'excess': '#00b894',
@@ -42,7 +43,7 @@ TRACKS = (('errors', 'Errors'), ('absorber', 'Absorber'), ('slits', 'Slits'), ('
 # a join's band, by its worst flag (first match)
 JOIN_COLOURS = (('damage', '#d62728', 'inspect: possible damage'), ('step', '#f28e2b', 'step from the foils / P29'),
                 ('moved', '#9467bd', 'sample moved'), ('slit', '#4e9bd6', 'slit moved'), ('ok', '#b0b0b0', 'no flag'))
-GREY = '#9aa0a6'
+
 MARKERS = ('o', 's', '^', 'D', 'v', 'P', 'X', '*')
 MUTED = '#6b7280'
 
@@ -296,7 +297,7 @@ def _draw_joins(ax, at, style, picks):
                 with np.errstate(invalid='ignore', divide='ignore'):
                     k = np.interp(j.fit_q + at_qoff(at), at.qz, np.where(at.r > 0, y / at.r, np.nan))
                 fy = fy * k
-            ax.plot(j.fit_q + at_qoff(at), fy, '-', color='#111111', lw=0.9, alpha=0.8, zorder=5)
+            ax.plot(j.fit_q + at_qoff(at), fy, '-', color='#111111', lw=0.9 * V.WEIGHT, alpha=0.8, zorder=5)
 
 
 def at_qoff(at):
@@ -308,7 +309,7 @@ def _draw_background(ax, at, style):
     y, _, _ = at.scaled(style.rrf)
     ok = np.isfinite(at.bg_share) & (at.bg_share > 0) & (y > 0)
     if np.any(ok):
-        ax.plot(at.qz[ok], y[ok] * at.bg_share[ok], '--', color='#7f7f7f', lw=0.9, zorder=2,
+        ax.plot(at.qz[ok], y[ok] * at.bg_share[ok], '--', color='#7f7f7f', lw=0.9 * V.WEIGHT, zorder=2,
                 label='background (B̄, same scale)')
 
 
@@ -320,14 +321,14 @@ def _draw_inset(ax, at, style):
         return
     ins = ax.inset_axes([0.58, 0.55, 0.40, 0.42])
     q, y, s = at.qz[near], at.r[near], at.sigma[near]
-    ins.errorbar(q, y, s, fmt='o', ms=2.5, lw=0.7, color='#333333', zorder=3)
+    ins.errorbar(q, y, s, fmt='o', ms=2.5, lw=V.LINE_LW, elinewidth=V.ERROR_LW, color='#333333', zorder=3)
     qq = np.linspace(q.min(), q.max(), 200)
     raw = qq - e.qoff
     txt = []
     if e.edge is not None and e.edge.ok:
         c = e.edge.curve(raw)
         if c is not None and style.fits:
-            ins.plot(qq, c, '-', color='#d62728', lw=1.0, label='edge fit')
+            ins.plot(qq, c, '-', color='#d62728', lw=V.FIT_LW, label='edge fit')
         ins.axvline(qc - e.edge.qoff + e.qoff, color='#d62728', ls=':', lw=0.8)
         txt.append('Qoff edge %+.2e ± %.1e' % (e.edge.qoff, e.edge.sigma))
     if e.smooth is not None and e.smooth.ok:
@@ -335,7 +336,7 @@ def _draw_inset(ax, at, style):
     if e.resolution is not None and e.resolution.ok:
         if style.fits:
             try:
-                ins.plot(qq, e.resolution.model(raw), '--', color='#1f77b4', lw=0.9, label='σ_Q fit')
+                ins.plot(qq, e.resolution.model(raw), '--', color='#1f77b4', lw=0.9 * V.WEIGHT, label='σ_Q fit')
             except Exception:                                      # noqa: BLE001 (the inset draws the rest)
                 pass
         txt.append('σ_Q %.2e ± %.1e' % (e.resolution.sigma_q, e.resolution.sigma_q_err))
@@ -373,7 +374,7 @@ def _draw_ratio(ax, atlases, style):
         err = ratio * np.sqrt(ri ** 2 + (s0[inside] / y0[inside]) ** 2)
         c = DATASET_COLOURS[d % len(DATASET_COLOURS)]
         ax.fill_between(q, ratio - err, ratio + err, color=c, alpha=0.2, lw=0)
-        ax.plot(q, ratio, '-', color=c, lw=1.0)
+        ax.plot(q, ratio, '-', color=c, lw=V.FIT_LW)
     ax.set_ylabel('÷ %s' % (a0.label or 'first'), fontsize=7)
     ax.tick_params(labelsize=6)
 
@@ -550,7 +551,7 @@ def _track_errors(ax, at):
     o = np.argsort(at.qz[ok])
     q = at.qz[ok][o]
     if at.parts is None:
-        ax.plot(q, rel[ok][o], '-', color='#333333', lw=1.0)
+        ax.plot(q, rel[ok][o], '-', color='#333333', lw=V.FIT_LW)
     else:
         base = np.zeros(len(q))
         tot2 = (at.sigma ** 2)[ok][o]

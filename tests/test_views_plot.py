@@ -44,6 +44,13 @@ def test_a_bar_below_zero_on_a_log_axis_stops_at_a_thousandth_of_its_point():
     assert [p[1][1] for p in seg] == pytest.approx([1.5, 3.0])
 
 
+def test_a_point_at_or_below_zero_on_a_log_axis_gets_no_lower_bar():
+    y, s = np.array([-1.0, 0.0, 1.0]), np.array([0.5, 0.5, 2.0])
+    assert V.lower_error(y, s, log=True) == pytest.approx([0.0, 0.0, 1.0 - 1e-3])
+    c = V.points(_ax(), [1, 2, 3], y, s, log=True)
+    assert c.lines[2][0].get_segments()[2][0][1] == pytest.approx(1e-3)
+
+
 def test_colours_cycle_through_the_eight_scan_colours():
     assert [V.colour(k) for k in (0, 7, 8)] == [V.SCAN_COLOURS[0], V.SCAN_COLOURS[7], V.SCAN_COLOURS[0]]
 
@@ -63,7 +70,8 @@ def test_by_scan_draws_a_group_per_scan_and_shared_points_half_in_each():
     assert shared.get_fillstyle() == 'left' and shared.get_markerfacecoloralt() == V.SCAN_COLOURS[1]
     assert [c.get_label() for c in got] == ['#0 S# 6', '_#0 S# 6, 7', '#0 S# 7']   # shared points: no legend entry
     unknown = V.by_scan(_ax(), q, [1.0, 0.5, 0.2], None, [(), (), ()], order=[6, 7], label='#0')
-    assert len(unknown) == 1 and unknown[0].get_label() == '#0'                       # no scan known: one curve
+    assert len(unknown) == 1 and unknown[0].get_label() == '#0 no scan'
+    assert unknown[0].lines[0].get_color() == V.GREY                                  # no scan known: one grey curve
 
 
 def test_fit_lines_and_the_legend():

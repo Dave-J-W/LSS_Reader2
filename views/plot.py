@@ -28,6 +28,7 @@ FIT_LW = 1.0 * WEIGHT     # fit and model lines
 CURVE_LW = 0.5 * WEIGHT   # the atlas's thin grey curve under its points
 LEGEND_PT = 6.5
 SCAN_COLOURS = ('#2f6fdf', '#d95f02', '#1b9e77', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d')
+GREY = '#9aa0a6'          # a curve whose scan is not known
 DATASET_COLOURS = ('#1f4e9c', '#c2410c', '#15803d', '#7e22ce', '#be185d', '#4d7c0f', '#a16207', '#0e7490')
 
 
@@ -42,7 +43,7 @@ def lower_error(y, s, log):
     s = np.where(np.isfinite(np.asarray(s, float)), np.asarray(s, float), 0.0)
     if not log:
         return s
-    return np.where(y - s > 0, s, y * (1.0 - LOG_CLIP))
+    return np.where(y - s > 0, s, np.maximum(y, 0.0) * (1.0 - LOG_CLIP))
 
 
 def points(ax, x, y, yerr=None, *, k=0, colour_=None, label=None, joined=False, log=False, **kw):
@@ -55,7 +56,8 @@ def points(ax, x, y, yerr=None, *, k=0, colour_=None, label=None, joined=False, 
     err = None
     if yerr is not None:
         s = np.where(np.isfinite(np.asarray(yerr, float)), np.asarray(yerr, float), 0.0)
-        err = np.vstack([lower_error(y, s, log), s])
+        lo = np.nan_to_num(lower_error(y, s, log), nan=0.0)
+        err = np.vstack([np.maximum(lo, 0.0), s])
     style = dict(fmt='o-' if joined else 'o', ms=MARKER_MS, mew=MARKER_MEW, mfc=c, mec=c, color=c, lw=LINE_LW,
                  elinewidth=ERROR_LW, ecolor=to_rgba(c, ERROR_ALPHA), capsize=0)
     style.update(kw)
@@ -79,12 +81,14 @@ def scans_of(q, per_scan, tol=None):
 def by_scan(ax, x, y, yerr, scans, order, *, label=None, log=False, **kw):
     """One result drawn by the scan each point came from (the atlas's colours): ``scans`` gives each point's scans
     (``scans_of``), ``order`` the scans' order, whose k-th colour is ``colour(k)``. A point of two scans is drawn half
-    in each colour and has no legend entry of its own. With no scan known for any point, one curve in colour 0,
-    labelled ``label``. Returns the containers, in the order drawn."""
+    in each colour and has no legend entry of its own. With no scan known for any point, one curve in GREY,
+    labelled '<label> no scan'. A point in the overlap of three scans is drawn as its
+    first two. Returns the containers, in the order drawn."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     e = None if yerr is None else np.asarray(yerr, float)
     if not any(scans):
-        return [points(ax, x, y, e, k=0, label=label, log=log, **kw)]
+        return [points(ax, x, y, e, colour_=GREY, label='no scan' if label is None else '%s no scan' % label, log=log,
+                       **kw)]
     groups = {}
     for i, s in enumerate(scans):
         groups.setdefault(tuple(s[:2]), []).append(i)
@@ -92,13 +96,15 @@ def by_scan(ax, x, y, yerr, scans, order, *, label=None, log=False, **kw):
     pos = {s: k for k, s in enumerate(order)}
     for key in sorted(groups, key=lambda t: ([pos.get(s, len(order)) for s in t], len(t))):
         idx = np.array(groups[key], int)
-        name = 'S# ' + ', '.join(str(s) for s in key) if key else 'S# ?'
+        name = 'S# ' + ', '.join(str(s) for s in key) if key else 'no scan'
         lab = name if label is None else '%s %s' % (label, name)
         extra = dict(kw)
         k0 = pos.get(key[0], len(order)) if key else len(order)
         if len(key) > 1:
             extra.update(fillstyle='left', markerfacecoloralt=colour(pos.get(key[1], len(order))), mec='#333333')
             lab = '_' + lab
+        if not key:
+            extra['colour_'] = GREY
         out.append(points(ax, x[idx], y[idx], None if e is None else e[idx], k=k0, label=lab, log=log, **extra))
     return out
 
