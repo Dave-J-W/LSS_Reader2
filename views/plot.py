@@ -81,20 +81,20 @@ def scans_of(q, per_scan, tol=None):
 def by_scan(ax, x, y, yerr, scans, order, *, label=None, log=False, **kw):
     """One result drawn by the scan each point came from (the atlas's colours): ``scans`` gives each point's scans
     (``scans_of``), ``order`` the scans' order, whose k-th colour is ``colour(k)``. A point of two scans is drawn half
-    in each colour and has no legend entry of its own. With no scan known for any point, one curve in GREY,
-    labelled '<label> no scan'. A point in the overlap of three scans is drawn as its
+    in each colour and has no legend entry of its own. Points of no known scan, among others, are drawn in GREY,
+    labelled '<label> no scan'; with no scan known for any point, the result is one curve in colour 0, labelled
+    ``label`` (a result that has no scans to tell apart). A point in the overlap of three scans is drawn as its
     first two. Returns the containers, in the order drawn."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     e = None if yerr is None else np.asarray(yerr, float)
     if not any(scans):
-        return [points(ax, x, y, e, colour_=GREY, label='no scan' if label is None else '%s no scan' % label, log=log,
-                       **kw)]
+        return [points(ax, x, y, e, k=0, label=label, log=log, **kw)]
     groups = {}
     for i, s in enumerate(scans):
         groups.setdefault(tuple(s[:2]), []).append(i)
     out = []
     pos = {s: k for k, s in enumerate(order)}
-    for key in sorted(groups, key=lambda t: ([pos.get(s, len(order)) for s in t], len(t))):
+    for key in sorted(groups, key=lambda t: ([pos.get(s, len(order)) for s in t] or [len(order) + 1], len(t))):
         idx = np.array(groups[key], int)
         name = 'S# ' + ', '.join(str(s) for s in key) if key else 'no scan'
         lab = name if label is None else '%s %s' % (label, name)

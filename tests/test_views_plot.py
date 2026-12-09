@@ -70,8 +70,11 @@ def test_by_scan_draws_a_group_per_scan_and_shared_points_half_in_each():
     assert shared.get_fillstyle() == 'left' and shared.get_markerfacecoloralt() == V.SCAN_COLOURS[1]
     assert [c.get_label() for c in got] == ['#0 S# 6', '_#0 S# 6, 7', '#0 S# 7']   # shared points: no legend entry
     unknown = V.by_scan(_ax(), q, [1.0, 0.5, 0.2], None, [(), (), ()], order=[6, 7], label='#0')
-    assert len(unknown) == 1 and unknown[0].get_label() == '#0 no scan'
-    assert unknown[0].lines[0].get_color() == V.GREY                                  # no scan known: one grey curve
+    assert len(unknown) == 1 and unknown[0].get_label() == '#0'                       # no scan known: one curve
+    assert unknown[0].lines[0].get_color() == V.SCAN_COLOURS[0]
+    mixed = V.by_scan(_ax(), q, [1.0, 0.5, 0.2], None, [(6,), (), (7,)], order=[6, 7], label='#0')
+    assert [c.get_label() for c in mixed] == ['#0 S# 6', '#0 S# 7', '#0 no scan']      # unknown among known: grey
+    assert mixed[2].lines[0].get_color() == V.GREY
 
 
 def test_fit_lines_and_the_legend():
