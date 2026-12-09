@@ -172,7 +172,7 @@ class ModelComparePage(QWidget):
                     continue
                 col = MODEL_COLOURS.get(r.model, 'k')
                 ls = burnmod.STYLES.get(r.model, '-')
-                lw = V.FIT_LW if r.model == used else 0.6 * V.FIT_LW       # the model in use thicker than the others
+                lw = (1.3 if r.model == used else 0.7) * V.FIT_LW     # the model in use thicker (2.6 against 1.4 at the default weight, as before)
                 ax.plot(tt, f(tt), ls=ls, color=col, lw=lw, alpha=0.6 if r.at_bound else 1.0,
                         label='%s %.0f %%%s' % (r.model, 100 * r.support, ', τ bound' if r.at_bound else ''))
                 with np.errstate(all='ignore'):

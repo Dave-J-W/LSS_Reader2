@@ -149,7 +149,7 @@ def test_compare_page_keeps_model_colours_and_marks_the_used_model_thicker(gid):
                     by[m] = l
         assert used in by
         for m, l in by.items():
-            want = S.FIT_LW if m == used else 0.6 * S.FIT_LW
+            want = (1.3 if m == used else 0.7) * S.FIT_LW
             assert l.get_linewidth() == pytest.approx(want)
         rax = fig.axes[2 * k + 1]
         zero = next(l for l in rax.lines if _same(l.get_color(), '0.5') and l.get_linestyle() == '-')
