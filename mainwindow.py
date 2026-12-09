@@ -1811,6 +1811,7 @@ class MainWindow (QMainWindow):
         if self.checkSameScans()==False:
             self.ui.statusBar.showMessage('Error:: The scans are not identical or some scans have no data!!')
         else:
+            x=None              # #543: stays None when no selected scan has values in the chosen columns
             for i in self.selectedScanNums:
                 tempx=self.specData[i][str(self.ui.spXComboBox.currentText())]
                 tempy=self.specData[i][str(self.ui.spYComboBox.currentText())]
@@ -1834,7 +1835,15 @@ class MainWindow (QMainWindow):
                 if self.specPerSecond() or self.ui.spNCheckBox.checkState()!=0:
                     y,yerr=self.specYValues(y,n,g,i,ycol)     # F20, Normalize: the fit is made on what is drawn
             self.specFit=None
-            if not self.scanShapeFitApplies(self.selectedScanNums[-1]):
+            if x is None:
+                # #543 (found on real data by pytest -m private): the first scan has no values in the chosen X or
+                # Y column (no data rows, or #L names more columns than its rows hold), so nothing is drawn and
+                # there is no peak to give
+                self.ui.specPlotMplWidget.canvas.ax.set_title(title)
+                self.notify('S# %s: no values in column %s or %s, so nothing is plotted.'
+                            % (listText(np.sort(self.selectedScanNums)),self.ui.spXComboBox.currentText(),
+                               self.ui.spYComboBox.currentText()),title='Spec plot')
+            elif not self.scanShapeFitApplies(self.selectedScanNums[-1]):
                 # #410 (the owner, 2026-12-03: "We should only use it where it's applicable"): a data scan has no
                 # shape to fit, so no fit line and no Peak/Cen line on its title (3 of 3.6 s on NX scan 7)
                 self.ui.specPlotMplWidget.canvas.ax.set_title(title)
@@ -8993,10 +9002,8 @@ class MainWindow (QMainWindow):
             self.ui.refDataListWidget.addItem('%.4f'%itemQz(self.refQzSelectedItems[0])+'\t'+'%.4e'%self.fsig+'\t'+'%.4e'%self.fsigerr+'\t'+self.refInfo[-1])
         else:  #pilatus patch ref
             self.promoteRefFlags()          # F95: the checks of this patch, now on show
-            self.ui.refDataListWidget.clear()
             self.ui.refNormRefListWidget.clear()
-            for i in range(len(self.refData)):
-                self.ui.refDataListWidget.addItem('%.4f'%self.refData[i][0]+'\t'+'%.4e'%self.refData[i][1]+'\t'+'%.4e'%self.refData[i][2])
+            self.refFillDataList()
             self.refAutoProposeQoff()           # #429: a new Ref Patch result, its Qoff proposed before the first draw
         self.updateRefPlotData()
         
@@ -9050,6 +9057,7 @@ class MainWindow (QMainWindow):
         if self.det!='Pilatus' or len(getattr(self,'selectedPilFramesNums',[]))==0 or len(getattr(self,'selectedScanNums',[]))==0:
             self.messageBox('Please load a Pilatus scan and select its images before using Ref Patch')
             return
+        self.refBootDiscard()     # #374: the bootstrap of the result on show is dropped, before this patch changes it
         old=getattr(self,'uirefpatch',None)
         if old is not None and old.isVisible() and not getattr(self,'refPatchEnded',True):
             self.refPatchEnded=True        # its Cancel message would describe the new patch
@@ -9618,17 +9626,23 @@ class MainWindow (QMainWindow):
         self.refOutputUsed='averaged'
         want=self.refPatchOutput()
         method=getattr(self,'refMethodUsed',None) or reflectivity.DEFAULT_PATCH_METHOD
+        from lss_core import patching as _patching
         used=expmod.output_used(want,method,getattr(self,'refFactors',None))
         why=None
         if used!='averaged':
             try:
                 steps=dict(getattr(self,'refStepTerms',None) or {}) if getattr(self,'refBetweenScansUsed',False) else None
-                cd=expmod.output_curve(self.refPatchInput,self.refPatchOrder,self.refDrops,used,steps,
-                                       getattr(self,'refPriors',None) or None,self.refFoilSet())
+                priors=getattr(self,'refPriors',None) or None
+                args=(self.refPatchInput,list(self.refPatchOrder),{k:[list(d) for d in v] for k,v in self.refDrops.items()},
+                      used,steps,dict(priors) if priors else None,self.refFoilSet())
+                boot=_patching.step_error_mode()=='bootstrap'
+                cd=expmod.output_curve(*args,step_error='sandwich' if boot else None)   # #374: the first stage
             except Exception as e:
                 why=str(e)
             else:
                 self.refOutputUsed,self.refOutputCD=used,cd
+                if boot:
+                    self.refStartBootstrap(args,cd)
                 return [list(r) for r in cd.array()]
         elif want!='averaged' and method!='legacy':
             why='known ratios are a legacy-patch option (the stitched patch takes the foils as a prior)'
@@ -9636,6 +9650,117 @@ class MainWindow (QMainWindow):
             self.notify('Ref Patch: the averaged chain is the output, not the %s one: %s.'
                         % ('every-point' if want=='points' else 'stitched',why),title='Ref Patch',level='info')
         return chain
+
+    # #374 (owner, 2026-12-08: "Show the join from initial fits then keep chomping on it and update the error bar on
+    # the plot later"): the stitched output is shown at once with the fits' own step errors (sandwich), and the
+    # bootstrap of the whole guard (patching.bootstrap_joint_factor, 1-6 s) runs on a thread; its error bars replace
+    # them when it is done. A new patch drops it; Export and Save wait for it; the automatic save waits for it too, so
+    # that the workbook gets one version, the bootstrap's
+    REF_BOOT_POLL_MS=100
+
+    def refStartBootstrap(self,args,first):
+        """Start the second stage of the stitched output ``first`` (#374): experiment.output_curve(*args,
+        step_error='bootstrap') on a thread, polled by refBootPoll. Its status-bar line has a Cancel, which keeps the
+        fits' own errors."""
+        from lss_core import experiment as expmod
+        self.refBootDiscard()
+        task=progressmod.BackgroundTask(lambda progress:expmod.output_curve(*args,step_error='bootstrap'),
+                                        label='Ref Patch: error bars',name='lss-ref-boot')
+        self.refBoot=dict(task=task,first=first,save=False)
+        timer=getattr(self,'refBootTimer',None)
+        if timer is None:
+            timer=self.refBootTimer=QTimer(self)
+            timer.timeout.connect(self.refBootPoll)
+        timer.start(self.REF_BOOT_POLL_MS)
+        self.statusProgress.refresh()
+
+    def refBootDiscard(self):
+        """Drop the bootstrap under way (#374; a new patch starts): its thread ends by itself and its result is not
+        used. The result on show keeps the fits' own errors, and its automatic save, if it waited, is made now,
+        while the window still describes it."""
+        b=getattr(self,'refBoot',None)
+        if b is None:
+            return
+        self.refBoot=None
+        self.refBootTimer.stop()
+        b['task'].cancel()
+        if b['save'] and getattr(self,'refOutputCD',None) is b['first']:     # not after a remake replaced it
+            self.autoSave('ref')
+
+    def refBootPoll(self,force=False):
+        """The second stage's timer (#374): when the bootstrap is done, its curve replaces the first one if that is
+        still on show; stopped (Cancel) or failed, the fits' own errors stay, with a message. Not while the window
+        waits for other work (waitingForTask: the Qoff proposal of the same Finish!, a frame read), whose events
+        would otherwise redraw the curve in the middle of it, unless ``force`` (refWaitForErrors)."""
+        b=getattr(self,'refBoot',None)
+        if b is None:
+            if getattr(self,'refBootTimer',None) is not None:
+                self.refBootTimer.stop()
+            return
+        if getattr(self,'waitingForTask',0) and not force:
+            return
+        task=b['task']
+        self.statusProgress.refresh()
+        stopped=task.progress.cancelled
+        if not (task.done or stopped):
+            return
+        self.refBoot=None
+        self.refBootTimer.stop()
+        why=None
+        applied=False
+        if stopped:
+            why='was stopped'
+        elif task.error is not None:
+            why='failed (%s)' % task.error
+        elif self.refOutputShown() is b['first']:
+            self.refBootApply(task.result,b['first'])
+            applied=True
+        if why:
+            self.notify("Ref Patch: the bootstrap of the step errors %s; the error bars stay the fits' own." % why,
+                        title='Ref Patch',level='info')
+        if b['save'] and not applied and getattr(self,'refOutputCD',None) is b['first']:
+            self.scheduleAutoSave('ref')
+        self.statusProgress.refresh()
+
+    def refBootApply(self,cd,first):
+        """Show the bootstrap's stitched output ``cd`` in place of ``first`` (#374): its rows, its covariance and
+        the plot; the automatic save follows (updateRefPlotData). The message says how much the error bars grew."""
+        old=np.asarray(first.array(),float)
+        self.refOutputCD=cd
+        self.refData=[list(r) for r in cd.array()]
+        self.refFillDataList()
+        self.updateRefPlotData()
+        new=np.asarray(cd.array(),float)
+        size=''
+        if old.shape==new.shape:
+            ok=old[:,2]>0
+            if ok.any():
+                k=new[ok,2]/old[ok,2]
+                size=' (× %.2f to %.2f, median %.2f)' % (k.min(),k.max(),np.median(k))
+        self.notify("Ref Patch: the error bars are now the bootstrap's%s; they were the fits' own." % size,
+                    title='Ref Patch',level='info')
+
+    def refWaitForErrors(self):
+        """Export and Save wait for the bootstrap under way (#374), handling events (Cancel in the status bar
+        keeps the fits' own errors)."""
+        b=getattr(self,'refBoot',None)
+        if b is None:
+            return
+        self.waitingForTask=getattr(self,'waitingForTask',0)+1
+        try:
+            while getattr(self,'refBoot',None) is b and not (b['task'].wait(0.02) or b['task'].progress.cancelled):
+                self.statusProgress.refresh()
+                QApplication.processEvents()
+        finally:
+            self.waitingForTask-=1
+        if getattr(self,'refBoot',None) is b:
+            self.refBootPoll(force=True)
+
+    def refFillDataList(self):
+        """The Ref Patch result's rows in the data list (Qz, R, dR)."""
+        self.ui.refDataListWidget.clear()
+        for r in self.refData:
+            self.ui.refDataListWidget.addItem('%.4f'%r[0]+'\t'+'%.4e'%r[1]+'\t'+'%.4e'%r[2])
 
     def refOutputShown(self):
         """refOutputCD when the reflectivity on show is that output (its rows unchanged), else None."""
@@ -10261,6 +10386,7 @@ class MainWindow (QMainWindow):
         self.updateRefProvenance()      # F96: how the result on show was made
 
     def saveRefData(self):
+        self.refWaitForErrors()              # #374: the file gets the bootstrap's error bars
         if self.det!='Pilatus' or len(self.refData)==0 or getattr(self,'normRefData',None) is None:
             self.messageBox('There is no reflectivity data to save yet')
             return
@@ -13106,6 +13232,9 @@ class MainWindow (QMainWindow):
     def scheduleAutoSave(self,which):
         if not bool(self.prefs.get('auto_save',True)) or getattr(self,'suppressAutoSave',False):
             return
+        if which=='ref' and getattr(self,'refBoot',None) is not None:
+            self.refBoot['save']=True                        # #374: saved once the bootstrap is done
+            return
         if which=='ref' and getattr(self,'refSaveDeferred',False):
             timer=getattr(self,'refSaveTimer',None)
             if timer is None:
@@ -13457,6 +13586,9 @@ class MainWindow (QMainWindow):
             sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):
+        if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
+            self.refWaitForErrors()
+            self.flushAutoSave()
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it
         super().closeEvent(event)
 
@@ -13770,6 +13902,11 @@ class MainWindow (QMainWindow):
         self.saveToWorkbook('scan',items,auto=getattr(self,'autoSaving',False))
 
     def saveRefToWorkbook(self):
+        if getattr(self,'refBoot',None) is not None:     # #374: saved with the bootstrap's error bars
+            if getattr(self,'autoSaving',False):
+                self.refBoot['save']=True
+                return
+            self.refWaitForErrors()
         if self.det!='Pilatus' or len(getattr(self,'refData',[]))==0 or getattr(self,'normRefData',None) is None:
             self.saveNotice('There is no reflectivity data to save yet')
             return

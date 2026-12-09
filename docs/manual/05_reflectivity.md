@@ -119,8 +119,10 @@ The window shows one join at a time: the curve patched so far and the next scan,
 overlap, with each point's number. Below the plot: the fitted factor, its error, and how it was fitted.
 
 - **Next>>** accepts the join and goes on; on the last join it reads **Finish!** and puts the curve on the
-  Reflectivity tab. Finish! pauses briefly while the step errors are worked out ([below](#how-a-join-is-fitted)):
-  about 1.4 s on NX school 6–9, and up to about 6 s on long series.
+  Reflectivity tab at once, with each fit's own step errors. The status bar then shows **Ref Patch: error
+  bars** while the step errors are worked out ([below](#how-a-join-is-fitted)): about 1.4 s on NX school 6–9,
+  and up to about 6 s on long series. When that is done, the error bars on the plot are updated, and a
+  message says by how much they grew.
 - **<< Back** undoes the last step: the last Drop, or the last join accepted. A join comes back as you left
   it. Going back and repeating the same steps gives the same curve.
 - **Cancel** (or Esc, or closing the window) stops the patch. The Reflectivity tab keeps the curve it had,
@@ -202,8 +204,14 @@ Two settings in File → Preferences → Ref Patch change the joint fit:
 
 **The step errors of the stitched curve** are the spread of the whole guard, redrawn and refitted
 (a bootstrap), not the chosen fit's own error, which read about 10 % low. On NX school 6–9 the patched
-scans' errors are about 11 % larger (median). Finish! waits for it (a display that shows the joins at once
-and updates the error bars afterwards is planned). Values move only through the patch weights, by 0.027 % at most.
+scans' errors are about 11 % larger (median). The curve is drawn first with the fits' own errors, and the
+bootstrap runs in the background; then its error bars replace them. Values move only through the patch
+weights, by 0.027 % at most.
+
+- **Export** and saving to the workbook wait for the bootstrap, so files and workbook get its error bars.
+  The automatic save is made once, after the bootstrap.
+- **Cancel** in the status bar stops the bootstrap and keeps the fits' own errors; so does starting a new Ref
+  Patch. A message says so, and the script line then says `step_error='sandwich'`.
 
 ### The known ratio
 

@@ -2084,3 +2084,18 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **When:** always.
 - **Caveats:** with all spectra at one beam energy (an XFNTR Qz series), Energy as x puts every point on one
   vertical line: choose Qz. A merged row shows no fit when clicked.
+
+## Ref Patch in two stages (#374, 2026-12-08)
+
+- **What:** Finish! puts the stitched curve on the Reflectivity tab at once, with each fit's own step errors
+  (sandwich). The bootstrap of the whole guard then runs on a thread (the status bar's "Ref Patch: error bars",
+  1-6 s), and its error bars replace the first ones when it is done; a message gives the ratio (min to max, median).
+  The owner's words: "Show the join from initial fits then keep chomping on it and update the error bar on the plot
+  later".
+- **When:** every stitched or every-point Ref Patch, unless `LSS_READER_STEP_ERROR=sandwich` (the test suite).
+- **Caveats:** Export, Save and the automatic save wait for the bootstrap, so the workbook gets one version, the
+  bootstrap's. Cancel in the status bar, or a new Ref Patch, keeps the fits' own errors; the result is then saved
+  with them and its recipe says `step_error='sandwich'`. Cancel cannot stop the bootstrap's thread; it ends by
+  itself within seconds, and its result is dropped. Closing the window waits for it and then saves. On NX school
+  6-9 the bootstrap takes 0.7 s on the worker processes; Finish! took about 2.0 s before and puts the curve up in
+  about 1.3 s now (the rest of it is the Qoff proposal and the join checks).
