@@ -3,7 +3,8 @@
 The calls are the ones the matplotlib canvas made before #475 (mplwidget.errorbars, mplwidget.line_markers and
 declutter_line_markers, lss_core.residuals, the legend, mplwidget.apply_plot_options), so a PNG, PDF or SVG looks as
 the toolbar's Save made it, at the canvas's 100 dpi. It shows what the screen shows now: the view, the spectra's styles
-(markers and 1.5 pt lines up to views.spectra.DETAIL_MAX spectra, 1 px lines above), the legend (collapsed above
+(markers up to views.spectra.DETAIL_MAX spectra; 2 px lines up to WIDE_MAX, 1 px above; 1.5 pt lines up to
+DETAIL_MAX before #552), the legend (collapsed above
 DETAIL_MAX), the range lines across the whole height, and Plot options' fonts, ticks and renames. Two things differ
 from before on purpose: the title stands above the residual strip (it overlapped the strip, MEASURED), and above
 DETAIL_MAX spectra the file has no markers (a PDF of 100 spectra took 19.8 s with them, #475)."""

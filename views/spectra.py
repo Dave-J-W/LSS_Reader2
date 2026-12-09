@@ -10,8 +10,15 @@ mplwidget.MARKER_STYLE, lss_core.residuals), checked against matplotlib where it
 - each spectrum is one data path and one bar path (``connect='pairs'``) in matplotlib's colour cycle: spectrum k in
   C(k % 10) (MEASURED, matplotlib 3.11.2). Later spectra lie on top, and every bar under every data line (the bars'
   zorder 1.9, the lines' 2);
-- up to DETAIL_MAX spectra, markers and 1.5 pt lines as before; above, 1-pixel lines without markers and the legend
-  collapsed (DETAIL_MAX's comment has the numbers);
+- up to DETAIL_MAX spectra, markers and a legend entry each; above, no markers and the legend collapsed. Lines and
+  bars 2 px (SPECTRUM_PT) up to WIDE_MAX spectra, 1 px (THIN_PT) above (the comments of DETAIL_MAX, SPECTRUM_PT
+  and WIDE_MAX have the numbers);
+- drawn to look like the matplotlib canvas (#552; the owner chose "E plus styling" after a race,
+  docs/notes/2026-12-09-mca-plot-style.md): lines and markers antialiased, matplotlib's own font (DejaVu Sans, from
+  its mpl-data), its automatic ticks (AutoLocator) and 10ⁿ labels on a log axis, the axes boxed, the end ticks
+  labelled, and a margin round the text as tight_layout's. A pen wider than 1 px is antialiased only up to
+  WIDE_MAX spectra, drawn as separate segments, and not where its curve runs to a log floor: those segments are
+  drawn apart, unsmoothed (AA_WIDE_PX);
 - on a log axis, values <= 0 are drawn FLOOR_DECADES below the smallest positive value, out of every view the user
   can reach (``ViewBox.setLimits``). matplotlib clipped them to 1e-1000, so an isolated channel between zeros was a
   spike from the bottom of the plot, and it is again (pyqtgraph's own log mode makes them NaN and drops the spike,
@@ -40,9 +47,17 @@ PT_PX = 100.0 / 72.0      # the canvas drew at figure.dpi 100 (MEASURED): one po
 LINE_PT = 1.5             # matplotlib's lines.linewidth (MEASURED)
 MARKER_PT = 6.0           # matplotlib's lines.markersize (MEASURED)
 EDGE_PT = 1.0             # matplotlib's lines.markeredgewidth
-THIN_PT = 0.72            # one pixel: the lines above DETAIL_MAX
-DETAIL_MAX = 20           # up to 20 spectra: markers, 1.5 pt lines and a legend entry each; above, 1 px lines, no
-#                           markers, the legend collapsed. MEASURED (#475 plan, offscreen, 3022 x 399, 2048 channels):
+THIN_PT = 0.72            # one pixel: the spectra's lines and bars above WIDE_MAX
+SPECTRUM_PT = 1.44        # two pixels: the spectra's lines and bars up to WIDE_MAX (#552, the owner: "the lines are
+#                           too visually thin anyway, please increase them by ~2x"; 1.5 pt before #552). MEASURED
+#                           (race of #552, Windows Qt, 3022 x 600, 2048 channels, antialiased; one run each), a repaint:
+#                           20 spectra 0.555 s as one path, 0.043 s as separate segments, 0.010 s at 1 px; 100 spectra
+#                           2.77, 0.147 and 0.012 s; 1000 spectra 24.3, 1.32 and 0.11 s. So 2 px, as segments, up to
+#                           WIDE_MAX spectra
+WIDE_MAX = 100            # 2 px lines up to here, 1 px above: the owner chose 100 over 20 (#552, "Go to 100") for a
+#                           repaint of 0.15 s at 100 spectra (SPECTRUM_PT's numbers; docs/notes/2026-12-09-mca-plot-style.md)
+DETAIL_MAX = 20           # up to 20 spectra: markers and a legend entry each; above, no markers, the legend
+#                           collapsed (the lines' width: WIDE_MAX). MEASURED (#475 plan, offscreen, 3022 x 399, 2048 channels):
 #                           20 spectra with markers and 2 px lines build in 0.17 s, repaint in 0.06 s and zoom in
 #                           0.04 s; 50 take 0.40, 0.16 and 0.10 s. A 2 px line repaints about 10 times slower than a
 #                           1 px one (100 spectra: 0.26 against 0.025 s); 300 spectra of 1 px lines build in 0.48 s
@@ -67,6 +82,14 @@ LABEL_SCALE = mplwidget.INDEX_SCALE      # the line markers' labels: 0.85 of the
 MARKER_LINE_PT = 0.9      # the line markers' width and opacity (mplwidget.line_markers)
 MARKER_ALPHA = 0.85
 TICK_PX = 5               # matplotlib's ticks: 3.5 pt, 4.9 px
+TICK_PAD_PX = 5           # matplotlib's xtick.major.pad: 3.5 pt between a tick and its label
+PAD_FONTS = 1.08          # the margin round the outermost text, in font sizes: tight_layout's pad
+END_LABEL_FONTS = 1.6     # how far (font sizes) an x tick label may run past the axis's end: half of '10000' in
+#                           DejaVu Sans, so the end ticks are labelled as matplotlib labels them
+AA_WIDE_PX = 1.0          # pens up to 1 px antialiased everywhere; wider ones up to WIDE_MAX spectra, as separate
+#                           segments (SPECTRUM_PT's numbers), and not across a log floor: a wider antialiased pen down
+#                           to one (a zero channel drawn FLOOR_DECADES down) took Qt 9 s for one spectrum at log y on,
+#                           against 0.010 s at 1 px (MEASURED, docs/notes/2026-12-09-mca-plot-style.md)
 GRID_RED = dict(colour='r', style='--', width=0.8)       # the Grid box: ax.grid(color='r', linestyle='--')
 GRID_GREY = dict(colour='#b0b0b0', style='-', width=0.8)  # Plot options' grid alone: matplotlib's grid.color
 DEFER_HIDDEN = os.environ.get('LSS_READER_DRAW_HIDDEN', '').strip().lower() not in ('1', 'true', 'yes', 'on')
@@ -101,12 +124,33 @@ def _px(pt):
     return round(float(pt) * PT_PX, 6)       # 0.72 pt is 1.0 px exactly: the fast path for 1 px pens (READ)
 
 
+_FAMILY = []
+
+
+def font_family():
+    """matplotlib's own font (DejaVu Sans, shipped in its mpl-data), loaded into Qt once; '' (Qt's default) if it
+    cannot be (#552: the canvas's text, the same glyphs)."""
+    if not _FAMILY:
+        fam = ''
+        try:
+            from matplotlib import font_manager
+            path = font_manager.findfont(matplotlib.rcParams['font.sans-serif'][0], fallback_to_default=True)
+            got = QtGui.QFontDatabase.addApplicationFont(path)
+            names = QtGui.QFontDatabase.applicationFontFamilies(got) if got >= 0 else []
+            fam = names[0] if names else ''
+        except Exception:                     # a font must never stop a plot: Qt's own is drawn
+            import logging
+            logging.getLogger('lss_reader').exception('matplotlib font not loaded')
+        _FAMILY.append(fam)
+    return _FAMILY[0]
+
+
 def _font(pt):
     """A QFont of ``pt`` matplotlib points, in pixels at the canvas's 100 dpi (as the pens): a QFont in points is drawn
     at the screen's logical DPI, 168 at 175 % display scaling without Qt's high-DPI scaling, so the base size
     mplwidget.match_plot_fonts sets for the 100 dpi canvases came out 1.68 times as tall here (owner, 2026-12-08:
-    "Why is the text so big in the MCA plot axes labels?")."""
-    f = QtGui.QFont()
+    "Why is the text so big in the MCA plot axes labels?"). In matplotlib's font (font_family)."""
+    f = QtGui.QFont(font_family()) if font_family() else QtGui.QFont()
     f.setPixelSize(max(1, int(round(_px(pt)))))
     return f
 
@@ -114,6 +158,28 @@ def _font(pt):
 def _css_px(pt):
     """``pt`` matplotlib points as a CSS size in pixels, for pyqtgraph's labels (see _font)."""
     return '%dpx' % max(1, int(round(_px(pt))))
+
+
+def _css(pt):
+    """A pyqtgraph label's style: black, ``pt`` points, matplotlib's font."""
+    st = {'color': 'k', 'font-size': _css_px(pt)}
+    if font_family():
+        st['font-family'] = "'%s'" % font_family()
+    return st
+
+
+_SUPERSCRIPT = str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹')
+
+
+def decade_label(e):
+    """10 to the whole power ``e`` as matplotlib's LogFormatterSciNotation writes it: 10⁰, 10³, 10⁻²."""
+    return '10' + str(int(e)).translate(_SUPERSCRIPT)
+
+
+def _floored(v, log):
+    """Where ``v`` is drawn on a log axis's floor (its values <= 0); none on a linear axis."""
+    v = np.asarray(v, float)
+    return (v <= 0) if log else np.zeros(v.shape, bool)
 
 
 def _pen(colour, width_pt, style='-', alpha=None):
@@ -243,17 +309,47 @@ class _Axis(pg.AxisItem):
         self.enableAutoSIPrefix(False)
         self.nbins = None
         self.ticknum = None
+        self.font_pt = None      # the tick labels' size, points: how many ticks fit (matplotlib's get_tick_space)
+
+    def auto_bins(self, size):
+        """matplotlib's AutoLocator's number of intervals on an axis ``size`` pixels long: its length in points over
+        3 label sizes (x) or 2 (y), between 1 and 9 (MaxNLocator 'auto', Axis.get_tick_space)."""
+        fs = float(self.font_pt or matplotlib.rcParams['font.size'])
+        per = fs * (3.0 if self.orientation in ('bottom', 'top') else 2.0)
+        return int(np.clip(np.floor(float(size) / PT_PX / per), 1, 9))
 
     def tickSpacing(self, minVal, maxVal, size):
-        if self.nbins and not self.logMode and maxVal > minVal:
+        if not self.logMode and maxVal > minVal:
             from matplotlib.ticker import MaxNLocator
-            t = MaxNLocator(nbins=int(self.nbins)).tick_values(minVal, maxVal)
+            if self.nbins:                    # Plot options' Major ticks: MaxNLocator(nbins), as the canvas set it
+                t = MaxNLocator(nbins=int(self.nbins)).tick_values(minVal, maxVal)
+            else:                             # matplotlib's own: AutoLocator
+                t = MaxNLocator(nbins=self.auto_bins(size), steps=[1, 2, 2.5, 5, 10]).tick_values(minVal, maxVal)
             if len(t) > 1:
                 major = float(t[1] - t[0])
                 m = major / 10.0 ** np.floor(np.log10(major))
                 minor = major / (5.0 if np.isclose(m, [1.0, 2.5, 5.0, 10.0]).any() else 4.0)
-                return [(major, 0.0), (minor, 0.0)]
+                return [(major, 0.0), (minor, 0.0)][:1 + int(self.style['maxTickLevel'])]   # pyqtgraph applies the
+                #                                     level in its own tickSpacing only: minor ticks only when asked
         return super().tickSpacing(minVal, maxVal, size)
+
+    def logTickStrings(self, values, scale, spacing):
+        """matplotlib's log labels: 10ⁿ at whole decades; the ticks between unlabelled once the view spans a decade,
+        else m×10ⁿ (LogFormatterSciNotation)."""
+        lo, hi = (float(v) for v in self.range)
+        whole = abs(hi - lo) >= 1.0
+        out = []
+        for v in values:
+            e = float(v) + float(np.log10(scale))
+            k = round(e)
+            if abs(e - k) < 1e-6:
+                out.append(decade_label(k))
+            elif whole:
+                out.append('')
+            else:
+                n = np.floor(e)
+                out.append('%g×%s' % (round(10.0 ** (e - n), 3), decade_label(n)))
+        return out
 
     def tickStrings(self, values, scale, spacing):
         if self.logMode or self.ticknum is None or not len(values):
@@ -315,6 +411,9 @@ class SpectraPanel(QtWidgets.QWidget):
         self.res.setMenuEnabled(False)
         self.res.setXLink(self.plot)
         self.res.getAxis('bottom').setStyle(showValues=False)
+        for side in ('top', 'right'):                     # the strip boxed too, as matplotlib's axes
+            self.res.showAxis(side, True)
+            self.res.getAxis(side).setStyle(showValues=False, tickLength=0)
         self.res_points = pg.ScatterPlotItem()
         self.res_zero = pg.InfiniteLine(pos=0.0, angle=0, movable=False)
         self.rvb.addItem(self.res_zero, ignoreBounds=True)
@@ -328,6 +427,7 @@ class SpectraPanel(QtWidgets.QWidget):
             self.vb.addItem(line, ignoreBounds=True)
         self._pool = []          # per spectrum (bars, line, symbols), reused from one drawing to the next
         self._fit_items = []
+        self._floors = {}        # a wide line's segments down to a log floor (_curve): ('s', spectrum) or ('f', fit)
         self._marker_items = []  # (line, label, marker): the line markers on show
         self._legend = None
         self._legend_proxies = []
@@ -346,6 +446,7 @@ class SpectraPanel(QtWidgets.QWidget):
         self._texts = dict(title='', x='', y='')
         self._legend_state = dict(shown=False, loc=1, frame=False, entries=[])
         self._grid_state = dict(shown=False, minor=False, colour='', style='')
+        self._frame_state = dict(box=True, mirror=False)
         self._base_pt = float(matplotlib.rcParams['font.size'])
         self._wheel = QtCore.QTimer(self)
         self._wheel.setSingleShot(True)
@@ -510,14 +611,14 @@ class SpectraPanel(QtWidgets.QWidget):
         self._update_buttons()
 
     def _style_curves(self, p, opts):
-        detail = len(p['spectra']) <= DETAIL_MAX
+        detail, wide = len(p['spectra']) <= DETAIL_MAX, len(p['spectra']) <= WIDE_MAX
         cyc = cycle_colours()
         entry = (opts.get('plots') or {}).get(self.plot_id()) or {}
         rules = [r for r in entry.get('curves') or [] if mplwidget.curve_rule_set(r)]
         lw, ms = float(opts.get('linewidth') or 0), float(opts.get('markersize') or 0)
         out = []
         for k, s in enumerate(p['spectra']):
-            st = dict(colour=cyc[k % len(cyc)], width=LINE_PT if detail else THIN_PT, style='-',
+            st = dict(colour=cyc[k % len(cyc)], width=SPECTRUM_PT if wide else THIN_PT, style='-',
                       marker='o' if detail else 'None', size=MARKER_PT)
             out.append(styled(st, mplwidget._rule_for(rules, k + 1, s['label']), lw, ms))
         n = len(out)
@@ -535,16 +636,18 @@ class SpectraPanel(QtWidgets.QWidget):
     def _draw_spectra(self, p):
         sp = p['spectra']
         while len(self._pool) < len(sp):
-            items = (pg.PlotCurveItem(connect='pairs'), pg.PlotCurveItem(), pg.ScatterPlotItem())
+            items = (pg.PlotCurveItem(connect='pairs', antialias=True), pg.PlotCurveItem(antialias=True),
+                     pg.ScatterPlotItem(antialias=True))
             for it, z in zip(items, (2.9, 3.0, 3.0)):     # matplotlib's zorders + 1: bars 1.9, lines 2
                 it.setZValue(z)
                 self.vb.addItem(it, ignoreBounds=True)   # straight in, no auto-range (skill; #475)
             self._pool.append(items)
         self._drawn = []
+        smooth = len(sp) <= WIDE_MAX              # wide pens antialiased only up to here (AA_WIDE_PX)
         for k, (bars, line, sym) in enumerate(self._pool):
             if k >= len(sp):
-                for it in (bars, line, sym):
-                    if it.isVisible():
+                for it in (bars, line, sym, self._floors.get(('s', k))):
+                    if it is not None and it.isVisible():
                         it.setVisible(False)
                         it.setData(x=np.zeros(0), y=np.zeros(0))
                 continue
@@ -558,10 +661,14 @@ class SpectraPanel(QtWidgets.QWidget):
             if not ok.all():
                 ok = np.repeat(ok.reshape(-1, 2).all(axis=1), 2)
                 bx, by = bx[ok], by[ok]
-            bars.setData(bx, by, pen=_pen(st['colour'], st['width']))      # the bars: solid, its colour and width
-            finite = bool(np.isfinite(dx).all() and np.isfinite(dy).all())
-            line.setData(dx, dy, pen=_pen(st['colour'], st['width'], st['style']),
-                         connect='all' if finite else 'finite')
+            bar_pen = _pen(st['colour'], st['width'])                   # the bars: solid, its colour and width
+            low = _floored(np.repeat(s['y'] - s['e'], 2), p['logy'])[ok] if p['logy'] else None
+            wide = bar_pen.widthF() > AA_WIDE_PX     # upright: unsmoothed when wide and down to a floor (AA_WIDE_PX)
+            aa = bool(not wide or (smooth and (low is None or not low.any())))
+            bars.setSegmentedLineMode('on' if wide and aa else 'auto')
+            bars.setData(bx, by, pen=bar_pen, antialias=aa)
+            flo = _floored(s['x'], p['logx']) | _floored(s['y'], p['logy'])
+            self._curve(line, ('s', k), dx, dy, _pen(st['colour'], st['width'], st['style']), flo, 3.0, smooth)
             if st['marker'] not in _NO:
                 size = _px(st['size']) * (0.5 if st['marker'] == '.' else 1.0)
                 sym.setData(dx, dy, symbol=_SYMBOLS.get(st['marker'], 'o'), size=size,
@@ -588,9 +695,10 @@ class SpectraPanel(QtWidgets.QWidget):
         if len(self._pool) <= keep:
             return
         cut = max(keep, len(self._pool) - RELEASE_STEP)
-        for items in self._pool[cut:]:
-            for it in items:
-                self.vb.removeItem(it)
+        for k, items in enumerate(self._pool[cut:], cut):
+            for it in items + (self._floors.pop(('s', k), None),):
+                if it is not None:
+                    self.vb.removeItem(it)
         del self._pool[cut:]
         if len(self._pool) > keep:
             self._release.start()
@@ -598,19 +706,50 @@ class SpectraPanel(QtWidgets.QWidget):
     def _draw_fits(self, p):
         fits = p['fits']
         while len(self._fit_items) < len(fits):
-            it = pg.PlotCurveItem()
+            it = pg.PlotCurveItem(antialias=True)
             self.vb.addItem(it, ignoreBounds=True)
             self._fit_items.append(it)
         n = len(p['spectra'])
         for j, it in enumerate(self._fit_items):
+            floor = self._floors.get(('f', j))
             if j >= len(fits):
                 it.setVisible(False)
+                if floor is not None:
+                    floor.setVisible(False)
                 continue
             f, st = fits[j], self._styles[n + j]
             it.setZValue(f['z'] + 1.0)                    # matplotlib's zorder + 1, as the spectra
-            it.setData(self._x(f['x']), self._y(f['y']), pen=_pen(st['colour'], st['width'], st['style']),
-                       connect='finite')
-            it.setVisible(True)
+            self._curve(it, ('f', j), self._x(f['x']), self._y(f['y']), _pen(st['colour'], st['width'], st['style']),
+                        _floored(f['x'], p['logx']) | _floored(f['y'], p['logy']), f['z'] + 1.0)
+
+    def _curve(self, main, key, x, y, pen, floored, z, smooth=True):
+        """``main`` draws the curve (x, y) antialiased. A pen wider than AA_WIDE_PX is drawn as separate segments, and
+        antialiased only if ``smooth`` and only between points off a log floor: the segments that reach one are drawn
+        unsmoothed (they run upright, FLOOR_DECADES long) by a second item, made when first needed
+        (``self._floors[key]``) and hidden otherwise."""
+        fin = np.isfinite(x) & np.isfinite(y)
+        floor = self._floors.get(key)
+        wide = pen.widthF() > AA_WIDE_PX
+        main.setSegmentedLineMode('on' if wide else 'auto')    # pyqtgraph's 'auto' never segments an antialiased pen
+        if not wide or not floored.any() or not smooth:
+            main.setData(x, y, pen=pen, antialias=bool(smooth or not wide), connect='all' if fin.all() else 'finite')
+            if floor is not None and floor.isVisible():
+                floor.setVisible(False)
+                floor.setData(x=np.zeros(0), y=np.zeros(0))
+        else:
+            if floor is None:
+                floor = self._floors[key] = pg.PlotCurveItem(antialias=False)
+                self.vb.addItem(floor, ignoreBounds=True)
+            floor.setZValue(z)
+            good = fin & ~floored
+            on = np.zeros(len(x), bool)               # pyqtgraph: on[i] joins point i to point i + 1
+            on[:-1] = good[:-1] & good[1:]
+            down = np.zeros(len(x), bool)
+            down[:-1] = fin[:-1] & fin[1:] & ~on[:-1]
+            main.setData(x, y, pen=pen, antialias=True, connect=on)
+            floor.setData(x, y, pen=pen, antialias=False, connect=down)
+            floor.setVisible(True)
+        main.setVisible(True)
 
     def _draw_ranges(self, p):
         r = p['ranges']
@@ -638,7 +777,7 @@ class SpectraPanel(QtWidgets.QWidget):
             self.glw.ci.layout.setRowSpacing(1, self.glw.ci.layout.verticalSpacing())
             self._res_shown = True
         x, r = self._x(res['x']), np.asarray(res['r'], float)
-        self.res_points.setData(x, r, symbol='o', size=_px(3.0), pen=pg.mkPen(_qcolor('r')),
+        self.res_points.setData(x, r, symbol='o', size=_px(3.0), pen=pg.mkPen(_qcolor('r')), antialias=True,
                                 brush=pg.mkBrush(_qcolor('r')))      # residuals.draw: 'o', 3 pt, the fit's colour
         self.res_zero.setPen(_pen('0.5', 0.8))                       # its zero line: grey, 0.8 pt
         good = r[np.isfinite(r)]
@@ -655,13 +794,17 @@ class SpectraPanel(QtWidgets.QWidget):
         hidden = opts.get('titles') == 'hidden'
         self._texts = dict(title='' if hidden else names.get(p['title'], p['title']),
                            x=names.get(p['xlabel'], p['xlabel']), y=names.get(p['ylabel'], p['ylabel']))
+        self._title.item.setFont(_font(1.2 * base))                   # axes.titlesize 'large', matplotlib's font
         self._title.setText(self._texts['title'], color='k', size=_css_px(1.2 * base))
         self._title.setVisible(bool(self._texts['title']))
         self._title.setMaximumHeight(16777215 if self._texts['title'] else 0)
         font = _font(base)
-        style = {'color': 'k', 'font-size': _css_px(base)}
+        style = _css(base)
         self.plot.setLabel('bottom', self._texts['x'], **style)
         self.plot.setLabel('left', self._texts['y'], **style)
+        pad = int(round(PAD_FONTS * _px(base)))                       # tight_layout's margin round the text
+        over = int(round(END_LABEL_FONTS * _px(base)))                # room for the last x label past the axis
+        self.glw.ci.setContentsMargins(pad, max(2, pad // 2), pad + over, pad)
         grid_opt = opts.get('grid', AS)
         grid = (p['grid'] and grid_opt != 'off') or grid_opt in ('major', 'major and minor')
         g = GRID_RED if p['grid'] else GRID_GREY
@@ -683,17 +826,20 @@ class SpectraPanel(QtWidgets.QWidget):
                 level = 0
             else:
                 level = 1 if log else 0                                # matplotlib: minor ticks on log axes only
-            ax.nbins, ax.ticknum = nbins, ticknum
+            ax.nbins, ax.ticknum, ax.font_pt = nbins, ticknum, base
             ax.setPen('k')
             ax.setTextPen('k')
-            ax.setStyle(tickLength=length, maxTickLevel=level, tickFont=font)
+            ax.setStyle(tickLength=length, maxTickLevel=level, tickFont=font, tickTextOffset=TICK_PAD_PX)
             if side in ('bottom', 'left'):
                 ax.setGrid(255 if grid else False)
                 ax.setTickPen(_pen(g['colour'], g['width'], g['style']) if grid else pg.mkPen('k'))
-            else:
-                ax.setStyle(showValues=False)
-        self.plot.showAxis('top', mirror)
-        self.plot.showAxis('right', mirror)
+                ax.setStyle(hideOverlappingLabels=over if side == 'bottom' else False)   # the end ticks labelled
+            else:                                                      # the box's other two sides: ticks on them
+                ax.setStyle(showValues=False, tickLength=length if mirror else 0)    # only with Mirror ticks
+                ax.setTickPen(pg.mkPen('k') if mirror else pg.mkPen(None))  # a 0-length tick still drew a dot
+        self.plot.showAxis('top', True)                                # boxed, as matplotlib's axes
+        self.plot.showAxis('right', True)
+        self._frame_state = dict(box=True, mirror=bool(mirror))
         rb = self.res.getAxis('bottom')
         rb.setLogMode(p['logx'])
         rl = self.res.getAxis('left')
@@ -701,8 +847,11 @@ class SpectraPanel(QtWidgets.QWidget):
         for ax in (rb, rl):
             ax.setPen('k')
             ax.setTextPen('k')
-            ax.setStyle(tickFont=small, tickLength=length)
-        self.res.setLabel('left', '(y−fit)/σ', **{'color': 'k', 'font-size': _css_px(0.83 * base)})
+            ax.font_pt = 0.83 * base
+            ax.setStyle(tickFont=small, tickLength=length, tickTextOffset=TICK_PAD_PX)
+        for side in ('top', 'right'):
+            self.res.getAxis(side).setPen('k')
+        self.res.setLabel('left', '(y−fit)/σ', **_css(0.83 * base))
 
     def _draw_legend(self, p, opts):
         AS = mplwidget.AS_DRAWN
@@ -753,12 +902,15 @@ class SpectraPanel(QtWidgets.QWidget):
                 proxy = pg.PlotDataItem([0.0], [0.0], pen=None)
             else:
                 marker = e['marker'] not in _NO
-                proxy = pg.PlotDataItem([0.0], [0.0], pen=_pen(e['colour'], e['width'], e['style']),
+                proxy = pg.PlotDataItem([0.0], [0.0], pen=_pen(e['colour'], e['width'], e['style']), antialias=True,
                                         symbol=_SYMBOLS.get(e['marker'], 'o') if marker else None,
                                         symbolSize=_px(e['size']), symbolPen=pg.mkPen(_qcolor(e['colour'])),
                                         symbolBrush=pg.mkBrush(_qcolor(e['colour'])))
             self._legend_proxies.append(proxy)
             leg.addItem(proxy, e['label'])
+        font = _font(self._base_pt)
+        for _sample, label in leg.items:                              # matplotlib's font (the size is the label's)
+            label.item.setFont(font)
         self._legend = leg
 
     def _fixed(self, view, p, opts):
@@ -1047,6 +1199,7 @@ class SpectraPanel(QtWidgets.QWidget):
         markers = [dict(m, shown=shown.get(id(m), False)) for _l, _t, m in self._marker_items]
         return dict(spectra=spectra, fits=fits, ranges=p['ranges'], residuals=residuals, markers=markers,
                     logx=p['logx'], logy=p['logy'], grid=dict(self._grid_state), legend=dict(self._legend_state),
+                    frame=dict(self._frame_state),
                     title=p['title'], xlabel=p['xlabel'], ylabel=p['ylabel'], texts=dict(self._texts),
                     view=self.view_range(), home=self._home, all=self._all, floor=self._floor,
                     detail=n <= DETAIL_MAX, size_px=(self.glw.width(), self.glw.height()), font=self._base_pt,

@@ -2113,3 +2113,20 @@ One line per changed interaction; the sections above give the details, `docs/not
   its core function has no hooks for it yet. Stop, or a failed fit, puts the last run's fits back. The drawing
   shows progress only: the rows, the export and the recipe are the result's, as before (`lss_core.procjob`,
   `live=True`).
+
+## The MCA spectra plot looks like matplotlib (2026-12-09)
+
+- **What:** the MCA tab's spectra plot (pyqtgraph since #475) is drawn to look like the matplotlib plots: lines and
+  markers antialiased, matplotlib's own font (DejaVu Sans), its automatic ticks (on a 300 px axis, every 50 where
+  pyqtgraph put every 100), 10ⁿ labels on a log axis, the axes boxed, the end ticks labelled, and a tight margin round
+  the text. The spectra's lines and error bars are 2 px up to 100 spectra and 1 px above. The owner's
+  words, after a race on synthetic spectra (#552, `docs/notes/2026-12-09-mca-plot-style.md`): "E plus styling",
+  and "please increase them by ~2x" on seeing 1 px lines, then "Go to 100" for the 2 px lines. At 100 spectra
+  a step (drawing, selection, Log y, zoom) takes about 0.1 s longer than at 1 px, at most 0.25 s; above 100 it draws
+  as fast as before, but Log y on takes 1.25 s against 0.96 s at 1000 spectra.
+- **When:** always; Plot options still set the fonts, ticks, Mirror ticks (ticks on the box's top and right), line
+  widths and the rest.
+- **Caveats:** a line wider than 1 px is antialiased only up to 100 spectra, and not where it runs down to a log
+  axis's floor (a zero channel): Qt took 9 s to draw one such antialiased 2 px spectrum, so those segments are drawn
+  unsmoothed. Above 100 spectra a line set wider in Plot options is drawn unsmoothed: antialiased 2 px lines took
+  1.3 s to repaint 1000 spectra. Save image… draws the file with matplotlib as before, from what is shown.
