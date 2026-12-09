@@ -123,7 +123,7 @@ class LiveTrends:
             for art in list(ax.lines) + list(ax.collections):
                 if getattr(art, '_lss_live', False):
                     art.remove()
-            eb = ax.errorbar(self.x[:n], y, s, fmt='o', color=burnmod.COLOURS[q], ms=3, lw=0.8)
+            eb = V.points(ax, self.x[:n], y, s, colour_=burnmod.COLOURS[q])           # the quantity's colour
             for art in (eb.lines[0],) + tuple(eb.lines[1]) + tuple(eb.lines[2]):
                 art._lss_live = True
             good = y[np.isfinite(y)]
@@ -148,14 +148,14 @@ class LiveTrends:
         if f is None or not f.ok:
             return
         tt = np.linspace(0, float(np.nanmax(self.x)), 200)
-        ax.plot(tt, f(tt), '-', color=burnmod.COLOURS[quantity], lw=2)
+        V.fit_line(ax, tt, f(tt), colour_=burnmod.COLOURS[quantity], ls='-')
 
 
 def draw_frame_fit(ax, profile, reference, detail, title='', fontsize=None, legend=True):
     """One frame's line cut (Qxy, I, σ) with the burn test's fit of it, the window fitted shaded. Returns the
     χ²/dof of the fit (nan when none)."""
     p = np.asarray(profile, float)
-    ax.errorbar(p[:, 0], p[:, 1], p[:, 2], fmt='o', ms=2.5, lw=0.6, color='0.25', label='line cut', zorder=2)
+    V.points(ax, p[:, 0], p[:, 1], p[:, 2], colour_='0.25', label='line cut', zorder=2)
     chi = float('nan')
     if reference is not None:
         lo, hi = reference.get('window', (None, None))
@@ -167,17 +167,19 @@ def draw_frame_fit(ax, profile, reference, detail, title='', fontsize=None, lege
             m = burnmod.frame_model(reference, detail, xx)
             if isinstance(m, tuple):
                 total, (peak, sh, back) = m
-                ax.plot(xx, back, ':', color='0.45', lw=1, label='background', zorder=3)
+                parts = [V.fit_line(ax, xx, back, colour_='0.45', ls=':', label='background', zorder=3)]
                 if np.any(sh != 0):
-                    ax.plot(xx, sh + back, '--', color='#f47230', lw=1.2, label='shoulder', zorder=3)
-                ax.plot(xx, peak + back, '-', color='#00b894', lw=1.2, label='peak', zorder=3)
-                ax.plot(xx, total, '-', color='#d62728', lw=1.6, label='fit', zorder=4)
+                    parts.append(V.fit_line(ax, xx, sh + back, colour_='#f47230', ls='--', label='shoulder', zorder=3))
+                parts.append(V.fit_line(ax, xx, peak + back, colour_='#00b894', ls='-', label='peak', zorder=3))
+                for part in parts:                          # the components thinner than the total
+                    part.set_linewidth(0.6 * V.FIT_LW)
+                V.fit_line(ax, xx, total, colour_='#d62728', ls='-', label='fit', zorder=4)
             elif m is not None:
-                ax.plot(xx, m, '-', color='#d62728', lw=1.6, label='fit', zorder=4)
+                V.fit_line(ax, xx, m, colour_='#d62728', ls='-', label='fit', zorder=4)
             elif detail.get('result') is not None:            # the 'fit' estimator: lss_core.fitcore.peaks' result
                 r = detail['result']
                 try:
-                    ax.plot(r.x, r.fit, '-', color='#d62728', lw=1.6, label='fit', zorder=4)
+                    V.fit_line(ax, r.x, r.fit, colour_='#d62728', ls='-', label='fit', zorder=4)
                 except AttributeError:
                     pass
             if not detail.get('ok', False):
@@ -188,7 +190,9 @@ def draw_frame_fit(ax, profile, reference, detail, title='', fontsize=None, lege
     head = title + ('   χ²/dof %.2f' % chi if chi == chi else '')
     ax.set_title(head, fontsize=fontsize, loc='left')
     if legend:
-        ax.legend(fontsize=0.8 * fontsize if fontsize else 'small', frameon=False, loc='upper right')
+        leg = V.legend(ax, loc='upper right')
+        for t in leg.get_texts():
+            t.set_fontsize(0.8 * fontsize if fontsize else 'small')
     return chi
 
 

@@ -7229,16 +7229,17 @@ class MainWindow (QMainWindow):
             y=np.asarray(r.values[q][0],float)
             y=y/y[0] if rel and y[0] else y-y[0]
             lab='S# %d' % r.scan
-            at.plot(np.asarray(r.t,float),y,'o-',ms=3,color='C%d' % k,label=lab)
+            V.points(at,np.asarray(r.t,float),y,None,k=k,joined=True,label=lab)     # views.plot: one colour per burn, by order
             if r.dose is not None:
-                ad.plot(np.asarray(r.dose,float),y,'o-',ms=3,color='C%d' % k,label=lab)
+                V.points(ad,np.asarray(r.dose,float),y,None,k=k,joined=True,label=lab)
         ylab='%s / first frame' % burnmod.LABELS.get(q,q) if rel else '%s change' % burnmod.LABELS.get(q,q)
         at.set_xlabel('time (s)')
         at.set_ylabel(ylab)
         ad.set_xlabel('dose (%s)' % (res[0].dose_unit or ''))
         at.set_title('against time',fontsize='small')
         ad.set_title('against the dose',fontsize='small')
-        at.legend(fontsize='small',frameon=False)
+        for t in V.legend(at).get_texts():
+            t.set_fontsize('small')
         try:
             fig.tight_layout()
         except Exception:
@@ -7396,9 +7397,9 @@ class MainWindow (QMainWindow):
                 pfit,pcov=curve_fit(self.expdecay,x,y,p0=[y[0],(x[-1]-x[0])/np.log(y[0]/y[-1])],sigma=yerr,maxfev=5000)
                 tauerr=int(pcov[1][1]**0.5)
                 tau=int(pfit[1])
-                self.uipdburn.plotWidget.canvas.ax.errorbar(x,y,yerr,fmt='o-')
-                self.uipdburn.plotWidget.canvas.ax.plot(x,self.expdecay(x,pfit[0],pfit[1]),'r--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
-                self.uipdburn.plotWidget.canvas.ax.legend(loc=1,frameon=False,scatterpoints=0,numpoints=1)
+                V.points(self.uipdburn.plotWidget.canvas.ax,x,y,yerr,joined=True)
+                V.fit_line(self.uipdburn.plotWidget.canvas.ax,x,self.expdecay(x,pfit[0],pfit[1]),colour_='r',ls='--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
+                V.legend(self.uipdburn.plotWidget.canvas.ax,loc=1)
                 self.uipdburn.plotWidget.canvas.ax.set_xlim(x[0],x[-1])
                 self.uipdburn.plotWidget.canvas.ax.set_title('File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums)))
                 self.uipdburn.plotWidget.canvas.draw()
@@ -7467,14 +7468,14 @@ class MainWindow (QMainWindow):
                         yerr=0.5/y*yerr
                         y=4.0*np.pi*np.sin((y*self.pilatus.pix_size/self.pilSelected_PDist[0])/2.0)/self.pilSelected_Wavelength[0]
                         yerr=4.0*np.pi*np.cos((data[:,1]*self.pilatus.pix_size/self.pilSelected_PDist[0])/2.0)/self.pilSelected_Wavelength[0]*data[:,2]*self.pilatus.pix_size/2/self.pilSelected_PDist[0]
-                    self.uipdburn.plotWidget.canvas.ax.errorbar(x,y,yerr,fmt='o-')
+                    V.points(self.uipdburn.plotWidget.canvas.ax,x,y,yerr,joined=True)
                     if self.uipdburn.gidComboBox.currentText()=='Intensity':
                         self.uipdburn.plotWidget.canvas.ax.set_ylabel('Intensity')
                         pfit,pcov=curve_fit(self.expdecay,x,y,p0=[y[0],(x[-1]-x[0])/np.log(y[0]/y[-1])],sigma=yerr,maxfev=5000)
                         tauerr=int(pcov[1][1]**0.5)
                         tau=int(pfit[1])
-                        self.uipdburn.plotWidget.canvas.ax.plot(x,self.expdecay(x,pfit[0],pfit[1]),'r--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
-                        self.uipdburn.plotWidget.canvas.ax.legend(loc=1,frameon=False,scatterpoints=0,numpoints=1)
+                        V.fit_line(self.uipdburn.plotWidget.canvas.ax,x,self.expdecay(x,pfit[0],pfit[1]),colour_='r',ls='--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
+                        V.legend(self.uipdburn.plotWidget.canvas.ax,loc=1)
                     self.uipdburn.plotWidget.canvas.ax.set_xlim(x[0],x[-1])
                     self.uipdburn.plotWidget.canvas.ax.set_title('File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums)))
                     self.uipdburn.plotWidget.canvas.draw()
