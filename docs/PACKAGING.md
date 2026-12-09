@@ -152,6 +152,21 @@ zeros and a startup disk the PC could not find until the owner repaired it; no t
 6. **Report on #55:** pass or fail for each step, the Windows version, and anything in the Messages pane
    (View → Messages).
 
+## The owner's testing copy (`packaging/testing_copy/`)
+
+The owner tests on a copy of `main` kept up to date by itself (set up 2026-12-07): a clone, its own venv, and
+these two files beside them.
+- **`update.ps1`** moves the clone to the newest commit of `main` whose `tests` push run passed, so a red
+  build is never installed. It never updates under a running copy, and reinstalls the requirements when they
+  changed.
+- **`LSS Reader2.vbs`** runs `update.ps1 -Launch` with no console: the desktop and Start-menu shortcuts
+  "LSS Reader2 (latest)" point at it. A scheduled task runs `update.ps1` alone at logon and every 2 hours.
+
+**They update themselves** (owner, 2026-12-09: "have the latest version script update itself on launch").
+These files in the repository are the master copies. After the clone is updated, a copy here that differs from
+the one in use replaces it. A replaced `update.ps1` then runs again at once, so every launch runs the newest
+green script. Change them here, never in the installed copy: an edit there is overwritten at the next launch.
+
 ## Open (owner's decisions)
 
 - **macOS signing.** An unsigned app is blocked by Gatekeeper; users can
