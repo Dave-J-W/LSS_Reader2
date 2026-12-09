@@ -10833,7 +10833,8 @@ class MainWindow (QMainWindow):
         red=fit['chi2']/fit['dof'] if fit['dof']>0 else None
         ax.plot(fit['q'],fit['mu_a'],'--',color='k',lw=V.FIT_LW,gid='joint fit',
                 label=residuals.chi2_label('joint fit (order %d)' % fit['order'],red))
-        for key,colour in (('a','C0'),('b','C1')):
+        p=getattr(self,'pilreforder',0)
+        for key,colour in (('a',V.colour(p)),('b',V.colour(p+1))):   # the two scans' colours (views.plot)
             q,r=fit[key]
             residuals.draw(rax,q,r,np.zeros(len(r)),np.ones(len(r)),color=colour)
         return fit
