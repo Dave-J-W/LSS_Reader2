@@ -58,7 +58,7 @@ def test_colours_widths_and_paths_are_the_canvas_s(panel, recorder):
         colours, _ = _mpl(sp, [], None)
         assert [s['colour'] for s in st['spectra']] == colours            # C(k % 10), as matplotlib's cycle
         detail = n <= S.DETAIL_MAX
-        assert {s['width'] for s in st['spectra']} == {1.5 if detail else 0.72}
+        assert {s['width'] for s in st['spectra']} == {S.SPECTRUM_PT if detail else S.THIN_PT}   # 2 px, 1 px (#552)
         assert {s['marker'] for s in st['spectra']} == {'o' if detail else 'None'}
         bars = [i for i in sx.view_items(panel, pg.PlotCurveItem) if i.opts['connect'] == 'pairs']
         lines = [i for i in sx.view_items(panel, pg.PlotCurveItem) if i.opts['connect'] != 'pairs']
@@ -211,6 +211,7 @@ def test_plot_options_reach_the_panel(panel, recorder):
     left = panel.plot.getAxis('left')
     assert left.style['tickLength'] < 0 and left.nbins == 5 and left.ticknum == 'scientific'
     assert panel.plot.getAxis('top').isVisible() and panel.plot.getAxis('right').isVisible()
+    assert st['frame'] == dict(box=True, mirror=True) and panel.plot.getAxis('top').style['tickLength'] < 0
     assert left.tickStrings([0.0, 5000.0, 10000.0], 1.0, 5000.0) == ['0.0e4', '0.5e4', '1.0e4']
     panel.show_all()
     assert panel.view_range()[0] == pytest.approx(st['all'][0])
@@ -221,8 +222,10 @@ def test_plot_options_reach_the_panel(panel, recorder):
     panel.plot_options = None
     panel.show_plot(dict(spectra=sp, title='T'), view='home')
     st = panel.state()
-    assert st['texts']['title'] == 'T' and {s['width'] for s in st['spectra']} == {1.5}   # as drawn again
-    assert panel.plot.getAxis('left').style['tickLength'] > 0 and not panel.plot.getAxis('top').isVisible()
+    assert st['texts']['title'] == 'T' and {s['width'] for s in st['spectra']} == {1.44}  # as drawn again
+    assert panel.plot.getAxis('left').style['tickLength'] > 0 and st['frame'] == dict(box=True, mirror=False)
+    top = panel.plot.getAxis('top')                      # #552: the box's side, drawn, with no ticks and no labels
+    assert top.isVisible() and top.style['tickLength'] == 0 and not top.style['showValues']
     assert recorder.exceptions == []
 
 
@@ -476,4 +479,84 @@ def test_a_small_plot_after_a_large_one_keeps_few_items(qapp, panel, recorder):
     panel.show_plot(dict(spectra=sx.spectra(250, channels=64, seed=1)))             # similar size: all reused
     qapp.processEvents()
     assert len(panel._pool) == 300 and all(a is b for a, b in zip(panel._pool, kept))
+    assert recorder.exceptions == []
+
+
+def test_it_looks_like_the_matplotlib_canvas(panel, recorder):
+    """#552 (the owner chose "E plus styling", docs/notes/2026-12-09-mca-plot-style.md): antialiased lines and markers,
+    matplotlib's font, its automatic ticks, 10^n log labels, the axes boxed and the end ticks labelled. The
+    references are matplotlib's own: its font file, AutoLocator on an axis of the same length,
+    LogFormatterSciNotation."""
+    from matplotlib import font_manager, ticker
+    sp = sx.spectra(3)
+    panel.show_plot(dict(spectra=sp, title='T', xlabel='Energy (eV)', ylabel='Intensity'))
+    fam = S.font_family()
+    want = font_manager.FontProperties(fname=font_manager.findfont('DejaVu Sans')).get_name()
+    assert fam == want
+    left, bottom = panel.plot.getAxis('left'), panel.plot.getAxis('bottom')
+    assert left.style['tickFont'].family() == fam and bottom.style['tickFont'].family() == fam
+    assert fam in bottom.labelStyle['font-family'] and panel._title.item.font().family() == fam
+    for side in ('top', 'right'):                         # boxed, with no ticks
+        ax = panel.plot.getAxis(side)
+        assert ax.isVisible() and ax.style['tickLength'] == 0 and not ax.style['showValues']
+    assert bottom.style['hideOverlappingLabels'] > 0      # the end ticks may be labelled past the axis's end
+    bars, line, sym = panel._pool[0]
+    assert bars.opts['antialias'] and line.opts['antialias'] and sym.opts['antialias']
+    for size, ax in ((800.0, bottom), (300.0, left)):     # matplotlib's AutoLocator on an axis of that many pixels
+        fig = Figure(figsize=(size / 100.0, size / 100.0), dpi=100)
+        FigureCanvasAgg(fig)
+        a = fig.add_axes((0, 0, 1, 1))
+        a.set_xlim(5600.0, 6800.0)
+        a.set_ylim(0.0, 360.0)
+        axis = a.xaxis if ax is bottom else a.yaxis
+        lim = (5600.0, 6800.0) if ax is bottom else (0.0, 360.0)
+        mpl = [v for v in axis.get_major_locator()() if lim[0] <= v <= lim[1]]
+        got = ax.tickValues(lim[0], lim[1], size)[0]
+        assert np.allclose(sorted(v for v in got[1] if lim[0] <= v <= lim[1]), mpl)
+        assert len(ax.tickValues(lim[0], lim[1], size)) == 1          # no minor ticks on a linear axis, as matplotlib
+    fmt = ticker.LogFormatterSciNotation()
+    for e in (-2, 0, 3):                                  # matplotlib writes $\mathdefault{10^{3}}$: 10³ here
+        assert S.decade_label(e) == '10' + str(e).translate(S._SUPERSCRIPT)
+        assert str(e) in fmt(10.0 ** e)
+    assert recorder.exceptions == []
+
+
+def test_log_axis_labels_decades_and_hides_the_ticks_between(panel, recorder):
+    panel.show_plot(dict(spectra=sx.spectra(2), logy=True))
+    left = panel.plot.getAxis('left')
+    left.setRange(0.0, 3.0)
+    assert left.logTickStrings([0.0, np.log10(2.0), 1.0, 2.0], 1.0, 1.0) == ['10⁰', '', '10¹', '10²']
+    left.setRange(np.log10(2.0), np.log10(8.0))           # less than a decade: every tick labelled, m×10ⁿ
+    assert left.logTickStrings([np.log10(2.0), np.log10(5.0)], 1.0, 1.0) == ['2×10⁰', '5×10⁰']
+    assert recorder.exceptions == []
+
+
+def test_a_wide_line_down_to_a_log_floor_is_smooth_only_off_it(panel, recorder):
+    """Qt took 9 s to draw one spectrum's antialiased 2 px line down 100 decades to the floor (#552's note): the
+    segments that reach the floor are drawn by a second, unsmoothed item; a 1 px line, or a line off any floor,
+    needs none."""
+    x = np.arange(40, dtype=float)
+    y = np.full(40, 20.0)
+    y[[5, 6, 30]] = 0.0
+    sp = [dict(x=x, y=y, e=np.sqrt(y), label='zeros')]
+    panel.show_plot(dict(spectra=sp, logy=True))          # one spectrum: 2 px lines (SPECTRUM_PT)
+    bars, line, _sym = panel._pool[0]
+    floor = panel._floors[('s', 0)]
+    assert floor.isVisible() and not floor.opts['antialias'] and line.opts['antialias']
+    on, down = np.asarray(line.opts['connect']), np.asarray(floor.opts['connect'])
+    assert not on[[4, 5, 6, 29, 30]].any() and on[[0, 10, 31]].all()        # every segment to or from a zero is
+    assert down[[4, 5, 6, 29, 30]].all() and not down[[0, 10, 31]].any()     # the floor item's, and only those
+    assert not bars.opts['antialias']                     # its bars run down to the floor too: upright, unsmoothed
+    assert line.opts['segmentedLineMode'] == 'on'         # a wide antialiased pen as segments (SPECTRUM_PT's numbers)
+    t0 = time.perf_counter()
+    panel.repaint_now()
+    assert time.perf_counter() - t0 < 2.0                 # was 9 s antialiased (#552's note)
+    panel.show_plot(dict(spectra=sp))                     # linear: no floor, the line smooth throughout
+    assert not floor.isVisible() and line.opts['connect'] in ('all', 'finite') and bars.opts['antialias']
+    panel.show_plot(dict(spectra=sx.spectra(30), logy=True))   # 1 px lines above DETAIL_MAX: smooth everywhere
+    assert all(panel._pool[k][1].opts['connect'] in ('all', 'finite') and panel._pool[k][1].opts['antialias']
+               for k in range(30))
+    panel.plot_options = lambda: dict(linewidth=2.5)            # wide by choice above DETAIL_MAX: never smoothed
+    panel.show_plot(dict(spectra=sx.spectra(30), logy=True))
+    assert not any(panel._pool[k][1].opts['antialias'] or panel._pool[k][0].opts['antialias'] for k in range(30))
     assert recorder.exceptions == []
