@@ -20,6 +20,9 @@
   the atlas's style, each beside the plot as it was:** first "Figures first"; then "I like your prototypes. Just
   increase the line weight 60%. Work on the three you showed me and send prototypes for others. Proceed
   systematically so we can gain maintainability from this refactor".
+- **The owner's second answer (2026-12-09):** the line weight is to be a global preference, not a fixed factor; legends
+  go back to their old text size; curves that have no markers stay markerless. File > Preferences > Plotting > Line
+  weight: 1.6, 2.0 (default), 2.5, 3.0 (`lss_core/plotstyle.py`, `set_weight`).
 - **How it is known:** tests `tests/test_views_plot.py`, `tests/test_gui_spec_plot_style.py` (the Scans tab),
   `tests/test_gui_ref_patch_style.py`, `tests/test_gui_ref_plot_style.py`; the legacy export fixtures
   (`tests/test_ref_export_golden.py`, `tests/test_legacy_golden.py`) unchanged. The look was chosen on prototype

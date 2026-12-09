@@ -278,6 +278,15 @@ ROWS = (
              'bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes '
              'its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass '
              'through this: they are the map\'s numbers.')),
+    Row('plot_line_weight', 'combo', 'Plotting', 'Line weight', name='prefPlotLineWeightComboBox',
+        items=(('Thin (1.6)', '1.6'), ('Medium (2.0, default)', '2.0'), ('Heavy (2.5)', '2.5'),
+               ('Heavier (3.0)', '3.0')),
+        tip=('How heavy the lines of the 1D plots are (owner, 2026-12-09): the data lines, error bars, fit and '
+             'reference lines, on screen and in the figures saved from them. The weight scales them all together; '
+             'the default is 2.0 (the atlas style with lines 60 % heavier than its prototype), 1.6 the thinner look '
+             'before. The MCA spectra panel and the images keep their own widths, and the widths set per curve in '
+             'Plot options still win. Plots drawn now are redrawn; a plot in another window takes it at its next '
+             'draw. Only the drawing changes, no number.')),
     Row('sum_all_legacy_average', 'check', 'Reduction options', 'Sum All: average of normalised frames (legacy)',
         name='prefSumAllLegacyCheckBox',
         tip=('Off (default): Sum All adds the counts and the monitors, then normalises once, Sigma N / Sigma M '
@@ -699,11 +708,17 @@ def _mca_channels_changed(window, value):
         window.updateMcaImageList()
 
 
+def _plot_line_weight(window, value):
+    window.applyPlotWeight()
+    window.redrawDataPlots()
+
+
 # what the window does at once when a preference changes, for the dialog and every other caller alike
 BEFORE_SAVE = {'ref_patch_method': _badges, 'state_badges': _badges, 'ref_low_background': _low_background,
                'mca_fit_legacy': _mca_fit_mode, 'pilatus_ff_legacy': _pilatus_reading,
                'worker_processes': _worker_processes, 'burn_legacy_tab': _burn_legacy_tab}
-AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed}
+AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed,
+              'plot_line_weight': _plot_line_weight}
 
 
 def set_preference(window, key, value):

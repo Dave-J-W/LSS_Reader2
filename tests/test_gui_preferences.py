@@ -68,6 +68,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'live_on_open': True,                                 # Live on when a file opens (#434)
                       'map_display': 'fast',                                # maps drawn fast on screen (#415)
                       'map_export': 'smooth',                               # ...and smooth in saved figures
+                      'plot_line_weight': '2.0',                            # the 1D plots' line weight (2026-12-09)
                       'patch_foil_prior': True,                             # the foil prior on (owner, 2026-12-02, #395)
                       'patch_between_scans': True,                          # the between-scan step error on (#520, 2026-12-08)
                       'pilatus_ff_legacy': False,                           # PILATUS3 flat field exact (#390)
@@ -232,7 +233,8 @@ ACTS = {    # key -> (a value unlike the default, 'before' or 'after' the prefer
     'ref_patch_method': ('legacy', 'before'), 'state_badges': ('off', 'before'),
     'ref_low_background': (1.5, 'before'), 'mca_fit_legacy': (True, 'before'),
     'pilatus_ff_legacy': (True, 'before'), 'worker_processes': (False, 'before'),
-    'burn_legacy_tab': (True, 'before'), 'calibrated_foils': (False, 'after'), 'mca_channels': ([1], 'after')}
+    'burn_legacy_tab': (True, 'before'), 'calibrated_foils': (False, 'after'), 'mca_channels': ([1], 'after'),
+    'plot_line_weight': ('1.6', 'after')}
 
 
 @pytest.mark.parametrize('key', sorted(ACTS))
@@ -248,8 +250,9 @@ def test_each_effect_runs_on_its_side_of_the_save(key, window, recorder, monkeyp
     effect = lambda *a, **k: order.append('effect')                  # noqa: E731
     real_save, real_notify = preferences.save, window.notify
     monkeypatch.setattr(preferences, 'save', lambda p: order.append('save') or real_save(p))
-    for name in ('updateBadges', 'setErrorModel', 'applyMcaFitMode', 'absFacFromEnergy'):
+    for name in ('updateBadges', 'setErrorModel', 'applyMcaFitMode', 'absFacFromEnergy', 'redrawDataPlots'):
         monkeypatch.setattr(window, name, effect)
+    monkeypatch.setattr(window, 'applyPlotWeight', lambda: None)       # the global weight is not changed by this test
     monkeypatch.setattr(window, 'errorFields', getattr(window, 'errorFields', None), raising=False)
     monkeypatch.setattr(images, 'FLAT_FIELD_EXACT', images.FLAT_FIELD_EXACT)
     monkeypatch.setattr(window, 'experimentLayoutsWindow',
@@ -276,5 +279,5 @@ def test_what_acts_at_once_is_in_two_tables():
     assert set(prefsdialog.BEFORE_SAVE) == {'ref_patch_method', 'state_badges', 'ref_low_background',
                                             'mca_fit_legacy', 'pilatus_ff_legacy', 'worker_processes',
                                             'burn_legacy_tab'}
-    assert set(prefsdialog.AFTER_SAVE) == {'calibrated_foils', 'mca_channels'}
+    assert set(prefsdialog.AFTER_SAVE) == {'calibrated_foils', 'mca_channels', 'plot_line_weight'}
     assert set(prefsdialog.BEFORE_SAVE) | set(prefsdialog.AFTER_SAVE) <= set(preferences.DEFAULTS)

@@ -2139,6 +2139,7 @@ One line per changed interaction; the sections above give the details, `docs/not
   scan they came from: a scan has the same colour in the Ref Patch window and on the Reflectivity tab (its position
   in the patch order). The legend names the groups ("#0 S# 6").
 - **When:** always. Plot options still override colours, lines and markers per curve.
+- **Line weight:** File > Preferences > Plotting > Line weight (thin 1.6, medium 2.0 by default, 2.5, 3.0) sets how heavy the lines of these 1D plots and their saved figures are; plots drawn are redrawn at once. Legends use matplotlib's own text size again.
 - **Caveats:** a point two scans share (an overlap the patch averaged) is drawn half in each colour and has no legend
   entry of its own. A result with no scans to tell apart (single detector, Analyze, one loaded from a workbook) is
   one curve '#0' in the first colour. A loaded `_ref.txt` file takes the colour after the result's scans. On a log

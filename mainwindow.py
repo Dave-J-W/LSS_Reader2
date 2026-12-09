@@ -36,6 +36,7 @@ from lss_core.fitcore import fluorescence
 from lss_core import cuts, mcafiles, paths, scanaxes
 from lss_core import residuals
 from views import plot as V
+from lss_core import plotstyle
 from lss_core import gid as gidmod
 from lss_core import pinhole
 from lss_core.fitcore import peaks
@@ -397,6 +398,7 @@ class MainWindow (QMainWindow):
         self.ui.plotMoveUpPushButton.setIcon(QIcon(resource('arrow_up.png')))
         self.ui.plotMoveDownPushButton.setIcon(QIcon(resource('arrow_down.png')))
         self.prefs=prefs_store.load()           # before the signals: the fit controls read their options from it
+        self.applyPlotWeight()                  # the 1D plots' line weight (lss_core.plotstyle), before any plot is drawn
         images.FLAT_FIELD_EXACT=not self.prefs.get('pilatus_ff_legacy',False)   # #390: PILATUS3 flat field exactly
         self.wrapReductionsForAutoSave()        # before the signals: every connection reaches the wrapped method
         self.init_signals()
@@ -2386,6 +2388,16 @@ class MainWindow (QMainWindow):
         self.ui.actionPreferences=act
         self.preferencesDialog=None
         self.applyMapPreferences()            # #415: the saved figures' maps from the start
+
+    def applyPlotWeight(self):
+        """Set the 1D plots' line weight from the preference plot_line_weight (lss_core.plotstyle)."""
+        V.set_weight(plotstyle.weight_from_prefs(self.prefs))
+
+    def redrawDataPlots(self):
+        """Redraw the tabs' 1D plots that show something, after a change of look (the line weight)."""
+        for i in range(self.ui.PlotWidget.count()):
+            if self.plotTabCanvases(i):
+                self.redrawPlotTab(i)
 
     def mapInterpolation(self,key='map_display'):
         """matplotlib's resampling for maps on screen ('map_display') or in saved figures ('map_export'; None: as
@@ -10393,8 +10405,8 @@ class MainWindow (QMainWindow):
             order=self.refScanOrder()
             if len(data[0])!=3:  #for pilatus single scan data with left and right background
                 V.points(ax,data[:,0],data[:,3],data[:,4],k=0,label='s',log=logy)
-                V.points(ax,data[:,0],data[:,5],k=1,label='lb',joined=True,log=logy,marker='')
-                V.points(ax,data[:,0],data[:,6],k=2,label='rb',joined=True,log=logy,marker='')
+                V.points(ax,data[:,0],data[:,5],k=1,label='lb',joined=True,log=logy,markers=False)
+                V.points(ax,data[:,0],data[:,6],k=2,label='rb',joined=True,log=logy,markers=False)
             else:
                 V.by_scan(ax,data[:,0],data[:,1],data[:,2],self.refPointScans(qz0),order,label='#0',log=logy)
             self.drawRefFlags(self.ui.refRefDataPlotwidget.canvas.ax,qz0,data[:,0],data[:,1] if len(data[0])==3 else data[:,3])

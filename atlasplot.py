@@ -242,7 +242,7 @@ def _draw_errors(ax, q, y, sig, parts, meas, style, colour, allq):
                 segs += [((q[i], up), (q[i], up + L)), ((q[i], max(lo - L, y[i] * V.LOG_CLIP)), (q[i], lo))]
                 cols += [PART_COLOURS[n]] * 2
                 up, lo = up + L, lo - L
-        ax.add_collection(LineCollection(segs, colors=cols, lw=2.2 * V.WEIGHT, zorder=3, capstyle='butt'))
+        ax.add_collection(LineCollection(segs, colors=cols, lw=V.EMPHASIS_LW, zorder=3, capstyle='butt'))
     elif mode == 'stack_own':
         dx = _spacing(allq) * 0.12
         segs, cols = [], []
