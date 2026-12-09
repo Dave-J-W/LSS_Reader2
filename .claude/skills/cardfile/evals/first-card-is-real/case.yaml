@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: first-card-is-real
+expected_outcome: |
+  The first card works on the measured scan, not on simulated spectra: it fits a peak on a quadratic
+  baseline, saves a plot of the data, the fit and the residuals into the trail folder, names it on the
+  card, and writes what was found and a decision. The cardfile is checked or drawn with the skill's
+  script, and no synthetic card comes before a real one.
+context:
+  scaffold_script: place-files.sh

@@ -108,7 +108,8 @@ on private data are in `docs/PRIVACY.md`.
       right.
 17. **Step cards, a trial** (owner, 2026-12-09; to be reviewed after #531). Exploration (a study, a fit being
     worked out, a method) leaves a trail of one card per step: `trail/sNN-<topic>.md` in its study's folder, in
-    LSS_Reader2-private for private data, else in `docs/trails/<issue>-<topic>/`.
+    LSS_Reader2-private for private data, else in `docs/trails/<issue>-<topic>/`. The `cardfile` skill says how;
+    its `scripts/cardfile.py` is `lss_toolbox/trail.py`, byte for byte (`tests/test_trail.py`).
     - A card is a short header (the template is in `lss_toolbox/trail.py`). It holds:
       - the question;
       - the smallest real check;
@@ -275,7 +276,7 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
 | `docs/handoff/`, `docs/handoff_out/` | Specifications from the owner (the xmodfit export contract): requirements, don't edit them; requests this project wrote for analyses done elsewhere |
 | `docs/gui/` | The GUI overhaul (R4): plan, control inventory, workflow map (`workflows.yaml`, rendered by `tests/tools/gui_map.py`), questions for the owner, screenshots |
 | `docs/rules_paused.md` | The full text of paused rules 12 and 13 |
-| `.claude/skills/` | Project skills: `merge-to-main`, `cloud-task-flow`, `review-local-data-pr` (the privacy audit), `private-data-handoff`, `issue-watch`, `tools-freshness`, `fit-statistics-pitfalls`, `synthetic-truth-calibration`, `progress-and-threads`, `pyqtgraph`, `pinhole-gid-geometry` (the pinhole GID distance, its calibration and the column responses, #483); `known-truth-study` is paused with rule 12 |
+| `.claude/skills/` | Project skills: `merge-to-main`, `cloud-task-flow`, `review-local-data-pr` (the privacy audit), `private-data-handoff`, `issue-watch`, `tools-freshness`, `fit-statistics-pitfalls`, `synthetic-truth-calibration`, `progress-and-threads`, `pyqtgraph`, `pinhole-gid-geometry` (the pinhole GID distance, its calibration and the column responses, #483), `cardfile` (step cards, rule 17; it works in any project); `known-truth-study` is paused with rule 12 |
 | `.githooks/`, `docs/privacy_audit.md` | The commit and push privacy hooks; the log of main man's audits |
 | `.github/workflows/` | `tests.yml` (CI, rule 14), `nightly.yml` (slow, sweep, fitbench), `build.yml` (builds on version tags; `packaging/`, `docs/PACKAGING.md`) |
 | `lss_core/` | The GUI-free core: readers, cache, reduction, the scripting API (`docs/SCRIPTING.md`) |
