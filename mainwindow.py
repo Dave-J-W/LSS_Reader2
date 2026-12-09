@@ -35,6 +35,7 @@ from lss_core import stitching, reflectivity, normalise
 from lss_core.fitcore import fluorescence
 from lss_core import cuts, mcafiles, paths, scanaxes
 from lss_core import residuals
+from views import plot as V
 from lss_core import gid as gidmod
 from lss_core import pinhole
 from lss_core.fitcore import peaks
@@ -1879,7 +1880,7 @@ class MainWindow (QMainWindow):
                     lab='Fit (%s)' % res.kind
                     if self.fitResidualsShown():
                         lab=residuals.chi2_label(lab,res.chi2_dof)
-                    self.ui.specPlotMplWidget.canvas.ax.plot(xf,res.model(xf),'g--',label=lab)
+                    V.fit_line(self.ui.specPlotMplWidget.canvas.ax,xf,res.model(xf),colour_='g',label=lab)
                     self.specResidualItems=[(x,y,yerr_,res,'g')]
                     self.scanCenter[self.selectedScanNums[-1]]=float(format(p.centre,'.3f'))
                     if kw:              # a sample-height scan against sh: its width and flatness (F78)
@@ -1906,7 +1907,7 @@ class MainWindow (QMainWindow):
             return sg
         ax=self.ui.specPlotMplWidget.canvas.ax
         xf=np.linspace(np.min(x),np.max(x),400)
-        ax.plot(xf,sg.model(xf),'-.',color='tab:purple',label='Super-Gaussian (p %.2f)' % sg.p)
+        V.fit_line(ax,xf,sg.model(xf),colour_='tab:purple',ls='-.',label='Super-Gaussian (p %.2f)' % sg.p)
         ax.set_title(ax.get_title()+'\n'+sg.summary('µm',1000.0))
         return sg
 
@@ -2000,7 +2001,8 @@ class MainWindow (QMainWindow):
         
     def specPlot(self,x,y,n,g=1.0,scannum=None,column=None):
         y,yerr=self.specYValues(y,n,g,scannum,column)
-        self.ui.specPlotMplWidget.canvas.ax.errorbar(x,y,yerr,label=self.label,fmt='o-')
+        ax=self.ui.specPlotMplWidget.canvas.ax
+        V.points(ax,x,y,yerr,k=len(ax.containers),label=self.label,joined=True,log=self.ui.spLogYCheckBox.isChecked())
         if not self.spPointLabelsCheckBox.isChecked():
             return
         index_labels(self.ui.specPlotMplWidget.canvas.ax,x,y,range(len(x)),color='r')   # F113
