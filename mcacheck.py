@@ -24,9 +24,6 @@ import numpy as np
 
 from views import plot as V
 
-COLOURS = ['tab:blue', 'tab:orange', 'tab:green', 'tab:red', 'tab:purple', 'tab:brown', 'tab:pink', 'tab:olive']
-
-
 @dataclass
 class Layout:
     name: str                       # the sub-tab's label
@@ -166,10 +163,10 @@ def _panel_result(axes, st, k):
         idx = np.asarray(idx)
         tag = '' if len(groups) == 1 else ' pass %s' % scan
         V.points(ax, x[idx], r['y'][idx], r['dy'][idx], k=g, label='reader\'s fit' + tag)
-        if r.get('xeray') is not None:                       # XeRay's and the side bands' own shapes, in the pass's colour
-            V.points(ax, x[idx], r['xeray'][idx], None, k=g, fmt='x', ls='none', label='XeRay' if g == 0 else '_nolegend_')
+        if r.get('xeray') is not None:   # XeRay's and the side bands' own shapes and sizes (thin glyphs), the pass's colour
+            V.points(ax, x[idx], r['xeray'][idx], None, k=g, fmt='x', ms=6, ls='none', label='XeRay' if g == 0 else '_nolegend_')
         if r.get('net') is not None:
-            V.points(ax, x[idx], r['net'][idx], None, k=g, fmt='+', ls='none', label='window − side bands' if g == 0 else '_nolegend_')
+            V.points(ax, x[idx], r['net'][idx], None, k=g, fmt='+', ms=7, ls='none', label='window − side bands' if g == 0 else '_nolegend_')
     if st.get('qc') and r.get('xname') == 'qz':
         V.ref_line(ax, x=st['qc'], colour_='0.3', ls=':', label='Qc %.4g' % st['qc'])
     ax.set_xlabel(r.get('xlabel', 'x'))
@@ -206,7 +203,7 @@ def _panel_ratio(axes, st, k):
                 j = first[np.argmin(np.abs(x[first] - x[i]))]
                 sd = np.hypot(err[i], err[j])
                 if sd > 0 and np.isfinite(sd):
-                    V.points(rax, x[i], (ratio[i] - ratio[j]) / sd, None, k=g, fmt='s', mfc='none', ls='none')
+                    V.points(rax, x[i], (ratio[i] - ratio[j]) / sd, None, k=g, fmt='s', mfc='none', ms=5, ls='none')
         V.ref_line(rax, y=0.0, colour_='0.7', ls='-')
         rax.set_ylabel('repeat − first (σ)')
     _legend(ax, 'best')
