@@ -29,8 +29,8 @@ what a task needs.
   `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait`).
 - **Roles and widths** (all scale with the weight `W`, the preference `plot_line_weight`, default 2.0; the prototypes
   were 1.6): data line `LINE_LW = 0.6*W`; error bar `ERROR_LW = 0.8*W`, alpha 0.75, no caps, the log clip; fit or model
-  line `FIT_LW = 1.0*W`; emphasis line (a total or sum a plot drew thicker than its other lines) `EMPHASIS_LW = 1.6*W`;
-  reference line (axvline/axhline, thresholds, separators, change times) `REF_LW = 0.5*W`; the atlas's curve
+  line `FIT_LW = 1.0*W`; emphasis line (a total or sum a plot drew thicker than its other lines) `EMPHASIS_LW = 2.2*W` (the atlas's emphasis);
+  reference line (axvline/axhline, thresholds, separators, change times) `REF_LW = 0.9*W`; the atlas's curve
   `CURVE_LW = 0.5*W`; marker edge `MARKER_MEW = 0.4*W`; marker size `MARKER_MS = 3.4` (not scaled).
 - **Legends:** the toolkit's `legend()` sets no font size, so the legend has matplotlib's default (`legend.fontsize`,
   'medium', the axes' font as Plot options and `match_plot_fonts` set it), as every window legend had before; no frame.
