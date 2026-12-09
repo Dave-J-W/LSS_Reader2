@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+import private_data
 import synth
 from lss_core import cache as cachemod
 from lss_core.images import read_pilatus
@@ -23,17 +24,17 @@ def _old_read(path):
 
 def _sample_images():
     files = []
-    for pattern in ('sample_data/NX_school/*/pilatus/*.tif',
-                    'sample_data/bu/*/pilatus/*.tif',
-                    'sample_data/bu/*/pilatus1m/*.tif'):
-        found = sorted(glob.glob(os.path.join(ROOT, pattern)))
-        files += found[::max(1, len(found) // 25)]   # a spread of each set
+    for pattern, marks in ((os.path.join(ROOT, 'sample_data', 'NX_school', '*', 'pilatus', '*.tif'), ()),
+                           (private_data.bu('*', 'pilatus', '*.tif'), (pytest.mark.private,)),
+                           (private_data.bu('*', 'pilatus1m', '*.tif'), (pytest.mark.private,))):
+        found = sorted(glob.glob(pattern))
+        files += [pytest.param(p, marks=marks, id=os.path.basename(p))
+                  for p in found[::max(1, len(found) // 25)]]   # a spread of each set
     return files
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize('path', _sample_images(),
-                         ids=lambda p: os.path.basename(p))
+@pytest.mark.parametrize('path', _sample_images())
 def test_fast_reader_is_bit_identical_on_real_images(path):
     # the stored values, bit for bit; since #390 (2026-12-03) these frames are read with the flat field exact
     # by default, which is checked in tests/test_pilatus3.py

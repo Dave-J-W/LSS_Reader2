@@ -165,6 +165,32 @@ def test_the_frozen_fitbench_copy_runs_nightly_only():
         assert 'mark: [slow, sweep, fitbench]' in f.read()
 
 
+def test_tests_on_private_data_are_marked_and_find_the_data_by_variable(monkeypatch, tmp_path):
+    """Rule 16 (#541): every test file that reads the private data marks its tests 'private', so `-m private` runs
+    them all; and they find the data where $LSS_BU_DIR and $LSS_PRIVATE_DIR say, as the PC runner's fresh
+    checkout needs, or else beside this checkout."""
+    import glob
+    import private_data
+    monkeypatch.delenv('LSS_BU_DIR', raising=False)
+    monkeypatch.delenv('LSS_PRIVATE_DIR', raising=False)
+    assert private_data.bu('a') == os.path.join(private_data.ROOT, 'sample_data', 'bu', 'a')
+    assert private_data.private('b') == os.path.join(private_data.ROOT, 'sample_data', 'private', 'b')
+    monkeypatch.setenv('LSS_BU_DIR', str(tmp_path / 'bu'))
+    monkeypatch.setenv('LSS_PRIVATE_DIR', str(tmp_path / 'p'))
+    assert private_data.bu('a', 'c') == os.path.join(str(tmp_path / 'bu'), 'a', 'c')
+    assert private_data.private('b') == os.path.join(str(tmp_path / 'p'), 'b')
+    readers = []
+    for path in sorted(glob.glob(os.path.join(private_data.ROOT, 'tests', 'test_*.py'))):
+        with open(path, encoding='utf-8') as f:
+            text = f.read()
+        if 'private_data.bu(' in text or 'private_data.private(' in text:
+            readers.append(os.path.basename(path))
+            assert 'mark.private' in text, path
+    assert {'test_real_bu.py', 'test_api.py', 'test_xfntr.py', 'test_lss_core.py'} <= set(readers)
+    with open(os.path.join(private_data.ROOT, 'pyproject.toml'), encoding='utf-8') as f:
+        assert '"private: ' in f.read()
+
+
 def test_a_tests_matplotlib_settings_end_with_it(request):
     """matplotlib's rcParams changed inside a test are put back when it ends (the autouse fixture), so a figure
     script a test runs in-process cannot restyle the plots of later tests in its worker (CI, 2026-12-08: the top

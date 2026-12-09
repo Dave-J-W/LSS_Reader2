@@ -95,6 +95,45 @@ on private data are in `docs/PRIVACY.md`.
       asks).
     - **New work you find** gets its own issue, not a line in `docs/TODO.md` (frozen) or a hand-off. Hand-offs
       hold only how a session works, not its task list.
+16. **No fit ships without real data** (owner, 2026-12-08). This rule came after #531: the EXAFS and XFNTR fits
+    had been benched on synthetic data only, and the owner's first real EXAFS scan showed them wrong.
+    - A fit method, a default or a rule-table row for an experiment type ships only after it has passed a test on
+      real data of that type. The types are single spectrum, time series, XFNTR curve, EXAFS scan, detection
+      limit, GID and reflectivity.
+    - Private data are fine. Mark the test `private`; `tests/private_data.py` finds the data.
+    - Run it on the owner's PC (`pytest -m private`), or from any session on the PC runner with
+      `python tools/real_data.py --ref <branch>` in LSS_Reader2-private (#540, #541). Say
+      `private: N passed on <sha>` in the pull request.
+    - Why: a synthetic test shows that the code does what it means; only real data show that what it means is
+      right.
+17. **Step cards, a trial** (owner, 2026-12-09; to be reviewed after #531). Exploration (a study, a fit being
+    worked out, a method) leaves a trail of one card per step: `trail/sNN-<topic>.md` in its study's folder, in
+    LSS_Reader2-private for private data, else in `docs/trails/<issue>-<topic>/`.
+    - A card is a short header (the template is in `lss_toolbox/trail.py`). It holds:
+      - the question;
+      - the smallest real check;
+      - the data: real, or synthetic only with the reason real data cannot answer;
+      - the figures;
+      - what was found;
+      - the decision: next, adopt with its commit, drop, ask owner, or open;
+      - the card it came after.
+
+      Write the card when you decide; musing goes below it.
+    - **Real first:** a trail starts with one real case, fitted and plotted with its residuals.
+    - **Forks go to the owner:** before machinery (a grid, a benchmark, a synthetic known-truth study, a
+      framework), write a card marked `fork: yes`. It names the real card that showed the simple way failing,
+      and its link goes on the task's issue. Work on it starts after the owner answers, recorded in `owner:`.
+    - `python -m lss_toolbox.trail <folder>` checks the trail and draws it: `flowchart.png`, each card with its
+      first figure, and `README.md`. Tools > Studies… shows it in its Trail tab. Draw it before you push, and
+      link it in the task's report.
+    - **Backfilling** past work is allowed only from written records: notes, a study's summary and header,
+      commits, issue comments, committed figures, and the owner's quoted words.
+      - Each such card names its record in `source:`, and is drawn marked "backfilled".
+      - A field the record does not support stays empty; write "none recorded" where its absence is the
+        finding, as for a baby step never taken.
+      - Its figure is a committed one, or one made again by the study's script at its commit where the data
+        are. Otherwise it has none.
+      - Backfill a trail when its work is live or its decision is questioned, not for its own sake.
 
 ## Where to commit
 
@@ -204,7 +243,10 @@ data.
                            # request and push to main; LSS_SHARD=2/3 pytest reruns one part as CI did
     pytest -m slow         # real-data regressions, ~4 min: when real-data reduction or a dialog's input changed
     pytest -m sweep        # crash inventory, ~9 min, in the background: when the window changed
+    pytest -m private      # the tests on the owner's private data (rule 16): on the owner's PC, or from any session
+                           # with LSS_Reader2-private's tools/real_data.py --ref <branch>, on the PC runner
     pytest -m fitbench     # the frozen copy of xrf-fitbench's tests, nightly only (#417; their master runs them)
+    python -m lss_toolbox.trail <folder>  # check a trail of step cards and draw it as a flowchart (rule 17)
     pytest -m release      # generated docs, inventories and committed figures are current (rule 11): before a release
     pytest -m bench -s     # rewrites docs/timings.md
     python -m lss_toolbox  # the Tools window on its own; --render rewrites docs/TOOLS.md, --stale, --audit
@@ -243,7 +285,7 @@ up after themselves; `-n0` runs in one process, for a debugger. On the owner's W
 | `lss_core/workbook.py`, `live.py` | The per-SPEC Excel workbook (saved results, ties, stale flags); remaking results from their recipes |
 | `lss_core/patching.py`, `uncertainty.py`, `pinhole.py`, `gid.py` | Reflectivity patching by joint fit (the default; the legacy `stitching.py` stays a preference) and its covariances; pinhole GID geometry, responses, joins and the GID patch |
 | `lss_core/preferences.py`, `reader_log.py` | Preferences kept between sessions (`$LSS_READER_PREFS`); the durable log and the exception handler |
-| `lss_toolbox/`, `docs/TOOLS.md` | The Tools collection (F84): every figure generator in `tests/tools/` as a Tools menu item (`catalog.py`); staleness and audit of committed products. `TOOLS.md` is generated |
+| `lss_toolbox/`, `docs/TOOLS.md` | The Tools collection (F84): every figure generator in `tests/tools/` as a Tools menu item (`catalog.py`); staleness and audit of committed products. `TOOLS.md` is generated. `studies.py`, `studyview.py`: Tools > Studies…; `trail.py`: step cards drawn as a flowchart (rule 17) |
 | `tests/`, `docs/SYNTHETIC_DATA.md`, `tests/synthetic/` | The suite (`synth.py`, `sweep.py`); synthetic data with a known truth, up to a whole beamtime (`synthetic.beamtime.cached('medium')`) |
 | `sample_data/NX_school/`, `sample_data/pilatus1m_released/` | Real public data: the NX school beamtime; three released Pilatus 1M frames |
 | `sample_data/bu/`, `sample_data/private/` | The owner's private data: git-ignored, never committed. What may be published from it: `docs/PRIVACY.md` |
