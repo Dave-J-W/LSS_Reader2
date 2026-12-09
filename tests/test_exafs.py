@@ -389,8 +389,8 @@ def test_the_fitted_errors_cover_the_noise(tmp_path):
 
 
 def test_edge_line():
-    assert exafs.edge_line(6.21)[0] == 'Nd L' and exafs.edge_line(6.21)[2] == 5.2302
-    assert exafs.edge_line(7.246)[0] == 'Gd L' and exafs.edge_line(9.244)[0] == 'Lu L'
+    for fam, (edge, line) in exafs._MORE_L3.items():          # every added L3 edge is found, with its La1
+        assert exafs.edge_line(edge + 0.01) == (fam, edge, line)
     assert exafs.edge_line(8.98)[0] == 'Cu K' and exafs.edge_line(8.98)[2] == 8.0478
     assert exafs.edge_line(12.0) is None
 
