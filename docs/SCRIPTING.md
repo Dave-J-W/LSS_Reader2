@@ -814,7 +814,7 @@ bother with that data"); `min_monitor_cps=0` keeps them.
 
 The line fitted instead of summed (2026-12-08):
 
-    fam, edge, line = exafs.edge_line(6.21)             # ('Nd L', 6.208, 5.2302): the La1 of the nearest L3 edge
+    fam, edge, line = exafs.edge_line(8.98)             # ('Cu K', 8.9789, 8.0478): the main line (Ka1 or La1) of the nearest K or L3 edge
     r = exafs.fitted(exp, [12], window=(line - 0.275, line + 0.275), line_kev=line)
     r.save('scan_12_fit.dat')                           # the same columns; IF is the fitted area
 
