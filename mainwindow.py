@@ -1811,6 +1811,7 @@ class MainWindow (QMainWindow):
         if self.checkSameScans()==False:
             self.ui.statusBar.showMessage('Error:: The scans are not identical or some scans have no data!!')
         else:
+            x=None              # #543: stays None when no selected scan has values in the chosen columns
             for i in self.selectedScanNums:
                 tempx=self.specData[i][str(self.ui.spXComboBox.currentText())]
                 tempy=self.specData[i][str(self.ui.spYComboBox.currentText())]
@@ -1834,7 +1835,15 @@ class MainWindow (QMainWindow):
                 if self.specPerSecond() or self.ui.spNCheckBox.checkState()!=0:
                     y,yerr=self.specYValues(y,n,g,i,ycol)     # F20, Normalize: the fit is made on what is drawn
             self.specFit=None
-            if not self.scanShapeFitApplies(self.selectedScanNums[-1]):
+            if x is None:
+                # #543 (found on real data by pytest -m private): the first scan has no values in the chosen X or
+                # Y column (no data rows, or #L names more columns than its rows hold), so nothing is drawn and
+                # there is no peak to give
+                self.ui.specPlotMplWidget.canvas.ax.set_title(title)
+                self.notify('S# %s: no values in column %s or %s, so nothing is plotted.'
+                            % (listText(np.sort(self.selectedScanNums)),self.ui.spXComboBox.currentText(),
+                               self.ui.spYComboBox.currentText()),title='Spec plot')
+            elif not self.scanShapeFitApplies(self.selectedScanNums[-1]):
                 # #410 (the owner, 2026-12-03: "We should only use it where it's applicable"): a data scan has no
                 # shape to fit, so no fit line and no Peak/Cen line on its title (3 of 3.6 s on NX scan 7)
                 self.ui.specPlotMplWidget.canvas.ax.set_title(title)
