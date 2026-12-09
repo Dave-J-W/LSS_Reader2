@@ -38,6 +38,10 @@ TIPS = {
     'folder': 'Open the study\'s folder in the system\'s file browser.',
     'figures': 'Every image of the study, in subfolders too. The image is fitted to the width of the pane.',
     'files': 'Every file of the study. A double click opens it with the system\'s program for it.',
+    'trail': 'The study\'s step cards as a flowchart, with a figure at each step, then every card: what was asked, '
+             'the smallest real check, what was found and what was decided (AGENTS.md rule 17, a trial). It is '
+             'drawn by python -m lss_toolbox.trail <study>/trail, which also checks it: real data first, forks to '
+             'the owner, no loose figures.',
 }
 
 
@@ -212,6 +216,9 @@ class StudiesWindow(QtWidgets.QMainWindow):
         self.fileList = QtWidgets.QListWidget()
         self.fileList.setToolTip(TIPS['files'])
         self.tabs.addTab(self.fileList, 'Files')
+        self.trailView = SummaryBrowser()
+        self.trailView.setToolTip(TIPS['trail'])
+        self.tabs.addTab(self.trailView, 'Trail')
         rlay.addWidget(self.tabs, 1)
         split.addWidget(right)
         split.setSizes([420, 980])
@@ -329,6 +336,7 @@ class StudiesWindow(QtWidgets.QMainWindow):
             self.figure.show_image(None, '')
             self.tabs.setTabText(1, 'Figures')
             self.tabs.setTabText(2, 'Files')
+            self.show_trail(None)
             return
         parts = [s.status]
         if s.meta.get('issue'):
@@ -363,6 +371,26 @@ class StudiesWindow(QtWidgets.QMainWindow):
             self.figureList.setCurrentRow(0)
         else:
             self.figure.show_image(None, 'No figures in this study.')
+        self.show_trail(s)
+
+    def show_trail(self, s):
+        """The Trail tab: the trail's README.md as python -m lss_toolbox.trail drew it, or how to draw it."""
+        from lss_toolbox import trail
+        folder = getattr(s, 'trail', None) if s is not None else None
+        n = len(trail.read_trail(folder)) if folder else 0
+        self.tabs.setTabText(3, 'Trail (%d)' % n if n else 'Trail')
+        self.tabs.setTabEnabled(3, bool(n))
+        if not n:
+            self.trailView.show_markdown('*No step cards in this study.*', '')
+            return
+        readme = os.path.join(folder, trail.README)
+        if os.path.isfile(readme):
+            with open(readme, encoding='utf-8', errors='replace') as f:
+                text = ''.join(line for line in f if not line.startswith('<!--'))
+        else:
+            text = ('*%d step cards, not drawn yet.* Draw them with `python -m lss_toolbox.trail %s`.'
+                    % (n, folder))
+        self.trailView.show_markdown(text, folder)
 
     def show_figure(self, row):
         s = self.current

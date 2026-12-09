@@ -61,6 +61,7 @@ class Study:
         self.title, self.status, self.meta = name, 'public' if kind == 'public' else 'private', {}
         self.summary, self.body = None, ''
         self.figures, self.tables, self.files, self.problems = [], [], [], []
+        self.trail = None                   # its trail folder of step cards, if it has one
 
     @property
     def date(self):
@@ -126,6 +127,8 @@ def read_study(path, kind):
     s.figures = [f for f in s.files if f.lower().endswith(FIGURES)]
     s.tables = [f for f in s.files if f.lower().endswith(TABLES)]
     s.summary = next((os.path.join(path, n) for n in SUMMARIES if os.path.isfile(os.path.join(path, n))), None)
+    trail = os.path.join(path, 'trail')
+    s.trail = trail if os.path.isdir(trail) else None      # step cards (lss_toolbox.trail, AGENTS.md rule 17)
     text = ''
     if s.summary:
         try:
