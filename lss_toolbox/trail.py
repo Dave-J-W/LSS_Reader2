@@ -20,12 +20,17 @@ below it:
     fork: no                   # yes: it starts machinery (a grid, a benchmark, a synthetic study, a framework)
     because:                   # for a fork: the real card that showed the simple way failing
     owner:                     # for a fork: the owner's answer
+    source:                    # backfilled only: the record it was rebuilt from (a note, a commit, an issue)
     ---
     Musing, numbers, links.
 
 ``python -m lss_toolbox.trail <folder>`` checks the trail and draws it into that folder: ``flowchart.png``, each
 card as a box with its first figure, and ``README.md``, the flowchart and then every card with its figures, which
 GitHub shows when the folder is opened. The exit status is 1 when a check fails.
+
+**A backfilled card** is one rebuilt later from a written record (a note, a study's summary, a commit, an issue
+comment, a committed figure, the owner's quoted words) rather than written at the time. It names that record in
+``source:``, is drawn marked "backfilled", and leaves empty what the record does not say.
 
 **The checks** fail on these:
 - an ``after`` that names no card, or a card that comes after itself;
@@ -76,6 +81,11 @@ class Card:
         if not words:
             return 'open'
         return words[0] if words[0] in KINDS else 'next'
+
+    @property
+    def backfilled(self):
+        """Rebuilt later from the record ``source`` names, not written when the step was taken."""
+        return bool(self.get('source'))
 
     @property
     def fork(self):
@@ -375,6 +385,9 @@ def render_png(cards, folder, problems, title, out=None):
         for line in probs:
             ax.text(x + 0.1, ty, line, fontsize=7, color='#c62828', va='center', zorder=3)
             ty += LINE
+        if c.backfilled:
+            ax.text(x + w - 0.1, y + h - 0.12, 'backfilled', fontsize=6.5, color='#777777', style='italic',
+                    ha='right', va='center', zorder=3)
     ax.set_xlim(0, W)
     ax.set_ylim(total_h, 0)
     fig.savefig(out, dpi=90, facecolor='white')
@@ -413,6 +426,8 @@ def render_markdown(cards, problems, title):
             meta[-1] += ' (why: %s)' % c.get('why synthetic')
         if c.after:
             meta.append('after ' + ', '.join(c.after))
+        if c.backfilled:
+            meta.append('backfilled from ' + c.get('source'))
         lines.append('*%s*' % ' · '.join(m for m in meta if m))
         lines.append('')
         for key, label in (('baby step', 'Smallest real check'), ('found', 'Found'), ('decision', 'Decision')):

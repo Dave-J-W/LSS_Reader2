@@ -126,6 +126,14 @@ on private data are in `docs/PRIVACY.md`.
     - `python -m lss_toolbox.trail <folder>` checks the trail and draws it: `flowchart.png`, each card with its
       first figure, and `README.md`. Tools > Studies… shows it in its Trail tab. Draw it before you push, and
       link it in the task's report.
+    - **Backfilling** past work is allowed only from written records: notes, a study's summary and header,
+      commits, issue comments, committed figures, and the owner's quoted words.
+      - Each such card names its record in `source:`, and is drawn marked "backfilled".
+      - A field the record does not support stays empty; write "none recorded" where its absence is the
+        finding, as for a baby step never taken.
+      - Its figure is a committed one, or one made again by the study's script at its commit where the data
+        are. Otherwise it has none.
+      - Backfill a trail when its work is live or its decision is questioned, not for its own sake.
 
 ## Where to commit
 

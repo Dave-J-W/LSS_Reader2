@@ -103,6 +103,17 @@ def test_the_command_draws_the_flowchart_and_the_readme(tmp_path, capsys):
     assert 'drew ' in capsys.readouterr().out
 
 
+def test_a_backfilled_card_names_its_record_and_is_marked(tmp_path):
+    folder = _good(tmp_path / 'trail')
+    _card(folder, 's11-rebuilt.md', after='s3', question='What did the note say?', data='none',
+          source='docs/notes/2026-12-08-x.md', decision='next')
+    cards = trail.read_trail(str(folder))
+    assert [c.backfilled for c in cards] == [False] * 5 + [True]
+    assert trail.main([str(folder)]) == 0
+    assert '· after s3 · backfilled from docs/notes/2026-12-08-x.md*' in (folder / trail.README).read_text(
+        encoding='utf-8')
+
+
 def test_the_command_fails_on_a_bad_trail_and_checks_without_drawing(tmp_path):
     folder = tmp_path / 'trail'
     _card(folder, 's1-x.md', question='Synthetic first?', data='synthetic', decision='adopt')
