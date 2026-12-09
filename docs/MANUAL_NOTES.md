@@ -2130,3 +2130,17 @@ One line per changed interaction; the sections above give the details, `docs/not
   axis's floor (a zero channel): Qt took 9 s to draw one such antialiased 2 px spectrum, so those segments are drawn
   unsmoothed. Above 100 spectra a line set wider in Plot options is drawn unsmoothed: antialiased 2 px lines took
   1.3 s to repaint 1000 spectra. Save image… draws the file with matplotlib as before, from what is shown.
+
+## The Scans, Ref Patch and Reflectivity plots in the atlas's style (2026-12-09)
+
+- **What:** the Scans tab, the Ref Patch windows and the Reflectivity tab are drawn like the reflectivity atlas: thin
+  error bars without caps, small filled points, a thin line joining a scan's points, the legend without a frame, and
+  the lines 60 % heavier than the prototype (the owner's "increase the line weight 60%"). Points are coloured by the
+  scan they came from: a scan has the same colour in the Ref Patch window and on the Reflectivity tab (its position
+  in the patch order). The legend names the groups ("#0 S# 6").
+- **When:** always. Plot options still override colours, lines and markers per curve.
+- **Caveats:** a point two scans share (an overlap the patch averaged) is drawn half in each colour and has no legend
+  entry of its own. A result with no scans to tell apart (single detector, Analyze, one loaded from a workbook) is
+  one curve '#0' in the first colour. A loaded `_ref.txt` file takes the colour after the result's scans. On a log
+  axis a bar that would reach zero stops at a thousandth of its point. Only these plots have changed: the others look
+  as before. What is drawn is all that changed; no number or exported file is different.

@@ -9314,6 +9314,21 @@ class MainWindow (QMainWindow):
             w.addItem('Qz %s  S# %d F# %d: %s' % ('%.4f' % f['qz'] if f['qz'] is not None else '?',f['scan'],f['frame'],
                                                  ', '.join('(%d, %d)' % tuple(p) for p in f['pixels'])))
 
+    def refScanOrder(self):
+        """The scans of a Pilatus patch result in the patch's order (the colours of the Ref Patch window: a scan's
+        position in pilrefsort; scans dropped in the identical-scans window are out of both); [] otherwise."""
+        if getattr(self,'refpatchindex',0)!=1 or not getattr(self,'pilrefsort',None):
+            return []
+        return [s for s in self.pilrefsort if s in getattr(self,'scanqzframe',{})]
+
+    def refPointScans(self,qz0):
+        """For each point of the result (its Qz before Qoff and Qz^2, as drawRefFlags matches), the scans that have a
+        point at that Qz: () when none is known (no Pilatus patch, a result from a workbook, a point no scan has)."""
+        order=self.refScanOrder()
+        if not order:
+            return [()]*len(qz0)
+        return V.scans_of(qz0,{s:np.asarray(self.scanqzframe[s],float).reshape(-1,np.atleast_2d(self.scanqzframe[s]).shape[-1])[:,0] for s in order})
+
     def drawRefFlags(self,ax,qz0,x,y):
         """Mark the points of the frames the Ref Patch checks flagged (F95):
         matched to the curve by their Qz; a point dropped from the curve has
@@ -10373,12 +10388,15 @@ class MainWindow (QMainWindow):
             if self.ui.refQzSqrCheckBox.checkState()!=0:
                 self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                 data[:,0]=data[:,0]**2
+            ax=self.ui.refRefDataPlotwidget.canvas.ax
+            logy=self.ui.refLogYCheckBox.checkState()!=0
+            order=self.refScanOrder()
             if len(data[0])!=3:  #for pilatus single scan data with left and right background
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,3],data[:,4],fmt='o',label='s')                    
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,5],fmt='-',label='lb')
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,6],fmt='-',label='rb')
-            else: 
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,1],data[:,2],fmt='o',label='#0')
+                V.points(ax,data[:,0],data[:,3],data[:,4],k=0,label='s',log=logy)
+                V.points(ax,data[:,0],data[:,5],k=1,label='lb',joined=True,log=logy,marker='')
+                V.points(ax,data[:,0],data[:,6],k=2,label='rb',joined=True,log=logy,marker='')
+            else:
+                V.by_scan(ax,data[:,0],data[:,1],data[:,2],self.refPointScans(qz0),order,label='#0',log=logy)
             self.drawRefFlags(self.ui.refRefDataPlotwidget.canvas.ax,qz0,data[:,0],data[:,1] if len(data[0])==3 else data[:,3])
             self.drawRefMasked(self.ui.refRefDataPlotwidget.canvas.ax,refnorm)
         else:
@@ -10396,14 +10414,14 @@ class MainWindow (QMainWindow):
                 if self.ui.refQzSqrCheckBox.checkState()!=0:
                     self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                     data1[:,0]=data1[:,0]**2
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data1[:,0],data1[:,1],data1[:,2],fmt='o',label='#'+str(self.selectedreffiles_rows[i]+1))
+                V.points(self.ui.refRefDataPlotwidget.canvas.ax,data1[:,0],data1[:,1],data1[:,2],k=len(self.refScanOrder())+i,label='#'+str(self.selectedreffiles_rows[i]+1),log=self.ui.refLogYCheckBox.checkState()!=0)
         # done
         if self.ui.refLogYCheckBox.checkState()!=0:
             self.ui.refRefDataPlotwidget.canvas.ax.set_yscale('log')
         else:
             self.ui.refRefDataPlotwidget.canvas.ax.set_yscale('linear')
         if self.ui.refLegendCheckBox.checkState()!=0:
-            self.ui.refRefDataPlotwidget.canvas.ax.legend(loc=self.ui.refLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.refRefDataPlotwidget.canvas.ax,loc=self.ui.refLegendLocComboBox.currentIndex()+1)
         try:
             self.ui.refRefDataPlotwidget.canvas.ax.set_title('File: '+self.specFileName+' S# '+listText(self.refResultScans()))
         except:
