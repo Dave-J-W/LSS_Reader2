@@ -51,14 +51,14 @@ def _mpl(sp, fits, ranges, logx=False, logy=False):
 
 
 def test_colours_widths_and_paths_are_the_canvas_s(panel, recorder):
-    for n in (3, 12, S.DETAIL_MAX + 1):
+    for n in (3, 12, S.DETAIL_MAX + 1, S.WIDE_MAX + 1):
         sp = sx.spectra(n, channels=256)
         panel.show_plot(dict(spectra=sp))
         st = panel.state()
         colours, _ = _mpl(sp, [], None)
         assert [s['colour'] for s in st['spectra']] == colours            # C(k % 10), as matplotlib's cycle
         detail = n <= S.DETAIL_MAX
-        assert {s['width'] for s in st['spectra']} == {S.SPECTRUM_PT if detail else S.THIN_PT}   # 2 px, 1 px (#552)
+        assert {s['width'] for s in st['spectra']} == {S.SPECTRUM_PT if n <= S.WIDE_MAX else S.THIN_PT}   # 2 px, 1 px (#552)
         assert {s['marker'] for s in st['spectra']} == {'o' if detail else 'None'}
         bars = [i for i in sx.view_items(panel, pg.PlotCurveItem) if i.opts['connect'] == 'pairs']
         lines = [i for i in sx.view_items(panel, pg.PlotCurveItem) if i.opts['connect'] != 'pairs']
@@ -553,10 +553,11 @@ def test_a_wide_line_down_to_a_log_floor_is_smooth_only_off_it(panel, recorder):
     assert time.perf_counter() - t0 < 2.0                 # was 9 s antialiased (#552's note)
     panel.show_plot(dict(spectra=sp))                     # linear: no floor, the line smooth throughout
     assert not floor.isVisible() and line.opts['connect'] in ('all', 'finite') and bars.opts['antialias']
-    panel.show_plot(dict(spectra=sx.spectra(30), logy=True))   # 1 px lines above DETAIL_MAX: smooth everywhere
+    n = S.WIDE_MAX + 1
+    panel.show_plot(dict(spectra=sx.spectra(n, channels=64), logy=True))   # 1 px lines above WIDE_MAX: smooth
     assert all(panel._pool[k][1].opts['connect'] in ('all', 'finite') and panel._pool[k][1].opts['antialias']
-               for k in range(30))
-    panel.plot_options = lambda: dict(linewidth=2.5)            # wide by choice above DETAIL_MAX: never smoothed
-    panel.show_plot(dict(spectra=sx.spectra(30), logy=True))
-    assert not any(panel._pool[k][1].opts['antialias'] or panel._pool[k][0].opts['antialias'] for k in range(30))
+               for k in range(n))                                     # everywhere
+    panel.plot_options = lambda: dict(linewidth=2.5)            # wide by choice above WIDE_MAX: never smoothed
+    panel.show_plot(dict(spectra=sx.spectra(n, channels=64), logy=True))
+    assert not any(panel._pool[k][1].opts['antialias'] or panel._pool[k][0].opts['antialias'] for k in range(n))
     assert recorder.exceptions == []

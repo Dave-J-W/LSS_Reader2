@@ -10,13 +10,14 @@ mplwidget.MARKER_STYLE, lss_core.residuals), checked against matplotlib where it
 - each spectrum is one data path and one bar path (``connect='pairs'``) in matplotlib's colour cycle: spectrum k in
   C(k % 10) (MEASURED, matplotlib 3.11.2). Later spectra lie on top, and every bar under every data line (the bars'
   zorder 1.9, the lines' 2);
-- up to DETAIL_MAX spectra, markers, 2 px lines and bars (SPECTRUM_PT) and a legend entry each; above, 1 px lines
-  (THIN_PT), no markers and the legend collapsed (the comments of DETAIL_MAX and SPECTRUM_PT have the numbers);
+- up to DETAIL_MAX spectra, markers and a legend entry each; above, no markers and the legend collapsed. Lines and
+  bars 2 px (SPECTRUM_PT) up to WIDE_MAX spectra, 1 px (THIN_PT) above (the comments of DETAIL_MAX, SPECTRUM_PT
+  and WIDE_MAX have the numbers);
 - drawn to look like the matplotlib canvas (#552; the owner chose "E plus styling" after a race,
   docs/notes/2026-12-09-mca-plot-style.md): lines and markers antialiased, matplotlib's own font (DejaVu Sans, from
   its mpl-data), its automatic ticks (AutoLocator) and 10ⁿ labels on a log axis, the axes boxed, the end ticks
   labelled, and a margin round the text as tight_layout's. A pen wider than 1 px is antialiased only up to
-  DETAIL_MAX spectra, drawn as separate segments, and not where its curve runs to a log floor: those segments are
+  WIDE_MAX spectra, drawn as separate segments, and not where its curve runs to a log floor: those segments are
   drawn apart, unsmoothed (AA_WIDE_PX);
 - on a log axis, values <= 0 are drawn FLOOR_DECADES below the smallest positive value, out of every view the user
   can reach (``ViewBox.setLimits``). matplotlib clipped them to 1e-1000, so an isolated channel between zeros was a
@@ -46,15 +47,17 @@ PT_PX = 100.0 / 72.0      # the canvas drew at figure.dpi 100 (MEASURED): one po
 LINE_PT = 1.5             # matplotlib's lines.linewidth (MEASURED)
 MARKER_PT = 6.0           # matplotlib's lines.markersize (MEASURED)
 EDGE_PT = 1.0             # matplotlib's lines.markeredgewidth
-THIN_PT = 0.72            # one pixel: the spectra's lines and bars above DETAIL_MAX
-SPECTRUM_PT = 1.44        # two pixels: the spectra's lines and bars up to DETAIL_MAX (#552, the owner: "the lines are
+THIN_PT = 0.72            # one pixel: the spectra's lines and bars above WIDE_MAX
+SPECTRUM_PT = 1.44        # two pixels: the spectra's lines and bars up to WIDE_MAX (#552, the owner: "the lines are
 #                           too visually thin anyway, please increase them by ~2x"; 1.5 pt before #552). MEASURED
 #                           (race of #552, Windows Qt, 3022 x 600, 2048 channels, antialiased; one run each), a repaint:
 #                           20 spectra 0.555 s as one path, 0.043 s as separate segments, 0.010 s at 1 px; 100 spectra
-#                           2.77, 0.147 and 0.012 s; 1000 spectra 24.3, 1.32 and 0.11 s. So 2 px, as segments, only
-#                           where the markers are drawn too
-DETAIL_MAX = 20           # up to 20 spectra: markers, 2 px lines and a legend entry each; above, 1 px lines, no
-#                           markers, the legend collapsed. MEASURED (#475 plan, offscreen, 3022 x 399, 2048 channels):
+#                           2.77, 0.147 and 0.012 s; 1000 spectra 24.3, 1.32 and 0.11 s. So 2 px, as segments, up to
+#                           WIDE_MAX spectra
+WIDE_MAX = 100            # 2 px lines up to here, 1 px above: the owner chose 100 over 20 (#552, "Go to 100") for a
+#                           repaint of 0.15 s at 100 spectra (SPECTRUM_PT's numbers; docs/notes/2026-12-09-mca-plot-style.md)
+DETAIL_MAX = 20           # up to 20 spectra: markers and a legend entry each; above, no markers, the legend
+#                           collapsed (the lines' width: WIDE_MAX). MEASURED (#475 plan, offscreen, 3022 x 399, 2048 channels):
 #                           20 spectra with markers and 2 px lines build in 0.17 s, repaint in 0.06 s and zoom in
 #                           0.04 s; 50 take 0.40, 0.16 and 0.10 s. A 2 px line repaints about 10 times slower than a
 #                           1 px one (100 spectra: 0.26 against 0.025 s); 300 spectra of 1 px lines build in 0.48 s
@@ -83,7 +86,7 @@ TICK_PAD_PX = 5           # matplotlib's xtick.major.pad: 3.5 pt between a tick 
 PAD_FONTS = 1.08          # the margin round the outermost text, in font sizes: tight_layout's pad
 END_LABEL_FONTS = 1.6     # how far (font sizes) an x tick label may run past the axis's end: half of '10000' in
 #                           DejaVu Sans, so the end ticks are labelled as matplotlib labels them
-AA_WIDE_PX = 1.0          # pens up to 1 px antialiased everywhere; wider ones up to DETAIL_MAX spectra, as separate
+AA_WIDE_PX = 1.0          # pens up to 1 px antialiased everywhere; wider ones up to WIDE_MAX spectra, as separate
 #                           segments (SPECTRUM_PT's numbers), and not across a log floor: a wider antialiased pen down
 #                           to one (a zero channel drawn FLOOR_DECADES down) took Qt 9 s for one spectrum at log y on,
 #                           against 0.010 s at 1 px (MEASURED, docs/notes/2026-12-09-mca-plot-style.md)
@@ -608,14 +611,14 @@ class SpectraPanel(QtWidgets.QWidget):
         self._update_buttons()
 
     def _style_curves(self, p, opts):
-        detail = len(p['spectra']) <= DETAIL_MAX
+        detail, wide = len(p['spectra']) <= DETAIL_MAX, len(p['spectra']) <= WIDE_MAX
         cyc = cycle_colours()
         entry = (opts.get('plots') or {}).get(self.plot_id()) or {}
         rules = [r for r in entry.get('curves') or [] if mplwidget.curve_rule_set(r)]
         lw, ms = float(opts.get('linewidth') or 0), float(opts.get('markersize') or 0)
         out = []
         for k, s in enumerate(p['spectra']):
-            st = dict(colour=cyc[k % len(cyc)], width=SPECTRUM_PT if detail else THIN_PT, style='-',
+            st = dict(colour=cyc[k % len(cyc)], width=SPECTRUM_PT if wide else THIN_PT, style='-',
                       marker='o' if detail else 'None', size=MARKER_PT)
             out.append(styled(st, mplwidget._rule_for(rules, k + 1, s['label']), lw, ms))
         n = len(out)
@@ -640,7 +643,7 @@ class SpectraPanel(QtWidgets.QWidget):
                 self.vb.addItem(it, ignoreBounds=True)   # straight in, no auto-range (skill; #475)
             self._pool.append(items)
         self._drawn = []
-        smooth = len(sp) <= DETAIL_MAX            # wide pens antialiased only up to here (AA_WIDE_PX)
+        smooth = len(sp) <= WIDE_MAX              # wide pens antialiased only up to here (AA_WIDE_PX)
         for k, (bars, line, sym) in enumerate(self._pool):
             if k >= len(sp):
                 for it in (bars, line, sym, self._floors.get(('s', k))):
