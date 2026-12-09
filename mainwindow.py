@@ -718,13 +718,20 @@ class MainWindow (QMainWindow):
             self.notify('Could not open the documentation; it is at %s' % url.toString(),title='Documentation')
 
     def showAbout(self):
-        cwd=os.path.dirname(resource('mainwindow.py'))
-        files=['mainwindow.py','mainwindow.ui','LSS_Reader.py','mca_routines.py','mplwidget.py','spec_routines.py','TwoDDetector.py','logo.png']
-        fname=[cwd+'/'+fname for fname in files if os.path.exists(cwd+'/'+fname)]
-        # a packaged build holds no .py files: date it by its .ui file and logo, or the executable
-        updateTime=max([os.path.getmtime(fn) for fn in fname] or [os.path.getmtime(sys.executable)])
         import lss_core
-        self.messageBox('LSS-Reader\n Version: '+lss_core.__version__+'\nLast Update: '+time.strftime("%m/%d/%Y %I:%M:%S %p",time.localtime(updateTime))+'\nCopyright belongs to:\n\tWei Bu <weibu1977@gmail.com>\n\tMrinal K Bera <nayanbera@gmail.com>',title='About')
+        from lss_core import buildinfo
+        # the commit and its time (owner, 2026-12-09); the file dates only when the commit can't be told
+        built = buildinfo.describe()
+        if built is not None:
+            when = 'Commit: ' + built
+        else:
+            cwd=os.path.dirname(resource('mainwindow.py'))
+            files=['mainwindow.py','mainwindow.ui','LSS_Reader.py','mca_routines.py','mplwidget.py','spec_routines.py','TwoDDetector.py','logo.png']
+            fname=[cwd+'/'+fname for fname in files if os.path.exists(cwd+'/'+fname)]
+            # a packaged build holds no .py files: date it by its .ui file and logo, or the executable
+            updateTime=max([os.path.getmtime(fn) for fn in fname] or [os.path.getmtime(sys.executable)])
+            when = 'Last Update: '+time.strftime("%m/%d/%Y %I:%M:%S %p",time.localtime(updateTime))
+        self.messageBox('LSS-Reader\n Version: '+lss_core.__version__+'\n'+when+'\nCopyright belongs to:\n\tWei Bu <weibu1977@gmail.com>\n\tMrinal K Bera <nayanbera@gmail.com>',title='About')
         
     def openSpecFile(self,fname=None):
         self.ui.statusBar.clearMessage()       

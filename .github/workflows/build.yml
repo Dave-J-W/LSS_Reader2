@@ -25,6 +25,9 @@ jobs:
           python-version: '3.13'
       - name: Install the pinned libraries
         run: pip install -r packaging/requirements-build.txt
+      - name: Record the commit for Help > About (lss_core/buildinfo.py)
+        shell: bash
+        run: git log -1 --format='%h %cI' > lss_core/_commit.txt && cat lss_core/_commit.txt
       - name: Build
         run: pyinstaller --noconfirm packaging/lss_reader.spec
       - name: Self-test (Windows)

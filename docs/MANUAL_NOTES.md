@@ -2130,3 +2130,13 @@ One line per changed interaction; the sections above give the details, `docs/not
   axis's floor (a zero channel): Qt took 9 s to draw one such antialiased 2 px spectrum, so those segments are drawn
   unsmoothed. Above 100 spectra a line set wider in Plot options is drawn unsmoothed: antialiased 2 px lines took
   1.3 s to repaint 1000 spectra. Save image… draws the file with matplotlib as before, from what is shown.
+
+## Help > About shows the commit and its time (2026-12-09)
+
+- **What:** About shows `Commit: <short hash> (<date> <time>)`, the commit this copy runs and the commit's time
+  in the PC's time zone (owner, 2026-12-09: "make About show the commit and time instead"). It replaces "Last
+  Update", the newest date of the window's files. That date misled: an update rewrites only the files that
+  changed, so it could be hours older than the version running.
+- **Where it comes from:** a clone asks git (`lss_core/buildinfo.py`); a packaged build reads the line its build
+  wrote (`lss_core/_commit.txt`).
+- **Caveat:** without either, for example in a build made by hand, About shows "Last Update" as before.
