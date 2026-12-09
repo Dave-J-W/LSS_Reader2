@@ -25,8 +25,8 @@ from matplotlib.collections import LineCollection
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Polygon
 
-SCAN_COLOURS = ('#2f6fdf', '#d95f02', '#1b9e77', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d')
-DATASET_COLOURS = ('#1f4e9c', '#c2410c', '#15803d', '#7e22ce', '#be185d', '#4d7c0f', '#a16207', '#0e7490')
+from views import plot as V
+from views.plot import DATASET_COLOURS, SCAN_COLOURS
 # the error budget's parts, in the order and colours of Help › Error contributions (errorwindow.COLOURS)
 PART_ORDER = ('counting_signal', 'counting_background', 'excess', 'monitor', 'patch', 'between_scans')
 PART_COLOURS = {'counting_signal': '#257de0', 'counting_background': '#f47230', 'excess': '#00b894',
@@ -175,7 +175,7 @@ def _draw_points(ax, at, style, d, picks, many):
     q = at.qz
     ok = np.isfinite(y) & (y > 0)
     if style.curve:
-        ax.plot(q[ok], y[ok], '-', lw=0.5, color=GREY if not many else _colour(at, style, d, -1), alpha=0.8,
+        ax.plot(q[ok], y[ok], '-', lw=V.CURVE_LW, color=GREY if not many else _colour(at, style, d, -1), alpha=0.8,
                 zorder=1)
     groups = {}
     for i in np.nonzero(ok)[0]:
@@ -189,9 +189,9 @@ def _draw_points(ax, at, style, d, picks, many):
         c0 = _colour(at, style, d, key[0])
         _draw_errors(ax, q[idx], y[idx], sig[idx], None if parts is None else {n: v[idx] for n, v in parts.items()},
                      at.sigma_meas[idx] * (y[idx] / at.r[idx]) if style.rrf else at.sigma_meas[idx], style, c0, q)
-        kw = dict(ls='none', marker='o', ms=3.4, mfc=c0, mec=c0, mew=0.4, zorder=4, picker=5)
+        kw = dict(ls='none', marker='o', ms=3.4, mfc=c0, mec=c0, mew=V.MARKER_MEW, zorder=4, picker=5)
         if many:                               # the comparison: a shape per dataset, the later ones open
-            kw.update(marker=MARKERS[d % len(MARKERS)], mfc=c0 if d == 0 else 'none', mew=0.9, ms=4.0)
+            kw.update(marker=MARKERS[d % len(MARKERS)], mfc=c0 if d == 0 else 'none', mew=0.9 * V.WEIGHT, ms=4.0)
         if len(key) > 1:
             c1 = _colour(at, style, d, key[1])
             kw.update(fillstyle='left', mfcalt=c1, mec='#333333')
@@ -200,7 +200,7 @@ def _draw_points(ax, at, style, d, picks, many):
 
 
 def _clip(y, lo):
-    return np.where(lo > 0, lo, y * 1e-3)
+    return np.where(lo > 0, lo, y * V.LOG_CLIP)
 
 
 def _draw_errors(ax, q, y, sig, parts, meas, style, colour, allq):
@@ -211,7 +211,7 @@ def _draw_errors(ax, q, y, sig, parts, meas, style, colour, allq):
         s = (meas if mode == '1sigma_meas' else sig) * (2 if mode == '2sigma' else 1)
         s = np.where(np.isfinite(s), s, 0.0)
         lo = _clip(y, y - s)
-        ax.vlines(q, lo, y + s, colors=colour, lw=0.8, alpha=0.75, zorder=3)
+        ax.vlines(q, lo, y + s, colors=colour, lw=V.ERROR_LW, alpha=V.ERROR_ALPHA, zorder=3)
         return
     if mode in ('band1', 'band2'):
         k = 2 if mode == 'band2' else 1
@@ -223,7 +223,7 @@ def _draw_errors(ax, q, y, sig, parts, meas, style, colour, allq):
         _violins(ax, q, y, sig, colour, allq)
         return
     if parts is None:                          # no parts: plain bars, and the legend says so
-        ax.vlines(q, _clip(y, y - sig), y + sig, colors=colour, lw=0.8, alpha=0.75, zorder=3)
+        ax.vlines(q, _clip(y, y - sig), y + sig, colors=colour, lw=V.ERROR_LW, alpha=V.ERROR_ALPHA, zorder=3)
         return
     names = [n for n in PART_ORDER if n in parts]
     if mode == 'stack_share':
@@ -238,10 +238,10 @@ def _draw_errors(ax, q, y, sig, parts, meas, style, colour, allq):
                 L = sig[i] * share                 # the part's share of the variance, of σ's length
                 if not np.isfinite(L) or L <= 0:
                     continue
-                segs += [((q[i], up), (q[i], up + L)), ((q[i], max(lo - L, y[i] * 1e-3)), (q[i], lo))]
+                segs += [((q[i], up), (q[i], up + L)), ((q[i], max(lo - L, y[i] * V.LOG_CLIP)), (q[i], lo))]
                 cols += [PART_COLOURS[n]] * 2
                 up, lo = up + L, lo - L
-        ax.add_collection(LineCollection(segs, colors=cols, lw=2.2, zorder=3, capstyle='butt'))
+        ax.add_collection(LineCollection(segs, colors=cols, lw=2.2 * V.WEIGHT, zorder=3, capstyle='butt'))
     elif mode == 'stack_own':
         dx = _spacing(allq) * 0.12
         segs, cols = [], []
@@ -250,9 +250,9 @@ def _draw_errors(ax, q, y, sig, parts, meas, style, colour, allq):
             for i in range(len(q)):
                 s = parts[n][i]
                 if np.isfinite(s) and s > 0:
-                    segs.append(((q[i] + off, max(y[i] - s, y[i] * 1e-3)), (q[i] + off, y[i] + s)))
+                    segs.append(((q[i] + off, max(y[i] - s, y[i] * V.LOG_CLIP)), (q[i] + off, y[i] + s)))
                     cols.append(PART_COLOURS[n])
-        ax.add_collection(LineCollection(segs, colors=cols, lw=0.9, zorder=3))
+        ax.add_collection(LineCollection(segs, colors=cols, lw=0.9 * V.WEIGHT, zorder=3))
 
 
 def _spacing(q):
@@ -269,7 +269,7 @@ def _violins(ax, q, y, sig, colour, allq, n=40):
         s = sig[i]
         if not (np.isfinite(s) and s > 0 and y[i] > 0):
             continue
-        v = np.linspace(max(y[i] - 3 * s, y[i] * 1e-3), y[i] + 3 * s, n)
+        v = np.linspace(max(y[i] - 3 * s, y[i] * V.LOG_CLIP), y[i] + 3 * s, n)
         dens = np.exp(-0.5 * ((v - y[i]) / s) ** 2)
         xs = np.concatenate([q[i] + w * dens, (q[i] - w * dens)[::-1]])
         ys = np.concatenate([v, v[::-1]])

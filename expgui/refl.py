@@ -36,7 +36,7 @@ DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0
                 factors=None)
 ROI_BAD_PIXEL_FACTOR = 10           # the owner, 2026-12-02 (#395): when the pass is used, the factor is 10
 ERRORS = (('default', 'budget, counting × 1.12 (default)'), ('budget', 'budget'), ('legacy', 'legacy'))
-SCAN_COLOURS = ('#2f6fdf', '#d95f02', '#1b9e77', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d')
+from views.plot import SCAN_COLOURS
 MUTED = '#6b7280'
 
 
