@@ -3220,24 +3220,24 @@ class MainWindow (QMainWindow):
                 x=data[:,2]
                 self.ui.mcaIntPlotMplWidget.canvas.ax.set_xlabel('Energy (keV)')
             two=data.shape[1]>=7                    # F110: the reader's fit (default) and XeRay beside it
-            self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(x,y,yerr,fmt='o',label='#0 reader\'s fit' if two else '#0')
+            iax=self.ui.mcaIntPlotMplWidget.canvas.ax
+            V.points(iax,x,y,yerr,k=len(iax.containers),label='#0 reader\'s fit' if two else '#0',fmt='o')
             if two:
-                self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(x,data[:,5],data[:,6],fmt='s',mfc='none',
-                                                               label='#0 XeRay')
+                V.points(iax,x,data[:,5],data[:,6],k=len(iax.containers),label='#0 XeRay',fmt='s',mfc='none')
             pm=self.mcaPymcaAligned()
             if pm is not None and len(pm)==len(x):       # the PyMca option (owner, 2026-11-29)
                 k=[i for i,v in enumerate(pm) if v is not None]
                 if k:
-                    self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(np.asarray(x)[k],[pm[i][0] for i in k],
-                                                                   [pm[i][1] for i in k],fmt='^',mfc='none',
-                                                                   label='#0 PyMca (SNIP 0.15 keV)')
+                    V.points(iax,np.asarray(x)[k],[pm[i][0] for i in k],[pm[i][1] for i in k],k=len(iax.containers),
+                             label='#0 PyMca (SNIP 0.15 keV)',fmt='^',mfc='none')
         except:
             self.messageBox('no mca integral data to process.')
         if len(self.selectedmcafiles_rows)!=0: #plot the loaded mca int data
             for i in range(len(self.selectedmcafiles_rows)):
                 data1=np.loadtxt(str(self.mcafiles[self.selectedmcafiles_rows[i]]),comments='#')
-                self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(data1[:,0],data1[:,1],data1[:,2],fmt='o',label='#'+str(self.selectedmcafiles_rows[i]+1))
-        self.ui.mcaIntPlotMplWidget.canvas.ax.legend(loc=2,frameon=False,scatterpoints=0,numpoints=1)
+                iax=self.ui.mcaIntPlotMplWidget.canvas.ax
+                V.points(iax,data1[:,0],data1[:,1],data1[:,2],k=len(iax.containers),label='#'+str(self.selectedmcafiles_rows[i]+1),fmt='o')
+        V.legend(self.ui.mcaIntPlotMplWidget.canvas.ax,loc=2)
         self.ui.mcaIntPlotMplWidget.canvas.draw()
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
@@ -6259,7 +6259,7 @@ class MainWindow (QMainWindow):
                 # #448: subtracted from its own sum (was datagioxs, the group before's); exact errors (lss_core.gioxs)
                 self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
-                self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],fmt='o-',label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
+                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
             else:
                 data=data/aveframe
                 errordata=np.sqrt(errordata)/aveframe
@@ -6269,11 +6269,11 @@ class MainWindow (QMainWindow):
                 #print datasum[:,0]
                 #print self.gioxsdata[i][:,0]
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1])+'_gio.txt'
-                self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],fmt='o-',label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
+                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
        # self.uipdgioxs.plotWidget.canvas.ax.clear()
        # self.uipdgioxs.plotWidget.canvas.ax.errorbar(bgdata[:,0],bgdata[:,1],bgdata[:,2],fmt='o-')
-        self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],fmt='o-',label='background')
-        self.uipdgioxs.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
+        V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='background')
+        V.legend(self.uipdgioxs.plotWidget.canvas.ax)
         self.uipdgioxs.plotWidget.canvas.ax.set_yscale('log')
         self.uipdgioxs.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
         self.uipdgioxs.plotWidget.canvas.ax.set_ylabel('Intensity')
@@ -11559,23 +11559,16 @@ class MainWindow (QMainWindow):
                                                absnum=self.pilSelected_AbsNum[j],terms=self.selCutTerms.get(i))
                 self.cutLabel[i]=' '.join(itemLabels(self.ui.imageListWidget.item(i)))
         if self.ui.gixSumCheckBox.checkState()!=0:
-            if self.ui.cutErrorbarCheckBox.checkState()!=0:
-                self.ui.cutPlotMplWidget.canvas.ax.errorbar(self.cutData[-1][:,0],self.cutData[-1][:,1],self.cutData[-1][:,2],fmt='o-',label=self.cutLabel[-1])
-            else:
-                self.ui.cutPlotMplWidget.canvas.ax.plot(self.cutData[-1][:,0],self.cutData[-1][:,1],'o',label=self.cutLabel[-1])
+            cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
+            V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[-1][:,0],self.cutData[-1][:,1],self.cutData[-1][:,2] if cerr else None,k=0,joined=cerr,log=self.ui.cutLogYCheckBox.checkState()!=0,label=self.cutLabel[-1])
 
         else:
             fact=1
-            if self.ui.cutErrorbarCheckBox.checkState()!=0:
-                for i in self.selectedPilFramesNums:
-                    self.ui.cutPlotMplWidget.canvas.ax.errorbar(self.cutData[i][:,0],fact*self.cutData[i][:,1],fact*self.cutData[i][:,2],fmt='-',label=self.cutLabel[i])
-                    if self.ui.cutOffsetCheckBox.checkState()!=0:
-                        fact=fact*float(self.ui.cutOffsetLineEdit.text())
-            else:
-                for i in self.selectedPilFramesNums:
-                    self.ui.cutPlotMplWidget.canvas.ax.plot(self.cutData[i][:,0],fact*self.cutData[i][:,1],'-',label=self.cutLabel[i])
-                    if self.ui.cutOffsetCheckBox.checkState()!=0:
-                        fact=fact*float(self.ui.cutOffsetLineEdit.text())
+            cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
+            for n,i in enumerate(self.selectedPilFramesNums):
+                V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[i][:,0],fact*self.cutData[i][:,1],fact*self.cutData[i][:,2] if cerr else None,k=n,joined=True,markers=False,log=self.ui.cutLogYCheckBox.checkState()!=0,label=self.cutLabel[i])
+                if self.ui.cutOffsetCheckBox.checkState()!=0:
+                    fact=fact*float(self.ui.cutOffsetLineEdit.text())
         self.updateCutPlotData()
 
     def cutGeometry(self,j):
@@ -11681,10 +11674,8 @@ class MainWindow (QMainWindow):
                 fin=np.where(self.pilXbin[0,:]<=end)[0][-1]
                 xaxis=self.pilYbin[:,0]
                 self.cutData=np.vstack((xaxis,np.sum(self.pilDataBin[:,ini:fin],axis=1),np.sqrt(np.sum(self.pilErrorDataBin[:,ini:fin]**2,axis=1)))).transpose()
-        if self.ui.cutErrorbarCheckBox.checkState()!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.errorbar(self.cutData[:,0],self.cutData[:,1],self.cutData[:,2],fmt='b-',label='GID Cut')
-        else:
-            self.ui.cutPlotMplWidget.canvas.ax.plot(self.cutData[:,0],self.cutData[:,1],'b-',label='GID Cut')
+        cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
+        V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[:,0],self.cutData[:,1],self.cutData[:,2] if cerr else None,colour_='b',joined=True,markers=False,log=self.ui.cutLogYCheckBox.checkState()!=0,label='GID Cut')
         self.updateCutPlotData()
     
     def setupCutFit(self):
@@ -12849,14 +12840,14 @@ class MainWindow (QMainWindow):
             self.cutFitResults.append((label,groups))
             dist=self.gidCutDistanceErrors(groups) if label=='GID cut' else None
             self.cutFitDistance.append(dist)
-            colour='C%d' % (k%10) if label!='GID cut' else 'k'
+            colour=V.colour(k) if label!='GID cut' else 'k'
             for g in groups:
                 if not g.peaks or not np.all(np.isfinite(g.window)):
                     continue
                 xx=np.linspace(g.window[0],g.window[1],400)
-                self.cutFitArtists+=ax.plot(xx,scale*g.model(xx),'--',color=colour,lw=1.2)
+                self.cutFitArtists.append(V.fit_line(ax,xx,scale*g.model(xx),colour_=colour,ls='--'))
                 for p in g.peaks:
-                    self.cutFitArtists.append(ax.axvline(p.centre,color=colour,lw=0.6,ls=':'))
+                    self.cutFitArtists.append(V.ref_line(ax,x=p.centre,colour_=colour,ls=':'))
             good=[g for g in groups if g.ok]
             text='; '.join(g.summary() for g in groups) if groups else 'no fit'
             if dist:
@@ -15514,7 +15505,7 @@ class MainWindow (QMainWindow):
         if self.cutGrid!=0:
             self.ui.cutPlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.cutLegendCheckBox.checkState()!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.legend(loc=self.ui.cutLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.cutPlotMplWidget.canvas.ax,loc=self.ui.cutLegendLocComboBox.currentIndex()+1)
         self.ui.cutPlotMplWidget.canvas.draw()
         
     def saveCutData(self):
@@ -15803,6 +15794,7 @@ class MainWindow (QMainWindow):
             style='-'
         elif self.ui.onedStyComboBox.currentIndex()==2:
             style='o-'
+        marks,join='o' in style,'-' in style           # the toolkit's markers and joining line (views.plot)
         if  len(self.selectedplotfiles_rows)!=0: #plot plot files
             for i in range(len(self.selectedplotfiles_rows)):
                 try:
@@ -15813,14 +15805,14 @@ class MainWindow (QMainWindow):
                 data1=data1[np.argsort(data1[:,0])]
                 datalabel=paths.base(self.plotfiles[self.selectedplotfiles_rows[i]])
                 try:
-                    self.ui.PlotMplWidget.canvas.ax.errorbar(data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],data1[:,2]*self.plotscale[i][2],fmt=style,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
+                    V.points(self.ui.PlotMplWidget.canvas.ax,data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],data1[:,2]*self.plotscale[i][2],k=i,markers=marks,joined=join,log=self.ui.plotLogYCheckBox.checkState()!=0,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
                 except:
-                    self.ui.PlotMplWidget.canvas.ax.plot(data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],'-',label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
+                    V.points(self.ui.PlotMplWidget.canvas.ax,data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],None,k=i,markers=False,joined=True,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
         if self.fitplotstatus!=0:  #add fit result
             fitdata=np.array(self.peakfitdata)
             fitbgdata=np.array(self.peakbgfitdata)
-            self.ui.PlotMplWidget.canvas.ax.plot(fitdata[:,0],fitdata[:,1],'r-',label=self.peakFitLabel())
-            self.ui.PlotMplWidget.canvas.ax.plot(fitbgdata[:,0],fitbgdata[:,1],'g-')
+            V.fit_line(self.ui.PlotMplWidget.canvas.ax,fitdata[:,0],fitdata[:,1],colour_='r',ls='-',label=self.peakFitLabel())
+            V.fit_line(self.ui.PlotMplWidget.canvas.ax,fitbgdata[:,0],fitbgdata[:,1],colour_='g',ls='-')
         self.drawPeakFitResiduals(self.ui.PlotMplWidget.canvas.ax,self.fitplotstatus!=0)   # F74
         if self.ui.plotLogXCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.set_xscale('log')
@@ -15829,7 +15821,7 @@ class MainWindow (QMainWindow):
         if self.ui.plotGridCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.plotLegendCheckBox.checkState()!=0:
-            self.ui.PlotMplWidget.canvas.ax.legend(loc=self.ui.plotLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.PlotMplWidget.canvas.ax,loc=self.ui.plotLegendLocComboBox.currentIndex()+1)
         self.ui.PlotMplWidget.canvas.ax.set_xlabel('X', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.set_ylabel('Y', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.tick_params(labelsize=ticksize)
@@ -15845,6 +15837,7 @@ class MainWindow (QMainWindow):
             style='-'
         elif self.ui.onedStyComboBox.currentIndex()==2:
             style='o-'
+        marks,join='o' in style,'-' in style           # the toolkit's markers and joining line (views.plot)
         if  len(self.selectedplotfiles_rows)!=0: #plot plot files
             for i in range(len(self.selectedplotfiles_rows)):
                 data1=np.loadtxt(str(self.plotfiles[self.selectedplotfiles_rows[i]]), comments='#')
@@ -15855,7 +15848,7 @@ class MainWindow (QMainWindow):
                 y=np.gradient(y)
                 self.gradata=np.vstack((x,y)).T
                 datalabel=paths.base(self.plotfiles[self.selectedplotfiles_rows[i]])
-                self.ui.PlotMplWidget.canvas.ax.plot(self.gradata[:,0],self.gradata[:,1],style,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
+                V.points(self.ui.PlotMplWidget.canvas.ax,self.gradata[:,0],self.gradata[:,1],None,k=i,markers=marks,joined=join,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
         if self.ui.plotLogXCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.set_xscale('log')
         if self.ui.plotLogYCheckBox.checkState()!=0:
@@ -15863,7 +15856,7 @@ class MainWindow (QMainWindow):
         if self.ui.plotGridCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.plotLegendCheckBox.checkState()!=0:
-            self.ui.PlotMplWidget.canvas.ax.legend(loc=self.ui.plotLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.PlotMplWidget.canvas.ax,loc=self.ui.plotLegendLocComboBox.currentIndex()+1)
         self.ui.PlotMplWidget.canvas.ax.set_xlabel('X', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.set_ylabel('Y', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.set_title('Derivative', fontsize=labelsize)

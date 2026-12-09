@@ -19,6 +19,7 @@ from PyQt5.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout, QLabel, QListWid
                              QSplitter, QVBoxLayout, QWidget)
 
 from lss_core import compare
+from views import plot as V
 from mplwidget import MplWidget
 
 RID_ROLE = Qt.UserRole + 20
@@ -169,18 +170,19 @@ class CompareTab(QWidget):
         for k, e in enumerate(shown):
             d = e.data
             err = d[:, 2] if d.shape[1] > 2 else None
-            ax.errorbar(d[:, 0], d[:, 1], err, fmt='o-', ms=3, lw=0.8, color='C%d' % (k % 10), label=e.title())
+            V.points(ax, d[:, 0], d[:, 1], err, k=k, joined=True, log=True, label=e.title())
         if shown:
             ax.set_yscale('log')
-            ax.legend(fontsize='small', frameon=False)
+            for t in V.legend(ax).get_texts():
+                t.set_fontsize('small')
         ax.set_ylabel(self.label())
         if rax is not None:
             ref = shown[0]
             for k, e in enumerate(shown[1:], start=1):
                 q, r, s = compare.ratio(ref.data, e.data)
                 if len(q):
-                    rax.errorbar(q, r, s, fmt='o-', ms=3, lw=0.8, color='C%d' % (k % 10))
-            rax.axhline(1.0, color='0.5', lw=0.8)
+                    V.points(rax, q, r, s, k=k, joined=True)
+            V.ref_line(rax, y=1.0, colour_='0.5', ls='-')
             rax.set_ylabel('ratio to %s' % ref.rid, fontsize='small')
             rax.set_xlabel('Qz (1/Å)')
             ax.tick_params(labelbottom=False)
