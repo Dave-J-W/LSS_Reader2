@@ -11754,6 +11754,26 @@ class MainWindow (QMainWindow):
                 return absorbers.energy_kev(wl),'from the wavelength of scan %s' % self.mcaScanOf.get(i)
         return None,''
 
+    @staticmethod
+    def mcaRunWidthWhy(meas,beam,energies):
+        """Why Fit lines did not measure the detector's width from the run (#459), in the window's words: the
+        core's reason (``meas['why']``), except where the elastic peak was found at the edge of its search and the
+        selected spectra's #Energy spans more than 1 eV. Then the cause is the beam moving across the selection (an
+        energy scan), which smears the elastic peak on the series' sum, not a calibration that is off, as the core's
+        reason says (gidder, 2026-12-08, on #531's real energy scans). Words only: what was measured or used is not
+        changed."""
+        why=(meas or {}).get('why') or 'not used'
+        es=[float(e) for e in energies if isinstance(e,(int,float)) and e>0]
+        centre=(meas or {}).get('centre')
+        if not es or beam is None or centre is None or max(es)-min(es)<=1e-3:
+            return why
+        if fluorescence.ELASTIC_SEARCH_KEV-abs(centre-beam)>fluorescence.ELASTIC_CENTRE_EDGE:
+            return why
+        return ('the beam energy changes across the selection (%.4g to %.4g keV), so the elastic peak moves across the '
+                'series\' sum, and the fit found it at the edge of its search, %+.3g keV from the first spectrum\'s '
+                '%.4g keV; select one energy to measure the width, or %s'
+                % (min(es),max(es),centre-beam,beam,fluorescence.SET_NOISE))
+
     def drawMcaLineMarkers(self):
         """#170: the markers the Lines choice asks for, on the spectra panel, which places their labels and hides the
         ones that would overlap at every zoom (#475). Returns them."""
@@ -14698,8 +14718,9 @@ class MainWindow (QMainWindow):
                         % (meas['centre'],beamKeV,beamFrom,noise['kev'],meas['noise_err'] or 0.0,
                            fluorescence.NOISE_KEV_DEFAULT),title='Fit lines',level='info')
         elif meas is not None:
+            energies=[(self.mcaPar.get(n) or {}).get('Energy') for n in nums]
             self.notify('Fit lines: the detector\'s width was not measured from the run (%s); the fit used %.3g keV.'
-                        % (meas.get('why') or 'not used',noise.get('kev',fluorescence.NOISE_KEV_DEFAULT)),
+                        % (self.mcaRunWidthWhy(meas,beamKeV,energies),noise.get('kev',fluorescence.NOISE_KEV_DEFAULT)),
                         title='Fit lines',level='info')
         esc_fit=both.get('escape')
         if esc_fit and esc_fit.get('why'):          # #366: what 'auto' or 'fit' did with the escape, and why
