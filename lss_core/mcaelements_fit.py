@@ -38,7 +38,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .fitcore import elements, fluorescence
-from .progress import ensure
+from .progress import Cancelled, ensure
 
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
 _PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
@@ -57,6 +57,7 @@ class ElementsFit:
     total_I: np.ndarray = None   #: (P,) that fit's area over the sum's channel width: the ratio's denominator
     total_dI: np.ndarray = None  #: (P,) its error
     point_words: list = None     #: fitbench's words of the sum's fit, per point (``fc.point_flags``)
+    failed: str = None           #: why fitbench's stage failed (``each`` is then empty; ``total`` stands)
 
 
 def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1):
@@ -261,7 +262,8 @@ def fit_elements(spectra, total, options, progress=None):
     per-element options: 'dt_factors' ({element: (P,)} or (E, P) in sorted element order; ``dt_factors_of``),
     'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so).
     ``progress``: two stages, the sum and fitbench's fit, which takes no progress: Cancel stops the work before it
-    or after it, not inside."""
+    or after it, not inside. A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
+    result is the sum's ``total`` with no elements (``each`` and ``flags`` empty) and ``failed`` saying why."""
     fo, kw, extra = _split_options(options)
     prog = ensure(progress)
     els = sorted(spectra)
@@ -279,11 +281,18 @@ def fit_elements(spectra, total, options, progress=None):
                                   dt_factors=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
                                   shifts_kev=_per_element_array(extra.get('shifts'), els, P),
                                   rates=_per_element_array(extra.get('rate'), els, P))
-    with prog.stage(1, None, 'Fitting the elements (fitbench)'):
-        fc = elements.fit_elements(lists, list(total), eo)
+    try:
+        with prog.stage(1, None, 'Fitting the elements (fitbench)'):
+            fc = elements.fit_elements(lists, list(total), eo)
+        steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
+        out = from_fitcore(fc, els, steps, tres)
+    except Cancelled:
+        raise
+    except Exception as e:      # fitbench's stage alone failed: the sum stands, as with the per-element fits off
+        why = '%s: %s' % (type(e).__name__, str(e).split('\n')[0][:120])
+        nan = np.full(P, np.nan)
+        return ElementsFit('', tres, {}, dict(I=nan, dI=nan.copy(), method=''), {}, failed=why)
     prog.check()
-    steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
-    out = from_fitcore(fc, els, steps, tres)
     for e in els:
         out.flags[e]['notes'] = out.flags[e]['notes'] + notes
     return out

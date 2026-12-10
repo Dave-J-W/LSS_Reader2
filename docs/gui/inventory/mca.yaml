@@ -588,7 +588,7 @@
   needs: "Fit lines with per-element fits"
   shown: "only with the preference Per-element fits on and a multi-element file"
   tooltip: true
-  notes: "#570: the switch is saved per SPEC file; the views come with a later task"
+  notes: "#570: the switch is saved per SPEC file; it draws the picked spectrum's seven elements on the spectra panel and the elements as thin lines in the result pane"
 - id: mcaShowSumCheckBox
   kind: checkbox
   label: "Sum"

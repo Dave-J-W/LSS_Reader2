@@ -438,3 +438,53 @@ def test_the_preference_row_names_fitbenchs_method(window, qapp, recorder):
     assert b.text() == 'Per-element fits'
     assert 'lss_core.fitcore.elements' in b.toolTip() and 'stand-in' not in b.toolTip()
     assert recorder.exceptions == []
+
+
+# ---- final review: kept fits of other spectra are not drawn; the views say so --------------------------------------
+
+@pytest.mark.gui
+def test_the_elements_page_and_b_say_fit_lines_again_for_other_spectra(window, qapp, tmp_path, recorder):
+    """Final review I1 (the reviewer's probe 1): fit all seven, then Centre: the page and (b) draw no kept fit, say
+    'fit lines again for these spectra', and give the why in their tooltip; all seven again, they draw it again."""
+    AGAIN = 'fit lines again for these spectra'
+    from matplotlib.backend_bases import MouseEvent
+    from PyQt5.QtWidgets import QPushButton
+    w = _fitted(window, qapp, tmp_path)
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    qapp.processEvents()
+    tabs, names = _tab_names(w)
+    tabs.setCurrentIndex(names.index('Elements'))
+    qapp.processEvents()
+    e = w.mcaCheckShown()
+    w.mcaCheckChanged()
+    for k in range(1, 8):
+        ax = e['axes']['e%d' % k]
+        assert [t.get_text() for t in ax.texts] == [AGAIN] and not ax.containers, k
+    assert not e['axes']['s'].lines
+    sup = e['canvas'].figure._suptitle
+    assert sup is None or sup.get_text() == ''                             # no method named over no fit
+    assert 'elements' in e['canvas'].toolTip() and 'Fit lines again' in e['canvas'].toolTip()
+    e['canvas'].draw()
+    bb = e['axes']['e3'].get_window_extent()
+    w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1))
+    qapp.processEvents()
+    first = w.mcaCheckPages[0]
+    b = first['axes']['b']
+    assert [t.get_text() for t in b.texts] == [AGAIN] and 'element 3' not in b.get_title()
+    assert 'elements' in first['canvas'].toolTip()
+    w.mcaCheckPick(first, 0)                                               # a spectrum picked: the sum's own fit
+    assert first['canvas'].toolTip() == ''
+    # all seven again: the kept fits are of these spectra again
+    w.findChild(QPushButton, 'mcaElementsAllPushButton').click()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    qapp.processEvents()
+    tabs.setCurrentIndex(names.index('Elements'))
+    qapp.processEvents()
+    w.mcaCheckChanged()
+    e = w.mcaCheckShown()
+    assert 'I =' in ''.join(t.get_text() for t in e['axes']['e3'].texts)
+    assert T.METHOD in e['canvas'].figure._suptitle.get_text() and e['canvas'].toolTip() == ''
+    assert recorder.exceptions == []

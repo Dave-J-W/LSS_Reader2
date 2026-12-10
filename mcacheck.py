@@ -35,6 +35,9 @@ class Layout:
     controls: bool = True           # with Play and the partner window (the Fit check's); False: the spin box only
 
 
+AGAIN = 'fit lines again for these spectra'     # per-element fits kept for other spectra (#570); why: the tooltip
+
+
 def _empty(ax, text):
     ax.text(0.5, 0.5, text, transform=ax.transAxes, ha='center', va='center', color='0.4', wrap=True)
 
@@ -125,6 +128,9 @@ def _panel_fit(axes, st, k):
     i = int(st.get('picked', 0))
     if st.get('b_element') and st.get('elements_at') and st['elements_at'](i) is not None:
         _panel_element(axes, st, k, st['b_element'])
+        return
+    if st.get('b_element') and st.get('elements_stale') and st['elements_stale'](i):
+        _empty(ax, AGAIN)           # the element's kept fit is of other spectra; the tooltip says why
         return
     fits = st.get('fits') or []
     if not fits or i >= len(fits) or fits[i] is None:
@@ -316,10 +322,15 @@ def draw_elements(axes, st, part=None):
         ax._lss_inset = name.endswith('_pulls')
     fig = axes['s'].figure
     point = st['elements_at'](int(st.get('picked', 0))) if st and st.get('elements_at') else None
-    fig.suptitle(('per-element fits, method: %s' % st['method']) if st and st.get('method') else '', fontsize='small')
+    fig.suptitle(('per-element fits, method: %s' % st['method']) if point is not None and st.get('method') else '',
+                 fontsize='small')
     if not st or not st.get('spectra') or point is None:
+        stale = st.get('elements_stale') if st else None
+        # fits kept for other spectra (other elements, scans or values): not drawn here; the tooltip says why
+        text = (AGAIN if stale and st.get('spectra') and stale(int(st.get('picked', 0)))
+                else 'run Fit lines with the per-element option')
         for name in ('e%d' % e for e in range(1, 8)):
-            _empty(axes[name], 'run Fit lines with the per-element option')
+            _empty(axes[name], text)
         _empty(axes['s'], 'sum')
         return
     k = st['k']
@@ -363,14 +374,14 @@ ELEMENTS = Layout(
     'and the summing cost, the reduced \u03c7\u00b2 excess of the sum minus that of the elements). The sum\'s panel '
     'shows fitbench\'s free fit of the sum, the one the elements start from. The figure title names the method '
     '(fitbench\'s, lss_core.fitcore.elements). '
+    'The fits are drawn only over the spectra they were made of (the same SPEC file, scans, elements and values); '
+    'after Centre, All, other scans or another monitor the panels say \'' + AGAIN + '\' and the page\'s tooltip '
+    'says why. '
     'Click a panel to open that spectrum in (b) of Fit check. Shown only with the Preferences\' per-element fits on '
     'and a file of several elements.',
     pick_tip='The spectrum whose elements and sum the eight panels show, counted in the order of the selection; the '
              'Fit check\'s spin box picks the same one',
     controls=False)
-
-OPTIONAL = [ELEMENTS]       # layouts the window adds when their preference is on (Elements: mca_elements); they
-#                           come after every LAYOUTS page (mcaCheckShown reads the page from the tab's position)
 
 
 FIT_CHECK = Layout(

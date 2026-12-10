@@ -623,3 +623,229 @@ def test_the_result_lists_tooltips_show_fitbenchs_words(window, qapp, tmp_path, 
     assert 'reduced χ² excess of the sum minus that of the elements' in tip
     assert 'element 3' not in lw.item(0).toolTip()
     assert recorder.exceptions == []
+
+
+# ---- final review: the kept result only with the spectra it is of, nothing carried to another file, the saved
+# selection kept --------------------------------------------------------------------------------------------------
+
+def _now(w):
+    """(the Elements page's point of the first selected spectrum, the result paired with the sum)."""
+    return w.mcaElementsPoint(w.selectedMcaScanNums[0]), w.mcaElementsPaired()
+
+
+def _int_labels(w):
+    return [c.get_label() for c in w.ui.mcaIntPlotMplWidget.canvas.ax.containers]
+
+
+@pytest.mark.gui
+def test_other_elements_draw_none_of_the_kept_fits_and_the_same_ones_again_do(window, qapp, me7, tmp_path, recorder):
+    """Final review I1: Fit lines with all seven, then Centre: the result kept is of the seven's sum."""
+    from PyQt5.QtWidgets import QPushButton
+    w = _open(window, qapp, me7, tmp_path)
+    _fit(w, qapp)
+    pt, paired = _now(w)
+    assert pt is not None and paired is not None
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    qapp.processEvents()
+    assert w.mcaElementsData is not None                                  # kept in memory, not drawn
+    assert _now(w) == (None, None)
+    assert 'elements' in w.mcaElementsStale()                               # why, for the tooltips
+    st = w.mcaCheckState()
+    assert st['elements_at'](0) is None and 'elements' in st['elements_stale'](0)
+    w.updateMcaIntPlot()
+    assert not any(l == 'combined' or l.startswith('element') for l in _int_labels(w))
+    ax = w.ui.mcaIntPlotMplWidget.canvas.ax
+    assert 'fit lines again for these spectra' in [t.get_text() for t in ax.texts]
+    assert 'elements' in w.ui.mcaIntPlotMplWidget.canvas.toolTip()
+    # all seven again: the same spectra, the same values, so the kept result is of them again
+    w.findChild(QPushButton, 'mcaElementsAllPushButton').click()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    qapp.processEvents()
+    pt, paired = _now(w)
+    assert pt is not None and paired is not None
+    w.updateMcaIntPlot()
+    assert 'combined' in _int_labels(w) and w.ui.mcaIntPlotMplWidget.canvas.toolTip() == ''
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_other_scans_or_changed_spectra_draw_none_of_the_kept_fits(window, qapp, tmp_path, recorder):
+    """Final review I1: a result of scan 1 is not drawn for scans 1 and 2, nor over a spectrum whose values changed."""
+    w = _open(window, qapp, _spec2(tmp_path), tmp_path, select=False)
+    sweep._select_scans(w, qapp, [0])
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    _fit(w, qapp)
+    assert _now(w)[0] is not None and _now(w)[1] is not None
+    n = w.selectedMcaScanNums[0]
+    kept = w.nomMcaData[n]
+    w.nomMcaData[n] = kept * 1.01                     # as another monitor or calibration would make it
+    assert w.mcaElementsPoint(n) is None and 'spectrum %d has changed' % (n + 1) in w.mcaElementsStale(n)
+    w.nomMcaData[n] = kept
+    assert w.mcaElementsPoint(n) is not None
+    sweep._select_scans(w, qapp, [0, 1])
+    sweep._select_images(w, qapp, None)
+    qapp.processEvents()
+    assert w.mcaElementsData is not None and _now(w) == (None, None)
+    assert 'scans' in w.mcaElementsStale()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_new_file_starts_with_no_elements_read_or_fitted(window, qapp, tmp_path, recorder):
+    """Final review I2: opening another SPEC file clears the per-element result and what was read for it."""
+    a, b = tmp_path / 'a', tmp_path / 'b'
+    a.mkdir()
+    b.mkdir()
+    w = _open(window, qapp, _spec(a, name='fa'), a)
+    _fit(w, qapp)
+    assert w.mcaElementsData is not None and w.mcaElementsCache and w.mcaElementSpectra
+    w = _open(w, qapp, _spec(b, name='fb', seed=5), b, select=False)
+    assert w.mcaElementsData is None and w.mcaElementsCache == {} and w.mcaElementSpectra == {}
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_reopened_result_pairs_only_with_the_sum_of_its_own_file(window, qapp, tmp_path, recorder):
+    """Final review I2 (the reviewer's probe 3): fit and save in A, fit in B, reopen A: B's sum is in memory, A's
+    per-element result is restored, and the two are never shown, exported or saved side by side."""
+    from lss_core import workbook as workbookmod
+    a, b = tmp_path / 'a', tmp_path / 'b'
+    a.mkdir()
+    b.mkdir()
+    spec_a = _spec(a, name='fa')
+    w = _open(window, qapp, spec_a, a)
+    _fit(w, qapp)
+    w.saveMcaToWorkbook()
+    qapp.processEvents()
+    a_book = w.workbookPath()
+    saved = len(workbookmod.Workbook(a_book).results(kind='fluorescence elements'))
+    assert saved == 1
+    w = _open(w, qapp, _spec(b, name='fb', seed=5, energy=10.0), b)
+    _fit(w, qapp)
+    b_rows = [list(r) for r in w.mcaIntData]
+    w = _open(w, qapp, spec_a, a)
+    assert [list(r) for r in w.mcaIntData] == b_rows                      # the sum in memory is still B's
+    assert w.mcaElementsData is not None                                  # A's, restored
+    assert w.mcaElementsPaired() is None
+    w.updateMcaIntPlot()
+    assert not any(l == 'combined' or l.startswith('element') for l in _int_labels(w))
+    recorder.save_name = str(a / 'mixed')
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    assert os.path.exists(a / 'mixed_flu.txt')
+    assert not os.path.exists(a / 'mixed_flu_combined.txt') and not os.path.exists(a / 'mixed_flu_elements.txt')
+    w.saveMcaToWorkbook()
+    qapp.processEvents()
+    assert len(workbookmod.Workbook(a_book).results(kind='fluorescence elements')) == saved
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_reopened_result_of_the_sum_in_memory_is_drawn(window, qapp, me7, tmp_path, recorder):
+    """Final review I2: the same file reopened, with the sum it was saved beside still in memory: it pairs."""
+    w = _open(window, qapp, me7, tmp_path)
+    _fit(w, qapp)
+    before = w.mcaElementsData
+    w.saveMcaToWorkbook()
+    qapp.processEvents()
+    w = _open(w, qapp, me7, tmp_path)
+    back = w.mcaElementsData
+    assert back is not None and back is not before and back.key is not None
+    pt, paired = _now(w)
+    assert paired is back and pt is not None
+    assert pt['each'][4]['I'] == pytest.approx(before.each[4]['I'][0]) and pt['each'][4]['result'] is None
+    w.updateMcaIntPlot()
+    assert 'combined' in _int_labels(w)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_preference_turned_on_mid_session_applies_the_files_saved_selection(window, qapp, me7, tmp_path,
+                                                                                  recorder):
+    """Final review I3 (the reviewer's probe 4): the file's saved choice comes back when the preference is turned on
+    with the file open, and the next save keeps it."""
+    from PyQt5.QtWidgets import QCheckBox, QPushButton
+    from lss_core import workbook as workbookmod
+    w = _open(window, qapp, me7, tmp_path)
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
+    w.findChild(QCheckBox, 'mcaShowRatioCheckBox').setChecked(True)
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    _fit(w, qapp)
+    w.saveMcaToWorkbook()
+    qapp.processEvents()
+    assert workbookmod.read_settings(w.workbookPath())['mca_elements']['elements'] == [1]
+    w.setPreference('mca_elements', False)
+    qapp.processEvents()
+    w = _open(w, qapp, me7, tmp_path, on=False)
+    w.setPreference('mca_elements', True)
+    qapp.processEvents()
+    assert w.mcaElementsChosen == [1] and w.mcaChannels() == [1]
+    assert w.mcaElementsView['show_ratio'] is True
+    sweep._select_scans(w, qapp, None)
+    assert [b.isChecked() for b in _boxes(w)] == [True] + [False] * 6
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    _fit(w, qapp)
+    w.saveMcaToWorkbook()
+    qapp.processEvents()
+    sec = workbookmod.read_settings(w.workbookPath())['mca_elements']
+    assert sec['elements'] == [1] and sec['show_ratio'] is True
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_save_keeps_the_settings_keys_it_does_not_set(window, qapp, me7, tmp_path, recorder):
+    """Final review I3: the 'mca_elements' section is merged on a save, never replaced."""
+    from lss_core import workbook as workbookmod
+    w = _open(window, qapp, me7, tmp_path)
+    w.mcaSumAll()
+    w.saveMcaToWorkbook()
+    path = w.workbookPath()
+    wb = workbookmod.Workbook(path)
+    wb.set_settings('mca_elements', dict(wb.settings('mca_elements'), future_key='kept'))
+    wb.save()
+    w = _open(w, qapp, me7, tmp_path)
+    w.mcaSumAll()
+    w.saveMcaToWorkbook()
+    sec = workbookmod.read_settings(path)['mca_elements']
+    assert sec['future_key'] == 'kept' and 'show_sum' in sec
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_failure_of_fitbenchs_stage_keeps_the_sum(window, qapp, me7, tmp_path, recorder, monkeypatch):
+    """Final review, minor 5: on the default path fitbench's stage fails; the sum is kept, as with the preference
+    off, and the message names the per-element fits, not the Range."""
+    w = _open(window, qapp, me7, tmp_path, on=False)
+    _fit(w, qapp)
+    off = repr([list(r) for r in w.mcaIntData])
+
+    def boom(*a, **k):
+        raise RuntimeError('fitbench refused')
+    monkeypatch.setattr(FE, 'fit_elements', boom)
+    w = _open(w, qapp, me7, tmp_path)
+    w.mcaIntData = []
+    seen = len(recorder.messages)
+    assert _fit(w, qapp) == ['fit_elements_job']
+    assert repr([list(r) for r in w.mcaIntData]) == off and w.mcaElementsData is None
+    new = recorder.messages[seen:]
+    assert any('per-element fits failed' in m and 'fitbench refused' in m and 'the sum is as it was fitted' in m
+               for m in new), new
+    assert not any('Range' in m or 'fitting process failed' in m for m in new), new
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_preference_off_lets_go_of_what_was_read(window, qapp, me7, tmp_path, recorder):
+    """Final review, minor 6: the cache of every listed file's elements goes with the preference."""
+    w = _open(window, qapp, me7, tmp_path)
+    assert w.mcaElementsCache and w.mcaElementSpectra
+    w.setPreference('mca_elements', False)
+    qapp.processEvents()
+    assert w.mcaElementsCache == {} and w.mcaElementSpectra == {} and w.mcaElementsFiles == []
+    assert recorder.exceptions == []

@@ -2535,7 +2535,8 @@ class MainWindow (QMainWindow):
         self.mcaElementsFiles=[]
         self.mcaElementsMulti=False
         self.mcaElementsAvail=()
-        self.mcaElementsData=None
+        self.mcaElementsData=None       # with the caches above: nothing of the last file's elements is kept
+        self.mcaElementsSettled=False   # no state of this file's own yet (its saved Settings, a choice, a switch)
         self.updateMcaElementsRow()
 
     def mcaElementsRead(self,path):
@@ -2656,6 +2657,7 @@ class MainWindow (QMainWindow):
         """One of the row's switches was clicked: only what it affects is drawn again, from what is kept (no fit is
         run). Elements: the spectra overlay and the result pane; the others: the result pane."""
         self.mcaElementsView[key]=bool(on)
+        self.mcaElementsSettled=True
         if not self.mcaElementsViewOn():
             return
         if key=='show_elements' and getattr(self,'mcaDrawn',None):
@@ -2720,11 +2722,12 @@ class MainWindow (QMainWindow):
     def mcaElementsPoint(self,n,strip=False):
         """What the Elements page shows of spectrum ``n``: dict(series={element: (x keV, y, sigma) as the window
         normalises it}, each={element: I, dI, flag, centre_offset, summing_cost}, combined={I, dI}), from
-        mcaElementsData; None where there are no per-element results for it."""
+        mcaElementsData; None where there are no per-element results for it, or they are not of spectrum ``n`` as it
+        is now (mcaElementsStale)."""
         d=getattr(self,'mcaElementsData',None)
         ent=(getattr(self,'mcaElementSpectra',None) or {}).get(n)
-        if d is None or ent is None:
-            return None
+        if d is None or ent is None or self.mcaElementsStale(n)!='':
+            return None             # kept for other spectra: the page says so (mcaElementsStale), it draws nothing
         hit=np.nonzero(np.isclose(d.frame,n+1))[0]
         if not len(hit):
             return None
@@ -2773,6 +2776,15 @@ class MainWindow (QMainWindow):
         d=self.mcaElementsPaired() if self.mcaElementsViewOn() else None
         v=self.mcaElementsView
         low=canvas.lower_axes(d is not None and v['show_ratio'])
+        why=''
+        if d is None and self.mcaElementsViewOn() and getattr(self,'mcaElementsData',None) is not None:
+            why=self.mcaElementsStale() or ('the result rows on show are of another sum (another SPEC file, other '
+                                            'scans or other points)')
+            iax.text(0.99,0.01,self.MCA_ELEMENTS_AGAIN,transform=iax.transAxes,ha='right',va='bottom',
+                     fontsize='x-small',color='0.4')
+        if why or getattr(self,'mcaElementsIntTip',False):     # only touched with the per-element views in use
+            canvas.setToolTip(self.mcaElementsStaleTip(why) if why else '')
+            self.mcaElementsIntTip=bool(why)
         if d is None:
             return
         x=(d.frame,d.q,d.energy)[min(self.ui.mcaXAxisComboBox.currentIndex(),2)]
@@ -2817,6 +2829,8 @@ class MainWindow (QMainWindow):
             return
         on=self.mcaElementsViewOn()
         ent=getattr(self,'mcaElementsPage',None)
+        # added after every mcacheck.LAYOUTS page, never between them: mcaCheckShown reads the page from the tab's
+        # position
         if on and ent is None:
             ent=self.mcaElementsPage=self.makeMcaCheckPage(tabs,mcacheck.ELEMENTS)
         if ent is not None:
@@ -2849,6 +2863,7 @@ class MainWindow (QMainWindow):
     def setMcaElementsChosen(self,chosen):
         """This file's own selection of elements ([]: all present); the spectra are summed again from those read."""
         self.mcaElementsChosen=[int(c) for c in chosen]
+        self.mcaElementsSettled=True
         self.mcaRebuildSpectra()
 
     def mcaRebuildSpectra(self):
@@ -2864,9 +2879,22 @@ class MainWindow (QMainWindow):
             self.updateMcaElementsRow()
 
     def mcaElementsPreferenceChanged(self):
-        """The preference was switched: the sums as the choice now says, the row shown or hidden."""
+        """The preference was switched: the sums as the choice now says, the row shown or hidden. Turned on with a
+        file open, the file's saved 'mca_elements' Settings (its selection and switches) and its last per-element
+        result come back, as when the file is opened with the preference on; turned off, what was read for the
+        elements is let go."""
         if not self.prefs.get('mca_elements',False):
             self.mcaElementsData=None
+            self.mcaElementsCache={}        # every listed file's Data, Par and ElementSpectra
+            self.mcaElementSpectra={}
+            self.mcaElementsFiles=[]
+        else:
+            if not getattr(self,'mcaElementsSettled',False):     # nothing of this file's own chosen in this session
+                saved=self.savedMcaElementsSettings()
+                if saved:
+                    self.applyMcaElementsSettings(saved)
+            if getattr(self,'mcaElementsData',None) is None:
+                self.restoreMcaElementsData()
         self.mcaRebuildSpectra()
         self.updateMcaElementsRow()
         if not self.prefs.get('mca_elements',False):        # the views go: no ratio panel, element curves or black sum
@@ -2889,14 +2917,96 @@ class MainWindow (QMainWindow):
         for k in self.MCA_ELEMENTS_VIEW:
             if k in section:
                 self.mcaElementsView[k]=bool(section[k])
+        self.mcaElementsSettled=True
         self.updateMcaElementsRow()
 
+    def savedMcaElementsSettings(self):
+        """The open file's saved 'mca_elements' Settings, as opening it restores them (restoreWorkbookSettings: not
+        with the preference restore_workbook_settings off); {} for none."""
+        if not bool(self.prefs.get('restore_workbook_settings',True)) or not getattr(self,'specFileName',None):
+            return {}
+        try:
+            sec=workbookmod.read_settings(self.workbookPath()).get('mca_elements')
+        except Exception:
+            self.log.info('per-element Settings not read',exc_info=True)
+            return {}
+        return dict(sec) if isinstance(sec,dict) else {}
+
+    MCA_ELEMENTS_AGAIN='fit lines again for these spectra'     # as mcacheck.AGAIN says it on the Elements page
+
+    def mcaElementsStaleTip(self,why):
+        return ('The per-element fits kept are not of the spectra on show: %s. Fit lines again, with the per-element '
+                'fits on, for these spectra.' % why)
+
+    def mcaElementsInUse(self):
+        """The detector elements the sums and the per-element fits use now: those present in the listed files that
+        the choice keeps (this file's own, else the Preferences'; none chosen: all)."""
+        chosen=self.mcaChannels()
+        return tuple(e for e in sorted(getattr(self,'mcaElementsAvail',None) or ()) if not chosen or e in chosen)
+
+    def mcaElementsDigest(self,n):
+        """The digest of spectrum ``n`` as on show (nomMcaData), or None where it is not."""
+        d=getattr(self,'nomMcaData',None)
+        d=d.get(n) if isinstance(d,dict) else None
+        return None if d is None else mcaelements_store.spectrum_digest(d)
+
+    def mcaElementsKeyOf(self,nums):
+        """The key of a per-element result made now of spectra ``nums`` (mcaelements_store.make_key)."""
+        return mcaelements_store.make_key(getattr(self,'specFileName',None),
+                                          sorted(int(s) for s in (getattr(self,'selectedScanNums',None) or [])),
+                                          self.mcaElementsInUse(),{n+1:self.mcaElementsDigest(n) for n in nums})
+
+    def mcaElementsStale(self,n=None):
+        """'' when the per-element result kept (mcaElementsData) is of what is selected now: the same SPEC file, the
+        same scans, the same elements in use, and spectrum ``n`` (None: every spectrum it was made of) the same values
+        as when it was made, as mcaFitsCurrent asks of the sum's fits. Else why not, in words for a tooltip; None when
+        no result is kept."""
+        d=getattr(self,'mcaElementsData',None)
+        if d is None:
+            return None
+        key=getattr(d,'key',None)
+        if not key:
+            return 'it was kept without a record of the spectra it was made of'
+        if key.get('spec')!=getattr(self,'specFileName',None):
+            return 'it is of another SPEC file'
+        scans=sorted(int(s) for s in (getattr(self,'selectedScanNums',None) or []))
+        if list(key['scans'])!=scans:
+            return 'it is of scans %s, not of the scans selected now (%s)' % (listText(key['scans']),
+                                                                              listText(scans) if scans else 'none')
+        now=list(self.mcaElementsInUse())
+        if list(key['elements'])!=now:
+            return 'it is of elements %s, not of the elements in use now (%s)' % (listText(key['elements']),
+                                                                                  listText(now) if now else 'none')
+        for f in ([n+1] if n is not None else sorted(key['spectra'])):
+            want=key['spectra'].get(f)
+            if want is None:
+                return 'spectrum %d was not fitted with it' % f
+            got=self.mcaElementsDigest(f-1)
+            if got is None:
+                return 'spectrum %d is not selected now' % f
+            if got!=want:
+                return ('spectrum %d has changed since (the monitor, the calibration, an absorber or gain setting, or '
+                        'the elements summed)' % f)
+        return ''
+
+    def noteMcaIntOrigin(self,scans=False):
+        """The sum's rows (mcaIntData) were made anew: of the open SPEC file and ``scans`` (default: those selected;
+        None: not known, so that no per-element result pairs with them). mcaElementsPaired reads it."""
+        if scans is False:
+            scans=getattr(self,'selectedScanNums',None) or []
+        self.mcaIntOrigin=(getattr(self,'specFileName',None),
+                           None if scans is None else tuple(sorted(int(s) for s in scans)))
+
     def mcaElementsPaired(self):
-        """mcaElementsData, when it is of the points of mcaIntData (same frames, same order); else None, so that a
-        save or an export never puts a sum and elements of different points side by side."""
+        """mcaElementsData, when it is of what is selected now (mcaElementsStale) and of the sum in memory: the rows
+        of mcaIntData were made of the same SPEC file and scans (noteMcaIntOrigin) and hold the same frames in the same
+        order. Else None, so that a view, a save or an export never puts a sum and elements of different spectra side
+        by side."""
         d=getattr(self,'mcaElementsData',None)
         rows=getattr(self,'mcaIntData',None)
-        if d is None or rows is None or len(rows)!=len(d.frame):
+        if d is None or rows is None or len(rows)!=len(d.frame) or self.mcaElementsStale()!='':
+            return None
+        if getattr(self,'mcaIntOrigin',None)!=(d.key.get('spec'),tuple(d.key['scans'])):
             return None
         try:
             ok=np.allclose([float(r[0]) for r in rows],d.frame)
@@ -3001,6 +3111,8 @@ class MainWindow (QMainWindow):
             return None
         if efit is statusprogress.BUSY:
             return None
+        if getattr(efit,'failed',None):
+            return efit             # mcaElementsRows says so and skips the elements
         self.notify('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum is '
                     'the method chosen from the conditions, so the combined result and the sum differ in method.',
                     title='Fit lines',level='info')
@@ -3011,6 +3123,10 @@ class MainWindow (QMainWindow):
         nums. The only place the window reads an ElementsFit (lss_core.mcaelements_fit, fitbench's method): storage,
         exports and views read mcaElementsData (lss_core.mcaelements_store.ElementsData)."""
         total=fit.total
+        if getattr(fit,'failed',None):      # fitbench's stage failed: the sum stands, the elements are skipped
+            self.notify('Fit lines: fitbench\'s per-element fits failed (%s) and are skipped; the sum is as it was '
+                        'fitted.' % fit.failed,title='Fit lines')
+            return total,None
         pars=[self.mcaPar[n] for n in nums]
         energy=[p.get('Energy',10.0) if isinstance(p,dict) else 10.0 for p in pars]
         data=mcaelements_store.build(fit,[n+1 for n in nums],[p['Q'][2] for p in pars],energy)
@@ -3044,7 +3160,8 @@ class MainWindow (QMainWindow):
                       element_codes='the column element: 0 is the combined result, 1 to 7 the detector elements',
                       flag='0: a value, 1: none (the element is absent or no line was fitted)',
                       notes={str(e):list(v) for e,v in (d.notes or {}).items() if v},
-                      sum_free=mcaelements_store.sum_free(d))        # the ratio's denominator, kept for a reopen
+                      sum_free=mcaelements_store.sum_free(d),        # the ratio's denominator, kept for a reopen
+                      key=mcaelements_store.key_settings(d.key))     # what it is of: a reopened one is checked too
         # a comment only: names the method and the elements, and Live does not try to remake it (remakeStale)
         recipe=('# per-element fits of %s, method: %s. Not a script: the sum is the \'fluorescence\' result of the same '
                 'scans, remade by its own recipe (channels=...); the elements are made again by Fit lines.'
@@ -3053,7 +3170,9 @@ class MainWindow (QMainWindow):
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
-        """Opening a SPEC file brings back the last per-element result saved in its workbook (preference on)."""
+        """Opening a SPEC file brings back the last per-element result saved in its workbook (preference on). It is
+        drawn, exported and saved again only while it is of what is selected now and pairs with the sum in memory (the
+        same SPEC file, scans and frames: mcaElementsPaired); the sum itself is not restored."""
         if not self.prefs.get('mca_elements',False) or not getattr(self,'specFileName',None):
             return
         try:
@@ -3065,8 +3184,9 @@ class MainWindow (QMainWindow):
                 return
             r=rows[-1]
             st=json.loads(r.get('settings') or '{}')
-            self.mcaElementsData=mcaelements_store.from_long(wb.data(r['id']),st.get('method',''),st.get('notes'),
-                                                             st.get('sum_free'))
+            d=mcaelements_store.from_long(wb.data(r['id']),st.get('method',''),st.get('notes'),st.get('sum_free'))
+            d.key=mcaelements_store.key_from_settings(st.get('key'),self.specFileName)   # None: never drawn or saved
+            self.mcaElementsData=d
         except Exception:
             self.log.info('per-element results not restored',exc_info=True)
 
@@ -3739,6 +3859,7 @@ class MainWindow (QMainWindow):
         except ValueError:
             pass
         self.mcaIntData=[]
+        self.noteMcaIntOrigin()
         self.forgetMcaElements()
         self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # window sums: no fit chosen
         if getattr(self,'mcaFitCurves',None):
@@ -3804,6 +3925,7 @@ class MainWindow (QMainWindow):
             row+=[float('nan'),float('nan')]
         rows.append(row)
         self.mcaIntData=rows
+        self.noteMcaIntOrigin()
         self.forgetMcaElements()
         if self.ui.mcaXAxisComboBox.currentIndex()==0:
             string=str(int(frame))+'\t'+'%.4e'%inten+'\t'+'%.4e'%error 
@@ -13878,8 +14000,9 @@ class MainWindow (QMainWindow):
             wb.set_settings('reduction',self.reductionSettings())
             wb.set_settings('reflectivity',self.reflectivityFieldSettings())   # #145
             if self.prefs.get('mca_elements',False) and self.mcaElementsMulti:     # #570: the file's own selection
-                wb.set_settings('mca_elements',{k:v for k,v in self.mcaElementsSettings().items()
-                                                if not (k=='elements' and v is None)})
+                sec=dict(wb.settings('mca_elements'))       # merged: a key this window does not set now is kept
+                sec.update({k:v for k,v in self.mcaElementsSettings().items() if not (k=='elements' and v is None)})
+                wb.set_settings('mca_elements',sec)
             for it in items:
                 if 'series' not in it:
                     it['series']=workbookmod.series_for(it.get('scans',[]),getattr(self,'seriesAll',[]),
@@ -14341,6 +14464,7 @@ class MainWindow (QMainWindow):
                 self.updateRefPlotData()
             elif kind=='fluorescence':
                 self.mcaIntData=[list(r) for r in res.rows]
+                self.noteMcaIntOrigin(None)         # remade from a recipe: pairs with no per-element result
                 self.forgetMcaElements()        # a remade sum has new points: the elements are of the old ones
                 self.updateMcaIntPlot()
             elif kind=='burn test' and getattr(self,'uipdburn',None) is not None and self.uipdburn.isVisible():
@@ -15380,6 +15504,7 @@ class MainWindow (QMainWindow):
             return
         nan=float('nan')
         self.mcaIntData=[]
+        self.noteMcaIntOrigin()
         self.forgetMcaElements()
         self.ui.mcaDataListWidget.clear()
         for k,(n,f) in enumerate(zip(nums,xr)):
@@ -15391,6 +15516,7 @@ class MainWindow (QMainWindow):
             energy=self.mcaPar[n].get('Energy',10.0) if isinstance(self.mcaPar[n],dict) else 10.0
             self.mcaIntData.append([frame,qz,energy,fi,fe,xi,xe])     # the reader's fit first (F110 revised)
         if edata is not None:       # #570: the elements' results, point for point with the rows above
+            edata.key=self.mcaElementsKeyOf(nums)      # what they are of: drawn, saved and exported only while current
             self.mcaElementsData=edata
         lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
         self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
@@ -15861,8 +15987,24 @@ class MainWindow (QMainWindow):
             st['picked']=self.mcaCheckPicked
         e['state']=st
         e['layout'].draw(e['axes'],st)
+        self.mcaCheckElementsTip(e)
         e['dirty']=False
         e['canvas'].draw_idle()
+
+    def mcaCheckElementsTip(self,e):
+        """The Elements page, or (b) showing an element, says in its tooltip why the kept per-element fits are not
+        drawn (mcaElementsStale); the tooltip is touched only then, and cleared once they are drawn again."""
+        import mcacheck
+        st=e.get('state')
+        why=''
+        if st and st.get('elements_stale') and (e['layout'] is mcacheck.ELEMENTS or st.get('b_element')):
+            why=st['elements_stale'](int(st.get('picked',0)))
+        if why:
+            e['canvas'].setToolTip(self.mcaElementsStaleTip(why))
+            e['elementsTip']=True
+        elif e.get('elementsTip'):
+            e['canvas'].setToolTip('')
+            e['elementsTip']=False
 
     def mcaCheckPick(self,e,i,stop=True):
         """Show spectrum ``i`` (from 0) in the single-fit panel."""
@@ -15884,6 +16026,7 @@ class MainWindow (QMainWindow):
         st['picked']=self.mcaCheckPicked
         st['b_element']=None
         e['layout'].draw(e['axes'],st,part='b')
+        self.mcaCheckElementsTip(e)
         e['canvas'].draw_idle()
 
     def mcaCheckPlay(self,e):
@@ -16053,6 +16196,8 @@ class MainWindow (QMainWindow):
         k=self.mcaTabScale()
         st=dict(k=k,xlabel='Energy (eV)' if k!=1.0 else 'Channel',e=e_kev,
                 elements_at=(lambda i,nums=nums,strip=strip:self.mcaElementsPoint(nums[i],strip)) if self.mcaElementsViewOn() else None,
+                elements_stale=(lambda i,nums=nums:(self.mcaElementsStale(nums[i]) or '') if 0<=i<len(nums) else '')
+                if self.mcaElementsViewOn() else None,
                 method=self.mcaElementsMethodText(),
                 b_element=getattr(self,'mcaCheckElement',None),
                 sum=np.sum([d[:,1] for d in spectra],axis=0) if same else spectra[0][:,1],spectra=spectra,nums=nums,
@@ -16811,6 +16956,7 @@ class MainWindow (QMainWindow):
            # print self.selectedMcaScanNums
            # print self.nomMcaData
             self.mcaIntData=[]
+            self.noteMcaIntOrigin()
             self.forgetMcaElements()
             self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # legacy fits: no fit chosen
             for i in range(len(self.selectedMcaScanNums)):

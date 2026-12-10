@@ -14,6 +14,7 @@ Workbook form (kind 'fluorescence elements'): ``long_rows`` gives one row per po
 frame, Qz, energy, element, I, dI, flag. The Data sheet holds numbers only, so the element 'combined' is the code 0;
 the elements are their detector numbers (1 = centre).
 """
+import hashlib
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -37,6 +38,41 @@ class ElementsData:
     total_I: np.ndarray = None   #: (P,) that fit's area over the sum's channel width: the ratio's denominator
     total_dI: np.ndarray = None  #: (P,) its error
     point_words: list = None     #: fitbench's words of the sum's fit per point; in memory only
+    #: what the result was made of (``make_key``): the window draws, exports and saves it only while this matches
+    #: what is selected now; kept in the Settings of the saved result, so that a reopened one is checked the same way
+    key: dict = None
+
+
+def spectrum_digest(spectrum):
+    """A short digest of one spectrum's values (an (N, 3) array: the sum as the window shows it), so that a result can
+    tell whether the spectrum on show is still the one it was made from (``mcaFitsCurrent`` compares the sum's spectra
+    value for value in the same way)."""
+    a = np.ascontiguousarray(np.asarray(spectrum, float))
+    return hashlib.sha1(repr(a.shape).encode() + a.tobytes()).hexdigest()[:16]
+
+
+def make_key(spec, scans, elements, digests):
+    """The identity of a per-element result: the SPEC file (compared in memory only, never saved), the scans, the
+    detector elements in use and ``digests`` ({frame: ``spectrum_digest`` of that point's sum})."""
+    return dict(spec=spec, scans=[int(s) for s in scans], elements=[int(e) for e in elements],
+                spectra={int(round(float(f))): str(v) for f, v in digests.items()})
+
+
+def key_settings(key):
+    """``key`` as the result's workbook Settings keep it (JSON: no SPEC file name, the frames as text); None for none."""
+    if not key:
+        return None
+    return dict(scans=list(key['scans']), elements=list(key['elements']),
+                spectra={str(f): v for f, v in key['spectra'].items()})
+
+
+def key_from_settings(saved, spec):
+    """The key that ``key_settings`` saved, for the SPEC file ``spec`` whose workbook holds it; None when it was not
+    saved or cannot be read (such a result is never drawn, exported or saved again: Fit lines makes it anew)."""
+    try:
+        return make_key(spec, saved['scans'], saved['elements'], {int(f): v for f, v in saved['spectra'].items()})
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
 
 
 def build(fit, frame, q, energy):

@@ -48,7 +48,7 @@
   - real data: gidder's private study s41 measured fitbench's method on two real energy scans
     (`tests/test_real_fit_elements.py`, C135). The reader's own private test, `tests/test_private_mca_elements.py`
     (the sum to the bit, the dead-time factors, the combined within 1 % of the free sum on three points and in the
-    window), is written and skips cleanly without the data; **it is still to be run** on the owner's PC
-    (`pytest -m private tests/test_private_mca_elements.py`). Until it passes, the preference stays off (rule 16).
+    window), has run: private: 7 passed on e18546a4 (tests/test_private_mca_elements.py, the owner's real seven-element scans). It skips cleanly without the data. The preference stays off by
+    default: whether it goes on is the owner's call (rule 16).
 - **Numbers that changed:** only the per-element results, behind the preference; the sum is unchanged. The
   `docs/OUTPUT_DECISIONS.md` row of 2026-12-10 ("fitbench's method replaces the stand-in").
