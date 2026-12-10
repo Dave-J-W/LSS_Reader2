@@ -76,7 +76,10 @@ def test_maps_and_too_many_columns(tmp_path):
                                                         np.array([5.0, np.nan]), np.array([0.5, 0.1])))
     xs, ys, vs, es = wb.map(irregular)                             # not a grid: 'cell' rows, NaN cells not stored
     assert xs.tolist() == [0.1] and vs.tolist() == [5.0]
-    assert workbook.MAX_VALUES == 8                               # 6 until the burn tests (2026-11-21): time + 3 × (value, error)
+    # 6 until the burn tests (2026-11-21): time + 3 × (value, error); 8 until 2026-12-10 (#570): the per-element long
+    # form's 7 columns + centre, fwhm, chi2_dof
+    assert workbook.MAX_VALUES == 10
+    assert workbook.HEADERS['Data'][-2:] == ['v9', 'v10']
     with pytest.raises(ValueError):
         wb.add_result('other', [1], np.zeros((3, workbook.MAX_VALUES + 1)))
 
