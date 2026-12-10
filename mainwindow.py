@@ -1476,8 +1476,8 @@ class MainWindow (QMainWindow):
             if not recipe:
                 left+=[(r['id'],'no recipe') for r in members]
                 continue
-            if recipe.lstrip().startswith('#'):         # a recipe kept for the record, not a script (#570)
-                left+=[(r['id'],'recorded only, made again by Fit lines') for r in members]
+            if recipe.lstrip().startswith('#'):         # a note kept for the record, not a script (#570; the 'not scriptable yet' notes too)
+                left+=[(r['id'],'not a script: %s' % recipe.lstrip()[1:].strip().splitlines()[0][:80]) for r in members]
                 continue
             first=members[0]
             saved=[int(x) for x in str(first.get('series_scans') or first['scans']).split(',') if x.strip()]
