@@ -20,6 +20,9 @@ SCAN_COLOURS = ('#2f6fdf', '#d95f02', '#1b9e77', '#7570b3', '#e7298a', '#66a61e'
 ELEMENT_COLOURS = ('#e69f00', '#56b4e9', '#009e73', '#a08c00', '#0072b2', '#d55e00', '#cc79a7')   # the 7 detector elements:
 #   Okabe-Ito (a published colour-blind-safe set) without its black, which is the sum's; its yellow darkened to a
 #   gold that reads as a thin line on white
+SHAPE_COLOURS = ('#4477aa', '#cc3311', '#228833', '#aa3377', '#ee7733')    # fitbench's five candidate shapes (#570,
+#   the MCA tab's Alternative fits; shape i of a result's kinds is SHAPE_COLOURS[i]): Paul Tol's bright and vibrant
+#   sets, none black (the data are) and none light enough to fade as a thin line on white
 GREY = '#9aa0a6'          # a curve whose scan is not known
 DATASET_COLOURS = ('#1f4e9c', '#c2410c', '#15803d', '#7e22ce', '#be185d', '#4d7c0f', '#a16207', '#0e7490')
 

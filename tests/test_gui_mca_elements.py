@@ -301,11 +301,12 @@ def test_the_workbook_kind_holds_the_long_form_and_reopening_restores_it(fitted,
     res = wb.results(kind='fluorescence elements')
     assert len(res) == 1
     r = res[0]
-    assert r['columns'] == 'frame, Qz, energy, element, I, dI, flag'
+    # 2026-12-10 (#570 meta tabs): three more columns, the fitted centre, FWHM and chi2 (was the first seven only)
+    assert r['columns'] == 'frame, Qz, energy, element, I, dI, flag, centre, fwhm, chi2_dof'
     assert METHOD in r['label'] and METHOD in json.loads(r['settings'])['method']
     assert '1,2,3,4,5,6,7' in r['label'].replace(' ', '')
     long = wb.data(r['id'])
-    assert long.shape == (3 * 8, 7)                                   # combined and seven elements, per point
+    assert long.shape == (3 * 8, 10)                                  # combined and seven elements, per point
     d = w.mcaElementsData
     for i, (frame, code) in enumerate((f, c) for f in (1, 2, 3) for c in range(0, 8)):
         assert long[i, 0] == frame and long[i, 3] == code             # element 0: the combined result
@@ -313,6 +314,9 @@ def test_the_workbook_kind_holds_the_long_form_and_reopening_restores_it(fitted,
     assert np.allclose(comb[:, 4], d.combined_I) and np.allclose(comb[:, 5], d.combined_dI)
     e4 = long[long[:, 3] == 4]
     assert np.allclose(e4[:, 4], d.each[4]['I']) and (e4[:, 6] == 0).all()
+    assert np.allclose(e4[:, 7], d.each[4]['centre']) and np.allclose(e4[:, 8], d.each[4]['fwhm'])
+    assert np.allclose(e4[:, 9], d.each[4]['chi2_dof']) and np.isfinite(e4[:, 7:]).all()
+    assert np.allclose(comb[:, 7:], np.column_stack([d.total_centre, d.total_fwhm, d.total_chi2]))
     # reopened: mcaElementsData is back
     before = d
     w.mcaElementsData = None
@@ -329,6 +333,12 @@ def test_the_workbook_kind_holds_the_long_form_and_reopening_restores_it(fitted,
     # the sum fitted free by fitbench's method, the ratio's denominator, comes back from the Settings
     assert np.isfinite(before.total_I).all() and np.allclose(back.total_I, before.total_I)
     assert np.allclose(back.total_dI, before.total_dI)
+    # the kept centre, FWHM and chi2 come back too (#570 meta tabs), the element's and the sum's free fit's
+    for e in before.elements:
+        for k in ('centre', 'fwhm', 'chi2_dof', 'centre_offset'):
+            assert np.allclose(back.each[e][k], before.each[e][k], equal_nan=True), (e, k)
+    for k in ('total_centre', 'total_fwhm', 'total_chi2'):
+        assert np.isfinite(getattr(before, k)).all() and np.allclose(getattr(back, k), getattr(before, k)), k
 
 
 @pytest.mark.gui
@@ -440,7 +450,9 @@ def test_long_form_round_trip():
     from lss_core import mcaelements_store as S
     d = _fake()
     arr, cols = S.long_rows(d)
-    assert cols == ['frame', 'Qz', 'energy', 'element', 'I', 'dI', 'flag'] and arr.shape == (9, 7)
+    # 2026-12-10 (#570 meta tabs): + centre, fwhm, chi2_dof (NaN here: the fake keeps none)
+    assert cols == ['frame', 'Qz', 'energy', 'element', 'I', 'dI', 'flag', 'centre', 'fwhm', 'chi2_dof']
+    assert arr.shape == (9, 10) and np.isnan(arr[:, 7:]).all()
     assert list(arr[:3, 3]) == [0, 1, 2] and list(arr[:, 0]) == [1, 1, 1, 2, 2, 2, 3, 3, 3]
     back = S.from_long(arr, METHOD)
     assert tuple(back.elements) == (1, 2) and back.method == METHOD
@@ -837,6 +849,25 @@ def test_a_failure_of_fitbenchs_stage_keeps_the_sum(window, qapp, me7, tmp_path,
                for m in new), new
     assert not any('Range' in m or 'fitting process failed' in m for m in new), new
     assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_programming_error_in_fitbenchs_stage_reaches_the_excepthook(window, qapp, me7, tmp_path, recorder,
+                                                                         monkeypatch):
+    """#570 meta tabs, final review, important 1: a TypeError in the per-element job (outside fitbench's own stage,
+    whose failures the core keeps as ``failed``) is not made a message, as before the meta tabs: it reaches the
+    exception handler, so that the suite sees it."""
+    from lss_core import procjob
+
+    def boom(progress, *a, **k):
+        raise TypeError('a bug, not a refusal')
+    monkeypatch.setattr(procjob, 'fit_elements_job', boom)
+    w = _open(window, qapp, me7, tmp_path)
+    seen = len(recorder.messages)
+    _fit(w, qapp)
+    assert [t for t, v, tb in recorder.exceptions] == [TypeError], recorder.exceptions
+    assert not any('per-element fits failed' in m for m in recorder.messages[seen:])
+    recorder.exceptions.clear()
 
 
 @pytest.mark.gui

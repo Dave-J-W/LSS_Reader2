@@ -16,7 +16,9 @@ index. Per listed scan:
   element's I finite with dI > 0.
 
 And the window on the first listed scan: Fit lines with the preference ``mca_elements`` on gives seven elements, the
-combined within 1 % of the free sum where the line stands, and ``mcaIntData`` bit for bit as with it off.
+combined within 1 % of the free sum where the line stands, and ``mcaIntData`` bit for bit as with it off; then the
+MCA tab's "Element checks" sub-tab (#570 meta tabs) draws both its pages with no exception, and the series they draw
+(``lss_core.mcameta.element_checks``) are finite wherever an element has a value.
 """
 import functools
 import json
@@ -158,11 +160,10 @@ def test_the_readers_fit_on_three_points_where_the_line_stands(k):
         assert np.all(np.isfinite(d.each[e]['I'])) and np.all(d.each[e]['dI'] > 0), (e, d.each[e]['I'])
 
 
-@pytest.mark.gui
-@pytest.mark.slow
-@pytest.mark.private
-@pytest.mark.skipif(not SCANS, reason=NO_LIST)
-def test_the_window_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
+def _first_in_window(window, qapp, tmp_path):
+    """The window with the first listed scan's SPEC file open (results under ``tmp_path``), and ``fit_lines(on)``:
+    select the scan and all its spectra, type the listed box as the Range, press Fit lines with the preference
+    ``mca_elements`` ``on``; it returns the rows (``mcaIntData``) as text."""
     s = SCANS[0]
     if not os.path.isfile(s['spec']):
         pytest.skip("this scan's SPEC file is not here")
@@ -187,7 +188,15 @@ def test_the_window_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
         w.mcaFitLinesPushButton.click()
         qapp.processEvents()
         return repr([list(r) for r in w.mcaIntData])
+    return w, fit_lines
 
+
+@pytest.mark.gui
+@pytest.mark.slow
+@pytest.mark.private
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+def test_the_window_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
+    w, fit_lines = _first_in_window(window, qapp, tmp_path)
     off = fit_lines(False)
     assert getattr(w, 'mcaElementsData', None) is None
     on = fit_lines(True)
@@ -198,4 +207,47 @@ def test_the_window_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
     assert strong.sum() >= 3
     rel = d.combined_I[strong] / d.total_I[strong] - 1
     assert np.all(np.abs(rel) < 0.01), (np.min(rel), np.max(rel))
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+@pytest.mark.slow
+@pytest.mark.private
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+def test_the_element_checks_pages_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
+    """#570 meta tabs: after Fit lines with the per-element fits on, both "Element checks" pages draw on the real
+    scan, and the series they draw (``lss_core.mcameta.element_checks``) are finite wherever an element has a
+    value: its centre less the sum's free centre, its FWHM and its reduced chi2; the result is not one that asks
+    for Fit lines again (``missing``)."""
+    from PyQt5.QtWidgets import QComboBox
+    from lss_core import mcameta
+    from views import mcameta as MV
+    w, fit_lines = _first_in_window(window, qapp, tmp_path)
+    fit_lines(True)
+    d = w.mcaElementsData
+    assert d is not None and len(d.elements) == 7
+    tabs = w.mcaSubTabs
+    names = [tabs.tabText(i) for i in range(tabs.count())]
+    i = names.index(MV.NAME)
+    assert tabs.isTabVisible(i)
+    tabs.setCurrentIndex(i)
+    qapp.processEvents()
+    picker = w.findChild(QComboBox, 'mcaMetaPagePicker0')
+    assert picker is not None and picker.count() == len(MV.ELEMENT_CHECKS)
+    for k, page in enumerate(MV.ELEMENT_CHECKS):
+        picker.setCurrentIndex(k)
+        qapp.processEvents()
+        e = w.mcaCheckShown()
+        assert e is not None and e['layout'] is page
+        texts = [t.get_text() for ax in e['canvas'].figure.axes for t in ax.texts]
+        assert not {MV.NONE_YET, MV.MISSING, MV.mcacheck.AGAIN} & set(texts), texts    # drawn, not waiting
+        assert d.method in ' '.join(e['canvas'].figure._suptitle.get_text().split())
+    meta = mcameta.element_checks(w.mcaElementsData, w.mcaIntData)
+    assert meta['missing'] is False
+    for el in d.elements:
+        has = np.isfinite(np.asarray(d.each[el]['I'], float))
+        assert has.any(), el
+        for key in ('offset_ev', 'fwhm_ev', 'chi2'):
+            v = np.asarray(meta[key][el], float)
+            assert np.all(np.isfinite(v[has])), (el, key, int(np.sum(~np.isfinite(v[has]))))
     assert recorder.exceptions == []
