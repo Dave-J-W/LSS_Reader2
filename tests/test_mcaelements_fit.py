@@ -337,6 +337,41 @@ def test_end_to_end_centres_against_the_sums(seven):
         assert abs(np.median(off) - (scan7.SHIFTS_KEV[k] - np.median(scan7.SHIFTS_KEV))) < 0.004, (e, off)
 
 
+# The elements' channel widths differ (#@CALIB's lin, up to 10 % apart), each offset to put the line at 5 keV: each
+# element's I is its area over its own width, and the combined stays within its error of the sum (task 4b review)
+LINS = np.array([0.0100, 0.0108, 0.0092, 0.0104, 0.0096, 0.0110, 0.0090])     # keV per channel
+
+
+@pytest.fixture(scope='module')
+def widths(tmp_path_factory):
+    p = str(tmp_path_factory.mktemp('widths') / 'w_1_mca')
+    me.write_mca_elements(p, npts=6, share=SHARE, calib_lins=LINS, calib_offsets=5.0 - 501 * LINS, seed=0)
+    es_ = E.read(p)
+    s = F.series_of(es_, None, normalise='Monc')
+    return es_, F.fit_elements(s['each'], s['total'], dict(options=OPT))
+
+
+def test_unequal_channel_widths_each_element_over_its_own(widths):
+    es_, r = widths
+    line = 400.0 * math.sqrt(2 * math.pi) * 4.0 * (1 + 0.5 * np.arange(6))     # the writer's line counts, share 1
+    for k, e in enumerate(sorted(r.each)):
+        assert np.allclose(r.each[e]['I'] * LINS[k], r.each[e]['area'], rtol=1e-9), e      # its own width
+        truth = SHARE[k] * line / es_.monc
+        pull = (r.each[e]['I'] - truth) / r.each[e]['dI']
+        assert np.all(np.abs(pull) < 3), (e, pull)
+        if abs(LINS[k] / LINS[0] - 1) >= 0.08:          # the first element's width instead: off at every point
+            wrong = (r.each[e]['area'] / LINS[0] - truth) / r.each[e]['dI']
+            assert np.all(np.abs(wrong) > 3), (e, wrong)
+
+
+def test_unequal_channel_widths_combined_is_the_sum_within_its_error(widths):
+    _es, r = widths
+    sum_I = np.array([f.peaks[r.total['j']].area for f in r.total['each']]) / r.total['step']
+    assert np.all(np.abs(r.combined['I'] - sum_I) < r.combined['dI'])          # the window's sum
+    assert np.all(np.abs(r.combined['I'] - r.total_I) < r.combined['dI'])      # fitbench's free sum
+    assert np.allclose(r.combined['I'], sum(r.each[e]['I'] for e in r.each), rtol=1e-12)
+
+
 # ---- the job and the worker -----------------------------------------------------------------------------------------
 
 def test_the_job_gives_the_same_result_and_reports_progress(fit):
@@ -371,18 +406,30 @@ def test_cancel_between_the_sum_and_fitbenchs_fit(es, monkeypatch):
     assert called == []
 
 
-def test_the_job_in_a_process(fit):
+def test_the_job_in_a_process(fit, es):
+    """Through a worker process, the dead-time factors sent as the window sends them ({element: [f per point]}, NaN
+    where the element is absent): the same numbers as in this process."""
     import pickle
-    s, r = fit
+    s, r0 = fit
+    e, _ = es
+    dt = {el: [float(v) for v in e.dt_factor[:, e.elements.index(el)]] for el in s['each']}
+    assert np.isnan(dt[3][1])                               # element 3 is absent at point 1
+    opts = dict(options=OPT, dt_factors=dt)
+    r = F.fit_elements(s['each'], s['total'], opts)
     pickle.loads(pickle.dumps(r))
+    pickle.loads(pickle.dumps(opts))
     procjob.stop()
     try:
-        t = procjob.ProcessTask(procjob.fit_elements_job, (s['each'], s['total'], dict(options=OPT)),
+        t = procjob.ProcessTask(procjob.fit_elements_job, (s['each'], s['total'], opts),
                                 label='Fit elements', track=False)
         j = t.get(180)
     finally:
         procjob.stop()
     assert np.array_equal(r.combined['I'], j.combined['I']) and j.method == r.method
+    assert np.array_equal(r.combined['dI'], j.combined['dI'])
+    for k in r.each:
+        assert np.array_equal(r.each[k]['dI'], j.each[k]['dI'], equal_nan=True)
+    assert not np.array_equal(j.each[4]['dI'], r0.each[4]['dI'])       # the factors reached the worker
     assert all(isinstance(x, peaks.FitResult) for x in j.total_results)
 
 

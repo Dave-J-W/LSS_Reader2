@@ -4035,10 +4035,11 @@ class MainWindow (QMainWindow):
         
     def mcaSaveIntData(self):
         try:
-            self.saveFileName=QFileDialog.getSaveFileName(
-                caption='Export fluorescence integrals (the name gets _flu.txt; after Fit lines also _flu_xeray.txt, '
-                        '_flu_limits.txt and _flu_width.txt)',
-                directory=self.directory)[0]
+            caption=('Export fluorescence integrals (the name gets _flu.txt; after Fit lines also _flu_xeray.txt, '
+                     '_flu_limits.txt and _flu_width.txt')
+            if self.prefs.get('mca_elements',False):      # #570: the per-element results beside, after Fit lines
+                caption+=', and with the per-element fits _flu_combined.txt and _flu_elements.txt'
+            self.saveFileName=QFileDialog.getSaveFileName(caption=caption+')',directory=self.directory)[0]
             if self.saveFileName=='':   # dialog cancelled: write nothing
                 return
             self.saveFileName=self.exportStem(self.saveFileName,('_flu_xeray.txt','_flu_combined.txt','_flu_elements.txt','_flu.txt'))
@@ -4087,12 +4088,14 @@ class MainWindow (QMainWindow):
                 self.exportNotice(files,existed)
             else:
                 self.exportNotice([f for f in files if not f.endswith('_flu_xeray.txt')],existed)
-            self.scriptLine(self.fluorescenceScript(self.saveFileName))
+            self.scriptLine(self.fluorescenceScript(self.saveFileName,export=True))
         except Exception as e:      # said, not printed to a console nobody sees (release push, 2026-11-26)
             self.notify('The fluorescence integrals were not exported: %s' % e,title='Export')
                 
-    def fluorescenceScript(self,name):
-        """The lss_core call for the last fluorescence export, when there is one."""
+    def fluorescenceScript(self,name,export=False):
+        """The lss_core call for the last fluorescence export, when there is one. ``export``: the Script pane's line
+        of an export, which also says, in a comment, that the per-element results written beside it are not scripted
+        (#570); the workbook's recipe of the sum leaves it out, so that it is the same with the preference on or off."""
         if not getattr(self,'mcaSumScript',None):
             return '# these intensities came from peak fits or were edited; not scriptable yet'
         scans,lo,hi,complete=self.mcaSumScript
@@ -4136,7 +4139,12 @@ class MainWindow (QMainWindow):
                                                     ", pymca_mode='each'" if self.mcaPymca.get('mode')=='each' else '')
                 if pm is not None else '')
         merges=''.join('flu.merge(%r, x=%r)\n' % m for m in getattr(self,'mcaMerges',[]))
-        return head+'flu = exp.fluorescence(%r, %s)\n%s%sflu.save(%r, x=%r)' % (scans,', '.join(kw),lines,merges,name,x)
+        elements=''
+        if export and self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None:     # #570
+            elements=('\n# the per-element results (_flu_combined.txt and _flu_elements.txt, fitbench\'s method) '
+                      'are not scripted yet')
+        return head+'flu = exp.fluorescence(%r, %s)\n%s%sflu.save(%r, x=%r)%s' % (scans,', '.join(kw),lines,merges,name,
+                                                                                  x,elements)
 
     def addMcaFiles(self): #add mca files with integral intensity in the list
         f=QFileDialog.getOpenFileNames(caption='Select Multiple Files to import', directory=self.directory)[0]

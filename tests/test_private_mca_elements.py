@@ -1,0 +1,201 @@
+"""The per-element MCA fits (#570) on the owner's real seven-element scans: private data, not in the repository
+(AGENTS.md rule 16). Skipped where they are absent (CI).
+
+The scans are those ``tests/test_real_fit_elements.py`` uses: the list ``<private>/exafs/elements.json``
+(``tests/private_data.py``), entries {"spec": the SPEC file, absolute or relative to the list's folder, "scan": its
+number, "window": [lo, hi] keV, the line's box}. Nothing here names them; the tests refer to the list's entries by
+index. Per listed scan:
+
+- ``lss_core.mcaelements.read`` of the scan's MCA file: its sum is ``combine_channels``' bit for bit (same dtype,
+  ``np.array_equal``), every dead-time factor lies in [1, 1.1], all events (``#@DCT`` b) are not recorded (NaN), and
+  the rate is finite where an element is present;
+- the reader's path (``lss_core.mcaelements_fit.fit_elements``, which runs fitbench's ``fit_elements``) on three points
+  spread over the scan where the sum's line stands, its inputs built as the window builds them (``series_of``; the
+  options with the dead-time factors, ``mainwindow.mcaElementsDtFactors``), converted by the store: the combined I
+  within 1 % of fitbench's free sum (``total_I``) at each point (gidder: 0.02 % on three real spectra), every
+  element's I finite with dI > 0.
+
+And the window on the first listed scan: Fit lines with the preference ``mca_elements`` on gives seven elements, the
+combined within 1 % of the free sum where the line stands, and ``mcaIntData`` bit for bit as with it off.
+"""
+import functools
+import json
+import os
+
+import numpy as np
+import pytest
+
+import private_data
+import sweep
+
+LIST = private_data.private('exafs', 'elements.json')
+
+
+def _scans():
+    if not os.path.isfile(LIST):
+        return []
+    with open(LIST, encoding='utf-8') as f:
+        rows = json.load(f)
+    return [dict(r, spec=r['spec'] if os.path.isabs(r['spec']) else os.path.join(os.path.dirname(LIST), r['spec']))
+            for r in rows]
+
+
+SCANS = _scans()
+INDICES = list(range(len(SCANS)))
+NO_LIST = 'the private seven-element scans are not listed here'
+
+
+def _mca_path(spec, scan):
+    """The scan's MCA file, where ``Experiment`` reads it (``mca_folder`` 'vortex' beside the SPEC file)."""
+    return os.path.join(os.path.dirname(spec), 'vortex', '%s_%d_mca' % (os.path.basename(spec), int(scan)))
+
+
+def _entry(k):
+    s = SCANS[k]
+    if not os.path.isfile(s['spec']):
+        pytest.skip("this scan's SPEC file is not here")
+    path = _mca_path(s['spec'], s['scan'])
+    if not os.path.isfile(path):
+        pytest.skip("this scan's MCA file is not here")
+    return s, path
+
+
+@functools.lru_cache(maxsize=None)
+def _read(k):
+    """(ElementSpectra, the parser's (Data, Par) blocks) of entry k's MCA file: the whole file, as the window reads it
+    and gives it to ``combine_channels``."""
+    from lss_core import mcaelements
+    from lss_core.mcafiles import read_mca
+    _s, path = _entry(k)
+    data, par = read_mca(path)
+    return mcaelements.read(path), [(data[j], par[j]) for j in range(data['NumOfScans'])]
+
+
+def _line_points(es, window, first):
+    """Three points spread over the scan where the sum's line stands: the sum's counts in the window over a straight
+    background from the window's two ends, at least 20 times the counting error of the window's counts."""
+    lo, hi = min(window), max(window)
+    from lss_core.fitcore import fluorescence
+    summed = es.sum()
+    C = summed.shape[1]
+    stands = []
+    for p in range(summed.shape[0]):
+        if not np.all(np.isfinite(summed[p])) or not es.present[p].any():
+            continue
+        i = int(np.flatnonzero(es.present[p])[0])          # the sum takes the first present element's calibration
+        con, lin, qua = fluorescence.kev_calibration(tuple(es.calib[p, i]))
+        ch = np.arange(first, first + C)
+        x = con + lin * ch + qua * ch ** 2
+        y = summed[p, (x >= lo) & (x <= hi)]
+        if len(y) < 10:
+            continue
+        n = max(len(y) // 10, 2)
+        bg = 0.5 * (y[:n].mean() + y[-n:].mean())
+        if y.sum() - bg * len(y) > 20 * np.sqrt(max(y.sum(), 1.0)):
+            stands.append(p)
+    assert len(stands) >= 3, 'the line stands at %d points only' % len(stands)
+    return sorted({stands[int(round(t))] for t in np.linspace(0, len(stands) - 1, 3)})
+
+
+@pytest.mark.private
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+@pytest.mark.parametrize('k', INDICES, ids=['elements%d' % k for k in INDICES])
+def test_the_sum_is_combine_channels_to_the_bit(k):
+    from lss_core.fitcore.fluorescence import combine_channels
+    es, blocks = _read(k)
+    assert len(es.elements) == 7
+    want = np.asarray([d['Vortex'] for d, _ in combine_channels(blocks, None)])
+    got = es.sum()
+    keep = es.present.any(axis=1)
+    assert got.dtype == want.dtype
+    assert got[keep].shape == want.shape and np.array_equal(got[keep], want)
+
+
+@pytest.mark.private
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+@pytest.mark.parametrize('k', INDICES, ids=['elements%d' % k for k in INDICES])
+def test_the_files_dead_time_events_and_rates(k):
+    es, _ = _read(k)
+    f = es.dt_factor[es.present]
+    assert f.size and np.all(f >= 1.0) and np.all(f <= 1.1), (np.nanmin(f), np.nanmax(f))
+    assert np.all(np.isnan(es.all_events_cps))              # the files write 0: not recorded
+    assert np.all(np.isfinite(es.rate()[es.present]))
+
+
+@pytest.mark.private
+@pytest.mark.slow
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+@pytest.mark.parametrize('k', INDICES, ids=['elements%d' % k for k in INDICES])
+def test_the_readers_fit_on_three_points_where_the_line_stands(k):
+    from lss_core import mcaelements_fit, mcaelements_store
+    from lss_core.fitcore import fluorescence, peaks
+    s, _path = _entry(k)
+    es, blocks = _read(k)
+    window = tuple(float(v) for v in s['window'])
+    first = fluorescence.first_channel(blocks[0][1])
+    picks = _line_points(es, window, first)
+    assert len(picks) == 3
+    ser = mcaelements_fit.series_of(es, None, normalise='Monc', first_channel=first)
+    kept = list(ser['points'])
+    pos = [kept.index(p) for p in picks]
+    total = [ser['total'][j] for j in pos]
+    each = {e: [ser['each'][e][j] for j in pos] for e in ser['each']}
+    # the window's dead-time factors (mainwindow.mcaElementsDtFactors): f where present, NaN where absent
+    dt = {e: [float(es.dt_factor[p, es.elements.index(e)]) if es.present[p, es.elements.index(e)] else float('nan')
+              for p in picks] for e in each}
+    beam = float(es.energy[picks[0]])
+    # the window's options (mainwindow.mcaFitLines): its Fit options with the Range, its line options' defaults
+    options = dict(options=peaks.FitOptions(x_range=window), noise_kev=0.12, noise_set=False,
+                   beam_kev=beam if np.isfinite(beam) and beam > 0 else None, dt_factors=dt, poisson=True,
+                   detector_width=None, strip_escapes=True)
+    fit = mcaelements_fit.fit_elements(each, total, options)
+    d = mcaelements_store.build(fit, [p + 1 for p in picks], es.q[picks], es.energy[picks])
+    assert len(d.elements) == 7
+    assert np.all(np.isfinite(d.total_I)) and np.all(d.total_dI > 0)
+    rel = d.combined_I / d.total_I - 1
+    assert np.all(np.abs(rel) < 0.01), rel
+    for e in d.elements:
+        assert np.all(np.isfinite(d.each[e]['I'])) and np.all(d.each[e]['dI'] > 0), (e, d.each[e]['I'])
+
+
+@pytest.mark.gui
+@pytest.mark.slow
+@pytest.mark.private
+@pytest.mark.skipif(not SCANS, reason=NO_LIST)
+def test_the_window_on_the_first_listed_scan(window, qapp, recorder, tmp_path):
+    s = SCANS[0]
+    if not os.path.isfile(s['spec']):
+        pytest.skip("this scan's SPEC file is not here")
+    w = window
+    w.prefs['auto_save'] = False
+    w.prefs['save_asks_note'] = False
+    w.openSpecFile(fname=s['spec'])
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    lw = w.ui.scanListWidget
+    rows = [r for r in range(lw.count()) if int(lw.item(r).text().split()[1]) == int(s['scan'])]
+    assert len(rows) == 1
+    lo, hi = (float(v) for v in s['window'])
+
+    def fit_lines(on):
+        w.setPreference('mca_elements', on)
+        qapp.processEvents()
+        sweep._select_scans(w, qapp, rows)
+        sweep._select_images(w, qapp, None)
+        k = w.mcaTabScale()                                  # the Range is typed in the tab's unit (eV)
+        w.ui.mcaRanLineEdit.setText('%r:%r' % (lo * k, hi * k))
+        w.mcaFitLinesPushButton.click()
+        qapp.processEvents()
+        return repr([list(r) for r in w.mcaIntData])
+
+    off = fit_lines(False)
+    assert getattr(w, 'mcaElementsData', None) is None
+    on = fit_lines(True)
+    assert on == off                                         # the sum bit for bit
+    d = w.mcaElementsData
+    assert d is not None and len(d.elements) == 7 and len(d.frame) == len(w.mcaIntData)
+    strong = np.isfinite(d.total_I) & np.isfinite(d.total_dI) & (d.total_I > 20 * d.total_dI)
+    assert strong.sum() >= 3
+    rel = d.combined_I[strong] / d.total_I[strong] - 1
+    assert np.all(np.abs(rel) < 0.01), (np.min(rel), np.max(rel))
+    assert recorder.exceptions == []

@@ -353,6 +353,38 @@ def test_the_exports(fitted):
     assert (tmp / 'on_flu.txt').exists()
 
 
+@pytest.mark.gui
+def test_the_export_names_the_elements_files_and_the_script_says_they_are_not_scripted(fitted, qapp, recorder,
+                                                                                         monkeypatch):
+    from PyQt5 import QtWidgets
+    from lss_core import workbook as workbookmod
+    w, tmp = fitted['w'], fitted['tmp']
+    captions = []
+
+    def save_name(*a, **k):
+        captions.append(k.get('caption', ''))
+        return str(tmp / 'again'), ''
+    monkeypatch.setattr(QtWidgets.QFileDialog, 'getSaveFileName', staticmethod(save_name))
+    w.scriptView.clear()
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    assert '_flu_combined.txt' in captions[-1] and '_flu_elements.txt' in captions[-1]
+    assert (tmp / 'again_flu_elements.txt').exists()
+    script = w.scriptView.toPlainText()
+    assert 'flu.save(' in script and '# the per-element results' in script and 'not scripted' in script
+    # the sum's recipe in the workbook is the same with the preference on as off: no such line
+    wb = workbookmod.Workbook(w.workbookPath())
+    assert all('per-element' not in (r.get('recipe') or '') for r in wb.results(kind='fluorescence'))
+    w.setPreference('mca_elements', False)
+    qapp.processEvents()
+    w.scriptView.clear()
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    assert '_flu_combined.txt' not in captions[-1] and '_flu.txt' in captions[-1]
+    assert 'per-element' not in w.scriptView.toPlainText()
+    assert recorder.exceptions == []
+
+
 # ---- a point missing an element, a choice with no element at some point ----------------------------------------------
 
 @pytest.mark.gui

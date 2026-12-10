@@ -28,8 +28,9 @@ What one element's numbers are (``each[e]``; NaN where the element is absent at 
 - ``results``: fitbench's ``peaks.FitResult`` per point (None where absent), kept in memory for the views.
 
 ``flags[e]``: ``centre_offset`` (keV, the element's centre minus the sum's free centre), ``summing_cost`` (gidder's
-reduced chi2 difference: the reduced chi2 excess of the sum minus that of the elements, ``excess_total -
-excess_elements``; the same array for every element), ``words`` (fitbench's words per point: 'absent', 'at its
+reduced chi2 difference: the reduced chi2 excess of the sum minus the elements' excesses summed over the
+elements, ``excess_total - excess_elements``, with ``excess_elements`` the sum over the elements of each one's reduced
+chi2 minus 1; the same array for every element), ``words`` (fitbench's words per point: 'absent', 'at its
 bound: ...', 'pulled: ...', 'not converged') and ``notes`` (fitbench's notes and a count of the words).
 """
 from dataclasses import dataclass
@@ -179,10 +180,12 @@ def from_fitcore(fc, elements, steps, sum_result):
       elements' mean step. In 'held' an element's ``area_err`` already holds its own share of the background's error,
       which ``bg_err`` carries for all of them together, so the statistical part is taken as fitbench's combined has
       it (the combined ``area_err**2 - bg_err**2``, shared out in proportion to the elements' ``area_err**2``): with
-      one channel width for all, this is fitbench's own combined error over that width. Not ``combined['area']``
-      itself: it is in x times y units;
+      one channel width for all, this is fitbench's own combined error over that width; where the elements' channel
+      widths differ it is approximate (the shares are of areas, the errors of intensities over each element's own
+      width, and ``bg_err`` is taken over their mean). Not ``combined['area']`` itself: it is in x times y units;
     - centre_offset: the element's centre minus fitbench's free sum's at the point (keV);
-    - summing_cost: ``excess_total - excess_elements`` of fitbench's combined (gidder's reduced chi2 difference);
+    - summing_cost: ``excess_total - excess_elements`` of fitbench's combined (gidder's reduced chi2 difference: the
+      sum's reduced chi2 minus 1, less the elements' reduced chi2 minus 1 summed over the elements);
     - words: ``fc.flags`` ('absent' where there is no fit); notes: ``fc.notes`` and a count of the words;
       point_words: ``fc.point_flags``; method: ``fc.method``."""
     elements = list(elements)
