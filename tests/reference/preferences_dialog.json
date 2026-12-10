@@ -961,7 +961,7 @@
               7
              ],
              "checkable": true,
-             "checked": false,
+             "checked": true,
              "class": "WrappingCheckBox",
              "enabled": true,
              "name": "prefMcaElementsCheckBox",
@@ -1742,12 +1742,12 @@
     [
      "setPreference",
      "mca_elements",
-     true
+     false
     ],
     [
      "setPreference",
      "mca_elements",
-     false
+     true
     ]
    ],
    "disabled_when_changed": []
