@@ -8,7 +8,7 @@ import sweep
 import test_gui_mca_elements as T
 from lss_core import plotstyle as S
 
-OKABE_ITO = {'#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'}
+ELEMENT_SET = {'#e69f00', '#56b4e9', '#009e73', '#a08c00', '#0072b2', '#d55e00', '#cc79a7'}
 
 
 def _fitted(window, qapp, tmp_path, on=True):
@@ -52,9 +52,9 @@ def _no_fit(w, monkeypatch):
 
 # ---- colours -------------------------------------------------------------------------------------------------------
 
-def test_element_colours_are_okabe_ito_without_black_and_apart_from_the_scans():
+def test_element_colours_are_okabe_ito_with_a_darker_yellow_without_black_and_apart_from_the_scans():
     assert len(S.ELEMENT_COLOURS) == 7 and len(set(S.ELEMENT_COLOURS)) == 7
-    assert {c.lower() for c in S.ELEMENT_COLOURS} == OKABE_ITO
+    assert {c.lower() for c in S.ELEMENT_COLOURS} == ELEMENT_SET
     assert not {c.lower() for c in S.ELEMENT_COLOURS} & {c.lower() for c in S.SCAN_COLOURS}
 
 
@@ -82,15 +82,16 @@ def test_default_switches_draw_the_old_curves_and_the_combined_one(window, qapp,
 
 
 @pytest.mark.gui
-def test_preference_off_draws_exactly_as_before(window, qapp, tmp_path):
+def test_preference_off_draws_exactly_as_before(window, qapp, tmp_path, recorder):
     w = _fitted(window, qapp, tmp_path, on=False)
     assert w.mcaElementsData is None
     assert not any('combined' in l or l.startswith('element') for l in _labels(_iax(w)))
     assert len(w.ui.mcaIntPlotMplWidget.canvas.fig.axes) == 1
+    assert recorder.exceptions == []
 
 
 @pytest.mark.gui
-def test_each_switch_hides_or_shows_its_curves(window, qapp, tmp_path, monkeypatch):
+def test_each_switch_hides_or_shows_its_curves(window, qapp, tmp_path, monkeypatch, recorder):
     w = _fitted(window, qapp, tmp_path)
     d = w.mcaElementsData
     sum_labels = [l for l in _labels(_iax(w)) if l.startswith('#0')]
@@ -120,10 +121,11 @@ def test_each_switch_hides_or_shows_its_curves(window, qapp, tmp_path, monkeypat
     _switch(w, qapp, 'mcaShowCombinedCheckBox', True)
     assert _labels(_iax(w)) == sum_labels + ['combined']
     assert repr([list(r) for r in w.mcaIntData]) == rows
+    assert recorder.exceptions == []
 
 
 @pytest.mark.gui
-def test_the_combined_curve_is_hollow(window, qapp, tmp_path):
+def test_the_combined_curve_is_hollow(window, qapp, tmp_path, recorder):
     w = _fitted(window, qapp, tmp_path)
     c = _curve(_iax(w), 'combined')
     d = w.mcaElementsData
@@ -131,12 +133,13 @@ def test_the_combined_curve_is_hollow(window, qapp, tmp_path):
     assert np.allclose(c.lines[0].get_ydata(), d.combined_I)
     sumc = [x for x in _iax(w).containers if x.get_label().startswith('#0')][0]
     assert sumc.lines[0].get_markerfacecolor() != 'none'
+    assert recorder.exceptions == []
 
 
 # ---- the ratio panel -----------------------------------------------------------------------------------------------
 
 @pytest.mark.gui
-def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, qapp, tmp_path, monkeypatch):
+def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, qapp, tmp_path, monkeypatch, recorder):
     w = _fitted(window, qapp, tmp_path)
     canvas = w.ui.mcaIntPlotMplWidget.canvas
     before = _iax(w).get_position().bounds
@@ -145,6 +148,8 @@ def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, q
     assert len(canvas.fig.axes) == 2
     top, low = canvas.fig.axes
     assert top is _iax(w) and top.get_shared_x_axes().joined(top, low)
+    assert not top.xaxis.get_tick_params(which='major')['labelbottom']
+    assert low.xaxis.get_tick_params(which='major')['labelbottom']
     assert top.get_position().bounds != before and low.get_position().y1 <= top.get_position().y0 + 1e-9
     d = w.mcaElementsData
     rows = np.array(w.mcaIntData, float)
@@ -161,10 +166,14 @@ def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, q
     assert np.allclose(low.containers[0].lines[0].get_xdata(), _x(w))
     _switch(w, qapp, 'mcaShowRatioCheckBox', False)
     assert len(canvas.fig.axes) == 1 and _iax(w).get_position().bounds == before
+    canvas.draw()
+    assert _iax(w).xaxis.get_tick_params(which='major')['labelbottom']           # the x tick labels are back
+    assert any(t.get_visible() and t.get_text() for t in _iax(w).get_xticklabels())
+    assert recorder.exceptions == []
 
 
 @pytest.mark.gui
-def test_a_switch_redraws_only_what_it_affects(window, qapp, tmp_path, monkeypatch):
+def test_a_switch_redraws_only_what_it_affects(window, qapp, tmp_path, monkeypatch, recorder):
     w = _fitted(window, qapp, tmp_path)
     calls = []
     real = w.mcaSpectra.show_plot
@@ -175,6 +184,7 @@ def test_a_switch_redraws_only_what_it_affects(window, qapp, tmp_path, monkeypat
     assert calls == []                                          # the spectra panel is untouched by these three
     _switch(w, qapp, 'mcaShowElementsCheckBox', True)
     assert calls                                                # the overlay is the Elements switch's
+    assert recorder.exceptions == []
 
 
 # ---- the spectra overlay -------------------------------------------------------------------------------------------
@@ -192,7 +202,7 @@ def _pick(w, qapp, row):
 
 
 @pytest.mark.gui
-def test_the_overlay_shows_seven_elements_of_the_picked_point_only(window, qapp, tmp_path):
+def test_the_overlay_shows_seven_elements_of_the_picked_point_only(window, qapp, tmp_path, recorder):
     w = _fitted(window, qapp, tmp_path)
     st, names = _state_names(w)
     assert names == [] and len(st['spectra']) == 3                    # Elements off: nothing new
@@ -218,6 +228,7 @@ def test_the_overlay_shows_seven_elements_of_the_picked_point_only(window, qapp,
     _switch(w, qapp, 'mcaShowElementsCheckBox', False)
     st, names = _state_names(w)
     assert names == [] and not any(s['colour'] == '#000000' for s in st['spectra'])
+    assert recorder.exceptions == []
 
 
 # ---- the Fit check "Elements" page ---------------------------------------------------------------------------------
@@ -228,7 +239,7 @@ def _tab_names(w):
 
 
 @pytest.mark.gui
-def test_the_elements_page_exists_only_with_the_preference(window, qapp, tmp_path):
+def test_the_elements_page_exists_only_with_the_preference(window, qapp, tmp_path, recorder):
     w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=False)
     tabs, names = _tab_names(w)
     assert 'Elements' not in names
@@ -241,6 +252,7 @@ def test_the_elements_page_exists_only_with_the_preference(window, qapp, tmp_pat
     w.setPreference('mca_elements', False)
     qapp.processEvents()
     assert not tabs.isTabVisible(i)
+    assert recorder.exceptions == []
 
 
 @pytest.mark.gui
@@ -272,4 +284,110 @@ def test_the_elements_page_draws_eight_panels_and_a_click_opens_one_in_b(window,
     # a pick of another spectrum goes back to the sum's own fit
     w.mcaCheckPick(w.mcaCheckPages[0], 1)
     assert 'element' not in w.mcaCheckPages[0]['axes']['b'].get_title()
+    assert recorder.exceptions == []
+
+
+# ---- review round: the method in every view, fits kept, the preference off, zoom, the page's controls ---------------
+
+@pytest.mark.gui
+def test_the_method_is_named_in_every_view(window, qapp, tmp_path, recorder):
+    from matplotlib.backend_bases import MouseEvent
+    w = _fitted(window, qapp, tmp_path)
+    m = w.mcaElementsData.method
+    assert m == T.METHOD
+    _switch(w, qapp, 'mcaShowElementsCheckBox', True)
+    _switch(w, qapp, 'mcaShowRatioCheckBox', True)
+    assert m in _iax(w).get_legend().get_title().get_text()                   # the result pane
+    top, low = w.ui.mcaIntPlotMplWidget.canvas.fig.axes
+    assert low.get_legend().get_title().get_text() == m                       # the ratio panel
+    assert m in w.mcaSpectra.state()['title']                                 # the overlay
+    tabs, names = _tab_names(w)
+    tabs.setCurrentIndex(names.index('Elements'))
+    qapp.processEvents()
+    e = w.mcaCheckShown()
+    assert m in e['canvas'].figure._suptitle.get_text()                       # the Elements page
+    e['canvas'].draw()
+    bb = e['axes']['e3'].get_window_extent()
+    w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1))
+    assert m in w.mcaCheckPages[0]['axes']['b'].get_title()                   # (b) of an element
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_elements_keep_their_fits_and_the_page_draws_them_with_pulls(window, qapp, tmp_path, recorder):
+    import pickle
+    from matplotlib.backend_bases import MouseEvent
+    from lss_core import mcaelements_store as store
+    w = _fitted(window, qapp, tmp_path)
+    d = w.mcaElementsData
+    assert len(d.total_results) == 3 and all(r is not None for r in d.total_results)
+    for e in d.elements:
+        res = d.each[e]['results']
+        assert len(res) == 3 and all(r is not None and hasattr(r, 'model') for r in res)
+        pickle.dumps(res)                                                     # they come back from the worker
+    arr, _cols = store.long_rows(d)
+    back = store.from_long(arr, method=d.method)                              # the workbook holds numbers only
+    assert all(back.each[e].get('results') is None for e in back.elements)
+    tabs, names = _tab_names(w)
+    tabs.setCurrentIndex(names.index('Elements'))
+    qapp.processEvents()
+    e = w.mcaCheckShown()
+    for k in range(1, 8):
+        ax, rax = e['axes']['e%d' % k], e['axes']['e%d_pulls' % k]
+        assert [l for l in ax.lines if l.get_color() == 'k'] and rax.containers, k   # its fit curve and its pulls
+    e['canvas'].draw()
+    bb = e['axes']['e2_pulls'].get_window_extent()                            # a click on the pulls strip counts
+    w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1))
+    b = w.mcaCheckPages[0]['axes']
+    assert 'element 2' in b['b'].get_title() and [l for l in b['b'].lines if l.get_color() == 'k']
+    assert b['pulls'].containers
+    assert 'no fit curve' not in ''.join(t.get_text() for t in b['pulls'].texts)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_turning_the_preference_off_removes_the_views(window, qapp, tmp_path, recorder):
+    w = _fitted(window, qapp, tmp_path)
+    _switch(w, qapp, 'mcaShowElementsCheckBox', True)
+    _switch(w, qapp, 'mcaShowRatioCheckBox', True)
+    assert len(w.ui.mcaIntPlotMplWidget.canvas.fig.axes) == 2
+    assert [s for s in w.mcaSpectra.state()['spectra'] if s['colour'] == '#000000']
+    w.setPreference('mca_elements', False)
+    qapp.processEvents()
+    assert len(w.ui.mcaIntPlotMplWidget.canvas.fig.axes) == 1
+    labels = _labels(_iax(w))
+    assert not any('combined' in l or l.startswith('element') for l in labels) and labels
+    st = w.mcaSpectra.state()
+    assert not [s for s in st['spectra'] if s['colour'] == '#000000']
+    assert not [f for f in st['fits'] if f['name'].startswith('element')]
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_switch_keeps_the_users_zoom(window, qapp, tmp_path, recorder):
+    w = _fitted(window, qapp, tmp_path)
+    ax = _iax(w)
+    lo, hi = ax.get_xlim()
+    ax.set_xlim(lo + 0.3 * (hi - lo), hi - 0.3 * (hi - lo))
+    ax.set_ylim(0.0, 1.0)
+    zoom = (ax.get_xlim(), ax.get_ylim())
+    _switch(w, qapp, 'mcaShowCombinedCheckBox', False)
+    ax = _iax(w)
+    assert (ax.get_xlim(), ax.get_ylim()) == zoom
+    ax.set_autoscale_on(True)
+    _switch(w, qapp, 'mcaShowCombinedCheckBox', True)
+    assert _iax(w).get_xlim() != zoom[0] or _iax(w).get_ylim() != zoom[1]      # not zoomed: autoscaled as before
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_elements_page_has_its_own_spin_box_and_no_hidden_controls(window, qapp, tmp_path, recorder):
+    from PyQt5.QtWidgets import QDoubleSpinBox, QPushButton, QSpinBox
+    w = _fitted(window, qapp, tmp_path)
+    page = w.mcaCheckPages[1]['page']
+    box = page.findChild(QSpinBox, 'mcaCheckSpectrumSpinBox1')
+    assert box is not None and 'eight panels' in box.toolTip() and 'single-fit' not in box.toolTip()
+    assert page.findChild(QPushButton, 'mcaCheckPlayPushButton1') is None
+    assert page.findChild(QDoubleSpinBox, 'mcaCheckPartnerSpinBox1') is None
+    assert w.mcaCheckPages[0]['play'] is not None and w.mcaCheckPages[0]['half'] is not None
     assert recorder.exceptions == []

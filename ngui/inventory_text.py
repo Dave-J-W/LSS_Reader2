@@ -404,6 +404,7 @@ INVENTORY = {
     'mcaShowElementsCheckBox': ('checkbox', 'Elements', 'MCA > right, under Fit lines', "Shows the elements' own results beside the sum (off by default)"),
     'mcaShowSumCheckBox': ('checkbox', 'Sum', 'MCA > right, under Fit lines', "Shows the sum's result (on)"),
     'mcaShowCombinedCheckBox': ('checkbox', 'Combined', 'MCA > right, under Fit lines', "Shows the combined result of the elements (on); a stand-in method until fitbench's"),
+    'mcaCheckSpectrumSpinBox1': ('spinbox', 'spectrum', 'MCA > Fit check > Elements sub-tab, top', "Picks the spectrum whose elements and sum the Elements page's eight panels show"),
     'mcaShowRatioCheckBox': ('checkbox', 'Ratio', 'MCA > right, under Fit lines', 'Shows each element divided by the sum (off)'),
     'menuFile': ('menu', 'File', 'Menu bar', 'Open Spec File, Preferences..., Quit'),
     'actionOpen_Spec_File': ('action', 'Open Spec File', 'Menu bar > File', 'Asks for a SPEC file, reads it, lists its scans and series, opens its log'),

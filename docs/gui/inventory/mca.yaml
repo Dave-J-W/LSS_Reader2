@@ -622,3 +622,14 @@
   shown: "only with the preference Per-element fits on and a multi-element file"
   tooltip: true
   notes: "#570"
+- id: mcaCheckSpectrumSpinBox1
+  kind: spinbox
+  label: "spectrum"
+  where: "MCA > Fit check > Elements sub-tab, top"
+  handler: mcaCheckPick
+  does: "Picks the spectrum whose elements and sum the Elements page's eight panels show"
+  workflows: [xfntr, exafs]
+  needs: "Fit lines with per-element fits"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570"

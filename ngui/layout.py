@@ -883,7 +883,8 @@ RETIRED = {
     **{cid: 'The element row of the MCA tab (#570): behind the preference Per-element fits, off by default; not placed '
             'until the method of fitbench replaces the stand-in' for cid in (
         'mcaElement1CheckBox', 'mcaElement2CheckBox', 'mcaElement3CheckBox', 'mcaElement4CheckBox', 'mcaElement5CheckBox', 'mcaElement6CheckBox', 'mcaElement7CheckBox',
-        'mcaElementsAllPushButton', 'mcaElementsCentrePushButton', 'mcaShowElementsCheckBox', 'mcaShowSumCheckBox', 'mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox', 'prefMcaElementsCheckBox')},
+        'mcaElementsAllPushButton', 'mcaElementsCentrePushButton', 'mcaShowElementsCheckBox', 'mcaShowSumCheckBox', 'mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox', 'prefMcaElementsCheckBox',
+        'mcaCheckSpectrumSpinBox1')},
     'statusProgressCancelButton': 'Part of the status bar\'s progress item (progressDialog) in this layout, its Abort; '
                                   'the main window has it beside its percent bar (#398, 2026-12-03)',
     # the rows' monitor boxes, removed from the main window (the owner, 2026-11-30, #292)

@@ -659,6 +659,7 @@ class MplCanvas(FigureCanvas):
 				low.remove()
 				self.ax_lower = None
 				self.ax.set_subplotspec(self.fig.add_gridspec(1, 1)[0])
+				self.ax.tick_params(labelbottom=True)
 			return None
 		if low is None:
 			gs = self.fig.add_gridspec(2, 1, height_ratios=list(heights), hspace=0.08)

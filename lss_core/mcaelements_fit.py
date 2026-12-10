@@ -40,6 +40,7 @@ class ElementsFit:
     flags: dict            #: element number -> {'centre_offset' (P,) keV, 'summing_cost' (P,), 'notes' [str]}
     #:   'summing_cost' is the total's chi2 excess (chi2 - dof) minus the elements' summed excess, per point; the same
     #:   array is in every element's flags (not in ``total``)
+    total_results: list = None   #: the sum's ``peaks.FitResult`` per point (None where there is none), in memory only
 
 
 def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1):
@@ -137,6 +138,7 @@ def fit_elements(spectra, total, options, progress=None):
         use = [p for p in range(P) if p < len(lst) and lst[p] is not None]
         nums = {k: np.full(P, np.nan) for k in _KEYS}
         ii, ee = np.full(P, np.nan), np.full(P, np.nan)
+        results = [None] * P          # each point's FitResult (what fitbench's fit_elements also returns), for the views
         with prog.stage(1, None, 'Fitting element %s' % e) as st:
             if use:
                 res = fluorescence.fit_line_series([lst[p] for p in use], fo, progress=st, **kw)
@@ -144,7 +146,10 @@ def fit_elements(spectra, total, options, progress=None):
                 for k in _KEYS:
                     nums[k][use] = n[k]
                 ii[use], ee[use] = a, b
+                for p, r in zip(use, res.get('each') or []):
+                    results[p] = r
         nums['I'], nums['dI'] = ii, ee         # the element's own area / step (its own channel width)
+        nums['results'] = results
         each[e], inten[e], ierr[e] = nums, ii, ee
     tn, _, _ = _numbers(tres, P)
     area = np.array([each[e]['area'] for e in elements]).reshape(len(elements), P)
@@ -167,4 +172,6 @@ def fit_elements(spectra, total, options, progress=None):
     for k, e in enumerate(elements):
         notes = ['%s given, ignored by the stand-in (%s)' % (name, METHOD) for name in _IGNORED if name in ignored]
         flags[e] = dict(centre_offset=cen[k] - mean, summing_cost=cost.copy(), notes=notes)
-    return ElementsFit(METHOD, tres, each, comb, flags)
+    total_results = list(tres.get('each') or [])[:P]
+    total_results += [None] * (P - len(total_results))
+    return ElementsFit(METHOD, tres, each, comb, flags, total_results)

@@ -133,6 +133,9 @@ def test_shifts_and_rate_change_nothing_and_are_noted(fit):
                                                     rate={1: np.ones(3)}))
     for k in r.each:
         for q in r.each[k]:
+            if q == 'results':          # the kept FitResults: the same fits (#570 task 4)
+                assert [x.chi2_dof if x else None for x in r.each[k][q]] == [x.chi2_dof if x else None for x in r2.each[k][q]]
+                continue
             assert np.array_equal(r.each[k][q], r2.each[k][q], equal_nan=True)
     assert np.array_equal(r.combined['I'], r2.combined['I'])
     assert all('ignored' not in n for n in r.flags[1]['notes'])

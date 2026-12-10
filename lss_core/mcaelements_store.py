@@ -30,6 +30,7 @@ class ElementsData:
     combined_dI: np.ndarray
     each: dict                  #: element -> {'I', 'dI', 'flag', 'centre_offset', 'summing_cost'}, (P,) arrays
     notes: dict = field(default_factory=dict)   #: element -> [str]
+    total_results: list = None   #: the sum's FitResult per point; in memory only (the workbook keeps numbers)
 
 
 def build(fit, frame, q, energy):
@@ -41,13 +42,14 @@ def build(fit, frame, q, energy):
     for e in elements:
         I = np.asarray(fit.each[e]['I'], float)           # the element's own area / its own channel width
         dI = np.asarray(fit.each[e]['dI'], float)
-        each[e] = dict(I=I, dI=dI, flag=(~np.isfinite(I)).astype(int),
+        each[e] = dict(I=I, dI=dI, flag=(~np.isfinite(I)).astype(int), results=fit.each[e].get('results'),
                        centre_offset=np.asarray(fit.flags[e]['centre_offset'], float),
                        summing_cost=np.asarray(fit.flags[e]['summing_cost'], float))
     return ElementsData(method=fit.method, elements=elements, frame=np.asarray(frame, float), q=np.asarray(q, float),
                         energy=np.asarray(energy, float), combined_I=np.asarray(fit.combined['I'], float),
                         combined_dI=np.asarray(fit.combined['dI'], float), each=each,
-                        notes={e: list(fit.flags[e].get('notes', [])) for e in elements})
+                        notes={e: list(fit.flags[e].get('notes', [])) for e in elements},
+                        total_results=getattr(fit, 'total_results', None))
 
 
 def long_rows(d):
