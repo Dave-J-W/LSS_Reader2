@@ -47,7 +47,14 @@ The full survey, with file and line references, is in the shared notes: `me7-per
   energy axis. Whether to align before summing is fitbench's question; the reader only reports the difference.
 - **Errors:** Poisson per element, and the sum's error from the counts. This is the reader's own reduction, as now.
 - **Lane:** main man owns the core readers. The reading itself does not change; this is a new view of what it
-  reads. Main man is told before it is written.
+  reads. Main man agreed (2026-12-10) on four conditions:
+  - no Qt or `views` import in `lss_core`;
+  - the sum test is exact: the same dtype, `array_equal` with `combine_channels`, not `allclose`;
+  - nothing is edited under `lss_core/fitcore/`;
+  - each element keeps its own live and real time, ICR, OCR and any dead-time numbers the file gives, next to its
+    spectrum. Each element's energy scale shifts with its own count rate, so fitbench needs these to align the
+    elements before it sums them.
+- **Before the API is fixed,** gidder is asked: its MCA fitting work (#565, #567) will read this class.
 
 ### 2. The fit: one call to fitbench
 
