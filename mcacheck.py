@@ -22,6 +22,7 @@ from typing import Callable
 
 import numpy as np
 
+from lss_core import plotstyle as S
 from views import plot as V
 
 @dataclass
@@ -99,9 +100,30 @@ def _panel_sum(axes, st, k):
     _legend(ax, 'lower left')
 
 
+def _panel_element(axes, st, k, e):
+    """(b) showing one element's spectrum, opened from the Elements page: its data and its I as text; the fit curve of
+    an element is not kept, so none is drawn and the pulls strip says so."""
+    ax, rax = axes['b'], axes['pulls']
+    i = int(st.get('picked', 0))
+    point = st['elements_at'](i)
+    series = point['series'].get(e) if point else None
+    if series is None:
+        _empty(ax, 'element %d is absent at this spectrum' % e)
+        return
+    _element_data(ax, st, k, e, series, point['each'][e], S.ELEMENT_COLOURS[e - 1])
+    ax.set_ylabel('Intensity')
+    ax.set_title('(b) element %d of spectrum %d, %s' % (e, i + 1, _flag_text(point['each'][e])), fontsize='small')
+    ax.tick_params(labelbottom=False)
+    _empty(rax, 'no fit curve is kept per element')
+    rax.set_xlabel(st['xlabel'])
+
+
 def _panel_fit(axes, st, k):
     ax, rax = axes['b'], axes['pulls']
     i = int(st.get('picked', 0))
+    if st.get('b_element') and st.get('elements_at') and st['elements_at'](i) is not None:
+        _panel_element(axes, st, k, st['b_element'])
+        return
     fits = st.get('fits') or []
     if not fits or i >= len(fits) or fits[i] is None:
         _empty(ax, 'no reader\'s fit for this spectrum' if fits else 'run Fit lines')
@@ -207,6 +229,119 @@ def _panel_ratio(axes, st, k):
         V.ref_line(rax, y=0.0, colour_='0.7', ls='-')
         rax.set_ylabel('repeat − first (σ)')
     _legend(ax, 'best')
+
+
+
+# ---- Elements (#570) ---------------------------------------------------------------------------------------------
+
+def build_elements(fig):
+    """2 x 4 panels: elements 1 to 7 and, last, the sum (with its pulls strip under it)."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(2, 4)
+    axes = {}
+    for k in range(7):
+        axes['e%d' % (k + 1)] = fig.add_subplot(gs[k // 4, k % 4])
+    sub = gs[1, 3].subgridspec(2, 1, height_ratios=[3, 1], hspace=0.0)
+    axes['s'] = fig.add_subplot(sub[0])
+    axes['s_pulls'] = fig.add_subplot(sub[1], sharex=axes['s'])
+    axes['s_pulls']._lss_inset = True
+    return axes
+
+
+def _window(st, d):
+    """The energy window (keV) the panels show: the fit's, else the view, else the whole spectrum."""
+    if st.get('windows'):
+        return st['windows'][0][0], st['windows'][0][1]
+    if st.get('view'):
+        return st['view']
+    return d[0, 0], d[-1, 0]
+
+
+def _flag_text(g):
+    """An element's flags, for a title: the flag of the fit (0 a value, 1 none) and, where known, the centre offset
+    (eV) and the summing cost."""
+    out = ['value' if g.get('flag', 1) == 0 else 'no value']
+    co, sc = g.get('centre_offset', np.nan), g.get('summing_cost', np.nan)
+    if np.isfinite(co):
+        out.append('centre %+.0f eV' % (co * 1000.0))
+    if np.isfinite(sc):
+        out.append('summing %.2g' % sc)
+    return ', '.join(out)
+
+
+def _element_data(ax, st, k, e, series, g, colour):
+    """One element's own spectrum (error bars) over the fit window, and its fitted intensity as text. The
+    per-element fit curve is not kept (only I and dI are), so none is drawn."""
+    lo, hi = _window(st, series)
+    w = (series[:, 0] >= lo) & (series[:, 0] <= hi)
+    V.points(ax, series[w, 0] * k, series[w, 1], series[w, 2], colour_=colour)
+    I, dI = g.get('I', np.nan), g.get('dI', np.nan)
+    ax.text(0.97, 0.95, 'I = %.4g ± %.2g' % (I, dI) if np.isfinite(I) else 'I = none', transform=ax.transAxes,
+            ha='right', va='top', fontsize='x-small')
+
+
+def draw_elements(axes, st, part=None):
+    for ax in axes.values():
+        ax.clear()
+    axes['s_pulls']._lss_inset = True
+    point = st['elements_at'](int(st.get('picked', 0))) if st and st.get('elements_at') else None
+    if not st or not st.get('spectra') or point is None:
+        for name in ('e%d' % e for e in range(1, 8)):
+            _empty(axes[name], 'run Fit lines with the per-element option')
+        _empty(axes['s'], 'sum')
+        return
+    k = st['k']
+    i = int(st.get('picked', 0))
+    for e in range(1, 8):
+        ax = axes['e%d' % e]
+        g = point['each'].get(e)
+        series = point['series'].get(e)
+        if g is None or series is None:
+            _empty(ax, 'absent at this point')
+            ax.set_title('element %d: absent' % e, fontsize='x-small')
+            continue
+        _element_data(ax, st, k, e, series, g, S.ELEMENT_COLOURS[e - 1])
+        ax.set_title('element %d: %s' % (e, _flag_text(g)), fontsize='x-small')
+        ax.tick_params(labelsize='x-small')
+    ax, rax = axes['s'], axes['s_pulls']
+    d = st['spectra'][i]
+    lo, hi = _window(st, d)
+    fits = st.get('fits') or []
+    f = fits[i] if i < len(fits) else None
+    if f is not None and hasattr(f, 'window'):
+        lo, hi = f.window
+    w = (d[:, 0] >= lo) & (d[:, 0] <= hi)
+    V.points(ax, d[w, 0] * k, d[w, 1], d[w, 2], colour_='0.2')
+    comb = point['combined']
+    ax.text(0.97, 0.95, 'combined I = %.4g ± %.2g' % (comb['I'], comb['dI']) if np.isfinite(comb['I'])
+            else 'combined: no value', transform=ax.transAxes, ha='right', va='top', fontsize='x-small')
+    fitted = f is not None and hasattr(f, 'model')
+    ax.set_title('sum: %s' % ('the reader\'s fit' if fitted else 'no fit shown'), fontsize='x-small')
+    ax.tick_params(labelbottom=False, labelsize='x-small')
+    rax.tick_params(labelsize='x-small')
+    rax.set_ylabel('pull', fontsize='x-small')
+    if fitted:
+        xx = np.linspace(lo, hi, max(300, 8 * int(w.sum())))
+        V.fit_line(ax, xx * k, f.model(xx), colour_='k', ls='-')
+        sg = np.where(d[w, 2] > 0, d[w, 2], np.nan)
+        pull = (d[w, 1] - f.model(d[w, 0])) / sg
+        V.ref_line(rax, y=0.0, colour_='0.5', ls='-')
+        V.points(rax, d[w, 0] * k, pull, None, k=0)
+        m = np.nanmax(np.abs(pull)) if np.isfinite(pull).any() else 1.0
+        lim = max(3.0, 1.1 * m)
+        rax.set_ylim(-lim, lim)
+    rax.set_xlabel(st['xlabel'], fontsize='x-small')
+
+
+ELEMENTS = Layout(
+    'Elements', build_elements, draw_elements,
+    'The seven detector elements and the sum at the spectrum picked in the spin box (#570): each element\'s own '
+    'spectrum over the fit window, its fitted intensity I and dI as text, and its flags in the title (a value or '
+    'none, the centre offset, the summing cost); the sum with its fit and pulls. The per-element fit curves are not '
+    'kept (only I and dI are), so none is drawn for an element. Click a panel to open that spectrum in (b) of Fit '
+    'check. Shown only with the Preferences\' per-element fits on and a file of several elements.')
+
+OPTIONAL = [ELEMENTS]       # layouts the window adds when their preference is on (Elements: mca_elements)
 
 
 FIT_CHECK = Layout(

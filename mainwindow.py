@@ -2604,7 +2604,7 @@ class MainWindow (QMainWindow):
             c=QCheckBox(text,row)
             c.setObjectName(name)
             c.setToolTip(tip)
-            c.toggled.connect(lambda on,k=key:self.mcaElementsView.__setitem__(k,bool(on)))
+            c.toggled.connect(lambda on,k=key:self.mcaElementsSwitched(k,on))
             low.addWidget(c)
             self.mcaElementSwitches[key]=c
         low.addStretch(1)
@@ -2616,6 +2616,7 @@ class MainWindow (QMainWindow):
         host.insertWidget(pos,row)
         row.hide()
         self.mcaElementsRowWidget=row
+        self.ui.imageListWidget.currentRowChanged.connect(self.mcaElementsPicked)
 
     def updateMcaElementsRow(self):
         """Show the row when the preference is on and the file has several elements; its boxes show the elements
@@ -2623,6 +2624,7 @@ class MainWindow (QMainWindow):
         row=getattr(self,'mcaElementsRowWidget',None)
         if row is None:
             return
+        self.updateMcaElementsTab()
         on=bool(self.prefs.get('mca_elements',False)) and bool(self.mcaElementsMulti)
         row.setVisible(on)
         if not on:
@@ -2638,6 +2640,147 @@ class MainWindow (QMainWindow):
             c.blockSignals(True)
             c.setChecked(bool(self.mcaElementsView.get(key,self.MCA_ELEMENTS_VIEW[key])))
             c.blockSignals(False)
+
+    def mcaElementsViewOn(self):
+        """The element views are in force: the preference is on and the file has several elements (the row shows)."""
+        return bool(self.prefs.get('mca_elements',False)) and bool(getattr(self,'mcaElementsMulti',False))
+
+    def mcaElementsSwitched(self,key,on):
+        """One of the row's switches was clicked: only what it affects is drawn again, from what is kept (no fit is
+        run). Elements: the spectra overlay and the result pane; the others: the result pane."""
+        self.mcaElementsView[key]=bool(on)
+        if not self.mcaElementsViewOn():
+            return
+        if key=='show_elements' and getattr(self,'mcaDrawn',None):
+            self.mcaPlotSettings(view='keep')
+        if len(getattr(self,'mcaIntData',None) or [])>0:
+            self.updateMcaIntPlot()
+
+    def mcaElementsPicked(self,_row=None):
+        """The list's current spectrum changed: with Elements on, its seven are drawn on the spectra panel."""
+        if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
+            self.mcaPlotSettings(view='keep')
+
+    def mcaElementPicked(self):
+        """The spectrum number whose elements the overlay shows: the list's current one when it is selected, else the
+        first selected."""
+        sel=list(getattr(self,'selectedMcaScanNums',None) or [])
+        row=self.ui.imageListWidget.currentRow()
+        return row if row in sel else (sel[0] if sel else None)
+
+    def mcaElementsOverlay(self,spectra):
+        """(spectra, extra fit curves) with the picked spectrum's seven elements drawn when Elements is on: the picked
+        point's sum is drawn black (its dict gets a colour), its elements are curves in ELEMENT_COLOURS beside the fits,
+        so the spectra's own count, and with it the panel's DETAIL_MAX and WIDE_MAX logic, is unchanged. The other
+        points show their sums as before."""
+        if not (self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements')):
+            return spectra,[]
+        n=self.mcaElementPicked()
+        ent=(getattr(self,'mcaElementSpectra',None) or {}).get(n)
+        sel=list(self.selectedMcaScanNums)
+        if ent is None or n not in sel or len(spectra)!=len(sel):
+            return spectra,[]
+        chosen=self.mcaChannels()
+        elements=sorted(e for e in ent[0].elements if not chosen or e in chosen)
+        series=self.mcaElementsSeries([n],[ent],elements)
+        fact=(getattr(self,'mcaPlotFactors',None) or {}).get(n,1.0)
+        extra=[]
+        for e in elements:
+            s=(series.get(e) or [None])[0]
+            if s is None:
+                continue
+            extra.append(dict(x=s[:,0]*self.mcaScale,y=fact*s[:,1],colour=plotstyle.ELEMENT_COLOURS[e-1],style='-',
+                              width=1.0,name='element %d' % e,legend=True,z=2.4,key=(n,'element',e)))
+        out=list(spectra)
+        k=sel.index(n)
+        out[k]=dict(out[k],colour='#000000')
+        return out,extra
+
+    def mcaElementsPoint(self,n):
+        """What the Elements page shows of spectrum ``n``: dict(series={element: (x keV, y, sigma) as the window
+        normalises it}, each={element: I, dI, flag, centre_offset, summing_cost}, combined={I, dI}), from
+        mcaElementsData; None where there are no per-element results for it."""
+        d=getattr(self,'mcaElementsData',None)
+        ent=(getattr(self,'mcaElementSpectra',None) or {}).get(n)
+        if d is None or ent is None:
+            return None
+        hit=np.nonzero(np.isclose(d.frame,n+1))[0]
+        if not len(hit):
+            return None
+        j=int(hit[0])
+        series={e:v[0] for e,v in self.mcaElementsSeries([n],[ent],list(d.elements)).items() if v[0] is not None}
+        each={e:{key:(g[key][j] if key!='flag' else int(g[key][j])) for key in ('I','dI','flag','centre_offset','summing_cost')}
+              for e,g in d.each.items() if e in series}
+        return dict(series=series,each=each,combined=dict(I=d.combined_I[j],dI=d.combined_dI[j]))
+
+    def drawMcaElementsInt(self,iax):
+        """The integrated pane's per-element curves (preference mca_elements): the combined result as hollow points,
+        the elements as thin markerless lines, each by its switch, and under it, with Ratio on, each element's I over
+        the sum's (a second axes sharing x). Everything is drawn from mcaElementsData and mcaIntData; no fit runs."""
+        canvas=self.ui.mcaIntPlotMplWidget.canvas
+        d=self.mcaElementsPaired() if self.mcaElementsViewOn() else None
+        v=self.mcaElementsView
+        low=canvas.lower_axes(d is not None and v['show_ratio'])
+        if d is None:
+            return
+        x=(d.frame,d.q,d.energy)[min(self.ui.mcaXAxisComboBox.currentIndex(),2)]
+        if v['show_combined']:
+            V.points(iax,x,d.combined_I,d.combined_dI,k=0,label='combined',fmt='D',mfc='none')
+        if v['show_elements']:
+            for e in d.elements:
+                if np.isfinite(d.each[e]['I']).any():
+                    V.points(iax,x,d.each[e]['I'],None,colour_=plotstyle.ELEMENT_COLOURS[e-1],joined=True,markers=False,
+                             lw=plotstyle.CURVE_LW,label='element %d' % e)
+        if low is None:
+            return
+        rows=np.array(self.mcaIntData,float)
+        S,dS=rows[:,3],rows[:,4]
+        for e in d.elements:
+            g=d.each[e]
+            with np.errstate(all='ignore'):
+                r=g['I']/S
+                dr=np.abs(r)*np.hypot(g['dI']/g['I'],dS/S)
+            if np.isfinite(r).any():
+                V.points(low,x,r,dr,colour_=plotstyle.ELEMENT_COLOURS[e-1],label='element %d' % e)
+        low.set_xlabel(iax.get_xlabel())
+        iax.set_xlabel('')
+        low.set_ylabel('element / sum')
+        handles,labels=low.get_legend_handles_labels()
+        if handles:
+            low.legend(handles,labels,ncol=len(labels),frameon=False,fontsize='x-small',loc='best')
+
+    def updateMcaElementsTab(self):
+        """The Fit check's 'Elements' sub-tab (mcacheck.ELEMENTS): made when first needed, shown while the preference is
+        on and the file has several elements."""
+        import mcacheck
+        tabs=getattr(self,'mcaSubTabs',None)
+        if tabs is None:
+            return
+        on=self.mcaElementsViewOn()
+        ent=getattr(self,'mcaElementsPage',None)
+        if on and ent is None:
+            ent=self.mcaElementsPage=self.makeMcaCheckPage(tabs,mcacheck.ELEMENTS)
+        if ent is not None:
+            tabs.setTabVisible(tabs.indexOf(ent['page']),on)
+
+    def mcaElementsPanelClicked(self,e,ev):
+        """A click on one panel of the Elements page opens that element's spectrum in (b) of the Fit check (the sum's
+        panel opens the sum's own fit)."""
+        name=None
+        for k,ax in e['axes'].items():
+            if ev.inaxes is ax:
+                name=k
+        if name is None:
+            return
+        self.mcaCheckElement=int(name[1:]) if name[0]=='e' and name[1:].isdigit() else None
+        first=self.mcaCheckPages[0]
+        first['dirty']=True
+        tabs=self.mcaSubTabs
+        i=tabs.indexOf(first['page'])
+        if tabs.currentIndex()!=i:
+            tabs.setCurrentIndex(i)           # shown: drawn from the state, which carries the element
+        else:
+            self.mcaCheckRefresh()
 
     def mcaElementsBoxChanged(self,*_):
         avail=set(self.mcaElementsAvail)
@@ -3441,6 +3584,8 @@ class MainWindow (QMainWindow):
         except ValueError:
             ranges=None
         fits=self.mcaFitCurvesDrawn()        # Fit lines' curves, at every redraw
+        spectra,more=self.mcaElementsOverlay(spectra)     # #570: the picked point's seven elements (Elements on)
+        fits=fits+more
         fitted=self.mcafitplotstatus==1
         if fitted:                           # the older Fit Peak dialog's fit: red, under the spectra (zorder 1)
             fit=np.array(self.peakfitdata)
@@ -3610,17 +3755,23 @@ class MainWindow (QMainWindow):
                 self.ui.mcaIntPlotMplWidget.canvas.ax.set_xlabel('Energy (keV)')
             two=data.shape[1]>=7                    # F110: the reader's fit (default) and XeRay beside it
             iax=self.ui.mcaIntPlotMplWidget.canvas.ax
-            V.points(iax,x,y,yerr,k=len(iax.containers),label='#0 reader\'s fit' if two else '#0',fmt='o')
-            if two:
+            sumon=not self.mcaElementsViewOn() or self.mcaElementsView['show_sum']      # #570: the Sum switch
+            if sumon:
+                V.points(iax,x,y,yerr,k=len(iax.containers),label='#0 reader\'s fit' if two else '#0',fmt='o')
+            if two and sumon:
                 V.points(iax,x,data[:,5],data[:,6],k=len(iax.containers),label='#0 XeRay',fmt='s',mfc='none')
             pm=self.mcaPymcaAligned()
-            if pm is not None and len(pm)==len(x):       # the PyMca option (owner, 2026-11-29)
+            if sumon and pm is not None and len(pm)==len(x):       # the PyMca option (owner, 2026-11-29)
                 k=[i for i,v in enumerate(pm) if v is not None]
                 if k:
                     V.points(iax,np.asarray(x)[k],[pm[i][0] for i in k],[pm[i][1] for i in k],k=len(iax.containers),
                              label='#0 PyMca (SNIP 0.15 keV)',fmt='^',mfc='none')
         except:
             self.messageBox('no mca integral data to process.')
+        try:
+            self.drawMcaElementsInt(self.ui.mcaIntPlotMplWidget.canvas.ax)     # #570: combined, elements, ratio
+        except Exception:
+            self.log.exception('the per-element curves could not be drawn')
         if len(self.selectedmcafiles_rows)!=0: #plot the loaded mca int data
             for i in range(len(self.selectedmcafiles_rows)):
                 data1=np.loadtxt(str(self.mcafiles[self.selectedmcafiles_rows[i]]),comments='#')
@@ -15489,62 +15640,8 @@ class MainWindow (QMainWindow):
         tabs.addTab(split,'Spectra')
         tabs.setTabToolTip(0,'The spectra and, below them, their integrals (Sum All, Fit lines)')
         self.mcaCheckPages=[]
-        for n,layout in enumerate(mcacheck.LAYOUTS):
-            page=QWidget()
-            page.setObjectName('mcaCheckPage%d' % n)
-            v=QVBoxLayout(page)
-            v.setContentsMargins(2,2,2,2)
-            row=QHBoxLayout()
-            pick=QSpinBox(page)
-            pick.setObjectName('mcaCheckSpectrumSpinBox' if n==0 else 'mcaCheckSpectrumSpinBox%d' % n)
-            pick.setRange(1,1)
-            pick.setPrefix('spectrum ')
-            pick.setToolTip('The spectrum shown in the single-fit panel, counted in the order of the selection; '
-                            'clicking a point of the result panel picks it too')
-            play=QPushButton('Play',page)
-            play.setObjectName('mcaCheckPlayPushButton' if n==0 else 'mcaCheckPlayPushButton%d' % n)
-            play.setToolTip('Show every fit in the single-fit panel, one after another (%d ms each), as the legacy Fit '
-                            'All did; Fit lines does this by itself when this sub-tab is on show' % self.MCA_CHECK_STEP_MS)
-            half=QDoubleSpinBox(page)
-            half.setObjectName('mcaCheckPartnerSpinBox' if n==0 else 'mcaCheckPartnerSpinBox%d' % n)
-            half.setRange(50.0,2000.0)
-            half.setSingleStep(50.0)
-            half.setDecimals(0)
-            half.setValue(300.0)
-            half.setPrefix('partner ± ')
-            half.setSuffix(' eV')
-            half.setToolTip('Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted, about its '
-                            'tabulated energy, for the ratio panel. The fit is Fit lines\' (shape, background, '
-                            'weights, escapes), its width held at the line\'s fitted width scaled to the partner\'s '
-                            'energy by the detector model. The line\'s own tail in this window adds a little: on '
-                            'the synthetic series, a line 1.65 x the detector\'s width, Kβ/Kα reads 0.005 with no '
-                            'Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, '
-                            'not a measurement of the ratio')
-            row.addWidget(pick)
-            row.addWidget(play)
-            row.addWidget(half)
-            row.addStretch(1)
-            v.addLayout(row)
-            host=QWidget(page)
-            host.setObjectName('mcaCheckPlot%d' % n)
-            hv=QVBoxLayout(host)
-            hv.setContentsMargins(0,0,0,0)
-            canvas=MplCanvas()
-            canvas.figure.clear()               # the layout builds its own axes
-            canvas.plot_options=(lambda:self.plotOptions('mcaTab'))
-            hv.addWidget(canvas)
-            hv.addWidget(NavigationToolbar2QT(canvas,host))
-            v.addWidget(host,1)
-            axes=layout.build(canvas.figure)
-            canvas.ax=axes.get('a') or canvas.figure.axes[0]
-            tabs.addTab(page,layout.name)
-            tabs.setTabToolTip(n+1,layout.tip)
-            entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True)
-            self.mcaCheckPages.append(entry)
-            pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
-            play.clicked.connect(lambda _c=False,e=entry:self.mcaCheckPlay(e))
-            half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
-            canvas.mpl_connect('button_press_event',lambda ev,e=entry:self.mcaCheckClicked(e,ev))
+        for layout in mcacheck.LAYOUTS:
+            self.makeMcaCheckPage(tabs,layout)
         lay.addWidget(tabs,0,0,3,1)
         self.mcaSubTabs=tabs
         self.mcaCheckPicked=0
@@ -15554,6 +15651,73 @@ class MainWindow (QMainWindow):
         self.mcaCheckTimer.timeout.connect(self.mcaCheckStep)
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
+
+    def makeMcaCheckPage(self,tabs,layout):
+        """One sub-tab of ``layout`` (mcacheck) at the end of ``tabs``; its entry (also appended to mcaCheckPages)."""
+        import mcacheck
+        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox
+        from mplwidget import MplCanvas
+        from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
+        n=len(self.mcaCheckPages)
+        page=QWidget()
+        page.setObjectName('mcaCheckPage%d' % n)
+        v=QVBoxLayout(page)
+        v.setContentsMargins(2,2,2,2)
+        row=QHBoxLayout()
+        pick=QSpinBox(page)
+        pick.setObjectName('mcaCheckSpectrumSpinBox' if n==0 else 'mcaCheckSpectrumSpinBox%d' % n)
+        pick.setRange(1,1)
+        pick.setPrefix('spectrum ')
+        pick.setToolTip('The spectrum shown in the single-fit panel, counted in the order of the selection; '
+                        'clicking a point of the result panel picks it too')
+        play=QPushButton('Play',page)
+        play.setObjectName('mcaCheckPlayPushButton' if n==0 else 'mcaCheckPlayPushButton%d' % n)
+        play.setToolTip('Show every fit in the single-fit panel, one after another (%d ms each), as the legacy Fit '
+                        'All did; Fit lines does this by itself when this sub-tab is on show' % self.MCA_CHECK_STEP_MS)
+        half=QDoubleSpinBox(page)
+        half.setObjectName('mcaCheckPartnerSpinBox' if n==0 else 'mcaCheckPartnerSpinBox%d' % n)
+        half.setRange(50.0,2000.0)
+        half.setSingleStep(50.0)
+        half.setDecimals(0)
+        half.setValue(300.0)
+        half.setPrefix('partner ± ')
+        half.setSuffix(' eV')
+        half.setToolTip('Half the window in which the partner line (Kβ for Kα, Lβ1 for Lα) is fitted, about its '
+                        'tabulated energy, for the ratio panel. The fit is Fit lines\' (shape, background, '
+                        'weights, escapes), its width held at the line\'s fitted width scaled to the partner\'s '
+                        'energy by the detector model. The line\'s own tail in this window adds a little: on '
+                        'the synthetic series, a line 1.65 x the detector\'s width, Kβ/Kα reads 0.005 with no '
+                        'Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, '
+                        'not a measurement of the ratio')
+        row.addWidget(pick)
+        row.addWidget(play)
+        row.addWidget(half)
+        row.addStretch(1)
+        v.addLayout(row)
+        host=QWidget(page)
+        host.setObjectName('mcaCheckPlot%d' % n)
+        hv=QVBoxLayout(host)
+        hv.setContentsMargins(0,0,0,0)
+        canvas=MplCanvas()
+        canvas.figure.clear()               # the layout builds its own axes
+        canvas.plot_options=(lambda:self.plotOptions('mcaTab'))
+        hv.addWidget(canvas)
+        hv.addWidget(NavigationToolbar2QT(canvas,host))
+        v.addWidget(host,1)
+        axes=layout.build(canvas.figure)
+        canvas.ax=axes.get('a') or canvas.figure.axes[0]
+        entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True)
+        self.mcaCheckPages.append(entry)
+        i=tabs.addTab(page,layout.name)
+        tabs.setTabToolTip(i,layout.tip)
+        if layout is not mcacheck.FIT_CHECK:       # only the Fit check has a spectrum to play and a partner line
+            play.hide()
+            half.hide()
+        pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
+        play.clicked.connect(lambda _c=False,e=entry:self.mcaCheckPlay(e))
+        half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
+        canvas.mpl_connect('button_press_event',lambda ev,e=entry:self.mcaCheckClicked(e,ev))
+        return entry
 
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""
@@ -15600,6 +15764,10 @@ class MainWindow (QMainWindow):
         if stop:
             self.mcaCheckTimer.stop()
         self.mcaCheckPicked=int(i)
+        self.mcaCheckElement=None               # a spectrum picked shows the sum's own fit in (b)
+        for p in self.mcaCheckPages:
+            if p is not e:
+                p['dirty']=True                 # the other pages show the spectrum picked here
         if e['pick'].value()!=self.mcaCheckPicked+1:      # the spin box shows what is picked, however it was picked
             e['pick'].blockSignals(True)
             e['pick'].setValue(self.mcaCheckPicked+1)
@@ -15609,6 +15777,7 @@ class MainWindow (QMainWindow):
             self.mcaCheckRefresh()
             return
         st['picked']=self.mcaCheckPicked
+        st['b_element']=None
         e['layout'].draw(e['axes'],st,part='b')
         e['canvas'].draw_idle()
 
@@ -15639,7 +15808,11 @@ class MainWindow (QMainWindow):
             self.mcaCheckTimer.stop()
 
     def mcaCheckClicked(self,e,ev):
-        """A click on a point of the result panel picks its spectrum."""
+        """A click on a point of the result panel picks its spectrum; on the Elements page, on a panel opens it in (b)."""
+        import mcacheck
+        if e['layout'] is mcacheck.ELEMENTS:
+            self.mcaElementsPanelClicked(e,ev)
+            return
         st=e.get('state')
         if not st or ev.inaxes is not e['axes'].get('c') or ev.xdata is None or st.get('rows') is None:
             return
@@ -15774,6 +15947,8 @@ class MainWindow (QMainWindow):
         same=all(len(d)==len(spectra[0]) for d in spectra)
         k=self.mcaTabScale()
         st=dict(k=k,xlabel='Energy (eV)' if k!=1.0 else 'Channel',e=e_kev,
+                elements_at=(lambda i,nums=nums:self.mcaElementsPoint(nums[i])) if self.mcaElementsViewOn() else None,
+                b_element=getattr(self,'mcaCheckElement',None),
                 sum=np.sum([d[:,1] for d in spectra],axis=0) if same else spectra[0][:,1],spectra=spectra,nums=nums,
                 labels=['%d Qz=%.4f' % (n+1,self.mcaPar[n]['Q'][2]) for n in nums],
                 scans=[getattr(self,'mcaScanOf',{}).get(n) for n in nums],picked=self.mcaCheckPicked,

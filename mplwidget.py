@@ -649,6 +649,26 @@ class MplCanvas(FigureCanvas):
 		self._lss_shown_tip = ''
 		self.mpl_connect('motion_notify_event', self.show_marker_tip)
 
+	def lower_axes(self, on, heights=(3, 1)):
+		"""A second axes under ``ax``, sharing its x axis (#570: the MCA integrals' ratio to the sum), made when ``on``
+		and removed when not: ``ax`` then goes back to the place a single axes has, exactly. Returns the lower axes
+		(cleared; its x tick labels are the figure's, ``ax``'s are hidden) or None."""
+		low = getattr(self, 'ax_lower', None)
+		if not on:
+			if low is not None:
+				low.remove()
+				self.ax_lower = None
+				self.ax.set_subplotspec(self.fig.add_gridspec(1, 1)[0])
+			return None
+		if low is None:
+			gs = self.fig.add_gridspec(2, 1, height_ratios=list(heights), hspace=0.08)
+			self.ax.set_subplotspec(gs[0])
+			low = self.ax_lower = self.fig.add_subplot(gs[1], sharex=self.ax)
+		else:
+			low.clear()
+		self.ax.tick_params(labelbottom=False)
+		return low
+
 	def show_marker_tip(self, event):
 		"""#170: the tooltip of a line marker under the mouse (``line_markers``)."""
 		tip = marker_tip_at(self.figure, event)

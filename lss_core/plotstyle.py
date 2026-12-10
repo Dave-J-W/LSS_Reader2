@@ -17,6 +17,8 @@ MARKER_MS = 3.4           # points (atlasplot's)
 ERROR_ALPHA = 0.75
 LOG_CLIP = 1e-3           # on a log axis a bar's lower end stops at y * LOG_CLIP
 SCAN_COLOURS = ('#2f6fdf', '#d95f02', '#1b9e77', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d')
+ELEMENT_COLOURS = ('#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7')   # the 7 detector elements:
+#   Okabe-Ito (a published colour-blind-safe set) without its black, which is the sum's
 GREY = '#9aa0a6'          # a curve whose scan is not known
 DATASET_COLOURS = ('#1f4e9c', '#c2410c', '#15803d', '#7e22ce', '#be185d', '#4d7c0f', '#a16207', '#0e7490')
 
