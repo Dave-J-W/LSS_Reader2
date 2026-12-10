@@ -15,9 +15,9 @@ Windows, against tens of seconds of fitting).
 0.15 s and copied into ``progress``. Cancel (``cancel()`` or the status bar's Cancel on ``progress``) ends the process;
 ``error`` is then ``Cancelled``. With ``soft_stop_s`` (a soft stop, opt-in: the Alternative fits, whose Stop keeps the
 points finished) the cancel is passed to the child's Progress instead, and the job's own result comes back
-(``stopped``), within that bound or the process is ended; ``kill()`` ends it at once. ``fn``, the arguments and the
-result must pickle, and ``fn`` must be a module-level function of a module that does not import Qt (the child never
-imports the window).
+(``stopped``), within that bound or the process is ended (``StopTimedOut``); ``kill()`` ends it at once (the
+window's close). ``fn``, the arguments and the result must pickle, and ``fn`` must be a module-level function of a
+module that does not import Qt (the child never imports the window).
 
 ``start(fn, args, kwargs, label)``: a ProcessTask, or a BackgroundTask (a thread) when worker processes are off (the
 pool was not started: ``$LSS_READER_PROCESSES=0``, as in the test suite, or Preferences' "on worker processes" off)
@@ -124,6 +124,11 @@ class JobFailed(RuntimeError):
     """The job's process ended without a result (killed, out of memory), or its result could not be sent back."""
 
 
+class StopTimedOut(progressmod.Cancelled):
+    """A soft stop's bound (``soft_stop_s``) passed after Stop without the job's result: the process was ended and
+    nothing is kept. A Cancelled, so that callers that catch Cancelled still do."""
+
+
 def _child(conn, fn, args, kwargs, stop_event=None):
     """In the child: run ``fn`` with a Progress of its own, sending ('p', fraction, text) now and then, ('f', obj)
     for each ``progress.emit(obj)``, then ('r', result) or ('e', error). ``stop_event`` set (a soft stop): the report
@@ -177,12 +182,14 @@ class ProcessTask:
     ``SOFT_STOP_S`` for the Alternative fits) asks the child's job to stop instead: its Progress is cancelled, a job
     that catches that returns what it finished, and that result is ``result`` (``stopped`` True, ``error`` None); a
     job that does not ends with its own Cancelled. Without a result within ``soft_stop_s`` seconds of the cancel, the
-    process is ended and ``error`` is Cancelled. ``kill()`` ends it at once in either mode (the window's close).
+    process is ended and ``error`` is StopTimedOut (a Cancelled). ``kill()`` ends it at once in either mode (the
+    window's close, MainWindow.closeEvent).
 
     ``stopped`` says only that Stop was pressed and the job's result then came back: it can be True on a complete
     result, when Stop came just as the job finished. Whether points are missing is the result's to say (the
-    window reads ``mcameta.AlternativesData.partial``). ``progress.keeps_partial`` is True for a soft stop, so that
-    the status bar's Cancel says it keeps the points finished."""
+    window passes ``stopped`` to ``mcameta.build_alternatives``, whose ``partial`` is stopped with points missing).
+    ``progress.keeps_partial`` is True for a soft stop, so that the status bar's Cancel says it keeps the points
+    finished."""
 
     def __init__(self, fn, args=(), kwargs=None, label='', progress=None, track=True, soft_stop_s=None):
         self.fn, self.args, self.kwargs = fn, tuple(args), dict(kwargs or {})
@@ -233,8 +240,7 @@ class ProcessTask:
                         if self._last_look():            # what was already waiting in the pipe ended the job
                             return
                         self._end()
-                        self.error = progressmod.Cancelled('cancelled: no result within %g s of Stop'
-                                                           % self.soft_stop_s)
+                        self.error = StopTimedOut('cancelled: no result within %g s of Stop' % self.soft_stop_s)
                         return
                 try:
                     ready = self._conn.poll(0.05)
@@ -322,7 +328,7 @@ class ProcessTask:
         self.progress.cancel()
 
     def kill(self):
-        """End the process at once, in either mode (no result is kept)."""
+        """End the process at once, in either mode (no result is kept): the window's close (MainWindow.closeEvent)."""
         self._kill = True
         self.progress.cancel()
 

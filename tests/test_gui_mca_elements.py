@@ -852,6 +852,25 @@ def test_a_failure_of_fitbenchs_stage_keeps_the_sum(window, qapp, me7, tmp_path,
 
 
 @pytest.mark.gui
+def test_a_programming_error_in_fitbenchs_stage_reaches_the_excepthook(window, qapp, me7, tmp_path, recorder,
+                                                                         monkeypatch):
+    """#570 meta tabs, final review, important 1: a TypeError in the per-element job (outside fitbench's own stage,
+    whose failures the core keeps as ``failed``) is not made a message, as before the meta tabs: it reaches the
+    exception handler, so that the suite sees it."""
+    from lss_core import procjob
+
+    def boom(progress, *a, **k):
+        raise TypeError('a bug, not a refusal')
+    monkeypatch.setattr(procjob, 'fit_elements_job', boom)
+    w = _open(window, qapp, me7, tmp_path)
+    seen = len(recorder.messages)
+    _fit(w, qapp)
+    assert [t for t, v, tb in recorder.exceptions] == [TypeError], recorder.exceptions
+    assert not any('per-element fits failed' in m for m in recorder.messages[seen:])
+    recorder.exceptions.clear()
+
+
+@pytest.mark.gui
 def test_the_preference_off_lets_go_of_what_was_read(window, qapp, me7, tmp_path, recorder):
     """Final review, minor 6: the cache of every listed file's elements goes with the preference."""
     w = _open(window, qapp, me7, tmp_path)

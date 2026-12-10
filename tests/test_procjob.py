@@ -120,8 +120,9 @@ def test_a_soft_stop_ends_the_process_after_its_bound(no_spare):
     t0 = _cancel_after(t, 0.3)
     assert t.wait(10) and time.perf_counter() - t0 < 0.5 + 3
     assert t.cancelled and not t.stopped and not t.process.is_alive()
-    with pytest.raises(pg.Cancelled, match='no result within'):
+    with pytest.raises(procjob.StopTimedOut, match='no result within'):     # a Cancelled the window tells apart
         t.get()
+    assert isinstance(t.error, pg.Cancelled)
 
 
 def test_a_soft_stop_of_a_job_that_does_not_keep_a_result(no_spare):

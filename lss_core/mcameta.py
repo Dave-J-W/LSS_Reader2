@@ -143,8 +143,8 @@ def _nan_series(P):
 class AlternativesData:
     """What the Alternative fits pages draw: fitbench's ``CandidateSeries`` (``fit_candidates_series``) of the points
     Fit lines fitted, kept with what the pages compare it to. Made by ``build_alternatives``; nothing in it is a fit
-    made here, and no stand-in numbers are made: a point fitbench did not fit (stopped before it) is None, and its
-    series values NaN.
+    made here, and no stand-in numbers are made: a point fitbench did not fit (the job stopped before it, or
+    fitbench gave no fit there) is None, and its series values NaN.
 
     - ``kinds``, ``names``: the shapes, fitbench's keys and their display names (same order);
     - ``frame`` (P,), ``x``: the points and their x axes (a dict like ``element_checks``' ``'x'``);
@@ -153,8 +153,10 @@ class AlternativesData:
     - ``fitlines_I`` (P,): Fit lines' I of each point; ``rates`` (P,): the summed rate per point (Mcps), or None;
     - ``norm`` (P,): each point's factor from raw counts to the normalised spectrum Fit lines fitted (1.0 when Fit
       lines fitted raw counts); ``step``: the channel width of the energy axis (keV);
-    - ``seconds``: fitbench's time; ``key``: what the result is of (set by the window); ``partial``: True when some
-      point has no fit (the job was stopped);
+    - ``seconds``: fitbench's time; ``key``: what the result is of (set by the window); ``stopped``: Stop was
+      pressed and the job's result came back (the window says); ``partial``: True only when the job was stopped and
+      some point has no fit; ``unfitted``: the points where some shape has no fit, whatever the reason (without a
+      stop: fitbench gave none there, "no fit at k points");
     - ``rate_curve``: fitbench's ``CandidateSeries.rate_curve``, kind -> key -> (rates, values), the curve against
       the summed rate its series fit uses (1-D arrays on a grid); {} when fitbench gives none (fewer than 5 points
       free): the pages then draw the points only.
@@ -172,6 +174,8 @@ class AlternativesData:
     seconds: float = float('nan')
     key: object = None
     partial: bool = False
+    stopped: bool = False
+    unfitted: int = 0
     rate_curve: dict = dataclasses.field(default_factory=dict)
 
     def curve(self, kind, key):
@@ -342,11 +346,12 @@ def _per_point(v, P, fill):
     return a.copy()
 
 
-def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0):
+def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0, stopped=False):
     """An ``AlternativesData`` from fitbench's ``CandidateSeries`` ``cs`` of the P points ``frame``, with their x axes
     ``x`` (a dict), Fit lines' I per point, the summed rate per point (Mcps, or None), ``norm`` (per point, or one
-    number; None: 1.0) and ``step`` (keV). Points ``cs`` does not have (the job stopped before them) are None; more
-    points than ``frame``, or ``names`` not one per kind, raise ValueError (the window passed other spectra).
+    number; None: 1.0) and ``step`` (keV). ``stopped``: Stop was pressed (the window knows; the result cannot say),
+    and only then are missing points ``partial``. Points ``cs`` does not have (the job stopped before them) are None;
+    more points than ``frame``, or ``names`` not one per kind, raise ValueError (the window passed other spectra).
     No fit is made and no stand-in number: everything is ``cs``'s."""
     frame = np.asarray(frame, float).reshape(-1)
     P = len(frame)
@@ -358,7 +363,7 @@ def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0
     names = tuple(getattr(cs, 'names', ()) or kinds)
     if len(names) != len(kinds):
         raise ValueError('%d names for %d shapes' % (len(names), len(kinds)))
-    partial = any(p is None or any(p.get(k) is None for k in kinds) for p in pts)
+    unfitted = sum(1 for p in pts if p is None or any(p.get(k) is None for k in kinds))
     seconds = getattr(cs, 'seconds', None)
     curves = getattr(cs, 'rate_curve', None) or {}
     curves = {k: dict(v) for k, v in dict(curves).items() if isinstance(v, dict)} if isinstance(curves, dict) else {}
@@ -367,4 +372,4 @@ def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0
         kinds=kinds, names=names, frame=frame, x=dict(x or {}), points=pts, sum=dict(getattr(cs, 'sum', None) or {}),
         fitlines_I=_per_point(fitlines_I, P, np.nan), rates=None if rates is None else _per_point(rates, P, np.nan),
         norm=_per_point(norm, P, 1.0), step=float(step), seconds=float('nan') if seconds is None else float(seconds),
-        partial=bool(partial))
+        partial=bool(stopped) and unfitted > 0, stopped=bool(stopped), unfitted=int(unfitted))

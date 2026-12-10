@@ -25,7 +25,8 @@ job; the window keeps the result (``lss_core.mcameta.AlternativesData``). Its st
 ``mcaAlternativesState``:
 
 - ``alt``: the AlternativesData when it is of the spectra on show, else None; ``why``: why a kept one is not drawn;
-- ``waits``: True while fitbench's function is not there (the pages say ``lss_core.mcameta.WAITS``, no numbers);
+- ``waits``: True while fitbench's function is not there (the pages say ``ALT_WAITS``, no numbers; the tooltips
+  say ``lss_core.mcameta.WAITS``);
 - ``inputs``: dict(x=keV, ys=[raw summed counts per point], window=(lo, hi)) the fits were made of, or None;
 - ``picked``: the point of the spin box (One point), ``spectra`` the points it counts; ``xkey``, ``xlabel`` as above;
   ``why_tip``: the canvas's tooltip when a kept result is not drawn.
@@ -285,7 +286,7 @@ def x_axis(meta, xkey):
 
 ALT_METHOD = "fitbench's candidate shapes (lss_core.fitcore.shapes.fit_candidates_series)"
 ALT_NONE_YET = 'the button "Fit alternatives" makes these, after Fit lines'
-ALT_WAITS = 'Alternative fits ' + M.WAITS
+ALT_WAITS = "waits for fitbench's shapes"     #: on the canvas (rule 9); the why (M.WAITS) is in the tooltips
 MAX_SHAPES = len(S.SHAPE_COLOURS)             #: the One point page's residual panels
 RATE_LABELS = dict(tail_share="tail share of the line's area", tail_length='tail length (keV)',
                    step_over_peak='step over peak', broad_share="broad Gaussian's share of the core")
@@ -312,14 +313,25 @@ def fitted_points(alt):
     return sum(1 for i in range(alt.P) if any(alt.fit(i, k) is not None for k in alt.kinds))
 
 
+def alt_gaps(alt):
+    """What is missing from a result, in a few words: 'stopped after k of P points' for a stopped job with points
+    missing (``partial``); 'no fit at k of P points' where fitbench gave none without a stop (``unfitted``); ''."""
+    if alt.partial:
+        return 'stopped after %d of %d points' % (fitted_points(alt), alt.P)
+    if alt.unfitted:
+        return 'no fit at %d of %d points' % (alt.unfitted, alt.P)
+    return ''
+
+
 def _alt_title(fig, st, name, drawn):
-    """The page's name and, wrapped under it, fitbench's method and, for a stopped job, how far it came."""
+    """The page's name and, wrapped under it, fitbench's method and what is missing (alt_gaps)."""
     text = ''
     if drawn:
         alt = st['alt']
         text = name + '\n' + 'method: ' + (st.get('method') or ALT_METHOD)
-        if alt.partial:
-            text += '; stopped after %d of %d points' % (fitted_points(alt), alt.P)
+        gaps = alt_gaps(alt)
+        if gaps:
+            text += '; ' + gaps
     fig.suptitle(text, fontsize='small', wrap=True)
 
 
@@ -500,7 +512,8 @@ def draw_one_point(axes, st, part=None):
         ax.plot(xm[keep], m[keep], '-', color=shape_colour(k), lw=S.FIT_LW, label=alt.names[k])
         fitted = True
     if not fitted:
-        mcacheck._empty(ax, 'point %d was not fitted (the job stopped before it)' % (i + 1))
+        mcacheck._empty(ax, ('point %d was not fitted (the job stopped before it)' if alt.partial else
+                             'fitbench gave no fit at point %d') % (i + 1))
     if (np.isfinite(y[inw]) & (y[inw] > 0)).any():
         ax.set_yscale('log', nonpositive='mask')
     ax.set_xlim(lo, hi)
@@ -746,8 +759,7 @@ def draw_vs_counts(axes, st, part=None):
 HEALTH_PANELS = ('err', 'missing', 'bound')
 
 
-GAINS_WAIT = ("the per-element gain test waits for fitbench's fit_element_gains (a separate call, made on demand); "
-              "nothing is drawn for it yet")
+GAINS_WAIT = "gain test: waits for fitbench"     #: on the canvas (rule 9); the why is in HEALTH's tooltip
 
 
 def build_health(fig):
@@ -872,7 +884,8 @@ ALT_TIP = ('Five pages that compare fitbench\'s candidate line shapes (the Gauss
            'not saved or exported, and Fit lines\' numbers are unchanged. One colour per shape on every page. Drawn '
            'only for the spectra fitted; after other scans, elements or values the pages say \'' + mcacheck.AGAIN +
            '\' and their tooltip says why. Shown only with the Preferences\' per-element fits on and a file of '
-           'several elements.')
+           'several elements. Until fitbench\'s function is there, the pages say only "' + ALT_WAITS + '" and the '
+           'button is off: this tab ' + M.WAITS + '.')
 ALT_PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in ALTERNATIVES) + '. Each item\'s tooltip says '
                 'what its page shows.')
 ALT_BUTTON_TIP = ('Fit fitbench\'s candidate shapes (lss_core.fitcore.shapes.fit_candidates_series) on each spectrum '

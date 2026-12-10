@@ -46,8 +46,12 @@ and the summing cost are not there, as the workbook does not keep them: no point
 runs `lss_core.procjob.fit_alternatives_job` in a worker process, as Fit lines' jobs run. Its input: the raw summed
 counts of the chosen elements at each point Fit lines fitted, over Fit lines' window, with the summed rate (Mcps)
 where it is known. Progress shows in the status bar. Stop keeps the points finished, and the status bar's Cancel
-tooltip says so; the rest are NaN and not drawn. The result is kept in memory only, keyed to its spectra like
-`mcaElementsData`. One colour per shape (`plotstyle.SHAPE_COLOURS`), the same on every page.
+tooltip says so; the rest are NaN and not drawn, and the titles say "stopped after k of P points". If the result does
+not come back within `procjob.SOFT_STOP_S` (10 s) of Stop, the job is ended and nothing is kept, with a message
+saying so. A point fitbench gives no fit for without a Stop is said as "no fit at k of P points", not "stopped". All
+selected spectra must share one energy axis, as for Fit lines. Closing the window ends a running job at once. The
+result is kept in memory only, keyed to its spectra like `mcaElementsData`. One colour per shape
+(`plotstyle.SHAPE_COLOURS`), the same on every page.
 
 3. *One point*, the point picked in the spin box: its spectrum and every shape's model over the window, log y.
    Under it, one panel per shape of (data − fit) / σ with a ±1 band. Each panel's title gives five numbers, each
@@ -100,4 +104,7 @@ fit_candidates_series (xrf-fitbench, gidder's sync)". The pages draw no numbers:
   run with `pytest -m private` on the owner's PC; its result goes in the pull request. The Alternative fits'
   real-data test is gidder's, with the sync.
 - **Numbers that changed** (rule 1): only the workbook's three new columns (`OUTPUT_DECISIONS`, 2026-12-10). The sum,
-  the per-element I and dI, and every export are unchanged.
+  the per-element I and dI, and every export are unchanged. Two side effects, in the same row: the Plot tab's
+  'other' workbook save now keeps up to 10 columns of a file (was 8: `MAX_VALUES` is shared), and a reopened
+  per-element result now restores the centre offsets, so the Elements page titles show "centre ±N eV" after a
+  reopen as they do after the fit (before, none).

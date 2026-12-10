@@ -483,7 +483,8 @@ def test_without_fitbenchs_function_the_button_is_off_and_the_pages_wait(window,
         'One point', 'Along the scan', 'Shape against rate', 'Misfit against counts', 'Fit health']
     for k in range(5):
         e = _alt_page(w, qapp, k)
-        assert MV.ALT_WAITS in _texts(e) and mcameta.WAITS in MV.ALT_WAITS
+        assert MV.ALT_WAITS in _texts(e) and mcameta.WAITS in MV.ALT_TIP      # short on screen, the why in the tip
+        assert len(MV.ALT_WAITS.split()) <= 5
         assert not [l for ax in e['canvas'].figure.axes for l in ax.lines if not l.get_label().startswith('_')]
         assert not [ax.patches for ax in e['canvas'].figure.axes if ax.patches]          # no bars, no bands
     calls = _run(w, qapp)                                     # a click on the disabled button does nothing
@@ -504,7 +505,8 @@ def test_the_button_runs_fitbenchs_job_on_fit_lines_spectra(window, qapp, tmp_pa
     calls = _run(w, qapp)
     assert [c[0] for c in calls] == ['Fit alternatives'] and calls[0][1] is procjob.fit_alternatives_job
     _, _, args, kw = calls[0]
-    assert kw == dict(process=True, soft_stop_s=procjob.SOFT_STOP_S)        # the soft stop: Stop keeps the points
+    assert kw == dict(process=True, soft_stop_s=procjob.SOFT_STOP_S, keep_task=True)    # the soft stop: Stop keeps
+    #                                                                       the points; the task says if it stopped
     x, ys, window_, rates = args
     assert np.allclose(x, w.mcaKeV(nums[0])[:, 0]) and len(ys) == len(nums) == 3
     assert window_ == pytest.approx((4.6, 5.4))                             # Fit lines' window, keV
@@ -607,7 +609,8 @@ def test_the_five_pages_draw_from_the_result(window, qapp, tmp_path, shapes, mon
     assert heights[a.kinds.index('tail')] == pytest.approx(1 / 3) and heights[0] == 0.0
     assert [t.get_text() for t in e['axes']['bound'].get_xticklabels()] == list(a.names)
     assert MV.ALT_METHOD in _title(e)
-    assert MV.GAINS_WAIT in _texts(e) and 'fit_element_gains' in MV.GAINS_WAIT     # the gain test waits, said
+    assert MV.GAINS_WAIT in _texts(e) and 'fit_element_gains' in MV.HEALTH.tip     # the gain test waits, said;
+    assert len(MV.GAINS_WAIT.split()) <= 5                                          # the why in the tooltip
     assert not e['axes']['gains'].patches and not e['axes']['gains'].lines
     assert recorder.exceptions == []
 
@@ -765,4 +768,117 @@ def test_a_stale_selection_says_again_and_a_new_fit_lines_clears(window, qapp, t
     w.mcaCheckChanged()
     assert MV.ALT_NONE_YET in _texts(w.mcaCheckShown()) and _button(w).isEnabled()
     assert w.mcaCheckShown()['canvas'].toolTip() == ''
+    assert recorder.exceptions == []
+
+
+# ---- the final review's fixes ---------------------------------------------------------------------------------------
+
+@pytest.mark.gui
+def test_showing_the_sub_tab_with_nothing_to_pick_keeps_the_shared_pick(window, qapp, tmp_path, shapes, recorder):
+    """Minor 5: before Fit lines the Alternative fits have no points; showing them leaves the Fit check's pick."""
+    w = T._open(window, qapp, T._spec(tmp_path), tmp_path, on=True)
+    w.mcaCheckPicked = 2
+    e = _alt_show(w, qapp)
+    assert w.mcaCheckPicked == 2 and e['pick'].value() == 1           # the spin box shows its own range only
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_spectra_of_other_energies_are_refused(window, qapp, tmp_path, shapes, monkeypatch, recorder):
+    """Minor 4: every spectrum must have the first's energies (as Fit lines checks), else no job is run."""
+    w = _fitted(window, qapp, tmp_path)
+    _alt_show(w, qapp)
+    nums = w.mcaFitsCurrent()['nums']
+    real = w.mcaKeV
+
+    def shifted(n):
+        d = real(n)
+        if n == nums[1]:
+            d[:, 0] += 0.01                     # another calibration, the same channels
+        return d
+    monkeypatch.setattr(w, 'mcaKeV', shifted)
+    seen = len(recorder.messages)
+    assert _run(w, qapp) == [] and w.mcaAlternativesData is None
+    new = recorder.messages[seen:]
+    assert any('other energies' in m and 'fit them in groups with one energy axis' in m for m in new), new
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_stop_whose_result_does_not_come_back_says_so(window, qapp, tmp_path, shapes, recorder):
+    """Minor 2: the soft stop's bound ended the job: the message says the fits did not come back after Stop."""
+    from lss_core import procjob
+    w = _fitted(window, qapp, tmp_path)
+    _alt_show(w, qapp)
+
+    def timed_out(real, label, fn, *a, **k):
+        raise procjob.StopTimedOut('cancelled: no result within %g s of Stop' % procjob.SOFT_STOP_S)
+    seen = len(recorder.messages)
+    _run(w, qapp, wrap=timed_out)
+    new = recorder.messages[seen:]
+    assert w.mcaAlternativesData is None
+    assert any('did not come back within %g s of Stop' % procjob.SOFT_STOP_S in m for m in new), new
+    assert not any('before any point was kept' in m for m in new), new
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_point_with_no_fit_on_a_run_not_stopped_is_not_called_stopped(window, qapp, tmp_path, shapes, recorder):
+    """Minor 3: fitbench gives no fit for a shape at a point, nobody pressed Stop: 'no fit at k of P points'."""
+    w = _fitted(window, qapp, tmp_path)
+    _alt_show(w, qapp)
+    full = shapes.fit_candidates_series
+
+    def gap(*a, **k):
+        cs = full(*a, **k)
+        cs.points[1]['tail'] = None
+        return cs
+    shapes.fit_candidates_series = gap
+    seen = len(recorder.messages)
+    _run(w, qapp)
+    a = w.mcaAlternativesData
+    assert a is not None and not a.partial and not a.stopped and a.unfitted == 1
+    assert 'no fit at 1 of 3 points' in _title(w.mcaCheckShown()) and 'stopped' not in _title(w.mcaCheckShown())
+    new = recorder.messages[seen:]
+    assert any('3 of 3 points fitted (no fit at 1 of 3 points)' in m for m in new), new
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_fit_lines_live_fits_do_not_redraw_the_page(window, qapp, tmp_path, shapes, monkeypatch, recorder):
+    """Minor 6: during Fit lines' live drawing the Alternative fits page is not drawn again per batch."""
+    w = _fitted(window, qapp, tmp_path)
+    cur = w.mcaFitsCurrent()
+    nums, fit = cur['nums'], cur['each'][0]
+    e = _alt_show(w, qapp)
+    _run(w, qapp)
+    w.mcaLiveStart(nums)
+    draws = []
+    monkeypatch.setattr(e['canvas'], 'draw_idle', lambda: draws.append(1))
+    for k in range(len(nums)):
+        w.mcaLiveFits([('fit', k, fit)])
+    qapp.processEvents()
+    assert draws == [] and w.mcaCheckShown() is e
+    w.mcaLiveEnd(redraw=True)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_closing_the_window_ends_a_running_job_at_once(window, qapp, recorder):
+    """Minor 1: the window's close kills a running Alternative fits job (ProcessTask.kill), nothing kept."""
+    from PyQt5.QtGui import QCloseEvent
+
+    class Running:
+        done = False
+        killed = 0
+
+        def kill(self):
+            self.killed += 1
+    task = Running()
+    window.__dict__.setdefault('backgroundTasks', {})[window.ALT_LABEL] = task
+    try:
+        window.closeEvent(QCloseEvent())
+    finally:
+        window.backgroundTasks.pop(window.ALT_LABEL, None)
+    assert task.killed == 1
     assert recorder.exceptions == []

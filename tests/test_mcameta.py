@@ -9,6 +9,7 @@ import dataclasses
 import functools
 import pickle
 import sys
+import threading
 import time
 import types
 import warnings
@@ -291,10 +292,12 @@ FAKE_KINDS = ('gauss', 'tail', 'voigttail', 'mixtail', 'tails2')
 
 
 def fake_fit_candidates_series(x, ys, *, window, rates_mcps=None, kinds=FAKE_KINDS, progress=None, stop=None,
-                               pause=0.0):
+                               pause=0.0, gate=None):
     """A test fake of fitbench's fit_candidates_series: per point, a ShapeFit per kind whose area is the point's raw
     counts in the window times the channel width. As gidder's: progress(0, n) once the sum is fitted, then stop()
-    checked between points and progress(i, n) after each, i the points done. ``pause``: s per point (the fake only)."""
+    checked between points and progress(i, n) after each, i the points done. ``pause``: s per point (the fake only).
+    ``gate``: dict(reached, go, after) of threading Events and a count: once ``after`` points are done the fake sets
+    ``reached`` and waits for ``go`` (a thread only: the test presses Stop meanwhile, so no timing decides it)."""
     x = np.asarray(x, float)
     ys = [np.asarray(y, float) for y in ys]
     n = len(ys)
@@ -311,6 +314,9 @@ def fake_fit_candidates_series(x, ys, *, window, rates_mcps=None, kinds=FAKE_KIN
         progress(0, n)
     points = [{k: None for k in kinds} for _ in range(n)]
     for i, y in enumerate(ys):
+        if gate is not None and i == gate['after']:
+            gate['reached'].set()
+            assert gate['go'].wait(30), 'the test never pressed Stop'
         if stop is not None and stop():
             break
         time.sleep(pause)
@@ -402,8 +408,9 @@ def test_stopping_after_two_points_keeps_the_two(fake_shapes):
     assert [all(cs.points[i][k] is not None for k in FAKE_KINDS) for i in range(4)] == [True, True, False, False]
     pickle.dumps(cs)
     step = float(np.median(np.diff(x)))
-    a = M.build_alternatives(cs, [1, 2, 3, 4], dict(frame=np.arange(1.0, 5.0)), [1.0] * 4, None, 1.0, step)
-    assert a.partial is True
+    a = M.build_alternatives(cs, [1, 2, 3, 4], dict(frame=np.arange(1.0, 5.0)), [1.0] * 4, None, 1.0, step,
+                             stopped=True)
+    assert a.partial is True and a.stopped and a.unfitted == 2
     assert np.isfinite(a.area('gauss')[:2]).all() and np.isnan(a.area('gauss')[2:]).all()
 
 
@@ -425,7 +432,7 @@ def _hand():
                              sum=dict(gauss=gauss[0], tail=tail[0]), points=points, seconds=1.5)
     x = dict(frame=np.arange(1.0, 5.0), q=np.zeros(4), energy=np.full(4, 10.0))
     return M.build_alternatives(cs, [1, 2, 3, 4], x, [100.0, 200.0, 50.0, 80.0], [0.1, 0.2, 0.3, 0.4],
-                                [2.0, 2.0, 1.0, 1.0], 0.01)
+                                [2.0, 2.0, 1.0, 1.0], 0.01, stopped=True)
 
 
 def _eq(a, b):
@@ -441,10 +448,27 @@ def test_build_alternatives_keeps_the_result():
     assert _eq(a.x['frame'], [1, 2, 3, 4])
     pickle.loads(pickle.dumps(a))
     short = FakeCandidateSeries(kinds=('gauss',), names=('G',), sum={}, points=[dict(gauss=FakeShapeFit(area=1.0))])
-    b = M.build_alternatives(short, [1, 2], {}, [1.0, 1.0], None, None, 0.5)
+    b = M.build_alternatives(short, [1, 2], {}, [1.0, 1.0], None, None, 0.5, stopped=True)
     assert b.points[1] is None and b.partial and b.rates is None and _eq(b.norm, [1, 1])
-    full = M.build_alternatives(short, [1], {}, [1.0], None, None, 0.5)
-    assert full.partial is False
+    full = M.build_alternatives(short, [1], {}, [1.0], None, None, 0.5, stopped=True)
+    assert full.partial is False and full.stopped and full.unfitted == 0   # Stop came as it finished: whole
+
+
+def test_a_point_with_no_fit_without_a_stop_is_not_partial():
+    """Minor 3 of the final review: a shape fitbench could not fit at a point, on a run not stopped, is 'no fit at k
+    points', not 'stopped'."""
+    from views import mcameta as MV
+    short = FakeCandidateSeries(kinds=('gauss', 'tail'), names=('G', 'T'), sum={},
+                                points=[dict(gauss=FakeShapeFit(area=1.0), tail=FakeShapeFit(area=1.0)),
+                                        dict(gauss=FakeShapeFit(area=1.0), tail=None),
+                                        dict(gauss=FakeShapeFit(area=1.0), tail=FakeShapeFit(area=1.0))])
+    a = M.build_alternatives(short, [1, 2, 3], {}, [1.0] * 3, None, None, 0.5)
+    assert a.partial is False and a.stopped is False and a.unfitted == 1
+    assert MV.alt_gaps(a) == 'no fit at 1 of 3 points'
+    s = M.build_alternatives(short, [1, 2, 3, 4], {}, [1.0] * 4, None, None, 0.5, stopped=True)
+    assert s.partial and s.unfitted == 2 and MV.alt_gaps(s) == 'stopped after 3 of 4 points'
+    whole = dataclasses.replace(short, points=short.points[::2])
+    assert MV.alt_gaps(M.build_alternatives(whole, [1, 2], {}, [1.0] * 2, None, None, 0.5)) == ''
 
 
 def test_the_series_by_hand():
@@ -471,7 +495,8 @@ def test_a_series_with_no_fits_is_nan():
     a = M.build_alternatives(cs, [1, 2, 3], {}, [1.0, 2.0, 3.0], None, None, 0.01)
     for f in (a.area_pct, a.area_median_pct, a.chi2_dof, a.r1, a.err_pct, a.tail_share, a.tail_length_kev):
         assert np.isnan(f('gauss')).all()
-    assert a.missing_err('gauss') == 0 and np.isnan(a.at_bound_share('gauss')) and a.partial
+    assert a.missing_err('gauss') == 0 and np.isnan(a.at_bound_share('gauss'))
+    assert not a.partial and a.unfitted == 3                    # not stopped: no fit at 3 points, not 'stopped'
 
 
 def test_the_docstrings_say_no_stand_in_numbers_are_made():
@@ -503,21 +528,23 @@ def test_the_job_steps_once_per_point_and_not_for_the_sum(fake_shapes):
 
 def test_a_thread_task_cancelled_returns_the_partial_result(fake_shapes):
     """The window's path with worker processes off (the suite): procjob.start gives a thread, and Cancel keeps the
-    points finished (error None, the progress cancelled)."""
-    fake_shapes.fit_candidates_series = functools.partial(fake_fit_candidates_series, pause=0.1)
+    points finished (error None, the progress cancelled). Deterministic: the fake waits after two points until Stop
+    was pressed, so no stall of a loaded runner can let it finish them all."""
+    gate = dict(reached=threading.Event(), go=threading.Event(), after=2)
+    fake_shapes.fit_candidates_series = functools.partial(fake_fit_candidates_series, gate=gate)
     x, ys = _spectra(P=20)
     t = procjob.start(procjob.fit_alternatives_job, (x, ys, (4.6, 5.4), None), label='alt',
                       soft_stop_s=procjob.SOFT_STOP_S)
     assert isinstance(t, pg.BackgroundTask)
-    for _ in range(200):
-        if (t.progress.done or 0) >= 2:
-            break
-        time.sleep(0.02)
-    t.cancel()
+    try:
+        assert gate['reached'].wait(30)
+        t.cancel()
+    finally:
+        gate['go'].set()                        # never leave the worker waiting
     cs = t.get(30)
     assert t.error is None and t.progress.cancelled
     k = sum(all(p[kk] is not None for kk in FAKE_KINDS) for p in cs.points)
-    assert 2 <= k < 20 and all(all(p[kk] is None for kk in FAKE_KINDS) for p in cs.points[k:])
+    assert k == 2 and all(all(p[kk] is None for kk in FAKE_KINDS) for p in cs.points[k:])
 
 
 @pytest.fixture
@@ -541,7 +568,7 @@ def test_stop_in_a_worker_process_keeps_the_points_finished(no_spare):
     filled = [all(p[kk] is not None for kk in FAKE_KINDS) for p in cs.points]
     k = sum(filled)
     assert 1 <= k < 20 and filled == [True] * k + [False] * (20 - k)
-    a = M.build_alternatives(cs, np.arange(1.0, 21.0), {}, np.ones(20), None, None, 0.01)
+    a = M.build_alternatives(cs, np.arange(1.0, 21.0), {}, np.ones(20), None, None, 0.01, stopped=t.stopped)
     assert a.partial is True
 
 

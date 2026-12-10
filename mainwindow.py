@@ -4861,7 +4861,7 @@ class MainWindow (QMainWindow):
             p.finish()
             self.statusProgress.refresh()
 
-    def runInBackground(self,label,fn,*args,process=False,on_partial=None,soft_stop_s=None,**kwargs):
+    def runInBackground(self,label,fn,*args,process=False,on_partial=None,soft_stop_s=None,keep_task=False,**kwargs):
         """Run ``fn(progress, *args, **kwargs)`` on a worker thread (lss_core.progress.BackgroundTask: no Qt
         object may be touched in it) while this window keeps handling events and the status bar shows its
         progress with a Cancel button; returns the result, or raises what ``fn`` raised (``progressmod.Cancelled``
@@ -4871,7 +4871,9 @@ class MainWindow (QMainWindow):
         does not slow the window, and Cancel ends it at once; a thread when worker processes are off. The task is
         ``backgroundTasks[label]`` while it runs. ``on_partial``: given what the task emitted since its last call
         (waitForTask). ``soft_stop_s`` (not passed to ``fn``): in a process, Cancel asks the job to stop and waits that
-        long for its partial result (procjob.ProcessTask); None, Cancel ends the process at once."""
+        long for its partial result (procjob.ProcessTask); None, Cancel ends the process at once. ``keep_task`` (not
+        passed to ``fn``): the ended task is left in ``endedTasks[label]``, for the caller to read how it ended (its
+        ``progress.cancelled``, a ProcessTask's ``stopped``)."""
         if label in self.backgroundLabels:
             self.notify('%s is already running; wait for it or press Cancel in the status bar.' % label,
                         title=label,level='info')
@@ -4886,6 +4888,8 @@ class MainWindow (QMainWindow):
         finally:
             self.backgroundLabels.discard(label)
             tasks.pop(label,None)
+            if keep_task:
+                self.__dict__.setdefault('endedTasks',{})[label]=task
         return task.get()
 
     PARTIAL_EVERY_S=0.15      # s between two calls of waitForTask's on_partial: a drawing at most this often
@@ -14454,6 +14458,9 @@ class MainWindow (QMainWindow):
             sp.setStretchFactor(k,f)
 
     def closeEvent(self,event):
+        task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
+        if task is not None and not task.done:          # #570: the Alternative fits end at once, nothing kept
+            (task.kill if hasattr(task,'kill') else task.cancel)()
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
@@ -15651,8 +15658,7 @@ class MainWindow (QMainWindow):
             self.notify('Fit lines: the per-element fits were stopped; the sum is as it was fitted.',
                         title='Fit lines',level='info')
             return
-        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
-                TypeError,AttributeError,KeyError) as e:        # the last three: an interface not as expected
+        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
             self.notify('Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % e,
                         title='Fit lines')
@@ -16180,9 +16186,15 @@ class MainWindow (QMainWindow):
         of those elements (ElementSpectra.rate, Mcps; NaN where none is known; None when none is); ``norm``, per point
         the median, over the window's channels with counts > 0, of the spectrum Fit lines fitted over the raw sum
         (1.0 for raw counts; NaN where there are no such channels); ``step``, the median channel width (keV). Raises
-        ValueError where a spectrum's channels are not those of ``x``."""
+        ValueError where a spectrum's energies (mcaKeV) are not those of ``x`` (np.allclose, as Fit lines checks)
+        or its summed counts have another length."""
         ents,elements=plan
         x=np.asarray(self.mcaKeV(nums[0])[:,0],float)
+        for n in nums[1:]:
+            xn=np.asarray(self.mcaKeV(n)[:,0],float)
+            if len(xn)!=len(x) or not np.allclose(xn,x):
+                raise ValueError('spectrum %d has other energies than spectrum %d; fit them in groups with one '
+                                 'energy axis' % (n+1,nums[0]+1))
         lo,hi=sorted(float(v) for v in self.mcaSumScript[1:3])
         inw=(x>=lo)&(x<=hi)
         ys,rates,norm=[],[],[]
@@ -16238,21 +16250,29 @@ class MainWindow (QMainWindow):
         try:
             cs=self.runInBackground(self.ALT_LABEL,procjob.fit_alternatives_job,inp['x'],inp['ys'],inp['window'],
                                     None if inp['rates'] is None else [float(r) for r in inp['rates']],
-                                    process=True,soft_stop_s=procjob.SOFT_STOP_S)
+                                    process=True,soft_stop_s=procjob.SOFT_STOP_S,keep_task=True)
+        except procjob.StopTimedOut:
+            self.notify('Fit alternatives: fitbench\'s fits did not come back within %g s of Stop; nothing is kept. '
+                        'Fit lines\' results are as they were.' % procjob.SOFT_STOP_S,title=self.ALT_LABEL,
+                        level='info')
+            return
         except progressmod.Cancelled:
             self.notify('Fit alternatives: stopped before any point was kept; Fit lines\' results are as they were.',
                         title=self.ALT_LABEL,level='info')
             return
         except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
-                TypeError,AttributeError,KeyError) as e:        # the last three: an interface not as expected
-            self.log.info('Fit alternatives failed',exc_info=True)
+                TypeError,AttributeError,KeyError) as e:        # the last three: fitbench's interface not as expected
+            self.log.exception('Fit alternatives failed')
             self.notify('Fit alternatives: fitbench\'s fits failed (%s); Fit lines\' results are as they were.' % e,
                         title=self.ALT_LABEL)
             return
         finally:
+            task=(getattr(self,'endedTasks',None) or {}).pop(self.ALT_LABEL,None)
             self.mcaAltButtonState()
         if cs is statusprogress.BUSY:
             return
+        # Stop was pressed and the result came back (a process's ``stopped``; a thread shares its Progress)
+        stopped=bool(getattr(task,'stopped',False) or getattr(getattr(task,'progress',None),'cancelled',False))
         seconds=time.monotonic()-t0
         if not self.prefs.get('mca_elements',False):      # turned off meanwhile: nothing is kept with it off
             self.notify('Fit alternatives: the per-element fits were turned off while the shapes were fitted; the '
@@ -16266,9 +16286,9 @@ class MainWindow (QMainWindow):
         r=np.asarray(rows,float)
         try:
             a=mcameta.build_alternatives(cs,r[:,0],dict(frame=r[:,0],q=r[:,1],energy=r[:,2]),r[:,3],inp['rates'],
-                                         inp['norm'],inp['step'])
+                                         inp['norm'],inp['step'],stopped=stopped)
         except (ValueError,TypeError,AttributeError,KeyError) as e:
-            self.log.info('Fit alternatives: the result was not read',exc_info=True)
+            self.log.exception('Fit alternatives: the result was not read')
             self.notify('Fit alternatives: fitbench\'s result is not of these spectra (%s); dropped.' % e,
                         title=self.ALT_LABEL)
             return
@@ -16278,7 +16298,8 @@ class MainWindow (QMainWindow):
         k=metaview.fitted_points(a)
         self.notify('Fit alternatives: %d of %d points fitted%s, %d shapes, in %.1f s (%s). Diagnostics only: Fit '
                     'lines\' results are unchanged, and nothing is saved.'
-                    % (k,a.P,' (stopped)' if a.partial else '',len(a.kinds),seconds,metaview.ALT_METHOD),
+                    % (k,a.P,' (stopped)' if a.partial else ' (%s)' % metaview.alt_gaps(a) if a.unfitted else '',
+                       len(a.kinds),seconds,metaview.ALT_METHOD),
                     title=self.ALT_LABEL,level='info')
         self.mcaCheckChanged()
 
@@ -16315,8 +16336,9 @@ class MainWindow (QMainWindow):
             n=len(st.get('spectra') or []) if st else 0
             e['pick'].blockSignals(True)
             e['pick'].setRange(1,max(n,1))
-            self.mcaCheckPicked=min(self.mcaCheckPicked,max(n-1,0))
-            e['pick'].setValue(self.mcaCheckPicked+1)
+            if n:                   # #570: a page with nothing to pick (no Alternative fits yet) keeps the shared pick
+                self.mcaCheckPicked=min(self.mcaCheckPicked,n-1)
+            e['pick'].setValue(min(self.mcaCheckPicked+1,max(n,1)))
             e['pick'].blockSignals(False)
         if st:
             st['picked']=self.mcaCheckPicked
@@ -16463,8 +16485,8 @@ class MainWindow (QMainWindow):
                 continue
             live['last']=k
         e=self.mcaCheckShown()
-        if live['last'] is None or e is None or e.get('pick') is None:
-            return
+        if live['last'] is None or e is None or e.get('pick') is None or e.get('pages'):
+            return                          # the meta pages (#570) draw no live fits: no redraw per batch
         if not (e.get('state') or {}).get('live'):
             e['dirty']=True                 # shown since the start: built from the live fits now
         self.mcaCheckPick(e,live['last'])
