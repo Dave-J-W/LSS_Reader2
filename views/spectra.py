@@ -254,6 +254,8 @@ def normalised(plot):
         y = np.array(s['y'], float)
         sp.append(dict(x=np.array(s['x'], float), y=y, e=np.array(s.get('e', 0.0), float) * np.ones_like(y),
                        label=str(s.get('label') or '')))
+        if s.get('colour'):                  # optional: a spectrum drawn in a colour of its own (else the cycle's)
+            sp[-1]['colour'] = mcolors.to_hex(s['colour'])
     fits = [dict(x=np.array(f['x'], float), y=np.array(f['y'], float), colour=mcolors.to_hex(f.get('colour', 'k')),
                  style=str(f.get('style', '-')), width=float(f.get('width', LINE_PT)), name=str(f.get('name') or ''),
                  legend=bool(f.get('legend', False)), z=float(f.get('z', 2.0)), key=f.get('key'))
@@ -504,7 +506,7 @@ class SpectraPanel(QtWidgets.QWidget):
         else 'all'), or ((x0, x1), (y0, y1)) in data units. On a tab behind another in a shown window the drawing waits
         until the panel is shown (#415, as the matplotlib canvases; LSS_READER_DRAW_HIDDEN=1 draws at once).
 
-        ``plot``, a dict: spectra [{x, y, e, label}] (y and e times the Offset factor), fits [{x, y, colour, style,
+        ``plot``, a dict: spectra [{x, y, e, label, colour (optional: else the colour cycle's)}] (y and e times the Offset factor), fits [{x, y, colour, style,
         width (points), name, legend (its name in the legend), z (matplotlib's zorder), key}], ranges (left, right,
         top) or None, residuals {x, r} or None, logx, logy, grid, legend, legend_loc (matplotlib's code, 1 to 10),
         title, xlabel, ylabel. A missing key is none, off or ''."""
@@ -618,7 +620,7 @@ class SpectraPanel(QtWidgets.QWidget):
         lw, ms = float(opts.get('linewidth') or 0), float(opts.get('markersize') or 0)
         out = []
         for k, s in enumerate(p['spectra']):
-            st = dict(colour=cyc[k % len(cyc)], width=SPECTRUM_PT if wide else THIN_PT, style='-',
+            st = dict(colour=s.get('colour') or cyc[k % len(cyc)], width=SPECTRUM_PT if wide else THIN_PT, style='-',
                       marker='o' if detail else 'None', size=MARKER_PT)
             out.append(styled(st, mplwidget._rule_for(rules, k + 1, s['label']), lw, ms))
         n = len(out)

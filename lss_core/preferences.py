@@ -52,6 +52,9 @@ DEFAULTS = {
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],
+    # per-element MCA fits (#570): the selector, the view switches and Fit lines per element, fitbench's method
+    # (lss_core.fitcore.elements); off until it passes a test on a real seven-element run (rule 16)
+    'mca_elements': False,
     # fitting (lss_core.fitcore.peaks.FitOptions as a dict; owner, 2026-11-21: "save all the fitting
     # preferences in the config"): line cuts, and MCA lines (Rayleigh spill-over: quadratic)
     'peak_fit': {},

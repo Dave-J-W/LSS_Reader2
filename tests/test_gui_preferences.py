@@ -61,6 +61,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
         stored = json.load(f)
     assert stored == {'calibrated_foils': False, 'patch_auto_known_ratio': False,
                       'patch_threshold_percent': 5.5, 'mca_channels': [],   # mca_channels: 2026-11-19
+                      'mca_elements': False,                                # per-element MCA fits off (#570)
                       'ref_patch_method': 'legacy',                         # 2026-11-22 (default 'joint')
                       'ref_patch_output': 'stitched',                       # the stitched output (owner, 2026-12-02, #379)
                       'ref_qoff_mode': 'edge',                              # Qoff proposed by the edge fit (#429)
@@ -234,7 +235,7 @@ ACTS = {    # key -> (a value unlike the default, 'before' or 'after' the prefer
     'ref_low_background': (1.5, 'before'), 'mca_fit_legacy': (True, 'before'),
     'pilatus_ff_legacy': (True, 'before'), 'worker_processes': (False, 'before'),
     'burn_legacy_tab': (True, 'before'), 'calibrated_foils': (False, 'after'), 'mca_channels': ([1], 'after'),
-    'plot_line_weight': ('1.6', 'after')}
+    'plot_line_weight': ('1.6', 'after'), 'mca_elements': (True, 'after')}
 
 
 @pytest.mark.parametrize('key', sorted(ACTS))
@@ -279,5 +280,5 @@ def test_what_acts_at_once_is_in_two_tables():
     assert set(prefsdialog.BEFORE_SAVE) == {'ref_patch_method', 'state_badges', 'ref_low_background',
                                             'mca_fit_legacy', 'pilatus_ff_legacy', 'worker_processes',
                                             'burn_legacy_tab'}
-    assert set(prefsdialog.AFTER_SAVE) == {'calibrated_foils', 'mca_channels', 'plot_line_weight'}
+    assert set(prefsdialog.AFTER_SAVE) == {'calibrated_foils', 'mca_channels', 'mca_elements', 'plot_line_weight'}
     assert set(prefsdialog.BEFORE_SAVE) | set(prefsdialog.AFTER_SAVE) <= set(preferences.DEFAULTS)

@@ -297,6 +297,9 @@ def fit_line_series_recommended(progress, data, options, live=False, **kwargs):
 
 def fit_elements_job(progress, spectra, total, options):
     """``mcaelements_fit.fit_elements(spectra, total, options, progress=progress)``: the seven MCA elements and their
-    sum (#570); stepped once per series, stopped by Cancel between them."""
+    sum (#570). Two stages: the sum, as Fit lines fits it (stepped per spectrum), then fitbench's per-element fit
+    (``lss_core.fitcore.elements``), which takes no progress: Cancel stops the job in the sum's stage or between the
+    stages, not inside fitbench's (a job in a process of its own is ended at once all the same). A failure of
+    fitbench's stage returns the sum with no elements and ``failed`` saying why (``mcaelements_fit.fit_elements``)."""
     from . import mcaelements_fit
     return mcaelements_fit.fit_elements(spectra, total, options, progress=progress)

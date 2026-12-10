@@ -228,6 +228,18 @@ ROWS = (
              'legacy model ignores it. Tools, Reflectivity patching, "ref_low_counts" makes the '
              'figures (docs/studies/ref_low_counts).')),
     Row('mca_channels', 'custom', 'Fluorescence detector', build='mca_channels'),
+    Row('mca_elements', 'check', 'Fluorescence detector', 'Per-element fits', name='prefMcaElementsCheckBox',
+        cell=(2, 0, 1, 7),
+        tip=('Off (default). On: the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its '
+             'workbook, with the Preferences elements above as the default) and four view switches, and Fit lines '
+             'fits each chosen element as well as their sum. The numbers of the sum, the "fluorescence" workbook rows and '
+             '_flu.txt are the same as with this off; the elements add the workbook kind "fluorescence elements" and '
+             'the export files _flu_combined.txt and _flu_elements.txt. The method is fitbench\'s '
+             '(lss_core.fitcore.elements, xrf-fitbench#50): at every point the sum\'s line is fitted with nothing '
+             'held, then each element\'s line is started from it and fitted free too, weighted by the files\' '
+             'dead-time factors. An element\'s intensity is its line\'s area over its own channel width; the combined '
+             'result is the elements\' intensities added, errors in quadrature. The method is named in every view and '
+             'file. Off by default until it passes a test on a real seven-element run (rule 16).')),
     Row('save_asks_note', 'check', 'Saving', 'Ask for a note on every Save', name='prefSaveNoteCheckBox',
         tip=('On (default): every Save asks for a short note, kept with that version in the workbook (Saved '
              'sheet); Shift-click a Save button to save without asking. Off: never asks; Shift-click asks.')),
@@ -454,7 +466,7 @@ def _foil_table(window, d, g, gl):
 def _mca_channels(window, d, g, gl):
     """The seven elements in a row, All and Centre under them (gl is the group's grid)."""
     boxes=[]
-    sel=window.mcaChannels()
+    sel=window.mcaChannelsPreference()     # the global default, not this file's own selection (#570)
     for k in range(1,8):
         b=WrappingCheckBox(str(k),g)
         b.setObjectName('prefMcaChannel%dCheckBox' % k)
@@ -696,8 +708,10 @@ def _calibrated_foils(window, value):
 
 
 def _mca_channels_changed(window, value):
+    own = bool(window.prefs.get('mca_elements', False)) and getattr(window, 'mcaElementsChosen', None) is not None
     window.notify('Fluorescence detector: ' + ('all elements summed' if not value else
-                                                'element(s) %s' % ', '.join(map(str, value))),
+                                                'element(s) %s' % ', '.join(map(str, value))) +
+                  (' (the default; this file keeps its own selection)' if own else ''),
                   title='Fluorescence detector', level='info')
     scans = getattr(window, 'selectedScanNums', None) or []
     if scans and window.specPar.get(scans[0], {}).get('Detector') == 'Vortex' and getattr(window, 'mcafhead', None):
@@ -706,6 +720,12 @@ def _mca_channels_changed(window, value):
         window.ui.imageListWidget.clear()       # rebuilt with the new elements (the list builder appends)
         window.ui.imageListWidget.blockSignals(False)
         window.updateMcaImageList()
+
+
+def _mca_elements_changed(window, value):
+    window.notify('Fluorescence detector: per-element fits ' + ("on (fitbench's method)" if value else 'off'),
+                  title='Fluorescence detector', level='info')
+    window.mcaElementsPreferenceChanged()
 
 
 def _plot_line_weight(window, value):
@@ -718,7 +738,7 @@ BEFORE_SAVE = {'ref_patch_method': _badges, 'state_badges': _badges, 'ref_low_ba
                'mca_fit_legacy': _mca_fit_mode, 'pilatus_ff_legacy': _pilatus_reading,
                'worker_processes': _worker_processes, 'burn_legacy_tab': _burn_legacy_tab}
 AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed,
-              'plot_line_weight': _plot_line_weight}
+              'mca_elements': _mca_elements_changed, 'plot_line_weight': _plot_line_weight}
 
 
 def set_preference(window, key, value):

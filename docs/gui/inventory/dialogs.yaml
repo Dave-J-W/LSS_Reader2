@@ -2889,3 +2889,14 @@
   shown: always
   tooltip: true
   notes: ""
+- id: prefMcaElementsCheckBox
+  kind: checkbox
+  label: "Per-element fits"
+  where: "Preferences > Fluorescence detector"
+  handler: setPreference('mca_elements')
+  does: "Turns on the element selector, the view switches and Fit lines per element on the MCA tab (fitbench's method, lss_core.fitcore.elements); off by default"
+  workflows: [xfntr, exafs]
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "#570. Off: nothing changes, the sum's numbers are the same with it on."

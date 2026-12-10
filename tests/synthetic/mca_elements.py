@@ -14,7 +14,7 @@ scaled by each element's share. Writes only to the path it is given.
 import numpy as np
 
 
-def write_mca_elements(path, npts=3, nchan=7, nbins=1000, share=None, calib_offsets=None, dt_factors=None,
+def write_mca_elements(path, npts=3, nchan=7, nbins=1000, share=None, calib_offsets=None, calib_lins=None, dt_factors=None,
                        dead=(), missing=(), dct=True, dct_blocks=None, flag='Enable', all_events=0.0,
                        scans=(1,), channel_lines=True, energy=10.0, seed=0, name='syn'):
     """Write the file; return a dict of what was written: ``npts`` (points per scan), ``nbins``, ``monc``,
@@ -23,6 +23,7 @@ def write_mca_elements(path, npts=3, nchan=7, nbins=1000, share=None, calib_offs
     rng = np.random.default_rng(seed)
     share = np.ones(nchan) if share is None else np.asarray(share, float)
     off = np.zeros(nchan) if calib_offsets is None else np.asarray(calib_offsets, float)
+    lin = np.full(nchan, 0.01) if calib_lins is None else np.asarray(calib_lins, float)   # keV per channel
     fac = np.ones(nchan) if dt_factors is None else np.asarray(dt_factors, float)
     missing, dead = set(missing), set(dead)
     out = ['#F ./vortex/%s_%d_mca' % (name, scans[0]), '#E 0', '#D (date removed)', '']
@@ -50,7 +51,7 @@ def write_mca_elements(path, npts=3, nchan=7, nbins=1000, share=None, calib_offs
                         '#Monc %.0f %.0f' % (monc, monp), '#Q 0 0 %g' % q]
                 if channel_lines:
                     out.append('#@CHANNEL %d' % c)
-                out += ['#@CTIME 1 1 1', '#@CALIB %g %g 0' % (off[c - 1], 0.01)]
+                out += ['#@CTIME 1 1 1', '#@CALIB %g %g 0' % (off[c - 1], lin[c - 1])]
                 if dct and (dct_blocks is None or (p, c) in set(dct_blocks)):
                     a = round(1000.0 * share[c - 1] * (1 + 0.1 * p), 1)
                     truth['good'][gp, c - 1] = a
