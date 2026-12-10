@@ -885,6 +885,40 @@ def test_closing_the_window_ends_a_running_job_at_once(window, qapp, recorder):
     assert recorder.exceptions == []
 
 
+@pytest.mark.gui
+def test_a_fit_that_did_not_converge_is_drawn_pale_with_fitbenchs_reason(window, qapp, tmp_path, shapes, recorder):
+    """gidder, 2026-12-10: a failed shape is fitbench's best try (``converged`` False, why in ``words[0]``). Along the
+    scan it is a pale cross off the shape's line; on One point its model is pale and dashed and its residual panel's
+    title gives the reason; the titles count it ('no converged fit at 1 of 3 points'), and the run is not 'stopped'."""
+    w = _fitted(window, qapp, tmp_path)
+    _alt_show(w, qapp)
+    full = shapes.fit_candidates_series
+
+    def failed(*a, **k):
+        cs = full(*a, **k)
+        f = cs.points[1]['tail']
+        f.converged = False
+        f.words = ['no converged fit: test reason']
+        return cs
+    shapes.fit_candidates_series = failed
+    _run(w, qapp)
+    a = w.mcaAlternativesData
+    assert a is not None and a.unconverged == 1 and a.unfitted == 0 and not a.partial
+    e = _alt_page(w, qapp, 1)
+    assert 'no converged fit at 1 of 3 points' in _title(e) and 'stopped' not in _title(e)
+    k = a.kinds.index('tail')
+    crosses = [l for l in e['axes']['area'].lines if l.get_gid() == 'no converged fit']
+    assert len(crosses) == 1 and crosses[0].get_color() == S.SHAPE_COLOURS[k] and crosses[0].get_alpha() == MV.PALE_ALPHA
+    assert len(crosses[0].get_xdata()) == 1
+    w.mcaCheckPicked = 1
+    e = _alt_page(w, qapp, 0)
+    labels = [l.get_label() for l in e['axes']['spec'].lines]
+    assert a.names[k] + ' (no converged fit)' in labels
+    assert e['axes']['r%d' % k].get_title(loc='left') == a.names[k] + ': no converged fit: test reason'
+    assert MV.reason('no converged fit: x') == 'x' and MV.reason('no converged fit') == '' and MV.reason('y') == 'y'
+    assert recorder.exceptions == []
+
+
 def test_a_gap_before_the_stop_is_fitbenchs_and_one_after_it_the_stops():
     """Re-review: on a stopped run, a point fitbench skipped before the Stop is not said to be the stop's; points are
     fitted in order, so only the points past the last fitted one were not reached."""

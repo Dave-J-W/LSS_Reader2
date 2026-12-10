@@ -143,8 +143,10 @@ def _nan_series(P):
 class AlternativesData:
     """What the Alternative fits pages draw: fitbench's ``CandidateSeries`` (``fit_candidates_series``) of the points
     Fit lines fitted, kept with what the pages compare it to. Made by ``build_alternatives``; nothing in it is a fit
-    made here, and no stand-in numbers are made: a point fitbench did not fit (the job stopped before it, or
-    fitbench gave no fit there) is None, and its series values NaN.
+    made here, and no stand-in numbers are made: a point the job did not reach (it stopped before it) is None, and
+    its series values NaN. A shape that failed at a point is not None: fitbench gives its best try with
+    ``converged`` False and why in ``words[0]`` (gidder, 2026-12-10: a fit never refuses); its values are kept and
+    the pages draw them pale (``unconverged``).
 
     - ``kinds``, ``names``: the shapes, fitbench's keys and their display names (same order);
     - ``frame`` (P,), ``x``: the points and their x axes (a dict like ``element_checks``' ``'x'``);
@@ -156,7 +158,8 @@ class AlternativesData:
     - ``seconds``: fitbench's time; ``key``: what the result is of (set by the window); ``stopped``: Stop was
       pressed and the job's result came back (the window says); ``partial``: True only when the job was stopped and
       some point has no fit; ``unfitted``: the points where some shape has no fit, whatever the reason (without a
-      stop: fitbench gave none there, "no fit at k points");
+      stop: fitbench gave none there, "no fit at k points"); ``unconverged``: the points where some shape's fit
+      did not converge (``converged`` False);
     - ``rate_curve``: fitbench's ``CandidateSeries.rate_curve``, kind -> key -> (rates, values), the curve against
       the summed rate its series fit uses (1-D arrays on a grid); {} when fitbench gives none (fewer than 5 points
       free): the pages then draw the points only.
@@ -176,6 +179,7 @@ class AlternativesData:
     partial: bool = False
     stopped: bool = False
     unfitted: int = 0
+    unconverged: int = 0
     rate_curve: dict = dataclasses.field(default_factory=dict)
 
     def curve(self, kind, key):
@@ -204,6 +208,25 @@ class AlternativesData:
         """Point ``i``'s ShapeFit of ``kind``, or None."""
         pt = self.points[i] if 0 <= i < len(self.points) else None
         return None if pt is None else pt.get(kind)
+
+    def converged(self, i, kind):
+        """False where point ``i``'s fit of ``kind`` is fitbench's best try that did not converge (``converged``
+        False); True for a converged fit, and for a fit without the field (one made before fitbench had it); None
+        where there is no fit."""
+        f = self.fit(i, kind)
+        return None if f is None else _converged(f)
+
+    def unconverged_mask(self, kind):
+        """True per point where the fit of ``kind`` did not converge (P,) bool; False where there is no fit."""
+        return np.array([self.converged(i, kind) is False for i in range(self.P)], bool)
+
+    def why_unconverged(self, i, kind):
+        """fitbench's reason point ``i``'s fit of ``kind`` did not converge (its first words), '' when it did."""
+        if self.converged(i, kind) is not False:
+            return ''
+        w = getattr(self.fit(i, kind), 'words', None)
+        w = list(w) if w is not None else []
+        return str(w[0]) if w else 'no converged fit'
 
     def _attr(self, kind, name):
         """``name`` of each point's ShapeFit of ``kind`` (P,), NaN where there is none."""
@@ -335,6 +358,12 @@ class AlternativesData:
         return hit / n if n else float('nan')
 
 
+def _converged(f):
+    """fitbench's ``converged`` of a ShapeFit as a bool; True when the fit has no such field."""
+    c = getattr(f, 'converged', True)
+    return True if c is None else bool(c)
+
+
 def _per_point(v, P, fill):
     if v is None:
         return np.full(P, fill, float)
@@ -364,6 +393,8 @@ def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0
     if len(names) != len(kinds):
         raise ValueError('%d names for %d shapes' % (len(names), len(kinds)))
     unfitted = sum(1 for p in pts if p is None or any(p.get(k) is None for k in kinds))
+    unconverged = sum(1 for p in pts if p is not None and any(p.get(k) is not None and not _converged(p[k])
+                                                               for k in kinds))
     seconds = getattr(cs, 'seconds', None)
     curves = getattr(cs, 'rate_curve', None) or {}
     curves = {k: dict(v) for k, v in dict(curves).items() if isinstance(v, dict)} if isinstance(curves, dict) else {}
@@ -372,4 +403,5 @@ def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0
         kinds=kinds, names=names, frame=frame, x=dict(x or {}), points=pts, sum=dict(getattr(cs, 'sum', None) or {}),
         fitlines_I=_per_point(fitlines_I, P, np.nan), rates=None if rates is None else _per_point(rates, P, np.nan),
         norm=_per_point(norm, P, 1.0), step=float(step), seconds=float('nan') if seconds is None else float(seconds),
-        partial=bool(stopped) and unfitted > 0, stopped=bool(stopped), unfitted=int(unfitted))
+        partial=bool(stopped) and unfitted > 0, stopped=bool(stopped), unfitted=int(unfitted),
+        unconverged=int(unconverged))
