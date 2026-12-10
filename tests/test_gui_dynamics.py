@@ -110,3 +110,19 @@ def test_nothing_selected_says_so(window, qapp, recorder, tmp_path):
     assert any('Select the scans of a run' in m for m in recorder.messages)
     w.dynamicsTab.exportPushButton.click()
     assert w.dynamicsResult is None and recorder.exceptions == []
+
+
+def test_the_dynamics_tab_follows_a_weight_change(window, qapp, recorder, tmp_path):
+    from views import plot as V
+    spec, _truth = sd.make_run(tmp_path / 'run')
+    w = window
+    _open(w, qapp, spec, tmp_path)
+    tab = _run(w, qapp)
+    try:
+        before = tab.cutsWidget.canvas.ax.lines[0].get_linewidth()
+        V.set_weight(3.0)
+        w.redrawDataPlots()
+        assert tab.cutsWidget.canvas.ax.lines[0].get_linewidth() == pytest.approx(before * 3.0 / 2.0)
+    finally:
+        V.set_weight(2.0)
+    assert recorder.exceptions == []

@@ -2142,7 +2142,9 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Line weight:** File > Preferences > Plotting > Line weight (thin 1.6, medium 2.0 by default, 2.5, 3.0) sets how heavy the lines of these 1D plots and their saved figures are; plots drawn are redrawn at once. Legends use matplotlib's own text size again.
 - **Caveats:** a point two scans share (an overlap the patch averaged) is drawn half in each colour and has no legend
   entry of its own. A result with no scans to tell apart (single detector, Analyze, one loaded from a workbook) is
-  one curve '#0' in the first colour. A loaded `_ref.txt` file takes the colour after the result's scans. On a log
+  one curve '#0' in the first colour. A Pilatus patch result is now one curve per scan ('#0 S# n'), so a Plot
+  options rule saved for the curve '#0' no longer reaches it. A loaded `_ref.txt` file takes the colour after the
+  result's curves. On a log
   axis a bar that would reach zero stops at a thousandth of its point. The other 1D plots follow in the next bullets.
   What is drawn is all that changed; no number or exported file is different.
 - **Every 1D plot (batch 2):** after the owner's "Do them all", all the other 1D matplotlib plots are drawn the same

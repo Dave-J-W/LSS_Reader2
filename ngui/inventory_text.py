@@ -83,6 +83,7 @@ INVENTORY = {
     'prefPatchOutputComboBox': ('combo', '', 'Preferences > Ref Patch', 'The curve Ref Patch gives: Stitched (default), Every point, or Averaged chain (legacy)'),
     'prefLowBackgroundSpinBox': ('spin', 'One count more per box below … background counts per box', 'Preferences > Reflectivity errors', "Budget errors: below this mean background per box, each box's counting error gets one count more"),
     'prefMapDisplayComboBox': ('combo', '', 'Preferences > Plotting', 'How the GID map and the GISAXS view are resampled on screen: Fast (default) or Smooth'),
+    'prefPlotLineWeightComboBox': ('combo', '', 'Preferences > Plotting', 'How heavy the lines of the 1D plots are: Thin (1.6), Medium (2.0, default), Heavy (2.5) or Heavier (3.0)'),
     'prefMapExportComboBox': ('combo', '', 'Preferences > Plotting', 'How the maps are resampled in a saved figure: Smooth (default), pixels as they are, or as on screen'),
     'prefPilatusFfLegacyCheckBox': ('checkbox', 'PILATUS3: as camserver stored, sqrt errors (legacy)', 'Preferences > Reduction options', "On: PILATUS3 frames as stored with sqrt(value) errors; off (default): the flat field exactly and camserver's pixel errors"),
     'prefRefKeepSaturatedCheckBox': ('checkbox', 'Ref Patch: keep points with saturated pixels', 'Preferences > Reduction options', 'On: points whose boxes hold a saturated PILATUS3 pixel are kept; off (default): left out before the patch, with a message'),

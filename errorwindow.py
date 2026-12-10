@@ -1249,11 +1249,11 @@ class JoinMissPage(QWidget):
             ax.axvspan(lo - 0.0025, hi + 0.0025, color='#e6e6e6', zorder=0)
             V.ref_line(ax, y=1.0, colour_='#b0b0b0', ls='-', zorder=1)
             V.points(ax, r['qa'], r['ya'], r['ea'], colour_=STILL_COLOUR, mec='white', mew=1, label='earlier scan',
-                     zorder=3)
+                     zorder=3, ms=5)
             ax.plot(r['qb'], r['yb'], '^', ms=5, mfc='none', mec=MOVED_COLOUR, mew=1, label='later, as measured',
                     zorder=2)
             V.points(ax, r['qb'], r['yb'] * r['f'], r['eb'] * r['f'], colour_=MOVED_COLOUR, fmt='^', label='later × f',
-                     zorder=3)                                            # a triangle: the moved scan
+                     zorder=3, ms=6)                                            # a triangle: the moved scan
             ax.set_ylim(0.72, 1.22)
             ax.set_xlim(0.215, 0.325)
             ax.set_title(title, fontsize=9, loc='left')

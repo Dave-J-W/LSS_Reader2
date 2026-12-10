@@ -32,3 +32,10 @@ def test_weight_from_prefs_reads_the_saved_string_and_survives_junk():
     assert S.weight_from_prefs({'plot_line_weight': '2.5'}) == 2.5
     assert S.weight_from_prefs({'plot_line_weight': 'heavy'}) == 2.0
     assert S.weight_from_prefs({}) == 2.0
+
+
+def test_a_non_finite_weight_gives_the_default():
+    for bad in (float('nan'), float('inf'), float('-inf')):
+        assert S.set_weight(bad) == 2.0 and S.LINE_LW == pytest.approx(1.2)
+    assert S.weight_from_prefs({'plot_line_weight': 'nan'}) == 2.0
+    assert S.weight_from_prefs({'plot_line_weight': 'inf'}) == 2.0

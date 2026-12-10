@@ -8,6 +8,8 @@ The widths are module globals that ``set_weight`` recomputes, so they follow the
 at the moment of drawing (``plotstyle.LINE_LW``), never ``from lss_core.plotstyle import LINE_LW``: that copy would
 stay at the weight of the import.
 """
+import math
+
 DEFAULT_WEIGHT = 2.0
 WEIGHT_MIN, WEIGHT_MAX = 0.5, 5.0
 
@@ -28,7 +30,8 @@ def set_weight(w):
     bars 0.8 w, marker edge 0.4 w, fit and model lines 1.0 w, the atlas's thin grey curve 0.5 w, emphasised lines
     2.2 w, reference lines (a guide, a limit) 0.9 w."""
     global WEIGHT, MARKER_MEW, LINE_LW, ERROR_LW, FIT_LW, CURVE_LW, EMPHASIS_LW, REF_LW
-    WEIGHT = min(max(float(w), WEIGHT_MIN), WEIGHT_MAX)
+    w = float(w)
+    WEIGHT = min(max(w, WEIGHT_MIN), WEIGHT_MAX) if math.isfinite(w) else DEFAULT_WEIGHT
     MARKER_MEW = 0.4 * WEIGHT
     LINE_LW = 0.6 * WEIGHT
     ERROR_LW = 0.8 * WEIGHT
@@ -52,7 +55,8 @@ def weight_from_prefs(prefs=None):
         from lss_core import preferences
         prefs = preferences.load()
     try:
-        return min(max(float(prefs.get('plot_line_weight', DEFAULT_WEIGHT)), WEIGHT_MIN), WEIGHT_MAX)
+        w = float(prefs.get('plot_line_weight', DEFAULT_WEIGHT))
+        return min(max(w, WEIGHT_MIN), WEIGHT_MAX) if math.isfinite(w) else DEFAULT_WEIGHT
     except (TypeError, ValueError):
         return DEFAULT_WEIGHT
 

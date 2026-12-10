@@ -2397,7 +2397,15 @@ class MainWindow (QMainWindow):
         """Redraw the tabs' 1D plots that show something, after a change of look (the line weight)."""
         for i in range(self.ui.PlotWidget.count()):
             if self.plotTabCanvases(i):
+                views=self.plotTabViews(i)       # a change of style only: the zoom stays (owner, 2026-12-01)
                 self.redrawPlotTab(i)
+                self.restorePlotTabViews(i,views)
+        tab=getattr(self,'dynamicsTab',None)     # added at run time: no entry in redrawPlotTab's table
+        if tab is not None and getattr(tab,'res',None) is not None:
+            try:
+                tab.redraw()
+            except Exception:
+                self.log.exception('line weight: the Dynamics tab was not redrawn')
 
     def mapInterpolation(self,key='map_display'):
         """matplotlib's resampling for maps on screen ('map_display') or in saved figures ('map_export'; None: as
@@ -10427,7 +10435,7 @@ class MainWindow (QMainWindow):
                 if self.ui.refQzSqrCheckBox.checkState()!=0:
                     self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                     data1[:,0]=data1[:,0]**2
-                V.points(self.ui.refRefDataPlotwidget.canvas.ax,data1[:,0],data1[:,1],data1[:,2],k=len(self.refScanOrder())+i,label='#'+str(self.selectedreffiles_rows[i]+1),log=self.ui.refLogYCheckBox.checkState()!=0)
+                V.points(self.ui.refRefDataPlotwidget.canvas.ax,data1[:,0],data1[:,1],data1[:,2],k=len(self.ui.refRefDataPlotwidget.canvas.ax.containers),label='#'+str(self.selectedreffiles_rows[i]+1),log=self.ui.refLogYCheckBox.checkState()!=0)
         # done
         if self.ui.refLogYCheckBox.checkState()!=0:
             self.ui.refRefDataPlotwidget.canvas.ax.set_yscale('log')

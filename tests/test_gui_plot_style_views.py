@@ -181,7 +181,8 @@ def test_the_replicate_figure_draws_the_scans_as_toolkit_curves(qapp):
     first, moved = ax.containers[0], ax.containers[1]
     assert to_hex(first.lines[0].get_color()) == to_hex(errorwindow.STILL_COLOUR)
     assert to_hex(moved.lines[0].get_color()) == to_hex(errorwindow.MOVED_COLOUR)
-    assert first.lines[0].get_markersize() == pytest.approx(V.MARKER_MS) and moved.lines[0].get_marker() == '^'
+    assert first.lines[0].get_markersize() == pytest.approx(5) and moved.lines[0].get_marker() == '^'   # white-edged: as before
+    assert moved.lines[0].get_markersize() == pytest.approx(6)
     _bars_ok(first)
     _bars_ok(moved)
 

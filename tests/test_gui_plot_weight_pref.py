@@ -58,3 +58,21 @@ def test_a_new_window_starts_with_the_saved_weight(window, qapp, recorder):
     window.applyPlotWeight()                            # what the start-up does with the saved preference
     assert V.weight() == 3.0
     assert recorder.exceptions == []
+
+
+def test_a_weight_change_keeps_the_zoom_of_the_scans_tab(loaded, qapp, recorder):
+    w = loaded
+    sweep._select_scans(w, qapp, [0])
+    qapp.processEvents()
+    ax = w.ui.specPlotMplWidget.canvas.ax
+    lo, hi = ax.get_xlim()
+    zoom = (lo + 0.3 * (hi - lo), lo + 0.6 * (hi - lo))
+    ax.set_xlim(zoom)
+    w.setPreference('plot_line_weight', '2.5')
+    w.applyPlotWeight()
+    w.redrawDataPlots()
+    qapp.processEvents()
+    ax = w.ui.specPlotMplWidget.canvas.ax
+    assert ax.containers[0].lines[0].get_linewidth() == pytest.approx(0.6 * 2.5)
+    assert ax.get_xlim() == pytest.approx(zoom)
+    assert recorder.exceptions == []

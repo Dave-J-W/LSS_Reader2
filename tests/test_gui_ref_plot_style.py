@@ -85,7 +85,6 @@ def test_refPointScans_matches_on_qz(window, qapp, tmp_path, recorder):
 
 def test_loaded_file_takes_the_colour_after_the_scans(window, qapp, tmp_path, recorder):
     w = _three(window, qapp, tmp_path)
-    n = len([s for s in w.pilrefsort if s in w.scanqzframe])
     f = tmp_path / 'one_ref.txt'
     f.write_text('# Qz R dR\n0.02 1.0 0.1\n0.04 0.5 0.05\n0.08 0.1 0.01\n')
     w.reffiles = [str(f)]
@@ -93,7 +92,9 @@ def test_loaded_file_takes_the_colour_after_the_scans(window, qapp, tmp_path, re
     w.updateRefPlotData()
     ax = w.ui.refRefDataPlotwidget.canvas.ax
     c = [c for c in ax.containers if c.get_label() == '#1']
+    n = ax.containers.index(c[0]) if c else None       # every curve the result drew comes first, overlaps included
     assert len(c) == 1 and to_hex(c[0].lines[0].get_color()) == V.colour(n)
+    assert n >= len([s for s in w.pilrefsort if s in w.scanqzframe])
     assert recorder.exceptions == []
 
 
@@ -104,4 +105,22 @@ def test_without_scans_one_curve(loaded, qapp, tmp_path, recorder):
     cs = _groups(w)
     assert len(cs) == 1 and cs[0].get_label() == '#0'
     assert to_hex(cs[0].lines[0].get_color()) == V.colour(0)
+    assert recorder.exceptions == []
+
+
+def test_loaded_file_beside_a_result_without_scans_has_its_own_colour(loaded, qapp, tmp_path, recorder):
+    w = _patched(loaded, qapp, tmp_path, [0, 1], 1)
+    w.scanqzframe = {}
+    f = tmp_path / 'one_ref.txt'
+    f.write_text('# Qz R dR\n0.02 1.0 0.1\n0.04 0.5 0.05\n0.08 0.1 0.01\n')
+    w.reffiles = [str(f)]
+    w.selectedreffiles_rows = [0]
+    w.updateRefPlotData()
+    ax = w.ui.refRefDataPlotwidget.canvas.ax
+    result = _groups(w)
+    assert len(result) == 1
+    c = [c for c in ax.containers if c.get_label() == '#1']
+    assert len(c) == 1
+    assert to_hex(c[0].lines[0].get_color()) != to_hex(result[0].lines[0].get_color())
+    assert to_hex(c[0].lines[0].get_color()) == V.colour(1)
     assert recorder.exceptions == []
