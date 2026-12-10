@@ -2143,5 +2143,13 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Caveats:** a point two scans share (an overlap the patch averaged) is drawn half in each colour and has no legend
   entry of its own. A result with no scans to tell apart (single detector, Analyze, one loaded from a workbook) is
   one curve '#0' in the first colour. A loaded `_ref.txt` file takes the colour after the result's scans. On a log
-  axis a bar that would reach zero stops at a thousandth of its point. Only these plots have changed: the others look
-  as before. What is drawn is all that changed; no number or exported file is different.
+  axis a bar that would reach zero stops at a thousandth of its point. The other 1D plots follow in the next bullets.
+  What is drawn is all that changed; no number or exported file is different.
+- **Every 1D plot (batch 2):** after the owner's "Do them all", all the other 1D matplotlib plots are drawn the same
+  way: Cuts, Plot tab, MCA integrated and Fit check, GIOXS, Compare, Dynamics, Error window, GID profiles, the burn
+  plots and Trends, ROI profiles, the absorber-ratio, g_l2 and g_l3 dialogs and the atlas's Join dialog. Curves that
+  had no markers still have none; the line weight preference scales all of them.
+- **Caveats (batch 2):** colours that mean something (a quantity, a model, a contribution, a time, a peak, a method)
+  are kept; curves told apart only by order take the scan colours. The MCA spectra panel and the images keep their
+  own look, and so do some static Error-window report figures (bar charts, the matrix). The committed burn figures
+  from `tests/tools/burn_figures.py` differ now and are remade by the release's figures-on-runner workflow.

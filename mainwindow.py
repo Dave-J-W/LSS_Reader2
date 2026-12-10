@@ -15612,13 +15612,7 @@ class MainWindow (QMainWindow):
         par=[0,self.specPar[self.selectedScanNums[0]]['g_l2']]
         p=leastsq(self.g_lfunction,par,args=(np.array(self.g_l2alpha),np.array(self.g_l2center)),maxfev=5000)
         fp=p[0]
-        self.uig_l2.g_l2plotWidget.canvas.ax.clear()
-        self.uig_l2.g_l2plotWidget.canvas.ax.plot(self.g_l2alpha,self.g_l2center,'ro')
-        self.uig_l2.g_l2plotWidget.canvas.ax.plot(np.array(self.g_l2alpha),fp[0]-fp[1]*np.sin(np.array(self.g_l2alpha)*np.pi/180),'-b',label=('g_l2= %.3f'%fp[1]))
-        self.uig_l2.g_l2plotWidget.canvas.ax.set_xlabel('Alpha [Degrees]')
-        self.uig_l2.g_l2plotWidget.canvas.ax.set_ylabel('Sh_Center [mm]')
-        self.uig_l2.g_l2plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-        self.uig_l2.g_l2plotWidget.canvas.draw()
+        self._gl_plot(self.uig_l2.g_l2plotWidget.canvas,self.g_l2alpha,self.g_l2center,fp,'g_l2= %.3f'%fp[1],'Sh_Center [mm]')
         self.uig_l2.g_l2TextBrowser.append(':Old Values:')
         self.uig_l2.g_l2TextBrowser.append('-----------------------------------------')
         self.uig_l2.g_l2TextBrowser.append('Scan \t Alpha \t Sh Nom \t Sh Cen \t N-C' )
@@ -15656,6 +15650,17 @@ class MainWindow (QMainWindow):
         self.uig_l3.g_l3CalPushButton.clicked.connect(self.g_l3plot)
         Dialog.exec_()
         
+    def _gl_plot(self,canvas,alpha,centre,fp,label,ylabel):   # g_l2 and g_l3: the centres (red) and the fitted sine (blue), through views.plot
+        ax=canvas.ax
+        ax.clear()
+        alpha=np.array(alpha)
+        V.points(ax,alpha,centre,colour_='r')
+        V.fit_line(ax,alpha,fp[0]-fp[1]*np.sin(alpha*np.pi/180),colour_='b',ls='-',label=label)
+        ax.set_xlabel('Alpha [Degrees]')
+        ax.set_ylabel(ylabel)
+        V.legend(ax)
+        canvas.draw()
+
     def g_l3plot(self):
         self.uig_l3.g_l3TextBrowser.clear()
         if len(self.g_l3alpha)<2:   # two unknowns (offset and length) need at least two scans
@@ -15666,13 +15671,7 @@ class MainWindow (QMainWindow):
         par=[0,self.specPar[self.selectedScanNums[0]]['g_l2']-self.specPar[self.selectedScanNums[0]]['g_l3']]
         p=leastsq(self.g_lfunction,par,args=(np.array(self.g_l3alpha),np.array(self.g_l3center)),maxfev=5000)
         fp=p[0]
-        self.uig_l3.g_l3plotWidget.canvas.ax.clear()
-        self.uig_l3.g_l3plotWidget.canvas.ax.plot(self.g_l3alpha,self.g_l3center,'ro')
-        self.uig_l3.g_l3plotWidget.canvas.ax.plot(np.array(self.g_l3alpha),fp[0]-fp[1]*np.sin(np.array(self.g_l3alpha)*np.pi/180),'-b',label=('g_l2-g_l3= %.3f'%fp[1]))
-        self.uig_l3.g_l3plotWidget.canvas.ax.set_xlabel('Alpha [Degrees]')
-        self.uig_l3.g_l3plotWidget.canvas.ax.set_ylabel('Oh_Center [mm]')
-        self.uig_l3.g_l3plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-        self.uig_l3.g_l3plotWidget.canvas.draw()
+        self._gl_plot(self.uig_l3.g_l3plotWidget.canvas,self.g_l3alpha,self.g_l3center,fp,'g_l2-g_l3= %.3f'%fp[1],'Oh_Center [mm]')
         self.uig_l3.g_l3TextBrowser.append(':Old Values:')
         self.uig_l3.g_l3TextBrowser.append('-----------------------------------------')
         self.uig_l3.g_l3TextBrowser.append('Scan \t Alpha \t Oh Nom \t Oh Cen \t N-C' )
@@ -15727,8 +15726,8 @@ class MainWindow (QMainWindow):
             fp=p[0]
             #print fp, y
             uiabs.absRatplotWidget.canvas.ax.clear()
-            uiabs.absRatplotWidget.canvas.ax.plot(x,np.exp(y),'ro')
-            uiabs.absRatplotWidget.canvas.ax.plot(x,fp[0]/fp[1]**x*np.exp(-fp[2]*fp[0]/fp[1]**x),'-b')   # the fitted model (#472)
+            V.points(uiabs.absRatplotWidget.canvas.ax,x,np.exp(y),colour_='r',log=True)
+            V.fit_line(uiabs.absRatplotWidget.canvas.ax,x,fp[0]/fp[1]**x*np.exp(-fp[2]*fp[0]/fp[1]**x),colour_='b',ls='-')   # the fitted model (#472)
             uiabs.absRatplotWidget.canvas.ax.set_xlabel('Absorber Number')
             uiabs.absRatplotWidget.canvas.ax.set_ylabel('Intensity')
             uiabs.absRatplotWidget.canvas.ax.set_yscale('log')

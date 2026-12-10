@@ -20,6 +20,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QAction, QButtonGroup, QCheckBox
                              QVBoxLayout, QWidget)
 
 import atlasplot as P
+from views import plot as V
 
 MUTED = '#6b7280'
 ATLAS_TIP = ('The reflectivity atlas (#449): everything that goes into the curve. Points coloured by the scan they '
@@ -581,26 +582,25 @@ class JoinDialog(QDialog):
             m = (d[:, 0] >= lo) & (d[:, 0] <= hi)
             idx = np.nonzero(m)[0]
             keep = np.array([(side, int(k)) not in out for k in idx], bool)
-            ax.errorbar(d[idx[keep], 0], d[idx[keep], 1] * scale, d[idx[keep], 2] * scale, fmt='o', ms=3.5, color=c,
-                        lw=0.7, label='S# %s%s' % (J.scan_a if side == 'a' else J.scan_b,
-                                                   '' if side == 'a' else ' × %.4g' % f))
+            V.points(ax, d[idx[keep], 0], d[idx[keep], 1] * scale, d[idx[keep], 2] * scale, colour_=c, log=True,
+                     label='S# %s%s' % (J.scan_a if side == 'a' else J.scan_b, '' if side == 'a' else ' × %.4g' % f))
             if np.any(~keep):
                 ax.plot(d[idx[~keep], 0], d[idx[~keep], 1] * scale, 'x', color='#d62728', ms=6, label='left out')
             if side == 'b':
-                ax.plot(d[idx, 0], d[idx, 1], 'o', mfc='none', mec=c, ms=3.5, alpha=0.6,
+                ax.plot(d[idx, 0], d[idx, 1], 'o', mfc='none', mec=c, ms=V.MARKER_MS, mew=V.MARKER_MEW, alpha=0.6,
                         label='S# %s as measured' % J.scan_b)
             if J.fit_q is not None:
                 inside = idx[(d[idx, 0] >= J.fit_q[0] - 1e-12) & (d[idx, 0] <= J.fit_q[-1] + 1e-12)]
                 fitv = np.interp(d[inside, 0], J.fit_q, J.fit_r)
                 with np.errstate(invalid='ignore', divide='ignore'):
-                    axr.plot(d[inside, 0], (d[inside, 1] * scale - fitv) / (d[inside, 2] * scale), 'o', color=c, ms=3)
+                    V.points(axr, d[inside, 0], (d[inside, 1] * scale - fitv) / (d[inside, 2] * scale), colour_=c)
         if J.fit_q is not None:
-            ax.plot(J.fit_q, J.fit_r, '-', color='#111111', lw=1.0, label='joint fit (order %s, %s either side)' % (
+            V.fit_line(ax, J.fit_q, J.fit_r, colour_='#111111', ls='-', label='joint fit (order %s, %s either side)' % (
                 J.order, J.n_ext))
         ax.axvspan(J.q_lo, J.q_hi, color='#b0b0b0', alpha=0.2, lw=0)
         ax.set_yscale('log')
         ax.set_ylabel('R (scan a\'s scale)')
-        ax.legend(fontsize=7, frameon=False)
+        V.legend(ax)
         axr.axhline(0, color=MUTED, lw=0.7)
         axr.set_ylabel('residual (σ)')
         axr.set_xlabel('Qz (1/Å)')
