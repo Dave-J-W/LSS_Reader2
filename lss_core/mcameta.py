@@ -155,7 +155,10 @@ class AlternativesData:
     - ``norm`` (P,): each point's factor from raw counts to the normalised spectrum Fit lines fitted (1.0 when Fit
       lines fitted raw counts); ``step``: the channel width of the energy axis (keV);
     - ``seconds``: fitbench's time; ``key``: what the result is of (set by the window); ``partial``: True when some
-      point has no fit (the job was stopped).
+      point has no fit (the job was stopped);
+    - ``rate_curve``: fitbench's ``CandidateSeries.rate_curve``, kind -> key -> (rates, values), the curve against
+      the summed rate its series fit uses (1-D arrays on a grid); {} when fitbench gives none (fewer than 5 points
+      free): the pages then draw the points only.
     """
     kinds: tuple
     names: tuple
@@ -170,6 +173,25 @@ class AlternativesData:
     seconds: float = float('nan')
     key: object = None
     partial: bool = False
+    rate_curve: dict = dataclasses.field(default_factory=dict)
+
+    def curve(self, kind, key):
+        """(rates, values) of fitbench's rate curve of ``kind``'s ``key``, finite pairs only and in rate order, or None
+        where it has none (or one that is not two 1-D arrays of one length with two finite pairs)."""
+        c = (self.rate_curve.get(kind) or {}).get(key) if isinstance(self.rate_curve, dict) else None
+        if c is None:
+            return None
+        try:
+            r, v = (np.asarray(a, float).reshape(-1) for a in c)
+        except (TypeError, ValueError):
+            return None
+        if len(r) != len(v):
+            return None
+        ok = np.isfinite(r) & np.isfinite(v)
+        if ok.sum() < 2:
+            return None
+        order = np.argsort(r[ok])
+        return r[ok][order], v[ok][order]
 
     @property
     def P(self):
@@ -339,7 +361,10 @@ def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0
         raise ValueError('%d names for %d shapes' % (len(names), len(kinds)))
     partial = any(p is None or any(p.get(k) is None for k in kinds) for p in pts)
     seconds = getattr(cs, 'seconds', None)
+    curves = getattr(cs, 'rate_curve', None) or {}
+    curves = {k: dict(v) for k, v in dict(curves).items() if isinstance(v, dict)} if isinstance(curves, dict) else {}
     return AlternativesData(
+        rate_curve=curves,
         kinds=kinds, names=names, frame=frame, x=dict(x or {}), points=pts, sum=dict(getattr(cs, 'sum', None) or {}),
         fitlines_I=_per_point(fitlines_I, P, np.nan), rates=None if rates is None else _per_point(rates, P, np.nan),
         norm=_per_point(norm, P, 1.0), step=float(step), seconds=float('nan') if seconds is None else float(seconds),

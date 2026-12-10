@@ -5,6 +5,8 @@ Seven-element data is synthetic (tests/synthetic/mca_elements.py), written under
 Task 4: the "Alternative fits" sub-tab, its button "Fit alternatives" and five pages, with a test fake of fitbench's
 fit_candidates_series (test_mcameta's, given residuals, words and shape parameters here); lss_core.fitcore.shapes is
 not here before gidder's sync, and without it the button is off and the pages wait."""
+import threading
+
 import numpy as np
 import pytest
 
@@ -353,19 +355,27 @@ def test_live_fits_play_and_a_row_click_with_the_page_on_show(window, qapp, tmp_
 
 # ---- task 4: the Alternative fits sub-tab ---------------------------------------------------------------------------
 
-def rich_fake(x, ys, *, window, rates_mcps=None, kinds=TM.FAKE_KINDS, progress=None, stop=None, pause=0.0):
+CURVE_RATES = np.linspace(0.0, 0.2, 21)
+
+
+def rich_fake(x, ys, *, window, rates_mcps=None, kinds=TM.FAKE_KINDS, progress=None, stop=None, gate=None,
+              curves=False):
     """A test fake of fitbench's fit_candidates_series: test_mcameta's fake, its fits given here a model off the data
     by a shape's own factor, Pearson residuals over the window, the runs and even/odd numbers, words, and shape
-    parameters (no tail on the Gaussian; tail_share at its bound for 'tail' at point 1). ``pause``: s after each
-    point (an Event's wait: the recorder makes time.sleep return at once)."""
-    import threading
-
+    parameters (no tail on the Gaussian; tail_share at its bound for 'tail' at point 1). ``gate``: dict(reached, go)
+    of threading Events: after point 1 the fake sets ``reached`` and waits for ``go`` (a Stop pressed exactly then).
+    ``curves``: a rate curve (``rate_curve[kind][key] = (rates, values)``) for 'tail' and 'tails2' tail_share; else
+    none, as fitbench gives none with fewer than 5 points free."""
     def step(i, n):
         progress(i, n)
-        if i > 0 and pause:
-            threading.Event().wait(pause)
+        if gate is not None and i == 1:
+            gate['reached'].set()
+            assert gate['go'].wait(30), 'the test never pressed Stop'
     cs = TM.fake_fit_candidates_series(x, ys, window=window, rates_mcps=rates_mcps, kinds=kinds,
                                        progress=step if progress is not None else None, stop=stop)
+    if curves:
+        cs.rate_curve = {kind: dict(tail_share=(CURVE_RATES, 0.1 + 0.05 * k + 0.2 * CURVE_RATES))
+                         for k, kind in enumerate(kinds) if kind in ('tail', 'tails2')}
     x = np.asarray(x, float)
     inw = (x >= window[0]) & (x <= window[1])
     for i, p in enumerate(cs.points):
@@ -398,7 +408,7 @@ def shapes(monkeypatch):
     import lss_core.fitcore
     mod = types.ModuleType('lss_core.fitcore.shapes')
     mod.fit_candidates_series = rich_fake
-    mod.slow = lambda pause: setattr(mod, 'fit_candidates_series', functools.partial(rich_fake, pause=pause))
+    mod.use = lambda **kw: setattr(mod, 'fit_candidates_series', functools.partial(rich_fake, **kw))
     monkeypatch.setitem(sys.modules, 'lss_core.fitcore.shapes', mod)
     monkeypatch.setattr(lss_core.fitcore, 'shapes', mod, raising=False)
     return mod
@@ -532,11 +542,17 @@ def test_the_five_pages_draw_from_the_result(window, qapp, tmp_path, shapes, mon
     qapp.processEvents()
     e = w.mcaCheckShown()
     assert _title(e).startswith('One point: spectrum 2 of 3')
+    sp = w.mcaAlternativesSpectra
+    inw = (sp['x'] >= sp['window'][0]) & (sp['x'] <= sp['window'][1])
+    band = MV._fmt(np.sqrt((inw.sum() // 2) / 2.0), '%.2g')               # the fake's pairs: half the window
     for k, kind in enumerate(a.kinds):
         assert _line(e['axes']['spec'], a.names[k]).get_color() == colours[a.names[k]]
         r = e['axes']['r%d' % k]
         t = r.get_title(loc='left')
-        assert t.startswith(a.names[k] + ': χ²/dof') and 'runs z' in t and 'even−odd' in t and '(0 ± 1)' in t
+        assert t.startswith(a.names[k] + ': χ²/dof') and 'runs z' in t and '(0 ± 1)' in t
+        # gidder's two numbers, side by side, each with its own band (the fake: even 10 + k, odd 9)
+        assert ('even %s (0 ± %s) · odd %s (0 ± %s)' % (MV._fmt(10.0 + k), band, MV._fmt(9.0), band)) in t
+        assert 'even−odd' not in t
         assert ('area %+.2f %%' % a.area_pct(kind)[1]) in t                 # the area line: area_pct of the point
         assert r.patches and r.lines and r.get_visible()
     assert e['axes']['spec'].get_yscale() == 'log'
@@ -559,6 +575,8 @@ def test_the_five_pages_draw_from_the_result(window, qapp, tmp_path, shapes, mon
     assert 'Gauss' not in [l.get_label() for l in ts.lines]
     tail = _line(ts, 'Tail')
     assert np.allclose(tail.get_xdata(), rate[order]) and np.allclose(tail.get_ydata(), a.param('tail', 'tail_share')[order])
+    assert a.rate_curve == {} and tail.get_linestyle() == '-'               # no rate curve: the points joined
+    assert not [l for ax in e['canvas'].figure.axes for l in ax.lines if l.get_gid() == 'rate curve']
     opened = [l for l in ts.lines if l.get_markerfacecolor() == 'none']
     assert len(opened) == 1 and opened[0].get_color() == colours['Tail']
     assert np.allclose(opened[0].get_ydata(), a.param('tail', 'tail_share')[:1])
@@ -589,6 +607,8 @@ def test_the_five_pages_draw_from_the_result(window, qapp, tmp_path, shapes, mon
     assert heights[a.kinds.index('tail')] == pytest.approx(1 / 3) and heights[0] == 0.0
     assert [t.get_text() for t in e['axes']['bound'].get_xticklabels()] == list(a.names)
     assert MV.ALT_METHOD in _title(e)
+    assert MV.GAINS_WAIT in _texts(e) and 'fit_element_gains' in MV.GAINS_WAIT     # the gain test waits, said
+    assert not e['axes']['gains'].patches and not e['axes']['gains'].lines
     assert recorder.exceptions == []
 
 
@@ -598,21 +618,100 @@ def test_stop_keeps_the_points_fitted(window, qapp, tmp_path, shapes, recorder):
     w = _fitted(window, qapp, tmp_path)
     rows, elements = w.mcaIntData, w.mcaElementsData
     _alt_show(w, qapp)
-    shapes.slow(0.4)                                          # s per point: Stop comes during the first
+    # deterministic: the fake waits after point 1 until Stop was pressed; nothing hangs on time but a 30 s guard
+    gate = dict(reached=threading.Event(), go=threading.Event())
+    shapes.use(gate=gate)
     seen = []
 
-    def stop():
-        seen.append(_button(w).text())
-        _button(w).click()
-    QTimer.singleShot(150, stop)
-    _run(w, qapp)
+    def poll():
+        if gate['reached'].is_set() and not seen:
+            seen.append(_button(w).text())
+            _button(w).click()                  # Stop: the job's Progress is cancelled
+            gate['go'].set()                    # only now does the fake go on; its next stop() is True
+    timer = QTimer()
+    timer.setInterval(5)
+    timer.timeout.connect(poll)
+    timer.start()
+    try:
+        _run(w, qapp)
+    finally:
+        timer.stop()
+        gate['go'].set()                        # never leave the worker waiting
     assert seen == ['Stop']
     a = w.mcaAlternativesData
-    assert a is not None and a.partial and 1 <= MV.fitted_points(a) < 3
+    assert a is not None and a.partial and MV.fitted_points(a) == 1
     e = w.mcaCheckShown()
-    assert 'stopped after %d of 3 points' % MV.fitted_points(a) in _title(e)
+    assert 'stopped after 1 of 3 points' in _title(e)
     assert w.mcaIntData is rows and w.mcaElementsData is elements
     assert _button(w).text() == 'Fit alternatives'
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_fitbenchs_rate_curve_is_drawn_as_a_line_when_given(window, qapp, tmp_path, shapes, recorder):
+    w = _fitted(window, qapp, tmp_path)
+    _alt_show(w, qapp)
+    shapes.use(curves=True)
+    _run(w, qapp)
+    a = w.mcaAlternativesData
+    assert set(a.rate_curve) == {'tail', 'tails2'}
+    e = _alt_page(w, qapp, 2)
+    ts = e['axes']['tail_share']
+    curves = [l for l in ts.lines if l.get_gid() == 'rate curve']
+    assert sorted(l.get_color() for l in curves) == sorted([S.SHAPE_COLOURS[1], S.SHAPE_COLOURS[4]])
+    by = {l.get_color(): l for l in curves}
+    r, v = a.curve('tail', 'tail_share')
+    assert np.allclose(by[S.SHAPE_COLOURS[1]].get_xdata(), r) and np.allclose(by[S.SHAPE_COLOURS[1]].get_ydata(), v)
+    assert np.allclose(r, CURVE_RATES)
+    assert _line(ts, 'Tail').get_linestyle() == 'None'            # with a curve: the points, not joined
+    assert _line(ts, 'Voigttail').get_linestyle() == '-'          # without one: joined, as before
+    assert not [l for l in e['axes']['tail_length'].lines if l.get_gid() == 'rate curve']   # only where given
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_no_known_rate_gives_none_to_fitbench_and_page_5_says_so(window, qapp, tmp_path, shapes, monkeypatch,
+                                                                  recorder):
+    w = _fitted(window, qapp, tmp_path)
+    nums = w.mcaFitsCurrent()['nums']
+    es = w.mcaElementsPlan(nums)[0][0][0]
+    monkeypatch.setattr(type(es), 'rate', lambda self: np.full(self.present.shape, np.nan))
+    _alt_show(w, qapp)
+    calls = _run(w, qapp)
+    assert calls[0][2][3] is None                                 # the job's rates: None, no rate is known
+    a = w.mcaAlternativesData
+    assert a is not None and a.rates is None
+    e = _alt_page(w, qapp, 2)
+    assert MV.NO_RATE in _texts(e)
+    assert not [l for ax in e['canvas'].figure.axes for l in ax.lines if not l.get_label().startswith('_')]
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_a_result_after_the_preference_was_turned_off_is_dropped(window, qapp, tmp_path, shapes, recorder):
+    from PyQt5.QtCore import QTimer
+    w = _fitted(window, qapp, tmp_path)
+    _alt_show(w, qapp)
+    gate = dict(reached=threading.Event(), go=threading.Event())
+    shapes.use(gate=gate)
+    done = []
+
+    def poll():
+        if gate['reached'].is_set() and not done:
+            done.append(True)
+            w.setPreference('mca_elements', False)     # while the job runs
+            gate['go'].set()
+    timer = QTimer()
+    timer.setInterval(5)
+    timer.timeout.connect(poll)
+    timer.start()
+    try:
+        _run(w, qapp)
+    finally:
+        timer.stop()
+        gate['go'].set()
+    assert done and w.mcaAlternativesData is None
+    assert any('turned off while the shapes were fitted' in m for m in recorder.messages)
     assert recorder.exceptions == []
 
 

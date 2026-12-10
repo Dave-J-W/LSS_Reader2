@@ -15651,7 +15651,8 @@ class MainWindow (QMainWindow):
             self.notify('Fit lines: the per-element fits were stopped; the sum is as it was fitted.',
                         title='Fit lines',level='info')
             return
-        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
+                TypeError,AttributeError,KeyError) as e:        # the last three: an interface not as expected
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
             self.notify('Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % e,
                         title='Fit lines')
@@ -16242,7 +16243,8 @@ class MainWindow (QMainWindow):
             self.notify('Fit alternatives: stopped before any point was kept; Fit lines\' results are as they were.',
                         title=self.ALT_LABEL,level='info')
             return
-        except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+        except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
+                TypeError,AttributeError,KeyError) as e:        # the last three: an interface not as expected
             self.log.info('Fit alternatives failed',exc_info=True)
             self.notify('Fit alternatives: fitbench\'s fits failed (%s); Fit lines\' results are as they were.' % e,
                         title=self.ALT_LABEL)
@@ -16252,6 +16254,10 @@ class MainWindow (QMainWindow):
         if cs is statusprogress.BUSY:
             return
         seconds=time.monotonic()-t0
+        if not self.prefs.get('mca_elements',False):      # turned off meanwhile: nothing is kept with it off
+            self.notify('Fit alternatives: the per-element fits were turned off while the shapes were fitted; the '
+                        'alternative fits are dropped.',title=self.ALT_LABEL,level='info')
+            return
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
             self.notify('Fit alternatives: the result rows or the spectra changed while the shapes were fitted (a sum, '
                         'a merge or another selection); the alternative fits are dropped. Press "Fit alternatives" '
@@ -16261,7 +16267,8 @@ class MainWindow (QMainWindow):
         try:
             a=mcameta.build_alternatives(cs,r[:,0],dict(frame=r[:,0],q=r[:,1],energy=r[:,2]),r[:,3],inp['rates'],
                                          inp['norm'],inp['step'])
-        except ValueError as e:
+        except (ValueError,TypeError,AttributeError,KeyError) as e:
+            self.log.info('Fit alternatives: the result was not read',exc_info=True)
             self.notify('Fit alternatives: fitbench\'s result is not of these spectra (%s); dropped.' % e,
                         title=self.ALT_LABEL)
             return

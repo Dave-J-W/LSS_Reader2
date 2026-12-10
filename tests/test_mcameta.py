@@ -585,6 +585,28 @@ def test_param_and_param_at_bound():
     assert 'voigt_gamma' not in M.RATE_PARAMS
 
 
+def test_the_rate_curve_is_carried_when_given_and_empty_otherwise():
+    """fitbench's CandidateSeries.rate_curve[kind][key] = (rates, values), absent or {} with fewer than 5 points free
+    (gidder, 2026-12-10)."""
+    pts = [dict(tail=FakeShapeFit(area=1.0))]
+    cs = FakeCandidateSeries(kinds=('tail',), names=('Tail',), sum={}, points=pts)
+    a = M.build_alternatives(cs, [1], {}, [1.0], None, None, 1.0)          # absent: the fake has no such field
+    assert a.rate_curve == {} and a.curve('tail', 'tail_share') is None
+    cs.rate_curve = {}
+    assert M.build_alternatives(cs, [1], {}, [1.0], None, None, 1.0).rate_curve == {}
+    cs.rate_curve = None
+    assert M.build_alternatives(cs, [1], {}, [1.0], None, None, 1.0).rate_curve == {}
+    cs.rate_curve = dict(tail=dict(tail_share=(np.array([0.3, 0.1, np.nan, 0.2]), np.array([3.0, 1.0, 9.0, 2.0])),
+                                   tail_length=([0.1], [0.05]), broad_share=([0.1, 0.2], [1.0])))
+    a = M.build_alternatives(cs, [1], {}, [1.0], None, None, 1.0)
+    r, v = a.curve('tail', 'tail_share')
+    assert _eq(r, [0.1, 0.2, 0.3]) and _eq(v, [1.0, 2.0, 3.0])            # finite pairs, in rate order
+    assert a.curve('tail', 'tail_length') is None                          # one pair: no curve
+    assert a.curve('tail', 'broad_share') is None                          # lengths differ: none
+    assert a.curve('gauss', 'tail_share') is None and a.curve('tail', 'step_over_peak') is None
+    pickle.loads(pickle.dumps(a))
+
+
 def test_a_shapes_module_that_fails_otherwise_is_off_and_says_why(monkeypatch):
     def broken(name, *a, **k):
         if name == M.SHAPES_MODULE:

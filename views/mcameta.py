@@ -34,10 +34,11 @@ job; the window keeps the result (``lss_core.mcameta.AlternativesData``). Its st
    per shape of its residuals (data - fit) / sigma with a +-1 band, titled with its five numbers and their bands.
 4. ``ALONG_SCAN``: per shape, its area against Fit lines' (%), the same over its own median (%), its chi2/dof.
 5. ``VS_RATE``: the four rate parameters (``lss_core.mcameta.RATE_PARAMS``) against the summed rate (Mcps), open
-   where the parameter sits at its bound.
+   where the parameter sits at its bound, with fitbench's curve against rate (``AlternativesData.curve``) as a line
+   where it gives one.
 6. ``VS_COUNTS``: chi2/dof and r1 against the line's top (counts), log x, with their noise bands.
 7. ``HEALTH``: per shape, the median stated error (%), the points without one, the share with a parameter at its
-   bound.
+   bound; the per-element gain test says it waits for fitbench's ``fit_element_gains``.
 
 One colour per shape (``plotstyle.SHAPE_COLOURS``), the same on every page; no fit is made here.
 """
@@ -346,12 +347,13 @@ def _key(axes, src):
         axes['key'].legend(handles, labels, loc='center', ncol=min(len(labels), 6), frameon=False, fontsize='x-small')
 
 
-def _shape_trace(ax, x, y, open_, colour, label):
-    """A shape's trace along x: a thin line and filled markers, open (``mfc='none'``) where ``open_`` is True."""
+def _shape_trace(ax, x, y, open_, colour, label, joined=True):
+    """A shape's trace along x: a thin line (``joined``) and filled markers, open (``mfc='none'``) where ``open_`` is
+    True."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     m = np.asarray(open_, bool) if open_ is not None and len(open_) == len(y) else np.zeros(len(y), bool)
-    ax.plot(x, y, '-o', color=colour, lw=S.LINE_LW, ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc=colour, mec=colour,
-            markevery=list(~m), label=label)
+    ax.plot(x, y, '-o' if joined else 'o', color=colour, lw=S.LINE_LW, ms=S.MARKER_MS, mew=S.MARKER_MEW,
+            mfc=colour, mec=colour, markevery=list(~m), label=label)
     if m.any():
         ax.plot(x[m], y[m], 'o', ls='none', color=colour, ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc='none', mec=colour,
                 label='_nolegend_')
@@ -423,10 +425,12 @@ def _on_axis(x, inw, a):
 
 
 def one_point_numbers(alt, i, kind, n_window):
-    """The five numbers of point ``i``'s fit of ``kind``, each with its noise band, as the residual panel's title:
+    """The five numbers of point ``i``'s fit of ``kind``, each with its noise band, as the residual panel's title (two
+    lines, the even and odd numbers starting the second):
     chi2/dof (1 +- sqrt(2/dof)); r1 (0 +- 1/sqrt(n), n the residuals, else the window's channels ``n_window``); the
-    runs test's z (0 +- 1); even - odd (0 +- sqrt(pairs/2)); the area against Fit lines' (%, ``area_pct``) and its
-    stated error (%, ``err_pct``)."""
+    runs test's z (0 +- 1); the even and the odd excess chi2 of the residuals mirrored about the line's centre
+    (fitbench's, within 300 eV of the line), each 0 +- sqrt(pairs/2) (approximate: the pairs are interpolated); the
+    area against Fit lines' (%, ``area_pct``) and its stated error (%, ``err_pct``)."""
     f = alt.fit(i, kind)
     chi2, dof = _num(f, 'chi2'), _num(f, 'dof')
     with np.errstate(all='ignore'):
@@ -434,12 +438,12 @@ def one_point_numbers(alt, i, kind, n_window):
         res = getattr(f, 'pearson', None)
         n = int(np.isfinite(np.asarray(res, float)).sum()) if res is not None else int(n_window)
         pairs = _num(f, 'pairs')
-        eo = _num(f, 'even') - _num(f, 'odd')
-        return ('χ²/dof %s (1 ± %s) · r1 %s (0 ± %s) · runs z %s (0 ± 1) · even−odd %s (0 ± %s) · '
-                'area %s %% of Fit lines\', stated error %s %%'
+        b = _fmt(np.sqrt(pairs / 2.0) if pairs > 0 else np.nan, '%.2g')
+        return ('χ²/dof %s (1 ± %s) · r1 %s (0 ± %s) · runs z %s (0 ± 1)\neven %s (0 ± %s) · odd %s (0 ± %s) · '
+                'area %s %% of Fit lines\', stated error %s %%'      # two lines: whole on a portrait screen
                 % (_fmt(c), _fmt(np.sqrt(2.0 / dof) if dof > 0 else np.nan, '%.2g'), _fmt(_num(f, 'r1'), '%.2g'),
-                   _fmt(1.0 / np.sqrt(n) if n > 0 else np.nan, '%.2g'), _fmt(_num(f, 'runs_z'), '%.2g'), _fmt(eo),
-                   _fmt(np.sqrt(pairs / 2.0) if pairs > 0 else np.nan, '%.2g'),
+                   _fmt(1.0 / np.sqrt(n) if n > 0 else np.nan, '%.2g'), _fmt(_num(f, 'runs_z'), '%.2g'),
+                   _fmt(_num(f, 'even')), b, _fmt(_num(f, 'odd')), b,
                    _fmt(alt.area_pct(kind)[i], '%+.2f'), _fmt(alt.err_pct(kind)[i], '%.2g')))
 
 
@@ -631,7 +635,12 @@ def draw_vs_rate(axes, st, part=None):
             bound = alt.param_at_bound(kind, key)
             ok = np.isfinite(rate)
             order = np.argsort(np.where(ok, rate, np.inf))
-            _shape_trace(ax, rate[order], y[order], bound[order], shape_colour(k), alt.names[k])
+            curve = alt.curve(kind, key)        # fitbench's curve against rate, when its series fit made one
+            _shape_trace(ax, rate[order], y[order], bound[order], shape_colour(k), alt.names[k],
+                         joined=curve is None)
+            if curve is not None:
+                ax.plot(curve[0], curve[1], '-', color=shape_colour(k), lw=S.FIT_LW, gid='rate curve',
+                        label='_rate curve: ' + alt.names[k])
             _register(ax, k, rate, y)
             drawn = True
         if not drawn:
@@ -737,12 +746,21 @@ def draw_vs_counts(axes, st, part=None):
 HEALTH_PANELS = ('err', 'missing', 'bound')
 
 
+GAINS_WAIT = ("the per-element gain test waits for fitbench's fit_element_gains (a separate call, made on demand); "
+              "nothing is drawn for it yet")
+
+
 def build_health(fig):
-    """Per shape, three bar panels: 'err', 'missing', 'bound'."""
+    """Per shape, three bar panels: 'err', 'missing', 'bound'; under them a strip without axes, 'gains', that says
+    the per-element gain test waits for fitbench."""
     fig.set_layout_engine('constrained')
-    gs = fig.add_gridspec(3, 1)
+    gs = fig.add_gridspec(4, 1, height_ratios=[1, 1, 1, 0.2])
     err = fig.add_subplot(gs[0])
-    return dict(err=err, missing=fig.add_subplot(gs[1], sharex=err), bound=fig.add_subplot(gs[2], sharex=err))
+    gains = fig.add_subplot(gs[3])
+    gains.axis('off')
+    gains._lss_inset = True
+    return dict(err=err, missing=fig.add_subplot(gs[1], sharex=err), bound=fig.add_subplot(gs[2], sharex=err),
+                gains=gains)
 
 
 def health_numbers(alt):
@@ -758,6 +776,7 @@ def health_numbers(alt):
 
 def draw_health(axes, st, part=None):
     _reset(axes)
+    axes['gains'].axis('off')
     fig = axes['err'].figure
     text = alt_message(st)
     _alt_title(fig, st or {}, 'Fit health', not text)
@@ -789,6 +808,8 @@ def draw_health(axes, st, part=None):
     axes['bound'].set_xticklabels(alt.names, fontsize='x-small')
     for name in ('err', 'missing'):
         axes[name].tick_params(labelbottom=False)
+    axes['gains'].text(0.0, 0.5, GAINS_WAIT, transform=axes['gains'].transAxes, ha='left', va='center',
+                       fontsize='x-small', color='0.4', wrap=True)
 
 
 # ---- the pages -----------------------------------------------------------------------------------------------------
@@ -798,10 +819,14 @@ ONE_POINT = mcacheck.Layout(
     'The point picked in the spin box: its raw summed counts over Fit lines\' window (log y, black) with every '
     'shape\'s model; under it, per shape, its residuals (data − fit)/σ with a ±1 band. Each title gives five '
     'numbers with their noise band: χ²/dof (1 ± √(2/dof)), r1, the lag-1 correlation of the residuals (0 ± 1/√n), '
-    'the runs test\'s z (0 ± 1), even − odd (0 ± √(pairs/2)), and the area against Fit lines\' (%) with its stated '
-    'error (%). A shape outside its bands misfits this spectrum.',
+    'the runs test\'s z (0 ± 1), the even and the odd excess χ², and the area against Fit lines\' (%) with its '
+    'stated error (%). The even and odd numbers are fitbench\'s, from the residuals within 300 eV of the line '
+    'mirrored about its centre: even = Σ((r_hi + r_lo)/2)² − pairs/2, a symmetric misfit (the width or the core\'s '
+    'shape); odd = Σ((r_hi − r_lo)/2)² − pairs/2, a lopsided one (a tail or the centre); each 0 ± √(pairs/2), '
+    'approximately, as the mirrored pairs are interpolated. A shape outside its bands misfits this spectrum.',
     pick_tip='The point shown on the One point page, counted in the order of the selection (the spectra Fit lines '
-             'fitted)', controls=False)
+             'fitted). The pick is shared with the Fit check\'s spectrum box: picking here also moves the Fit check '
+             'to this spectrum, and its panel (b) back to the sum', controls=False)
 
 ALONG_SCAN = mcacheck.Layout(
     'Along the scan', build_along_scan, draw_along_scan,
@@ -814,7 +839,9 @@ VS_RATE = mcacheck.Layout(
     'Shape against rate', build_vs_rate, draw_vs_rate,
     'The shapes\' rate parameters against the summed rate of the elements fitted (Mcps, the counts per second of '
     'preset time, dead time taken out): the tail\'s share of the line\'s area, the tail\'s length (keV), the step '
-    'over the peak, and the broad Gaussian\'s share of the core, each for the shapes that have it. A parameter that '
+    'over the peak, and the broad Gaussian\'s share of the core, each for the shapes that have it; a line in the '
+    'shape\'s colour is fitbench\'s curve against rate, the one its series fit uses (none, points only, where fewer '
+    'than 5 points are free to make it). A parameter that '
     'grows with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat '
     'at its bound, which, with no such feature in the spectrum, it often does: it is then not measured. The Voigt '
     'width is held, not fitted, so it is not drawn. Hover over a point for fitbench\'s words.', controls=False)
@@ -831,7 +858,8 @@ HEALTH = mcacheck.Layout(
     'Per shape, over the points fitted: the median stated error of the area (% of the area); how many points have '
     'an area but no stated error (fitbench could not state it: a singular or ill-conditioned fit); the share of '
     'points where a parameter sat at its bound. A shape with many missing errors or bounds is fitting more than the '
-    'data hold.', controls=False)
+    'data hold. The per-element gain test is not drawn yet: it waits for fitbench\'s fit_element_gains, a separate '
+    'call made on demand.', controls=False)
 
 ALTERNATIVES = [ONE_POINT, ALONG_SCAN, VS_RATE, VS_COUNTS, HEALTH]
 ALT_HOVER = (ALONG_SCAN, VS_RATE, VS_COUNTS)       #: the pages whose points give fitbench's words on hover
