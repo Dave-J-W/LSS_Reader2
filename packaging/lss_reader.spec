@@ -16,6 +16,9 @@ datas += [(os.path.join(ROOT, name), '.') for name in ('logo.png', 'stop.png', '
 # the recommender's rule table, read beside lss_core/fluorescence.py (fit_line_series_recommended; fitbench phase 6)
 datas += [(os.path.join(ROOT, 'lss_core', 'fitcore', 'data', 'fit_rules.json'),
            os.path.join('lss_core', 'fitcore', 'data'))]          # vendored from xrf-fitbench (#447)
+# the commit Help > About shows (lss_core/buildinfo.py), written by the build workflow just before
+if os.path.exists(os.path.join(ROOT, 'lss_core', '_commit.txt')):
+    datas += [(os.path.join(ROOT, 'lss_core', '_commit.txt'), 'lss_core')]
 # DECTRIS calibration files of the PILATUS3 detectors (lss_core/pilatus3.py, #387): rate tables, flat fields
 for p in sorted(glob.glob(os.path.join(ROOT, 'lss_core', 'data', 'pilatus', '**', '*.*'), recursive=True)):
     if not p.endswith('.md'):

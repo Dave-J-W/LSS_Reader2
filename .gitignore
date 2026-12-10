@@ -29,3 +29,5 @@ docs/studies/fitbench/results.csv
 /temp_ref.txt
 /temp1.ref
 /_*.txt
+# written by the build workflow for Help > About (lss_core/buildinfo.py)
+lss_core/_commit.txt

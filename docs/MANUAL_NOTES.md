@@ -2144,8 +2144,7 @@ One line per changed interaction; the sections above give the details, `docs/not
   entry of its own. A result with no scans to tell apart (single detector, Analyze, one loaded from a workbook) is
   one curve '#0' in the first colour. A Pilatus patch result is now one curve per scan ('#0 S# n'), so a Plot
   options rule saved for the curve '#0' no longer reaches it. A loaded `_ref.txt` file takes the colour after the
-  result's curves. On a log
-  axis a bar that would reach zero stops at a thousandth of its point. The other 1D plots follow in the next bullets.
+  result's curves. On a log axis a bar that would reach zero stops at a thousandth of its point. The other 1D plots follow in the next bullets.
   What is drawn is all that changed; no number or exported file is different.
 - **Every 1D plot (batch 2):** after the owner's "Do them all", all the other 1D matplotlib plots are drawn the same
   way: Cuts, Plot tab, MCA integrated and Fit check, GIOXS, Compare, Dynamics, Error window, GID profiles, the burn
@@ -2155,3 +2154,13 @@ One line per changed interaction; the sections above give the details, `docs/not
   are kept; curves told apart only by order take the scan colours. The MCA spectra panel and the images keep their
   own look, and so do some static Error-window report figures (bar charts, the matrix). The committed burn figures
   from `tests/tools/burn_figures.py` differ now and are remade by the release's figures-on-runner workflow.
+
+## Help > About shows the commit and its time (2026-12-09)
+
+- **What:** About shows `Commit: <short hash> (<date> <time>)`, the commit this copy runs and the commit's time
+  in the PC's time zone (owner, 2026-12-09: "make About show the commit and time instead"). It replaces "Last
+  Update", the newest date of the window's files. That date misled: an update rewrites only the files that
+  changed, so it could be hours older than the version running.
+- **Where it comes from:** a clone asks git (`lss_core/buildinfo.py`); a packaged build reads the line its build
+  wrote (`lss_core/_commit.txt`).
+- **Caveat:** without either, for example in a build made by hand, About shows "Last Update" as before.
