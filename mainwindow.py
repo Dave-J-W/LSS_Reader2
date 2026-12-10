@@ -2536,6 +2536,7 @@ class MainWindow (QMainWindow):
         self.mcaElementsMulti=False
         self.mcaElementsAvail=()
         self.mcaElementsData=None       # with the caches above: nothing of the last file's elements is kept
+        self.forgetMcaAlternatives()
         self.mcaElementsSettled=False   # no state of this file's own yet (its saved Settings, a choice, a switch)
         self.updateMcaElementsRow()
 
@@ -2850,6 +2851,22 @@ class MainWindow (QMainWindow):
                                                        page_tip=metaview.PICK_TIP,point=False)
         if meta is not None:
             tabs.setTabVisible(tabs.indexOf(meta['page']),on)
+        # the 'Alternative fits' sub-tab (#570): after Element checks, shown exactly when it is; its button fits
+        # fitbench's candidate shapes (mcaFitAlternatives)
+        alt=getattr(self,'mcaAltPage',None)
+        if on and alt is None:
+            from views import mcameta as metaview
+            btn=QPushButton('Fit alternatives')
+            btn.setObjectName('mcaFitAlternativesPushButton')
+            btn.clicked.connect(lambda _c=False:self.mcaFitAlternatives())
+            alt=self.mcaAltPage=self.makeMcaCheckPage(tabs,metaview.ALTERNATIVES[0],pages=metaview.ALTERNATIVES,
+                                                      name=metaview.ALT_NAME,tip=metaview.ALT_TIP,
+                                                      page_tip=metaview.ALT_PICK_TIP,widgets=(btn,))
+            alt['alt']=True
+            alt['button']=btn
+            self.mcaAltButtonState()
+        if alt is not None:
+            tabs.setTabVisible(tabs.indexOf(alt['page']),on)
 
     def mcaElementsPanelClicked(self,e,ev):
         """A click on one panel of the Elements page opens that element's spectrum in (b) of the Fit check (the sum's
@@ -2900,6 +2917,7 @@ class MainWindow (QMainWindow):
         elements is let go."""
         if not self.prefs.get('mca_elements',False):
             self.mcaElementsData=None
+            self.forgetMcaAlternatives()
             self.mcaElementsCache={}        # every listed file's Data, Par and ElementSpectra
             self.mcaElementSpectra={}
             self.mcaElementsFiles=[]
@@ -2971,12 +2989,13 @@ class MainWindow (QMainWindow):
                                           sorted(int(s) for s in (getattr(self,'selectedScanNums',None) or [])),
                                           self.mcaElementsInUse(),{n+1:self.mcaElementsDigest(n) for n in nums})
 
-    def mcaElementsStale(self,n=None):
+    def mcaElementsStale(self,n=None,kept=None):
         """'' when the per-element result kept (mcaElementsData) is of what is selected now: the same SPEC file, the
         same scans, the same elements in use, and spectrum ``n`` (None: every spectrum it was made of) the same values
         as when it was made, as mcaFitsCurrent asks of the sum's fits. Else why not, in words for a tooltip; None when
-        no result is kept."""
-        d=getattr(self,'mcaElementsData',None)
+        no result is kept. ``kept``: another result keyed the same way (mcaElementsKeyOf), in place of
+        mcaElementsData: the alternative fits (#570)."""
+        d=kept if kept is not None else getattr(self,'mcaElementsData',None)
         if d is None:
             return None
         key=getattr(d,'key',None)
@@ -3034,9 +3053,16 @@ class MainWindow (QMainWindow):
         return [int(c) for c in self.prefs.get('mca_channels',[]) if isinstance(c,int) and not isinstance(c,bool)]
 
     def forgetMcaElements(self):
-        """The per-element results no longer go with the integrals (a new sum, a merge, a deleted row)."""
+        """The per-element results no longer go with the integrals (a new sum, a merge, a deleted row); nor do the
+        alternative fits (#570), which are compared with those integrals."""
         if self.prefs.get('mca_elements',False):
             self.mcaElementsData=None
+        self.forgetMcaAlternatives()
+
+    def forgetMcaAlternatives(self):
+        """No alternative fits kept (#570): a new file, a new Fit lines or sum, or the preference off."""
+        self.mcaAlternativesData=None       # lss_core.mcameta.AlternativesData, kept in memory only
+        self.mcaAlternativesSpectra=None    # dict(x, ys, window) the fits were made of (the One point page)
 
     def mcaElementsPlan(self,nums):
         """(per spectrum (ElementSpectra, point), the elements to fit) for Fit lines of spectra ``nums``, or None
@@ -15914,11 +15940,12 @@ class MainWindow (QMainWindow):
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
 
-    def makeMcaCheckPage(self,tabs,layout,pages=None,name=None,tip=None,page_tip=None,point=True):
+    def makeMcaCheckPage(self,tabs,layout,pages=None,name=None,tip=None,page_tip=None,point=True,widgets=()):
         """One sub-tab of ``layout`` (mcacheck) at the end of ``tabs``; its entry (also appended to mcaCheckPages).
         ``pages`` (#570 meta tabs): several layouts on one sub-tab, named ``name`` with tooltip ``tip``, picked in a
         page picker (tooltip ``page_tip``) that swaps the layout drawn on its canvas (``layout``: the first shown);
-        ``point=False``: no spectrum spin box (pages along the scan, of no one spectrum)."""
+        ``point=False``: no spectrum spin box (pages along the scan, of no one spectrum); ``widgets``: more controls
+        at the end of the control row (the Alternative fits' button)."""
         import mcacheck
         from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox, QComboBox
         from mplwidget import MplCanvas
@@ -15972,6 +15999,9 @@ class MainWindow (QMainWindow):
         if layout.controls:
             row.addWidget(play)
             row.addWidget(half)
+        for wdg in widgets:
+            wdg.setParent(page)
+            row.addWidget(wdg)
         row.addStretch(1)
         v.addLayout(row)
         host=QWidget(page)
@@ -16015,6 +16045,8 @@ class MainWindow (QMainWindow):
         e['canvas'].ax=e['axes'].get('a') or fig.axes[0]
         e['state']=None
         e['dirty']=True
+        if e.get('pick') is not None:       # the spin box is the One point page's (the Alternative fits)
+            e['pick'].setEnabled(bool(e['layout'].pick_tip))
         self.mcaCheckRefresh()
         e['canvas'].draw_idle()
 
@@ -16051,12 +16083,197 @@ class MainWindow (QMainWindow):
         from views import mcameta as metaview
         from PyQt5.QtWidgets import QToolTip
         from PyQt5.QtGui import QCursor
-        text=metaview.point_words(e['axes'],e.get('state'),ev) if e['layout'] is metaview.VS_SUM else ''
+        text=''
+        if e['layout'] is metaview.VS_SUM:
+            text=metaview.point_words(e['axes'],e.get('state'),ev)
+        elif any(e['layout'] is p for p in metaview.ALT_HOVER):     # Alternative fits: a shape's words, bounds
+            text=metaview.alt_point_words(e['axes'],e.get('state'),ev)
         if text:
             QToolTip.showText(QCursor.pos(),text,e['canvas'])
         elif e.get('hoverTip'):
             QToolTip.hideText()
         e['hoverTip']=bool(text)
+
+    # ---- #570: the Alternative fits (fitbench's candidate shapes, views.mcameta.ALTERNATIVES) ----
+
+    ALT_LABEL='Fit alternatives'        # the background task's label (runInBackground)
+
+    def mcaAlternativesTarget(self):
+        """(nums, plan) of the spectra the alternative fits would be made of: Fit lines' spectra while its result is
+        current (mcaFitsCurrent) and its rows are on show, with the per-element plan (mcaElementsPlan) and Fit lines'
+        window (mcaSumScript); else (None, why not)."""
+        cur=self.mcaFitsCurrent()
+        if cur is None or not getattr(self,'mcaSumScript',None):
+            return None,'no Fit lines of the spectra on show'
+        nums=list(cur['nums'])
+        if len(getattr(self,'mcaIntData',None) or [])!=len(nums):
+            return None,'the result rows on show are not Fit lines\' of these spectra'
+        plan=self.mcaElementsPlan(nums)
+        if plan is None:
+            return None,'no per-element spectra (the preference off, or a file of one element)'
+        return nums,plan
+
+    def mcaAltButtonState(self):
+        """The button "Fit alternatives": off, saying WAITS, without fitbench's function; "Stop" while it runs; on
+        after a Fit lines whose spectra are on show; else off, saying what it needs."""
+        from lss_core import mcameta
+        from views import mcameta as metaview
+        ent=getattr(self,'mcaAltPage',None)
+        if ent is None:
+            return
+        b=ent['button']
+        task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
+        if task is not None and not task.done:
+            b.setText('Stop')
+            b.setEnabled(True)
+            b.setToolTip(metaview.ALT_BUTTON_STOP)
+            return
+        b.setText('Fit alternatives')
+        if not mcameta.alternatives_available():
+            b.setEnabled(False)
+            b.setToolTip('Off: this tab '+mcameta.WAITS+'.'+(
+                ' The module did not import: %s.' % mcameta.import_error if mcameta.import_error else ''))
+            return
+        nums,why=self.mcaAlternativesTarget()
+        b.setEnabled(nums is not None)
+        b.setToolTip(metaview.ALT_BUTTON_TIP if nums is not None else
+                     metaview.ALT_BUTTON_NEEDS+' Now: %s.' % why)
+
+    def mcaAlternativesState(self):
+        """The state the Alternative fits pages draw (views.mcameta): ``alt``, the kept AlternativesData while it is of
+        the spectra on show (mcaElementsStale with it, and Fit lines' rows the same frames), else None; ``why`` and
+        ``why_tip``, why a kept one is not drawn; ``waits``, fitbench's function not there; ``spectra``, what the fits
+        were made of; ``xkey``, ``xlabel``; ``method``; and the points for the spin box."""
+        from lss_core import mcameta
+        from views import mcameta as metaview
+        xkey=('frame','q','energy')[min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)]
+        waits=not mcameta.alternatives_available()
+        a=getattr(self,'mcaAlternativesData',None)
+        why=''
+        if a is not None and not waits:
+            why=self.mcaElementsStale(kept=a) or ''
+            rows=getattr(self,'mcaIntData',None) or []
+            if not why:
+                try:
+                    same=len(rows)==a.P and np.allclose([float(r[0]) for r in rows],a.frame)
+                except (TypeError,ValueError,IndexError):
+                    same=False
+                if not same:
+                    why='the result rows on show were made anew since (a Sum All, a merge or an edit)'
+        drawn=a if (a is not None and not waits and not why) else None
+        xlabel=metaview.XLABELS[xkey]
+        if drawn is not None:
+            xkey,xlabel=metaview.x_axis(dict(x=drawn.x),xkey)
+        nums,_why=self.mcaAlternativesTarget()
+        n=drawn.P if drawn is not None else len(nums or [])
+        return dict(alt=drawn,waits=waits,why=why,
+                    why_tip=('The alternative fits kept are not of the spectra on show: %s. Press "Fit alternatives" '
+                             'again for these spectra.' % why) if why else '',
+                    spectra=list(range(n)),inputs=getattr(self,'mcaAlternativesSpectra',None) if drawn is not None
+                    else None,xkey=xkey,xlabel=xlabel,method=metaview.ALT_METHOD)
+
+    def mcaAlternativesInputs(self,nums,plan):
+        """What fitbench's fit_candidates_series is given for spectra ``nums`` (#570): ``x``, the keV of the first
+        spectrum as on show (mcaKeV); ``ys``, per point the raw summed counts of the elements in use
+        (ElementSpectra.sum); ``window``, Fit lines' (lo, hi) keV (mcaSumScript); ``rates``, per point the summed rate
+        of those elements (ElementSpectra.rate, Mcps; NaN where none is known; None when none is); ``norm``, per point
+        the median, over the window's channels with counts > 0, of the spectrum Fit lines fitted over the raw sum
+        (1.0 for raw counts; NaN where there are no such channels); ``step``, the median channel width (keV). Raises
+        ValueError where a spectrum's channels are not those of ``x``."""
+        ents,elements=plan
+        x=np.asarray(self.mcaKeV(nums[0])[:,0],float)
+        lo,hi=sorted(float(v) for v in self.mcaSumScript[1:3])
+        inw=(x>=lo)&(x<=hi)
+        ys,rates,norm=[],[],[]
+        for n,(es,p) in zip(nums,ents):
+            use=[e for e in elements if e in es.elements]
+            y=np.asarray(es.sum(use)[p],float)
+            if len(y)!=len(x):
+                raise ValueError('spectrum %d has %d channels, its energies %d' % (n+1,len(y),len(x)))
+            ys.append(y)
+            r=np.asarray(es.rate()[p,es.indices(use)],float)
+            r=r[np.isfinite(r)]
+            rates.append(float(r.sum())/1e6 if r.size else float('nan'))
+            fitted=np.asarray(self.mcaKeV(n)[:,1],float)
+            ok=inw&np.isfinite(y)&(y>0)&np.isfinite(fitted) if len(fitted)==len(y) else np.zeros(len(y),bool)
+            norm.append(float(np.median(fitted[ok]/y[ok])) if ok.any() else float('nan'))
+        step=float(np.median(np.diff(x))) if len(x)>1 else 1.0
+        rates=np.asarray(rates,float)
+        return dict(x=x,ys=ys,window=(lo,hi),rates=rates if np.isfinite(rates).any() else None,
+                    norm=np.asarray(norm,float),step=step)
+
+    def mcaFitAlternatives(self):
+        """The button "Fit alternatives" (#570; owner, 2026-12-10: "Having alternative fits, as s42 compares, are
+        useful in reader"): fitbench's candidate shapes on each spectrum Fit lines fitted, in a worker process
+        (procjob.fit_alternatives_job), with the soft stop: pressed again ("Stop"), the points fitted so far are
+        kept. Fit lines' results are not touched. The result is kept in memory (mcaAlternativesData), keyed with
+        mcaElementsKeyOf, and dropped if Fit lines' rows changed meanwhile."""
+        from lss_core import mcameta
+        from views import mcameta as metaview
+        task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
+        if task is not None and not task.done:
+            task.cancel()
+            return
+        if not mcameta.alternatives_available():
+            self.notify('Fit alternatives: this tab '+mcameta.WAITS+'.',title=self.ALT_LABEL,level='info')
+            return
+        nums,plan=self.mcaAlternativesTarget()
+        if nums is None:
+            self.notify('Fit alternatives: Fit lines first, with the per-element fits on (%s).' % plan,
+                        title=self.ALT_LABEL,level='info')
+            return
+        try:
+            inp=self.mcaAlternativesInputs(nums,plan)
+        except (ValueError,IndexError) as e:
+            self.notify('Fit alternatives: the spectra cannot be fitted as one series (%s).' % e,title=self.ALT_LABEL)
+            return
+        rows=self.mcaIntData
+        key=self.mcaElementsKeyOf(nums)
+        ent=getattr(self,'mcaAltPage',None)
+        if ent is not None:
+            ent['button'].setText('Stop')
+            ent['button'].setToolTip(metaview.ALT_BUTTON_STOP)
+        t0=time.monotonic()
+        try:
+            cs=self.runInBackground(self.ALT_LABEL,procjob.fit_alternatives_job,inp['x'],inp['ys'],inp['window'],
+                                    None if inp['rates'] is None else [float(r) for r in inp['rates']],
+                                    process=True,soft_stop_s=procjob.SOFT_STOP_S)
+        except progressmod.Cancelled:
+            self.notify('Fit alternatives: stopped before any point was kept; Fit lines\' results are as they were.',
+                        title=self.ALT_LABEL,level='info')
+            return
+        except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+            self.log.info('Fit alternatives failed',exc_info=True)
+            self.notify('Fit alternatives: fitbench\'s fits failed (%s); Fit lines\' results are as they were.' % e,
+                        title=self.ALT_LABEL)
+            return
+        finally:
+            self.mcaAltButtonState()
+        if cs is statusprogress.BUSY:
+            return
+        seconds=time.monotonic()-t0
+        if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
+            self.notify('Fit alternatives: the result rows or the spectra changed while the shapes were fitted (a sum, '
+                        'a merge or another selection); the alternative fits are dropped. Press "Fit alternatives" '
+                        'again to make them.',title=self.ALT_LABEL,level='info')
+            return
+        r=np.asarray(rows,float)
+        try:
+            a=mcameta.build_alternatives(cs,r[:,0],dict(frame=r[:,0],q=r[:,1],energy=r[:,2]),r[:,3],inp['rates'],
+                                         inp['norm'],inp['step'])
+        except ValueError as e:
+            self.notify('Fit alternatives: fitbench\'s result is not of these spectra (%s); dropped.' % e,
+                        title=self.ALT_LABEL)
+            return
+        a.key=key
+        self.mcaAlternativesData=a
+        self.mcaAlternativesSpectra=dict(x=inp['x'],ys=inp['ys'],window=inp['window'])
+        k=metaview.fitted_points(a)
+        self.notify('Fit alternatives: %d of %d points fitted%s, %d shapes, in %.1f s (%s). Diagnostics only: Fit '
+                    'lines\' results are unchanged, and nothing is saved.'
+                    % (k,a.P,' (stopped)' if a.partial else '',len(a.kinds),seconds,metaview.ALT_METHOD),
+                    title=self.ALT_LABEL,level='info')
+        self.mcaCheckChanged()
 
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""
@@ -16082,6 +16299,8 @@ class MainWindow (QMainWindow):
 
     def mcaCheckRefresh(self):
         e=self.mcaCheckShown()
+        if e is not None and e.get('alt'):
+            self.mcaAltButtonState()            # on show: the button says what it can do now
         if e is None or not e['dirty']:
             return
         st=self.mcaCheckState(e)
@@ -16111,7 +16330,7 @@ class MainWindow (QMainWindow):
         elif st and st.get('elements_stale') and (e['layout'] is mcacheck.ELEMENTS or st.get('b_element')):
             why=st['elements_stale'](int(st.get('picked',0)))
         if why:
-            e['canvas'].setToolTip(self.mcaElementsStaleTip(why))
+            e['canvas'].setToolTip((st or {}).get('why_tip') or self.mcaElementsStaleTip(why))
             e['elementsTip']=True
         elif e.get('elementsTip'):
             e['canvas'].setToolTip('')
@@ -16296,8 +16515,8 @@ class MainWindow (QMainWindow):
         Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
         from lss_core.fitcore import xrf_lines
-        if e is not None and e.get('pages'):
-            return self.mcaMetaState()          # the meta pages draw a state of their own (#570)
+        if e is not None and e.get('pages'):    # the meta pages draw a state of their own (#570)
+            return self.mcaAlternativesState() if e.get('alt') else self.mcaMetaState()
         live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
         cur=None if live else self.mcaFitsCurrent()
         nums=live['nums'] if live else cur['nums'] if cur else [

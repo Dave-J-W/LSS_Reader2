@@ -18,10 +18,33 @@ window's ``mcaMetaState``:
 2. ``SUM_LOSS``, "Does the sum lose anything?": (the 7 added - the sum's free fit) in the free fit's error, and (the
    sum's free fit - Fit lines' sum) in Fit lines' error, with +-1 and +-2 bands; the summing cost (the reduced chi2
    excess of the sum minus that of the elements) on a right axis.
+
+The "Alternative fits" sub-tab (``ALTERNATIVES``, five pages) draws fitbench's candidate shapes
+(``lss_core.fitcore.shapes.fit_candidates_series``), fitted by the sub-tab's button "Fit alternatives" in a worker
+job; the window keeps the result (``lss_core.mcameta.AlternativesData``). Its state is the window's
+``mcaAlternativesState``:
+
+- ``alt``: the AlternativesData when it is of the spectra on show, else None; ``why``: why a kept one is not drawn;
+- ``waits``: True while fitbench's function is not there (the pages say ``lss_core.mcameta.WAITS``, no numbers);
+- ``inputs``: dict(x=keV, ys=[raw summed counts per point], window=(lo, hi)) the fits were made of, or None;
+- ``picked``: the point of the spin box (One point), ``spectra`` the points it counts; ``xkey``, ``xlabel`` as above;
+  ``why_tip``: the canvas's tooltip when a kept result is not drawn.
+
+3. ``ONE_POINT``: the picked point's spectrum over the window, log y, with every shape's model; under it one panel
+   per shape of its residuals (data - fit) / sigma with a +-1 band, titled with its five numbers and their bands.
+4. ``ALONG_SCAN``: per shape, its area against Fit lines' (%), the same over its own median (%), its chi2/dof.
+5. ``VS_RATE``: the four rate parameters (``lss_core.mcameta.RATE_PARAMS``) against the summed rate (Mcps), open
+   where the parameter sits at its bound.
+6. ``VS_COUNTS``: chi2/dof and r1 against the line's top (counts), log x, with their noise bands.
+7. ``HEALTH``: per shape, the median stated error (%), the points without one, the share with a parameter at its
+   bound.
+
+One colour per shape (``plotstyle.SHAPE_COLOURS``), the same on every page; no fit is made here.
 """
 import numpy as np
 
 import mcacheck
+from lss_core import mcameta as M
 from lss_core import plotstyle as S
 from views import plot as V
 
@@ -255,3 +278,580 @@ def x_axis(meta, xkey):
         if len(x) < 2 or np.ptp(x) <= 1e-9 * max(1.0, float(np.max(np.abs(x)))):
             return 'frame', 'Frame (%s does not vary)' % ('the energy' if xkey == 'energy' else 'Qz')
     return xkey, XLABELS[xkey]
+
+
+# ==== the Alternative fits (fitbench's candidate shapes) ============================================================
+
+ALT_METHOD = "fitbench's candidate shapes (lss_core.fitcore.shapes.fit_candidates_series)"
+ALT_NONE_YET = 'the button "Fit alternatives" makes these, after Fit lines'
+ALT_WAITS = 'Alternative fits ' + M.WAITS
+MAX_SHAPES = len(S.SHAPE_COLOURS)             #: the One point page's residual panels
+RATE_LABELS = dict(tail_share="tail share of the line's area", tail_length='tail length (keV)',
+                   step_over_peak='step over peak', broad_share="broad Gaussian's share of the core")
+NO_PARAM = 'no shape here has this parameter'
+NO_RATE = 'no summed rate is known for these spectra'
+
+
+def shape_colour(i):
+    """Shape ``i`` of a result's ``kinds``: ``SHAPE_COLOURS[i]`` (cycled past five)."""
+    return S.SHAPE_COLOURS[int(i) % len(S.SHAPE_COLOURS)]
+
+
+def alt_message(st):
+    """The words an Alternative fits page shows instead of its traces; '' when it draws them."""
+    if not st or st.get('waits'):
+        return ALT_WAITS
+    if st.get('alt') is None:
+        return mcacheck.AGAIN if st.get('why') else ALT_NONE_YET
+    return ''
+
+
+def fitted_points(alt):
+    """How many points have a fit of at least one shape."""
+    return sum(1 for i in range(alt.P) if any(alt.fit(i, k) is not None for k in alt.kinds))
+
+
+def _alt_title(fig, st, name, drawn):
+    """The page's name and, wrapped under it, fitbench's method and, for a stopped job, how far it came."""
+    text = ''
+    if drawn:
+        alt = st['alt']
+        text = name + '\n' + 'method: ' + (st.get('method') or ALT_METHOD)
+        if alt.partial:
+            text += '; stopped after %d of %d points' % (fitted_points(alt), alt.P)
+    fig.suptitle(text, fontsize='small', wrap=True)
+
+
+def _alt_x(st):
+    return np.asarray(st['alt'].x.get(st.get('xkey') or 'frame', st['alt'].frame), float)
+
+
+def _reset(axes):
+    """Every axes cleared, with no hover points (``_register``) left from the last drawing."""
+    for ax in axes.values():
+        ax.clear()
+        ax._lss_alt_points = []
+
+
+def _register(ax, kind_i, x, y):
+    """Shape ``kind_i``'s points as drawn on ``ax`` (point i at x[i], y[i]), for the hover words (alt_point_words)."""
+    ax._lss_alt_points = getattr(ax, '_lss_alt_points', []) + [(int(kind_i), np.asarray(x, float),
+                                                                np.asarray(y, float))]
+
+
+def _key(axes, src):
+    """One legend of the shapes, in the strip under the panels."""
+    handles, labels = src.get_legend_handles_labels()
+    if handles:
+        axes['key'].legend(handles, labels, loc='center', ncol=min(len(labels), 6), frameon=False, fontsize='x-small')
+
+
+def _shape_trace(ax, x, y, open_, colour, label):
+    """A shape's trace along x: a thin line and filled markers, open (``mfc='none'``) where ``open_`` is True."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    m = np.asarray(open_, bool) if open_ is not None and len(open_) == len(y) else np.zeros(len(y), bool)
+    ax.plot(x, y, '-o', color=colour, lw=S.LINE_LW, ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc=colour, mec=colour,
+            markevery=list(~m), label=label)
+    if m.any():
+        ax.plot(x[m], y[m], 'o', ls='none', color=colour, ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc='none', mec=colour,
+                label='_nolegend_')
+
+
+def alt_point_words(axes, st, ev, tol_px=6.0):
+    """The hover text of the pages Along the scan, Shape against rate and Misfit against counts at mouse event ``ev``:
+    '<shape>, point k (frame f): <fitbench's words>; at its bound: <names>' for the point drawn nearest ``ev``
+    within ``tol_px`` pixels; '' far from every point or with nothing drawn."""
+    if not st or st.get('alt') is None or ev is None or ev.inaxes is None:
+        return ''
+    ax = ev.inaxes
+    if not any(a is ax for a in axes.values()):
+        return ''
+    alt = st['alt']
+    best = None
+    for kind_i, x, y in getattr(ax, '_lss_alt_points', []):
+        ok = np.isfinite(x) & np.isfinite(y)
+        if not ok.any():
+            continue
+        with np.errstate(all='ignore'):
+            pts = ax.transData.transform(np.column_stack([np.where(ok, x, 0.0), np.where(ok, y, 0.0)]))
+        dist = np.where(ok & np.isfinite(pts).all(axis=1), np.hypot(pts[:, 0] - ev.x, pts[:, 1] - ev.y), np.inf)
+        i = int(np.argmin(dist))
+        if dist[i] <= tol_px and (best is None or dist[i] < best[0]):
+            best = (dist[i], kind_i, i)
+    if best is None:
+        return ''
+    _, kind_i, i = best
+    kind = alt.kinds[kind_i]
+    f = alt.fit(i, kind)
+    words = [str(w) for w in list(getattr(f, 'words', None) if getattr(f, 'words', None) is not None else ())]
+    bound = [str(b) for b in list(f.at_bound)] if _at_bound(f) else []
+    said = '; '.join(words) if words else 'no words from fitbench'
+    if bound:
+        said += '; at its bound: ' + ', '.join(bound)
+    return '%s, point %d (frame %g): %s' % (alt.names[kind_i], i + 1, alt.frame[i], said)
+
+
+def _at_bound(f):
+    """True when fit ``f`` has a parameter at its bound (a non-empty ``at_bound``, a list or an array)."""
+    b = getattr(f, 'at_bound', None) if f is not None else None
+    return b is not None and len(b) > 0
+
+
+def _fmt(v, f='%.3g'):
+    return f % v if v is not None and np.isfinite(v) else 'n/a'
+
+
+def _num(f, name):
+    v = getattr(f, name, None) if f is not None else None
+    try:
+        return float(v) if v is not None else float('nan')
+    except (TypeError, ValueError):
+        return float('nan')
+
+
+def _on_axis(x, inw, a):
+    """The energies of array ``a`` fitbench gives on the full axis ``x`` or on its window ``x[inw]``; None for another
+    length."""
+    if a is None:
+        return None
+    n = len(np.asarray(a).reshape(-1))
+    if n == len(x):
+        return x
+    if n == int(inw.sum()):
+        return x[inw]
+    return None
+
+
+def one_point_numbers(alt, i, kind, n_window):
+    """The five numbers of point ``i``'s fit of ``kind``, each with its noise band, as the residual panel's title:
+    chi2/dof (1 +- sqrt(2/dof)); r1 (0 +- 1/sqrt(n), n the residuals, else the window's channels ``n_window``); the
+    runs test's z (0 +- 1); even - odd (0 +- sqrt(pairs/2)); the area against Fit lines' (%, ``area_pct``) and its
+    stated error (%, ``err_pct``)."""
+    f = alt.fit(i, kind)
+    chi2, dof = _num(f, 'chi2'), _num(f, 'dof')
+    with np.errstate(all='ignore'):
+        c = chi2 / dof if dof > 0 else float('nan')
+        res = getattr(f, 'pearson', None)
+        n = int(np.isfinite(np.asarray(res, float)).sum()) if res is not None else int(n_window)
+        pairs = _num(f, 'pairs')
+        eo = _num(f, 'even') - _num(f, 'odd')
+        return ('χ²/dof %s (1 ± %s) · r1 %s (0 ± %s) · runs z %s (0 ± 1) · even−odd %s (0 ± %s) · '
+                'area %s %% of Fit lines\', stated error %s %%'
+                % (_fmt(c), _fmt(np.sqrt(2.0 / dof) if dof > 0 else np.nan, '%.2g'), _fmt(_num(f, 'r1'), '%.2g'),
+                   _fmt(1.0 / np.sqrt(n) if n > 0 else np.nan, '%.2g'), _fmt(_num(f, 'runs_z'), '%.2g'), _fmt(eo),
+                   _fmt(np.sqrt(pairs / 2.0) if pairs > 0 else np.nan, '%.2g'),
+                   _fmt(alt.area_pct(kind)[i], '%+.2f'), _fmt(alt.err_pct(kind)[i], '%.2g')))
+
+
+# ---- 3. One point ----------------------------------------------------------------------------------------------------
+
+def build_one_point(fig):
+    """The spectrum, 'spec'; under it one residual panel per shape, 'r0' to 'r4', sharing x; a legend strip, 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(MAX_SHAPES + 2, 1, height_ratios=[2.4] + [1] * MAX_SHAPES + [0.3])
+    spec = fig.add_subplot(gs[0])
+    out = dict(spec=spec)
+    for k in range(MAX_SHAPES):
+        out['r%d' % k] = fig.add_subplot(gs[1 + k], sharex=spec)
+    key = fig.add_subplot(gs[-1])
+    key.axis('off')
+    key._lss_inset = True
+    out['key'] = key
+    return out
+
+
+def draw_one_point(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['spec'].figure
+    text = alt_message(st)
+    spectra = (st or {}).get('inputs')
+    if not text and not spectra:
+        text = 'the spectra fitted are not kept: press "Fit alternatives" again'
+    for k in range(MAX_SHAPES):
+        axes['r%d' % k].set_visible(not text)
+    if text:
+        _alt_title(fig, st or {}, 'One point', False)
+        mcacheck._empty(axes['spec'], text)
+        return
+    alt = st['alt']
+    i = min(max(int(st.get('picked') or 0), 0), alt.P - 1)
+    _alt_title(fig, st, 'One point: spectrum %d of %d (frame %g)' % (i + 1, alt.P, alt.frame[i]), True)
+    x = np.asarray(spectra['x'], float)
+    lo, hi = sorted(float(v) for v in spectra['window'])
+    inw = (x >= lo) & (x <= hi)
+    y = np.asarray(spectra['ys'][i], float) if i < len(spectra['ys']) else np.full(len(x), np.nan)
+    ax = axes['spec']
+    ax.plot(x[inw], y[inw], 'o', ls='none', color='k', ms=S.MARKER_MS, mew=S.MARKER_MEW, mfc='none',
+            label='the data (raw summed counts)')
+    fitted = False
+    for k, kind in enumerate(alt.kinds):
+        f = alt.fit(i, kind)
+        m = getattr(f, 'model', None) if f is not None else None
+        xm = _on_axis(x, inw, m)
+        if xm is None:
+            continue
+        m = np.asarray(m, float).reshape(-1)
+        keep = (xm >= lo) & (xm <= hi)
+        ax.plot(xm[keep], m[keep], '-', color=shape_colour(k), lw=S.FIT_LW, label=alt.names[k])
+        fitted = True
+    if not fitted:
+        mcacheck._empty(ax, 'point %d was not fitted (the job stopped before it)' % (i + 1))
+    if (np.isfinite(y[inw]) & (y[inw] > 0)).any():
+        ax.set_yscale('log', nonpositive='mask')
+    ax.set_xlim(lo, hi)
+    ax.set_ylabel('counts', fontsize='x-small')
+    ax.tick_params(labelbottom=False)
+    _small(ax)
+    for k in range(MAX_SHAPES):
+        r = axes['r%d' % k]
+        r.set_visible(k < len(alt.kinds))
+        if k >= len(alt.kinds):
+            continue
+        kind = alt.kinds[k]
+        f = alt.fit(i, kind)
+        if f is not None:
+            r.axhspan(-1.0, 1.0, color='0.88', lw=0, zorder=0)
+            V.ref_line(r, y=0.0, colour_='0.4', ls='-')
+        res = getattr(f, 'pearson', None) if f is not None else None
+        xr = _on_axis(x, inw, res)
+        if xr is not None:
+            res = np.asarray(res, float).reshape(-1)
+            keep = (xr >= lo) & (xr <= hi)
+            r.plot(xr[keep], res[keep], '-', color=shape_colour(k), lw=S.LINE_LW, drawstyle='steps-mid')
+        elif f is not None:
+            mcacheck._empty(r, 'no residuals from fitbench for this shape')
+        r.set_title('%s: %s' % (alt.names[k], one_point_numbers(alt, i, kind, int(inw.sum())) if f is not None
+                                else 'not fitted'), fontsize='xx-small', loc='left')
+        r.set_ylabel('(d−f)/σ', fontsize='xx-small')
+        _small(r)
+        last = k == min(len(alt.kinds), MAX_SHAPES) - 1
+        r.tick_params(labelbottom=last)
+        if last:
+            r.set_xlabel('Energy (keV)', fontsize='x-small')
+    _key(axes, ax)
+
+
+# ---- 4. Along the scan -------------------------------------------------------------------------------------------
+
+ALONG = ('area', 'median', 'chi2')
+
+
+def build_along_scan(fig):
+    """Three panels along the scan sharing x, 'area', 'median', 'chi2'; a legend strip, 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(4, 1, height_ratios=[1, 1, 1, 0.28])
+    area = fig.add_subplot(gs[0])
+    med = fig.add_subplot(gs[1], sharex=area)
+    chi2 = fig.add_subplot(gs[2], sharex=area)
+    key = fig.add_subplot(gs[3])
+    key.axis('off')
+    key._lss_inset = True
+    return dict(area=area, median=med, chi2=chi2, key=key)
+
+
+def draw_along_scan(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['area'].figure
+    text = alt_message(st)
+    _alt_title(fig, st or {}, 'Along the scan', not text)
+    if text:
+        mcacheck._empty(axes['median'], text)
+        return
+    alt = st['alt']
+    x = _alt_x(st)
+    V.ref_line(axes['area'], y=0.0, colour_='0.5', ls='-')
+    V.ref_line(axes['median'], y=0.0, colour_='0.5', ls='-')
+    V.ref_line(axes['chi2'], y=1.0, colour_='0.5', ls=':')
+    chi2_all = []
+    for k, kind in enumerate(alt.kinds):
+        c = shape_colour(k)
+        bound = np.array([_at_bound(alt.fit(i, kind)) for i in range(alt.P)], bool)
+        for name, y in (('area', alt.area_pct(kind)), ('median', alt.area_median_pct(kind)),
+                        ('chi2', alt.chi2_dof(kind))):
+            _shape_trace(axes[name], x, y, bound, c, alt.names[k])
+            _register(axes[name], k, x, y)
+        chi2_all.append(alt.chi2_dof(kind))
+    vals = np.concatenate(chi2_all) if chi2_all else np.array([])
+    if (np.isfinite(vals) & (vals > 0)).any():
+        axes['chi2'].set_yscale('log', nonpositive='mask')
+    axes['area'].set_ylabel('area − Fit lines\' (%)', fontsize='x-small')
+    axes['median'].set_ylabel('area − its median (%)', fontsize='x-small')
+    axes['chi2'].set_ylabel('χ²/dof', fontsize='x-small')
+    axes['chi2'].set_xlabel(st['xlabel'], fontsize='x-small')
+    for name in ('area', 'median'):
+        axes[name].tick_params(labelbottom=False)
+    for name in ALONG:
+        _small(axes[name])
+    _key(axes, axes['area'])
+
+
+# ---- 5. Shape against rate -----------------------------------------------------------------------------------------
+
+def build_vs_rate(fig):
+    """The four rate parameters (lss_core.mcameta.RATE_PARAMS), two by two, sharing x; a legend strip, 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(3, 2, height_ratios=[1, 1, 0.28])
+    out = {}
+    first = None
+    for j, key in enumerate(M.RATE_PARAMS):
+        ax = fig.add_subplot(gs[j // 2, j % 2], sharex=first)
+        first = first or ax
+        out[key] = ax
+    k = fig.add_subplot(gs[2, :])
+    k.axis('off')
+    k._lss_inset = True
+    out['key'] = k
+    return out
+
+
+def draw_vs_rate(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes[M.RATE_PARAMS[0]].figure
+    text = alt_message(st)
+    _alt_title(fig, st or {}, 'Shape against rate', not text)
+    if text:
+        mcacheck._empty(axes[M.RATE_PARAMS[0]], text)
+        return
+    alt = st['alt']
+    rate = np.asarray(alt.rates, float) if alt.rates is not None else np.full(alt.P, np.nan)
+    if not np.isfinite(rate).any():
+        mcacheck._empty(axes[M.RATE_PARAMS[0]], NO_RATE)
+        return
+    src = None
+    for key in M.RATE_PARAMS:                    # voigt_gamma is held, not fitted: never plotted against rate
+        ax = axes[key]
+        drawn = False
+        for k, kind in enumerate(alt.kinds):
+            y = alt.param(kind, key)
+            if not (np.isfinite(y) & np.isfinite(rate)).any():
+                continue
+            bound = alt.param_at_bound(kind, key)
+            ok = np.isfinite(rate)
+            order = np.argsort(np.where(ok, rate, np.inf))
+            _shape_trace(ax, rate[order], y[order], bound[order], shape_colour(k), alt.names[k])
+            _register(ax, k, rate, y)
+            drawn = True
+        if not drawn:
+            mcacheck._empty(ax, NO_PARAM)
+        elif src is None:
+            src = ax
+        ax.set_ylabel(RATE_LABELS[key], fontsize='x-small')
+        ax.set_xlabel('summed rate (Mcps)', fontsize='x-small')
+        _small(ax)
+    if src is not None:
+        handles, labels = [], []
+        for key in M.RATE_PARAMS:                # every shape drawn on any panel, once
+            for h, l in zip(*axes[key].get_legend_handles_labels()):
+                if l not in labels:
+                    handles.append(h)
+                    labels.append(l)
+        axes['key'].legend(handles, labels, loc='center', ncol=min(len(labels), 5), frameon=False,
+                           fontsize='x-small')
+
+
+# ---- 6. Misfit against counts --------------------------------------------------------------------------------------
+
+def _median_dof_and_n(alt, st):
+    """The median dof of every fit, and the median number of residuals (else the window's channels)."""
+    dofs, ns = [], []
+    for i in range(alt.P):
+        for kind in alt.kinds:
+            f = alt.fit(i, kind)
+            if f is None:
+                continue
+            dofs.append(_num(f, 'dof'))
+            res = getattr(f, 'pearson', None)
+            if res is not None:
+                ns.append(float(np.isfinite(np.asarray(res, float)).sum()))
+    dofs = np.asarray(dofs, float)
+    dof = float(np.median(dofs[np.isfinite(dofs)])) if np.isfinite(dofs).any() else float('nan')
+    if ns:
+        n = float(np.median(ns))
+    else:
+        sp = st.get('inputs') or {}
+        try:
+            x = np.asarray(sp['x'], float)
+            lo, hi = sorted(float(v) for v in sp['window'])
+            n = float(((x >= lo) & (x <= hi)).sum())
+        except (KeyError, TypeError, ValueError):
+            n = float('nan')
+    return dof, n
+
+
+def build_vs_counts(fig):
+    """chi2/dof, 'chi2', and r1, 'r1', against the line's top (counts), log x, sharing x; a legend strip, 'key'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(3, 1, height_ratios=[1, 1, 0.28])
+    chi2 = fig.add_subplot(gs[0])
+    r1 = fig.add_subplot(gs[1], sharex=chi2)
+    key = fig.add_subplot(gs[2])
+    key.axis('off')
+    key._lss_inset = True
+    return dict(chi2=chi2, r1=r1, key=key)
+
+
+def draw_vs_counts(axes, st, part=None):
+    _reset(axes)
+    axes['key'].axis('off')
+    fig = axes['chi2'].figure
+    text = alt_message(st)
+    _alt_title(fig, st or {}, 'Misfit against counts', not text)
+    if text:
+        mcacheck._empty(axes['chi2'], text)
+        return
+    alt = st['alt']
+    dof, n = _median_dof_and_n(alt, st)
+    if np.isfinite(dof) and dof > 0:
+        b = np.sqrt(2.0 / dof)
+        axes['chi2'].axhspan(1.0 - b, 1.0 + b, color='0.88', lw=0, zorder=0)
+    if np.isfinite(n) and n > 0:
+        b = 1.0 / np.sqrt(n)
+        axes['r1'].axhspan(-b, b, color='0.88', lw=0, zorder=0)
+    V.ref_line(axes['chi2'], y=1.0, colour_='0.5', ls=':')
+    V.ref_line(axes['r1'], y=0.0, colour_='0.5', ls='-')
+    tops_all = []
+    for k, kind in enumerate(alt.kinds):
+        top = alt.tops(kind)
+        tops_all.append(top)
+        for name, y in (('chi2', alt.chi2_dof(kind)), ('r1', alt.r1(kind))):
+            axes[name].plot(top, y, 'o', ls='none', color=shape_colour(k), ms=S.MARKER_MS, mew=S.MARKER_MEW,
+                            label=alt.names[k])
+            _register(axes[name], k, top, y)
+    tops = np.concatenate(tops_all) if tops_all else np.array([])
+    if (np.isfinite(tops) & (tops > 0)).any():
+        axes['chi2'].set_xscale('log', nonpositive='mask')
+    axes['chi2'].set_ylabel('χ²/dof (band 1 ± √(2/dof))', fontsize='x-small')
+    axes['r1'].set_ylabel('r1 (band 0 ± 1/√n)', fontsize='x-small')
+    axes['r1'].set_xlabel("the line's top (counts)", fontsize='x-small')
+    axes['chi2'].tick_params(labelbottom=False)
+    for name in ('chi2', 'r1'):
+        _small(axes[name])
+    _key(axes, axes['chi2'])
+
+
+# ---- 7. Fit health -------------------------------------------------------------------------------------------------
+
+HEALTH_PANELS = ('err', 'missing', 'bound')
+
+
+def build_health(fig):
+    """Per shape, three bar panels: 'err', 'missing', 'bound'."""
+    fig.set_layout_engine('constrained')
+    gs = fig.add_gridspec(3, 1)
+    err = fig.add_subplot(gs[0])
+    return dict(err=err, missing=fig.add_subplot(gs[1], sharex=err), bound=fig.add_subplot(gs[2], sharex=err))
+
+
+def health_numbers(alt):
+    """Per shape (in ``kinds`` order): the median stated error (% of the area, NaN without one), the points with an
+    area but no stated error, the share of the points with a parameter at its bound."""
+    out = []
+    for kind in alt.kinds:
+        e = alt.err_pct(kind)
+        out.append((float(np.median(e[np.isfinite(e)])) if np.isfinite(e).any() else float('nan'),
+                    alt.missing_err(kind), alt.at_bound_share(kind)))
+    return out
+
+
+def draw_health(axes, st, part=None):
+    _reset(axes)
+    fig = axes['err'].figure
+    text = alt_message(st)
+    _alt_title(fig, st or {}, 'Fit health', not text)
+    if text:
+        mcacheck._empty(axes['missing'], text)
+        return
+    alt = st['alt']
+    nums = health_numbers(alt)
+    pos = np.arange(len(alt.kinds))
+    colours = [shape_colour(k) for k in range(len(alt.kinds))]
+    for j, (name, label) in enumerate((('err', 'median stated error (% of the area)'),
+                                       ('missing', 'points with no stated error'),
+                                       ('bound', 'share with a parameter at its bound'))):
+        ax = axes[name]
+        vals = np.array([v[j] for v in nums], float)
+        ax.bar(pos, np.where(np.isfinite(vals), vals, 0.0), color=colours, width=0.6)
+        for p, v in zip(pos, vals):
+            ax.annotate(_fmt(v, '%d' if name == 'missing' else '%.3g'), (p, np.nan_to_num(v)), ha='center',
+                        va='bottom', fontsize='xx-small', xytext=(0, 1), textcoords='offset points')
+        ax.set_ylabel(label, fontsize='x-small')
+        _small(ax)
+        if name == 'bound':
+            ax.set_ylim(0.0, 1.05)
+        elif name == 'missing':
+            ax.set_ylim(0.0, max(1.0, float(np.nanmax(np.append(vals, 0.0)))) * 1.15)    # whole points, from 0
+        else:
+            ax.set_ylim(bottom=0.0)
+    axes['bound'].set_xticks(pos)
+    axes['bound'].set_xticklabels(alt.names, fontsize='x-small')
+    for name in ('err', 'missing'):
+        axes[name].tick_params(labelbottom=False)
+
+
+# ---- the pages -----------------------------------------------------------------------------------------------------
+
+ONE_POINT = mcacheck.Layout(
+    'One point', build_one_point, draw_one_point,
+    'The point picked in the spin box: its raw summed counts over Fit lines\' window (log y, black) with every '
+    'shape\'s model; under it, per shape, its residuals (data − fit)/σ with a ±1 band. Each title gives five '
+    'numbers with their noise band: χ²/dof (1 ± √(2/dof)), r1, the lag-1 correlation of the residuals (0 ± 1/√n), '
+    'the runs test\'s z (0 ± 1), even − odd (0 ± √(pairs/2)), and the area against Fit lines\' (%) with its stated '
+    'error (%). A shape outside its bands misfits this spectrum.',
+    pick_tip='The point shown on the One point page, counted in the order of the selection (the spectra Fit lines '
+             'fitted)', controls=False)
+
+ALONG_SCAN = mcacheck.Layout(
+    'Along the scan', build_along_scan, draw_along_scan,
+    'Per shape, along the scan: (top) its area against Fit lines\' (%); (middle) its area over its own median along '
+    'the scan (%), which takes out a shape\'s constant offset and shows what it does along the scan; (bottom) its '
+    'χ²/dof, log y, dotted at 1. An open marker: a parameter of that fit sat at its bound; hover over a point for '
+    'fitbench\'s words.', controls=False)
+
+VS_RATE = mcacheck.Layout(
+    'Shape against rate', build_vs_rate, draw_vs_rate,
+    'The shapes\' rate parameters against the summed rate of the elements fitted (Mcps, the counts per second of '
+    'preset time, dead time taken out): the tail\'s share of the line\'s area, the tail\'s length (keV), the step '
+    'over the peak, and the broad Gaussian\'s share of the core, each for the shapes that have it. A parameter that '
+    'grows with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat '
+    'at its bound, which, with no such feature in the spectrum, it often does: it is then not measured. The Voigt '
+    'width is held, not fitted, so it is not drawn. Hover over a point for fitbench\'s words.', controls=False)
+
+VS_COUNTS = mcacheck.Layout(
+    'Misfit against counts', build_vs_counts, draw_vs_counts,
+    'For every point and shape, χ²/dof and r1 (the lag-1 correlation of the residuals) against the line\'s top in '
+    'counts, log x. The grey bands are the noise of a fit that is right: 1 ± √(2/dof) and 0 ± 1/√n, with the median '
+    'dof and number of residuals. A shape that misfits only at high counts has the wrong shape, hidden by the noise '
+    'at low counts. Hover over a point for fitbench\'s words.', controls=False)
+
+HEALTH = mcacheck.Layout(
+    'Fit health', build_health, draw_health,
+    'Per shape, over the points fitted: the median stated error of the area (% of the area); how many points have '
+    'an area but no stated error (fitbench could not state it: a singular or ill-conditioned fit); the share of '
+    'points where a parameter sat at its bound. A shape with many missing errors or bounds is fitting more than the '
+    'data hold.', controls=False)
+
+ALTERNATIVES = [ONE_POINT, ALONG_SCAN, VS_RATE, VS_COUNTS, HEALTH]
+ALT_HOVER = (ALONG_SCAN, VS_RATE, VS_COUNTS)       #: the pages whose points give fitbench's words on hover
+
+ALT_NAME = 'Alternative fits'
+ALT_TIP = ('Five pages that compare fitbench\'s candidate line shapes (the Gaussian, Gaussian + low tail + step, and '
+           'three richer shapes) on the spectra Fit lines fitted, picked in the page box. The button "Fit '
+           'alternatives" fits them, in a worker process, on the raw summed counts of the elements in use, over Fit '
+           'lines\' window, with the summed rates; Stop keeps the points fitted. Diagnostics: kept in memory only, '
+           'not saved or exported, and Fit lines\' numbers are unchanged. One colour per shape on every page. Drawn '
+           'only for the spectra fitted; after other scans, elements or values the pages say \'' + mcacheck.AGAIN +
+           '\' and their tooltip says why. Shown only with the Preferences\' per-element fits on and a file of '
+           'several elements.')
+ALT_PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in ALTERNATIVES) + '. Each item\'s tooltip says '
+                'what its page shows.')
+ALT_BUTTON_TIP = ('Fit fitbench\'s candidate shapes (lss_core.fitcore.shapes.fit_candidates_series) on each spectrum '
+                  'Fit lines fitted: the raw summed counts of the elements in use, over Fit lines\' window, with the '
+                  'summed rates. It runs in a worker process with its progress in the status bar; while it runs '
+                  'this button reads "Stop", which keeps the points fitted so far. Fit lines\' results are not '
+                  'changed. Nothing is saved: these are diagnostics.')
+ALT_BUTTON_NEEDS = ('Fit lines first, with the per-element fits on: the alternative shapes are fitted on the spectra '
+                    'Fit lines fitted, over its window.')
+ALT_BUTTON_STOP = 'Stop the alternative fits; the points fitted so far are kept and drawn.'
