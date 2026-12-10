@@ -8,6 +8,7 @@ Dave-J-W/LSS_Reader2#447.
 |---|---|
 | `peaks.py` | Peak finding and fitting: the shapes, `fit`, `fit_series` (the sum's shape, then each spectrum). The reader also uses it outside XRF (the burn, pinhole GID, dynamics) |
 | `fluorescence.py` | MCA spectra to line areas: Fit lines (`fit_line_series`), the fallback, the width error, the escape, the limits, the rule table's lookup |
+| `elements.py` | The 7 MCA elements and their sum, fitted point by point (`fit_elements`, #50; the owner, 2026-12-10): the sum with nothing held, then each element started from it, nothing held, with a soft pull where the line is weak |
 | `xrf_conditions.py` | Recognising the conditions of a series (the recommender) |
 | `xrf_lines.py` | Line energies and the lines in a box |
 | `mca_checks.py` | Checks of the spectra (`#@CHANN`, the period-4 pattern) |
