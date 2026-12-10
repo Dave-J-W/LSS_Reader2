@@ -881,4 +881,18 @@ def test_closing_the_window_ends_a_running_job_at_once(window, qapp, recorder):
     finally:
         window.backgroundTasks.pop(window.ALT_LABEL, None)
     assert task.killed == 1
+    assert window.mcaAltClosing is True         # the job's Cancelled then posts nothing to the closing window
     assert recorder.exceptions == []
+
+
+def test_a_gap_before_the_stop_is_fitbenchs_and_one_after_it_the_stops():
+    """Re-review: on a stopped run, a point fitbench skipped before the Stop is not said to be the stop's; points are
+    fitted in order, so only the points past the last fitted one were not reached."""
+    import types
+    fits = {0: 'f', 2: 'f'}                     # point 1 skipped by fitbench, then Stop after point 2
+
+    def one(partial):
+        return types.SimpleNamespace(P=4, kinds=('gauss',), partial=partial,
+                                     fit=lambda i, k: fits.get(i))
+    assert MV.last_fitted(one(True)) == 2
+    assert MV.last_fitted(types.SimpleNamespace(P=2, kinds=('gauss',), fit=lambda i, k: None)) == -1

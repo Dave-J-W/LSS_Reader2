@@ -14460,6 +14460,7 @@ class MainWindow (QMainWindow):
     def closeEvent(self,event):
         task=(getattr(self,'backgroundTasks',None) or {}).get(self.ALT_LABEL)
         if task is not None and not task.done:          # #570: the Alternative fits end at once, nothing kept
+            self.mcaAltClosing=True                     # its Cancelled then posts nothing to the closing window
             (task.kill if hasattr(task,'kill') else task.cancel)()
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
@@ -16257,8 +16258,9 @@ class MainWindow (QMainWindow):
                         level='info')
             return
         except progressmod.Cancelled:
-            self.notify('Fit alternatives: stopped before any point was kept; Fit lines\' results are as they were.',
-                        title=self.ALT_LABEL,level='info')
+            if not getattr(self,'mcaAltClosing',False):
+                self.notify('Fit alternatives: stopped before any point was kept; Fit lines\' results are as they '
+                            'were.',title=self.ALT_LABEL,level='info')
             return
         except (procjob.JobFailed,ImportError,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError,
                 TypeError,AttributeError,KeyError) as e:        # the last three: fitbench's interface not as expected

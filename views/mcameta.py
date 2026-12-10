@@ -313,6 +313,12 @@ def fitted_points(alt):
     return sum(1 for i in range(alt.P) if any(alt.fit(i, k) is not None for k in alt.kinds))
 
 
+def last_fitted(alt):
+    """The index of the last point with a fit of at least one shape, -1 if none: fitbench fits the points in order,
+    so after a Stop the points past it were not reached, and a gap before it is one fitbench gave no fit to."""
+    return max((i for i in range(alt.P) if any(alt.fit(i, k) is not None for k in alt.kinds)), default=-1)
+
+
 def alt_gaps(alt):
     """What is missing from a result, in a few words: 'stopped after k of P points' for a stopped job with points
     missing (``partial``); 'no fit at k of P points' where fitbench gave none without a stop (``unfitted``); ''."""
@@ -512,7 +518,8 @@ def draw_one_point(axes, st, part=None):
         ax.plot(xm[keep], m[keep], '-', color=shape_colour(k), lw=S.FIT_LW, label=alt.names[k])
         fitted = True
     if not fitted:
-        mcacheck._empty(ax, ('point %d was not fitted (the job stopped before it)' if alt.partial else
+        stopped_before = alt.partial and i > last_fitted(alt)      # points are fitted in order; earlier gaps are fitbench's
+        mcacheck._empty(ax, ('point %d was not fitted (the job stopped before it)' if stopped_before else
                              'fitbench gave no fit at point %d') % (i + 1))
     if (np.isfinite(y[inw]) & (y[inw] > 0)).any():
         ax.set_yscale('log', nonpositive='mask')
