@@ -2166,3 +2166,19 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Caveat:** without either, for example in a build made by hand, About shows "Last Update" as before.
 
 - **Per-element MCA fits (#570, Preferences > Fluorescence detector > Per-element fits (stand-in), off by default):** the MCA tab gets a row of seven element tick boxes with All and Centre, saved per SPEC file in its workbook, and four view switches (Elements, Sum, Combined, Ratio). Fit lines then fits the sum and each chosen element; the sum's numbers, `_flu.txt` and the 'fluorescence' workbook rows are the same as with it off. It adds the workbook kind 'fluorescence elements' (long form; element 0 is the combined result) and `_flu_combined.txt` and `_flu_elements.txt`. Caveat: the method is a stand-in, 'stand-in: line areas summed', named in every file, until fitbench's method replaces it and a real seven-element run passes (rule 16). The switches draw four views, from what Fit lines kept (no fit is run again): Elements shows the picked spectrum's seven elements on the spectra panel (its sum black) and the elements as thin lines in the result pane; Combined is the combined result as hollow points; Sum is the sum as before; Ratio puts each element's intensity over the sum's, errors in quadrature, in a panel under the result. A Fit check sub-tab 'Elements' shows the seven and the sum for the picked spectrum (data and intensity; only the sum has a fit curve and pulls, as per-element fit curves are not kept); a click on a panel opens it in (b). The element choice and the switches are written to the workbook with the next Save or automatic save, not at each click.
+
+## Tools > Fluorescence: the MCA elements fitted one by one (2026-12-10, #570)
+
+- **What:** the item "MCA elements fitted one by one, beside Fit lines on the sum" (`tests/tools/fit_elements_scan.py`)
+  fits a scan of the 7-element detector the owner's way (2026-12-10: "fit the sum as best as we can (don't hold
+  parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements
+  fixed"). At every point the sum's line is fitted with nothing held, then each element's from it, and the areas are
+  added. It writes a table and a figure beside the window's Fit lines on the sum. The figure shows both areas, their
+  difference, and each element's centre and width.
+- **When:** to see what the per-element fit gives on a real scan before the MCA tab shows it (gui man's views, #570).
+  Give the scan number, or none for every escan of the open file.
+- **Caveats:**
+  - Below an edge, where there is no line, the centre and width are held by a soft pull (15 eV) and are flagged.
+  - The window's own Fit lines still holds the series' width. Where the width grows with the count rate, the two
+    differ by several per cent (C135).
+  - Run it on private data into a folder outside the repository.

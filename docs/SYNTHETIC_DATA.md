@@ -460,6 +460,12 @@ counts Poisson on one line at 5 keV, already multiplied by the dead-time factor 
 pairs, `dct=False` (an older file), `all_events`, `scans`, `nchan=1, channel_lines=False` (a single-element file).
 Returns what it wrote (`good`, `counts`, `monc`, `monp`, `q`). Read back by `lss_core.mcaelements.read`.
 
+**Seven-element scan with shifted lines** (`synthetic.elements_scan.write(root, n, seed)`, #570): a SPEC file with one
+hklscan and its seven-element MCA file, each element's line a Gaussian a few eV off the others' and a little wider or
+narrower (as the owner's real scans show, #531), on a straight background, Poisson counts, the line's area growing
+along the scan. Returns (path, truth: each element's line area per point, its centre and FWHM, the window, the
+monitor). For `FluorescenceResult.fit_elements` and the Tools item `fit_elements_scan`.
+
 ## 5. Unmet needs (not built)
 
 | Need | For | Notes |
