@@ -54,7 +54,32 @@ The full survey, with file and line references, is in the shared notes: `me7-per
   - each element keeps its own live and real time, ICR, OCR and any dead-time numbers the file gives, next to its
     spectrum. Each element's energy scale shifts with its own count rate, so fitbench needs these to align the
     elements before it sums them.
-- **Before the API is fixed,** gidder is asked: its MCA fitting work (#565, #567) will read this class.
+- **Gidder's fields (2026-12-10),** checked on 180 real seven-element energy scans:
+  - `element`: 1-based as the macro writes `#@CHANNEL`; 1 is the centre (D49).
+  - `calib`: points × elements × 3, from `#@CALIB`.
+  - `ctime`: points × elements, from `#@CTIME`. It is the preset count time; these files have no live time, so
+    nothing is named live time.
+  - From `#@DCT a b f flag`, one line per `#S` block, keyed by its block (never by counting lines):
+    - `good_events_cps` (a): a one-second sample of the point, not its rate;
+    - `all_events_cps` (b): 0 in every real file, stored as NaN ("not recorded"), never as a rate of 0;
+    - `dt_factor` (f): the Xspress3's dead-time factor, already multiplied into the counts when the flag is on;
+    - `dtc` (flag).
+  - Per point:
+    - `monc` and `monp`; the old parser stores the second as `Monb`;
+    - `q` and `energy`;
+    - `mca_point`, 0-based in file order, beside the reader's 1-based frame.
+  - `present`: points × elements. All seven slots are kept.
+  - `rate()`: S/(f·ctime), points × elements, the element's counted rate. The sum's rate is the sum over elements.
+  - `counts_raw()` = counts/f: the counts are already × f, so a channel's honest variance is f²N.
+  - `#@DCT` is read by `mcaelements` itself, from each block's header lines. `mca_routines` stays unchanged.
+- **`fit_elements` (§2) takes, after gidder:**
+  - `options['method']`, with a method field in `combined`;
+  - per-element energy shifts (keV, per element and point) and the per-element rate;
+  - `each` per element: centre, FWHM, height/area with its error, χ²/dof, dof and background;
+  - `flags` per element: the element's centre minus the area-weighted mean, and the "summing cost", the total's
+    χ² excess against the seven elements' added together.
+  - The way of combining is not decided. Gidder's step 3 compares four ways on all the real scans, then the owner
+    chooses.
 
 ### 2. The fit: one call to fitbench
 
