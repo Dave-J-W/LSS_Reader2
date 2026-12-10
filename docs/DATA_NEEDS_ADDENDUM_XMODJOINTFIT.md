@@ -68,3 +68,57 @@ Scripts and full tables: the XModJointFit audit (doc 29 there), available on req
 
 **Most informative first:** A1 and A2. Together they bear on every candidate left, for about
 80 frames and one repeated scan. A3–A5 fit into the same beamtime. A7 needs no beamtime.
+
+## The Qz resolution and the low-q level (added 2026-12-10)
+
+**Why.** XModJointFit tested whether modelling the resolution lets a two-box fit of the NX 2026-09 DPPC curve
+(S6–S9, this repo's sample data) use the plateau and the critical edge. The test is a smeared `XLayers` model,
+fitted under the sidecar's full covariance. Scripts and full tables are in XModJointFit
+`handoff/36-walkthrough/part2/resolution/`.
+
+**What was found:**
+
+- **This run's edge cannot measure the resolution.** It falls between two points (R/R_F 0.98 at 0.02125,
+  0.43 at 0.0225; 0.00125 steps). That is why the sidecar's `sqz` is at its bound and marked unusable.
+- **The measured beam doesn't rescue the fit.** With the kernel from `docs/studies/focus_and_resolution`
+  (core 11.5 µrad, 79 %; tail 71 µrad, 21 %) fixed, the full-q fit is worse than with none (χ² 2046 against
+  1685, 87 points). A free single Gaussian goes to σ_Q = 0.
+- **Resolution is not the main misfit.** The misfit is a level step: the curve at 0.026–0.04 Å⁻¹ is about 5 %
+  above where a two-box film puts it relative to the plateau. That is the same 6 % as the fitted overall scale of
+  1.06 at q ≥ 0.03, against the stated normalisation error of 0.19 %. A kernel acts only within about ±0.001 of
+  q_c, and it doesn't change a flat plateau, so it cannot remove this.
+- **Candidates for the step:**
+  - **A denser subphase than R_F assumed** (q_c 0.0217). Freeing the model's subphase density brings the
+    scale to 1, but needs ρ ≈ 0.365–0.37, 10 % above water.
+  - **A loss on the plateau at long footprints,** the same direction as S8's start (#557).
+  - **The normalisation itself.**
+  - Rate correction is ruled out: the sidecar's optional term caps it at 0.19 % on the plateau.
+- **On two older lipid-only curves from another campaign** (0.001 Å⁻¹ steps, one point on the edge), a free
+  Gaussian lands at σ_Q 5.2×10⁻⁴ on one, near the 3.85×10⁻⁴ median here. That is evidence the method works
+  where the edge is sampled. But their low-q χ² also stays in the thousands.
+
+**Rows:**
+
+| # | Need | Data wanted | Returned as | Goes in | Blocks | `DATA_NEEDS` | Status |
+|---|---|---|---|---|---|---|---|
+| A12 | **The edge in fine steps, on the sample's own run** | In each specular series, 0.019–0.025 Å⁻¹ at 0.0005 or 0.00025 steps (6 or 18 extra points; `focus_and_resolution` §6), with the plateau below it, same absorber and slits as the rest of that scan. Once per beamtime also on the bare subphase | σ_Q, and the kernel's tail fraction with the core and tail widths held (the study's default), with qoff, per series; the edge fit's χ²/dof | the sidecar's `sqz`, extended to carry the kernel shape (core σ, tail σ, fraction), not one width; a study in `docs/studies/` | A per-run kernel a fit can use. Today's 0.00125 steps put the NX 2026-09 edge between two points. It also tells which kernel shape is right, which today's steps cannot | — (`focus_and_resolution` §6 is the design) | open; needs a beamtime |
+| A13 | **The beam at the sample, for each S1 gap used** | For every S1 vertical gap a reflectivity uses (20, 100 and 200 µm here), the height-scan images (or a knife edge) at the sample position. Plus the S1 slit scan at the same gaps. Same focus setting as the run | The beam's vertical profile at the sample per gap: core and tail widths and fractions, and the transmitted fraction against the Monc/Monp ratios. From it, each point's footprint length (beam height / sin α) | a column or optional term in the sidecar (per-point footprint, with its error); `docs/studies/focus_and_resolution` | A computed footprint, not a slit-gap bound. Then: whether S8's low start (#557) and the plateau step track footprint length; whether the kernel changes with the gap (the study saw no change from 0.04 to 0.2 mm, on one run) | — | open; partly in hand, if the height scans exist at these gaps |
+| A14 | **A slit-matched overlap at a slit change** | At each join where S1 opens, the first 4–5 points of the later scan repeated at the earlier scan's S1 gap (here S8's start at 20 µm, S9's at 100 µm), same absorber, back to back | The step between the two gaps at the same Qz, with its error, set beside the join's fitted step and ln(Monc/Monp). Also the within-scan trend against footprint at each gap | `docs/studies/` (with #231's P29 check) | #557: whether the S1 opening itself, through the monitor or the beam's tail, makes the tension at joins 2 and 3 | — | open; needs a beamtime |
+| A15 | **The subphase, and the bare-subphase level step** | The subphase of each sample, recorded (composition, or its measured q_c). Plus the bare subphase's reflectivity with the same layout (plateau, edge, and 0.02–0.06 Å⁻¹), same day, same slits | q_c and qoff fitted at the edge; on the bare subphase, R/R_F just above the edge (0.026–0.04) against the plateau. For water that ratio should be 1 within the errors | the sidecar's normalisation block (the R_F used: q_c or ρ, β, energy, at nominal Qz); `docs/studies/` | Whether the 5 % plateau-vs-above-edge step on NX DPPC is the instrument or normalisation (it would show on bare water too), or the film or subphase (it wouldn't). And so whether an XModFit fit should free the subphase density | A6's bare-water run can serve, if it covers the edge in fine steps | open |
+
+**What the XModFit side needs in the sidecar, beyond these rows:**
+
+- **The R_F the curve was divided by:** q_c or ρ, β, the energy, and that it is evaluated at the nominal Qz.
+  Today the `normalisation` block carries only the factor; q_c is in the provenance.
+- **The kernel as a shape:** a core and a tail with their fraction, rather than one σ_Q.
+- **When A13 is done, the per-point footprint.**
+
+The XModFit side applies the kernel inside its forward model: it smears the film's R at q + qoff, then divides
+by that R_F. So the reader should not correct the data for resolution.
+
+**Most informative first:**
+
+- **A12 and A15 together, on one sample and its bare subphase:** about 20 extra points per series and one
+  short bare-subphase run.
+- **A13 may need no new beam time** if the height scans at these gaps exist.
+- **A14 is the direct test of #557.**
