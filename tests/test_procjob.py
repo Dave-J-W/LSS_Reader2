@@ -27,6 +27,24 @@ def _job_raises(progress):
     raise ValueError('no line in the range')
 
 
+def _job_soft(progress, n, pause):
+    """A job that keeps what it finished: at a cancel, ('stopped', steps done); else ('done', n)."""
+    progress.start(total=n, text='steps')
+    for k in range(n):
+        time.sleep(pause)
+        try:
+            progress.step()
+        except pg.Cancelled:
+            return ('stopped', k + 1)
+    return ('done', n)
+
+
+def _job_deaf(progress, seconds):
+    """A job that never looks at its progress (a hung fit)."""
+    time.sleep(seconds)
+    return 'late'
+
+
 @pytest.fixture
 def no_spare():
     procjob.stop()
@@ -58,6 +76,72 @@ def test_cancel_ends_the_process_at_once(no_spare):
     assert t.cancelled and not t.process.is_alive()
     with pytest.raises(pg.Cancelled):
         t.get()
+
+
+def test_the_immediate_stop_is_the_default(no_spare):
+    t = procjob.ProcessTask(_job_steps, (2, 0.0), label='quick', track=False)
+    assert t.soft_stop_s is None and t.get(60) == 1 and t.stopped is False
+    assert procjob.SOFT_STOP_S == 10.0
+
+
+def _cancel_after(t, seconds):
+    time.sleep(seconds)
+    t0 = time.perf_counter()
+    t.progress.cancel()
+    return t0
+
+
+def test_a_soft_stop_returns_the_jobs_partial_result(no_spare):
+    t = procjob.ProcessTask(_job_soft, (400, 0.05), label='soft', track=False, soft_stop_s=5)
+    t0 = _cancel_after(t, 0.5)
+    out = t.get(10)
+    assert time.perf_counter() - t0 < 3
+    assert out[0] == 'stopped' and 0 < out[1] < 400
+    assert t.error is None and t.stopped and not t.cancelled and t.progress.cancelled
+    t.process.join(3)
+    assert not t.process.is_alive()
+
+
+def test_a_soft_stop_ends_the_process_after_its_bound(no_spare):
+    t = procjob.ProcessTask(_job_deaf, (30,), label='deaf', track=False, soft_stop_s=0.5)
+    t0 = _cancel_after(t, 0.3)
+    assert t.wait(10) and time.perf_counter() - t0 < 0.5 + 3
+    assert t.cancelled and not t.stopped and not t.process.is_alive()
+    with pytest.raises(pg.Cancelled, match='no result within'):
+        t.get()
+
+
+def test_a_soft_stop_of_a_job_that_does_not_keep_a_result(no_spare):
+    t = procjob.ProcessTask(_job_steps, (400, 0.05), label='steps', track=False, soft_stop_s=5)
+    t0 = _cancel_after(t, 0.5)
+    assert t.wait(10) and time.perf_counter() - t0 < 3
+    assert t.cancelled and not t.stopped
+    with pytest.raises(pg.Cancelled, match='^cancelled$'):           # the child's own, sent back
+        t.get()
+
+
+def test_a_soft_stop_on_a_warm_spare(no_spare):
+    procjob.warm()
+    for _ in range(100):
+        if procjob._spare is not None:
+            break
+        time.sleep(0.05)
+    spare = procjob._spare
+    assert spare is not None and spare[2] is not None                 # the event, made with the spare
+    t = procjob.ProcessTask(_job_soft, (400, 0.05), label='soft', track=False, soft_stop_s=5)
+    assert t.process is spare[0]
+    _cancel_after(t, 0.5)
+    out = t.get(10)
+    assert out[0] == 'stopped' and 0 < out[1] < 400 and t.stopped
+
+
+def test_kill_ends_a_soft_stop_job_at_once(no_spare):
+    t = procjob.ProcessTask(_job_deaf, (30,), label='deaf', track=False, soft_stop_s=20)
+    time.sleep(0.3)
+    t0 = time.perf_counter()
+    t.kill()
+    assert t.wait(10) and time.perf_counter() - t0 < 5
+    assert t.cancelled and not t.process.is_alive()
 
 
 def test_a_warm_spare_is_taken_by_the_next_job(no_spare):

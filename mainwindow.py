@@ -4835,7 +4835,7 @@ class MainWindow (QMainWindow):
             p.finish()
             self.statusProgress.refresh()
 
-    def runInBackground(self,label,fn,*args,process=False,on_partial=None,**kwargs):
+    def runInBackground(self,label,fn,*args,process=False,on_partial=None,soft_stop_s=None,**kwargs):
         """Run ``fn(progress, *args, **kwargs)`` on a worker thread (lss_core.progress.BackgroundTask: no Qt
         object may be touched in it) while this window keeps handling events and the status bar shows its
         progress with a Cancel button; returns the result, or raises what ``fn`` raised (``progressmod.Cancelled``
@@ -4844,13 +4844,14 @@ class MainWindow (QMainWindow):
         (lss_core.procjob: ``fn`` module-level, its arguments and result pickle), so that a long fit holding the GIL
         does not slow the window, and Cancel ends it at once; a thread when worker processes are off. The task is
         ``backgroundTasks[label]`` while it runs. ``on_partial``: given what the task emitted since its last call
-        (waitForTask)."""
+        (waitForTask). ``soft_stop_s`` (not passed to ``fn``): in a process, Cancel asks the job to stop and waits that
+        long for its partial result (procjob.ProcessTask); None, Cancel ends the process at once."""
         if label in self.backgroundLabels:
             self.notify('%s is already running; wait for it or press Cancel in the status bar.' % label,
                         title=label,level='info')
             return statusprogress.BUSY
         self.backgroundLabels.add(label)
-        task=(procjob.start(fn,args,kwargs,label=label) if process else
+        task=(procjob.start(fn,args,kwargs,label=label,soft_stop_s=soft_stop_s) if process else
               progressmod.BackgroundTask(fn,args,kwargs,label=label))
         tasks=self.__dict__.setdefault('backgroundTasks',{})
         tasks[label]=task

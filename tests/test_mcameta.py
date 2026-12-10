@@ -6,8 +6,10 @@ pages draw. Seven-element data is synthetic (tests/synthetic/mca_elements.py), w
 Task 3: the Alternative fits' job (lss_core.procjob.fit_alternatives_job) and series (mcameta.AlternativesData), with a
 test fake of fitbench's fit_candidates_series (its module is not here before gidder's sync)."""
 import dataclasses
+import functools
 import pickle
 import sys
+import time
 import types
 import warnings
 
@@ -288,9 +290,11 @@ class FakeCandidateSeries:
 FAKE_KINDS = ('gauss', 'tail', 'voigttail', 'mixtail', 'tails2')
 
 
-def fake_fit_candidates_series(x, ys, *, window, rates_mcps=None, kinds=FAKE_KINDS, progress=None, stop=None):
+def fake_fit_candidates_series(x, ys, *, window, rates_mcps=None, kinds=FAKE_KINDS, progress=None, stop=None,
+                               pause=0.0):
     """A test fake of fitbench's fit_candidates_series: per point, a ShapeFit per kind whose area is the point's raw
-    counts in the window times the channel width; stop() checked before each point, progress(i, n) after each."""
+    counts in the window times the channel width. As gidder's: progress(0, n) once the sum is fitted, then stop()
+    checked between points and progress(i, n) after each, i the points done. ``pause``: s per point (the fake only)."""
     x = np.asarray(x, float)
     ys = [np.asarray(y, float) for y in ys]
     n = len(ys)
@@ -302,15 +306,34 @@ def fake_fit_candidates_series(x, ys, *, window, rates_mcps=None, kinds=FAKE_KIN
         return {k: FakeShapeFit(model=y.copy(), chi2=float(inw.sum()), dof=float(inw.sum() - 3),
                                 area=float(y[inw].sum() * step), area_err=float(np.sqrt(y[inw].sum()) * step))
                 for k in kinds}
+    total = one(np.sum(ys, axis=0))
+    if progress is not None:
+        progress(0, n)
     points = [{k: None for k in kinds} for _ in range(n)]
     for i, y in enumerate(ys):
         if stop is not None and stop():
             break
+        time.sleep(pause)
         points[i] = one(y)
         if progress is not None:
             progress(i + 1, n)
-    return FakeCandidateSeries(kinds=tuple(kinds), names=tuple(k.title() for k in kinds), sum=one(np.sum(ys, axis=0)),
+    return FakeCandidateSeries(kinds=tuple(kinds), names=tuple(k.title() for k in kinds), sum=total,
                                points=points, seconds=0.25)
+
+
+def _install_fake(pause=0.0):
+    mod = types.ModuleType('lss_core.fitcore.shapes')
+    mod.fit_candidates_series = functools.partial(fake_fit_candidates_series, pause=pause)
+    return mod
+
+
+def _alt_job_with_fake(progress, pause, *args):
+    """In a worker process: put the test fake in place of lss_core.fitcore.shapes there (the parent's monkeypatch
+    does not cross the spawn), then run the real job."""
+    mod = _install_fake(pause)
+    sys.modules['lss_core.fitcore.shapes'] = mod
+    lss_core.fitcore.shapes = mod
+    return procjob.fit_alternatives_job(progress, *args)
 
 
 @pytest.fixture
@@ -455,6 +478,119 @@ def test_the_docstrings_say_no_stand_in_numbers_are_made():
     for doc in (M.__doc__, M.AlternativesData.__doc__, M.build_alternatives.__doc__,
                 procjob.fit_alternatives_job.__doc__):
         assert 'no stand-in' in ' '.join(doc.lower().split())
-    for name in ('tail_share', 'tail_length_kev'):
-        assert "gidder's PR" in ' '.join(getattr(M.AlternativesData, name).__doc__.split())
     assert '100 * (area / step * norm) / fitlines_I - 100' in M.AlternativesData.area_pct.__doc__
+    assert 'counts × keV, as fitbench reports' in ' '.join(M.AlternativesData.area_pct.__doc__.split())
+
+
+class _Recording(pg.Progress):
+    """A Progress that keeps every ``done`` it is set to."""
+
+    def __init__(self):
+        super().__init__('alt')
+        self.dones = []
+
+    def update(self, done=None, total=None, text=None):
+        self.dones.append(done)
+        super().update(done=done, total=total, text=text)
+
+
+def test_the_job_steps_once_per_point_and_not_for_the_sum(fake_shapes):
+    x, ys = _spectra()
+    p = _Recording()
+    procjob.fit_alternatives_job(p, x, ys, (4.6, 5.4), None)
+    assert p.dones == [1.0, 2.0, 3.0, 4.0]                  # fitbench's progress(0, n) after the sum: no step
+
+
+def test_a_thread_task_cancelled_returns_the_partial_result(fake_shapes):
+    """The window's path with worker processes off (the suite): procjob.start gives a thread, and Cancel keeps the
+    points finished (error None, the progress cancelled)."""
+    fake_shapes.fit_candidates_series = functools.partial(fake_fit_candidates_series, pause=0.1)
+    x, ys = _spectra(P=20)
+    t = procjob.start(procjob.fit_alternatives_job, (x, ys, (4.6, 5.4), None), label='alt',
+                      soft_stop_s=procjob.SOFT_STOP_S)
+    assert isinstance(t, pg.BackgroundTask)
+    for _ in range(200):
+        if (t.progress.done or 0) >= 2:
+            break
+        time.sleep(0.02)
+    t.cancel()
+    cs = t.get(30)
+    assert t.error is None and t.progress.cancelled
+    k = sum(all(p[kk] is not None for kk in FAKE_KINDS) for p in cs.points)
+    assert 2 <= k < 20 and all(all(p[kk] is None for kk in FAKE_KINDS) for p in cs.points[k:])
+
+
+@pytest.fixture
+def no_spare():
+    procjob.stop()
+    yield
+    procjob.stop()
+
+
+def test_stop_in_a_worker_process_keeps_the_points_finished(no_spare):
+    x, ys = _spectra(P=20)
+    t = procjob.ProcessTask(_alt_job_with_fake, (0.2, x, ys, (4.6, 5.4), None), label='alt', track=False,
+                            soft_stop_s=5)
+    for _ in range(600):
+        if (t.progress.fraction or 0) >= 0.1 or t.done:
+            break
+        time.sleep(0.05)
+    t.cancel()
+    cs = t.get(20)
+    assert t.error is None and t.stopped
+    filled = [all(p[kk] is not None for kk in FAKE_KINDS) for p in cs.points]
+    k = sum(filled)
+    assert 1 <= k < 20 and filled == [True] * k + [False] * (20 - k)
+    a = M.build_alternatives(cs, np.arange(1.0, 21.0), {}, np.ones(20), None, None, 0.01)
+    assert a.partial is True
+
+
+def test_more_points_than_frames_or_names_not_one_per_kind_raise():
+    long = FakeCandidateSeries(kinds=('gauss',), names=('G',), sum={},
+                               points=[dict(gauss=FakeShapeFit(area=1.0))] * 3)
+    with pytest.raises(ValueError, match='3 fitted points for 2 frames'):
+        M.build_alternatives(long, [1, 2], {}, [1.0, 1.0], None, None, 0.5)
+    odd = FakeCandidateSeries(kinds=('gauss', 'tail'), names=('G',), sum={}, points=[])
+    with pytest.raises(ValueError, match='1 names for 2 shapes'):
+        M.build_alternatives(odd, [1], {}, [1.0], None, None, 0.5)
+
+
+def test_bad_values_are_nan_not_errors():
+    pts = [dict(gauss=FakeShapeFit(area=None, at_bound=np.array(['fwhm']), params=dict(tail_share='n/a'))),
+           dict(gauss=FakeShapeFit(area=-2.0, area_err=0.5, at_bound=np.array([]), params=dict(tail_share=0.2))),
+           dict(gauss=FakeShapeFit(area=1.0, area_err=0.1, at_bound=np.array(['tail_share']),
+                                   params=dict(tail_share=0.4)))]
+    cs = FakeCandidateSeries(kinds=('gauss',), names=('G',), sum={}, points=pts)
+    a = M.build_alternatives(cs, [1, 2, 3], {}, [1.0, 1.0, 1.0], None, None, 1.0)
+    assert np.isnan(a.area('gauss')[0])
+    assert a.at_bound_share('gauss') == pytest.approx(1 / 2)      # point 0 (no area) not counted; arrays are fine
+    assert _eq(a.tail_share('gauss'), [np.nan, 0.2, 0.4])          # 'n/a' is not a number: NaN
+    assert _eq(a.err_pct('gauss'), [np.nan, 25.0, 10.0])           # of |area|: positive for a negative area
+
+
+def test_param_and_param_at_bound():
+    pts = [dict(mix=FakeShapeFit(area=1.0, params=dict(broad_share=0.3, broad_width_ratio=2.5, voigt_gamma=0.01),
+                                 at_bound=['broad_width_ratio'])),
+           dict(mix=FakeShapeFit(area=1.0, params=dict(broad_share=0.35, broad_width_ratio=2.0), at_bound=[])),
+           None]
+    cs = FakeCandidateSeries(kinds=('mix',), names=('Mixture',), sum={}, points=pts)
+    a = M.build_alternatives(cs, [1, 2, 3], {}, [1.0, 1.0, 1.0], None, None, 1.0)
+    assert _eq(a.param('mix', 'broad_share'), [0.3, 0.35, np.nan])
+    assert _eq(a.param('mix', 'step_height'), [np.nan] * 3)       # a part the shape does not have: NaN
+    assert _eq(a.param('mix', 'voigt_gamma'), [0.01, np.nan, np.nan])
+    assert a.param_at_bound('mix', 'broad_width_ratio').tolist() == [True, False, False]
+    assert a.param_at_bound('mix', 'broad_share').dtype == bool and not a.param_at_bound('mix', 'broad_share').any()
+    assert _eq(a.tail_share('mix'), a.param('mix', 'tail_share'))
+    assert M.RATE_PARAMS == ('tail_share', 'tail_length', 'step_over_peak', 'broad_share')
+    assert 'voigt_gamma' not in M.RATE_PARAMS
+
+
+def test_a_shapes_module_that_fails_otherwise_is_off_and_says_why(monkeypatch):
+    def broken(name, *a, **k):
+        if name == M.SHAPES_MODULE:
+            raise RuntimeError('a broken sync')
+        return real(name, *a, **k)
+    real = M.importlib.import_module
+    monkeypatch.setattr(M, 'import_error', None)
+    monkeypatch.setattr(M.importlib, 'import_module', broken)
+    assert M.alternatives_available() is False and 'a broken sync' in M.import_error

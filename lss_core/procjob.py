@@ -13,8 +13,11 @@ Windows, against tens of seconds of fitting).
 ``done``, ``result``, ``error``, ``seconds``, ``cancelled``, ``wait``, ``cancel``, ``get``). ``fn(progress, *args,
 **kwargs)`` runs in a spawned process with a Progress of its own, whose fraction and text are sent back about every
 0.15 s and copied into ``progress``. Cancel (``cancel()`` or the status bar's Cancel on ``progress``) ends the process;
-``error`` is then ``Cancelled``. ``fn``, the arguments and the result must pickle, and ``fn`` must be a module-level
-function of a module that does not import Qt (the child never imports the window).
+``error`` is then ``Cancelled``. With ``soft_stop_s`` (a soft stop, opt-in: the Alternative fits, whose Stop keeps the
+points finished) the cancel is passed to the child's Progress instead, and the job's own result comes back
+(``stopped``), within that bound or the process is ended; ``kill()`` ends it at once. ``fn``, the arguments and the
+result must pickle, and ``fn`` must be a module-level function of a module that does not import Qt (the child never
+imports the window).
 
 ``start(fn, args, kwargs, label)``: a ProcessTask, or a BackgroundTask (a thread) when worker processes are off (the
 pool was not started: ``$LSS_READER_PROCESSES=0``, as in the test suite, or Preferences' "on worker processes" off)
@@ -42,6 +45,7 @@ import time
 from . import progress as progressmod
 
 SEND_EVERY = 0.15        # s between the child's progress messages
+SOFT_STOP_S = 10.0       # s a soft stop waits for the job's partial result (the Alternative fits) before ending it
 _SCALE = 1000.0          # the parent's Progress counts the child's fraction in thousandths
 WARM = ('numpy', 'scipy.optimize', 'lss_core.fitcore.fluorescence', 'lss_core.fitcore.peaks')
 
@@ -49,8 +53,9 @@ _lock = threading.Lock()
 _spare = None            # (process, connection) of the spare waiting for a job, or None
 
 
-def _spare_main(conn, warm):
-    """A spare: make the imports, then wait for one job (fn, args, kwargs) and run it; None ends it."""
+def _spare_main(conn, warm, stop_event=None):
+    """A spare: make the imports, then wait for one job (fn, args, kwargs) and run it; None ends it. ``stop_event``:
+    the soft stop's request, inherited at the spare's start (one spare serves one job)."""
     import importlib
     for m in warm:
         try:
@@ -63,16 +68,20 @@ def _spare_main(conn, warm):
         return
     if job is None:
         return
-    _child(conn, *job)
+    _child(conn, *job, stop_event=stop_event)
 
 
 def _new_spare():
+    """(process, connection, stop event) of a new spare. The event is made with the process and inherited: spawn's
+    synchronisation objects cannot be sent through a pipe, and a second thread reading the child's connection while
+    its report thread writes it is not documented as safe."""
     ctx = multiprocessing.get_context('spawn')
     parent, child = ctx.Pipe(duplex=True)
-    proc = ctx.Process(target=_spare_main, args=(child, WARM), daemon=True, name='lss-job')
+    ev = ctx.Event()
+    proc = ctx.Process(target=_spare_main, args=(child, WARM, ev), daemon=True, name='lss-job')
     proc.start()
     child.close()
-    return proc, parent
+    return proc, parent, ev
 
 
 def warm():
@@ -115,9 +124,11 @@ class JobFailed(RuntimeError):
     """The job's process ended without a result (killed, out of memory), or its result could not be sent back."""
 
 
-def _child(conn, fn, args, kwargs):
+def _child(conn, fn, args, kwargs, stop_event=None):
     """In the child: run ``fn`` with a Progress of its own, sending ('p', fraction, text) now and then, ('f', obj)
-    for each ``progress.emit(obj)``, then ('r', result) or ('e', error)."""
+    for each ``progress.emit(obj)``, then ('r', result) or ('e', error). ``stop_event`` set (a soft stop): the report
+    thread cancels the child's Progress at its next tick, so the job's next ``step``/``update``/``check`` raises
+    Cancelled; a job that catches it returns what it finished."""
     p = progressmod.Progress('job')
     send_lock = threading.Lock()
 
@@ -130,6 +141,8 @@ def _child(conn, fn, args, kwargs):
     def report():
         last = None
         while not stop.wait(SEND_EVERY):
+            if stop_event is not None and not p.cancelled and stop_event.is_set():
+                p.cancel()
             s = p.snapshot()
             now = (s.fraction, s.text)
             if now != last:
@@ -158,24 +171,33 @@ def _child(conn, fn, args, kwargs):
 
 
 class ProcessTask:
-    """``fn(progress, *args, **kwargs)`` in a process of its own; see the module's docstring."""
+    """``fn(progress, *args, **kwargs)`` in a process of its own; see the module's docstring.
 
-    def __init__(self, fn, args=(), kwargs=None, label='', progress=None, track=True):
+    ``soft_stop_s``: None (the default, Fit lines' jobs) ends the process at once on cancel. A number (a soft stop,
+    ``SOFT_STOP_S`` for the Alternative fits) asks the child's job to stop instead: its Progress is cancelled, a job
+    that catches that returns what it finished, and that result is ``result`` (``stopped`` True, ``error`` None); a
+    job that does not ends with its own Cancelled. Without a result within ``soft_stop_s`` seconds of the cancel, the
+    process is ended and ``error`` is Cancelled. ``kill()`` ends it at once in either mode (the window's close)."""
+
+    def __init__(self, fn, args=(), kwargs=None, label='', progress=None, track=True, soft_stop_s=None):
         self.fn, self.args, self.kwargs = fn, tuple(args), dict(kwargs or {})
         self.progress = progress if progress is not None else progressmod.Progress(label, track=track)
         self.progress.update(done=0, total=_SCALE)
         self.label = label or self.progress.label
+        self.soft_stop_s = None if soft_stop_s is None else float(soft_stop_s)
         self.result = None
         self.error = None
         self.seconds = None
+        self.stopped = False                     # a soft stop returned the job's (partial) result
         self.partials = collections.deque()
+        self._kill = False
         self._done = threading.Event()
         self._t = time.perf_counter()
         spare = _take_spare()
         try:
             if spare is None:
                 spare = _new_spare()
-            self.process, self._conn = spare
+            self.process, self._conn, self._stop_event = spare
             self._conn.send((fn, self.args, self.kwargs))
         except BaseException:
             self.progress.finish()
@@ -186,13 +208,24 @@ class ProcessTask:
         self.thread.start()
 
     def _watch(self):
-        """In the parent: copy the child's progress, take its result, end it when cancelled."""
+        """In the parent: copy the child's progress, take its result, end it when cancelled (at once, or after a soft
+        stop's bound)."""
+        deadline = None
         try:
             while True:
-                if self.progress.cancelled:
+                if self._kill or (self.progress.cancelled and self.soft_stop_s is None):
                     self._end()
                     self.error = progressmod.Cancelled('cancelled')
                     return
+                if self.progress.cancelled:
+                    if deadline is None:
+                        self._stop_event.set()
+                        deadline = time.monotonic() + self.soft_stop_s
+                    elif time.monotonic() >= deadline:
+                        self._end()
+                        self.error = progressmod.Cancelled('cancelled: no result within %g s of Stop'
+                                                           % self.soft_stop_s)
+                        return
                 try:
                     ready = self._conn.poll(0.05)
                     msg = self._conn.recv() if ready else None
@@ -218,6 +251,7 @@ class ProcessTask:
                         pass
                 elif kind == 'r':
                     self.result = msg[1]
+                    self.stopped = deadline is not None
                     return
                 else:
                     self.error = msg[1]
@@ -256,6 +290,11 @@ class ProcessTask:
     def cancel(self):
         self.progress.cancel()
 
+    def kill(self):
+        """End the process at once, in either mode (no result is kept)."""
+        self._kill = True
+        self.progress.cancel()
+
     def get(self, timeout=None):
         if not self._done.wait(timeout):
             raise TimeoutError('%s still running after %s s' % (self.label or 'task', timeout))
@@ -264,13 +303,14 @@ class ProcessTask:
         return self.result
 
 
-def start(fn, args=(), kwargs=None, label=''):
+def start(fn, args=(), kwargs=None, label='', soft_stop_s=None):
     """A ProcessTask for ``fn``, or a BackgroundTask (a thread) when worker processes are off or a process cannot be
-    started; see the module's docstring."""
+    started; see the module's docstring. ``soft_stop_s``: ProcessTask's; a thread ignores it, as it already stops
+    softly (the job and the window share one Progress)."""
     from . import procpool
     if procpool.state() != 'off':
         try:
-            return ProcessTask(fn, args, kwargs, label=label)
+            return ProcessTask(fn, args, kwargs, label=label, soft_stop_s=soft_stop_s)
         except Exception:                         # no process (a frozen build without freeze_support, a limit)
             pass
     return progressmod.BackgroundTask(fn, args, kwargs, label=label)
@@ -312,10 +352,11 @@ def fit_alternatives_job(progress, x, ys, window, rates):
     ``x``: the full energy axis (keV); ``ys``: the raw summed counts of the chosen elements, one whole spectrum per
     point; ``window``: Fit lines' (lo, hi) keV; ``rates``: the summed rate per point (Mcps), or None.
 
-    fitbench's ``progress(i, n)`` (after each point; ``i`` taken as the points done, to be confirmed with gidder's PR)
-    sets the job's progress; its ``stop()`` is True once the job is cancelled, and fitbench then returns the points it
-    finished: so a cancel caught here (``Cancelled`` from ``check``) does not raise, and the job returns that partial
-    ``CandidateSeries`` (it pickles: it crosses the process boundary). The module is imported here only; without it
+    fitbench's ``progress(i, n)`` (gidder: ``i`` the points done, 1..n, after each point, and once ``progress(0, n)``
+    after the sum is fitted, before the first point: no step) sets the job's progress; its ``stop()``, checked
+    between points, is True once the job is cancelled, and fitbench then returns the points it finished: so a cancel
+    caught here (``Cancelled`` from ``check``) does not raise, and the job returns that partial ``CandidateSeries``
+    (it pickles: it crosses the process boundary; in a worker process, ``soft_stop_s`` brings it back). The module is imported here only; without it
     (before gidder's sync) the job raises ImportError, and the window does not offer it
     (``mcameta.alternatives_available``). No stand-in numbers are made."""
     import importlib
@@ -328,6 +369,8 @@ def fit_alternatives_job(progress, x, ys, window, rates):
     p.start(total=n, text='Fitting the alternative shapes')
 
     def on_point(i, total):
+        if i <= 0:                               # the sum is fitted, no point yet: nothing to step
+            return
         try:
             p.update(done=min(float(i), float(total)), total=float(total))
         except progressmod.Cancelled:

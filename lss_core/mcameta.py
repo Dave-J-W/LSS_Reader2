@@ -108,13 +108,25 @@ SHAPES_MODULE = 'lss_core.fitcore.shapes'
 WAITS = "waits for fitbench's fit_candidates_series (xrf-fitbench, gidder's sync)"
 
 
+RATE_PARAMS = ('tail_share', 'tail_length', 'step_over_peak', 'broad_share')   # page 5, against the summed rate;
+# voigt_gamma is held (not fitted), so it is not plotted against rate
+
+import_error = None       #: why the shapes module failed to import with an error other than ImportError, or None
+
+
 def shapes_module():
     """fitbench's ``lss_core.fitcore.shapes`` with its ``fit_candidates_series``, or None while it is not there
-    (imported only when asked: never at this module's import)."""
+    (imported only when asked: never at this module's import). A module that raises anything else at import is
+    taken as not there too, so that the window stays up and says ``WAITS``; its error is kept in ``import_error``."""
+    global import_error
     try:
         m = importlib.import_module(SHAPES_MODULE)
     except ImportError:
         return None
+    except Exception as e:                       # a broken sync: off, and say why
+        import_error = '%s: %s' % (type(e).__name__, e)
+        return None
+    import_error = None
     return m if callable(getattr(m, 'fit_candidates_series', None)) else None
 
 
@@ -181,13 +193,30 @@ class AlternativesData:
                     pass
         return out
 
-    def _param(self, kind, key):
+    def param(self, kind, key):
+        """``params[key]`` of each point's fit of ``kind`` (P,). fitbench's ``ShapeFit.params`` is one flat dict of
+        floats (lengths in keV); a key is absent when the shape has no such part, and is then NaN here, as is a value
+        that is not a number. The keys: tail_share, tail_length; step_height, step_over_peak; broad_share,
+        broad_width_ratio; high_tail_share, high_tail_length; voigt_gamma (held, not fitted)."""
         out = _nan_series(self.P)
         for i in range(self.P):
             f = self.fit(i, kind)
             params = getattr(f, 'params', None) if f is not None else None
             if params and key in params and params[key] is not None:
-                out[i] = float(params[key])
+                try:
+                    out[i] = float(params[key])
+                except (TypeError, ValueError):
+                    pass
+        return out
+
+    def param_at_bound(self, kind, key):
+        """True per point where the fit of ``kind`` has ``key`` at its bound (``at_bound`` lists the same key names
+        as ``params``); False where there is no fit (P,) bool."""
+        out = np.zeros(self.P, bool)
+        for i in range(self.P):
+            f = self.fit(i, kind)
+            b = getattr(f, 'at_bound', None) if f is not None else None
+            out[i] = b is not None and key in list(b)
         return out
 
     def area(self, kind):
@@ -196,9 +225,9 @@ class AlternativesData:
 
     def area_pct(self, kind):
         """The shape's area against Fit lines' I, in %: ``100 * (area / step * norm) / fitlines_I - 100``. fitbench's
-        ``area`` is the shape's integral over keV on the raw summed counts; over the channel width ``step`` it is
-        counts, and times ``norm`` it is in the normalised units of the spectrum Fit lines fitted, so it is
-        compared to Fit lines' I of the same point. NaN where either is missing."""
+        ``area`` is the shape's integral over keV on the raw summed counts (counts × keV, as fitbench reports); over
+        the channel width ``step`` it is counts, and times ``norm`` it is in the normalised units of the spectrum Fit
+        lines fitted, so it is compared to Fit lines' I of the same point. NaN where either is missing."""
         with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
             a = self.area(kind) / float(self.step) * np.asarray(self.norm, float)
             out = 100.0 * a / np.asarray(self.fitlines_I, float) - 100.0
@@ -229,14 +258,12 @@ class AlternativesData:
         return self._attr(kind, 'r1')
 
     def tail_share(self, kind):
-        """The tail's share per point, from the ShapeFit's ``params['tail_share']``; NaN for a shape without it.
-        The key name is to be confirmed with gidder's PR (fitbench's shapes)."""
-        return self._param(kind, 'tail_share')
+        """The tail's share per point: ``param(kind, 'tail_share')``; NaN for a shape without a tail."""
+        return self.param(kind, 'tail_share')
 
     def tail_length_kev(self, kind):
-        """The tail's length (keV) per point, from ``params['tail_length']``; NaN for a shape without it. The key
-        name is to be confirmed with gidder's PR (fitbench's shapes)."""
-        return self._param(kind, 'tail_length')
+        """The tail's length (keV) per point: ``param(kind, 'tail_length')``; NaN for a shape without a tail."""
+        return self.param(kind, 'tail_length')
 
     def top_counts(self, i, kind=None):
         """The top of point ``i``'s model (counts): of ``kind``, or with ``kind`` None the highest of its shapes'
@@ -257,10 +284,10 @@ class AlternativesData:
         return np.array([self.top_counts(i, kind) for i in range(self.P)], float)
 
     def err_pct(self, kind):
-        """The area's stated error, in % of the area: ``100 * area_err / area``; NaN where fitbench could not state
-        it (``area_err`` NaN)."""
+        """The area's stated error, in % of the area: ``100 * area_err / |area|`` (positive also for a shape whose area
+        went negative); NaN where fitbench could not state it (``area_err`` NaN)."""
         with np.errstate(divide='ignore', invalid='ignore'):
-            out = 100.0 * self._attr(kind, 'area_err') / self.area(kind)
+            out = 100.0 * self._attr(kind, 'area_err') / np.abs(self.area(kind))
         out[~np.isfinite(out)] = np.nan
         return out
 
@@ -272,13 +299,14 @@ class AlternativesData:
     def at_bound_share(self, kind):
         """The share of the points with a finite area whose fit has a parameter at its bound (a non-empty
         ``at_bound``); NaN when no point has a finite area."""
+        a = self.area(kind)
         n = hit = 0
         for i in range(self.P):
-            f = self.fit(i, kind)
-            if f is None or not np.isfinite(float(getattr(f, 'area', np.nan))):
+            if not np.isfinite(a[i]):
                 continue
             n += 1
-            hit += bool(getattr(f, 'at_bound', None))
+            b = getattr(self.fit(i, kind), 'at_bound', None)
+            hit += b is not None and len(b) > 0          # a list or an array alike
         return hit / n if n else float('nan')
 
 
@@ -296,14 +324,19 @@ def _per_point(v, P, fill):
 def build_alternatives(cs, frame, x, fitlines_I, rates=None, norm=None, step=1.0):
     """An ``AlternativesData`` from fitbench's ``CandidateSeries`` ``cs`` of the P points ``frame``, with their x axes
     ``x`` (a dict), Fit lines' I per point, the summed rate per point (Mcps, or None), ``norm`` (per point, or one
-    number; None: 1.0) and ``step`` (keV). Points ``cs`` does not have (the job stopped before them) are None.
+    number; None: 1.0) and ``step`` (keV). Points ``cs`` does not have (the job stopped before them) are None; more
+    points than ``frame``, or ``names`` not one per kind, raise ValueError (the window passed other spectra).
     No fit is made and no stand-in number: everything is ``cs``'s."""
     frame = np.asarray(frame, float).reshape(-1)
     P = len(frame)
-    pts = list(getattr(cs, 'points', None) or [])[:P]
+    pts = list(getattr(cs, 'points', None) or [])
+    if len(pts) > P:
+        raise ValueError('%d fitted points for %d frames' % (len(pts), P))
     pts = [dict(p) if p is not None else None for p in pts] + [None] * (P - len(pts))
     kinds = tuple(getattr(cs, 'kinds', ()) or ())
     names = tuple(getattr(cs, 'names', ()) or kinds)
+    if len(names) != len(kinds):
+        raise ValueError('%d names for %d shapes' % (len(names), len(kinds)))
     partial = any(p is None or any(p.get(k) is None for k in kinds) for p in pts)
     seconds = getattr(cs, 'seconds', None)
     return AlternativesData(
