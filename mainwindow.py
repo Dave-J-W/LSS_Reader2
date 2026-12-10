@@ -2840,6 +2840,16 @@ class MainWindow (QMainWindow):
             ent=self.mcaElementsPage=self.makeMcaCheckPage(tabs,mcacheck.ELEMENTS)
         if ent is not None:
             tabs.setTabVisible(tabs.indexOf(ent['page']),on)
+        # the 'Element checks' sub-tab (#570 meta tabs, views.mcameta): after the Elements page, for the same reason,
+        # and shown exactly when it is
+        meta=getattr(self,'mcaMetaPage',None)
+        if on and meta is None:
+            from views import mcameta as metaview
+            meta=self.mcaMetaPage=self.makeMcaCheckPage(tabs,metaview.ELEMENT_CHECKS[0],pages=metaview.ELEMENT_CHECKS,
+                                                       name=metaview.NAME,tip=metaview.TIP,
+                                                       page_tip=metaview.PICK_TIP,point=False)
+        if meta is not None:
+            tabs.setTabVisible(tabs.indexOf(meta['page']),on)
 
     def mcaElementsPanelClicked(self,e,ev):
         """A click on one panel of the Elements page opens that element's spectrum in (b) of the Fit check (the sum's
@@ -15903,10 +15913,13 @@ class MainWindow (QMainWindow):
         tabs.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
         self.ui.PlotWidget.currentChanged.connect(lambda _i:self.mcaCheckRefresh())
 
-    def makeMcaCheckPage(self,tabs,layout):
-        """One sub-tab of ``layout`` (mcacheck) at the end of ``tabs``; its entry (also appended to mcaCheckPages)."""
+    def makeMcaCheckPage(self,tabs,layout,pages=None,name=None,tip=None,page_tip=None,point=True):
+        """One sub-tab of ``layout`` (mcacheck) at the end of ``tabs``; its entry (also appended to mcaCheckPages).
+        ``pages`` (#570 meta tabs): several layouts on one sub-tab, named ``name`` with tooltip ``tip``, picked in a
+        page picker (tooltip ``page_tip``) that swaps the layout drawn on its canvas (``layout``: the first shown);
+        ``point=False``: no spectrum spin box (pages along the scan, of no one spectrum)."""
         import mcacheck
-        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox
+        from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QSpinBox, QDoubleSpinBox, QComboBox
         from mplwidget import MplCanvas
         from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT
         n=len(self.mcaCheckPages)
@@ -15915,12 +15928,21 @@ class MainWindow (QMainWindow):
         v=QVBoxLayout(page)
         v.setContentsMargins(2,2,2,2)
         row=QHBoxLayout()
-        pick=QSpinBox(page)
-        pick.setObjectName('mcaCheckSpectrumSpinBox' if n==0 else 'mcaCheckSpectrumSpinBox%d' % n)
-        pick.setRange(1,1)
-        pick.setPrefix('spectrum ')
-        pick.setToolTip(layout.pick_tip or 'The spectrum shown in the single-fit panel, counted in the order of the selection; '
-                        'clicking a point of the result panel picks it too')
+        picker=None
+        if pages:
+            picker=QComboBox(page)
+            picker.setObjectName('mcaMetaPagePicker%d' % sum(1 for p in self.mcaCheckPages if p.get('pages')))
+            picker.addItems([p.name for p in pages])
+            picker.setToolTip(page_tip or '')
+            row.addWidget(picker)
+        pick=None
+        if point:
+            pick=QSpinBox(page)
+            pick.setObjectName('mcaCheckSpectrumSpinBox' if n==0 else 'mcaCheckSpectrumSpinBox%d' % n)
+            pick.setRange(1,1)
+            pick.setPrefix('spectrum ')
+            pick.setToolTip(layout.pick_tip or 'The spectrum shown in the single-fit panel, counted in the order of the '
+                            'selection; clicking a point of the result panel picks it too')
         play=half=None
         if layout.controls:             # Play and the partner window belong to the Fit check only
           play=QPushButton('Play',page)
@@ -15942,7 +15964,8 @@ class MainWindow (QMainWindow):
                         'the synthetic series, a line 1.65 x the detector\'s width, Kβ/Kα reads 0.005 with no '
                         'Kβ, and about 0.136 for 0.12 (the scaled width and the tail). A check of the physics, '
                         'not a measurement of the ratio')
-        row.addWidget(pick)
+        if pick is not None:
+            row.addWidget(pick)
         if layout.controls:
             row.addWidget(play)
             row.addWidget(half)
@@ -15960,16 +15983,60 @@ class MainWindow (QMainWindow):
         v.addWidget(host,1)
         axes=layout.build(canvas.figure)
         canvas.ax=axes.get('a') or canvas.figure.axes[0]
-        entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True)
+        entry=dict(layout=layout,page=page,canvas=canvas,axes=axes,pick=pick,play=play,half=half,dirty=True,
+                   pages=list(pages) if pages else None,index=0,picker=picker)
         self.mcaCheckPages.append(entry)
-        i=tabs.addTab(page,layout.name)
-        tabs.setTabToolTip(i,layout.tip)
-        pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
+        i=tabs.addTab(page,name or layout.name)
+        tabs.setTabToolTip(i,tip if tip is not None else layout.tip)
+        if pick is not None:
+            pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
+        if picker is not None:
+            picker.currentIndexChanged.connect(lambda k,e=entry:self.mcaMetaPageChanged(e,k))
         if layout.controls:
             play.clicked.connect(lambda _c=False,e=entry:self.mcaCheckPlay(e))
             half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
         canvas.mpl_connect('button_press_event',lambda ev,e=entry:self.mcaCheckClicked(e,ev))
         return entry
+
+    def mcaMetaPageChanged(self,e,k):
+        """The page picker of a sub-tab of several pages (#570 meta tabs) chose page ``k``: its layout is built anew on
+        the sub-tab's canvas and drawn (now if on show, else when shown)."""
+        if not e.get('pages') or not 0<=k<len(e['pages']):
+            return
+        e['index']=k
+        e['layout']=e['pages'][k]
+        fig=e['canvas'].figure
+        fig.clear()
+        e['axes']=e['layout'].build(fig)
+        e['canvas'].ax=e['axes'].get('a') or fig.axes[0]
+        e['state']=None
+        e['dirty']=True
+        self.mcaCheckRefresh()
+        e['canvas'].draw_idle()
+
+    def mcaMetaState(self):
+        """The state the Element checks pages draw (views.mcameta): ``meta``, the series of the per-element result
+        kept (lss_core.mcameta.element_checks) when it pairs with the rows on show (mcaElementsPaired), else None;
+        ``xkey`` and ``xlabel``, the MCA tab's x axis; ``method``, the method named; ``why``, why a kept result is not
+        drawn ('' when it is, or when none is kept)."""
+        from lss_core import mcameta
+        from views import mcameta as metaview
+        xkey=('frame','q','energy')[min(max(self.ui.mcaXAxisComboBox.currentIndex(),0),2)]
+        on=self.mcaElementsViewOn()
+        d=self.mcaElementsPaired() if on else None
+        why=''
+        if d is None and on and getattr(self,'mcaElementsData',None) is not None:
+            why=(self.mcaElementsStale() or 'the result rows on show were made anew since (a Sum All, a merge or an '
+                 'edit)')
+        meta=None
+        if d is not None:
+            try:
+                rows=np.asarray(getattr(self,'mcaIntData',None),float)
+            except (TypeError,ValueError):
+                rows=None
+            meta=mcameta.element_checks(d,rows)
+        return dict(meta=meta,xkey=xkey,xlabel=metaview.XLABELS[xkey],
+                    method=self.mcaElementsMethodText() if d is not None else '',why=why)
 
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""
@@ -15998,12 +16065,13 @@ class MainWindow (QMainWindow):
         if e is None or not e['dirty']:
             return
         st=self.mcaCheckState(e)
-        n=len(st.get('spectra') or []) if st else 0
-        e['pick'].blockSignals(True)
-        e['pick'].setRange(1,max(n,1))
-        self.mcaCheckPicked=min(self.mcaCheckPicked,max(n-1,0))
-        e['pick'].setValue(self.mcaCheckPicked+1)
-        e['pick'].blockSignals(False)
+        if e['pick'] is not None:
+            n=len(st.get('spectra') or []) if st else 0
+            e['pick'].blockSignals(True)
+            e['pick'].setRange(1,max(n,1))
+            self.mcaCheckPicked=min(self.mcaCheckPicked,max(n-1,0))
+            e['pick'].setValue(self.mcaCheckPicked+1)
+            e['pick'].blockSignals(False)
         if st:
             st['picked']=self.mcaCheckPicked
         e['state']=st
@@ -16018,7 +16086,9 @@ class MainWindow (QMainWindow):
         import mcacheck
         st=e.get('state')
         why=''
-        if st and st.get('elements_stale') and (e['layout'] is mcacheck.ELEMENTS or st.get('b_element')):
+        if e.get('pages'):
+            why=(st or {}).get('why') or ''        # the meta pages: their state says why (mcaMetaState)
+        elif st and st.get('elements_stale') and (e['layout'] is mcacheck.ELEMENTS or st.get('b_element')):
             why=st['elements_stale'](int(st.get('picked',0)))
         if why:
             e['canvas'].setToolTip(self.mcaElementsStaleTip(why))
@@ -16031,6 +16101,8 @@ class MainWindow (QMainWindow):
         """Show spectrum ``i`` (from 0) in the single-fit panel."""
         if stop:
             self.mcaCheckTimer.stop()
+        if e.get('pick') is None:               # a sub-tab of no one spectrum (the meta pages): nothing to pick here
+            return
         self.mcaCheckPicked=int(i)
         self.mcaCheckElement=None               # a spectrum picked shows the sum's own fit in (b)
         for p in self.mcaCheckPages:
@@ -16079,6 +16151,8 @@ class MainWindow (QMainWindow):
     def mcaCheckClicked(self,e,ev):
         """A click on a point of the result panel picks its spectrum; on the Elements page, on a panel opens it in (b)."""
         import mcacheck
+        if e.get('pages'):                      # the meta pages: a click does nothing
+            return
         if e['layout'] is mcacheck.ELEMENTS:
             self.mcaElementsPanelClicked(e,ev)
             return
@@ -16143,7 +16217,7 @@ class MainWindow (QMainWindow):
                 continue
             live['last']=k
         e=self.mcaCheckShown()
-        if live['last'] is None or e is None:
+        if live['last'] is None or e is None or e.get('pick') is None:
             return
         if not (e.get('state') or {}).get('live'):
             e['dirty']=True                 # shown since the start: built from the live fits now
@@ -16202,6 +16276,8 @@ class MainWindow (QMainWindow):
         Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
         from lss_core.fitcore import xrf_lines
+        if e is not None and e.get('pages'):
+            return self.mcaMetaState()          # the meta pages draw a state of their own (#570)
         live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
         cur=None if live else self.mcaFitsCurrent()
         nums=live['nums'] if live else cur['nums'] if cur else [
