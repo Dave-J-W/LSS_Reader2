@@ -2658,9 +2658,14 @@ class MainWindow (QMainWindow):
         run). Elements: the spectra overlay and the result pane; the others: the result pane."""
         self.mcaElementsView[key]=bool(on)
         self.mcaElementsSettled=True
+        self.mcaElementsRedraw(spectra_too=key=='show_elements')
+
+    def mcaElementsRedraw(self,spectra_too=False):
+        """The per-element views drawn again from what is kept (no fit is run): the result pane, keeping the user's
+        zoom, and with ``spectra_too`` the spectra panel's overlay of the picked point's elements."""
         if not self.mcaElementsViewOn():
             return
-        if key=='show_elements' and getattr(self,'mcaDrawn',None):
+        if spectra_too and getattr(self,'mcaDrawn',None):     # on or off: the overlay drawn again or taken away
             self.mcaPlotSettings(view='keep')
         if len(getattr(self,'mcaIntData',None) or [])>0:
             ax=self.ui.mcaIntPlotMplWidget.canvas.ax
@@ -3094,29 +3099,6 @@ class MainWindow (QMainWindow):
                 continue
             spectra[e]=lst
         return spectra
-
-    def mcaElementsBeside(self,spectra,data,o,lopt,beamKeV,fit,dt=None):
-        """Fitbench's per-element method run beside the sum's method chosen from the conditions (the sum's numbers
-        are that method's, as with the preference off). Its own Fit lines total is not used. A failure is said and
-        the elements are skipped; Cancel stops Fit lines as everywhere."""
-        try:
-            efit=self.runInBackground('Fit lines (elements)',procjob.fit_elements_job,spectra,data,
-                dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
-                     dt_factors=dt,**fit),
-                process=True)
-        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
-            self.log.info('Fit lines: the per-element fit failed',exc_info=True)
-            self.notify('Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % e,
-                        title='Fit lines')
-            return None
-        if efit is statusprogress.BUSY:
-            return None
-        if getattr(efit,'failed',None):
-            return efit             # mcaElementsRows says so and skips the elements
-        self.notify('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum is '
-                    'the method chosen from the conditions, so the combined result and the sum differ in method.',
-                    title='Fit lines',level='info')
-        return efit
 
     def mcaElementsRows(self,fit,nums):
         """(the sum's fit as Fit lines uses it, mcaElementsData) from the per-element fit fit of spectra
@@ -15433,8 +15415,7 @@ class MainWindow (QMainWindow):
         typed=''
         self.mcaShowFitCheck()         # owner, 2026-12-08: the Fit check on show while the fits run, then played
         both=None
-        efit=edata=None             # #570: the per-element fit, and the window's data from it
-        plan=self.mcaElementsPlan(nums)
+        plan=self.mcaElementsPlan(nums)     # #570: the elements, fitted once the sum is fitted and drawn
         spectra=dt=None
         if plan is not None:
             spectra=self.mcaElementsSeries(nums,*plan)
@@ -15447,16 +15428,12 @@ class MainWindow (QMainWindow):
         fl=getattr(self,'mcaFitLinesPushButton',None)
         if fl is not None:
             fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
+        eopts=None
+        if plan is not None:        # the elements' options: the sum's as set, before the recommended method's replace them
+            eopts=dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
+                       dt_factors=dt,**fit)
         try:
-            if plan is not None and not recommended:
-                efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,   # the sum too, one job
-                    dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
-                         dt_factors=dt,**fit),
-                    process=True)
-                if efit is statusprogress.BUSY:
-                    return
-                both,edata=self.mcaElementsRows(efit,nums)      # the one place that reads an ElementsFit
-            elif recommended:      # the method from the conditions (off by default, #485)
+            if recommended:      # the method from the conditions (off by default, #485)
                 kind,kind_why=self.mcaExperimentType(nums)
                 noiseSet=self.mcaNoiseSet(lopt)
                 both=self.runInBackground('Fit lines',procjob.fit_line_series_recommended,   # #398, a process
@@ -15464,10 +15441,6 @@ class MainWindow (QMainWindow):
                     noise_set=noiseSet,process=True,**fit)
                 if both is statusprogress.BUSY:
                     return
-                if plan is not None:        # #570: fitbench's per-element method beside it; the sum is the method chosen
-                    efit=self.mcaElementsBeside(spectra,data,o,lopt,beamKeV,fit,dt)
-                    if efit is not None:
-                        edata=self.mcaElementsRows(efit,nums)[1]
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
@@ -15515,9 +15488,6 @@ class MainWindow (QMainWindow):
             qz=self.mcaPar[n]['Q'][2]
             energy=self.mcaPar[n].get('Energy',10.0) if isinstance(self.mcaPar[n],dict) else 10.0
             self.mcaIntData.append([frame,qz,energy,fi,fe,xi,xe])     # the reader's fit first (F110 revised)
-        if edata is not None:       # #570: the elements' results, point for point with the rows above
-            edata.key=self.mcaElementsKeyOf(nums)      # what they are of: drawn, saved and exported only while current
-            self.mcaElementsData=edata
         lo,hi=o.x_range if o.x_range is not None else (float(x.min()),float(x.max()))
         self.mcaSumScript=(sorted(int(n) for n in self.selectedScanNums),float(lo),float(hi),
                            len(nums)==self.ui.imageListWidget.count())      # a recipe: remade live (#145)
@@ -15620,6 +15590,57 @@ class MainWindow (QMainWindow):
                     title='Fit lines',level='info')
         if self.mcaFitDialog is not None:
             self.mcaFitDialog.findChild(QLabel,'mcaFitResultLabel').setText(self.mcaFitSummary())
+        if plan is not None:        # #570: the sum is fitted and drawn; now the elements (owner, 2026-12-10)
+            self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,recommended)
+
+    def mcaFitElementsAfterSum(self,nums,spectra,data,options,both,recommended=False):
+        """Fit lines' second job (#570; owner, 2026-12-10: "do the individual fits after the sum and sum fit results
+        plotting"): fitbench's per-element fits of spectra ``nums``, run once the sum is fitted and drawn, from the
+        sum's own result ``both`` (the sum is not fitted again). The button reads "Stop fitting" again and stops only
+        this stage: the sum stays. Its results are drawn when they come, and only if the rows they go with are still
+        the ones on show (another Sum All or a merge meanwhile: they are dropped, and said). Fit lines' automatic
+        save comes after this stage, so the elements are saved with the sum."""
+        rows=self.mcaIntData
+        key=self.mcaElementsKeyOf(nums)
+        self.notify('Fit lines: the sum is fitted and drawn; now the %d elements (Stop fitting stops them; the sum '
+                    'stays).' % len(spectra),title='Fit lines',level='info')
+        fl=getattr(self,'mcaFitLinesPushButton',None)
+        if fl is not None:
+            fl.setText('Stop fitting')
+        try:
+            efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
+                                      process=True)
+        except progressmod.Cancelled:
+            self.notify('Fit lines: the per-element fits were stopped; the sum is as it was fitted.',
+                        title='Fit lines',level='info')
+            return
+        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+            self.log.info('Fit lines: the per-element fit failed',exc_info=True)
+            self.notify('Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % e,
+                        title='Fit lines')
+            return
+        finally:
+            self.applyMcaFitMode()                # the button reads Fit lines again
+        if efit is statusprogress.BUSY:
+            return
+        if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
+            self.notify('Fit lines: the result rows changed while the elements were fitted (a sum, a merge or another '
+                        'selection); the per-element fits are dropped. Fit lines again to make them.',
+                        title='Fit lines',level='info')
+            return
+        edata=self.mcaElementsRows(efit,nums)[1]      # the one place that reads an ElementsFit
+        if edata is None:
+            return
+        if recommended:
+            self.notify('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum is '
+                        'the method chosen from the conditions, so the combined result and the sum differ in method.',
+                        title='Fit lines',level='info')
+        edata.key=key               # what they are of: drawn, saved and exported only while current
+        self.mcaElementsData=edata
+        self.updateMcaInt()         # the list's tooltips (fitbench's words per point) and the result pane
+        if self.mcaElementsViewOn() and self.mcaElementsView.get('show_elements') and getattr(self,'mcaDrawn',None):
+            self.mcaPlotSettings(view='keep')       # the picked point's elements on the spectra panel
+        self.mcaCheckChanged()      # the Fit check's Elements page
 
     @staticmethod
     def mcaNoiseWords(both):

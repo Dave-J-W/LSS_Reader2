@@ -295,11 +295,12 @@ def fit_line_series_recommended(progress, data, options, live=False, **kwargs):
     return fluorescence.fit_line_series_recommended(data, options, progress=progress, **kwargs)
 
 
-def fit_elements_job(progress, spectra, total, options):
+def fit_elements_job(progress, spectra, total, options, sum_result=None):
     """``mcaelements_fit.fit_elements(spectra, total, options, progress=progress)``: the seven MCA elements and their
     sum (#570). Two stages: the sum, as Fit lines fits it (stepped per spectrum), then fitbench's per-element fit
     (``lss_core.fitcore.elements``), which takes no progress: Cancel stops the job in the sum's stage or between the
     stages, not inside fitbench's (a job in a process of its own is ended at once all the same). A failure of
-    fitbench's stage returns the sum with no elements and ``failed`` saying why (``mcaelements_fit.fit_elements``)."""
+    fitbench's stage returns the sum with no elements and ``failed`` saying why (``mcaelements_fit.fit_elements``).
+    ``sum_result``: the sum's fit already made and drawn (Fit lines, owner 2026-12-10): only fitbench's stage runs."""
     from . import mcaelements_fit
-    return mcaelements_fit.fit_elements(spectra, total, options, progress=progress)
+    return mcaelements_fit.fit_elements(spectra, total, options, progress=progress, sum_result=sum_result)
