@@ -53,8 +53,9 @@ DEFAULTS = {
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],
     # per-element MCA fits (#570): the selector, the view switches and Fit lines per element, fitbench's method
-    # (lss_core.fitcore.elements); off until it passes a test on a real seven-element run (rule 16)
-    'mca_elements': False,
+    # (lss_core.fitcore.elements); on by default since it passed the test on the owner's real seven-element runs
+    # (owner, 2026-12-10: "Turn it on, but do the individual fits after the sum and sum fit results plotting")
+    'mca_elements': True,
     # fitting (lss_core.fitcore.peaks.FitOptions as a dict; owner, 2026-11-21: "save all the fitting
     # preferences in the config"): line cuts, and MCA lines (Rayleigh spill-over: quadratic)
     'peak_fit': {},

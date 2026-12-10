@@ -253,24 +253,33 @@ def from_fitcore(fc, elements, steps, sum_result):
                        point_words=[list(w) for w in fc.point_flags])
 
 
-def fit_elements(spectra, total, options, progress=None):
+def fit_elements(spectra, total, options, progress=None, sum_result=None):
     """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then fitbench's
     ``elements.fit_elements`` on the elements and the sum, converted by ``from_fitcore`` (module docs).
+
+    ``sum_result``: the sum's fit already made (what ``fit_line_series`` returned for ``total``, or the method chosen
+    from the conditions): it is kept as ``total`` and the sum is not fitted again. Fit lines fits and draws the sum
+    first, then passes its result here (owner, 2026-12-10: "do the individual fits after the sum and sum fit results
+    plotting").
 
     ``spectra``: {element number: [(N,3) energy/y/sigma per point, or None where the element is absent]}; ``total``:
     [(N,3) per point], the points of the result (P = len(total)); ``options``: see ``_split_options``. The
     per-element options: 'dt_factors' ({element: (P,)} or (E, P) in sorted element order; ``dt_factors_of``),
     'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so).
-    ``progress``: two stages, the sum and fitbench's fit, which takes no progress: Cancel stops the work before it
+    ``progress``: two stages (one with ``sum_result``), the sum and fitbench's fit, which takes no progress: Cancel stops the work before it
     or after it, not inside. A failure of fitbench's stage (or of the conversion) does not take the sum with it: the
     result is the sum's ``total`` with no elements (``each`` and ``flags`` empty) and ``failed`` saying why."""
     fo, kw, extra = _split_options(options)
     prog = ensure(progress)
     els = sorted(spectra)
     P = len(total)
-    prog.start(2, 'Fitting the sum and the elements')
-    with prog.stage(1, None, 'Fitting the sum') as st:
-        tres = fluorescence.fit_line_series(total, fo, progress=st, **kw)
+    if sum_result is None:
+        prog.start(2, 'Fitting the sum and the elements')
+        with prog.stage(1, None, 'Fitting the sum') as st:
+            tres = fluorescence.fit_line_series(total, fo, progress=st, **kw)
+    else:
+        prog.start(1, 'Fitting the elements')
+        tres = sum_result
     lists = [(list(spectra[e]) + [None] * P)[:P] for e in els]
     mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
     notes = []

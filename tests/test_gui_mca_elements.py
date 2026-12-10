@@ -44,8 +44,7 @@ def _boxes(w):
 def _open(w, qapp, spec, tmp_path, on=True, select=True):
     w.prefs['auto_save'] = False
     w.prefs['save_asks_note'] = False
-    if on:
-        w.setPreference('mca_elements', True)
+    w.setPreference('mca_elements', bool(on))      # on by default since 2026-12-10: off is said too
     w.openSpecFile(fname=spec)
     w.directory = str(tmp_path)
     qapp.processEvents()
@@ -255,7 +254,7 @@ def fitted(window, qapp, me7, tmp_path, recorder):
 @pytest.mark.gui
 def test_fit_lines_runs_the_elements_job_and_the_sum_is_unchanged(fitted, recorder):
     assert fitted['off_calls'] == ['fit_line_series']
-    assert fitted['on_calls'] == ['fit_elements_job']                 # once: it fits the sum too
+    assert fitted['on_calls'] == ['fit_line_series', 'fit_elements_job']     # the sum first, then the elements
     assert fitted['on_rows'] == fitted['off_rows']                   # bit for bit
     w, tmp = fitted['w'], fitted['tmp']
     assert open(tmp / 'on_flu.txt', 'rb').read() == open(tmp / 'off_flu.txt', 'rb').read()
@@ -594,7 +593,7 @@ def test_the_window_passes_the_dt_factors_and_none_where_an_element_is_absent(wi
         qapp.processEvents()
     finally:
         del w.runInBackground
-    name, (spectra, total, options) = seen[0]
+    name, (spectra, total, options) = seen[-1]           # the second job: the sum was fitted first (seen[0])
     assert name == 'fit_elements_job' and sorted(spectra) == [1, 2, 3, 4, 5, 6, 7] and len(total) == 3
     assert spectra[3][1] is None and all(s is not None for s in spectra[2])
     dt = options['dt_factors']
@@ -831,7 +830,7 @@ def test_a_failure_of_fitbenchs_stage_keeps_the_sum(window, qapp, me7, tmp_path,
     w = _open(w, qapp, me7, tmp_path)
     w.mcaIntData = []
     seen = len(recorder.messages)
-    assert _fit(w, qapp) == ['fit_elements_job']
+    assert _fit(w, qapp) == ['fit_line_series', 'fit_elements_job']
     assert repr([list(r) for r in w.mcaIntData]) == off and w.mcaElementsData is None
     new = recorder.messages[seen:]
     assert any('per-element fits failed' in m and 'fitbench refused' in m and 'the sum is as it was fitted' in m
@@ -848,4 +847,88 @@ def test_the_preference_off_lets_go_of_what_was_read(window, qapp, me7, tmp_path
     w.setPreference('mca_elements', False)
     qapp.processEvents()
     assert w.mcaElementsCache == {} and w.mcaElementSpectra == {} and w.mcaElementsFiles == []
+    assert recorder.exceptions == []
+
+
+# ---- the elements after the sum (owner, 2026-12-10: "do the individual fits after the sum and sum fit results
+# plotting") ---------------------------------------------------------------------------------------------------------
+
+def _fit_watching(w, qapp, on_elements):
+    """Fit lines with ``on_elements(label, a, k)`` called as the elements' job is started; its return value, if not
+    None, replaces the job's result."""
+    real = w.runInBackground
+
+    def run(label, fn, *a, **k):
+        if fn.__name__ == 'fit_elements_job':
+            got = on_elements(label, a, k)
+            if got is not None:
+                return got
+        return real(label, fn, *a, **k)
+    w.runInBackground = run
+    try:
+        w.mcaFitLinesPushButton.click()
+        qapp.processEvents()
+    finally:
+        del w.runInBackground
+
+
+def test_the_preference_is_on_by_default():
+    from lss_core import preferences
+    assert preferences.DEFAULTS['mca_elements'] is True
+
+
+@pytest.mark.gui
+def test_the_sum_is_fitted_and_drawn_before_the_elements_are_fitted(window, qapp, me7, tmp_path, recorder):
+    w = _open(window, qapp, me7, tmp_path)
+    seen = {}
+
+    def look(label, a, k):
+        seen['rows'] = repr([list(r) for r in w.mcaIntData])
+        seen['elements'] = w.mcaElementsData
+        seen['sum_result'] = k.get('sum_result')
+        seen['label'] = label
+        seen['button'] = w.mcaFitLinesPushButton.text()
+        seen['drawn'] = len(w.ui.mcaIntPlotMplWidget.canvas.ax.containers)
+    _fit_watching(w, qapp, look)
+    assert seen['rows'] == repr([list(r) for r in w.mcaIntData])     # the sum's rows were there already
+    assert seen['elements'] is None and seen['drawn'] >= 1           # drawn, with no elements yet
+    assert seen['sum_result'] is not None and seen['sum_result']['step'] > 0   # the sum is not fitted again
+    assert seen['label'] == 'Fit lines' and seen['button'] == 'Stop fitting'   # the same button stops it
+    assert w.mcaFitLinesPushButton.text() == 'Fit lines'
+    assert w.mcaElementsData is not None and np.isfinite(w.mcaElementsData.combined_I).all()
+    assert any('the sum is fitted and drawn; now the' in m for m in recorder.messages)
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_stopping_the_elements_keeps_the_sum(window, qapp, me7, tmp_path, recorder):
+    from lss_core import progress as progressmod
+    w = _open(window, qapp, me7, tmp_path, on=False)
+    _fit(w, qapp)
+    off = repr([list(r) for r in w.mcaIntData])
+    w = _open(w, qapp, me7, tmp_path)
+
+    def stop(label, a, k):
+        raise progressmod.Cancelled()
+    _fit_watching(w, qapp, stop)
+    assert repr([list(r) for r in w.mcaIntData]) == off and w.mcaElementsData is None
+    assert any('per-element fits were stopped; the sum is as it was fitted' in m for m in recorder.messages)
+    assert w.mcaFitLinesPushButton.text() == 'Fit lines'
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_elements_of_rows_replaced_meanwhile_are_dropped(window, qapp, me7, tmp_path, recorder):
+    w = _open(window, qapp, me7, tmp_path)
+    real = w.runInBackground
+
+    from lss_core import procjob
+
+    def other_rows(label, a, k):
+        out = real(label, procjob.fit_elements_job, *a, **k)
+        w.mcaIntData = [list(r) for r in w.mcaIntData]       # a Sum All or a merge while the elements ran
+        return out
+    _fit_watching(w, qapp, other_rows)
+    assert w.mcaElementsData is None
+    assert any('per-element fits are dropped' in m for m in recorder.messages)
     assert recorder.exceptions == []

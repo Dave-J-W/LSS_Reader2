@@ -447,3 +447,20 @@ def test_the_stand_ins_name_is_gone_from_the_code():
                     if GONE in f.read():
                         hits.append(os.path.join(folder, name))
     assert hits == []
+
+
+def test_a_sum_result_given_is_kept_and_the_sum_not_fitted_again(fit, monkeypatch):
+    """Fit lines fits and draws the sum first, then passes its result (owner, 2026-12-10): only fitbench's stage
+    runs, and the elements are the same as with the sum fitted here."""
+    s, r = fit
+    tres = r.total
+
+    def no(*a, **k):
+        raise AssertionError('the sum was fitted again')
+    monkeypatch.setattr(fluorescence, 'fit_line_series', no)
+    r2 = F.fit_elements(s['each'], s['total'], dict(options=OPT), sum_result=tres)
+    assert r2.total is tres
+    for e in r.each:
+        assert np.array_equal(r.each[e]['I'], r2.each[e]['I'], equal_nan=True)
+    assert np.array_equal(r.combined['I'], r2.combined['I'], equal_nan=True)
+    assert np.array_equal(r.total_I, r2.total_I, equal_nan=True)
