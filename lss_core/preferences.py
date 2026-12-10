@@ -47,6 +47,8 @@ DEFAULTS = {
     # processing): 'fast' (nearest) or 'smooth' (bicubic); saved figures also 'as_shown'
     'map_display': 'fast',
     'map_export': 'smooth',
+    # the line weight of the 1D plots (lss_core.plotstyle; owner, 2026-12-09): '1.6', '2.0', '2.5' or '3.0'
+    'plot_line_weight': '2.0',
     # multi-element fluorescence detector: elements to sum (empty: all). EXAFS sums
     # all seven; XFNTR uses the central one (owner, 2026-11-19)
     'mca_channels': [],

@@ -51,6 +51,8 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
+from lss_core import plotstyle as S        # the drawing's widths, read at call time (the line weight is a preference)
+
 from .fitcore import peaks as peakmod
 from . import procpool
 from . import trends
@@ -1097,6 +1099,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
     (y − fit)/σ, with χ²/dof (F74, lss_core.residuals; off by default).
     ``fontsize``: the base text size (pt; ``_sizes``); None keeps the compact
     sizes of the committed figures. Returns the data axes."""
+    from matplotlib.colors import to_rgba
     fs = _sizes(fontsize)
     fig.clf()
     qs = [q for q in ('intensity', 'centre', 'fwhm') if q in res.values]
@@ -1108,9 +1111,10 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
         axes.append(ax)
         col = COLOURS[q]
         y, s = res.values[q]
-        ax.errorbar(res.x, y, s, fmt='o', color=col, ms=3, lw=0.8)
+        ax.errorbar(res.x, y, s, fmt='o', color=col, mfc=col, mec=col, ms=S.MARKER_MS, mew=S.MARKER_MEW,
+                    elinewidth=S.ERROR_LW, ecolor=to_rgba(col, S.ERROR_ALPHA), capsize=0)
         if q in (res.first_frame or {}):          # #188: a first frame far from the next ones, kept
-            ax.plot(res.x[:1], y[:1], 'o', mfc='none', mec='k', ms=9, mew=1.2)
+            ax.plot(res.x[:1], y[:1], 'o', mfc='none', mec='k', ms=9, mew=2 * S.MARKER_MEW)
         ax.set_ylabel(UNITS[res.kind].get(q, q), color=col, fontsize=fs['axis'])
         ax.tick_params(axis='y', colors=col, labelsize=fs['tick'])
         ax.tick_params(axis='x', labelsize=fs['tick'])
@@ -1120,12 +1124,13 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
         for m, f in c.fits.items():
             if f.ok:
                 best = m == (getattr(c, 'chosen', '') or c.best)    # the user's model when chosen (#219)
-                ax.plot(tt, f(tt), STYLES[m], color=col, lw=2 if best else 1, alpha=1.0 if best else 0.45)
+                ax.plot(tt, f(tt), STYLES[m], color=col, lw=S.FIT_LW if best else 0.6 * S.FIT_LW,
+                        alpha=1.0 if best else 0.45)       # the best model thicker than the others
         if residuals and c.best in c.fits and c.fits[c.best].ok:
             _residual_panel(ax, c, col, fs)
         ch = c.change
         if ch is not None and np.isfinite(ch.confident) and ch.confident <= tt[-1]:
-            ax.axvline(ch.confident, color=col, ls=(0, (1, 3)), lw=1)
+            ax.axvline(ch.confident, color=col, ls=(0, (1, 3)), lw=S.REF_LW)
         ref, scale, lab = normaliser(c, q)
         if np.isfinite(ref) and np.isfinite(scale) and scale != 0:
             if q == 'centre':
@@ -1138,7 +1143,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
             sec.set_ylabel(lab, fontsize=fs['second'], color='0.35')
             sec.tick_params(labelsize=fs['second'], colors='0.35')
             for mk in marks:
-                ax.axhline(inv(mk), color='0.6', lw=0.6, ls=(0, (4, 4)))
+                ax.axhline(inv(mk), color='0.6', lw=S.REF_LW, ls=(0, (4, 4)))
         if k < len(qs) - 1:
             ax.tick_params(axis='x', labelbottom=False)
     if res.axis == 'dose':
@@ -1147,7 +1152,7 @@ def plot(res, fig, title='', residuals=False, fontsize=None):
         axes[-1].set_xlabel('Time %s (s)' % ('under the beam' if res.time == 'exposure' else 'by the clock'),
                             fontsize=fs['axis'])
     from matplotlib.lines import Line2D
-    axes[0].legend(handles=[Line2D([], [], color='k', ls=ls, lw=1, label=m) for m, ls in STYLES.items()
+    axes[0].legend(handles=[Line2D([], [], color='k', ls=ls, lw=S.FIT_LW, label=m) for m, ls in STYLES.items()
                             if any(m in c.fits and c.fits[m].ok for c in res.trends.values())],
                    fontsize=fs['legend'], frameon=False, ncol=4, loc='lower left', bbox_to_anchor=(0.0, 1.0))
     text = fig.add_subplot(gs[:, 1])

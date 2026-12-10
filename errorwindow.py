@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (QComboBox, QHBoxLayout, QHeaderView, QLabel, QMainW
                              QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from mplwidget import MplWidget
+from views import plot as V
 from views.image import ImagePanel
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -50,6 +51,14 @@ STYLE = {
 COLOURS = {k: v['colour'] for k, v in STYLE.items()}
 TOTAL_COLOUR, FILE_COLOUR = '#1a1a1a', '#808080'
 EVIDENCE_ROLE = Qt.UserRole + 40
+
+
+def _legend(ax):
+    """The toolkit's legend (no frame) in the pages' small type."""
+    leg = V.legend(ax)
+    for t in leg.get_texts():
+        t.set_fontsize('small')
+    return leg
 
 # (name, in the error bar?, formula, where it is set, evidence (repository paths))
 ROWS = (
@@ -329,14 +338,15 @@ class ReflectivityPage(QWidget):
                     continue                         # a part that is zero everywhere (between scans, when off) is left out
                 st = STYLE[n]
                 y = np.where(rel[n] > 0, rel[n], np.nan)
-                line, = ax.semilogy(b.qz, y, ls=st['ls'], color=st['colour'], lw=2.0, marker=st['marker'], ms=5,
-                                    markevery=every, label=eb.LABELS[n])
+                line = V.fit_line(ax, b.qz, y, colour_=st['colour'], ls=st['ls'], marker=st['marker'], ms=V.MARKER_MS,
+                                  mew=V.MARKER_MEW, markevery=every, label=eb.LABELS[n])      # a part: a model line
                 patch = Patch(facecolor=st['colour'], edgecolor='white', hatch=st['hatch'], alpha=0.85)
                 handles.append(((line, patch), eb.LABELS[n]))
             tot = b.sigma_total / np.abs(b.r)
             fil = b.sigma_file / np.abs(b.r)
-            lt, = ax.semilogy(b.qz, tot, '-', color=TOTAL_COLOUR, lw=2.6, label='total error bar')
-            lf, = ax.semilogy(b.qz, fil, '--', color=FILE_COLOUR, lw=1.4, label='the _ref.txt error column')
+            lt, = ax.plot(b.qz, tot, '-', color=TOTAL_COLOUR, lw=V.EMPHASIS_LW, label='total error bar')
+            lf = V.fit_line(ax, b.qz, fil, colour_=FILE_COLOUR, ls='--', label='the _ref.txt error column')
+            ax.set_yscale('log')
             shares = np.array([np.nan_to_num(b.shares(n)) for n in eb.PARTS])
         handles += [(lt, 'total error bar (√diag C)'), (lf, 'the _ref.txt error column')]
         # direct labels at the right end: the total and the two biggest parts there
@@ -383,11 +393,11 @@ class ReflectivityPage(QWidget):
                 if k % 2:
                     a.axvspan(q0, q1, color='0.5', alpha=0.07, lw=0, zorder=0)
                 if k:
-                    a.axvline(q0, color='0.35', ls=':', lw=1.0, zorder=1)
+                    V.ref_line(a, x=q0, colour_='0.35', zorder=1)
             ax.text((q0 + q1) / 2.0, 0.98, 'S%d' % scan, transform=ax.get_xaxis_transform(), ha='center',
                     va='top', fontsize='small', color='0.3')
         if len(spans) > 1:
-            handles.append((Line2D([], [], color='0.35', ls=':', lw=1.0), 'a join: the next scan\'s factor begins'))
+            handles.append((Line2D([], [], color='0.35', ls=':', lw=V.REF_LW), 'a join: the next scan\'s factor begins'))
         fig.legend([h for h, _ in handles], [t for _, t in handles], loc='outside right center', fontsize='small',
                    frameon=False, handler_map={tuple: HandlerTuple(ndivide=None, pad=0.6)})
         if not getattr(self, '_hover_cid', None):
@@ -631,26 +641,27 @@ class GidPage(QWidget):
         x = np.asarray(h['x'], float)
         I = np.asarray(h['sum'], float)
         with np.errstate(all='ignore'):
-            ax0.plot(x, I, '-', color='#1a1a1a', lw=1.6, label='integral over β')
+            V.points(ax0, x, I, None, colour_='#1a1a1a', joined=True, markers=False, label='integral over β')
             ax0.fill_between(x, I - h['total'], I + h['total'], color='#1a1a1a', alpha=0.15, lw=0,
                              label='± its error bar')
             ax0.set_ylabel('integrated I')
             ax0.set_title('GID map integrated over β: %s' % label, fontsize='medium')
-            ax0.legend(fontsize='small', frameon=False)
+            _legend(ax0)
             rel = {k: h[k] / np.abs(I) for k in ('counting', 'level_joins', 'level_joins_quadrature', 'total')}
             for k in ('counting', 'level_joins'):
                 st = GID_STYLE[k]
-                ax.semilogy(x, np.where(rel[k] > 0, rel[k], np.nan), ls=st['ls'], marker=st['marker'], ms=4,
-                            markevery=max(len(x) // 12, 1), color=st['colour'], lw=2.0,
-                            label=eb.GID_LABELS[k] + (' (added linearly)' if k == 'level_joins' else ''))
-            ax.semilogy(x, np.where(rel['level_joins_quadrature'] > 0, rel['level_joins_quadrature'], np.nan), ':',
-                        color='#808080', lw=1.4, label='Qz-level joins in quadrature (σ before #245)')
-            ax.semilogy(x, rel['total'], '-', color='#1a1a1a', lw=2.4, label='total error bar')
+                V.fit_line(ax, x, np.where(rel[k] > 0, rel[k], np.nan), colour_=st['colour'], ls=st['ls'],
+                           marker=st['marker'], ms=V.MARKER_MS, mew=V.MARKER_MEW, markevery=max(len(x) // 12, 1),
+                           label=eb.GID_LABELS[k] + (' (added linearly)' if k == 'level_joins' else ''))
+            V.fit_line(ax, x, np.where(rel['level_joins_quadrature'] > 0, rel['level_joins_quadrature'], np.nan),
+                       colour_='#808080', ls=':', label='Qz-level joins in quadrature (σ before #245)')
+            ax.plot(x, rel['total'], '-', color='#1a1a1a', lw=V.EMPHASIS_LW, label='total error bar')
+            ax.set_yscale('log')
             from matplotlib.ticker import FuncFormatter, PercentFormatter
             ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: ('%g %%' % (100 * v)) if v > 0 else ''))
             ax.set_ylabel('error, % of I (log)')
             ax.set_title('What each contribution adds', fontsize='medium')
-            ax.legend(fontsize='small', frameon=False)
+            _legend(ax)
             sh = np.array([np.nan_to_num(h[k] ** 2 / h['total'] ** 2) for k in ('counting', 'level_joins')])
         polys = ax2.stackplot(x, sh, colors=[GID_STYLE[k]['colour'] for k in ('counting', 'level_joins')],
                               edgecolor='white', linewidth=0.8, alpha=0.85,
@@ -1041,9 +1052,9 @@ class BetweenScansPage(QWidget):
                     'not moved': (40, -46, 'left')})
         legend_at = ((0.33, 0.02), 'lower right')
         from matplotlib.lines import Line2D
-        honest = Line2D([], [], color='#808080', lw=1, ls=':', label='68 %: honest')
+        honest = Line2D([], [], color='#808080', lw=V.REF_LW, ls=':', label='68 %: honest')
         for panel, (ax, cls, curves) in enumerate(sets):
-            ax.axhline(68.3, color='#808080', lw=1, ls=':')
+            V.ref_line(ax, y=68.3, colour_='#808080')
             for key in curves:
                 colour, ls, label = KLASS_STYLE[key][0], lines[key], KLASS_STYLE[key][2]
                 rr = [r for r in rows if r['cls'] == cls and r['sample'] == key]
@@ -1052,7 +1063,7 @@ class BetweenScansPage(QWidget):
                 X = np.array([float(r['X_pct']) for r in rr])
                 c = 100 * np.array([float(r['inside_1sigma']) for r in rr])
                 x68 = float(rr[0]['X68_pct'])
-                ax.plot(X, c, color=colour, ls=ls, lw=2, label='%s (%s)' % (label, rr[0]['n']))
+                V.fit_line(ax, X, c, colour_=colour, ls=ls, label='%s (%s)' % (label, rr[0]['n']))
                 ax.plot([x68], [68.3], 'o', ms=8, color=colour, markeredgecolor='white', markeredgewidth=2)
                 # the stayed curve climbs steeply right of its point: its label sits below, with a pointer
                 off = offsets[panel][key]
@@ -1236,13 +1247,13 @@ class JoinMissPage(QWidget):
             ax, bx = fig.add_subplot(gs[0, c]), fig.add_subplot(gs[1, c])
             lo, hi = float(r['qb'].min()), float(r['qa'].max())
             ax.axvspan(lo - 0.0025, hi + 0.0025, color='#e6e6e6', zorder=0)
-            ax.axhline(1.0, color='#b0b0b0', lw=0.8, zorder=1)
-            ax.errorbar(r['qa'], r['ya'], r['ea'], fmt='o', ms=5, color=STILL_COLOUR, mec='white', mew=1, lw=1,
-                        label='earlier scan', zorder=3)
+            V.ref_line(ax, y=1.0, colour_='#b0b0b0', ls='-', zorder=1)
+            V.points(ax, r['qa'], r['ya'], r['ea'], colour_=STILL_COLOUR, mec='white', mew=1, label='earlier scan',
+                     zorder=3, ms=5)
             ax.plot(r['qb'], r['yb'], '^', ms=5, mfc='none', mec=MOVED_COLOUR, mew=1, label='later, as measured',
                     zorder=2)
-            ax.errorbar(r['qb'], r['yb'] * r['f'], r['eb'] * r['f'], fmt='^', ms=6, color=MOVED_COLOUR,
-                        mec=MOVED_COLOUR, lw=1, label='later × f', zorder=3)
+            V.points(ax, r['qb'], r['yb'] * r['f'], r['eb'] * r['f'], colour_=MOVED_COLOUR, fmt='^', label='later × f',
+                     zorder=3, ms=6)                                            # a triangle: the moved scan
             ax.set_ylim(0.72, 1.22)
             ax.set_xlim(0.215, 0.325)
             ax.set_title(title, fontsize=9, loc='left')

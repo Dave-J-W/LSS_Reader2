@@ -800,6 +800,8 @@ PREFERENCES = [
           note='#448: 3.5 by default; 0 turns it off'),
         C('prefMapDisplayComboBox', 'Maps on screen', items=['Fast', 'Smooth'], note='#415'),
         C('prefMapExportComboBox', 'Maps saved', items=['Smooth', 'Pixels', 'As shown'], note='#415'),
+        C('prefPlotLineWeightComboBox', 'Line weight', items=['Thin (1.6)', 'Medium (2.0)', 'Heavy (2.5)', 'Heavier (3.0)'],
+          note='#465'),
         C('prefOrsoNameLineEdit', 'ORSO header: Name', note='F25, #148: written in every .ort header'),
         C('prefOrsoAffiliationLineEdit', 'ORSO header: Affiliation', note='F25, #148'),
         C('prefClosePushButton', 'Close'),

@@ -404,6 +404,17 @@
   shown: always
   tooltip: true
   notes: "Exported data never pass through this (#415)."
+- id: prefPlotLineWeightComboBox
+  kind: combo
+  label: ""
+  where: "Preferences > Plotting"
+  handler: setPreference('plot_line_weight')
+  does: "How heavy the lines of the 1D plots are: Thin (1.6), Medium (2.0, default), Heavy (2.5) or Heavier (3.0)"
+  workflows: []
+  needs: ""
+  shown: always
+  tooltip: true
+  notes: "Only the drawing changes, no number (#465 plan 4)."
 - id: prefPilatusFfLegacyCheckBox
   kind: checkbox
   label: "PILATUS3: as camserver stored, sqrt errors (legacy)"

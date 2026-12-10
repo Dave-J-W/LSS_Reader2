@@ -22,6 +22,7 @@ from PyQt5.QtWidgets import QHeaderView, QLabel, QSplitter, QTableWidget, QTable
 from lss_core import burn as burnmod
 from lss_core import trends
 from mplwidget import MplWidget
+from views import plot as V
 
 # one colour and line style per model, the same in every quantity (colourblind-checked: the dataviz skill's slots
 # 1, 2, 3 and 7, validated 2026-11-29: CVD ΔE ≥ 12.6); the line styles are the Trends tab's (burn.STYLES)
@@ -160,7 +161,7 @@ class ModelComparePage(QWidget):
             t = np.asarray(c.t, float)
             y = np.asarray(c.y, float)
             s = np.asarray(c.sigma, float)
-            ax.errorbar(t, y, s, fmt='o', color='0.15', ms=3, lw=0.8, zorder=3)
+            V.points(ax, t, y, s, colour_='0.15', zorder=3)
             tt = np.linspace(float(np.nanmin(t)), float(np.nanmax(t)), 300)
             used = c.chosen or c.best
             span = 3.0                        # the residuals' scale: the plausible models' and the one in use
@@ -171,12 +172,13 @@ class ModelComparePage(QWidget):
                     continue
                 col = MODEL_COLOURS.get(r.model, 'k')
                 ls = burnmod.STYLES.get(r.model, '-')
-                lw = 2.6 if r.model == used else 1.4
+                lw = (1.3 if r.model == used else 0.7) * V.FIT_LW     # the model in use thicker (2.6 against 1.4 at the default weight, as before)
                 ax.plot(tt, f(tt), ls=ls, color=col, lw=lw, alpha=0.6 if r.at_bound else 1.0,
                         label='%s %.0f %%%s' % (r.model, 100 * r.support, ', τ bound' if r.at_bound else ''))
                 with np.errstate(all='ignore'):
                     z = (y - f(t)) / s
-                rax.plot(t, z, ls=ls, marker='o', ms=2.5, color=col, lw=1.0, alpha=0.6 if r.at_bound else 1.0)
+                rax.plot(t, z, ls=ls, marker='o', ms=V.MARKER_MS, mew=V.MARKER_MEW, color=col, lw=V.LINE_LW,
+                         alpha=0.6 if r.at_bound else 1.0)
                 big = float(np.nanmax(np.abs(z))) if np.any(np.isfinite(z)) else 0.0
                 if r.support >= trends.PLAUSIBLE or r.model == used:
                     span = max(span, 1.15 * big)
@@ -188,7 +190,7 @@ class ModelComparePage(QWidget):
                 rax.text(0.01, 0.02, 'off scale: ' + ', '.join(far), transform=rax.transAxes, fontsize='x-small',
                          color='0.3', va='bottom')
             rax.axhspan(-1, 1, color='0.85', lw=0, zorder=0)
-            rax.axhline(0, color='0.5', lw=0.8)
+            V.ref_line(rax, y=0, colour_='0.5', ls='-')
             ax.set_ylabel(NAMES.get(q, q))
             rax.set_ylabel('residual / σ')
             ax.legend(fontsize='x-small', frameon=False, ncol=2, title='model: share of evidence',
@@ -200,10 +202,10 @@ class ModelComparePage(QWidget):
         axes[-1][1].set_xlabel(x_label)
         from matplotlib.lines import Line2D
         from matplotlib.patches import Patch
-        handles = [Line2D([], [], ls=burnmod.STYLES.get(m, '-'), marker='o', ms=3, color=MODEL_COLOURS[m], lw=1.2,
-                          label=m) for m in trends.MODELS if any(r.model == m for rs in rows.values() for r in rs)]
+        handles = [Line2D([], [], ls=burnmod.STYLES.get(m, '-'), marker='o', ms=V.MARKER_MS, mew=V.MARKER_MEW,
+                          color=MODEL_COLOURS[m], lw=V.FIT_LW, label=m) for m in trends.MODELS if any(r.model == m for rs in rows.values() for r in rs)]
         handles += [Patch(color='0.85', label='±1 σ: where counting noise puts 68 % of points'),
-                    Line2D([], [], color='0.5', lw=0.8, label='0: the model through the point')]
+                    Line2D([], [], color='0.5', lw=V.REF_LW, label='0: the model through the point')]
         fig.legend(handles=handles, loc='outside lower center', ncol=3, fontsize='x-small', frameon=False,
                    title='Residuals (right panels): (data − model) / error. Scatter = a good fit; a wave = a miss',
                    title_fontsize='x-small')

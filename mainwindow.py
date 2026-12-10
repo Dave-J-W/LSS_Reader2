@@ -35,6 +35,8 @@ from lss_core import stitching, reflectivity, normalise
 from lss_core.fitcore import fluorescence
 from lss_core import cuts, mcafiles, paths, scanaxes
 from lss_core import residuals
+from views import plot as V
+from lss_core import plotstyle
 from lss_core import gid as gidmod
 from lss_core import pinhole
 from lss_core.fitcore import peaks
@@ -396,6 +398,7 @@ class MainWindow (QMainWindow):
         self.ui.plotMoveUpPushButton.setIcon(QIcon(resource('arrow_up.png')))
         self.ui.plotMoveDownPushButton.setIcon(QIcon(resource('arrow_down.png')))
         self.prefs=prefs_store.load()           # before the signals: the fit controls read their options from it
+        self.applyPlotWeight()                  # the 1D plots' line weight (lss_core.plotstyle), before any plot is drawn
         images.FLAT_FIELD_EXACT=not self.prefs.get('pilatus_ff_legacy',False)   # #390: PILATUS3 flat field exactly
         self.wrapReductionsForAutoSave()        # before the signals: every connection reaches the wrapped method
         self.init_signals()
@@ -1886,7 +1889,7 @@ class MainWindow (QMainWindow):
                     lab='Fit (%s)' % res.kind
                     if self.fitResidualsShown():
                         lab=residuals.chi2_label(lab,res.chi2_dof)
-                    self.ui.specPlotMplWidget.canvas.ax.plot(xf,res.model(xf),'g--',label=lab)
+                    V.fit_line(self.ui.specPlotMplWidget.canvas.ax,xf,res.model(xf),colour_='g',label=lab)
                     self.specResidualItems=[(x,y,yerr_,res,'g')]
                     self.scanCenter[self.selectedScanNums[-1]]=float(format(p.centre,'.3f'))
                     if kw:              # a sample-height scan against sh: its width and flatness (F78)
@@ -1913,7 +1916,7 @@ class MainWindow (QMainWindow):
             return sg
         ax=self.ui.specPlotMplWidget.canvas.ax
         xf=np.linspace(np.min(x),np.max(x),400)
-        ax.plot(xf,sg.model(xf),'-.',color='tab:purple',label='Super-Gaussian (p %.2f)' % sg.p)
+        V.fit_line(ax,xf,sg.model(xf),colour_='tab:purple',ls='-.',label='Super-Gaussian (p %.2f)' % sg.p)
         ax.set_title(ax.get_title()+'\n'+sg.summary('µm',1000.0))
         return sg
 
@@ -2007,7 +2010,8 @@ class MainWindow (QMainWindow):
         
     def specPlot(self,x,y,n,g=1.0,scannum=None,column=None):
         y,yerr=self.specYValues(y,n,g,scannum,column)
-        self.ui.specPlotMplWidget.canvas.ax.errorbar(x,y,yerr,label=self.label,fmt='o-')
+        ax=self.ui.specPlotMplWidget.canvas.ax
+        V.points(ax,x,y,yerr,k=len(ax.containers),label=self.label,joined=True,log=self.ui.spLogYCheckBox.isChecked())
         if not self.spPointLabelsCheckBox.isChecked():
             return
         index_labels(self.ui.specPlotMplWidget.canvas.ax,x,y,range(len(x)),color='r')   # F113
@@ -2391,6 +2395,24 @@ class MainWindow (QMainWindow):
         self.ui.actionPreferences=act
         self.preferencesDialog=None
         self.applyMapPreferences()            # #415: the saved figures' maps from the start
+
+    def applyPlotWeight(self):
+        """Set the 1D plots' line weight from the preference plot_line_weight (lss_core.plotstyle)."""
+        V.set_weight(plotstyle.weight_from_prefs(self.prefs))
+
+    def redrawDataPlots(self):
+        """Redraw the tabs' 1D plots that show something, after a change of look (the line weight)."""
+        for i in range(self.ui.PlotWidget.count()):
+            if self.plotTabCanvases(i):
+                views=self.plotTabViews(i)       # a change of style only: the zoom stays (owner, 2026-12-01)
+                self.redrawPlotTab(i)
+                self.restorePlotTabViews(i,views)
+        tab=getattr(self,'dynamicsTab',None)     # added at run time: no entry in redrawPlotTab's table
+        if tab is not None and getattr(tab,'res',None) is not None:
+            try:
+                tab.redraw()
+            except Exception:
+                self.log.exception('line weight: the Dynamics tab was not redrawn')
 
     def mapInterpolation(self,key='map_display'):
         """matplotlib's resampling for maps on screen ('map_display') or in saved figures ('map_export'; None: as
@@ -3213,24 +3235,24 @@ class MainWindow (QMainWindow):
                 x=data[:,2]
                 self.ui.mcaIntPlotMplWidget.canvas.ax.set_xlabel('Energy (keV)')
             two=data.shape[1]>=7                    # F110: the reader's fit (default) and XeRay beside it
-            self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(x,y,yerr,fmt='o',label='#0 reader\'s fit' if two else '#0')
+            iax=self.ui.mcaIntPlotMplWidget.canvas.ax
+            V.points(iax,x,y,yerr,k=len(iax.containers),label='#0 reader\'s fit' if two else '#0',fmt='o')
             if two:
-                self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(x,data[:,5],data[:,6],fmt='s',mfc='none',
-                                                               label='#0 XeRay')
+                V.points(iax,x,data[:,5],data[:,6],k=len(iax.containers),label='#0 XeRay',fmt='s',mfc='none')
             pm=self.mcaPymcaAligned()
             if pm is not None and len(pm)==len(x):       # the PyMca option (owner, 2026-11-29)
                 k=[i for i,v in enumerate(pm) if v is not None]
                 if k:
-                    self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(np.asarray(x)[k],[pm[i][0] for i in k],
-                                                                   [pm[i][1] for i in k],fmt='^',mfc='none',
-                                                                   label='#0 PyMca (SNIP 0.15 keV)')
+                    V.points(iax,np.asarray(x)[k],[pm[i][0] for i in k],[pm[i][1] for i in k],k=len(iax.containers),
+                             label='#0 PyMca (SNIP 0.15 keV)',fmt='^',mfc='none')
         except:
             self.messageBox('no mca integral data to process.')
         if len(self.selectedmcafiles_rows)!=0: #plot the loaded mca int data
             for i in range(len(self.selectedmcafiles_rows)):
                 data1=np.loadtxt(str(self.mcafiles[self.selectedmcafiles_rows[i]]),comments='#')
-                self.ui.mcaIntPlotMplWidget.canvas.ax.errorbar(data1[:,0],data1[:,1],data1[:,2],fmt='o',label='#'+str(self.selectedmcafiles_rows[i]+1))
-        self.ui.mcaIntPlotMplWidget.canvas.ax.legend(loc=2,frameon=False,scatterpoints=0,numpoints=1)
+                iax=self.ui.mcaIntPlotMplWidget.canvas.ax
+                V.points(iax,data1[:,0],data1[:,1],data1[:,2],k=len(iax.containers),label='#'+str(self.selectedmcafiles_rows[i]+1),fmt='o')
+        V.legend(self.ui.mcaIntPlotMplWidget.canvas.ax,loc=2)
         self.ui.mcaIntPlotMplWidget.canvas.draw()
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
@@ -6252,7 +6274,7 @@ class MainWindow (QMainWindow):
                 # #448: subtracted from its own sum (was datagioxs, the group before's); exact errors (lss_core.gioxs)
                 self.gioxsdata[i]=gioxsmod.subtract_and_average(datasum,self.gioxsbgdata,avepoint)
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1])+'_gio.txt'
-                self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],fmt='o-',label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
+                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*i+loop[1]-1]))
             else:
                 data=data/aveframe
                 errordata=np.sqrt(errordata)/aveframe
@@ -6262,11 +6284,11 @@ class MainWindow (QMainWindow):
                 #print datasum[:,0]
                 #print self.gioxsdata[i][:,0]
                 self.gioxsname[i]='_frame'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1])+'_gio.txt'
-                self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],fmt='o-',label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
+                V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsdata[i][:,0],self.gioxsdata[i][:,1],self.gioxsdata[i][:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='F #'+str(self.selectedPilFramesNums[aveframe*i])+'-'+str(self.selectedPilFramesNums[aveframe*(i+1)-1]))
        # self.uipdgioxs.plotWidget.canvas.ax.clear()
        # self.uipdgioxs.plotWidget.canvas.ax.errorbar(bgdata[:,0],bgdata[:,1],bgdata[:,2],fmt='o-')
-        self.uipdgioxs.plotWidget.canvas.ax.errorbar(self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],fmt='o-',label='background')
-        self.uipdgioxs.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
+        V.points(self.uipdgioxs.plotWidget.canvas.ax,self.gioxsbgdata[:,0],self.gioxsbgdata[:,1],self.gioxsbgdata[:,2],k=len(self.uipdgioxs.plotWidget.canvas.ax.containers),joined=True,log=True,label='background')
+        V.legend(self.uipdgioxs.plotWidget.canvas.ax)
         self.uipdgioxs.plotWidget.canvas.ax.set_yscale('log')
         self.uipdgioxs.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
         self.uipdgioxs.plotWidget.canvas.ax.set_ylabel('Intensity')
@@ -7222,16 +7244,17 @@ class MainWindow (QMainWindow):
             y=np.asarray(r.values[q][0],float)
             y=y/y[0] if rel and y[0] else y-y[0]
             lab='S# %d' % r.scan
-            at.plot(np.asarray(r.t,float),y,'o-',ms=3,color='C%d' % k,label=lab)
+            V.points(at,np.asarray(r.t,float),y,None,k=k,joined=True,label=lab)     # views.plot: one colour per burn, by order
             if r.dose is not None:
-                ad.plot(np.asarray(r.dose,float),y,'o-',ms=3,color='C%d' % k,label=lab)
+                V.points(ad,np.asarray(r.dose,float),y,None,k=k,joined=True,label=lab)
         ylab='%s / first frame' % burnmod.LABELS.get(q,q) if rel else '%s change' % burnmod.LABELS.get(q,q)
         at.set_xlabel('time (s)')
         at.set_ylabel(ylab)
         ad.set_xlabel('dose (%s)' % (res[0].dose_unit or ''))
         at.set_title('against time',fontsize='small')
         ad.set_title('against the dose',fontsize='small')
-        at.legend(fontsize='small',frameon=False)
+        for t in V.legend(at).get_texts():
+            t.set_fontsize('small')
         try:
             fig.tight_layout()
         except Exception:
@@ -7389,9 +7412,9 @@ class MainWindow (QMainWindow):
                 pfit,pcov=curve_fit(self.expdecay,x,y,p0=[y[0],(x[-1]-x[0])/np.log(y[0]/y[-1])],sigma=yerr,maxfev=5000)
                 tauerr=int(pcov[1][1]**0.5)
                 tau=int(pfit[1])
-                self.uipdburn.plotWidget.canvas.ax.errorbar(x,y,yerr,fmt='o-')
-                self.uipdburn.plotWidget.canvas.ax.plot(x,self.expdecay(x,pfit[0],pfit[1]),'r--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
-                self.uipdburn.plotWidget.canvas.ax.legend(loc=1,frameon=False,scatterpoints=0,numpoints=1)
+                V.points(self.uipdburn.plotWidget.canvas.ax,x,y,yerr,joined=True)
+                V.fit_line(self.uipdburn.plotWidget.canvas.ax,x,self.expdecay(x,pfit[0],pfit[1]),colour_='r',ls='--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
+                V.legend(self.uipdburn.plotWidget.canvas.ax,loc=1)
                 self.uipdburn.plotWidget.canvas.ax.set_xlim(x[0],x[-1])
                 self.uipdburn.plotWidget.canvas.ax.set_title('File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums)))
                 self.uipdburn.plotWidget.canvas.draw()
@@ -7460,14 +7483,14 @@ class MainWindow (QMainWindow):
                         yerr=0.5/y*yerr
                         y=4.0*np.pi*np.sin((y*self.pilatus.pix_size/self.pilSelected_PDist[0])/2.0)/self.pilSelected_Wavelength[0]
                         yerr=4.0*np.pi*np.cos((data[:,1]*self.pilatus.pix_size/self.pilSelected_PDist[0])/2.0)/self.pilSelected_Wavelength[0]*data[:,2]*self.pilatus.pix_size/2/self.pilSelected_PDist[0]
-                    self.uipdburn.plotWidget.canvas.ax.errorbar(x,y,yerr,fmt='o-')
+                    V.points(self.uipdburn.plotWidget.canvas.ax,x,y,yerr,joined=True)
                     if self.uipdburn.gidComboBox.currentText()=='Intensity':
                         self.uipdburn.plotWidget.canvas.ax.set_ylabel('Intensity')
                         pfit,pcov=curve_fit(self.expdecay,x,y,p0=[y[0],(x[-1]-x[0])/np.log(y[0]/y[-1])],sigma=yerr,maxfev=5000)
                         tauerr=int(pcov[1][1]**0.5)
                         tau=int(pfit[1])
-                        self.uipdburn.plotWidget.canvas.ax.plot(x,self.expdecay(x,pfit[0],pfit[1]),'r--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
-                        self.uipdburn.plotWidget.canvas.ax.legend(loc=1,frameon=False,scatterpoints=0,numpoints=1)
+                        V.fit_line(self.uipdburn.plotWidget.canvas.ax,x,self.expdecay(x,pfit[0],pfit[1]),colour_='r',ls='--',label=r'$\tau$'+' = '+str(format(tau,'.1e'))+' ('+str(format(tauerr,'.1e'))+') sec.')
+                        V.legend(self.uipdburn.plotWidget.canvas.ax,loc=1)
                     self.uipdburn.plotWidget.canvas.ax.set_xlim(x[0],x[-1])
                     self.uipdburn.plotWidget.canvas.ax.set_title('File: '+self.specFileName+' S# '+listText(np.sort(self.selectedScanNums)))
                     self.uipdburn.plotWidget.canvas.draw()
@@ -9319,6 +9342,21 @@ class MainWindow (QMainWindow):
             w.addItem('Qz %s  S# %d F# %d: %s' % ('%.4f' % f['qz'] if f['qz'] is not None else '?',f['scan'],f['frame'],
                                                  ', '.join('(%d, %d)' % tuple(p) for p in f['pixels'])))
 
+    def refScanOrder(self):
+        """The scans of a Pilatus patch result in the patch's order (the colours of the Ref Patch window: a scan's
+        position in pilrefsort; scans dropped in the identical-scans window are out of both); [] otherwise."""
+        if getattr(self,'refpatchindex',0)!=1 or not getattr(self,'pilrefsort',None):
+            return []
+        return [s for s in self.pilrefsort if s in getattr(self,'scanqzframe',{})]
+
+    def refPointScans(self,qz0):
+        """For each point of the result (its Qz before Qoff and Qz^2, as drawRefFlags matches), the scans that have a
+        point at that Qz: () when none is known (no Pilatus patch, a result from a workbook, a point no scan has)."""
+        order=self.refScanOrder()
+        if not order:
+            return [()]*len(qz0)
+        return V.scans_of(qz0,{s:np.asarray(self.scanqzframe[s],float).reshape(-1,np.atleast_2d(self.scanqzframe[s]).shape[-1])[:,0] for s in order})
+
     def drawRefFlags(self,ax,qz0,x,y):
         """Mark the points of the frames the Ref Patch checks flagged (F95):
         matched to the curve by their Qz; a point dropped from the curve has
@@ -10021,9 +10059,11 @@ class MainWindow (QMainWindow):
             self.uirefpatchsamescan.plotWidget.canvas.ax.clear()
             self.uirefpatchsamescan.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
             self.uirefpatchsamescan.plotWidget.canvas.ax.set_ylabel('Reflectivity')
-            for i in range(len(self.pilrefsamescannum[self.pilrefsamescanorder])):
-                self.uirefpatchsamescan.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsamescannum[self.pilrefsamescanorder][i]][:,0],self.scanqzframe[self.pilrefsamescannum[self.pilrefsamescanorder][i]][:,1], self.scanqzframe[self.pilrefsamescannum[self.pilrefsamescanorder][i]][:,2], fmt='o-', label='#'+str(self.pilrefsamescannum[self.pilrefsamescanorder][i]))
-            self.uirefpatchsamescan.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
+            ax=self.uirefpatchsamescan.plotWidget.canvas.ax
+            for i,n in enumerate(self.pilrefsamescannum[self.pilrefsamescanorder]):
+                f=self.scanqzframe[n]
+                V.points(ax,f[:,0],f[:,1],f[:,2],k=i,label='#'+str(n),joined=True)
+            V.legend(ax)
             self.uirefpatchsamescan.plotWidget.canvas.draw()
 
     def pilRefSSDrop(self):
@@ -10105,22 +10145,7 @@ class MainWindow (QMainWindow):
                 if kfac is not None and fac:     # preview with the known ratio or the joint fit's factor
                     ymin,ymax=min(ymin,ymin*kfac/fac),max(ymax,ymax*kfac/fac)
                     fac=kfac
-                self.uirefpatch.plotWidget.canvas.ax.clear()
-                self.uirefpatch.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
-                self.uirefpatch.plotWidget.canvas.ax.set_ylabel('Reflectivity')
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsort[self.pilreforder]][:,0],self.scanqzframe[self.pilrefsort[self.pilreforder]][:,1],self.scanqzframe[self.pilrefsort[self.pilreforder]][:,2],fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder]))
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,1]*fac,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,2]*fac,fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder+1]))
-                k=np.flatnonzero(self.scanqzframe[self.pilrefsort[self.pilreforder]][:,0]>=xmin)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.scanqzframe[self.pilrefsort[self.pilreforder]][k,0],self.scanqzframe[self.pilrefsort[self.pilreforder]][k,1],[int(j)-len(self.scanqzframe[self.pilrefsort[self.pilreforder]]) for j in k],color='b',where='upper right')
-                k=np.flatnonzero(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0]<=xmax)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,1]*fac,[int(j) for j in k],color='r',where='lower left')
-                self.refDrawMasked(self.uirefpatch.plotWidget.canvas.ax,fac)
-                self.refDrawJoinFit(self.uirefpatch.plotWidget.canvas.ax)   # F74: the fit and its residuals
-                self.uirefpatch.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-                self.uirefpatch.plotWidget.canvas.ax.set_xlim(xmin,xmax)
-                self.uirefpatch.plotWidget.canvas.ax.set_ylim(ymin,ymax)
-              #  print xmin,xmax,ymin,ymax, fac
-                self.uirefpatch.plotWidget.canvas.draw()
+                self.refPatchDrawJoin(self.scanqzframe[self.pilrefsort[self.pilreforder]],'#'+str(self.pilrefsort[self.pilreforder]),fac,xmin,xmax,ymin,ymax)
                 self.updateRefJoinTable()
         else:
             if self.pilreforder==len(self.pilrefsort)-2:
@@ -10141,24 +10166,33 @@ class MainWindow (QMainWindow):
                 if kfac is not None and fac:     # preview with the known ratio or the joint fit's factor
                     ymin,ymax=min(ymin,ymin*kfac/fac),max(ymax,ymax*kfac/fac)
                     fac=kfac
-                self.uirefpatch.plotWidget.canvas.ax.clear()
-                self.uirefpatch.plotWidget.canvas.ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
-                self.uirefpatch.plotWidget.canvas.ax.set_ylabel('Reflectivity')
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.pilrefdata[:,0],self.pilrefdata[:,1],self.pilrefdata[:,2],fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder]))
-                self.uirefpatch.plotWidget.canvas.ax.errorbar(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,1]*fac,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,2]*fac,fmt='o-',label='#'+str(self.pilrefsort[self.pilreforder+1]))
-                k=np.flatnonzero(self.pilrefdata[:,0]>=xmin)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.pilrefdata[k,0],self.pilrefdata[k,1],[int(j)-len(self.pilrefdata) for j in k],color='b',where='upper right')
-                k=np.flatnonzero(self.scanqzframe[self.pilrefsort[self.pilreforder+1]][:,0]<=xmax)   # F113: index numbers placed in points, crowded ones hidden at each draw
-                index_labels(self.uirefpatch.plotWidget.canvas.ax,self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,0],self.scanqzframe[self.pilrefsort[self.pilreforder+1]][k,1]*fac,[int(j) for j in k],color='r',where='lower left')
-                self.refDrawMasked(self.uirefpatch.plotWidget.canvas.ax,fac)
-                self.refDrawJoinFit(self.uirefpatch.plotWidget.canvas.ax)   # F74: the fit and its residuals
-                self.uirefpatch.plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-                self.uirefpatch.plotWidget.canvas.ax.set_xlim(xmin,xmax)
-                self.uirefpatch.plotWidget.canvas.ax.set_ylim(ymin,ymax)
-            #    print xmin,xmax,ymin,ymax, fac
-                self.uirefpatch.plotWidget.canvas.draw()
+                self.refPatchDrawJoin(self.pilrefdata,'#'+str(self.pilrefsort[self.pilreforder]),fac,xmin,xmax,ymin,ymax)
                 self.updateRefJoinTable()
     
+    def refPatchDrawJoin(self,old,old_label,fac,xmin,xmax,ymin,ymax):
+        """The join on show in the Ref Patch window (one drawing for the first join and the later ones): the old curve
+        (the first scan, or the patched-so-far data) in the scan colour of its position in the patch order, the new scan
+        times fac in the next colour (so each scan has the colour here that it has in the Reflectivity tab), the index
+        numbers, the masked points, the joint fit and the limits. Drawing only."""
+        ax=self.uirefpatch.plotWidget.canvas.ax
+        new=self.scanqzframe[self.pilrefsort[self.pilreforder+1]]
+        p=self.pilreforder
+        ax.clear()
+        ax.set_xlabel(r'$Q_z$'+' '+r'$[\AA^{-1}]$')
+        ax.set_ylabel('Reflectivity')
+        V.points(ax,old[:,0],old[:,1],old[:,2],k=p,label=old_label,joined=True)
+        V.points(ax,new[:,0],new[:,1]*fac,new[:,2]*fac,k=p+1,label='#'+str(self.pilrefsort[p+1]),joined=True)
+        k=np.flatnonzero(old[:,0]>=xmin)   # F113: index numbers placed in points, crowded ones hidden at each draw
+        index_labels(ax,old[k,0],old[k,1],[int(j)-len(old) for j in k],color='b',where='upper right')
+        k=np.flatnonzero(new[:,0]<=xmax)
+        index_labels(ax,new[k,0],new[k,1]*fac,[int(j) for j in k],color='r',where='lower left')
+        self.refDrawMasked(ax,fac)
+        self.refDrawJoinFit(ax)   # F74: the fit and its residuals
+        V.legend(ax)
+        ax.set_xlim(xmin,xmax)
+        ax.set_ylim(ymin,ymax)
+        self.uirefpatch.plotWidget.canvas.draw()
+
     def pilRefPatchDrop(self):
         if self.pilreforder>=len(self.pilrefsort)-1:     # no join left (found by the crash sweep, 2026-11-23)
             self.notify('Every join is done: there is no next scan to drop points from.',title='Ref Patch')
@@ -10382,12 +10416,15 @@ class MainWindow (QMainWindow):
             if self.ui.refQzSqrCheckBox.checkState()!=0:
                 self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                 data[:,0]=data[:,0]**2
+            ax=self.ui.refRefDataPlotwidget.canvas.ax
+            logy=self.ui.refLogYCheckBox.checkState()!=0
+            order=self.refScanOrder()
             if len(data[0])!=3:  #for pilatus single scan data with left and right background
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,3],data[:,4],fmt='o',label='s')                    
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,5],fmt='-',label='lb')
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,6],fmt='-',label='rb')
-            else: 
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data[:,0],data[:,1],data[:,2],fmt='o',label='#0')
+                V.points(ax,data[:,0],data[:,3],data[:,4],k=0,label='s',log=logy)
+                V.points(ax,data[:,0],data[:,5],k=1,label='lb',joined=True,log=logy,markers=False)
+                V.points(ax,data[:,0],data[:,6],k=2,label='rb',joined=True,log=logy,markers=False)
+            else:
+                V.by_scan(ax,data[:,0],data[:,1],data[:,2],self.refPointScans(qz0),order,label='#0',log=logy)
             self.drawRefFlags(self.ui.refRefDataPlotwidget.canvas.ax,qz0,data[:,0],data[:,1] if len(data[0])==3 else data[:,3])
             self.drawRefMasked(self.ui.refRefDataPlotwidget.canvas.ax,refnorm)
         else:
@@ -10405,14 +10442,14 @@ class MainWindow (QMainWindow):
                 if self.ui.refQzSqrCheckBox.checkState()!=0:
                     self.ui.refRefDataPlotwidget.canvas.ax.set_xlabel('Qz^2')
                     data1[:,0]=data1[:,0]**2
-                self.ui.refRefDataPlotwidget.canvas.ax.errorbar(data1[:,0],data1[:,1],data1[:,2],fmt='o',label='#'+str(self.selectedreffiles_rows[i]+1))
+                V.points(self.ui.refRefDataPlotwidget.canvas.ax,data1[:,0],data1[:,1],data1[:,2],k=len(self.ui.refRefDataPlotwidget.canvas.ax.containers),label='#'+str(self.selectedreffiles_rows[i]+1),log=self.ui.refLogYCheckBox.checkState()!=0)
         # done
         if self.ui.refLogYCheckBox.checkState()!=0:
             self.ui.refRefDataPlotwidget.canvas.ax.set_yscale('log')
         else:
             self.ui.refRefDataPlotwidget.canvas.ax.set_yscale('linear')
         if self.ui.refLegendCheckBox.checkState()!=0:
-            self.ui.refRefDataPlotwidget.canvas.ax.legend(loc=self.ui.refLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.refRefDataPlotwidget.canvas.ax,loc=self.ui.refLegendLocComboBox.currentIndex()+1)
         try:
             self.ui.refRefDataPlotwidget.canvas.ax.set_title('File: '+self.specFileName+' S# '+listText(self.refResultScans()))
         except:
@@ -10840,9 +10877,10 @@ class MainWindow (QMainWindow):
         if fit is None:
             return None
         red=fit['chi2']/fit['dof'] if fit['dof']>0 else None
-        ax.plot(fit['q'],fit['mu_a'],'--',color='k',lw=1,gid='joint fit',
+        ax.plot(fit['q'],fit['mu_a'],'--',color='k',lw=V.FIT_LW,gid='joint fit',
                 label=residuals.chi2_label('joint fit (order %d)' % fit['order'],red))
-        for key,colour in (('a','C0'),('b','C1')):
+        p=getattr(self,'pilreforder',0)
+        for key,colour in (('a',V.colour(p)),('b',V.colour(p+1))):   # the two scans' colours (views.plot)
             q,r=fit[key]
             residuals.draw(rax,q,r,np.zeros(len(r)),np.ones(len(r)),color=colour)
         return fit
@@ -11537,23 +11575,16 @@ class MainWindow (QMainWindow):
                                                absnum=self.pilSelected_AbsNum[j],terms=self.selCutTerms.get(i))
                 self.cutLabel[i]=' '.join(itemLabels(self.ui.imageListWidget.item(i)))
         if self.ui.gixSumCheckBox.checkState()!=0:
-            if self.ui.cutErrorbarCheckBox.checkState()!=0:
-                self.ui.cutPlotMplWidget.canvas.ax.errorbar(self.cutData[-1][:,0],self.cutData[-1][:,1],self.cutData[-1][:,2],fmt='o-',label=self.cutLabel[-1])
-            else:
-                self.ui.cutPlotMplWidget.canvas.ax.plot(self.cutData[-1][:,0],self.cutData[-1][:,1],'o',label=self.cutLabel[-1])
+            cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
+            V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[-1][:,0],self.cutData[-1][:,1],self.cutData[-1][:,2] if cerr else None,k=0,joined=cerr,log=self.ui.cutLogYCheckBox.checkState()!=0,label=self.cutLabel[-1])
 
         else:
             fact=1
-            if self.ui.cutErrorbarCheckBox.checkState()!=0:
-                for i in self.selectedPilFramesNums:
-                    self.ui.cutPlotMplWidget.canvas.ax.errorbar(self.cutData[i][:,0],fact*self.cutData[i][:,1],fact*self.cutData[i][:,2],fmt='-',label=self.cutLabel[i])
-                    if self.ui.cutOffsetCheckBox.checkState()!=0:
-                        fact=fact*float(self.ui.cutOffsetLineEdit.text())
-            else:
-                for i in self.selectedPilFramesNums:
-                    self.ui.cutPlotMplWidget.canvas.ax.plot(self.cutData[i][:,0],fact*self.cutData[i][:,1],'-',label=self.cutLabel[i])
-                    if self.ui.cutOffsetCheckBox.checkState()!=0:
-                        fact=fact*float(self.ui.cutOffsetLineEdit.text())
+            cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
+            for n,i in enumerate(self.selectedPilFramesNums):
+                V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[i][:,0],fact*self.cutData[i][:,1],fact*self.cutData[i][:,2] if cerr else None,k=n,joined=True,markers=False,log=self.ui.cutLogYCheckBox.checkState()!=0,label=self.cutLabel[i])
+                if self.ui.cutOffsetCheckBox.checkState()!=0:
+                    fact=fact*float(self.ui.cutOffsetLineEdit.text())
         self.updateCutPlotData()
 
     def cutGeometry(self,j):
@@ -11659,10 +11690,8 @@ class MainWindow (QMainWindow):
                 fin=np.where(self.pilXbin[0,:]<=end)[0][-1]
                 xaxis=self.pilYbin[:,0]
                 self.cutData=np.vstack((xaxis,np.sum(self.pilDataBin[:,ini:fin],axis=1),np.sqrt(np.sum(self.pilErrorDataBin[:,ini:fin]**2,axis=1)))).transpose()
-        if self.ui.cutErrorbarCheckBox.checkState()!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.errorbar(self.cutData[:,0],self.cutData[:,1],self.cutData[:,2],fmt='b-',label='GID Cut')
-        else:
-            self.ui.cutPlotMplWidget.canvas.ax.plot(self.cutData[:,0],self.cutData[:,1],'b-',label='GID Cut')
+        cerr=self.ui.cutErrorbarCheckBox.checkState()!=0
+        V.points(self.ui.cutPlotMplWidget.canvas.ax,self.cutData[:,0],self.cutData[:,1],self.cutData[:,2] if cerr else None,colour_='b',joined=True,markers=False,log=self.ui.cutLogYCheckBox.checkState()!=0,label='GID Cut')
         self.updateCutPlotData()
     
     def setupCutFit(self):
@@ -12827,14 +12856,14 @@ class MainWindow (QMainWindow):
             self.cutFitResults.append((label,groups))
             dist=self.gidCutDistanceErrors(groups) if label=='GID cut' else None
             self.cutFitDistance.append(dist)
-            colour='C%d' % (k%10) if label!='GID cut' else 'k'
+            colour=V.colour(k) if label!='GID cut' else 'k'
             for g in groups:
                 if not g.peaks or not np.all(np.isfinite(g.window)):
                     continue
                 xx=np.linspace(g.window[0],g.window[1],400)
-                self.cutFitArtists+=ax.plot(xx,scale*g.model(xx),'--',color=colour,lw=1.2)
+                self.cutFitArtists.append(V.fit_line(ax,xx,scale*g.model(xx),colour_=colour,ls='--'))
                 for p in g.peaks:
-                    self.cutFitArtists.append(ax.axvline(p.centre,color=colour,lw=0.6,ls=':'))
+                    self.cutFitArtists.append(V.ref_line(ax,x=p.centre,colour_=colour,ls=':'))
             good=[g for g in groups if g.ok]
             text='; '.join(g.summary() for g in groups) if groups else 'no fit'
             if dist:
@@ -15492,7 +15521,7 @@ class MainWindow (QMainWindow):
         if self.cutGrid!=0:
             self.ui.cutPlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.cutLegendCheckBox.checkState()!=0:
-            self.ui.cutPlotMplWidget.canvas.ax.legend(loc=self.ui.cutLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.cutPlotMplWidget.canvas.ax,loc=self.ui.cutLegendLocComboBox.currentIndex()+1)
         self.ui.cutPlotMplWidget.canvas.draw()
         
     def saveCutData(self):
@@ -15598,13 +15627,7 @@ class MainWindow (QMainWindow):
         par=[0,self.specPar[self.selectedScanNums[0]]['g_l2']]
         p=leastsq(self.g_lfunction,par,args=(np.array(self.g_l2alpha),np.array(self.g_l2center)),maxfev=5000)
         fp=p[0]
-        self.uig_l2.g_l2plotWidget.canvas.ax.clear()
-        self.uig_l2.g_l2plotWidget.canvas.ax.plot(self.g_l2alpha,self.g_l2center,'ro')
-        self.uig_l2.g_l2plotWidget.canvas.ax.plot(np.array(self.g_l2alpha),fp[0]-fp[1]*np.sin(np.array(self.g_l2alpha)*np.pi/180),'-b',label=('g_l2= %.3f'%fp[1]))
-        self.uig_l2.g_l2plotWidget.canvas.ax.set_xlabel('Alpha [Degrees]')
-        self.uig_l2.g_l2plotWidget.canvas.ax.set_ylabel('Sh_Center [mm]')
-        self.uig_l2.g_l2plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-        self.uig_l2.g_l2plotWidget.canvas.draw()
+        self._gl_plot(self.uig_l2.g_l2plotWidget.canvas,self.g_l2alpha,self.g_l2center,fp,'g_l2= %.3f'%fp[1],'Sh_Center [mm]')
         self.uig_l2.g_l2TextBrowser.append(':Old Values:')
         self.uig_l2.g_l2TextBrowser.append('-----------------------------------------')
         self.uig_l2.g_l2TextBrowser.append('Scan \t Alpha \t Sh Nom \t Sh Cen \t N-C' )
@@ -15642,6 +15665,17 @@ class MainWindow (QMainWindow):
         self.uig_l3.g_l3CalPushButton.clicked.connect(self.g_l3plot)
         Dialog.exec_()
         
+    def _gl_plot(self,canvas,alpha,centre,fp,label,ylabel):   # g_l2 and g_l3: the centres (red) and the fitted sine (blue), through views.plot
+        ax=canvas.ax
+        ax.clear()
+        alpha=np.array(alpha)
+        V.points(ax,alpha,centre,colour_='r')
+        V.fit_line(ax,alpha,fp[0]-fp[1]*np.sin(alpha*np.pi/180),colour_='b',ls='-',label=label)
+        ax.set_xlabel('Alpha [Degrees]')
+        ax.set_ylabel(ylabel)
+        V.legend(ax)
+        canvas.draw()
+
     def g_l3plot(self):
         self.uig_l3.g_l3TextBrowser.clear()
         if len(self.g_l3alpha)<2:   # two unknowns (offset and length) need at least two scans
@@ -15652,13 +15686,7 @@ class MainWindow (QMainWindow):
         par=[0,self.specPar[self.selectedScanNums[0]]['g_l2']-self.specPar[self.selectedScanNums[0]]['g_l3']]
         p=leastsq(self.g_lfunction,par,args=(np.array(self.g_l3alpha),np.array(self.g_l3center)),maxfev=5000)
         fp=p[0]
-        self.uig_l3.g_l3plotWidget.canvas.ax.clear()
-        self.uig_l3.g_l3plotWidget.canvas.ax.plot(self.g_l3alpha,self.g_l3center,'ro')
-        self.uig_l3.g_l3plotWidget.canvas.ax.plot(np.array(self.g_l3alpha),fp[0]-fp[1]*np.sin(np.array(self.g_l3alpha)*np.pi/180),'-b',label=('g_l2-g_l3= %.3f'%fp[1]))
-        self.uig_l3.g_l3plotWidget.canvas.ax.set_xlabel('Alpha [Degrees]')
-        self.uig_l3.g_l3plotWidget.canvas.ax.set_ylabel('Oh_Center [mm]')
-        self.uig_l3.g_l3plotWidget.canvas.ax.legend(frameon=False,scatterpoints=0,numpoints=1)
-        self.uig_l3.g_l3plotWidget.canvas.draw()
+        self._gl_plot(self.uig_l3.g_l3plotWidget.canvas,self.g_l3alpha,self.g_l3center,fp,'g_l2-g_l3= %.3f'%fp[1],'Oh_Center [mm]')
         self.uig_l3.g_l3TextBrowser.append(':Old Values:')
         self.uig_l3.g_l3TextBrowser.append('-----------------------------------------')
         self.uig_l3.g_l3TextBrowser.append('Scan \t Alpha \t Oh Nom \t Oh Cen \t N-C' )
@@ -15713,8 +15741,8 @@ class MainWindow (QMainWindow):
             fp=p[0]
             #print fp, y
             uiabs.absRatplotWidget.canvas.ax.clear()
-            uiabs.absRatplotWidget.canvas.ax.plot(x,np.exp(y),'ro')
-            uiabs.absRatplotWidget.canvas.ax.plot(x,fp[0]/fp[1]**x*np.exp(-fp[2]*fp[0]/fp[1]**x),'-b')   # the fitted model (#472)
+            V.points(uiabs.absRatplotWidget.canvas.ax,x,np.exp(y),colour_='r',log=True)
+            V.fit_line(uiabs.absRatplotWidget.canvas.ax,x,fp[0]/fp[1]**x*np.exp(-fp[2]*fp[0]/fp[1]**x),colour_='b',ls='-')   # the fitted model (#472)
             uiabs.absRatplotWidget.canvas.ax.set_xlabel('Absorber Number')
             uiabs.absRatplotWidget.canvas.ax.set_ylabel('Intensity')
             uiabs.absRatplotWidget.canvas.ax.set_yscale('log')
@@ -15781,6 +15809,7 @@ class MainWindow (QMainWindow):
             style='-'
         elif self.ui.onedStyComboBox.currentIndex()==2:
             style='o-'
+        marks,join='o' in style,'-' in style           # the toolkit's markers and joining line (views.plot)
         if  len(self.selectedplotfiles_rows)!=0: #plot plot files
             for i in range(len(self.selectedplotfiles_rows)):
                 try:
@@ -15791,14 +15820,14 @@ class MainWindow (QMainWindow):
                 data1=data1[np.argsort(data1[:,0])]
                 datalabel=paths.base(self.plotfiles[self.selectedplotfiles_rows[i]])
                 try:
-                    self.ui.PlotMplWidget.canvas.ax.errorbar(data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],data1[:,2]*self.plotscale[i][2],fmt=style,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
+                    V.points(self.ui.PlotMplWidget.canvas.ax,data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],data1[:,2]*self.plotscale[i][2],k=i,markers=marks,joined=join,log=self.ui.plotLogYCheckBox.checkState()!=0,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
                 except:
-                    self.ui.PlotMplWidget.canvas.ax.plot(data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],'-',label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
+                    V.points(self.ui.PlotMplWidget.canvas.ax,data1[:,0]*self.plotscale[i][0]+self.plotscale[i][1],data1[:,1]*self.plotscale[i][2]+self.plotscale[i][3],None,k=i,markers=False,joined=True,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
         if self.fitplotstatus!=0:  #add fit result
             fitdata=np.array(self.peakfitdata)
             fitbgdata=np.array(self.peakbgfitdata)
-            self.ui.PlotMplWidget.canvas.ax.plot(fitdata[:,0],fitdata[:,1],'r-',label=self.peakFitLabel())
-            self.ui.PlotMplWidget.canvas.ax.plot(fitbgdata[:,0],fitbgdata[:,1],'g-')
+            V.fit_line(self.ui.PlotMplWidget.canvas.ax,fitdata[:,0],fitdata[:,1],colour_='r',ls='-',label=self.peakFitLabel())
+            V.fit_line(self.ui.PlotMplWidget.canvas.ax,fitbgdata[:,0],fitbgdata[:,1],colour_='g',ls='-')
         self.drawPeakFitResiduals(self.ui.PlotMplWidget.canvas.ax,self.fitplotstatus!=0)   # F74
         if self.ui.plotLogXCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.set_xscale('log')
@@ -15807,7 +15836,7 @@ class MainWindow (QMainWindow):
         if self.ui.plotGridCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.plotLegendCheckBox.checkState()!=0:
-            self.ui.PlotMplWidget.canvas.ax.legend(loc=self.ui.plotLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.PlotMplWidget.canvas.ax,loc=self.ui.plotLegendLocComboBox.currentIndex()+1)
         self.ui.PlotMplWidget.canvas.ax.set_xlabel('X', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.set_ylabel('Y', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.tick_params(labelsize=ticksize)
@@ -15823,6 +15852,7 @@ class MainWindow (QMainWindow):
             style='-'
         elif self.ui.onedStyComboBox.currentIndex()==2:
             style='o-'
+        marks,join='o' in style,'-' in style           # the toolkit's markers and joining line (views.plot)
         if  len(self.selectedplotfiles_rows)!=0: #plot plot files
             for i in range(len(self.selectedplotfiles_rows)):
                 data1=np.loadtxt(str(self.plotfiles[self.selectedplotfiles_rows[i]]), comments='#')
@@ -15833,7 +15863,7 @@ class MainWindow (QMainWindow):
                 y=np.gradient(y)
                 self.gradata=np.vstack((x,y)).T
                 datalabel=paths.base(self.plotfiles[self.selectedplotfiles_rows[i]])
-                self.ui.PlotMplWidget.canvas.ax.plot(self.gradata[:,0],self.gradata[:,1],style,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
+                V.points(self.ui.PlotMplWidget.canvas.ax,self.gradata[:,0],self.gradata[:,1],None,k=i,markers=marks,joined=join,label='#'+str(self.selectedplotfiles_rows[i]+1)+' '+datalabel)
         if self.ui.plotLogXCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.set_xscale('log')
         if self.ui.plotLogYCheckBox.checkState()!=0:
@@ -15841,7 +15871,7 @@ class MainWindow (QMainWindow):
         if self.ui.plotGridCheckBox.checkState()!=0:
             self.ui.PlotMplWidget.canvas.ax.grid(visible=True,color='r',linestyle='--')
         if self.ui.plotLegendCheckBox.checkState()!=0:
-            self.ui.PlotMplWidget.canvas.ax.legend(loc=self.ui.plotLegendLocComboBox.currentIndex()+1,frameon=False,scatterpoints=0,numpoints=1)
+            V.legend(self.ui.PlotMplWidget.canvas.ax,loc=self.ui.plotLegendLocComboBox.currentIndex()+1)
         self.ui.PlotMplWidget.canvas.ax.set_xlabel('X', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.set_ylabel('Y', fontsize=labelsize)
         self.ui.PlotMplWidget.canvas.ax.set_title('Derivative', fontsize=labelsize)
