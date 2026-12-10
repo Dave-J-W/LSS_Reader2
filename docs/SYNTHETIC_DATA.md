@@ -453,6 +453,13 @@ image_lag)`): `advance(n)`, `advance_to(scan, points)`, `flush_images()`,
 `images`. Replays any data set from `synth` or `xrr_images.render`. The
 destination SPEC file is empty until the first `advance`.
 
+**Seven-element MCA file** (`synthetic.mca_elements.write_mca_elements(path, ...)`, #570): one `#S` block per point and
+detector element in the format `mca_routines` parses (`#@CHANNEL`, `#@CALIB`, `#@CTIME`, `#@DCT a b f flag`, `#Monc x y`),
+counts Poisson on one line at 5 keV, already multiplied by the dead-time factor like real files. Options: `share`,
+`calib_offsets` and `dt_factors` per element, `dead` (zero counts), `missing` and `dct_blocks` as (point, element)
+pairs, `dct=False` (an older file), `all_events`, `scans`, `nchan=1, channel_lines=False` (a single-element file).
+Returns what it wrote (`good`, `counts`, `monc`, `monp`, `q`). Read back by `lss_core.mcaelements.read`.
+
 ## 5. Unmet needs (not built)
 
 | Need | For | Notes |
