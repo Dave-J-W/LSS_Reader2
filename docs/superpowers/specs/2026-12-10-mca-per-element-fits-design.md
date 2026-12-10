@@ -1,6 +1,6 @@
 # Fitting the seven elements of the MCA detector and their sum: design
 
-**Status:** draft for the owner's review (gui man, 2026-12-10). Nothing is built yet.
+**Status:** approved by the owner, 2026-12-10 ("Build from it"), with the open points answered (below).
 
 ## The request and the owner's answers
 
@@ -95,8 +95,8 @@ view below says what they do there.
 1. **Spectra overlaid** (the pyqtgraph spectra panel): one point's seven spectra in seven fixed colours, with the
    sum on top in black.
    - "Elements" shows or hides the seven.
-   - With many points selected, only the sum is drawn per point, as now: seven curves times 100 points would be
-     700 curves.
+   - With many points selected, only the point picked in the list shows its seven elements; the others show
+     their sum, as now (owner, 2026-12-10: "One picked point").
 2. **Result per element** (the integrated pane, matplotlib through `views/plot.py`): the line intensity against Qz
    or energy.
    - The sum: points, as now.
@@ -107,9 +107,9 @@ view below says what they do there.
    shows the picked point's spectrum, its fit and its pulls, with the element's flag in its title. A click on a
    panel opens it in the existing large view (b).
 4. **Ratio to the sum** (a panel under the result per element, shown when "Ratio" is on): each element's intensity
-   over its usual share of the sum, against Qz or energy.
-   - Agreeing elements lie flat at 1. An element that drifts, saturates or dies stands out.
-   - The share is the element's median fraction over the scan.
+   divided by the sum's, against Qz or energy (owner, 2026-12-10: "Divide element by sum").
+   - Each element lies flat at its own share, near 1/7 for a full set. An element that drifts, saturates or dies
+     stands out.
 
 **Element colours:** seven fixed colours, the same in every view. The reflectivity scan colours belong to scans, so
 the elements get a palette of their own, checked for colour-blind contrast.
@@ -151,10 +151,9 @@ the elements get a palette of their own, checked for colour-blind contrast.
 4. When fitbench's `fit_elements` arrives, it replaces the stand-in, and the `private` test runs. Only then does
    the per-element result reach users. Until then the new views are behind a preference that is off by default.
 
-## Open points for the owner
+## The owner's answers to the open points (2026-12-10)
 
-- **Default view:** with the switches, what shows by default: the sum and combined only, or the elements too?
-- **The ratio panel's share:** the element's median fraction over the scan, or a fixed share from a calibration
-  run?
-- **Many points:** above how many selected points should the spectra panel stop overlaying the seven elements?
-  Proposed: overlay for one picked point only.
+- **Default view:** "Sum + combined only". The elements are hidden until "Elements" is ticked.
+- **Ratio:** "Divide element by sum".
+- **Overlay:** "One picked point".
+- **The design:** "Build from it".
