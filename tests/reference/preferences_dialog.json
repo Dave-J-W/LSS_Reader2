@@ -28,6 +28,7 @@
   "prefPatchOutputComboBox",
   "prefPatchThresholdSpinBox",
   "prefPilatusFfLegacyCheckBox",
+  "prefPlotLineWeightComboBox",
   "prefPlottingGroup",
   "prefReductionGroup",
   "prefRefKeepSaturatedCheckBox",
@@ -1265,6 +1266,57 @@
               0
              ],
              "tooltip": "How the GID map and the GISAXS view are resampled in a figure saved with Save image… below the Pilatus view: Smooth (default, bicubic, the look before #415), pixels as they are, or as on screen. The saved file takes its time once; the screen keeps the fast draw. Exported data (text, workbook) never pass through this: they are the map's numbers."
+            },
+            {
+             "class": "QLabel",
+             "enabled": true,
+             "form": [
+              2,
+              0
+             ],
+             "name": "",
+             "policy": [
+              5,
+              5
+             ],
+             "text": "Line weight",
+             "tooltip": "",
+             "wrap": false
+            },
+            {
+             "adjust": 3,
+             "chars": 18,
+             "class": "QComboBox",
+             "current": 1,
+             "enabled": true,
+             "form": [
+              2,
+              1
+             ],
+             "items": [
+              [
+               "Thin (1.6)",
+               "1.6"
+              ],
+              [
+               "Medium (2.0, default)",
+               "2.0"
+              ],
+              [
+               "Heavy (2.5)",
+               "2.5"
+              ],
+              [
+               "Heavier (3.0)",
+               "3.0"
+              ]
+             ],
+             "name": "prefPlotLineWeightComboBox",
+             "policy": [
+              5,
+              0
+             ],
+             "tooltip": "How heavy the lines of the 1D plots are (owner, 2026-12-09): the data lines, error bars, fit and reference lines, on screen and in the figures saved from them. The weight scales them all together; the default is 2.0 (the atlas style with lines 60 % heavier than its prototype), 1.6 the thinner look before. The MCA spectra panel and the images keep their own widths, and the widths set per curve in Plot options still win. Plots drawn now are redrawn; a plot in another window takes it at its next draw. Only the drawing changes, no number."
             }
            ],
            "wrap": 2
@@ -1344,6 +1396,7 @@
   "prefBadgesComboBox",
   "prefMapDisplayComboBox",
   "prefMapExportComboBox",
+  "prefPlotLineWeightComboBox",
   "prefSumAllLegacyCheckBox",
   "prefRepeatsLegacyCheckBox",
   "prefGisaxsRawCheckBox",
@@ -1887,6 +1940,35 @@
     ]
    ],
    "disabled_when_changed": []
+  },
+  "prefPlotLineWeightComboBox": {
+   "calls": [
+    [
+     "setPreference",
+     "plot_line_weight",
+     "1.6"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "2.0"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "2.5"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "3.0"
+    ],
+    [
+     "setPreference",
+     "plot_line_weight",
+     "2.0"
+    ]
+   ]
   },
   "prefRefKeepSaturatedCheckBox": {
    "calls": [
