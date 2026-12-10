@@ -293,3 +293,10 @@ def fit_line_series_recommended(progress, data, options, live=False, **kwargs):
     conditions (#485). ``live`` is ignored: the core function has no hooks for it."""
     from .fitcore import fluorescence
     return fluorescence.fit_line_series_recommended(data, options, progress=progress, **kwargs)
+
+
+def fit_elements_job(progress, spectra, total, options):
+    """``mcaelements_fit.fit_elements(spectra, total, options, progress=progress)``: the seven MCA elements and their
+    sum (#570); stepped once per series, stopped by Cancel between them."""
+    from . import mcaelements_fit
+    return mcaelements_fit.fit_elements(spectra, total, options, progress=progress)
