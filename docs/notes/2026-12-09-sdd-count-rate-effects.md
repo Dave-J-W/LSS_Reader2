@@ -179,11 +179,11 @@ No code was found that models gain, offset or width as a function of rate.
 4. Iguaz FJ, Bombelli L, Meo S, Orsini F, Schöder S, Tocchio A, Trcera N, Vantelon D. DANTE Digital Pulse Processor for XRF and XAS experiments. JINST 18 (2023) T06011. doi:10.1088/1748-0221/18/06/T06011 (arXiv:2303.09479)
 5. Pedretti B, Ticchi G, Barcella P, Borghi G, Carminati M, Fiorini C. High-throughput X-ray spectroscopy: characterization of the ARDESIA detector with high-end digital pulse processors. J. Synchrotron Rad. 32 (2025) 1403–1413. doi:10.1107/S1600577525007738
 6. Barkan S, Saveliev VD, Wang Y, Feng L, Damron EV, Tomimatsu Y. Extreme high count rate performance with a silicon drift detector and ASIC electronics. Biological and Chemical Research 2015, 338–344. http://www.ss-pub.org/wp-content/uploads/2015/11/BCR2015081501.pdf
-7. Newville M. Xspress3 Epics Driver with areaDetector 3 (slides, GSECARS, APS 13-ID-E), 6 Oct 2020. https://millenia.cars.aps.anl.gov/software/xspress3/Xspress3_Oct2020.pdf
+7. Newville M. Xspress3 Epics Driver with areaDetector 3 (slides, GSECARS, APS 13-ID-E), 6 Oct 2020. (on the GSECARS software pages)
 8. Hitachi High-Tech Science America. Vortex SDD: Silicon Drift Detectors for Science at the Speed of Light (brochure), 2018. https://cdn.eventsforce.net/files/ef-q5vmtsq56tk6/website/1682/vortex_advantages_5.pdf
 9. Taguchi K, Frey EC, Wang X, Iwanczyk JS, Barber WC. An analytical model of the effects of pulse pileup on the energy spectrum recorded by energy resolved photon counting x-ray detectors. Med. Phys. 37 (2010) 3957–3969. https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2917451/ (author list and title from memory)
 10. Rivers M. DXP – EPICS software for XIA Digital Signal Processing Systems, Release 6-1 (2023). https://epics-modules.github.io/dxp/dxpDoc.html
-11. Rivers M. dxpSITORO – EPICS support for XIA FalconX, Release 1-1 (2017). https://millenia.cars.aps.anl.gov/software/epics/dxpSITORODoc.html
+11. Rivers M. dxpSITORO – EPICS support for XIA FalconX, Release 1-1 (2017). (on the GSECARS software pages)
 12. Woicik JC, Ravel B, Fischer DA, Newburgh WJ. Performance of a four-element Si drift detector for X-ray absorption fine-structure spectroscopy: resolution, maximum count rate, and dead-time correction with incorporation into the ATHENA data analysis software. J. Synchrotron Rad. 17 (2010) 409–413. doi:10.1107/S0909049510009064
 13. Ravel B. Demeter::Plugins::X23A2MED (documentation). https://bruceravel.github.io/demeter/pods/Demeter/Plugins/X23A2MED.pm.html
 14. Abbene L, Gerardi G. High-rate dead-time corrections in a general purpose digital pulse processing system. J. Synchrotron Rad. 22 (2015) 1190–1201. doi:10.1107/S1600577515013776
