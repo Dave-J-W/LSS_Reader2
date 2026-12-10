@@ -168,10 +168,14 @@ def from_long(arr, method, notes=None, sum_free=None):
     (what ``sum_free`` gave; NaN where not given). ``summing_cost`` is NaN and the words are not kept; an element's
     ``centre_offset`` is its centre minus the sum's free centre, as ``mcaelements_fit.from_fitcore`` makes it. An
     array of the seven columns saved before centre, fwhm and chi2_dof were kept (or one whose last columns the
-    workbook dropped as empty) reads with them NaN."""
+    workbook dropped as empty) reads with them NaN; one of fewer than seven columns raises ValueError (it is not a
+    'fluorescence elements' result)."""
     arr = np.asarray(arr, float)
     if arr.ndim != 2:
         arr = arr.reshape(-1, OLD_WIDTH)
+    if arr.shape[1] < OLD_WIDTH:
+        raise ValueError("a 'fluorescence elements' result has %d to %d columns (%s); this one has %d"
+                         % (OLD_WIDTH, len(COLUMNS), ', '.join(COLUMNS), arr.shape[1]))
     if arr.shape[1] < len(COLUMNS):
         arr = np.hstack([arr, np.full((len(arr), len(COLUMNS) - arr.shape[1]), np.nan)])
     codes = arr[:, 3]

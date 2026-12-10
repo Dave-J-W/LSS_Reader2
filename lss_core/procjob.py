@@ -177,7 +177,12 @@ class ProcessTask:
     ``SOFT_STOP_S`` for the Alternative fits) asks the child's job to stop instead: its Progress is cancelled, a job
     that catches that returns what it finished, and that result is ``result`` (``stopped`` True, ``error`` None); a
     job that does not ends with its own Cancelled. Without a result within ``soft_stop_s`` seconds of the cancel, the
-    process is ended and ``error`` is Cancelled. ``kill()`` ends it at once in either mode (the window's close)."""
+    process is ended and ``error`` is Cancelled. ``kill()`` ends it at once in either mode (the window's close).
+
+    ``stopped`` says only that Stop was pressed and the job's result then came back: it can be True on a complete
+    result, when Stop came just as the job finished. Whether points are missing is the result's to say (the
+    window reads ``mcameta.AlternativesData.partial``). ``progress.keeps_partial`` is True for a soft stop, so that
+    the status bar's Cancel says it keeps the points finished."""
 
     def __init__(self, fn, args=(), kwargs=None, label='', progress=None, track=True, soft_stop_s=None):
         self.fn, self.args, self.kwargs = fn, tuple(args), dict(kwargs or {})
@@ -185,10 +190,13 @@ class ProcessTask:
         self.progress.update(done=0, total=_SCALE)
         self.label = label or self.progress.label
         self.soft_stop_s = None if soft_stop_s is None else float(soft_stop_s)
+        if self.soft_stop_s is not None:
+            self.progress.keeps_partial = True   # the status bar's Cancel says Stop keeps the points finished
         self.result = None
         self.error = None
         self.seconds = None
-        self.stopped = False                     # a soft stop returned the job's (partial) result
+        self.stopped = False                     # Stop was pressed and the job's result came back: perhaps whole,
+        #                                          when Stop came as it finished (the result says: ``partial``)
         self.partials = collections.deque()
         self._kill = False
         self._done = threading.Event()
@@ -222,6 +230,8 @@ class ProcessTask:
                         self._stop_event.set()
                         deadline = time.monotonic() + self.soft_stop_s
                     elif time.monotonic() >= deadline:
+                        if self._last_look():            # what was already waiting in the pipe ended the job
+                            return
                         self._end()
                         self.error = progressmod.Cancelled('cancelled: no result within %g s of Stop'
                                                            % self.soft_stop_s)
@@ -240,21 +250,7 @@ class ProcessTask:
                                                   % self.process.exitcode)
                         return
                     continue
-                kind = msg[0]
-                if kind == 'f':
-                    self.partials.append(msg[1])
-                elif kind == 'p':
-                    f, text = msg[1], msg[2]
-                    try:
-                        self.progress.update(done=None if f is None else f * _SCALE, text=text or None)
-                    except progressmod.Cancelled:
-                        pass
-                elif kind == 'r':
-                    self.result = msg[1]
-                    self.stopped = deadline is not None
-                    return
-                else:
-                    self.error = msg[1]
+                if self._take(msg, deadline is not None):
                     return
         finally:
             self.seconds = time.perf_counter() - self._t
@@ -267,6 +263,41 @@ class ProcessTask:
                 self._end()
             self.progress.finish()
             self._done.set()
+
+    def _take(self, msg, soft_stopped):
+        """Take one of the child's messages; True when it ended the job (its result or its error)."""
+        kind = msg[0]
+        if kind == 'f':
+            self.partials.append(msg[1])
+        elif kind == 'p':
+            f, text = msg[1], msg[2]
+            try:
+                self.progress.update(done=None if f is None else f * _SCALE, text=text or None)
+            except progressmod.Cancelled:
+                pass
+        elif kind == 'r':
+            self.result = msg[1]
+            self.stopped = soft_stopped
+            return True
+        else:
+            self.error = msg[1]
+            return True
+        return False
+
+    def _last_look(self, most=10000):
+        """At a soft stop's bound, before the process is ended: take what is already waiting in the pipe (``poll(0)``,
+        no wait), so that a result sent just before the bound is kept. True when it ended the job. At most ``most``
+        messages: a child that keeps sending is ended all the same."""
+        for _ in range(most):
+            try:
+                if not self._conn.poll(0):
+                    return False
+                msg = self._conn.recv()
+            except (EOFError, OSError):
+                return False
+            if self._take(msg, True):
+                return True
+        return False
 
     def _end(self):
         if self.process.is_alive():
@@ -306,14 +337,17 @@ class ProcessTask:
 def start(fn, args=(), kwargs=None, label='', soft_stop_s=None):
     """A ProcessTask for ``fn``, or a BackgroundTask (a thread) when worker processes are off or a process cannot be
     started; see the module's docstring. ``soft_stop_s``: ProcessTask's; a thread ignores it, as it already stops
-    softly (the job and the window share one Progress)."""
+    softly (the job and the window share one Progress). With ``soft_stop_s``, either task's ``progress.keeps_partial``
+    is True (the status bar's Cancel then says Stop keeps the points finished)."""
     from . import procpool
     if procpool.state() != 'off':
         try:
             return ProcessTask(fn, args, kwargs, label=label, soft_stop_s=soft_stop_s)
         except Exception:                         # no process (a frozen build without freeze_support, a limit)
             pass
-    return progressmod.BackgroundTask(fn, args, kwargs, label=label)
+    progress = progressmod.Progress(label, track=True)
+    progress.keeps_partial = soft_stop_s is not None
+    return progressmod.BackgroundTask(fn, args, kwargs, label=label, progress=progress)
 
 
 # ---- the jobs: module-level, so that they pickle --------------------------------------------------------------

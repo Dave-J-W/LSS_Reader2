@@ -199,6 +199,39 @@ def test_cancel_cancels_the_task_shown(window, qapp, recorder):
     assert recorder.exceptions == []
 
 
+def test_a_soft_stop_task_says_cancel_keeps_the_points_finished(window, qapp, recorder):
+    """B4 (#570 review): a task run with ``soft_stop_s`` (the Alternative fits) keeps the points it finished when
+    stopped, and Cancel's tooltips say so; any other task's are unchanged."""
+    w, sp = window, window.statusProgress
+    seen = {}
+
+    def look(key):
+        def read():
+            sp.refresh()
+            seen[key] = (sp.toolTip(), sp.cancelButton.toolTip())
+            go.set()
+        return read
+
+    def work(p):
+        p.start(2)
+        p.step()
+        go.wait(20)
+        return 'ok'
+
+    go = threading.Event()
+    QTimer.singleShot(100, look('soft'))
+    assert w.runInBackground('Soft work', work, process=True, soft_stop_s=5) == 'ok'
+    go = threading.Event()
+    QTimer.singleShot(100, look('plain'))
+    assert w.runInBackground('Plain work', work) == 'ok'
+    assert statusprogress.KEEPS_TIP in seen['soft'][0] and 'nothing it had not finished' not in seen['soft'][0]
+    assert seen['soft'][1] == statusprogress.KEEPS_BUTTON_TIP and 'kept' in seen['soft'][1]
+    assert 'nothing it had not finished is kept' in seen['plain'][0] and statusprogress.KEEPS_TIP not in seen['plain'][0]
+    assert seen['plain'][1] == 'Stop this task after the step under way (it cannot be resumed)'
+    assert pg.tracked() == [] and not w.backgroundLabels
+    assert recorder.exceptions == []
+
+
 def test_run_in_background_returns_raises_and_refuses_re_entry(window, qapp, recorder):
     w = window
     main = threading.get_ident()

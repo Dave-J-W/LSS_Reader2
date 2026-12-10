@@ -31,23 +31,19 @@ import importlib
 
 import numpy as np
 
+from .mcaelements_store import _arr
+
 MARK_WORDS = ('at its bound', 'pulled')   #: the beginnings of fitbench's words that mark a point
 
 
 def _get(g, key, P):
-    v = g.get(key) if g is not None else None
-    if v is None:
-        return np.full(P, np.nan)
-    a = np.asarray(v, float).reshape(-1)
-    return a.copy() if len(a) == P else np.full(P, np.nan)
+    """``g[key]`` as a (P,) array (``mcaelements_store._arr``): NaN when absent or of another length."""
+    return _arr(g.get(key) if g is not None else None, P)
 
 
 def _total(d, name, P):
-    v = getattr(d, name, None)
-    if v is None:
-        return np.full(P, np.nan)
-    a = np.asarray(v, float).reshape(-1)
-    return a.copy() if len(a) == P else np.full(P, np.nan)
+    """``d.<name>`` as a (P,) array, as ``_get``."""
+    return _arr(getattr(d, name, None), P)
 
 
 def _words(g, P):
@@ -111,17 +107,20 @@ WAITS = "waits for fitbench's fit_candidates_series (xrf-fitbench, gidder's sync
 RATE_PARAMS = ('tail_share', 'tail_length', 'step_over_peak', 'broad_share')   # page 5, against the summed rate;
 # voigt_gamma is held (not fitted), so it is not plotted against rate
 
-import_error = None       #: why the shapes module failed to import with an error other than ImportError, or None
+import_error = None       #: why the last import of the shapes module failed with an error other than ImportError,
+#:                            or None (the last attempt succeeded, or failed with a plain ImportError: not synced yet)
 
 
 def shapes_module():
     """fitbench's ``lss_core.fitcore.shapes`` with its ``fit_candidates_series``, or None while it is not there
     (imported only when asked: never at this module's import). A module that raises anything else at import is
-    taken as not there too, so that the window stays up and says ``WAITS``; its error is kept in ``import_error``."""
+    taken as not there too, so that the window stays up and says ``WAITS``; its error is kept in ``import_error``,
+    which always says what the last attempt gave (None after a success or a plain ImportError)."""
     global import_error
     try:
         m = importlib.import_module(SHAPES_MODULE)
     except ImportError:
+        import_error = None
         return None
     except Exception as e:                       # a broken sync: off, and say why
         import_error = '%s: %s' % (type(e).__name__, e)

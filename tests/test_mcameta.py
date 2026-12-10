@@ -616,3 +616,43 @@ def test_a_shapes_module_that_fails_otherwise_is_off_and_says_why(monkeypatch):
     monkeypatch.setattr(M, 'import_error', None)
     monkeypatch.setattr(M.importlib, 'import_module', broken)
     assert M.alternatives_available() is False and 'a broken sync' in M.import_error
+
+
+def test_import_error_says_what_the_last_attempt_gave(monkeypatch):
+    """B3 (#570 review): a broken import, then a plain ImportError (not synced): the old error is not kept."""
+    state = {'raise': RuntimeError('a broken sync')}
+
+    def importer(name, *a, **k):
+        if name == M.SHAPES_MODULE:
+            if state['raise'] is not None:
+                raise state['raise']
+            return types.SimpleNamespace(fit_candidates_series=lambda *a, **k: None)
+        return real(name, *a, **k)
+    real = M.importlib.import_module
+    monkeypatch.setattr(M, 'import_error', None)
+    monkeypatch.setattr(M.importlib, 'import_module', importer)
+    assert M.shapes_module() is None and 'a broken sync' in M.import_error
+    state['raise'] = ImportError('no module named shapes')
+    assert M.shapes_module() is None and M.import_error is None
+    state['raise'] = RuntimeError('broken again')
+    assert M.shapes_module() is None and 'broken again' in M.import_error
+    state['raise'] = None
+    assert M.shapes_module() is not None and M.import_error is None
+
+
+def test_the_store_rejects_an_array_narrower_than_seven_columns(built):
+    """T1 (#570 review): a 2-D array of fewer than seven columns is not a 'fluorescence elements' result."""
+    _fit, d = built
+    arr, _cols = S.long_rows(d)
+    with pytest.raises(ValueError, match='7 to 10 columns.*has 6'):
+        S.from_long(arr[:, :6], d.method)
+    assert S.from_long(arr[:, :7], d.method).elements == d.elements      # seven still read (the old width)
+
+
+def test_the_series_helpers_are_the_stores_one():
+    """T1: mcameta's per-point arrays are made by mcaelements_store._arr, one helper for both."""
+    assert M._arr is S._arr
+    assert _eq(M._get({'a': [1.0, 2.0]}, 'a', 2), [1.0, 2.0]) and np.isnan(M._get({'a': [1.0]}, 'a', 2)).all()
+    assert np.isnan(M._get(None, 'a', 2)).all()
+    assert _eq(M._total(types.SimpleNamespace(t=np.array([3.0])), 't', 1), [3.0])
+    assert np.isnan(M._total(types.SimpleNamespace(), 't', 3)).all()
