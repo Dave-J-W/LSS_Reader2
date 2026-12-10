@@ -2164,3 +2164,19 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Where it comes from:** a clone asks git (`lss_core/buildinfo.py`); a packaged build reads the line its build
   wrote (`lss_core/_commit.txt`).
 - **Caveat:** without either, for example in a build made by hand, About shows "Last Update" as before.
+
+## Tools > Fluorescence: the MCA elements fitted one by one (2026-12-10, #570)
+
+- **What:** the item "MCA elements fitted one by one, beside Fit lines on the sum" (`tests/tools/fit_elements_scan.py`)
+  fits a scan of the 7-element detector the owner's way (2026-12-10: "fit the sum as best as we can (don't hold
+  parameters fixed, such as location), then use that as a seed to fit the elements, but also don't hold the elements
+  fixed"). At every point the sum's line is fitted with nothing held, then each element's from it, and the areas are
+  added. It writes a table and a figure beside the window's Fit lines on the sum. The figure shows both areas, their
+  difference, and each element's centre and width.
+- **When:** to see what the per-element fit gives on a real scan before the MCA tab shows it (gui man's views, #570).
+  Give the scan number, or none for every escan of the open file.
+- **Caveats:**
+  - Below an edge, where there is no line, the centre and width are held by a soft pull (15 eV) and are flagged.
+  - The window's own Fit lines still holds the series' width. Where the width grows with the count rate, the two
+    differ by several per cent (C135).
+  - Run it on private data into a folder outside the repository.

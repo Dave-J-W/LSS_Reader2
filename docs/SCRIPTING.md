@@ -846,6 +846,36 @@ fallback (#407), points left out, and an aborted point with no count in the wind
 fitted again (with it, Fit lines raises). Every energy scan of a file at once, with pages of their curves:
 `python tests/tools/exafs_batch.py --spec FILE --out FOLDER --workers 4` (`docs/notes/2026-12-08-exafs-fit-lines.md`).
 
+## The MCA elements one by one (2026-12-10, #570)
+
+The owner, 2026-12-10: "fit the sum as best as we can (don't hold parameters fixed, such as location), then use
+that as a seed to fit the elements, but also don't hold the elements fixed. Perhaps share the sum's background
+fit with the per element and consider holding that."
+
+    flu = exp.fluorescence([12], window=(4.5, 5.5), elements=True)   # the sum as always, and each element alone
+    flu.elements['numbers']                     # [1, ..., 7]; flu.elements['spectra'][e][k]: element e at point k
+    fit = flu.fit_elements()                    # rows: [frame, qz, energy, I, dI], I the elements' areas added
+    fit.total[k], fit.each[e][k]                # the sum's fit and each element's at point k (peaks.FitResult)
+    fit.flags[e][k], fit.point_flags[k]         # where a number leans on the pull or ends at a bound
+    flu.fit_elements(background='held')         # 'own' (default), 'scale', 'held'; prior_kev=None: no pull
+
+At every point: the sum's line, one Gaussian on a straight background, with its height, centre, FWHM and
+background all fitted (Poisson maximum likelihood, started from the series fit that Fit lines makes); then each
+element's line, started from the sum's, all free too. The background is each element's own straight one
+(`'own'`), the sum's times a free scale (`'scale'`), or the sum's times the element's share of the side bands,
+held, its error carried into the areas (`'held'`). A soft pull of 15 eV on the centre and on the FWHM
+(`prior_kev`) keeps a weak or absent line (below an edge) from running to the window's ends; where the line
+stands it moves nothing. `dt_factors`, elements x points (`lss_core.mcaelements.ElementSpectra(...).dt_factor.T`),
+weights each element by its counted events. `elements=True` leaves the sum's numbers as they were;
+`fit_lines` afterwards gives its own rows back. The method is lss_core.fitcore.elements, mastered in
+xrf-fitbench (#50).
+
+The rows' areas are on Fit lines' scale. On the owner's two real energy scans of the 7-element detector, the 7
+areas added equal the sum's line fitted free at the same point (median within 0.05 of an error), and they lie
+above Fit lines where the free width grows with the rate (Fit lines holds the series' width) (C135). One scan, or
+every escan of a file, beside Fit lines, with a figure: `python tests/tools/fit_elements_scan.py --spec FILE
+[--scan N] --out FOLDER` (Tools > Fluorescence).
+
 ## Per-point times (2026-11-19)
 
     t = exp.point_times(11)
