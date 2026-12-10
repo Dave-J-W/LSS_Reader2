@@ -120,6 +120,10 @@ on private data are in `docs/PRIVACY.md`.
 
       Write the card when you decide; musing goes below it.
     - **Real first:** a trail starts with one real case, fitted and plotted with its residuals.
+    - **Labels** (owner, 2026-12-10): each figure has a label of its own, the card's id and a letter (s42a, s42b,
+      …), large and bold at its top left and at the start of its file name (`figs/s42a-<topic>.png`). Each panel
+      has the figure's label and a number in reading order (s42a1, s42a2, …). The card's text names figures and
+      panels by these labels, so the owner can name any one.
     - **Forks go to the owner:** before machinery (a grid, a benchmark, a synthetic known-truth study, a
       framework), write a card marked `fork: yes`. It names the real card that showed the simple way failing,
       and its link goes on the task's issue. Work on it starts after the owner answers, recorded in `owner:`.
