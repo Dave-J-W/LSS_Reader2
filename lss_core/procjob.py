@@ -304,3 +304,39 @@ def fit_elements_job(progress, spectra, total, options, sum_result=None):
     ``sum_result``: the sum's fit already made and drawn (Fit lines, owner 2026-12-10): only fitbench's stage runs."""
     from . import mcaelements_fit
     return mcaelements_fit.fit_elements(spectra, total, options, progress=progress, sum_result=sum_result)
+
+
+def fit_alternatives_job(progress, x, ys, window, rates):
+    """fitbench's candidate shapes on each point (#570, the MCA tab's Alternative fits):
+    ``lss_core.fitcore.shapes.fit_candidates_series(x, ys, window=window, rates_mcps=rates, progress=..., stop=...)``.
+    ``x``: the full energy axis (keV); ``ys``: the raw summed counts of the chosen elements, one whole spectrum per
+    point; ``window``: Fit lines' (lo, hi) keV; ``rates``: the summed rate per point (Mcps), or None.
+
+    fitbench's ``progress(i, n)`` (after each point; ``i`` taken as the points done, to be confirmed with gidder's PR)
+    sets the job's progress; its ``stop()`` is True once the job is cancelled, and fitbench then returns the points it
+    finished: so a cancel caught here (``Cancelled`` from ``check``) does not raise, and the job returns that partial
+    ``CandidateSeries`` (it pickles: it crosses the process boundary). The module is imported here only; without it
+    (before gidder's sync) the job raises ImportError, and the window does not offer it
+    (``mcameta.alternatives_available``). No stand-in numbers are made."""
+    import importlib
+    shapes = importlib.import_module('lss_core.fitcore.shapes')
+    fit = getattr(shapes, 'fit_candidates_series', None)
+    if fit is None:
+        raise ImportError("lss_core.fitcore.shapes has no fit_candidates_series yet (fitbench, gidder's sync)")
+    p = progressmod.ensure(progress)
+    n = len(ys)
+    p.start(total=n, text='Fitting the alternative shapes')
+
+    def on_point(i, total):
+        try:
+            p.update(done=min(float(i), float(total)), total=float(total))
+        except progressmod.Cancelled:
+            pass                                 # stop() says so at fitbench's next check
+
+    def stop():
+        try:
+            p.check()
+        except progressmod.Cancelled:
+            return True
+        return False
+    return fit(x, ys, window=window, rates_mcps=rates, progress=on_point, stop=stop)

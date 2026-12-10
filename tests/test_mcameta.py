@@ -1,7 +1,14 @@
 """#570, the MCA meta tabs, task 1: the per-element result keeps each element's (and the sum's free fit's) fitted
 centre, FWHM and reduced chi2 (lss_core.mcaelements_store), in the workbook's long form as three more columns (an old
 seven-column result reads with them NaN), and lss_core.mcameta.element_checks makes the series the "Element checks"
-pages draw. Seven-element data is synthetic (tests/synthetic/mca_elements.py), written under tmp_path."""
+pages draw. Seven-element data is synthetic (tests/synthetic/mca_elements.py), written under tmp_path.
+
+Task 3: the Alternative fits' job (lss_core.procjob.fit_alternatives_job) and series (mcameta.AlternativesData), with a
+test fake of fitbench's fit_candidates_series (its module is not here before gidder's sync)."""
+import dataclasses
+import pickle
+import sys
+import types
 import warnings
 
 import numpy as np
@@ -12,7 +19,10 @@ from lss_core import mcaelements as E
 from lss_core import mcaelements_fit as F
 from lss_core import mcaelements_store as S
 from lss_core import mcameta as M
+from lss_core import procjob
+from lss_core import progress as pg
 from lss_core import workbook as workbookmod
+import lss_core.fitcore
 from lss_core.fitcore import peaks
 
 SHARE = [1.0, 0.9, 1.1, 1.3, 0.8, 1.0, 0.7]
@@ -239,3 +249,212 @@ def test_element_checks_on_a_real_fit(built):
     assert np.isfinite(c['loss_elements']).all()
     assert np.allclose(c['loss_sum'], (d.total_I - d.total_I * 1.01) / d.total_dI)
     assert np.array_equal(c['summing_cost'], d.each[1]['summing_cost'], equal_nan=True)
+
+
+# ---- task 3: the Alternative fits' job and series, on a test fake of fitbench's fit_candidates_series -------------
+
+@dataclasses.dataclass
+class FakeShapeFit:
+    """A test fake of fitbench's ShapeFit (lss_core.fitcore.shapes, gidder's sync): the fields only, values by hand."""
+    model: object = None
+    pearson: object = None
+    chi2: float = float('nan')
+    dof: float = float('nan')
+    r1: float = float('nan')
+    runs_z: float = float('nan')
+    even: float = float('nan')
+    odd: float = float('nan')
+    pairs: float = float('nan')
+    area: float = float('nan')
+    area_err: float = float('nan')
+    centre: float = float('nan')
+    fwhm: float = float('nan')
+    params: dict = dataclasses.field(default_factory=dict)
+    at_bound: list = dataclasses.field(default_factory=list)
+    words: list = dataclasses.field(default_factory=list)
+
+
+@dataclasses.dataclass
+class FakeCandidateSeries:
+    """A test fake of fitbench's CandidateSeries: ``sum[kind]``, ``points[i][kind]`` (None if stopped before point i),
+    ``kinds``, ``names``, ``seconds``. Module-level, so that it pickles as the real one must."""
+    kinds: tuple
+    names: tuple
+    sum: dict
+    points: list
+    seconds: float = 0.0
+
+
+FAKE_KINDS = ('gauss', 'tail', 'voigttail', 'mixtail', 'tails2')
+
+
+def fake_fit_candidates_series(x, ys, *, window, rates_mcps=None, kinds=FAKE_KINDS, progress=None, stop=None):
+    """A test fake of fitbench's fit_candidates_series: per point, a ShapeFit per kind whose area is the point's raw
+    counts in the window times the channel width; stop() checked before each point, progress(i, n) after each."""
+    x = np.asarray(x, float)
+    ys = [np.asarray(y, float) for y in ys]
+    n = len(ys)
+    lo, hi = window
+    inw = (x >= lo) & (x <= hi)
+    step = float(np.median(np.diff(x)))
+
+    def one(y):
+        return {k: FakeShapeFit(model=y.copy(), chi2=float(inw.sum()), dof=float(inw.sum() - 3),
+                                area=float(y[inw].sum() * step), area_err=float(np.sqrt(y[inw].sum()) * step))
+                for k in kinds}
+    points = [{k: None for k in kinds} for _ in range(n)]
+    for i, y in enumerate(ys):
+        if stop is not None and stop():
+            break
+        points[i] = one(y)
+        if progress is not None:
+            progress(i + 1, n)
+    return FakeCandidateSeries(kinds=tuple(kinds), names=tuple(k.title() for k in kinds), sum=one(np.sum(ys, axis=0)),
+                               points=points, seconds=0.25)
+
+
+@pytest.fixture
+def fake_shapes(monkeypatch):
+    """Put the test fake in place of lss_core.fitcore.shapes (no file is made under lss_core/fitcore/)."""
+    mod = types.ModuleType('lss_core.fitcore.shapes')
+    mod.fit_candidates_series = fake_fit_candidates_series
+    monkeypatch.setitem(sys.modules, 'lss_core.fitcore.shapes', mod)
+    monkeypatch.setattr(lss_core.fitcore, 'shapes', mod, raising=False)
+    return mod
+
+
+def _spectra(P=4, nx=200):
+    x = np.linspace(4.0, 6.0, nx)
+    ys = [np.round(1000.0 * (k + 1) * np.exp(-0.5 * ((x - 5.0) / 0.06) ** 2) + 5.0) for k in range(P)]
+    return x, ys
+
+
+def test_alternatives_off_without_fitbenchs_function(monkeypatch):
+    monkeypatch.setitem(sys.modules, 'lss_core.fitcore.shapes', None)       # the import fails: ImportError
+    monkeypatch.delattr(lss_core.fitcore, 'shapes', raising=False)
+    assert M.alternatives_available() is False and M.shapes_module() is None
+    with pytest.raises(ImportError):
+        procjob.fit_alternatives_job(pg.Progress(), *_spectra(), (4.6, 5.4), None)
+    bare = types.ModuleType('lss_core.fitcore.shapes')                       # the module, but not the function yet
+    monkeypatch.setitem(sys.modules, 'lss_core.fitcore.shapes', bare)
+    monkeypatch.setattr(lss_core.fitcore, 'shapes', bare, raising=False)
+    assert M.alternatives_available() is False
+    with pytest.raises(ImportError):
+        procjob.fit_alternatives_job(pg.Progress(), *_spectra(), (4.6, 5.4), None)
+    assert M.WAITS == "waits for fitbench's fit_candidates_series (xrf-fitbench, gidder's sync)"
+
+
+def test_alternatives_on_with_the_fake(fake_shapes):
+    assert M.alternatives_available() is True and M.shapes_module() is fake_shapes
+
+
+def test_the_job_steps_its_progress_and_its_result_pickles(fake_shapes):
+    x, ys = _spectra()
+    p = pg.Progress('alt')
+    cs = procjob.fit_alternatives_job(p, x, ys, (4.6, 5.4), np.array([0.1, 0.2, 0.3, 0.4]))
+    assert p.total == 4 and p.done == 4 and not p.cancelled
+    assert all(cs.points[i][k] is not None for i in range(4) for k in FAKE_KINDS)
+    back = pickle.loads(pickle.dumps(cs))
+    assert back.points[2]['tail'].area == cs.points[2]['tail'].area and back.kinds == FAKE_KINDS
+
+
+class _CancelAfter(pg.Progress):
+    """A Progress whose user presses Cancel once ``after`` points are done."""
+
+    def __init__(self, after):
+        super().__init__('alt')
+        self.after = after
+
+    def update(self, done=None, total=None, text=None):
+        super().update(done=done, total=total, text=text)
+        if done is not None and done >= self.after:
+            self.cancel()
+
+
+def test_stopping_after_two_points_keeps_the_two(fake_shapes):
+    x, ys = _spectra()
+    p = _CancelAfter(2)
+    cs = procjob.fit_alternatives_job(p, x, ys, (4.6, 5.4), None)          # no Cancelled raised: the partial result
+    assert p.cancelled and p.done == 2
+    assert [all(cs.points[i][k] is not None for k in FAKE_KINDS) for i in range(4)] == [True, True, False, False]
+    pickle.dumps(cs)
+    step = float(np.median(np.diff(x)))
+    a = M.build_alternatives(cs, [1, 2, 3, 4], dict(frame=np.arange(1.0, 5.0)), [1.0] * 4, None, 1.0, step)
+    assert a.partial is True
+    assert np.isfinite(a.area('gauss')[:2]).all() and np.isnan(a.area('gauss')[2:]).all()
+
+
+def _hand():
+    """Four points, two shapes, point 3 not fitted (stopped), by hand."""
+    def g(area, chi2, dof, r1, err, bound, top):
+        return FakeShapeFit(model=np.array([0.0, top, 1.0]), chi2=chi2, dof=dof, r1=r1, area=area, area_err=err,
+                            at_bound=bound)
+    gauss = [g(0.5, 10, 10, 0.1, 0.05, ['fwhm'], 40), g(1.1, 20, 10, -0.2, np.nan, [], 30),
+             g(0.5, 30, 20, 0.0, 0.01, [], 20)]
+    tail = [FakeShapeFit(model=np.array([50.0, 1.0]), area=1.0, area_err=np.nan, at_bound=[],
+                         params=dict(tail_share=0.1, tail_length=0.05)),
+            FakeShapeFit(model=np.array([5.0]), area=1.0, area_err=0.1, at_bound=['a'],
+                         params=dict(tail_share=0.2, tail_length=0.06)),
+            FakeShapeFit(model=np.array([5.0]), area=np.nan, area_err=np.nan, at_bound=['x'],
+                         params=dict(tail_share=0.3))]
+    points = [dict(gauss=gauss[i], tail=tail[i]) for i in range(3)] + [dict(gauss=None, tail=None)]
+    cs = FakeCandidateSeries(kinds=('gauss', 'tail'), names=('Gaussian', 'Gaussian + tail'),
+                             sum=dict(gauss=gauss[0], tail=tail[0]), points=points, seconds=1.5)
+    x = dict(frame=np.arange(1.0, 5.0), q=np.zeros(4), energy=np.full(4, 10.0))
+    return M.build_alternatives(cs, [1, 2, 3, 4], x, [100.0, 200.0, 50.0, 80.0], [0.1, 0.2, 0.3, 0.4],
+                                [2.0, 2.0, 1.0, 1.0], 0.01)
+
+
+def _eq(a, b):
+    return np.allclose(np.asarray(a, float), np.asarray(b, float), equal_nan=True, rtol=1e-12, atol=1e-12)
+
+
+def test_build_alternatives_keeps_the_result():
+    a = _hand()
+    assert a.kinds == ('gauss', 'tail') and a.names == ('Gaussian', 'Gaussian + tail')
+    assert a.P == 4 and a.partial is True and a.seconds == 1.5 and a.key is None and a.step == 0.01
+    assert _eq(a.norm, [2, 2, 1, 1]) and _eq(a.rates, [0.1, 0.2, 0.3, 0.4]) and _eq(a.fitlines_I, [100, 200, 50, 80])
+    assert a.fit(3, 'gauss') is None and a.fit(0, 'tail').area == 1.0 and set(a.sum) == {'gauss', 'tail'}
+    assert _eq(a.x['frame'], [1, 2, 3, 4])
+    pickle.loads(pickle.dumps(a))
+    short = FakeCandidateSeries(kinds=('gauss',), names=('G',), sum={}, points=[dict(gauss=FakeShapeFit(area=1.0))])
+    b = M.build_alternatives(short, [1, 2], {}, [1.0, 1.0], None, None, 0.5)
+    assert b.points[1] is None and b.partial and b.rates is None and _eq(b.norm, [1, 1])
+    full = M.build_alternatives(short, [1], {}, [1.0], None, None, 0.5)
+    assert full.partial is False
+
+
+def test_the_series_by_hand():
+    a = _hand()
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert _eq(a.area_pct('gauss'), [0.0, 10.0, 0.0, np.nan])        # 0.5/0.01*2 = 100 of 100; 1.1/0.01*2 = 220
+        assert _eq(a.area_pct('tail'), [100.0, 0.0, np.nan, np.nan])      # 1/0.01*2 = 200 of 100
+        assert _eq(a.area_median_pct('gauss'), [0.0, 120.0, 0.0, np.nan])
+        assert _eq(a.chi2_dof('gauss'), [1.0, 2.0, 1.5, np.nan])
+        assert _eq(a.r1('gauss'), [0.1, -0.2, 0.0, np.nan])
+        assert _eq(a.tail_share('tail'), [0.1, 0.2, 0.3, np.nan]) and _eq(a.tail_share('gauss'), [np.nan] * 4)
+        assert _eq(a.tail_length_kev('tail'), [0.05, 0.06, np.nan, np.nan])
+        assert a.top_counts(0) == 50.0 and a.top_counts(0, 'gauss') == 40.0 and np.isnan(a.top_counts(3))
+        assert _eq(a.tops('gauss'), [40, 30, 20, np.nan])
+        assert _eq(a.err_pct('gauss'), [10.0, np.nan, 2.0, np.nan])
+        assert a.missing_err('gauss') == 1 and a.missing_err('tail') == 1   # tail's point 2 has no area: not counted
+        assert a.at_bound_share('gauss') == pytest.approx(1 / 3)
+        assert a.at_bound_share('tail') == pytest.approx(1 / 2)           # point 2 (no area) is not counted
+
+
+def test_a_series_with_no_fits_is_nan():
+    cs = FakeCandidateSeries(kinds=('gauss',), names=('G',), sum={}, points=[])
+    a = M.build_alternatives(cs, [1, 2, 3], {}, [1.0, 2.0, 3.0], None, None, 0.01)
+    for f in (a.area_pct, a.area_median_pct, a.chi2_dof, a.r1, a.err_pct, a.tail_share, a.tail_length_kev):
+        assert np.isnan(f('gauss')).all()
+    assert a.missing_err('gauss') == 0 and np.isnan(a.at_bound_share('gauss')) and a.partial
+
+
+def test_the_docstrings_say_no_stand_in_numbers_are_made():
+    for doc in (M.__doc__, M.AlternativesData.__doc__, M.build_alternatives.__doc__,
+                procjob.fit_alternatives_job.__doc__):
+        assert 'no stand-in' in ' '.join(doc.lower().split())
+    for name in ('tail_share', 'tail_length_kev'):
+        assert "gidder's PR" in ' '.join(getattr(M.AlternativesData, name).__doc__.split())
+    assert '100 * (area / step * norm) / fitlines_I - 100' in M.AlternativesData.area_pct.__doc__
