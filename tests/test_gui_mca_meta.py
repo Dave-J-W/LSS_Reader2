@@ -85,6 +85,9 @@ def test_the_sub_tab_shows_exactly_with_the_elements_page_after_the_others(windo
     assert p is not None and [p.itemText(k) for k in range(p.count())] == [
         'Elements against the sum', 'Does the sum lose anything?']
     assert all(n in p.toolTip() for n in ('Elements against the sum', 'Does the sum lose anything?'))
+    from PyQt5.QtCore import Qt
+    assert [p.itemData(k, Qt.ToolTipRole) for k in range(2)] == [MV.VS_SUM.tip, MV.SUM_LOSS.tip]   # each page's why
+    assert 'does not vary' in tip and 'toward' not in tip + MV.VS_SUM.tip
     e = w.mcaCheckPages[-1]
     assert e['pick'] is None and e['play'] is None and e['half'] is None    # pages along the scan: no spin box
     assert w.mcaCheckPages[1]['layout'] is mcacheck.ELEMENTS                # the Elements page where it was
@@ -131,8 +134,11 @@ def test_both_pages_draw_the_element_checks_series(window, qapp, tmp_path, monke
     m = w.mcaElementsData.method
     assert m and m in _title(e)
     ax = e['axes']
-    key0 = ('frame', 'q', 'energy')[min(w.ui.mcaXAxisComboBox.currentIndex(), 2)]
-    x = ref['x'][key0]
+    # the combo's default is Energy, which the synthetic file holds at 10 keV throughout: drawn against the frame,
+    # and the label says why (review fix 2)
+    assert w.ui.mcaXAxisComboBox.currentIndex() == 2 and np.ptp(ref['x']['energy']) == 0
+    x = ref['x']['frame']
+    assert ax['chi2'].get_xlabel() == 'Frame (the energy does not vary)'
     for k in range(1, 8):
         colour = S.ELEMENT_COLOURS[k - 1]
         for name, key in (('offset', 'offset_ev'), ('fwhm', 'fwhm_ev'), ('chi2', 'chi2')):
@@ -147,11 +153,13 @@ def test_both_pages_draw_the_element_checks_series(window, qapp, tmp_path, monke
     assert ax['chi2'].get_yscale() == 'log'
     assert any(np.allclose(l.get_ydata(), 0.0) for l in ax['offset'].lines if l.get_label().startswith('_'))
     assert any(np.allclose(l.get_ydata(), 1.0) for l in ax['chi2'].lines if l.get_label().startswith('_'))
-    legs = e['canvas'].figure.legends                                       # one legend, under the panels
-    assert len(legs) == 1
-    labels = [t.get_text() for t in legs[0].get_texts()]
+    leg = ax['key'].get_legend()                                         # one legend, in its strip under the panels
+    assert leg is not None and getattr(leg, '_ncols', 4) == 4 and not ax['key'].axison
+    assert not any(ax[n].get_legend() for n in MV.PANELS) and not e['canvas'].figure.legends
+    labels = [t.get_text() for t in leg.get_texts()]
     assert ['element %d' % k for k in range(1, 8)] == labels[:7] and 'sum' in labels[7]
-    # the x axis follows the MCA tab's
+    # the x axis follows the MCA tab's where it varies (the synthetic Qz does)
+    assert np.ptp(ref['x']['q']) > 0
     for k, key in enumerate(('frame', 'q')):
         w.ui.mcaXAxisComboBox.setCurrentIndex(k)
         qapp.processEvents()
@@ -268,4 +276,68 @@ def test_a_click_on_a_page_does_nothing(window, qapp, tmp_path, recorder):
     w.mcaCheckClicked(e, MouseEvent('button_press_event', e['canvas'], (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2, 1))
     qapp.processEvents()
     assert tabs.currentIndex() == i
+    assert recorder.exceptions == []
+
+
+# ---- review round 1: hover words, the paths a page without a spin box goes through -------------------------------
+
+@pytest.mark.gui
+def test_hover_over_a_point_gives_fitbenchs_words_and_nothing_far_away(window, qapp, tmp_path, recorder):
+    from matplotlib.backend_bases import MouseEvent
+    w = _fitted(window, qapp, tmp_path)
+    d = w.mcaElementsData
+    P = len(d.frame)
+    d.each[2]['words'] = [['pulled: centre']] + [[] for _ in range(P - 1)]
+    e = _show(w, qapp)
+    w.mcaCheckChanged()
+    e['canvas'].draw()
+    ref = _ref(w)
+    x = ref['x']['frame']
+
+    def pixel(name, k, i):
+        return e['axes'][name].transData.transform((x[i], ref[MV.PANEL_KEYS[name]][k][i]))
+
+    def gap(name):          # element 2's first point from every other element's first point, in pixels
+        p = pixel(name, 2, 0)
+        return min(np.hypot(*(pixel(name, k, 0) - p)) for k in range(1, 8) if k != 2)
+
+    name = max(MV.PANELS, key=gap)
+    assert gap(name) > 6.0, 'no panel where element 2 stands apart'
+    px, py = pixel(name, 2, 0)
+    ev = MouseEvent('motion_notify_event', e['canvas'], px + 1, py - 1)
+    assert ev.inaxes is e['axes'][name]
+    text = MV.point_words(e['axes'], e['state'], ev)
+    assert text.startswith('element 2, frame 1') and 'pulled: centre' in text
+    w.mcaMetaHover(e, ev)                                                   # shown with QToolTip
+    assert e['hoverTip'] and e['canvas'].toolTip() == ''                   # the canvas's own tooltip untouched
+    bb = e['axes'][name].get_window_extent()
+    far = MouseEvent('motion_notify_event', e['canvas'], bb.x0 + 2, bb.y1 - 2)
+    assert MV.point_words(e['axes'], e['state'], far) == ''
+    w.mcaMetaHover(e, far)
+    assert not e['hoverTip']
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_live_fits_play_and_a_row_click_with_the_page_on_show(window, qapp, tmp_path, recorder):
+    w = _fitted(window, qapp, tmp_path)
+    cur = w.mcaFitsCurrent()
+    nums, fit = cur['nums'], cur['each'][0]
+    e = _show(w, qapp)
+    # Fit lines' live fits arrive while the page is on show: the page has no spin box to step, and stays as it is
+    w.mcaLiveStart(nums)
+    w.mcaLiveFits([('fit', 0, fit)])
+    qapp.processEvents()
+    assert w.mcaCheckShown() is e and e['pick'] is None
+    w.mcaLiveEnd(redraw=True)
+    assert _line(e['axes']['fwhm'], 'element 1')
+    # play after Fit lines: nothing to step through here
+    w.mcaCheckChanged(play=True)
+    qapp.processEvents()
+    assert w.mcaCheckShown() is e and not w.mcaCheckTimer.isActive()
+    assert _line(e['axes']['fwhm'], 'element 1')
+    # a click on a result row brings the Fit check forward with that spectrum
+    w.mcaIntRowClicked(1)
+    qapp.processEvents()
+    assert w.mcaSubTabs.currentIndex() == 1 and w.mcaCheckPicked == 1
     assert recorder.exceptions == []

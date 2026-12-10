@@ -15933,6 +15933,8 @@ class MainWindow (QMainWindow):
             picker=QComboBox(page)
             picker.setObjectName('mcaMetaPagePicker%d' % sum(1 for p in self.mcaCheckPages if p.get('pages')))
             picker.addItems([p.name for p in pages])
+            for k,p in enumerate(pages):
+                picker.setItemData(k,p.tip,_QtNS.ToolTipRole)      # each page says what it shows
             picker.setToolTip(page_tip or '')
             row.addWidget(picker)
         pick=None
@@ -15992,6 +15994,7 @@ class MainWindow (QMainWindow):
             pick.valueChanged.connect(lambda v_,e=entry:self.mcaCheckPick(e,v_-1))
         if picker is not None:
             picker.currentIndexChanged.connect(lambda k,e=entry:self.mcaMetaPageChanged(e,k))
+            canvas.mpl_connect('motion_notify_event',lambda ev,e=entry:self.mcaMetaHover(e,ev))
         if layout.controls:
             play.clicked.connect(lambda _c=False,e=entry:self.mcaCheckPlay(e))
             half.editingFinished.connect(lambda e=entry:self.mcaCheckChanged())
@@ -16029,14 +16032,30 @@ class MainWindow (QMainWindow):
             why=(self.mcaElementsStale() or 'the result rows on show were made anew since (a Sum All, a merge or an '
                  'edit)')
         meta=None
+        xlabel=metaview.XLABELS[xkey]
         if d is not None:
             try:
                 rows=np.asarray(getattr(self,'mcaIntData',None),float)
             except (TypeError,ValueError):
                 rows=None
             meta=mcameta.element_checks(d,rows)
-        return dict(meta=meta,xkey=xkey,xlabel=metaview.XLABELS[xkey],
+            xkey,xlabel=metaview.x_axis(meta,xkey)     # an energy or Qz that does not vary: the frame, said
+        return dict(meta=meta,xkey=xkey,xlabel=xlabel,
                     method=self.mcaElementsMethodText() if d is not None else '',why=why)
+
+    def mcaMetaHover(self,e,ev):
+        """The mouse over a meta page (#570): near a point of 'Elements against the sum', fitbench's words for it in a
+        tooltip (views.mcameta.point_words). QToolTip, not the canvas's tooltip, which says why a kept result is not
+        drawn (mcaCheckElementsTip)."""
+        from views import mcameta as metaview
+        from PyQt5.QtWidgets import QToolTip
+        from PyQt5.QtGui import QCursor
+        text=metaview.point_words(e['axes'],e.get('state'),ev) if e['layout'] is metaview.VS_SUM else ''
+        if text:
+            QToolTip.showText(QCursor.pos(),text,e['canvas'])
+        elif e.get('hoverTip'):
+            QToolTip.hideText()
+        e['hoverTip']=bool(text)
 
     def mcaCheckShown(self):
         """The layout entry on show (the MCA tab and that sub-tab current), else None."""

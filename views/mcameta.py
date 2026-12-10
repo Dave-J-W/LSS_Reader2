@@ -19,8 +19,6 @@ window's ``mcaMetaState``:
    sum's free fit - Fit lines' sum) in Fit lines' error, with +-1 and +-2 bands; the summing cost (the reduced chi2
    excess of the sum minus that of the elements) on a right axis.
 """
-import textwrap
-
 import numpy as np
 
 import mcacheck
@@ -53,8 +51,8 @@ def _title(fig, st, name, drawn):
     """The page's name and, wrapped under it, the method (fitbench's names are long)."""
     text = ''
     if drawn and st.get('method'):
-        text = name + '\n' + textwrap.fill('method: ' + st['method'], 150)
-    fig.suptitle(text, fontsize='small')
+        text = name + '\n' + 'method: ' + st['method']
+    fig.suptitle(text, fontsize='small', wrap=True)     # wrapped to the figure's width as drawn (a portrait screen)
 
 
 def _small(ax):
@@ -79,21 +77,63 @@ def _sum(ax, x, y):
 
 # ---- 1. Elements against the sum ---------------------------------------------------------------------------------
 
+PANELS = ('offset', 'fwhm', 'chi2')                      #: page 1's panels, top to bottom
+PANEL_KEYS = dict(offset='offset_ev', fwhm='fwhm_ev', chi2='chi2')     #: the element_checks series of each
+XNAMES = dict(frame='frame', q='Qz', energy='energy')
+
+
 def build_vs_sum(fig):
-    """Three panels along the scan, sharing x: 'offset', 'fwhm', 'chi2'."""
+    """Three panels along the scan, sharing x: 'offset', 'fwhm', 'chi2'; under them a strip without axes, 'key',
+    that holds the legend (a legend in an axes of its own: laid out by any matplotlib, never over the data)."""
     fig.set_layout_engine('constrained')
-    off = fig.add_subplot(3, 1, 1)
-    fwhm = fig.add_subplot(3, 1, 2, sharex=off)
-    chi2 = fig.add_subplot(3, 1, 3, sharex=off)
-    return dict(offset=off, fwhm=fwhm, chi2=chi2)
+    gs = fig.add_gridspec(4, 1, height_ratios=[1, 1, 1, 0.28])
+    off = fig.add_subplot(gs[0])
+    fwhm = fig.add_subplot(gs[1], sharex=off)
+    chi2 = fig.add_subplot(gs[2], sharex=off)
+    key = fig.add_subplot(gs[3])
+    key.axis('off')
+    key._lss_inset = True                   # Plot options leave it as drawn
+    return dict(offset=off, fwhm=fwhm, chi2=chi2, key=key)
+
+
+def point_words(axes, st, ev, tol_px=6.0):
+    """The hover text of page 1 at mouse event ``ev``: 'element e, <x> <value>: <fitbench's words>' for the element
+    point drawn nearest ``ev`` in its panel, within ``tol_px`` pixels on screen (as a click finds a point in the Fit
+    check's (c)); '' far from every point, off page 1's panels, or with nothing drawn."""
+    if not st or st.get('meta') is None or st['meta'].get('missing') or ev is None or ev.inaxes is None:
+        return ''
+    name = next((n for n in PANELS if axes.get(n) is ev.inaxes), None)
+    if name is None:
+        return ''
+    meta, ax = st['meta'], axes[name]
+    x = _x(st)
+    best = None
+    for e in sorted(meta[PANEL_KEYS[name]]):
+        y = np.asarray(meta[PANEL_KEYS[name]][e], float)
+        ok = np.isfinite(x) & np.isfinite(y)
+        if not ok.any():
+            continue
+        with np.errstate(all='ignore'):
+            pts = ax.transData.transform(np.column_stack([x, np.where(ok, y, 0.0)]))
+        dist = np.where(ok & np.isfinite(pts).all(axis=1), np.hypot(pts[:, 0] - ev.x, pts[:, 1] - ev.y), np.inf)
+        i = int(np.argmin(dist))
+        if dist[i] <= tol_px and (best is None or dist[i] < best[0]):
+            best = (dist[i], e, i)
+    if best is None:
+        return ''
+    _, e, i = best
+    per_point = meta['words'].get(e) or []
+    words = [str(w) for w in (per_point[i] if i < len(per_point) else None) or ()]
+    return 'element %d, %s %.6g: %s' % (e, XNAMES.get(st.get('xkey'), 'x'), x[i],
+                                        '; '.join(words) if words else 'no words from fitbench (none kept after a '
+                                                                       'reopen)')
 
 
 def draw_vs_sum(axes, st, part=None):
     for ax in axes.values():
         ax.clear()
+    axes['key'].axis('off')
     fig = axes['offset'].figure
-    for leg in list(fig.legends):           # the figure's legend, under the panels: drawn anew
-        leg.remove()
     text = message(st)
     _title(fig, st or {}, 'Elements against the sum', not text)
     if text:
@@ -119,10 +159,10 @@ def draw_vs_sum(axes, st, part=None):
     axes['chi2'].set_xlabel(st['xlabel'], fontsize='x-small')
     for name in ('offset', 'fwhm'):
         axes[name].tick_params(labelbottom=False)
-    for ax in axes.values():
-        _small(ax)
+    for name in PANELS:
+        _small(axes[name])
     handles, labels = axes['fwhm'].get_legend_handles_labels()   # the seven and the sum, once, under the panels
-    fig.legend(handles, labels, loc='outside lower center', ncol=len(labels), frameon=False, fontsize='x-small')
+    axes['key'].legend(handles, labels, loc='center', ncol=4, frameon=False, fontsize='x-small')
 
 
 # ---- 2. Does the sum lose anything? -------------------------------------------------------------------------------
@@ -175,7 +215,7 @@ VS_SUM = mcacheck.Layout(
     'Each detector element against fitbench\'s free fit of the sum, along the scan: (top) its fitted centre less '
     'the sum\'s, in eV; (middle) its fitted FWHM, the sum\'s black; (bottom) its reduced χ², the sum\'s '
     'black, log y, with a dotted line at 1. An open marker: fitbench\'s words for that point say a parameter sat at '
-    'its bound or was pulled toward the sum.', controls=False)
+    'its bound or was pulled; hover over a point for its words.', controls=False)
 
 SUM_LOSS = mcacheck.Layout(
     'Does the sum lose anything?', build_sum_loss, draw_sum_loss,
@@ -191,13 +231,27 @@ TIP = ('Two pages that check the per-element fits against the sum, along the sca
        'from what Fit lines kept (no fit is run here), with the method named in the title. '
        '"Elements against the sum": each element\'s centre less the sum\'s, its FWHM and its reduced χ² '
        '(the sum\'s black). An element whose centre wanders along the scan has its own gain or offset; widths that '
-       'rise with the count rate are pile-up; an open marker is a point where fitbench held a parameter at its bound '
-       'or pulled it. '
+       'rise with the count rate are pile-up; an open marker is a point where fitbench\'s words say a parameter sat '
+       'at its bound or was pulled (hover over a point for its words). '
        '"Does the sum lose anything?": the 7 elements added against fitbench\'s free fit of the sum, and that free '
        'fit against Fit lines\' sum, each in its error. Points beyond the ±2 band: the sum loses or gains area '
        'against the elements (first trace), or the free fit against Fit lines (second). The summing cost, on the '
        'right axis, is what summing costs in fit quality. '
        'Drawn only for the spectra the per-element fits were made of; after Centre, All, other scans or another '
        'monitor the pages say \'' + mcacheck.AGAIN + '\' and their tooltip says why. Shown only with the '
-       'Preferences\' per-element fits on and a file of several elements.')
-PICK_TIP = 'The page drawn: ' + '; '.join('"%s"' % p.name for p in ELEMENT_CHECKS) + '. Both are along the scan.'
+       'Preferences\' per-element fits on and a file of several elements. The x axis is the MCA tab\'s; where the '
+       'energy or Qz chosen does not vary (a series at one energy or one Qz), the pages are drawn against the frame '
+       'instead, and their axis label says so.')
+PICK_TIP = ('The page drawn: ' + '; '.join('"%s"' % p.name for p in ELEMENT_CHECKS) + '. Both are along the scan; '
+            'each item\'s tooltip says what its page shows.')
+
+
+def x_axis(meta, xkey):
+    """The x the pages draw and its label: the MCA tab's ``xkey`` ('frame', 'q', 'energy'), or the frame where the
+    energy or Qz has fewer than two finite values or does not vary (every point would sit at one x)."""
+    if xkey != 'frame':
+        x = np.asarray(meta['x'][xkey], float)
+        x = x[np.isfinite(x)]
+        if len(x) < 2 or np.ptp(x) <= 1e-9 * max(1.0, float(np.max(np.abs(x)))):
+            return 'frame', 'Frame (%s does not vary)' % ('the energy' if xkey == 'energy' else 'Qz')
+    return xkey, XLABELS[xkey]
