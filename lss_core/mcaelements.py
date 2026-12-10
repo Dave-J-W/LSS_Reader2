@@ -107,6 +107,10 @@ class ElementSpectra:
     mca_point: np.ndarray       #: (P,) 0-based point number in the (selected) file, file order
     frame: np.ndarray           #: (P,) the reader's 1-based frame: mca_point + 1
 
+    def indices(self, elements):
+        """Slot indices of ``elements`` (None or empty: all); numbers the file does not have drop."""
+        return self._idx(elements)
+
     def _idx(self, elements):
         """Slot indices of ``elements`` (None or empty: all), as combine_channels selects (unknown numbers drop)."""
         if not elements:

@@ -11,6 +11,8 @@ its error into ``mcaIntData``'s I and dI, so that is the intensity here):
 
 - ``centre``, ``fwhm``, ``height``, ``height_err``, ``area``, ``area_err``: that line's, as fitted (area in x units
   times y units, not divided by ``step``);
+- ``I``, ``dI``: the line's area and its error over this element's own channel width (``step`` of its own series), as
+  ``combined`` adds them;
 - ``chi2_dof``: the fit's;
 - ``dof``: ``FitResult`` has no such field, so it is derived: points used minus the background's coefficients minus
   one per peak (each spectrum of a series fits a height per peak and the background; the shape is held from the sum);
@@ -142,6 +144,7 @@ def fit_elements(spectra, total, options, progress=None):
                 for k in _KEYS:
                     nums[k][use] = n[k]
                 ii[use], ee[use] = a, b
+        nums['I'], nums['dI'] = ii, ee         # the element's own area / step (its own channel width)
         each[e], inten[e], ierr[e] = nums, ii, ee
     tn, _, _ = _numbers(tres, P)
     area = np.array([each[e]['area'] for e in elements]).reshape(len(elements), P)

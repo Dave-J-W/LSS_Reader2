@@ -422,3 +422,119 @@ def test_export_texts_name_the_elements_and_the_method():
     head, first = e.splitlines()[0], e.splitlines()[1]
     assert METHOD in head and 'elements 1,2' in head and 'I1' in head and 'dI2' in head
     assert len(first.split('\t')) == 5 and first.split('\t')[0] == str(d.q[0])
+
+
+# ---- review fixes, round 1 ------------------------------------------------------------------------------------------
+
+def test_each_elements_intensity_uses_its_own_channel_width(tmp_path):
+    """I1: elements whose calibrations differ by a few %: their I added are the combined I."""
+    from lss_core import mcaelements, mcaelements_fit, mcaelements_store
+    from lss_core.fitcore import peaks
+    path = str(tmp_path / 'lin_1_mca')
+    lins = [0.0100, 0.0103, 0.0097, 0.0100, 0.0100, 0.0100, 0.0100]
+    me.write_mca_elements(path, npts=3, share=SHARE, calib_lins=lins, name='lin')
+    es = mcaelements.read(path)
+    s = mcaelements_fit.series_of(es, None, normalise='Monc')
+    opt = peaks.FitOptions(x_range=(4.5, 5.6))
+    fit = mcaelements_fit.fit_elements(s['each'], s['total'], dict(options=opt))
+    d = mcaelements_store.build(fit, [1, 2, 3], es.q, es.energy)
+    tot = sum(d.each[e]['I'] for e in d.elements)
+    assert np.allclose(tot, d.combined_I, rtol=1e-9)
+    assert np.allclose(np.sqrt(sum(d.each[e]['dI'] ** 2 for e in d.elements)), d.combined_dI, rtol=1e-9)
+
+
+def _res(rows):
+    from types import SimpleNamespace
+    return SimpleNamespace(rows=rows)
+
+
+@pytest.mark.gui
+def test_a_remake_clears_the_elements_and_an_unpaired_result_is_not_saved_or_exported(fitted, recorder, qapp):
+    from lss_core import workbook as workbookmod
+    w, tmp = fitted['w'], fitted['tmp']
+    assert w.mcaElementsData is not None
+    n_before = len(workbookmod.Workbook(w.workbookPath()).results(kind='fluorescence elements'))
+    w.mcaIntData = [list(r) for r in w.mcaIntData] + [[4, 0.03, 10.0, 1.0, 0.1, 1.0, 0.1]]     # one more row than points
+    w.saveMcaToWorkbook()
+    assert len(workbookmod.Workbook(w.workbookPath()).results(kind='fluorescence elements')) == n_before
+    recorder.save_name = str(tmp / 'unpaired')
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    assert os.path.exists(tmp / 'unpaired_flu.txt') and not os.path.exists(tmp / 'unpaired_flu_elements.txt')
+    w.mcaElementsData = fitted['w'].mcaElementsData
+    w.showRemade('fluorescence', _res([[1, 0.01, 10.0, 1.0, 0.1]]), 'R9')           # Live's remake of the sum
+    assert w.mcaElementsData is None
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_preferences_dialog_shows_only_the_global_default(window, qapp, me7, tmp_path):
+    w = _open(window, qapp, me7, tmp_path, select=False)
+    sweep._select_scans(w, qapp, None)
+    from PyQt5.QtWidgets import QPushButton
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
+    qapp.processEvents()
+    assert w.mcaChannels() == [1] and w.prefs['mca_channels'] == []
+    d = w.buildPreferences()
+    assert all(b.isChecked() for b in d.prefMcaChannelBoxes)             # the global default: all
+    d.prefMcaChannelBoxes[1].setChecked(False)
+    assert w.prefs['mca_channels'] == [1, 3, 4, 5, 6, 7]
+    assert w.mcaChannels() == [1]                                         # the file keeps its own
+
+
+@pytest.mark.gui
+def test_with_the_recommended_method_the_sum_is_as_with_the_preference_off(window, qapp, me7, tmp_path, recorder):
+    w = _open(window, qapp, me7, tmp_path, on=False)
+    w.prefs['mca_fit_recommended'] = True
+    out = {}
+    out['off_calls'] = _fit(w, qapp)
+    off = repr([list(r) for r in w.mcaIntData])
+    w.setPreference('mca_elements', True)
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    on_calls = _fit(w, qapp)
+    assert 'fit_line_series_recommended' in out['off_calls'] and 'fit_line_series_recommended' in on_calls
+    assert 'fit_elements_job' in on_calls                                 # the stand-in runs beside it
+    assert repr([list(r) for r in w.mcaIntData]) == off                   # the sum never changes
+    d = w.mcaElementsData
+    assert d is not None and len(d.frame) == 3 and np.isfinite(d.combined_I).all()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_recipe_names_the_method_and_live_leaves_it_alone(fitted, qapp, recorder):
+    from lss_core import workbook as workbookmod
+    w = fitted['w']
+    wb = workbookmod.Workbook(w.workbookPath())
+    r = wb.results(kind='fluorescence elements')[0]
+    assert r['recipe'].lstrip().startswith('#') and METHOD in r['recipe'] and '1,2,3,4,5,6,7' in r['recipe']
+    w.remakeStale(wb, {r['id']: 'the series grew'})
+    assert not w.remakeJobs
+    assert any('not remade' in m and r['id'] in m for m in recorder.messages)
+
+
+def _spec2(root):
+    root = os.fspath(root)
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    texts = []
+    for sc in (1, 2):
+        rows = np.column_stack([np.zeros(3), np.zeros(3), 0.01 + 0.005 * np.arange(3), np.ones(3), np.full(3, 1e5),
+                                np.zeros(3)])
+        t = synth.spec_scan(sc, 'm', ['H', 'K', 'L', 'Seconds', 'Monc', 'Vortex'], rows,
+                            command='hklscan 0 0 0 0 0.01 0.02 2 1', image=False)
+        head, body = t.split(chr(10), 1)
+        texts.append(head + chr(10) + '#V vortex data:./vortex/m_%d_mca' % sc + chr(10) + body)
+        me.write_mca_elements(os.path.join(root, 'vortex', 'm_%d_mca' % sc), npts=3, share=SHARE, name='m', scans=(sc,))
+    return synth.write_spec(os.path.join(root, 'm'), texts)
+
+
+@pytest.mark.gui
+def test_the_cache_keeps_only_the_files_in_use(window, qapp, tmp_path):
+    w = _open(window, qapp, _spec2(tmp_path), tmp_path, select=False)
+    sweep._select_scans(w, qapp, [0])
+    assert len(w.mcaElementsCache) == 1
+    sweep._select_scans(w, qapp, [0, 1])
+    assert len(w.mcaElementsCache) == 2
+    sweep._select_scans(w, qapp, [1])
+    assert len(w.mcaElementsCache) == 1 and list(w.mcaElementsCache)[0].endswith('m_2_mca')

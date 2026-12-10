@@ -32,15 +32,15 @@ class ElementsData:
     notes: dict = field(default_factory=dict)   #: element -> [str]
 
 
-def build(fit, frame, q, energy, step):
+def build(fit, frame, q, energy):
     """``ElementsData`` of an ``mcaelements_fit.ElementsFit`` whose points are the given frames, Qz and energies;
-    an element's I and dI are its fitted line's area and error over ``step`` (the channel width), as Fit lines
-    reports the sum's."""
+    an element's I and dI are its fitted line's area and error over its own channel width, as Fit lines reports
+    the sum's."""
     elements = tuple(sorted(fit.each))
     each = {}
     for e in elements:
-        I = np.asarray(fit.each[e]['area'], float) / step
-        dI = np.asarray(fit.each[e]['area_err'], float) / step
+        I = np.asarray(fit.each[e]['I'], float)           # the element's own area / its own channel width
+        dI = np.asarray(fit.each[e]['dI'], float)
         each[e] = dict(I=I, dI=dI, flag=(~np.isfinite(I)).astype(int),
                        centre_offset=np.asarray(fit.flags[e]['centre_offset'], float),
                        summing_cost=np.asarray(fit.flags[e]['summing_cost'], float))

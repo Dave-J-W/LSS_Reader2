@@ -464,7 +464,7 @@ def _foil_table(window, d, g, gl):
 def _mca_channels(window, d, g, gl):
     """The seven elements in a row, All and Centre under them (gl is the group's grid)."""
     boxes=[]
-    sel=window.mcaChannels()
+    sel=window.mcaChannelsPreference()     # the global default, not this file's own selection (#570)
     for k in range(1,8):
         b=WrappingCheckBox(str(k),g)
         b.setObjectName('prefMcaChannel%dCheckBox' % k)
@@ -706,8 +706,10 @@ def _calibrated_foils(window, value):
 
 
 def _mca_channels_changed(window, value):
+    own = bool(window.prefs.get('mca_elements', False)) and getattr(window, 'mcaElementsChosen', None) is not None
     window.notify('Fluorescence detector: ' + ('all elements summed' if not value else
-                                                'element(s) %s' % ', '.join(map(str, value))),
+                                                'element(s) %s' % ', '.join(map(str, value))) +
+                  (' (the default; this file keeps its own selection)' if own else ''),
                   title='Fluorescence detector', level='info')
     scans = getattr(window, 'selectedScanNums', None) or []
     if scans and window.specPar.get(scans[0], {}).get('Detector') == 'Vortex' and getattr(window, 'mcafhead', None):

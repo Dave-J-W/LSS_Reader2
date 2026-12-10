@@ -1476,6 +1476,9 @@ class MainWindow (QMainWindow):
             if not recipe:
                 left+=[(r['id'],'no recipe') for r in members]
                 continue
+            if recipe.lstrip().startswith('#'):         # a recipe kept for the record, not a script (#570)
+                left+=[(r['id'],'recorded only, made again by Fit lines') for r in members]
+                continue
             first=members[0]
             saved=[int(x) for x in str(first.get('series_scans') or first['scans']).split(',') if x.strip()]
             cur=next((s for s in self.seriesAll if s.id==first.get('series')),None) or \
@@ -2050,6 +2053,7 @@ class MainWindow (QMainWindow):
         if self.prefs.get('mca_elements',False):
             self.mcaElementSpectra={}       # spectrum n -> (its file's ElementSpectra, the point in it) (#570)
             self.mcaElementsFiles=[]
+            self.mcaElementsCache={k:v for k,v in self.mcaElementsCache.items() if k in self.mcaFileNames}   # bounded
         start=0
         try:
             for i in range(len(self.mcaFileNames)):
@@ -2542,7 +2546,7 @@ class MainWindow (QMainWindow):
         es=None
         try:
             es=mcaelements.read(path)
-        except (ValueError,OSError) as e:
+        except Exception as e:      # a file the sum reads: the elements are left out, not the file
             self.log.info('per-element fits: %s read as a sum only (%s)',os.path.basename(path),e)
         out=(data,par,es)
         if key is not None:
@@ -2554,7 +2558,7 @@ class MainWindow (QMainWindow):
         present is dropped), in its order; None for a single-element file or when they do not number ``n``."""
         if es is None or len(es.elements)<2:
             return None
-        idx=es._idx(self.mcaChannels())
+        idx=es.indices(self.mcaChannels())
         kept=[p for p in range(es.counts.shape[0]) if es.present[p,idx].any()] if idx else []
         return kept if len(kept)==n else None
 
@@ -2678,6 +2682,23 @@ class MainWindow (QMainWindow):
                 self.mcaElementsView[k]=bool(section[k])
         self.updateMcaElementsRow()
 
+    def mcaElementsPaired(self):
+        """mcaElementsData, when it is of the points of mcaIntData (same frames, same order); else None, so that a
+        save or an export never puts a sum and elements of different points side by side."""
+        d=getattr(self,'mcaElementsData',None)
+        rows=getattr(self,'mcaIntData',None)
+        if d is None or rows is None or len(rows)!=len(d.frame):
+            return None
+        try:
+            ok=np.allclose([float(r[0]) for r in rows],d.frame)
+        except (TypeError,ValueError,IndexError):
+            ok=False
+        return d if ok else None
+
+    def mcaChannelsPreference(self):
+        """The Preferences' elements to sum (the global default, whatever this file's own selection is)."""
+        return [int(c) for c in self.prefs.get('mca_channels',[]) if isinstance(c,int) and not isinstance(c,bool)]
+
     def forgetMcaElements(self):
         """The per-element results no longer go with the integrals (a new sum, a merge, a deleted row)."""
         if self.prefs.get('mca_elements',False):
@@ -2742,6 +2763,26 @@ class MainWindow (QMainWindow):
             spectra[e]=lst
         return spectra
 
+    def mcaElementsBeside(self,spectra,data,o,lopt,beamKeV,fit):
+        """The per-element stand-in run beside the sum's method chosen from the conditions (the sum's numbers are that
+        method's, as with the preference off). Its own total is not used. A failure is said and the elements are
+        skipped; Cancel stops Fit lines as everywhere."""
+        try:
+            efit=self.runInBackground('Fit lines (elements)',procjob.fit_elements_job,spectra,data,
+                dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,**fit),
+                process=True)
+        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+            self.log.info('Fit lines: the per-element fit failed',exc_info=True)
+            self.notify('Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % e,
+                        title='Fit lines')
+            return None
+        if efit is statusprogress.BUSY:
+            return None
+        self.notify('Fit lines: the per-element stand-in is the reader\'s fit as set; the sum is the method chosen '
+                    'from the conditions, so the combined result and the sum differ in method.',
+                    title='Fit lines',level='info')
+        return efit
+
     def mcaElementsRows(self,fit,nums):
         """(the sum's fit as Fit lines uses it, mcaElementsData) from the per-element fit fit of spectra
         nums. The only place the window reads an ElementsFit: storage, exports and views read
@@ -2750,7 +2791,7 @@ class MainWindow (QMainWindow):
         total=fit.total
         pars=[self.mcaPar[n] for n in nums]
         energy=[p.get('Energy',10.0) if isinstance(p,dict) else 10.0 for p in pars]
-        data=mcaelements_store.build(fit,[n+1 for n in nums],[p['Q'][2] for p in pars],energy,total['step'])
+        data=mcaelements_store.build(fit,[n+1 for n in nums],[p['Q'][2] for p in pars],energy)
         return total,data
 
     def mcaElementsCommand(self):
@@ -2761,7 +2802,7 @@ class MainWindow (QMainWindow):
     def mcaExportElements(self,stem):
         """_flu_combined.txt and _flu_elements.txt beside _flu.txt, when Fit lines made per-element results; the
         paths written."""
-        d=self.mcaElementsData
+        d=self.mcaElementsPaired()
         if not self.prefs.get('mca_elements',False) or d is None:
             return []
         x=('frame','qz','energy')[min(self.ui.mcaXAxisComboBox.currentIndex(),2)]
@@ -2781,7 +2822,11 @@ class MainWindow (QMainWindow):
                       element_codes='the column element: 0 is the combined result, 1 to 7 the detector elements',
                       flag='0: a value, 1: none (the element is absent or no line was fitted)',
                       notes={str(e):list(v) for e,v in (d.notes or {}).items() if v})
-        item=dict(scans=scans,data=arr,columns=cols,label=self.mcaElementsCommand(),settings=settings,recipe='')
+        # a comment only: names the method and the elements, and Live does not try to remake it (remakeStale)
+        recipe=('# per-element fits of %s, method: %s. Not a script: the sum is the \'fluorescence\' result of the same '
+                'scans, remade by its own recipe (channels=...); the elements are made again by Fit lines.'
+                % (mcaelements_store.elements_words(d),d.method))
+        item=dict(scans=scans,data=arr,columns=cols,label=self.mcaElementsCommand(),settings=settings,recipe=recipe)
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
@@ -3531,6 +3576,7 @@ class MainWindow (QMainWindow):
             row+=[float('nan'),float('nan')]
         rows.append(row)
         self.mcaIntData=rows
+        self.forgetMcaElements()
         if self.ui.mcaXAxisComboBox.currentIndex()==0:
             string=str(int(frame))+'\t'+'%.4e'%inten+'\t'+'%.4e'%error 
         elif self.ui.mcaXAxisComboBox.currentIndex()==1:
@@ -3750,8 +3796,10 @@ class MainWindow (QMainWindow):
                 directory=self.directory)[0]
             if self.saveFileName=='':   # dialog cancelled: write nothing
                 return
-            self.saveFileName=self.exportStem(self.saveFileName,('_flu_xeray.txt','_flu.txt'))
+            self.saveFileName=self.exportStem(self.saveFileName,('_flu_xeray.txt','_flu_combined.txt','_flu_elements.txt','_flu.txt'))
             files=[self.saveFileName+'_flu.txt',self.saveFileName+'_flu_xeray.txt']
+            if self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None:
+                files+=[self.saveFileName+'_flu_combined.txt',self.saveFileName+'_flu_elements.txt']
             existed=self.existingFiles(files)
             fid=open(self.saveFileName+'_flu.txt','w')
             try:
@@ -3766,7 +3814,7 @@ class MainWindow (QMainWindow):
                 else:
                     fid.write(str(self.mcaIntData[i][2])+'\t'+str(self.mcaIntData[i][3])+'\t'+str(self.mcaIntData[i][4])+'\n')
             fid.close()
-            files+=self.mcaExportElements(self.saveFileName)        # #570: only after Fit lines with the preference on
+            self.mcaExportElements(self.saveFileName)        # #570: only after Fit lines with the preference on
             if getattr(self,'mcaLineLimits',None) and any(
                     self.mcaLimitOf(i) is not None or self.mcaFallbackOf(i) is not None
                     for i in range(len(self.mcaIntData))):     # #366; beside the fallback too (#407)
@@ -14040,6 +14088,7 @@ class MainWindow (QMainWindow):
                 self.updateRefPlotData()
             elif kind=='fluorescence':
                 self.mcaIntData=[list(r) for r in res.rows]
+                self.forgetMcaElements()        # a remade sum has new points: the elements are of the old ones
                 self.updateMcaIntPlot()
             elif kind=='burn test' and getattr(self,'uipdburn',None) is not None and self.uipdburn.isVisible():
                 self.burnResult=res
@@ -14741,7 +14790,7 @@ class MainWindow (QMainWindow):
                     label=str(getattr(self,'command','')),fits=fits,settings=dict(command=str(getattr(self,'command',''))),
                     recipe=self.recipe(self.fluorescenceScript))]       # Fit lines too (#145)
         ids=self.saveToWorkbook('fluorescence',items,auto=getattr(self,'autoSaving',False))
-        if (self.prefs.get('mca_elements',False) and getattr(self,'mcaElementsData',None) is not None
+        if (self.prefs.get('mca_elements',False) and self.mcaElementsPaired() is not None
                 and (ids or getattr(self,'autoSaving',False))):
             self.saveMcaElementsToWorkbook(scans,note=getattr(self,'lastSaveNote','') or '')
 
@@ -15009,22 +15058,26 @@ class MainWindow (QMainWindow):
         both=None
         efit=edata=None             # #570: the per-element fit, and the window's data from it
         plan=self.mcaElementsPlan(nums)
+        spectra=None
+        if plan is not None:
+            spectra=self.mcaElementsSeries(nums,*plan)
+            if not spectra:
+                self.notify('Fit lines: no element has spectra to fit as a series; the sum is fitted alone.',
+                            title='Fit lines',level='info')
+                plan=None
+        recommended=bool(self.prefs.get('mca_fit_recommended',False))
         fl=getattr(self,'mcaFitLinesPushButton',None)
         if fl is not None:
             fl.setText('Stop fitting')            # mcaFitAction stops it (owner, 2026-12-08)
         try:
-            if plan is not None:
-                if self.prefs.get('mca_fit_recommended',False):
-                    self.notify('Fit lines: with per-element fits on, the reader\'s fit as set runs (the stand-in is '
-                                'built on it), not the method chosen from the conditions.',title='Fit lines',level='info')
-                spectra=self.mcaElementsSeries(nums,*plan)
+            if plan is not None and not recommended:
                 efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,   # the sum too, one job
                     dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,**fit),
                     process=True)
                 if efit is statusprogress.BUSY:
                     return
                 both,edata=self.mcaElementsRows(efit,nums)      # the one place that reads an ElementsFit
-            elif self.prefs.get('mca_fit_recommended',False):      # the method from the conditions (off by default, #485)
+            elif recommended:      # the method from the conditions (off by default, #485)
                 kind,kind_why=self.mcaExperimentType(nums)
                 noiseSet=self.mcaNoiseSet(lopt)
                 both=self.runInBackground('Fit lines',procjob.fit_line_series_recommended,   # #398, a process
@@ -15032,6 +15085,10 @@ class MainWindow (QMainWindow):
                     noise_set=noiseSet,process=True,**fit)
                 if both is statusprogress.BUSY:
                     return
+                if plan is not None:        # #570: the stand-in beside it; the sum is the method chosen, as with it off
+                    efit=self.mcaElementsBeside(spectra,data,o,lopt,beamKeV,fit)
+                    if efit is not None:
+                        edata=self.mcaElementsRows(efit,nums)[1]
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe
                 typed='Experiment type: %s (%s).\n' % (kind.replace('_',' '),kind_why)
             else:
@@ -16473,6 +16530,7 @@ class MainWindow (QMainWindow):
            # print self.selectedMcaScanNums
            # print self.nomMcaData
             self.mcaIntData=[]
+            self.forgetMcaElements()
             self.ui.mcaDataListWidget.clear(); self.restoreMcaListToolTip()     # legacy fits: no fit chosen
             for i in range(len(self.selectedMcaScanNums)):
                 data=self.nomMcaData[self.selectedMcaScanNums[i]]
