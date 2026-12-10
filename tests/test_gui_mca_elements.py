@@ -1,0 +1,424 @@
+"""#570 task 3: the seven elements of the MCA detector on the MCA tab, behind the preference ``mca_elements`` (off by
+default): the element selector and the four view switches (saved per SPEC file in its workbook Settings), Fit lines
+with the elements (the stand-in, ``procjob.fit_elements_job``), ``window.mcaElementsData``, the workbook kind
+'fluorescence elements' and the exports ``_flu_combined.txt`` and ``_flu_elements.txt``. Seven-element data is
+synthetic (tests/synthetic/mca_elements.py), written under tmp_path."""
+import os
+
+import numpy as np
+import pytest
+
+import sweep
+import synth
+from synthetic import mca_elements as me
+
+SHARE = [1.0, 0.9, 1.1, 1.3, 0.8, 1.0, 0.7]
+METHOD = 'stand-in: line areas summed'
+NAMES = ['mcaElement%dCheckBox' % k for k in range(1, 8)]
+SWITCHES = {'mcaShowElementsCheckBox': False, 'mcaShowSumCheckBox': True, 'mcaShowCombinedCheckBox': True,
+            'mcaShowRatioCheckBox': False}
+
+
+def _spec(root, npts=3, missing=(), name='m'):
+    root = os.fspath(root)
+    os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
+    rows = np.column_stack([np.zeros(npts), np.zeros(npts), 0.01 + 0.005 * np.arange(npts), np.ones(npts),
+                            np.full(npts, 1e5), np.zeros(npts)])
+    text = synth.spec_scan(1, name, ['H', 'K', 'L', 'Seconds', 'Monc', 'Vortex'], rows,
+                           command='hklscan 0 0 0 0 0.01 0.02 2 1', image=False)
+    head, body = text.split('\n', 1)
+    spec = synth.write_spec(os.path.join(root, name),
+                            [head + '\n#V vortex data:./vortex/%s_1_mca\n' % name + body])
+    me.write_mca_elements(os.path.join(root, 'vortex', '%s_1_mca' % name), npts=npts, share=SHARE, missing=missing,
+                          name=name)
+    return spec
+
+
+def _boxes(w):
+    from PyQt5.QtWidgets import QCheckBox
+    return [w.findChild(QCheckBox, n) for n in NAMES]
+
+
+def _open(w, qapp, spec, tmp_path, on=True, select=True):
+    w.prefs['auto_save'] = False
+    w.prefs['save_asks_note'] = False
+    if on:
+        w.setPreference('mca_elements', True)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    if select:
+        sweep._select_scans(w, qapp, None)
+        sweep._select_images(w, qapp, None)
+        w.ui.mcaRanLineEdit.setText('4600:5400')
+    return w
+
+
+@pytest.fixture
+def me7(tmp_path):
+    return _spec(tmp_path)           # beside its workbook: the directory a file opens with
+
+
+def _fit(w, qapp):
+    calls = []
+    real = w.runInBackground
+    w.runInBackground = lambda label, fn, *a, **k: (calls.append(fn.__name__), real(label, fn, *a, **k))[1]
+    try:
+        w.mcaFitLinesPushButton.click()
+        qapp.processEvents()
+    finally:
+        del w.runInBackground
+    return calls
+
+
+# ---- the preference off: nothing new -------------------------------------------------------------------------------
+
+@pytest.mark.gui
+def test_preference_off_nothing_new_is_visible(window, qapp, me7, tmp_path):
+    from PyQt5.QtWidgets import QCheckBox, QPushButton
+    w = _open(window, qapp, me7, tmp_path, on=False)
+    assert w.prefs.get('mca_elements') is False
+    names = NAMES + list(SWITCHES)
+    for n in names:
+        assert not (w.findChild(QCheckBox, n) is not None and w.findChild(QCheckBox, n).isVisible()), n
+    for n in ('mcaElementsAllPushButton', 'mcaElementsCentrePushButton'):
+        b = w.findChild(QPushButton, n)
+        assert b is None or not b.isVisible()
+    assert 'mca_elements' not in w.windowSettings()
+    assert w.mcaChannels() == []
+    texts = [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]
+    assert len(texts) == 3 and all(t.endswith('ch 1,2,3,4,5,6,7') for t in texts)
+
+
+# ---- the preference on: the controls -------------------------------------------------------------------------------
+
+@pytest.mark.gui
+def test_the_row_and_its_tooltips(window, qapp, me7, tmp_path):
+    from PyQt5.QtWidgets import QCheckBox, QPushButton
+    w = _open(window, qapp, me7, tmp_path, select=False)
+    sweep._select_scans(w, qapp, None)
+    assert all(b is not None and b.isVisible() for b in _boxes(w))
+    assert [b.text() for b in _boxes(w)] == [str(k) for k in range(1, 8)]
+    assert all(b.isChecked() for b in _boxes(w))                 # mca_channels is [] (all) by default
+    for n, on in SWITCHES.items():
+        b = w.findChild(QCheckBox, n)
+        assert b is not None and b.isVisible() and b.isChecked() is on, n
+    assert [w.findChild(QCheckBox, n).text() for n in SWITCHES] == ['Elements', 'Sum', 'Combined', 'Ratio']
+    for n in ('mcaElementsAllPushButton', 'mcaElementsCentrePushButton'):
+        assert w.findChild(QPushButton, n).isVisible()
+    assert [w.findChild(QPushButton, n).text() for n in ('mcaElementsAllPushButton',
+                                                         'mcaElementsCentrePushButton')] == ['All', 'Centre']
+    for n in NAMES + list(SWITCHES) + ['mcaElementsAllPushButton', 'mcaElementsCentrePushButton']:
+        assert len(w.findChild(QCheckBox if 'CheckBox' in n else QPushButton, n).toolTip()) > 20, n
+    assert w.mcaChannels() == []
+
+
+@pytest.mark.gui
+def test_the_row_is_hidden_for_a_single_element_file(window, qapp, tmp_path):
+    dataset = synth.make_dataset(tmp_path / 'one')
+    w = window
+    w.setPreference('mca_elements', True)
+    w.openSpecFile(fname=dataset)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, None)
+    assert not any(b.isVisible() for b in _boxes(w))
+
+
+@pytest.mark.gui
+def test_the_preference_is_the_default_selection(window, qapp, me7, tmp_path):
+    w = window
+    w.prefs['mca_channels'] = [2, 3]
+    _open(w, qapp, me7, tmp_path, select=False)
+    sweep._select_scans(w, qapp, None)
+    assert [b.isChecked() for b in _boxes(w)] == [False, True, True, False, False, False, False]
+    assert w.mcaChannels() == [2, 3]
+    w.setPreference('mca_channels', [5])                 # no selection of this file's own yet: it follows
+    qapp.processEvents()
+    assert [b.isChecked() for b in _boxes(w)] == [False, False, False, False, True, False, False]
+    _boxes(w)[0].setChecked(True)                        # the user's own: kept against the preference
+    qapp.processEvents()
+    assert w.mcaChannels() == [1, 5]
+    w.setPreference('mca_channels', [7])
+    qapp.processEvents()
+    assert w.mcaChannels() == [1, 5]
+
+
+@pytest.mark.gui
+def test_a_selection_re_sums_without_reading_the_file(window, qapp, me7, tmp_path, monkeypatch):
+    from PyQt5.QtWidgets import QPushButton
+    import mainwindow
+    from lss_core import mcaelements
+    w = _open(window, qapp, me7, tmp_path, select=False)
+    sweep._select_scans(w, qapp, None)
+    count = []
+    for mod in (mainwindow.mcafiles, mcaelements):
+        real = mod.read_mca
+        monkeypatch.setattr(mod, 'read_mca', lambda *a, _r=real, **k: (count.append(a[0]), _r(*a, **k))[1])
+    for k in (2, 3, 4, 5, 6):
+        _boxes(w)[k].setChecked(False)                   # leave elements 1 and 2
+        qapp.processEvents()
+    assert w.mcaChannels() == [1, 2]
+    texts = [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]
+    assert len(texts) == 3 and all(t.endswith('ch 1,2') for t in texts), texts
+    w.findChild(QPushButton, 'mcaElementsCentrePushButton').click()
+    qapp.processEvents()
+    assert w.mcaChannels() == [1] and [b.isChecked() for b in _boxes(w)] == [True] + [False] * 6
+    w.findChild(QPushButton, 'mcaElementsAllPushButton').click()
+    qapp.processEvents()
+    assert w.mcaChannels() == [] and all(b.isChecked() for b in _boxes(w))
+    assert count == []                                   # every re-sum from the spectra already read
+    # and the sums are the ones the file's own selection gives
+    _boxes(w)[0].setChecked(False)
+    qapp.processEvents()
+    assert [w.mcaPar[n]['Channels'] for n in sorted(w.mcaPar)] == [[2, 3, 4, 5, 6, 7]] * 3
+
+
+@pytest.mark.gui
+def test_selection_and_switches_are_saved_per_file_and_restored(window, qapp, me7, tmp_path):
+    from PyQt5.QtWidgets import QCheckBox
+    from lss_core import workbook as workbookmod
+    w = _open(window, qapp, me7, tmp_path)
+    for k in (1, 3, 4, 5):
+        _boxes(w)[k].setChecked(False)                   # leave elements 1, 3 and 7
+    w.findChild(QCheckBox, 'mcaShowElementsCheckBox').setChecked(True)
+    w.findChild(QCheckBox, 'mcaShowRatioCheckBox').setChecked(True)
+    w.findChild(QCheckBox, 'mcaShowSumCheckBox').setChecked(False)
+    qapp.processEvents()
+    assert w.mcaChannels() == [1, 3, 7]
+    sweep._select_images(w, qapp, None)
+    w.mcaSumAll()
+    w.saveMcaToWorkbook()
+    saved = workbookmod.read_settings(w.workbookPath())['mca_elements']
+    assert saved['elements'] == [1, 3, 7]
+    assert (saved['show_elements'], saved['show_sum'], saved['show_combined'], saved['show_ratio']) == \
+        (True, False, True, True)
+    # opened again: the selection and the switches come back (the window's own state first reset by the open)
+    w.openSpecFile(fname=me7)
+    w.directory = str(tmp_path)
+    qapp.processEvents()
+    assert w.mcaChannels() == [1, 3, 7]
+    assert w.findChild(QCheckBox, 'mcaShowElementsCheckBox').isChecked()
+    assert not w.findChild(QCheckBox, 'mcaShowSumCheckBox').isChecked()
+    assert w.findChild(QCheckBox, 'mcaShowRatioCheckBox').isChecked()
+    sweep._select_scans(w, qapp, None)
+    assert [b.isChecked() for b in _boxes(w)] == [True, False, True, False, False, False, True]
+
+
+@pytest.mark.gui
+def test_a_file_with_no_saved_selection_takes_the_preference(window, qapp, me7, tmp_path):
+    w = window
+    w.prefs['mca_channels'] = [4]
+    _open(w, qapp, me7, tmp_path, select=False)
+    sweep._select_scans(w, qapp, None)
+    assert w.mcaChannels() == [4]
+    w.mcaSumAll()
+    w.saveMcaToWorkbook()                                # saved with no selection of the file's own: none stored
+    from lss_core import workbook as workbookmod
+    assert 'elements' not in workbookmod.read_settings(w.workbookPath())['mca_elements']
+
+
+# ---- Fit lines, the data, the workbook, the exports ----------------------------------------------------------------
+
+@pytest.fixture
+def fitted(window, qapp, me7, tmp_path, recorder):
+    """Fit lines off, then on, on the same spectra: what each gave."""
+    w = _open(window, qapp, me7, tmp_path, on=False)
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    out = {'w': w, 'tmp': tmp_path}
+    out['off_calls'] = _fit(w, qapp)
+    out['off_rows'] = repr([list(r) for r in w.mcaIntData])
+    out['off_command'] = w.command
+    w.saveMcaToWorkbook()
+    w.ui.mcaXAxisComboBox.setCurrentIndex(0)
+    recorder.save_name = str(tmp_path / 'off')
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    w.setPreference('mca_elements', True)
+    qapp.processEvents()
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    out['on_calls'] = _fit(w, qapp)
+    out['on_rows'] = repr([list(r) for r in w.mcaIntData])
+    w.saveMcaToWorkbook()
+    w.ui.mcaXAxisComboBox.setCurrentIndex(0)                 # x = the frame
+    recorder.save_name = str(tmp_path / 'on')
+    w.ui.mcaExportIntPushButton.click()
+    qapp.processEvents()
+    return out
+
+
+@pytest.mark.gui
+def test_fit_lines_runs_the_elements_job_and_the_sum_is_unchanged(fitted, recorder):
+    assert fitted['off_calls'] == ['fit_line_series']
+    assert fitted['on_calls'] == ['fit_elements_job']                 # once: it fits the sum too
+    assert fitted['on_rows'] == fitted['off_rows']                   # bit for bit
+    w, tmp = fitted['w'], fitted['tmp']
+    assert open(tmp / 'on_flu.txt', 'rb').read() == open(tmp / 'off_flu.txt', 'rb').read()
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_elements_data(fitted):
+    w = fitted['w']
+    d = w.mcaElementsData
+    assert d is not None and d.method == METHOD and tuple(d.elements) == (1, 2, 3, 4, 5, 6, 7)
+    rows = np.array(w.mcaIntData, float)
+    assert list(d.frame) == list(rows[:, 0]) == [1, 2, 3]
+    assert np.allclose(d.q, rows[:, 1]) and np.allclose(d.energy, rows[:, 2])
+    assert np.isfinite(d.combined_I).all() and np.isfinite(d.combined_dI).all()
+    for e in d.elements:
+        got = d.each[e]
+        assert np.isfinite(got['I']).all() and (got['dI'] > 0).all() and list(got['flag']) == [0, 0, 0]
+    assert np.allclose(d.combined_I, sum(d.each[e]['I'] for e in d.elements))      # the stand-in: the elements added
+    assert np.allclose(d.combined_dI, np.sqrt(sum(d.each[e]['dI'] ** 2 for e in d.elements)))
+    assert d.each[4]['I'].mean() > d.each[7]['I'].mean()             # element 4 has the bigger share
+    assert 'summing_cost' in d.each[1] and 'centre_offset' in d.each[1]
+
+
+@pytest.mark.gui
+def test_the_sum_rows_of_the_workbook_are_the_same_with_the_preference_on(fitted):
+    from lss_core import workbook as workbookmod
+    wb = workbookmod.Workbook(fitted['w'].workbookPath())
+    flu = wb.results(kind='fluorescence')
+    assert len(flu) == 2
+    a, b = (wb.data(r['id']) for r in flu)
+    assert a.shape == b.shape and np.array_equal(a, b)
+    assert flu[0]['columns'] == flu[1]['columns']
+
+
+@pytest.mark.gui
+def test_the_workbook_kind_holds_the_long_form_and_reopening_restores_it(fitted, qapp):
+    import json
+
+    from lss_core import workbook as workbookmod
+    assert 'fluorescence elements' in workbookmod.KINDS
+    w = fitted['w']
+    wb = workbookmod.Workbook(w.workbookPath())
+    res = wb.results(kind='fluorescence elements')
+    assert len(res) == 1
+    r = res[0]
+    assert r['columns'] == 'frame, Qz, energy, element, I, dI, flag'
+    assert METHOD in r['label'] and METHOD in json.loads(r['settings'])['method']
+    assert '1,2,3,4,5,6,7' in r['label'].replace(' ', '')
+    long = wb.data(r['id'])
+    assert long.shape == (3 * 8, 7)                                   # combined and seven elements, per point
+    d = w.mcaElementsData
+    for i, (frame, code) in enumerate((f, c) for f in (1, 2, 3) for c in range(0, 8)):
+        assert long[i, 0] == frame and long[i, 3] == code             # element 0: the combined result
+    comb = long[long[:, 3] == 0]
+    assert np.allclose(comb[:, 4], d.combined_I) and np.allclose(comb[:, 5], d.combined_dI)
+    e4 = long[long[:, 3] == 4]
+    assert np.allclose(e4[:, 4], d.each[4]['I']) and (e4[:, 6] == 0).all()
+    # reopened: mcaElementsData is back
+    before = d
+    w.mcaElementsData = None
+    w.openSpecFile(fname=w.specFileName)
+    w.directory = str(fitted['tmp'])
+    qapp.processEvents()
+    back = w.mcaElementsData
+    assert back is not None and back.method == METHOD and tuple(back.elements) == tuple(before.elements)
+    assert np.allclose(back.combined_I, before.combined_I) and np.allclose(back.frame, before.frame)
+    assert np.allclose(back.q, before.q) and np.allclose(back.energy, before.energy)
+    for e in before.elements:
+        assert np.allclose(back.each[e]['I'], before.each[e]['I']) and np.allclose(back.each[e]['dI'],
+                                                                                   before.each[e]['dI'])
+
+
+@pytest.mark.gui
+def test_the_exports(fitted):
+    tmp = fitted['tmp']
+    assert not os.path.exists(tmp / 'off_flu_combined.txt') and not os.path.exists(tmp / 'off_flu_elements.txt')
+    comb = (tmp / 'on_flu_combined.txt').read_text().splitlines()
+    assert comb[0].startswith('#') and METHOD in comb[0] and 'elements 1,2,3,4,5,6,7' in comb[0]
+    rows = [ln.split('\t') for ln in comb[1:]]
+    assert len(rows) == 3 and all(len(r) == 3 for r in rows)
+    d = fitted['w'].mcaElementsData
+    assert [float(r[0]) for r in rows] == [1.0, 2.0, 3.0]
+    assert np.allclose([float(r[1]) for r in rows], d.combined_I)
+    el = (tmp / 'on_flu_elements.txt').read_text().splitlines()
+    assert el[0].startswith('#') and METHOD in el[0] and 'elements 1,2,3,4,5,6,7' in el[0]
+    rows = [ln.split('\t') for ln in el[1:]]
+    assert len(rows) == 3 and all(len(r) == 1 + 2 * 7 for r in rows)
+    assert np.allclose([float(r[1 + 2 * 3]) for r in rows], d.each[4]['I'])        # element 4's I
+    assert np.allclose([float(r[2 + 2 * 3]) for r in rows], d.each[4]['dI'])
+    assert any('I1' in c and 'dI1' in c for c in el[0].split('\t')) or 'I1' in el[0]
+    assert (tmp / 'on_flu.txt').exists()
+
+
+# ---- a point missing an element, a choice with no element at some point ----------------------------------------------
+
+@pytest.mark.gui
+def test_points_are_aligned_by_point_not_by_row(window, qapp, tmp_path, recorder):
+    spec = _spec(tmp_path / 'gap', npts=3, missing=((1, 3),))        # element 3 absent from point 1
+    w = _open(window, qapp, spec, tmp_path)
+    for k in range(7):
+        _boxes(w)[k].setChecked(k == 2)                              # only element 3
+    qapp.processEvents()
+    assert w.mcaChannels() == [3]
+    texts = [w.ui.imageListWidget.item(k).text() for k in range(w.ui.imageListWidget.count())]
+    assert len(texts) == 2                                           # combine_channels drops the point
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    _fit(w, qapp)
+    d = w.mcaElementsData
+    assert d is not None and tuple(d.elements) == (3,) and len(d.frame) == 2
+    qs = [w.mcaPar[n]['Q'][2] for n in sorted(w.mcaPar)]
+    assert np.allclose(d.q, qs) and np.allclose(qs, [0.01, 0.02])    # points 0 and 2: not rows 0 and 1
+    assert np.isfinite(d.each[3]['I']).all()
+    # all seven: point 1 has six elements, element 3's value there is missing and flagged
+    from PyQt5.QtWidgets import QPushButton
+    w.findChild(QPushButton, 'mcaElementsAllPushButton').click()
+    qapp.processEvents()
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText('4600:5400')
+    _fit(w, qapp)
+    d = w.mcaElementsData
+    assert len(d.frame) == 3
+    assert np.isnan(d.each[3]['I'][1]) and d.each[3]['flag'][1] == 1
+    assert list(d.each[3]['flag']) == [0, 1, 0] and list(d.each[2]['flag']) == [0, 0, 0]
+    assert np.isfinite(d.combined_I).all()
+    assert recorder.exceptions == []
+
+
+# ---- the pure data pieces (lss_core.mcaelements_store) ------------------------------------------------------------
+
+def _fake(P=3, E=(1, 2)):
+    from lss_core import mcaelements_store as S
+    rng = np.random.default_rng(1)
+    each = {}
+    for e in E:
+        I = rng.uniform(1, 2, P)
+        each[e] = dict(I=I, dI=0.1 * I, flag=np.zeros(P, int), centre_offset=np.zeros(P), summing_cost=np.zeros(P))
+    each[E[-1]]['I'][1] = np.nan
+    each[E[-1]]['dI'][1] = np.nan
+    each[E[-1]]['flag'][1] = 1
+    return S.ElementsData(method=METHOD, elements=E, frame=np.arange(1, P + 1.0), q=np.linspace(0.01, 0.02, P),
+                          energy=np.full(P, 10.0), combined_I=np.arange(P) + 5.0, combined_dI=np.ones(P),
+                          each=each, notes={e: [] for e in E})
+
+
+def test_long_form_round_trip():
+    from lss_core import mcaelements_store as S
+    d = _fake()
+    arr, cols = S.long_rows(d)
+    assert cols == ['frame', 'Qz', 'energy', 'element', 'I', 'dI', 'flag'] and arr.shape == (9, 7)
+    assert list(arr[:3, 3]) == [0, 1, 2] and list(arr[:, 0]) == [1, 1, 1, 2, 2, 2, 3, 3, 3]
+    back = S.from_long(arr, METHOD)
+    assert tuple(back.elements) == (1, 2) and back.method == METHOD
+    assert np.allclose(back.combined_I, d.combined_I)
+    assert np.allclose(back.each[2]['I'], d.each[2]['I'], equal_nan=True) and list(back.each[2]['flag']) == [0, 1, 0]
+
+
+def test_export_texts_name_the_elements_and_the_method():
+    from lss_core import mcaelements_store as S
+    d = _fake()
+    c = S.combined_text(d, 'frame', 'Flu Fit lines')
+    assert c.splitlines()[0].startswith('#Flu Fit lines') and METHOD in c.splitlines()[0]
+    assert 'elements 1,2' in c.splitlines()[0] and len(c.splitlines()) == 4
+    e = S.elements_text(d, 'qz', 'Flu Fit lines')
+    head, first = e.splitlines()[0], e.splitlines()[1]
+    assert METHOD in head and 'elements 1,2' in head and 'I1' in head and 'dI2' in head
+    assert len(first.split('\t')) == 5 and first.split('\t')[0] == str(d.q[0])

@@ -94,9 +94,10 @@ HEADERS = {
     'Maps': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'part', 'y', 'values (x across)'],
     'Settings': ['section', 'key', 'value', 'updated'],
 }
-KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'scan', 'peak fit', 'burn test',
+KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'fluorescence elements', 'scan', 'peak fit', 'burn test',
          'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
-#                                         'export': the record of an export of a result (lss_core.export, #286)
+#                                         'export': the record of an export of a result (lss_core.export, #286);
+#                                         'fluorescence elements': the seven MCA elements' results in long form (#570)
 MAX_VALUES = 8
 COV_PARTS = ('cov_labels', 'cov_sigma_meas', 'cov_W', 'cov_Sigma', 'cov_provenance', 'cov_parameters',
              'cov_optional')

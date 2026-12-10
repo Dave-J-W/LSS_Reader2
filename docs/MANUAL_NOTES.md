@@ -2164,3 +2164,5 @@ One line per changed interaction; the sections above give the details, `docs/not
 - **Where it comes from:** a clone asks git (`lss_core/buildinfo.py`); a packaged build reads the line its build
   wrote (`lss_core/_commit.txt`).
 - **Caveat:** without either, for example in a build made by hand, About shows "Last Update" as before.
+
+- **Per-element MCA fits (#570, Preferences > Fluorescence detector > Per-element fits (stand-in), off by default):** the MCA tab gets a row of seven element tick boxes with All and Centre, saved per SPEC file in its workbook, and four view switches (Elements, Sum, Combined, Ratio; the views come later). Fit lines then fits the sum and each chosen element; the sum's numbers, `_flu.txt` and the 'fluorescence' workbook rows are the same as with it off. It adds the workbook kind 'fluorescence elements' (long form; element 0 is the combined result) and `_flu_combined.txt` and `_flu_elements.txt`. Caveat: the method is a stand-in, 'stand-in: line areas summed', named in every file, until fitbench's method replaces it and a real seven-element run passes (rule 16).

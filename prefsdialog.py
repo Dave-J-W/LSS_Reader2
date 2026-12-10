@@ -228,6 +228,16 @@ ROWS = (
              'legacy model ignores it. Tools, Reflectivity patching, "ref_low_counts" makes the '
              'figures (docs/studies/ref_low_counts).')),
     Row('mca_channels', 'custom', 'Fluorescence detector', build='mca_channels'),
+    Row('mca_elements', 'check', 'Fluorescence detector', 'Per-element fits (stand-in)', name='prefMcaElementsCheckBox',
+        cell=(2, 0, 1, 7),
+        tip=('Off (default). On: the MCA tab gets a row to choose the detector elements for this SPEC file (saved in its '
+             'workbook, with the Preferences elements above as the default) and four view switches, and Fit lines '
+             'fits each chosen element as well as their sum. The numbers of the sum, the "fluorescence" workbook rows and '
+             '_flu.txt are the same as with this off; the elements add the workbook kind "fluorescence elements" and '
+             'the export files _flu_combined.txt and _flu_elements.txt. The method is a stand-in, "stand-in: line '
+             'areas summed": each element is fitted with the own fit of Fit lines and the combined result is the intensities of the '
+             'elements added, errors in quadrature. It waits for the method of fitbench and a test on a real '
+             'seven-element run (rule 16), and is named so in every view and file.')),
     Row('save_asks_note', 'check', 'Saving', 'Ask for a note on every Save', name='prefSaveNoteCheckBox',
         tip=('On (default): every Save asks for a short note, kept with that version in the workbook (Saved '
              'sheet); Shift-click a Save button to save without asking. Off: never asks; Shift-click asks.')),
@@ -708,6 +718,12 @@ def _mca_channels_changed(window, value):
         window.updateMcaImageList()
 
 
+def _mca_elements_changed(window, value):
+    window.notify('Fluorescence detector: per-element fits ' + ('on (stand-in method)' if value else 'off'),
+                  title='Fluorescence detector', level='info')
+    window.mcaElementsPreferenceChanged()
+
+
 def _plot_line_weight(window, value):
     window.applyPlotWeight()
     window.redrawDataPlots()
@@ -718,7 +734,7 @@ BEFORE_SAVE = {'ref_patch_method': _badges, 'state_badges': _badges, 'ref_low_ba
                'mca_fit_legacy': _mca_fit_mode, 'pilatus_ff_legacy': _pilatus_reading,
                'worker_processes': _worker_processes, 'burn_legacy_tab': _burn_legacy_tab}
 AFTER_SAVE = {'calibrated_foils': _calibrated_foils, 'mca_channels': _mca_channels_changed,
-              'plot_line_weight': _plot_line_weight}
+              'mca_elements': _mca_elements_changed, 'plot_line_weight': _plot_line_weight}
 
 
 def set_preference(window, key, value):

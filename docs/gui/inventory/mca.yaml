@@ -479,3 +479,146 @@
   shown: always
   tooltip: true
   notes: "Added 2026-12-01 (#354). The partner's width is held at the line's, scaled by the detector model; the line's tail adds a little to the ratio (0.005 on the synthetic series)."
+- id: mcaElement1CheckBox
+  kind: checkbox
+  label: "1"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 1 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElement2CheckBox
+  kind: checkbox
+  label: "2"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 2 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElement3CheckBox
+  kind: checkbox
+  label: "3"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 3 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElement4CheckBox
+  kind: checkbox
+  label: "4"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 4 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElement5CheckBox
+  kind: checkbox
+  label: "5"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 5 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElement6CheckBox
+  kind: checkbox
+  label: "6"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 6 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElement7CheckBox
+  kind: checkbox
+  label: "7"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsBoxChanged
+  does: "Puts detector element 7 in this SPEC file's sums and fits; the choice is saved in the file's workbook Settings and replaces Preferences > mca_channels for that file"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570 (2026-12-10). Re-sums the spectra already read, no file read."
+- id: mcaElementsAllPushButton
+  kind: button
+  label: "All"
+  where: "MCA > right, under Fit lines"
+  handler: setMcaElementsChosen
+  does: "Ticks every element present"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570"
+- id: mcaElementsCentrePushButton
+  kind: button
+  label: "Centre"
+  where: "MCA > right, under Fit lines"
+  handler: setMcaElementsChosen
+  does: "Ticks element 1 only (XFNTR)"
+  workflows: [xfntr, exafs]
+  needs: "a multi-element MCA file"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570"
+- id: mcaShowElementsCheckBox
+  kind: checkbox
+  label: "Elements"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsView
+  does: "Shows the elements' own results beside the sum (off by default)"
+  workflows: [xfntr, exafs]
+  needs: "Fit lines with per-element fits"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570: the switch is saved per SPEC file; the views come with a later task"
+- id: mcaShowSumCheckBox
+  kind: checkbox
+  label: "Sum"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsView
+  does: "Shows the sum's result (on)"
+  workflows: [xfntr, exafs]
+  needs: "Fit lines with per-element fits"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570"
+- id: mcaShowCombinedCheckBox
+  kind: checkbox
+  label: "Combined"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsView
+  does: "Shows the combined result of the elements (on); a stand-in method until fitbench's"
+  workflows: [xfntr, exafs]
+  needs: "Fit lines with per-element fits"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570"
+- id: mcaShowRatioCheckBox
+  kind: checkbox
+  label: "Ratio"
+  where: "MCA > right, under Fit lines"
+  handler: mcaElementsView
+  does: "Shows each element divided by the sum (off)"
+  workflows: [xfntr, exafs]
+  needs: "Fit lines with per-element fits"
+  shown: "only with the preference Per-element fits on and a multi-element file"
+  tooltip: true
+  notes: "#570"
