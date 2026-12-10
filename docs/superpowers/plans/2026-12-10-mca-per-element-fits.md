@@ -31,7 +31,7 @@ on/off switches, behind a preference that stays off until fitbench's method pass
   `mca_routines.py` and `lss_core/mcafiles.py` stay unchanged. `lss_core/` never imports Qt or `views`.
 - **The sum is unchanged:** today's summed path (`combine_channels`, `mcaIntData`, the `'fluorescence'` workbook
   kind, `_flu.txt`) gives exactly the same numbers. The legacy and reflectivity goldens pass (rule 3).
-- **The stand-in:** its method name is `'stand-in: heights summed'`, and it appears in every view, file header
+- **The stand-in:** its method name is `'stand-in: line areas summed'`, and it appears in every view, file header
   and workbook recipe. Everything new sits behind the preference `mca_elements` (default off) until fitbench's
   `fit_elements` replaces the stand-in and a `private` test on a real seven-element run passes (rule 16).
 - **House rules (AGENTS.md):**
@@ -127,7 +127,7 @@ on/off switches, behind a preference that stays off until fitbench's method pass
 
     @dataclass
     class ElementsFit:
-        method: str            # 'stand-in: heights summed'
+        method: str            # 'stand-in: line areas summed'
         total: dict            # what fit_line_series returns for the sum's series
         each: dict             # element number -> per element: dict of arrays over points:
                                #   centre, fwhm, height, height_err, area, area_err, chi2_dof, dof, background
@@ -156,7 +156,7 @@ on/off switches, behind a preference that stays off until fitbench's method pass
 - [ ] **Step 2: Implement** by calling `lss_core.fitcore.fluorescence.fit_line_series` (unchanged) once for the sum
   and once per present element.
 - [ ] **Step 3: Run** the new tests and `tests/test_procjob*.py tests/test_fitcore_pin.py`. Commit: "fit_elements
-  stand-in (heights summed) with fitbench's interface, in the worker process (#570)".
+  stand-in (line areas summed) with fitbench's interface, in the worker process (#570)".
 
 ### Task 3: the preference, the selector and switches on the MCA tab, Fit lines with elements, storage, exports
 

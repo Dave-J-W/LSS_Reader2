@@ -24,14 +24,14 @@ import numpy as np
 from .fitcore import fluorescence
 from .progress import ensure
 
-METHOD = 'stand-in: heights summed'
+METHOD = 'stand-in: line areas summed'
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
 _IGNORED = ('method', 'shifts', 'rate')
 
 
 @dataclass
 class ElementsFit:
-    method: str            #: 'stand-in: heights summed'
+    method: str            #: 'stand-in: line areas summed'
     total: dict            #: what ``fit_line_series`` returns for the sum's series
     each: dict             #: element number -> {field: (P,) array}, the fields of ``_KEYS``
     combined: dict         #: 'I', 'dI' (P,): the elements' intensities added, in quadrature; 'method'

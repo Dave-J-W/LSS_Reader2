@@ -72,7 +72,7 @@ def fit(es):
 
 def test_every_field_is_there(fit):
     s, r = fit
-    assert r.method == 'stand-in: heights summed' and r.combined['method'] == r.method
+    assert r.method == 'stand-in: line areas summed' and r.combined['method'] == r.method
     assert sorted(r.each) == [1, 2, 3, 4, 5, 6, 7] and sorted(r.flags) == sorted(r.each)
     for e, d in r.each.items():
         for k in ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background'):
