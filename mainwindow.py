@@ -2511,14 +2511,19 @@ class MainWindow (QMainWindow):
                            ('show_sum','mcaShowSumCheckBox','Sum',
                             'Show the sum\'s result, as Sum All and Fit lines give it (on). Saved with this SPEC file.'),
                            ('show_combined','mcaShowCombinedCheckBox','Combined',
-                            'Show the combined result, the elements\' intensities put together by the per-element '
-                            'method (a stand-in: line areas summed, until fitbench\'s method replaces it) (on). Saved '
-                            'with this SPEC file.'),
+                            'Show the combined result (on): the elements\' intensities added, each its line\'s area '
+                            'over its own channel width, by fitbench\'s per-element method (lss_core.fitcore.elements, '
+                            'xrf-fitbench#50: the sum fitted free, then each element from it, free too). The error: '
+                            'the elements\' errors in quadrature, plus the held background\'s correlated part where '
+                            'the background is held. Saved with this SPEC file.'),
                            ('show_ratio','mcaShowRatioCheckBox','Ratio',
                             'Show each element\'s result divided by the sum\'s (off by default): an element that '
-                            'drifts, saturates or dies stands out from its share of the sum. The error bars add the '
-                            'element\'s and the sum\'s errors in quadrature, as if independent; the element is part of '
-                            'the sum, so they run high (about 15 % for a share of 1/7). Saved with this SPEC file.'))
+                            'drifts, saturates or dies stands out from its share of the sum. The sum here is fitted the '
+                            'same way as the elements, by fitbench\'s method (lss_core.fitcore.elements: the sum\'s '
+                            'line fitted free at each point, its area over the sum\'s channel width), not Fit lines\' '
+                            'own sum, so the shares add to about 1. The error bars add the element\'s and the sum\'s '
+                            'errors in quadrature, as if independent; the element is part of the sum, so they run high '
+                            '(about 15 % for a share of 1/7). Saved with this SPEC file.'))
 
     def resetMcaElements(self):
         """The window's state for the elements, as a SPEC file opens: no selection of the file's own (the Preferences'
@@ -2708,7 +2713,7 @@ class MainWindow (QMainWindow):
         return out,extra
 
     def mcaElementsMethodText(self):
-        """The method of the per-element results kept (the stand-in's name until fitbench's replaces it), or ''."""
+        """The method of the per-element results kept (fitbench's, as it names itself), or ''."""
         d=getattr(self,'mcaElementsData',None)
         return d.method if (d is not None and self.mcaElementsViewOn()) else ''
 
@@ -2732,9 +2737,33 @@ class MainWindow (QMainWindow):
         for e,g in each.items():            # the fits themselves, kept in memory by Fit lines (None after a reopen)
             res=d.each[e].get('results')
             g['result']=res[j] if res is not None and j<len(res) else None
+            words=d.each[e].get('words')      # fitbench's words for this point (none after a reopen)
+            g['words']=list(words[j]) if words is not None and j<len(words) else []
         tot=getattr(d,'total_results',None)
         return dict(series=series,each=each,combined=dict(I=d.combined_I[j],dI=d.combined_dI[j]),
                     sum_result=tot[j] if tot is not None and j<len(tot) else None)
+
+    def mcaElementsTip(self,i):
+        """Row ``i``'s per-element words for the result list's tooltip: fitbench's flags of each element at that point
+        and the summing cost, or '' where there are no per-element results for the row."""
+        d=self.mcaElementsPaired() if self.mcaElementsViewOn() else None
+        if d is None or i>=len(d.frame):
+            return ''
+        lines=['Per-element fits, method: %s' % d.method]
+        for e in d.elements:
+            words=d.each[e].get('words')
+            w=list(words[i]) if words is not None and i<len(words) else []
+            if w:
+                lines.append('element %d: %s' % (e,'; '.join(w)))
+        pw=getattr(d,'point_words',None)
+        if pw is not None and i<len(pw) and pw[i]:
+            lines.append('the sum (fitbench\'s free fit): %s' % '; '.join(pw[i]))
+        if len(lines)==1:
+            lines.append('no element flagged')
+        cost=d.each[d.elements[0]]['summing_cost'][i] if d.elements else np.nan
+        if np.isfinite(cost):
+            lines.append('summing cost %.3g (the reduced \u03c7\u00b2 excess of the sum minus that of the elements)' % cost)
+        return '\n'.join(lines)
 
     def drawMcaElementsInt(self,iax):
         """The integrated pane's per-element curves (preference mca_elements): the combined result as hollow points,
@@ -2756,8 +2785,14 @@ class MainWindow (QMainWindow):
                              lw=plotstyle.CURVE_LW,label='element %d' % e)
         if low is None:
             return
-        rows=np.array(self.mcaIntData,float)
-        S,dS=rows[:,3],rows[:,4]
+        # over the sum fitted the same way as the elements (fitbench's free fit of the sum); Fit lines' sum only for
+        # a result saved without it
+        S,dS=d.total_I,d.total_dI
+        title=d.method
+        if S is None or not np.isfinite(S).any():
+            rows=np.array(self.mcaIntData,float)
+            S,dS=rows[:,3],rows[:,4]
+            title=d.method+'; over Fit lines\' sum (the free sum was not saved)'
         for e in d.elements:
             g=d.each[e]
             with np.errstate(all='ignore'):
@@ -2771,7 +2806,7 @@ class MainWindow (QMainWindow):
         handles,labels=low.get_legend_handles_labels()
         if handles:
             low.legend(handles,labels,ncol=len(labels),frameon=False,fontsize='x-small',loc='best',
-                       title=d.method,title_fontsize='x-small')
+                       title=title,title_fontsize='x-small')
 
     def updateMcaElementsTab(self):
         """The Fit check's 'Elements' sub-tab (mcacheck.ELEMENTS): made when first needed, shown while the preference is
@@ -2905,6 +2940,19 @@ class MainWindow (QMainWindow):
             return fluorescence.normalise_spectrum(counts,self.mcaPar[n],mon,calib,self.errorModel,a,g)
         return fluorescence.normalise_spectrum(counts,self.mcaPar[n],None,calib)
 
+    def mcaElementsDtFactors(self,nums,ents,elements):
+        """{element: [the Xspress3's dead-time factor f per spectrum, NaN where the element is absent]} for the
+        elements' own fits (ElementSpectra.dt_factor, 1.0 where the file has no #@DCT); fitbench weights the elements
+        by them (the counts are already times f). NaN goes in as 1.0, with no weight (mcaelements_fit.dt_factors_of)."""
+        out={}
+        for e in elements:
+            row=[]
+            for es,p in ents:
+                i=es.elements.index(e) if e in es.elements else None
+                row.append(float(es.dt_factor[p,i]) if i is not None and es.present[p,i] else float('nan'))
+            out[e]=row
+        return out
+
     def mcaElementsSeries(self,nums,ents,elements):
         """{element: [series per spectrum, None where the element is absent]} for the elements' own fits. The
         calibration is the element's own (#@CALIB) when the tab's Calib box is ticked, else the typed one. An
@@ -2937,13 +2985,14 @@ class MainWindow (QMainWindow):
             spectra[e]=lst
         return spectra
 
-    def mcaElementsBeside(self,spectra,data,o,lopt,beamKeV,fit):
-        """The per-element stand-in run beside the sum's method chosen from the conditions (the sum's numbers are that
-        method's, as with the preference off). Its own total is not used. A failure is said and the elements are
-        skipped; Cancel stops Fit lines as everywhere."""
+    def mcaElementsBeside(self,spectra,data,o,lopt,beamKeV,fit,dt=None):
+        """Fitbench's per-element method run beside the sum's method chosen from the conditions (the sum's numbers
+        are that method's, as with the preference off). Its own Fit lines total is not used. A failure is said and
+        the elements are skipped; Cancel stops Fit lines as everywhere."""
         try:
             efit=self.runInBackground('Fit lines (elements)',procjob.fit_elements_job,spectra,data,
-                dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,**fit),
+                dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
+                     dt_factors=dt,**fit),
                 process=True)
         except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
@@ -2952,16 +3001,15 @@ class MainWindow (QMainWindow):
             return None
         if efit is statusprogress.BUSY:
             return None
-        self.notify('Fit lines: the per-element stand-in is the reader\'s fit as set; the sum is the method chosen '
-                    'from the conditions, so the combined result and the sum differ in method.',
+        self.notify('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum is '
+                    'the method chosen from the conditions, so the combined result and the sum differ in method.',
                     title='Fit lines',level='info')
         return efit
 
     def mcaElementsRows(self,fit,nums):
         """(the sum's fit as Fit lines uses it, mcaElementsData) from the per-element fit fit of spectra
-        nums. The only place the window reads an ElementsFit: storage, exports and views read
-        mcaElementsData (lss_core.mcaelements_store.ElementsData), so that fitbench's method can replace the
-        stand-in here alone."""
+        nums. The only place the window reads an ElementsFit (lss_core.mcaelements_fit, fitbench's method): storage,
+        exports and views read mcaElementsData (lss_core.mcaelements_store.ElementsData)."""
         total=fit.total
         pars=[self.mcaPar[n] for n in nums]
         energy=[p.get('Energy',10.0) if isinstance(p,dict) else 10.0 for p in pars]
@@ -2995,7 +3043,8 @@ class MainWindow (QMainWindow):
         settings=dict(method=d.method,elements=[int(e) for e in d.elements],command=str(getattr(self,'command','')),
                       element_codes='the column element: 0 is the combined result, 1 to 7 the detector elements',
                       flag='0: a value, 1: none (the element is absent or no line was fitted)',
-                      notes={str(e):list(v) for e,v in (d.notes or {}).items() if v})
+                      notes={str(e):list(v) for e,v in (d.notes or {}).items() if v},
+                      sum_free=mcaelements_store.sum_free(d))        # the ratio's denominator, kept for a reopen
         # a comment only: names the method and the elements, and Live does not try to remake it (remakeStale)
         recipe=('# per-element fits of %s, method: %s. Not a script: the sum is the \'fluorescence\' result of the same '
                 'scans, remade by its own recipe (channels=...); the elements are made again by Fit lines.'
@@ -3016,7 +3065,8 @@ class MainWindow (QMainWindow):
                 return
             r=rows[-1]
             st=json.loads(r.get('settings') or '{}')
-            self.mcaElementsData=mcaelements_store.from_long(wb.data(r['id']),st.get('method',''),st.get('notes'))
+            self.mcaElementsData=mcaelements_store.from_long(wb.data(r['id']),st.get('method',''),st.get('notes'),
+                                                             st.get('sum_free'))
         except Exception:
             self.log.info('per-element results not restored',exc_info=True)
 
@@ -3815,7 +3865,7 @@ class MainWindow (QMainWindow):
         if self.mcaElementsMethodText() and self.mcaElementsPaired() is not None and any(
                 l.startswith('combined') or l.startswith('element') for l in
                 [c.get_label() for c in self.ui.mcaIntPlotMplWidget.canvas.ax.containers]):
-            leg.set_title('per-element method: %s' % self.mcaElementsMethodText())      # the stand-in is named
+            leg.set_title('per-element method: %s' % self.mcaElementsMethodText())      # fitbench's, named
         self.ui.mcaIntPlotMplWidget.canvas.draw()
         if getattr(self,'mcaCheckPages',None):
             self.mcaCheckChanged()      # #354: the result panel follows the integrals
@@ -3919,12 +3969,18 @@ class MainWindow (QMainWindow):
                     string+='\tPyMca %.4e\t%.4e' % pm[i]
                 self.ui.mcaDataListWidget.addItem(string)
                 fb=self.mcaFallbackOf(i) if lim is None else None
+                it=self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1)
+                tip=''
                 if lim is not None or fb is not None:
-                    it=self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1)
                     it.setForeground(QColor('#a05a00'))
-                    it.setToolTip(self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb))
+                    tip=self.mcaLimitTip(lim) if lim is not None else self.mcaFallbackTip(fb)
                 elif wid is not None:
-                    self.ui.mcaDataListWidget.item(self.ui.mcaDataListWidget.count()-1).setToolTip(self.MCA_WIDTH_TIP)
+                    tip=self.MCA_WIDTH_TIP
+                etip=self.mcaElementsTip(i)        # #570: fitbench's words per element at this point
+                if etip:
+                    tip=tip+'\n\n'+etip if tip else etip
+                if tip:
+                    it.setToolTip(tip)
             self.updateMcaIntPlot()
         except:
             self.messageBox('no mca integral data to process.')
@@ -15247,9 +15303,10 @@ class MainWindow (QMainWindow):
         both=None
         efit=edata=None             # #570: the per-element fit, and the window's data from it
         plan=self.mcaElementsPlan(nums)
-        spectra=None
+        spectra=dt=None
         if plan is not None:
             spectra=self.mcaElementsSeries(nums,*plan)
+            dt=self.mcaElementsDtFactors(nums,plan[0],sorted(spectra))
             if not spectra:
                 self.notify('Fit lines: no element has spectra to fit as a series; the sum is fitted alone.',
                             title='Fit lines',level='info')
@@ -15261,7 +15318,8 @@ class MainWindow (QMainWindow):
         try:
             if plan is not None and not recommended:
                 efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,   # the sum too, one job
-                    dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,**fit),
+                    dict(options=o,noise_kev=lopt['noise_kev'],noise_set=self.mcaNoiseSet(lopt),beam_kev=beamKeV,
+                         dt_factors=dt,**fit),
                     process=True)
                 if efit is statusprogress.BUSY:
                     return
@@ -15274,8 +15332,8 @@ class MainWindow (QMainWindow):
                     noise_set=noiseSet,process=True,**fit)
                 if both is statusprogress.BUSY:
                     return
-                if plan is not None:        # #570: the stand-in beside it; the sum is the method chosen, as with it off
-                    efit=self.mcaElementsBeside(spectra,data,o,lopt,beamKeV,fit)
+                if plan is not None:        # #570: fitbench's per-element method beside it; the sum is the method chosen
+                    efit=self.mcaElementsBeside(spectra,data,o,lopt,beamKeV,fit,dt)
                     if efit is not None:
                         edata=self.mcaElementsRows(efit,nums)[1]
                 fit=dict(both['fit'],error_scale=float(both.get('error_scale',1.0)))     # what ran, for the recipe

@@ -261,14 +261,18 @@ def _window(st, d):
 
 def _flag_text(g):
     """An element's flags, for a title: the flag of the fit (0 a value, 1 none) and, where known, the centre offset
-    (eV) and the summing cost."""
+    (eV, against the sum's free centre), fitbench's words (short: 'pulled', 'at its bound: fwhm') and, on a line of
+    its own, the summing cost (the reduced chi2 excess of the sum minus that of the elements)."""
+    from lss_core.mcaelements_fit import short_word
     out = ['value' if g.get('flag', 1) == 0 else 'no value']
     co, sc = g.get('centre_offset', np.nan), g.get('summing_cost', np.nan)
     if np.isfinite(co):
         out.append('centre %+.0f eV' % (co * 1000.0))
+    out += [short_word(w) for w in g.get('words') or [] if w != 'absent']
+    text = ', '.join(out)
     if np.isfinite(sc):
-        out.append('summing %.2g' % sc)
-    return ', '.join(out)
+        text += '\nsumming cost %.2g (reduced \u03c7\u00b2 excess, sum \u2212 elements)' % sc
+    return text
 
 
 def _data_fit_pulls(ax, rax, st, k, d, f, colour):
@@ -339,7 +343,9 @@ def draw_elements(axes, st, part=None):
     comb = point['combined']
     ax.text(0.97, 0.95, 'combined I = %.4g ± %.2g' % (comb['I'], comb['dI']) if np.isfinite(comb['I'])
             else 'combined: no value', transform=ax.transAxes, ha='right', va='top', fontsize='x-small')
-    ax.set_title('sum: %s' % ('the reader\'s fit' if fitted else 'no fit shown'), fontsize='x-small')
+    free = point.get('sum_result') is not None
+    ax.set_title('sum: %s' % (('fitbench\'s free fit' if free else 'the reader\'s fit') if fitted else 'no fit shown'),
+                 fontsize='x-small')
     ax.tick_params(labelbottom=False, labelsize='x-small')
     rax.tick_params(labelsize='x-small')
     rax.set_xlabel(st['xlabel'], fontsize='x-small')
@@ -353,7 +359,10 @@ ELEMENTS = Layout(
     'The seven detector elements and the sum at the spectrum picked in the spin box (#570): each one\'s own '
     'spectrum over its fit window with its fit and pulls (the fit kept in memory from Fit lines; none after the '
     'file is opened again), its fitted intensity I and dI as text, and its flags in the title (a value or none, the '
-    'centre offset, the summing cost). The figure title names the method (a stand-in until fitbench\'s replaces it). '
+    'centre offset against the sum\'s free centre, fitbench\'s words: absent, at its bound, pulled, not converged; '
+    'and the summing cost, the reduced \u03c7\u00b2 excess of the sum minus that of the elements). The sum\'s panel '
+    'shows fitbench\'s free fit of the sum, the one the elements start from. The figure title names the method '
+    '(fitbench\'s, lss_core.fitcore.elements). '
     'Click a panel to open that spectrum in (b) of Fit check. Shown only with the Preferences\' per-element fits on '
     'and a file of several elements.',
     pick_tip='The spectrum whose elements and sum the eight panels show, counted in the order of the selection; the '

@@ -1,6 +1,6 @@
 """#570 task 3: the seven elements of the MCA detector on the MCA tab, behind the preference ``mca_elements`` (off by
 default): the element selector and the four view switches (saved per SPEC file in its workbook Settings), Fit lines
-with the elements (the stand-in, ``procjob.fit_elements_job``), ``window.mcaElementsData``, the workbook kind
+with the elements (fitbench's method, lss_core.fitcore.elements, through ``procjob.fit_elements_job``), ``window.mcaElementsData``, the workbook kind
 'fluorescence elements' and the exports ``_flu_combined.txt`` and ``_flu_elements.txt``. Seven-element data is
 synthetic (tests/synthetic/mca_elements.py), written under tmp_path."""
 import os
@@ -11,15 +11,17 @@ import pytest
 import sweep
 import synth
 from synthetic import mca_elements as me
+from lss_core.fitcore import elements as FE
 
 SHARE = [1.0, 0.9, 1.1, 1.3, 0.8, 1.0, 0.7]
-METHOD = 'stand-in: line areas summed'
+# fitbench's method as fit_elements names it with the reader's options (background 'own', the default pull)
+METHOD = '%s; background: %s; pull: 15 eV on the centre, 15 eV on the FWHM' % (FE.METHOD, FE.BACKGROUNDS['own'])
 NAMES = ['mcaElement%dCheckBox' % k for k in range(1, 8)]
 SWITCHES = {'mcaShowElementsCheckBox': False, 'mcaShowSumCheckBox': True, 'mcaShowCombinedCheckBox': True,
             'mcaShowRatioCheckBox': False}
 
 
-def _spec(root, npts=3, missing=(), name='m'):
+def _spec(root, npts=3, missing=(), name='m', **kw):
     root = os.fspath(root)
     os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
     rows = np.column_stack([np.zeros(npts), np.zeros(npts), 0.01 + 0.005 * np.arange(npts), np.ones(npts),
@@ -30,7 +32,7 @@ def _spec(root, npts=3, missing=(), name='m'):
     spec = synth.write_spec(os.path.join(root, name),
                             [head + '\n#V vortex data:./vortex/%s_1_mca\n' % name + body])
     me.write_mca_elements(os.path.join(root, 'vortex', '%s_1_mca' % name), npts=npts, share=SHARE, missing=missing,
-                          name=name)
+                          name=name, **kw)
     return spec
 
 
@@ -272,7 +274,7 @@ def test_the_elements_data(fitted):
     for e in d.elements:
         got = d.each[e]
         assert np.isfinite(got['I']).all() and (got['dI'] > 0).all() and list(got['flag']) == [0, 0, 0]
-    assert np.allclose(d.combined_I, sum(d.each[e]['I'] for e in d.elements))      # the stand-in: the elements added
+    assert np.allclose(d.combined_I, sum(d.each[e]['I'] for e in d.elements))      # the elements' intensities added
     assert np.allclose(d.combined_dI, np.sqrt(sum(d.each[e]['dI'] ** 2 for e in d.elements)))
     assert d.each[4]['I'].mean() > d.each[7]['I'].mean()             # element 4 has the bigger share
     assert 'summing_cost' in d.each[1] and 'centre_offset' in d.each[1]
@@ -325,6 +327,9 @@ def test_the_workbook_kind_holds_the_long_form_and_reopening_restores_it(fitted,
     for e in before.elements:
         assert np.allclose(back.each[e]['I'], before.each[e]['I']) and np.allclose(back.each[e]['dI'],
                                                                                    before.each[e]['dI'])
+    # the sum fitted free by fitbench's method, the ratio's denominator, comes back from the Settings
+    assert np.isfinite(before.total_I).all() and np.allclose(back.total_I, before.total_I)
+    assert np.allclose(back.total_dI, before.total_dI)
 
 
 @pytest.mark.gui
@@ -495,7 +500,7 @@ def test_with_the_recommended_method_the_sum_is_as_with_the_preference_off(windo
     w.ui.mcaRanLineEdit.setText('4600:5400')
     on_calls = _fit(w, qapp)
     assert 'fit_line_series_recommended' in out['off_calls'] and 'fit_line_series_recommended' in on_calls
-    assert 'fit_elements_job' in on_calls                                 # the stand-in runs beside it
+    assert 'fit_elements_job' in on_calls                                 # fitbench's method runs beside it
     assert repr([list(r) for r in w.mcaIntData]) == off                   # the sum never changes
     d = w.mcaElementsData
     assert d is not None and len(d.frame) == 3 and np.isfinite(d.combined_I).all()
@@ -538,3 +543,51 @@ def test_the_cache_keeps_only_the_files_in_use(window, qapp, tmp_path):
     assert len(w.mcaElementsCache) == 2
     sweep._select_scans(w, qapp, [1])
     assert len(w.mcaElementsCache) == 1 and list(w.mcaElementsCache)[0].endswith('m_2_mca')
+
+
+# ---- #570 task 4b: fitbench's method in the window ------------------------------------------------------------------
+
+DT = [1.0, 1.004, 1.012, 1.026, 1.0, 1.001, 1.02]
+
+
+@pytest.mark.gui
+def test_the_window_passes_the_dt_factors_and_none_where_an_element_is_absent(window, qapp, tmp_path, recorder):
+    spec = _spec(tmp_path / 'dt', npts=3, missing=((1, 3),), dt_factors=DT)
+    w = _open(window, qapp, spec, tmp_path)
+    seen = []
+    real = w.runInBackground
+    w.runInBackground = lambda label, fn, *a, **k: (seen.append((fn.__name__, a)), real(label, fn, *a, **k))[1]
+    try:
+        w.mcaFitLinesPushButton.click()
+        qapp.processEvents()
+    finally:
+        del w.runInBackground
+    name, (spectra, total, options) = seen[0]
+    assert name == 'fit_elements_job' and sorted(spectra) == [1, 2, 3, 4, 5, 6, 7] and len(total) == 3
+    assert spectra[3][1] is None and all(s is not None for s in spectra[2])
+    dt = options['dt_factors']
+    assert sorted(dt) == sorted(spectra)
+    for e in dt:
+        for p in range(3):
+            if e == 3 and p == 1:
+                assert np.isnan(dt[e][p])                     # absent: NaN here; fit_elements takes 1.0 (weight 0)
+            else:
+                assert dt[e][p] == pytest.approx(DT[e - 1], abs=1e-4), (e, p)
+    d = w.mcaElementsData
+    assert d is not None and d.method == METHOD and np.isfinite(d.combined_I).all()
+    assert np.isfinite(d.total_I).all() and np.isnan(d.each[3]['I'][1]) and d.each[3]['words'][1] == ['absent']
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_the_result_lists_tooltips_show_fitbenchs_words(window, qapp, tmp_path, recorder):
+    spec = _spec(tmp_path / 'words', npts=3, missing=((1, 3),))
+    w = _open(window, qapp, spec, tmp_path)
+    _fit(w, qapp)
+    lw = w.ui.mcaDataListWidget
+    assert lw.count() == 3
+    tip = lw.item(1).toolTip()
+    assert 'element 3: absent' in tip and METHOD in tip
+    assert 'reduced χ² excess of the sum minus that of the elements' in tip
+    assert 'element 3' not in lw.item(0).toolTip()
+    assert recorder.exceptions == []

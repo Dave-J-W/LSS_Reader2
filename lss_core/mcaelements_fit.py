@@ -1,46 +1,61 @@
-"""The reader-side stand-in for fitbench's ``fit_elements`` (xrf-fitbench#50; LSS_Reader2 #570, task 2). GUI-free.
+"""The per-element fits of a multi-element MCA scan (#570): fitbench's method, ``lss_core.fitcore.elements.fit_elements``
+(xrf-fitbench#50), beside the window's sum, which is unchanged. GUI-free.
 
-The interface is fitbench's, so that its method can drop in; the method here is the plain one: the sum's series and each
-present element's series are each fitted by ``fluorescence.fit_line_series`` (unchanged), and the combined intensity
-is the elements' per-point intensities added, errors in quadrature. ``series_of`` makes the series from an
-``ElementSpectra`` the way the window makes one spectrum's (``fluorescence.normalise_spectrum``).
+``fit_elements(spectra, total, options, progress)`` does three things:
 
-What one element's numbers are, and where a field does not exist (all from ``fit_line_series``' result, its ``each``
-of ``peaks.FitResult`` and its ``j``, the line the reader reports: ``mcaFitLines`` puts ``peaks[j].area / step`` and
-its error into ``mcaIntData``'s I and dI, so that is the intensity here):
+1. **The sum, as the window always fitted it:** ``fluorescence.fit_line_series`` on the sum's series, with the same
+   options. ``ElementsFit.total`` is that result, so ``mcaIntData``, the 'fluorescence' workbook rows and ``_flu.txt``
+   are the same numbers as with the per-element fits off.
+2. **Fitbench's fit** (``elements.fit_elements``, its module docs): the sum fitted free at every point, then each
+   element started from it, free too. Its line options are the window's ``FitOptions``; the Xspress3's dead-time
+   factors weight the elements (``dt_factors_of``: 1.0 where an element is absent or its factor is not known).
+3. **The conversion** (``from_fitcore``, gidder's rules, fitbench PR #51): an element's intensity is its line's area
+   over *its own* channel width at that point; the combined intensity is the elements' intensities added, the error
+   their statistical errors in quadrature plus the held background's correlated part; fitbench's free fit of the sum,
+   its area over the sum's channel width, is ``total_I``, the ratio's denominator.
 
-- ``centre``, ``fwhm``, ``height``, ``height_err``, ``area``, ``area_err``: that line's, as fitted (area in x units
-  times y units, not divided by ``step``);
-- ``I``, ``dI``: the line's area and its error over this element's own channel width (``step`` of its own series), as
-  ``combined`` adds them;
-- ``chi2_dof``: the fit's;
-- ``dof``: ``FitResult`` has no such field, so it is derived: points used minus the background's coefficients minus
-  one per peak (each spectrum of a series fits a height per peak and the background; the shape is held from the sum);
-- ``background``: the fitted background's value at the line's centre, in the series' y units;
-- NaN everywhere for a point the element is absent from, or where the fit gave no line (``j`` None, refused).
+``series_of`` makes the series from an ``ElementSpectra`` the way the window makes one spectrum's
+(``fluorescence.normalise_spectrum``).
+
+What one element's numbers are (``each[e]``; NaN where the element is absent at a point or has no fit there):
+
+- ``centre``, ``fwhm``, ``height``, ``height_err``, ``area``, ``area_err``: its line's, as fitbench fitted it (area in
+  x units times y units);
+- ``I``, ``dI``: the area and its error over the element's own channel width;
+- ``chi2_dof``: the fit's; ``dof``: points in the window minus the parameters fitted (5 with the background 'own':
+  height, centre, FWHM and two background terms; 4 'scale'; 3 'held');
+- ``background``: the fitted background at the line's centre, in the series' y units;
+- ``results``: fitbench's ``peaks.FitResult`` per point (None where absent), kept in memory for the views.
+
+``flags[e]``: ``centre_offset`` (keV, the element's centre minus the sum's free centre), ``summing_cost`` (gidder's
+reduced chi2 difference: the reduced chi2 excess of the sum minus that of the elements, ``excess_total -
+excess_elements``; the same array for every element), ``words`` (fitbench's words per point: 'absent', 'at its
+bound: ...', 'pulled: ...', 'not converged') and ``notes`` (fitbench's notes and a count of the words).
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
-from .fitcore import fluorescence
+from .fitcore import elements, fluorescence
 from .progress import ensure
 
-METHOD = 'stand-in: line areas summed'
 _KEYS = ('centre', 'fwhm', 'height', 'height_err', 'area', 'area_err', 'chi2_dof', 'dof', 'background')
-_IGNORED = ('method', 'shifts', 'rate')
+_PARAMETERS = {'own': 5, 'scale': 4, 'held': 3}       # fitted per element and point, by fitbench's background mode
+_PER_ELEMENT = ('dt_factors', 'shifts', 'rate', 'method')
 
 
 @dataclass
 class ElementsFit:
-    method: str            #: 'stand-in: line areas summed'
-    total: dict            #: what ``fit_line_series`` returns for the sum's series
-    each: dict             #: element number -> {field: (P,) array}, the fields of ``_KEYS``
-    combined: dict         #: 'I', 'dI' (P,): the elements' intensities added, in quadrature; 'method'
-    flags: dict            #: element number -> {'centre_offset' (P,) keV, 'summing_cost' (P,), 'notes' [str]}
-    #:   'summing_cost' is the total's chi2 excess (chi2 - dof) minus the elements' summed excess, per point; the same
-    #:   array is in every element's flags (not in ``total``)
-    total_results: list = None   #: the sum's ``peaks.FitResult`` per point (None where there is none), in memory only
+    method: str            #: fitbench's ``fc.method``
+    total: dict            #: what ``fit_line_series`` returns for the sum's series (the window's sum, unchanged)
+    each: dict             #: element number -> {field: (P,) array}, the fields of ``_KEYS``, 'I', 'dI', 'results'
+    combined: dict         #: 'I', 'dI' (P,): the elements' intensities added (see ``from_fitcore``); 'method'
+    flags: dict            #: element number -> {'centre_offset', 'summing_cost' (P,), 'words' [[str] per point],
+    #:                        'notes' [str]}
+    total_results: list = None   #: fitbench's free fit of the sum per point (``peaks.FitResult``), in memory only
+    total_I: np.ndarray = None   #: (P,) that fit's area over the sum's channel width: the ratio's denominator
+    total_dI: np.ndarray = None  #: (P,) its error
+    point_words: list = None     #: fitbench's words of the sum's fit, per point (``fc.point_flags``)
 
 
 def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gain=1.0, errors=None, first_channel=1):
@@ -85,93 +100,187 @@ def series_of(es, calib=None, elements=None, normalise='Monc', absorber=1.0, gai
 
 
 def _split_options(options):
-    """(FitOptions, kwargs for fit_line_series, {ignored name: value}) from ``options``: a ``peaks.FitOptions``, or a
-    dict with 'options' (the FitOptions) beside ``fit_line_series``' keywords and the stand-in's ignored 'method',
-    'shifts' and 'rate'."""
+    """(FitOptions, kwargs for fit_line_series, {name: value} of the per-element options) from ``options``: a
+    ``peaks.FitOptions``, or a dict with 'options' (the FitOptions) beside ``fit_line_series``' keywords and the
+    per-element 'dt_factors', 'shifts', 'rate' and 'method' (a name, accepted and not used)."""
     if not isinstance(options, dict):
         return options, {}, {}
     kw = dict(options)
     fo = kw.pop('options')
-    ignored = {k: kw.pop(k) for k in _IGNORED if k in kw}
-    return fo, kw, ignored
+    extra = {k: kw.pop(k) for k in _PER_ELEMENT if k in kw}
+    return fo, kw, extra
 
 
-def _numbers(res, n):
-    """The ``_KEYS`` arrays (n,) of one ``fit_line_series`` result's reader fits, and the intensity (area / step)
-    with its error, NaN where there is no line."""
-    out = {k: np.full(n, np.nan) for k in _KEYS}
-    inten, ierr = np.full(n, np.nan), np.full(n, np.nan)
-    each, j, step = res.get('each') or [], res.get('j'), res.get('step') or 1.0
-    if j is None:
-        return out, inten, ierr
-    for k, r in enumerate(each[:n]):
-        if r is None or j >= len(r.peaks):
+def _per_element_array(values, elements, P):
+    """{element: (P,)} or an (E, P) array in ``elements``' order, as an (E, P) float array (NaN where not given), or
+    None."""
+    if values is None:
+        return None
+    out = np.full((len(elements), P), np.nan)
+    for i, e in enumerate(elements):
+        row = values.get(e) if isinstance(values, dict) else (values[i] if i < len(values) else None)
+        if row is None:
             continue
-        pk = r.peaks[j]
-        out['centre'][k], out['fwhm'][k] = pk.centre, pk.fwhm
-        out['height'][k], out['height_err'][k] = pk.height, pk.height_err
-        out['area'][k], out['area_err'][k] = pk.area, pk.area_err
-        out['chi2_dof'][k] = r.chi2_dof
-        out['dof'][k] = max(r.points - len(r.background) - len(r.peaks), 1)
-        out['background'][k] = float(r.background_at(pk.centre))
-        inten[k], ierr[k] = pk.area / step, pk.area_err / step
-    return out, inten, ierr
+        row = np.asarray(row, float).reshape(-1)[:P]
+        out[i, :len(row)] = row
+    return out
+
+
+def dt_factors_of(dt, elements, spectra, P):
+    """The (E, P) dead-time factors fitbench takes, from the window's ``dt`` ({element: (P,)} or (E, P) in
+    ``elements``' order; None: none, and None is returned). 1.0 where the element is absent at a point (its weight
+    there is 0, and a NaN would poison fitbench's weighted mean of the factors), where the factor is NaN or not
+    positive, and for an element not given."""
+    arr = _per_element_array(dt, elements, P)
+    if arr is None:
+        return None
+    for i, e in enumerate(elements):
+        sp = list(spectra[e])
+        for k in range(P):
+            if k >= len(sp) or sp[k] is None or not np.isfinite(arr[i, k]) or arr[i, k] <= 0:
+                arr[i, k] = 1.0
+    return arr
+
+
+def _step(d):
+    """A spectrum's channel width (keV), as ``fit_line_series`` takes it: the median spacing of its energies."""
+    if d is None:
+        return np.nan
+    x = np.asarray(d, float)[:, 0]
+    return float(np.median(np.abs(np.diff(x)))) if len(x) > 1 else np.nan
+
+
+def short_word(word):
+    """The kind of one of fitbench's words: 'at its bound: fwhm' stays, 'pulled: ... (...)' is 'pulled'."""
+    return word if len(word) <= 30 else word.split(':')[0].strip()
+
+
+def _word_summary(words, P):
+    """'fitbench flagged: absent at 1 of 3 points, at its bound at 2 of 3 points', or None."""
+    count = {}
+    for w in words:
+        for kind in {x.split(':')[0].strip() for x in w}:
+            count[kind] = count.get(kind, 0) + 1
+    if not count:
+        return None
+    return 'fitbench flagged: ' + ', '.join('%s at %d of %d points' % (k, n, P) for k, n in sorted(count.items()))
+
+
+def from_fitcore(fc, elements, steps, sum_result):
+    """The reader's ``ElementsFit`` from fitbench's (``lss_core.fitcore.elements.ElementsFit`` ``fc``), by gidder's
+    rules (fitbench PR #51). ``elements``: the detector element numbers of ``fc.each``, in its order; ``steps``:
+    {element: (P,) its own channel width (keV) per point, NaN where absent}; ``sum_result``: ``fit_line_series``'
+    result for the sum, kept as ``total`` (its 'step', the sum's channel width, divides fitbench's free sum).
+
+    - each element: I = ``peaks[0].area / step_e``, dI = ``peaks[0].area_err / step_e`` (its own width at that point);
+      NaN where ``fc.each[i][k]`` is None;
+    - combined: I = the elements' I added over those present; dI = the statistical part of their errors in quadrature
+      plus fitbench's ``bg_err`` (the held background's correlated part, 0 unless the background is 'held') over the
+      elements' mean step. In 'held' an element's ``area_err`` already holds its own share of the background's error,
+      which ``bg_err`` carries for all of them together, so the statistical part is taken as fitbench's combined has
+      it (the combined ``area_err**2 - bg_err**2``, shared out in proportion to the elements' ``area_err**2``): with
+      one channel width for all, this is fitbench's own combined error over that width. Not ``combined['area']``
+      itself: it is in x times y units;
+    - centre_offset: the element's centre minus fitbench's free sum's at the point (keV);
+    - summing_cost: ``excess_total - excess_elements`` of fitbench's combined (gidder's reduced chi2 difference);
+    - words: ``fc.flags`` ('absent' where there is no fit); notes: ``fc.notes`` and a count of the words;
+      point_words: ``fc.point_flags``; method: ``fc.method``."""
+    elements = list(elements)
+    P = len(fc.total)
+    mode = getattr(fc.options, 'background', 'own') if fc.options is not None else 'own'
+    n_par = _PARAMETERS.get(mode, 5)
+    nan = np.full(P, np.nan)
+    sum_centre = np.array([t.peaks[0].centre if t is not None and t.peaks else np.nan for t in fc.total])
+    each, flags = {}, {}
+    I = np.full((len(elements), P), np.nan)
+    dI, st = I.copy(), I.copy()
+    for i, e in enumerate(elements):
+        step_e = np.broadcast_to(np.asarray(steps[e], float), (P,))
+        nums = {k: nan.copy() for k in _KEYS}
+        results = list(fc.each[i])[:P]
+        results += [None] * (P - len(results))
+        for k, r in enumerate(results):
+            if r is None or not r.peaks:
+                continue
+            pk = r.peaks[0]
+            nums['centre'][k], nums['fwhm'][k] = pk.centre, pk.fwhm
+            nums['height'][k], nums['height_err'][k] = pk.height, pk.height_err
+            nums['area'][k], nums['area_err'][k] = pk.area, pk.area_err
+            nums['chi2_dof'][k] = r.chi2_dof
+            nums['dof'][k] = max(int(r.points) - n_par, 1)
+            nums['background'][k] = float(r.background_at(pk.centre))
+            I[i, k], dI[i, k], st[i, k] = pk.area / step_e[k], pk.area_err / step_e[k], step_e[k]
+        nums['I'], nums['dI'] = I[i].copy(), dI[i].copy()
+        nums['results'] = results
+        each[e] = nums
+        fl = fc.flags[i] if i < len(fc.flags) else []
+        words = []
+        for k in range(P):
+            w = list(fl[k]) if k < len(fl) and fl[k] is not None else []
+            if results[k] is None and 'absent' not in w:
+                w = ['absent'] + w
+            words.append(w)
+        flags[e] = dict(centre_offset=nums['centre'] - sum_centre, words=words,
+                        notes=[n for n in (fc.notes, _word_summary(words, P)) if n])
+    comb_I, comb_dI, cost = nan.copy(), nan.copy(), nan.copy()
+    for k in range(P):
+        ok = np.isfinite(I[:, k])
+        if not ok.any():
+            continue
+        c = fc.combined[k] if k < len(fc.combined) else {}
+        comb_I[k] = float(np.sum(I[ok, k]))
+        var = float(np.sum(dI[ok, k] ** 2))
+        bg = float(c.get('bg_err', 0.0) or 0.0)
+        if bg > 0:
+            a_err = np.array([each[elements[i]]['area_err'][k] for i in np.nonzero(ok)[0]])
+            stat2 = max(float(c.get('area_err', 0.0)) ** 2 - bg ** 2, 0.0)
+            tot2 = float(np.sum(a_err ** 2))
+            var = var * (min(stat2 / tot2, 1.0) if tot2 > 0 else 1.0) + (bg / float(np.mean(st[ok, k]))) ** 2
+        comb_dI[k] = float(np.sqrt(var))
+        if 'excess_total' in c and 'excess_elements' in c:
+            cost[k] = float(c['excess_total']) - float(c['excess_elements'])
+    for e in elements:
+        flags[e]['summing_cost'] = cost.copy()
+    step_sum = (sum_result or {}).get('step') or np.nan
+    total_I = np.array([t.peaks[0].area / step_sum if t is not None and t.peaks else np.nan for t in fc.total])
+    total_dI = np.array([t.peaks[0].area_err / step_sum if t is not None and t.peaks else np.nan for t in fc.total])
+    return ElementsFit(fc.method, sum_result, each, dict(I=comb_I, dI=comb_dI, method=fc.method), flags,
+                       total_results=list(fc.total), total_I=total_I, total_dI=total_dI,
+                       point_words=[list(w) for w in fc.point_flags])
 
 
 def fit_elements(spectra, total, options, progress=None):
-    """Fit the sum's series and each element's, with ``fluorescence.fit_line_series`` (stand-in for fitbench's method).
+    """The sum fitted as the window fits it (``fluorescence.fit_line_series``, unchanged), then fitbench's
+    ``elements.fit_elements`` on the elements and the sum, converted by ``from_fitcore`` (module docs).
 
     ``spectra``: {element number: [(N,3) energy/y/sigma per point, or None where the element is absent]}; ``total``:
-    [(N,3) per point], the points of the result (P = len(total)); ``options``: see ``_split_options``. 'method',
-    'shifts' ({element: (P,) keV}) and 'rate' ({element: (P,)}) are accepted and ignored, and each element's
-    ``flags[e]['notes']`` says so. ``progress``: stepped once per series; Cancel stops it."""
-    fo, kw, ignored = _split_options(options)
+    [(N,3) per point], the points of the result (P = len(total)); ``options``: see ``_split_options``. The
+    per-element options: 'dt_factors' ({element: (P,)} or (E, P) in sorted element order; ``dt_factors_of``),
+    'shifts' and 'rate' ({element: (P,)}: fitbench records them, this method does not use them, and a note says so).
+    ``progress``: two stages, the sum and fitbench's fit, which takes no progress: Cancel stops the work before it
+    or after it, not inside."""
+    fo, kw, extra = _split_options(options)
     prog = ensure(progress)
-    elements = sorted(spectra)
+    els = sorted(spectra)
     P = len(total)
-    prog.start(1 + len(elements), 'Fitting the sum and the elements')
+    prog.start(2, 'Fitting the sum and the elements')
     with prog.stage(1, None, 'Fitting the sum') as st:
         tres = fluorescence.fit_line_series(total, fo, progress=st, **kw)
-    each, inten, ierr = {}, {}, {}
-    for e in elements:
-        lst = list(spectra[e])
-        use = [p for p in range(P) if p < len(lst) and lst[p] is not None]
-        nums = {k: np.full(P, np.nan) for k in _KEYS}
-        ii, ee = np.full(P, np.nan), np.full(P, np.nan)
-        results = [None] * P          # each point's FitResult (what fitbench's fit_elements also returns), for the views
-        with prog.stage(1, None, 'Fitting element %s' % e) as st:
-            if use:
-                res = fluorescence.fit_line_series([lst[p] for p in use], fo, progress=st, **kw)
-                n, a, b = _numbers(res, len(use))
-                for k in _KEYS:
-                    nums[k][use] = n[k]
-                ii[use], ee[use] = a, b
-                for p, r in zip(use, res.get('each') or []):
-                    results[p] = r
-        nums['I'], nums['dI'] = ii, ee         # the element's own area / step (its own channel width)
-        nums['results'] = results
-        each[e], inten[e], ierr[e] = nums, ii, ee
-    tn, _, _ = _numbers(tres, P)
-    area = np.array([each[e]['area'] for e in elements]).reshape(len(elements), P)
-    cen = np.array([each[e]['centre'] for e in elements]).reshape(len(elements), P)
-    I = np.array([inten[e] for e in elements]).reshape(len(elements), P)
-    dI = np.array([ierr[e] for e in elements]).reshape(len(elements), P)
-    anyp = np.isfinite(I).any(axis=0)
-    comb = dict(I=np.where(anyp, np.nansum(I, axis=0), np.nan),
-                dI=np.where(anyp, np.sqrt(np.nansum(dI ** 2, axis=0)), np.nan), method=METHOD)
-    w = np.where(np.isfinite(area) & np.isfinite(cen), np.clip(area, 0, None), 0.0)
-    ok = np.isfinite(cen)
-    wsum = w.sum(axis=0)
-    with np.errstate(invalid='ignore', divide='ignore'):
-        mean = np.where(wsum > 0, (w * np.where(ok, cen, 0.0)).sum(axis=0) / wsum,
-                        np.where(ok.any(axis=0), np.where(ok, cen, 0.0).sum(axis=0) / ok.sum(axis=0), np.nan))
-    excess = np.array([each[e]['dof'] * (each[e]['chi2_dof'] - 1.0) for e in elements]).reshape(len(elements), P)
-    present = np.isfinite(excess).any(axis=0)
-    cost = tn['dof'] * (tn['chi2_dof'] - 1.0) - np.where(present, np.nansum(excess, axis=0), np.nan)
-    flags = {}
-    for k, e in enumerate(elements):
-        notes = ['%s given, ignored by the stand-in (%s)' % (name, METHOD) for name in _IGNORED if name in ignored]
-        flags[e] = dict(centre_offset=cen[k] - mean, summing_cost=cost.copy(), notes=notes)
-    total_results = list(tres.get('each') or [])[:P]
-    total_results += [None] * (P - len(total_results))
-    return ElementsFit(METHOD, tres, each, comb, flags, total_results)
+    lists = [(list(spectra[e]) + [None] * P)[:P] for e in els]
+    mode = fluorescence.escape_mode(kw.get('strip_escapes', True))
+    notes = []
+    if mode in ('auto', 'fit'):
+        notes.append("the Si escape is stripped (Reed's fraction) for fitbench's fits of the elements and the sum: "
+                     "the method does not fit it (Fit lines' escape setting: %s)" % mode)
+    eo = elements.ElementsOptions(line_options=fo, strip_escapes=mode != 'none',
+                                  dt_factors=dt_factors_of(extra.get('dt_factors'), els, dict(zip(els, lists)), P),
+                                  shifts_kev=_per_element_array(extra.get('shifts'), els, P),
+                                  rates=_per_element_array(extra.get('rate'), els, P))
+    with prog.stage(1, None, 'Fitting the elements (fitbench)'):
+        fc = elements.fit_elements(lists, list(total), eo)
+    prog.check()
+    steps = {e: np.array([_step(d) for d in lst]) for e, lst in zip(els, lists)}
+    out = from_fitcore(fc, els, steps, tres)
+    for e in els:
+        out.flags[e]['notes'] = out.flags[e]['notes'] + notes
+    return out

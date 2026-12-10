@@ -152,8 +152,10 @@ def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, q
     assert low.xaxis.get_tick_params(which='major')['labelbottom']
     assert top.get_position().bounds != before and low.get_position().y1 <= top.get_position().y0 + 1e-9
     d = w.mcaElementsData
-    rows = np.array(w.mcaIntData, float)
-    S_, dS = rows[:, 3], rows[:, 4]
+    # over the sum fitted the same way (fitbench's free fit of the sum, #570 task 4b), not Fit lines' sum
+    S_, dS = d.total_I, d.total_dI
+    assert np.isfinite(S_).all() and not np.allclose(S_, np.array(w.mcaIntData, float)[:, 3], rtol=1e-9)
+    assert 'lss_core.fitcore.elements' in _checkbox(w, 'mcaShowRatioCheckBox').toolTip()
     assert [c.get_label() for c in low.containers] == ['element %d' % e for e in d.elements]
     for e, c in zip(d.elements, low.containers):
         r = d.each[e]['I'] / S_
@@ -162,7 +164,7 @@ def test_the_ratio_panel_is_element_over_sum_with_errors_in_quadrature(window, q
         assert c.lines[0].get_color().lower() == S.ELEMENT_COLOURS[e - 1].lower()
         segs = np.array(c.lines[2][0].get_segments())            # (points, 2 ends, xy)
         assert np.allclose(segs[:, 1, 1] - r, dr) and np.allclose(r - segs[:, 0, 1], dr)
-        assert 0.05 < r.mean() < 0.3                              # near its share of the sum (1/7 for equal shares)
+        assert abs(r.mean() - T.SHARE[e - 1] / sum(T.SHARE)) < 0.01      # its share of the sum
     assert np.allclose(low.containers[0].lines[0].get_xdata(), _x(w))
     _switch(w, qapp, 'mcaShowRatioCheckBox', False)
     assert len(canvas.fig.axes) == 1 and _iax(w).get_position().bounds == before
@@ -390,4 +392,49 @@ def test_the_elements_page_has_its_own_spin_box_and_no_hidden_controls(window, q
     assert page.findChild(QPushButton, 'mcaCheckPlayPushButton1') is None
     assert page.findChild(QDoubleSpinBox, 'mcaCheckPartnerSpinBox1') is None
     assert w.mcaCheckPages[0]['play'] is not None and w.mcaCheckPages[0]['half'] is not None
+    assert recorder.exceptions == []
+
+
+@pytest.mark.gui
+def test_no_view_names_the_stand_in_and_every_one_names_fitbenchs_method(window, qapp, tmp_path, recorder):
+    w = _fitted(window, qapp, tmp_path)
+    m = w.mcaElementsData.method
+    assert m == T.METHOD and m.startswith('the sum free, then each element from it')
+    _switch(w, qapp, 'mcaShowElementsCheckBox', True)
+    _switch(w, qapp, 'mcaShowRatioCheckBox', True)
+    tabs, names = _tab_names(w)
+    tabs.setCurrentIndex(names.index('Elements'))
+    qapp.processEvents()
+    e = w.mcaCheckShown()
+    top, low = w.ui.mcaIntPlotMplWidget.canvas.fig.axes
+    texts = [_iax(w).get_legend().get_title().get_text(), low.get_legend().get_title().get_text(),
+             w.mcaSpectra.state()['title'], e['canvas'].figure._suptitle.get_text()]
+    for t in texts:
+        assert m in t and 'stand-in' not in t, t
+    tips = [_checkbox(w, n).toolTip() for n in ('mcaShowCombinedCheckBox', 'mcaShowRatioCheckBox')]
+    assert all('stand-in' not in t and 'fitbench' in t for t in tips)
+    assert 'fitbench' in e['axes']['s'].get_title()                 # the sum's panel: fitbench's free fit of it
+    assert all('stand-in' not in m_ for m_ in recorder.messages)
+    assert recorder.exceptions == []
+
+
+def test_the_elements_page_titles_show_fitbenchs_words_and_name_the_summing_cost():
+    import mcacheck
+    t = mcacheck._flag_text(dict(flag=0, centre_offset=0.003, summing_cost=0.12,
+                                 words=['at its bound: fwhm', 'pulled: the centre and width are mostly the pull\'s '
+                                        '(a weak line; 80 % and 90 % of their information)']))
+    assert 'centre +3 eV' in t and 'at its bound: fwhm' in t and 'pulled' in t
+    assert 'summing cost 0.12' in t and 'reduced \u03c7\u00b2 excess' in t
+    assert 'information' not in t                         # the long words short in a panel's title
+    assert 'reduced \u03c7\u00b2 excess of the sum minus that of the elements' in mcacheck.ELEMENTS.tip
+    assert mcacheck._flag_text(dict(flag=1)) == 'no value'
+
+
+@pytest.mark.gui
+def test_the_preference_row_names_fitbenchs_method(window, qapp, recorder):
+    from PyQt5.QtWidgets import QCheckBox
+    d = window.buildPreferences()
+    b = d.findChild(QCheckBox, 'prefMcaElementsCheckBox')
+    assert b.text() == 'Per-element fits'
+    assert 'lss_core.fitcore.elements' in b.toolTip() and 'stand-in' not in b.toolTip()
     assert recorder.exceptions == []

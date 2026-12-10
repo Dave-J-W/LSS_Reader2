@@ -605,7 +605,7 @@
   label: "Combined"
   where: "MCA > right, under Fit lines"
   handler: mcaElementsView
-  does: "Shows the combined result of the elements (on); a stand-in method until fitbench's"
+  does: "Shows the combined result of the elements (on), by fitbench's per-element method"
   workflows: [xfntr, exafs]
   needs: "Fit lines with per-element fits"
   shown: "only with the preference Per-element fits on and a multi-element file"

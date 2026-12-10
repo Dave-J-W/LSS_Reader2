@@ -3,9 +3,12 @@
 ``ElementsData`` is ``MainWindow.mcaElementsData``: per point (the window's Fit lines points, in their order) the frame
 (the reader's 1-based spectrum number, as ``mcaIntData``'s first column), Qz and energy, the combined I and dI, and per
 element a dict with I, dI (NaN where the element is absent or has no line), ``flag`` (0: a value; 1: none) and the
-numbers fitbench's interface calls flags: ``centre_offset`` (keV) and ``summing_cost`` (NaN after a reopen: the
-workbook keeps the seven columns of ``long_rows``). ``method`` names the method ('stand-in: line areas summed' until
-fitbench's replaces it) and ``notes`` holds each element's notes of the fit.
+numbers fitbench's interface calls flags: ``centre_offset`` (keV), ``summing_cost`` and fitbench's ``words`` per point
+(NaN and none after a reopen: the workbook keeps the seven columns of ``long_rows``). ``method`` names the method
+(fitbench's, ``lss_core.fitcore.elements``) and ``notes`` holds each element's notes of the fit. ``total_I`` and
+``total_dI`` are fitbench's free fit of the sum, its area over the sum's channel width: the ratio's denominator, so
+that the elements are divided by a sum fitted the same way (their shares add to about 1). The sum's own result
+(Fit lines', ``mcaIntData``) is not here: it is unchanged by the per-element fits.
 
 Workbook form (kind 'fluorescence elements'): ``long_rows`` gives one row per point and element in the columns
 frame, Qz, energy, element, I, dI, flag. The Data sheet holds numbers only, so the element 'combined' is the code 0;
@@ -30,7 +33,10 @@ class ElementsData:
     combined_dI: np.ndarray
     each: dict                  #: element -> {'I', 'dI', 'flag', 'centre_offset', 'summing_cost'}, (P,) arrays
     notes: dict = field(default_factory=dict)   #: element -> [str]
-    total_results: list = None   #: the sum's FitResult per point; in memory only (the workbook keeps numbers)
+    total_results: list = None   #: fitbench's free fit of the sum, FitResult per point; in memory only
+    total_I: np.ndarray = None   #: (P,) that fit's area over the sum's channel width: the ratio's denominator
+    total_dI: np.ndarray = None  #: (P,) its error
+    point_words: list = None     #: fitbench's words of the sum's fit per point; in memory only
 
 
 def build(fit, frame, q, energy):
@@ -38,18 +44,24 @@ def build(fit, frame, q, energy):
     an element's I and dI are its fitted line's area and error over its own channel width, as Fit lines reports
     the sum's."""
     elements = tuple(sorted(fit.each))
+    P = len(frame)
     each = {}
     for e in elements:
         I = np.asarray(fit.each[e]['I'], float)           # the element's own area / its own channel width
         dI = np.asarray(fit.each[e]['dI'], float)
         each[e] = dict(I=I, dI=dI, flag=(~np.isfinite(I)).astype(int), results=fit.each[e].get('results'),
                        centre_offset=np.asarray(fit.flags[e]['centre_offset'], float),
-                       summing_cost=np.asarray(fit.flags[e]['summing_cost'], float))
+                       summing_cost=np.asarray(fit.flags[e]['summing_cost'], float),
+                       words=[list(w) for w in fit.flags[e].get('words') or [[] for _ in range(P)]])
+    tI, tdI = getattr(fit, 'total_I', None), getattr(fit, 'total_dI', None)
     return ElementsData(method=fit.method, elements=elements, frame=np.asarray(frame, float), q=np.asarray(q, float),
                         energy=np.asarray(energy, float), combined_I=np.asarray(fit.combined['I'], float),
                         combined_dI=np.asarray(fit.combined['dI'], float), each=each,
                         notes={e: list(fit.flags[e].get('notes', [])) for e in elements},
-                        total_results=getattr(fit, 'total_results', None))
+                        total_results=getattr(fit, 'total_results', None),
+                        total_I=np.full(P, np.nan) if tI is None else np.asarray(tI, float),
+                        total_dI=np.full(P, np.nan) if tdI is None else np.asarray(tdI, float),
+                        point_words=getattr(fit, 'point_words', None))
 
 
 def long_rows(d):
@@ -65,8 +77,18 @@ def long_rows(d):
     return np.array(out, float).reshape(-1, 7), list(COLUMNS)
 
 
-def from_long(arr, method, notes=None):
-    """The ``ElementsData`` that ``long_rows`` made ``arr`` from (centre_offset and summing_cost are NaN)."""
+def sum_free(d):
+    """{'I': [...], 'dI': [...]}: ``total_I`` and ``total_dI`` for the workbook's Settings (None for NaN)."""
+    def out(a):
+        return [float(v) if np.isfinite(v) else None for v in np.asarray(a, float)]
+    P = len(d.frame)
+    return dict(I=out(d.total_I if d.total_I is not None else np.full(P, np.nan)),
+                dI=out(d.total_dI if d.total_dI is not None else np.full(P, np.nan)))
+
+
+def from_long(arr, method, notes=None, sum_free=None):
+    """The ``ElementsData`` that ``long_rows`` made ``arr`` from (centre_offset and summing_cost are NaN), with
+    ``total_I`` and ``total_dI`` from ``sum_free`` (what ``sum_free`` gave; NaN where not given)."""
     arr = np.asarray(arr, float).reshape(-1, 7)
     codes = arr[:, 3]
     elements = tuple(int(c) for c in sorted(set(codes[codes != COMBINED_CODE])))
@@ -78,10 +100,16 @@ def from_long(arr, method, notes=None):
         r = arr[codes == e]
         each[e] = dict(I=r[:, 4].copy(), dI=r[:, 5].copy(), flag=np.nan_to_num(r[:, 6], nan=1).astype(int),
                        centre_offset=nan.copy(), summing_cost=nan.copy())
+    def kept(key):
+        v = (sum_free or {}).get(key)
+        if v is None or len(v) != P:
+            return nan.copy()
+        return np.array([np.nan if x is None else float(x) for x in v], float)
     return ElementsData(method=method, elements=elements, frame=comb[:, 0].copy(), q=comb[:, 1].copy(),
                         energy=comb[:, 2].copy(), combined_I=comb[:, 4].copy(), combined_dI=comb[:, 5].copy(),
                         each=each, notes={e: list((notes or {}).get(str(e), (notes or {}).get(e, [])))
-                                          for e in elements})
+                                          for e in elements},
+                        total_I=kept('I'), total_dI=kept('dI'))
 
 
 def elements_words(d):
