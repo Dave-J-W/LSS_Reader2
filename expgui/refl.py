@@ -36,11 +36,25 @@ from . import base
 from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figure_card, left_column,  # noqa: F401
                    message_on, parse_scans, scans_text, series_label, wait_workers)
 
+from lss_core import errors as _errmod, patching as _patching
+
+# between_scans: the joint patch's default, as Experiment.reflectivity resolves None (on since 2026-12-08, #520)
 DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0.0217, qoff=0.0, norm=None,
-                errors='default', low_qz_slit=False, roi_bad_pixel=False, between_scans=False, drops=None,
-                factors=None)
+                errors='default', low_qz_slit=False, roi_bad_pixel=False,
+                between_scans=bool(_patching.DEFAULT_BETWEEN_SCANS), drops=None, factors=None)
 ROI_BAD_PIXEL_FACTOR = 10           # the owner, 2026-12-02 (#395): when the pass is used, the factor is 10
-ERRORS = (('default', 'budget, counting × 1.12 (default)'), ('budget', 'budget'), ('legacy', 'legacy'))
+
+
+def default_errors_text():
+    """The default error model in a few words, from ``lss_core.errors.DEFAULT`` itself (so it cannot go stale)."""
+    m = _errmod.DEFAULT
+    text = 'budget, counting × %g' % m.counting_scale
+    if m.excess_fraction:
+        text += ' + X %g %%' % (100 * m.excess_fraction)
+    return text
+
+
+ERRORS = (('default', default_errors_text() + ' (default)'), ('budget', 'budget'), ('legacy', 'legacy'))
 from views.plot import SCAN_COLOURS
 
 
@@ -67,8 +81,8 @@ def reflectivity_kwargs(st):
         kw['errors'] = st['errors']
     if st.get('roi_bad_pixel'):
         kw['roi_bad_pixel_factor'] = ROI_BAD_PIXEL_FACTOR
-    if st.get('between_scans') and st['method'] == 'joint':
-        kw['between_scans'] = True
+    if st['method'] != 'legacy':           # always said, ticked or not (the legacy patch never takes the term)
+        kw['between_scans'] = bool(st.get('between_scans'))
     if st.get('drops'):                    # the atlas's join dialog (#449), as Ref Patch's Drop
         kw['drops'] = {int(j): [list(a) for a in acts] for j, acts in st['drops'].items()}
     if st.get('factors'):                  # a join's factor chosen in the dialog (fit alone, or the foils' ratio)
@@ -88,8 +102,7 @@ def script_line(scans, st):
     from lss_core.experiment import output_used
     kw = reflectivity_kwargs(st)
     errors = kw.pop('errors', None)
-    if st['method'] != 'legacy':
-        kw.setdefault('between_scans', patching.DEFAULT_BETWEEN_SCANS)   # None: on for the joint patch (#520)
+    if st['method'] != 'legacy':                                         # between_scans is already said
         kw['foil_prior'] = True
     used = output_used(None, st['method'], kw.get('factors'))
     if used != 'averaged':
@@ -233,7 +246,8 @@ def provenance(model, st=None):
     bits = [model.label or series_label(model.scans)]
     if r is not None:
         bits.append('%s fit' % r.method if r.method == 'joint' else 'legacy patch')
-    bits.append({'default': 'budget errors × 1.12', 'budget': 'budget errors', 'legacy': 'legacy errors'}[st['errors']])
+    bits.append({'default': default_errors_text() + ' errors', 'budget': 'budget errors',
+                 'legacy': 'legacy errors'}[st['errors']])
     bits.append('/ Monc')
     bits.append('slit %s, bg %g° %s' % (st['slit'], float(st['bg_offset']), st['direction']))
     if st.get('roi_bad_pixel'):
@@ -411,8 +425,12 @@ class ReducePage(QWidget):
         self.errCombo.setObjectName('reflErrorsComboBox')
         for key, text in ERRORS:
             self.errCombo.addItem(text, key)
-        self.errCombo.setToolTip('The error model: the budget with its counting part × 1.12 (the default since '
-                                 '2026-11-28), the budget alone, or the legacy errors')
+        m = _errmod.DEFAULT
+        self.errCombo.setToolTip('The error model. Default: the budget with its counting part × %g and an excess X of '
+                                 '%g %% of each point\'s net (lss_core.errors.DEFAULT: DEFAULT_COUNTING_SCALE and '
+                                 'DEFAULT_EXCESS_FRACTION, #457, C112; budget errors the default since 2026-11-28). '
+                                 'Budget: counting × 1, no X. Legacy: the legacy files\' errors'
+                                 % (m.counting_scale, 100 * m.excess_fraction))
         f.addRow('Errors', self.errCombo)
         self.lowCheck = QCheckBox('low-Qz slit (height 5 at 0.02 < Qz < 0.03)')
         self.lowCheck.setObjectName('reflLowQzCheckBox')
@@ -426,9 +444,13 @@ class ReducePage(QWidget):
         f.addRow(self.badCheck)
         self.betweenCheck = QCheckBox('between-scan step error (joint fit)')
         self.betweenCheck.setObjectName('reflBetweenScansCheckBox')
-        self.betweenCheck.setToolTip('An extra error per join for what changes on the sample between scans (the '
-                                     'measured table, DATA_NEEDS 17c); off by default. The values never change, only '
-                                     'the errors')
+        self.betweenCheck.setChecked(bool(st['between_scans']))
+        self.betweenCheck.setToolTip('An extra step error at each join for what changes on the sample or beam between '
+                                     'the two scans (the measured table, patching.BETWEEN_SCANS_SPLIT, #375; DATA_NEEDS '
+                                     '17c); %s by default for the joint patch (patching.DEFAULT_BETWEEN_SCANS, #520). '
+                                     'The errors grow; the values barely move (about 1e-4 of R after a second stepped '
+                                     'join). The legacy patch never takes it'
+                                     % ('on' if _patching.DEFAULT_BETWEEN_SCANS else 'off'))
         f.addRow(self.betweenCheck)
         for w in (self.slitEdit,):
             w.editingFinished.connect(self.changed)

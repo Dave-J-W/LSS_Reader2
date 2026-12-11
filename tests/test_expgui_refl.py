@@ -311,7 +311,57 @@ def test_a_save_while_a_change_waits_writes_the_result_on_show_with_its_own_sett
     assert recorder.exceptions == []
 
 
-@pytest.mark.parametrize('change', [dict(), dict(errors='budget'), dict(errors='legacy'), dict(between_scans=True),
+def test_the_between_scan_box_shows_the_default_and_unticked_reduces_without_the_term(qapp, recorder, dataset,
+                                                                                    tmp_path):
+    """Task 4c: the box starts at the joint patch's default (on since #520, read from lss_core), always passes its
+    value, and unticked the reduction is between_scans=False, which its recipe names and remakes."""
+    from lss_core import live, patching, workbook
+    from lss_core.experiment import Experiment
+    m = R.ReflModel()
+    m.open(dataset, str(tmp_path / 'out'), [('S# 1–2', [1, 2], 'reflectivity')])
+    m.reduce_series([1, 2])
+    _settle(qapp, m)
+    page = R.ReducePage(m)
+    box = page.betweenCheck
+    assert box.isChecked() is bool(patching.DEFAULT_BETWEEN_SCANS) and box.isChecked()
+    assert 'on by default' in box.toolTip() and '#520' in box.toolTip()
+    assert R.reflectivity_kwargs(m.settings)['between_scans'] is True and 'step_terms' in m.result.settings
+    box.setChecked(False)
+    page.timer.stop()
+    assert m.settings['between_scans'] is False and R.reflectivity_kwargs(m.settings)['between_scans'] is False
+    assert m.reduce()
+    _settle(qapp, m)
+    assert m.current() and m.made_settings['between_scans'] is False
+    assert 'step_terms' not in m.result.settings                       # reduced without the term
+    exp = Experiment(dataset)
+    off = exp.reflectivity([1, 2], **dict(R.reflectivity_kwargs(R.DEFAULTS), between_scans=False))
+    assert np.array_equal(np.asarray(m.result.ref, float), np.asarray(off.ref, float), equal_nan=True)
+    row = next(r for r in workbook.Workbook(m.workbook_path()).results(kind='reflectivity') if r['id'] == m.last_saved)
+    assert live.parse(row['recipe']).kwargs['between_scans'] is False
+    _c, again, _u, _p = live.remake(row['recipe'], [1, 2], exp)
+    assert 'step_terms' not in again.settings
+    saved = np.asarray(workbook.Workbook(m.workbook_path()).data(m.last_saved), float)
+    assert np.allclose(saved, np.asarray(again.ref, float)[:, :saved.shape[1]], rtol=1e-12, atol=0, equal_nan=True)
+    # the legacy patch never takes the term, so its call does not name it
+    assert 'between_scans' not in R.reflectivity_kwargs(dict(R.DEFAULTS, method='legacy'))
+    assert recorder.exceptions == []
+
+
+def test_the_errors_combo_names_the_current_default_model(qapp):
+    """Task 4c: the default's text and tooltip come from lss_core.errors.DEFAULT, not a literal."""
+    from lss_core import errors
+    d = errors.DEFAULT
+    text = R.default_errors_text()
+    assert ('× %g' % d.counting_scale) in text and ('X %g %%' % (100 * d.excess_fraction)) in text
+    m = R.ReflModel()
+    page = R.ReducePage(m)
+    combo = page.errCombo
+    assert combo.itemData(0) == 'default' and combo.itemText(0) == text + ' (default)'
+    assert 'lss_core.errors.DEFAULT' in combo.toolTip() and ('× %g' % d.counting_scale) in combo.toolTip()
+    assert text in R.provenance(m, dict(R.DEFAULTS, errors='default'))
+
+
+@pytest.mark.parametrize('change', [dict(), dict(errors='budget'), dict(errors='legacy'), dict(between_scans=False),
                                     dict(method='legacy'), dict(factors={0: (1.0, 0.01)})])
 def test_a_recipe_remakes_exactly_the_reduction_it_names(dataset, change):
     """Task 4b: the recipe names every keyword that changes the result at the value Experiment.reflectivity

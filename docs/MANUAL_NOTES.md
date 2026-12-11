@@ -1317,6 +1317,9 @@ stable (burn tests), the confident 5 % time.
       between_scans, foil_prior, output, step_error, saturated) at the value used, so a live remake gives the same
       numbers. Older recipes keep their text, and live reads them as before; one saved with the default errors was
       remade with the legacy errors.
+    - Reflectivity's between-scan box starts ticked: the joint patch's default since #520, read from lss_core. It
+      always passes its value, so unticked is between_scans=False. The Errors combo's default names the current
+      model (counting × 1.08 + X 0.135 % today), built from lss_core.errors.DEFAULT.
     - Numbers only: no pass, fail or threshold (the owner, 2026-12-10).
     - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
       sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines
