@@ -9,7 +9,11 @@ rows, command and notices in both:
 - ``outcome`` turns the fit into the result rows, the recipe's settings, the command, the list's tooltip and the
   notices, ``recipe_line`` and ``fluorescence_recipe`` into a recipe lss_core.live remakes;
 - the per-element fits after the sum (#570): their series, dead-time factors and options (``elements_series``,
-  ``elements_dt_factors``, ``elements_options``).
+  ``elements_dt_factors``, ``elements_options``; ``elements_inputs`` from the core's result), the fit
+  (``run_elements``), its rows, command and workbook item (``elements_rows``, ``elements_command``,
+  ``elements_item``, ``elements_key``) and one point of it as the Elements page shows it (``elements_point``);
+- the Fit check's numbers (mcacheck, #354): ``check_strip``, ``check_base``, ``check_fits``, ``check_x`` and the
+  partner line's fit (``partner_areas``).
 
 The fits are lss_core.fitcore's, unchanged. Moved from mainwindow.py (MainWindow.mcaFitLines and its helpers): the
 window keeps only what it reads from its widgets, draws and keeps."""
@@ -555,3 +559,230 @@ def elements_options(plan, dt):
     replace them; ``dt``: elements_dt_factors(...)."""
     return dict(options=plan.options, noise_kev=plan.line_opts['noise_kev'], noise_set=plan.noise_set,
                 beam_kev=plan.beam_kev, dt_factors=dt, **plan.fit)
+
+
+# ---- the per-element fits after the sum (#570; the owner, 2026-12-10: "do the individual fits after the sum and sum
+# fit results plotting")
+ELEMENTS_START = ('Fit lines: the sum is fitted and drawn; now the %d elements (Stop fitting stops them; the sum '
+                  'stays).')
+ELEMENTS_STOPPED = 'Fit lines: the per-element fits were stopped; the sum is as it was fitted.'
+ELEMENTS_DROPPED = ('Fit lines: the result rows changed while the elements were fitted (a sum, a merge or another '
+                    'selection); the per-element fits are dropped. Fit lines again to make them.')
+ELEMENTS_RECOMMENDED = ('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum '
+                        'is the method chosen from the conditions, so the combined result and the sum differ in '
+                        'method.')
+
+
+def elements_failed_text(exc):
+    """What Fit lines says when the per-element fits raised ``exc``: they are skipped, the sum stands."""
+    return 'Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % exc
+
+
+def run_elements(spectra, data, options, both, progress=None):
+    """fitbench's per-element fits of ``spectra`` ({element: [spectrum per point]}) after the sum ``data``, from the
+    sum's own result ``both`` (not fitted again), in a process of its own (procjob.fit_elements_job, as the window
+    runs it). ``options``: elements_options(...). Returns the ElementsFit (lss_core.mcaelements_fit)."""
+    task = procjob.start(procjob.fit_elements_job, (spectra, data, options), dict(sum_result=both),
+                         label='Fit lines', progress=progress)
+    return task.get()
+
+
+def elements_rows(fit, frames, pars):
+    """(the sum's fit, ElementsData or None, '' or what to say) from the per-element fit ``fit`` of the spectra
+    ``frames`` (0-based) with header parameters ``pars``. The only place an ElementsFit is read: storage, exports
+    and views read the ElementsData (lss_core.mcaelements_store)."""
+    from . import mcaelements_store
+    total = fit.total
+    if getattr(fit, 'failed', None):      # fitbench's stage failed: the sum stands, the elements are skipped
+        return total, None, ('Fit lines: fitbench\'s per-element fits failed (%s) and are skipped; the sum is as it '
+                             'was fitted.' % fit.failed)
+    energy = [p.get('Energy', 10.0) if isinstance(p, dict) else 10.0 for p in pars]
+    data = mcaelements_store.build(fit, [n + 1 for n in frames], [p['Q'][2] for p in pars], energy)
+    return total, data, ''
+
+
+def elements_command(command, d):
+    """The command of the per-element result ``d``: the sum's ``command``, its elements and fitbench's method."""
+    from . import mcaelements_store
+    return '%s -- per-element fits of %s (method: %s)' % (command, mcaelements_store.elements_words(d), d.method)
+
+
+def elements_item(d, scans, command):
+    """The workbook item of the per-element result ``d`` (kind 'fluorescence elements', long form), with its recipe
+    (a comment only: the sum's own recipe remakes the sum; the elements are made again by Fit lines)."""
+    from . import mcaelements_store
+    arr, cols = mcaelements_store.long_rows(d)
+    settings = dict(method=d.method, elements=[int(e) for e in d.elements], command=str(command),
+                    element_codes='the column element: 0 is the combined result, 1 to 7 the detector elements',
+                    flag='0: a value, 1: none (the element is absent or no line was fitted)',
+                    notes={str(e): list(v) for e, v in (d.notes or {}).items() if v},
+                    sum_free=mcaelements_store.sum_free(d),        # the ratio's denominator, kept for a reopen
+                    key=mcaelements_store.key_settings(d.key))     # what it is of: a reopened one is checked too
+    # a comment only: names the method and the elements, and Live does not try to remake it (remakeStale)
+    recipe = ('# per-element fits of %s, method: %s. Not a script: the sum is the \'fluorescence\' result of the '
+              'same scans, remade by its own recipe (channels=...); the elements are made again by Fit lines.'
+              % (mcaelements_store.elements_words(d), d.method))
+    return dict(scans=list(scans), data=arr, columns=cols, label=elements_command(command, d), settings=settings,
+                recipe=recipe)
+
+
+def elements_inputs(flu):
+    """The per-element fits' inputs from a FluorescenceResult made with ``elements=True``: ({element: [its spectrum
+    at each point]}, {element: [the Xspress3's dead-time factor f per point]}, 1.0 where the files give none), or
+    None on a single-element file. The experiment layout's: the core normalised each element as the sum
+    (Experiment.fluorescence(elements=True)); the window's series come from elements_series, its widgets' choices."""
+    el = getattr(flu, 'elements', None)
+    if not el:
+        return None
+    nums = [int(e) for e in el['numbers']]
+    spectra = {e: [np.asarray(s, float) for s in el['spectra'][i]] for i, e in enumerate(nums)}
+    f = el.get('dt_factors')
+    P = len(flu.spectra)
+    dt = {e: ([float(v) for v in np.asarray(f, float)[i]] if f is not None else [1.0] * P)
+          for i, e in enumerate(nums)}
+    return spectra, dt
+
+
+def elements_key(spec, scans, flu):
+    """The identity of a per-element result made of ``flu``'s spectra (mcaelements_store.make_key): the SPEC file,
+    the scans, the elements, a digest of each point's sum."""
+    from . import mcaelements_store
+    return mcaelements_store.make_key(spec, sorted(int(s) for s in scans), list(flu.elements['numbers']),
+                                      {n + 1: mcaelements_store.spectrum_digest(np.asarray(s, float))
+                                       for n, s in enumerate(flu.spectra)})
+
+
+def elements_point(d, frame, series, strip=False):
+    """What the Elements page shows of spectrum ``frame`` (0-based) of the per-element result ``d``: dict(series=
+    {element: (x keV, y, sigma)}, each={element: I, dI, flag, centre_offset, summing_cost, result, words},
+    combined={I, dI}, sum_result), or None where ``d`` has no point of it. ``series``: {element: that point's
+    spectrum}; ``strip``: the escapes stripped, as Fit lines strips them."""
+    hit = np.nonzero(np.isclose(d.frame, frame + 1))[0]
+    if not len(hit):
+        return None
+    j = int(hit[0])
+    if strip:               # as the sum's spectra are shown, the escapes stripped as Fit lines strips them
+        series = {e: fluorescence.strip_escape(s) for e, s in series.items()}
+    each = {e: {key: (g[key][j] if key != 'flag' else int(g[key][j]))
+                for key in ('I', 'dI', 'flag', 'centre_offset', 'summing_cost')}
+            for e, g in d.each.items() if e in series}
+    for e, g in each.items():            # the fits themselves, kept in memory by Fit lines (None after a reopen)
+        res = d.each[e].get('results')
+        g['result'] = res[j] if res is not None and j < len(res) else None
+        words = d.each[e].get('words')      # fitbench's words for this point (none after a reopen)
+        g['words'] = list(words[j]) if words is not None and j < len(words) else []
+    tot = getattr(d, 'total_results', None)
+    return dict(series=series, each=each, combined=dict(I=d.combined_I[j], dI=d.combined_dI[j]),
+                sum_result=tot[j] if tot is not None and j < len(tot) else None)
+
+
+# ---- the Fit check's numbers (mcacheck; #354)
+def check_strip(lines_fit, default_escape):
+    """Whether the Fit check shows the spectra with the escapes stripped, as the fit saw them (#366): Fit lines'
+    escape setting (``lines_fit``, or the options' ``default_escape`` before any fit), 'auto' as it ran."""
+    lf = lines_fit or {}
+    mode = escape_key(lf.get('strip_escapes', default_escape))
+    return mode == 'strip' or (mode == 'auto' and not lf.get('escape_used', False))
+
+
+def check_base(spectra, frames, qz, scans, k=1000.0, beam_kev=None, qc=None, strip=False):
+    """The Fit check's state before any fit: the spectra (keV; ``strip``: the escapes stripped as the fit saw them,
+    check_strip), their sum, a label per spectrum ('frame Qz=...'), the elastic and its escape marked
+    (``beam_kev``), Qc. ``frames``: 0-based; ``k``: the axis's unit per keV (1: channels)."""
+    from .fitcore import xrf_lines
+    spectra = [fluorescence.strip_escape(np.asarray(d, float)) if strip else np.asarray(d, float) for d in spectra]
+    e_kev = spectra[0][:, 0]
+    same = all(len(d) == len(spectra[0]) for d in spectra)
+    st = dict(k=k, xlabel='Energy (eV)' if k != 1.0 else 'Channel', e=e_kev,
+              sum=np.sum([d[:, 1] for d in spectra], axis=0) if same else spectra[0][:, 1], spectra=spectra,
+              labels=['%d Qz=%.4f' % (n + 1, q) for n, q in zip(frames, qz)], scans=list(scans), qz=list(qz),
+              fits=[], windows=[], markers=[], qc=qc)
+    if beam_kev:
+        st['markers'] += [(beam_kev, 'elastic'), (xrf_lines.escape_kev(beam_kev), 'elastic esc')]
+        st['markers'] = [m for m in st['markers'] if m[0] is not None]     # no escape below the Si K edge
+    return st
+
+
+def check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None):
+    """The Fit check's state after Fit lines (``st``: check_base's, filled in and returned): the fits ``each`` and
+    the line index ``j`` (none: says to run Fit lines), the fit window and the line marked, the result ``rows``
+    ([frame, qz, energy, I, dI, I_xeray, dI_xeray]) with a side-band window sum beside them (check_x: against the
+    column ``x_index``), the partner line's ratio from ``partner_fits(pl, half, main_fwhm, main_kev)`` ((areas,
+    errors) or None; partner_areas) in windows of ±``half_kev``, and the view."""
+    from .fitcore import xrf_lines
+    if not each or j is None:
+        st['partner_why'] = 'run Fit lines (the reader\'s fit) for the ratio'
+        return st
+    st['fits'] = each
+    main = each[0].peaks[j]
+    st['windows'].append((each[0].window[0], each[0].window[1], 'tab:blue', 'fit window'))
+    st['markers'] += [(main.centre, 'line'), (xrf_lines.escape_kev(main.centre), 'line esc')]
+    st['markers'] = [m for m in st['markers'] if m[0] is not None]         # no escape below the Si K edge
+    rows = np.asarray(rows if rows is not None else [], float)
+    if rows.ndim == 2 and len(rows) == len(st['spectra']) and rows.shape[1] >= 7:
+        net = np.array([fluorescence.window_net(d, *each[0].window)[0] for d in st['spectra']])
+        st['rows'] = dict(y=rows[:, 3], dy=rows[:, 4], xeray=rows[:, 5], net=net)
+        check_x(st, rows, x_index)
+    pl = fluorescence.partner_line(main.centre)
+    if pl is None:
+        st['partner_why'] = 'no Kα or Lα in the table within 0.15 keV of the line at %.4g keV' % main.centre
+    elif st.get('rows') is None:
+        st['partner_why'] = 'the result rows no longer match the fits (a merge or an edit)'
+    else:
+        half = half_kev
+        st['markers'].append((pl['partner_kev'], pl['partner']))
+        st['windows'].append((pl['partner_kev'] - half, pl['partner_kev'] + half, 'tab:orange',
+                              '%s window' % pl['partner']))
+        p = partner_fits(pl, half, main.fwhm, main.centre) if partner_fits is not None else None
+        if p is None:
+            st['partner_why'] = 'the %s fit at %.4g keV gave no number' % (pl['partner'], pl['partner_kev'])
+        else:
+            a1 = np.array([f.peaks[j].area for f in each])
+            e1 = np.array([f.peaks[j].area_err for f in each])
+            a2, e2 = p
+            with np.errstate(all='ignore'):
+                ratio = a2 / a1
+                err = np.abs(ratio) * np.hypot(e2 / a2, e1 / a1)
+            st['partner'] = dict(pl, ratio=ratio, ratio_err=err, table=fluorescence.table_ratio(pl['element']))
+    lo = min([w[0] for w in st['windows']] + [m[0] for m in st['markers']])
+    hi = max([w[1] for w in st['windows']] + [m[0] for m in st['markers']])
+    st['view'] = (lo - 0.3, hi + 0.3)
+    return st
+
+
+X_NAMES = ('frame', 'qz', 'energy')
+X_LABELS = ('Frame', r'$Q_z$ $[\AA^{-1}]$', 'Energy (keV)')
+
+
+def check_x(st, rows, x_index):
+    """Put the x column ``x_index`` (0 frame, 1 Qz, 2 energy) of the result ``rows`` into ``st['rows']``: x, xname,
+    xlabel (the MCA tab's x axis box). Nothing without rows."""
+    if st.get('rows') is None:
+        return st
+    i = min(max(int(x_index), 0), 2)
+    st['rows'].update(x=np.asarray(rows, float)[:, i], xname=X_NAMES[i], xlabel=X_LABELS[i])
+    return st
+
+
+def partner_areas(spectra, pl, half, main_fwhm, main_kev, lines_fit, default_options):
+    """The partner line's areas and errors per spectrum (``spectra``, keV, as fitted), by Fit lines' fit in its own
+    window (±``half`` keV about ``pl['partner_kev']``, fluorescence.partner_line), or None when the fit gave no
+    number. Its width is held at the main line's fitted width scaled to the partner's energy by the detector model
+    (``fluorescence.detector_fwhm``, Fano and noise): in a window of ±0.3 keV, about ±2.5 σ, a free width trades
+    against the background and read a Kβ of 0.12 as 0.18 on the synthetic series (#354). ``lines_fit``: Fit lines'
+    settings (Outcome.lines_fit); ``default_options``: the Fit options where it has none. Raises one of FAILURES
+    when the fit fails (the window catches it)."""
+    lf = lines_fit or {}
+    o = lf.get('options') or default_options
+    noise = lf.get('noise_used', lf.get('noise_kev', 0.12))     # #459: the noise Fit lines used (from the run)
+    width = main_fwhm * fluorescence.detector_fwhm(pl['partner_kev'], noise) / fluorescence.detector_fwhm(main_kev,
+                                                                                                          noise)
+    po = dataclasses.replace(o, centres=(pl['partner_kev'],), n_peaks=1, fwhm=float(width),
+                             x_range=(pl['partner_kev'] - half, pl['partner_kev'] + half))
+    out = None
+    both = fluorescence.fit_line_series(list(spectra), po, poisson=lf.get('poisson', True), detector_width=False,
+                                        noise_kev=noise, strip_escapes=lf.get('strip_escapes', True), credible=False)
+    if both['each'] and both['j'] is not None:
+        out = (np.array([f.peaks[both['j']].area for f in both['each']]),
+               np.array([f.peaks[both['j']].area_err for f in both['each']]))
+    return out

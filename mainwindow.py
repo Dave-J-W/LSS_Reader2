@@ -2727,23 +2727,10 @@ class MainWindow (QMainWindow):
         ent=(getattr(self,'mcaElementSpectra',None) or {}).get(n)
         if d is None or ent is None or self.mcaElementsStale(n)!='':
             return None             # kept for other spectra: the page says so (mcaElementsStale), it draws nothing
-        hit=np.nonzero(np.isclose(d.frame,n+1))[0]
-        if not len(hit):
-            return None
-        j=int(hit[0])
+        if not np.any(np.isclose(d.frame,n+1)):
+            return None             # no point of it: the series are not read (lss_core.fitlines.elements_point)
         series={e:v[0] for e,v in self.mcaElementsSeries([n],[ent],list(d.elements)).items() if v[0] is not None}
-        if strip:               # as the sum's spectra are shown, the escapes stripped as Fit lines strips them
-            series={e:fluorescence.strip_escape(s) for e,s in series.items()}
-        each={e:{key:(g[key][j] if key!='flag' else int(g[key][j])) for key in ('I','dI','flag','centre_offset','summing_cost')}
-              for e,g in d.each.items() if e in series}
-        for e,g in each.items():            # the fits themselves, kept in memory by Fit lines (None after a reopen)
-            res=d.each[e].get('results')
-            g['result']=res[j] if res is not None and j<len(res) else None
-            words=d.each[e].get('words')      # fitbench's words for this point (none after a reopen)
-            g['words']=list(words[j]) if words is not None and j<len(words) else []
-        tot=getattr(d,'total_results',None)
-        return dict(series=series,each=each,combined=dict(I=d.combined_I[j],dI=d.combined_dI[j]),
-                    sum_result=tot[j] if tot is not None and j<len(tot) else None)
+        return fitlines.elements_point(d,n,series,strip)
 
     def mcaElementsTip(self,i):
         """Row ``i``'s per-element words for the result list's tooltip: fitbench's flags of each element at that point
@@ -3108,21 +3095,15 @@ class MainWindow (QMainWindow):
     def mcaElementsRows(self,fit,nums):
         """(the sum's fit as Fit lines uses it, mcaElementsData) from the per-element fit fit of spectra
         nums. The only place the window reads an ElementsFit (lss_core.mcaelements_fit, fitbench's method): storage,
-        exports and views read mcaElementsData (lss_core.mcaelements_store.ElementsData)."""
-        total=fit.total
-        if getattr(fit,'failed',None):      # fitbench's stage failed: the sum stands, the elements are skipped
-            self.notify('Fit lines: fitbench\'s per-element fits failed (%s) and are skipped; the sum is as it was '
-                        'fitted.' % fit.failed,title='Fit lines')
-            return total,None
-        pars=[self.mcaPar[n] for n in nums]
-        energy=[p.get('Energy',10.0) if isinstance(p,dict) else 10.0 for p in pars]
-        data=mcaelements_store.build(fit,[n+1 for n in nums],[p['Q'][2] for p in pars],energy)
+        exports and views read mcaElementsData (lss_core.mcaelements_store.ElementsData). Moved to
+        lss_core.fitlines.elements_rows (#399)."""
+        total,data,notice=fitlines.elements_rows(fit,nums,[self.mcaPar[n] for n in nums])
+        if notice:
+            self.notify(notice,title='Fit lines')
         return total,data
 
     def mcaElementsCommand(self):
-        d=self.mcaElementsData
-        return '%s -- per-element fits of %s (method: %s)' % (getattr(self,'command',''),
-                                                              mcaelements_store.elements_words(d),d.method)
+        return fitlines.elements_command(getattr(self,'command',''),self.mcaElementsData)
 
     def mcaExportElements(self,stem):
         """_flu_combined.txt and _flu_elements.txt beside _flu.txt, when Fit lines made per-element results; the
@@ -3141,19 +3122,9 @@ class MainWindow (QMainWindow):
         return paths
 
     def saveMcaElementsToWorkbook(self,scans,note=''):
-        d=self.mcaElementsData
-        arr,cols=mcaelements_store.long_rows(d)
-        settings=dict(method=d.method,elements=[int(e) for e in d.elements],command=str(getattr(self,'command','')),
-                      element_codes='the column element: 0 is the combined result, 1 to 7 the detector elements',
-                      flag='0: a value, 1: none (the element is absent or no line was fitted)',
-                      notes={str(e):list(v) for e,v in (d.notes or {}).items() if v},
-                      sum_free=mcaelements_store.sum_free(d),        # the ratio's denominator, kept for a reopen
-                      key=mcaelements_store.key_settings(d.key))     # what it is of: a reopened one is checked too
-        # a comment only: names the method and the elements, and Live does not try to remake it (remakeStale)
-        recipe=('# per-element fits of %s, method: %s. Not a script: the sum is the \'fluorescence\' result of the same '
-                'scans, remade by its own recipe (channels=...); the elements are made again by Fit lines.'
-                % (mcaelements_store.elements_words(d),d.method))
-        item=dict(scans=scans,data=arr,columns=cols,label=self.mcaElementsCommand(),settings=settings,recipe=recipe)
+        """The per-element result to the workbook (kind 'fluorescence elements'; the item: lss_core.fitlines.
+        elements_item, #399)."""
+        item=fitlines.elements_item(self.mcaElementsData,scans,getattr(self,'command',''))
         return self.saveToWorkbook('fluorescence elements',[item],auto=getattr(self,'autoSaving',False),note=note)
 
     def restoreMcaElementsData(self):
@@ -15408,8 +15379,7 @@ class MainWindow (QMainWindow):
         save comes after this stage, so the elements are saved with the sum."""
         rows=self.mcaIntData
         key=self.mcaElementsKeyOf(nums)
-        self.notify('Fit lines: the sum is fitted and drawn; now the %d elements (Stop fitting stops them; the sum '
-                    'stays).' % len(spectra),title='Fit lines',level='info')
+        self.notify(fitlines.ELEMENTS_START % len(spectra),title='Fit lines',level='info')
         fl=getattr(self,'mcaFitLinesPushButton',None)
         if fl is not None:
             fl.setText('Stop fitting')
@@ -15417,30 +15387,24 @@ class MainWindow (QMainWindow):
             efit=self.runInBackground('Fit lines',procjob.fit_elements_job,spectra,data,options,sum_result=both,
                                       process=True)
         except progressmod.Cancelled:
-            self.notify('Fit lines: the per-element fits were stopped; the sum is as it was fitted.',
-                        title='Fit lines',level='info')
+            self.notify(fitlines.ELEMENTS_STOPPED,title='Fit lines',level='info')
             return
-        except (procjob.JobFailed,np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError) as e:
+        except (procjob.JobFailed,)+fitlines.FAILURES as e:
             self.log.info('Fit lines: the per-element fit failed',exc_info=True)
-            self.notify('Fit lines: the per-element fits failed (%s) and are skipped; the sum is as it was fitted.' % e,
-                        title='Fit lines')
+            self.notify(fitlines.elements_failed_text(e),title='Fit lines')
             return
         finally:
             self.applyMcaFitMode()                # the button reads Fit lines again
         if efit is statusprogress.BUSY:
             return
         if self.mcaIntData is not rows or self.mcaElementsKeyOf(nums)!=key:
-            self.notify('Fit lines: the result rows changed while the elements were fitted (a sum, a merge or another '
-                        'selection); the per-element fits are dropped. Fit lines again to make them.',
-                        title='Fit lines',level='info')
+            self.notify(fitlines.ELEMENTS_DROPPED,title='Fit lines',level='info')
             return
         edata=self.mcaElementsRows(efit,nums)[1]      # the one place that reads an ElementsFit
         if edata is None:
             return
         if recommended:
-            self.notify('Fit lines: the per-element fits are fitbench\'s method (lss_core.fitcore.elements); the sum is '
-                        'the method chosen from the conditions, so the combined result and the sum differ in method.',
-                        title='Fit lines',level='info')
+            self.notify(fitlines.ELEMENTS_RECOMMENDED,title='Fit lines',level='info')
         edata.key=key               # what they are of: drawn, saved and exported only while current
         self.mcaElementsData=edata
         self.updateMcaInt()         # the list's tooltips (fitbench's words per point) and the result pane
@@ -16277,7 +16241,6 @@ class MainWindow (QMainWindow):
         """The shared state of the MCA layouts (mcacheck): the selected spectra as fitted (keV, escapes stripped as
         Fit lines strips them), their sum, Fit lines' fits, the windows and markers, the result rows with XeRay and a
         side-band window sum beside them, and the partner line's ratio. None without spectra."""
-        from lss_core.fitcore import xrf_lines
         if e is not None and e.get('pages'):    # the meta pages draw a state of their own (#570)
             return self.mcaAlternativesState() if e.get('alt') else self.mcaMetaState()
         live=getattr(self,'mcaLive',None)      # Fit lines running: its fits so far, not the last run's
@@ -16287,97 +16250,41 @@ class MainWindow (QMainWindow):
         if not nums:
             return None
         lf=getattr(self,'mcaLinesFit',None) or {}
-        mode=escape_key(lf.get('strip_escapes',self.mcaLineOptions().get('strip_escape',True)))
-        strip=mode=='strip' or (mode=='auto' and not lf.get('escape_used',False))   # as the fit saw them (#366)
-        spectra=[fluorescence.strip_escape(self.mcaKeV(n)) if strip else self.mcaKeV(n) for n in nums]
-        e_kev=spectra[0][:,0]
-        same=all(len(d)==len(spectra[0]) for d in spectra)
-        k=self.mcaTabScale()
-        st=dict(k=k,xlabel='Energy (eV)' if k!=1.0 else 'Channel',e=e_kev,
-                elements_at=(lambda i,nums=nums,strip=strip:self.mcaElementsPoint(nums[i],strip)) if self.mcaElementsViewOn() else None,
-                elements_stale=(lambda i,nums=nums:(self.mcaElementsStale(nums[i]) or '') if 0<=i<len(nums) else '')
-                if self.mcaElementsViewOn() else None,
-                method=self.mcaElementsMethodText(),
-                b_element=getattr(self,'mcaCheckElement',None),
-                sum=np.sum([d[:,1] for d in spectra],axis=0) if same else spectra[0][:,1],spectra=spectra,nums=nums,
-                labels=['%d Qz=%.4f' % (n+1,self.mcaPar[n]['Q'][2]) for n in nums],
-                scans=[getattr(self,'mcaScanOf',{}).get(n) for n in nums],picked=self.mcaCheckPicked,
-                qz=[self.mcaPar[n]['Q'][2] for n in nums],
-                fits=[],windows=[],markers=[])
-        beam,_src=self.mcaBeamEnergy()
-        if beam:
-            st['markers']+= [(beam,'elastic'),(xrf_lines.escape_kev(beam),'elastic esc')]
-            st['markers']=[m for m in st['markers'] if m[0] is not None]     # no escape below the Si K edge
+        strip=fitlines.check_strip(lf,self.mcaLineOptions().get('strip_escape',True))   # as the fit saw them (#366)
         try:
-            st['qc']=float(self.ui.refQcLineEdit.text())
+            qc=float(self.ui.refQcLineEdit.text())
         except (ValueError,AttributeError):
-            st['qc']=None
+            qc=None
+        st=fitlines.check_base([self.mcaKeV(n) for n in nums],nums,[self.mcaPar[n]['Q'][2] for n in nums],
+                               [getattr(self,'mcaScanOf',{}).get(n) for n in nums],k=self.mcaTabScale(),
+                               beam_kev=self.mcaBeamEnergy()[0],qc=qc,strip=strip)
+        spectra=st['spectra']
+        on=self.mcaElementsViewOn()
+        st.update(elements_at=(lambda i,nums=nums,strip=strip:self.mcaElementsPoint(nums[i],strip)) if on else None,
+                  elements_stale=(lambda i,nums=nums:(self.mcaElementsStale(nums[i]) or '') if 0<=i<len(nums) else '')
+                  if on else None,
+                  method=self.mcaElementsMethodText(),b_element=getattr(self,'mcaCheckElement',None),nums=nums,
+                  picked=self.mcaCheckPicked)
         if live:
             st.update(fits=live['fits'],live=True,partner_why='Fit lines is running')
             return st
-        if not cur or not cur['each'] or cur['j'] is None:
-            st['partner_why']='run Fit lines (the reader\'s fit) for the ratio'
-            return st
-        each,j=cur['each'],cur['j']
-        st['fits']=each
-        main=each[0].peaks[j]
-        st['windows'].append((each[0].window[0],each[0].window[1],'tab:blue','fit window'))
-        st['markers']+= [(main.centre,'line'),(xrf_lines.escape_kev(main.centre),'line esc')]
-        st['markers']=[m for m in st['markers'] if m[0] is not None]         # no escape below the Si K edge
-        rows=np.asarray(getattr(self,'mcaIntData',[]) or [],float)
-        xi=self.ui.mcaXAxisComboBox.currentIndex()
-        if rows.ndim==2 and len(rows)==len(nums) and rows.shape[1]>=7:
-            net=np.array([fluorescence.window_net(d,*each[0].window)[0] for d in spectra])
-            st['rows']=dict(x=rows[:,min(xi,2)],y=rows[:,3],dy=rows[:,4],xeray=rows[:,5],net=net,
-                            xname=('frame','qz','energy')[min(xi,2)],
-                            xlabel=('Frame',r'$Q_z$ $[\AA^{-1}]$','Energy (keV)')[min(xi,2)])
-        pl=fluorescence.partner_line(main.centre)
-        if pl is None:
-            st['partner_why']='no Kα or Lα in the table within 0.15 keV of the line at %.4g keV' % main.centre
-        elif st.get('rows') is None:
-            st['partner_why']='the result rows no longer match the fits (a merge or an edit)'
-        else:
-            half=(e['half'].value() if e and e.get('half') is not None else 300.0)/1000.0
-            st['markers'].append((pl['partner_kev'],pl['partner']))
-            st['windows'].append((pl['partner_kev']-half,pl['partner_kev']+half,'tab:orange','%s window' % pl['partner']))
-            p=self.mcaPartnerFits(nums,spectra,pl,half,main.fwhm,main.centre)
-            if p is None:
-                st['partner_why']='the %s fit at %.4g keV gave no number' % (pl['partner'],pl['partner_kev'])
-            else:
-                a1=np.array([f.peaks[j].area for f in each]); e1=np.array([f.peaks[j].area_err for f in each])
-                a2,e2=p
-                with np.errstate(all='ignore'):
-                    ratio=a2/a1
-                    err=np.abs(ratio)*np.hypot(e2/a2,e1/a1)
-                st['partner']=dict(pl,ratio=ratio,ratio_err=err,table=fluorescence.table_ratio(pl['element']))
-        lo=min([w[0] for w in st['windows']]+[m[0] for m in st['markers']])
-        hi=max([w[1] for w in st['windows']]+[m[0] for m in st['markers']])
-        st['view']=(lo-0.3,hi+0.3)
-        return st
+        half=(e['half'].value() if e and e.get('half') is not None else 300.0)/1000.0
+        return fitlines.check_fits(st,cur['each'] if cur else None,cur['j'] if cur else None,
+                                   getattr(self,'mcaIntData',[]) or [],self.ui.mcaXAxisComboBox.currentIndex(),half,
+                                   lambda pl,h,fw,c:self.mcaPartnerFits(nums,spectra,pl,h,fw,c))
 
     def mcaPartnerFits(self,nums,spectra,pl,half,main_fwhm,main_kev):
-        """The partner line's areas and errors per spectrum, by Fit lines' fit in its own window (cached), or None.
-        Its width is held at the main line's fitted width scaled to the partner's energy by the detector model
-        (``fluorescence.detector_fwhm``, Fano and noise): in a window of ±0.3 keV, about ±2.5 σ, a free width trades
-        against the background and read a Kβ of 0.12 as 0.18 on the synthetic series (#354)."""
+        """The partner line's areas and errors per spectrum, by Fit lines' fit in its own window (cached), or None
+        (the fit: lss_core.fitlines.partner_areas, #399, on the spectra as read, not ``spectra`` as shown)."""
         lf=getattr(self,'mcaLinesFit',None) or {}
         key=(id(getattr(self,'mcaLineFits',None)),pl['element'],round(half,6))
         if key in self.mcaCheckCache:
             return self.mcaCheckCache[key]
-        o=lf.get('options') or self.mcaFitOptions
-        noise=lf.get('noise_used',lf.get('noise_kev',0.12))     # #459: the noise Fit lines used (from the run)
-        width=main_fwhm*fluorescence.detector_fwhm(pl['partner_kev'],noise)/fluorescence.detector_fwhm(main_kev,noise)
-        po=dataclasses.replace(o,centres=(pl['partner_kev'],),n_peaks=1,fwhm=float(width),
-                               x_range=(pl['partner_kev']-half,pl['partner_kev']+half))
         out=None
         try:
-            both=fluorescence.fit_line_series([self.mcaKeV(n) for n in nums],po,poisson=lf.get('poisson',True),
-                                              detector_width=False,noise_kev=noise,
-                                              strip_escapes=lf.get('strip_escapes',True),credible=False)
-            if both['each'] and both['j'] is not None:
-                out=(np.array([f.peaks[both['j']].area for f in both['each']]),
-                     np.array([f.peaks[both['j']].area_err for f in both['each']]))
-        except (np.linalg.LinAlgError,ValueError,RuntimeError,FloatingPointError):
+            out=fitlines.partner_areas([self.mcaKeV(n) for n in nums],pl,half,main_fwhm,main_kev,lf,
+                                       self.mcaFitOptions)
+        except fitlines.FAILURES:
             self.log.info('Fit check: the partner fit failed',exc_info=True)
         self.mcaCheckCache={key:out}
         return out

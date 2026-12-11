@@ -131,3 +131,59 @@ def test_fluorescence_keywords_as_the_window_and_every_one():
         ['window=(5.6, 7.2)', 'monitor=None', e, 'per_photon=True', 'channels=[1, 2]']
     assert fitlines.fluorescence_keywords((5.6, 7.2), gain=True, every=True) == \
         ['window=(5.6, 7.2)', "monitor='Monc'", e, 'absfac=None', 'monitor_gain=True']
+
+
+def _elements(tmp_path):
+    from test_fitlines_window import _elements_spec
+    spec = _elements_spec(tmp_path)
+    exp = Experiment(spec)
+    scans = sorted(exp.scans)
+    flu = exp.fluorescence(scans, elements=True)
+    pars = [p for _s, _n, _d, p in exp.spectra(scans)]
+    return spec, exp, scans, flu, pars
+
+
+def test_elements_after_the_sum(tmp_path):
+    from lss_core import mcaelements_store
+    spec, exp, scans, flu, pars = _elements(tmp_path)
+    spectra, dt = fitlines.elements_inputs(flu)
+    assert sorted(spectra) == list(flu.elements['numbers']) and all(len(v) == len(pars) for v in spectra.values())
+    p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400',
+                      line_opts=fitlines.line_options({}))
+    both = fitlines.run(p)
+    efit = fitlines.run_elements(spectra, p.data, fitlines.elements_options(p, dt), both)
+    total, d, notice = fitlines.elements_rows(efit, list(range(len(pars))), pars)
+    assert notice == '' and d is not None and list(d.frame) == [1, 2, 3]
+    d.key = fitlines.elements_key(spec, scans, flu)
+    item = fitlines.elements_item(d, scans, 'Flu Fit lines, scans=[1]')
+    assert item['label'].startswith('Flu Fit lines, scans=[1] -- per-element fits of')
+    assert item['recipe'].startswith('# per-element fits of') and item['settings']['key']['scans'] == scans
+    arr, cols = mcaelements_store.long_rows(d)
+    np.testing.assert_array_equal(item['data'], arr)
+
+
+def test_elements_inputs_none_for_one_element(tmp_path):
+    _exp, _scans, flu, _pars = _xf(tmp_path)
+    assert fitlines.elements_inputs(flu) is None
+
+
+def test_check_state_from_the_core(tmp_path):
+    _exp, scans, flu, pars = _xf(tmp_path)
+    p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200',
+                      line_opts=fitlines.line_options({}))
+    both = fitlines.run(p)
+    out = fitlines.outcome(p, both, list(range(len(pars))), pars, scans)
+    strip = fitlines.check_strip(out.lines_fit, True)
+    st = fitlines.check_base(p.data, list(range(len(pars))), [q[1] for q in out.rows], scans, beam_kev=None,
+                             strip=strip)
+    spectra = st['spectra']
+    assert st['labels'][0] == '1 Qz=%.4f' % out.rows[0][1] and st['xlabel'] == 'Energy (eV)'
+    st = fitlines.check_fits(st, out.each, out.j, out.rows, 1, 0.3,
+                             lambda pl, half, fw, c: fitlines.partner_areas(p.data, pl, half, fw, c, out.lines_fit,
+                                                                            fitlines.DEFAULT_OPTIONS))
+    assert st['rows']['xname'] == 'qz' and len(st['rows']['net']) == len(pars)
+    assert st['view'][0] < st['view'][1]
+    fitlines.check_x(st, out.rows, 0)
+    assert st['rows']['xname'] == 'frame' and list(st['rows']['x']) == [r[0] for r in out.rows]
+    empty = fitlines.check_fits(fitlines.check_base(spectra, [0], [0.01], scans[:1]), None, None, [], 1)
+    assert empty['partner_why'].startswith('run Fit lines')
