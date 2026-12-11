@@ -446,6 +446,20 @@ class FluorescenceResult:
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
                                     credible=credible, progress=progress, noise_set=noise_set, family=family,
                                     beam_kev=beam_kev)
+        self.take_lines(both, error_scale)
+        if pymca:                                 # as before, but the energies now read self.rows: the local
+            from .fitcore import xrf_pymca        # ``rows`` went into take_lines
+            centre = o.centres[0] if o.centres else (ref_centre(both))
+            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra],
+                                               [r[2] for r in self.rows],
+                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
+        return both
+
+    def take_lines(self, both, error_scale=1.0):
+        """``fit_lines``' second half, for a fit made elsewhere (the experiment layout fits in a process of its own,
+        lss_core.fitlines.run, #399): ``both``, fit_line_series' dict for these spectra, becomes the rows [frame, qz,
+        energy, I, dI, I_xeray, dI_xeray] (the reader's fit first, NaN where a fit failed) and ``lines``;
+        ``error_scale`` as ``fit_lines``'. ``pymca`` and ``elements_fit`` are cleared. Returns ``both``."""
         if error_scale != 1.0 and both['each']:
             both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']
@@ -461,11 +475,6 @@ class FluorescenceResult:
         self.lines = both
         self.pymca = None
         self.elements_fit = None
-        if pymca:
-            from .fitcore import xrf_pymca
-            centre = o.centres[0] if o.centres else (ref_centre(both))
-            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra], [r[2] for r in rows],
-                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
         return both
 
     def fit_elements(self, options=None, background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5),

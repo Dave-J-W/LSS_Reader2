@@ -340,18 +340,21 @@ class ProcessTask:
         return self.result
 
 
-def start(fn, args=(), kwargs=None, label='', soft_stop_s=None):
+def start(fn, args=(), kwargs=None, label='', soft_stop_s=None, progress=None):
     """A ProcessTask for ``fn``, or a BackgroundTask (a thread) when worker processes are off or a process cannot be
     started; see the module's docstring. ``soft_stop_s``: ProcessTask's; a thread ignores it, as it already stops
     softly (the job and the window share one Progress). With ``soft_stop_s``, either task's ``progress.keeps_partial``
-    is True (the status bar's Cancel then says Stop keeps the points finished)."""
+    is True (the status bar's Cancel then says Stop keeps the points finished). ``progress``: the caller's
+    lss_core.progress.Progress (the experiment layout's Stop, #399): cancelling it stops the job, a process at once;
+    None makes one, tracked for the status bar, as before."""
     from . import procpool
     if procpool.state() != 'off':
         try:
-            return ProcessTask(fn, args, kwargs, label=label, soft_stop_s=soft_stop_s)
+            return ProcessTask(fn, args, kwargs, label=label, soft_stop_s=soft_stop_s, progress=progress)
         except Exception:                         # no process (a frozen build without freeze_support, a limit)
             pass
-    progress = progressmod.Progress(label, track=True)
+    if progress is None:
+        progress = progressmod.Progress(label, track=True)
     progress.keeps_partial = soft_stop_s is not None
     return progressmod.BackgroundTask(fn, args, kwargs, label=label, progress=progress)
 
