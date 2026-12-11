@@ -1330,6 +1330,12 @@ stable (burn tests), the confident 5 % time.
     - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
       sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines
       is the scan number (the dialogs print it plus one).
+  - **Fluorescence, functional** (2026-12-10, #399): XFNTR and EXAFS, each number an `lss_core` call.
+    - Input lists the routed XFNTR, energy-scan and fluorescence burn series, then the file's runs of MCA scans no
+      series took (most XFNTR runs); a series of energy scans only is reduced as EXAFS.
+    - Raw data draws the first 20 spectra per monitor count on the eV axis; **Lines of** marks an element's lines and
+      the elastic and Compton peaks (display only); each spectrum's header values are listed, its Monc its MCA
+      block's own.
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"

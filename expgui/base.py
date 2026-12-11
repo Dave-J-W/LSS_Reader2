@@ -115,9 +115,11 @@ class ExperimentModel(QObject):
     A subclass gives ``KINDS``, ``NAME``, ``DEFAULTS`` and ``job`` (the core call that makes a result); it may give
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
     ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
-    ``save``. A good result must end up in ``self.result`` (``accept``'s default puts it there): auto-save runs
-    only when ``self.result`` is not None. A page that should show a result as soon as it is on show calls
-    ``ensure`` from its ``showEvent`` (the reduce-on-show hook; Alignment's Raw data and Reduce & fit do).
+    ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
+    lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines). A good result must end up in
+    ``self.result`` (``accept``'s default puts it there): auto-save runs only when ``self.result`` is not None. A page
+    that should show a result as soon as it is on show calls ``ensure`` from its ``showEvent`` (the reduce-on-show
+    hook; Alignment's Raw data and Reduce & fit do).
 
     A result is kept only if it was made from the file and the scans still on show: one of another file (``open``
     while reducing) or of another series (``select`` while reducing) is dropped, neither kept nor saved."""
@@ -130,6 +132,7 @@ class ExperimentModel(QObject):
     NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS
     DEFAULTS = {}
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
+    PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -147,6 +150,7 @@ class ExperimentModel(QObject):
         self.running = False
         self.running_for = None          # (exp, spec, scans, settings key) of the reduction in flight
         self.pending = False             # settings changed while reducing: once more afterwards
+        self.job_progress = None         # the Progress of the run in flight (PROGRESS models)
         self.saved_keys = {}             # (scans, settings key) -> id: never saved twice
         self.last_saved = None
         self.auto_save = True
@@ -161,6 +165,7 @@ class ExperimentModel(QObject):
         every model, M1 of the final review); None reads it here. Sharing one between models, whose workers may
         run at once, is safe: a worker only reads it, and its two caches (``_beam_fits``, ``series_info``) are
         filled with the same values whichever thread fills them first."""
+        self.stop()                      # a run whose result would be dropped: ended now (PROGRESS models)
         from lss_core.experiment import Experiment
         if exp is not None and os.path.normcase(exp.specfile) != os.path.normcase(os.path.abspath(spec)):
             raise ValueError('the Experiment given is of another SPEC file')
@@ -185,6 +190,8 @@ class ExperimentModel(QObject):
 
     def select(self, scans, label=None):
         """Put a series on show (its frames are read on demand)."""
+        if sorted(int(n) for n in scans) != self.scans:
+            self.stop()                  # another series: the run in flight would be dropped (the same again runs on)
         self.scans = sorted(int(n) for n in scans)
         self.label = label or series_label(self.scans)
         self._frames = None
@@ -276,7 +283,13 @@ class ExperimentModel(QObject):
         self.running, self.pending = True, False
         self.running_for = (exp, spec, tuple(scans), key)
         self.busy.emit(self.busy_text(scans, st))
-        w = Worker(lambda: self.job(exp, scans, st))
+        p = None
+        if self.PROGRESS:
+            from lss_core import progress as progressmod
+            p = progressmod.Progress(self.busy_text(scans, st), track=False)
+        self.job_progress = p
+        w = Worker((lambda: self.job(exp, scans, st, progress=p)) if p is not None else
+                   (lambda: self.job(exp, scans, st)))
         w.context = (exp, spec, scans, key, st)       # what the result was made from: checked when it arrives
         # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
         # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
@@ -297,6 +310,17 @@ class ExperimentModel(QObject):
         self.select(scans, label)
         return self.reduce()
 
+    def stop(self):
+        """End the run in flight of a ``PROGRESS`` model (its Progress cancelled: the job raises Cancelled, a process
+        is ended at once). Its result is then dropped (another series or file on show) or kept as the error, a
+        Cancelled, which the pages say as "stopped" and which ``ensure`` leaves alone until a reduce is asked for.
+        Returns whether a run was stopped."""
+        p = self.job_progress
+        if self.running and p is not None:
+            p.cancel()
+            return True
+        return False
+
     def ensure(self):
         """The reduce-on-show hook: a page put on show calls it, so that the scans on show get a result. Reduces
         them whenever they have no result and no error, also while another reduction runs (``reduce`` then
@@ -311,7 +335,7 @@ class ExperimentModel(QObject):
         return bool(self.reduce() or self.pending)
 
     def _reduced(self, out, exp, spec, scans, key, st):
-        self.running, self.running_for = False, None
+        self.running, self.running_for, self.job_progress = False, None, None
         # another file opened, or another series put on show, meanwhile: drop this one (neither kept nor saved;
         # SPEC files number their scans from 1, so the scans alone don't tell two files apart)
         if exp is not self.exp or spec != self.spec or scans != list(self.scans):

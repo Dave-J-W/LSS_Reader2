@@ -17,9 +17,11 @@ What can be tried:
 **Reflectivity is functional** (#399, the owner, 2026-12-02: "one experiment, polished"): its four pages are
 ``expgui/refl.py``, over one model that reduces a real SPEC file with ``lss_core.Experiment`` (File › Open).
 **Alignment & beam** is too (2026-12-10): ``expgui/align.py``, each scan's curve and fit, the beam's size, g_l2,
-g_l3 and the absorber ratio, the session's heights, saved scan curves compared. The other experiments are still mock
-pages: their controls are labels that say where each function lives today, their
-figures mock curves (``expgui/figures.py``). The main window is unchanged.
+g_l3 and the absorber ratio, the session's heights, saved scan curves compared. **Fluorescence** is too (2026-12-10):
+``expgui/fluo.py``, XFNTR by the main window's Fit lines (lss_core.fitlines) with its Fit check and per-element
+pages, EXAFS's first screen, a fluorescence burn on Dynamics, saved curves compared. The other experiments are still
+mock pages: their controls are labels that say where each function lives today, their figures mock curves
+(``expgui/figures.py``). The main window is unchanged.
 """
 import importlib
 import logging
@@ -45,7 +47,8 @@ log = logging.getLogger(__name__)
 # The functional experiments: id -> a module (or its dotted name, imported when first needed) that has ``Model`` (an
 # ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
 # without an entry, or a stage the module lacks, is a mock page.
-EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align'}
+EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align',
+                      'fluorescence': 'expgui.fluo'}
 
 
 def experiment_module(exp):
