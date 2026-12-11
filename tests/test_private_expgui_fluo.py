@@ -27,7 +27,7 @@ Per file (``expgui.fluo.FluoModel`` in a temporary output folder), the model's s
   ``sweep.dispose``, which empties the recorder.
 
 Fitted numbers (Fit lines' rows, the remake, the per-element rows, the window's rows, the burn's intensities) are
-compared to ``RTOL_FIT`` = 1e-6 relative, as the golden test of the window compares them (a fit's float kernels may
+compared to ``RTOL_FIT`` = 1e-6 relative: the page, the core and the window on one machine (a fit's float kernels may
 differ by about 1e-7 between paths); arithmetic (the EXAFS rows) to ``RTOL`` = 1e-10.
 
 Where the page fails, the error it kept is judged by where it was raised (``origin``; I1 of part 2's final review:
@@ -64,7 +64,7 @@ pytestmark = [pytest.mark.private, pytest.mark.gui]
 PRUNE = {'pilatus', 'vortex', 'do_files', 'images', 'mca', '__pycache__'}
 MAX_BYTES = 200 * 1024 * 1024
 RTOL = 1e-10                  # arithmetic: the EXAFS rows
-RTOL_FIT = 1e-6               # fitted numbers, as tests/test_fitlines_window.py compares them
+RTOL_FIT = 1e-6               # fitted numbers, on one machine (the golden test allows 1e-5 across CI's runners)
 MAX_SERIES = 2
 MAX_WINDOW_SERIES = 3
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # this repository
