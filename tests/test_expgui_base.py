@@ -440,7 +440,8 @@ def _ticked(page, rid, on=True):
 def test_compare_ticks_and_divides_only_curves_of_the_reference_columns(qapp, recorder, echo, monkeypatch):
     """M5 of the final review: on first open every saved item came ticked, whatever its columns, and the ratio
     divided an sh scan by a slit scan. Now a new item comes ticked only with the reference's columns (the first
-    ticked, else the newest), and only curves of the first ticked curve's columns are divided."""
+    ticked, else those most items share: re-review N2, where the newest's let one odd newest item untick the
+    rest), and only curves of the first ticked curve's columns are divided."""
     from lss_core import compare
     a, b, s = _save_curves(echo.workbook_path(), [(1, _curve(), SH, 'S# 1'), (2, _curve(2.0), SH, 'S# 2'),
                                                   (3, _curve(), SLIT, 'S# 3')])
@@ -448,15 +449,18 @@ def test_compare_ticks_and_divides_only_curves_of_the_reference_columns(qapp, re
     try:
         assert page.objectName() == 'echoComparePage' and page.list.objectName() == 'echoCompareList'
         assert [e.rid for e in page.entries] == [a, b, s]
-        assert page.ticked_ids() == [s]                               # the newest's columns: the slit scan alone
+        assert page.ticked_ids() == [a, b]                            # most items' columns, not the odd newest's
         assert page.columns[a] == ('sh', 'Pilatus/Monc') and 'S1L' in page.list.item(2).toolTip()
-        _ticked(page, a)                                              # an sh scan ticked by hand before it
-        assert page.ticked_ids() == [a, s]
-        assert page.ratios() == [] and [e.rid for e in page.not_ratioed] == [s]
+        _ticked(page, s)                                              # the slit scan ticked by hand
+        assert page.ticked_ids() == [a, b, s]
+        assert [e.rid for e, *_ in page.ratios()] == [b] and [e.rid for e in page.not_ratioed] == [s]
         assert s in page.note.text() and 'S1L' in page.note.text()   # drawn, named, never divided
-        assert len(page.figO.axes[0].containers) == 2
+        assert len(page.figO.axes[0].containers) == 3
+        page.ratioCheck.setChecked(False)                             # re-review N1: no ratio drawn, no note
+        assert len(page.figO.axes) == 1 and page.note.text() == ''
+        page.ratioCheck.setChecked(True)
+        assert s in page.note.text()
         _ticked(page, s, False)
-        _ticked(page, b)
         (e, x, r, sig), = page.ratios()                               # S# 2 over S# 1: their own columns
         want = compare.linear_ratio(page.entries[0].data, page.entries[1].data)     # as the workbook holds them
         assert e.rid == b and np.array_equal(r, want[1]) and np.array_equal(sig, want[2])
@@ -475,6 +479,16 @@ def test_compare_ticks_and_divides_only_curves_of_the_reference_columns(qapp, re
         echo.open(echo.spec, str(echo.out_dir) + '_other', [])       # another output folder: another workbook
         assert page.listed_for == echo.workbook_path() and page.entries == [] and page.ticked_ids() == []
         assert page.status.text().startswith('Nothing saved yet')
+    finally:
+        page.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_compare_reference_with_none_ticked_is_the_common_columns_newest_on_a_tie(qapp, recorder, echo):
+    a, s = _save_curves(echo.workbook_path(), [(1, _curve(), SH, 'S# 1'), (2, _curve(), SLIT, 'S# 2')])
+    page = B.ComparePage(echo, 'scan', x_label='x', ratio='linear', prefix='echo')
+    try:
+        assert page.common_columns() == ('S1L', 'Pilatus/Monc') and page.ticked_ids() == [s]
     finally:
         page.deleteLater()
     assert recorder.exceptions == []

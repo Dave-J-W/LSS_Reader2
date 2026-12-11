@@ -544,7 +544,7 @@ class ComparePage(QWidget):
     item names no columns.
 
     **Columns** (the saved item's x and y): curves of other columns are not compared. A new item comes ticked only
-    when its columns are the reference's, the first ticked item's (or, with none ticked, the newest item's), and
+    when its columns are the reference's, the first ticked item's (or, with none ticked, those most items share), and
     the ratio is taken only over ticked curves with the first's columns; any other ticked by hand is drawn and
     named, never divided.
 
@@ -580,7 +580,8 @@ class ComparePage(QWidget):
         self.list.setMinimumHeight(220)
         self.list.setToolTip('The workbook\'s "%s" items (lss_core.compare.entries), in the order saved; tick to '
                              'overlay. A new one comes ticked when its x and y columns are those of the first '
-                             'ticked (with none ticked, of the newest): curves of other columns are not compared. '
+                             'ticked (with none ticked, those most items share): curves of other columns are not '
+                             'compared. '
                              'A row\'s tooltip names its columns' % kind)
         v.addWidget(self.list)
         self.ratioCheck = QCheckBox('Ratio to the first ticked')
@@ -675,8 +676,7 @@ class ComparePage(QWidget):
                 msg = 'The workbook could not be read: %s' % e
         listed = {e.rid for e in self.entries}
         first = next((e.rid for e in self.entries if e.rid in ticked), None)
-        ref = self.columns.get(first) if first is not None else (
-            self.columns.get(self.entries[-1].rid) if self.entries else None)
+        ref = self.columns.get(first) if first is not None else self.common_columns()
         self.list.blockSignals(True)
         self.list.clear()
         for e in self.entries:
@@ -696,6 +696,16 @@ class ComparePage(QWidget):
                                                os.path.basename(path))
         self.status.setText(msg)
         self.draw()
+
+    def common_columns(self):
+        """The (x, y) columns most of the listed items share, the newest's on a tie; None with nothing listed. The
+        reference with nothing ticked: one odd newest item does not leave the others unticked."""
+        count, newest = {}, {}
+        for k, e in enumerate(self.entries):
+            cols = self.columns.get(e.rid, ('', ''))
+            count[cols] = count.get(cols, 0) + 1
+            newest[cols] = k
+        return max(count, key=lambda c: (count[c], newest[c])) if count else None
 
     def ticked_ids(self):
         return [self.list.item(k).data(Qt.UserRole) for k in range(self.list.count())
@@ -766,7 +776,7 @@ class ComparePage(QWidget):
             rax.set_xlabel(x0 or self.x_label)
         else:
             ax.set_xlabel(x0 or self.x_label)
-        self.note.setText('' if not self.not_ratioed else 'Not in the ratio (other columns than %s): %s' % (
+        self.note.setText('' if not (ratio and self.not_ratioed) else 'Not in the ratio (other columns than %s): %s' % (
             shown[0].rid, '; '.join('%s (%s)' % (e.rid, ', '.join(c for c in self.columns.get(e.rid, ()) if c)
                                                  or 'none named') for e in self.not_ratioed)))
         self.canO.draw_idle()

@@ -1321,8 +1321,8 @@ stable (burn tests), the confident 5 % time.
       always passes its value, so unticked is between_scans=False. The Errors combo's default names the current
       model (counting × 1.08 + X 0.135 % today), built from lss_core.errors.DEFAULT.
     - Compare (the base's page, `expgui.base.ComparePage`, which the other experiments will share): a newly saved
-      curve comes ticked only when its x and y columns are those of the first ticked curve (with none ticked, of
-      the newest), and "Ratio to the first ticked" divides only curves of the first's columns. One of other
+      curve comes ticked only when its x and y columns are those of the first ticked curve (with none ticked, those
+      most saved items share), and "Ratio to the first ticked" divides only curves of the first's columns. One of other
       columns ticked by hand is drawn and named under the list ("Not in the ratio"), never divided. Use it to
       compare repeats of one kind of scan. Caveat: a curve made with another monitor has another y column, so it
       does not come ticked by itself.

@@ -1190,12 +1190,14 @@ class ComparePage(base.ComparePage):
     compared) and each one's fitted centre against its scan."""
 
     def __init__(self, model):
+        # Set before the base's __init__, which calls read_more and draw_more (at its first refresh): they use it.
         self.centres = {}                 # rid -> (centre, its error) of the item's first fitted peak
         super().__init__(model, 'scan', label=None, x_label='x', ratio='linear', prefix='align',
                          title='Alignment & beam · Compare')
         self.list.setToolTip('The workbook\'s "scan" items (lss_core.compare.entries; made here or with the '
                              'SpecPlot\'s Save), in the order saved; tick to overlay. A new one comes ticked when '
-                             'its x and y columns are those of the first ticked (with none ticked, of the newest): '
+                             'its x and y columns are those of the first ticked (with none ticked, those most items '
+                             'share): '
                              'an sh scan is never overlaid on a slit scan by itself. A row\'s tooltip names its '
                              'columns')
 
