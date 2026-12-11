@@ -174,15 +174,32 @@ def test_check_state_from_the_core(tmp_path):
     both = fitlines.run(p)
     out = fitlines.outcome(p, both, list(range(len(pars))), pars, scans)
     strip = fitlines.check_strip(out.lines_fit, True)
-    st = fitlines.check_base(p.data, list(range(len(pars))), [q[1] for q in out.rows], scans, beam_kev=None,
+    from lss_core.fitcore import fluorescence, xrf_lines
+    st = fitlines.check_base(p.data, list(range(len(pars))), [q[1] for q in out.rows], scans, beam_kev=10.0,
                              strip=strip)
     spectra = st['spectra']
     assert st['labels'][0] == '1 Qz=%.4f' % out.rows[0][1] and st['xlabel'] == 'Energy (eV)'
-    st = fitlines.check_fits(st, out.each, out.j, out.rows, 1, 0.3,
-                             lambda pl, half, fw, c: fitlines.partner_areas(p.data, pl, half, fw, c, out.lines_fit,
-                                                                            fitlines.DEFAULT_OPTIONS))
+    # M10 of part 2's final review: the beam's markers, the elastic and its Si escape
+    assert st['markers'] == [(10.0, 'elastic'), (xrf_lines.escape_kev(10.0), 'elastic esc')]
+
+    def partner(pl, half, fw, c):
+        return fitlines.partner_areas(p.data, pl, half, fw, c, out.lines_fit, fitlines.DEFAULT_OPTIONS)
+    st = fitlines.check_fits(st, out.each, out.j, out.rows, 1, 0.3, partner)
     assert st['rows']['xname'] == 'qz' and len(st['rows']['net']) == len(pars)
     assert st['view'][0] < st['view'][1]
+    main = out.each[0].peaks[out.j]
+    assert [m[1] for m in st['markers'][:4]] == ['elastic', 'elastic esc', 'line', 'line esc']
+    assert st['view'][1] >= 10.0 + 0.3                                  # the elastic in view
+    # the partner line's ratio: its areas over the line's, each spectrum, with their errors in quadrature
+    pl = fluorescence.partner_line(main.centre)
+    assert pl is not None and st['partner']['partner'] == pl['partner']
+    a2, e2 = partner(pl, 0.3, main.fwhm, main.centre)
+    a1 = np.array([f.peaks[out.j].area for f in out.each])
+    e1 = np.array([f.peaks[out.j].area_err for f in out.each])
+    np.testing.assert_allclose(st['partner']['ratio'], a2 / a1, rtol=1e-12)
+    np.testing.assert_allclose(st['partner']['ratio_err'], np.abs(a2 / a1) * np.hypot(e2 / a2, e1 / a1), rtol=1e-12)
+    assert len(st['partner']['ratio']) == len(pars) and np.all(np.isfinite(st['partner']['ratio']))
+    assert (pl['partner_kev'], pl['partner']) in st['markers']
     fitlines.check_x(st, out.rows, 0)
     assert st['rows']['xname'] == 'frame' and list(st['rows']['x']) == [r[0] for r in out.rows]
     empty = fitlines.check_fits(fitlines.check_base(spectra, [0], [0.01], scans[:1]), None, None, [], 1)

@@ -63,7 +63,7 @@ from lss_core import live as livemod
 from lss_core import display
 from lss_core.absorbers import ABSFAC_10KEV
 from lss_core.monitor import gain_factor, scan_rate
-from lss_core.experiment import monitor_factor, absorber_setting, width_check
+from lss_core.experiment import monitor_factor, absorber_setting
 from lss_core.errors import ErrorModel, MonitorModel, MonitorTerms, script_kw, ELECTRONICS
 from lss_core import errors as errmod
 #from TwoD_Integrate import integrate_2d
@@ -15262,14 +15262,15 @@ class MainWindow (QMainWindow):
         """'' or what the channel-width test (lss_core.fitcore.mca_checks.channel_width_pattern) says of spectra
         ``nums`` (#458): made once, on the sum of their raw counts (it needs raw counts, and the spectra on show may
         be normalised), the channels numbered from the file's first, as the energies are
-        (lss_core.experiment.width_check). Said when it finds a period or refuses; the fit is not changed. The whole
-        result is kept in ``mcaWidthResult`` (None when the test was not made)."""
+        (lss_core.experiment.width_check; skipped without raw counts, lss_core.fitlines.raw_width_check, the experiment
+        layout's rule too). Said when it finds a period or refuses; the fit is not changed. The whole result is kept
+        in ``mcaWidthResult`` (None when the test was not made)."""
         self.mcaWidthResult=None
         try:
-            raws=[self.mcaData[n]['Vortex'] for n in nums]
-        except (KeyError,TypeError):                     # no raw counts
+            datas=[self.mcaData[n] for n in nums]
+        except (KeyError,TypeError):                     # no spectra: no raw counts
             return ''
-        said,self.mcaWidthResult=width_check(raws,self.mcaPar[nums[0]])
+        said,self.mcaWidthResult=fitlines.raw_width_check(datas,self.mcaPar[nums[0]])
         return said
 
     def mcaFitLines(self):

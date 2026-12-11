@@ -171,6 +171,19 @@ def run_width_why(meas, beam, energies):
             % (min(es), max(es), centre - beam, beam, fluorescence.SET_NOISE))
 
 
+def raw_width_check(datas, par):
+    """(message, result) of the channel-width test (lss_core.experiment.width_check, #458) on the raw counts
+    (``'Vortex'``) of ``datas``, each spectrum's MCA data dict, the channels numbered from ``par``'s first; ('', None),
+    the test not made, when a spectrum has no raw counts. One rule for the window's ``mcaWidthCheck`` and the
+    experiment layout's Fit lines (M14 of part 2's final review: the page did not skip the test, and failed)."""
+    from .experiment import width_check
+    try:
+        raws = [d['Vortex'] for d in datas]
+    except (KeyError, TypeError):                       # no raw counts
+        return '', None
+    return width_check(raws, par)
+
+
 def noise_words(both):
     """Fit lines' words in the command (and so in the files' header) for the detector noise it used (#459):
     measured from the run, or assumed where the run's elastic peak was tried and gave no width; '' where it was not

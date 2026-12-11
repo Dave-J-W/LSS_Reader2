@@ -1800,12 +1800,22 @@ class Experiment:
         burn.analyse with this method's ``threshold`` and ``confidence``, those of ``burn``). ``window``: the line's
         range (keV), with ``options`` (peaks.FitOptions; default: a quadratic background, one peak) or alone; neither:
         the strongest line (dynamics' own choice, said in the notes). ``poisson`` ... ``strip_escapes``: Fit lines'
-        keywords. Returns the BurnResult, its DynamicsResult as ``dynamics``."""
+        keywords. Returns the BurnResult, its DynamicsResult as ``dynamics``. Raises ValueError, before any fit,
+        for a scan of the file whose MCA file is not in the MCA folder beside the SPEC file (a burn of the Vortex
+        alone is routed 'burn-fluo' by its header; its spectra may not have been copied)."""
         import dataclasses
         from . import burn as burnmod
         from . import dynamics as dynmod
         from .fitcore import peaks
         scans = sorted(int(s) for s in ([scans] if np.ndim(scans) == 0 else scans))
+        name = os.path.basename(self.specfile)
+        missing = [n for n in scans if n in self.scans and
+                   not os.path.exists(os.path.join(self.mca_folder, '%s_%d_mca' % (name, n)))]
+        if missing:
+            raise ValueError('no MCA file of scan%s %s in the folder %r beside the SPEC file: a fluorescence burn '
+                             'test fits the line of its spectra' % ('' if len(missing) == 1 else 's',
+                                                                    ', '.join(map(str, missing)),
+                                                                    os.path.basename(self.mca_folder)))
         opts = options
         if window is not None:
             opts = dataclasses.replace(opts or peaks.FitOptions(background='quadratic', n_peaks=1),

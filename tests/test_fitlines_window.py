@@ -34,7 +34,8 @@ ABS_OFFSET_KEV = 1e-7
 FITTED = re.compile(r'''(
     ^[^.\[]+\.rows\[\d+\]\[[3-6]\]$             # the rows' I, dI, I_xeray, dI_xeray
   | \.elements\.rows\[\d+\]\[(4|5|7|8|9)\]$     # per element: I, dI, centre, fwhm, chi2_dof
-  | \.point\.(combined|each)\.                  # the Elements page's numbers
+  | \.point\.combined\.(I|dI)$                  # the Elements page's numbers: the sum's I, dI and each element's
+  | \.point\.each\.\d+\.(I|dI|centre_offset|summing_cost)$                 # (exact keys: a new one is arithmetic)
   | \.(limits|width_err)\[0\]                   # #366's limits, #420's error from the sum's width (not the step)
   | \.lines_fit\.(noise_used|error_scale)$      # the noise measured, the recommender's error scale
   | _check\.(markers|view)\[                    # the Fit check: the fitted line's markers and its view

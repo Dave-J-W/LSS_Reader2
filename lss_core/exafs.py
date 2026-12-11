@@ -529,8 +529,12 @@ def default_box(exp, scans, half_kev=DEFAULT_BOX_HALF_KEV):
     """(lo, hi) keV: the summing box ``exafs`` uses when none is given (the experiment layout, #399): the line of the
     edge nearest the first scan's start energy (``scan_start_kev``; ``edge_line``) ± ``half_kev``, as the batch tool
     chooses it. Raises ValueError, saying to give window=, for a scan with no start energy to read or an energy with
-    no edge of the table within EDGE_TOLERANCE_KEV."""
-    n = sorted(int(s) for s in scans)[0]
+    no edge of the table within EDGE_TOLERANCE_KEV, or for no scans."""
+    scans = sorted(int(s) for s in scans)
+    if not scans:
+        raise ValueError('no scans given: the box is read from the first energy scan\'s start energy (or give '
+                         'window=(lo, hi) keV)')
+    n = scans[0]
     e0 = scan_start_kev(exp, n)
     if e0 is None:
         raise ValueError('scan %d has no start energy (an escan\'s first number): give window=(lo, hi) keV' % n)

@@ -93,6 +93,7 @@ class BurnResult:
     dose_notes: list = field(default_factory=list)
     companion: dict = None        # the other GID reading (COMPANION): estimator, values, trends, reference (#143)
     first_frame: dict = field(default_factory=dict)   # #188: {quantity: first_frame_check's dict} when flagged
+    dynamics: object = None       # a fluorescence burn: its lss_core.dynamics.DynamicsResult (burn_fluorescence)
 
     @property
     def x(self):
@@ -840,10 +841,10 @@ def analyse(t, values, models=trends.MODELS, threshold=0.05, confidence=0.95, ov
 
 
 def from_line(dyn, threshold=0.05, confidence=0.95, models=None, seconds=None):
-    """A fluorescence burn test (#399, the experiment layout's Fluorescence > Dynamics): the fitted line of a run's
+    """A fluorescence burn test (#399, the experiment layout's Fluorescence › Dynamics): the fitted line of a run's
     MCA spectra against time (``dyn``, lss_core.dynamics.run's DynamicsResult), analysed as every burn test is
     (``analyse``, errors 'given': the line's own errors). t: each spectrum's middle in seconds from the first one's
-    start (``dyn.t_mca`` x 60). A spectrum whose line has no finite value or error is left out, and a note says
+    start (``dyn.t_mca`` × 60). A spectrum whose line has no finite value or error is left out, and a note says
     how many. ``seconds``: each spectrum's count time (``duration``), or None. Raises ValueError without a line or
     with fewer than 3 spectra that have one."""
     if dyn.line is None or dyn.t_mca is None or not len(dyn.t_mca):

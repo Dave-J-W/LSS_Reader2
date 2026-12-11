@@ -1,8 +1,7 @@
 """The core pieces of the experiment layout's Fluorescence (#399 part 2): Experiment.exafs and its default box, saved
 and remade as the workbook kind 'exafs'; the fluorescence burn (burn.from_line, Experiment.burn_fluorescence) and its
-routing ('burn-fluo'); compare.normalise_at. Synthetic data only: NX school has no MCA."""
-import os
-
+routing ('burn-fluo'), and its refusal without MCA files; compare.normalise_at. Synthetic data only: NX school
+has no MCA."""
 import numpy as np
 import pytest
 
@@ -43,6 +42,8 @@ def test_default_box_refuses_without_an_edge(tmp_path):
     assert ex.scan_start_kev(exp, 1) is None and ex._scan_edge(exp, 1) is None
     with pytest.raises(ValueError, match='no start energy.*give window='):
         ex.default_box(exp, [1])
+    with pytest.raises(ValueError, match='no scans given'):          # M8 of part 2's final review: not an IndexError
+        ex.default_box(exp, [])
 
 
 def test_experiment_exafs_equals_the_module_call(tmp_path):
@@ -68,6 +69,29 @@ def test_exafs_saved_and_remade(tmp_path):
     assert rid
 
 
+def test_exafs_fitted_saved_and_remade(tmp_path, monkeypatch):
+    """M8 of part 2's final review: the recipe of an EXAFS curve fitted at each point (fitted=True) remakes it: the
+    remake makes the very call that made it (spied: one such fit of the synthetic run takes minutes, and the
+    experiment layout's test runs one through the page), and its result is what that call returns."""
+    exp, scans = _escan_run(tmp_path)
+    recipe = ex.script_line(scans, (4.8, 5.2), fitted=True, absorbers='point', errors='legacy')
+    assert 'fitted=True' in recipe
+    calls = []
+    real = Experiment.exafs
+
+    def spy(self, *a, **k):
+        calls.append((a, k))
+        return real(self, *a, **dict(k, fitted=False))           # the result's shape, without the minutes
+    monkeypatch.setattr(Experiment, 'exafs', spy)
+    call, res, used, _pts = live.remake(recipe, scans, exp)
+    assert len(calls) == 1 and calls[0][1]['fitted'] is True
+    (args, kw), = calls
+    assert list(args[0]) == scans and tuple(kw['window']) == (4.8, 5.2)
+    assert kw['absorbers'] == 'point' and kw['errors'] == 'legacy'
+    kind, items = live.item_for(call, res, used)
+    assert kind == 'exafs' and items[0]['columns'] == list(ex.COLUMNS)
+
+
 def test_mca_burn_routed_to_fluorescence(tmp_path):
     from synthetic import mca_burn
     from expgui.window import session_from_spec
@@ -78,6 +102,19 @@ def test_mca_burn_routed_to_fluorescence(tmp_path):
     assert series.burn_kind(('Vortex',), 0.0) == 'burn-fluo'
     assert series.burn_kind(('Pilatus', 'Vortex'), 5.0) == 'burn-gid'
     assert series.burn_kind(('Pilatus',), 0.0) == 'burn-ref'
+
+
+def test_a_burn_without_its_mca_file_is_refused_with_a_sentence(tmp_path):
+    """M9 of part 2's final review: a Vortex-only burn is routed 'burn-fluo' by its header; where its MCA file is not
+    beside the SPEC file, Experiment.burn_fluorescence says so before any fit (it failed inside dynamics.run)."""
+    import os
+    from synthetic import mca_burn
+    from expgui.window import session_from_spec
+    spec, _truth = mca_burn.write(tmp_path / 'b', npts=4)
+    os.remove(os.path.join(os.path.dirname(spec), 'vortex', '%s_1_mca' % os.path.basename(spec)))
+    assert [k for _l, _s, k in session_from_spec(spec)] == ['burn-fluo']
+    with pytest.raises(ValueError, match=r"no MCA file of scan 1 in the folder 'vortex' beside the SPEC file"):
+        Experiment(spec).burn_fluorescence([1], window=(6.0, 6.8))
 
 
 def test_from_line_finds_a_falling_line(tmp_path):
@@ -91,6 +128,12 @@ def test_from_line_finds_a_falling_line(tmp_path):
     res = burn.from_line(dyn)
     assert res.kind == 'fluorescence' and list(res.values) == ['intensity']
     np.testing.assert_allclose(res.t, np.asarray(dyn.t_mca, float) * 60.0)
+    np.testing.assert_allclose(res.t, truth['t_mid'], atol=1e-9)              # each spectrum's middle, as made
+    # the known truth (M9 of part 2's final review): the fitted line follows the area made, one scale for every
+    # spectrum (per monitor count, with the monitor's factor), within 4 of its own errors
+    y, s = (np.asarray(v, float) for v in res.values['intensity'])
+    ratio = y / truth['area']
+    assert np.all(np.abs(ratio / ratio.mean() - 1.0) < 4.0 * s / y)
     assert res.trends['intensity'].best != 'constant'          # a 10 %/10 s fall is seen
     from matplotlib.figure import Figure
     burn.plot(res, Figure())                                     # its axis label: burn.UNITS['fluorescence']
@@ -102,9 +145,9 @@ def test_from_line_finds_a_falling_line(tmp_path):
 
 def test_mca_burn_line_is_inside_its_spectra(tmp_path):
     from synthetic import mca_burn
-    spec, truth = mca_burn.write(tmp_path / 'b', npts=3)
+    spec, _truth = mca_burn.write(tmp_path / 'b', npts=3)
     exp = Experiment(spec)
-    _s, _n, d, par = next(iter(exp.spectra([1])))
+    d = next(iter(exp.spectra([1])))[2]
     e = np.asarray(exp.fluorescence([1]).spectra[0], float)[:, 0]
     assert e.min() < 6.0 and e.max() > 6.8 and len(d['Vortex']) == mca_burn.CHANNELS
 
