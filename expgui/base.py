@@ -219,7 +219,12 @@ class ExperimentModel(QObject):
     def save_settings(self, settings=None):
         """The settings a save writes the result on show with: those it was made with (``made_settings``), never
         the settings on show, which may have changed since (a change waiting to be reduced: its recipe would not
-        remake the data saved). ``settings`` or the settings on show only for a result set by hand."""
+        remake the data saved). ``settings`` or the settings on show only for a result set by hand.
+
+        **An explicit ``settings`` is ignored once the result has ``made_settings``**: a recipe must remake the
+        data saved, so ``save(settings=X)`` of a reduced result writes the settings it was made with, not X (the
+        auto-save passes the settings it was made with, so the two agree). To save other settings, reduce with
+        them first."""
         if self.made_settings is not None:
             return self.made_settings
         return settings or self.settings
@@ -340,7 +345,9 @@ class ExperimentModel(QObject):
 
     def save(self, auto=False, note='', settings=None):
         """The result into the workbook in the output folder; returns its id, or None (here: nothing saved). A
-        subclass writes with ``save_settings(settings)`` and records the id under ``save_key(settings)``."""
+        subclass writes with ``save_settings(settings)`` and records the id under ``save_key(settings)``; so
+        ``settings`` counts only for a result set by hand: a reduced result is saved with the settings it was made
+        with, whatever ``settings`` says (``save_settings``)."""
         return None
 
 
