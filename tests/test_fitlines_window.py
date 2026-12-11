@@ -4,9 +4,10 @@ rows and Fit check numbers on synthetic series are those it gave before the move
 window into tests/reference/fitlines_window/ (LSS_UPDATE_FITLINES_GOLDEN=1, by hand, as LSS_UPDATE_CRASHES=1
 writes the crash baselines). Strings exact. Numbers out of a fit (the rows' I and dI, XeRay's, the per-element
 I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the width's error, the Fit check's fitted
-rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-6, since a least-squares fit's last digits follow
+rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-5, since a least-squares fit's last digits follow
 the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a per-element chi2_dof moved by 1.3e-7
-relative, the same before and after the move (#482: CI's runners differ); a per-element centre offset, a difference
+relative, and on CI's runners a per-element summing_cost by 1.8e-6 (PR 584), the same before and after the move
+(#482: CI's runners differ); a per-element centre offset, a difference
 of two such centres, within ``ABS_OFFSET_KEV``. Pure arithmetic (energies, sums,
 normalisations, recipes' numbers) at rtol 1e-8. The per-element spectra of the Elements page's point are compared as
 a digest (``_digest``), not channel by channel."""
@@ -26,7 +27,7 @@ GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', '
 UPDATE = os.environ.get('LSS_UPDATE_FITLINES_GOLDEN') == '1'
 XF_RANGE = '5600:7200'                    # eV, the synthetic XFNTR line's (test_gui_mca_fit_check's WINDOW)
 EL_RANGE = '4600:5400'                    # eV, the seven-element file's (test_gui_mca_elements)
-RTOL_FIT, RTOL_ARITH = 1e-6, 1e-8
+RTOL_FIT, RTOL_ARITH = 1e-5, 1e-8
 # a per-element centre_offset is the difference of two fitted centres of about 5 keV, so its kernel noise is
 # absolute, not relative to the small offset: 6e-10 keV measured (1-5e-6 relative); compared within 1e-7 keV
 ABS_OFFSET_KEV = 1e-7
@@ -114,6 +115,15 @@ def _check_state(w):
     p = st.get('partner')
     out['partner'] = {k: p[k] for k in ('ratio', 'ratio_err', 'table', 'partner', 'partner_kev', 'element')} \
         if p else None
+    if p:
+        # the tabulated Kbeta/Kalpha is PyMca5's (fluorescence.table_ratio), None where PyMca5 is not installed, as
+        # where the golden files were written; CI installs it. It is checked against this environment's table here
+        # and compared with the golden as None.
+        from lss_core.fitcore import fluorescence
+        want = fluorescence.table_ratio(p['element'])
+        assert (p['table'] is None and want is None) or math.isclose(p['table'], want, rel_tol=1e-12), \
+            'partner.table: %r != %r' % (p['table'], want)
+        out['partner']['table'] = None
     return out
 
 

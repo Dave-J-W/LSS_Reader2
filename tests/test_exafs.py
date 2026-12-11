@@ -190,15 +190,15 @@ def test_the_defaults_gain_and_budget_errors(tmp_path):
 
 def test_a_fixed_factor_and_an_unknown_foil(tmp_path):
     """#397: ``absfac=`` puts one factor per unit on every point (2 here: mu × 2 / the foil's factor at E);
-    a point at an energy whose foils are not known (12 keV) raises, naming the scan and asking for absfac=."""
+    a point at an energy whose foils are not known (20 keV; aluminium is assumed up to 15 keV) raises, naming the scan and asking for absfac=."""
     path = _write(str(tmp_path), scans=(1,))
     exp = Experiment(path)
     r = exafs.exafs(exp, [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False, absfac=2.0)
     a = np.array([absmod.attenuation(absmod.for_energy(e)[0], ABSORBER) for e in E])
     assert np.all(r.absorber == 2.0) and 'absorbers=fixed' in r.command
     assert np.allclose(r.rows[:, 3], mu_true(E) * 2.0 / a, rtol=1e-4)
-    _edit_mca(path, 1, '#Energy %g\n' % E[0], '#Energy 12\n')
-    with pytest.raises(ValueError, match=r'scan 1 has absorber 1 in, and its factor at 12\.000 keV is not known.*absfac='):
+    _edit_mca(path, 1, '#Energy %g\n' % E[0], '#Energy 20\n')
+    with pytest.raises(ValueError, match=r'scan 1 has absorber 1 in, and its factor at 20\.000 keV is not known.*absfac='):
         exafs.exafs(Experiment(path), [1], window=(4.8, 5.2), errors='legacy', monitor_gain=False)
 
 

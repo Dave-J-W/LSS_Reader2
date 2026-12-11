@@ -4,11 +4,14 @@
 not known yet). μ/ρ from the NIST table the owner saved (SRD 126, Al).
 """
 import math
+import os
 
 import pytest
 
 from lss_core import absorbers as A
 from lss_core import absorbers
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_table_rows_are_reproduced_exactly():
@@ -36,8 +39,10 @@ def test_energies_are_rounded_to_10_ev():
     """The synthetic data's 1.24 A is 9.9987 keV: nominally 10 keV."""
     assert A.factor_at(A.energy_kev(1.24)) == (1.4247, '50 um Al at 10.00 keV (NIST SRD 126)')
     assert A.factor_at(10.004)[0] == 1.4247 and A.factor_at(10.006)[0] == round(A.factor(A.al_mu_rho(10.01)), 4)
-    # Al up to 10.52 keV (owner, 2026-11-18; was 10 keV): 10.524 rounds to 10.52, 10.526 to 10.53
-    assert A.factor_at(10.524)[0] == 1.3565 and A.factor_at(10.526)[0] is None
+    # Al up to 15 keV (owner, 2026-12-11; 10.52 keV from 2026-11-18, 10 keV before): 15.004 rounds to 15.00,
+    # 15.006 to 15.01
+    assert A.factor_at(10.524)[0] == 1.3565 and A.factor_at(10.526)[0] == round(A.factor(A.al_mu_rho(10.53)), 4)
+    assert A.factor_at(15.004)[0] == 1.1133 and A.factor_at(15.006)[0] is None
 
 
 def test_mu_rho_is_monotone_and_power_law_between_rows():
@@ -48,8 +53,8 @@ def test_mu_rho_is_monotone_and_power_law_between_rows():
     assert A.al_mu_rho(math.sqrt(6 * 8)) == pytest.approx(math.sqrt(115.3 * 50.33))
 
 
-@pytest.mark.parametrize('energy', [10.53, 12.0, 15.0])
-def test_unknown_foil_above_10_52_kev_is_not_guessed(energy):
+@pytest.mark.parametrize('energy', [15.01, 20.0, 25.0])
+def test_unknown_foil_above_15_kev_is_not_guessed_in_the_reductions(energy):
     a, why = A.factor_at(energy)
     assert a is None and 'not known' in why
 
@@ -109,10 +114,10 @@ def test_calibrated_foils_arithmetic():
 
 def test_calibrated_range_and_script_form():
     assert absorbers.calibrated(10.0) == absorbers.Foils()
-    # every Al energy (owner, 2026-12-02; was 9.70-10.30 keV): the Al table's 2 keV to 10.52 keV
-    for e in (2.0, 6.21, 7.51, 9.66, 9.70, 10.30, 10.31, 10.52):
+    # every Al energy (owner, 2026-12-02; was 9.70-10.30 keV): the Al table's 2 keV to 15 keV (2026-12-11)
+    for e in (2.0, 6.21, 7.51, 9.66, 9.70, 10.30, 10.31, 10.52, 10.53, 12.0, 15.0):
         assert absorbers.calibrated(e) is not None
-    for e in (1.99, 10.53, 30.0, None, 0):
+    for e in (1.99, 15.01, 30.0, None, 0):
         assert absorbers.calibrated(e) is None
     f = absorbers.calibrated(9.95)
     assert repr(f) == 'absorbers.calibrated(9.95)'
@@ -150,3 +155,52 @@ def test_calibrated_transmission_matches_the_absorber_ratios_table():
     for n, t in table.items():
         assert 1 / f.factor(n) == pytest.approx(t, rel=2e-3)
 
+
+
+# --- the transmission of a setting (2026-12-11) ---------------------------------------------------------------
+
+def test_transmission_of_abs_52_and_abs_2_at_10_kev():
+    mu = absorbers.al_mu_rho(10.0) * absorbers.AL_DENSITY * 1e-4
+    r = absorbers.transmission(10.0, 52)
+    assert r['foils'] == [4, 16, 32] and r['thickness_um'] == 2805.8
+    assert r['transmission'] == pytest.approx(math.exp(-mu * (218.0 + 862.7 + 1725.1)), rel=1e-12)
+    assert r['factor'] == pytest.approx(1 / r['transmission'])
+    assert r['nominal_transmission'] == pytest.approx(math.exp(-mu * 50 * 52))
+    # the spread of foils 4, 16 and 32 in quadrature, with one step's 0.5 %
+    assert r['rel_error'] == pytest.approx(math.sqrt((mu * 0.8) ** 2 + (mu * 1.3) ** 2 + (mu * 1.3) ** 2 + 0.005 ** 2))
+    assert not r['aluminium_assumed'] and 'calibrated' in r['note']
+    two = absorbers.transmission(10.0, 2)
+    assert two['foils'] == [2] and round(two['transmission'], 4) == 0.4519
+    assert absorbers.transmission(10.0, 0)['transmission'] == 1.0 and absorbers.transmission(10.0, 0)['rel_error'] == 0
+
+
+def test_transmission_is_always_a_number_and_says_when_aluminium_is_assumed():
+    for e in (2.0, 7.5, 12.0, 15.0):
+        assert not absorbers.transmission(e, 3)['aluminium_assumed']
+    for e in (15.01, 20.0, 30.0, 100.0):
+        r = absorbers.transmission(e, 3)
+        assert r['aluminium_assumed'] and 0 < r['transmission'] < 1 and 'aluminium assumed' in r['note']
+    for e, n in ((1.9, 3), (101.0, 3), (10.0, 64), (10.0, -1)):
+        with pytest.raises(ValueError):
+            absorbers.transmission(e, n)
+
+
+def test_the_command_line_and_the_tools_script(capsys):
+    import json
+    import runpy
+    assert absorbers.main(['10', 'abs', '52', 'abs2', '0']) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith('abs 52 at 10.00 keV: foils 4+16+32 in (2805.8 um Al), transmission 2.362e-09 +/- 1.5 %')
+    assert out[1].startswith('abs 2 at 10.00 keV') and out[2].startswith('abs 0 at 10.00 keV: foils none in')
+    assert out[3].startswith('note: calibrated foils')
+    assert absorbers.main(['1.23984', '--angstrom', '3', '--json']) == 0
+    r = json.loads(capsys.readouterr().out)
+    assert r['energy_kev'] == 10.0 and r['foils'] == [1, 2]
+    assert absorbers.main(['7.5']) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 65              # every setting, then the note
+    assert absorbers.main(['10', '64']) == 2
+    assert 'outside 0..63' in capsys.readouterr().err
+    tool = runpy.run_path(os.path.join(ROOT, 'tests', 'tools', 'absorber_transmission.py'))
+    assert tool['main'](['--energy', '20', '--abs', '52']) == 0
+    out = capsys.readouterr().out
+    assert out.startswith('abs 52 at 20.00 keV') and 'aluminium assumed' in out

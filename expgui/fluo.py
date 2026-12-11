@@ -280,6 +280,16 @@ class FluoModel(ExperimentModel):
     def job(self, exp, scans, settings, progress=None):
         return fluo_job(exp, scans, settings, progress)
 
+    def reduce(self):
+        """As the base's, and a run queued behind the one in flight is said (``busy``): after a Stop taken by another
+        series being put on show, the pages read "Stopping…" until a queued run makes the run stoppable again (CI of
+        PR 584: the button stayed at "Stopping…" with a run queued)."""
+        queued = self.running and not self.pending
+        started = super().reduce()
+        if queued and self.pending:
+            self.busy.emit(self.busy_text(list(self.scans), dict(self.settings)))
+        return started
+
     def reject(self, err):
         """A failed run's exception is kept and its result goes, except after a Stop (a Cancelled): then the result
         that was on show stays, with the settings it was made with, so that "the fits and plots are as they were"
