@@ -1121,3 +1121,4 @@ class ComparePage(QWidget):
 
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
+Model = ReflModel                     # the registry of expgui/window.py asks every experiment module for Model and PAGES

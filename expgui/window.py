@@ -19,6 +19,7 @@ What can be tried:
 other experiments are still mock pages: their controls are labels that say where each function lives today, their
 figures mock curves (``expgui/figures.py``). The main window is unchanged.
 """
+import importlib
 import os
 import re
 
@@ -35,6 +36,30 @@ from . import refl as R
 from ngui import theme
 
 CELL_ROLE = Qt.UserRole + 40
+
+# The functional experiments: id -> a module (or its dotted name, imported when first needed) that has ``Model`` (an
+# ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
+# without an entry, or a stage the module lacks, is a mock page.
+EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl'}
+
+
+def experiment_module(exp):
+    """The module registered for experiment ``exp``, or None."""
+    mod = EXPERIMENT_MODULES.get(exp)
+    if isinstance(mod, str):
+        mod = importlib.import_module(mod)
+    return mod
+
+
+def functional_names():
+    """The names of the experiments that have a module, in the layout's order, as a sentence: 'Reflectivity is',
+    'Reflectivity and Alignment & beam are'."""
+    names = [L.EXP_NAME[e] for e in L.EXP_IDS if e in EXPERIMENT_MODULES]
+    if len(names) > 2:
+        text = ', '.join(names[:-1]) + ' and ' + names[-1]
+    else:
+        text = ' and '.join(names)
+    return '%s %s' % (text, 'is' if len(names) == 1 else 'are')
 
 MOCK_SESSION = [   # (series label, scans, routed kind): a session with every experiment in it
     ('S# 2', [2], 'alignment'), ('S# 3', [3], 'direct_beam'), ('S# 4', [4], 'burn-ref'),
@@ -96,10 +121,10 @@ class Page(QWidget):
             (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
         lv.addWidget(title)
         if exp != 'session':
-            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (Reflectivity is)</span>')
+            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (%s)</span>' % functional_names())
             mock.setWordWrap(True)
             mock.setToolTip('The layout of this page as planned (docs/gui/experiment_layout.md): its controls are '
-                            'labels, its figures illustrative curves. Only the Reflectivity experiment reduces real '
+                            'labels, its figures illustrative curves. Only the experiments named reduce real '
                             'data in this build (#399)')
             lv.addWidget(mock)
         self.history = None
@@ -206,15 +231,22 @@ class ExperimentWindow(QMainWindow):
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
-        self.refl = R.ReflModel(self)
+        self.models = {exp: experiment_module(exp).Model(self) for exp in L.EXP_IDS if exp in EXPERIMENT_MODULES}
+        self.refl = self.models['reflectivity']
         self.out_dir = None
         self.spec_path = None
-        self.pages = {k: (R.PAGES[k[1]](self.refl) if k[0] == 'reflectivity' else Page(k, cell, self))
-                      for k, cell in L.CELLS.items()}
+        self.pages = {}
+        for k, cell in L.CELLS.items():
+            mod = experiment_module(k[0])
+            if mod is not None and k[1] in mod.PAGES:
+                self.pages[k] = mod.PAGES[k[1]](self.models[k[0]])
+            else:
+                self.pages[k] = Page(k, cell, self)
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
-        self.refl.saved.connect(self.result_saved)
-        self.refl.busy.connect(lambda text: self.statusBar().showMessage(text))
-        self.refl.reduced.connect(self.result_made)
+        for exp, model in self.models.items():
+            model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
+            model.busy.connect(lambda text: self.statusBar().showMessage(text))
+            model.reduced.connect(self.result_made)
         self.build_menus()
         self.hierarchy = None
         self.main = None
@@ -335,6 +367,9 @@ class ExperimentWindow(QMainWindow):
         try:
             series = session_from_spec(path)
             self.refl.open(path, out_dir, series)
+            for exp, model in self.models.items():
+                if model is not self.refl:
+                    model.open(path, self.refl.out_dir, series)
         except Exception as e:                     # said, and the mock session instead
             self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
             self.statusBar().showMessage('Not opened: %s' % e)
@@ -351,6 +386,10 @@ class ExperimentWindow(QMainWindow):
         if first:
             self.refl.select(first[0]['scans'], first[0]['label'])
             self.refl.reduce()
+        for exp, model in self.models.items():       # the others: the fullest series on show; a model may reduce on show
+            if model is not self.refl and model.series:
+                fullest = max(model.series, key=lambda s: len(s['scans']))    # max keeps the first of a tie
+                model.select(fullest['scans'], fullest['label'])
         self.goto('reflectivity', 'reduce')
         self.statusBar().showMessage('%s: %d series; output in %s' % (os.path.basename(path), len(series),
                                                                       self.out_dir))
@@ -359,9 +398,10 @@ class ExperimentWindow(QMainWindow):
     def result_made(self):
         self.refresh_tree()
 
-    def result_saved(self, rid):
+    def result_saved(self, rid, exp='reflectivity'):
+        model = self.models[exp]
         for s in self.session:
-            if s['exp'] == 'reflectivity' and s['kind'] == 'reflectivity' and sorted(s['scans']) == self.refl.scans:
+            if s['exp'] == exp and s['kind'] == model.KINDS[0] and sorted(s['scans']) == model.scans:
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
@@ -443,7 +483,7 @@ class ExperimentWindow(QMainWindow):
         self.real = real
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
             for s in self.session:
-                s['status'] = 'mock' if s['exp'] != 'reflectivity' else 'new'
+                s['status'] = 'new' if s['exp'] in self.models else 'mock'
         else:
             self.simulateButton.setEnabled(True)
         self.refresh_tree()
@@ -531,15 +571,16 @@ class ExperimentWindow(QMainWindow):
     def tree_clicked(self, item, _col=0):
         cell = item.data(0, CELL_ROLE)
         scans = item.data(0, CELL_ROLE + 1)
-        if getattr(self, 'real', False) and scans and cell and cell[0] == 'reflectivity':
-            if cell[1] == 'dynamics':                       # a burn: chosen on the Dynamics page
+        if getattr(self, 'real', False) and scans and cell and cell[0] in self.models:
+            model = self.models[cell[0]]
+            if cell[0] == 'reflectivity' and cell[1] == 'dynamics':     # a burn: chosen on the Dynamics page
                 page = self.pages[('reflectivity', 'dynamics')]
                 k = page.combo.findData(scans[0])
                 if k >= 0:
                     page.combo.setCurrentIndex(k)
             else:
-                self.refl.select(scans, item.text(0).split(' · ')[0])
-                self.refl.reduce()
+                model.select(scans, item.text(0).split(' · ')[0])
+                model.reduce()
         if cell:
             self.goto(*cell)
 
