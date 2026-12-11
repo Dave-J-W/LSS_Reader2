@@ -33,6 +33,7 @@ DEFAULTS = dict(window=None, monitor='Monc', monitor_gain=True, per_photon=False
 DISPLAY_ONLY = ('x', 'log', 'qc')
 X_KEYS = ('frame', 'qz', 'energy')
 WAIT_RANGE = "Type the line's range (eV) to fit it"
+STOPPING = 'Stopping…'            # "Stop fitting" pressed, the run not landed yet (M4 of part 2's final review)
 RAW_SHOWN = 20                    # spectra drawn on Raw data (the window draws the fits of the first 20)
 
 
@@ -113,7 +114,6 @@ def fluo_job(exp, scans, st, progress=None):
     window runs it and the per-element fits after the sum; EXAFS: Experiment.exafs too. ``progress``: the run's
     lss_core.progress.Progress (Stop)."""
     from lss_core import exafs as exafsmod
-    from lss_core import experiment as E
     from lss_core import fitlines, mcameta, procjob
     from lss_core import progress as progressmod
     scans = sorted(int(n) for n in scans)
@@ -153,7 +153,8 @@ def fluo_job(exp, scans, st, progress=None):
         out.waiting = WAIT_RANGE
         out.check = fitlines.check_base(flu.spectra, frames, qz, [i[0] for i in out.ids], beam_kev=out.beam[0])
         return out
-    width = E.width_check([d['Vortex'] for _s, _n, d, _p in sp], pars[0]) if pars else ('', None)   # raw counts
+    # the channel-width test on the raw counts, skipped without them, as the window's mcaWidthCheck (M14)
+    width = fitlines.raw_width_check([d for _s, _n, d, _p in sp], pars[0]) if pars else ('', None)
     plan = fitlines.plan([np.asarray(s, float) for s in flu.spectra], pars, options,
                          typed_range=st.get('range_ev') or '', line_opts=lopt, poisson=st.get('poisson', True),
                          beam=out.beam, recommended=bool(st.get('recommended')), width=width)
@@ -297,7 +298,32 @@ class FluoModel(ExperimentModel):
         if p is not None and p.cancelled and not isinstance(out, Exception) and not getattr(out, 'stopped', False):
             from lss_core import progress as progressmod
             out = progressmod.Cancelled('cancelled')
+        exp, spec, scans = context[:3]
+        dropped = exp is not self.exp or spec != self.spec or scans != list(self.scans)
         super()._reduced(out, *context)
+        if dropped and not self.running:
+            self.reduced.emit()            # dropped, nothing queued: the pages say so (the button: Fit lines again)
+
+    def stop_clicked(self):
+        """"Stop fitting" pressed: the run in flight ends (``stop``) and nothing queued after it runs. Where that run
+        is of another series or file than the one on show (which was queued behind it), the series on show is left
+        with a Cancelled, so that its pages say "stopped" instead of nothing once the run is dropped (M1 of part 2's
+        final review). The pages say "Stopping…" until the run lands (``busy``). Returns whether a run was
+        stopped."""
+        from lss_core import progress as progressmod
+        self.pending = False
+        rf = self.running_for
+        stopped = self.stop()
+        if self.running and rf is not None and (rf[0] is not self.exp or rf[2] != tuple(self.scans)):
+            self.error = progressmod.Cancelled('cancelled')
+        if stopped:
+            self.busy.emit(STOPPING)
+        return stopped
+
+    def stopping(self):
+        """Whether a Stop was taken and its run has not landed yet (nothing queued after it)."""
+        p = self.job_progress
+        return bool(self.running and p is not None and p.cancelled and not self.pending)
 
     def change(self, **kw):
         """Settings changed on a page: the other pages' controls follow (settingsChanged); a change of what the
@@ -402,7 +428,7 @@ def status_text(m):
     if m.exp is None or not m.scans:
         return 'Choose scans: a series above, or scans picked in the list'
     if m.running:
-        return 'Running… "Stop fitting" ends it'
+        return STOPPING if m.stopping() else 'Running… "Stop fitting" ends it'
     if isinstance(m.error, progressmod.Cancelled):
         return fitlines.STOPPED
     if m.error is not None:
@@ -463,7 +489,7 @@ class RawPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('fluoRawPage')
-        self.history = None
+        self.history = None               # no session history list here (the window's load_session reads it)
         self.shown = 0
         self.markers = []
         h = QHBoxLayout(self)
@@ -583,7 +609,7 @@ class ReducePage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('fluoReducePage')
-        self.history = None
+        self.history = None               # no session history list here (the window's load_session reads it)
         self.typed_error = ''          # a Range or Box typed that could not be read: said until one is read
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
@@ -773,8 +799,13 @@ class ReducePage(QWidget):
         av.addStretch(1)
         self.tabs.addTab(self.altTab, metaview.ALT_NAME)
         v.addWidget(self.tabs, 1)
+        # what draws each tab, in the tabs' order (Alternative fits draws nothing); ``stale``: tabs not drawn since
+        # the result or a choice changed
+        self.tab_draws = (self.draw_curve, self.draw_check, self.draw_elements, self.draw_meta)
+        self.stale = set(range(len(self.tab_draws)))
         self.pick.valueChanged.connect(self.draw_xfntr)
         self.metaCombo.currentIndexChanged.connect(self.draw_meta)
+        self.tabs.currentChanged.connect(self.draw_tab)
         return w
 
     def _exafs_view(self):
@@ -804,16 +835,34 @@ class ReducePage(QWidget):
         if self.isVisible():
             QTimer.singleShot(0, self.model.ensure)
 
+    def box_text(self, win):
+        """The Box field's text for the settings' ``exafs_window``: the text in the field when it reads as that box
+        (as typed, never shortened), else the two numbers in their shortest exact form (M6: '%g' cut a typed
+        5.1234567 to 5.12346, another box)."""
+        if not win:
+            return ''
+        win = tuple(float(v) for v in win)
+        try:
+            if parse_range(self.boxEdit.text()) == win:
+                return self.boxEdit.text().strip()
+        except ValueError:
+            pass
+        return '%r:%r' % win
+
     def sync(self):
         st = self.model.settings
-        for wdg, setter, value in ((self.rangeEdit, self.rangeEdit.setText, str(st.get('range_ev') or '')),
+        rng, box = str(st.get('range_ev') or ''), self.box_text(st.get('exafs_window'))
+        # a text that could not be read goes when its field is written from the settings, and its error with it (M3)
+        if (self.typed_error.startswith('Range') and self.rangeEdit.text() != rng or
+                self.typed_error.startswith('Box') and self.boxEdit.text() != box):
+            self.typed_error = ''
+        for wdg, setter, value in ((self.rangeEdit, self.rangeEdit.setText, rng),
                                    (self.recommendedCheck, self.recommendedCheck.setChecked,
                                     bool(st.get('recommended'))),
                                    (self.elementsCheck, self.elementsCheck.setChecked, bool(st.get('elements'))),
                                    (self.xCombo, self.xCombo.setCurrentIndex,
                                     max(self.xCombo.findData(st.get('x', 'qz')), 0)),
-                                   (self.boxEdit, self.boxEdit.setText,
-                                    '%g:%g' % tuple(st['exafs_window']) if st.get('exafs_window') else ''),
+                                   (self.boxEdit, self.boxEdit.setText, box),
                                    (self.fittedCheck, self.fittedCheck.setChecked, bool(st.get('exafs_fit')))):
             wdg.blockSignals(True)
             setter(value)
@@ -838,8 +887,8 @@ class ReducePage(QWidget):
         stays (FluoModel.reject)."""
         m = self.model
         if m.running:
-            m.pending = False
-            m.stop()
+            m.stop_clicked()
+            self.show_result()
             return
         m.reduce()
 
@@ -876,7 +925,9 @@ class ReducePage(QWidget):
                                                                 mode_of(m.exp, m.scans) == 'exafs')
         self.stack.setCurrentIndex(1 if exafs else 0)
         self.exafsBox.setVisible(exafs)
-        self.fitButton.setText('Stop fitting' if m.running else 'Fit lines')
+        stopping = m.stopping()
+        self.fitButton.setText(STOPPING if stopping else 'Stop fitting' if m.running else 'Fit lines')
+        self.fitButton.setEnabled(not stopping)        # the Stop is taken: nothing more to press until it lands
         self.saveButton.setEnabled(r is not None and m.current())
         self.exportButton.setEnabled(r is not None)
         self.status.setText(self.typed_error or status_text(m))
@@ -916,10 +967,16 @@ class ReducePage(QWidget):
         return st
 
     def draw_xfntr(self, *_a):
-        self.draw_curve()
-        self.draw_check()
-        self.draw_elements()
-        self.draw_meta()
+        """The XFNTR figures, made again: the tab on show drawn now, the others when they are put on show
+        (``draw_tab``; M2 of part 2's final review: the 16-axis Elements figure was drawn hidden at every redraw)."""
+        self.stale = set(range(len(self.tab_draws)))
+        self.draw_tab()
+
+    def draw_tab(self, *_a):
+        k = self.tabs.currentIndex()
+        if k in self.stale:
+            self.stale.discard(k)
+            self.tab_draws[k]()
 
     def draw_curve(self):
         from lss_core import fitlines
@@ -1036,10 +1093,12 @@ class DynamicsPage(QWidget):
         super().__init__()
         self.model = model
         self.setObjectName('fluoDynamicsPage')
-        self.history = None
+        self.history = None               # no session history list here (the window's load_session reads it)
         self.result = None
         self.error = None
         self.running = False
+        self.pending = False              # Run asked for while one runs: run again, with what is on show, after it
+        self.notice = ''                  # a result landed that is not of what is on show: saved, not drawn
         self.saved_keys = {}
         self.last_saved = None
         h = QHBoxLayout(self)
@@ -1085,6 +1144,7 @@ class DynamicsPage(QWidget):
                      'with the trend models fitted (lss_core.burn.plot)')
         h.addWidget(c, 1)
         self.runButton.clicked.connect(self.run)
+        self.combo.currentIndexChanged.connect(self.series_picked)
         model.seriesChanged.connect(self.refill)
         self.refill()
 
@@ -1096,7 +1156,12 @@ class DynamicsPage(QWidget):
                 self.combo.addItem(s['label'], list(s['scans']))
         self.combo.addItem('The series on show', None)
         self.combo.blockSignals(False)
-        self.result, self.error = None, None
+        self.series_picked()
+
+    def series_picked(self, *_a):
+        """Another series here (or another on show): the result drawn goes; a run in flight lands saved, not drawn
+        (``_done``)."""
+        self.result, self.error, self.notice = None, None, ''
         self.draw()
 
     def choose_series(self, scans):
@@ -1131,19 +1196,23 @@ class DynamicsPage(QWidget):
                     noise_kev=float(lo_.get('noise_kev', 0.12)), strip_escapes=lo_.get('strip_escape', True))
 
     def run(self):
+        """Run the burn test of the series here with the settings on show; while one runs, run again once it lands
+        (``pending``: the tree clicked twice runs both, the second drawn; I2 of part 2's final review)."""
         m = self.model
         scans = self.scans()
         if m.exp is None or not scans:
             self.status.setText('Choose a series: a burn scan, or a series on show')
-            return
-        if self.running:
             return
         try:
             kw = self.kwargs()
         except ValueError as e:
             self.status.setText('Line (keV): %s' % e)
             return
-        self.running = True
+        if self.running:
+            self.pending = True
+            self.status.setText('%s waits for the run in flight' % series_label(scans))
+            return
+        self.running, self.pending, self.notice = True, False, ''
         self.status.setText('Fitting the line of %s…' % series_label(scans))
         exp = m.exp
         w = Worker(lambda: dynamics_job(exp, scans, kw))
@@ -1151,39 +1220,59 @@ class DynamicsPage(QWidget):
         w.done.connect(self._done)          # a slot, not a lambda: the page may go first
         w.start()
 
+    def on_show(self, scans, kw):
+        """Whether a run of ``scans`` with keywords ``kw`` is of the series and settings on show here."""
+        try:
+            return list(scans) == self.scans() and kw == self.kwargs()
+        except ValueError:                  # a Line typed that cannot be read: nothing is of it
+            return False
+
     @pyqtSlot(object)
     def _done(self, out):
+        """A run landed. Of another file: dropped. Of another series or settings than those on show (another picked,
+        the series on show changed, the tree clicked meanwhile): saved, since the item is right with its own recipe,
+        but not drawn, and the page says so. Then a Run asked for meanwhile runs."""
         w = self.sender()
         self.running = False
         if w is None or w.exp is not self.model.exp:           # another file meanwhile: dropped
+            self.pending = False
             self.draw()
             return
-        if isinstance(out, Exception):
-            self.result, self.error = None, out
-        else:
-            self.result, self.error = out, None
+        shown = self.on_show(w.scans, w.kw)
+        failed = isinstance(out, Exception)
+        err, rid = (out if failed else None), None
+        if not failed:
             try:
-                self.save(w.scans, w.kw)
+                rid = self.save(out, w.scans, w.kw)
             except Exception as e:                 # noqa: BLE001 (said on the page)
-                self.error = e
+                err = e
+        if shown:
+            self.result, self.error, self.last_saved = (None if failed else out), err, rid
+        elif not failed and err is None:
+            self.notice = ('The burn test of %s landed after another series or settings were put on show: saved %s, '
+                           'not drawn' % (series_label(w.scans), rid))
+        if self.pending:
+            self.pending = False
+            self.run()
         self.draw()
 
-    def save(self, scans, kw):
-        """The burn test into the workbook in the output folder, once per series and settings, with its recipe."""
+    def save(self, result, scans, kw):
+        """The burn test ``result`` of ``scans`` with keywords ``kw`` into the workbook in the output folder, once
+        per series and settings, with its recipe; the window marks the Data dock's rows of ``scans`` (the model's
+        ``savedOf``; its ``saved`` names the series on show: I3 of part 2's final review). Returns its id."""
         from lss_core import burn, live, workbook
         recipe = burn.fluorescence_script(scans, **kw)
         key = (tuple(scans), recipe)
         if key in self.saved_keys:
             return self.saved_keys[key]
-        kind, its = live.item_for(live.parse(recipe), self.result, scans)
+        kind, its = live.item_for(live.parse(recipe), result, scans)
         wb = workbook.Workbook(self.model.workbook_path())
         same = wb.find_content(workbook.content_key(kind, **its[0]))
         rid = same if same is not None else wb.add_result(kind, recipe=recipe, origin='auto', **its[0])
         if same is None:
             wb.save()
         self.saved_keys[key] = rid
-        self.last_saved = rid
-        self.model.saved.emit(str(rid))
+        self.model.savedOf.emit(str(rid), list(scans))
         return rid
 
     def draw(self):
@@ -1192,14 +1281,15 @@ class DynamicsPage(QWidget):
         r = self.result
         if r is None:
             self.summary.setText('')
-            text = str(self.error) if self.error is not None else ('Running…' if self.running else
-                                                                   'Choose a series and Run')
+            text = (str(self.error) if self.error is not None else 'Running…' if self.running else
+                    self.notice or 'Choose a series and Run')
             self.status.setText(text)
             message_on(self.fig.add_subplot(111), text)
         else:
             burn.plot(r, self.fig, title='S# %d · fluorescence burn' % r.scan)
             self.summary.setText(r.summary())
-            self.status.setText('saved %s' % self.last_saved if self.last_saved else '')
+            self.status.setText('Running…' if self.running else 'Not saved: %s' % self.error if self.error is not None
+                                else 'saved %s' % self.last_saved if self.last_saved else '')
         self.can.draw_idle()
 
 
@@ -1302,7 +1392,16 @@ class ComparePage(base.ComparePage):
         lacking = [e.title() for e in self.shown() if x not in self.names.get(e.rid, []) or
                    y not in self.names.get(e.rid, [])]
         if lacking:
-            notes.append('No %s and %s columns in (not drawn): %s' % (x, y, '; '.join(lacking)))
+            notes.append('Not drawn, no %s or no %s column: %s' % (x, y, '; '.join(lacking)))
+        outside, bare = [], []
+        for e in self.shown():
+            why = self.normalised_why(e)
+            (outside if why == 'outside' else bare if why == 'no error' else []).append(e.title())
+        if outside:
+            notes.append('Not drawn, Qc outside the curve\'s Qz (or its I there 0): %s' % '; '.join(outside))
+        if bare:
+            notes.append('No error at Qc (no point with an error on both sides of it), so no error bars: %s'
+                         % '; '.join(bare))
         if self.kind == 'fluorescence' and self.qcCheck.isChecked() and self.qc is None:
             notes.append('Qc is not a number (1/Å): not normalised' if self.qcEdit.text().strip() else
                          'Type Qc to normalise')
@@ -1311,19 +1410,38 @@ class ComparePage(base.ComparePage):
     def read_more(self, wb):
         self.names = {str(r['id']): self._names(r) for r in wb.results(self.kind)}
 
-    def curve(self, e):
+    def columns_of(self, e):
+        """The (N, 3) x, y, dy of entry ``e`` as saved, in the columns chosen (dy NaN where it has none); empty
+        when it lacks x or y."""
         names = self.names.get(e.rid, [])
         d = np.asarray(e.data, float)
         x, y, dy = self._want()
         if x not in names or y not in names:
             return np.empty((0, 3))
-        c = np.column_stack([d[:, names.index(x)], d[:, names.index(y)],
-                             d[:, names.index(dy)] if dy in names else np.full(len(d), np.nan)])
-        if self._normalising():
+        return np.column_stack([d[:, names.index(x)], d[:, names.index(y)],
+                                d[:, names.index(dy)] if dy in names else np.full(len(d), np.nan)])
+
+    def curve(self, e):
+        c = self.columns_of(e)
+        if self._normalising() and len(c):
             from lss_core import compare
             c = compare.normalise_at(c, self.qc)
         return c
 
+    def normalised_why(self, e):
+        """What normalising at Qc took from entry ``e``: 'outside' (no I at Qc: Qc outside the points, or I 0
+        there; nothing drawn), 'no error' (its errors gone: no point with a finite error on each side of Qc, so the
+        error at Qc is not known, compare.normalise_at; M7 of part 2's final review), or ''."""
+        raw = self.columns_of(e)
+        if not self._normalising() or not len(raw) or not np.any(np.isfinite(raw[:, 1])):
+            return ''
+        c = self.curve(e)
+        if not np.any(np.isfinite(c[:, 1])):
+            return 'outside'
+        if np.any(np.isfinite(raw[:, 2])) and not np.any(np.isfinite(c[:, 2])):
+            return 'no error'
+        return ''
+
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
-Model = FluoModel                     # the registry of expgui/window.py asks every experiment module for Model and PAGES
+Model = FluoModel       # the registry of expgui/window.py asks every experiment module for Model and PAGES

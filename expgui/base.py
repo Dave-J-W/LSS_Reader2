@@ -126,7 +126,9 @@ class ExperimentModel(QObject):
     seriesChanged = pyqtSignal()          # another series on show (its frames, no result yet)
     busy = pyqtSignal(str)                # a reduction started: what
     reduced = pyqtSignal()                # a new result (or an error: ``error``)
-    saved = pyqtSignal(str)               # a result saved in the workbook: its id
+    saved = pyqtSignal(str)               # a result of the series on show saved in the workbook: its id
+    savedOf = pyqtSignal(str, object)     # a page's own result saved, of other scans: (id, its scans) (Fluorescence's
+                                          # Dynamics: a burn's, not the series on show's; I3 of part 2's final review)
 
     KINDS = ()                            # the routed series kinds this experiment keeps (lss_core.series)
     NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS

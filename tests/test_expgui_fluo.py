@@ -3,6 +3,7 @@ model whose every number is an lss_core call: what a page shows must be what a s
 and FluorescenceResult.fit_lines, Fit lines' own path in lss_core.fitlines, Experiment.exafs,
 Experiment.burn_fluorescence), saved once into the workbook in the output folder (never beside the data) and
 compared from it. Synthetic data only: NX school has no MCA."""
+import functools
 import os
 import threading
 import time
@@ -248,6 +249,7 @@ def test_reduce_page_fits_lines_draws_its_checks_saves_and_exports(qapp, recorde
                                    rtol=1e-10)
         assert page.notices.count() == len(r.notices) and page.status.text() == ''
         assert len(page.figI.axes[0].containers) == 2                    # the reader's fit and XeRay
+        assert not page.figC.axes and not page.figE.axes                 # hidden tabs: drawn when shown (M2)
         for k in range(page.tabs.count()):
             page.tabs.setCurrentIndex(k)
             qapp.processEvents()
@@ -496,6 +498,7 @@ def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tm
         box = ex.default_box(Experiment(spec), scans)
         assert m.result.exafs is not None and m.result.exafs_window == pytest.approx(box)
         assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
+        default_rows = np.asarray(m.result.exafs.rows, float)
         page.boxEdit.setText('5.1:5.5')
         page.boxEdit.editingFinished.emit()
         _settle(qapp, m)
@@ -504,6 +507,7 @@ def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tm
         want = Experiment(spec).exafs(scans, window=(5.1, 5.5), channels=None, monitor='Monc', monitor_gain=True,
                                       absorbers='point', errors=None)
         np.testing.assert_array_equal(r.exafs.rows, want.rows)
+        assert not np.array_equal(np.asarray(r.exafs.rows, float), default_rows)     # another box, other sums (M6)
         assert page.figMu.axes and page.figIF.axes
         wb = workbook.Workbook(m.workbook_path())
         assert len(wb.results('exafs')) == 2 and m.last_saved          # the default box's and the typed box's
@@ -594,7 +598,7 @@ def test_the_tree_puts_a_fluorescence_burn_on_dynamics(qapp, recorder, tmp_path)
         w.tree_clicked(it)
         _settle(qapp)
         page = w.pages[('fluorescence', 'dynamics')]
-        assert page.combo.currentData() == [1] and (page.result is not None or page.status.text())
+        assert page.combo.currentData() == [1] and page.result is not None and page.error is None
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -662,4 +666,409 @@ def test_compare_overlays_saved_xfntr_curves_with_a_ratio_and_qc(qapp, recorder,
         assert page.list.count() == 0 and not page.qcCheck.isEnabled()
     finally:
         w.close()
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- the final review's fixes (part 2)
+def _gated_dynamics(monkeypatch):
+    """Dynamics' job held until the gate is set."""
+    gate = threading.Event()
+    real = F.dynamics_job
+
+    def slow(exp, scans, kw):
+        gate.wait(30)
+        return real(exp, scans, kw)
+    monkeypatch.setattr(F, 'dynamics_job', slow)
+    return gate
+
+
+def _burn_item(n):
+    from PyQt5.QtWidgets import QTreeWidgetItem
+    from expgui import window as W
+    it = QTreeWidgetItem(['S# %d · burn-fluo' % n])
+    it.setData(0, W.CELL_ROLE, ('fluorescence', 'dynamics'))
+    it.setData(0, W.CELL_ROLE + 1, [n])
+    return it
+
+
+def test_a_burn_landing_after_another_series_was_picked_is_saved_not_drawn(qapp, recorder, tmp_path, monkeypatch):
+    """I2 of part 2's final review: a run of S# 1 that lands after S# 2 was picked is saved (the item is right, with
+    its own recipe) but not drawn under S# 2's name; the page says so, and S# 2 runs when asked."""
+    gate = _gated_dynamics(monkeypatch)
+    spec = _burn(tmp_path, npts=6, nscans=2)
+    m = F.FluoModel()
+    m.open(spec, str(tmp_path / 'out'), [('S# 1', [1], 'burn-fluo'), ('S# 2', [2], 'burn-fluo')])
+    page = F.DynamicsPage(m)
+    try:
+        page.windowEdit.setText('6.0:6.8')
+        assert page.combo.currentData() == [1]
+        page.run()
+        assert page.running
+        page.combo.setCurrentIndex(page.combo.findData([2]))        # another series picked while S# 1 runs
+        gate.set()
+        _settle(qapp)
+        assert not page.running and page.result is None and page.error is None
+        assert 'S# 1' in page.status.text() and 'not drawn' in page.status.text()
+        assert len(workbook.Workbook(m.workbook_path()).results('burn test')) == 1
+        page.run()
+        _settle(qapp)
+        assert page.result is not None and page.result.scan == 2 and page.status.text().startswith('saved')
+        assert len(workbook.Workbook(m.workbook_path()).results('burn test')) == 2
+    finally:
+        page.close()
+        page.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_the_tree_clicked_twice_runs_both_burns_and_draws_the_second(qapp, recorder, tmp_path, monkeypatch):
+    """I2 of part 2's final review: a second burn clicked in the Data dock while the first runs runs next (it was
+    ignored, and the first's result was drawn under the second's name); each burn's row is marked (I3)."""
+    gate = _gated_dynamics(monkeypatch)
+    spec = _burn(tmp_path, npts=6, nscans=2)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        w.real = True
+        page = w.pages[('fluorescence', 'dynamics')]
+        page.windowEdit.setText('6.0:6.8')
+        w.tree_clicked(_burn_item(1))
+        w.tree_clicked(_burn_item(2))
+        assert page.running and page.pending and page.combo.currentData() == [2]
+        gate.set()
+        _settle(qapp)
+        assert page.result is not None and page.error is None and page.result.scan == 2
+        assert len(workbook.Workbook(w.models['fluorescence'].workbook_path()).results('burn test')) == 2
+        rows = {tuple(s['scans']): s for s in w.session if s['exp'] == 'fluorescence'}
+        assert rows[(1,)]['status'] == rows[(2,)]['status'] == 'reduced'
+        assert rows[(1,)]['result'] != rows[(2,)]['result'] and rows[(2,)]['result'] == str(page.last_saved)
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_burn_saved_marks_its_own_row_in_the_data_dock(qapp, recorder, tmp_path):
+    """I3 of part 2's final review: the Dynamics page's save marks the burn's row, not the rows of the series on
+    show on the other Fluorescence pages."""
+    spec = _burn(tmp_path, npts=6)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        w.session.append(dict(label='S# 5–7', scans=[5, 6, 7], kind='xfntr', exp='fluorescence', stage='reduce',
+                              status='new', result=''))
+        m.scans = [5, 6, 7]                    # another series on show (set by hand: nothing to reduce of it here)
+        w.real = True
+        page = w.pages[('fluorescence', 'dynamics')]
+        page.windowEdit.setText('6.0:6.8')
+        w.tree_clicked(_burn_item(1))
+        _settle(qapp)
+        assert page.result is not None and page.last_saved
+        burn_row = next(s for s in w.session if s['kind'] == 'burn-fluo')
+        assert burn_row['status'] == 'reduced' and burn_row['result'] == str(page.last_saved)
+        assert w.session[-1]['status'] == 'new' and w.session[-1]['result'] == ''
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_burn_running_when_its_window_closes_is_dropped_quietly(qapp, recorder, tmp_path, monkeypatch):
+    """M12 of part 2's final review: the window closed during a Dynamics run; the run lands on no page, nothing is
+    saved and nothing raises."""
+    from PyQt5 import sip
+    gate = _gated_dynamics(monkeypatch)
+    spec = _burn(tmp_path, npts=6)
+    out = str(tmp_path / 'out')
+    w = _window(qapp, spec, out)
+    page = w.pages[('fluorescence', 'dynamics')]
+    page.windowEdit.setText('6.0:6.8')
+    page.run()
+    assert page.running
+    w.close()
+    sip.delete(w)
+    assert sip.isdeleted(page)
+    gate.set()
+    base.wait_workers()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    path = workbook.path_for(spec, out)
+    assert not os.path.exists(path) or not workbook.Workbook(path).results('burn test')
+
+
+def test_the_stop_is_taken_at_once(qapp, recorder, tmp_path, monkeypatch):
+    """M4 of part 2's final review: once "Stop fitting" is pressed, the button and the status say "Stopping…" until
+    the run lands; then Fit lines again."""
+    monkeypatch.setattr(fitlines, 'run', _held_run)
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(sorted(m.exp.scans))
+        page.rangeEdit.setText(XF_RANGE)
+        page.rangeEdit.editingFinished.emit()
+        qapp.processEvents()
+        assert m.running and page.fitButton.text() == 'Stop fitting' and page.fitButton.isEnabled()
+        page.fitButton.click()
+        assert m.running and m.stopping()                             # not landed: no event handled yet
+        assert page.fitButton.text() == F.STOPPING and not page.fitButton.isEnabled()
+        assert page.status.text() == F.STOPPING and w.pages[('fluorescence', 'raw')].status.text() == F.STOPPING
+        _settle(qapp, m)
+        assert page.fitButton.text() == 'Fit lines' and page.fitButton.isEnabled()
+        assert page.status.text() == fitlines.STOPPED
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_stop_with_another_series_queued_leaves_that_series_stopped(qapp, recorder, tmp_path, monkeypatch):
+    """M1 of part 2's final review: another series picked while Fit lines runs is queued behind the run (which is
+    stopped, to be dropped); "Stop fitting" then runs nothing, and the series on show says it was stopped (it said
+    nothing, and the button read "Stop fitting" on). The page asks the model (stop_clicked), not its ``pending``."""
+    from lss_core import progress as progressmod
+    monkeypatch.setattr(fitlines, 'run', _held_run)
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        scans = sorted(m.exp.scans)
+        m.select(scans)
+        page.rangeEdit.setText(XF_RANGE)
+        page.rangeEdit.editingFinished.emit()
+        qapp.processEvents()
+        assert m.running
+        m.select(scans[:3])                    # another series: the run in flight is stopped, to be dropped ...
+        m.reduce()                             # ... and this one queued behind it
+        assert m.running and m.pending and not m.stopping()
+        assert page.fitButton.text() == 'Stop fitting' and page.fitButton.isEnabled()     # the queued run: stoppable
+        page.fitButton.click()
+        assert not m.pending and isinstance(m.error, progressmod.Cancelled)
+        _settle(qapp, m)
+        assert not m.running and m.result is None and isinstance(m.error, progressmod.Cancelled)
+        assert m.scans == scans[:3] and page.status.text() == fitlines.STOPPED
+        assert page.fitButton.text() == 'Fit lines' and not os.path.exists(m.workbook_path())
+        assert not m.ensure()                  # a stopped series is not reduced on show until asked
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_bad_range_goes_when_the_field_is_written_again(qapp, recorder, tmp_path):
+    """M3 of part 2's final review: a Range that could not be read is said until the field is written again from
+    the settings (another page's change): then the box and the status agree."""
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), 'six to seven')
+        assert page.typed_error and page.status.text() == page.typed_error
+        w.pages[('fluorescence', 'raw')].log.setChecked(False)      # another page: the settings written again
+        assert page.rangeEdit.text() == '' and page.typed_error == '' and 'lo:hi' not in page.status.text()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_stop_during_exafs_keeps_the_curve_on_show(qapp, recorder, tmp_path, monkeypatch):
+    """M6 of part 2's final review: "Stop fitting" while an EXAFS curve is made keeps the curve on show, with the
+    box it was made with, and saves nothing for the box stopped."""
+    from lss_core import progress as progressmod
+    spec, scans = _escan(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(scans)
+        _settle(qapp, m)
+        before = m.result
+        assert before.exafs is not None and len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
+        gate, entered = threading.Event(), threading.Event()
+        real = Experiment.exafs
+
+        def held(self, *a, **k):
+            entered.set()
+            gate.wait(30)
+            return real(self, *a, **k)
+        monkeypatch.setattr(Experiment, 'exafs', held)
+        page.boxEdit.setText('5.1:5.5')
+        page.boxEdit.editingFinished.emit()
+        assert m.running and entered.wait(30)
+        page.fitButton.click()
+        assert page.fitButton.text() == F.STOPPING
+        gate.set()
+        _settle(qapp, m)
+        assert isinstance(m.error, progressmod.Cancelled) and m.result is before
+        assert page.status.text() == fitlines.STOPPED and page.stack.currentIndex() == 1 and page.figMu.axes
+        assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_box_is_written_back_exactly(qapp, recorder, tmp_path):
+    """M6 of part 2's final review: the Box field keeps a box as typed, and one set from the settings is written in
+    full (the '%g' round trip cut 5.1234567 to 5.12346, another box)."""
+    spec, scans = _escan(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(scans)
+        _settle(qapp, m)
+        page.boxEdit.setText('5.1234567:5.50')
+        page.boxEdit.editingFinished.emit()
+        _settle(qapp, m)
+        assert m.settings['exafs_window'] == (5.1234567, 5.5) and page.boxEdit.text() == '5.1234567:5.50'
+        m.change(exafs_window=(5.12345678, 5.5))
+        _settle(qapp, m)
+        assert page.boxEdit.text() == '5.12345678:5.5' and F.parse_range(page.boxEdit.text()) == (5.12345678, 5.5)
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_says_what_it_does_not_draw_and_compares_saved_exafs(qapp, recorder, tmp_path):
+    """M7 of part 2's final review: a curve without the column chosen is named, not drawn; EXAFS items are listed
+    and drawn, mu against energy."""
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        red = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(sorted(m.exp.scans))
+        _settle(qapp, m)
+        assert m.result is not None and m.result.outcome is None          # the sums: no XeRay column
+        red.save()
+        page = w.pages[('fluorescence', 'compare')]
+        w.goto('fluorescence', 'compare')
+        page.refresh()
+        assert page.list.count() == 1 and len(page.shown()) == 1 and page.note.text() == ''
+        page.yCombo.setCurrentIndex(page.yCombo.findData('I_xeray'))
+        assert page.note.text() == 'Not drawn, no Qz or no I_xeray column: %s' % page.shown()[0].title()
+    finally:
+        w.close()
+    spec, scans = _escan(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out_e'))
+    try:
+        m = w.models['fluorescence']
+        w.goto('fluorescence', 'reduce')
+        m.select(scans)
+        _settle(qapp, m)
+        assert m.result.exafs is not None and m.last_saved
+        page = w.pages[('fluorescence', 'compare')]
+        w.goto('fluorescence', 'compare')
+        page.kindCombo.setCurrentIndex(page.kindCombo.findData('exafs'))
+        assert page.list.count() == 1 and len(page.shown()) == 1
+        e = page.shown()[0]
+        assert page.columns[e.rid] == ('energy_eV', 'mu')
+        c = page.curve(e)
+        np.testing.assert_allclose(c, np.asarray(m.result.exafs.rows, float)[:, [0, 3, 4]], rtol=1e-12)   # stored
+        assert page.figO.axes[0].get_ylabel() == 'mu' and page.note.text() == ''
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_compare_says_when_normalising_leaves_no_error_at_qc(qapp, recorder, monkeypatch):
+    """M7 of part 2's final review: where no point with an error lies on each side of Qc, normalise_at has no error
+    at Qc to give and every error bar goes: the page says so (it went silently); a Qc outside a curve too."""
+    class Entry:
+        rid, label, saved, note = 'F0001', 'sum', '', ''
+
+        def __init__(self, data):
+            self.data = np.asarray(data, float)
+
+        def title(self):
+            return self.rid
+    page = F.ComparePage(F.FluoModel())
+    try:
+        page.names = {'F0001': ['Qz', 'I', 'dI']}
+        page.columns = {'F0001': ('Qz', 'I / I(Qc)')}
+        page.qcCheck.setChecked(True)
+        page.qc = 0.015
+        bare = Entry([[0.01, 1.0, np.nan], [0.02, 2.0, np.nan], [0.03, 3.0, 0.3]])
+        assert page.normalised_why(bare) == 'no error' and np.all(np.isnan(page.curve(bare)[:, 2]))
+        good = Entry([[0.01, 1.0, 0.1], [0.02, 2.0, 0.2], [0.03, 3.0, 0.3]])
+        assert page.normalised_why(good) == ''
+        page.qc = 0.5
+        assert page.normalised_why(good) == 'outside'
+        page.qc = 0.015
+        monkeypatch.setattr(page, 'shown', lambda: [bare])
+        page.draw()
+        assert 'No error at Qc' in page.note.text() and 'F0001' in page.note.text()
+        page.qc = None                                               # not normalised: nothing to say of it
+        assert page.normalised_why(bare) == ''
+    finally:
+        page.close()
+        page.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_fit_lines_on_the_page_skips_the_width_check_without_raw_counts(qapp, recorder, tmp_path, monkeypatch):
+    """M14 of part 2's final review: the channel-width test needs raw counts; without them the page skips it, as the
+    window's mcaWidthCheck does (one rule, fitlines.raw_width_check), and fits."""
+    from lss_core.experiment import width_check
+    spec = _xf(tmp_path)
+    exp = Experiment(spec)
+    real_flu, real_sp = Experiment.fluorescence, Experiment.spectra
+    state = dict(after=False)
+
+    @functools.wraps(real_flu)                 # its signature read (fitlines.fluorescence_recipe's default window)
+    def flu(self, *a, **k):
+        out = real_flu(self, *a, **k)
+        state['after'] = True                  # the spectra the page reads after the sums: no raw counts
+        return out
+
+    def sp(self, *a, **k):
+        got = real_sp(self, *a, **k)
+        if not state['after']:
+            return got
+        return [(s, n, {kk: v for kk, v in d.items() if kk != 'Vortex'}, p) for s, n, d, p in got]
+    monkeypatch.setattr(Experiment, 'fluorescence', flu)
+    monkeypatch.setattr(Experiment, 'spectra', sp)
+    r = F.fluo_job(exp, sorted(exp.scans), dict(F.DEFAULTS, range_ev=XF_RANGE))
+    assert r.outcome is not None and r.outcome.empty == '' and len(r.flu.rows[0]) == 7
+    assert fitlines.raw_width_check([{}], {}) == ('', None) and fitlines.raw_width_check([None], {}) == ('', None)
+    raw = np.ones(600) * 1.5
+    assert fitlines.raw_width_check([{'Vortex': raw}], {})[0] == width_check([raw], {})[0]
+    assert recorder.exceptions == []
+
+
+def test_the_private_test_judges_an_error_by_where_it_was_raised(qapp, recorder, tmp_path):
+    """I1 of part 2's final review: the private real-data test counts "the core fails too" only for an error raised
+    in lss_core (an MCA file missing beside the SPEC file: os.stat in the cache), followed through a FitFailed to its
+    cause, and a failure of the page's own code (expgui/) as the page's."""
+    from lss_core import exafs as ex
+    from test_private_expgui_fluo import cause, origin
+    spec = _xf(tmp_path)
+    exp = Experiment(spec)
+    name = os.path.basename(spec)
+    scans = sorted(exp.scans)
+    os.remove(os.path.join(exp.mca_folder, '%s_%d_mca' % (name, scans[0])))
+    m = F.FluoModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    m.select(scans)
+    assert m.reduce()
+    _settle(qapp, m)
+    assert isinstance(m.error, OSError)                    # raised in the worker, kept by the model
+    where, module = origin(m.error)
+    assert where == 'core' and module.startswith('lss_core/')
+    espec, escans = _escan(tmp_path)
+    eexp = Experiment(espec)
+    try:
+        F.fluo_job(eexp, escans, dict(F.DEFAULTS, exafs_window=('a', 'b')))     # the page's own code fails
+    except ValueError as e:
+        assert origin(e) == ('page', 'expgui/fluo.py')
+    else:
+        raise AssertionError('the page\'s job read a box of letters')
+    try:
+        try:
+            ex.default_box(eexp, [])
+        except ValueError as e:
+            raise F.FitFailed('Fit lines failed') from e
+    except F.FitFailed as e:
+        assert isinstance(cause(e), ValueError) and origin(e) == ('core', 'lss_core/exafs.py')
     assert recorder.exceptions == []

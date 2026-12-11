@@ -274,6 +274,7 @@ class ExperimentWindow(QMainWindow):
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
+            model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
             model.busy.connect(lambda text: self.statusBar().showMessage(text))
             model.reduced.connect(self.result_made)
         self.build_menus()
@@ -452,10 +453,14 @@ class ExperimentWindow(QMainWindow):
     def result_made(self):
         self.refresh_tree()
 
-    def result_saved(self, rid, exp='reflectivity'):
+    def result_saved(self, rid, exp='reflectivity', scans=None):
+        """A result ``rid`` of experiment ``exp`` saved: the Data dock's rows of its scans read "reduced". ``scans``:
+        the scans the result is of (a page's own result, as Fluorescence's Dynamics' burn: the model's ``savedOf``);
+        None: the model's series on show (its ``saved``)."""
         model = self.models[exp]
+        of = set(model.scans if scans is None else (int(n) for n in scans))
         for s in self.session:     # every row of the experiment inside the saved scans (one result may span several)
-            if s['exp'] == model.NAME and s['scans'] and set(s['scans']) <= set(model.scans):
+            if s['exp'] == model.NAME and s['scans'] and set(s['scans']) <= of:
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
