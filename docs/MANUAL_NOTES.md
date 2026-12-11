@@ -2280,3 +2280,17 @@ One line per changed interaction; the sections above give the details, `docs/not
   - The originals stay: delete them yourself once you trust the copy.
   - A frame the check refuses is copied uncompressed and listed in `tiffpack_manifest.csv`.
   - MCA spectra and SPEC files are not compressed (owner, 2026-12-11).
+
+## Tools > Reflectivity patching: absorber transmission at a setting and an energy (2026-12-11)
+
+- **What:** for SPEC's `abs n` (one or more settings, or all) at an energy, this prints:
+  - the calibrated foils in and their aluminium thickness;
+  - the transmission with its error, and the factor 1/T;
+  - the nominal 50 µm-per-unit transmission beside it.
+
+  `python -m lss_core.absorbers 10 52 2` does the same from the command line.
+- **When:** to know what a configuration lets through, for example before choosing absorbers for a direct beam.
+- **Caveats:**
+  - The foils were measured at 10 keV and are assumed to be aluminium up to 15 keV (owner, 2026-12-11).
+  - Above 15 keV the number is marked "aluminium assumed": the foils there are not known (copper at 30 keV).
+  - A transmission like 2 × 10⁻⁹ (abs 52) assumes the foils simply add; nobody measured one that large.

@@ -2,7 +2,8 @@
 
 At ChemMatCARS 15-ID-C each absorber unit is 50 µm more aluminium at
 10 keV and at every lower energy (the foils are not changed below 10 keV);
-at 30 keV the foils are copper (owner, 2026-11-17). SPEC's ``#A`` gives the
+at 30 keV the foils are copper (owner, 2026-11-17). Aluminium is assumed up
+to 15 keV (owner, 2026-12-11; ``AL_MAX_KEV``). SPEC's ``#A`` gives the
 number of units n, and the beam is attenuated by absfac**-n with
 
     absfac = exp(μ/ρ · ρ · t)      (Beer–Lambert)
@@ -39,6 +40,7 @@ absfac**n. ``attenuation(absfac, n)`` is the one place the reader turns a
 setting into a factor; with a number it is absfac**n exactly as before.
 """
 import math
+import sys
 
 HC_KEV_ANGSTROM = 12.39842      # keV·Å, the constant the program uses for E = hc/λ
 
@@ -52,7 +54,8 @@ AL_MU_RHO_10KEV = 26.23        # cm²/g, the 10 keV row above
 AL_DENSITY = 2.699             # g/cm³ (NIST SRD 126, Table 1; from memory)
 UNIT_THICKNESS_UM = 50.0       # µm of Al per absorber unit (owner)
 
-AL_MAX_KEV = 10.52             # Al foils at 10.52 keV and below, incl. 10.05 (owner, D28, D30; 2026-11-18)
+AL_MAX_KEV = 15.0              # Al foils up to 15 keV (owner, 2026-12-11: "assume we use aluminum up to 15 keV";
+                               # was 10.52 keV, D28, D30, 2026-11-18)
 ENERGY_STEP_KEV = 0.01         # energies are rounded to 10 eV first: 1.24 Å (9.9987 keV)
                                # and 1.239835 Å (10.00004 keV) are both "10 keV"
 CU_KEV = 30.0                  # Cu foils at 30 keV (owner, D28); thickness not known
@@ -99,7 +102,7 @@ def factor_at(energy):
     if abs(e - CU_KEV) <= 0.5:
         return None, '%.2f keV: Cu foils, unit thickness not known yet' % e
     return None, ('%.2f keV: the foils used at this energy are not known '
-                  '(Al at <= 10.52 keV, Cu at 30 keV)' % e)
+                  '(Al at <= %g keV, Cu at 30 keV)' % (e, AL_MAX_KEV))
 
 
 # --- calibrated foils (measured) ------------------------------------------
@@ -122,7 +125,7 @@ CAL_STEP_SCATTER = 0.005
 CAL_HIGH_QZ = 0.25             # 1/Å
 CAL_HIGH_QZ_SCALE = 3.2
 CAL_ENERGY_KEV = 10.0
-# Used at every energy of the Al foils (the Al table's 2 keV up to 10.52 keV),
+# Used at every energy of the Al foils (the Al table's 2 keV up to AL_MAX_KEV, 15 keV since 2026-12-11),
 # with μ of Al at the energy (owner, 2026-12-02: "Yes, extend them"). Until
 # then 9.70-10.30 keV only, because nobody knew whether the 10 keV thicknesses
 # carry to other energies (DATA_NEEDS row 25). The scatter of energy scans
@@ -220,3 +223,86 @@ def attenuation(absfac, n, power=1):
         return absfac.factor(n) ** power
     return absfac ** n if power == 1 else absfac ** (power * n)
 
+
+
+# --- the transmission of a setting, for people and other programs (2026-12-11) ---------------------------------
+
+def transmission(energy, n):
+    """What the foils at SPEC setting ``n`` (``abs n``, ``#A``) let through at ``energy`` (keV), as a dict:
+
+    - ``energy_kev`` (rounded to 10 eV), ``setting``, ``foils``: the foils in, by their weight in units (n = their
+      sum: 52 = 4 + 16 + 32), and ``thickness_um``, their calibrated Al-equivalent thickness;
+    - ``transmission`` (T, 0 to 1), ``rel_error`` (relative, 1 sigma: the run-to-run spread of the foils in, plus
+      CAL_STEP_SCATTER; 0 at n = 0) and ``factor`` = 1/T, what a count at setting n is multiplied by;
+    - ``nominal_transmission``: with 50 µm Al per unit instead, for comparison;
+    - ``aluminium_assumed``: True above AL_MAX_KEV (15 keV), where the foils are not known (copper at 30 keV): the
+      number is then right only if aluminium foils were in. ``note`` says which.
+
+    Always a number for an energy inside the Al table (2 to 100 keV); ValueError outside it or for n outside 0-63.
+    """
+    e = round(round(float(energy) / ENERGY_STEP_KEV) * ENERGY_STEP_KEV, 2)
+    f = Foils(energy_kev=e)                       # ValueError outside the Al table
+    t, rel = f.step(n, 0)
+    n = int(n)
+    assumed = e > AL_MAX_KEV
+    if assumed:
+        note = ('aluminium assumed: the foils used above %g keV are not known (copper at %g keV), so this is right '
+                'only if the aluminium foils were in' % (AL_MAX_KEV, CU_KEV))
+    else:
+        note = ('calibrated foils (measured at %g keV on 389 joins; checked against data at 7.1-7.8 keV; aluminium '
+                'assumed up to %g keV)' % (CAL_ENERGY_KEV, AL_MAX_KEV))
+    return {'energy_kev': e, 'setting': n, 'foils': [2 ** k for k, b in enumerate(f._bits(n)) if b],
+            'thickness_um': round(f.thickness(n), 1), 'transmission': t, 'rel_error': rel, 'factor': 1.0 / t,
+            'nominal_transmission': math.exp(-f.mu_per_um * UNIT_THICKNESS_UM * n),
+            'aluminium_assumed': assumed, 'note': note}
+
+
+def _setting(text):
+    """52 from '52', 'abs 52' or 'abs52' (any case)."""
+    s = str(text).strip().lower()
+    if s.startswith('abs'):
+        s = s[3:].strip()
+    return int(s)
+
+
+def _line(r):
+    foils = '+'.join(str(u) for u in r['foils']) or 'none'
+    err = ' +/- %.1f %%' % (100 * r['rel_error']) if r['rel_error'] else ''
+    return ('abs %d at %.2f keV: foils %s in (%.1f um Al), transmission %.4g%s (factor %.4g); nominal 50 um per '
+            'unit: %.4g' % (r['setting'], r['energy_kev'], foils, r['thickness_um'], r['transmission'], err,
+                            r['factor'], r['nominal_transmission']))
+
+
+def main(argv=None):
+    """``python -m lss_core.absorbers ENERGY SETTING [SETTING ...]``: see ``docs/SCRIPTING.md``."""
+    import argparse
+    import json
+    ap = argparse.ArgumentParser(prog='python -m lss_core.absorbers',
+                                 description='Transmission of the absorber foils at a SPEC setting (abs n) and an '
+                                             'energy, with the calibrated foils.')
+    ap.add_argument('energy', type=float, help='photon energy in keV (or the wavelength in A with --angstrom)')
+    ap.add_argument('settings', nargs='*', default=None,
+                    help="SPEC's absorber settings, 0-63: 52, 'abs 52' or abs52 (default: every setting)")
+    ap.add_argument('--angstrom', action='store_true', help="ENERGY is the wavelength in A (SPEC's #W line)")
+    ap.add_argument('--json', action='store_true', help='one JSON object per setting, for other programs')
+    args = ap.parse_intermixed_args(argv)
+    energy = energy_kev(args.energy) if args.angstrom else args.energy
+    words = ' '.join(args.settings or []).replace(',', ' ').lower().replace('abs ', 'abs').split()
+    try:
+        rows = [transmission(energy, _setting(w)) for w in words] if words else \
+            [transmission(energy, n) for n in range(64)]
+    except ValueError as exc:
+        print('refused:', exc, file=sys.stderr)
+        return 2
+    if args.json:
+        for r in rows:
+            print(json.dumps(r))
+        return 0
+    for r in rows:
+        print(_line(r))
+    print('note: ' + rows[0]['note'])
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

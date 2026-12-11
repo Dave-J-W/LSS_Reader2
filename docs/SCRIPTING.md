@@ -334,11 +334,21 @@ None, so library code never tests for None. No Qt object may be touched inside t
 
 ## Absorbers and the known ratio (2026-11-18)
 
-- `absorbers.calibrated(E_keV)`: the calibrated foils (every Al energy, ≤ 10.52 keV),
+- `absorbers.calibrated(E_keV)`: the calibrated foils (every Al energy, ≤ 15 keV),
   or None. Pass it as `absfac=` wherever a number was accepted
   (`exp.fluorescence(..., absfac=absorbers.calibrated(10.0))`); the
   factor at setting n is then `foils.factor(n)`.
 - `foils.step(n_a, n_b)`: (ratio, relative error) between two settings.
+- `absorbers.transmission(E_keV, n)` (2026-12-11): what SPEC's `abs n` lets through, as a dict: `foils` (the
+  foils in, by weight: 52 = 4 + 16 + 32), `thickness_um`, `transmission`, `rel_error` (1 sigma), `factor` = 1/T,
+  `nominal_transmission` (50 µm Al per unit), `aluminium_assumed` and `note`. Always a number from 2 to 100 keV;
+  above 15 keV it is marked `aluminium_assumed`, since the foils there are not known (copper at 30 keV). From
+  the command line (Tools > Reflectivity patching > "Absorber transmission" is the same):
+
+      python -m lss_core.absorbers 10 abs 52 abs 2       # one line per setting, then a note
+      python -m lss_core.absorbers 1.23984 --angstrom 3  # the energy from SPEC's #W wavelength
+      python -m lss_core.absorbers 7.5                   # every setting, 0-63
+      python -m lss_core.absorbers 10 52 --json          # one JSON object per setting, for other programs
 - `exp.reflectivity(..., factors={join: (factor, error)})`: use these
   instead of the fitted patch factor at those joins (join 0 is the first
   pair). The window writes this when it used the known ratio.
@@ -470,7 +480,7 @@ water's) are the subphase's. `orso.edge_sqz(ref.ref, qc=0.0217, energy_kev=10.0)
     orso.write_ort('run.ort', ref.ref, spec_path, [6, 7, 8, 9], 1.23984, sqz='edge', qc=0.0217)
 
 The absorber factor (2026-11-29): `exp.cut` and `exp.fluorescence` take each scan's from its energy, as the window's
-"from E" does: the calibrated foils at every Al energy (≤ 10.52 keV), else 50 µm Al per unit at the energy
+"from E" does: the calibrated foils at every Al energy (≤ 15 keV), else 50 µm Al per unit at the energy
 (`exp.absorber_model(scan)`; `absfac=` overrides it, a number per unit or `absorbers.calibrated(10.0)`). Before
 2026-11-29 the default was 1.4247 per unit at any energy; a recipe without `absfac=` written then remakes that way.
 
