@@ -2268,3 +2268,27 @@ One line per changed interaction; the sections above give the details, `docs/not
   - The window's own Fit lines still holds the series' width. Where the width grows with the count rate, the two
     differ by several per cent (C135).
   - Run it on private data into a folder outside the repository.
+
+## The tabs' divisions can be dragged (2026-12-11, #585)
+
+Owner, 2026-12-11: "make sure that all the panes are resizable (within reason). I find many large screen divisors
+unmovable ... Also make the look of the tabs per se more easy to see, like the experimental view". Every large
+division of a tab is a bar (a splitter) that can be dragged. Each bar's tooltip says what it shares. No pane can be
+dragged to nothing, and each bar's place is kept between sessions (preference `splitter_sizes`, by the bar's name; the
+MCA spectra's bar keeps `mca_split`). A kept place with a size missing or 0 is ignored: the bar starts where it did
+before. A row of small controls above or below a plot stays where it is.
+
+- **Pilatus:** the frames | the close-up of the signal box (as before), and now the close-up above its profiles.
+- **GID:** the first and last frames above their line cuts (as before; now kept between sessions).
+- **Reflectivity:** the Qz list with its settings | the frame's close-up | the bad pixels; the close-up | its profiles;
+  the whole top (with the point's Q, R and errors) above the data lists, curve and reference files, which are still
+  side by side (the .ui's splitter, now named `refDataSplitter`, kept between sessions too).
+- **MCA:** the plots | the controls with the two lists; the integrals' list above the files' list; the spectra above
+  their integrals (as before).
+- **Plot, 2D_Plot:** the plot | the file list with its controls.
+- **Dynamics:** the line cuts with the frame list | the panels over time (as before); now the cuts above the frame list.
+- **Compare:** the saved curves | the plot (as before; now kept between sessions).
+- **Burn test > Compare models:** the models' plots above their table (now kept between sessions).
+- **Unchanged:** SpecPlot, Line/Area Cuts, the burn test's Trends, Dose or time and Frame fits, the MCA Fit check
+  pages (one plot between rows of controls each); the Timeline's lane labels (placed beside their lanes); the GID
+  result on the Pilatus tab (its profiles share the map's axes, so they keep its column and row).

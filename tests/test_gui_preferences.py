@@ -96,6 +96,7 @@ def test_settings_are_saved_and_read_back(window, qapp, recorder):
                       'export_folder': '',                                  # F105: no export folder yet (2026-11-25)
                       'export_all_formats': ['ref', 'rrf', 'txt'],          # #287: File > Export all's ticks (2026-12-01)
                       'mca_range': '0:100000', 'mca_split': [],               # the MCA Range and split, kept (2026-12-01)
+                      'splitter_sizes': {},                                 # the tabs' splitters, none dragged (#585)
                       'worker_processes': True,                             # the burn's frames on worker processes (#424, 2026-12-03)
                       'timeline_dose': False,                               # kept at a restart since #465 plan 3
                       'burn_estimator_2026_11_28': False,                   # the burn options' mark (#143), kept

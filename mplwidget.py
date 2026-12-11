@@ -683,8 +683,12 @@ class MplCanvas(FigureCanvas):
 		else:
 			QToolTip.hideText()
 
+	plot_key = None		# a name for the plots' keys that stays when the canvas moves (#585: into a splitter)
+
 	def plot_name(self):
-		"""This canvas's name in the plots' keys (its widget's object name)."""
+		"""This canvas's name in the plots' keys (``plot_key``, else its widget's object name)."""
+		if self.plot_key:
+			return self.plot_key
 		p = self.parent()
 		return (p.objectName() if p is not None else '') or self.objectName() or 'plot'
 

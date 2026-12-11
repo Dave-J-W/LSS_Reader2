@@ -55,6 +55,8 @@ class ModelComparePage(QWidget):
             'shows a pattern rather than scatter.' % round(100 * trends.PLAUSIBLE))
         v.addWidget(self.summaryLabel)
         split = QSplitter(Qt.Vertical, self)
+        split.setObjectName('burnCompareSplitter')       # handle and kept sizes: the window's keepSplitter (#585)
+        self.splitter = split
         self.plotWidget = MplWidget(split)
         self.plotWidget.setObjectName('burnComparePlotWidget')
         self.plotWidget.canvas.setToolTip(
