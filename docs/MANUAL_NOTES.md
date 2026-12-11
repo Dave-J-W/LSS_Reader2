@@ -1330,6 +1330,12 @@ stable (burn tests), the confident 5 % time.
     - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
       sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines
       is the scan number (the dialogs print it plus one).
+  - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
+    ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
+    Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"
+    (it read "g_l2_g_l3"). With "use typed centres", a count that is not one per selected scan says so ("Please
+    type one centre per selected scan: 1 typed for 2 scans"), and text that is not numbers says it could not be
+    read; before, the first said "select at least two scans at different incident angles" and the second raised.
 
 ## Tools menu and Tools window (2026-11-23, F84)
 

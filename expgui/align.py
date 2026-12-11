@@ -36,6 +36,7 @@ from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialo
 from . import base
 from .base import MUTED, ExperimentModel, Worker, figure_card, left_column, message_on, scans_text, series_label
 
+from lss_core import alignment
 from views.plot import SCAN_COLOURS
 
 KINDS = ('alignment', 'direct_beam')
@@ -115,30 +116,9 @@ def height_numbers(sg):
 
 # ---------------------------------------------------------------- the dialogs' text (Calculations menu)
 
-def geometry_lines(kind, fit, scans, g_l2, g_l3=None):
-    """The lines the main window's g_l2 or g_l3 dialog writes (``g_l2plot``, ``g_l3plot``) for ``fit`` (a
-    ``lss_core.alignment.GeometryFit``) of ``scans``, with the old values ``g_l2`` (and ``g_l3``) per scan. The scan
-    column holds the scan number (the dialogs print it plus one, a leftover of row indices)."""
-    nom, cen = ('Sh Nom', 'Sh Cen') if kind == 'g_l2' else ('Oh Nom', 'Oh Cen')
-    out = []
-    for title, nominal in ((':Old Values:', fit.old_nominal), (':New Values:', fit.new_nominal)):
-        out += [title, '-----------------------------------------', 'Scan \t Alpha \t %s \t %s \t N-C' % (nom, cen)]
-        for j, n in enumerate(scans):
-            out.append('%d \t %.5f \t %.4f\t %.4f \t %.4f ' % (n, fit.alpha[j], nominal[j], fit.centre[j],
-                                                               nominal[j] - fit.centre[j]))
-        out.append('')
-    if kind == 'g_l2':
-        out += ['old g_l2\t= %.3f' % g_l2[0], 'new g_l2\t= %.3f' % fit.length, 'offset\t= %.3f' % fit.offset]
-    else:
-        out += ['old (g_l2-g_l3)\t= %.3f' % (g_l2[0] - g_l3[0]), 'new (g_l2-g_l3)\t= %.3f' % fit.length,
-                'offset\t\t= %.3f' % fit.offset]
-    return out
-
-
-def absorber_lines(scan, fit):
-    """The fields of the main window's absorber-ratio dialog (``calabsrat``), one per line."""
-    return ['Scan:\t%d' % scan, 'Absorber Ratio:\t%s%s' % (fit.ratio, '' if fit.converged else ' (not converged)'),
-            'I_source (ph/s):\t%.3e' % fit.source, 'Dead time (S):\t%.3e' % fit.dead]
+# One copy for both windows, in lss_core (M4 of the final review): the Alignment page prints the scan number
+# in the Scan column and field, the main window's dialogs the number plus one.
+absorber_lines = alignment.absorber_lines
 
 
 # ---------------------------------------------------------------- the model
@@ -315,7 +295,7 @@ class AlignModel(ExperimentModel):
         except ValueError as e:
             self.last_tool = (kind, e, [])
             raise
-        lines = geometry_lines(kind, fit, scans, g_l2, g_l3)
+        lines = alignment.geometry_lines(fit, scans, g_l2, g_l3)
         if left:
             lines += ['', 'left out: ' + '; '.join('S# %d %s' % kv for kv in left.items())]
         self.last_tool = (kind, fit, lines)

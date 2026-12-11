@@ -2,7 +2,8 @@
 
 Moved out of ``MainWindow`` (``g_lfunction``, ``g_l2plot``, ``g_l3plot``, ``absratiofunction``, ``calabsrat``) so
 that the dialogs and the Alignment page call one set of fits. The numbers are those the dialogs always printed:
-``scipy.optimize.leastsq`` with the same starts, residuals and ``maxfev``.
+``scipy.optimize.leastsq`` with the same starts, residuals and ``maxfev``. The dialogs' text lines are made here
+too (``geometry_lines``, ``absorber_fields``), so that both windows print one copy of them.
 """
 from dataclasses import dataclass
 
@@ -123,3 +124,49 @@ def fit_absorber_ratio(absorber, counts, monc, seconds):
             best, start = data, 'data'
     fp = best[0]
     return AbsorberRatio(x, y, float(fp[0]), float(fp[1]), float(fp[2]), bool(best[1]), start)
+
+
+# ---------------------------------------------------------------- the dialogs' text (one copy for both windows)
+
+def geometry_lines(fit, labels, g_l2, g_l3=None):
+    """The text lines of a g_l2 or g_l3 calibration (``fit.kind``), as ``MainWindow.g_l2plot`` / ``g_l3plot`` and
+    the experiment layout's Alignment page write them: the old and the new values per scan (Scan, Alpha, the
+    nominal and the fitted centre, nominal - centre), each block followed by an empty line (''), then the old and
+    the new length and the offset.
+
+    ``labels``: what the Scan column prints for each scan, in ``fit``'s order (the main window prints the scan
+    number plus one, a leftover of row indices; the Alignment page the scan number). ``g_l2`` (and, for g_l3,
+    ``g_l3``): the old values per scan, as the fit was given them. Plain text, no Qt: each window writes the lines
+    its own way."""
+    g_l2 = np.broadcast_to(np.asarray(g_l2, dtype=float), np.shape(fit.alpha))
+    nom, cen = ('Sh Nom', 'Sh Cen') if fit.kind == 'g_l2' else ('Oh Nom', 'Oh Cen')
+    out = []
+    for title, nominal in ((':Old Values:', fit.old_nominal), (':New Values:', fit.new_nominal)):
+        out += [title, '-----------------------------------------', 'Scan \t Alpha \t %s \t %s \t N-C' % (nom, cen)]
+        for j, label in enumerate(labels):
+            out.append('%s \t %.5f \t %.4f\t %.4f \t %.4f ' % (label, fit.alpha[j], nominal[j], fit.centre[j],
+                                                               nominal[j] - fit.centre[j]))
+        out.append('')
+    if fit.kind == 'g_l2':
+        out += ['old g_l2\t= %.3f' % g_l2[0], 'new g_l2\t= %.3f' % fit.length, 'offset\t= %.3f' % fit.offset]
+    else:
+        g_l3 = np.broadcast_to(np.asarray(g_l3, dtype=float), np.shape(fit.alpha))
+        out += ['old (g_l2-g_l3)\t= %.3f' % (g_l2[0] - g_l3[0]), 'new (g_l2-g_l3)\t= %.3f' % fit.length,
+                'offset\t\t= %.3f' % fit.offset]
+    return out
+
+
+def absorber_fields(label, fit):
+    """The fields of the absorber-ratio dialog (``MainWindow.calabsrat``) for ``fit`` (``fit_absorber_ratio``):
+    (scan, ratio, source, dead time) as text; ``label`` is what the scan field shows (the main window prints the
+    scan number plus one, the Alignment page the scan number). " (not converged)" follows a ratio whose fit did
+    not converge."""
+    return ('%s' % label, '%s%s' % (fit.ratio, '' if fit.converged else ' (not converged)'), '%.3e' % fit.source,
+            '%.3e' % fit.dead)
+
+
+def absorber_lines(label, fit):
+    """``absorber_fields`` one per line, each named as in the dialog (the Alignment page's text box)."""
+    scan, ratio, source, dead = absorber_fields(label, fit)
+    return ['Scan:\t%s' % scan, 'Absorber Ratio:\t%s' % ratio, 'I_source (ph/s):\t%s' % source,
+            'Dead time (S):\t%s' % dead]

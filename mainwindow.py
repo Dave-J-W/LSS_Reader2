@@ -16836,7 +16836,10 @@ class MainWindow (QMainWindow):
             self.messageBox('Please select at least two scans taken at different incident angles for this calibration.')
             return
         if self.uig_l2.g_l2centercheckBox.checkState()!=0:
-            self.g_l2center=list(map(float, str(self.uig_l2.g_l2CenterLineEdit.text()).split(',')))
+            typed=self._typed_centres(self.uig_l2.g_l2CenterLineEdit.text(),len(self.g_l2alpha))
+            if typed is None:
+                return
+            self.g_l2center=typed
         try:
             fit=alignment.fit_g_l2(self.g_l2alpha,self.g_l2center,self.g_l2)
         except ValueError:
@@ -16844,25 +16847,20 @@ class MainWindow (QMainWindow):
             return
         fp=[fit.offset,fit.length]
         self._gl_plot(self.uig_l2.g_l2plotWidget.canvas,self.g_l2alpha,self.g_l2center,fp,'g_l2= %.3f'%fp[1],'Sh_Center [mm]')
-        self.uig_l2.g_l2TextBrowser.append(':Old Values:')
-        self.uig_l2.g_l2TextBrowser.append('-----------------------------------------')
-        self.uig_l2.g_l2TextBrowser.append('Scan \t Alpha \t Sh Nom \t Sh Cen \t N-C' )
-        j=0
-        for i in self.selectedScanNums:
-            self.uig_l2.g_l2TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l2alpha[j]+'\t %.4f'%fit.old_nominal[j]+'\t %.4f '%self.g_l2center[j]+'\t %.4f '%(fit.old_nominal[j]-self.g_l2center[j]))
-            j=j+1
-        self.uig_l2.g_l2TextBrowser.append('\n')
-        self.uig_l2.g_l2TextBrowser.append(':New Values:')
-        self.uig_l2.g_l2TextBrowser.append('-----------------------------------------')
-        self.uig_l2.g_l2TextBrowser.append('Scan \t Alpha \t Sh Nom \t Sh Cen \t N-C' )
-        j=0
-        for i in self.selectedScanNums:
-            self.uig_l2.g_l2TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l2alpha[j]+'\t %.4f'%fit.new_nominal[j]+'\t %.4f '%self.g_l2center[j]+'\t %.4f '%(fit.new_nominal[j]-self.g_l2center[j]))
-            j=j+1
-        self.uig_l2.g_l2TextBrowser.append('\n')
-        self.uig_l2.g_l2TextBrowser.append('old g_l2\t= %.3f'%self.g_l2[0])
-        self.uig_l2.g_l2TextBrowser.append('new g_l2\t= %.3f'%fp[1])
-        self.uig_l2.g_l2TextBrowser.append('offset\t= %.3f'%fp[0])
+        # the lines are lss_core.alignment's (one copy with the experiment layout); '' is the dialog's blank line
+        for line in alignment.geometry_lines(fit,[i+1 for i in self.selectedScanNums],self.g_l2):
+            self.uig_l2.g_l2TextBrowser.append(line or '\n')
+
+    def _typed_centres(self,text,n):   # the g_l dialogs' "use typed centres": one number per scan, or a message and None
+        try:
+            centres=list(map(float, str(text).split(',')))
+        except ValueError:
+            self.messageBox('The typed centres could not be read: type one number per selected scan, separated by commas.')
+            return None
+        if len(centres)!=n:
+            self.messageBox('Please type one centre per selected scan: %d typed for %d scan%s.'%(len(centres),n,'' if n==1 else 's'))
+            return None
+        return centres
         
     def calg_l3(self):
         if not self.calScansReady():
@@ -16898,7 +16896,10 @@ class MainWindow (QMainWindow):
             self.messageBox('Please select at least two scans taken at different incident angles for this calibration.')
             return
         if self.uig_l3.g_l3centercheckBox.checkState()!=0:
-            self.g_l3center=list(map(float, str(self.uig_l3.g_l3CenterLineEdit.text()).split(',')))
+            typed=self._typed_centres(self.uig_l3.g_l3CenterLineEdit.text(),len(self.g_l3alpha))
+            if typed is None:
+                return
+            self.g_l3center=typed
         try:
             fit=alignment.fit_g_l3(self.g_l3alpha,self.g_l3center,self.g_l2,self.g_l3)
         except ValueError:
@@ -16906,25 +16907,9 @@ class MainWindow (QMainWindow):
             return
         fp=[fit.offset,fit.length]
         self._gl_plot(self.uig_l3.g_l3plotWidget.canvas,self.g_l3alpha,self.g_l3center,fp,'g_l2-g_l3= %.3f'%fp[1],'Oh_Center [mm]')
-        self.uig_l3.g_l3TextBrowser.append(':Old Values:')
-        self.uig_l3.g_l3TextBrowser.append('-----------------------------------------')
-        self.uig_l3.g_l3TextBrowser.append('Scan \t Alpha \t Oh Nom \t Oh Cen \t N-C' )
-        j=0
-        for i in self.selectedScanNums:
-            self.uig_l3.g_l3TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l3alpha[j]+'\t %.4f'%fit.old_nominal[j]+'\t %.4f '%self.g_l3center[j]+'\t %.4f '%(fit.old_nominal[j]-self.g_l3center[j]))
-            j=j+1
-        self.uig_l3.g_l3TextBrowser.append('\n')
-        self.uig_l3.g_l3TextBrowser.append(':New Values:')
-        self.uig_l3.g_l3TextBrowser.append('-----------------------------------------')
-        self.uig_l3.g_l3TextBrowser.append('Scan \t Alpha \t Oh Nom \t Oh Cen \t N-C' )
-        j=0
-        for i in self.selectedScanNums:
-            self.uig_l3.g_l3TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l3alpha[j]+'\t %.4f'%fit.new_nominal[j]+'\t %.4f '%self.g_l3center[j]+'\t %.4f '%(fit.new_nominal[j]-self.g_l3center[j]))
-            j=j+1
-        self.uig_l3.g_l3TextBrowser.append('\n')
-        self.uig_l3.g_l3TextBrowser.append('old (g_l2-g_l3)\t= %.3f'%(self.g_l2[0]-self.g_l3[0]))
-        self.uig_l3.g_l3TextBrowser.append('new (g_l2_g_l3)\t= %.3f'%fp[1])
-        self.uig_l3.g_l3TextBrowser.append('offset\t\t= %.3f'%fp[0])
+        # as g_l2plot: lss_core.alignment's lines ("new (g_l2-g_l3)", where it printed "g_l2_g_l3" until 2026-12-10)
+        for line in alignment.geometry_lines(fit,[i+1 for i in self.selectedScanNums],self.g_l2,self.g_l3):
+            self.uig_l3.g_l3TextBrowser.append(line or '\n')
     
     def calScansReady(self):   # the g_l calibrations need plotted scans with a fitted centre
         if len(self.selectedScanNums)==0:
@@ -16958,10 +16943,9 @@ class MainWindow (QMainWindow):
             uiabs.absRatplotWidget.canvas.ax.set_ylabel('Intensity')
             uiabs.absRatplotWidget.canvas.ax.set_yscale('log')
             uiabs.absRatplotWidget.canvas.draw()
-            uiabs.absRatScanLineEdit.setText(str(scannum+1))
-            uiabs.absRatAbsLineEdit.setText(str(fp[1])+('' if fit.converged else ' (not converged)'))
-            uiabs.absRatSouLineEdit.setText('%.3e'%fp[0])
-            uiabs.absRatDeaLineEdit.setText('%.3e'%fp[2])
+            fields=alignment.absorber_fields(scannum+1,fit)   # one copy of the text with the experiment layout
+            for edit,text in zip((uiabs.absRatScanLineEdit,uiabs.absRatAbsLineEdit,uiabs.absRatSouLineEdit,uiabs.absRatDeaLineEdit),fields):
+                edit.setText(text)
             Dialog.exec_()
         
     def updatePlotFile(self): #update plot files in the listwidget
