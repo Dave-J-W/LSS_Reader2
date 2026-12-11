@@ -17,9 +17,11 @@ What can be tried:
 **Reflectivity is functional** (#399, the owner, 2026-12-02: "one experiment, polished"): its four pages are
 ``expgui/refl.py``, over one model that reduces a real SPEC file with ``lss_core.Experiment`` (File › Open).
 **Alignment & beam** is too (2026-12-10): ``expgui/align.py``, each scan's curve and fit, the beam's size, g_l2,
-g_l3 and the absorber ratio, the session's heights, saved scan curves compared. The other experiments are still mock
-pages: their controls are labels that say where each function lives today, their
-figures mock curves (``expgui/figures.py``). The main window is unchanged.
+g_l3 and the absorber ratio, the session's heights, saved scan curves compared. **Fluorescence** is too (2026-12-10):
+``expgui/fluo.py``, XFNTR by the main window's Fit lines (lss_core.fitlines) with its Fit check and per-element
+pages, EXAFS's first screen, a fluorescence burn on Dynamics, saved curves compared. The other experiments are still
+mock pages: their controls are labels that say where each function lives today, their figures mock curves
+(``expgui/figures.py``). The main window is unchanged.
 """
 import importlib
 import logging
@@ -45,7 +47,8 @@ log = logging.getLogger(__name__)
 # The functional experiments: id -> a module (or its dotted name, imported when first needed) that has ``Model`` (an
 # ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
 # without an entry, or a stage the module lacks, is a mock page.
-EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align'}
+EXPERIMENT_MODULES = {'reflectivity': 'expgui.refl', 'alignment': 'expgui.align',
+                      'fluorescence': 'expgui.fluo'}
 
 
 def experiment_module(exp):
@@ -86,9 +89,9 @@ RESULT_LETTER = {'reflectivity': 'R', 'gid': 'G', 'fluorescence': 'F', 'gixos': 
 
 def session_from_spec(path, exp=None):
     """The series of the SPEC file ``path`` as (label, scans, routed kind): ``lss_core.series`` identifies them; a
-    burn is routed by its detector angle (``lss_core.display.kind_of``: GID above 2° Det_Th). ``exp``: the file's
+    burn is routed by its detectors and detector angle (``lss_core.series.burn_kind``: the Vortex alone to
+    Fluorescence › Dynamics, else GID above 2° Det_Th). ``exp``: the file's
     ``lss_core.Experiment`` already read (``open_spec`` reads it once for every model), else read here."""
-    from lss_core import display
     from lss_core import series as sermod
     from lss_core.experiment import Experiment
     exp = exp if exp is not None else Experiment(path)
@@ -101,7 +104,7 @@ def session_from_spec(path, exp=None):
                 dth = float(exp.scans[scans[0]].parameters.get('Det_Th'))
             except (KeyError, TypeError, ValueError, IndexError):
                 dth = None
-            kind = display.kind_of('burn', dth)
+            kind = sermod.burn_kind(exp.scans[scans[0]].detectors, dth)
         out.append((series_label(scans), scans, kind))     # as every model names a series ('S# 2, 7', M6)
     return out
 
@@ -271,6 +274,7 @@ class ExperimentWindow(QMainWindow):
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
+            model.savedOf.connect(lambda rid, scans, e=exp: self.result_saved(rid, e, scans))
             model.busy.connect(lambda text: self.statusBar().showMessage(text))
             model.reduced.connect(self.result_made)
         self.build_menus()
@@ -439,13 +443,24 @@ class ExperimentWindow(QMainWindow):
         self.statusBar().showMessage(msg)
         return True
 
+    def closeEvent(self, ev):
+        """Closing stops every experiment's run in flight first (a Fit lines process is ended at once): its result
+        would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
+        for model in self.models.values():
+            model.stop()
+        super().closeEvent(ev)
+
     def result_made(self):
         self.refresh_tree()
 
-    def result_saved(self, rid, exp='reflectivity'):
+    def result_saved(self, rid, exp='reflectivity', scans=None):
+        """A result ``rid`` of experiment ``exp`` saved: the Data dock's rows of its scans read "reduced". ``scans``:
+        the scans the result is of (a page's own result, as Fluorescence's Dynamics' burn: the model's ``savedOf``);
+        None: the model's series on show (its ``saved``)."""
         model = self.models[exp]
+        of = set(model.scans if scans is None else (int(n) for n in scans))
         for s in self.session:     # every row of the experiment inside the saved scans (one result may span several)
-            if s['exp'] == model.NAME and s['scans'] and set(s['scans']) <= set(model.scans):
+            if s['exp'] == model.NAME and s['scans'] and set(s['scans']) <= of:
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
@@ -623,6 +638,8 @@ class ExperimentWindow(QMainWindow):
                 k = page.combo.findData(scans[0])
                 if k >= 0:
                     page.combo.setCurrentIndex(k)
+            elif hasattr(self.pages.get(cell), 'choose_series'):    # a burn of another experiment: on its page
+                self.pages[cell].choose_series(scans)
             else:
                 model.select(scans, item.text(0).split(' · ')[0])
                 if model.REDUCE_ON_CHOOSE:

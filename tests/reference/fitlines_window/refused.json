@@ -1,0 +1,9 @@
+{
+ "command": null,
+ "lines_fit": "None",
+ "messages": [
+  "The selected spectra have different energy axes; fit them in groups with the same axis."
+ ],
+ "rows": [],
+ "tooltip": ""
+}

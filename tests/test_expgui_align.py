@@ -373,7 +373,7 @@ def test_every_page_builds_and_draws_in_both_hierarchies(qapp, recorder, tmp_pat
     shutil.copy(NX, spec)                             # never read sample_data in place from a window (rule 7)
     w = _window(qapp, spec, str(tmp_path / 'out'), hierarchy)
     try:
-        assert W.functional_names(w.modules) == 'Reflectivity and Alignment & beam are'
+        assert W.functional_names(w.modules) == 'Reflectivity, Fluorescence and Alignment & beam are'
         m = w.models['alignment']
         assert isinstance(m, A.AlignModel)
         # the file's own alignment scans listed after the routed series (none on NX): its sh scans, one each; the

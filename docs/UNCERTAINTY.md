@@ -98,6 +98,7 @@ follow Feldman and Cousins, Phys. Rev. D 57 (1998) 3873 (<https://doi.org/10.110
 | Strong La L lines on the broad 6.1 keV blank | — | — | +22 to +44 % high (#365) | — | gap (#365) |
 | Channel-width pattern | checked and reported (#458) | no | — | — | a warning only |
 | MCA Merge (XFNTR) | Σ(y²/σ²)/Σ(y/σ²) (P7) | yes | equals the pooled counts for Poisson points (I22) | I22 | exact for Poisson points |
+| XFNTR normalised at Qc (Fluorescence › Compare, `compare.normalise_at`, #399) | I/I(Qc), the value at Qc interpolated linearly between the points around it; dI becomes \|I/I(Qc)\|·√((dI/I)² + (dI₀/I₀)²), dI₀ interpolated like I₀; the same dI₀ is counted at every point, also at Qc itself where the errors are fully correlated; with no dI₀ to interpolate (no point with a finite error on each side of Qc) every dI is NaN, and the page says so | yes | at the point at Qc: √2·dI/I instead of 0; elsewhere the correlation is ignored too (errors err toward too large, owner's preference) | `tests/test_fluo_core.py` (known truth) | exact as coded; conservative, coverage not measured |
 
 ## 6. EXAFS output
 

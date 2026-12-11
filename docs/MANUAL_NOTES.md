@@ -1330,6 +1330,47 @@ stable (burn tests), the confident 5 % time.
     - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
       sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines
       is the scan number (the dialogs print it plus one).
+  - **Fluorescence, functional** (2026-12-10, #399): XFNTR and EXAFS, each number an `lss_core` call.
+    - Input lists the routed XFNTR, energy-scan and fluorescence burn series, then the file's runs of MCA scans no
+      series took (most XFNTR runs); a series of energy scans only is reduced as EXAFS.
+    - Raw data draws the first 20 spectra per monitor count on the eV axis; **Lines of** marks an element's lines and
+      the elastic and Compton peaks (display only); **Log y** draws the spectra on a log scale (display only, no
+      reduction); each spectrum's header values are listed, its Monc its MCA block's own.
+    - Reduce & fit: type **Range (eV)** and Fit lines runs as the MCA tab's does (`lss_core.fitlines`: the same rows,
+      command and messages), in a process of its own; **Stop fitting** ends it at once, and the button reads
+      "Stopping…" until the run has ended. **Fit lines** fits the series on show again with the settings on show
+      (use it after a Stop, or to fit again); the result on show stays until the new one lands.
+    - **From the conditions** fits with the method the rule table picks from the run's conditions instead of the
+      reader's fit (off by default, #485); **Per element**, on a file of several detector elements, fits each
+      element's line after the sum (#570), shown on Elements and Element checks. Both are read from the
+      preferences when a file opens; a change fits again. Caveat: the rule table is not yet tuned at 10 keV (#488).
+    - Tabs: I(Qz) (the reader's fit and XeRay's), Fit check, Elements, Element checks; Alternative fits waits for
+      fitbench's function. On Element checks the picker above the figure chooses which check is drawn (display
+      only). Only the tab on show is drawn; another is drawn when it is put on show. With no range, only the sums
+      are shown: no range is guessed. A range that cannot be read is said until one is, or until the field is
+      written again from the settings. Caveat: the per-element spectra are the core's, normalised per element as
+      the sum.
+    - After **Stop fitting** what was on show stays on show, with the settings it was made with, and nothing is
+      saved; a Stop during the per-element fits keeps the sum, which only Save saves (the next full fit saves both).
+      **x** picks the column I is drawn against and Export writes; **Spectrum** the one the Fit check's (b) and
+      Elements show (display only).
+    - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
+      once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
+    - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
+      typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
+    - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
+      burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test,
+      and the Data dock marks the burn's own row. A Run (or a burn clicked in the Data dock) while one runs runs
+      next; a result that lands after another series or settings were put on show is saved but not drawn, and the
+      page says so. Caveat: a burn whose MCA file was not copied beside the SPEC file is refused with a sentence.
+    - Compare overlays saved XFNTR or EXAFS curves with a linear ratio. **Kind** lists XFNTR ('fluorescence') or
+      EXAFS ('exafs') items; **x** (frame, Qz or energy) and **y** (the reader's fit or XeRay's) choose the XFNTR
+      columns drawn and divided (display only; EXAFS curves are mu against energy). **Normalise at Qc** divides
+      each by its value at the Qc typed beside it (1/Å; x Qz only).
+      The y axis then reads I / I(Qc). The error of the value at Qc is included and counted at Qc itself too, so
+      the errors err toward too large near Qc (the curves are compared for shape). A curve missing the chosen
+      column, a Qc that is not a number, a Qc outside a curve, or a curve left without an error at Qc (no point
+      with an error on both sides of it: drawn without error bars) is said under the list.
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"
