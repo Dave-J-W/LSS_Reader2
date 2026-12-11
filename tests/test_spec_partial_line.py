@@ -58,3 +58,34 @@ def test_the_window_reads_the_scan_and_says_so(window, dataset, qapp, recorder):
     assert len(window.specData[4]['sh']) == 20
     said = [m for m in recorder.messages if 'left out' in m]
     assert len(said) == 1 and 'Scan(s) 4' in said[0]
+
+
+def _header_only(dataset, tail=''):
+    """The dataset's file cut before its first scan, plus ``tail``: a new SPEC file, or a live one caught while
+    SPEC writes its first '#S' line."""
+    text = open(dataset).read()
+    open(dataset, 'w').write(text[:text.index('#S ')] + tail)
+    return text
+
+
+@pytest.mark.parametrize('tail', ['', '#S 1  ascan  sh -0.1 0.1 20 1'], ids=['headers only', 'first #S unfinished'])
+def test_a_file_with_no_scan_yet_opens_empty_and_grows(dataset, tail):
+    """The private Alignment test (2026-12-11): a SPEC file with no complete '#S' line raised IndexError in the
+    reader, so neither window could open it. Now it opens with no scans, and a refresh reads the scans that come."""
+    full = Experiment(dataset)
+    text = _header_only(dataset, tail)
+    exp = Experiment(dataset)
+    assert exp.scans == {}
+    open(dataset, 'w').write(text)                                       # the run goes on
+    grown = exp.refreshed()
+    assert sorted(grown.scans) == sorted(full.scans)
+    assert list(grown.scans[4].columns['sh']) == list(full.scans[4].columns['sh'])
+
+
+@pytest.mark.gui
+def test_the_window_opens_a_file_with_no_scan_yet(window, dataset, qapp, recorder):
+    _header_only(dataset)
+    window.openSpecFile(fname=dataset)
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    assert window.ui.scanListWidget.count() == 0

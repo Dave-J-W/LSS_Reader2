@@ -838,3 +838,24 @@ def column_track(exp, name):
     if not ts:
         return ColumnTrack(name, env_unit(name), np.zeros(0), np.zeros(0), np.zeros(0, int), notes or ['no scan has it'])
     return ColumnTrack(name, env_unit(name), np.concatenate(ts), np.concatenate(ys), np.concatenate(ss), notes)
+
+
+def column_rate(exp, name, per='Seconds'):
+    """Column ``name`` per unit of column ``per`` over every scan that has ``name`` (default: per second, as Monc
+    per second on the Alignment & beam page, #399): ``column_track`` of ``name``, each point divided by its scan's
+    ``per`` at the same point. NaN where ``per`` is missing (said in ``notes``) or not positive."""
+    tr = column_track(exp, name)
+    y = np.full(len(tr.y), np.nan)
+    notes = list(tr.notes) if len(tr.t) else []
+    for n in (np.unique(tr.scans) if len(tr.t) else []):
+        sel = np.flatnonzero(tr.scans == n)
+        d = (exp.scans[int(n)].columns or {}).get(per)
+        if d is None:
+            notes.append('S# %d: no %s' % (int(n), per))
+            continue
+        d = np.asarray(d, float)
+        k = min(len(sel), len(d))
+        with np.errstate(divide='ignore', invalid='ignore'):
+            y[sel[:k]] = np.where(d[:k] > 0, tr.y[sel[:k]] / d[:k], np.nan)
+    unit = '%s/s' % (tr.unit or 'counts') if per == 'Seconds' else ''
+    return ColumnTrack('%s/%s' % (name, per), unit, tr.t, y, tr.scans, notes or list(tr.notes))

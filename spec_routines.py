@@ -131,7 +131,13 @@ class specread:
                 offset=1
 #                self.Data['ScanLines']=self.Data['ScanLines'][:-1]#+scanLines[1:]
 #                self.Data['StartScanLineNums']=self.Data['StartScanLineNums'][:-1]#+startScanLineNums
-            if int(scanLines[-1].split()[1])!=len(startScanLineNums)+endScanNum-offset:
+            if not scanLines:
+                # no scan yet: a file of headers only, or a live file whose first '#S' line SPEC is still writing
+                # (the private Alignment test, 2026-12-11: such files raised IndexError and could not be opened)
+                self.endLineNum=startLineNum
+                self.Data['Error']=False
+                self.Data['Message']='No scan in the file yet'
+            elif int(scanLines[-1].split()[1])!=len(startScanLineNums)+endScanNum-offset:
                 print (len(startScanLineNums), scanLines[-1].split()[1], endScanNum)
                 self.Data['Error']=True
                 self.Data['Message']='There are identical scans in the file'

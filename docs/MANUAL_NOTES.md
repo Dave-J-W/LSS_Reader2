@@ -1283,8 +1283,9 @@ stable (burn tests), the confident 5 % time.
     double-click one for its page.
   - **Reduce on arrival** and **Simulate a new scan** show how new data would be reduced and fill the Compare
     histories (simulated).
-  - Caveat: only Reflectivity reduces data (below). The other experiments' figures are mock curves, and their
-    controls are labels that say where each function lives today. Plan: `docs/gui/experiment_layout.md`.
+  - Caveat: only Reflectivity and Alignment & beam reduce data (below). The other experiments' figures are mock
+    curves, and their controls are labels that say where each function lives today. Plan:
+    `docs/gui/experiment_layout.md`.
   - **Reflectivity, functional** (2026-12-03, #399): `python -m expgui [SPEC file] [--out folder]`, or File ›
     Open. The file's fullest reflectivity series is reduced when it opens, and again after every change of a
     setting: slit, background offset, direction, patch method, Qc, Qoff, normalisation, error model, low-Qz
@@ -1297,6 +1298,44 @@ stable (burn tests), the confident 5 % time.
     - Use it to try the layout on real data.
     - Caveat: a reduction runs on the whole series each time, and Reduce on arrival for real files is not built
       yet. The default output folder is `~/.lss_reader/experiment_layout/<SPEC file>/`.
+  - **Alignment & beam, functional** (2026-12-10, #399): pick any scans in the Input list (Use selected), a routed
+    series, or typed scans. Each is the SpecPlot's curve (`Experiment.curve`: X, Y, Monitor, / gain, / photon; log y
+    only redraws) with its shape fit (`peaks.fit_scan`), remade 0.45 s after a column changes.
+    - Raw data overlays the scans. Reduce & fit has the fits table (kind, centre, FWHM, height or step, χ²/dof), a
+      sample-height scan's super-Gaussian half-cut size, the beam's height and width (`Experiment.beam_height` /
+      `beam_width` of the scans on show), the fits with their residuals, and g_l2…, g_l3… and Absorber ratio…
+      (`lss_core.alignment`, the Calculations menu's dialogs, their lines in the text box). Dynamics makes the
+      session's timeline on request: the sample height with every "set sh 0", and Monc per second. Compare overlays
+      the workbook's saved scan curves, with their ratio to the first ticked and their fitted centres.
+    - The Series list holds the routed series, then each of the file's own alignment scans (every sample-height
+      scan, and every ascan or a2scan of 3 or more points that is not a burn or a data scan of another series).
+    - Each set of curves is saved by itself as the SpecPlot's "scan" items, with their recipes; Export writes each
+      curve as text.
+    - Save (here and in Reflectivity) is off while a change waits to be reduced: a save writes the result on show
+      with the settings it was made with, and the new result is saved by itself when it lands.
+    - A Reflectivity recipe saved since 2026-12-10 names every keyword that changes the result (the error model,
+      between_scans, foil_prior, output, step_error, saturated) at the value used, so a live remake gives the same
+      numbers. Older recipes keep their text, and live reads them as before; one saved with the default errors was
+      remade with the legacy errors.
+    - Reflectivity's between-scan box starts ticked: the joint patch's default since #520, read from lss_core. It
+      always passes its value, so unticked is between_scans=False. The Errors combo's default names the current
+      model (counting × 1.08 + X 0.135 % today), built from lss_core.errors.DEFAULT.
+    - Compare (the base's page, `expgui.base.ComparePage`, which the other experiments will share): a newly saved
+      curve comes ticked only when its x and y columns are those of the first ticked curve (with none ticked, those
+      most saved items share), and "Ratio to the first ticked" divides only curves of the first's columns. One of other
+      columns ticked by hand is drawn and named under the list ("Not in the ratio"), never divided. Use it to
+      compare repeats of one kind of scan. Caveat: a curve made with another monitor has another y column, so it
+      does not come ticked by itself.
+    - Numbers only: no pass, fail or threshold (the owner, 2026-12-10).
+    - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
+      sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines
+      is the scan number (the dialogs print it plus one).
+  - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
+    ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
+    Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"
+    (it read "g_l2_g_l3"). With "use typed centres", a count that is not one per selected scan says so ("Please
+    type one centre per selected scan: 1 typed for 2 scans"), and text that is not numbers says it could not be
+    read; before, the first said "select at least two scans at different incident angles" and the second raised.
 
 ## Tools menu and Tools window (2026-11-23, F84)
 
