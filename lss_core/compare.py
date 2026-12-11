@@ -146,3 +146,24 @@ def linear_ratio(ref, other):
         s1, s2 = a[inside, 2], np.interp(x[inside], b[:, 0], b[:, 2])
         sig[inside] = np.sqrt((s2 / y1) ** 2 + (y2 * s1 / y1 ** 2) ** 2)
     return x, out, sig
+
+
+def normalise_at(curve, x0):
+    """``curve`` (columns x, y and, optionally, dy) divided by its y at ``x0`` (linear between the two points around
+    it, the points sorted by x), dy likewise: the value at ``x0`` is taken as exact, so the errors stay each point's
+    own. All y and dy NaN where ``x0`` is outside the x range the curve covers, or its y there is 0 or not finite.
+    For XFNTR curves compared at Qc (#399), where only the shape is compared."""
+    c = np.array(curve, float)
+    if c.ndim != 2 or not len(c):
+        return c
+    x, y = c[:, 0], c[:, 1]
+    order = np.argsort(x, kind='stable')
+    if not x[order[0]] <= x0 <= x[order[-1]]:
+        c[:, 1:] = np.nan
+        return c
+    y0 = float(np.interp(x0, x[order], y[order]))
+    if not np.isfinite(y0) or y0 == 0:
+        c[:, 1:] = np.nan
+        return c
+    c[:, 1:] = c[:, 1:] / y0
+    return c

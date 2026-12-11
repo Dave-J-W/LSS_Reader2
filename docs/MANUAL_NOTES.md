@@ -1352,6 +1352,8 @@ stable (burn tests), the confident 5 % time.
       typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
     - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
       burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test.
+    - Compare overlays saved XFNTR or EXAFS curves with a linear ratio; **Normalise at Qc** divides each by its value
+      at Qc (x Qz only).
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"

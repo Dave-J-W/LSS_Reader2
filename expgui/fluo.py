@@ -1203,5 +1203,100 @@ class DynamicsPage(QWidget):
         self.can.draw_idle()
 
 
-PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage}
+# ---------------------------------------------------------------- Compare
+class ComparePage(base.ComparePage):
+    """Fluorescence › Compare: the workbook's saved XFNTR ('fluorescence') or EXAFS ('exafs') curves, ticked to
+    overlay, with a linear ratio to the first ticked (base.ComparePage); an XFNTR curve against frame, Qz or energy,
+    the reader's I or XeRay's, and optionally normalised at Qc (compare.normalise_at)."""
+
+    def __init__(self, model):
+        # Set before the base's __init__, whose first refresh calls item_axes and curve.
+        self.xkey, self.ykey, self.qc = 'Qz', 'I', None
+        self.names = {}                   # rid -> the item's column names
+        super().__init__(model, 'fluorescence', label=None, x_label='Qz', ratio='linear', prefix='fluo',
+                         title='Fluorescence · Compare')
+
+    def build_more(self):
+        box = QGroupBox('Curves')
+        box.setObjectName('fluoCompareGroupBox')
+        f = QFormLayout(box)
+        self.kindCombo = QComboBox()
+        self.kindCombo.setObjectName('fluoCompareKindComboBox')
+        self.kindCombo.addItem('XFNTR', 'fluorescence')
+        self.kindCombo.addItem('EXAFS', 'exafs')
+        self.kindCombo.setToolTip('Which saved results are listed: XFNTR curves (the workbook\'s "fluorescence" '
+                                  'items, made here or by the MCA tab\'s Save) or EXAFS curves ("exafs")')
+        f.addRow('Kind', self.kindCombo)
+        self.xCombo = QComboBox()
+        self.xCombo.setObjectName('fluoCompareXComboBox')
+        for text, key in (('Frame', 'frame'), ('Qz', 'Qz'), ('Energy', 'energy')):
+            self.xCombo.addItem(text, key)
+        self.xCombo.setCurrentIndex(1)
+        self.xCombo.setToolTip('What an XFNTR curve is drawn and divided against')
+        f.addRow('x', self.xCombo)
+        self.yCombo = QComboBox()
+        self.yCombo.setObjectName('fluoCompareYComboBox')
+        self.yCombo.addItem("Reader's fit", 'I')
+        self.yCombo.addItem('XeRay', 'I_xeray')
+        self.yCombo.setToolTip('Which intensity: the reader\'s fit (the value exported) or XeRay\'s beside it')
+        f.addRow('y', self.yCombo)
+        self.qcCheck = QCheckBox('Normalise at Qc')
+        self.qcCheck.setObjectName('fluoCompareQcCheckBox')
+        self.qcCheck.setToolTip('Each XFNTR curve divided by its value at Qc (linear between the points around it; '
+                                'compare.normalise_at), so that only the shapes are compared; x must be Qz')
+        self.qcEdit = QLineEdit()
+        self.qcEdit.setObjectName('fluoCompareQcLineEdit')
+        self.qcEdit.setPlaceholderText('Qc (1/Å)')
+        self.qcEdit.setToolTip('The critical Qz the curves are normalised at')
+        f.addRow(self.qcCheck, self.qcEdit)
+        self.cards.insertWidget(0, box)
+        for wdg in (self.kindCombo, self.xCombo, self.yCombo):
+            wdg.currentIndexChanged.connect(self.options_changed)
+        self.qcCheck.toggled.connect(self.options_changed)
+        self.qcEdit.editingFinished.connect(self.options_changed)
+
+    def options_changed(self, *_a):
+        self.kind = self.kindCombo.currentData()
+        self.xkey, self.ykey = self.xCombo.currentData(), self.yCombo.currentData()
+        try:
+            self.qc = float(self.qcEdit.text()) if self.qcCheck.isChecked() else None
+        except ValueError:
+            self.qc = None
+        xfntr = self.kind == 'fluorescence'
+        for wdg in (self.xCombo, self.yCombo, self.qcCheck, self.qcEdit):
+            wdg.setEnabled(xfntr and (wdg not in (self.qcCheck, self.qcEdit) or self.xkey == 'Qz'))
+        self.refresh()
+
+    def _want(self):
+        if self.kind == 'exafs':
+            return ('energy_eV', 'mu', 'mu_err')
+        return (self.xkey, self.ykey, 'd' + self.ykey)
+
+    @staticmethod
+    def _names(row):
+        return [c.strip() for c in str(row.get('columns') or '').split(',') if c.strip()]
+
+    def item_axes(self, row):
+        names = self._names(row)
+        x, y, _dy = self._want()
+        return (x if x in names else '', y if y in names else '')
+
+    def read_more(self, wb):
+        self.names = {str(r['id']): self._names(r) for r in wb.results(self.kind)}
+
+    def curve(self, e):
+        names = self.names.get(e.rid, [])
+        d = np.asarray(e.data, float)
+        x, y, dy = self._want()
+        if x not in names or y not in names:
+            return np.empty((0, 3))
+        c = np.column_stack([d[:, names.index(x)], d[:, names.index(y)],
+                             d[:, names.index(dy)] if dy in names else np.full(len(d), np.nan)])
+        if self.kind == 'fluorescence' and self.qc is not None and self.xkey == 'Qz':
+            from lss_core import compare
+            c = compare.normalise_at(c, self.qc)
+        return c
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
 Model = FluoModel                     # the registry of expgui/window.py asks every experiment module for Model and PAGES

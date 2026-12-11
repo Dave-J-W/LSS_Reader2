@@ -578,3 +578,32 @@ def test_a_model_without_progress_is_called_as_before(qapp, recorder, tmp_path):
     B.wait_workers()
     qapp.processEvents()
     assert m.result == 'plain' and recorder.exceptions == []
+
+
+def test_compare_page_hooks_choose_the_columns(qapp, recorder, tmp_path):
+    from lss_core import workbook
+
+    class Toy(B.ExperimentModel):
+        NAME = 'toy'
+    m = Toy()
+    m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
+    wb = workbook.Workbook(m.workbook_path())
+    x = np.array([0.0, 1.0, 2.0])
+    for k, (y, dy) in enumerate(((1.0, 2.0), (3.0, 4.0))):
+        wb.add_result('scan', recipe='', origin='user', scans=[k + 1], label='c%d' % k, columns=['x', 'y', 'dy'],
+                      data=np.column_stack([x, x * 0 + y, x * 0 + dy]))
+    wb.save()
+
+    class OnDy(B.ComparePage):
+        def item_axes(self, row):
+            return ('x', 'dy')
+
+        def curve(self, e):
+            d = np.asarray(e.data, float)
+            return d[:, [0, 2, 2]]
+    plain = B.ComparePage(m, 'scan', prefix='toyA')
+    hooked = OnDy(m, 'scan', prefix='toyB')
+    assert [round(float(r[2][0]), 9) for r in plain.ratios()] == [3.0]
+    assert [round(float(r[2][0]), 9) for r in hooked.ratios()] == [2.0]
+    assert hooked.columns[hooked.entries[0].rid] == ('x', 'dy')
+    assert recorder.exceptions == []

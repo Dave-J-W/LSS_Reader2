@@ -132,3 +132,11 @@ def test_fluorescence_burn_saved_and_remade(tmp_path):
     assert kind == 'burn test' and items[0]['scans'] == [1] and items[0]['columns'][0] == 'time_s'
     np.testing.assert_allclose(res.values['intensity'][0],
                                exp.burn_fluorescence([1], window=(6.0, 6.8)).values['intensity'][0], rtol=1e-12)
+
+
+def test_normalise_at():
+    from lss_core import compare
+    c = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, 4.0, 0.4], [2.0, 6.0, 0.6]], 0.5)
+    np.testing.assert_allclose(c, [[0.0, 2 / 3, 0.2 / 3], [1.0, 4 / 3, 0.4 / 3], [2.0, 2.0, 0.2]])
+    assert np.all(np.isnan(compare.normalise_at([[0.0, 1.0, 0.1], [1.0, 1.0, 0.1]], 3.0)[:, 1:]))
+    assert np.all(np.isnan(compare.normalise_at([[0.0, 0.0, 0.1], [1.0, 0.0, 0.1]], 0.5)[:, 1:]))

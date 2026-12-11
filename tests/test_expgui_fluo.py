@@ -619,3 +619,39 @@ def test_a_burn_of_a_file_closed_meanwhile_is_dropped(qapp, recorder, tmp_path, 
     gate.set()
     _settle(qapp)
     assert page.result is None and not page.running and recorder.exceptions == []
+
+
+def test_compare_overlays_saved_xfntr_curves_with_a_ratio_and_qc(qapp, recorder, tmp_path):
+    from lss_core import compare
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        m.select(sorted(m.exp.scans))
+        for rng in (XF_RANGE, '5700:7100'):
+            m.change(range_ev=rng)
+            _settle(qapp, m)
+            assert m.result.outcome is not None
+        page = w.pages[('fluorescence', 'compare')]
+        w.goto('fluorescence', 'compare')
+        page.refresh()
+        qapp.processEvents()
+        assert page.list.count() == 2 and len(page.ticked_ids()) == 2
+        e0 = page.shown()[0]
+        assert page.columns[e0.rid] == ('Qz', 'I')
+        ratios = page.ratios()
+        assert len(ratios) == 1 and np.all(np.isfinite(ratios[0][2]))
+        page.yCombo.setCurrentIndex(page.yCombo.findData('I_xeray'))
+        assert page.columns[page.shown()[0].rid] == ('Qz', 'I_xeray')
+        qz = np.asarray(e0.data, float)[:, 1]
+        qc = float(np.mean(qz[:2]))
+        page.qcEdit.setText('%r' % qc)
+        page.qcCheck.setChecked(True)
+        c = page.curve(page.shown()[0])
+        raw = np.asarray(page.shown()[0].data, float)
+        np.testing.assert_allclose(c, compare.normalise_at(raw[:, [1, 5, 6]], qc))
+        page.kindCombo.setCurrentIndex(page.kindCombo.findData('exafs'))
+        assert page.list.count() == 0 and not page.qcCheck.isEnabled()
+    finally:
+        w.close()
+    assert recorder.exceptions == []

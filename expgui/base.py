@@ -580,6 +580,7 @@ class ComparePage(QWidget):
 
     A subclass may add cards in ``build_more`` (to ``self.cards``, the right column's layout, before the first
     refresh), read more of the workbook in ``read_more(wb)`` (at each refresh) and draw it in ``draw_more(shown)``.
+    ``item_axes`` and ``curve`` choose other columns of the saved items (Fluorescence's x and y).
     Alignment's Compare is this page with a card of fitted centres (``expgui/align.py``)."""
 
     def __init__(self, model, kind, label=None, x_label='x', ratio='linear', prefix=None, title=None):
@@ -655,6 +656,16 @@ class ComparePage(QWidget):
     def build_more(self):
         """A subclass adds its cards to ``self.cards`` here, before the first refresh."""
 
+    def item_axes(self, row):
+        """(x, y) names of a workbook 'Saved' row as this page compares it (default: its first two columns,
+        ``item_columns``); only curves of the first ticked curve's names are divided."""
+        return item_columns(row)
+
+    def curve(self, e):
+        """The (N, 2 or 3) array x, y[, dy] this page draws and divides for entry ``e`` (default: its data as
+        saved, whose first columns are x, y, dy)."""
+        return np.asarray(e.data, float)
+
     def showEvent(self, ev):
         super().showEvent(ev)
         self.refresh()                    # saved meanwhile by another window, say
@@ -692,7 +703,7 @@ class ComparePage(QWidget):
             try:
                 wb = workbook.Workbook(path)
                 self.entries = compare.entries(wb, kind=self.kind, label=self.label)
-                self.columns = {str(r['id']): item_columns(r) for r in wb.results(self.kind)}
+                self.columns = {str(r['id']): self.item_axes(r) for r in wb.results(self.kind)}
             except Exception as e:                 # noqa: BLE001 (said)
                 msg = 'The workbook could not be read: %s' % e
                 self.entries, self.columns, wb = [], {}, None
@@ -752,7 +763,7 @@ class ComparePage(QWidget):
         self.not_ratioed = []
         if len(shown) < 2:
             return []
-        ref = np.asarray(shown[0].data, float)
+        ref = self.curve(shown[0])
         want = self.columns.get(shown[0].rid)
         fn = compare.linear_ratio if self.ratio_kind == 'linear' else compare.ratio
         out = []
@@ -760,7 +771,7 @@ class ComparePage(QWidget):
             if self.columns.get(e.rid) != want:
                 self.not_ratioed.append(e)
                 continue
-            out.append((e,) + tuple(fn(ref, np.asarray(e.data, float))))
+            out.append((e,) + tuple(fn(ref, self.curve(e))))
         return out
 
     def draw(self, *_a):
@@ -784,13 +795,13 @@ class ComparePage(QWidget):
         else:
             ax, rax = self.figO.add_subplot(111), None
         for k, e in enumerate(shown):
-            d = np.asarray(e.data, float)
+            d = self.curve(e)
             err = d[:, 2] if d.shape[1] > 2 else None
             ax.errorbar(d[:, 0], d[:, 1], err, fmt='o-', ms=3, lw=0.8, elinewidth=0.6,
                         color=SCAN_COLOURS[k % len(SCAN_COLOURS)], label=e.title())
         x0, y0 = self.columns.get(shown[0].rid, ('', ''))
         ax.set_ylabel(y0 or shown[0].label)
-        if self.ratio_kind == 'loglog' and any(np.any(np.asarray(e.data, float)[:, 1] > 0) for e in shown):
+        if self.ratio_kind == 'loglog' and any(np.any(self.curve(e)[:, 1] > 0) for e in shown):
             ax.set_yscale('log')
         ax.legend(fontsize=6, frameon=False)
         if rax is not None:
