@@ -978,3 +978,25 @@ a signal grows, and cover at their stated level. It follows Feldman and Cousins,
 
 Quote the measured value and its error beside the interval (the paper's §VII), and the sensitivity when fewer
 counts are seen than the background predicts.
+
+## Compressing the frames of a folder, losslessly (2026-12-11, #581)
+
+`lss_core.tiffpack` writes a copy of a folder in which every TIFF frame is compressed with Deflate inside the
+TIFF, under the same file name. Every other file (SPEC, MCA, logs) is copied as it is, so the reader opens the
+copy like the original. The source is never changed. A 100K frame shrinks to about 3 % of its size and a 1M frame
+to about 8.5 % (`docs/notes/2026-12-11-frame-compression.md`).
+
+    python -m lss_core.tiffpack SOURCE_FOLDER DESTINATION_FOLDER
+
+    from lss_core import tiffpack
+    s = tiffpack.copy_tree(src, dst, workers=4, progress=lambda done, total, s: ..., stop=event)
+    print(s.text())            # files compressed, copied and copied as they are; GB before and after
+    tiffpack.verify(original, compressed)       # '' when exact: every tag byte for byte, Pillow's pixels and
+                                                # images.read_pilatus's values
+
+- Each frame is checked before its copy takes the real name.
+- A frame that fails the check is copied as it is and listed in the summary and in `dst/tiffpack_manifest.csv`.
+  So are frames already compressed, and TIFFs the writer does not handle (several images, tiles, BigTIFF).
+- Run it again after a stop: files already in the manifest, with the source unchanged, are not done again.
+- A destination inside the source (or the reverse) is refused, and so is a file in the destination that is not a
+  copy of its source. Nothing is overwritten.
