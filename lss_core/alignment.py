@@ -39,10 +39,10 @@ class GeometryFit:
 def _check(alpha, centres):
     alpha = np.asarray(alpha, dtype=float)
     centres = np.asarray(centres, dtype=float)
-    if alpha.size < 2 or np.unique(alpha).size < 2:
-        raise ValueError('at least two scans at different incident angles are needed')
     if centres.shape != alpha.shape:
         raise ValueError('one centre per scan is needed')
+    if alpha.size < 2 or np.unique(alpha).size < 2:
+        raise ValueError('at least two scans at different incident angles are needed')
     return alpha, centres
 
 
@@ -83,6 +83,8 @@ class AbsorberRatio:
     source: float        # fp[0]
     ratio: float         # fp[1]
     dead: float          # fp[2]
+    converged: bool = True    # leastsq's ier in (1, 2, 3, 4) for the fit kept
+    start: str = 'fixed'      # which start gave the fit kept: 'fixed' or 'data'
 
     def model(self, x):
         """source / ratio**x * exp(-dead * source / ratio**x)."""
@@ -91,10 +93,33 @@ class AbsorberRatio:
         return r * np.exp(-self.dead * r)
 
 
+def _abs_try(start, x, y):
+    with np.errstate(all='ignore'):
+        fp, _, _, _, ier = leastsq(_abs_residual, start, args=(x, y), maxfev=5000, full_output=True)
+        ssq = float(np.sum(_abs_residual(fp, x, y) ** 2))
+    return fp, (ier in (1, 2, 3, 4)), (ssq if np.isfinite(ssq) else np.inf)
+
+
 def fit_absorber_ratio(absorber, counts, monc, seconds):
-    """Fit the absorber ratio, source rate and dead time of an absorber scan (``MainWindow.calabsrat``)."""
+    """Fit the absorber ratio, source rate and dead time of an absorber scan (``MainWindow.calabsrat``).
+
+    The window's fixed start [1e10, 1.5, 1e-8] stalls (ratio near 0.97) for source rates below about 1e8, so a
+    second fit starts from the data: the source from the first point, the ratio from a straight line through the
+    log rates, no dead time. The fit with the smaller sum of squares is kept; the fixed start is kept whenever it
+    converged and the data start is not clearly better. A fit that did not converge is returned with
+    ``converged=False``, never refused."""
     x = np.asarray(absorber, dtype=float)
     monc = np.asarray(monc, dtype=float)
     y = np.log(np.asarray(counts, dtype=float) / monc * (sum(monc) / float(len(monc))) / np.asarray(seconds, dtype=float))
-    fp = leastsq(_abs_residual, [1.0e+10, 1.5, 1.0e-8], args=(x, y), maxfev=5000)[0]
-    return AbsorberRatio(x, y, float(fp[0]), float(fp[1]), float(fp[2]))
+    fixed = _abs_try([1.0e+10, 1.5, 1.0e-8], x, y)
+    best, start = fixed, 'fixed'
+    good = np.isfinite(y)
+    if good.sum() >= 2 and np.unique(x[good]).size >= 2:
+        slope = np.polyfit(x[good], y[good], 1)[0]
+        seed = [float(np.exp(y[good][np.argmin(x[good])])), max(float(np.exp(-slope)), 1.01), 1.0e-12]
+        data = _abs_try(seed, x, y)
+        margin = 1e-9 * float(np.sum((y[good] - y[good].mean()) ** 2)) if fixed[1] else 0.0
+        if data[2] < fixed[2] - margin:
+            best, start = data, 'data'
+    fp = best[0]
+    return AbsorberRatio(x, y, float(fp[0]), float(fp[1]), float(fp[2]), bool(best[1]), start)

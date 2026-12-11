@@ -16959,7 +16959,7 @@ class MainWindow (QMainWindow):
             uiabs.absRatplotWidget.canvas.ax.set_yscale('log')
             uiabs.absRatplotWidget.canvas.draw()
             uiabs.absRatScanLineEdit.setText(str(scannum+1))
-            uiabs.absRatAbsLineEdit.setText(str(fp[1]))
+            uiabs.absRatAbsLineEdit.setText(str(fp[1])+('' if fit.converged else ' (not converged)'))
             uiabs.absRatSouLineEdit.setText('%.3e'%fp[0])
             uiabs.absRatDeaLineEdit.setText('%.3e'%fp[2])
             Dialog.exec_()

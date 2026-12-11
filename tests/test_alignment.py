@@ -28,15 +28,30 @@ def test_g_l3_recovers_truth():
     np.testing.assert_allclose(f.old_nominal, np.sin(np.radians(ALPHA)) * (420.0 - 678.0))
 
 
-def test_absorber_ratio_recovers_truth():
+def _abs_data(source, ratio=1.6, dead=1e-7):
     x = np.arange(0, 9, dtype=float)
-    # the window's fixed start (source 1e10, ratio 1.5, dead 1e-8) does not reach a source of 1e6 (the fit stalls at
-    # a ratio near 0.97), so the truth is a source of 1e8, within the start's reach
-    truth = al.AbsorberRatio(x, x, 1e8, 1.6, 1e-8)
-    rate = truth.model(x)
-    seconds = np.ones_like(x)
-    monc = np.full_like(x, 1000.0)
-    f = al.fit_absorber_ratio(x, rate, monc, seconds)
+    rate = al.AbsorberRatio(x, x, source, ratio, dead).model(x)
+    return x, rate, np.full_like(x, 1000.0), np.ones_like(x)
+
+
+@pytest.mark.parametrize('source', [1e5, 1e6, 1e7])
+def test_absorber_ratio_recovers_truth_at_low_source_rates(source):
+    # the fixed start (source 1e10, ratio 1.5, dead 1e-8) stalls near ratio 0.97 at 1e5 and 1e6 (not at 1e7 with
+    # this dead time); the data-seeded start does not
+    f = al.fit_absorber_ratio(*_abs_data(source))
+    assert f.ratio == pytest.approx(1.6, abs=1e-4)
+    assert f.converged
+    if source < 1e7:
+        assert f.start == 'data'
+
+
+def test_absorber_ratio_keeps_the_fixed_start_where_it_converges():
+    from scipy.optimize import leastsq
+    x, rate, monc, sec = _abs_data(1e8, dead=1e-8)
+    f = al.fit_absorber_ratio(x, rate, monc, sec)
+    fp = leastsq(al._abs_residual, [1.0e+10, 1.5, 1.0e-8], args=(x, f.y), maxfev=5000)[0]
+    assert f.start == 'fixed' and f.converged
+    assert (f.source, f.ratio, f.dead) == (fp[0], fp[1], fp[2])
     assert f.ratio == pytest.approx(1.6, abs=1e-4)
 
 
