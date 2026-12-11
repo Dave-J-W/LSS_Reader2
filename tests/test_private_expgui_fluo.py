@@ -22,27 +22,36 @@ Per file (``expgui.fluo.FluoModel`` in a temporary output folder), the model's s
   spectra come from its widgets, the page's from the core);
 - up to 2 EXAFS series (the default box, else the strongest line ± 0.275 keV): the rows equal ``Experiment.exafs``;
 - up to 2 fluorescence burns ('burn-fluo'): Dynamics' intensities equal ``Experiment.burn_fluorescence``'s;
-- every Fluorescence page drawn once in an ``ExperimentWindow`` of its own, freed afterwards; exceptions counted
-  before ``sweep.dispose``, which empties the recorder.
+- every Fluorescence page drawn once in an ``ExperimentWindow`` of its own, freed afterwards, its model's reduction
+  judged as the others (an error by where it was raised, below; no result is a failure); exceptions counted before
+  ``sweep.dispose``, which empties the recorder.
 
 Fitted numbers (Fit lines' rows, the remake, the per-element rows, the window's rows, the burn's intensities) are
 compared to ``RTOL_FIT`` = 1e-6 relative, as the golden test of the window compares them (a fit's float kernels may
 differ by about 1e-7 between paths); arithmetic (the EXAFS rows) to ``RTOL`` = 1e-10.
 
-Where the page fails, its own job function (``fluo.fluo_job``, ``fluo.dynamics_job``: module functions of only
-their arguments) is called in the test's thread with the scans and settings the page gave it. Where it raises the
-type of exception the page kept, the case is counted as "the core fails too", not as a page failure; so is a file
-``Experiment`` cannot open. Their exception type names are printed. Another type, no exception, or a TypeError,
-AttributeError or NameError (never counted so: it may be the test's own mistake) is a failure. A file is tested when
-at least one of its series was compared with the core, and the test fails when files had a fluorescence series but
-none was compared. Failures are kept as (file index, series index, short reason) and never name a file, a path, a
-scan number, a date or an element. One summary line of counts is printed at the end.
+Where the page fails, the error it kept is judged by where it was raised (``origin``; I1 of part 2's final review:
+calling the page's own job again could not tell its own failure from the core's): the innermost frame of this
+repository's code in its traceback (for a ``fluo.FitFailed``, in its cause's). Under ``lss_core/`` the case is
+counted as "the core fails too", not as a page failure: an honest refusal of the core (an absorber whose factor is
+not known, an MCA file missing beside the SPEC file); so is a file ``Experiment`` cannot open. Anywhere else (the
+page's own code in ``expgui/``, the window, the views), with no exception, or a TypeError, AttributeError or NameError
+even from the core (a defect, never an honest refusal), it is a failure. The counts are printed by origin and by
+exception type. A file is tested when at least one of its series was compared with the core, and the test fails
+when files had a fluorescence series but none was compared (the XFNTR series compared are counted apart; a sample
+may have none). Failures are kept as (file index, series index, short reason) and never name a file, a path, a scan
+number, a date or an element (a reason may name a module of this repository). One summary line of counts is printed
+at the end, and no log record is made while it runs (``quiet_logs``: the captured log a failure prints could hold an
+exception's text, which may carry a SPEC file's path; M13).
 ``LSS_PRIVATE_EXPGUI_MAX_FILES`` caps the files (default: every one); ``LSS_PRIVATE_EXPGUI_SEED``, when set,
 shuffles the sorted list with that seed before the cap.
 """
+import collections
+import logging
 import os
 import random
 import time
+import traceback
 
 import numpy as np
 import pytest
@@ -58,6 +67,8 @@ RTOL = 1e-10                  # arithmetic: the EXAFS rows
 RTOL_FIT = 1e-6               # fitted numbers, as tests/test_fitlines_window.py compares them
 MAX_SERIES = 2
 MAX_WINDOW_SERIES = 3
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # this repository
+DEFECTS = (TypeError, AttributeError, NameError)                        # never an honest refusal, wherever raised
 
 
 class PageFailed(RuntimeError):
@@ -66,6 +77,45 @@ class PageFailed(RuntimeError):
     def __init__(self, why, error=None):
         super().__init__(why)
         self.error = error
+
+
+@pytest.fixture
+def quiet_logs():
+    """No log record is made while the test runs (M13 of part 2's final review): pytest prints the captured log of a
+    failure, and an exception's text (the window's log.exception, the main window's logs) may carry a SPEC file's
+    path."""
+    logging.disable(logging.CRITICAL)
+    try:
+        yield
+    finally:
+        logging.disable(logging.NOTSET)
+
+
+def cause(err):
+    """The exception that failed: ``err``, or for a ``fluo.FitFailed`` (Fit lines' words around Fit lines' own
+    exception) the exception it was raised from."""
+    from expgui import fluo as F
+    seen = set()
+    while isinstance(err, F.FitFailed) and err.__cause__ is not None and id(err) not in seen:
+        seen.add(id(err))
+        err = err.__cause__
+    return err
+
+
+def origin(err):
+    """(where, module) ``err`` was raised (its ``cause``): the innermost frame of this repository's code in its
+    traceback (library and standard-library frames skipped: a numpy error is the caller's); where is 'core' when that
+    module is under ``lss_core/``, else 'page' (``expgui/``, the window, the views: the code under test). An error
+    with no traceback of this repository is 'page' (nothing shows that the core made it)."""
+    last = None
+    for frame, _line in traceback.walk_tb(cause(err).__traceback__):
+        path = os.path.normcase(os.path.abspath(frame.f_code.co_filename))
+        root = os.path.normcase(ROOT)
+        if path.startswith(root + os.sep) and 'site-packages' not in path:
+            last = os.path.relpath(path, root).replace(os.sep, '/')
+    if last is None:
+        return 'page', 'no frame of this repository'
+    return ('core' if last.startswith('lss_core/') else 'page'), last
 
 
 def spec_files():
@@ -206,8 +256,9 @@ def _window_rows(window, qapp, spec, out, scans, rng):
     return window.mcaIntData, (mcaelements_store.long_rows(d)[0] if d is not None else None)
 
 
-def _draw_pages(qapp, recorder, spec, out, scans, settings, fails, fi):
-    """Every Fluorescence page, once, in a window of its own."""
+def _draw_pages(qapp, recorder, spec, out, scans, settings, fails, fi, judge):
+    """Every Fluorescence page, once, in a window of its own; its model's reduction of ``scans`` with ``settings``
+    judged (``judge``, a PageFailed: an error by its origin; no result is a failure)."""
     from expgui import base
     from expgui import fluo as F
     from expgui.window import ExperimentWindow
@@ -222,6 +273,11 @@ def _draw_pages(qapp, recorder, spec, out, scans, settings, fails, fi):
             m.settings.update(settings)
             m.reduce()
         _settle(qapp, m)
+        if scans:
+            if m.error is not None:
+                judge(PageFailed('the window\'s model kept an error', m.error))
+            elif m.result is None:
+                fails.append((fi, -1, 'the window\'s model has no result'))
         for st in F.PAGES:
             w.goto('fluorescence', st)
             qapp.processEvents()
@@ -243,7 +299,7 @@ def _draw_pages(qapp, recorder, spec, out, scans, settings, fails, fi):
         _exceptions(recorder, fails, fi, 'while closing the window')
 
 
-def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path):
+def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path, quiet_logs):
     from expgui import fluo as F
     from expgui.window import session_from_spec
     from lss_core import exafs as ex
@@ -260,41 +316,33 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
     if cap:
         indexed = indexed[:int(cap)]
     fails = []
-    n = dict(candidates=0, files=0, compared=0, xfntr=0, empty=0, no_range=0, elements=0, window=0, exafs=0, burn=0,
-             core_fails=0)
-    core_types = set()                         # the exception types of the cases counted as "the core fails too"
+    n = dict(candidates=0, files=0, compared=0, xfntr=0, xfntr_compared=0, empty=0, no_range=0, elements=0, window=0,
+             exafs=0, burn=0)
+    by_origin = dict(core=collections.Counter(), page=collections.Counter())   # exception type names, by origin
 
-    def page_failed(e, job, k, fi, what):
-        """The page failed (``e``, a PageFailed). ``job`` (no arguments) is the page's own job function called here,
-        in the test's thread, with the very arguments the page gave it (``fluo.fluo_job``, ``fluo.dynamics_job``):
-        where it raises the exception type the page kept, the case is counted as "the core fails too" (its type
-        name kept for the summary); where it raises another type, or none, it is a failure. A TypeError,
-        AttributeError or NameError is never counted as the core failing: it may be this test's own mistake."""
-        try:
-            job()
-        except (TypeError, AttributeError, NameError) as ce:
-            fails.append((fi, k, '%s: the job raised %s (never counted as the core failing)'
-                          % (what, type(ce).__name__)))
+    def page_failed(e, k, fi, what):
+        """The page failed (``e``, a PageFailed): the error it kept is judged by its ``origin``. Raised in the core
+        (``lss_core/``), and not a defect (``DEFECTS``): "the core fails too", counted by type. Raised in the page's
+        own code or anywhere else in this repository, a defect wherever raised, or no error kept: a failure."""
+        if e.error is None:
+            by_origin['page']['no exception'] += 1
+            fails.append((fi, k, '%s: page failed (%s) with no exception kept' % (what, e)))
             return
-        except Exception as ce:                # noqa: BLE001 (compared by type with the page's error below)
-            if e.error is not None and type(ce) is type(e.error):
-                n['core_fails'] += 1
-                core_types.add(type(ce).__name__)
-                return
-            fails.append((fi, k, '%s: page failed (%s, %s) and its job raised %s here'
-                          % (what, e, type(e.error).__name__ if e.error is not None else 'refused',
-                             type(ce).__name__)))
+        where, module = origin(e.error)
+        err = cause(e.error)
+        name = type(err).__name__
+        by_origin[where][name] += 1
+        if where == 'core' and not isinstance(err, DEFECTS):
             return
-        fails.append((fi, k, '%s: page failed (%s, %s) where its job did not'
-                      % (what, e, type(e.error).__name__ if e.error is not None else 'refused')))
+        fails.append((fi, k, '%s: page failed (%s, %s raised in %s%s)'
+                      % (what, e, name, module, ', a defect' if isinstance(err, DEFECTS) else '')))
 
     for fi, spec in indexed:
         out = str(tmp_path / ('out%d' % fi))
         try:
             exp = Experiment(spec)
         except Exception as e:                     # noqa: BLE001 (the core cannot open it: not the page's failure)
-            n['core_fails'] += 1
-            core_types.add(type(e).__name__)
+            by_origin['core'][type(e).__name__] += 1
             continue
         before = n['compared']
         try:
@@ -318,9 +366,7 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
                 try:
                     _reduce(qapp, m, scans, range_ev=rng)
                 except PageFailed as e:
-                    # the page's own job, with the scans and settings its reduce gave it (base.reduce)
-                    job_scans, st = list(m.scans), dict(m.settings)
-                    page_failed(e, lambda: F.fluo_job(exp, job_scans, st), k, fi, 'XFNTR')
+                    page_failed(e, k, fi, 'XFNTR')
                     continue
                 except Exception as e:             # noqa: BLE001 (counted, never named)
                     fails.append((fi, k, 'XFNTR raised %s' % type(e).__name__))
@@ -332,6 +378,7 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
                     n['elements'] += m.result.elements is not None
                     _check_xfntr(m, exp, k, fails, fi)
                     n['compared'] += fitted        # an empty outcome has no rows to compare (_check_xfntr)
+                    n['xfntr_compared'] += fitted
                     drawn = drawn or (scans, dict(range_ev=rng))
                 except Exception as e:             # noqa: BLE001
                     fails.append((fi, k, 'XFNTR check raised %s' % type(e).__name__))
@@ -367,8 +414,7 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
                 try:
                     r = _reduce(qapp, m, scans, exafs_window=box)
                 except PageFailed as e:
-                    job_scans, st = list(m.scans), dict(m.settings)
-                    page_failed(e, lambda: F.fluo_job(exp, job_scans, st), k, fi, 'EXAFS')
+                    page_failed(e, k, fi, 'EXAFS')
                     continue
                 except Exception as e:             # noqa: BLE001
                     fails.append((fi, k, 'EXAFS raised %s' % type(e).__name__))
@@ -393,10 +439,7 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
                     _settle(qapp, page)
                     kw = page.kwargs()
                     if page.result is None:
-                        # the page's own job (dynamics_job), with the scans and keywords its run gave it
-                        job_scans = page.scans()
-                        page_failed(PageFailed('no burn result', page.error),
-                                    lambda: F.dynamics_job(exp, job_scans, kw), k, fi, 'burn')
+                        page_failed(PageFailed('no burn result', page.error), k, fi, 'burn')
                         continue
                     want = exp.burn_fluorescence(scans, **kw)
                     n['burn'] += 1
@@ -410,17 +453,20 @@ def test_fluorescence_on_the_private_spec_files(qapp, recorder, window, tmp_path
                         page.close()
                         page.deleteLater()
             scans, settings = drawn or ((xfntr or energy or burns)[0], {})
-            _draw_pages(qapp, recorder, spec, out + '_w', scans, settings, fails, fi)
+            _draw_pages(qapp, recorder, spec, out + '_w', scans, settings, fails, fi,
+                        lambda e, fi=fi: page_failed(e, -1, fi, 'pages'))
         except Exception as e:                     # noqa: BLE001
             fails.append((fi, -1, 'file raised %s' % type(e).__name__))
         _exceptions(recorder, fails, fi, 'in the model')
         n['files'] += n['compared'] > before       # tested: at least one series compared with the core
+    def counts(c):
+        return ', '.join('%s %d' % (t, c[t]) for t in sorted(c)) or 'none'
     print('private Fluorescence: %d files with a fluorescence series, %d tested, %d series compared with the core; '
-          '%d XFNTR series (%d with no line fitted, %d with elements, %d against the window), %d EXAFS, %d burns, '
-          '%d with no range found, %d where the core fails too (%s), %d failures'
-          % (n['candidates'], n['files'], n['compared'], n['xfntr'], n['empty'], n['elements'], n['window'],
-             n['exafs'], n['burn'], n['no_range'], n['core_fails'], ', '.join(sorted(core_types)) or 'none',
-             len(fails)))
+          '%d XFNTR series (%d compared, %d with no line fitted, %d with elements, %d against the window), %d EXAFS, '
+          '%d burns, %d with no range found; errors by origin: the core %d (%s), the page %d (%s); %d failures'
+          % (n['candidates'], n['files'], n['compared'], n['xfntr'], n['xfntr_compared'], n['empty'], n['elements'],
+             n['window'], n['exafs'], n['burn'], n['no_range'], sum(by_origin['core'].values()),
+             counts(by_origin['core']), sum(by_origin['page'].values()), counts(by_origin['page']), len(fails)))
     for fi, k, why in fails:
         print('  file index %d, series index %d: %s' % (fi, k, why))
     if not n['candidates']:
