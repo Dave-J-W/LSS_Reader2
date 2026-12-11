@@ -98,6 +98,100 @@ def test_without_a_registration_gid_is_a_mock(qapp, recorder, dataset, tmp_path,
     assert recorder.exceptions == []
 
 
+def _gid_items(w):
+    out = []
+    for i in range(w.tree.topLevelItemCount()):
+        top = w.tree.topLevelItem(i)
+        if top.data(0, W.CELL_ROLE)[0] == 'gid':
+            out = [top.child(k) for k in range(top.childCount())]
+    return out
+
+
+def test_a_saved_result_marks_every_row_inside_its_scans(qapp, recorder, dataset, tmp_path, monkeypatch):
+    """Hand-picked scans spanning two routed rows of a non-Reflectivity experiment."""
+    rows = [('S# 1', [1], 'gid'), ('S# 2', [2], 'gid'), ('S# 3', [3], 'gid'), ('S# 1–2', [1, 2], 'reflectivity')]
+    monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', sys.modules[__name__])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in rows])
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    m = w.models['gid']
+    m.select([1, 2], 'hand')
+    m.saved.emit('G0001 v1')
+    got = {s['label']: (s['status'], s['result']) for s in w.session if s['exp'] == 'gid'}
+    assert got['S# 1'] == ('reduced', 'G0001 v1') and got['S# 2'] == ('reduced', 'G0001 v1')
+    assert got['S# 3'][0] != 'reduced'
+    refl = [s for s in w.session if s['exp'] == 'reflectivity'][0]
+    assert refl['result'] != 'G0001 v1'
+    assert recorder.exceptions == []
+
+
+def test_a_module_that_cannot_load_is_a_mock_page_and_not_announced(qapp, recorder, dataset, tmp_path,
+                                                                   monkeypatch, caplog):
+    monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gisaxs', 'expgui.no_such_module_here')
+    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    assert set(w.models) == {'reflectivity'} and 'gisaxs' in w.load_errors
+    assert isinstance(w.pages[('gisaxs', 'reduce')], W.Page)
+    assert 'GISAXS' in w.statusBar().currentMessage() or 'gisaxs' in w.statusBar().currentMessage().lower()
+    assert any('gisaxs' in r.getMessage() for r in caplog.records)
+    assert W.functional_names(w.modules) == 'Reflectivity is'
+    text = ' '.join(lab.text() for lab in w.pages[('gid', 'reduce')].findChildren(QLabel))
+    assert '(Reflectivity is)' in text
+    assert recorder.exceptions == []
+
+
+def test_a_module_without_model_or_pages_is_a_mock_page(qapp, recorder, dataset, tmp_path, monkeypatch):
+    import types
+    monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', types.SimpleNamespace(Model=FakeModel))
+    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    assert 'gid' in w.load_errors and 'gid' not in w.models
+    assert isinstance(w.pages[('gid', 'reduce')], W.Page)
+    assert recorder.exceptions == []
+
+
+class FailingModel(FakeModel):
+    def open(self, spec, out_dir=None, series=None):
+        raise RuntimeError('cannot open here')
+
+
+def test_another_experiments_open_failure_does_not_stop_the_window(qapp, recorder, dataset, tmp_path, monkeypatch):
+    import types
+    monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', types.SimpleNamespace(Model=FailingModel, PAGES=PAGES))
+    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    assert w.spec_path == dataset and w.real
+    assert w.refl.scans == [1, 2] and w.refl.result is not None      # Reflectivity opened as normal
+    assert 'cannot open here' in w.statusBar().currentMessage()
+    assert {s['kind']: s['status'] for s in w.session}['gid'] == 'mock'
+    assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('reduce_on_choose', [True, False])
+def test_a_click_on_a_series_reduces_only_when_the_model_says_so(qapp, recorder, dataset, tmp_path, monkeypatch,
+                                                                 reduce_on_choose):
+    import types
+
+    class Clicked(FakeModel):
+        REDUCE_ON_CHOOSE = reduce_on_choose
+        calls = 0
+
+        def reduce(self):
+            type(self).calls += 1
+            return False
+
+    monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', types.SimpleNamespace(Model=Clicked, PAGES=PAGES))
+    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    m = w.models['gid']
+    m.select([1], 'other')
+    item = _gid_items(w)[0]
+    w.tree_clicked(item)
+    assert m.scans == [3] and m.label == 'S# 3'
+    assert Clicked.calls == (1 if reduce_on_choose else 0)
+    assert w.current == ('gid', 'reduce')
+    assert recorder.exceptions == []
+
+
 def test_a_dotted_name_is_imported_when_needed(monkeypatch):
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', __name__)
     assert W.experiment_module('gid') is sys.modules[__name__]

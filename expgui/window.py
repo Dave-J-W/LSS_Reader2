@@ -20,6 +20,7 @@ other experiments are still mock pages: their controls are labels that say where
 figures mock curves (``expgui/figures.py``). The main window is unchanged.
 """
 import importlib
+import logging
 import os
 import re
 
@@ -36,6 +37,7 @@ from . import refl as R
 from ngui import theme
 
 CELL_ROLE = Qt.UserRole + 40
+log = logging.getLogger(__name__)
 
 # The functional experiments: id -> a module (or its dotted name, imported when first needed) that has ``Model`` (an
 # ``ExperimentModel`` class) and ``PAGES`` (stage -> page class, built as ``PAGES[stage](model)``). An experiment
@@ -51,10 +53,11 @@ def experiment_module(exp):
     return mod
 
 
-def functional_names():
-    """The names of the experiments that have a module, in the layout's order, as a sentence: 'Reflectivity is',
-    'Reflectivity and Alignment & beam are'."""
-    names = [L.EXP_NAME[e] for e in L.EXP_IDS if e in EXPERIMENT_MODULES]
+def functional_names(loaded=None):
+    """The names of the experiments that have a module (``loaded``: the ids that loaded; default the registry), in
+    the layout's order, as a sentence: 'Reflectivity is', 'Reflectivity and Alignment & beam are'."""
+    loaded = EXPERIMENT_MODULES if loaded is None else loaded
+    names = [L.EXP_NAME[e] for e in L.EXP_IDS if e in loaded]
     if len(names) > 2:
         text = ', '.join(names[:-1]) + ' and ' + names[-1]
     else:
@@ -121,7 +124,10 @@ class Page(QWidget):
             (s[0], s[2]) for s in L.STAGES).get(stage, '') if stage else ''))
         lv.addWidget(title)
         if exp != 'session':
-            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (%s)</span>' % functional_names())
+            mock = QLabel('<span style="color:#a05a00">Mock page: not functional yet (%s)</span>' % functional_names(
+                getattr(window, 'modules', None)))
+            if exp in getattr(window, 'load_errors', {}):
+                mock.setText(mock.text() + '<br>Could not load: %s' % window.load_errors[exp])
             mock.setWordWrap(True)
             mock.setToolTip('The layout of this page as planned (docs/gui/experiment_layout.md): its controls are '
                             'labels, its figures illustrative curves. Only the experiments named reduce real '
@@ -231,17 +237,34 @@ class ExperimentWindow(QMainWindow):
         self.setWindowTitle('LSS Reader — experiment layouts (prototype)')
         self.resize(1440, 900)
         theme.apply(self)
-        self.models = {exp: experiment_module(exp).Model(self) for exp in L.EXP_IDS if exp in EXPERIMENT_MODULES}
+        self.models, self.modules, self.load_errors = {}, {}, {}
+        for exp in L.EXP_IDS:                      # one that fails to load stays a mock page; the others go on
+            if exp not in EXPERIMENT_MODULES:
+                continue
+            try:
+                mod = experiment_module(exp)
+                if not hasattr(mod, 'Model') or not hasattr(mod, 'PAGES'):
+                    raise AttributeError('the module has no Model or PAGES')
+                self.models[exp] = mod.Model(self)
+                self.modules[exp] = mod
+            except Exception as e:                 # noqa: BLE001 (said in the log and the status bar)
+                if exp == 'reflectivity':          # the window's own experiment: no window without it
+                    raise
+                self.load_errors[exp] = e
+                log.exception('Experiment %s could not be loaded', exp)
         self.refl = self.models['reflectivity']
         self.out_dir = None
         self.spec_path = None
         self.pages = {}
         for k, cell in L.CELLS.items():
-            mod = experiment_module(k[0])
+            mod = self.modules.get(k[0])
             if mod is not None and k[1] in mod.PAGES:
                 self.pages[k] = mod.PAGES[k[1]](self.models[k[0]])
             else:
                 self.pages[k] = Page(k, cell, self)
+        if self.load_errors:
+            self.statusBar().showMessage('Not loaded, shown as mock pages: %s' % '; '.join(
+                '%s (%s)' % (L.EXP_NAME[e], err) for e, err in self.load_errors.items()))
         self.pages[('session', '')] = Page(('session', ''), L.SESSION, self)
         for exp, model in self.models.items():
             model.saved.connect(lambda rid, e=exp: self.result_saved(rid, e))
@@ -367,13 +390,18 @@ class ExperimentWindow(QMainWindow):
         try:
             series = session_from_spec(path)
             self.refl.open(path, out_dir, series)
-            for exp, model in self.models.items():
-                if model is not self.refl:
-                    model.open(path, self.refl.out_dir, series)
         except Exception as e:                     # said, and the mock session instead
             self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
             self.statusBar().showMessage('Not opened: %s' % e)
             return False
+        failed = {}
+        for exp, model in self.models.items():     # another experiment's failure is its own
+            if model is not self.refl:
+                try:
+                    model.open(path, self.refl.out_dir, series)
+                except Exception as e:             # noqa: BLE001 (said in the status bar and the log)
+                    failed[exp] = e
+                    log.exception('Experiment %s could not open the file', exp)
         self.spec_path, self.out_dir = path, self.refl.out_dir
         self.real = True
         self.load_session(series, path)
@@ -387,12 +415,22 @@ class ExperimentWindow(QMainWindow):
             self.refl.select(first[0]['scans'], first[0]['label'])
             self.refl.reduce()
         for exp, model in self.models.items():       # the others: the fullest series on show; a model may reduce on show
-            if model is not self.refl and model.series:
+            if model is not self.refl and exp not in failed and model.series:
                 fullest = max(model.series, key=lambda s: len(s['scans']))    # max keeps the first of a tie
                 model.select(fullest['scans'], fullest['label'])
         self.goto('reflectivity', 'reduce')
-        self.statusBar().showMessage('%s: %d series; output in %s' % (os.path.basename(path), len(series),
-                                                                      self.out_dir))
+        for s in self.session:
+            if s['exp'] in failed:
+                s['status'] = 'mock'
+        self.refresh_tree()
+        msg = '%s: %d series; output in %s' % (os.path.basename(path), len(series), self.out_dir)
+        if self.load_errors:
+            msg += '. Not loaded, shown as mock pages: %s' % '; '.join('%s (%s)' % (L.EXP_NAME[e], err)
+                                                                       for e, err in self.load_errors.items())
+        if failed:
+            msg +='. Could not open the file: %s' % '; '.join('%s (%s)' % (L.EXP_NAME[e], err)
+                                                              for e, err in failed.items())
+        self.statusBar().showMessage(msg)
         return True
 
     def result_made(self):
@@ -400,8 +438,8 @@ class ExperimentWindow(QMainWindow):
 
     def result_saved(self, rid, exp='reflectivity'):
         model = self.models[exp]
-        for s in self.session:
-            if s['exp'] == exp and s['kind'] == model.KINDS[0] and sorted(s['scans']) == model.scans:
+        for s in self.session:     # every row of the experiment inside the saved scans (one result may span several)
+            if s['exp'] == model.NAME and s['scans'] and set(s['scans']) <= set(model.scans):
                 s['status'], s['result'] = 'reduced', '%s' % rid
         self.refresh_tree()
 
@@ -478,7 +516,8 @@ class ExperimentWindow(QMainWindow):
                 p.history.clear()
         for label, scans, kind in series:
             self.add_series(label, scans, kind, quiet=True)
-        self.setWindowTitle('LSS Reader — experiment layouts (Reflectivity functional) — %s' % source)
+        self.setWindowTitle('LSS Reader — experiment layouts (%s functional) — %s' % (
+            functional_names(self.modules).rsplit(' ', 1)[0], source))
         real = source == self.spec_path
         self.real = real
         if real:                                   # nothing simulated: Reflectivity's series are reduced for real
@@ -580,7 +619,8 @@ class ExperimentWindow(QMainWindow):
                     page.combo.setCurrentIndex(k)
             else:
                 model.select(scans, item.text(0).split(' · ')[0])
-                model.reduce()
+                if model.REDUCE_ON_CHOOSE:
+                    model.reduce()
         if cell:
             self.goto(*cell)
 
@@ -597,8 +637,9 @@ def main(argv=None):
     from PyQt5.QtWidgets import QApplication
     argv = sys.argv if argv is None else argv
     import argparse
-    p = argparse.ArgumentParser(prog='python -m expgui', description='The experiment layout: Reflectivity functional, '
-                                'the other experiments mock (docs/gui/experiment_layout.md)')
+    p = argparse.ArgumentParser(prog='python -m expgui', description='The experiment layout: %s functional, '
+                                'the other experiments mock (docs/gui/experiment_layout.md)' %
+                                functional_names().rsplit(' ', 1)[0])
     p.add_argument('spec', nargs='?', help='a SPEC file to open (File › Open otherwise)')
     p.add_argument('--out', help='output folder for the workbook and exports (default ~/.lss_reader/'
                                  'experiment_layout/<SPEC file>)')

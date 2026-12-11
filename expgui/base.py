@@ -126,6 +126,7 @@ class ExperimentModel(QObject):
     KINDS = ()                            # the routed series kinds this experiment keeps (lss_core.series)
     NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS
     DEFAULTS = {}
+    REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
 
     def __init__(self, parent=None):
         super().__init__(parent)
