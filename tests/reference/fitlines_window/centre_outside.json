@@ -1,0 +1,122 @@
+{
+ "command": "Flu Fit lines, scans=[1, 2, 3, 4, 5, 6, 7, 8, 9], the reader's fit (default) of the line at 6.4 (FWHM 0.283), gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, and XeRay beside it",
+ "fallback": "",
+ "limits": null,
+ "lines_fit": {
+  "beam_kev": 10.0,
+  "credible": true,
+  "detector_width": null,
+  "error_scale": 1.0,
+  "escape_used": false,
+  "noise_kev": 0.12,
+  "noise_set": false,
+  "noise_used": 0.12,
+  "options": "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False)",
+  "poisson": true,
+  "strip_escapes": true
+ },
+ "messages": [
+  "Fit lines: the Fit options name a line at 9000 eV, outside the Range 5600:7200 eV; this fit leaves it out and finds the line in the range itself. Fit options... keeps it: clear the Centres there, or set the range around the line.",
+  "Fit lines: the detector's width was not measured from the run (the spectra do not reach the elastic peak (9.4 to 10.4 keV about the 10 keV beam)); the fit used 0.12 keV.",
+  "Fit lines, 9 spectra: the reader's fit (the default; plotted, merged and exported) (sum: peak 1: centre 6.4 \u00b1 0.00028, FWHM 0.28264 \u00b1 0.00052, area 3639.2 \u00b1 13; chi2/dof 0.01); XeRay beside it. XeRay's error is sqrt(counts in the window), too small where the background is large."
+ ],
+ "rows": [
+  [
+   1,
+   0.012,
+   10.0,
+   12230.203646516718,
+   113.25609076782311,
+   12230.003294632641,
+   111.31486872830601
+  ],
+  [
+   2,
+   0.015,
+   10.0,
+   19115.64916917911,
+   140.73864410267842,
+   19113.535832167832,
+   138.8344337691482
+  ],
+  [
+   3,
+   0.018,
+   10.0,
+   27524.3523071764,
+   168.22943404522678,
+   27522.92953848051,
+   166.37307474468338
+  ],
+  [
+   4,
+   0.021,
+   10.0,
+   37462.65171076421,
+   195.78022610096366,
+   37459.413848618264,
+   193.96133635340834
+  ],
+  [
+   5,
+   0.024,
+   10.0,
+   29569.3724222224,
+   174.2484971133882,
+   29562.698697705415,
+   172.40649639732257
+  ],
+  [
+   6,
+   0.027,
+   10.0,
+   20770.34950086094,
+   146.5404894408208,
+   20766.463325510962,
+   144.65476141489432
+  ],
+  [
+   7,
+   0.03,
+   10.0,
+   15141.877433393964,
+   125.60641680953162,
+   15140.233067022233,
+   123.68912644206038
+  ],
+  [
+   8,
+   0.033,
+   10.0,
+   11379.075746742512,
+   109.33505199124788,
+   11376.750302540619,
+   107.40577265678041
+  ],
+  [
+   9,
+   0.036,
+   10.0,
+   8763.692747041094,
+   96.3816149724638,
+   8759.221829935645,
+   94.44575162494075
+  ]
+ ],
+ "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1, 2, 3, 4, 5, 6, 7, 8, 9], window=(5.6, 7.2), monitor=None, errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135})\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0)\nflu.save('golden', x='energy')",
+ "tooltip": "",
+ "width_err": [
+  [
+   0.05781941849640759,
+   0.07327629776355593,
+   0.08619489146587966,
+   0.10205884724069847,
+   0.08969728489307727,
+   0.07543841990414535,
+   0.06460465084390421,
+   0.05627207296330994,
+   0.0487614892581405
+  ],
+  0.020000000000000018
+ ]
+}

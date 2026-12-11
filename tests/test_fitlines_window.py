@@ -180,6 +180,80 @@ def _digest(series):
                 at={str(i): [y[i], s[i]] for i in DIGEST_AT if i < len(a)})
 
 
+def test_spectra_on_different_axes_refused_unchanged(window, qapp, tmp_path, recorder):
+    """The refusal (fitlines.Refused, DIFFERENT_AXES): scan 2's spectrum has a calibration of its own, so the
+    selected spectra do not share an energy axis; the window says so and fits nothing. Every message is kept (the
+    refusal's text does not name Fit lines)."""
+    spec, _truth = synth.make_xfntr_dataset(tmp_path / 'xf')
+    mca = tmp_path / 'xf' / 'vortex' / 'xf_2_mca'
+    text = mca.read_text()
+    old = '#@CALIB %g %g %g' % synth.XF_CALIB
+    assert old in text
+    mca.write_text(text.replace(old, '#@CALIB %g %g %g' % (synth.XF_CALIB[0], synth.XF_CALIB[1] * 1.01,
+                                                          synth.XF_CALIB[2])))
+    w = window
+    w.prefs['auto_save'] = False
+    w.setPreference('mca_elements', False)
+    w.openSpecFile(fname=spec)
+    w.directory = str(tmp_path)
+    w.ui.PlotWidget.setCurrentWidget(w.ui.mcaTab)
+    sweep._select_scans(w, qapp, None)
+    sweep._select_images(w, qapp, None)
+    w.ui.mcaRanLineEdit.setText(XF_RANGE)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('refused', dict(rows=getattr(w, 'mcaIntData', None), command=getattr(w, 'command', None),
+                           lines_fit=repr(getattr(w, 'mcaLinesFit', None)),
+                           tooltip=w.ui.mcaDataListWidget.toolTip(), messages=[str(m) for m in recorder.messages]))
+
+
+def test_centre_outside_the_range_with_no_monitor_unchanged(window, qapp, tmp_path, recorder):
+    """A notice before the fit: the Fit options name a line at 9 keV, outside the Range, so this fit leaves it out
+    and says so; and the monitor None, so the script writes monitor=None and no monitor_gain."""
+    import dataclasses
+    w = _open_xf(window, qapp, tmp_path)
+    box = w.ui.mcaNormComboBox
+    i = box.findText('None')
+    assert i >= 0
+    box.setCurrentIndex(i)
+    qapp.processEvents()
+    w.mcaFitOptions = dataclasses.replace(w.mcaFitOptions, centres=(9.0,))
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('centre_outside', _state(w, recorder))
+
+
+@pytest.mark.parametrize('case', ['fallback', 'no_number'])
+def test_limits_and_fallback_unchanged(window, qapp, tmp_path, recorder, monkeypatch, case):
+    """The branches after a fit that gives limits (#366): 'fallback', the sum's line absent, each spectrum fitted at
+    the detector's width and flagged (#407: the command's fallback words, the fallback notice); 'no_number', no
+    fit of the reader's at all, the 95 % intervals in its place (the "gave no number" notice). The fit's result is
+    made so by wrapping fluorescence.fit_line_series, as test_gui_workbook's limits test does (the suite runs the
+    fit in a thread): the real fit, then its fallback and limits set, so that the numbers stay the real fit's."""
+    from lss_core.fitcore import fluorescence
+    real = fluorescence.fit_line_series
+
+    def limited(data, options, **kw):
+        out = real(data, options, **kw)
+        n = len(data)
+        lims = [dict(upper=2e-3, area=5e-4, error=7e-4, lower=0.0, limit=True)] * (n - 1) \
+            + [dict(upper=3e-3, area=2e-3, error=5e-4, lower=1e-3, limit=False)]
+        if case == 'fallback':
+            return dict(out, fallback='no line in the sum (a test)', limits=lims)
+        return dict(out, each=[], j=None, refused='a test: no credible line', limits=lims)
+    monkeypatch.setattr(fluorescence, 'fit_line_series', limited)
+    w = _open_xf(window, qapp, tmp_path)
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check(case, _state(w, recorder))
+
+
 def _point(p):
     """The Elements page's numbers of one point (MainWindow.mcaElementsPoint), the fit objects left out, each
     element's series as its digest."""

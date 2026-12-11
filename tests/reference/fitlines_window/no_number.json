@@ -1,0 +1,189 @@
+{
+ "command": "Flu Fit lines, scans=[1, 2, 3, 4, 5, 6, 7, 8, 9], the reader's fit (default) of the line, gaussian on quadratic background, Poisson weights, width from the sum, detector noise 0.12 keV assumed (not measured from the run), Si escapes stripped, and XeRay beside it",
+ "fallback": "",
+ "limits": [
+  [
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.0005,
+    "error": 0.0007,
+    "limit": true,
+    "lower": 0.0,
+    "upper": 0.002
+   },
+   {
+    "area": 0.002,
+    "error": 0.0005,
+    "limit": false,
+    "lower": 0.001,
+    "upper": 0.003
+   }
+  ],
+  0.020000000000000018
+ ],
+ "lines_fit": {
+  "beam_kev": 10.0,
+  "credible": true,
+  "detector_width": null,
+  "error_scale": 1.0,
+  "escape_used": false,
+  "noise_kev": 0.12,
+  "noise_set": false,
+  "noise_used": 0.12,
+  "options": "FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False)",
+  "poisson": true,
+  "strip_escapes": true
+ },
+ "messages": [
+  "Fit lines: the detector's width was not measured from the run (the spectra do not reach the elastic peak (9.4 to 10.4 keV about the 10 keV beam)); the fit used 0.12 keV.",
+  "Fit lines gave no number (a test: no credible line): the list shows each spectrum's 95 % interval instead, 8 of them upper limits; Export writes them to _flu_limits.txt.",
+  "Fit lines, 9 spectra: the reader's fit (the default; plotted, merged and exported) failed (no line); XeRay beside it. XeRay's error is sqrt(counts in the window), too small where the background is large."
+ ],
+ "rows": [
+  [
+   1,
+   0.012,
+   10.0,
+   NaN,
+   NaN,
+   0.06794445646135823,
+   0.0006184442115901666
+  ],
+  [
+   2,
+   0.015,
+   10.0,
+   NaN,
+   NaN,
+   0.10618630479546652,
+   0.0007713576274256022
+  ],
+  [
+   3,
+   0.018,
+   10.0,
+   NaN,
+   NaN,
+   0.1529051606639777,
+   0.0009243902850374428
+  ],
+  [
+   4,
+   0.021,
+   10.0,
+   NaN,
+   NaN,
+   0.20810784935175194,
+   0.0010777144752841716
+  ],
+  [
+   5,
+   0.024,
+   10.0,
+   NaN,
+   NaN,
+   0.1642372074666772,
+   0.0009579201150641135
+  ],
+  [
+   6,
+   0.027,
+   10.0,
+   NaN,
+   NaN,
+   0.11536923782710881,
+   0.0008037001102370596
+  ],
+  [
+   7,
+   0.03,
+   10.0,
+   NaN,
+   NaN,
+   0.08411240477686754,
+   0.0006872007530392977
+  ],
+  [
+   8,
+   0.033,
+   10.0,
+   NaN,
+   NaN,
+   0.06320416808889895,
+   0.0005967240929865471
+  ],
+  [
+   9,
+   0.036,
+   10.0,
+   NaN,
+   NaN,
+   0.04866234236582755,
+   0.0005247157543039992
+  ]
+ ],
+ "script": "from lss_core import absorbers\nfrom lss_core.fitcore import peaks\nflu = exp.fluorescence([1, 2, 3, 4, 5, 6, 7, 8, 9], window=(5.6, 7.2), errors={'mode': 'budget', 'kind': 'gaussian', 'sigma': 0.0004, 'counting_scale': 1.08, 'excess_fraction': 0.00135}, monitor_gain=True)\nflu.fit_lines(peaks.FitOptions(shape='gaussian', background='quadratic', n_peaks=1, max_peaks=3, min_prominence=5.0, window=0.0, x_range=(5.6, 7.2), centres=(), fix_centres=False, fwhm=0.0, scale_errors=False), poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True, beam_kev=10.0)\nflu.save('golden', x='energy')",
+ "tooltip": "",
+ "width_err": [
+  [
+   3.2123099046130893e-07,
+   4.071057462941112e-07,
+   4.788783873955257e-07,
+   5.670147621129017e-07,
+   4.983368537300574e-07,
+   4.1911798351616965e-07,
+   3.5892813193946684e-07,
+   3.1263430540922916e-07,
+   2.709072827032535e-07
+  ],
+  0.020000000000000018
+ ]
+}
