@@ -363,14 +363,18 @@ def strongest_line(exp, mca, channels=None):
     """The strongest fluorescence line of the MCA scans' summed spectra (keV),
     away from the elastic and Compton lines (below the beam energy less 1 keV,
     above 1 keV): where "Fit lines" starts when the user gave no line. None
-    when nothing stands out (``peaks.find_peaks``)."""
+    when nothing stands out (``peaks.find_peaks``). The axis is Fit lines'
+    (``fluorescence.normalise_spectrum``): an eV calibration converted to keV,
+    the channels numbered from the file's first."""
     from .fitcore import peaks
+    from .fitcore.fluorescence import first_channel, kev_calibration
     sp = exp.spectra(mca, channels)
     total, energy, beam = None, None, []
     for scan, num, data, par in sp:
         y = np.asarray(data['Vortex'], float)
-        c = par.get('Calib', [0, 1, 0])
-        ch = np.arange(1, len(y) + 1)
+        c = kev_calibration(par.get('Calib', [0, 1, 0]))
+        first = first_channel(par)
+        ch = np.arange(first, first + len(y))
         e = c[0] + c[1] * ch + c[2] * ch ** 2
         if total is None:
             total, energy = y.copy(), e

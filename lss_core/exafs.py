@@ -387,13 +387,19 @@ def _doubt_note(scan, why, monitor, level, drift_cut, sigma):
                '' if drift_cut is None else ', drift cut %g %%' % (100 * float(drift_cut)), '; '.join(parts)))
 
 
-def _scan_edge(exp, scan):
-    """The K or L3 edge (keV) nearest the scan's first energy (an ``escan``'s first argument), or None."""
+def scan_start_kev(exp, scan):
+    """The scan's start energy (keV), its command's first argument (an ``escan``'s), or None: the one parse of it
+    (``_scan_edge``, ``default_box``)."""
     try:
-        e0 = float(exp.scans[scan].command.split()[1])
+        return float(exp.scans[scan].command.split()[1])
     except (AttributeError, IndexError, KeyError, ValueError):
         return None
-    r = edge_line(e0)
+
+
+def _scan_edge(exp, scan):
+    """The K or L3 edge (keV) nearest the scan's first energy (an ``escan``'s first argument), or None."""
+    e0 = scan_start_kev(exp, scan)
+    r = None if e0 is None else edge_line(e0)
     return None if r is None else r[1]
 
 
@@ -514,6 +520,42 @@ def edge_line(e0_kev, tolerance_kev=EDGE_TOLERANCE_KEV):
     if abs(edges[name][0] - e0_kev) > tolerance_kev:
         return None
     return name, edges[name][0], edges[name][1]
+
+
+DEFAULT_BOX_HALF_KEV = 0.275    # keV: the box around the edge's line (tests/tools/exafs_batch.py's --half, #531)
+
+
+def default_box(exp, scans, half_kev=DEFAULT_BOX_HALF_KEV):
+    """(lo, hi) keV: the summing box ``exafs`` uses when none is given (the experiment layout, #399): the line of the
+    edge nearest the first scan's start energy (``scan_start_kev``; ``edge_line``) ± ``half_kev``, as the batch tool
+    chooses it. Raises ValueError, saying to give window=, for a scan with no start energy to read or an energy with
+    no edge of the table within EDGE_TOLERANCE_KEV, or for no scans."""
+    scans = sorted(int(s) for s in scans)
+    if not scans:
+        raise ValueError('no scans given: the box is read from the first energy scan\'s start energy (or give '
+                         'window=(lo, hi) keV)')
+    n = scans[0]
+    e0 = scan_start_kev(exp, n)
+    if e0 is None:
+        raise ValueError('scan %d has no start energy (an escan\'s first number): give window=(lo, hi) keV' % n)
+    found = edge_line(e0)
+    if found is None:
+        raise ValueError('no edge of the table within %g keV of %g keV: give window=(lo, hi) keV'
+                         % (EDGE_TOLERANCE_KEV, e0))
+    line = float(found[2])
+    return (line - half_kev, line + half_kev)
+
+
+def script_line(scans, window, fitted=False, **kw):
+    """The recipe (lss_core.live) of ``Experiment.exafs(scans, window, fitted, **kw)``: errors= always written (a
+    recipe without it would be remade with another default)."""
+    from .errors import as_model, script_kw
+    kw = dict(kw)
+    errors = script_kw(as_model(kw.pop('errors', None)))
+    words = ['window=(%r, %r)' % (float(window[0]), float(window[1])), 'fitted=%r' % bool(fitted)]
+    words += ['%s=%r' % (k, kw[k]) for k in sorted(kw) if kw[k] is not None]
+    words.append(errors)
+    return 'res = exp.exafs(%r, %s)\n' % (sorted(int(s) for s in scans), ', '.join(words))
 
 
 def _empty_in_box(spectrum, window):

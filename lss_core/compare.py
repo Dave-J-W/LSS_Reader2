@@ -146,3 +146,42 @@ def linear_ratio(ref, other):
         s1, s2 = a[inside, 2], np.interp(x[inside], b[:, 0], b[:, 2])
         sig[inside] = np.sqrt((s2 / y1) ** 2 + (y2 * s1 / y1 ** 2) ** 2)
     return x, out, sig
+
+
+def normalise_at(curve, x0):
+    """``curve`` (columns x, y and, optionally, dy) divided by its y at ``x0``: y0, interpolated linearly between the
+    two points around ``x0`` (the points sorted by x). y becomes y/y0 (exactly 1 where a point lies at ``x0``).
+    The uncertainty of y0 is propagated: dy becomes |y/y0| sqrt((dy/y)^2 + (dy0/y0)^2), dy0 interpolated like y0.
+    The same dy0 counts at every point, including the one at ``x0`` itself, where y and y0 are the same number and
+    their errors are fully correlated (the true error there is 0): that overstates the error at ``x0`` (up to a
+    factor sqrt(2)), and elsewhere ignores the correlation, which also errs toward too large (owner's preference:
+    errors err toward overestimating). A point with a non-finite x is dropped (y and dy NaN); points with a
+    non-finite y or dy are not used for y0 or dy0. All y and dy NaN where ``x0`` is not finite or outside the x range
+    the usable points cover, or y0 is 0 or not finite. For XFNTR curves compared at Qc (#399), where only the shape
+    is compared."""
+    c = np.array(curve, float)
+    if c.ndim != 2 or not len(c):
+        return c
+    x, y = c[:, 0], c[:, 1]
+    bad_x = ~np.isfinite(x)
+    use = ~bad_x & np.isfinite(y)
+    ok = bool(np.isfinite(x0)) and use.any() and x[use].min() <= x0 <= x[use].max()
+    if ok:
+        o = np.argsort(x[use], kind='stable')
+        y0 = float(np.interp(x0, x[use][o], y[use][o]))
+        ok = np.isfinite(y0) and y0 != 0
+    if not ok:
+        c[:, 1:] = np.nan
+        return c
+    if c.shape[1] > 2:
+        sig = c[:, 2]
+        use2 = use & np.isfinite(sig)
+        if use2.any() and x[use2].min() <= x0 <= x[use2].max():
+            o = np.argsort(x[use2], kind='stable')
+            s0 = float(np.interp(x0, x[use2][o], sig[use2][o]))
+        else:
+            s0 = np.nan
+        c[:, 2] = np.sqrt(sig ** 2 / y0 ** 2 + y ** 2 * s0 ** 2 / y0 ** 4)
+    c[:, 1] = y / y0
+    c[bad_x, 1:] = np.nan
+    return c

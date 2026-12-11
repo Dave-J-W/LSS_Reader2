@@ -203,6 +203,17 @@ def _is_energy(x):
     return bool(w) and w[0] == 'escan'
 
 
+def burn_kind(detectors, dth_deg):
+    """The routed kind of a burn scan (#399): 'burn-fluo' when its detectors are the Vortex without the Pilatus (an
+    MCA burn: the fluorescence line against time, Fluorescence › Dynamics), else lss_core.display.kind_of('burn',
+    dth_deg) ('burn-gid' above 2 deg Det_Th, else 'burn-ref')."""
+    from . import display
+    dets = tuple(detectors or ())
+    if 'Vortex' in dets and 'Pilatus' not in dets:
+        return 'burn-fluo'
+    return display.kind_of('burn', dth_deg)
+
+
 def is_burn(command):
     """A burn scan by the beamline's standard (owner, 2026-11-21): an
     ``ascan ih`` that does not move (start = end), at least 3 points."""
