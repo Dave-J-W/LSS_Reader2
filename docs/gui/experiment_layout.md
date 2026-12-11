@@ -12,7 +12,12 @@ reduction as soon as the data is available."
 **Try it:** View › **Experiment layouts (prototype)…** in the reader. It opens on the SPEC file that is open; with
 none, it shows a mock session with every experiment. Or run `python -m expgui [SPEC file] [--out folder]
 [--hierarchy stage]`, and File › Open (Ctrl+O) another file.
-- **Alignment & beam is functional too** (#399, the owner, 2026-12-10: every experiment functional, Alignment first; "numbers only, no pass or fail"). Its four pages (`expgui/align.py`, over `lss_core`) take any scan of the file from the Input list: the SpecPlot's curve and scan-shape fit, the half-cut and beam size, g_l2, g_l3 and the absorber ratio, the session's sample height, and the saved curves compared. See `docs/notes/2026-12-10-expgui-alignment.md`. GID, Fluorescence, GIXOS & diffuse and GISAXS are still mock.
+- **Alignment & beam is functional too** (#399, the owner, 2026-12-10: every experiment functional, Alignment
+  first; "numbers only, no pass or fail"). Its four pages (`expgui/align.py`, over `lss_core`) take any scan of the
+  file from the Input list: the SpecPlot's curve and scan-shape fit, the half-cut and beam size, g_l2, g_l3 and the
+  absorber ratio, the session's sample height, and the saved curves compared (the base's Compare page,
+  `expgui.base.ComparePage`). See `docs/notes/2026-12-10-expgui-alignment.md`. GID, Fluorescence, GIXOS & diffuse
+  and GISAXS are still mock.
 - **Reflectivity is functional** (#399, owner 2026-12-02: "one experiment, polished"). Opening a file reduces its
   fullest reflectivity series at once with `lss_core.Experiment`, the code of scripts and of Ref Patch. Choose
   another series in the Data dock or the Input box. Every change of a setting reduces again after a short pause.
