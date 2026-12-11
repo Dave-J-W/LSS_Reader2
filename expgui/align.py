@@ -254,11 +254,6 @@ class AlignModel(ExperimentModel):
         st = st or self.settings
         return tuple(sorted((k, str(v)) for k, v in st.items() if k not in DISPLAY_ONLY))
 
-    def ensure(self):
-        """Reduce the scans on show when they have no result yet (a page put on show)."""
-        if self.exp is not None and self.scans and self.result is None and self.error is None and not self.running:
-            self.reduce()
-
     # ---- reducing
     def check(self, settings, scans=None):
         missing = [n for n in (scans or []) if self.exp is not None and int(n) not in self.exp.scans]

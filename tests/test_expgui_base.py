@@ -157,6 +157,44 @@ def test_a_result_of_the_file_before_is_dropped_and_the_pending_one_made_from_th
     assert recorder.exceptions == []
 
 
+def test_ensure_while_the_file_before_reduces_queues_the_scans_on_show(qapp, recorder, echo, dataset, tmp_path):
+    """I1 of the final review: the reduce-on-show hook did nothing while a reduction ran; the one in flight, of the
+    file open before, was then dropped, and the scans on show were never reduced (the page stayed empty)."""
+    other = _second_file(dataset, tmp_path)
+    echo.select([1])
+    GATE.clear()
+    assert echo.reduce()                                            # file A's reduction, held in the thread
+    echo.open(other, str(tmp_path / 'out_b'), [('S# 3', [3], 'alignment')])
+    echo.select([3])                                                # as File › Open: put on show, not reduced
+    assert echo.ensure() and echo.pending                           # a page put on show: queued behind A's
+    GATE.set()
+    _settle(qapp, echo)
+    assert [(os.path.basename(c[0]), c[1]) for c in CALLS] == [(os.path.basename(dataset), [1]), ('other_run', [3])]
+    assert echo.result == [3] and echo.current() and echo.spec == other
+    assert echo.accepted == [([3], [3], 1.0)]                       # A's result dropped, B's kept
+    assert echo.saves == [(other, (3,), 1.0, True)]
+    assert recorder.exceptions == []
+
+
+def test_ensure_reduces_once_and_leaves_a_reduction_of_the_same_scans_to_land(qapp, recorder, echo):
+    assert not echo.ensure()                                        # nothing on show
+    echo.select([1])
+    GATE.clear()
+    assert echo.ensure() and echo.running and not echo.pending      # no result yet: reduced
+    assert not echo.ensure() and not echo.pending                   # already in flight for these: not twice
+    echo.settings['width'] = 2.0
+    assert echo.ensure() and echo.pending                           # in flight with other settings: once more
+    GATE.set()
+    _settle(qapp, echo)
+    assert [c[1:] for c in CALLS] == [([1], 1.0), ([1], 2.0)] and echo.current()
+    assert not echo.ensure()                                        # a result on show: nothing to do
+    echo.settings['bad'] = True                                     # an error on show: not retried by showing
+    echo.select([3])
+    assert not echo.ensure() and isinstance(echo.error, ValueError)
+    assert not echo.ensure() and len(CALLS) == 2
+    assert recorder.exceptions == []
+
+
 def test_auto_save_once_per_settings_never_while_pending_nor_when_off(qapp, recorder, echo):
     echo.reduce_series([1])
     _settle(qapp, echo)

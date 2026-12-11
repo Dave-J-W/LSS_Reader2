@@ -115,7 +115,8 @@ class ExperimentModel(QObject):
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
     ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
     ``save``. A good result must end up in ``self.result`` (``accept``'s default puts it there): auto-save runs
-    only when ``self.result`` is not None.
+    only when ``self.result`` is not None. A page that should show a result as soon as it is on show calls
+    ``ensure`` from its ``showEvent`` (the reduce-on-show hook; Alignment's Raw data and Reduce & fit do).
 
     A result is kept only if it was made from the file and the scans still on show: one of another file (``open``
     while reducing) or of another series (``select`` while reducing) is dropped, neither kept nor saved."""
@@ -143,6 +144,7 @@ class ExperimentModel(QObject):
         self.made_with = None            # (scans, settings key) of the result
         self.made_settings = None        # the settings the result was made with (a copy): what a save writes
         self.running = False
+        self.running_for = None          # (exp, spec, scans, settings key) of the reduction in flight
         self.pending = False             # settings changed while reducing: once more afterwards
         self.saved_keys = {}             # (scans, settings key) -> id: never saved twice
         self.last_saved = None
@@ -259,6 +261,7 @@ class ExperimentModel(QObject):
         scans, key, st = list(self.scans), self.settings_key(), dict(self.settings)
         exp, spec = self.exp, self.spec
         self.running, self.pending = True, False
+        self.running_for = (exp, spec, tuple(scans), key)
         self.busy.emit(self.busy_text(scans, st))
         w = Worker(lambda: self.job(exp, scans, st))
         w.context = (exp, spec, scans, key, st)       # what the result was made from: checked when it arrives
@@ -281,8 +284,21 @@ class ExperimentModel(QObject):
         self.select(scans, label)
         return self.reduce()
 
+    def ensure(self):
+        """The reduce-on-show hook: a page put on show calls it, so that the scans on show get a result. Reduces
+        them whenever they have no result and no error, also while another reduction runs (``reduce`` then
+        queues them as ``pending``: the one in flight, of another file or series, is dropped when it lands, and
+        these are reduced next). Only a reduction already in flight for this very file, scans and settings is
+        left to land, so that showing a page does not reduce the same series twice. Returns whether a
+        reduction started or was queued."""
+        if self.exp is None or not self.scans or self.result is not None or self.error is not None:
+            return False
+        if self.running and self.running_for == (self.exp, self.spec, tuple(self.scans), self.settings_key()):
+            return False
+        return bool(self.reduce() or self.pending)
+
     def _reduced(self, out, exp, spec, scans, key, st):
-        self.running = False
+        self.running, self.running_for = False, None
         # another file opened, or another series put on show, meanwhile: drop this one (neither kept nor saved;
         # SPEC files number their scans from 1, so the scans alone don't tell two files apart)
         if exp is not self.exp or spec != self.spec or scans != list(self.scans):
