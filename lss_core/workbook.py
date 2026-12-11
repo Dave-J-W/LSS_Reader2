@@ -94,10 +94,11 @@ HEADERS = {
     'Maps': ['id', 'kind', 'first_scan', 'scans', 'label', 'version', 'part', 'y', 'values (x across)'],
     'Settings': ['section', 'key', 'value', 'updated'],
 }
-KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'fluorescence elements', 'scan', 'peak fit', 'burn test',
+KINDS = ('reflectivity', 'gid map', 'gid cut', 'line cut', 'fluorescence', 'fluorescence elements', 'exafs', 'scan', 'peak fit', 'burn test',
          'note', 'export', 'other')     # 'note': a timeline note or a "new sample?" answer (lss_core.timeline, F83);
 #                                         'export': the record of an export of a result (lss_core.export, #286);
 #                                         'fluorescence elements': the seven MCA elements' results in long form (#570)
+#                                         'exafs': an EXAFS curve, energy_eV, I0, IF, mu, mu_err (lss_core.exafs, #399)
 MAX_VALUES = 10     # 8 until 2026-12-10 (#570): the 'fluorescence elements' long form keeps centre, fwhm, chi2_dof
 COV_PARTS = ('cov_labels', 'cov_sigma_meas', 'cov_W', 'cov_Sigma', 'cov_provenance', 'cov_parameters',
              'cov_optional')

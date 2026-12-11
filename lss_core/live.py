@@ -33,9 +33,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve')
+METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut', 'curve', 'exafs')
 KINDS = {'reflectivity': 'reflectivity', 'fluorescence': 'fluorescence', 'gid': 'gid map', 'burn': 'burn test',
-         'cut': 'line cut', 'curve': 'scan'}
+         'cut': 'line cut', 'curve': 'scan', 'exafs': 'exafs'}
 # methods that take errors=; since 2026-11-28 a recipe always says which, so one without it is older (legacy)
 ERRORS_METHODS = ('reflectivity', 'fluorescence', 'gid', 'burn', 'cut')
 ONE_SCAN = ('burn', 'curve')     # their first argument is one scan, not a list (a burn test, a SpecPlot curve)
@@ -276,6 +276,10 @@ def item_for(call, res, scans, label=''):
             fits = [('sum of %d spectra' % len(lines['each']), lines['ref'])] + \
                 [('frame %d' % int(r[0]), f) for r, f in zip(res.rows, lines['each'])]
         return kind, [dict(scans=list(scans), data=d, columns=cols, label=label or res.command, fits=fits)]
+    if call.method == 'exafs':
+        from .exafs import COLUMNS
+        return kind, [dict(scans=list(scans), data=np.asarray(res.rows, float), columns=list(COLUMNS),
+                           label=label or 'EXAFS')]
     if call.method == 'gid':
         if getattr(res, 'cut_data', None) is not None:      # a GID cut, saved as 'GID cut, <direction> <range>'
             item = dict(scans=list(scans), data=np.asarray(res.cut_data, float),

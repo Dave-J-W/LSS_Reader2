@@ -1792,6 +1792,19 @@ class Experiment:
                 out.append((n, j + 1, d, p))
         return out
 
+    def exafs(self, scans, window=None, fitted=False, line_kev=None, **kw):
+        """The EXAFS curve of energy scans ``scans`` (lss_core.exafs; a recipe method, #399): the line's counts
+        summed over ``window`` (keV; None: ``exafs.default_box``, the edge's line ± 0.275 keV) per point, or, with
+        ``fitted``, each point's line fitted (``exafs.fitted``, ``line_kev`` its energy). ``kw``: those functions'
+        keywords (channels, monitor, monitor_gain, absorbers, absfac, errors, ...). Returns the ExafsResult."""
+        from . import exafs as exafsmod
+        scans = sorted(int(s) for s in scans)
+        if window is None:
+            window = exafsmod.default_box(self, scans)
+        if fitted:
+            return exafsmod.fitted(self, scans, tuple(window), line_kev=line_kev, **kw)
+        return exafsmod.exafs(self, scans, tuple(window), **kw)
+
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
                      calibration=None, errors=None, absfac=None, monitor_gain=True,
                      per_photon=False, channels=None, elements=False):
