@@ -309,6 +309,20 @@ MCA_WIDTH_TEXT=(('auto','auto (detector for one spectrum, the sum for a series)'
                 ('sum','from the sum'))
 
 
+class _SplitterHandleSheet(QObject):
+    """Draws a splitter's handles made after keepSplitter (#585): a handle is a child widget of its splitter."""
+
+    def __init__(self,sheet,parent=None):
+        super().__init__(parent)
+        self.sheet=sheet
+
+    def eventFilter(self,obj,event):
+        if event.type()==QEvent.ChildPolished and isinstance(event.child(),QSplitterHandle):
+            if event.child().styleSheet()!=self.sheet:
+                event.child().setStyleSheet(self.sheet)
+        return False
+
+
 class MainWindow (QMainWindow):
     """MainWindow inherits QMainWindow"""
 
@@ -6630,27 +6644,45 @@ class MainWindow (QMainWindow):
     SPLITTER_PREF='splitter_sizes'      # {splitter's objectName: [sizes]}; the MCA spectra's split keeps 'mca_split'
     SPLITTER_HANDLE=7
     SPLITTER_LEAST=60                   # px along the splitter for a child that has no least size of its own
+    SPLITTER_MAX=100000                 # px: a kept size above it is not a size (a corrupt file), the default is used
+    SPLITTER_SAVE_MS=300                # a drag's sizes written once it has paused this long (and at the close)
 
     def keepSplitter(self,split,default,tips,key=None,least=None):
-        """``split`` (a QSplitter whose objectName ends in Splitter) the same way as every splitter of the tabs: no
-        child can be dragged away, a 7 px handle, each handle's tooltip (``tips``: one text, or one per handle), and
-        its sizes kept between sessions under the preference SPLITTER_PREF by its name (``key``: its own preference,
-        a list, instead). A kept value is used only when it has a size for every child, each above 0; else
-        ``default``. Each child is at least ``least`` px (SPLITTER_LEAST) along it, or what its controls need."""
+        """``split`` (a QSplitter whose objectName ends in Splitter) the same way as every splitter of the window: no
+        child can be dragged away, a 7 px handle drawn grey (blue under the mouse), each handle's tooltip (``tips``:
+        one text, or one per handle), and its sizes kept between sessions under the preference SPLITTER_PREF by its
+        name (``key``: its own preference, a list, instead). A kept value is used only when it has a size for every
+        child, each a whole number of px above 0 and at most SPLITTER_MAX; else ``default`` (None: the sizes Qt
+        gives). Each child is at least ``least`` px (SPLITTER_LEAST) along it, or what its controls need."""
         split.setChildrenCollapsible(False)
         split.setHandleWidth(self.SPLITTER_HANDLE)
         split.setToolTip('')
         for k in range(split.count()):
             self._splitterFloor(split.widget(k),split.orientation(),least or self.SPLITTER_LEAST)
+        self._drawSplitterHandles(split)
         if isinstance(tips,str):
             tips=[tips]*(split.count()-1)
         for k,tip in enumerate(tips,1):
             if k<split.count():
                 split.handle(k).setToolTip(tip)
         kept=self.keptSplitterSizes(split,key)
-        split.setSizes(kept or [int(v) for v in default])
+        if kept or default is not None:
+            split.setSizes(kept or [int(v) for v in default])
         split.splitterMoved.connect(lambda *_a,s=split,k=key:self.splitterSizesChanged(s,k))
         return split
+
+    def _drawSplitterHandles(self,split):
+        """#585 review I1: the native Windows style paints a splitter's handle as the window's background, so a
+        division that can be dragged looked like one that can't. Each handle takes a sheet of its own
+        (ngui.theme.handle_sheet): on the splitter, a sheet would reach every control of its panes and change their
+        sizes (a spin box 56 -> 46 px, measured). Handles made later (a child added) are drawn too."""
+        from ngui import theme
+        sheet=theme.handle_sheet()
+        for k in range(split.count()):
+            split.handle(k).setStyleSheet(sheet)
+        if getattr(self,'_handleFilter',None) is None:
+            self._handleFilter=_SplitterHandleSheet(sheet,self)
+        split.installEventFilter(self._handleFilter)
 
     def keptSplitterSizes(self,split,key=None):
         """The sizes kept for ``split``, or None when none are kept or they don't fit it (keepSplitter)."""
@@ -6661,19 +6693,44 @@ class MainWindow (QMainWindow):
             got=kept.get(split.objectName()) if isinstance(kept,dict) else None
         if not isinstance(got,(list,tuple)) or len(got)!=split.count():
             return None
-        if not all(isinstance(v,(int,float)) and not isinstance(v,bool) and np.isfinite(v) and v>0 for v in got):
+        def size(v):
+            return (isinstance(v,(int,float)) and not isinstance(v,bool) and bool(np.isfinite(v))
+                    and 1<=v<=self.SPLITTER_MAX and float(v)==int(v))
+        if not all(size(v) for v in got):
             return None
         return [int(v) for v in got]
 
     def splitterSizesChanged(self,split,key=None):
-        sizes=[int(v) for v in split.sizes()]
-        if key:
-            self.setPreference(key,sizes)
+        """A drag moved ``split``: its sizes written once the drag has paused (SPLITTER_SAVE_MS), not at every step
+        of it (each step rewrote the preferences file, #585 review M1); flushSplitterSizes writes them at once."""
+        pending=self.__dict__.setdefault('splitterPending',{})
+        pending[(key,split.objectName() if not key else key)]=[int(v) for v in split.sizes()]
+        timer=getattr(self,'splitterSaveTimer',None)
+        if timer is None:
+            timer=self.splitterSaveTimer=QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(self.SPLITTER_SAVE_MS)
+            timer.timeout.connect(self.flushSplitterSizes)
+        timer.start()
+
+    def flushSplitterSizes(self):
+        """Write the sizes of the splitters dragged since the last write (the preferences file once)."""
+        timer=getattr(self,'splitterSaveTimer',None)
+        if timer is not None:
+            timer.stop()
+        pending=getattr(self,'splitterPending',None)
+        if not pending:
             return
-        kept=self.prefs.get(self.SPLITTER_PREF)
-        kept=dict(kept) if isinstance(kept,dict) else {}       # a new dict: setPreference skips an unchanged value
-        kept[split.objectName()]=sizes
-        self.setPreference(self.SPLITTER_PREF,kept)
+        self.splitterPending={}
+        named={name:sizes for (key,name),sizes in pending.items() if not key}
+        for (key,_name),sizes in pending.items():
+            if key:
+                self.setPreference(key,sizes)
+        if named:
+            kept=self.prefs.get(self.SPLITTER_PREF)
+            kept=dict(kept) if isinstance(kept,dict) else {}   # a new dict: setPreference skips an unchanged value
+            kept.update(named)
+            self.setPreference(self.SPLITTER_PREF,kept)
 
     @staticmethod
     def _splitterFloor(w,orientation,least):
@@ -6773,6 +6830,18 @@ class MainWindow (QMainWindow):
         their tabs). The default sizes are what the window showed before, in proportion."""
         u=self.ui
         V,H=Qt.Vertical,Qt.Horizontal
+        # the sidebar beside the tabs, and its scan, frame and background lists (the .ui's splitter_3 and splitter,
+        # named as the others, still ui.splitter_3 and ui.splitter): no default, so they open as before (the lists'
+        # #434 sizing, sizeLeftPanel, until a kept value or a drag)
+        u.splitter_3.setObjectName('sidebarSplitter')
+        self.keepSplitter(u.splitter_3,None,'Drag to share the width between the lists (left) and the tabs (right); '
+                                            'kept between sessions')
+        u.splitter.setObjectName('sidebarListsSplitter')
+        self.keepSplitter(u.splitter,None,
+                          ['Drag to share the height between the scan list (above) and the frame list (below); kept '
+                           'between sessions',
+                           'Drag to share the height between the frame list (above) and the background list (below); '
+                           'kept between sessions'])
         # Reflectivity: the Qz list with its settings | the frame's close-up | the bad pixels, side by side; that row
         # (with the point's values below it) above the data, curve and files (splitter_2) and the patch's line
         u.refQzListWidget.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Expanding)   # widened by the handle
@@ -14526,7 +14595,19 @@ class MainWindow (QMainWindow):
         if not getattr(self,'leftPanelSized',False):
             self.leftPanelSized=True
             self.ui.splitter.splitterMoved.connect(self.leftPanelDragged)
-            self.sizeLeftPanel()
+            kept=self.keptSplitterSizes(self.ui.splitter)
+            if kept:                    # #585: the lists' heights kept from a drag before; then as dragged (#434)
+                self.leftPanelDraggedByUser=True
+                self.ui.splitter.setSizes(kept)
+                for k,f in enumerate((1,1,0)):
+                    self.ui.splitter.setStretchFactor(k,f)
+            else:
+                self.sizeLeftPanel()
+            sp=self.ui.splitter_3
+            kept=self.keptSplitterSizes(sp)
+            total=sum(sp.sizes())
+            if kept and total>kept[0]:  # the sidebar as wide as kept (not in proportion), the tabs the rest
+                sp.setSizes([kept[0],total-kept[0]])
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
@@ -14574,6 +14655,7 @@ class MainWindow (QMainWindow):
         if getattr(self,'refBoot',None) is not None:     # #374: the Ref Patch's bootstrap, then its automatic save
             self.refWaitForErrors()
             self.flushAutoSave()
+        self.flushSplitterSizes()       # #585: a drag's sizes not yet written
         self.releaseReaderLock()        # D1: the next reader to open the workbook writes it
         super().closeEvent(event)
 

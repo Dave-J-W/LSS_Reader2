@@ -66,6 +66,15 @@ QHeaderView::section { background: #eceef2; border: none; border-right: 1px soli
 
 TAB = '#e2e5ea'             # a tab not on show (SHEET's QTabBar::tab)
 TAB_HOVER = '#f4f5f7'       # a tab under the mouse, not on show
+HANDLE_HOVER = '#9db9ef'    # a splitter's handle under the mouse: a light ACCENT
+
+
+def handle_sheet():
+    """A splitter handle's own sheet (#585): drawn BORDER grey, a light accent under the mouse, so that a division
+    that can be dragged is seen. For the QSplitterHandle itself: on a QSplitter a sheet reaches every control of its
+    panes (a spin box 56 -> 46 px, measured). Only the background is drawn on a handle (a border was not)."""
+    return ('QSplitterHandle { background: %s; }\nQSplitterHandle:hover { background: %s; }\n'
+            % (BORDER, HANDLE_HOVER))
 
 
 def tab_sheet(*names, font_pt=None, pane=True):

@@ -2304,6 +2304,11 @@ dragged to nothing, and each bar's place is kept between sessions (preference `s
 MCA spectra's bar keeps `mca_split`). A kept place with a size missing or 0 is ignored: the bar starts where it did
 before. A row of small controls above or below a plot stays where it is.
 
+- **The bars are drawn** grey, light blue under the mouse, so a division that can be dragged is seen (under the
+  Windows style a bar had the window's own colour and looked like a fixed gap).
+- **The sidebar:** the lists | the tabs, and the scan, frame and background lists one above the other (the window's
+  own bars, now made the same way: no list or tab area can be dragged away, kept between sessions). Until the lists'
+  bars are first dragged, the lists open as before (the scan and frame lists equal, the background list four rows).
 - **Pilatus:** the frames | the close-up of the signal box (as before), and now the close-up above its profiles.
 - **GID:** the first and last frames above their line cuts (as before; now kept between sessions).
 - **Reflectivity:** the Qz list with its settings | the frame's close-up | the bad pixels; the close-up | its profiles;
