@@ -6693,9 +6693,13 @@ class MainWindow (QMainWindow):
             got=kept.get(split.objectName()) if isinstance(kept,dict) else None
         if not isinstance(got,(list,tuple)) or len(got)!=split.count():
             return None
-        def size(v):
-            return (isinstance(v,(int,float)) and not isinstance(v,bool) and bool(np.isfinite(v))
-                    and 1<=v<=self.SPLITTER_MAX and float(v)==int(v))
+        import math
+        def size(v):            # an int of 2**64 or more made np.isfinite raise: floats only are checked for it
+            if isinstance(v,bool) or not isinstance(v,(int,float)):
+                return False
+            if isinstance(v,float) and not math.isfinite(v):
+                return False
+            return 1<=v<=self.SPLITTER_MAX and v==int(v)
         if not all(size(v) for v in got):
             return None
         return [int(v) for v in got]
