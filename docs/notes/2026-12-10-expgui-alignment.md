@@ -42,7 +42,11 @@
     file has height scans at two or more incidences, the model's g_l2 equals `alignment.fit_g_l2`; every page is
     drawn. It prints counts and indices only. **private: to be run by the controller** (not run by its author;
     `LSS_PRIVATE_EXPGUI_MAX_FILES` and `LSS_PRIVATE_EXPGUI_SEED` cap and sample the files).
-- **Numbers that changed** (rule 1): the absorber-ratio row above, and the Reflectivity recipe's keywords; the
-  reductions themselves are unchanged.
+- **Numbers that changed** (rule 1), each with its row in `docs/OUTPUT_DECISIONS.md` (2026-12-10):
+  - the absorber ratio where the fixed start stalled;
+  - a remade Reflectivity recipe: its error column was the legacy one (0.655 relative in dR on the dataset
+    fixture), now the saved one; the saved data are unchanged;
+  - Reflectivity with the between-scan box unticked: no step terms in its errors now, where before they stayed
+    in. At the box's default the reduction is unchanged.
 - **What is left:** parts 2 to 5 of the plan: Fluorescence, GID, GIXOS & diffuse and GISAXS are still mock pages,
   each to be built on the base and registered the way Alignment is; Reduce on arrival for real files is not built.
