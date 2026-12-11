@@ -151,7 +151,9 @@ def test_a_result_after_its_window_closed_is_dropped_quietly(qapp, recorder, tmp
     m.select(sorted(m.exp.scans))
     m.settings['range_ev'] = XF_RANGE
     assert m.reduce() and m.running
+    p = m.job_progress
     w.close()
+    assert p is not None and p.cancelled                  # closing stopped the run (M1 of Task 5's review)
     sip.delete(w)
     assert sip.isdeleted(m)
     gate.set()
@@ -219,4 +221,253 @@ def test_the_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
         assert raw.markers and all(mk['energy'] > 100 for mk in raw.markers)       # eV on the eV axis
     finally:
         w.close()
+    assert recorder.exceptions == []
+
+
+def _reduce_page(qapp, w, m, scans, rng):
+    page = w.pages[('fluorescence', 'reduce')]
+    w.goto('fluorescence', 'reduce')
+    m.select(scans)
+    page.rangeEdit.setText(rng)
+    page.rangeEdit.editingFinished.emit()
+    _settle(qapp, m)
+    return page
+
+
+@pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
+def test_reduce_page_fits_lines_draws_its_checks_saves_and_exports(qapp, recorder, tmp_path, hierarchy):
+    spec = _xf(tmp_path)
+    out = str(tmp_path / 'out')
+    w = _window(qapp, spec, out, hierarchy)
+    try:
+        m = w.models['fluorescence']
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), XF_RANGE)
+        r = m.result
+        assert m.settings['range_ev'] == XF_RANGE and r.outcome is not None and r.outcome.empty == ''
+        np.testing.assert_allclose(np.asarray(r.flu.rows, float), _core_rows(spec, r.scans, r.outcome.lines_fit),
+                                   rtol=1e-10)
+        assert page.notices.count() == len(r.notices) and page.status.text() == ''
+        assert len(page.figI.axes[0].containers) == 2                    # the reader's fit and XeRay
+        for k in range(page.tabs.count()):
+            page.tabs.setCurrentIndex(k)
+            qapp.processEvents()
+        assert len(page.figC.axes) >= 4                                   # the Fit check's four panels
+        st = page.check_state()
+        assert st['rows']['xname'] == 'qz' and st['picked'] == 0
+        page.xCombo.setCurrentIndex(0)
+        assert page.check_state()['rows']['xname'] == 'frame' and m.settings['x'] == 'frame'
+        assert m.last_saved and page.prov.text().endswith('saved %s' % m.last_saved)
+        paths = page.export_to(str(tmp_path / 'export' / 'xf'))
+        assert any(p.endswith('_flu.txt') for p in paths) and all(os.path.exists(p) for p in paths)
+        assert all(os.path.dirname(p) == str(tmp_path / 'export') for p in paths)
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_bad_range_is_said_not_fitted(qapp, recorder, tmp_path):
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), 'six to seven')   # the reduce on show runs after it
+        assert m.settings['range_ev'] == '' and m.result is not None and m.result.outcome is None
+        assert 'lo:hi' in page.status.text() and page.typed_error == page.status.text()   # kept over the redraw
+        page.rangeEdit.setText(XF_RANGE)
+        page.rangeEdit.editingFinished.emit()
+        _settle(qapp, m)
+        assert page.typed_error == '' and m.result.outcome is not None and 'lo:hi' not in page.status.text()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_stop_button_stops_fit_lines(qapp, recorder, tmp_path, monkeypatch):
+    def held(plan, progress=None):
+        while True:
+            progress.check()
+            time.sleep(0.005)
+    monkeypatch.setattr(fitlines, 'run', held)
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(sorted(m.exp.scans))
+        page.rangeEdit.setText(XF_RANGE)
+        page.rangeEdit.editingFinished.emit()
+        qapp.processEvents()
+        assert m.running and page.fitButton.text() == 'Stop fitting'
+        page.fitButton.click()
+        _settle(qapp, m)
+        assert page.status.text() == fitlines.STOPPED and page.fitButton.text() == 'Fit lines'
+        monkeypatch.undo()
+        page.fitButton.click()                                            # Fit lines again: it fits
+        _settle(qapp, m)
+        assert m.result is not None and m.result.outcome is not None
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_per_element_fits_on_the_page_equal_the_core(qapp, recorder, tmp_path):
+    from test_fitlines_window import _elements_spec
+    from lss_core import mcaelements_store
+    spec = _elements_spec(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), '4600:5400')
+        r = m.result
+        assert r.elements is not None
+        exp = Experiment(spec)
+        flu = exp.fluorescence(r.scans, elements=True)
+        pars = [p for _s, _n, _d, p in exp.spectra(r.scans)]
+        p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='4600:5400',
+                          line_opts=fitlines.line_options({}))
+        both = fitlines.run(p)
+        spectra, dt = fitlines.elements_inputs(flu)
+        d = fitlines.elements_rows(fitlines.run_elements(spectra, p.data, fitlines.elements_options(p, dt), both),
+                                   list(range(len(pars))), pars)[1]
+        np.testing.assert_allclose(mcaelements_store.long_rows(r.elements)[0], mcaelements_store.long_rows(d)[0],
+                                   rtol=1e-10, equal_nan=True)
+        page.tabs.setCurrentIndex(page.tabs.indexOf(page.elementsTab))
+        qapp.processEvents()
+        assert len(page.figE.axes) >= 8                                   # seven elements and the sum
+        page.tabs.setCurrentIndex(page.tabs.indexOf(page.metaTab))
+        for k in range(page.metaCombo.count()):
+            page.metaCombo.setCurrentIndex(k)
+            qapp.processEvents()
+            assert page.figM.axes
+        wb = workbook.Workbook(m.workbook_path())
+        assert len(wb.results('fluorescence elements')) == 1 and len(wb.results('fluorescence')) == 1
+        assert page.altLabel.text() and page.altLabel.isVisibleTo(page.tabs.widget(page.tabs.indexOf(page.altTab)))
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def _held_run(plan, progress=None):
+    while True:
+        progress.check()
+        time.sleep(0.005)
+
+
+def test_a_stop_keeps_what_was_on_show_and_saves_nothing_under_the_new_settings(qapp, recorder, tmp_path,
+                                                                                 monkeypatch):
+    """M2 of Task 5's review: after "Stop fitting" the page says the fits and plots are as they were, so they are (the
+    result made before stays, with its settings), and the auto-save does not record it under the settings of the run
+    stopped. M4: the busy text names the button as it reads."""
+    from lss_core import progress as progressmod
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), XF_RANGE)
+        before, made, first = m.result, m.made_with, m.last_saved
+        assert before.outcome is not None and first and len(m.saved_keys) == 1
+        monkeypatch.setattr(fitlines, 'run', _held_run)
+        page.rangeEdit.setText('5700:7100')
+        page.rangeEdit.editingFinished.emit()
+        qapp.processEvents()
+        assert m.running and page.fitButton.text() == 'Stop fitting'
+        assert '"%s"' % page.fitButton.text() in page.status.text()
+        page.fitButton.click()
+        _settle(qapp, m)
+        assert isinstance(m.error, progressmod.Cancelled) and page.status.text() == fitlines.STOPPED
+        assert m.result is before and m.made_with == made and not m.current() and not page.saveButton.isEnabled()
+        assert len(page.figI.axes[0].containers) == 2                    # still drawn: the fit made before
+        assert w.pages[('fluorescence', 'raw')].shown > 0
+        assert list(m.saved_keys.values()) == [first] and (tuple(m.scans), m.settings_key()) not in m.saved_keys
+        assert len(workbook.Workbook(m.workbook_path()).results('fluorescence')) == 1
+        assert 'Fit lines %s eV' % XF_RANGE in page.prov.text()           # the settings it was made with
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_a_stop_during_the_element_fits_keeps_the_sum_unsaved(qapp, recorder, tmp_path, monkeypatch):
+    """M3 of Task 5's review: a Stop during the per-element fits leaves the sum, with ELEMENTS_STOPPED; it is not
+    saved by itself and its key is not recorded, so the next full reduce with the same settings saves the elements."""
+    from test_fitlines_window import _elements_spec
+    entered = threading.Event()
+
+    def held(spectra, data, options, both, progress=None):
+        entered.set()
+        _held_run(None, progress)
+    monkeypatch.setattr(fitlines, 'run_elements', held)
+    m = F.FluoModel()
+    m.open(_elements_spec(tmp_path), str(tmp_path / 'out'), [])
+    m.select(sorted(m.exp.scans))
+    m.settings.update(range_ev='4600:5400', elements=True)
+    assert m.reduce()
+    end = time.time() + 120
+    while not entered.is_set() and time.time() < end:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert entered.is_set() and m.stop()
+    _settle(qapp, m)
+    r = m.result
+    assert m.error is None and r.stopped and r.elements is None and r.outcome is not None
+    assert fitlines.ELEMENTS_STOPPED in [t for t, _l in r.notices] and F.status_text(m) == ''
+    assert m.last_saved is None and m.saved_keys == {} and not os.path.exists(m.workbook_path())
+    monkeypatch.undo()
+    assert m.reduce()
+    _settle(qapp, m)
+    assert m.error is None and m.result.elements is not None and not m.result.stopped
+    wb = workbook.Workbook(m.workbook_path())
+    assert len(wb.results('fluorescence')) == 1 and len(wb.results('fluorescence elements')) == 1
+    assert recorder.exceptions == []
+
+
+def test_a_new_file_during_a_run_stops_it_and_drops_its_result(qapp, recorder, tmp_path, monkeypatch):
+    """M7 of Task 5's review: another file opened while Fit lines runs ends the run (its Progress cancelled) and its
+    result is dropped, neither kept nor saved."""
+    monkeypatch.setattr(fitlines, 'run', _held_run)
+    spec = _xf(tmp_path)
+    m = F.FluoModel()
+    m.open(spec, str(tmp_path / 'out'), [])
+    m.select(sorted(m.exp.scans))
+    m.settings['range_ev'] = XF_RANGE
+    assert m.reduce()
+    p = m.job_progress
+    assert p is not None and not p.cancelled
+    spec2, _truth = synth.make_xfntr_dataset(tmp_path / 'xf2')
+    m.open(spec2, str(tmp_path / 'out2'), [])
+    assert p.cancelled
+    _settle(qapp, m)
+    assert not m.running and m.result is None and m.error is None and m.scans == [] and m.spec == spec2
+    assert not os.path.exists(workbook.path_for(spec, str(tmp_path / 'out')))
+    assert recorder.exceptions == []
+
+
+def test_log_y_redraws_without_a_reduce(qapp, recorder, tmp_path):
+    """M7 of Task 5's review: "Log y" is display only: the pages redraw, nothing is reduced again."""
+    spec = _xf(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        raw = w.pages[('fluorescence', 'raw')]
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), XF_RANGE)
+        w.goto('fluorescence', 'raw')
+        _settle(qapp, m)
+        r, made = m.result, m.made_with
+        assert r is not None and raw.log.isChecked() and raw.panel._plot['logy'] is True
+        assert page.figI.axes[0].get_yscale() == 'log'
+        raw.log.setChecked(False)
+        assert not m.running and m.result is r and m.made_with == made and m.settings['log'] is False
+        assert raw.panel._plot['logy'] is False and page.figI.axes[0].get_yscale() == 'linear'
+        raw.log.setChecked(True)
+        assert not m.running and m.result is r and raw.panel._plot['logy'] is True
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_the_facts_say_what_the_header_lacks(qapp, recorder):
+    """M8 of Task 5's review: a header without Channels prints '?', not a guess."""
+    r = F.FluoResult(mode='xfntr', scans=[1], pars=[{'Q': [0, 0, 0.02], 'Energy': 10.0}], ids=[(1, 1)],
+                     monc=[float('nan')])
+    assert F.facts_text(r).endswith('elements ?')
     assert recorder.exceptions == []

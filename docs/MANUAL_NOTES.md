@@ -1336,6 +1336,18 @@ stable (burn tests), the confident 5 % time.
     - Raw data draws the first 20 spectra per monitor count on the eV axis; **Lines of** marks an element's lines and
       the elastic and Compton peaks (display only); **Log y** draws the spectra on a log scale (display only, no
       reduction); each spectrum's header values are listed, its Monc its MCA block's own.
+    - Reduce & fit: type **Range (eV)** and Fit lines runs as the MCA tab's does (`lss_core.fitlines`: the same rows,
+      command and messages), in a process of its own; **Stop fitting** ends it at once. **From the conditions** and
+      **Per element** are read from the preferences when a file opens. Tabs: I(Qz) (the reader's fit and XeRay's),
+      Fit check, Elements, Element checks; Alternative fits waits for fitbench's function. With no range, only the
+      sums are shown: no range is guessed. A range that cannot be read is said until one is. Caveat: the
+      per-element spectra are the core's, normalised per element as the sum.
+    - After **Stop fitting** what was on show stays on show, with the settings it was made with, and nothing is
+      saved; a Stop during the per-element fits keeps the sum, which only Save saves (the next full fit saves both).
+      **x** picks the column I is drawn against and Export writes; **Spectrum** the one the Fit check's (b) and
+      Elements show (display only).
+    - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
+      once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"

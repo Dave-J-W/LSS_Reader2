@@ -351,7 +351,10 @@ class ExperimentModel(QObject):
             self.made_settings = dict(st)
         self.reduced.emit()
         done = (tuple(scans), key)
-        if self.result is not None and self.auto_save and not self.pending and done not in self.saved_keys:
+        # after an error nothing is saved: a result a model keeps through one (Fluorescence after a Stop) was made
+        # with other settings, and would be recorded under these
+        if (not isinstance(out, Exception) and self.result is not None and self.auto_save and not self.pending
+                and done not in self.saved_keys):
             try:
                 rid = self.save(auto=True, settings=st)
                 if rid is not None:

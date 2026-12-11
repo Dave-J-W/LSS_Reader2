@@ -104,6 +104,7 @@ class FluoResult:
     notices: list = dataclasses.field(default_factory=list)     # (text, level)
     waiting: str = ''             # why no fit was made ('' when it was)
     recipe: str = ''
+    stopped: bool = False         # the per-element fits were stopped (ELEMENTS_STOPPED): the sum shown, not auto-saved
 
 
 def fluo_job(exp, scans, st, progress=None):
@@ -122,6 +123,8 @@ def fluo_job(exp, scans, st, progress=None):
     flu = exp.fluorescence(scans, elements=elements, **kw)
     sp = exp.spectra(scans, st.get('channels'))
     pars = [p for _s, _n, _d, p in sp]
+    if progress is not None:
+        progress.check()                         # a Stop while the spectra were read: nothing fitted
     out = FluoResult(mode=mode, scans=scans, flu=flu, pars=pars, ids=[(int(s), int(n)) for s, n, _d, _p in sp],
                      monc=[_num(d.get('Monc')) for _s, _n, d, _p in sp])
     out.beam = fitlines.beam_energy([p.get('Energy') if isinstance(p, dict) else None for p in pars],
@@ -191,6 +194,7 @@ def fluo_job(exp, scans, st, progress=None):
         efit = fitlines.run_elements(inputs[0], plan.data, fitlines.elements_options(plan, inputs[1]), both, progress)
     except progressmod.Cancelled:
         out.notices.append((fitlines.ELEMENTS_STOPPED, 'info'))
+        out.stopped = True
         return out
     except (procjob.JobFailed,) + fitlines.FAILURES as e:
         out.notices.append((fitlines.elements_failed_text(e), 'warning'))
@@ -275,6 +279,26 @@ class FluoModel(ExperimentModel):
     def job(self, exp, scans, settings, progress=None):
         return fluo_job(exp, scans, settings, progress)
 
+    def reject(self, err):
+        """A failed run's exception is kept and its result goes, except after a Stop (a Cancelled): then the result
+        that was on show stays, with the settings it was made with, so that "the fits and plots are as they were"
+        (fitlines.STOPPED) is true (M2 of Task 5's review). Base's auto-save saves nothing after an error."""
+        from lss_core import progress as progressmod
+        if isinstance(err, progressmod.Cancelled):
+            self.error = err
+            return
+        super().reject(err)
+
+    def _reduced(self, out, *context):
+        """A run that lands after a Stop is taken as stopped (a Cancelled), even one whose job had just finished: the
+        page said "stopped", and the result on show stays. The one result kept after a Stop is the sum whose
+        per-element fits were stopped (``FluoResult.stopped``), shown but not auto-saved (``save``)."""
+        p = self.job_progress
+        if p is not None and p.cancelled and not isinstance(out, Exception) and not getattr(out, 'stopped', False):
+            from lss_core import progress as progressmod
+            out = progressmod.Cancelled('cancelled')
+        super()._reduced(out, *context)
+
     def change(self, **kw):
         """Settings changed on a page: the other pages' controls follow (settingsChanged); a change of what the
         result is made with reduces again (once more after the run in flight)."""
@@ -306,10 +330,13 @@ class FluoModel(ExperimentModel):
     def save(self, auto=False, note='', settings=None):
         """The result on show into the workbook in the output folder; ``auto``: once per scans and settings, only a
         fitted XFNTR result or an EXAFS curve (sums waiting for a range are saved by Save alone), and an item already
-        stored with the same content is not stored again. Returns the first id, or None."""
+        stored with the same content is not stored again. Returns the first id, or None.
+
+        A sum whose per-element fits were stopped (``stopped``) is saved by Save alone, and its key is not recorded,
+        so that the next full reduce with the same settings saves the elements by itself (M3 of Task 5's review)."""
         from lss_core import workbook
         r = self.result
-        if r is None:
+        if r is None or (auto and r.stopped):
             return None
         key = self.save_key(settings)
         if auto and key in self.saved_keys:
@@ -333,7 +360,8 @@ class FluoModel(ExperimentModel):
             first, added = first or rid, True
         if added:
             wb.save()
-        self.saved_keys[key] = first
+        if not r.stopped:
+            self.saved_keys[key] = first
         self.last_saved = first
         self.saved.emit(str(first))
         return first
@@ -422,7 +450,7 @@ def facts_text(r):
     for (s, n), p, monc in list(zip(r.ids, r.pars, r.monc or [float('nan')] * len(r.ids)))[:RAW_SHOWN]:
         lines.append('S# %d pt %d: Qz %.4g, E %s keV, time %s, Monc %s, calib %s, elements %s' % (
             s, n, _qz(p), p.get('Energy', '?'), p.get('Time', '?'), '?' if monc != monc else '%g' % monc,
-            p.get('Calib', '?'), p.get('Channels') or 'one'))
+            p.get('Calib', '?'), p.get('Channels') or '?'))
     return '\n'.join(lines)
 
 
@@ -545,5 +573,380 @@ class RawPage(QWidget):
         self.panel.set_markers(marks)
 
 
-PAGES = {'raw': RawPage}
+# ---------------------------------------------------------------- Reduce & fit
+class ReducePage(QWidget):
+    """Fluorescence › Reduce & fit: an XFNTR series' line by Fit lines (the main window's, lss_core.fitlines) with
+    its Fit check, Elements and Element checks and I(Qz); for energy scans, the EXAFS curve (Task 7's panel). Save
+    and Export."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.setObjectName('fluoReducePage')
+        self.history = None
+        self.typed_error = ''          # a Range or Box typed that could not be read: said until one is read
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column('Fluorescence · Reduce & fit', 'XFNTR: each spectrum\'s line by Fit lines (the '
+                                 'main window\'s); energy scans: the EXAFS curve (Experiment.exafs)')
+        self.series = SeriesBox(model)
+        lv.addWidget(self.series)
+        lv.addWidget(self._fit_box())
+        self.exafsBox = self._exafs_box()
+        lv.addWidget(self.exafsBox)
+        self.notices = QListWidget()
+        self.notices.setObjectName('fluoNoticesList')
+        self.notices.setMinimumHeight(120)
+        self.notices.setWordWrap(True)
+        self.notices.setToolTip('What Fit lines said of this series, in the order said, the words of the main '
+                                'window\'s Messages pane (lss_core.fitlines): checks of the headers, the detector '
+                                'noise, the Si escape, a fallback, the summary')
+        lv.addWidget(self.notices)
+        row = QHBoxLayout()
+        self.saveButton = QPushButton('Save')
+        self.saveButton.setObjectName('fluoSavePushButton')
+        self.saveButton.setToolTip('Save the result on show into the workbook in the output folder, with its recipe '
+                                   '(a fitted result is saved by itself once per series and settings)')
+        self.exportButton = QPushButton('Export…')
+        self.exportButton.setObjectName('fluoExportPushButton')
+        self.exportButton.setToolTip('Write the result as the main window\'s Export writes it: _flu.txt and its '
+                                     'companions (and the per-element files), or the EXAFS curve for Athena and Larch')
+        row.addWidget(self.saveButton)
+        row.addWidget(self.exportButton)
+        lv.addLayout(row)
+        self.status = QLabel('')
+        self.status.setObjectName('fluoReduceStatusLabel')
+        self.status.setWordWrap(True)
+        lv.addWidget(self.status)
+        self.prov = QLabel('')
+        self.prov.setObjectName('fluoProvenanceLabel')
+        self.prov.setWordWrap(True)
+        self.prov.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lv.addWidget(self.prov)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        self.stack = QStackedWidget()
+        self.stack.setObjectName('fluoReduceStack')
+        self.stack.addWidget(self._xfntr_view())
+        self.stack.addWidget(self._exafs_view())
+        h.addWidget(self.stack, 1)
+        self.saveButton.clicked.connect(self.save)
+        self.exportButton.clicked.connect(self.export)
+        model.reduced.connect(self.show_result)
+        model.busy.connect(self.show_result)
+        model.saved.connect(self.show_result)
+        model.seriesChanged.connect(self.series_changed)
+        model.settingsChanged.connect(self.sync)
+        self.sync()
+        self.show_result()
+
+    # ---- the left column
+    def _fit_box(self):
+        box = QGroupBox('Fit lines')
+        box.setObjectName('fluoFitGroupBox')
+        f = QFormLayout(box)
+        self.rangeEdit = QLineEdit()
+        self.rangeEdit.setObjectName('fluoRangeLineEdit')
+        self.rangeEdit.setPlaceholderText('lo:hi, as 5600:7200')
+        self.rangeEdit.setToolTip('The line\'s range in eV, as the MCA tab\'s Range: Fit lines fits each spectrum '
+                                  'there. Empty: the sums only, no fit (no range is guessed)')
+        f.addRow('Range (eV)', self.rangeEdit)
+        self.recommendedCheck = QCheckBox('From the conditions')
+        self.recommendedCheck.setObjectName('fluoRecommendedCheckBox')
+        self.recommendedCheck.setToolTip('Fit lines with the method the rule table chooses from the conditions (the '
+                                         'preference "mca_fit_recommended", off by default, #485); off: the reader\'s '
+                                         'fit. Read from the preferences when a file opens')
+        f.addRow(self.recommendedCheck)
+        self.elementsCheck = QCheckBox('Per element')
+        self.elementsCheck.setObjectName('fluoElementsCheckBox')
+        self.elementsCheck.setToolTip('After the sum, each detector element\'s line fitted on its own (fitbench\'s '
+                                      'method, #570), on a file of several elements. Read from the preferences when a '
+                                      'file opens')
+        f.addRow(self.elementsCheck)
+        self.xCombo = QComboBox()
+        self.xCombo.setObjectName('fluoXComboBox')
+        for text, key in (('Frame', 'frame'), ('Qz', 'qz'), ('Energy', 'energy')):
+            self.xCombo.addItem(text, key)
+        self.xCombo.setToolTip('What I is drawn against, and the x column Export writes (display: no number changes)')
+        f.addRow('x', self.xCombo)
+        self.fitButton = QPushButton('Fit lines')
+        self.fitButton.setObjectName('fluoFitPushButton')
+        self.fitButton.setToolTip('Fit the series again with the settings on show; while it runs, "Stop fitting" '
+                                  'ends it at once (the fit runs in a process of its own) and what was on show '
+                                  'stays on show')
+        f.addRow(self.fitButton)
+        self.rangeEdit.editingFinished.connect(self.range_typed)
+        self.recommendedCheck.toggled.connect(lambda on: self.model.change(recommended=bool(on)))
+        self.elementsCheck.toggled.connect(lambda on: self.model.change(elements=bool(on)))
+        self.xCombo.currentIndexChanged.connect(lambda _i: self.model.change(x=self.xCombo.currentData()))
+        self.fitButton.clicked.connect(self.fit_clicked)
+        return box
+
+    def _exafs_box(self):
+        box = QGroupBox('EXAFS')
+        box.setObjectName('fluoExafsGroupBox')
+        QFormLayout(box)
+        return box                                    # Task 7 fills it
+
+    # ---- the right side
+    def _xfntr_view(self):
+        import mcacheck
+        from views import mcameta as metaview
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        top = QHBoxLayout()
+        top.addWidget(QLabel('Spectrum'))
+        self.pick = QSpinBox()
+        self.pick.setObjectName('fluoCheckSpinBox')
+        self.pick.setToolTip('The spectrum the Fit check\'s (b) and the Elements page show, counted from 0 in the '
+                             'order of the series')
+        top.addWidget(self.pick)
+        top.addStretch(1)
+        v.addLayout(top)
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName('fluoReduceTabs')
+        c, self.figI, self.canI = figure_card('Each spectrum\'s line against x', height=320)
+        c.setObjectName('fluoCurveCard')
+        c.setToolTip('The reader\'s fit (●, the value saved and exported) and XeRay\'s beside it (×), each ± its '
+                     'error; before a fit, the window sums. Qc dotted where typed')
+        self.tabs.addTab(c, 'I(Qz)')
+        c2, self.figC, self.canC = figure_card('The fit, checked four ways', height=420)
+        c2.setObjectName('fluoCheckCard')
+        c2.setToolTip(mcacheck.FIT_CHECK.tip)
+        self.tabs.addTab(c2, 'Fit check')
+        self.elementsTab, self.figE, self.canE = figure_card('Each element at the spectrum picked', height=420)
+        self.elementsTab.setObjectName('fluoElementsCard')
+        self.elementsTab.setToolTip(mcacheck.ELEMENTS.tip)
+        self.tabs.addTab(self.elementsTab, 'Elements')
+        self.metaTab = QWidget()
+        mv = QVBoxLayout(self.metaTab)
+        mv.setContentsMargins(0, 0, 0, 0)
+        self.metaCombo = QComboBox()
+        self.metaCombo.setObjectName('fluoMetaComboBox')
+        for p in metaview.ELEMENT_CHECKS:
+            self.metaCombo.addItem(p.name)
+        self.metaCombo.setToolTip(metaview.PICK_TIP)
+        mv.addWidget(self.metaCombo)
+        c3, self.figM, self.canM = figure_card(metaview.NAME, height=380)
+        c3.setObjectName('fluoMetaCard')
+        c3.setToolTip(metaview.TIP)
+        mv.addWidget(c3, 1)
+        self.tabs.addTab(self.metaTab, metaview.NAME)
+        self.altTab = QWidget()
+        av = QVBoxLayout(self.altTab)
+        self.altLabel = QLabel(metaview.ALT_WAITS)
+        self.altLabel.setObjectName('fluoAltLabel')
+        self.altLabel.setWordWrap(True)
+        self.altLabel.setToolTip(metaview.ALT_TIP)
+        av.addWidget(self.altLabel)
+        av.addStretch(1)
+        self.tabs.addTab(self.altTab, metaview.ALT_NAME)
+        v.addWidget(self.tabs, 1)
+        self.pick.valueChanged.connect(self.draw_xfntr)
+        self.metaCombo.currentIndexChanged.connect(self.draw_meta)
+        return w
+
+    def _exafs_view(self):
+        w = QWidget()
+        w.setObjectName('fluoExafsView')
+        QVBoxLayout(w)
+        return w                                      # Task 7 fills it
+
+    # ---- events
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.model.ensure()
+
+    def series_changed(self):
+        self.show_result()
+        if self.isVisible():
+            QTimer.singleShot(0, self.model.ensure)
+
+    def sync(self):
+        st = self.model.settings
+        for wdg, setter, value in ((self.rangeEdit, self.rangeEdit.setText, str(st.get('range_ev') or '')),
+                                   (self.recommendedCheck, self.recommendedCheck.setChecked,
+                                    bool(st.get('recommended'))),
+                                   (self.elementsCheck, self.elementsCheck.setChecked, bool(st.get('elements'))),
+                                   (self.xCombo, self.xCombo.setCurrentIndex,
+                                    max(self.xCombo.findData(st.get('x', 'qz')), 0))):
+            wdg.blockSignals(True)
+            setter(value)
+            wdg.blockSignals(False)
+        self.show_result()
+
+    def range_typed(self):
+        text = self.rangeEdit.text().strip()
+        if text:
+            try:
+                parse_range(text)
+            except ValueError as e:
+                self.typed_error = 'Range (eV): %s' % e     # kept: show_result says it over the status
+                self.status.setText(self.typed_error)
+                return
+        self.typed_error = ''
+        self.model.change(range_ev=text)
+
+    def fit_clicked(self):
+        """Fit lines: the series on show reduced again with the settings on show (the result on show stays until the
+        new one lands); while one runs, "Stop fitting": it ends, nothing queued after it runs, and what was on show
+        stays (FluoModel.reject)."""
+        m = self.model
+        if m.running:
+            m.pending = False
+            m.stop()
+            return
+        m.reduce()
+
+    def save(self):
+        try:
+            rid = self.model.save()
+        except Exception as e:                     # noqa: BLE001 (said on the page)
+            self.status.setText('Not saved: %s' % e)
+            return
+        self.status.setText('Saved %s' % rid if rid else 'Nothing to save')
+
+    def export(self):
+        m = self.model
+        start = os.path.join(m.out_dir or '', os.path.splitext(os.path.basename(m.spec or 'fluorescence'))[0])
+        stem, _f = QFileDialog.getSaveFileName(self, 'Export the result', start, 'Text files (*.txt)')
+        if stem:
+            self.export_to(os.path.splitext(stem)[0])
+
+    def export_to(self, stem):
+        os.makedirs(os.path.dirname(stem) or '.', exist_ok=True)
+        try:
+            paths = self.model.export(stem)
+        except Exception as e:                     # noqa: BLE001 (said on the page)
+            self.status.setText('Not exported: %s' % e)
+            return []
+        self.status.setText('Written: %s' % ', '.join(os.path.basename(p) for p in paths))
+        return paths
+
+    # ---- drawing
+    def show_result(self, *_a):
+        m = self.model
+        r = m.result
+        exafs = (r.mode == 'exafs') if r is not None else bool(m.exp is not None and m.scans and
+                                                                mode_of(m.exp, m.scans) == 'exafs')
+        self.stack.setCurrentIndex(1 if exafs else 0)
+        self.exafsBox.setVisible(exafs)
+        self.fitButton.setText('Stop fitting' if m.running else 'Fit lines')
+        self.saveButton.setEnabled(r is not None and m.current())
+        self.exportButton.setEnabled(r is not None)
+        self.status.setText(self.typed_error or status_text(m))
+        self.prov.setText(provenance(m))
+        self.notices.clear()
+        for text, _level in (r.notices if r is not None else []):
+            it = QListWidgetItem(text)
+            it.setToolTip(text)
+            self.notices.addItem(it)
+        if exafs:
+            self.draw_exafs()
+        else:
+            n = len(r.flu.spectra) if r is not None and r.flu is not None else 0
+            self.pick.blockSignals(True)
+            self.pick.setRange(0, max(n - 1, 0))
+            self.pick.blockSignals(False)
+            self.draw_xfntr()
+
+    def check_state(self):
+        """The Fit check's state of the result on show, everything in it made in the job (fitlines.check_base,
+        check_fits, check_x for each x column, elements_point for each spectrum); here only picked among: the spectrum
+        on show, the x column, Qc."""
+        r = self.model.result
+        if r is None or r.mode != 'xfntr' or r.check is None:
+            return None
+        st = dict(r.check)
+        n = len(st['spectra'])
+        st.update(qc=self.model.settings.get('qc'), picked=min(self.pick.value(), max(n - 1, 0)),
+                  nums=list(range(n)), b_element=None, elements_at=None, elements_stale=None, method='')
+        if r.check_rows is not None:
+            st['rows'] = r.check_rows[self.model.settings.get('x', 'qz')]
+        pts = r.element_points
+        if r.elements is not None and pts is not None:
+            st['elements_at'] = lambda i: pts[i] if 0 <= i < len(pts) else None
+            st['elements_stale'] = lambda i: ''
+            st['method'] = r.elements.method
+        return st
+
+    def draw_xfntr(self, *_a):
+        self.draw_curve()
+        self.draw_check()
+        self.draw_elements()
+        self.draw_meta()
+
+    def draw_curve(self):
+        from lss_core import fitlines
+        m, r = self.model, self.model.result
+        self.figI.clf()
+        ax = self.figI.add_subplot(111)
+        if r is None or r.flu is None or not r.flu.rows:
+            message_on(ax, status_text(m) or 'No result')
+            self.canI.draw_idle()
+            return
+        rows = np.asarray(r.flu.rows, float)
+        i = X_KEYS.index(m.settings.get('x', 'qz'))
+        fitted = rows.shape[1] >= 7
+        ax.errorbar(rows[:, i], rows[:, 3], rows[:, 4], fmt='o-', ms=3, lw=0.8, color='k',
+                    label="reader's fit" if fitted else 'window sum')
+        if fitted:
+            ax.errorbar(rows[:, i], rows[:, 5], rows[:, 6], fmt='x:', ms=4, lw=0.8, color='#d23', label='XeRay')
+        qc = m.settings.get('qc')
+        if qc and X_KEYS[i] == 'qz':
+            ax.axvline(float(qc), ls=':', color='0.5', lw=0.8)
+        if m.settings.get('log', True) and np.any(rows[:, 3] > 0):
+            ax.set_yscale('log')
+        ax.set_xlabel(fitlines.X_LABELS[i])
+        ax.set_ylabel('I')
+        ax.legend(fontsize=7, frameon=False)
+        self.canI.draw_idle()
+
+    def draw_check(self):
+        import mcacheck
+        self.figC.clf()
+        st = self.check_state()
+        if st is None:
+            message_on(self.figC.add_subplot(111), status_text(self.model) or 'Reduce a series to check its fit')
+        else:
+            mcacheck.FIT_CHECK.draw(mcacheck.FIT_CHECK.build(self.figC), st)
+        self.canC.draw_idle()
+
+    def draw_elements(self):
+        import mcacheck
+        self.figE.clf()
+        st = self.check_state()
+        r = self.model.result
+        if st is None or r is None or r.elements is None:
+            message_on(self.figE.add_subplot(111), 'Per-element fits: a file of several elements, "Per element" '
+                                                   'ticked, and Fit lines run')
+        else:
+            mcacheck.ELEMENTS.draw(mcacheck.ELEMENTS.build(self.figE), st)
+        self.canE.draw_idle()
+
+    def draw_meta(self, *_a):
+        from views import mcameta as metaview
+        r = self.model.result
+        self.figM.clf()
+        layout = metaview.ELEMENT_CHECKS[max(self.metaCombo.currentIndex(), 0)]
+        xkey = {'frame': 'frame', 'qz': 'q', 'energy': 'energy'}[self.model.settings.get('x', 'qz')]
+        d = r.elements if r is not None else None
+        meta = r.meta if d is not None else None          # lss_core.mcameta.element_checks, made in the job
+        xlabel = metaview.XLABELS[xkey]
+        if meta is not None:
+            xkey, xlabel = metaview.x_axis(meta, xkey)
+        st = dict(meta=meta, xkey=xkey, xlabel=xlabel, method=d.method if d is not None else '', why='')
+        text = metaview.message(st)
+        if text:
+            message_on(self.figM.add_subplot(111), text)
+        else:
+            layout.draw(layout.build(self.figM), st)
+        self.canM.draw_idle()
+
+    def draw_exafs(self):
+        """Task 7."""
+
+
+PAGES = {'raw': RawPage, 'reduce': ReducePage}
 Model = FluoModel                     # the registry of expgui/window.py asks every experiment module for Model and PAGES

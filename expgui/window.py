@@ -442,6 +442,13 @@ class ExperimentWindow(QMainWindow):
         self.statusBar().showMessage(msg)
         return True
 
+    def closeEvent(self, ev):
+        """Closing stops every experiment's run in flight first (a Fit lines process is ended at once): its result
+        would be dropped with its model anyway (M1 of part 2's Task 5 review)."""
+        for model in self.models.values():
+            model.stop()
+        super().closeEvent(ev)
+
     def result_made(self):
         self.refresh_tree()
 
