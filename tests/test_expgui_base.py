@@ -9,6 +9,7 @@ import shutil
 import threading
 import time
 
+import numpy as np
 import pytest
 
 from expgui import base as B
@@ -391,4 +392,95 @@ def test_a_save_while_a_change_waits_writes_the_result_with_its_own_settings(qap
     assert m.current() and m.made_settings['width'] == 2.0
     assert m.saves[-1] == dict(data=([1], 2.0), recipe=dict(width=2.0), auto=True)  # the new settings saved by itself
     assert len(m.saves) == 3
+    assert recorder.exceptions == []
+
+
+# ---------------------------------------------------------------- the Compare page
+
+SH = ['sh', 'Pilatus/Monc', 'err']
+SLIT = ['S1L', 'Pilatus/Monc', 'err']
+
+
+def _save_curves(path, items, kind='scan'):
+    """Items (scan, data, columns, label) written into the workbook at ``path``, as a save writes them; their ids."""
+    from lss_core import workbook
+    wb = workbook.Workbook(path)
+    ids = [wb.add_result(kind, [n], data=d, columns=cols, label=lab) for n, d, cols, lab in items]
+    wb.save()
+    return ids
+
+
+def _curve(scale=1.0, n=11):
+    x = np.linspace(0.0, 1.0, n)
+    return np.column_stack([x, scale * (2.0 + x), 0.1 + 0.0 * x])
+
+
+def _ticked(page, rid, on=True):
+    for k in range(page.list.count()):
+        if page.list.item(k).data(B.Qt.UserRole) == rid:
+            page.list.item(k).setCheckState(B.Qt.Checked if on else B.Qt.Unchecked)
+
+
+def test_compare_ticks_and_divides_only_curves_of_the_reference_columns(qapp, recorder, echo, monkeypatch):
+    """M5 of the final review: on first open every saved item came ticked, whatever its columns, and the ratio
+    divided an sh scan by a slit scan. Now a new item comes ticked only with the reference's columns (the first
+    ticked, else the newest), and only curves of the first ticked curve's columns are divided."""
+    from lss_core import compare
+    a, b, s = _save_curves(echo.workbook_path(), [(1, _curve(), SH, 'S# 1'), (2, _curve(2.0), SH, 'S# 2'),
+                                                  (3, _curve(), SLIT, 'S# 3')])
+    page = B.ComparePage(echo, 'scan', x_label='x', ratio='linear', prefix='echo')
+    try:
+        assert page.objectName() == 'echoComparePage' and page.list.objectName() == 'echoCompareList'
+        assert [e.rid for e in page.entries] == [a, b, s]
+        assert page.ticked_ids() == [s]                               # the newest's columns: the slit scan alone
+        assert page.columns[a] == ('sh', 'Pilatus/Monc') and 'S1L' in page.list.item(2).toolTip()
+        _ticked(page, a)                                              # an sh scan ticked by hand before it
+        assert page.ticked_ids() == [a, s]
+        assert page.ratios() == [] and [e.rid for e in page.not_ratioed] == [s]
+        assert s in page.note.text() and 'S1L' in page.note.text()   # drawn, named, never divided
+        assert len(page.figO.axes[0].containers) == 2
+        _ticked(page, s, False)
+        _ticked(page, b)
+        (e, x, r, sig), = page.ratios()                               # S# 2 over S# 1: their own columns
+        want = compare.linear_ratio(page.entries[0].data, page.entries[1].data)     # as the workbook holds them
+        assert e.rid == b and np.array_equal(r, want[1]) and np.array_equal(sig, want[2])
+        assert np.allclose(r, 2.0) and page.note.text() == ''
+        assert page.figO.axes[0].get_xlabel() == '' and page.figO.axes[1].get_xlabel() == 'sh'
+        # a new save: ticked when it has the first ticked curve's columns, not otherwise
+        c, d = _save_curves(echo.workbook_path(), [(4, _curve(3.0), SH, 'S# 4'), (5, _curve(), SLIT, 'S# 5')])
+        echo.saved.emit(c)
+        assert page.ticked_ids() == [a, b, c]
+        # another series on show: the workbook is not read again; another file: its own ticks
+        calls = []
+        real = compare.entries
+        monkeypatch.setattr(compare, 'entries', lambda *k, **kw: calls.append(1) or real(*k, **kw))
+        echo.select([3])
+        assert calls == [] and page.ticked_ids() == [a, b, c]
+        echo.open(echo.spec, str(echo.out_dir) + '_other', [])       # another output folder: another workbook
+        assert page.listed_for == echo.workbook_path() and page.entries == [] and page.ticked_ids() == []
+        assert page.status.text().startswith('Nothing saved yet')
+    finally:
+        page.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_compare_loglog_divides_with_the_reflectivity_ratio_on_a_log_axis(qapp, recorder, echo):
+    from lss_core import compare
+    q = np.linspace(0.02, 0.5, 30)
+    r1 = np.column_stack([q, (0.02 / q) ** 4, 0.05 * (0.02 / q) ** 4])
+    r2 = np.column_stack([q * 1.01, 1.1 * (0.02 / q) ** 4, 0.05 * (0.02 / q) ** 4])
+    cols = ['Qz', 'R', 'dR']
+    a, b = _save_curves(echo.workbook_path(), [(1, r1, cols, 'R'), (2, r2, cols, 'R')], kind='reflectivity')
+    page = B.ComparePage(echo, 'reflectivity', label='R', x_label='Qz (Å⁻¹)', ratio='loglog')
+    try:
+        assert page.objectName() == 'alignmentComparePage'           # the model's NAME without a prefix
+        assert page.ticked_ids() == [a, b]
+        (_e, x, r, sig), = page.ratios()
+        want = compare.ratio(page.entries[0].data, page.entries[1].data)
+        assert np.array_equal(x, want[0]) and np.array_equal(r, want[1]) and np.array_equal(sig, want[2])
+        assert page.figO.axes[0].get_yscale() == 'log'
+    finally:
+        page.deleteLater()
+    with pytest.raises(ValueError, match='ratio is one of'):
+        B.ComparePage(echo, 'scan', ratio='log')
     assert recorder.exceptions == []

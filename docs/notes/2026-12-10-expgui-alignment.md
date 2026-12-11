@@ -6,7 +6,9 @@
 - **Answer:** part 1 of the plan is built.
   - **The base and the registry.** `expgui/base.py` holds what every experiment shares: the model's life cycle
     (open, select, reduce in a thread, drop a result of another file), the Input group with its series combo and
-    scan selector, saving once into the workbook in the output folder, and the figure and message helpers.
+    scan selector, saving once into the workbook in the output folder, the reduce-on-show hook (`ensure`), the
+    Compare page (`ComparePage`: the saved results of one kind, ticked, with a linear or log–log ratio over curves
+    of the first ticked curve's columns only), and the figure and message helpers.
     `expgui/window.py` builds each experiment's pages from `EXPERIMENT_MODULES` (id to module, with `Model` and
     `PAGES`); an experiment without an entry, or a module that fails to load, stays a mock page, and the window
     title and the CLI text name the functional ones from the registry.

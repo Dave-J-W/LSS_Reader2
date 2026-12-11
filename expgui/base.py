@@ -11,8 +11,9 @@ import os
 
 import numpy as np
 from PyQt5.QtCore import QObject, QThread, Qt, pyqtSignal, pyqtSlot
-from PyQt5.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame, QGroupBox, QLabel, QLineEdit,
-                             QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
+                             QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
+                             QVBoxLayout, QWidget)
 
 MUTED = '#6b7280'
 SAVE_STALE_TIP = 'The result on show was made with other settings; it saves once it is reduced again'
@@ -508,3 +509,251 @@ class SeriesBox(QGroupBox):
         self.model.select(scans)
         if self.reduce_on_choose:
             self.model.reduce()
+
+
+# ---------------------------------------------------------------- the Compare page
+
+RATIOS = ('linear', 'loglog')
+
+
+def item_columns(row):
+    """(x, y) column names of a workbook 'Saved' row (its ``columns``, "x, y, dy"), or ('', '') when it names none."""
+    names = [c.strip() for c in str(row.get('columns') or '').split(',') if c.strip()]
+    return (names[0] if names else '', names[1] if len(names) > 1 else '')
+
+
+class ComparePage(QWidget):
+    """An experiment's Compare page: the results of one ``kind`` (and ``label``, None: every label) saved in the
+    open SPEC file's workbook (``lss_core.compare.entries``), ticked to overlay, with a ratio to the first ticked:
+    ``ratio`` 'linear' (``compare.linear_ratio``: cuts and scan curves, whose y may be 0 or negative) or 'loglog'
+    (``compare.ratio``: reflectivities, interpolated in log R against log Qz). ``x_label``: the x axis when a saved
+    item names no columns.
+
+    **Columns** (the saved item's x and y): curves of other columns are not compared. A new item comes ticked only
+    when its columns are the reference's, the first ticked item's (or, with none ticked, the newest item's), and
+    the ratio is taken only over ticked curves with the first's columns; any other ticked by hand is drawn and
+    named, never divided.
+
+    The workbook is read again when an item is saved, another file is open, or the page is put on show; not when
+    only another series is put on show. Ticks and the ids seen belong to one workbook (ids start again in each).
+
+    A subclass may add cards in ``build_more`` (to ``self.cards``, the right column's layout, before the first
+    refresh), read more of the workbook in ``read_more(wb)`` (at each refresh) and draw it in ``draw_more(shown)``.
+    Alignment's Compare is this page with a card of fitted centres (``expgui/align.py``)."""
+
+    def __init__(self, model, kind, label=None, x_label='x', ratio='linear', prefix=None, title=None):
+        if ratio not in RATIOS:
+            raise ValueError('ratio is one of %s, not %r' % (RATIOS, ratio))
+        super().__init__()
+        self.model, self.kind, self.label, self.x_label, self.ratio_kind = model, kind, label, x_label, ratio
+        prefix = prefix or model.NAME
+        self.setObjectName('%sComparePage' % prefix)
+        self.history = None
+        self.entries = []                 # lss_core.compare.Entry of the workbook's items of ``kind``
+        self.columns = {}                 # rid -> (x, y) of the item (``item_columns``)
+        self.seen = set()                 # rids listed before: a new one may come ticked
+        self.listed_for = None            # the workbook listed: ticks and seen ids belong to it
+        self.not_ratioed = []             # ticked entries of other columns than the first's: drawn, not divided
+        what = 'saved %s item' % kind
+        h = QHBoxLayout(self)
+        h.setContentsMargins(6, 6, 6, 6)
+        scroll, lv = left_column(title or '%s · Compare' % experiment_name(model),
+                                 'Every %s in this SPEC file\'s workbook, overlaid' % what)
+        box = QGroupBox('Saved')
+        v = QVBoxLayout(box)
+        self.list = QListWidget()
+        self.list.setObjectName('%sCompareList' % prefix)
+        self.list.setMinimumHeight(220)
+        self.list.setToolTip('The workbook\'s "%s" items (lss_core.compare.entries), in the order saved; tick to '
+                             'overlay. A new one comes ticked when its x and y columns are those of the first '
+                             'ticked (with none ticked, of the newest): curves of other columns are not compared. '
+                             'A row\'s tooltip names its columns' % kind)
+        v.addWidget(self.list)
+        self.ratioCheck = QCheckBox('Ratio to the first ticked')
+        self.ratioCheck.setObjectName('%sCompareRatioCheckBox' % prefix)
+        self.ratioCheck.setChecked(True)
+        self.ratioCheck.setToolTip(
+            'Each ticked curve with the first\'s columns over the first, on the first\'s x points, ' +
+            ('interpolated linearly (compare.linear_ratio); none outside the x range both cover'
+             if ratio == 'linear' else 'interpolated in log y against log x (compare.ratio); none outside the x '
+                                       'range both cover') + '. A curve of other columns is never divided')
+        v.addWidget(self.ratioCheck)
+        self.status = QLabel('')
+        self.status.setObjectName('%sCompareStatusLabel' % prefix)
+        self.status.setWordWrap(True)
+        v.addWidget(self.status)
+        self.note = QLabel('')
+        self.note.setObjectName('%sCompareNoteLabel' % prefix)
+        self.note.setWordWrap(True)
+        self.note.setToolTip('Ticked curves whose x and y columns are not the first ticked curve\'s: overlaid, but '
+                             'not in the ratio')
+        v.addWidget(self.note)
+        lv.addWidget(box)
+        lv.addStretch(1)
+        h.addWidget(scroll)
+        right = QWidget()
+        self.cards = QVBoxLayout(right)
+        self.cards.setContentsMargins(0, 0, 0, 0)
+        c1, self.figO, self.canO = figure_card('The ticked curves overlaid, and their ratio to the first', height=260)
+        c1.setObjectName('%sCompareCard' % prefix)
+        c1.setToolTip('Each ticked saved curve (the workbook\'s data, compare.entries) ± its error; below, each one '
+                      'after the first with the first\'s columns over the first, on the first\'s x points (%s), ± '
+                      'the two relative errors in quadrature' % (
+                          'compare.linear_ratio: interpolated linearly' if ratio == 'linear' else
+                          'compare.ratio: interpolated in log y against log x'))
+        self.cards.addWidget(c1, 2)
+        h.addWidget(right, 1)
+        self.list.itemChanged.connect(self.draw)
+        self.ratioCheck.toggled.connect(self.draw)
+        model.saved.connect(self.refresh)
+        model.seriesChanged.connect(self.file_changed)
+        self.build_more()
+        self.refresh()
+
+    def build_more(self):
+        """A subclass adds its cards to ``self.cards`` here, before the first refresh."""
+
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        self.refresh()                    # saved meanwhile by another window, say
+
+    def workbook(self):
+        """The workbook path of the open file, or None."""
+        return self.model.workbook_path() if self.model.spec is not None else None
+
+    def file_changed(self):
+        """Another series on show: nothing to read again; another file (or output folder): its workbook."""
+        if self.workbook() != self.listed_for:
+            self.refresh()
+
+    def read_more(self, wb):
+        """A subclass reads more of the workbook ``wb`` here (each refresh)."""
+
+    def draw_more(self, shown):
+        """A subclass draws its own cards here, for the ticked entries ``shown``."""
+
+    def refresh(self, *_a):
+        from lss_core import compare, workbook
+        m = self.model
+        ticked = set(self.ticked_ids())
+        path = self.workbook()
+        if path != self.listed_for:                  # another file (or output folder): its ids are its own
+            ticked, self.seen, self.listed_for = set(), set(), path
+        self.entries, self.columns = [], {}
+        msg = ''
+        wb = None
+        if path is None:
+            msg = 'Open a SPEC file: its saved %s items are compared here.' % self.kind
+        elif not os.path.exists(path):
+            msg = 'Nothing saved yet: each result is saved by itself as it is made.'
+        else:
+            try:
+                wb = workbook.Workbook(path)
+                self.entries = compare.entries(wb, kind=self.kind, label=self.label)
+                self.columns = {str(r['id']): item_columns(r) for r in wb.results(self.kind)}
+            except Exception as e:                 # noqa: BLE001 (said)
+                msg = 'The workbook could not be read: %s' % e
+                self.entries, self.columns, wb = [], {}, None
+        if wb is not None:
+            try:
+                self.read_more(wb)
+            except Exception as e:                 # noqa: BLE001 (said)
+                msg = 'The workbook could not be read: %s' % e
+        listed = {e.rid for e in self.entries}
+        first = next((e.rid for e in self.entries if e.rid in ticked), None)
+        ref = self.columns.get(first) if first is not None else (
+            self.columns.get(self.entries[-1].rid) if self.entries else None)
+        self.list.blockSignals(True)
+        self.list.clear()
+        for e in self.entries:
+            cols = self.columns.get(e.rid, ('', ''))
+            it = QListWidgetItem('%s · %s' % (e.title(), e.label))
+            it.setData(Qt.UserRole, e.rid)
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            on = e.rid in ticked or (e.rid not in self.seen and cols == ref)
+            it.setCheckState(Qt.Checked if on else Qt.Unchecked)
+            it.setToolTip('%s, saved %s%s; columns %s' % (e.label, e.saved, ' · %s' % e.note if e.note else '',
+                                                          ', '.join(c for c in cols if c) or 'not named'))
+            self.list.addItem(it)
+        self.list.blockSignals(False)
+        self.seen |= listed
+        if not msg:
+            msg = '%d saved %s item%s in %s' % (len(self.entries), self.kind, '' if len(self.entries) == 1 else 's',
+                                               os.path.basename(path))
+        self.status.setText(msg)
+        self.draw()
+
+    def ticked_ids(self):
+        return [self.list.item(k).data(Qt.UserRole) for k in range(self.list.count())
+                if self.list.item(k).checkState() == Qt.Checked]
+
+    def shown(self):
+        """The ticked entries with data to draw, in the list's order."""
+        ids = self.ticked_ids()
+        return [e for rid in ids for e in self.entries if e.rid == rid and e.data is not None and np.ndim(e.data) == 2
+                and len(e.data) and e.data.shape[1] >= 2]
+
+    def ratios(self):
+        """(entry, x, ratio, σ) of every ticked curve after the first that has the first's columns, over the first
+        (``compare.linear_ratio`` or ``compare.ratio``); those of other columns go to ``not_ratioed``."""
+        from lss_core import compare
+        shown = self.shown()
+        self.not_ratioed = []
+        if len(shown) < 2:
+            return []
+        ref = np.asarray(shown[0].data, float)
+        want = self.columns.get(shown[0].rid)
+        fn = compare.linear_ratio if self.ratio_kind == 'linear' else compare.ratio
+        out = []
+        for e in shown[1:]:
+            if self.columns.get(e.rid) != want:
+                self.not_ratioed.append(e)
+                continue
+            out.append((e,) + tuple(fn(ref, np.asarray(e.data, float))))
+        return out
+
+    def draw(self, *_a):
+        from views.plot import SCAN_COLOURS
+        shown = self.shown()
+        self.figO.clf()
+        if not shown:
+            self.not_ratioed = []
+            self.note.setText('')
+            message_on(self.figO.add_subplot(111), 'Tick saved curves to overlay them' if self.entries else
+                       self.status.text())
+            self.canO.draw_idle()
+            self.draw_more(shown)
+            return
+        ratios = self.ratios()
+        ratio = self.ratioCheck.isChecked() and len(shown) > 1
+        if ratio:
+            gs = self.figO.add_gridspec(2, 1, height_ratios=[3, 1])
+            ax = self.figO.add_subplot(gs[0])
+            rax = self.figO.add_subplot(gs[1], sharex=ax)
+        else:
+            ax, rax = self.figO.add_subplot(111), None
+        for k, e in enumerate(shown):
+            d = np.asarray(e.data, float)
+            err = d[:, 2] if d.shape[1] > 2 else None
+            ax.errorbar(d[:, 0], d[:, 1], err, fmt='o-', ms=3, lw=0.8, elinewidth=0.6,
+                        color=SCAN_COLOURS[k % len(SCAN_COLOURS)], label=e.title())
+        x0, y0 = self.columns.get(shown[0].rid, ('', ''))
+        ax.set_ylabel(y0 or shown[0].label)
+        if self.ratio_kind == 'loglog' and any(np.any(np.asarray(e.data, float)[:, 1] > 0) for e in shown):
+            ax.set_yscale('log')
+        ax.legend(fontsize=6, frameon=False)
+        if rax is not None:
+            colour = {e.rid: SCAN_COLOURS[k % len(SCAN_COLOURS)] for k, e in enumerate(shown)}
+            for e, x, r, s in ratios:
+                rax.errorbar(x, r, None if not len(s) or np.all(np.isnan(s)) else s, fmt='o-', ms=2, lw=0.8,
+                             color=colour[e.rid])
+            rax.axhline(1.0, color='0.5', lw=0.8)
+            rax.set_ylabel('ratio to %s' % shown[0].rid, fontsize=7)
+            rax.set_xlabel(x0 or self.x_label)
+        else:
+            ax.set_xlabel(x0 or self.x_label)
+        self.note.setText('' if not self.not_ratioed else 'Not in the ratio (other columns than %s): %s' % (
+            shown[0].rid, '; '.join('%s (%s)' % (e.rid, ', '.join(c for c in self.columns.get(e.rid, ()) if c)
+                                                 or 'none named') for e in self.not_ratioed)))
+        self.canO.draw_idle()
+        self.draw_more(shown)

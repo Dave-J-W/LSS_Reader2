@@ -16,8 +16,9 @@ SpecPlot, its Calculations dialogs and scripts make:
   and the residuals, g_l2 / g_l3 / absorber ratio, Save and Export.
 - ``DynamicsPage``: the sample height over the session with every "set sh 0", and Monc per second
   (``lss_core.timeline``), made in a thread on request.
-- ``ComparePage``: the 'scan' curves saved in the workbook, overlaid, with a linear ratio to the first ticked
-  (``compare.linear_ratio``) and each one's fitted centre against its scan.
+- ``ComparePage``: every experiment's Compare (``base.ComparePage``) over the 'scan' curves saved in the workbook:
+  overlaid, with a linear ratio to the first ticked (``compare.linear_ratio``) over curves of its columns only, and
+  each one's fitted centre against its scan.
 
 No verdict and no threshold is shown: the owner gives none for alignment.
 """
@@ -29,8 +30,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from PyQt5.QtCore import QTimer, Qt, pyqtSignal, pyqtSlot
 from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
-                             QGroupBox, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-                             QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
+                             QGroupBox, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
                              QWidget)
 
 from . import base
@@ -1201,157 +1201,42 @@ class DynamicsPage(QWidget):
 
 # ---------------------------------------------------------------- Compare
 
-class ComparePage(QWidget):
+class ComparePage(base.ComparePage):
     """Alignment & beam › Compare: the 'scan' curves saved in the workbook (made here or in the SpecPlot), ticked to
-    overlay, with a linear ratio to the first ticked and each one's fitted centre against its scan."""
+    overlay, with a linear ratio to the first ticked (``base.ComparePage``: only curves of the first's columns are
+    compared) and each one's fitted centre against its scan."""
 
     def __init__(self, model):
-        super().__init__()
-        self.model = model
-        self.setObjectName('alignComparePage')
-        self.history = None
-        self.entries = []                 # lss_core.compare.Entry of the workbook's 'scan' items
         self.centres = {}                 # rid -> (centre, its error) of the item's first fitted peak
-        self.seen = set()                 # rids listed before: a new one comes ticked
-        self.listed_for = None            # the workbook listed: ticks and seen ids belong to it
-        h = QHBoxLayout(self)
-        h.setContentsMargins(6, 6, 6, 6)
-        scroll, lv = left_column('Alignment & beam · Compare', 'Every scan curve saved in this SPEC file\'s workbook '
-                                 '(made here or with the SpecPlot\'s Save), overlaid')
-        box = QGroupBox('Saved curves')
-        v = QVBoxLayout(box)
-        self.list = QListWidget()
-        self.list.setObjectName('alignCompareList')
-        self.list.setMinimumHeight(220)
-        self.list.setToolTip('The workbook\'s "scan" items (lss_core.compare.entries), in the order saved; tick to '
-                             'overlay. A new one comes ticked')
-        v.addWidget(self.list)
-        self.ratioCheck = QCheckBox('Ratio to the first ticked')
-        self.ratioCheck.setObjectName('alignCompareRatioCheckBox')
-        self.ratioCheck.setChecked(True)
-        self.ratioCheck.setToolTip('Each ticked curve over the first, on the first\'s x points, interpolated linearly '
-                                   '(compare.linear_ratio); none outside the x range both cover')
-        v.addWidget(self.ratioCheck)
-        self.status = QLabel('')
-        self.status.setObjectName('alignCompareStatusLabel')
-        self.status.setWordWrap(True)
-        v.addWidget(self.status)
-        lv.addWidget(box)
-        lv.addStretch(1)
-        h.addWidget(scroll)
-        right = QWidget()
-        rv = QVBoxLayout(right)
-        rv.setContentsMargins(0, 0, 0, 0)
-        c1, self.figO, self.canO = figure_card('The ticked curves overlaid, and their ratio to the first', height=260)
-        c1.setObjectName('alignCompareCard')
-        c1.setToolTip('Each ticked saved curve (the workbook\'s data, compare.entries) ± its error; below, each one '
-                      'after the first over the first, on the first\'s x points (compare.linear_ratio: interpolated '
-                      'linearly, none outside the x range both cover), ± the two errors in quadrature')
+        super().__init__(model, 'scan', label=None, x_label='x', ratio='linear', prefix='align',
+                         title='Alignment & beam · Compare')
+        self.list.setToolTip('The workbook\'s "scan" items (lss_core.compare.entries; made here or with the '
+                             'SpecPlot\'s Save), in the order saved; tick to overlay. A new one comes ticked when '
+                             'its x and y columns are those of the first ticked (with none ticked, of the newest): '
+                             'an sh scan is never overlaid on a slit scan by itself. A row\'s tooltip names its '
+                             'columns')
+
+    def build_more(self):
         c2, self.figC, self.canC = figure_card('Each ticked curve\'s fitted centre against its scan', height=160)
         c2.setObjectName('alignCompareCentreCard')
         c2.setToolTip('The first fitted peak, edge or box of each ticked curve, ± 1σ, as saved with it (the '
                       'workbook\'s Fits sheet); curves saved without a fit are not drawn')
-        rv.addWidget(c1, 2)
-        rv.addWidget(c2, 1)
-        h.addWidget(right, 1)
-        self.list.itemChanged.connect(self.draw)
-        self.ratioCheck.toggled.connect(self.draw)
-        model.saved.connect(self.refresh)
-        model.seriesChanged.connect(self.refresh)
-        self.refresh()
+        self.cards.addWidget(c2, 1)
 
-    def refresh(self, *_a):
-        from lss_core import compare, workbook
-        m = self.model
-        ticked = set(self.ticked_ids())
-        wb_path = m.workbook_path() if m.spec is not None else None
-        if wb_path != self.listed_for:               # another file (or output folder): its ids are its own
-            ticked, self.seen, self.listed_for = set(), set(), wb_path
-        self.entries, self.centres = [], {}
-        msg = ''
-        if m.spec is None:
-            msg = 'Open a SPEC file: its saved scan curves are compared here.'
-        elif not os.path.exists(m.workbook_path()):
-            msg = 'Nothing saved yet: each result is saved by itself as it is made.'
-        else:
-            try:
-                wb = workbook.Workbook(m.workbook_path())
-                self.entries = compare.entries(wb, kind='scan', label=None)
-                for r in wb.fits():
-                    if r.get('kind') == 'scan' and int(r.get('peak') or 0) == 1 and r['id'] not in self.centres:
-                        self.centres[r['id']] = (r.get('centre'), r.get('centre_err'))
-            except Exception as e:                 # noqa: BLE001 (said)
-                msg = 'The workbook could not be read: %s' % e
-        self.list.blockSignals(True)
-        self.list.clear()
-        for e in self.entries:
-            it = QListWidgetItem('%s · %s' % (e.title(), e.label))
-            it.setData(Qt.UserRole, e.rid)
-            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
-            it.setCheckState(Qt.Checked if (e.rid in ticked or e.rid not in self.seen) else Qt.Unchecked)
-            it.setToolTip('%s, saved %s%s' % (e.label, e.saved, ' · %s' % e.note if e.note else ''))
-            self.list.addItem(it)
-        self.list.blockSignals(False)
-        self.seen |= {e.rid for e in self.entries}
-        if not msg:
-            msg = '%d saved scan curve%s in %s' % (len(self.entries), '' if len(self.entries) == 1 else 's',
-                                                    os.path.basename(m.workbook_path()))
-        self.status.setText(msg)
-        self.draw()
+    def read_more(self, wb):
+        self.centres = {}
+        for r in wb.fits():
+            if r.get('kind') == 'scan' and int(r.get('peak') or 0) == 1 and r['id'] not in self.centres:
+                self.centres[r['id']] = (r.get('centre'), r.get('centre_err'))
 
-    def ticked_ids(self):
-        return [self.list.item(k).data(Qt.UserRole) for k in range(self.list.count())
-                if self.list.item(k).checkState() == Qt.Checked]
-
-    def shown(self):
-        ids = self.ticked_ids()
-        return [e for rid in ids for e in self.entries if e.rid == rid and e.data is not None and np.ndim(e.data) == 2
-                and len(e.data) and e.data.shape[1] >= 2]
-
-    def ratios(self):
-        """(entry, x, ratio, σ) of every ticked curve after the first, over the first (``compare.linear_ratio``)."""
-        from lss_core import compare
-        shown = self.shown()
-        if len(shown) < 2:
-            return []
-        ref = np.asarray(shown[0].data, float)
-        return [(e,) + tuple(compare.linear_ratio(ref, np.asarray(e.data, float))) for e in shown[1:]]
-
-    def draw(self, *_a):
-        shown = self.shown()
-        self.figO.clf()
+    def draw_more(self, shown):
         self.figC.clf()
-        if not shown:
-            message_on(self.figO.add_subplot(111), 'Tick saved curves to overlay them' if self.entries else
-                       self.status.text())
-            message_on(self.figC.add_subplot(111), 'No curve ticked')
-            self.canO.draw_idle()
-            self.canC.draw_idle()
-            return
-        ratio = self.ratioCheck.isChecked() and len(shown) > 1
-        if ratio:
-            gs = self.figO.add_gridspec(2, 1, height_ratios=[3, 1])
-            ax = self.figO.add_subplot(gs[0])
-            rax = self.figO.add_subplot(gs[1], sharex=ax)
-        else:
-            ax, rax = self.figO.add_subplot(111), None
-        for k, e in enumerate(shown):
-            d = np.asarray(e.data, float)
-            err = d[:, 2] if d.shape[1] > 2 else None
-            ax.errorbar(d[:, 0], d[:, 1], err, fmt='o-', ms=3, lw=0.8, elinewidth=0.6,
-                        color=SCAN_COLOURS[k % len(SCAN_COLOURS)], label=e.title())
-        ax.set_ylabel(shown[0].label)
-        ax.legend(fontsize=6, frameon=False)
-        if rax is not None:
-            for k, (e, x, r, s) in enumerate(self.ratios(), start=1):
-                rax.errorbar(x, r, None if np.all(np.isnan(s)) else s, fmt='o-', ms=2, lw=0.8,
-                             color=SCAN_COLOURS[k % len(SCAN_COLOURS)])
-            rax.axhline(1.0, color='0.5', lw=0.8)
-            rax.set_ylabel('ratio to %s' % shown[0].rid, fontsize=7)
         ac = self.figC.add_subplot(111)
         pts = [(e.scans[0], self.centres[e.rid]) for e in shown if e.scans and e.rid in self.centres
                and self.centres[e.rid][0] is not None]
-        if pts:
+        if not shown:
+            message_on(ac, 'No curve ticked')
+        elif pts:
             for k, (n, (c, ce)) in enumerate(pts):
                 ac.errorbar([n], [c], [ce] if ce is not None else None, fmt='o', ms=4,
                             color=SCAN_COLOURS[k % len(SCAN_COLOURS)])
@@ -1359,9 +1244,7 @@ class ComparePage(QWidget):
             ac.set_ylabel('fitted centre')
         else:
             message_on(ac, 'No ticked curve was saved with a fit')
-        self.canO.draw_idle()
         self.canC.draw_idle()
-
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage, 'dynamics': DynamicsPage, 'compare': ComparePage}
 Model = AlignModel                    # the registry of expgui/window.py asks every experiment module for Model and PAGES
