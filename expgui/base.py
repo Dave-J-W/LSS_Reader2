@@ -76,10 +76,16 @@ def scans_text(scans):
 
 
 def series_label(scans):
+    """'S# 6–9' for consecutive scans, else 'S# ' + ``scans_text`` ('S# 2, 7'): never a range over scans not in
+    the series."""
     scans = sorted(scans)
     if not scans:
         return ''
-    return 'S# %d' % scans[0] if len(scans) == 1 else 'S# %d–%d' % (scans[0], scans[-1])
+    if len(scans) == 1:
+        return 'S# %d' % scans[0]
+    if scans == list(range(scans[0], scans[-1] + 1)):
+        return 'S# %d–%d' % (scans[0], scans[-1])
+    return 'S# %s' % scans_text(scans)
 
 
 def default_out_dir(spec):
@@ -106,7 +112,12 @@ class ExperimentModel(QObject):
 
     A subclass gives ``KINDS``, ``NAME``, ``DEFAULTS`` and ``job`` (the core call that makes a result); it may give
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
-    ``reset`` (its own results cleared), ``busy_text`` and ``save``."""
+    ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
+    ``save``. A good result must end up in ``self.result`` (``accept``'s default puts it there): auto-save runs
+    only when ``self.result`` is not None.
+
+    A result is kept only if it was made from the file and the scans still on show: one of another file (``open``
+    while reducing) or of another series (``select`` while reducing) is dropped, neither kept nor saved."""
     seriesChanged = pyqtSignal()          # another series on show (its frames, no result yet)
     busy = pyqtSignal(str)                # a reduction started: what
     reduced = pyqtSignal()                # a new result (or an error: ``error``)
@@ -145,10 +156,15 @@ class ExperimentModel(QObject):
         self.out_dir = out_dir or default_out_dir(spec)
         os.makedirs(self.out_dir, exist_ok=True)
         self.series = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or []) if k in self.KINDS]
+        self.reset_file()
         self.reset()
         self.scans, self.label, self._frames = [], '', None
         self.saved_keys = {}
         self.seriesChanged.emit()
+
+    def reset_file(self):
+        """Clear what belongs to the file rather than to the series on show (``open`` calls it, once the new file
+        is read and before ``seriesChanged``); a subclass clears its own."""
 
     def reset(self):
         """Clear the result of the series on show (``open`` and ``select`` call it); a subclass clears its own."""
@@ -187,20 +203,24 @@ class ExperimentModel(QObject):
         """Whether the result on show was made from the series and settings on show."""
         return self.made_with == (tuple(self.scans), self.settings_key())
 
-    def check(self, settings):
-        """Raise ValueError, with a sentence, for settings that can't be read (before any thread starts)."""
+    def check(self, settings, scans=None):
+        """Raise ValueError, with a sentence, for ``settings`` that can't be read for ``scans`` (the series on
+        show; ``self.exp`` is the open file), before any thread starts."""
 
     def busy_text(self, scans, settings):
         """What the status says while ``scans`` are reduced."""
         return 'Reducing %s (%d scan%s)…' % (series_label(scans), len(scans), '' if len(scans) == 1 else 's')
 
     def job(self, exp, scans, settings):
-        """The core call(s) that make the result of ``scans`` with ``settings`` (a copy), run in the Worker thread:
-        no Qt object may be touched here. Returns the result; an exception becomes ``error``."""
+        """The core call(s) that make the result of ``scans`` of ``exp`` with ``settings`` (a copy), run in the
+        Worker thread. **Use only the arguments:** read none of ``self``'s state (the window's thread changes
+        ``self.settings``, ``self.scans`` and ``self.exp`` while it runs, by design when ``pending``) and touch no
+        Qt object. Returns the result; an exception becomes ``error``."""
         raise NotImplementedError('%s has no reduction' % type(self).__name__)
 
-    def accept(self, out):
-        """Keep a good result (``job``'s return value)."""
+    def accept(self, out, scans=None, settings=None):
+        """Keep a good result: ``out``, ``job``'s return value, made from ``scans`` with ``settings`` (the copy
+        ``job`` was given; ``self.settings`` may be newer)."""
         self.result = out
 
     def reject(self, err):
@@ -216,17 +236,17 @@ class ExperimentModel(QObject):
             self.pending = True
             return False
         try:
-            self.check(self.settings)
+            self.check(self.settings, list(self.scans))
         except ValueError as e:
             self.error = e
             self.reduced.emit()
             return False
         scans, key, st = list(self.scans), self.settings_key(), dict(self.settings)
-        exp = self.exp
+        exp, spec = self.exp, self.spec
         self.running, self.pending = True, False
         self.busy.emit(self.busy_text(scans, st))
         w = Worker(lambda: self.job(exp, scans, st))
-        w.context = (scans, key, st)
+        w.context = (exp, spec, scans, key, st)       # what the result was made from: checked when it arrives
         # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
         # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
         w.done.connect(self._worker_done)
@@ -246,9 +266,11 @@ class ExperimentModel(QObject):
         self.select(scans, label)
         return self.reduce()
 
-    def _reduced(self, out, scans, key, st):
+    def _reduced(self, out, exp, spec, scans, key, st):
         self.running = False
-        if scans != list(self.scans):              # another series went on show meanwhile: drop this one
+        # another file opened, or another series put on show, meanwhile: drop this one (neither kept nor saved;
+        # SPEC files number their scans from 1, so the scans alone don't tell two files apart)
+        if exp is not self.exp or spec != self.spec or scans != list(self.scans):
             if self.pending:
                 self.reduce()
             return
@@ -256,12 +278,15 @@ class ExperimentModel(QObject):
             self.reject(out)
         else:
             self.error = None
-            self.accept(out)
+            self.accept(out, list(scans), st)
             self.made_with = (tuple(scans), key)
         self.reduced.emit()
-        if self.result is not None and self.auto_save and not self.pending:
+        done = (tuple(scans), key)
+        if self.result is not None and self.auto_save and not self.pending and done not in self.saved_keys:
             try:
-                self.save(auto=True, settings=st)
+                rid = self.save(auto=True, settings=st)
+                if rid is not None:
+                    self.saved_keys[done] = rid    # once per series and settings
             except Exception as e:                 # noqa: BLE001 (said on the page)
                 self.error = e
                 self.reduced.emit()
@@ -403,17 +428,25 @@ class SeriesBox(QGroupBox):
         self.refill_selector()
 
     def refill_selector(self):
-        """The selector's rows, listed again only when another file is open (a selection survives a select)."""
-        if self.scanList is None or self._listed_for is self.model.exp:
+        """The selector's rows, listed again only when another file is open; the rows selected are the series on
+        show, however it was chosen (the combo, typed scans, this list or the Data dock)."""
+        if self.scanList is None:
             return
-        self._listed_for = self.model.exp
-        self.scanList.clear()
-        for n, command, points in self.model.all_scans():
-            it = QListWidgetItem(selector_row(n, command, points))
-            it.setData(Qt.UserRole, n)
-            it.setToolTip('S# %d: %s (%d points)' % (n, command, points))
-            self.scanList.addItem(it)
-        self.useButton.setEnabled(self.scanList.count() > 0)
+        if self._listed_for is not self.model.exp:
+            self._listed_for = self.model.exp
+            self.scanList.clear()
+            for n, command, points in self.model.all_scans():
+                it = QListWidgetItem(selector_row(n, command, points))
+                it.setData(Qt.UserRole, n)
+                it.setToolTip('S# %d: %s (%d points)' % (n, command, points))
+                self.scanList.addItem(it)
+            self.useButton.setEnabled(self.scanList.count() > 0)
+        shown = set(self.model.scans)
+        self.scanList.blockSignals(True)
+        for k in range(self.scanList.count()):
+            it = self.scanList.item(k)
+            it.setSelected(int(it.data(Qt.UserRole)) in shown)
+        self.scanList.blockSignals(False)
 
     def chosen(self, k):
         scans = self.combo.itemData(k)

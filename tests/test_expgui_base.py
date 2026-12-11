@@ -1,8 +1,11 @@
 """The experiment layout's shared base (#399, expgui/base.py): every experiment's model opens a SPEC file, keeps the
-series of its kinds, puts one on show, reduces it in a thread (once more after a change made meanwhile, a result of
-a series no longer on show dropped), and says a setting that can't be read instead of raising; its Input group
-lists every scan of the file and puts a selection on show. A tiny model whose "reduction" hands its scans back
-checks the machinery alone; the synthetic dataset is written under tmp_path, the output folder too."""
+series of its kinds, puts one on show, reduces it in a thread (once more after a change made meanwhile; a result of
+a series or a file no longer on show dropped), saves each result once per settings, and says a setting that can't
+be read instead of raising; its Input group lists every scan of the file and puts a selection on show. A tiny
+model whose "reduction" hands its scans back checks the machinery alone; the synthetic dataset is written under
+tmp_path, the output folder too."""
+import os
+import shutil
 import threading
 import time
 
@@ -12,32 +15,43 @@ from expgui import base as B
 
 pytestmark = pytest.mark.gui
 
+# the test model's job reads only its arguments and these (base.ExperimentModel.job: never the model's state)
+GATE = threading.Event()          # holds a reduction in the thread until set
+CALLS = []                        # (SPEC file, scans, width) of every job run
+
 
 class Echo(B.ExperimentModel):
-    """Its result is the scans it was given; ``gate`` holds a reduction in the thread until it is set."""
+    """Its result is the scans it was given; ``saves`` records every save, ``fail_save`` makes one raise."""
     KINDS = ('alignment',)
     NAME = 'alignment'
     DEFAULTS = dict(width=1.0, bad=False)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.gate = threading.Event()
-        self.gate.set()
-        self.calls = []
         self.accepted = []
+        self.saves = []
+        self.fail_save = False
 
-    def check(self, settings):
+    def check(self, settings, scans=None):
         if settings['bad']:
             raise ValueError('Width: a positive number')
+        if scans and max(scans) > 99:
+            raise ValueError('S# %d is not in this file' % max(scans))
 
     def job(self, exp, scans, settings):
-        self.gate.wait(30)
-        self.calls.append((list(scans), settings['width']))
+        GATE.wait(30)
+        CALLS.append((exp.specfile, list(scans), settings['width']))
         return list(scans)
 
-    def accept(self, out):
-        self.accepted.append(out)
-        super().accept(out)
+    def accept(self, out, scans=None, settings=None):
+        self.accepted.append((out, scans, None if settings is None else settings['width']))
+        super().accept(out, scans, settings)
+
+    def save(self, auto=False, note='', settings=None):
+        if self.fail_save:
+            raise IOError('the workbook is open in Excel')
+        self.saves.append((self.spec, tuple(self.scans), (settings or self.settings)['width'], auto))
+        return 'r%d' % len(self.saves)
 
 
 def _settle(qapp, model, t=30):
@@ -53,11 +67,13 @@ def _settle(qapp, model, t=30):
 
 @pytest.fixture
 def echo(qapp, dataset, tmp_path):
+    GATE.set()
+    del CALLS[:]
     m = Echo()
     m.open(dataset, str(tmp_path / 'out'), [('S# 1', [1], 'alignment'), ('S# 1–2', [1, 2], 'reflectivity'),
                                             ('S# 3', [3], 'alignment')])
     yield m
-    m.gate.set()
+    GATE.set()
     B.wait_workers()
 
 
@@ -66,8 +82,8 @@ def test_open_keeps_only_its_kinds_and_reduce_hands_the_result_to_accept(qapp, r
     assert echo.scans == [] and not echo.reduce()                   # nothing on show: nothing to reduce
     assert echo.reduce_series([3, 1])
     _settle(qapp, echo)
-    assert echo.result == [1, 3] and echo.accepted == [[1, 3]] and echo.error is None
-    assert echo.current() and echo.label == 'S# 1–3'
+    assert echo.result == [1, 3] and echo.accepted == [([1, 3], [1, 3], 1.0)] and echo.error is None
+    assert echo.current() and echo.label == 'S# 1, 3'                # not a range over S# 2, which is not in it
     echo.settings['width'] = 2.0
     assert not echo.current()
     echo.select([1])                                                # select clears the result (reset)
@@ -75,28 +91,107 @@ def test_open_keeps_only_its_kinds_and_reduce_hands_the_result_to_accept(qapp, r
     assert recorder.exceptions == []
 
 
-def test_a_change_while_reducing_is_reduced_once_more(qapp, recorder, echo):
+def test_a_change_while_reducing_is_reduced_once_more_and_accept_gets_its_own_settings(qapp, recorder, echo):
     echo.select([1])
-    echo.gate.clear()
+    GATE.clear()
     assert echo.reduce() and echo.running
     echo.settings['width'] = 3.0
     assert not echo.reduce() and echo.pending                      # running: remembered, not started
-    echo.gate.set()
+    GATE.set()
     _settle(qapp, echo)
-    assert echo.calls == [([1], 1.0), ([1], 3.0)]
+    assert [c[1:] for c in CALLS] == [([1], 1.0), ([1], 3.0)]
+    assert echo.accepted == [([1], [1], 1.0), ([1], [1], 3.0)]      # each with the settings it was made with
     assert echo.current() and not echo.pending and echo.result == [1]
     assert recorder.exceptions == []
 
 
 def test_a_result_of_a_series_no_longer_on_show_is_dropped(qapp, recorder, echo):
     echo.select([1])
-    echo.gate.clear()
+    GATE.clear()
     assert echo.reduce()
     echo.select([3])                                                # another series on show meanwhile
-    echo.gate.set()
+    GATE.set()
     _settle(qapp, echo)
-    assert echo.calls == [([1], 1.0)] and echo.accepted == []
+    assert [c[1:] for c in CALLS] == [([1], 1.0)] and echo.accepted == [] and echo.saves == []
     assert echo.result is None and echo.made_with is None and echo.scans == [3]
+    assert recorder.exceptions == []
+
+
+def _second_file(dataset, tmp_path):
+    """The same SPEC file under another name in another folder: the same scan numbers, another file."""
+    os.makedirs(str(tmp_path / 'b'))
+    other = str(tmp_path / 'b' / 'other_run')
+    shutil.copy(dataset, other)
+    return other
+
+
+def test_a_result_of_the_file_open_before_is_neither_kept_nor_saved(qapp, recorder, echo, dataset, tmp_path):
+    other = _second_file(dataset, tmp_path)
+    echo.select([1])
+    GATE.clear()
+    assert echo.reduce()
+    echo.open(other, str(tmp_path / 'out_b'))                       # file B, while A's reduction runs
+    echo.select([1])                                                # the same scan numbers on show
+    GATE.set()
+    _settle(qapp, echo)
+    assert len(CALLS) == 1 and CALLS[0][0] == os.path.abspath(dataset)
+    assert echo.accepted == [] and echo.saves == [] and echo.saved_keys == {}
+    assert echo.result is None and echo.made_with is None and not echo.current()
+    assert recorder.exceptions == []
+
+
+def test_a_result_of_the_file_before_is_dropped_and_the_pending_one_made_from_the_new(qapp, recorder, echo, dataset,
+                                                                                   tmp_path):
+    other = _second_file(dataset, tmp_path)
+    echo.select([1])
+    GATE.clear()
+    assert echo.reduce()
+    echo.open(other, str(tmp_path / 'out_b'))
+    echo.select([1])
+    assert not echo.reduce() and echo.pending                      # as the window does after open
+    GATE.set()
+    _settle(qapp, echo)
+    assert [c[0] for c in CALLS] == [os.path.abspath(dataset), os.path.abspath(other)]
+    assert echo.accepted == [([1], [1], 1.0)] and echo.current()   # only B's
+    assert echo.saves == [(other, (1,), 1.0, True)]
+    assert recorder.exceptions == []
+
+
+def test_auto_save_once_per_settings_never_while_pending_nor_when_off(qapp, recorder, echo):
+    echo.reduce_series([1])
+    _settle(qapp, echo)
+    assert echo.saves == [(echo.spec, (1,), 1.0, True)]
+    echo.reduce()                                                   # the same settings again: not saved twice
+    _settle(qapp, echo)
+    assert len(echo.saves) == 1 and echo.current()
+    echo.settings['width'] = 2.0                                    # new settings: a new version
+    echo.reduce()
+    _settle(qapp, echo)
+    assert [s[2] for s in echo.saves] == [1.0, 2.0]
+    GATE.clear()                                                    # a change while reducing: only the last saved
+    echo.settings['width'] = 3.0
+    assert echo.reduce()
+    echo.settings['width'] = 4.0
+    assert not echo.reduce() and echo.pending
+    GATE.set()
+    _settle(qapp, echo)
+    assert [c[2] for c in CALLS][-2:] == [3.0, 4.0] and [s[2] for s in echo.saves] == [1.0, 2.0, 4.0]
+    echo.auto_save = False                                          # off: reduced, never saved
+    echo.settings['width'] = 5.0
+    echo.reduce()
+    _settle(qapp, echo)
+    assert echo.current() and echo.result == [1] and len(echo.saves) == 3
+    assert recorder.exceptions == []
+
+
+def test_a_save_that_fails_is_said_with_a_second_reduced(qapp, recorder, echo):
+    said = []
+    echo.reduced.connect(lambda: said.append(echo.error))
+    echo.fail_save = True
+    echo.reduce_series([1])
+    _settle(qapp, echo)
+    assert said[0] is None and isinstance(said[1], IOError) and len(said) == 2
+    assert echo.result == [1] and echo.saved_keys == {}            # kept, not marked saved
     assert recorder.exceptions == []
 
 
@@ -107,7 +202,10 @@ def test_a_setting_that_cannot_be_read_is_said_not_raised(qapp, recorder, echo):
     echo.settings['bad'] = True
     assert not echo.reduce() and not echo.running
     assert isinstance(echo.error, ValueError) and 'Width' in str(echo.error) and len(said) == 1
-    assert echo.calls == []
+    echo.settings['bad'] = False
+    echo.select([1, 100])                                           # check sees the scans too
+    assert not echo.reduce() and 'S# 100' in str(echo.error)
+    assert CALLS == []
     assert recorder.exceptions == []
 
 
@@ -134,7 +232,13 @@ def test_all_scans_lists_every_scan_of_the_file(qapp, dataset, tmp_path):
     assert sum(p > 0 for _, _, p in got) >= 2
 
 
-def test_the_selector_puts_two_selected_scans_on_show(qapp, recorder, echo):
+@pytest.mark.parametrize('scans, want', [([], ''), ([4], 'S# 4'), ([6, 7, 8, 9], 'S# 6–9'), ([1, 2], 'S# 1–2'),
+                                         ([2, 7], 'S# 2, 7'), ([1, 2, 3, 7], 'S# 1, 2, 3, 7')])
+def test_a_series_label_is_a_range_only_over_consecutive_scans(scans, want):
+    assert B.series_label(scans) == want
+
+
+def test_the_selector_puts_two_selected_scans_on_show_and_follows_the_series_on_show(qapp, recorder, echo):
     box = B.SeriesBox(echo, ('alignment',), 'align', title='Input', selector=True)
     try:
         assert box.combo.objectName() == 'alignSeriesComboBox_alignment'
@@ -143,19 +247,31 @@ def test_the_selector_puts_two_selected_scans_on_show(qapp, recorder, echo):
         assert box.useButton.objectName() == 'alignUseSelectedButton'
         assert 'Alignment & beam' in box.combo.toolTip()
         rows = echo.all_scans()
-        assert box.scanList.count() == len(rows) >= 2
+        assert box.scanList.count() == len(rows) >= 4
         n, command, points = rows[0]
         it = box.scanList.item(0)
         assert it.text() == 'S# %d  %s  (%d pts)' % (n, command[:40], points)
         assert command in it.toolTip()
+
+        def picked():
+            return sorted(int(i.data(B.Qt.UserRole)) for i in box.scanList.selectedItems())
+        # two scans that are not consecutive: on show, reduced, named as they are
+        a, b = rows[0][0], rows[3][0]
         box.scanList.item(0).setSelected(True)
-        box.scanList.item(1).setSelected(True)
+        box.scanList.item(3).setSelected(True)
         box.useButton.click()
         _settle(qapp, echo)
-        want = sorted([rows[0][0], rows[1][0]])
-        assert echo.scans == want and echo.result == want             # on show, and reduced (reduce_on_choose)
-        assert box.scanList.count() == len(rows) and len(box.scanList.selectedItems()) == 2   # kept on select
-        assert box.scansEdit.text() == B.scans_text(want)
+        assert echo.scans == [a, b] and echo.result == [a, b]        # on show, and reduced (reduce_on_choose)
+        assert echo.label == 'S# %d, %d' % (a, b) and box.scansEdit.text() == B.scans_text([a, b])
+        assert box.scanList.count() == len(rows) and picked() == [a, b]
+        # chosen in the combo, then typed: the list's selection follows what is on show
+        box.combo.activated.emit(1)                                  # S# 3
+        _settle(qapp, echo)
+        assert echo.scans == [3] and picked() == [3]
+        box.scansEdit.setText('1-2')
+        box.scansEdit.returnPressed.emit()
+        _settle(qapp, echo)
+        assert echo.scans == [1, 2] and picked() == [1, 2]
     finally:
         box.deleteLater()
     assert recorder.exceptions == []
@@ -166,7 +282,7 @@ def test_a_box_that_does_not_reduce_on_choose_only_puts_on_show(qapp, recorder, 
     try:
         assert box.scanList is None and box.useButton is None          # no selector unless asked
         box.combo.activated.emit(1)                                    # the second series, S# 3
-        assert echo.scans == [3] and not echo.running and echo.calls == []
+        assert echo.scans == [3] and not echo.running and CALLS == []
     finally:
         box.deleteLater()
     assert recorder.exceptions == []
@@ -184,4 +300,15 @@ def test_reflectivity_keeps_its_input_box_names_and_its_shared_names(qapp, recor
         assert box.scanList is None
     finally:
         box.deleteLater()
+    assert recorder.exceptions == []
+
+
+def test_reflectivity_clears_its_burn_before_it_says_a_new_file_is_open(qapp, recorder, dataset, tmp_path):
+    from expgui import refl as R
+    m = R.ReflModel()
+    m.burn, m.burn_error, m.burn_scan = object(), None, 7           # a burn test of the file open before
+    seen = []
+    m.seriesChanged.connect(lambda: seen.append((m.burn, m.burn_scan)))
+    m.open(dataset, str(tmp_path / 'out'))
+    assert seen == [(None, None)]
     assert recorder.exceptions == []

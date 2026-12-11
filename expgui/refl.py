@@ -100,8 +100,7 @@ class ReflModel(ExperimentModel):
         self.burn_scan = None
 
     # ---- the file
-    def open(self, spec, out_dir=None, series=None):
-        super().open(spec, out_dir, series)
+    def reset_file(self):
         self.burn, self.burn_error, self.burn_scan = None, None, None
 
     def reset(self):
@@ -115,7 +114,7 @@ class ReflModel(ExperimentModel):
         return [s for s in self.series if s['kind'] == 'burn-ref']
 
     # ---- reducing
-    def check(self, settings):
+    def check(self, settings, scans=None):
         reflectivity_kwargs(settings)
 
     def busy_text(self, scans, settings):
@@ -135,7 +134,7 @@ class ReflModel(ExperimentModel):
             at = e
         return r, checks, at
 
-    def accept(self, out):
+    def accept(self, out, scans=None, settings=None):
         self.result, self.checks, self.atlas = out
 
     def reject(self, err):
