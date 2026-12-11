@@ -2227,3 +2227,15 @@ One line per changed interaction; the sections above give the details, `docs/not
   - The window's own Fit lines still holds the series' width. Where the width grows with the count rate, the two
     differ by several per cent (C135).
   - Run it on private data into a folder outside the repository.
+
+## Compressing frames to a copy (2026-12-11, #581)
+
+- **What:** `python -m lss_core.tiffpack SRC DST` writes a copy of a folder with every TIFF frame compressed
+  losslessly: Deflate inside the TIFF, under the same name. Every other file is copied as it is. A Tools menu
+  action follows (gui man).
+- **When:** to keep a beamtime's frames in about 3 % (100K) to 8.5 % (1M) of the space. The reader, ImageJ,
+  fabio and pyFAI open the copies.
+- **Caveats:**
+  - The originals stay: delete them yourself once you trust the copy.
+  - A frame the check refuses is copied uncompressed and listed in `tiffpack_manifest.csv`.
+  - MCA spectra and SPEC files are not compressed (owner, 2026-12-11).
