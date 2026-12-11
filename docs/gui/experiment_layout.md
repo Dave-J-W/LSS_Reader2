@@ -38,7 +38,8 @@ none, it shows a mock session with every experiment. Or run `python -m expgui [S
 - **See reduce on arrival:** press "Simulate a new scan", then watch the series go from queued to reducing to
   reduced, and its result appear in the Compare history.
 - **What is mock:** the other three experiments (GID, GIXOS & diffuse, GISAXS). Their figures are illustrative
-  curves, their controls labels that say where each function lives today, and each page says "Mock page". The reader's own window is unchanged.
+  curves, their controls labels that say where each function lives today, and each page says "Mock page". The
+  reader's own window is unchanged.
 
 Screenshots: `docs/gui/experiment_layout/screens/` (index in its `README.md`; made by
 `python tests/tools/expgui_screens.py`).

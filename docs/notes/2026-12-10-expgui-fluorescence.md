@@ -21,7 +21,8 @@
   `tests/test_private_expgui_fluo.py` is the merge gate on real data (rule 16), its counts in the pull request. It
   splits the series as the page does (EXAFS when every scan is an escan), fits XFNTR over the strongest line
   ± 0.8 keV (the test's choice; the page guesses no range), compares fitted numbers to rtol 1e-6 and arithmetic to
-  1e-10, and counts a series the core itself cannot reduce as "the core fails too", not as a page failure.
+  1e-10, and counts a series whose own job (`fluo.fluo_job`, `fluo.dynamics_job`), called in the test, raises as
+  the page did as "the core fails too", not as a page failure; it fails when no series was compared.
   **private: to be run by the controller** (not run by its author).
 - **Open:** the Alternative fits page waits for fitbench's `fit_candidates_series` (its own issue); a dose axis for
   the fluorescence burn; whether the page's per-element spectra (the core's, `Experiment.fluorescence(elements=True)`)
