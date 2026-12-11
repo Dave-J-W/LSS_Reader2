@@ -353,6 +353,22 @@ def test_reflectivity_clears_its_burn_before_it_says_a_new_file_is_open(qapp, re
     assert recorder.exceptions == []
 
 
+def test_reflectivity_resets_through_the_base(qapp, monkeypatch):
+    """M7 of the final review: ReflModel.reset copied the base's instead of calling it, so a field the base later
+    clears would stay set for Reflectivity."""
+    from expgui import refl as R
+    m = R.ReflModel()
+    real = B.ExperimentModel.reset
+    monkeypatch.setattr(B.ExperimentModel, 'reset', lambda self: (real(self), setattr(self, 'later', None)))
+    m.result, m.error, m.made_with, m.made_settings = object(), ValueError('x'), ((1,), ()), {'qc': 0.02}
+    m.checks, m.atlas, m.later = [object()], object(), 'a field the base clears'
+    m.settings['drops'] = m.settings['factors'] = [1]
+    m.reset()
+    assert (m.result, m.error, m.made_with, m.made_settings, m.checks, m.atlas, m.later) == (None,) * 4 + ([],) + (
+        None, None)
+    assert m.settings['drops'] is None and m.settings['factors'] is None
+
+
 class Saver(Echo):
     """Its result is made from the width (the "data"); a save keeps the data and the width it records (the
     "recipe"), as a real save does, through the base's save_settings and save_key."""

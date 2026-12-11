@@ -134,9 +134,11 @@ class ReflModel(ExperimentModel):
         self.burn, self.burn_error, self.burn_scan = None, None, None
 
     def reset(self):
-        self.settings['drops'] = self.settings['factors'] = None     # a join's choices belong to its series
-        self.result, self.checks, self.error, self.made_with, self.atlas = None, [], None, None, None
-        self.made_settings = None
+        """The base's reset (the result, error and what it was made with), then Reflectivity's own: the join
+        checks, the atlas, and a join's choices, which belong to its series."""
+        super().reset()
+        self.settings['drops'] = self.settings['factors'] = None
+        self.checks, self.atlas = [], None
 
     def reflectivity_series(self):
         return [s for s in self.series if s['kind'] == 'reflectivity']
