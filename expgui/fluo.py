@@ -1251,6 +1251,8 @@ class DynamicsPage(QWidget):
         elif not failed and err is None:
             self.notice = ('The burn test of %s landed after another series or settings were put on show: saved %s, '
                            'not drawn' % (series_label(w.scans), rid))
+        else:                                       # not on show and failed: said, not dropped silently
+            self.notice = 'The burn test of %s failed: %s' % (series_label(w.scans), err)
         if self.pending:
             self.pending = False
             self.run()

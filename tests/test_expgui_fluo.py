@@ -720,6 +720,34 @@ def test_a_burn_landing_after_another_series_was_picked_is_saved_not_drawn(qapp,
     assert recorder.exceptions == []
 
 
+def test_a_failed_burn_landing_after_another_series_was_picked_is_said(qapp, recorder, tmp_path, monkeypatch):
+    """N1 of part 2's re-review: a run of S# 1 that fails after S# 2 was picked is said on the page, not dropped
+    silently; nothing is saved and nothing is drawn."""
+    gate = threading.Event()
+
+    def failing(exp, scans, kw):
+        gate.wait(30)
+        raise ValueError('the line is not in the spectra')
+    monkeypatch.setattr(F, 'dynamics_job', failing)
+    spec = _burn(tmp_path, npts=6, nscans=2)
+    m = F.FluoModel()
+    m.open(spec, str(tmp_path / 'out'), [('S# 1', [1], 'burn-fluo'), ('S# 2', [2], 'burn-fluo')])
+    page = F.DynamicsPage(m)
+    try:
+        page.windowEdit.setText('6.0:6.8')
+        page.run()
+        page.combo.setCurrentIndex(page.combo.findData([2]))        # another series picked while S# 1 runs
+        gate.set()
+        _settle(qapp)
+        assert not page.running and page.result is None and page.error is None
+        assert 'S# 1' in page.status.text() and 'failed' in page.status.text()
+        assert 'the line is not in the spectra' in page.status.text()
+    finally:
+        page.close()
+        page.deleteLater()
+    assert recorder.exceptions == []
+
+
 def test_the_tree_clicked_twice_runs_both_burns_and_draws_the_second(qapp, recorder, tmp_path, monkeypatch):
     """I2 of part 2's final review: a second burn clicked in the Data dock while the first runs runs next (it was
     ignored, and the first's result was drawn under the second's name); each burn's row is marked (I3)."""

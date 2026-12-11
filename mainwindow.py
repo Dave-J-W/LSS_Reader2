@@ -15268,9 +15268,10 @@ class MainWindow (QMainWindow):
         self.mcaWidthResult=None
         try:
             datas=[self.mcaData[n] for n in nums]
-        except (KeyError,TypeError):                     # no spectra: no raw counts
+            par=self.mcaPar[nums[0]]
+        except (KeyError,TypeError,IndexError):          # no spectra or no parameters: no raw counts
             return ''
-        said,self.mcaWidthResult=fitlines.raw_width_check(datas,self.mcaPar[nums[0]])
+        said,self.mcaWidthResult=fitlines.raw_width_check(datas,par)
         return said
 
     def mcaFitLines(self):
