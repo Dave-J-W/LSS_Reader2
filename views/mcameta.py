@@ -321,12 +321,16 @@ def last_fitted(alt):
 
 def alt_gaps(alt):
     """What is missing from a result, in a few words: 'stopped after k of P points' for a stopped job with points
-    missing (``partial``); 'no fit at k of P points' where fitbench gave none without a stop (``unfitted``); ''."""
+    missing (``partial``); 'no fit at k of P points' where fitbench gave none without a stop (``unfitted``); then
+    'no converged fit at k of P points' where some shape's fit did not converge (``unconverged``); '' for none."""
+    out = []
     if alt.partial:
-        return 'stopped after %d of %d points' % (fitted_points(alt), alt.P)
-    if alt.unfitted:
-        return 'no fit at %d of %d points' % (alt.unfitted, alt.P)
-    return ''
+        out.append('stopped after %d of %d points' % (fitted_points(alt), alt.P))
+    elif alt.unfitted:
+        out.append('no fit at %d of %d points' % (alt.unfitted, alt.P))
+    if getattr(alt, 'unconverged', 0):
+        out.append('no converged fit at %d of %d points' % (alt.unconverged, alt.P))
+    return '; '.join(out)
 
 
 def _alt_title(fig, st, name, drawn):
@@ -365,11 +369,35 @@ def _key(axes, src):
         axes['key'].legend(handles, labels, loc='center', ncol=min(len(labels), 6), frameon=False, fontsize='x-small')
 
 
-def _shape_trace(ax, x, y, open_, colour, label, joined=True):
+PALE_ALPHA = 0.35     #: a fit that did not converge (fitbench's best try) is drawn this pale, as a cross
+
+
+NO_CONV = 'no converged fit'
+
+
+def reason(why):
+    """fitbench's reason a fit did not converge without its leading 'no converged fit' (its words[0] begin so):
+    the pages say 'no converged fit' once, then the reason; '' when there is no more to say."""
+    w = str(why or '').strip()
+    if w.lower().startswith(NO_CONV):
+        w = w[len(NO_CONV):].lstrip(' :;,-')
+    return w
+
+
+def _mask(m, n):
+    return np.asarray(m, bool) if m is not None and len(m) == n else np.zeros(n, bool)
+
+
+def _shape_trace(ax, x, y, open_, colour, label, joined=True, pale=None):
     """A shape's trace along x: a thin line (``joined``) and filled markers, open (``mfc='none'``) where ``open_`` is
-    True."""
+    True. Where ``pale`` is True (a fit that did not converge) the point is a pale cross, kept off the line."""
     x, y = np.asarray(x, float), np.asarray(y, float)
-    m = np.asarray(open_, bool) if open_ is not None and len(open_) == len(y) else np.zeros(len(y), bool)
+    p = _mask(pale, len(y))
+    if p.any():
+        ax.plot(x[p], y[p], 'x', ls='none', color=colour, alpha=PALE_ALPHA, ms=S.MARKER_MS, mew=S.MARKER_MEW,
+                label='_nolegend_', gid='no converged fit')
+        y = np.where(p, np.nan, y)
+    m = _mask(open_, len(y)) & ~p
     ax.plot(x, y, '-o' if joined else 'o', color=colour, lw=S.LINE_LW, ms=S.MARKER_MS, mew=S.MARKER_MEW,
             mfc=colour, mec=colour, markevery=list(~m), label=label)
     if m.any():
@@ -515,9 +543,19 @@ def draw_one_point(axes, st, part=None):
             continue
         m = np.asarray(m, float).reshape(-1)
         keep = (xm >= lo) & (xm <= hi)
-        ax.plot(xm[keep], m[keep], '-', color=shape_colour(k), lw=S.FIT_LW, label=alt.names[k])
+        if not np.isfinite(m[keep]).any():
+            continue
+        if alt.converged(i, kind) is False:        # fitbench's best try: drawn pale and dashed, named so
+            ax.plot(xm[keep], m[keep], '--', color=shape_colour(k), lw=S.FIT_LW, alpha=PALE_ALPHA,
+                    label=alt.names[k] + ' (no converged fit)')
+        else:
+            ax.plot(xm[keep], m[keep], '-', color=shape_colour(k), lw=S.FIT_LW, label=alt.names[k])
         fitted = True
-    if not fitted:
+    why = [alt.why_unconverged(i, kind) for kind in alt.kinds if alt.converged(i, kind) is False]
+    if not fitted and why:
+        r0 = reason(why[0])
+        mcacheck._empty(ax, 'no converged fit at point %d%s' % (i + 1, ': ' + r0 if r0 else ''))
+    elif not fitted:
         stopped_before = alt.partial and i > last_fitted(alt)      # points are fitted in order; earlier gaps are fitbench's
         mcacheck._empty(ax, ('point %d was not fitted (the job stopped before it)' if stopped_before else
                              'fitbench gave no fit at point %d') % (i + 1))
@@ -542,11 +580,18 @@ def draw_one_point(axes, st, part=None):
         if xr is not None:
             res = np.asarray(res, float).reshape(-1)
             keep = (xr >= lo) & (xr <= hi)
-            r.plot(xr[keep], res[keep], '-', color=shape_colour(k), lw=S.LINE_LW, drawstyle='steps-mid')
+            r.plot(xr[keep], res[keep], '-', color=shape_colour(k), lw=S.LINE_LW, drawstyle='steps-mid',
+                   alpha=PALE_ALPHA if alt.converged(i, kind) is False else 1.0)
         elif f is not None:
             mcacheck._empty(r, 'no residuals from fitbench for this shape')
-        r.set_title('%s: %s' % (alt.names[k], one_point_numbers(alt, i, kind, int(inw.sum())) if f is not None
-                                else 'not fitted'), fontsize='xx-small', loc='left')
+        if f is None:
+            said = 'not fitted'
+        elif alt.converged(i, kind) is False:
+            r0 = reason(alt.why_unconverged(i, kind))
+            said = NO_CONV + (': ' + r0 if r0 else '')
+        else:
+            said = one_point_numbers(alt, i, kind, int(inw.sum()))
+        r.set_title('%s: %s' % (alt.names[k], said), fontsize='xx-small', loc='left')
         r.set_ylabel('(d−f)/σ', fontsize='xx-small')
         _small(r)
         last = k == min(len(alt.kinds), MAX_SHAPES) - 1
@@ -594,7 +639,7 @@ def draw_along_scan(axes, st, part=None):
         bound = np.array([_at_bound(alt.fit(i, kind)) for i in range(alt.P)], bool)
         for name, y in (('area', alt.area_pct(kind)), ('median', alt.area_median_pct(kind)),
                         ('chi2', alt.chi2_dof(kind))):
-            _shape_trace(axes[name], x, y, bound, c, alt.names[k])
+            _shape_trace(axes[name], x, y, bound, c, alt.names[k], pale=alt.unconverged_mask(kind))
             _register(axes[name], k, x, y)
         chi2_all.append(alt.chi2_dof(kind))
     vals = np.concatenate(chi2_all) if chi2_all else np.array([])
@@ -657,7 +702,7 @@ def draw_vs_rate(axes, st, part=None):
             order = np.argsort(np.where(ok, rate, np.inf))
             curve = alt.curve(kind, key)        # fitbench's curve against rate, when its series fit made one
             _shape_trace(ax, rate[order], y[order], bound[order], shape_colour(k), alt.names[k],
-                         joined=curve is None)
+                         joined=curve is None, pale=alt.unconverged_mask(kind)[order])
             if curve is not None:
                 ax.plot(curve[0], curve[1], '-', color=shape_colour(k), lw=S.FIT_LW, gid='rate curve',
                         label='_rate curve: ' + alt.names[k])
@@ -746,8 +791,8 @@ def draw_vs_counts(axes, st, part=None):
         top = alt.tops(kind)
         tops_all.append(top)
         for name, y in (('chi2', alt.chi2_dof(kind)), ('r1', alt.r1(kind))):
-            axes[name].plot(top, y, 'o', ls='none', color=shape_colour(k), ms=S.MARKER_MS, mew=S.MARKER_MEW,
-                            label=alt.names[k])
+            _shape_trace(axes[name], top, y, None, shape_colour(k), alt.names[k], joined=False,
+                         pale=alt.unconverged_mask(kind))
             _register(axes[name], k, top, y)
     tops = np.concatenate(tops_all) if tops_all else np.array([])
     if (np.isfinite(tops) & (tops > 0)).any():
@@ -842,7 +887,9 @@ ONE_POINT = mcacheck.Layout(
     'stated error (%). The even and odd numbers are fitbench\'s, from the residuals within 300 eV of the line '
     'mirrored about its centre: even = Σ((r_hi + r_lo)/2)² − pairs/2, a symmetric misfit (the width or the core\'s '
     'shape); odd = Σ((r_hi − r_lo)/2)² − pairs/2, a lopsided one (a tail or the centre); each 0 ± √(pairs/2), '
-    'approximately, as the mirrored pairs are interpolated. A shape outside its bands misfits this spectrum.',
+    'approximately, as the mirrored pairs are interpolated. A shape outside its bands misfits this spectrum. A '
+    'shape whose fit did not converge is drawn pale and dashed, its title giving fitbench\'s reason instead of '
+    'the numbers.',
     pick_tip='The point shown on the One point page, counted in the order of the selection (the spectra Fit lines '
              'fitted). The pick is shared with the Fit check\'s spectrum box: picking here also moves the Fit check '
              'to this spectrum, and its panel (b) back to the sum', controls=False)
@@ -852,7 +899,7 @@ ALONG_SCAN = mcacheck.Layout(
     'Per shape, along the scan: (top) its area against Fit lines\' (%); (middle) its area over its own median along '
     'the scan (%), which takes out a shape\'s constant offset and shows what it does along the scan; (bottom) its '
     'χ²/dof, log y, dotted at 1. An open marker: a parameter of that fit sat at its bound; hover over a point for '
-    'fitbench\'s words.', controls=False)
+    'fitbench\'s words. A pale cross is fitbench\'s best try where a shape\'s fit did not converge; hover over it for fitbench\'s reason.', controls=False)
 
 VS_RATE = mcacheck.Layout(
     'Shape against rate', build_vs_rate, draw_vs_rate,
@@ -863,14 +910,15 @@ VS_RATE = mcacheck.Layout(
     'than 5 points are free to make it). A parameter that '
     'grows with the rate is pile-up or the detector\'s response, not the sample. An open marker: the parameter sat '
     'at its bound, which, with no such feature in the spectrum, it often does: it is then not measured. The Voigt '
-    'width is held, not fitted, so it is not drawn. Hover over a point for fitbench\'s words.', controls=False)
+    'width is held, not fitted, so it is not drawn. Hover over a point for fitbench\'s words. A pale cross is fitbench\'s best try where a shape\'s fit did not converge; hover over it for fitbench\'s reason.',
+    controls=False)
 
 VS_COUNTS = mcacheck.Layout(
     'Misfit against counts', build_vs_counts, draw_vs_counts,
     'For every point and shape, χ²/dof and r1 (the lag-1 correlation of the residuals) against the line\'s top in '
     'counts, log x. The grey bands are the noise of a fit that is right: 1 ± √(2/dof) and 0 ± 1/√n, with the median '
     'dof and number of residuals. A shape that misfits only at high counts has the wrong shape, hidden by the noise '
-    'at low counts. Hover over a point for fitbench\'s words.', controls=False)
+    'at low counts. Hover over a point for fitbench\'s words. A pale cross is fitbench\'s best try where a shape\'s fit did not converge; hover over it for fitbench\'s reason.', controls=False)
 
 HEALTH = mcacheck.Layout(
     'Fit health', build_health, draw_health,

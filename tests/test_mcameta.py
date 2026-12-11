@@ -275,6 +275,7 @@ class FakeShapeFit:
     params: dict = dataclasses.field(default_factory=dict)
     at_bound: list = dataclasses.field(default_factory=list)
     words: list = dataclasses.field(default_factory=list)
+    converged: bool = True          # gidder, 2026-12-10: False for a best try that failed, why in words[0]
 
 
 @dataclasses.dataclass
@@ -469,6 +470,32 @@ def test_a_point_with_no_fit_without_a_stop_is_not_partial():
     assert s.partial and s.unfitted == 2 and MV.alt_gaps(s) == 'stopped after 3 of 4 points'
     whole = dataclasses.replace(short, points=short.points[::2])
     assert MV.alt_gaps(M.build_alternatives(whole, [1, 2], {}, [1.0] * 2, None, None, 0.5)) == ''
+
+
+def test_a_fit_that_did_not_converge_is_kept_and_counted_not_missing():
+    """gidder, 2026-12-10: a shape that fails at a point comes back as its best try, ``converged`` False and why in
+    ``words[0]``; None means only "not reached". Its values are kept (drawn pale), it is no gap in the points fitted,
+    and the title counts it apart."""
+    from views import mcameta as MV
+    bad = FakeShapeFit(area=2.0, chi2=30.0, dof=10.0, converged=False, words=['no converged fit: test reason'])
+    cs = FakeCandidateSeries(kinds=('gauss', 'tail'), names=('G', 'T'), sum={},
+                             points=[dict(gauss=FakeShapeFit(area=1.0), tail=FakeShapeFit(area=1.0)),
+                                     dict(gauss=FakeShapeFit(area=1.0), tail=bad),
+                                     dict(gauss=FakeShapeFit(area=1.0), tail=FakeShapeFit(area=1.0))])
+    a = M.build_alternatives(cs, [1, 2, 3], {}, [1.0] * 3, None, None, 0.5)
+    assert a.unfitted == 0 and a.unconverged == 1 and not a.partial
+    assert a.converged(1, 'tail') is False and a.converged(1, 'gauss') is True and a.converged(9, 'tail') is None
+    assert a.why_unconverged(1, 'tail') == 'no converged fit: test reason' and a.why_unconverged(0, 'tail') == ''
+    assert list(a.unconverged_mask('tail')) == [False, True, False]
+    assert a.area('tail')[1] == 2.0 and _eq(a.chi2_dof('tail'), [np.nan, 3.0, np.nan])      # kept, not NaN'd
+    assert MV.alt_gaps(a) == 'no converged fit at 1 of 3 points'
+    assert MV.fitted_points(a) == 3 and MV.last_fitted(a) == 2
+    s = M.build_alternatives(dataclasses.replace(cs, points=cs.points[:2]), [1, 2, 3], {}, [1.0] * 3, None, None,
+                             0.5, stopped=True)
+    assert MV.alt_gaps(s) == 'stopped after 2 of 3 points; no converged fit at 1 of 3 points'
+    nofield = types.SimpleNamespace(area=1.0)                  # a fit without the field counts as converged
+    assert M.build_alternatives(dataclasses.replace(cs, points=[dict(gauss=nofield, tail=nofield)]), [1], {}, [1.0],
+                                None, None, 0.5).unconverged == 0
 
 
 def test_the_series_by_hand():
