@@ -66,3 +66,69 @@ def test_exafs_saved_and_remade(tmp_path):
     rid = wb.add_result(kind, recipe=recipe, origin='auto', **items[0])
     wb.save()
     assert rid
+
+
+def test_mca_burn_routed_to_fluorescence(tmp_path):
+    from synthetic import mca_burn
+    from expgui.window import session_from_spec
+    from lss_core import series
+    spec, _truth = mca_burn.write(tmp_path / 'b')
+    kinds = [k for _l, _s, k in session_from_spec(spec)]
+    assert kinds == ['burn-fluo']
+    assert series.burn_kind(('Vortex',), 0.0) == 'burn-fluo'
+    assert series.burn_kind(('Pilatus', 'Vortex'), 5.0) == 'burn-gid'
+    assert series.burn_kind(('Pilatus',), 0.0) == 'burn-ref'
+
+
+def test_from_line_finds_a_falling_line(tmp_path):
+    from synthetic import mca_burn
+    from lss_core import burn, dynamics
+    from lss_core.fitcore import peaks
+    spec, truth = mca_burn.write(tmp_path / 'b', npts=10, decay=0.01)
+    exp = Experiment(spec)
+    o = peaks.FitOptions(background='quadratic', n_peaks=1, x_range=(6.0, 6.8))
+    dyn = dynamics.run(exp, [1], mca_options=o)
+    res = burn.from_line(dyn)
+    assert res.kind == 'fluorescence' and list(res.values) == ['intensity']
+    np.testing.assert_allclose(res.t, np.asarray(dyn.t_mca, float) * 60.0)
+    assert res.trends['intensity'].best != 'constant'          # a 10 %/10 s fall is seen
+    from matplotlib.figure import Figure
+    burn.plot(res, Figure())                                     # its axis label: burn.UNITS['fluorescence']
+    b = exp.burn_fluorescence([1], window=(6.0, 6.8))
+    np.testing.assert_allclose(b.values['intensity'][0], res.values['intensity'][0], rtol=1e-12)
+    assert b.dynamics is not None
+    np.testing.assert_allclose(b.seconds, np.full(len(b.t), 2.0))   # each spectrum's own count time (#@CTIME)
+
+
+def test_mca_burn_line_is_inside_its_spectra(tmp_path):
+    from synthetic import mca_burn
+    spec, truth = mca_burn.write(tmp_path / 'b', npts=3)
+    exp = Experiment(spec)
+    _s, _n, d, par = next(iter(exp.spectra([1])))
+    e = np.asarray(exp.fluorescence([1]).spectra[0], float)[:, 0]
+    assert e.min() < 6.0 and e.max() > 6.8 and len(d['Vortex']) == mca_burn.CHANNELS
+
+
+def test_from_line_needs_three_spectra(tmp_path):
+    from synthetic import mca_burn
+    spec, _truth = mca_burn.write(tmp_path / 'b', npts=3)
+    exp = Experiment(spec)
+    from lss_core import burn, dynamics
+    dyn = dynamics.run(exp, [1], mca_options=None)
+    dyn.line = (np.array([1.0, np.nan, 2.0]), np.array([0.1, 0.1, 0.1]))
+    with pytest.raises(ValueError, match='3 spectra'):
+        burn.from_line(dyn)
+
+
+def test_fluorescence_burn_saved_and_remade(tmp_path):
+    from synthetic import mca_burn
+    from lss_core import burn
+    spec, _truth = mca_burn.write(tmp_path / 'b', npts=8)
+    exp = Experiment(spec)
+    recipe = burn.fluorescence_script([1], window=(6.0, 6.8), errors=None)
+    assert recipe.startswith('res = exp.burn_fluorescence([1], window=(6.0, 6.8)')
+    call, res, used, _pts = live.remake(recipe, [1], exp)
+    kind, items = live.item_for(call, res, used)
+    assert kind == 'burn test' and items[0]['scans'] == [1] and items[0]['columns'][0] == 'time_s'
+    np.testing.assert_allclose(res.values['intensity'][0],
+                               exp.burn_fluorescence([1], window=(6.0, 6.8)).values['intensity'][0], rtol=1e-12)
