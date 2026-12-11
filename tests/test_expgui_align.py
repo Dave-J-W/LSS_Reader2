@@ -494,6 +494,62 @@ def test_a_timeline_of_a_file_closed_meanwhile_is_dropped(qapp, recorder, datase
     assert recorder.exceptions == []
 
 
+def test_a_fit_arriving_after_its_window_closed_is_dropped_quietly(qapp, recorder, dataset, tmp_path, monkeypatch):
+    """M9 of the final review (the spec's public test for every experiment): the window closed and deleted while an
+    Alignment fit runs; the model goes with it, and the worker's result finds nobody."""
+    from PyQt5 import sip
+    gate = threading.Event()
+    real = A.align_job
+
+    def held(exp, scans, st):
+        gate.wait(30)
+        return real(exp, scans, st)
+    monkeypatch.setattr(A, 'align_job', held)
+    spec = str(tmp_path / 'run')
+    shutil.copy(dataset, spec)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    m = w.models['alignment']
+    m.select([4])
+    assert m.reduce() and m.running and base._LIVE                    # in flight, held
+    w.close()
+    sip.delete(w)                                                     # the window goes, its model with it
+    assert sip.isdeleted(m)
+    gate.set()
+    base.wait_workers()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+
+
+def test_a_file_without_scans_opens_every_alignment_page_empty(qapp, recorder, tmp_path):
+    """M9 of the final review (the spec's public test for every experiment): a file with no scans opens, every
+    Alignment page says what to do, and nothing raises (the session's timeline included)."""
+    bad = tmp_path / 'not_spec'
+    bad.write_bytes(b'\x00\x01 not a SPEC file')
+    w = _window(qapp, str(bad), str(tmp_path / 'out'))
+    try:
+        m = w.models['alignment']
+        assert m.exp is not None and m.series == [] and m.scans == [] and m.result is None
+        assert m.all_scans() == [] and not m.ensure() and not m.reduce()
+        for st in A.PAGES:
+            w.goto('alignment', st)
+            qapp.processEvents()
+            assert w.pages[('alignment', st)].isVisible()
+        raw, red = w.pages[('alignment', 'raw')], w.pages[('alignment', 'reduce')]
+        assert raw.status.text().startswith('Choose scans') and red.status.text().startswith('Choose scans')
+        assert raw.series.combo.itemText(0) == 'none in this file' and raw.series.scanList.count() == 0
+        assert not raw.series.useButton.isEnabled() and not red.saveButton.isEnabled()
+        assert w.pages[('alignment', 'compare')].status.text().startswith('Nothing saved yet')
+        dyn = w.pages[('alignment', 'dynamics')]
+        dyn.runButton.click()
+        _settle(qapp)
+        assert not dyn.running and dyn.status.text()                  # its sentence, whatever the timeline says
+    finally:
+        base.wait_workers()
+        w.close()
+        w.deleteLater()
+    assert recorder.exceptions == []
+
+
 # ---------------------------------------------------------------- the core helpers the pages use
 
 def test_the_linear_ratio_of_a_curve_to_itself_is_one_and_nan_outside_the_overlap():
