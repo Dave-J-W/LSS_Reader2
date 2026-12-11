@@ -514,3 +514,96 @@ def test_compare_loglog_divides_with_the_reflectivity_ratio_on_a_log_axis(qapp, 
     with pytest.raises(ValueError, match='ratio is one of'):
         B.ComparePage(echo, 'scan', ratio='log')
     assert recorder.exceptions == []
+
+
+class _Slow(B.ExperimentModel):
+    """A PROGRESS model whose job on scan 1 runs until it is stopped, and on any other scan returns at once."""
+    NAME = 'toy'
+    PROGRESS = True
+
+    def job(self, exp, scans, settings, progress=None):
+        if list(scans) == [1]:
+            for _ in range(6000):
+                progress.check()
+                time.sleep(0.005)
+        return 'done %s' % list(scans)
+
+
+def _toy_spec(tmp_path):
+    import synth
+    spec, _truth = synth.make_xfntr_dataset(tmp_path / 'toy')
+    return spec
+
+
+def test_a_progress_model_stops_at_once(qapp, recorder, tmp_path):
+    from lss_core import progress as progressmod
+    m = _Slow()
+    m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
+    m.select([1])
+    assert m.reduce() and m.running and m.job_progress is not None
+    assert m.stop()
+    t0 = time.time()
+    while m.running and time.time() - t0 < 20:
+        qapp.processEvents()
+        B.wait_workers(100)
+    assert not m.running and m.result is None and isinstance(m.error, progressmod.Cancelled)
+    assert not m.ensure()                       # a stopped run stays stopped until asked again
+    assert not m.stop() and recorder.exceptions == []
+
+
+def test_a_new_series_stops_the_run_it_would_drop(qapp, recorder, tmp_path):
+    m = _Slow()
+    m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
+    m.select([1])
+    assert m.reduce()
+    m.select([2])                               # stops the run of scan 1
+    assert m.ensure()                           # queued behind the stopped one
+    t0 = time.time()
+    while (m.running or m.result is None) and time.time() - t0 < 20:
+        qapp.processEvents()
+        B.wait_workers(100)
+    assert m.result == 'done [2]' and m.error is None and recorder.exceptions == []
+
+
+def test_a_model_without_progress_is_called_as_before(qapp, recorder, tmp_path):
+    class Plain(B.ExperimentModel):
+        NAME = 'plain'
+
+        def job(self, exp, scans, settings):
+            return 'plain'
+    m = Plain()
+    m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
+    m.select([1])
+    assert m.reduce() and m.job_progress is None and not m.stop()
+    B.wait_workers()
+    qapp.processEvents()
+    assert m.result == 'plain' and recorder.exceptions == []
+
+
+def test_compare_page_hooks_choose_the_columns(qapp, recorder, tmp_path):
+    from lss_core import workbook
+
+    class Toy(B.ExperimentModel):
+        NAME = 'toy'
+    m = Toy()
+    m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
+    wb = workbook.Workbook(m.workbook_path())
+    x = np.array([0.0, 1.0, 2.0])
+    for k, (y, dy) in enumerate(((1.0, 2.0), (3.0, 4.0))):
+        wb.add_result('scan', recipe='', origin='user', scans=[k + 1], label='c%d' % k, columns=['x', 'y', 'dy'],
+                      data=np.column_stack([x, x * 0 + y, x * 0 + dy]))
+    wb.save()
+
+    class OnDy(B.ComparePage):
+        def item_axes(self, row):
+            return ('x', 'dy')
+
+        def curve(self, e):
+            d = np.asarray(e.data, float)
+            return d[:, [0, 2, 2]]
+    plain = B.ComparePage(m, 'scan', prefix='toyA')
+    hooked = OnDy(m, 'scan', prefix='toyB')
+    assert [round(float(r[2][0]), 9) for r in plain.ratios()] == [3.0]
+    assert [round(float(r[2][0]), 9) for r in hooked.ratios()] == [2.0]
+    assert hooked.columns[hooked.entries[0].rid] == ('x', 'dy')
+    assert recorder.exceptions == []

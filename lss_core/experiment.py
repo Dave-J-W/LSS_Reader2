@@ -446,6 +446,20 @@ class FluorescenceResult:
                                     detector_width=detector_width, noise_kev=noise_kev, strip_escapes=strip_escapes,
                                     credible=credible, progress=progress, noise_set=noise_set, family=family,
                                     beam_kev=beam_kev)
+        self.take_lines(both, error_scale)
+        if pymca:                                 # as before, but the energies now read self.rows: the local
+            from .fitcore import xrf_pymca        # ``rows`` went into take_lines
+            centre = o.centres[0] if o.centres else (ref_centre(both))
+            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra],
+                                               [r[2] for r in self.rows],
+                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
+        return both
+
+    def take_lines(self, both, error_scale=1.0):
+        """``fit_lines``' second half, for a fit made elsewhere (the experiment layout fits in a process of its own,
+        lss_core.fitlines.run, #399): ``both``, fit_line_series' dict for these spectra, becomes the rows [frame, qz,
+        energy, I, dI, I_xeray, dI_xeray] (the reader's fit first, NaN where a fit failed) and ``lines``;
+        ``error_scale`` as ``fit_lines``'. ``pymca`` and ``elements_fit`` are cleared. Returns ``both``."""
         if error_scale != 1.0 and both['each']:
             both['each'] = fluo._scale_errors(both['each'], both['j'], float(error_scale))
         each, j, step, xr = both['each'], both['j'], both['step'], both['xeray']
@@ -461,11 +475,6 @@ class FluorescenceResult:
         self.lines = both
         self.pymca = None
         self.elements_fit = None
-        if pymca:
-            from .fitcore import xrf_pymca
-            centre = o.centres[0] if o.centres else (ref_centre(both))
-            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra], [r[2] for r in rows],
-                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
         return both
 
     def fit_elements(self, options=None, background='own', prior_kev=(0.015, 0.015), fwhm_bounds=(0.03, 0.5),
@@ -1782,6 +1791,62 @@ class Experiment:
             for j, (d, p) in enumerate(spec):
                 out.append((n, j + 1, d, p))
         return out
+
+    def burn_fluorescence(self, scans, window=None, options=None, channels=None, monitor='Monc', errors=None,
+                          threshold=0.05, confidence=0.95, poisson=True, detector_width=None, noise_kev=0.12,
+                          strip_escapes=True):
+        """A fluorescence burn test (#399; a recipe method): the line of the MCA spectra of ``scans`` against time
+        (lss_core.dynamics.run, Fit lines on each spectrum) analysed as every burn test is (burn.from_line,
+        burn.analyse with this method's ``threshold`` and ``confidence``, those of ``burn``). ``window``: the line's
+        range (keV), with ``options`` (peaks.FitOptions; default: a quadratic background, one peak) or alone; neither:
+        the strongest line (dynamics' own choice, said in the notes). ``poisson`` ... ``strip_escapes``: Fit lines'
+        keywords. Returns the BurnResult, its DynamicsResult as ``dynamics``. Raises ValueError, before any fit,
+        for a scan of the file whose MCA file is not in the MCA folder beside the SPEC file (a burn of the Vortex
+        alone is routed 'burn-fluo' by its header; its spectra may not have been copied)."""
+        import dataclasses
+        from . import burn as burnmod
+        from . import dynamics as dynmod
+        from .fitcore import peaks
+        scans = sorted(int(s) for s in ([scans] if np.ndim(scans) == 0 else scans))
+        name = os.path.basename(self.specfile)
+        missing = [n for n in scans if n in self.scans and
+                   not os.path.exists(os.path.join(self.mca_folder, '%s_%d_mca' % (name, n)))]
+        if missing:
+            raise ValueError('no MCA file of scan%s %s in the folder %r beside the SPEC file: a fluorescence burn '
+                             'test fits the line of its spectra' % ('' if len(missing) == 1 else 's',
+                                                                    ', '.join(map(str, missing)),
+                                                                    os.path.basename(self.mca_folder)))
+        opts = options
+        if window is not None:
+            opts = dataclasses.replace(opts or peaks.FitOptions(background='quadratic', n_peaks=1),
+                                       x_range=(float(window[0]), float(window[1])))
+        dyn = dynmod.run(self, scans, mca_options=opts, channels=channels, monitor=monitor, errors=errors,
+                         line_kw=dict(poisson=poisson, detector_width=detector_width, noise_kev=noise_kev,
+                                      strip_escapes=strip_escapes))
+        # each spectrum's count time from its own header (#@CTIME, Par 'Time'[1], as dynamics' dose reads it): keyed
+        # by (scan, spectrum number), the 1-based numbers dyn.spectra holds; a getandsave_mca scan has no columns
+        times = {(int(s), int(n)): (par.get('Time') or [None, None])[1]
+                 for s, n, _d, par in self.spectra(scans, channels)}
+        try:
+            seconds = [float(times[(int(s), int(n))]) for s, n in dyn.spectra]
+        except (KeyError, TypeError, ValueError):
+            seconds = None
+        res = burnmod.from_line(dyn, threshold=threshold, confidence=confidence, seconds=seconds)
+        res.dynamics = dyn
+        return res
+
+    def exafs(self, scans, window=None, fitted=False, line_kev=None, **kw):
+        """The EXAFS curve of energy scans ``scans`` (lss_core.exafs; a recipe method, #399): the line's counts
+        summed over ``window`` (keV; None: ``exafs.default_box``, the edge's line ± 0.275 keV) per point, or, with
+        ``fitted``, each point's line fitted (``exafs.fitted``, ``line_kev`` its energy). ``kw``: those functions'
+        keywords (channels, monitor, monitor_gain, absorbers, absfac, errors, ...). Returns the ExafsResult."""
+        from . import exafs as exafsmod
+        scans = sorted(int(s) for s in scans)
+        if window is None:
+            window = exafsmod.default_box(self, scans)
+        if fitted:
+            return exafsmod.fitted(self, scans, tuple(window), line_kev=line_kev, **kw)
+        return exafsmod.exafs(self, scans, tuple(window), **kw)
 
     def fluorescence(self, scans, window=(1, 1000), monitor='Monc',
                      calibration=None, errors=None, absfac=None, monitor_gain=True,

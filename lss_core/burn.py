@@ -57,7 +57,8 @@ from .fitcore import peaks as peakmod
 from . import procpool
 from . import trends
 
-QUANTITIES = {'reflectivity': ('intensity',), 'gid': ('intensity', 'centre', 'fwhm')}
+QUANTITIES = {'reflectivity': ('intensity',), 'gid': ('intensity', 'centre', 'fwhm'),
+              'fluorescence': ('intensity',)}
 LABELS = {'intensity': 'Intensity', 'centre': 'Position', 'fwhm': 'FWHM', 'shoulder': 'Shoulder'}
 DEFAULT_FIT = peakmod.FitOptions(shape='gaussian', background='linear', n_peaks=1)
 
@@ -92,6 +93,7 @@ class BurnResult:
     dose_notes: list = field(default_factory=list)
     companion: dict = None        # the other GID reading (COMPANION): estimator, values, trends, reference (#143)
     first_frame: dict = field(default_factory=dict)   # #188: {quantity: first_frame_check's dict} when flagged
+    dynamics: object = None       # a fluorescence burn: its lss_core.dynamics.DynamicsResult (burn_fluorescence)
 
     @property
     def x(self):
@@ -838,6 +840,55 @@ def analyse(t, values, models=trends.MODELS, threshold=0.05, confidence=0.95, ov
     return out
 
 
+def from_line(dyn, threshold=0.05, confidence=0.95, models=None, seconds=None):
+    """A fluorescence burn test (#399, the experiment layout's Fluorescence › Dynamics): the fitted line of a run's
+    MCA spectra against time (``dyn``, lss_core.dynamics.run's DynamicsResult), analysed as every burn test is
+    (``analyse``, errors 'given': the line's own errors). t: each spectrum's middle in seconds from the first one's
+    start (``dyn.t_mca`` × 60). A spectrum whose line has no finite value or error is left out, and a note says
+    how many. ``seconds``: each spectrum's count time (``duration``), or None. Raises ValueError without a line or
+    with fewer than 3 spectra that have one."""
+    if dyn.line is None or dyn.t_mca is None or not len(dyn.t_mca):
+        raise ValueError("no line was fitted in the spectra: give the line's window")
+    t = np.asarray(dyn.t_mca, float) * 60.0
+    y, s = (np.asarray(v, float) for v in dyn.line)
+    ok = np.isfinite(t) & np.isfinite(y) & np.isfinite(s) & (s > 0)
+    notes = list(dyn.notes)
+    if not ok.all():
+        notes.append('%d of %d spectra left out: their line has no finite value or error' % (int((~ok).sum()), len(ok)))
+    if ok.sum() < 3:
+        raise ValueError('a burn test needs 3 spectra with a line; %d have one' % int(ok.sum()))
+    values = {'intensity': (y[ok], s[ok])}
+    tr = analyse(t[ok], values, models=trends.MODELS if models is None else models, threshold=threshold,
+                 confidence=confidence, errors='given')
+    points = [int(p) for (_scan, p), keep in zip(dyn.spectra, ok) if keep]
+    return BurnResult(scan=int(dyn.mca_scans[0]), kind='fluorescence', t=t[ok], time='clock', points=points,
+                      values=values, trends=tr, notes=notes, threshold=threshold,
+                      seconds=None if seconds is None else np.asarray(seconds, float)[ok],
+                      limit_quantities=('intensity',))
+
+
+def fluorescence_script(scans, **kw):
+    """The recipe (lss_core.live) of ``Experiment.burn_fluorescence(scans, **kw)``: errors= always written; an
+    ``options`` FitOptions written as peaks.FitOptions(...)."""
+    from .errors import as_model, script_kw
+    kw = dict(kw)
+    errors = script_kw(as_model(kw.pop('errors', None)))
+    head = 'from lss_core.fitcore import peaks\n' if kw.get('options') is not None else ''
+    words = []
+    for k in sorted(kw):
+        v = kw[k]
+        if v is None:
+            continue
+        if k == 'window':
+            words.insert(0, 'window=(%r, %r)' % (float(v[0]), float(v[1])))
+        elif k == 'options':
+            words.append('options=peaks.%r' % (v,))
+        else:
+            words.append('%s=%r' % (k, v))
+    words.append(errors)
+    return '%sres = exp.burn_fluorescence(%r, %s)\n' % (head, sorted(int(s) for s in scans), ', '.join(words))
+
+
 def verdicts(trends_):
     """{quantity: 'stable' | 'changing' | 'best <model>'} of a trends dict."""
     out = {}
@@ -934,7 +985,8 @@ STYLES = {'constant': ':', 'linear': '--', 'exponential': '-.', 'double exponent
 COLOURS = {'intensity': '#3f6fa3', 'centre': '#4f8f5c', 'fwhm': '#b5524a'}
 UNITS = {'reflectivity': {'intensity': 'Reflected intensity / Monc'},
          'gid': {'intensity': 'Intensity / Monc', 'centre': r'Position $Q_{xy}$ [$\AA^{-1}$]',
-                 'fwhm': r'FWHM [$\AA^{-1}$]'}}
+                 'fwhm': r'FWHM [$\AA^{-1}$]'},
+         'fluorescence': {'intensity': 'Line intensity / Monc'}}
 SHORT = {'constant': 'const', 'linear': 'lin', 'exponential': 'exp', 'double exponential': 'dbl'}
 NO_FIT = 'no model fitted'       # a trend with too few usable frames (#400): said, never a KeyError
 

@@ -115,21 +115,26 @@ class ExperimentModel(QObject):
     A subclass gives ``KINDS``, ``NAME``, ``DEFAULTS`` and ``job`` (the core call that makes a result); it may give
     ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
     ``reset`` (its own results cleared), ``reset_file`` (its own per-file state cleared), ``busy_text`` and
-    ``save``. A good result must end up in ``self.result`` (``accept``'s default puts it there): auto-save runs
-    only when ``self.result`` is not None. A page that should show a result as soon as it is on show calls
-    ``ensure`` from its ``showEvent`` (the reduce-on-show hook; Alignment's Raw data and Reduce & fit do).
+    ``save``. A subclass with ``PROGRESS`` True gets ``job(exp, scans, settings, progress=p)``, an
+    lss_core.progress.Progress that ``stop`` cancels (Fluorescence's Fit lines). A good result must end up in
+    ``self.result`` (``accept``'s default puts it there): auto-save runs only when ``self.result`` is not None. A page
+    that should show a result as soon as it is on show calls ``ensure`` from its ``showEvent`` (the reduce-on-show
+    hook; Alignment's Raw data and Reduce & fit do).
 
     A result is kept only if it was made from the file and the scans still on show: one of another file (``open``
     while reducing) or of another series (``select`` while reducing) is dropped, neither kept nor saved."""
     seriesChanged = pyqtSignal()          # another series on show (its frames, no result yet)
     busy = pyqtSignal(str)                # a reduction started: what
     reduced = pyqtSignal()                # a new result (or an error: ``error``)
-    saved = pyqtSignal(str)               # a result saved in the workbook: its id
+    saved = pyqtSignal(str)               # a result of the series on show saved in the workbook: its id
+    savedOf = pyqtSignal(str, object)     # a page's own result saved, of other scans: (id, its scans) (Fluorescence's
+                                          # Dynamics: a burn's, not the series on show's; I3 of part 2's final review)
 
     KINDS = ()                            # the routed series kinds this experiment keeps (lss_core.series)
     NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS
     DEFAULTS = {}
     REDUCE_ON_CHOOSE = True               # a series chosen in the Data dock is reduced at once (False: only shown)
+    PROGRESS = False                      # True: job(..., progress=p), an lss_core.progress.Progress that stop() ends
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -147,6 +152,7 @@ class ExperimentModel(QObject):
         self.running = False
         self.running_for = None          # (exp, spec, scans, settings key) of the reduction in flight
         self.pending = False             # settings changed while reducing: once more afterwards
+        self.job_progress = None         # the Progress of the run in flight (PROGRESS models)
         self.saved_keys = {}             # (scans, settings key) -> id: never saved twice
         self.last_saved = None
         self.auto_save = True
@@ -161,6 +167,7 @@ class ExperimentModel(QObject):
         every model, M1 of the final review); None reads it here. Sharing one between models, whose workers may
         run at once, is safe: a worker only reads it, and its two caches (``_beam_fits``, ``series_info``) are
         filled with the same values whichever thread fills them first."""
+        self.stop()                      # a run whose result would be dropped: ended now (PROGRESS models)
         from lss_core.experiment import Experiment
         if exp is not None and os.path.normcase(exp.specfile) != os.path.normcase(os.path.abspath(spec)):
             raise ValueError('the Experiment given is of another SPEC file')
@@ -185,6 +192,8 @@ class ExperimentModel(QObject):
 
     def select(self, scans, label=None):
         """Put a series on show (its frames are read on demand)."""
+        if sorted(int(n) for n in scans) != self.scans:
+            self.stop()                  # another series: the run in flight would be dropped (the same again runs on)
         self.scans = sorted(int(n) for n in scans)
         self.label = label or series_label(self.scans)
         self._frames = None
@@ -276,7 +285,13 @@ class ExperimentModel(QObject):
         self.running, self.pending = True, False
         self.running_for = (exp, spec, tuple(scans), key)
         self.busy.emit(self.busy_text(scans, st))
-        w = Worker(lambda: self.job(exp, scans, st))
+        p = None
+        if self.PROGRESS:
+            from lss_core import progress as progressmod
+            p = progressmod.Progress(self.busy_text(scans, st), track=False)
+        self.job_progress = p
+        w = Worker((lambda: self.job(exp, scans, st, progress=p)) if p is not None else
+                   (lambda: self.job(exp, scans, st)))
         w.context = (exp, spec, scans, key, st)       # what the result was made from: checked when it arrives
         # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
         # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
@@ -297,6 +312,17 @@ class ExperimentModel(QObject):
         self.select(scans, label)
         return self.reduce()
 
+    def stop(self):
+        """End the run in flight of a ``PROGRESS`` model (its Progress cancelled: the job raises Cancelled, a process
+        is ended at once). Its result is then dropped (another series or file on show) or kept as the error, a
+        Cancelled, which the pages say as "stopped" and which ``ensure`` leaves alone until a reduce is asked for.
+        Returns whether a run was stopped."""
+        p = self.job_progress
+        if self.running and p is not None:
+            p.cancel()
+            return True
+        return False
+
     def ensure(self):
         """The reduce-on-show hook: a page put on show calls it, so that the scans on show get a result. Reduces
         them whenever they have no result and no error, also while another reduction runs (``reduce`` then
@@ -311,7 +337,7 @@ class ExperimentModel(QObject):
         return bool(self.reduce() or self.pending)
 
     def _reduced(self, out, exp, spec, scans, key, st):
-        self.running, self.running_for = False, None
+        self.running, self.running_for, self.job_progress = False, None, None
         # another file opened, or another series put on show, meanwhile: drop this one (neither kept nor saved;
         # SPEC files number their scans from 1, so the scans alone don't tell two files apart)
         if exp is not self.exp or spec != self.spec or scans != list(self.scans):
@@ -327,7 +353,10 @@ class ExperimentModel(QObject):
             self.made_settings = dict(st)
         self.reduced.emit()
         done = (tuple(scans), key)
-        if self.result is not None and self.auto_save and not self.pending and done not in self.saved_keys:
+        # after an error nothing is saved: a result a model keeps through one (Fluorescence after a Stop) was made
+        # with other settings, and would be recorded under these
+        if (not isinstance(out, Exception) and self.result is not None and self.auto_save and not self.pending
+                and done not in self.saved_keys):
             try:
                 rid = self.save(auto=True, settings=st)
                 if rid is not None:
@@ -553,6 +582,7 @@ class ComparePage(QWidget):
 
     A subclass may add cards in ``build_more`` (to ``self.cards``, the right column's layout, before the first
     refresh), read more of the workbook in ``read_more(wb)`` (at each refresh) and draw it in ``draw_more(shown)``.
+    ``item_axes`` and ``curve`` choose other columns of the saved items (Fluorescence's x and y).
     Alignment's Compare is this page with a card of fitted centres (``expgui/align.py``)."""
 
     def __init__(self, model, kind, label=None, x_label='x', ratio='linear', prefix=None, title=None):
@@ -564,7 +594,8 @@ class ComparePage(QWidget):
         self.setObjectName('%sComparePage' % prefix)
         self.history = None
         self.entries = []                 # lss_core.compare.Entry of the workbook's items of ``kind``
-        self.columns = {}                 # rid -> (x, y) of the item (``item_columns``)
+        self.columns = {}                 # rid -> (x, y) of the item (``item_axes``)
+        self.rows = []                    # the workbook's 'Saved' rows of ``kind``, as last read
         self.seen = set()                 # rids listed before: a new one may come ticked
         self.listed_for = None            # the workbook listed: ticks and seen ids belong to it
         self.not_ratioed = []             # ticked entries of other columns than the first's: drawn, not divided
@@ -628,6 +659,16 @@ class ComparePage(QWidget):
     def build_more(self):
         """A subclass adds its cards to ``self.cards`` here, before the first refresh."""
 
+    def item_axes(self, row):
+        """(x, y) names of a workbook 'Saved' row as this page compares it (default: its first two columns,
+        ``item_columns``); only curves of the first ticked curve's names are divided."""
+        return item_columns(row)
+
+    def curve(self, e):
+        """The (N, 2 or 3) array x, y[, dy] this page draws and divides for entry ``e`` (default: its data as
+        saved, whose first columns are x, y, dy)."""
+        return np.asarray(e.data, float)
+
     def showEvent(self, ev):
         super().showEvent(ev)
         self.refresh()                    # saved meanwhile by another window, say
@@ -654,7 +695,7 @@ class ComparePage(QWidget):
         path = self.workbook()
         if path != self.listed_for:                  # another file (or output folder): its ids are its own
             ticked, self.seen, self.listed_for = set(), set(), path
-        self.entries, self.columns = [], {}
+        self.entries, self.columns, self.rows = [], {}, []
         msg = ''
         wb = None
         if path is None:
@@ -665,10 +706,11 @@ class ComparePage(QWidget):
             try:
                 wb = workbook.Workbook(path)
                 self.entries = compare.entries(wb, kind=self.kind, label=self.label)
-                self.columns = {str(r['id']): item_columns(r) for r in wb.results(self.kind)}
+                self.rows = list(wb.results(self.kind))
+                self.columns = {str(r['id']): self.item_axes(r) for r in self.rows}
             except Exception as e:                 # noqa: BLE001 (said)
                 msg = 'The workbook could not be read: %s' % e
-                self.entries, self.columns, wb = [], {}, None
+                self.entries, self.columns, self.rows, wb = [], {}, [], None
         if wb is not None:
             try:
                 self.read_more(wb)
@@ -686,8 +728,7 @@ class ComparePage(QWidget):
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             on = e.rid in ticked or (e.rid not in self.seen and cols == ref)
             it.setCheckState(Qt.Checked if on else Qt.Unchecked)
-            it.setToolTip('%s, saved %s%s; columns %s' % (e.label, e.saved, ' · %s' % e.note if e.note else '',
-                                                          ', '.join(c for c in cols if c) or 'not named'))
+            it.setToolTip(self._tip(e, cols))
             self.list.addItem(it)
         self.list.blockSignals(False)
         self.seen |= listed
@@ -695,6 +736,24 @@ class ComparePage(QWidget):
             msg = '%d saved %s item%s in %s' % (len(self.entries), self.kind, '' if len(self.entries) == 1 else 's',
                                                os.path.basename(path))
         self.status.setText(msg)
+        self.draw()
+
+    @staticmethod
+    def _tip(e, cols):
+        return '%s, saved %s%s; columns %s' % (e.label, e.saved, ' · %s' % e.note if e.note else '',
+                                               ', '.join(c for c in cols if c) or 'not named')
+
+    def reaxis(self):
+        """The columns compared have changed (a subclass's x, y or normalisation), the entries not: the columns and
+        the rows' tooltips are made again from the rows already read, and the page drawn, without reading the
+        workbook."""
+        self.columns = {str(r['id']): self.item_axes(r) for r in self.rows}
+        by = {e.rid: e for e in self.entries}
+        for k in range(self.list.count()):
+            it = self.list.item(k)
+            e = by.get(it.data(Qt.UserRole))
+            if e is not None:
+                it.setToolTip(self._tip(e, self.columns.get(e.rid, ('', ''))))
         self.draw()
 
     def common_columns(self):
@@ -725,7 +784,7 @@ class ComparePage(QWidget):
         self.not_ratioed = []
         if len(shown) < 2:
             return []
-        ref = np.asarray(shown[0].data, float)
+        ref = self.curve(shown[0])
         want = self.columns.get(shown[0].rid)
         fn = compare.linear_ratio if self.ratio_kind == 'linear' else compare.ratio
         out = []
@@ -733,7 +792,7 @@ class ComparePage(QWidget):
             if self.columns.get(e.rid) != want:
                 self.not_ratioed.append(e)
                 continue
-            out.append((e,) + tuple(fn(ref, np.asarray(e.data, float))))
+            out.append((e,) + tuple(fn(ref, self.curve(e))))
         return out
 
     def draw(self, *_a):
@@ -757,13 +816,13 @@ class ComparePage(QWidget):
         else:
             ax, rax = self.figO.add_subplot(111), None
         for k, e in enumerate(shown):
-            d = np.asarray(e.data, float)
+            d = self.curve(e)
             err = d[:, 2] if d.shape[1] > 2 else None
             ax.errorbar(d[:, 0], d[:, 1], err, fmt='o-', ms=3, lw=0.8, elinewidth=0.6,
                         color=SCAN_COLOURS[k % len(SCAN_COLOURS)], label=e.title())
         x0, y0 = self.columns.get(shown[0].rid, ('', ''))
         ax.set_ylabel(y0 or shown[0].label)
-        if self.ratio_kind == 'loglog' and any(np.any(np.asarray(e.data, float)[:, 1] > 0) for e in shown):
+        if self.ratio_kind == 'loglog' and any(np.any(self.curve(e)[:, 1] > 0) for e in shown):
             ax.set_yscale('log')
         ax.legend(fontsize=6, frameon=False)
         if rax is not None:
