@@ -104,7 +104,8 @@ def test_run_stops_when_cancelled(tmp_path):
 def test_failure_texts(tmp_path):
     _exp, _scans, flu, pars = _xf(tmp_path)
     p = fitlines.plan(flu.spectra, pars, fitlines.DEFAULT_OPTIONS, typed_range='5600:7200')
-    assert fitlines.failure_text(p, procjob.JobFailed('boom')).startswith('Fit lines: the fitting process failed (boom)')
+    assert fitlines.failure_text(p, procjob.JobFailed('boom')).startswith(
+        'Fit lines: the fitting process failed (boom)')
     assert fitlines.failure_text(p, ValueError('no line\nmore')) == \
         'Fit lines: no fit in the range 5600:7200 (no line). Is the line inside the Range (eV)?'
 

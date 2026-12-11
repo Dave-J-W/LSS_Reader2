@@ -8,8 +8,8 @@ rows, command and notices in both:
   the window runs ``Plan.job()`` with ``Plan.kwargs`` through its own runInBackground instead, for its live drawing;
 - ``outcome`` turns the fit into the result rows, the recipe's settings, the command, the list's tooltip and the
   notices, ``recipe_line`` and ``fluorescence_recipe`` into a recipe lss_core.live remakes;
-- the per-element fits after the sum (#570) and the Fit check's numbers (mcacheck) follow (``elements_*``,
-  ``check_*``, ``partner_areas``).
+- the per-element fits after the sum (#570): their series, dead-time factors and options (``elements_series``,
+  ``elements_dt_factors``, ``elements_options``).
 
 The fits are lss_core.fitcore's, unchanged. Moved from mainwindow.py (MainWindow.mcaFitLines and its helpers): the
 window keeps only what it reads from its widgets, draws and keeps."""
