@@ -650,6 +650,14 @@ def test_compare_overlays_saved_xfntr_curves_with_a_ratio_and_qc(qapp, recorder,
         c = page.curve(page.shown()[0])
         raw = np.asarray(page.shown()[0].data, float)
         np.testing.assert_allclose(c, compare.normalise_at(raw[:, [1, 5, 6]], qc))
+        assert page.columns[page.shown()[0].rid][1] == 'I_xeray / I_xeray(Qc)'
+        assert page.figO.axes[0].get_ylabel() == 'I_xeray / I_xeray(Qc)'
+        page.qcEdit.setText('abc')
+        page.qcEdit.editingFinished.emit()
+        assert page.qc is None and 'not a number' in page.note.text()
+        page.qcEdit.setText('%r' % qc)
+        page.qcEdit.editingFinished.emit()
+        assert page.qc == qc and page.note.text() == ''
         page.kindCombo.setCurrentIndex(page.kindCombo.findData('exafs'))
         assert page.list.count() == 0 and not page.qcCheck.isEnabled()
     finally:

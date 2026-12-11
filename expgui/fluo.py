@@ -1243,7 +1243,10 @@ class ComparePage(base.ComparePage):
         self.qcCheck = QCheckBox('Normalise at Qc')
         self.qcCheck.setObjectName('fluoCompareQcCheckBox')
         self.qcCheck.setToolTip('Each XFNTR curve divided by its value at Qc (linear between the points around it; '
-                                'compare.normalise_at), so that only the shapes are compared; x must be Qz')
+                                'compare.normalise_at), so that only the shapes are compared; x must be Qz. The y '
+                                'axis then reads I / I(Qc), without a unit. The error of the value at Qc is '
+                                'included (interpolated like it, and counted at Qc itself too, where it is '
+                                'correlated: the errors err toward too large there)')
         self.qcEdit = QLineEdit()
         self.qcEdit.setObjectName('fluoCompareQcLineEdit')
         self.qcEdit.setPlaceholderText('Qc (1/Å)')
@@ -1256,16 +1259,22 @@ class ComparePage(base.ComparePage):
         self.qcEdit.editingFinished.connect(self.options_changed)
 
     def options_changed(self, *_a):
-        self.kind = self.kindCombo.currentData()
+        kind = self.kindCombo.currentData()
+        changed = kind != self.kind
+        self.kind = kind
         self.xkey, self.ykey = self.xCombo.currentData(), self.yCombo.currentData()
         try:
-            self.qc = float(self.qcEdit.text()) if self.qcCheck.isChecked() else None
+            qc = float(self.qcEdit.text()) if self.qcCheck.isChecked() else None
         except ValueError:
-            self.qc = None
+            qc = None
+        self.qc = qc if qc is not None and np.isfinite(qc) else None
         xfntr = self.kind == 'fluorescence'
         for wdg in (self.xCombo, self.yCombo, self.qcCheck, self.qcEdit):
             wdg.setEnabled(xfntr and (wdg not in (self.qcCheck, self.qcEdit) or self.xkey == 'Qz'))
-        self.refresh()
+        if changed:
+            self.refresh()                # the kind lists other workbook items
+        else:
+            self.reaxis()                 # only the columns, the normalisation: no new read
 
     def _want(self):
         if self.kind == 'exafs':
@@ -1279,7 +1288,25 @@ class ComparePage(base.ComparePage):
     def item_axes(self, row):
         names = self._names(row)
         x, y, _dy = self._want()
-        return (x if x in names else '', y if y in names else '')
+        if y not in names:
+            return (x if x in names else '', '')
+        return (x if x in names else '', '%s / %s(Qc)' % (y, y) if self._normalising() else y)   # I / I(Qc): no unit
+
+    def _normalising(self):
+        return self.kind == 'fluorescence' and self.qc is not None and self.xkey == 'Qz'
+
+    def draw(self, *_a):
+        super().draw()
+        notes = [self.note.text()] if self.note.text() else []
+        x, y, _dy = self._want()
+        lacking = [e.title() for e in self.shown() if x not in self.names.get(e.rid, []) or
+                   y not in self.names.get(e.rid, [])]
+        if lacking:
+            notes.append('No %s and %s columns in (not drawn): %s' % (x, y, '; '.join(lacking)))
+        if self.kind == 'fluorescence' and self.qcCheck.isChecked() and self.qc is None:
+            notes.append('Qc is not a number (1/Å): not normalised' if self.qcEdit.text().strip() else
+                         'Type Qc to normalise')
+        self.note.setText('\n'.join(notes))
 
     def read_more(self, wb):
         self.names = {str(r['id']): self._names(r) for r in wb.results(self.kind)}
@@ -1292,7 +1319,7 @@ class ComparePage(base.ComparePage):
             return np.empty((0, 3))
         c = np.column_stack([d[:, names.index(x)], d[:, names.index(y)],
                              d[:, names.index(dy)] if dy in names else np.full(len(d), np.nan)])
-        if self.kind == 'fluorescence' and self.qc is not None and self.xkey == 'Qz':
+        if self._normalising():
             from lss_core import compare
             c = compare.normalise_at(c, self.qc)
         return c

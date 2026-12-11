@@ -137,6 +137,36 @@ def test_fluorescence_burn_saved_and_remade(tmp_path):
 def test_normalise_at():
     from lss_core import compare
     c = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, 4.0, 0.4], [2.0, 6.0, 0.6]], 0.5)
-    np.testing.assert_allclose(c, [[0.0, 2 / 3, 0.2 / 3], [1.0, 4 / 3, 0.4 / 3], [2.0, 2.0, 0.2]])
+    y0, s0 = 3.0, 0.3                       # y and dy interpolated at 0.5
+    y = np.array([2.0, 4.0, 6.0])
+    s = np.array([0.2, 0.4, 0.6])
+    np.testing.assert_allclose(c[:, 0], [0.0, 1.0, 2.0])
+    np.testing.assert_allclose(c[:, 1], y / y0)
+    np.testing.assert_allclose(c[:, 2], np.abs(y / y0) * np.sqrt((s / y) ** 2 + (s0 / y0) ** 2))
     assert np.all(np.isnan(compare.normalise_at([[0.0, 1.0, 0.1], [1.0, 1.0, 0.1]], 3.0)[:, 1:]))
     assert np.all(np.isnan(compare.normalise_at([[0.0, 0.0, 0.1], [1.0, 0.0, 0.1]], 0.5)[:, 1:]))
+    assert np.all(np.isnan(compare.normalise_at([[0.0, 1.0, 0.1], [1.0, 1.0, 0.1]], float('nan'))[:, 1:]))
+
+
+def test_normalise_at_value_at_qc_is_one_with_the_errors_counted_twice():
+    from lss_core import compare
+    c = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, 4.0, 0.4], [2.0, 8.0, 0.8]], 1.0)    # Qc at a point
+    assert c[1, 1] == 1.0
+    np.testing.assert_allclose(c[1, 2], np.sqrt(2) * 0.4 / 4.0)       # overstated by sqrt(2), on purpose
+    e = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, 4.0, 0.4]], 0.0)                       # Qc at the end
+    assert e[0, 1] == 1.0 and np.isfinite(e[1, 1])
+    e = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, 4.0, 0.4]], 1.0)
+    assert e[1, 1] == 1.0
+
+
+def test_normalise_at_unsorted_and_nan_points():
+    from lss_core import compare
+    srt = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, 4.0, 0.4], [2.0, 6.0, 0.6]], 0.5)
+    uns = compare.normalise_at([[2.0, 6.0, 0.6], [0.0, 2.0, 0.2], [1.0, 4.0, 0.4]], 0.5)
+    np.testing.assert_allclose(uns[[1, 2, 0]], srt)                     # each point keeps its own row
+    n = compare.normalise_at([[0.0, 2.0, 0.2], [np.nan, 5.0, 0.5], [1.0, 4.0, 0.4], [2.0, 6.0, 0.6]], 0.5)
+    assert np.all(np.isnan(n[1, 1:]))                                    # only that point is dropped
+    np.testing.assert_allclose(n[[0, 2, 3], 1], srt[:, 1])
+    m = compare.normalise_at([[0.0, 2.0, 0.2], [1.0, np.nan, 0.4], [2.0, 6.0, 0.6], [3.0, 8.0, 0.8]], 1.0)
+    assert np.isfinite(m[0, 1]) and np.isnan(m[1, 1])                    # a NaN y beside Qc: y0 from the others
+    np.testing.assert_allclose(m[0, 1], 2.0 / 4.0)

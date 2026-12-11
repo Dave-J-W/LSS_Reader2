@@ -1354,6 +1354,9 @@ stable (burn tests), the confident 5 % time.
       burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test.
     - Compare overlays saved XFNTR or EXAFS curves with a linear ratio; **Normalise at Qc** divides each by its value
       at Qc (x Qz only).
+      The y axis then reads I / I(Qc). The error of the value at Qc is included and counted at Qc itself too, so
+      the errors err toward too large near Qc (the curves are compared for shape). A curve missing the chosen
+      column, or a Qc that is not a number, is said under the list.
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"

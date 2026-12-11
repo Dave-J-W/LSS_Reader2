@@ -592,7 +592,8 @@ class ComparePage(QWidget):
         self.setObjectName('%sComparePage' % prefix)
         self.history = None
         self.entries = []                 # lss_core.compare.Entry of the workbook's items of ``kind``
-        self.columns = {}                 # rid -> (x, y) of the item (``item_columns``)
+        self.columns = {}                 # rid -> (x, y) of the item (``item_axes``)
+        self.rows = []                    # the workbook's 'Saved' rows of ``kind``, as last read
         self.seen = set()                 # rids listed before: a new one may come ticked
         self.listed_for = None            # the workbook listed: ticks and seen ids belong to it
         self.not_ratioed = []             # ticked entries of other columns than the first's: drawn, not divided
@@ -692,7 +693,7 @@ class ComparePage(QWidget):
         path = self.workbook()
         if path != self.listed_for:                  # another file (or output folder): its ids are its own
             ticked, self.seen, self.listed_for = set(), set(), path
-        self.entries, self.columns = [], {}
+        self.entries, self.columns, self.rows = [], {}, []
         msg = ''
         wb = None
         if path is None:
@@ -703,10 +704,11 @@ class ComparePage(QWidget):
             try:
                 wb = workbook.Workbook(path)
                 self.entries = compare.entries(wb, kind=self.kind, label=self.label)
-                self.columns = {str(r['id']): self.item_axes(r) for r in wb.results(self.kind)}
+                self.rows = list(wb.results(self.kind))
+                self.columns = {str(r['id']): self.item_axes(r) for r in self.rows}
             except Exception as e:                 # noqa: BLE001 (said)
                 msg = 'The workbook could not be read: %s' % e
-                self.entries, self.columns, wb = [], {}, None
+                self.entries, self.columns, self.rows, wb = [], {}, [], None
         if wb is not None:
             try:
                 self.read_more(wb)
@@ -724,8 +726,7 @@ class ComparePage(QWidget):
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             on = e.rid in ticked or (e.rid not in self.seen and cols == ref)
             it.setCheckState(Qt.Checked if on else Qt.Unchecked)
-            it.setToolTip('%s, saved %s%s; columns %s' % (e.label, e.saved, ' · %s' % e.note if e.note else '',
-                                                          ', '.join(c for c in cols if c) or 'not named'))
+            it.setToolTip(self._tip(e, cols))
             self.list.addItem(it)
         self.list.blockSignals(False)
         self.seen |= listed
@@ -733,6 +734,24 @@ class ComparePage(QWidget):
             msg = '%d saved %s item%s in %s' % (len(self.entries), self.kind, '' if len(self.entries) == 1 else 's',
                                                os.path.basename(path))
         self.status.setText(msg)
+        self.draw()
+
+    @staticmethod
+    def _tip(e, cols):
+        return '%s, saved %s%s; columns %s' % (e.label, e.saved, ' · %s' % e.note if e.note else '',
+                                               ', '.join(c for c in cols if c) or 'not named')
+
+    def reaxis(self):
+        """The columns compared have changed (a subclass's x, y or normalisation), the entries not: the columns and
+        the rows' tooltips are made again from the rows already read, and the page drawn, without reading the
+        workbook."""
+        self.columns = {str(r['id']): self.item_axes(r) for r in self.rows}
+        by = {e.rid: e for e in self.entries}
+        for k in range(self.list.count()):
+            it = self.list.item(k)
+            e = by.get(it.data(Qt.UserRole))
+            if e is not None:
+                it.setToolTip(self._tip(e, self.columns.get(e.rid, ('', ''))))
         self.draw()
 
     def common_columns(self):
