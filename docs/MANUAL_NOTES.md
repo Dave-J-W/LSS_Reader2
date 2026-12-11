@@ -2269,7 +2269,7 @@ One line per changed interaction; the sections above give the details, `docs/not
     differ by several per cent (C135).
   - Run it on private data into a folder outside the repository.
 
-## The tabs' divisions can be dragged (2026-12-11, #585)
+## The tabs' divisions can be dragged, and the tab bars read clearly (2026-12-11, #585)
 
 Owner, 2026-12-11: "make sure that all the panes are resizable (within reason). I find many large screen divisors
 unmovable ... Also make the look of the tabs per se more easy to see, like the experimental view". Every large
@@ -2292,3 +2292,7 @@ before. A row of small controls above or below a plot stays where it is.
 - **Unchanged:** SpecPlot, Line/Area Cuts, the burn test's Trends, Dose or time and Frame fits, the MCA Fit check
   pages (one plot between rows of controls each); the Timeline's lane labels (placed beside their lanes); the GID
   result on the Pilatus tab (its profiles share the map's axes, so they keep its column and row).
+- **The tab bars** (the window's, and the sub-tabs of Reflectivity, MCA and the burn test) look like the Experiment
+  layout's: grey tabs with a border, the tab on show white and bold under a blue top edge, a tab under the mouse
+  lighter, a disabled one greyed. The rules are on the bars only (`ngui.theme.tab_sheet`): on the tab widgets they
+  changed the sizes of the controls on the pages. A bar wider than the window still scrolls with its arrows.

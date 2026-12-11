@@ -429,6 +429,7 @@ class MainWindow (QMainWindow):
         self.initDynamicsTab()
         self.initGidBurnTabs()          # #302: the GID tab and the Burn test tab, after Pilatus
         self.initSplitters()            # #585: after every tab's widgets are in place
+        self.initTabLook()              # #585: the tab bars look like the Experiment layout's
         self.initPlotOptions()          # F112: after the last tab is added
         self.initSpecPointLabels()
         self.initSpecPerSecond()
@@ -6749,6 +6750,23 @@ class MainWindow (QMainWindow):
             layout.insertWidget(at,split,1)
         return split
 
+    TAB_WIDGETS=('PlotWidget','refDataTabWidget','mcaSubTabWidget','burnTabWidget')
+
+    def initTabLook(self):
+        """#585 (owner, 2026-12-11: "make the look of the tabs per se more easy to see, like the experimental view"):
+        the Experiment layout's tab rules (ngui.theme.tab_sheet) on the window's tab bar and its tabs' sub-tab bars
+        (TAB_WIDGETS; the burn test's, built later, in setupBurnTrends). Each bar takes the sheet itself: on the tab
+        widget, a sheet reaches every control of its pages and changed their sizes (theme.tab_sheet)."""
+        for name in self.TAB_WIDGETS:
+            tabs=self.findChild(QTabWidget,name)
+            if tabs is not None:
+                self.styleTabBar(tabs)
+
+    def styleTabBar(self,tabs):
+        from ngui import theme
+        pt=QApplication.font('QTabBar').pointSizeF()       # the tabs' size as before (F111: the menu bar's)
+        tabs.tabBar().setStyleSheet(theme.tab_sheet(tabs.objectName(),font_pt=pt if pt>0 else None,pane=False))
+
     def initSplitters(self):
         """#585: the large divisions of the Reflectivity, MCA, Plot and 2D_Plot tabs, fixed in mainwindow.ui's layouts
         until then, made splitters after setupUi (the Pilatus, GID, Compare, Dynamics and burn splitters are made with
@@ -7448,6 +7466,7 @@ class MainWindow (QMainWindow):
         o=self.burnOptions()
         tabs=QTabWidget(u)
         tabs.setObjectName('burnTabWidget')
+        self.styleTabBar(tabs)                  # #585: the window's tab look (initTabLook)
         u.layout().replaceWidget(u.plotWidget,tabs)
         page=QWidget()
         lay=QVBoxLayout(page)
