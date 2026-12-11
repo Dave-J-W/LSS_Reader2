@@ -1313,6 +1313,10 @@ stable (burn tests), the confident 5 % time.
       curve as text.
     - Save (here and in Reflectivity) is off while a change waits to be reduced: a save writes the result on show
       with the settings it was made with, and the new result is saved by itself when it lands.
+    - A Reflectivity recipe saved since 2026-12-10 names every keyword that changes the result (the error model,
+      between_scans, foil_prior, output, step_error, saturated) at the value used, so a live remake gives the same
+      numbers. Older recipes keep their text, and live reads them as before; one saved with the default errors was
+      remade with the legacy errors.
     - Numbers only: no pass, fail or threshold (the owner, 2026-12-10).
     - Caveats: g_l2 and g_l3 need scans at two or more incidences, each with a fitted centre (the NX school file's
       sh scans are all at one). The dialogs' "use typed centres" box is not here. The scan column of the g_l lines

@@ -139,7 +139,10 @@ def test_the_model_equals_the_script_and_saves_once_in_the_output_folder(qapp, r
     n = SH_SCANS[1]
     row = next(x for x in rows if str(x['scans']) == str(n))
     _call, again, used, _pts = live.remake(row['recipe'], [n], exp)
-    assert used == [n] and np.allclose(again.y, r.curves[n].y, equal_nan=True)
+    assert used == [n]
+    c = r.curves[n]
+    assert np.allclose(np.column_stack((again.x, again.y, again.err)), np.column_stack((c.x, c.y, c.err)),
+                       rtol=1e-12, atol=0, equal_nan=True)
     # log y changes the drawing, not the result
     m.settings['log'] = True
     assert m.current()
@@ -273,7 +276,10 @@ def test_save_is_off_while_a_change_waits_and_a_save_meanwhile_keeps_its_recipe(
     row = next(r for r in wb.results(kind='scan') if r['id'] == rid)
     assert 'per_photon=False' in row['recipe']
     _c, again, _u, _p = live.remake(row['recipe'], [5], Experiment(NX))
-    assert np.allclose(np.asarray(wb.data(rid), float)[:, 1], again.y, rtol=1e-9)    # its recipe remakes its data
+    saved = np.asarray(wb.data(rid), float)                           # its recipe remakes its data (task 4b)
+    assert saved.shape[0] == len(again.y)
+    assert np.allclose(saved[:, :3], np.column_stack((again.x, again.y, again.err)), rtol=1e-12, atol=0,
+                       equal_nan=True)
     _settle(qapp, m)
     assert m.current() and page.saveButton.isEnabled()
     rows = workbook.Workbook(m.workbook_path()).results(kind='scan')

@@ -296,15 +296,41 @@ def test_a_save_while_a_change_waits_writes_the_result_on_show_with_its_own_sett
     wb = workbook.Workbook(m.workbook_path())
     row = next(r for r in wb.results(kind='reflectivity') if r['id'] == rid)
     assert 'bg_offset=0.5' in row['recipe']
-    # the recipe is the made settings' call, and that call gives the data saved (live.remake is not used here: it
-    # reads a recipe without step_error= as written before #374, 'sandwich', which moves R by about 3e-6)
+    # the recipe is the made settings' call, and live remakes the data saved from it (task 4b: it names every
+    # keyword that changes the result, so live's fills for older recipes never apply)
     assert row['recipe'] == R.script_line([1, 2], R.DEFAULTS)
-    call = live.parse(row['recipe'])
-    again = Experiment(dataset).reflectivity(*call.args, **call.kwargs)
+    _c, again, used, _p = live.remake(row['recipe'], [1, 2], Experiment(dataset))
     saved = np.asarray(wb.data(rid), float)
-    assert np.allclose(saved[:, :2], np.asarray(again.ref, float)[:, :2], rtol=1e-12, equal_nan=True)
+    ref = np.asarray(again.ref, float)[:, :saved.shape[1]]
+    assert used == [1, 2] and saved.shape == ref.shape
+    assert np.allclose(saved, ref, rtol=1e-12, atol=0, equal_nan=True)
     _settle(qapp, m)
     assert m.current() and m.last_saved != rid and page.saveButton.isEnabled()
     rows = workbook.Workbook(m.workbook_path()).results(kind='reflectivity')
     assert 'bg_offset=0.3' in next(r for r in rows if r['id'] == m.last_saved)['recipe']
     assert recorder.exceptions == []
+
+
+@pytest.mark.parametrize('change', [dict(), dict(errors='budget'), dict(errors='legacy'), dict(between_scans=True),
+                                    dict(method='legacy'), dict(factors={0: (1.0, 0.01)})])
+def test_a_recipe_remakes_exactly_the_reduction_it_names(dataset, change):
+    """Task 4b: the recipe names every keyword that changes the result at the value Experiment.reflectivity
+    resolves it to, so live.remake (which reads a keyword left out as an older recipe meant it) gives the same R,
+    error and Qz as the page's own reduction, to 1e-12 relative."""
+    from lss_core import live
+    from lss_core.experiment import Experiment
+    st = dict(R.DEFAULTS, **change)
+    exp = Experiment(dataset)
+    made = exp.reflectivity([1, 2], **R.reflectivity_kwargs(st))
+    recipe = R.script_line([1, 2], st)
+    call = live.parse(recipe)
+    for k in ('errors', 'saturated'):
+        assert k in call.kwargs
+    if st['method'] != 'legacy':
+        assert 'between_scans' in call.kwargs and 'foil_prior' in call.kwargs
+    if made.settings['output'] != 'averaged':
+        assert call.kwargs['step_error'] == made.settings['step_error'] and 'output' in call.kwargs
+    _c, again, used, _p = live.remake(recipe, [1, 2], exp)
+    assert used == [1, 2] and again.settings['output'] == made.settings['output']
+    a, b = np.asarray(made.ref, float), np.asarray(again.ref, float)
+    assert a.shape == b.shape and np.allclose(a, b, rtol=1e-12, atol=0, equal_nan=True)

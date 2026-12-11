@@ -77,9 +77,26 @@ def reflectivity_kwargs(st):
 
 
 def script_line(scans, st):
-    """The ``lss_core`` call that remakes the result (the recipe; the Script pane's line in the reader)."""
+    """The ``lss_core`` call that remakes the result (the recipe; the Script pane's line in the reader).
+
+    It names every keyword that changes the result, at the value ``Experiment.reflectivity`` resolves its default
+    to today, as the reader's Ref Patch recipe does (#399, task 4b): ``lss_core.live`` reads a recipe without one
+    as written before that default (no ``step_error=``: 'sandwich'; no ``between_scans=``: off; no ``errors=``:
+    legacy), so a recipe that left them out remade another result. The reduction itself is unchanged
+    (``reflectivity_kwargs``); only the recipe says more."""
+    from lss_core import errors as errmod, patching
+    from lss_core.experiment import output_used
     kw = reflectivity_kwargs(st)
-    parts = ['%s=%r' % (k, v) for k, v in kw.items()]
+    errors = kw.pop('errors', None)
+    if st['method'] != 'legacy':
+        kw.setdefault('between_scans', patching.DEFAULT_BETWEEN_SCANS)   # None: on for the joint patch (#520)
+        kw['foil_prior'] = True
+    used = output_used(None, st['method'], kw.get('factors'))
+    if used != 'averaged':
+        kw['output'] = used
+        kw['step_error'] = patching.step_error_mode()                     # None: the default, or the session's (#374)
+    kw['saturated'] = 'exclude'
+    parts = ['%s=%r' % (k, v) for k, v in kw.items()] + [errmod.script_kw(errmod.as_model(errors))]
     return 'ref = exp.reflectivity(%r, %s)' % (list(scans), ', '.join(parts))
 
 
