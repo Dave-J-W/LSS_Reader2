@@ -83,13 +83,14 @@ PROVENANCE = {     # the one line under each result (ngui principle 5), as it wo
 RESULT_LETTER = {'reflectivity': 'R', 'gid': 'G', 'fluorescence': 'F', 'gixos': 'D', 'gisaxs': 'S', 'alignment': 'A'}
 
 
-def session_from_spec(path):
+def session_from_spec(path, exp=None):
     """The series of the SPEC file ``path`` as (label, scans, routed kind): ``lss_core.series`` identifies them; a
-    burn is routed by its detector angle (``lss_core.display.kind_of``: GID above 2° Det_Th)."""
+    burn is routed by its detector angle (``lss_core.display.kind_of``: GID above 2° Det_Th). ``exp``: the file's
+    ``lss_core.Experiment`` already read (``open_spec`` reads it once for every model), else read here."""
     from lss_core import display
     from lss_core import series as sermod
     from lss_core.experiment import Experiment
-    exp = Experiment(path)
+    exp = exp if exp is not None else Experiment(path)
     out = []
     for s in sermod.all_series(sermod.scan_info(exp._data, exp._par)):
         scans = sorted(set(int(n) for n in s.data_scans)) or sorted(set(int(n) for n in s.scans.values()))
@@ -388,10 +389,13 @@ class ExperimentWindow(QMainWindow):
 
     def open_spec(self, path, out_dir=None):
         """Open a real SPEC file: its series routed into the Data dock, Reflectivity's model on it, the first
-        reflectivity series put on show and reduced."""
+        reflectivity series put on show and reduced. The file is read once (one ``lss_core.Experiment``), and every
+        model opens that one."""
+        from lss_core.experiment import Experiment
         try:
-            series = session_from_spec(path)
-            self.refl.open(path, out_dir, series)
+            reading = Experiment(path)
+            series = session_from_spec(path, exp=reading)
+            self.refl.open(path, out_dir, series, exp=reading)
         except Exception as e:                     # said, and the mock session instead
             self.load_session(MOCK_SESSION, 'mock session (the SPEC file could not be read: %s)' % e)
             self.statusBar().showMessage('Not opened: %s' % e)
@@ -400,7 +404,7 @@ class ExperimentWindow(QMainWindow):
         for exp, model in self.models.items():     # another experiment's failure is its own
             if model is not self.refl:
                 try:
-                    model.open(path, self.refl.out_dir, series)
+                    model.open(path, self.refl.out_dir, series, exp=reading)
                 except Exception as e:             # noqa: BLE001 (said in the status bar and the log)
                     failed[exp] = e
                     log.exception('Experiment %s could not open the file', exp)

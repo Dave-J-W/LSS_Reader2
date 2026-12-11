@@ -51,7 +51,7 @@ def _settle(qapp, model, t=60):
 @pytest.fixture
 def registered(monkeypatch):
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', sys.modules[__name__])
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in SERIES])
 
 
 def _window(qapp, spec, out_dir, hierarchy='experiment'):
@@ -95,7 +95,7 @@ def test_both_hierarchies_show_every_page(qapp, recorder, dataset, tmp_path, reg
 
 
 def test_without_a_registration_gid_is_a_mock(qapp, recorder, dataset, tmp_path, monkeypatch):
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in SERIES])
     w = _window(qapp, dataset, str(tmp_path / 'out'))
     assert set(w.models) == {'reflectivity'}
     assert isinstance(w.pages[('gid', 'reduce')], W.Page)
@@ -118,7 +118,7 @@ def test_a_saved_result_marks_every_row_inside_its_scans(qapp, recorder, dataset
     """Hand-picked scans spanning two routed rows of a non-Reflectivity experiment."""
     rows = [('S# 1', [1], 'gid'), ('S# 2', [2], 'gid'), ('S# 3', [3], 'gid'), ('S# 1–2', [1, 2], 'reflectivity')]
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', sys.modules[__name__])
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in rows])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in rows])
     w = _window(qapp, dataset, str(tmp_path / 'out'))
     m = w.models['gid']
     m.select([1, 2], 'hand')
@@ -134,7 +134,7 @@ def test_a_saved_result_marks_every_row_inside_its_scans(qapp, recorder, dataset
 def test_a_module_that_cannot_load_is_a_mock_page_and_not_announced(qapp, recorder, dataset, tmp_path,
                                                                    monkeypatch, caplog):
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gisaxs', 'expgui.no_such_module_here')
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in SERIES])
     w = _window(qapp, dataset, str(tmp_path / 'out'))
     assert set(w.models) == {'reflectivity'} and 'gisaxs' in w.load_errors
     assert isinstance(w.pages[('gisaxs', 'reduce')], W.Page)
@@ -149,7 +149,7 @@ def test_a_module_that_cannot_load_is_a_mock_page_and_not_announced(qapp, record
 def test_a_module_without_model_or_pages_is_a_mock_page(qapp, recorder, dataset, tmp_path, monkeypatch):
     import types
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', types.SimpleNamespace(Model=FakeModel))
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in SERIES])
     w = _window(qapp, dataset, str(tmp_path / 'out'))
     assert 'gid' in w.load_errors and 'gid' not in w.models
     assert isinstance(w.pages[('gid', 'reduce')], W.Page)
@@ -157,14 +157,14 @@ def test_a_module_without_model_or_pages_is_a_mock_page(qapp, recorder, dataset,
 
 
 class FailingModel(FakeModel):
-    def open(self, spec, out_dir=None, series=None):
+    def open(self, spec, out_dir=None, series=None, exp=None):
         raise RuntimeError('cannot open here')
 
 
 def test_another_experiments_open_failure_does_not_stop_the_window(qapp, recorder, dataset, tmp_path, monkeypatch):
     import types
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', types.SimpleNamespace(Model=FailingModel, PAGES=PAGES))
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in SERIES])
     w = _window(qapp, dataset, str(tmp_path / 'out'))
     assert w.spec_path == dataset and w.real
     assert w.refl.scans == [1, 2] and w.refl.result is not None      # Reflectivity opened as normal
@@ -187,7 +187,7 @@ def test_a_click_on_a_series_reduces_only_when_the_model_says_so(qapp, recorder,
             return False
 
     monkeypatch.setitem(W.EXPERIMENT_MODULES, 'gid', types.SimpleNamespace(Model=Clicked, PAGES=PAGES))
-    monkeypatch.setattr(W, 'session_from_spec', lambda path: [(l, list(s), k) for l, s, k in SERIES])
+    monkeypatch.setattr(W, 'session_from_spec', lambda path, exp=None: [(l, list(s), k) for l, s, k in SERIES])
     w = _window(qapp, dataset, str(tmp_path / 'out'))
     m = w.models['gid']
     m.select([1], 'other')
@@ -196,6 +196,39 @@ def test_a_click_on_a_series_reduces_only_when_the_model_says_so(qapp, recorder,
     assert m.scans == [3] and m.label == 'S# 3'
     assert Clicked.calls == (1 if reduce_on_choose else 0)
     assert w.current == ('gid', 'reduce')
+    assert recorder.exceptions == []
+
+
+def test_the_window_reads_a_spec_file_once_for_every_model(qapp, recorder, dataset, tmp_path, monkeypatch):
+    """M1 of the final review: File › Open read the SPEC file once for the series and once again per model (three
+    reads with two experiments, seven with five). Now one Experiment, shared; a model opened alone still reads its
+    own, and one given the Experiment of another file refuses it."""
+    from lss_core import experiment as E
+    monkeypatch.setitem(W.EXPERIMENT_MODULES, 'alignment', 'expgui.align')
+    reads = []
+    real = E.Experiment.__init__
+
+    def counted(self, *a, **k):
+        reads.append(a[0] if a else k.get('specfile'))
+        return real(self, *a, **k)
+    monkeypatch.setattr(E.Experiment, '__init__', counted)
+    w = _window(qapp, dataset, str(tmp_path / 'out'))
+    try:
+        assert reads == [dataset]
+        assert w.models['alignment'].exp is w.refl.exp and w.refl.exp.specfile == E.os.path.abspath(dataset)
+        assert w.refl.result is not None and w.refl.error is None
+    finally:
+        base.wait_workers()
+        w.close()
+        w.deleteLater()
+    m = base.ExperimentModel()
+    m.open(dataset, str(tmp_path / 'alone'))
+    assert len(reads) == 2 and m.exp is not w.refl.exp                # opened alone: its own reading
+    other = tmp_path / 'b' / 'other_run'
+    other.parent.mkdir()
+    other.write_bytes(open(dataset, 'rb').read())
+    with pytest.raises(ValueError, match='another SPEC file'):
+        m.open(str(other), str(tmp_path / 'b_out'), exp=m.exp)
     assert recorder.exceptions == []
 
 

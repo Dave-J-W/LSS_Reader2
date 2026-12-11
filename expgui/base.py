@@ -153,11 +153,18 @@ class ExperimentModel(QObject):
         self._frames = None
 
     # ---- the file
-    def open(self, spec, out_dir=None, series=None):
+    def open(self, spec, out_dir=None, series=None, exp=None):
         """Open the SPEC file ``spec``; keep the routed ``series`` ((label, scans, kind), of ``KINDS``); the output
-        folder is ``out_dir``, else ``default_out_dir`` (never beside the data)."""
+        folder is ``out_dir``, else ``default_out_dir`` (never beside the data).
+
+        ``exp``: the ``lss_core.Experiment`` of ``spec`` already read, shared (the window reads a file once for
+        every model, M1 of the final review); None reads it here. Sharing one between models, whose workers may
+        run at once, is safe: a worker only reads it, and its two caches (``_beam_fits``, ``series_info``) are
+        filled with the same values whichever thread fills them first."""
         from lss_core.experiment import Experiment
-        self.exp = Experiment(spec)
+        if exp is not None and os.path.normcase(exp.specfile) != os.path.normcase(os.path.abspath(spec)):
+            raise ValueError('the Experiment given is of another SPEC file')
+        self.exp = exp if exp is not None else Experiment(spec)
         self.spec = spec
         self.out_dir = out_dir or default_out_dir(spec)
         os.makedirs(self.out_dir, exist_ok=True)

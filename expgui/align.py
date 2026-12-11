@@ -231,10 +231,11 @@ class AlignModel(ExperimentModel):
         self.last_tool = None             # (kind, fit or exception, lines) of the last g_l2 / g_l3 / absorber ratio
         self.last_tool_scan = None        # the absorber scan of the last absorber ratio
 
-    def open(self, spec, out_dir=None, series=None):
-        """Open the SPEC file as every experiment does, then list the file's own alignment scans after the routed
-        series (``scan_series``): most belong to no series, so the Series combo would otherwise say none."""
-        super().open(spec, out_dir, series)
+    def open(self, spec, out_dir=None, series=None, exp=None):
+        """Open the SPEC file as every experiment does (``exp``: its Experiment already read, shared), then list the
+        file's own alignment scans after the routed series (``scan_series``): most belong to no series, so the
+        Series combo would otherwise say none."""
+        super().open(spec, out_dir, series, exp=exp)
         self.series += scan_series(self.exp, series or [])
         self.seriesChanged.emit()
 
