@@ -45,6 +45,7 @@ from lss_core.fitcore import peaks
 from lss_core import workbook as workbookmod
 from lss_core import readerlock
 from lss_core import absorbers
+from lss_core import alignment
 from lss_core import images
 from lss_core import pilatus3
 from lss_core import preferences as prefs_store
@@ -16813,9 +16814,6 @@ class MainWindow (QMainWindow):
         
             
         
-    def g_lfunction(self,par,x,y):
-        return y-par[0]+par[1]*np.sin(x*np.pi/180)
-        
     def calg_l2(self):
         if not self.calScansReady():
             return
@@ -16824,7 +16822,7 @@ class MainWindow (QMainWindow):
         self.uig_l2.show()
         scannum=list(self.selectedScanNums)   # scan numbers already (the list's text), not row indices
        # self.g_l2alpha=[self.specPar[i]['In_Rot'] for i in self.selectedScanNums]
-        self.g_l2alpha = [round(np.arctan(round(self.specPar[i]['Q'][2], 3) * self.specPar[i]['Wavelength'] / 4 / np.pi) * 180 / np.pi, 5) for i in self.selectedScanNums]
+        self.g_l2alpha = [alignment.incidence_deg(self.specPar[i]) for i in self.selectedScanNums]
         self.g_l2center=[self.scanCenter[i] for i in self.selectedScanNums]
         self.g_l2=[self.specPar[i]['g_l2'] for i in self.selectedScanNums]
         self.uig_l2.g_l2ScanLineEdit.setText(str(scannum)[1:-1])
@@ -16839,16 +16837,19 @@ class MainWindow (QMainWindow):
             return
         if self.uig_l2.g_l2centercheckBox.checkState()!=0:
             self.g_l2center=list(map(float, str(self.uig_l2.g_l2CenterLineEdit.text()).split(',')))
-        par=[0,self.specPar[self.selectedScanNums[0]]['g_l2']]
-        p=leastsq(self.g_lfunction,par,args=(np.array(self.g_l2alpha),np.array(self.g_l2center)),maxfev=5000)
-        fp=p[0]
+        try:
+            fit=alignment.fit_g_l2(self.g_l2alpha,self.g_l2center,self.g_l2)
+        except ValueError:
+            self.messageBox('Please select at least two scans taken at different incident angles for this calibration.')
+            return
+        fp=[fit.offset,fit.length]
         self._gl_plot(self.uig_l2.g_l2plotWidget.canvas,self.g_l2alpha,self.g_l2center,fp,'g_l2= %.3f'%fp[1],'Sh_Center [mm]')
         self.uig_l2.g_l2TextBrowser.append(':Old Values:')
         self.uig_l2.g_l2TextBrowser.append('-----------------------------------------')
         self.uig_l2.g_l2TextBrowser.append('Scan \t Alpha \t Sh Nom \t Sh Cen \t N-C' )
         j=0
         for i in self.selectedScanNums:
-            self.uig_l2.g_l2TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l2alpha[j]+'\t %.4f'%(-np.sin(self.g_l2alpha[j]*np.pi/180)*self.g_l2[j])+'\t %.4f '%self.g_l2center[j]+'\t %.4f '%(-np.sin(self.g_l2alpha[j]*np.pi/180)*self.g_l2[j]-self.g_l2center[j]))
+            self.uig_l2.g_l2TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l2alpha[j]+'\t %.4f'%fit.old_nominal[j]+'\t %.4f '%self.g_l2center[j]+'\t %.4f '%(fit.old_nominal[j]-self.g_l2center[j]))
             j=j+1
         self.uig_l2.g_l2TextBrowser.append('\n')
         self.uig_l2.g_l2TextBrowser.append(':New Values:')
@@ -16856,7 +16857,7 @@ class MainWindow (QMainWindow):
         self.uig_l2.g_l2TextBrowser.append('Scan \t Alpha \t Sh Nom \t Sh Cen \t N-C' )
         j=0
         for i in self.selectedScanNums:
-            self.uig_l2.g_l2TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l2alpha[j]+'\t %.4f'%(fp[0]-np.sin(self.g_l2alpha[j]*np.pi/180)*fp[1])+'\t %.4f '%self.g_l2center[j]+'\t %.4f '%(-np.sin(self.g_l2alpha[j]*np.pi/180)*fp[1]+fp[0]-self.g_l2center[j]))
+            self.uig_l2.g_l2TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l2alpha[j]+'\t %.4f'%fit.new_nominal[j]+'\t %.4f '%self.g_l2center[j]+'\t %.4f '%(fit.new_nominal[j]-self.g_l2center[j]))
             j=j+1
         self.uig_l2.g_l2TextBrowser.append('\n')
         self.uig_l2.g_l2TextBrowser.append('old g_l2\t= %.3f'%self.g_l2[0])
@@ -16871,7 +16872,7 @@ class MainWindow (QMainWindow):
         self.uig_l3.show()
         scannum=list(self.selectedScanNums)   # scan numbers already (the list's text), not row indices
         #self.g_l3alpha=[self.specPar[i]['In_Rot'] for i in self.selectedScanNums]
-        self.g_l3alpha = [round(np.arctan(round(self.specPar[i]['Q'][2], 3) * self.specPar[i]['Wavelength'] / 4 / np.pi) * 180 / np.pi, 5) for i in self.selectedScanNums]
+        self.g_l3alpha = [alignment.incidence_deg(self.specPar[i]) for i in self.selectedScanNums]
         self.g_l3center=[self.scanCenter[i] for i in self.selectedScanNums]
         self.g_l3=[self.specPar[i]['g_l3'] for i in self.selectedScanNums]
         self.g_l2=[self.specPar[i]['g_l2'] for i in self.selectedScanNums]
@@ -16898,16 +16899,19 @@ class MainWindow (QMainWindow):
             return
         if self.uig_l3.g_l3centercheckBox.checkState()!=0:
             self.g_l3center=list(map(float, str(self.uig_l3.g_l3CenterLineEdit.text()).split(',')))
-        par=[0,self.specPar[self.selectedScanNums[0]]['g_l2']-self.specPar[self.selectedScanNums[0]]['g_l3']]
-        p=leastsq(self.g_lfunction,par,args=(np.array(self.g_l3alpha),np.array(self.g_l3center)),maxfev=5000)
-        fp=p[0]
+        try:
+            fit=alignment.fit_g_l3(self.g_l3alpha,self.g_l3center,self.g_l2,self.g_l3)
+        except ValueError:
+            self.messageBox('Please select at least two scans taken at different incident angles for this calibration.')
+            return
+        fp=[fit.offset,fit.length]
         self._gl_plot(self.uig_l3.g_l3plotWidget.canvas,self.g_l3alpha,self.g_l3center,fp,'g_l2-g_l3= %.3f'%fp[1],'Oh_Center [mm]')
         self.uig_l3.g_l3TextBrowser.append(':Old Values:')
         self.uig_l3.g_l3TextBrowser.append('-----------------------------------------')
         self.uig_l3.g_l3TextBrowser.append('Scan \t Alpha \t Oh Nom \t Oh Cen \t N-C' )
         j=0
         for i in self.selectedScanNums:
-            self.uig_l3.g_l3TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l3alpha[j]+'\t %.4f'%(np.sin(self.g_l3alpha[j]*np.pi/180)*(self.g_l3[j]-self.g_l2[j]))+'\t %.4f '%self.g_l3center[j]+'\t %.4f '%(np.sin(self.g_l3alpha[j]*np.pi/180)*(self.g_l3[j]-self.g_l2[j])-self.g_l3center[j]))
+            self.uig_l3.g_l3TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l3alpha[j]+'\t %.4f'%fit.old_nominal[j]+'\t %.4f '%self.g_l3center[j]+'\t %.4f '%(fit.old_nominal[j]-self.g_l3center[j]))
             j=j+1
         self.uig_l3.g_l3TextBrowser.append('\n')
         self.uig_l3.g_l3TextBrowser.append(':New Values:')
@@ -16915,17 +16919,13 @@ class MainWindow (QMainWindow):
         self.uig_l3.g_l3TextBrowser.append('Scan \t Alpha \t Oh Nom \t Oh Cen \t N-C' )
         j=0
         for i in self.selectedScanNums:
-            self.uig_l3.g_l3TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l3alpha[j]+'\t %.4f'%(fp[0]-np.sin(self.g_l3alpha[j]*np.pi/180)*fp[1])+'\t %.4f '%self.g_l3center[j]+'\t %.4f '%(-np.sin(self.g_l3alpha[j]*np.pi/180)*fp[1]+fp[0]-self.g_l3center[j]))
+            self.uig_l3.g_l3TextBrowser.append(str(i+1)+' \t %.5f '%self.g_l3alpha[j]+'\t %.4f'%fit.new_nominal[j]+'\t %.4f '%self.g_l3center[j]+'\t %.4f '%(fit.new_nominal[j]-self.g_l3center[j]))
             j=j+1
         self.uig_l3.g_l3TextBrowser.append('\n')
         self.uig_l3.g_l3TextBrowser.append('old (g_l2-g_l3)\t= %.3f'%(self.g_l2[0]-self.g_l3[0]))
         self.uig_l3.g_l3TextBrowser.append('new (g_l2_g_l3)\t= %.3f'%fp[1])
         self.uig_l3.g_l3TextBrowser.append('offset\t\t= %.3f'%fp[0])
     
-    def absratiofunction(self,par,x,y):
-        return y-np.log(par[0])+x*np.log(par[1])+par[2]*par[0]/par[1]**x
-        #return y-par[0]/np.power(par[1],x)
-        
     def calScansReady(self):   # the g_l calibrations need plotted scans with a fitted centre
         if len(self.selectedScanNums)==0:
             self.messageBox('Please select the scans first!')
@@ -16948,16 +16948,12 @@ class MainWindow (QMainWindow):
             uiabs.show()
             x=self.specData[scannum]['Absorber']
             z=self.specData[scannum]['Monc']
-            ave=sum(z)/float(len(z))
-            y=np.log(self.specData[scannum][str(self.ui.spYComboBox.currentText())]/z*ave/self.specData[scannum]['Seconds'])
-            par=[1.0e+10,1.5,1.0e-8]
-            #par=[1.0e+10,1.6]
-            p=leastsq(self.absratiofunction,par,args=(x,y),maxfev=5000)
-            fp=p[0]
-            #print fp, y
+            fit=alignment.fit_absorber_ratio(x,self.specData[scannum][str(self.ui.spYComboBox.currentText())],z,self.specData[scannum]['Seconds'])
+            y=fit.y
+            fp=[fit.source,fit.ratio,fit.dead]
             uiabs.absRatplotWidget.canvas.ax.clear()
             V.points(uiabs.absRatplotWidget.canvas.ax,x,np.exp(y),colour_='r',log=True)
-            V.fit_line(uiabs.absRatplotWidget.canvas.ax,x,fp[0]/fp[1]**x*np.exp(-fp[2]*fp[0]/fp[1]**x),colour_='b',ls='-')   # the fitted model (#472)
+            V.fit_line(uiabs.absRatplotWidget.canvas.ax,x,fit.model(x),colour_='b',ls='-')   # the fitted model (#472)
             uiabs.absRatplotWidget.canvas.ax.set_xlabel('Absorber Number')
             uiabs.absRatplotWidget.canvas.ax.set_ylabel('Intensity')
             uiabs.absRatplotWidget.canvas.ax.set_yscale('log')
