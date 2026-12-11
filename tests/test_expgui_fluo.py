@@ -471,3 +471,78 @@ def test_the_facts_say_what_the_header_lacks(qapp, recorder):
                      monc=[float('nan')])
     assert F.facts_text(r).endswith('elements ?')
     assert recorder.exceptions == []
+
+
+def _escan(tmp_path):
+    from synthetic import beamtime as bt
+    m = bt.make_beamtime(str(tmp_path / 'bt'), 'small', seed=0, kinds=['escan'])
+    d = m.get('escan')                         # the DataSet (Manifest.run would evaluate its call)
+    return m.spec_path(d), list(d.scans)
+
+
+def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tmp_path):
+    from lss_core import exafs as ex
+    spec, scans = _escan(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(scans)
+        _settle(qapp, m)
+        assert m.result.mode == 'exafs' and page.stack.currentIndex() == 1
+        # the synthetic run starts at 6.21 keV, an edge of the table (Nd L3, 6.208 keV): the default box is its
+        # line ± 0.275 keV, which holds the run's line (5.0 keV), so the first reduce sums it and saves it
+        box = ex.default_box(Experiment(spec), scans)
+        assert m.result.exafs is not None and m.result.exafs_window == pytest.approx(box)
+        assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
+        page.boxEdit.setText('5.1:5.5')
+        page.boxEdit.editingFinished.emit()
+        _settle(qapp, m)
+        r = m.result
+        assert m.settings['exafs_window'] == (5.1, 5.5) and r.exafs is not None
+        want = Experiment(spec).exafs(scans, window=(5.1, 5.5), channels=None, monitor='Monc', monitor_gain=True,
+                                      absorbers='point', errors=None)
+        np.testing.assert_array_equal(r.exafs.rows, want.rows)
+        assert page.figMu.axes and page.figIF.axes
+        wb = workbook.Workbook(m.workbook_path())
+        assert len(wb.results('exafs')) == 2 and m.last_saved          # the default box's and the typed box's
+        _call, res, _used, _pts = live.remake(r.recipe, scans, Experiment(spec))
+        np.testing.assert_array_equal(res.rows, r.exafs.rows)
+        paths = page.export_to(str(tmp_path / 'export' / 'e'))
+        assert paths == [str(tmp_path / 'export' / 'e_exafs.txt')] and os.path.exists(paths[0])
+        with open(paths[0]) as f:
+            assert f.readline().startswith('# LSS_Reader EXAFS output')
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+
+
+def test_exafs_box_typed_error_stays_and_fit_each_point_is_kept(qapp, recorder, tmp_path):
+    spec, scans = _escan(tmp_path)
+    w = _window(qapp, spec, str(tmp_path / 'out'))
+    try:
+        m = w.models['fluorescence']
+        page = w.pages[('fluorescence', 'reduce')]
+        w.goto('fluorescence', 'reduce')
+        m.select(scans)
+        _settle(qapp, m)
+        page.boxEdit.setText('nonsense')
+        page.boxEdit.editingFinished.emit()
+        _settle(qapp, m)
+        assert page.typed_error.startswith('Box (keV)') and page.status.text() == page.typed_error
+        page.show_result()
+        assert page.status.text() == page.typed_error
+        page.boxEdit.setText('')
+        page.boxEdit.editingFinished.emit()
+        _settle(qapp, m)
+        assert page.typed_error == '' and m.settings['exafs_window'] is None
+        page.fittedCheck.setChecked(True)
+        _settle(qapp, m)
+        assert m.settings['exafs_fit'] is True
+        page.sync()
+        assert page.fittedCheck.isChecked()
+    finally:
+        w.close()
+    assert recorder.exceptions == []
+

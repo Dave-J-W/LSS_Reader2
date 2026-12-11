@@ -685,8 +685,38 @@ class ReducePage(QWidget):
     def _exafs_box(self):
         box = QGroupBox('EXAFS')
         box.setObjectName('fluoExafsGroupBox')
-        QFormLayout(box)
-        return box                                    # Task 7 fills it
+        f = QFormLayout(box)
+        self.boxEdit = QLineEdit()
+        self.boxEdit.setObjectName('fluoExafsBoxLineEdit')
+        self.boxEdit.setPlaceholderText('the edge\'s line ± 0.275')
+        self.boxEdit.setToolTip('The energies (keV, lo:hi) the line\'s counts are summed over at each point. Empty: '
+                                'the line of the edge nearest the scan\'s start energy ± 0.275 keV '
+                                '(lss_core.exafs.default_box, the batch tool\'s box); a scan with no edge of the '
+                                'table near its start needs one typed')
+        f.addRow('Box (keV)', self.boxEdit)
+        self.fittedCheck = QCheckBox('Fit each point')
+        self.fittedCheck.setObjectName('fluoExafsFittedCheckBox')
+        self.fittedCheck.setToolTip('Each point\'s line fitted (Fit lines, lss_core.exafs.fitted) instead of summed '
+                                    'over the box; slower')
+        f.addRow(self.fittedCheck)
+        self.boxEdit.editingFinished.connect(self.box_typed)
+        self.fittedCheck.toggled.connect(lambda on: self.model.change(exafs_fit=bool(on)))
+        return box
+
+    def box_typed(self):
+        text = self.boxEdit.text().strip()
+        if not text:
+            self.typed_error = ''
+            self.model.change(exafs_window=None)
+            return
+        try:
+            box = parse_range(text)
+        except ValueError as e:
+            self.typed_error = 'Box (keV): %s' % e       # kept over the redraw, as the Range's
+            self.status.setText(self.typed_error)
+            return
+        self.typed_error = ''
+        self.model.change(exafs_window=box)
 
     # ---- the right side
     def _xfntr_view(self):
@@ -750,8 +780,19 @@ class ReducePage(QWidget):
     def _exafs_view(self):
         w = QWidget()
         w.setObjectName('fluoExafsView')
-        QVBoxLayout(w)
-        return w                                      # Task 7 fills it
+        v = QVBoxLayout(w)
+        v.setContentsMargins(0, 0, 0, 0)
+        c1, self.figMu, self.canMu = figure_card('mu(E) of each scan', height=300)
+        c1.setObjectName('fluoExafsMuCard')
+        c1.setToolTip('mu = IF / I0 at each point ± its error (lss_core.exafs; the absorbers and the monitor as the '
+                      'notes say), each scan in its colour')
+        v.addWidget(c1, 3)
+        c2, self.figIF, self.canIF = figure_card('I0 and IF against energy', height=200)
+        c2.setObjectName('fluoExafsCountsCard')
+        c2.setToolTip('I0, the monitor (left axis), and IF, the line\'s counts in the box (right axis), at each '
+                      'point')
+        v.addWidget(c2, 2)
+        return w
 
     # ---- events
     def showEvent(self, ev):
@@ -770,7 +811,10 @@ class ReducePage(QWidget):
                                     bool(st.get('recommended'))),
                                    (self.elementsCheck, self.elementsCheck.setChecked, bool(st.get('elements'))),
                                    (self.xCombo, self.xCombo.setCurrentIndex,
-                                    max(self.xCombo.findData(st.get('x', 'qz')), 0))):
+                                    max(self.xCombo.findData(st.get('x', 'qz')), 0)),
+                                   (self.boxEdit, self.boxEdit.setText,
+                                    '%g:%g' % tuple(st['exafs_window']) if st.get('exafs_window') else ''),
+                                   (self.fittedCheck, self.fittedCheck.setChecked, bool(st.get('exafs_fit')))):
             wdg.blockSignals(True)
             setter(value)
             wdg.blockSignals(False)
@@ -945,7 +989,36 @@ class ReducePage(QWidget):
         self.canM.draw_idle()
 
     def draw_exafs(self):
-        """Task 7."""
+        from views.plot import SCAN_COLOURS
+        r = self.model.result
+        self.figMu.clf()
+        self.figIF.clf()
+        ax, ax0 = self.figMu.add_subplot(111), self.figIF.add_subplot(111)
+        if r is None or r.exafs is None:
+            text = status_text(self.model) or 'No EXAFS curve'
+            message_on(ax, text)
+            message_on(ax0, '')
+            self.canMu.draw_idle()
+            self.canIF.draw_idle()
+            return
+        rows = np.asarray(r.exafs.rows, float)
+        sc = np.atleast_1d(np.asarray(r.exafs.scans))
+        groups = [(s, rows[sc == s]) for s in sorted(set(sc.tolist()))] if len(sc) == len(rows) else [(None, rows)]
+        ax1 = ax0.twinx()
+        for k, (s, g) in enumerate(groups):
+            col = SCAN_COLOURS[k % len(SCAN_COLOURS)]
+            label = 'S# %d' % s if s is not None else 'all'
+            ax.errorbar(g[:, 0], g[:, 3], g[:, 4], fmt='o-', ms=2, lw=0.8, color=col, label=label)
+            ax0.plot(g[:, 0], g[:, 1], '-', lw=0.8, color=col)
+            ax1.plot(g[:, 0], g[:, 2], ':', lw=0.8, color=col)
+        ax.set_xlabel('Energy (eV)')
+        ax.set_ylabel('mu')
+        ax.legend(fontsize=7, frameon=False)
+        ax0.set_xlabel('Energy (eV)')
+        ax0.set_ylabel('I0 (—)')
+        ax1.set_ylabel('IF (···)')
+        self.canMu.draw_idle()
+        self.canIF.draw_idle()
 
 
 PAGES = {'raw': RawPage, 'reduce': ReducePage}

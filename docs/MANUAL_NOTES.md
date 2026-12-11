@@ -1348,6 +1348,8 @@ stable (burn tests), the confident 5 % time.
       Elements show (display only).
     - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
       once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
+    - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
+      typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
   - **Calculations › g_l2 and g_l3 dialogs** (main window, 2026-12-10, #399): their text lines and the absorber
     ratio's fields come from `lss_core.alignment` (`geometry_lines`, `absorber_fields`), one copy with the
     Alignment page; the numbers are as before. The g_l3 dialog's last-but-one line now reads "new (g_l2-g_l3)"
