@@ -2,10 +2,18 @@
 experiment layout's part 2): the window's rows, command, recipe settings, limits, notices, list tooltip, per-element
 rows and Fit check numbers on synthetic series are those it gave before the move, written once by the unmodified
 window into tests/reference/fitlines_window/ (LSS_UPDATE_FITLINES_GOLDEN=1, by hand, as LSS_UPDATE_CRASHES=1
-writes the crash baselines). rtol 1e-8; strings exact."""
+writes the crash baselines). Strings exact. Numbers out of a fit (the rows' I and dI, XeRay's, the per-element
+I/dI/centre/FWHM/chi2_dof, the Elements page's numbers, the limits and the width's error, the Fit check's fitted
+rows, markers, view and partner ratios: ``FITTED``) at rtol 1e-6, since a least-squares fit's last digits follow
+the float kernel (BLAS, SIMD, libm): measured under other OpenBLAS kernels, a per-element chi2_dof moved by 1.3e-7
+relative, the same before and after the move (#482: CI's runners differ); a per-element centre offset, a difference
+of two such centres, within ``ABS_OFFSET_KEV``. Pure arithmetic (energies, sums,
+normalisations, recipes' numbers) at rtol 1e-8. The per-element spectra of the Elements page's point are compared as
+a digest (``_digest``), not channel by channel."""
 import json
 import math
 import os
+import re
 
 import numpy as np
 import pytest
@@ -18,6 +26,21 @@ GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reference', '
 UPDATE = os.environ.get('LSS_UPDATE_FITLINES_GOLDEN') == '1'
 XF_RANGE = '5600:7200'                    # eV, the synthetic XFNTR line's (test_gui_mca_fit_check's WINDOW)
 EL_RANGE = '4600:5400'                    # eV, the seven-element file's (test_gui_mca_elements)
+RTOL_FIT, RTOL_ARITH = 1e-6, 1e-8
+# a per-element centre_offset is the difference of two fitted centres of about 5 keV, so its kernel noise is
+# absolute, not relative to the small offset: 6e-10 keV measured (1-5e-6 relative); compared within 1e-7 keV
+ABS_OFFSET_KEV = 1e-7
+# the paths (as _same names them) of numbers out of a fit; every other number is arithmetic
+FITTED = re.compile(r'''(
+    ^[^.\[]+\.rows\[\d+\]\[[3-6]\]$             # the rows' I, dI, I_xeray, dI_xeray
+  | \.elements\.rows\[\d+\]\[(4|5|7|8|9)\]$     # per element: I, dI, centre, fwhm, chi2_dof
+  | \.point\.(combined|each)\.                  # the Elements page's numbers
+  | \.(limits|width_err)\[0\]                   # #366's limits, #420's error from the sum's width (not the step)
+  | \.lines_fit\.(noise_used|error_scale)$      # the noise measured, the recommender's error scale
+  | _check\.(markers|view)\[                    # the Fit check: the fitted line's markers and its view
+  | _check\.partner\.(ratio|ratio_err)\[        # the Kbeta/Kalpha ratios
+  | _check\.rows\.(y|dy|xeray|net)(\[|$)        # the Fit check's fitted rows
+)''', re.X)
 
 
 def _plain(v):
@@ -50,8 +73,10 @@ def _same(got, want, where):
             _same(g, w, '%s[%d]' % (where, i))
     elif isinstance(want, float) and not isinstance(want, bool):
         assert isinstance(got, (int, float)), where
-        assert (math.isnan(got) and math.isnan(want)) or math.isclose(got, want, rel_tol=1e-8, abs_tol=1e-300), \
-            '%s: %r != %r' % (where, got, want)
+        rtol = RTOL_FIT if FITTED.search(where) else RTOL_ARITH
+        atol = ABS_OFFSET_KEV if where.endswith('.centre_offset') else 1e-300
+        assert (math.isnan(got) and math.isnan(want)) or math.isclose(got, want, rel_tol=rtol, abs_tol=atol), \
+            '%s: %r != %r (rtol %g, atol %g)' % (where, got, want, rtol, atol)
     else:
         assert got == want, '%s: %r != %r' % (where, got, want)
 
@@ -138,11 +163,29 @@ def test_recommended_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     _check('recommended', _state(w, recorder))
 
 
+DIGEST_AT = (0, 250, 500, 750, 999)          # the channels sampled
+
+
+def _digest(series):
+    """A per-element series (energy keV, y, sigma) as a few numbers, in place of its 1000 channels (0.9 MB of golden
+    files): its length, first and last energy and NaN count (a calibration), Σy (a factor), Σ(y·E) (an axis), Σy²,
+    Σσ² (an error model) and y, σ at DIGEST_AT (the element and point). elements_series is element-wise arithmetic,
+    so a change anywhere moves one of them."""
+    if series is None:
+        return None
+    a = np.asarray(series, float)
+    e, y, s = a[:, 0], a[:, 1], a[:, 2]
+    return dict(n=len(a), e_first=e[0], e_last=e[-1], nan=int(np.isnan(a).sum()), sum_y=np.nansum(y),
+                sum_ye=np.nansum(y * e), sum_yy=np.nansum(y * y), sum_ss=np.nansum(s * s),
+                at={str(i): [y[i], s[i]] for i in DIGEST_AT if i < len(a)})
+
+
 def _point(p):
-    """The Elements page's numbers of one point (MainWindow.mcaElementsPoint), the fit objects left out."""
+    """The Elements page's numbers of one point (MainWindow.mcaElementsPoint), the fit objects left out, each
+    element's series as its digest."""
     if p is None:
         return None
-    return dict(series=p['series'], combined=p['combined'],
+    return dict(series={e: _digest(s) for e, s in p['series'].items()}, combined=p['combined'],
                 each={e: {k: v for k, v in g.items() if k != 'result'} for e, g in p['each'].items()})
 
 
