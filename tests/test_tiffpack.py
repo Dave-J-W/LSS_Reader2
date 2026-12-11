@@ -280,3 +280,27 @@ def test_the_command_line(tmp_path, capsys):
     assert 'frames compressed' in capsys.readouterr().out
     assert tiffpack.main([str(src), str(src / 'x')]) == 2
     assert 'inside the source' in capsys.readouterr().err
+
+
+def _private_frames():
+    import private_data
+    found = []
+    for sub in ('pilatus', 'pilatus1m'):
+        files = sorted(glob.glob(private_data.bu('*', sub, '*.tif')))
+        found += files[::max(1, len(files) // 20)]          # a spread of each set
+    return found
+
+
+@pytest.mark.private
+def test_the_private_frames_compress_exactly(tmp_path):
+    """Rule 16 in spirit: the private 100K and 1M frames, each compressed and checked (the local run on 14 030
+    older frames, #581: every one exact, 4.1 % and 11.2 % of their size)."""
+    frames = _private_frames()
+    if not frames:
+        pytest.skip('private frames not present')
+    kept = []
+    for i, p in enumerate(frames):
+        action, note = tiffpack.pack_file(p, str(tmp_path / ('%d.tif' % i)))
+        if action != tiffpack.DEFLATED and note != 'already compressed':
+            kept.append((i, note))
+    assert kept == []
