@@ -1,0 +1,444 @@
+"""What every experiment of the experiment layout shares (#399): the background thread, the model's life cycle
+(open a SPEC file, put a series on show, reduce it in a thread, keep the result, save it), the Input group and the
+small widgets of a page.
+
+An experiment is a subclass of ``ExperimentModel`` that says which routed series it keeps (``KINDS``), what its
+settings are (``DEFAULTS``), how settings are checked (``check``), and which ``lss_core`` call makes its result
+(``job``). No number is computed here: ``job`` hands the series to the core, in a ``Worker`` thread, and the page
+draws what comes back. Reflectivity (``expgui/refl.py``) was the first; its model is ``ReflModel``.
+"""
+import os
+
+import numpy as np
+from PyQt5.QtCore import QObject, QThread, Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame, QGroupBox, QLabel, QLineEdit,
+                             QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+
+MUTED = '#6b7280'
+COMMAND_SHOWN = 40                  # characters of a scan's command on a selector row (the whole in its tooltip)
+
+
+# ---------------------------------------------------------------- the background thread
+
+_LIVE = set()
+
+
+class Worker(QThread):
+    """Runs ``fn`` in a thread; ``done`` carries its result or the exception. Kept alive in ``_LIVE`` until it
+    finishes, so closing a page never destroys a running thread."""
+    done = pyqtSignal(object)
+
+    def __init__(self, fn):
+        super().__init__(None)
+        self.fn = fn
+        _LIVE.add(self)
+        self.finished.connect(lambda: _LIVE.discard(self))
+
+    def run(self):
+        try:
+            self.done.emit(self.fn())
+        except Exception as e:             # noqa: BLE001 (shown on the page, never raised in Qt)
+            import traceback
+            e.trace = traceback.format_exc()
+            self.done.emit(e)
+
+
+def wait_workers(timeout_ms=60000):
+    """Wait for every reduction in flight (tests, closing)."""
+    from PyQt5.QtWidgets import QApplication
+    for w in list(_LIVE):
+        w.wait(timeout_ms)
+    QApplication.processEvents()
+
+
+# ---------------------------------------------------------------- scans, labels, the output folder
+
+def parse_scans(text):
+    """'6-9, 12' -> [6, 7, 8, 9, 12]."""
+    out = []
+    for part in str(text).replace(';', ',').split(','):
+        part = part.strip().replace('–', '-')
+        if not part:
+            continue
+        if '-' in part:
+            a, b = [int(x) for x in part.split('-', 1)]
+            out.extend(range(min(a, b), max(a, b) + 1))
+        else:
+            out.append(int(part))
+    return sorted(set(out))
+
+
+def scans_text(scans):
+    scans = sorted(scans)
+    if len(scans) > 2 and scans == list(range(scans[0], scans[-1] + 1)):
+        return '%d-%d' % (scans[0], scans[-1])
+    return ', '.join(str(s) for s in scans)
+
+
+def series_label(scans):
+    scans = sorted(scans)
+    if not scans:
+        return ''
+    return 'S# %d' % scans[0] if len(scans) == 1 else 'S# %d–%d' % (scans[0], scans[-1])
+
+
+def default_out_dir(spec):
+    """The output folder when none is chosen: beside the user's other reader output, never beside the data
+    (AGENTS.md rule 7): ~/.lss_reader/experiment_layout/<SPEC file name>, or under $LSS_READER_LAYOUT_OUT when
+    set (the tests: each test process its own folder, #454; before, the sweep's parallel workers saved the same
+    ~/.lss_reader workbook and one's os.replace took another's .tmp)."""
+    root = os.environ.get('LSS_READER_LAYOUT_OUT') or os.path.join(os.path.expanduser('~'), '.lss_reader',
+                                                                    'experiment_layout')
+    return os.path.join(root, os.path.basename(spec))
+
+
+def experiment_name(model):
+    """The experiment's name as the layout shows it (``expgui.layout.EXPERIMENTS``), or 'this experiment'."""
+    from expgui import layout
+    return layout.EXP_NAME.get(getattr(model, 'NAME', ''), 'this experiment')
+
+
+# ---------------------------------------------------------------- the model
+
+class ExperimentModel(QObject):
+    """One experiment's state, shared by its pages: the open SPEC file (``lss_core.Experiment``), the series of
+    ``KINDS`` routed to it, the series on show, the settings, the last result, the workbook in the output folder.
+
+    A subclass gives ``KINDS``, ``NAME``, ``DEFAULTS`` and ``job`` (the core call that makes a result); it may give
+    ``check`` (settings that can't be read), ``accept`` and ``reject`` (where a result or a failure is kept),
+    ``reset`` (its own results cleared), ``busy_text`` and ``save``."""
+    seriesChanged = pyqtSignal()          # another series on show (its frames, no result yet)
+    busy = pyqtSignal(str)                # a reduction started: what
+    reduced = pyqtSignal()                # a new result (or an error: ``error``)
+    saved = pyqtSignal(str)               # a result saved in the workbook: its id
+
+    KINDS = ()                            # the routed series kinds this experiment keeps (lss_core.series)
+    NAME = ''                             # the experiment id, as in expgui.layout.EXPERIMENTS
+    DEFAULTS = {}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.exp = None
+        self.spec = None
+        self.out_dir = None
+        self.series = []                 # dicts: label, scans, kind (of KINDS only)
+        self.scans = []                  # the series on show
+        self.label = ''
+        self.settings = dict(self.DEFAULTS)
+        self.result = None
+        self.error = None
+        self.made_with = None            # (scans, settings key) of the result
+        self.running = False
+        self.pending = False             # settings changed while reducing: once more afterwards
+        self.saved_keys = {}             # (scans, settings key) -> id: never saved twice
+        self.last_saved = None
+        self.auto_save = True
+        self._frames = None
+
+    # ---- the file
+    def open(self, spec, out_dir=None, series=None):
+        """Open the SPEC file ``spec``; keep the routed ``series`` ((label, scans, kind), of ``KINDS``); the output
+        folder is ``out_dir``, else ``default_out_dir`` (never beside the data)."""
+        from lss_core.experiment import Experiment
+        self.exp = Experiment(spec)
+        self.spec = spec
+        self.out_dir = out_dir or default_out_dir(spec)
+        os.makedirs(self.out_dir, exist_ok=True)
+        self.series = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or []) if k in self.KINDS]
+        self.reset()
+        self.scans, self.label, self._frames = [], '', None
+        self.saved_keys = {}
+        self.seriesChanged.emit()
+
+    def reset(self):
+        """Clear the result of the series on show (``open`` and ``select`` call it); a subclass clears its own."""
+        self.result, self.error, self.made_with = None, None, None
+
+    def select(self, scans, label=None):
+        """Put a series on show (its frames are read on demand)."""
+        self.scans = sorted(int(n) for n in scans)
+        self.label = label or series_label(self.scans)
+        self._frames = None
+        self.reset()
+        self.seriesChanged.emit()
+
+    def frames(self):
+        if self._frames is None:
+            self._frames = list(self.exp.frames(self.scans)) if self.exp is not None and self.scans else []
+        return self._frames
+
+    def all_scans(self):
+        """Every scan of the open file, in scan order: (number, command, points), for the scan selector."""
+        if self.exp is None:
+            return []
+        out = []
+        for n in sorted(self.exp.scans):
+            s = self.exp.scans[n]
+            points = max((np.shape(v)[0] for v in s.columns.values() if np.ndim(v)), default=0)
+            out.append((int(n), s.command, int(points)))
+        return out
+
+    # ---- reducing
+    def settings_key(self, st=None):
+        st = st or self.settings
+        return tuple(sorted((k, str(v)) for k, v in st.items()))
+
+    def current(self):
+        """Whether the result on show was made from the series and settings on show."""
+        return self.made_with == (tuple(self.scans), self.settings_key())
+
+    def check(self, settings):
+        """Raise ValueError, with a sentence, for settings that can't be read (before any thread starts)."""
+
+    def busy_text(self, scans, settings):
+        """What the status says while ``scans`` are reduced."""
+        return 'Reducing %s (%d scan%s)…' % (series_label(scans), len(scans), '' if len(scans) == 1 else 's')
+
+    def job(self, exp, scans, settings):
+        """The core call(s) that make the result of ``scans`` with ``settings`` (a copy), run in the Worker thread:
+        no Qt object may be touched here. Returns the result; an exception becomes ``error``."""
+        raise NotImplementedError('%s has no reduction' % type(self).__name__)
+
+    def accept(self, out):
+        """Keep a good result (``job``'s return value)."""
+        self.result = out
+
+    def reject(self, err):
+        """Keep a failed reduction's exception: the result goes."""
+        self.error, self.result = err, None
+
+    def reduce(self):
+        """Reduce the series on show with the settings, in the background (once more after a change made while
+        reducing)."""
+        if self.exp is None or not self.scans:
+            return False
+        if self.running:
+            self.pending = True
+            return False
+        try:
+            self.check(self.settings)
+        except ValueError as e:
+            self.error = e
+            self.reduced.emit()
+            return False
+        scans, key, st = list(self.scans), self.settings_key(), dict(self.settings)
+        exp = self.exp
+        self.running, self.pending = True, False
+        self.busy.emit(self.busy_text(scans, st))
+        w = Worker(lambda: self.job(exp, scans, st))
+        w.context = (scans, key, st)
+        # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
+        # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
+        w.done.connect(self._worker_done)
+        self._worker = w
+        w.start()
+        return True
+
+    @pyqtSlot(object)
+    def _worker_done(self, out):
+        w = self.sender()
+        if w is not None:
+            self._reduced(out, *w.context)
+
+    def reduce_series(self, scans, label=None):
+        """The hook for reduce on arrival (the plan's §5, another session's pipeline): put ``scans`` on show and
+        reduce them."""
+        self.select(scans, label)
+        return self.reduce()
+
+    def _reduced(self, out, scans, key, st):
+        self.running = False
+        if scans != list(self.scans):              # another series went on show meanwhile: drop this one
+            if self.pending:
+                self.reduce()
+            return
+        if isinstance(out, Exception):
+            self.reject(out)
+        else:
+            self.error = None
+            self.accept(out)
+            self.made_with = (tuple(scans), key)
+        self.reduced.emit()
+        if self.result is not None and self.auto_save and not self.pending:
+            try:
+                self.save(auto=True, settings=st)
+            except Exception as e:                 # noqa: BLE001 (said on the page)
+                self.error = e
+                self.reduced.emit()
+        if self.pending:
+            self.reduce()
+
+    # ---- saving
+    def workbook_path(self):
+        from lss_core import workbook
+        return workbook.path_for(self.spec, self.out_dir)
+
+    def save(self, auto=False, note='', settings=None):
+        """The result into the workbook in the output folder; returns its id, or None (here: nothing saved)."""
+        return None
+
+
+# ---------------------------------------------------------------- shared widgets
+
+def figure_card(caption, height=200):
+    """A titled card holding one matplotlib canvas: (card, figure, canvas)."""
+    from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
+    from matplotlib.figure import Figure
+    card = QFrame()
+    card.setFrameShape(QFrame.StyledPanel)
+    v = QVBoxLayout(card)
+    v.setContentsMargins(4, 4, 4, 4)
+    cap = QLabel(caption)
+    cap.setWordWrap(True)
+    cap.setStyleSheet('font-weight: 600;')
+    v.addWidget(cap)
+    fig = Figure(figsize=(4, 3), layout='constrained')
+    canvas = FigureCanvasQTAgg(fig)
+    canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+    canvas.setMinimumHeight(height)
+    v.addWidget(canvas, 1)
+    bar = NavigationToolbar2QT(canvas, card)
+    bar.setIconSize(bar.iconSize() * 0.7)
+    v.addWidget(bar)
+    card.caption = cap
+    return card, fig, canvas
+
+
+def message_on(ax, text):
+    ax.clear()
+    ax.set_axis_off()
+    ax.text(0.5, 0.5, text, ha='center', va='center', wrap=True, color=MUTED, transform=ax.transAxes)
+
+
+def left_column(title, tip=''):
+    """(scroll area, layout) of a page's left column, with its title."""
+    left = QWidget()
+    lv = QVBoxLayout(left)
+    lv.setContentsMargins(0, 0, 0, 0)
+    t = QLabel('<b>%s</b>' % title)
+    t.setToolTip(tip)
+    lv.addWidget(t)
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(left)
+    scroll.setMinimumWidth(290)
+    scroll.setMaximumWidth(360)
+    return scroll, lv
+
+
+def selector_row(number, command, points):
+    """A scan selector row's text: "S# n  command  (k pts)", the command cut to ``COMMAND_SHOWN`` characters."""
+    return 'S# %d  %s  (%d pts)' % (number, command[:COMMAND_SHOWN], points)
+
+
+class SeriesBox(QGroupBox):
+    """The Input group: the experiment's series, the one on show chosen here, typed, picked from every scan of the
+    file (``selector``), or double-clicked in the Data dock.
+
+    ``kinds``: the series kinds listed; ``prefix``: the objectNames' prefix ('refl', 'align', …);
+    ``reduce_on_choose``: reduce at once when a series is chosen; ``selector``: add the list of every scan."""
+
+    def __init__(self, model, kinds, prefix, title='Input', reduce_on_choose=True, selector=False):
+        super().__init__(title)
+        self.model, self.kinds, self.prefix = model, tuple(kinds), prefix
+        self.reduce_on_choose = reduce_on_choose
+        name = experiment_name(model)
+        f = QFormLayout(self)
+        self.combo = QComboBox()
+        self.combo.setObjectName('%sSeriesComboBox_%s' % (prefix, self.kinds[0]))
+        self.combo.setToolTip('The series of this experiment in the open SPEC file, as the scan identification '
+                              '(lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts '
+                              'it on show on every page of %s' % name)
+        f.addRow('Series', self.combo)
+        self.scansEdit = QLineEdit()
+        self.scansEdit.setObjectName('%sScansLineEdit_%s' % (prefix, self.kinds[0]))
+        self.scansEdit.setPlaceholderText('or scans: 6-9, 12')
+        self.scansEdit.setToolTip('Scans typed by hand ("6-9, 12"), for a series the identification missed; '
+                                  'Return puts them on show')
+        f.addRow('Scans', self.scansEdit)
+        self.scanList = self.useButton = None
+        self._listed_for = False         # the Experiment the selector lists (False: not listed yet)
+        if selector:
+            self.scanList = QListWidget()
+            self.scanList.setObjectName('%sScanSelector' % prefix)
+            self.scanList.setSelectionMode(QAbstractItemView.ExtendedSelection)
+            self.scanList.setMinimumHeight(140)
+            self.scanList.setToolTip('Every scan of the open SPEC file, whatever the identification made of it: '
+                                     'select one or several (Ctrl, Shift) and press Use selected to put them on '
+                                     'show on every page of %s. A row\'s tooltip holds its whole command' % name)
+            f.addRow(self.scanList)
+            self.useButton = QPushButton('Use selected')
+            self.useButton.setObjectName('%sUseSelectedButton' % prefix)
+            self.useButton.setToolTip('Put the selected scans on show as one series%s' % (
+                ', and reduce them' if reduce_on_choose else ''))
+            self.useButton.clicked.connect(self.use_selected)
+            f.addRow(self.useButton)
+        self.combo.activated.connect(self.chosen)
+        self.scansEdit.returnPressed.connect(self.typed)
+        model.seriesChanged.connect(self.refill)
+        self.refill()
+
+    def series(self):
+        return [s for s in self.model.series if s['kind'] in self.kinds]
+
+    def shows(self):
+        """Whether choosing in this box puts a series on show (and so the box follows the series on show)."""
+        return True
+
+    def refill(self):
+        self.combo.blockSignals(True)
+        self.combo.clear()
+        ss = self.series()
+        if not ss:
+            self.combo.addItem('none in this file' if self.model.exp is not None else 'open a SPEC file')
+        for s in ss:
+            self.combo.addItem('%s · %s' % (s['label'], s['kind']), s['scans'])
+        if self.shows() and self.model.scans:
+            k = self.combo.findData(self.model.scans)
+            if k >= 0:
+                self.combo.setCurrentIndex(k)
+        self.combo.blockSignals(False)
+        if self.model.scans and self.shows():
+            self.scansEdit.setText(scans_text(self.model.scans))
+        self.refill_selector()
+
+    def refill_selector(self):
+        """The selector's rows, listed again only when another file is open (a selection survives a select)."""
+        if self.scanList is None or self._listed_for is self.model.exp:
+            return
+        self._listed_for = self.model.exp
+        self.scanList.clear()
+        for n, command, points in self.model.all_scans():
+            it = QListWidgetItem(selector_row(n, command, points))
+            it.setData(Qt.UserRole, n)
+            it.setToolTip('S# %d: %s (%d points)' % (n, command, points))
+            self.scanList.addItem(it)
+        self.useButton.setEnabled(self.scanList.count() > 0)
+
+    def chosen(self, k):
+        scans = self.combo.itemData(k)
+        if scans and self.shows():
+            self.model.select(scans, self.combo.itemText(k).split(' · ')[0])
+            if self.reduce_on_choose:
+                self.model.reduce()
+
+    def typed(self):
+        try:
+            scans = parse_scans(self.scansEdit.text())
+        except ValueError:
+            self.scansEdit.setStyleSheet('color: #a00000;')
+            return
+        self.scansEdit.setStyleSheet('')
+        if scans:
+            self.model.select(scans)
+            if self.reduce_on_choose:
+                self.model.reduce()
+
+    def use_selected(self):
+        """The selector's selected scans on show, as one series."""
+        scans = sorted(int(it.data(Qt.UserRole)) for it in self.scanList.selectedItems())
+        if not scans:
+            return
+        self.model.select(scans)
+        if self.reduce_on_choose:
+            self.model.reduce()

@@ -7,7 +7,8 @@ settings are set once and every stage uses them.
 - ``ReflModel``: the open SPEC file (``lss_core.Experiment``), the series on show, the settings, the last result
   and its join checks, the workbook in the output folder. Every reduction is ``Experiment.reflectivity``: the code
   the reader's Ref Patch and scripts use, so no number here can differ from theirs. Reductions run in a background
-  thread; the window stays usable.
+  thread; the window stays usable. Its life cycle, the thread and the Input group are every experiment's
+  (``expgui/base.py``); what is Reflectivity's own is here.
 - ``RawPage``: the series' frames as a movie with the boxes Ref Patch sums (``reflectivity.frame_row``), the ROI and
   background counts against Qz, Monc and the absorber per point.
 - ``ReducePage``: the settings, Reduce (by itself after a change), the reflectivity atlas (#449, ``expgui.atlas``:
@@ -25,11 +26,15 @@ import math
 import os
 
 import numpy as np
-from PyQt5.QtCore import QObject, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
+from PyQt5.QtCore import QTimer, Qt, pyqtSignal
 from PyQt5.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QPushButton,
-                             QScrollArea, QSizePolicy, QSlider, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout,
-                             QWidget)
+                             QSlider, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from . import base
+# the shared machinery (expgui/base.py), importable from here as before: the tests and atlas.py use these names
+from .base import (MUTED, _LIVE, ExperimentModel, Worker, default_out_dir, figure_card, left_column,  # noqa: F401
+                   message_on, parse_scans, scans_text, series_label, wait_workers)
 
 DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0.0217, qoff=0.0, norm=None,
                 errors='default', low_qz_slit=False, roi_bad_pixel=False, between_scans=False, drops=None,
@@ -37,40 +42,6 @@ DEFAULTS = dict(slit='21,11', bg_offset=0.5, direction='H', method='joint', qc=0
 ROI_BAD_PIXEL_FACTOR = 10           # the owner, 2026-12-02 (#395): when the pass is used, the factor is 10
 ERRORS = (('default', 'budget, counting × 1.12 (default)'), ('budget', 'budget'), ('legacy', 'legacy'))
 from views.plot import SCAN_COLOURS
-MUTED = '#6b7280'
-
-
-# ---------------------------------------------------------------- the background thread
-
-_LIVE = set()
-
-
-class Worker(QThread):
-    """Runs ``fn`` in a thread; ``done`` carries its result or the exception. Kept alive in ``_LIVE`` until it
-    finishes, so closing a page never destroys a running thread."""
-    done = pyqtSignal(object)
-
-    def __init__(self, fn):
-        super().__init__(None)
-        self.fn = fn
-        _LIVE.add(self)
-        self.finished.connect(lambda: _LIVE.discard(self))
-
-    def run(self):
-        try:
-            self.done.emit(self.fn())
-        except Exception as e:             # noqa: BLE001 (shown on the page, never raised in Qt)
-            import traceback
-            e.trace = traceback.format_exc()
-            self.done.emit(e)
-
-
-def wait_workers(timeout_ms=60000):
-    """Wait for every reduction in flight (tests, closing)."""
-    from PyQt5.QtWidgets import QApplication
-    for w in list(_LIVE):
-        w.wait(timeout_ms)
-    QApplication.processEvents()
 
 
 # ---------------------------------------------------------------- the model
@@ -112,52 +83,30 @@ def script_line(scans, st):
     return 'ref = exp.reflectivity(%r, %s)' % (list(scans), ', '.join(parts))
 
 
-class ReflModel(QObject):
-    """The Reflectivity experiment's state, shared by its four pages."""
-    seriesChanged = pyqtSignal()          # another series on show (its frames, no result yet)
-    busy = pyqtSignal(str)                # a reduction started: what
-    reduced = pyqtSignal()                # a new result (or an error: ``error``)
-    saved = pyqtSignal(str)               # a result saved in the workbook: its id
+class ReflModel(ExperimentModel):
+    """The Reflectivity experiment's state, shared by its four pages (the life cycle is ``ExperimentModel``'s)."""
     burnDone = pyqtSignal()
+
+    KINDS = ('reflectivity', 'burn-ref')
+    NAME = 'reflectivity'
+    DEFAULTS = DEFAULTS
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.exp = None
-        self.spec = None
-        self.out_dir = None
-        self.series = []                 # dicts: label, scans, kind (reflectivity and burn-ref only)
-        self.scans = []                  # the series on show
-        self.label = ''
-        self.settings = dict(DEFAULTS)
-        self.result = None
         self.checks = []
         self.atlas = None                # lss_core.atlas.Atlas of the result (#449), made with it
-        self.error = None
-        self.made_with = None            # (scans, settings) of the result
-        self.running = False
-        self.pending = False             # settings changed while reducing: once more afterwards
-        self.saved_keys = {}             # (scans, settings key) -> id: never saved twice
-        self.last_saved = None
         self.burn = None
         self.burn_error = None
         self.burn_scan = None
-        self._frames = None
-        self.auto_save = True
 
     # ---- the file
     def open(self, spec, out_dir=None, series=None):
-        from lss_core.experiment import Experiment
-        self.exp = Experiment(spec)
-        self.spec = spec
-        self.out_dir = out_dir or default_out_dir(spec)
-        os.makedirs(self.out_dir, exist_ok=True)
-        self.series = [dict(label=l, scans=list(s), kind=k) for l, s, k in (series or [])
-                       if k in ('reflectivity', 'burn-ref')]
-        self.result, self.checks, self.error, self.made_with = None, [], None, None
+        super().open(spec, out_dir, series)
         self.burn, self.burn_error, self.burn_scan = None, None, None
-        self.scans, self.label, self._frames = [], '', None
-        self.saved_keys = {}
-        self.seriesChanged.emit()
+
+    def reset(self):
+        self.settings['drops'] = self.settings['factors'] = None     # a join's choices belong to its series
+        self.result, self.checks, self.error, self.made_with, self.atlas = None, [], None, None, None
 
     def reflectivity_series(self):
         return [s for s in self.series if s['kind'] == 'reflectivity']
@@ -165,110 +114,34 @@ class ReflModel(QObject):
     def burn_series(self):
         return [s for s in self.series if s['kind'] == 'burn-ref']
 
-    def select(self, scans, label=None):
-        """Put a series on show (its frames are read on demand)."""
-        self.scans = sorted(int(n) for n in scans)
-        self.label = label or series_label(self.scans)
-        self._frames = None
-        self.settings['drops'] = self.settings['factors'] = None     # a join's choices belong to its series
-        self.result, self.checks, self.error, self.made_with, self.atlas = None, [], None, None, None
-        self.seriesChanged.emit()
-
-    def frames(self):
-        if self._frames is None:
-            self._frames = list(self.exp.frames(self.scans)) if self.exp is not None and self.scans else []
-        return self._frames
-
     # ---- reducing
-    def settings_key(self, st=None):
-        st = st or self.settings
-        return tuple(sorted((k, str(v)) for k, v in st.items()))
+    def check(self, settings):
+        reflectivity_kwargs(settings)
 
-    def current(self):
-        """Whether the result on show was made from the series and settings on show."""
-        return self.made_with == (tuple(self.scans), self.settings_key())
+    def busy_text(self, scans, settings):
+        return 'Reducing %s (%s, %d scans)…' % (series_label(scans), settings['method'], len(scans))
 
-    def reduce(self):
-        """Reduce the series on show with the settings, in the background (once more after a change made while
-        reducing)."""
-        if self.exp is None or not self.scans:
-            return False
-        if self.running:
-            self.pending = True
-            return False
+    def job(self, exp, scans, settings):
+        """``Experiment.reflectivity``, its join checks and its atlas (#449), in the Worker thread."""
+        r = exp.reflectivity(scans, **reflectivity_kwargs(settings))
         try:
-            kw = reflectivity_kwargs(self.settings)
-        except ValueError as e:
-            self.error = e
-            self.reduced.emit()
-            return False
-        scans, key, st = list(self.scans), self.settings_key(), dict(self.settings)
-        exp = self.exp
+            checks = exp.join_checks(scans, result=r)
+        except Exception:                          # noqa: BLE001 (the checks are a report; the result stands)
+            checks = []
+        try:                                       # the atlas (#449): what it draws, gathered once per result
+            from lss_core import atlas
+            at = atlas.atlas(exp, r, checks=checks, label=series_label(scans))
+        except Exception as e:                     # noqa: BLE001 (the page says so; the result stands)
+            at = e
+        return r, checks, at
 
-        label = series_label(scans)
+    def accept(self, out):
+        self.result, self.checks, self.atlas = out
 
-        def job():
-            r = exp.reflectivity(scans, **kw)
-            try:
-                checks = exp.join_checks(scans, result=r)
-            except Exception:                      # noqa: BLE001 (the checks are a report; the result stands)
-                checks = []
-            try:                                   # the atlas (#449): what it draws, gathered once per result
-                from lss_core import atlas
-                at = atlas.atlas(exp, r, checks=checks, label=label)
-            except Exception as e:                 # noqa: BLE001 (the page says so; the result stands)
-                at = e
-            return r, checks, at
-        self.running, self.pending = True, False
-        self.busy.emit('Reducing %s (%s, %d scans)…' % (series_label(scans), st['method'], len(scans)))
-        w = Worker(job)
-        w.context = (scans, key, st)
-        # a slot of the model, not a lambda: Qt drops the connection when the model goes (its window closed while
-        # reducing), where a lambda would call into a deleted model (CI of 0bd00b81)
-        w.done.connect(self._worker_done)
-        self._worker = w
-        w.start()
-        return True
-
-    @pyqtSlot(object)
-    def _worker_done(self, out):
-        w = self.sender()
-        if w is not None:
-            self._reduced(out, *w.context)
-
-    def reduce_series(self, scans, label=None):
-        """The hook for reduce on arrival (the plan's §5, another session's pipeline): put ``scans`` on show and
-        reduce them."""
-        self.select(scans, label)
-        return self.reduce()
-
-    def _reduced(self, out, scans, key, st):
-        self.running = False
-        if scans != list(self.scans):              # another series went on show meanwhile: drop this one
-            if self.pending:
-                self.reduce()
-            return
-        if isinstance(out, Exception):
-            self.error, self.result, self.checks, self.atlas = out, None, [], None
-        else:
-            self.error = None
-            self.result, self.checks, self.atlas = out
-            self.made_with = (tuple(scans), key)
-        self.reduced.emit()
-        if self.result is not None and self.auto_save and not self.pending:
-            try:
-                self.save(auto=True, settings=st)
-            except Exception as e:                 # noqa: BLE001 (said on the page)
-                self.error = e
-                self.reduced.emit()
-        if self.pending:
-            self.reduce()
+    def reject(self, err):
+        self.error, self.result, self.checks, self.atlas = err, None, [], None
 
     # ---- saving and exporting
-    def workbook_path(self):
-        from lss_core import workbook
-        return workbook.path_for(self.spec, self.out_dir)
-
     def save(self, auto=False, note='', settings=None):
         """The result into the workbook in the output folder (R, and R/RF when made), with its recipe; a result
         already saved with the same settings is not saved again when ``auto``. Returns the id, or None."""
@@ -336,23 +209,6 @@ class ReflModel(QObject):
         self.burnDone.emit()
 
 
-def default_out_dir(spec):
-    """The output folder when none is chosen: beside the user's other reader output, never beside the data
-    (AGENTS.md rule 7): ~/.lss_reader/experiment_layout/<SPEC file name>, or under $LSS_READER_LAYOUT_OUT when
-    set (the tests: each test process its own folder, #454; before, the sweep's parallel workers saved the same
-    ~/.lss_reader workbook and one's os.replace took another's .tmp)."""
-    root = os.environ.get('LSS_READER_LAYOUT_OUT') or os.path.join(os.path.expanduser('~'), '.lss_reader',
-                                                                    'experiment_layout')
-    return os.path.join(root, os.path.basename(spec))
-
-
-def series_label(scans):
-    scans = sorted(scans)
-    if not scans:
-        return ''
-    return 'S# %d' % scans[0] if len(scans) == 1 else 'S# %d–%d' % (scans[0], scans[-1])
-
-
 def provenance(model, st=None):
     """The one line under the result (ngui principle 5): scans, method, errors, normalisation, saved."""
     st = st or model.settings
@@ -372,136 +228,21 @@ def provenance(model, st=None):
     return ' · '.join(bits)
 
 
-# ---------------------------------------------------------------- shared widgets
+# ---------------------------------------------------------------- the Input group
 
-def figure_card(caption, height=200):
-    """A titled card holding one matplotlib canvas: (card, figure, canvas)."""
-    from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg, NavigationToolbar2QT
-    from matplotlib.figure import Figure
-    card = QFrame()
-    card.setFrameShape(QFrame.StyledPanel)
-    v = QVBoxLayout(card)
-    v.setContentsMargins(4, 4, 4, 4)
-    cap = QLabel(caption)
-    cap.setWordWrap(True)
-    cap.setStyleSheet('font-weight: 600;')
-    v.addWidget(cap)
-    fig = Figure(figsize=(4, 3), layout='constrained')
-    canvas = FigureCanvasQTAgg(fig)
-    canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-    canvas.setMinimumHeight(height)
-    v.addWidget(canvas, 1)
-    bar = NavigationToolbar2QT(canvas, card)
-    bar.setIconSize(bar.iconSize() * 0.7)
-    v.addWidget(bar)
-    card.caption = cap
-    return card, fig, canvas
-
-
-def message_on(ax, text):
-    ax.clear()
-    ax.set_axis_off()
-    ax.text(0.5, 0.5, text, ha='center', va='center', wrap=True, color=MUTED, transform=ax.transAxes)
-
-
-def left_column(title, tip=''):
-    """(scroll area, layout) of a page's left column, with its title."""
-    left = QWidget()
-    lv = QVBoxLayout(left)
-    lv.setContentsMargins(0, 0, 0, 0)
-    t = QLabel('<b>%s</b>' % title)
-    t.setToolTip(tip)
-    lv.addWidget(t)
-    scroll = QScrollArea()
-    scroll.setWidgetResizable(True)
-    scroll.setWidget(left)
-    scroll.setMinimumWidth(290)
-    scroll.setMaximumWidth(360)
-    return scroll, lv
-
-
-class SeriesBox(QGroupBox):
-    """The Input group: the experiment's series, the one on show chosen here or by a double-click in the Data
-    dock."""
+class SeriesBox(base.SeriesBox):
+    """Reflectivity's Input group (``base.SeriesBox`` with the prefix 'refl'): the reflectivity series, the one on
+    show chosen here or by a double-click in the Data dock. Only a box of ('reflectivity',) puts a series on show
+    and reduces it, as before the base."""
 
     def __init__(self, model, kinds=('reflectivity',), title='Input'):
-        super().__init__(title)
-        self.model, self.kinds = model, kinds
-        f = QFormLayout(self)
-        self.combo = QComboBox()
-        self.combo.setObjectName('reflSeriesComboBox_%s' % kinds[0])
+        super().__init__(model, kinds, 'refl', title=title, reduce_on_choose=tuple(kinds) == ('reflectivity',))
         self.combo.setToolTip('The series of this experiment in the open SPEC file, as the scan identification '
                               '(lss_core.series) found them; the Data dock shows the same, routed. Choosing one puts '
                               'it on show on every Reflectivity page')
-        f.addRow('Series', self.combo)
-        self.scansEdit = QLineEdit()
-        self.scansEdit.setObjectName('reflScansLineEdit_%s' % kinds[0])
-        self.scansEdit.setPlaceholderText('or scans: 6-9, 12')
-        self.scansEdit.setToolTip('Scans typed by hand ("6-9, 12"), for a series the identification missed; '
-                                  'Return puts them on show')
-        f.addRow('Scans', self.scansEdit)
-        self.combo.activated.connect(self.chosen)
-        self.scansEdit.returnPressed.connect(self.typed)
-        model.seriesChanged.connect(self.refill)
-        self.refill()
 
-    def series(self):
-        return [s for s in self.model.series if s['kind'] in self.kinds]
-
-    def refill(self):
-        self.combo.blockSignals(True)
-        self.combo.clear()
-        ss = self.series()
-        if not ss:
-            self.combo.addItem('none in this file' if self.model.exp is not None else 'open a SPEC file')
-        for s in ss:
-            self.combo.addItem('%s · %s' % (s['label'], s['kind']), s['scans'])
-        if self.kinds == ('reflectivity',) and self.model.scans:
-            k = self.combo.findData(self.model.scans)
-            if k >= 0:
-                self.combo.setCurrentIndex(k)
-        self.combo.blockSignals(False)
-        if self.model.scans and self.kinds == ('reflectivity',):
-            self.scansEdit.setText(scans_text(self.model.scans))
-
-    def chosen(self, k):
-        scans = self.combo.itemData(k)
-        if scans and self.kinds == ('reflectivity',):
-            self.model.select(scans, self.combo.itemText(k).split(' · ')[0])
-            self.model.reduce()
-
-    def typed(self):
-        try:
-            scans = parse_scans(self.scansEdit.text())
-        except ValueError:
-            self.scansEdit.setStyleSheet('color: #a00000;')
-            return
-        self.scansEdit.setStyleSheet('')
-        if scans:
-            self.model.select(scans)
-            self.model.reduce()
-
-
-def parse_scans(text):
-    """'6-9, 12' -> [6, 7, 8, 9, 12]."""
-    out = []
-    for part in str(text).replace(';', ',').split(','):
-        part = part.strip().replace('–', '-')
-        if not part:
-            continue
-        if '-' in part:
-            a, b = [int(x) for x in part.split('-', 1)]
-            out.extend(range(min(a, b), max(a, b) + 1))
-        else:
-            out.append(int(part))
-    return sorted(set(out))
-
-
-def scans_text(scans):
-    scans = sorted(scans)
-    if len(scans) > 2 and scans == list(range(scans[0], scans[-1] + 1)):
-        return '%d-%d' % (scans[0], scans[-1])
-    return ', '.join(str(s) for s in scans)
+    def shows(self):
+        return self.kinds == ('reflectivity',)
 
 
 # ---------------------------------------------------------------- Reduce & fit
