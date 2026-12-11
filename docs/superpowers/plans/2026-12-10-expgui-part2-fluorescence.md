@@ -49,7 +49,9 @@ mistakes not to repeat.
   controller's merge gate ("private: N passed on <sha>"); implementers never run it.
 - `expgui/refl.py`'s behaviour and pinned objectNames are unchanged: `tests/test_expgui_refl.py`,
   `tests/test_expgui_atlas.py`, `tests/test_ngui_experiments.py`, `tests/test_expgui_align.py`,
-  `tests/test_expgui_base.py`, `tests/test_expgui_window.py` pass unchanged except for appended tests.
+  `tests/test_expgui_base.py`, `tests/test_expgui_window.py` pass unchanged except for appended tests, with one
+  exception: Task 5 changes the `functional_names` sentence of `tests/test_expgui_align.py` (line 376) to name
+  Fluorescence, a deliberate "as coded" change of the registry's characterisation (rule 1), said in its commit.
 - Every main-window MCA test passes unchanged: `tests/test_gui_mca_fit_check.py`,
   `tests/test_gui_mca_fit_recommended.py`, `tests/test_gui_mca_elements.py`, `tests/test_live_mca_lines.py`,
   `tests/test_mca_run_width_words.py`, `tests/test_gui_mca_results_pane.py`, `tests/test_gui_workbook.py`. Names they
@@ -57,11 +59,18 @@ mistakes not to repeat.
   `MainWindow.mcaExperimentType`, `MainWindow.mcaBeamEnergy`), as thin delegates where the body moved.
 - The output folder is never beside the data (rule 7): tests pass `out_dir` under `tmp_path` or set
   `LSS_READER_LAYOUT_OUT`.
-- Rule 9: labels short, the why in tooltips. Rule 11: every new control has a tooltip and a `docs/MANUAL_NOTES.md`
-  line; every changed output number an `docs/OUTPUT_DECISIONS.md` row with before and after (I3 of part 1's review).
-- GUI tests assert `recorder.exceptions == []` and pass with `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait`.
+- Rule 9: labels short, the why in tooltips. Rule 11, in the commit of the task that makes the change: every new
+  control has a tooltip and a `docs/MANUAL_NOTES.md` line; every new or changed output number a row in the Defaults
+  table of `docs/OUTPUT_DECISIONS.md` (after its last row, before "## Changes of output"), with before and after (I3 of
+  part 1's review). Each task's "Trail" step names its lines; Task 10 adds only the note, the COMPARISONS row and
+  `docs/gui/experiment_layout.md`.
+- Every test that makes a Qt object, a model or a Worker (model-only tests included) takes the `recorder` fixture and
+  asserts `recorder.exceptions == []` (a slot that raises aborts PyQt5 without it); GUI tests pass with
+  `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait`.
 - Slots connected to a worker's signal are `@pyqtSlot` methods, never lambdas (part 1, CI of 0bd00b81).
 - Text a page shows and a file writes is formatted once, in `lss_core` (M4 of part 1's review).
+- Whatever `lss_core` computes for a page is computed in the job (the worker thread) and kept in the result; the GUI
+  thread only draws it and picks among what is kept (the x column, the spectrum on show).
 - Run tests with `"$(git config lss.python)" -m pytest <files> -q -n 4 -p no:cacheprovider`.
 - Stage files by name, never `git add -A` or `git add .`. Commit messages end with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Do not push. Wrap docs at 120 characters (M11).
@@ -90,42 +99,56 @@ mistakes not to repeat.
    `lss_core.series` does not route). A series is EXAFS when every scan is an `escan`, else XFNTR.
 6. **EXAFS saved and remade (better, more work):** `Experiment.exafs(scans, window=None, fitted=False, ...)`, a
    recipe method of `lss_core.live`, and a workbook kind 'exafs'. The default box is the edge's line ± 0.275 keV
-   (`exafs.default_box`, the batch tool's choice, `tests/tools/exafs_batch.py`), an OUTPUT_DECISIONS row. Export
-   writes the Athena/Larch file of one scan, or of the scans merged (`ExafsResult.merge`).
+   (`exafs.default_box`, the batch tool's choice, `tests/tools/exafs_batch.py`), an OUTPUT_DECISIONS row; it reads
+   the start energy with `exafs.scan_start_kev`, the one parse `_scan_edge` uses too (made public, not copied).
+   Export writes the Athena/Larch file of one scan, or of the scans merged (`ExafsResult.merge`).
 7. **The fluorescence burn:** `burn.from_line(dyn, ...)` makes a `BurnResult` of kind 'fluorescence' from
    `dynamics.run`'s line (t = t_mca × 60 s, errors 'given', non-finite points left out with a note), analysed by
    `burn.analyse` with `Experiment.burn`'s defaults; time axis only (no dose axis yet). `Experiment.burn_fluorescence`
    wraps both; a recipe method of `lss_core.live` (kind 'burn test').
 8. **Routing 'burn-fluo':** `series.burn_kind(detectors, dth_deg)`: 'burn-fluo' for a burn scan with the Vortex and
-   no Pilatus, else `display.kind_of('burn', dth)` as now. The window's tree selects such a series on Dynamics.
+   no Pilatus, else `display.kind_of('burn', dth)` as now. 'burn-fluo' is a routed kind beside 'burn-ref' and
+   'burn-gid', outside `series.KINDS` (which keeps 'burn'), as `tests/test_ngui_experiments.py:40` takes it;
+   `expgui/layout.py` routes it already. The window's tree selects such a series on Dynamics.
 9. **Per-element fits on the page:** the core's per-element spectra (`Experiment.fluorescence(..., elements=True)`,
-   `result.elements`) go to the window's job (`procjob.fit_elements_job`) after the sum, as the window does; the
-   window builds them from its own widgets (the Calib box), which is the same normalisation when the Calib box is
-   ticked. The private test compares the two.
+   `result.elements`, normalised per element by `Experiment._normalised` as the sum is) go to the window's job
+   (`procjob.fit_elements_job`) after the sum, as the window does. The window's own per-element arithmetic (which
+   element, which calibration, the shared-axis check, `normalise_spectrum`; `mcaElementsSeries` and
+   `mcaElementNormalised`) moves into `fitlines.elements_series`, the window passing what it reads from its widgets
+   (the Calib box, the monitor, absorber and gain factors); the golden test pins it, the Calib box ticked and
+   unticked. The private test compares the page's per-element rows with the window's on real data.
 10. **Alternative fits:** the meta tab is shown in its "waits" state (`views.mcameta.ALT_WAITS`) until fitbench's
     `fit_candidates_series` is synced; no button. A follow-up issue, not a task.
 11. **Compare:** one page with a kind box (fluorescence | exafs), an x column (frame, Qz, energy) and y (the reader's
     I or XeRay's), a linear ratio to the first ticked, and "Normalise at Qc" (`compare.normalise_at`, Qz only). Base
     gains two hooks, `item_axes(row)` and `curve(entry)`, so a saved item's columns other than its first two can be
     compared.
+12. **One writer of `exp.fluorescence(...)`'s keywords:** `fitlines.fluorescence_keywords`, moved out of the window's
+    `fluorescenceScript` (which writes only the keywords not at their default, unchanged) and called by the layout's
+    `fluorescence_recipe` with `every=True` (every keyword written, so `live.remake`'s defaults for old recipes never
+    apply). The golden test pins the window's script.
+13. **The pages draw, the job computes:** the Fit check's rows against each x column (`fitlines.check_x`), each
+    point's per-element numbers (`fitlines.elements_point`) and the Element checks (`lss_core.mcameta.
+    element_checks`) are made in `fluo_job` and kept in `FluoResult`; the pages pick among them.
 
 ## Coordination (for the controller, not a task)
 
 Post a #55 notice before Tasks 1-4 land: they change `mainwindow.py`, `lss_core/experiment.py`, `lss_core/series.py`,
-`lss_core/burn.py`, `lss_core/live.py`, `lss_core/workbook.py`, `lss_core/procjob.py`, `lss_core/exafs.py` and
-`lss_core/compare.py`. Nothing under `lss_core/fitcore/` changes. Open the follow-up issue for the Alternative fits
-page (ruling 10) when Task 6 lands.
+`lss_core/burn.py`, `lss_core/live.py`, `lss_core/workbook.py`, `lss_core/procjob.py`, `lss_core/exafs.py`,
+`expgui/window.py` (`session_from_spec`) and `docs/SYNTHETIC_DATA.md`. Tasks 5 and 9 change `expgui/base.py`, which
+Reflectivity and Alignment share, and Task 9 `lss_core/compare.py`: say so on #399 before each. Nothing under
+`lss_core/fitcore/` changes. Open the follow-up issue for the Alternative fits page (ruling 10) when Task 6 lands.
 
 ## File structure
 
 | File | Role |
 |---|---|
-| `lss_core/fitlines.py` (new) | Fit lines' orchestration without Qt: options from preferences, plan, run, outcome, recipe line, elements after the sum, the Fit check's numbers |
+| `lss_core/fitlines.py` (new) | Fit lines' orchestration without Qt: options from preferences, plan, run, outcome, the recipe's keywords and line, the per-element series and fits after the sum, the Fit check's numbers |
 | `lss_core/procjob.py` | `start(..., progress=None)`: a caller's Progress (Stop from the caller) |
 | `lss_core/experiment.py` | `FluorescenceResult.take_lines` (fit_lines' second half, factored out), `Experiment.exafs`, `Experiment.burn_fluorescence` |
-| `lss_core/exafs.py` | `DEFAULT_BOX_HALF_KEV`, `default_box`, `script_line` |
-| `lss_core/burn.py` | `QUANTITIES['fluorescence']`, `from_line`, `fluorescence_script` |
-| `lss_core/series.py` | `KINDS` gains 'burn-fluo'; `burn_kind` |
+| `lss_core/exafs.py` | `scan_start_kev` (the parse `_scan_edge` used, made public), `DEFAULT_BOX_HALF_KEV`, `default_box`, `script_line` |
+| `lss_core/burn.py` | `QUANTITIES['fluorescence']`, `UNITS['fluorescence']`, `from_line`, `fluorescence_script` |
+| `lss_core/series.py` | `burn_kind` ('burn-fluo' stays outside `KINDS`, as 'burn-ref' and 'burn-gid' do) |
 | `lss_core/live.py`, `lss_core/workbook.py` | recipe methods 'exafs' and 'burn_fluorescence'; workbook kind 'exafs' |
 | `lss_core/compare.py` | `normalise_at` |
 | `mainwindow.py` | Fit lines, elements after the sum and the Fit check call `fitlines`; delegates keep pinned names |
@@ -135,7 +158,8 @@ page (ruling 10) when Task 6 lands.
 | `tests/test_fitlines_window.py`, `tests/reference/fitlines_window/*.json` (new) | the before/after test |
 | `tests/test_fitlines.py`, `tests/test_fluo_core.py`, `tests/test_expgui_fluo.py` (new) | public tests, synthetic data |
 | `tests/test_private_expgui_fluo.py` (new) | the real-data test (controller only) |
-| `docs/MANUAL_NOTES.md`, `docs/OUTPUT_DECISIONS.md`, `docs/COMPARISONS.md`, `docs/notes/2026-12-10-expgui-fluorescence.md`, `docs/gui/experiment_layout.md` | the trail |
+| `docs/MANUAL_NOTES.md`, `docs/OUTPUT_DECISIONS.md` | the trail of each task, in its own commit (rule 11) |
+| `docs/COMPARISONS.md`, `docs/notes/2026-12-10-expgui-fluorescence.md`, `docs/gui/experiment_layout.md` | Task 10's trail |
 
 ---
 
@@ -143,12 +167,14 @@ page (ruling 10) when Task 6 lands.
 
 **Files:**
 - Create: `tests/test_fitlines_window.py`, and in `tests/reference/fitlines_window/` (written by the test, step 2):
-  `default.json`, `default_check.json`, `recommended.json`, `elements.json`, `elements_check.json`
+  `default.json`, `default_check.json`, `recommended.json`, `elements.json`, `elements_check.json`,
+  `elements_typed.json`
 - Create: `lss_core/fitlines.py`, `tests/test_fitlines.py`
 - Modify: `lss_core/procjob.py:343-357` (`start`), `lss_core/experiment.py:413-470` (`FluorescenceResult.fit_lines`)
 - Modify: `mainwindow.py:303-313` (`MCA_WIDTHS`, `MCA_ESCAPES`, `escape_key`), `mainwindow.py:3495-3515`
   (`mcaLineOptions`, `mcaFitPoisson`), `mainwindow.py:12581-12620` (`mcaBeamEnergy`, `mcaRunWidthWhy`),
-  `fluorescenceScript` (the `chosen`/`lines` part, about line 4268), `mainwindow.py:15352-15640` (`mcaNoiseSet`,
+  `mcaElementNormalised` and `mcaElementsSeries` (about 3080-3138), `mcaElementsDtFactors` (about 3095),
+  `fluorescenceScript` (its keywords and the `chosen`/`lines` part, about 4236-4290), `mainwindow.py:15352-15640` (`mcaNoiseSet`,
   `mcaExperimentType`, `MCA_WIDTH_SKIPPED`, `mcaFitLines`), `mcaNoiseWords` (about 15692), `mcaFitOptionsFromSaved`
   and `MCA_FIT_ENERGIES`/`MCA_FIT_EV_FROM` (about 15733-15765)
 
@@ -172,8 +198,14 @@ page (ruling 10) when Task 6 lands.
   - `fitlines.Outcome` (fields rows, lines_fit, limits, width_err, fallback, command, tooltip, notices, empty, ref,
     each, j, step, xeray, options_used), `fitlines.outcome(plan, both, frames, pars, scans) -> Outcome`
   - `fitlines.run(plan, progress=None) -> dict` (fit_line_series' dict)
+  - `fitlines.FIT_LINES_KEYS` (fit_lines' keywords among `Outcome.lines_fit`), `fitlines.RECIPE_KEYS`
+    (Experiment.fluorescence's keywords a recipe carries)
   - `fitlines.recipe_line(lines_fit, pymca=None) -> str`,
-    `fitlines.fluorescence_recipe(scans, kwargs, lines_fit=None) -> str`
+    `fitlines.fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None, absfac=None, gain=None,
+    channels=None, every=False) -> [str]`, `fitlines.fluorescence_recipe(scans, kwargs, lines_fit=None) -> str`
+  - `fitlines.NO_ELEMENT_SPECTRA: str`, `fitlines.ELEMENT_AXES` (a `%d` template),
+    `fitlines.elements_series(ents, elements, pars, norm, typed=None) -> ({element: [series or None]}, [element])`,
+    `fitlines.elements_dt_factors(ents, elements) -> {element: [f]}`, `fitlines.elements_options(plan, dt) -> dict`
   - `procjob.start(fn, args=(), kwargs=None, label='', soft_stop_s=None, progress=None)`
   - `FluorescenceResult.take_lines(both, error_scale=1.0) -> dict`
 
@@ -259,7 +291,7 @@ def _state(w, recorder):
         lf['options'] = repr(lf['options'])
     return dict(rows=w.mcaIntData, command=w.command, lines_fit=lf, limits=w.mcaLineLimits,
                 width_err=w.mcaLineWidthErr, fallback=w.mcaLineFallback,
-                tooltip=w.ui.mcaDataListWidget.toolTip(),
+                tooltip=w.ui.mcaDataListWidget.toolTip(), script=w.fluorescenceScript('golden'),
                 messages=[str(m) for m in recorder.messages if 'Fit lines' in str(m)])
 
 
@@ -330,10 +362,8 @@ def _point(p):
                 each={e: {k: v for k, v in g.items() if k != 'result'} for e, g in p['each'].items()})
 
 
-def test_elements_fit_lines_unchanged(window, qapp, tmp_path, recorder):
-    from lss_core import mcaelements_store
+def _open_elements(w, qapp, tmp_path):
     spec = _elements_spec(tmp_path)
-    w = window
     w.prefs['auto_save'] = False
     w.prefs['save_asks_note'] = False
     w.setPreference('mca_elements', True)
@@ -343,16 +373,42 @@ def test_elements_fit_lines_unchanged(window, qapp, tmp_path, recorder):
     sweep._select_scans(w, qapp, None)
     sweep._select_images(w, qapp, None)
     w.ui.mcaRanLineEdit.setText(EL_RANGE)
+    return w
+
+
+def _elements_state(w, recorder):
+    from lss_core import mcaelements_store
+    d = w.mcaElementsData
+    assert d is not None
+    arr, cols = mcaelements_store.long_rows(d)
+    return dict(_state(w, recorder), elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()),
+                point=_point(w.mcaElementsPoint(w.selectedMcaScanNums[0])))
+
+
+def test_elements_fit_lines_unchanged(window, qapp, tmp_path, recorder):
+    w = _open_elements(window, qapp, tmp_path)
     recorder.messages.clear()
     w.mcaFitLines()
     qapp.processEvents()
     assert recorder.exceptions == []
-    d = w.mcaElementsData
-    assert d is not None
-    arr, cols = mcaelements_store.long_rows(d)
-    _check('elements', dict(_state(w, recorder), elements=dict(rows=arr, cols=cols, command=w.mcaElementsCommand()),
-                            point=_point(w.mcaElementsPoint(w.selectedMcaScanNums[0]))))
+    _check('elements', _elements_state(w, recorder))
     _check('elements_check', _check_state(w))
+
+
+def test_elements_with_a_typed_calibration_unchanged(window, qapp, tmp_path, recorder):
+    """The Calib box unticked: every element's spectra on the typed calibration (mcaElementsSeries' other branch,
+    moved into fitlines.elements_series), here the file's own scaled by 1.001 so that the branch shows."""
+    w = _open_elements(window, qapp, tmp_path)
+    cal = (list(w.mcaPar[w.selectedMcaScanNums[0]]['Calib']) + [0.0, 0.0, 0.0])[:3]
+    for edit, c in zip((w.ui.mcaCalibConLineEdit, w.ui.mcaCalibLinLineEdit, w.ui.mcaCalibQuaLineEdit), cal):
+        edit.setText(repr(float(c) * 1.001))
+    w.ui.mcaCalibCheckBox.setChecked(False)
+    qapp.processEvents()
+    recorder.messages.clear()
+    w.mcaFitLines()
+    qapp.processEvents()
+    assert recorder.exceptions == []
+    _check('elements_typed', _elements_state(w, recorder))
 ```
 
 `recorder.messages` holds the message texts `notify` was given (tests/conftest.py); `.clear()` drops those of the
@@ -362,18 +418,22 @@ whatever `str` gives, before and after alike.
 - [ ] **Step 2: Write the golden files with the unmodified window**
 
 Run (Git Bash): `LSS_UPDATE_FITLINES_GOLDEN=1 "$(git config lss.python)" -m pytest tests/test_fitlines_window.py -q -n 0 -p no:cacheprovider`
-Expected: 3 passed; `tests/reference/fitlines_window/` holds `default.json`, `default_check.json`,
-`recommended.json`, `elements.json` and `elements_check.json`. Open one and check it holds rows with seven numbers each and a command beginning `Flu Fit lines, scans=[`.
+Expected: 4 passed; `tests/reference/fitlines_window/` holds `default.json`, `default_check.json`,
+`recommended.json`, `elements.json`, `elements_check.json` and `elements_typed.json`. Open one and check it holds
+rows with seven numbers each, a command beginning `Flu Fit lines, scans=[` and a script beginning
+`from lss_core.fitcore import peaks` or `flu = exp.fluorescence(`. If the window refuses to untick the Calib box
+on this file (a message instead of a fit), say so to the controller instead of dropping the test.
 
 - [ ] **Step 3: Run it against the files, then commit them before anything moves**
 
 Run: `"$(git config lss.python)" -m pytest tests/test_fitlines_window.py -q -n 4 -p no:cacheprovider`
-Expected: 3 passed.
+Expected: 4 passed.
 
 ```bash
 git add tests/test_fitlines_window.py tests/reference/fitlines_window/default.json \
   tests/reference/fitlines_window/default_check.json tests/reference/fitlines_window/recommended.json \
-  tests/reference/fitlines_window/elements.json tests/reference/fitlines_window/elements_check.json
+  tests/reference/fitlines_window/elements.json tests/reference/fitlines_window/elements_check.json \
+  tests/reference/fitlines_window/elements_typed.json
 git commit -m "Fit lines: the window's numbers and texts before the move into lss_core.fitlines (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -506,6 +566,16 @@ def test_recipe_line_and_recipe_remake(tmp_path):
     recipe = fitlines.fluorescence_recipe(scans, dict(errors=None, absfac=None, monitor_gain=True), out.lines_fit)
     _call, res, used, _pts = live.remake(recipe, scans, exp)
     np.testing.assert_allclose(np.asarray(res.rows, float), np.asarray(out.rows, float), rtol=1e-10)
+
+
+def test_fluorescence_keywords_as_the_window_and_every_one():
+    from lss_core.errors import as_model, script_kw
+    e = script_kw(as_model(None))
+    assert fitlines.fluorescence_keywords((5.6, 7.2)) == ['window=(5.6, 7.2)', e, 'monitor_gain=False']
+    assert fitlines.fluorescence_keywords((5.6, 7.2), monitor=None, gain='photons', channels=[1, 2]) == \
+        ['window=(5.6, 7.2)', 'monitor=None', e, 'per_photon=True', 'channels=[1, 2]']
+    assert fitlines.fluorescence_keywords((5.6, 7.2), gain=True, every=True) == \
+        ['window=(5.6, 7.2)', "monitor='Monc'", e, 'absfac=None', 'monitor_gain=True']
 ```
 
 - [ ] **Step 5: Run them to see them fail**
@@ -549,8 +619,12 @@ The `pymca` part stays in `fit_lines`, after the call:
                                     credible=credible, progress=progress, noise_set=noise_set, family=family,
                                     beam_kev=beam_kev)
         self.take_lines(both, error_scale)
-        if pymca:
-            ...                                   # unchanged
+        if pymca:                                 # as before, but the energies now read self.rows: the local
+            from .fitcore import xrf_pymca        # ``rows`` went into take_lines
+            centre = o.centres[0] if o.centres else (ref_centre(both))
+            self.pymca = xrf_pymca.fit_spectra([np.asarray(s, float) for s in self.spectra],
+                                               [r[2] for r in self.rows],
+                                               centre_kev=centre, group=pymca_group, mode=pymca_mode)
         return both
 
     def take_lines(self, both, error_scale=1.0):
@@ -830,6 +904,7 @@ substitutions (and nothing else changed):
 | `o.x_range`, `x` | `plan.options.x_range`, `plan.data[0][:, 0]` |
 | `lopt`, `self.mcaNoiseSet(lopt)`, `beamKeV`, `beamFrom` | `plan.line_opts`, `plan.noise_set`, `plan.beam_kev`, `plan.beam_from` |
 | `self.mcaLinesFit = dict(...)` | `out.lines_fit = dict(...)` (`MCA_ESCAPES` → `ESCAPES`) |
+| `self.mcaLinesFit['escape_used']` (the command's Si escape words) | `out.lines_fit['escape_used']` |
 | `self.mcaLineLimits`, `self.mcaLineWidthErr`, `self.mcaLineFallback` | `out.limits`, `out.width_err`, `out.fallback` |
 | `listText(np.sort(self.selectedScanNums))` | `', '.join(str(int(v)) for v in sorted(scans))` |
 | `self.mcaNoiseWords(both)`, `self.mcaRunWidthWhy(...)` | `noise_words(both)`, `run_width_why(...)` |
@@ -837,8 +912,13 @@ substitutions (and nothing else changed):
 | `len(nums)` in the summary | `len(frames)` |
 | the window-only lines (`noteMcaIntOrigin`, `forgetMcaElements`, list clear, `mcaSumScript`, `mcaMerges`, `mcaLineFits`, `mcaLineJ`, `mcaXeRayFits`, `mcaPymca`, `keepMcaRange`, `updateMcaInt`, `mcaFitCurves`, redraw, `mcaCheckChanged`, the dialog label, the elements call) | stay in the window (step 9); `out.ref, out.each, out.j, out.step, out.xeray, out.options_used = ref, each, j, step, xr, both['options']` |
 
-Add the recipe helpers (the `chosen`/`lines` part moved out of `fluorescenceScript`; `fluorescence_recipe` is new,
-for the experiment layout, and writes every keyword so that `live.remake`'s defaults for old recipes never apply):
+After the move, `grep -nE "self\.(mca|ui|notify|prefs|selected|command)" lss_core/fitlines.py` prints nothing: a
+`self.` left in a moved body is a window read the table missed (map it to an argument as above, never to a global).
+
+Add the recipe helpers, moved out of `fluorescenceScript`: its keywords (`fluorescence_keywords`, which the window
+calls with what its widgets hold, so its script is unchanged) and its `chosen`/`lines` part (`recipe_line`);
+`fluorescence_recipe` is new, for the experiment layout, and calls `fluorescence_keywords` with `every=True` so that
+`live.remake`'s defaults for old recipes never apply:
 
 ```python
 def recipe_line(lines_fit, pymca=None):
@@ -863,27 +943,55 @@ def recipe_line(lines_fit, pymca=None):
 RECIPE_KEYS = ('window', 'monitor', 'calibration', 'channels', 'absfac', 'monitor_gain', 'per_photon')
 
 
+def fluorescence_keywords(window, monitor='Monc', calibration=None, errors=None, absfac=None, gain=None,
+                          channels=None, every=False):
+    """The keywords of a recipe's ``exp.fluorescence(...)``, in the order the window's fluorescenceScript wrote them
+    (moved out of it, #399). ``window``: (lo, hi) keV; ``monitor``: a column or None (no monitor); ``calibration``:
+    the typed (con, lin, qua), or None (each spectrum's own); ``errors``: an ErrorModel or what errors.as_model takes
+    (written always: a script without it is legacy); ``absfac``: the absorber model, or None where none is to be
+    written (the window: no absorber in, or no monitor); ``gain``: 'photons' (per_photon=True), True
+    (monitor_gain=True), or False/None (monitor_gain=False written where the monitor is Monc, the script default
+    being True since #333); ``channels``: the elements summed, or None. ``every``: also the keywords at their
+    defaults (monitor=, absfac=None, monitor_gain=False), as the experiment layout writes them."""
+    from .errors import as_model, script_kw
+    kw = ['window=(%r, %r)' % (window[0], window[1])]
+    if every or monitor != 'Monc':
+        kw.append('monitor=%r' % (monitor,))
+    if calibration is not None:
+        kw.append('calibration=(%r, %r, %r)' % tuple(float(c) for c in calibration))
+    kw.append(script_kw(as_model(errors)))
+    if absfac is not None or every:
+        kw.append('absfac=%r' % (absfac,))
+    if gain:
+        kw.append('per_photon=True' if gain == 'photons' else 'monitor_gain=True')
+    elif every or monitor == 'Monc':
+        kw.append('monitor_gain=False')
+    if channels:
+        kw.append('channels=%r' % (channels,))
+    return kw
+
+
 def fluorescence_recipe(scans, kwargs, lines_fit=None):
     """A recipe (lss_core.live) for ``Experiment.fluorescence(scans, **kwargs)`` and, with ``lines_fit``, the Fit
-    lines that followed. Every keyword is written, errors= and absfac= too (None: the core's default; a recipe
-    without them would be remade with the defaults of before 2026-11-28 and 11-29, live.remake)."""
-    from .errors import as_model, script_kw
-    kw = ['window=%r' % (tuple(kwargs['window']) if kwargs.get('window') is not None else (1, 1000),)]
-    kw.append('monitor=%r' % kwargs.get('monitor', 'Monc'))
-    for key in ('calibration', 'channels'):
-        if kwargs.get(key) is not None:
-            kw.append('%s=%r' % (key, tuple(kwargs[key]) if key == 'calibration' else list(kwargs[key])))
-    kw.append(script_kw(as_model(kwargs.get('errors'))))
-    kw.append('absfac=%r' % (kwargs.get('absfac'),))
-    kw.append('per_photon=True' if kwargs.get('per_photon') else 'monitor_gain=%r' % bool(kwargs.get('monitor_gain',
-                                                                                                     True)))
-    head = 'from lss_core.fitcore import peaks\n' if lines_fit else ''
+    lines that followed. Every keyword is written (``fluorescence_keywords(..., every=True)``), errors= and absfac=
+    too (None: the core's default; a recipe without them would be remade with the defaults of before 2026-11-28 and
+    11-29, live.remake). No window given: Experiment.fluorescence's own default, read from its signature."""
+    import inspect
+    from . import absorbers
+    from .experiment import Experiment
+    window = kwargs.get('window')
+    if window is None:
+        window = inspect.signature(Experiment.fluorescence).parameters['window'].default
+    gain = 'photons' if kwargs.get('per_photon') else bool(kwargs.get('monitor_gain', True))
+    kw = fluorescence_keywords(tuple(float(v) for v in window), monitor=kwargs.get('monitor', 'Monc'),
+                               calibration=kwargs.get('calibration'), errors=kwargs.get('errors'),
+                               absfac=kwargs.get('absfac'), gain=gain,
+                               channels=list(kwargs['channels']) if kwargs.get('channels') else None, every=True)
+    head = 'from lss_core import absorbers\n' if isinstance(kwargs.get('absfac'), absorbers.Foils) else ''
+    head += 'from lss_core.fitcore import peaks\n' if lines_fit else ''
     text = '%sflu = exp.fluorescence(%r, %s)\n' % (head, sorted(int(n) for n in scans), ', '.join(kw))
     return text + (recipe_line(lines_fit) if lines_fit else '')
 ```
-
-Check the window's `exp.fluorescence` default window first: `grep -n "def fluorescence(self" lss_core/experiment.py`
-shows `window=(1, 1000)`; if it shows another default, write that default in `fluorescence_recipe` instead.
 
 - [ ] **Step 9: The window calls `fitlines`**
 
@@ -904,7 +1012,53 @@ In `mainwindow.py`:
   `return fitlines.beam_energy([par.get(i, {}).get('Energy') if isinstance(par.get(i), dict) else None for i in sel],
   [(sof.get(i), self.specPar.get(sof.get(i), {}).get('Wavelength')) for i in sel])`.
 - `fluorescenceScript`: replace the `noise_guess`/`chosen`/`lines=...` statements by
-  `lines = fitlines.recipe_line(lf, (self.mcaPymca['group'], self.mcaPymca.get('mode')) if pm is not None else None)`.
+  `lines = fitlines.recipe_line(lf, (self.mcaPymca['group'], self.mcaPymca.get('mode')) if pm is not None else None)`,
+  and the statements from `kw=['window=...` to the `channels=` append (keep `head=` for the absorbers' import as it
+  is) by:
+
+```python
+        mon=self.mcaMonitor()
+        calib=None
+        if self.ui.mcaCalibCheckBox.checkState()==0:
+            calib=(float(self.ui.mcaCalibConLineEdit.text()),float(self.ui.mcaCalibLinLineEdit.text()),
+                   float(self.ui.mcaCalibQuaLineEdit.text()))
+        absfac=None
+        if mon!='None' and any(self.mcaAbsorber.get(i) for i in self.selectedMcaScanNums):
+            absfac=getattr(self,'mcaAbsfacUsed',ABSFAC_10KEV)   # always: the script default follows the energy (2026-11-29)
+        chans=self.mcaChannels() if self.mcaChannels() and any('Channels' in self.mcaPar[i]
+                                                                for i in self.selectedMcaScanNums) else None
+        kw=fitlines.fluorescence_keywords((lo,hi),monitor=None if mon=='None' else mon,calibration=calib,
+                                          errors=self.errorModel,absfac=absfac,
+                                          gain=getattr(self,'mcaGainUsed',False) or None,channels=chans)
+```
+
+  (the golden files' `script` pins the text: the same keywords, in the same order).
+- `mcaElementsSeries(self, nums, ents, elements)`: keep its docstring (add "(the arithmetic moved to
+  lss_core.fitlines.elements_series, #399)") and its `typed=...` lines, then
+  `spectra, dropped = fitlines.elements_series(ents, elements, [self.mcaPar[n] for n in nums],
+  lambda i: self.mcaElementNorm(nums[i]), typed)`, `for e in dropped: self.notify(fitlines.ELEMENT_AXES % e,
+  title='Fit lines')`, `return spectra`.
+- `mcaElementNormalised(self, n, counts, calib)` becomes `mcaElementNorm(self, n)` (no other caller: `grep -rn
+  mcaElementNormalised` shows only `mcaElementsSeries`), returning what the normalisation needs and no longer doing
+  it:
+
+```python
+    def mcaElementNorm(self,n):
+        """What spectrum ``n``'s elements are normalised with, as the window normalises the sum's
+        (updateMcaPlotData): (monitor counts, absorber factor, gain factor, error model), or None with no monitor
+        (lss_core.fitlines.elements_series does the arithmetic, #399)."""
+        if self.mcaMonitor()=='None':
+            return None
+        monitor=self.mcaMonitor()
+        mon=self.mcaData[n][monitor]
+        a=self.mcaAbsorberFactor(n)
+        try:
+            r=float(mon)/float(self.mcaPar[n]['Time'][1])
+        except (KeyError,IndexError,TypeError,ValueError,ZeroDivisionError):
+            r=None
+        g=self.monitorGainFactor(self.mcaScanOf.get(n),monitor,rate=r)
+        return (mon,a,g,self.errorModel)
+```
 - add `from lss_core import fitlines` beside `from lss_core import procjob` (line 56).
 - `mcaFitLines`: from `k=self.mcaTabScale()` to the end becomes:
 
@@ -998,11 +1152,50 @@ In `mainwindow.py`:
             self.mcaFitElementsAfterSum(nums,spectra,data,eopts,both,plan.recommended)
 ```
 
-(`elements_dt_factors`, `elements_options` and `NO_ELEMENT_SPECTRA` are written in Task 2; in this task add them to
-`fitlines.py` already, from `mcaElementsDtFactors` (its `nums` argument was unused) and the two inline pieces:)
+Add to `fitlines.py` the per-element pieces `mcaFitLines` uses before the fit (Task 2 adds the rest): the series,
+moved out of `mcaElementsSeries` and `mcaElementNormalised`; the dead-time factors, out of `mcaElementsDtFactors`
+(its `nums` argument was unused); and the two inline pieces:
 
 ```python
 NO_ELEMENT_SPECTRA = 'Fit lines: no element has spectra to fit as a series; the sum is fitted alone.'
+ELEMENT_AXES = ("Fit lines: element %d's spectra have different energy axes (its calibration changes between "
+                "points); it is left out of the per-element fits.")
+
+
+def elements_series(ents, elements, pars, norm, typed=None):
+    """The per-element fits' series (#570; moved out of the window's mcaElementsSeries, #399): ({element: [its
+    series (energy keV, y, sigma) per spectrum, None where the element is absent]}, [the elements left out because
+    their spectra do not share an energy axis, to be said with ELEMENT_AXES]). ``ents``: (mcaelements.ElementSpectra,
+    row) per spectrum; ``pars``: each spectrum's header parameters; ``norm(i)``: (monitor counts, absorber factor,
+    gain factor, ErrorModel) of spectrum ``i``, or None with no monitor (called only where an element is present);
+    ``typed``: the typed calibration (con, lin, qua), or None: each element's own #@CALIB, else the spectrum's."""
+    spectra, dropped = {}, []
+    for e in elements:
+        lst = []
+        for i, ((es, p), par) in enumerate(zip(ents, pars)):
+            k = es.elements.index(e) if e in es.elements else None
+            if k is None or not es.present[p, k]:
+                lst.append(None)
+                continue
+            cal = typed
+            if cal is None:
+                cal = tuple(es.calib[p, k])
+                if not np.all(np.isfinite(cal)):
+                    cal = tuple(par['Calib'])
+            nm = norm(i)
+            if nm is None:
+                lst.append(fluorescence.normalise_spectrum(es.counts[p, k], par, None, cal))
+            else:
+                mon, a, g, model = nm
+                lst.append(fluorescence.normalise_spectrum(es.counts[p, k], par, mon, cal, model, a, g))
+        used = [s for s in lst if s is not None]
+        if not used:
+            continue
+        if any(len(s) != len(used[0]) or not np.allclose(s[:, 0], used[0][:, 0]) for s in used):
+            dropped.append(e)
+            continue
+        spectra[e] = lst
+    return spectra, dropped
 
 
 def elements_dt_factors(ents, elements):
@@ -1076,7 +1269,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `fitlines.check_strip(lines_fit, default_escape) -> bool`
   - `fitlines.check_base(spectra, frames, qz, scans, k=1000.0, beam_kev=None, qc=None, strip=False) -> dict`
   - `fitlines.check_fits(st, each, j, rows, x_index, half_kev=0.3, partner_fits=None) -> dict`,
-    `fitlines.check_x(st, rows, x_index) -> dict`
+    `fitlines.check_x(st, rows, x_index) -> dict`, `fitlines.X_NAMES` ('frame', 'qz', 'energy'), `fitlines.X_LABELS`
   - `fitlines.partner_areas(spectra, pl, half, main_fwhm, main_kev, lines_fit, default_options) -> (areas, errors)
     or None`
 
@@ -1212,7 +1405,8 @@ def elements_item(d, scans, command):
 def elements_inputs(flu):
     """The per-element fits' inputs from a FluorescenceResult made with ``elements=True``: ({element: [its spectrum
     at each point]}, {element: [the Xspress3's dead-time factor f per point]}, 1.0 where the files give none), or
-    None on a single-element file. The experiment layout's; the window builds its own from its widgets."""
+    None on a single-element file. The experiment layout's: the core normalised each element as the sum
+    (Experiment.fluorescence(elements=True)); the window's series come from elements_series, its widgets' choices."""
     el = getattr(flu, 'elements', None)
     if not el:
         return None
@@ -1389,13 +1583,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ### Task 3: EXAFS saved and remade: `Experiment.exafs`, its default box, the workbook kind 'exafs'
 
 **Files:**
-- Modify: `lss_core/exafs.py` (after `edge_line`, about line 524), `lss_core/experiment.py` (an `Experiment` method
-  beside `fluorescence`), `lss_core/live.py:36-41` and `item_for`, `lss_core/workbook.py:97`
+- Modify: `lss_core/exafs.py` (`_scan_edge`, about line 390; after `edge_line`, about line 524),
+  `lss_core/experiment.py` (an `Experiment` method beside `fluorescence`), `lss_core/live.py:36-41` and `item_for`,
+  `lss_core/workbook.py:97`, `docs/OUTPUT_DECISIONS.md` (one row)
 - Create: `tests/test_fluo_core.py`
 
 **Interfaces:**
-- Consumes: `exafs.exafs`, `exafs.fitted`, `exafs.edge_line`, `exafs.COLUMNS`, `exafs.EDGE_TOLERANCE_KEV`.
+- Consumes: `exafs.exafs`, `exafs.fitted`, `exafs.edge_line`, `exafs.COLUMNS`, `exafs.EDGE_TOLERANCE_KEV`,
+  `exafs._scan_edge`'s parse.
 - Produces:
+  - `exafs.scan_start_kev(exp, scan) -> keV or None` (the parse `_scan_edge` used, made public; `_scan_edge` calls it)
   - `exafs.DEFAULT_BOX_HALF_KEV = 0.275`, `exafs.default_box(exp, scans, half_kev=DEFAULT_BOX_HALF_KEV) -> (lo, hi)`
     (raises ValueError with a sentence)
   - `exafs.script_line(scans, window, fitted=False, **kw) -> str` (a recipe)
@@ -1424,27 +1621,34 @@ from lss_core.experiment import Experiment
 def _escan_run(tmp_path):
     from synthetic import beamtime as bt
     m = bt.make_beamtime(str(tmp_path / 'bt'), 'small', seed=0, kinds=['escan'])
-    d = m.run('escan')
-    return Experiment(os.path.join(m.root, d.spec)), list(d.scans)
+    d = m.get('escan')                         # the DataSet (Manifest.run would evaluate its call)
+    return Experiment(m.spec_path(d)), list(d.scans)
+
+
+def _one_scan(tmp_path, command, name='e'):
+    rows = np.column_stack([np.linspace(8.9, 9.1, 5), np.zeros(5), np.ones(5), np.full(5, 1e5)])
+    return Experiment(synth.write_spec(str(tmp_path / name), [synth.spec_scan(1, name, ['en', 'L', 'Seconds', 'Monc'],
+                                                                               rows, command=command, image=False)]))
 
 
 def test_default_box_is_the_edge_line_plus_minus_0275(tmp_path):
-    rows = np.column_stack([np.linspace(8.9, 9.1, 5), np.zeros(5), np.ones(5), np.full(5, 1e5)])
-    spec = synth.write_spec(str(tmp_path / 'e'), [synth.spec_scan(1, 'e', ['en', 'L', 'Seconds', 'Monc'], rows,
-                                                                  command='escan 8.979 8.9 9.1 4 1', image=False)])
-    exp = Experiment(spec)
+    exp = _one_scan(tmp_path, 'escan 8.979 8.9 9.1 4 1')
     found = ex.edge_line(8.979)
     assert found is not None
+    assert ex.scan_start_kev(exp, 1) == 8.979 and ex._scan_edge(exp, 1) == found[1]
     assert ex.default_box(exp, [1]) == pytest.approx((found[2] - 0.275, found[2] + 0.275))
     assert ex.DEFAULT_BOX_HALF_KEV == 0.275
 
 
 def test_default_box_refuses_without_an_edge(tmp_path):
-    exp, scans = _escan_run(tmp_path)                 # escan 6.21 ...: no edge of the table within 0.06 keV
-    if ex.edge_line(6.21) is not None:
-        pytest.skip('the edge table has an edge at 6.21 keV')
-    with pytest.raises(ValueError, match='window='):
-        ex.default_box(exp, scans)
+    assert ex.edge_line(4.5) is None                  # no K or L3 edge of the table within 0.06 keV of 4.5 keV
+    exp = _one_scan(tmp_path, 'escan 4.5 4.4 4.6 4 1', 'a')
+    with pytest.raises(ValueError, match='no edge of the table within .* of 4.5 keV: give window='):
+        ex.default_box(exp, [1])
+    exp = _one_scan(tmp_path, 'ascan ih 0 0 4 1', 'b')   # no start energy to read
+    assert ex.scan_start_kev(exp, 1) is None and ex._scan_edge(exp, 1) is None
+    with pytest.raises(ValueError, match='no start energy.*give window='):
+        ex.default_box(exp, [1])
 
 
 def test_experiment_exafs_equals_the_module_call(tmp_path):
@@ -1471,11 +1675,32 @@ def test_exafs_saved_and_remade(tmp_path):
 ```
 
 Run: `"$(git config lss.python)" -m pytest tests/test_fluo_core.py -q -n 4 -p no:cacheprovider`
-Expected: FAIL, `AttributeError: module 'lss_core.exafs' has no attribute 'default_box'`.
+Expected: FAIL, `AttributeError: module 'lss_core.exafs' has no attribute 'scan_start_kev'` (and `default_box`,
+`exafs` of `Experiment`, `script_line`).
 
 - [ ] **Step 2: `exafs.default_box` and `exafs.script_line`**
 
-In `lss_core/exafs.py`, after `edge_line`:
+In `lss_core/exafs.py`, make the start-energy parse of `_scan_edge` public (moved, not copied; `_scan_edge` keeps
+its name, `tests/test_real_exafs_monc.py` calls it):
+
+```python
+def scan_start_kev(exp, scan):
+    """The scan's start energy (keV), its command's first argument (an ``escan``'s), or None: the one parse of it
+    (``_scan_edge``, ``default_box``)."""
+    try:
+        return float(exp.scans[scan].command.split()[1])
+    except (AttributeError, IndexError, KeyError, ValueError):
+        return None
+
+
+def _scan_edge(exp, scan):
+    """The K or L3 edge (keV) nearest the scan's first energy (an ``escan``'s first argument), or None."""
+    e0 = scan_start_kev(exp, scan)
+    r = None if e0 is None else edge_line(e0)
+    return None if r is None else r[1]
+```
+
+and, after `edge_line`:
 
 ```python
 DEFAULT_BOX_HALF_KEV = 0.275    # keV: the box around the edge's line (tests/tools/exafs_batch.py's --half, #531)
@@ -1483,17 +1708,13 @@ DEFAULT_BOX_HALF_KEV = 0.275    # keV: the box around the edge's line (tests/too
 
 def default_box(exp, scans, half_kev=DEFAULT_BOX_HALF_KEV):
     """(lo, hi) keV: the summing box ``exafs`` uses when none is given (the experiment layout, #399): the line of the
-    edge nearest the first scan's start energy (its ``escan`` command's first number; ``edge_line``) ± ``half_kev``,
-    as the batch tool chooses it. Raises ValueError, saying to give window=, for a scan that is not an escan or an
-    energy with no edge of the table within EDGE_TOLERANCE_KEV."""
+    edge nearest the first scan's start energy (``scan_start_kev``; ``edge_line``) ± ``half_kev``, as the batch tool
+    chooses it. Raises ValueError, saying to give window=, for a scan with no start energy to read or an energy with
+    no edge of the table within EDGE_TOLERANCE_KEV."""
     n = sorted(int(s) for s in scans)[0]
-    words = str(exp.scans[n].command).split()
-    try:
-        e0 = float(words[1]) if words and words[0] == 'escan' else None
-    except (IndexError, ValueError):
-        e0 = None
+    e0 = scan_start_kev(exp, n)
     if e0 is None:
-        raise ValueError('scan %d is not an escan: give window=(lo, hi) keV' % n)
+        raise ValueError('scan %d has no start energy (an escan\'s first number): give window=(lo, hi) keV' % n)
     found = edge_line(e0)
     if found is None:
         raise ValueError('no edge of the table within %g keV of %g keV: give window=(lo, hi) keV'
@@ -1554,10 +1775,19 @@ Run: `"$(git config lss.python)" -m pytest tests/test_fluo_core.py tests/test_ex
 Expected: all pass. (If `tests/test_live.py` or `tests/test_workbook.py` pin `METHODS` or `KINDS` as a whole tuple,
 that pin is an "as coded" characterisation: extend it with 'exafs' in this commit and say so in the message.)
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Trail**
+
+`docs/OUTPUT_DECISIONS.md`, the Defaults table, after its last row (before "## Changes of output"):
+
+```markdown
+| EXAFS default box (#399) | the line of the edge nearest the escan's start energy ± 0.275 keV (`exafs.default_box`) | `Experiment.exafs(scans)` without `window=`, and the experiment layout's EXAFS with Box empty, sum the line's counts over this box; before: `window` was required (no output) | the batch tool's box (`tests/tools/exafs_batch.py --half 0.275`, #531), used on the owner's real EXAFS scans | A (the batch tool's choice; the private test of #399 exercises it, it does not judge it) | `lss_core/exafs.py`; `tests/test_fluo_core.py` | 2026-12-10 |
+```
+
+- [ ] **Step 7: Commit**
 
 ```bash
-git add lss_core/exafs.py lss_core/experiment.py lss_core/live.py lss_core/workbook.py tests/test_fluo_core.py
+git add lss_core/exafs.py lss_core/experiment.py lss_core/live.py lss_core/workbook.py tests/test_fluo_core.py \
+  docs/OUTPUT_DECISIONS.md
 git commit -m "EXAFS: Experiment.exafs with its default box, saved and remade as the workbook kind 'exafs' (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -1567,23 +1797,27 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Files:**
 - Create: `tests/synthetic/mca_burn.py`
-- Modify: `lss_core/burn.py` (`QUANTITIES`, new `from_line`, `fluorescence_script`), `lss_core/experiment.py`
-  (`Experiment.burn_fluorescence`), `lss_core/live.py` (`METHODS`, `KINDS`, `item_for`), `lss_core/series.py` (new
-  `burn_kind`), `expgui/window.py:85-106` (`session_from_spec`), `docs/SYNTHETIC_DATA.md` (one line)
+- Modify: `lss_core/burn.py` (`QUANTITIES`, `UNITS`, new `from_line`, `fluorescence_script`),
+  `lss_core/experiment.py` (`Experiment.burn_fluorescence`), `lss_core/live.py` (`METHODS`, `KINDS`, `item_for`),
+  `lss_core/series.py` (new `burn_kind`; `KINDS` unchanged), `expgui/window.py:85-106` (`session_from_spec`),
+  `docs/SYNTHETIC_DATA.md` (one line), `docs/OUTPUT_DECISIONS.md` (two rows)
 - Test: `tests/test_fluo_core.py` (append)
 
 **Interfaces:**
 - Consumes: `dynamics.run`, `burn.analyse`, `burn.BurnResult`, `display.kind_of`, `Scan.detectors`.
 - Produces:
-  - `burn.QUANTITIES['fluorescence'] == ('intensity',)`
+  - `burn.QUANTITIES['fluorescence'] == ('intensity',)`, `burn.UNITS['fluorescence'] == {'intensity': 'Line
+    intensity / Monc'}` (`burn.plot`'s axis label: it reads `UNITS[res.kind]`)
   - `burn.from_line(dyn, threshold=0.05, confidence=0.95, models=None, seconds=None) -> BurnResult` (kind
     'fluorescence')
   - `burn.fluorescence_script(scans, **kw) -> str`
   - `Experiment.burn_fluorescence(scans, window=None, options=None, channels=None, monitor='Monc', errors=None,
     threshold=0.05, confidence=0.95, poisson=True, detector_width=None, noise_kev=0.12, strip_escapes=True)
     -> BurnResult` with `.dynamics` (the DynamicsResult)
-  - `series.burn_kind(detectors, dth_deg) -> 'burn-fluo' | 'burn-gid' | 'burn-ref'`
-  - `synthetic.mca_burn.write(root, npts=8, decay=0.0, ctime=2.0, seed=0, name='burnfluo') -> (spec, truth)`
+  - `series.burn_kind(detectors, dth_deg) -> 'burn-fluo' | 'burn-gid' | 'burn-ref'` (routed kinds, like
+    'burn-ref' and 'burn-gid' outside `series.KINDS`)
+  - `synthetic.mca_burn.write(root, npts=8, decay=0.0, ctime=2.0, seed=0, name='burnfluo') -> (spec, truth)`,
+    `mca_burn.LINE_KEV`, `mca_burn.CHANNELS`
 
 - [ ] **Step 1: The synthetic burn scan**
 
@@ -1601,6 +1835,7 @@ import numpy as np
 from synthetic import interleaved as il
 
 LINE_KEV = 6.40
+CHANNELS = 2048             # 0 to 10.24 keV at interleaved.CALIB's 5 eV a channel: the line and its window inside
 SIGMA_CH = 6.0              # the line's σ, channels
 BACKGROUND = 20.0           # counts per channel
 AREA0 = 5e4                 # the line's counts at t = 0
@@ -1612,7 +1847,8 @@ def write(root, npts=8, decay=0.0, ctime=2.0, seed=0, name='burnfluo'):
     root = str(root)
     os.makedirs(os.path.join(root, 'vortex'), exist_ok=True)
     chan = int(round(LINE_KEV / il.CALIB[1]))
-    ch = np.arange(1200)
+    ch = np.arange(CHANNELS)
+    assert il.CALIB[0] == 0.0 and il.CALIB[2] == 0.0 and chan + 10 * SIGMA_CH < CHANNELS   # the line on the array
     epochs = [il.T0_EPOCH + 10.0 + ctime * j for j in range(npts)]
     t_mid = np.array(epochs) - epochs[0] + ctime / 2
     area = AREA0 * np.exp(-decay * t_mid)
@@ -1665,9 +1901,21 @@ def test_from_line_finds_a_falling_line(tmp_path):
     assert res.kind == 'fluorescence' and list(res.values) == ['intensity']
     np.testing.assert_allclose(res.t, np.asarray(dyn.t_mca, float) * 60.0)
     assert res.trends['intensity'].best != 'constant'          # a 10 %/10 s fall is seen
+    from matplotlib.figure import Figure
+    burn.plot(res, Figure())                                     # its axis label: burn.UNITS['fluorescence']
     b = exp.burn_fluorescence([1], window=(6.0, 6.8))
     np.testing.assert_allclose(b.values['intensity'][0], res.values['intensity'][0], rtol=1e-12)
-    assert b.dynamics is not None and b.seconds is not None
+    assert b.dynamics is not None
+    np.testing.assert_allclose(b.seconds, np.full(len(b.t), 2.0))   # each spectrum's own count time (#@CTIME)
+
+
+def test_mca_burn_line_is_inside_its_spectra(tmp_path):
+    from synthetic import mca_burn
+    spec, truth = mca_burn.write(tmp_path / 'b', npts=3)
+    exp = Experiment(spec)
+    _s, _n, d, par = next(iter(exp.spectra([1])))
+    e = np.asarray(exp.fluorescence([1]).spectra[0], float)[:, 0]
+    assert e.min() < 6.0 and e.max() > 6.8 and len(d['Vortex']) == mca_burn.CHANNELS
 
 
 def test_from_line_needs_three_spectra(tmp_path):
@@ -1696,13 +1944,15 @@ def test_fluorescence_burn_saved_and_remade(tmp_path):
 ```
 
 Run: `"$(git config lss.python)" -m pytest tests/test_fluo_core.py -q -n 4 -p no:cacheprovider`
-Expected: the four new tests FAIL (`AttributeError: module 'lss_core.series' has no attribute 'burn_kind'` and the
+Expected: the five new tests FAIL (`AttributeError: module 'lss_core.series' has no attribute 'burn_kind'` and the
 like).
 
 - [ ] **Step 3: `burn.from_line` and `burn.fluorescence_script`**
 
 In `lss_core/burn.py`: `QUANTITIES = {'reflectivity': ('intensity',), 'gid': ('intensity', 'centre', 'fwhm'),
-'fluorescence': ('intensity',)}`; after `analyse`:
+'fluorescence': ('intensity',)}`; `UNITS` (about line 935) gains `'fluorescence': {'intensity': 'Line intensity /
+Monc'}` (the fitted line's area per monitor count, Fit lines' I column; `plot` reads `UNITS[res.kind]`); after
+`analyse`:
 
 ```python
 def from_line(dyn, threshold=0.05, confidence=0.95, models=None, seconds=None):
@@ -1780,9 +2030,12 @@ In `lss_core/experiment.py`, after `Experiment.burn`:
         dyn = dynmod.run(self, scans, mca_options=opts, channels=channels, monitor=monitor, errors=errors,
                          line_kw=dict(poisson=poisson, detector_width=detector_width, noise_kev=noise_kev,
                                       strip_escapes=strip_escapes))
+        # each spectrum's count time from its own header (#@CTIME, Par 'Time'[1], as dynamics' dose reads it): keyed
+        # by (scan, spectrum number), the 1-based numbers dyn.spectra holds; a getandsave_mca scan has no columns
+        times = {(int(s), int(n)): (par.get('Time') or [None, None])[1] for s, n, _d, par in self.spectra(scans, channels)}
         try:
-            seconds = [float(self.scans[s].columns['Seconds'][p]) for s, p in dyn.spectra]
-        except (KeyError, IndexError, TypeError, ValueError):
+            seconds = [float(times[(int(s), int(n))]) for s, n in dyn.spectra]
+        except (KeyError, TypeError, ValueError):
             seconds = None
         res = burnmod.from_line(dyn, threshold=threshold, confidence=confidence, seconds=seconds)
         res.dynamics = dyn
@@ -1828,11 +2081,20 @@ and change the docstring's second sentence to "a burn is routed by its detectors
 Run: `"$(git config lss.python)" -m pytest tests/test_fluo_core.py tests/test_burn.py tests/test_dynamics.py tests/test_series.py tests/test_display.py tests/test_live.py tests/test_expgui_window.py -q -n 4 -p no:cacheprovider`
 Expected: all pass (NX's burns stay 'burn-gid' in `test_expgui_window.py`: their scans have the Pilatus).
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 8: Trail**
+
+`docs/OUTPUT_DECISIONS.md`, the Defaults table, after the EXAFS row of Task 3:
+
+```markdown
+| Fluorescence burn test (#399) | the line of each spectrum (Fit lines, `dynamics.run`) against the middle of its exposure, `burn.analyse` with errors 'given', threshold 0.05, confidence 0.95; spectra without a finite line left out; plotted as "Line intensity / Monc" (`burn.UNITS['fluorescence']`) | a new output: a 'burn test' item of kind 'fluorescence' (`Experiment.burn_fluorescence`); before: none | the burn test's own defaults (`Experiment.burn`), no new threshold (the owner, 2026-12-10: no verdict not given) | A | `lss_core/burn.py` `from_line`, `UNITS`; `tests/test_fluo_core.py` | 2026-12-10 |
+| MCA burn routing (#399) | a burn scan of the Vortex without the Pilatus is routed 'burn-fluo' (Fluorescence › Dynamics) | the experiment layout's Data dock lists such a burn under Fluorescence; before: under GID or Reflectivity by its Det_Th | the line against time is the fluorescence burn's quantity | A | `lss_core/series.py` `burn_kind`; `tests/test_fluo_core.py` | 2026-12-10 |
+```
+
+- [ ] **Step 9: Commit**
 
 ```bash
 git add tests/synthetic/mca_burn.py docs/SYNTHETIC_DATA.md lss_core/burn.py lss_core/experiment.py lss_core/live.py \
-  lss_core/series.py expgui/window.py tests/test_fluo_core.py
+  lss_core/series.py expgui/window.py tests/test_fluo_core.py docs/OUTPUT_DECISIONS.md
 git commit -m "Burn: the fluorescence burn test (burn.from_line, Experiment.burn_fluorescence), routed as 'burn-fluo' (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -1846,13 +2108,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Create: `expgui/fluo.py`, `tests/test_expgui_fluo.py`
 - Modify: `expgui/window.py` (`EXPERIMENT_MODULES`, module docstring lines 17-22), `expgui/layout.py` (docstring line
   ~16), `tests/test_expgui_base.py` (append), `tests/test_expgui_align.py:376` (one "as coded" sentence: the
-  functional experiments now include Fluorescence)
+  functional experiments now include Fluorescence; the one exception the Global Constraints name),
+  `docs/MANUAL_NOTES.md` (the Fluorescence bullet: Input and Raw data)
 
 **Interfaces:**
-- Consumes: Tasks 1-3: `fitlines.plan`, `run`, `outcome`, `check_base`, `check_fits`, `check_strip`,
-  `elements_inputs`, `run_elements`, `elements_options`, `elements_rows`, `elements_key`, `elements_item`,
-  `fluorescence_recipe`, `RECIPE_KEYS`, `FIT_LINES_KEYS`, `FAILURES`, `DEFAULT_OPTIONS`, `line_options`, `poisson`,
-  `options_from_saved`, `beam_energy`; `FluorescenceResult.take_lines`; `Experiment.exafs`, `exafs.script_line`.
+- Consumes: Tasks 1-3: `fitlines.plan`, `run`, `outcome`, `check_base`, `check_fits`, `check_strip`, `check_x`,
+  `partner_areas`, `elements_inputs`, `run_elements`, `elements_options`, `elements_rows`, `elements_key`,
+  `elements_item`, `elements_point`, `ELEMENTS_START`, `ELEMENTS_STOPPED`, `ELEMENTS_RECOMMENDED`,
+  `elements_failed_text`, `fluorescence_recipe`, `RECIPE_KEYS`, `FIT_LINES_KEYS`, `FAILURES`, `STOPPED`,
+  `DEFAULT_OPTIONS`, `line_options`, `poisson`, `options_from_saved`, `beam_energy`, `failure_text`;
+  `FluorescenceResult.take_lines`; `Experiment.exafs`, `exafs.default_box`, `exafs.script_line`;
+  `experiment.width_check`; `lss_core.mcameta.element_checks`; `dynamics.classify`.
 - Produces:
   - `base.ExperimentModel.PROGRESS` (class flag), `.job_progress`, `.stop() -> bool`; with `PROGRESS`, `job(exp,
     scans, settings, progress=p)`
@@ -1860,14 +2126,20 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     hi)`, `mode_of(exp, scans) -> 'xfntr' | 'exafs'`, `fluo_kwargs(st) -> dict`, `FluoResult`, `FitFailed`,
     `fluo_job(exp, scans, st, progress=None) -> FluoResult`, `mca_series(exp, routed=()) -> [dict]`, `FluoModel`
     (`change(**kw)`, `items(st=None) -> [(kind, item)]`, `save(auto=False, note='', settings=None)`, `export(stem)
-    -> [paths]`), `provenance(model) -> str`, `status_text(model) -> str`, `SeriesBox`, `RawPage`, `PAGES`, `Model`
+    -> [paths]`, `settingsChanged`), `provenance(model) -> str`, `status_text(model) -> str`, `RAW_SHOWN`,
+    `facts_text(r) -> str`, `SeriesBox`, `RawPage` (objectName 'fluoRawPage'; `series`, `element`, `log`, `panel`,
+    `facts`, `status`; `shown`, `markers`), `PAGES`, `Model`
+  - `FluoResult` fields: `mode`, `scans`, `flu`, `pars`, `ids`, `monc`, `beam`, `plan`, `outcome`, `check`,
+    `check_rows` ({x key: the Fit check's rows against it}), `check_strip`, `elements`, `element_spectra`,
+    `element_points` (per spectrum, `fitlines.elements_point`'s), `meta` (`lss_core.mcameta.element_checks`'),
+    `exafs`, `exafs_window`, `notices`, `waiting`, `recipe`
 
 - [ ] **Step 1: Write the failing base tests**
 
 Append to `tests/test_expgui_base.py`:
 
 ```python
-class _Slow(base.ExperimentModel):
+class _Slow(B.ExperimentModel):
     """A PROGRESS model whose job on scan 1 runs until it is stopped, and on any other scan returns at once."""
     NAME = 'toy'
     PROGRESS = True
@@ -1896,7 +2168,7 @@ def test_a_progress_model_stops_at_once(qapp, recorder, tmp_path):
     t0 = time.time()
     while m.running and time.time() - t0 < 20:
         qapp.processEvents()
-        base.wait_workers(100)
+        B.wait_workers(100)
     assert not m.running and m.result is None and isinstance(m.error, progressmod.Cancelled)
     assert not m.ensure()                       # a stopped run stays stopped until asked again
     assert not m.stop() and recorder.exceptions == []
@@ -1912,12 +2184,12 @@ def test_a_new_series_stops_the_run_it_would_drop(qapp, recorder, tmp_path):
     t0 = time.time()
     while (m.running or m.result is None) and time.time() - t0 < 20:
         qapp.processEvents()
-        base.wait_workers(100)
+        B.wait_workers(100)
     assert m.result == 'done [2]' and m.error is None and recorder.exceptions == []
 
 
-def test_a_model_without_progress_is_called_as_before(qapp, tmp_path):
-    class Plain(base.ExperimentModel):
+def test_a_model_without_progress_is_called_as_before(qapp, recorder, tmp_path):
+    class Plain(B.ExperimentModel):
         NAME = 'plain'
 
         def job(self, exp, scans, settings):
@@ -1926,12 +2198,13 @@ def test_a_model_without_progress_is_called_as_before(qapp, tmp_path):
     m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
     m.select([1])
     assert m.reduce() and m.job_progress is None and not m.stop()
-    base.wait_workers()
+    B.wait_workers()
     qapp.processEvents()
-    assert m.result == 'plain'
+    assert m.result == 'plain' and recorder.exceptions == []
 ```
 
-(`tests/test_expgui_base.py` imports `time` and `base` at its top already; if `time` is missing, add `import time`.)
+(`tests/test_expgui_base.py` imports `time` and `from expgui import base as B` at its top already: the appended
+tests use `B.`, never `base.`.)
 
 Run: `"$(git config lss.python)" -m pytest tests/test_expgui_base.py -q -n 4 -p no:cacheprovider`
 Expected: the three new tests FAIL (`AttributeError: ... 'job_progress'`).
@@ -1945,8 +2218,10 @@ In `expgui/base.py`, `ExperimentModel`: add after `REDUCE_ON_CHOOSE`:
 ```
 
 in `__init__`, after `self.pending = False`: `self.job_progress = None         # the Progress of the run in flight
-(PROGRESS models)`; at the start of `open` and of `select` (before anything else): `self.stop()                     #
-a run whose result would be dropped: ended now (PROGRESS models)`; in `reduce`, replace the line
+(PROGRESS models)`; at the start of `open` (before anything else): `self.stop()          # a run whose result would
+be dropped: ended now (PROGRESS models)`; at the start of `select`: `if sorted(int(n) for n in scans) != self.scans:
+self.stop()          # another series: the run in flight would be dropped (the same one again keeps running)`; in
+`reduce`, replace the line
 `w = Worker(lambda: self.job(exp, scans, st))` by:
 
 ```python
@@ -2049,7 +2324,7 @@ def _core_rows(spec, scans, lines_fit):
     return np.asarray(flu.rows, float)
 
 
-def test_the_file_s_mca_runs_are_series(qapp, tmp_path):
+def test_the_file_s_mca_runs_are_series(qapp, recorder, tmp_path):
     spec = _xf(tmp_path)
     m = F.FluoModel()
     m.open(spec, str(tmp_path / 'out'), [])
@@ -2058,9 +2333,10 @@ def test_the_file_s_mca_runs_are_series(qapp, tmp_path):
     assert m.settings['fit_options'] == fitlines.DEFAULT_OPTIONS
     assert m.settings['line_options'] == fitlines.line_options({})
     assert F.mode_of(m.exp, runs[0]['scans']) == 'xfntr'
+    assert recorder.exceptions == []
 
 
-def test_sums_wait_for_a_range_and_are_not_auto_saved(qapp, tmp_path):
+def test_sums_wait_for_a_range_and_are_not_auto_saved(qapp, recorder, tmp_path):
     spec = _xf(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'))
     r = m.result
@@ -2068,9 +2344,11 @@ def test_sums_wait_for_a_range_and_are_not_auto_saved(qapp, tmp_path):
     np.testing.assert_allclose(np.asarray(r.flu.rows, float),
                                np.asarray(Experiment(spec).fluorescence(r.scans).rows, float), rtol=1e-12)
     assert m.last_saved is None and not os.path.exists(m.workbook_path())
+    assert len(r.monc) == len(r.flu.spectra) and all(v == v for v in r.monc)   # each spectrum's own #Monc
+    assert recorder.exceptions == []
 
 
-def test_fit_lines_on_the_page_equals_the_core_and_is_saved_once(qapp, tmp_path):
+def test_fit_lines_on_the_page_equals_the_core_and_is_saved_once(qapp, recorder, tmp_path):
     spec = _xf(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'), range_ev=XF_RANGE)
     r = m.result
@@ -2087,13 +2365,18 @@ def test_fit_lines_on_the_page_equals_the_core_and_is_saved_once(qapp, tmp_path)
     assert m.reduce()
     _settle(qapp, m)
     assert m.last_saved == first and len(workbook.Workbook(m.workbook_path()).results('fluorescence')) == 1
+    assert recorder.exceptions == []
 
 
-def test_the_check_state_is_made_in_the_job(qapp, tmp_path):
+def test_the_check_state_is_made_in_the_job(qapp, recorder, tmp_path):
     spec = _xf(tmp_path)
     m = _model(qapp, spec, str(tmp_path / 'out'), range_ev=XF_RANGE)
-    st = m.result.check
-    assert st['rows']['xname'] == 'qz' and len(st['spectra']) == len(m.result.scans) and st['view'][0] < st['view'][1]
+    r = m.result
+    st = r.check
+    assert st['rows']['xname'] == 'qz' and len(st['spectra']) == len(r.scans) and st['view'][0] < st['view'][1]
+    assert sorted(r.check_rows) == sorted(F.X_KEYS) and r.check_rows['frame']['xname'] == 'frame'
+    np.testing.assert_array_equal(r.check_rows['energy']['x'], np.asarray(r.flu.rows, float)[:, 2])
+    assert recorder.exceptions == []
 
 
 def test_stop_ends_fit_lines(qapp, recorder, tmp_path, monkeypatch):
@@ -2160,12 +2443,13 @@ def test_a_file_without_scans_opens_every_fluorescence_page_empty(qapp, recorder
     assert recorder.exceptions == []
 
 
-def test_the_output_folder_is_never_beside_the_data(qapp, tmp_path, monkeypatch):
+def test_the_output_folder_is_never_beside_the_data(qapp, recorder, tmp_path, monkeypatch):
     monkeypatch.setenv('LSS_READER_LAYOUT_OUT', str(tmp_path / 'layout_out'))
     spec = _xf(tmp_path)
     m = F.FluoModel()
     m.open(spec)
     assert os.path.dirname(os.path.abspath(m.workbook_path())) != os.path.dirname(os.path.abspath(spec))
+    assert recorder.exceptions == []
 
 
 @pytest.mark.parametrize('hierarchy', ['experiment', 'stage'])
@@ -2192,7 +2476,7 @@ def test_the_raw_page_in_both_hierarchies(qapp, recorder, tmp_path, hierarchy):
         _settle(qapp, m)
         assert m.result is not None and raw.shown == min(len(m.result.flu.spectra), F.RAW_SHOWN)
         assert raw.facts.text().count('\n') + 1 == raw.shown
-        k = raw.element.findData('Fe')
+        k = raw.element.findData('Fe K')                 # xrf_lines.elements()' names: 'Fe K', 'Pb L', ...
         assert k >= 0
         raw.element.setCurrentIndex(k)
         assert raw.markers and all(mk['energy'] > 100 for mk in raw.markers)       # eV on the eV axis
@@ -2278,6 +2562,13 @@ def _qz(p):
         return float('nan')
 
 
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float('nan')
+
+
 class FitFailed(RuntimeError):
     """Fit lines raised; the message is Fit lines' own words (fitlines.failure_text)."""
 
@@ -2289,14 +2580,18 @@ class FluoResult:
     scans: list
     flu: object = None            # lss_core.experiment.FluorescenceResult (rows with Fit lines' columns once fitted)
     pars: list = None             # each spectrum's header parameters
-    ids: list = None              # (scan, point) of each spectrum
+    ids: list = None              # (scan, spectrum number, 1-based) of each spectrum
+    monc: list = None             # each spectrum's own #Monc (its MCA block's, Data['Monc']; NaN where none)
     beam: tuple = (None, '')      # (keV, whence): fitlines.beam_energy
     plan: object = None           # fitlines.Plan
     outcome: object = None        # fitlines.Outcome
     check: dict = None            # the Fit check's state (fitlines.check_base / check_fits)
+    check_rows: dict = None       # {x key: the Fit check's rows against that x column} (fitlines.check_x)
     check_strip: bool = False
     elements: object = None       # mcaelements_store.ElementsData
     element_spectra: dict = None  # {element: [spectrum per point]} the per-element fits were made of
+    element_points: list = None   # per spectrum, what the Elements page shows (fitlines.elements_point)
+    meta: object = None           # the Element checks' numbers (lss_core.mcameta.element_checks)
     exafs: object = None          # lss_core.exafs.ExafsResult
     exafs_window: tuple = None    # the box it was summed over (keV)
     notices: list = dataclasses.field(default_factory=list)     # (text, level)
@@ -2311,7 +2606,7 @@ def fluo_job(exp, scans, st, progress=None):
     lss_core.progress.Progress (Stop)."""
     from lss_core import exafs as exafsmod
     from lss_core import experiment as E
-    from lss_core import fitlines, procjob
+    from lss_core import fitlines, mcameta, procjob
     from lss_core import progress as progressmod
     scans = sorted(int(n) for n in scans)
     mode = mode_of(exp, scans)
@@ -2320,7 +2615,8 @@ def fluo_job(exp, scans, st, progress=None):
     flu = exp.fluorescence(scans, elements=elements, **kw)
     sp = exp.spectra(scans, st.get('channels'))
     pars = [p for _s, _n, _d, p in sp]
-    out = FluoResult(mode=mode, scans=scans, flu=flu, pars=pars, ids=[(int(s), int(n)) for s, n, _d, _p in sp])
+    out = FluoResult(mode=mode, scans=scans, flu=flu, pars=pars, ids=[(int(s), int(n)) for s, n, _d, _p in sp],
+                     monc=[_num(d.get('Monc')) for _s, _n, d, _p in sp])
     out.beam = fitlines.beam_energy([p.get('Energy') if isinstance(p, dict) else None for p in pars],
                                     [(s, exp.scans[s].parameters.get('Wavelength')) for s, _n, _d, _p in sp])
     frames = list(range(len(flu.spectra)))
@@ -2347,7 +2643,7 @@ def fluo_job(exp, scans, st, progress=None):
         out.waiting = WAIT_RANGE
         out.check = fitlines.check_base(flu.spectra, frames, qz, [i[0] for i in out.ids], beam_kev=out.beam[0])
         return out
-    width = E.width_check([d for _s, _n, d, _p in sp], pars[0]) if pars else ('', None)
+    width = E.width_check([d['Vortex'] for _s, _n, d, _p in sp], pars[0]) if pars else ('', None)   # raw counts
     plan = fitlines.plan([np.asarray(s, float) for s in flu.spectra], pars, options,
                          typed_range=st.get('range_ev') or '', line_opts=lopt, poisson=st.get('poisson', True),
                          beam=out.beam, recommended=bool(st.get('recommended')), width=width)
@@ -2377,6 +2673,9 @@ def fluo_job(exp, scans, st, progress=None):
         except fitlines.FAILURES:
             return None
     out.check = fitlines.check_fits(st0, oc.each, oc.j, flu.rows, X_KEYS.index('qz'), 0.3, partner)
+    if out.check.get('rows') is not None:       # each x column the page may draw against, made here (display only)
+        out.check_rows = {x: fitlines.check_x(dict(rows=dict(out.check['rows'])), flu.rows, i)['rows']
+                          for i, x in enumerate(X_KEYS)}
     inputs = fitlines.elements_inputs(flu) if elements else None
     if inputs is None:
         return out
@@ -2395,6 +2694,10 @@ def fluo_job(exp, scans, st, progress=None):
     if d is not None:
         d.key = fitlines.elements_key(exp.specfile, scans, flu)
         out.elements, out.element_spectra = d, inputs[0]
+        out.element_points = [fitlines.elements_point(d, i, {e: sp[i] for e, sp in inputs[0].items()
+                                                             if sp[i] is not None}, out.check_strip)
+                              for i in range(len(frames))]
+        out.meta = mcameta.element_checks(d, np.asarray(flu.rows, float))
         if plan.recommended:
             out.notices.append((fitlines.ELEMENTS_RECOMMENDED, 'info'))
     return out
@@ -2609,17 +2912,14 @@ Append to `expgui/fluo.py`:
 
 ```python
 # ---------------------------------------------------------------- Raw data
-def facts_text(exp, r):
-    """One line per spectrum drawn: scan and point, Qz, #Energy, the MCA time, Monc, the calibration, the elements
-    (each spectrum's header values; read, not computed)."""
+def facts_text(r):
+    """One line per spectrum drawn: scan and spectrum number (1-based), Qz, #Energy, the MCA time, Monc, the
+    calibration, the elements (each spectrum's own header values, read in the job: its MCA block's #Monc, so a
+    getandsave_mca scan with no columns has one too; read, not computed)."""
     lines = []
-    for (s, n), p in list(zip(r.ids, r.pars))[:RAW_SHOWN]:
-        try:
-            monc = exp.scans[s].columns['Monc'][n]
-        except (KeyError, IndexError, TypeError):
-            monc = None
+    for (s, n), p, monc in list(zip(r.ids, r.pars, r.monc or [float('nan')] * len(r.ids)))[:RAW_SHOWN]:
         lines.append('S# %d pt %d: Qz %.4g, E %s keV, time %s, Monc %s, calib %s, elements %s' % (
-            s, n, _qz(p), p.get('Energy', '?'), p.get('Time', '?'), '?' if monc is None else '%g' % monc,
+            s, n, _qz(p), p.get('Energy', '?'), p.get('Time', '?'), '?' if monc != monc else '%g' % monc,
             p.get('Calib', '?'), p.get('Channels') or 'one'))
     return '\n'.join(lines)
 
@@ -2727,7 +3027,7 @@ class RawPage(QWidget):
         self.shown = len(spectra)
         self.panel.show_plot(dict(spectra=spectra, logy=bool(m.settings.get('log', True)), legend=len(spectra) <= 8,
                                   title=m.label, xlabel='Energy (eV)', ylabel='Counts per monitor count'))
-        self.facts.setText(facts_text(m.exp, r))
+        self.facts.setText(facts_text(r))
         self.draw_markers()
 
     def draw_markers(self, *_a):
@@ -2755,8 +3055,9 @@ too (2026-12-10): ``expgui/fluo.py``, XFNTR by the main window's Fit lines (lss_
 per-element pages, EXAFS's first screen, a fluorescence burn on Dynamics, saved curves compared." In
 `expgui/layout.py`'s docstring, name Fluorescence (``expgui/fluo.py``) beside Alignment & beam among the functional
 experiments. In `tests/test_expgui_align.py:376`, the sentence becomes
-`'Reflectivity, Alignment & beam and Fluorescence are'` (an "as coded" characterisation of the registry, changed
-deliberately: say so in the commit).
+`'Reflectivity, Fluorescence and Alignment & beam are'` (`functional_names` lists in `layout.EXP_IDS` order:
+reflectivity, gid, fluorescence, gixos, gisaxs, alignment; an "as coded" characterisation of the registry, changed
+deliberately, the one exception the Global Constraints name: say so in the commit).
 
 - [ ] **Step 7: Run the tests**
 
@@ -2764,14 +3065,30 @@ Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)
 Expected: all pass. (`test_the_raw_page_in_both_hierarchies` passes with Raw data the only page in `PAGES`; the
 other three stay mock pages until Tasks 6, 8 and 9 add them.)
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 8: Trail**
+
+`docs/MANUAL_NOTES.md`, in the Experiment layout section after the "Alignment & beam, functional" bullet (about line
+1301; wrap at 120). Tasks 6 to 9 add their lines under it:
+
+```markdown
+  - **Fluorescence, functional** (2026-12-10, #399): XFNTR and EXAFS, each number an `lss_core` call.
+    - Input lists the routed XFNTR, energy-scan and fluorescence burn series, then the file's runs of MCA scans no
+      series took (most XFNTR runs); a series of energy scans only is reduced as EXAFS.
+    - Raw data draws the first 20 spectra per monitor count on the eV axis; **Lines of** marks an element's lines and
+      the elastic and Compton peaks (display only); each spectrum's header values are listed, its Monc its MCA
+      block's own.
+```
+
+- [ ] **Step 9: Commit**
 
 ```bash
 git add expgui/base.py expgui/fluo.py expgui/window.py expgui/layout.py tests/test_expgui_fluo.py \
-  tests/test_expgui_base.py tests/test_expgui_align.py
+  tests/test_expgui_base.py tests/test_expgui_align.py docs/MANUAL_NOTES.md
 git commit -m "Fluorescence: the experiment's model, its job and its Raw data page; base's Stop (#399)
 
-tests/test_expgui_align.py: the registry's sentence now names Fluorescence (as coded, changed deliberately).
+tests/test_expgui_align.py: the registry's sentence now names Fluorescence, 'Reflectivity, Fluorescence and
+Alignment & beam are' (before: 'Reflectivity and Alignment & beam are'); an as-coded characterisation changed
+deliberately (rule 1).
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -2779,19 +3096,22 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ### Task 6: Reduce & fit, XFNTR: Fit lines, the Fit check, Elements, Element checks, I(Qz), Save, Export
 
 **Files:**
-- Modify: `expgui/fluo.py` (append `ReducePage`; `PAGES` gains 'reduce')
+- Modify: `expgui/fluo.py` (append `ReducePage`; `PAGES` gains 'reduce'), `docs/MANUAL_NOTES.md` (the Reduce & fit
+  lines), `docs/OUTPUT_DECISIONS.md` (one row)
 - Test: `tests/test_expgui_fluo.py` (append)
 
 **Interfaces:**
-- Consumes: Task 5's `FluoModel`, `FluoResult` (fields `check`, `check_strip`, `elements`, `element_spectra`,
-  `notices`, `outcome`), `status_text`, `provenance`, `parse_range`, `X_KEYS`; `fitlines.check_x`,
-  `fitlines.elements_point`, `fitlines.X_LABELS`; `mcacheck.FIT_CHECK`, `mcacheck.ELEMENTS`;
-  `views.mcameta.ELEMENT_CHECKS`, `XLABELS`, `x_axis`, `message`, `ALT_WAITS`, `ALT_TIP`; `lss_core.mcameta.
-  element_checks`.
+- Consumes: Task 5's `FluoModel`, `FluoResult` (fields `check`, `check_rows`, `check_strip`, `elements`,
+  `element_points`, `meta`, `notices`, `outcome`), `status_text`, `provenance`, `parse_range`, `X_KEYS`;
+  `fitlines.X_LABELS`; `mcacheck.FIT_CHECK`, `mcacheck.ELEMENTS`; `views.mcameta.ELEMENT_CHECKS`, `XLABELS`,
+  `x_axis`, `message`, `ALT_WAITS`, `ALT_TIP`. (Nothing of `lss_core` is computed on this page: `check_x`,
+  `elements_point` and `element_checks` ran in the job.)
 - Produces: `ReducePage` (objectName 'fluoReducePage'; widgets `rangeEdit`, `recommendedCheck`, `elementsCheck`,
-  `xCombo`, `fitButton`, `pick`, `tabs`, `metaCombo`, `notices`, `saveButton`, `exportButton`, `status`, `prov`,
-  `stack`; figures `figI`, `figC`, `figE`, `figM`; methods `check_state() -> dict or None`, `export_to(stem)`);
-  Task 7 adds the EXAFS widgets to the same page (`boxEdit`, `fittedCheck`, `figMu`, `figIF`).
+  `xCombo`, `fitButton`, `pick`, `tabs`, `elementsTab`, `metaTab`, `altTab`, `altLabel`, `metaCombo`, `notices`,
+  `saveButton`, `exportButton`, `status`, `prov`, `stack`, `exafsBox`; figures `figI`, `figC`, `figE`, `figM`;
+  `typed_error` (what a Range or Box typed could not be read as, '' when read); methods `check_state() -> dict or
+  None`, `export_to(stem)`, `range_typed()`, `fit_clicked()`, `save()`, `show_result()`, `sync()`); Task 7 adds the
+  EXAFS widgets to the same page (`boxEdit`, `fittedCheck`, `figMu`, `figIF`, `box_typed()`).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -2844,8 +3164,13 @@ def test_a_bad_range_is_said_not_fitted(qapp, recorder, tmp_path):
     w = _window(qapp, spec, str(tmp_path / 'out'))
     try:
         m = w.models['fluorescence']
-        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), 'six to seven')
-        assert m.settings['range_ev'] == '' and 'lo:hi' in page.status.text()
+        page = _reduce_page(qapp, w, m, sorted(m.exp.scans), 'six to seven')   # the reduce on show runs after it
+        assert m.settings['range_ev'] == '' and m.result is not None and m.result.outcome is None
+        assert 'lo:hi' in page.status.text() and page.typed_error == page.status.text()   # kept over the redraw
+        page.rangeEdit.setText(XF_RANGE)
+        page.rangeEdit.editingFinished.emit()
+        _settle(qapp, m)
+        assert page.typed_error == '' and m.result.outcome is not None and 'lo:hi' not in page.status.text()
     finally:
         w.close()
     assert recorder.exceptions == []
@@ -2937,6 +3262,7 @@ class ReducePage(QWidget):
         self.model = model
         self.setObjectName('fluoReducePage')
         self.history = None
+        self.typed_error = ''          # a Range or Box typed that could not be read: said until one is read
         h = QHBoxLayout(self)
         h.setContentsMargins(6, 6, 6, 6)
         scroll, lv = left_column('Fluorescence · Reduce & fit', 'XFNTR: each spectrum\'s line by Fit lines (the '
@@ -3133,8 +3459,10 @@ class ReducePage(QWidget):
             try:
                 parse_range(text)
             except ValueError as e:
-                self.status.setText('Range (eV): %s' % e)
+                self.typed_error = 'Range (eV): %s' % e     # kept: show_result says it over the status
+                self.status.setText(self.typed_error)
                 return
+        self.typed_error = ''
         self.model.change(range_ev=text)
 
     def fit_clicked(self):
@@ -3181,7 +3509,7 @@ class ReducePage(QWidget):
         self.fitButton.setText('Stop fitting' if m.running else 'Fit lines')
         self.saveButton.setEnabled(r is not None and m.current())
         self.exportButton.setEnabled(r is not None)
-        self.status.setText(status_text(m))
+        self.status.setText(self.typed_error or status_text(m))
         self.prov.setText(provenance(m))
         self.notices.clear()
         for text, _level in (r.notices if r is not None else []):
@@ -3198,9 +3526,9 @@ class ReducePage(QWidget):
             self.draw_xfntr()
 
     def check_state(self):
-        """The Fit check's state of the result on show (made in the job: fitlines.check_base / check_fits) with what
-        is display only: the spectrum picked, the x column, Qc, the per-element points (fitlines.elements_point)."""
-        from lss_core import fitlines
+        """The Fit check's state of the result on show, everything in it made in the job (fitlines.check_base,
+        check_fits, check_x for each x column, elements_point for each spectrum); here only picked among: the spectrum
+        on show, the x column, Qc."""
         r = self.model.result
         if r is None or r.mode != 'xfntr' or r.check is None:
             return None
@@ -3208,15 +3536,13 @@ class ReducePage(QWidget):
         n = len(st['spectra'])
         st.update(qc=self.model.settings.get('qc'), picked=min(self.pick.value(), max(n - 1, 0)),
                   nums=list(range(n)), b_element=None, elements_at=None, elements_stale=None, method='')
-        if st.get('rows') is not None:
-            st['rows'] = dict(st['rows'])
-            fitlines.check_x(st, r.flu.rows, X_KEYS.index(self.model.settings.get('x', 'qz')))
-        d, es = r.elements, r.element_spectra
-        if d is not None and es is not None:
-            st['elements_at'] = lambda i: fitlines.elements_point(d, i, {e: sp[i] for e, sp in es.items()},
-                                                                  r.check_strip)
+        if r.check_rows is not None:
+            st['rows'] = r.check_rows[self.model.settings.get('x', 'qz')]
+        pts = r.element_points
+        if r.elements is not None and pts is not None:
+            st['elements_at'] = lambda i: pts[i] if 0 <= i < len(pts) else None
             st['elements_stale'] = lambda i: ''
-            st['method'] = d.method
+            st['method'] = r.elements.method
         return st
 
     def draw_xfntr(self, *_a):
@@ -3274,14 +3600,13 @@ class ReducePage(QWidget):
         self.canE.draw_idle()
 
     def draw_meta(self, *_a):
-        from lss_core import mcameta
         from views import mcameta as metaview
         r = self.model.result
         self.figM.clf()
         layout = metaview.ELEMENT_CHECKS[max(self.metaCombo.currentIndex(), 0)]
         xkey = {'frame': 'frame', 'qz': 'q', 'energy': 'energy'}[self.model.settings.get('x', 'qz')]
         d = r.elements if r is not None else None
-        meta = mcameta.element_checks(d, np.asarray(r.flu.rows, float)) if d is not None else None
+        meta = r.meta if d is not None else None          # lss_core.mcameta.element_checks, made in the job
         xlabel = metaview.XLABELS[xkey]
         if meta is not None:
             xkey, xlabel = metaview.x_axis(meta, xkey)
@@ -3307,10 +3632,31 @@ them from `MainWindow.mcaMetaState` (mainwindow.py, about 16062), which this sta
 Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_fluo.py tests/test_expgui_window.py -q -n 4 -p no:cacheprovider`
 Expected: all pass.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Trail**
+
+`docs/MANUAL_NOTES.md`, under the Fluorescence bullet of Task 5:
+
+```markdown
+    - Reduce & fit: type **Range (eV)** and Fit lines runs as the MCA tab's does (`lss_core.fitlines`: the same rows,
+      command and messages), in a process of its own; **Stop fitting** ends it at once. **From the conditions** and
+      **Per element** are read from the preferences when a file opens. Tabs: I(Qz) (the reader's fit and XeRay's),
+      Fit check, Elements, Element checks; Alternative fits waits for fitbench's function. With no range, only the
+      sums are shown: no range is guessed. A range that cannot be read is said until one is. Caveat: the
+      per-element spectra are the core's, normalised per element as the sum.
+    - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
+      once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
+```
+
+`docs/OUTPUT_DECISIONS.md`, the Defaults table, after Task 4's rows:
+
+```markdown
+| Experiment layout: Fit lines only with a range (#399) | no range typed: the sums only, nothing fitted or saved by itself | the layout's XFNTR rows are the window sums until a range is typed; before: no layout page | no default range without real data (rule 16; the owner's rule: no default not given) | O (2026-12-10: no verdict or default not given) | `expgui/fluo.py` `fluo_job`; `tests/test_expgui_fluo.py` | 2026-12-10 |
+```
+
+- [ ] **Step 5: Commit**
 
 ```bash
-git add expgui/fluo.py tests/test_expgui_fluo.py
+git add expgui/fluo.py tests/test_expgui_fluo.py docs/MANUAL_NOTES.md docs/OUTPUT_DECISIONS.md
 git commit -m "Fluorescence: Reduce & fit for XFNTR, Fit lines with Stop, its Fit check, Elements and Element checks (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -3319,14 +3665,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ### Task 7: Reduce & fit, EXAFS: the box, mu(E), I0 and IF, Save, the Athena/Larch export
 
 **Files:**
-- Modify: `expgui/fluo.py` (`ReducePage._exafs_box`, `_exafs_view`, `draw_exafs`, `sync`)
+- Modify: `expgui/fluo.py` (`ReducePage._exafs_box`, `_exafs_view`, `draw_exafs`, `sync`), `docs/MANUAL_NOTES.md`
+  (the EXAFS line)
 - Test: `tests/test_expgui_fluo.py` (append)
 
 **Interfaces:**
 - Consumes: Task 3's `Experiment.exafs`, `exafs.default_box`, `exafs.COLUMNS`; Task 5's `fluo_job` (EXAFS branch),
   `FluoModel.export`; Task 6's `ReducePage`.
 - Produces: `ReducePage.boxEdit` ('fluoExafsBoxLineEdit'), `ReducePage.fittedCheck` ('fluoExafsFittedCheckBox'),
-  `ReducePage.figMu`, `ReducePage.figIF`.
+  `ReducePage.box_typed()`, `ReducePage.figMu`, `ReducePage.figIF` (cards 'fluoExafsMuCard', 'fluoExafsCountsCard'),
+  `ReducePage.canMu`, `ReducePage.canIF`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -3336,8 +3684,8 @@ Append to `tests/test_expgui_fluo.py`:
 def _escan(tmp_path):
     from synthetic import beamtime as bt
     m = bt.make_beamtime(str(tmp_path / 'bt'), 'small', seed=0, kinds=['escan'])
-    d = m.run('escan')
-    return os.path.join(m.root, d.spec), list(d.scans)
+    d = m.get('escan')                         # the DataSet (Manifest.run would evaluate its call)
+    return m.spec_path(d), list(d.scans)
 
 
 def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tmp_path):
@@ -3351,8 +3699,11 @@ def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tm
         m.select(scans)
         _settle(qapp, m)
         assert m.result.mode == 'exafs' and page.stack.currentIndex() == 1
-        if ex.edge_line(6.21) is None:                     # the synthetic run's start energy has no edge
-            assert 'window=' in page.status.text() and m.result.exafs is None
+        # the synthetic run starts at 6.21 keV, an edge of the table (Nd L3, 6.208 keV): the default box is its
+        # line ± 0.275 keV, which holds the run's line (5.0 keV), so the first reduce sums it and saves it
+        box = ex.default_box(Experiment(spec), scans)
+        assert m.result.exafs is not None and m.result.exafs_window == pytest.approx(box)
+        assert len(workbook.Workbook(m.workbook_path()).results('exafs')) == 1
         page.boxEdit.setText('4.8:5.2')
         page.boxEdit.editingFinished.emit()
         _settle(qapp, m)
@@ -3363,7 +3714,7 @@ def test_exafs_on_the_page_equals_the_core_saved_and_exported(qapp, recorder, tm
         np.testing.assert_array_equal(r.exafs.rows, want.rows)
         assert page.figMu.axes and page.figIF.axes
         wb = workbook.Workbook(m.workbook_path())
-        assert len(wb.results('exafs')) == 1 and m.last_saved
+        assert len(wb.results('exafs')) == 2 and m.last_saved          # the default box's and the typed box's
         _call, res, _used, _pts = live.remake(r.recipe, scans, Experiment(spec))
         np.testing.assert_array_equal(res.rows, r.exafs.rows)
         paths = page.export_to(str(tmp_path / 'export' / 'e'))
@@ -3407,13 +3758,16 @@ In `expgui/fluo.py`, replace `ReducePage._exafs_box`, `_exafs_view` and `draw_ex
     def box_typed(self):
         text = self.boxEdit.text().strip()
         if not text:
+            self.typed_error = ''
             self.model.change(exafs_window=None)
             return
         try:
             box = parse_range(text)
         except ValueError as e:
-            self.status.setText('Box (keV): %s' % e)
+            self.typed_error = 'Box (keV): %s' % e       # kept over the redraw, as the Range's
+            self.status.setText(self.typed_error)
             return
+        self.typed_error = ''
         self.model.change(exafs_window=box)
 
     def _exafs_view(self):
@@ -3479,10 +3833,19 @@ Check by reading `lss_core/exafs.py`'s `ExafsResult` whether `scans` holds one s
 Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_fluo.py tests/test_fluo_core.py -q -n 4 -p no:cacheprovider`
 Expected: all pass.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 4: Trail**
+
+`docs/MANUAL_NOTES.md`, under the Fluorescence bullet, after the Reduce & fit lines:
+
+```markdown
+    - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
+      typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
+```
+
+- [ ] **Step 5: Commit**
 
 ```bash
-git add expgui/fluo.py tests/test_expgui_fluo.py
+git add expgui/fluo.py tests/test_expgui_fluo.py docs/MANUAL_NOTES.md
 git commit -m "Fluorescence: Reduce & fit for energy scans, the EXAFS curve, saved and exported for Athena and Larch (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -3492,7 +3855,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `expgui/fluo.py` (append `dynamics_job`, `DynamicsPage`; `PAGES` gains 'dynamics'), `expgui/window.py`
-  (`tree_clicked`, about line 616)
+  (`tree_clicked`, about line 616), `docs/MANUAL_NOTES.md` (the Dynamics line)
 - Test: `tests/test_expgui_fluo.py` (append)
 
 **Interfaces:**
@@ -3785,10 +4148,19 @@ In `expgui/window.py`, `tree_clicked`, between the refl Dynamics branch and the 
 Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_expgui_fluo.py tests/test_expgui_window.py tests/test_fluo_core.py -q -n 4 -p no:cacheprovider`
 Expected: all pass.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Trail**
+
+`docs/MANUAL_NOTES.md`, under the Fluorescence bullet, after the EXAFS line:
+
+```markdown
+    - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
+      burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test.
+```
+
+- [ ] **Step 6: Commit**
 
 ```bash
-git add expgui/fluo.py expgui/window.py tests/test_expgui_fluo.py
+git add expgui/fluo.py expgui/window.py tests/test_expgui_fluo.py docs/MANUAL_NOTES.md
 git commit -m "Fluorescence: Dynamics, the fluorescence burn test; the tree puts such a burn on its page (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -3798,7 +4170,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `lss_core/compare.py` (append `normalise_at`), `expgui/base.py` (`ComparePage.item_axes`, `curve`;
-  `refresh`, `ratios`, `draw` use them), `expgui/fluo.py` (append `ComparePage`; `PAGES` gains 'compare')
+  `refresh`, `ratios`, `draw` use them), `expgui/fluo.py` (append `ComparePage`; `PAGES` gains 'compare'),
+  `docs/MANUAL_NOTES.md` (the Compare line)
 - Test: `tests/test_fluo_core.py`, `tests/test_expgui_base.py`, `tests/test_expgui_fluo.py` (append)
 
 **Interfaces:**
@@ -3826,7 +4199,7 @@ Append to `tests/test_expgui_base.py`:
 def test_compare_page_hooks_choose_the_columns(qapp, recorder, tmp_path):
     from lss_core import workbook
 
-    class Toy(base.ExperimentModel):
+    class Toy(B.ExperimentModel):
         NAME = 'toy'
     m = Toy()
     m.open(_toy_spec(tmp_path), str(tmp_path / 'out'), [])
@@ -3837,14 +4210,14 @@ def test_compare_page_hooks_choose_the_columns(qapp, recorder, tmp_path):
                       data=np.column_stack([x, x * 0 + y, x * 0 + dy]))
     wb.save()
 
-    class OnDy(base.ComparePage):
+    class OnDy(B.ComparePage):
         def item_axes(self, row):
             return ('x', 'dy')
 
         def curve(self, e):
             d = np.asarray(e.data, float)
             return d[:, [0, 2, 2]]
-    plain = base.ComparePage(m, 'scan', prefix='toyA')
+    plain = B.ComparePage(m, 'scan', prefix='toyA')
     hooked = OnDy(m, 'scan', prefix='toyB')
     assert [round(float(r[2][0]), 9) for r in plain.ratios()] == [3.0]
     assert [round(float(r[2][0]), 9) for r in hooked.ratios()] == [2.0]
@@ -3852,7 +4225,8 @@ def test_compare_page_hooks_choose_the_columns(qapp, recorder, tmp_path):
     assert recorder.exceptions == []
 ```
 
-(`np` is imported at the top of `tests/test_expgui_base.py`; add `import numpy as np` there if not.)
+(`np` and `B` (`from expgui import base as B`) are imported at the top of `tests/test_expgui_base.py`; the
+appended tests use `B.`, never `base.`.)
 
 Append to `tests/test_expgui_fluo.py`:
 
@@ -4050,11 +4424,20 @@ class ComparePage(base.ComparePage):
 Run: `QT_QPA_PLATFORM=windows LSS_TEST_SCREEN=portrait "$(git config lss.python)" -m pytest tests/test_fluo_core.py tests/test_expgui_base.py tests/test_expgui_fluo.py tests/test_expgui_align.py tests/test_expgui_refl.py tests/test_compare.py -q -n 4 -p no:cacheprovider`
 Expected: all pass (Alignment's Compare is unchanged: the hooks' defaults are the old code).
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Trail**
+
+`docs/MANUAL_NOTES.md`, under the Fluorescence bullet, after the Dynamics line:
+
+```markdown
+    - Compare overlays saved XFNTR or EXAFS curves with a linear ratio; **Normalise at Qc** divides each by its value
+      at Qc (x Qz only).
+```
+
+- [ ] **Step 7: Commit**
 
 ```bash
 git add lss_core/compare.py expgui/base.py expgui/fluo.py tests/test_fluo_core.py tests/test_expgui_base.py \
-  tests/test_expgui_fluo.py
+  tests/test_expgui_fluo.py docs/MANUAL_NOTES.md
 git commit -m "Fluorescence: Compare, saved XFNTR and EXAFS curves with a linear ratio, normalised at Qc (#399)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -4064,10 +4447,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Files:**
 - Create: `tests/test_private_expgui_fluo.py`, `docs/notes/2026-12-10-expgui-fluorescence.md`
-- Modify: `docs/MANUAL_NOTES.md` (the Experiment layout section, after the "Alignment & beam, functional" bullet,
-  about line 1301), `docs/OUTPUT_DECISIONS.md` (rows at the table's end), `docs/COMPARISONS.md` (the next free C
-  number after merging `origin/main`; C137 when written), `docs/gui/experiment_layout.md` (after the "Alignment &
-  beam is functional too" bullet, about line 14)
+- Modify: `docs/COMPARISONS.md` (the next free C number after merging `origin/main`; C137 when written),
+  `docs/gui/experiment_layout.md` (after the "Alignment & beam is functional too" bullet, about line 14). The
+  MANUAL_NOTES lines and OUTPUT_DECISIONS rows went in with Tasks 3 to 9, each in its own commit (rule 11).
 
 **Interfaces:**
 - Consumes: everything above; `tests/private_data.py` (`bu()`, `private()`); `sweep.dispose`; the `window` and
@@ -4389,37 +4771,7 @@ Expected: 1 test collected.
 
 - [ ] **Step 2: The trail**
 
-`docs/MANUAL_NOTES.md`, after the "Alignment & beam, functional" bullet (wrap at 120):
-
-```markdown
-  - **Fluorescence, functional** (2026-12-10, #399): XFNTR and EXAFS, each number an `lss_core` call.
-    - Input lists the routed XFNTR, energy-scan and fluorescence burn series, then the file's runs of MCA scans no
-      series took (most XFNTR runs); a series of energy scans only is reduced as EXAFS.
-    - Raw data draws the first 20 spectra per monitor count on the eV axis; **Lines of** marks an element's lines and
-      the elastic and Compton peaks (display only); the header values of each spectrum are listed.
-    - Reduce & fit: type **Range (eV)** and Fit lines runs as the MCA tab's does (`lss_core.fitlines`: the same rows,
-      command and messages), in a process of its own; **Stop fitting** ends it at once. **From the conditions** and
-      **Per element** are read from the preferences when a file opens. Tabs: I(Qz) (the reader's fit and XeRay's),
-      Fit check, Elements, Element checks; Alternative fits waits for fitbench's function. With no range, only the
-      sums are shown: no range is guessed. Caveat: the per-element spectra are the core's (the Calib box ticked).
-    - EXAFS: **Box (keV)** empty sums the edge's line ± 0.275 keV (a scan with no edge near its start needs one
-      typed); **Fit each point** fits instead. Export writes `_exafs.txt` for Athena and Larch, the scans merged.
-    - Save writes the result with its recipe into the workbook in the output folder (a fitted result saves by itself,
-      once per series and settings); Export writes `_flu.txt` and its companions as the MCA tab's Export.
-    - Dynamics: **Run** fits the line in every spectrum of a burn scan (or the series on show) and tests it as every
-      burn test (5 %, 95 %); **Line (keV)** empty takes Reduce's range, else the strongest line. Saved as a burn test.
-    - Compare overlays saved XFNTR or EXAFS curves with a linear ratio; **Normalise at Qc** divides each by its value
-      at Qc (x Qz only).
-```
-
-`docs/OUTPUT_DECISIONS.md`, rows at the table's end:
-
-```markdown
-| EXAFS default box (#399) | the line of the edge nearest the escan's start energy ± 0.275 keV (`exafs.default_box`) | `Experiment.exafs(scans)` without `window=`, and the experiment layout's EXAFS with Box empty, sum the line's counts over this box; before: `window` was required (no output) | the batch tool's box (`tests/tools/exafs_batch.py --half 0.275`, #531), used on the owner's real EXAFS scans | A (the batch tool's choice; the private test of #399 exercises it, it does not judge it) | `lss_core/exafs.py`; `tests/test_fluo_core.py` | 2026-12-10 |
-| Fluorescence burn test (#399) | the line of each spectrum (Fit lines, `dynamics.run`) against the middle of its exposure, `burn.analyse` with errors 'given', threshold 0.05, confidence 0.95; spectra without a finite line left out | a new output: a 'burn test' item of kind 'fluorescence' (`Experiment.burn_fluorescence`); nothing before | the burn test's own defaults (`Experiment.burn`), no new threshold (the owner, 2026-12-10: no verdict not given) | A | `lss_core/burn.py` `from_line`; `tests/test_fluo_core.py` | 2026-12-10 |
-| MCA burn routing (#399) | a burn scan of the Vortex without the Pilatus is routed 'burn-fluo' (Fluorescence › Dynamics) | the experiment layout's Data dock lists such a burn under Fluorescence; before: under GID or Reflectivity by its Det_Th | the line against time is the fluorescence burn's quantity | A | `lss_core/series.py` `burn_kind`; `tests/test_fluo_core.py` | 2026-12-10 |
-| Experiment layout: Fit lines only with a range (#399) | no range typed: the sums only, nothing fitted or saved by itself | the layout's XFNTR rows are the window sums until a range is typed | no default range without real data (rule 16; the owner's rule: no default not given) | O (2026-12-10: no verdict or default not given) | `expgui/fluo.py` `fluo_job`; `tests/test_expgui_fluo.py` | 2026-12-10 |
-```
+(The MANUAL_NOTES lines and the OUTPUT_DECISIONS rows are already in, from Tasks 3 to 9.)
 
 `docs/COMPARISONS.md`, one row (the next free C number after merging `origin/main`):
 
@@ -4452,15 +4804,18 @@ Create `docs/notes/2026-12-10-expgui-fluorescence.md` (the README's template, as
   - **The pages** (`expgui/fluo.py`): Raw data, Reduce & fit (XFNTR with Fit lines, Stop, Fit check, Elements,
     Element checks; EXAFS), Dynamics (a fluorescence burn test), Compare. Nothing is fitted in `expgui/`.
   - **New core pieces:** `Experiment.exafs` (default box: the edge's line ± 0.275 keV) saved as the workbook kind
-    'exafs'; `Experiment.burn_fluorescence` (`burn.from_line`); 'burn-fluo' routing (`series.burn_kind`);
-    `compare.normalise_at`; `procjob.start(progress=)`; base's `PROGRESS` and `stop`.
+    'exafs' (`exafs.scan_start_kev`, the start-energy parse made public); `Experiment.burn_fluorescence`
+    (`burn.from_line`); 'burn-fluo' routing (`series.burn_kind`); `compare.normalise_at`; `procjob.start(progress=)`;
+    base's `PROGRESS` and `stop`. The window's per-element series (`fitlines.elements_series`) and its script's
+    keywords (`fitlines.fluorescence_keywords`) moved too, pinned by the golden files.
 - **Rulings:** in the plan, `docs/superpowers/plans/2026-12-10-expgui-part2-fluorescence.md` ("Rulings on questions
   the spec leaves open").
 - **How it is known:** test (the public tests named above, synthetic data); the private test
   `tests/test_private_expgui_fluo.py` is the merge gate on real data (rule 16), its counts in the pull request.
 - **Open:** the Alternative fits page waits for fitbench's `fit_candidates_series` (its own issue); a dose axis for
-  the fluorescence burn; whether the page's per-element spectra (the core's) differ from the window's with the Calib
-  box unticked (the private test compares them).
+  the fluorescence burn; whether the page's per-element spectra (the core's, `Experiment.fluorescence(elements=True)`)
+  and the window's (`fitlines.elements_series` on its widgets' choices) differ on real files (the private test
+  compares the rows).
 ```
 
 - [ ] **Step 3: Check the trail for paths and names**
@@ -4476,8 +4831,8 @@ Expected: all pass; the private test is not collected without `-m private`.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add tests/test_private_expgui_fluo.py docs/MANUAL_NOTES.md docs/OUTPUT_DECISIONS.md docs/COMPARISONS.md \
-  docs/notes/2026-12-10-expgui-fluorescence.md docs/gui/experiment_layout.md
+git add tests/test_private_expgui_fluo.py docs/COMPARISONS.md docs/notes/2026-12-10-expgui-fluorescence.md \
+  docs/gui/experiment_layout.md
 git commit -m "Fluorescence: the private real-data test and the trail (#399)
 
 The controller runs tests/test_private_expgui_fluo.py (rule 16) before the merge.
